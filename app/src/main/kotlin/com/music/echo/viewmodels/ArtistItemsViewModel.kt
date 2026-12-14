@@ -89,7 +89,15 @@ const val LIVE_MARKER = "|live"
  * independent of which title it matched. Only ever built from a probe that actually RETURNED data — a
  * failed probe is represented by `null`, never by an instance (see fetchAlbumQuality).
  */
-data class AlbumQuality(val songCount: Int, val basicOk: Boolean)
+data class AlbumQuality(
+    val songCount: Int,
+    val basicOk: Boolean,
+    /**
+     * Row 1222 (review): an album of clips ([looksLikeClipBundle]: Lauren Daigle's 8-clip bundle), not one failing only for a short
+     * «Reprise» or «Prelude» — what makes the artist page look for another edition, as the album page does.
+     */
+    val clipBundle: Boolean = false,
+)
 
 /**
  * Dedup key: normalized title PLUS a marker so live/acoustic editions stay distinct from the studio
@@ -392,6 +400,32 @@ object ArtistHomonyms {
         }
     }
 
+    // Row 1221 (review): what YouTube Music ITSELF lists as the artist's — the titles of his page's own shelves as YouTube sent them
+    // (no guest shelf, nothing Apple, Spotify or Deezer added) and of their «Ver todos» lists — by artist id, for the session. The only
+    // proof whose an iTunes catalogue found by name is: the drawn shelves ([evidence]) hold the stores' additions, so a namesake's two
+    // releases added there once would «prove» his whole catalogue.
+    private val proof = java.util.concurrent.ConcurrentHashMap<String, Set<String>>()
+
+    /** Row 1221: adds [titles] (YouTube Music's own items of [artistId]) to his proof. */
+    fun noteProof(artistId: String, titles: Collection<String>) {
+        if (titles.isEmpty()) return
+        if (proof.size >= 300) proof.clear()
+        proof.merge(artistId, titles.toHashSet()) { kept, new -> kept + new }
+    }
+
+    /** Row 1221: YouTube Music's own titles of [artistId] noted this session ([noteProof]); empty when none. */
+    fun proofTitles(artistId: String): Set<String> = proof[artistId].orEmpty()
+
+    /**
+     * Row 1221 (review): [knownCatalogue] of [artistName] kept only for an iTunes artist proven to be [artistId] ([provenCatalogue]
+     * against [proofTitles] and [moreOwn]): the floors of the editions' check never come from a namesake's track counts. Unproven:
+     * empty — no floor.
+     */
+    internal fun provenKnownCatalogue(artistId: String?, artistName: String, moreOwn: Collection<String> = emptyList()): List<ItunesAlbumHit> {
+        val own = artistId?.let { proofTitles(it) }.orEmpty() + moreOwn
+        return provenCatalogue(knownCatalogue(artistName), own, artistName)
+    }
+
     private fun noteCatalogue(artistId: String, titles: List<String>) {
         evidence.update { current -> current + (artistId to (current[artistId] ?: NamesakeEvidence()).copy(catalogue = titles)) }
     }
@@ -542,10 +576,20 @@ object AlbumEditions {
         val title = iTunesDiscography.normalizeTitle(failing.title)
         if (title.isBlank() || iTunesDiscography.normalizeTitle(replacement.title) != title) return false
         if (!matchesLiveness(replacement.title, reconKey(failing.title))) return false
+        // Row 1222 (review): «X (Remixes)», «X (Sped Up)» or «X (Slowed + Reverb)» share X's normalized title and year, but are
+        // another record of it — never the edition a failing «X» opens.
+        if (versionMarkers(replacement.title) != versionMarkers(failing.title)) return false
         val year = failing.year ?: return true
         val other = replacement.year ?: return false
         return abs(other - year) <= 1
     }
+
+    /** Row 1222: the version words of [title] ([VERSION_WORDS]) — a remix or a sped-up record is not the album. */
+    internal fun versionMarkers(title: String): Set<String> =
+        VERSION_WORDS.findAll(title).mapTo(HashSet()) { it.value.lowercase().replace(Regex("[^a-z0-9]"), "").removeSuffix("es") }
+
+    private val VERSION_WORDS =
+        Regex("(?i)\\b(remix(?:es)?|sped[\\s-]*up|speed[\\s-]*up|slowed|reverb|nightcore|8d|a\\s*cappella|acapella|karaoke|instrumental)\\b")
 
     fun record(failing: AlbumItem, replacement: AlbumItem) {
         if (replacement.browseId == failing.browseId || !sameRelease(failing, replacement)) return
@@ -699,6 +743,42 @@ fun looksLikeClipBundle(durations: List<Int>): Boolean {
 }
 
 /**
+ * Row 1039: the edition to take among search [matches] (already filtered to the release): one known to pass first, else the first one
+ * not known to fail; null when every match is known to fail. No network: the session's verdicts only ([quality], by browse id).
+ *
+ * Row 1222 (review): those titled exactly as the release ([target], normalized) go first. The title relation accepts containment, so
+ * the search for Lauren Daigle's «Lauren Daigle» may also bring her single «Lauren Daigle with The Preservation Hall Jazz Band
+ * Christmas» (iTunes, 2026); taken first, it would be the only hit probed, fail the floor of 23, and leave the 8-clip bundle as the
+ * best of the group.
+ */
+internal fun pickEdition(matches: List<AlbumItem>, floor: Int?, target: String, quality: (String) -> AlbumQuality?): AlbumItem? {
+    val ordered = matches.sortedByDescending { iTunesDiscography.normalizeTitle(it.title) == target }
+    return ordered.firstOrNull { isComplete(quality(it.browseId), floor) }
+        ?: ordered.firstOrNull { quality(it.browseId) == null }
+}
+
+/**
+ * Row 1222 (review): the order the artist page reads its edition [candidates] in, within its few reads: a title the page lists twice
+ * ([repeatedIds]) first, then one the phone knows to have fewer songs ([keptCounts], by browse id) than 60 % of the iTunes floor of its
+ * title ([floors]: a clip bundle or a cut upload, whatever its floor's size), then the largest floors. Pure.
+ */
+internal fun editionProbeOrder(
+    candidates: List<AlbumItem>,
+    repeatedIds: Set<String>,
+    floors: Map<String, Int>,
+    keptCounts: Map<String, Int>,
+): List<AlbumItem> {
+    fun floor(album: AlbumItem) = floors[plainKey(reconKey(album.title))] ?: 0
+    fun suspect(album: AlbumItem): Boolean {
+        val count = keptCounts[album.browseId] ?: return false
+        return floor(album) > 0 && count < ceil(floor(album) * 0.6).toInt()
+    }
+    return candidates.sortedWith(
+        compareByDescending<AlbumItem> { it.browseId in repeatedIds }.thenByDescending { suspect(it) }.thenByDescending { floor(it) },
+    )
+}
+
+/**
  * Row 1039: the score [iad1tya.echo.music.ui.screens.artist.ArtistDiscography.dedupe] keeps the better of two editions of one release
  * by: one known to pass the quality check, then one not probed, then one known to fail; more songs between two of the same kind.
  */
@@ -819,6 +899,18 @@ constructor(
     private val heldNamesakes = java.util.Collections.synchronizedMap(LinkedHashMap<String, YTItem>())
     @Volatile private var namesakeBase: List<YTItem> = emptyList()
     private var namesakeWatch: kotlinx.coroutines.Job? = null
+
+    /**
+     * Row 1221 (review): the titles that prove whose an iTunes catalogue is, for this list — its own items ([base]) without those the
+     * artist page added from the stores ([appleAdditions]), its live albums ([liveAlbumsShown]: Apple's) and the albums the namesake rule
+     * hides, plus YouTube Music's own titles of his page ([pageProof]).
+     */
+    private fun proofTitlesOf(base: List<YTItem>, pageProof: Collection<String>): List<String> {
+        val added = (appleAdditions + liveAlbumsShown).mapTo(HashSet()) { it.id }
+        val hidden = namesakeHidden(base)
+        val own = base.filter { it.id !in added && it.id !in hidden && !iad1tya.echo.music.ui.screens.artist.ArtistLists.isListTile(it) }
+        return own.map { it.title } + pageProof
+    }
 
     private fun namesakeHidden(items: List<YTItem>): Set<String> {
         val id = artistId ?: return emptySet()
@@ -1058,10 +1150,32 @@ constructor(
             reads: java.util.concurrent.atomic.AtomicInteger,
             maxReads: Int,
         ): Result<AlbumItem?> {
-            val instrumental = INSTRUMENTAL.containsMatchIn(album.title)
-            val page = YouTube.search("$artistName ${album.title}", YouTube.SearchFilter.FILTER_ALBUM).getOrNull()
+            val page = YouTube.search(editionQuery(artistName, album), YouTube.SearchFilter.FILTER_ALBUM).getOrNull()
                 ?: return Result.failure(IllegalStateException("search not answered"))
-            val hits = page.items
+            val hits = editionCandidates(album, page.items, artistName, artistId)
+            // Row 1221 (review): the floor only from an iTunes artist proven to be this one — never a namesake's track count.
+            val floor = buildFloorTracks(ArtistHomonyms.provenKnownCatalogue(artistId, artistName).map { it.title to it.trackCount })[plainKey(reconKey(album.title))]
+            var unjudged = false
+            val found = hits.firstOrNull { hit ->
+                val quality = albumQualityCache[hit.browseId]
+                    ?: if (reads.incrementAndGet() <= maxReads) fetchAlbumQuality(hit.browseId) else null
+                if (quality == null) unjudged = true
+                acceptsEdition(quality, failing, floor)
+            }
+            return if (found == null && unjudged) Result.failure(IllegalStateException("not judged")) else Result.success(found)
+        }
+
+        /** Row 1222: the album search [betterEditionAnswer] makes for [album]'s other edition. */
+        internal fun editionQuery(artistName: String, album: AlbumItem): String = "$artistName ${album.title}"
+
+        /**
+         * Row 1222 (review): of a search's [items], the first three that may be [album]'s other edition: another album, the same release
+         * ([AlbumEditions.sameRelease]: title, liveness, version words, year ±1), no instrumental one for a vocal album, credited to the
+         * artist ([artistId] or [artistName]) when it names anyone. Pure.
+         */
+        internal fun editionCandidates(album: AlbumItem, items: List<YTItem>, artistName: String, artistId: String): List<AlbumItem> {
+            val instrumental = INSTRUMENTAL.containsMatchIn(album.title)
+            return items
                 .filterIsInstance<AlbumItem>()
                 .filter { hit ->
                     hit.browseId != album.browseId && AlbumEditions.sameRelease(album, hit) &&
@@ -1069,24 +1183,11 @@ constructor(
                         (hit.artists.isNullOrEmpty() || hit.artists.orEmpty().any { it.id == artistId || iTunesDiscography.creditedTo(it.name, artistName) })
                 }
                 .take(3)
-            val floor = buildFloorTracks(ArtistHomonyms.knownCatalogue(artistName).map { it.title to it.trackCount })[plainKey(reconKey(album.title))]
-            var unjudged = false
-            val found = hits.firstOrNull { hit ->
-                val quality = albumQualityCache[hit.browseId]
-                    ?: if (reads.incrementAndGet() <= maxReads) fetchAlbumQuality(hit.browseId) else null
-                if (quality == null) unjudged = true
-                isComplete(quality, floor) && quality!!.songCount >= failing.songCount
-            }
-            return if (found == null && unjudged) Result.failure(IllegalStateException("not judged")) else Result.success(found)
         }
 
-        /**
-         * Row 1039: the edition to take among search [matches] (already filtered to the release): one known to pass first, else the
-         * first one not known to fail; null when every match is known to fail. No network: the session's verdicts only.
-         */
-        private fun pickEdition(matches: List<AlbumItem>, floor: Int?): AlbumItem? =
-            matches.firstOrNull { isComplete(albumQualityCache[it.browseId], floor) }
-                ?: matches.firstOrNull { albumQualityCache[it.browseId] == null }
+        /** Row 1222: a read edition ([quality]) replaces [failing] — complete against [floor] and at least as many songs. Pure. */
+        internal fun acceptsEdition(quality: AlbumQuality?, failing: AlbumQuality, floor: Int?): Boolean =
+            isComplete(quality, floor) && quality!!.songCount >= failing.songCount
 
         /**
          * The ONLY writer of [albumQualityCache]. Turns an already-fetched track list into a verdict and stores it
@@ -1102,9 +1203,17 @@ constructor(
          *
          * Returns the verdict now in force for [browseId] (which may be the previously cached, better one).
          */
-        private fun cacheAlbumQuality(browseId: String, songs: List<SongItem>): AlbumQuality? {
-            if (songs.isEmpty()) return null
-            val fresh = qualityFromSongs(songs)
+        private fun cacheAlbumQuality(browseId: String, songs: List<SongItem>): AlbumQuality? =
+            if (songs.isEmpty()) null else cacheAlbumVerdict(browseId, qualityFromSongs(songs))
+
+        /**
+         * Row 1222 (review): the verdict on an album whose songs the phone keeps ((seconds, title), 0 = unknown), stored as one read from
+         * YouTube would be — so the artist page judges it without a read. Null for no songs.
+         */
+        internal fun noteAlbumDurations(browseId: String, songs: List<Pair<Int, String>>): AlbumQuality? =
+            if (songs.isEmpty()) null else cacheAlbumVerdict(browseId, qualityOf(songs))
+
+        private fun cacheAlbumVerdict(browseId: String, fresh: AlbumQuality): AlbumQuality {
             val prev = albumQualityCache[browseId]
             if (prev != null && !fresh.betterThan(prev)) return prev
             putCapped(albumQualityCache, browseId, fresh)
@@ -1142,7 +1251,7 @@ constructor(
                         durations.count { it < 60 && it < median / 2 }, songs.size, median,
                     )
                 }
-                AlbumQuality(songCount = songs.size, basicOk = median >= 90 && !truncatedTrack)
+                AlbumQuality(songCount = songs.size, basicOk = median >= 90 && !truncatedTrack, clipBundle = looksLikeClipBundle(durations))
             }
     }
 
@@ -1372,11 +1481,11 @@ constructor(
         // short by the US store alone. Each store is one cheap request; only releases that ALSO resolve on
         // YouTube are actually added — row 1221: and only those of an iTunes artist proven to be this one ([provenCatalogue]).
         val stores = listOf("us", systemRegionCode(), "mx", "es", "co", "ar", "cl").distinct()
-        // Row 1221: what YouTube Music lists as his — this list (no album the namesake rule hides) and his page's other items.
-        val evidence = artistId?.let { ArtistHomonyms.evidence(it) }
-        val ownItems = baseItems + evidence?.albums?.values.orEmpty()
-        val hiddenNamesakes = namesakeHidden(ownItems)
-        val ownTitles = ownItems.filter { it.id !in hiddenNamesakes }.map { it.title } + evidence?.others.orEmpty()
+        // Row 1221: what YouTube Music ITSELF lists as his — this list as YouTube sent it (no album the namesake rule hides, nothing the
+        // artist page added from Apple, Spotify or Deezer, no live album of its own shelf) and his page's own shelves ([ArtistHomonyms.
+        // proofTitles]). Review: never the drawn shelves ([ArtistHomonyms.evidence]): they hold the stores' additions and «Aparece en», so
+        // two releases of a namesake added there once «proved» his whole catalogue.
+        val ownTitles = proofTitlesOf(baseItems, artistId?.let(ArtistHomonyms::proofTitles).orEmpty())
         val itunesMeta = stores
             // Row 1039 (review): through the session's shared answers, so the artist page's and this list's look ask each store once;
             // review 2: a store another screen is still asking is waited for a bounded time, then left out.
@@ -1539,7 +1648,7 @@ constructor(
                     // Row 1039: not just the first hit — an edition this session already probed as failing (Lauren Daigle's 8-clip
                     // bundle, filed under the album's own title) is skipped for one that passed or is not known yet; when every hit is
                     // known to fail, the community-playlist fallback below still runs, and the first hit stays the last resort.
-                    val album = pickEdition(matches, floorTracks[target])
+                    val album = pickEdition(matches, floorTracks[target], target) { albumQualityCache[it] }
                     val lastResort = matches.firstOrNull()?.let { key to (it as YTItem) }
                     if (album != null) {
                         // Quality is gated later during reconciliation (Phase C/D), so a truncated album

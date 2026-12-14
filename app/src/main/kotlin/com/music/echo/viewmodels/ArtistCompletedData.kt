@@ -72,7 +72,15 @@ internal data class ArtistCompletedData(
             appleBio == null
 
     companion object {
-        const val VERSION = 1
+        /**
+         * Row 1221 (review): 2 since the stores' releases need proof that their catalogue is the artist's. A copy kept under the old
+         * rule ([BEFORE_PROOF]) keeps everything but what that rule decided — the matched shelves ([extras]) and Spotify's latest
+         * release ([latest]), a namesake's releases among them, final for a day — which are read again instead of shown.
+         */
+        const val VERSION = 2
+
+        /** Row 1221: the version of the copies kept before the identity proof ([VERSION]). */
+        const val BEFORE_PROOF = 1
 
         /** Owner 2026-12-09 («el Acerca de… sale vacío»): the bio search with Wikipedia's music titles and Apple's English bio. */
         const val BIO_CHAIN = 2
@@ -88,7 +96,9 @@ internal data class ArtistCompletedData(
 
         /** [artistId]'s record, or null for a text that is not a whole one of it. */
         fun decode(artistId: String, text: String): ArtistCompletedData? =
-            runCatching { json.decodeFromString(serializer(), text) }.getOrNull()?.takeIf { it.v == VERSION && it.artistId == artistId }
+            runCatching { json.decodeFromString(serializer(), text) }.getOrNull()
+                ?.takeIf { (it.v == VERSION || it.v == BEFORE_PROOF) && it.artistId == artistId }
+                ?.let { if (it.v == BEFORE_PROOF) it.copy(v = VERSION, extras = null, latest = null) else it }
 
         /**
          * The part to keep: this session's answer [session] when it has one (with the time it was read; a part taken from the disk copy

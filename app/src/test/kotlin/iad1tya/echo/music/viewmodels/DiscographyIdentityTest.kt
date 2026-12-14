@@ -1,5 +1,6 @@
 package iad1tya.echo.music.viewmodels
 
+import com.music.innertube.models.AlbumItem
 import iad1tya.echo.music.ui.screens.artist.ArtistExtraSources
 import iad1tya.echo.music.utils.ItunesAlbumHit
 import java.io.File
@@ -74,10 +75,12 @@ class DiscographyIdentityTest {
         assertFalse(ArtistExtraSources.provenSameArtist(listOf("Interlude #1", "Skit", "Apollo"), listOf("Interlude 1", "Skit", "Fumble"), "Nova"))
         // Two real titles in common still prove it, the artist's name aside.
         assertTrue(ArtistExtraSources.provenSameArtist(listOf("Nova", "Apollo", "Fumble"), listOf("Nova", "Apollo", "Fumble"), "Nova"))
-        // A catalogue that is one title, the one his page has, adds nothing: still his (row 1039's newcomer).
+        // Review: one title in common is never proof, not even when it is all the source has — Apple's «Aparece en», «Esenciales» and
+        // playlists and Spotify's «Aparece en» are no titles of it, and came in with it. A newcomer with one song gets nothing yet.
+        assertFalse(ArtistExtraSources.provenSameArtist(listOf("Rojo - Single"), listOf("Rojo", "Agua", "Reset"), "Funky"))
+        assertFalse(ArtistExtraSources.provenSameArtist(listOf("Runaway"), listOf("Runaway (TikTok Classics Version)", "Beaches"), "Aurora"))
         // Row 1039's own rule (shelf hiding, row 1054's video) is unchanged: one title with a side of three or fewer still passes there.
         assertTrue(ArtistExtraSources.sameArtistCatalog(moraUrbano, listOf("La Culpa", "Lado Safarí", "Hasta Llegar a Hoy")))
-        assertTrue(ArtistExtraSources.provenSameArtist(listOf("Rojo - Single"), listOf("Rojo", "Agua", "Reset"), "Funky"))
     }
 
     private val root: File by lazy {
@@ -93,17 +96,88 @@ class DiscographyIdentityTest {
         // «Ver todos»: the iTunes catalogue (every store) goes through the proof before anything is looked up, floored or dated.
         val completion = list.substringAfter("private suspend fun buildCompleteDiscography(").substringBefore("val itunesPairs = ")
         assertTrue(completion.contains(".flatten()\n            .let { hits -> provenCatalogue(hits, ownTitles, artistName) }"))
-        assertTrue(completion.contains("val hiddenNamesakes = namesakeHidden(ownItems)"))
-        assertTrue(completion.contains("val ownTitles = ownItems.filter { it.id !in hiddenNamesakes }.map { it.title } + evidence?.others.orEmpty()"))
-        // The artist page: Apple's page, Spotify's profile, Deezer's releases and Spotify's latest release, each with the artist's name.
+        // Review: only YouTube Music's own items prove it — this list as YouTube sent it and his page's own shelves — never the drawn
+        // shelves (the stores' additions, «Aparece en»), which once let a namesake's two added releases prove his whole catalogue.
+        assertTrue(completion.contains("val ownTitles = proofTitlesOf(baseItems, artistId?.let(ArtistHomonyms::proofTitles).orEmpty())"))
+        assertFalse(completion.contains("evidence?.others"))
+        assertFalse(completion.contains("ArtistHomonyms.evidence("))
+        val proof = list.substringAfter("private fun proofTitlesOf(").substringBefore("\n    }\n")
+        assertTrue(proof.contains("val added = (appleAdditions + liveAlbumsShown).mapTo(HashSet()) { it.id }"))
+        assertTrue(proof.contains("it.id !in added && it.id !in hidden && !iad1tya.echo.music.ui.screens.artist.ArtistLists.isListTile(it)"))
+        // The artist page: Apple's page, Spotify's profile, Deezer's releases and Spotify's latest release, each with the artist's name,
+        // all against the same own titles (his page's shelves as YouTube sent them and their «Ver todos» lists).
         val page = read("viewmodels/ArtistViewModel.kt")
-        assertTrue(page.contains("apple.takeIf { ArtistExtraSources.provenSameArtist(ArtistExtraSources.catalogTitles(it), ownTitles, name) }"))
+        assertTrue(page.contains("val appleMine = ArtistExtraSources.provenSameArtist(appleTitles, ownTitles, name)"))
+        assertTrue(page.contains("val appleOwn = if (appleMine) apple else ArtistExtraSources.withoutReleases(apple)"))
         assertTrue(page.contains("?.takeIf { ArtistExtraSources.provenSameArtist(ArtistExtraSources.catalogTitles(it), ownTitles, name) }"))
         assertTrue(page.contains(".takeIf { releases -> ArtistExtraSources.provenSameArtist(releases.map { it.name }, ownTitles, name) }"))
-        assertTrue(page.contains("ArtistExtraSources.ownTitlesOf(artistPage?.sections ?: page.sections),\n                    name,\n"))
-        assertTrue(page.contains("val own = outcome.info?.takeIf {\n                ArtistExtraSources.provenSameArtist("))
+        assertTrue(page.contains("val ownTitles = proofTitles(artistPage?.sections ?: page.sections)\n" +
+            "            val own = outcome.info?.takeIf { ArtistExtraSources.provenSameArtist(ArtistExtraSources.catalogTitles(it), ownTitles, name) }"))
+        assertTrue(page.contains("                val ownTitles = proofTitles(sections)\n"))
+        assertTrue(page.contains("val titles = ArtistExtraSources.ownTitlesOf(sections) + ownCatalogOnce(sections).map { it.title }"))
+        assertTrue(page.contains("ArtistHomonyms.noteProof(artistId, ArtistExtraSources.ownTitlesOf(filteredPage.sections))"))
+        // An earlier run's copy loses what a source that answered and is not his had added; his playlists wait for the proof.
+        assertTrue(page.contains("val base = previous?.withoutSources(\n"))
+        assertTrue(page.contains("playlists = if (proven) ArtistExtraSources.playlistTiles(apple) else emptyList(),"))
         val rule = read("ui/screens/artist/ArtistExtraSources.kt").substringAfter("internal fun provenSameArtist(").substringBefore("\n    }\n")
         assertTrue(rule.contains("val shared = source.count { it in own && it != name && !NO_PROOF_TITLE.matches(it) }"))
-        assertTrue(rule.contains("return shared >= 2 || (shared == 1 && source.size == 1)"))
+        assertTrue(rule.trimEnd().endsWith("return shared >= 2"))
+        assertFalse(rule.contains("shared == 1"))
+        // The copy kept on the phone under the old rule shows none of what that rule decided.
+        assertTrue(read("viewmodels/ArtistCompletedData.kt").contains("?.let { if (it.v == BEFORE_PROOF) it.copy(v = VERSION, extras = null, latest = null) else it }"))
     }
+
+    private fun yt(id: String, title: String) = AlbumItem(browseId = id, playlistId = "OLAK$id", title = title, artists = null, year = 2024, thumbnail = "")
+
+    @Test
+    fun `row 1221 - a kept copy loses what a source that is not his added, and an unproven Apple page adds nothing`() {
+        val extras = ArtistExtraSources.Extras(
+            liveAlbums = emptyList(),
+            appearsOn = listOf(yt("ap", "Guest")),
+            similarArtists = emptyList(),
+            playlists = emptyList(),
+            albums = listOf(yt("a1", "From Apple"), yt("s1", "From Spotify"), yt("d1", "From Deezer"), yt("own", "No store id")),
+            latest = ArtistExtraSources.Latest(yt("a2", "Apple Latest"), "2024-01-01"),
+            appleIds = mapOf("a1" to "1001", "a2" to "1002", "s1" to ArtistExtraSources.SPOTIFY_ID_PREFIX + "x", "d1" to ArtistExtraSources.DEEZER_ID_PREFIX + "y"),
+        )
+        assertTrue(extras.withoutSources(apple = false, spotify = false, deezer = false) === extras)
+        val noApple = extras.withoutSources(apple = true, spotify = false, deezer = false)
+        assertEquals(listOf("s1", "d1", "own"), noApple.albums.map { it.id })
+        assertEquals(null, noApple.latest)
+        assertEquals("Spotify still adds to «Aparece en»", listOf("ap"), noApple.appearsOn.map { it.id })
+        val noStores = extras.withoutSources(apple = true, spotify = true, deezer = true)
+        assertEquals(listOf("own"), noStores.albums.map { it.id })
+        assertTrue(noStores.appearsOn.isEmpty())
+        assertEquals(listOf("a1", "own"), extras.withoutSources(apple = false, spotify = true, deezer = true).albums.map { it.id })
+        // An Apple page not proven his adds no playlists nor similar artists either; its top songs only order his own songs.
+        val page = iad1tya.echo.music.utils.AppleMusicArtistPage.Sections(
+            liveAlbums = emptyList(), appearsOn = emptyList(),
+            similarArtists = listOf(iad1tya.echo.music.utils.AppleMusicArtistPage.Artist(appleId = "9", name = "Fan Favourite")),
+            playlists = listOf(iad1tya.echo.music.utils.AppleMusicArtistPage.Playlist(appleId = "pl.1", title = "Esenciales", curator = null, artwork = null, url = null)),
+            topSongs = listOf("Runaway"),
+        )
+        val stripped = ArtistExtraSources.withoutReleases(page)
+        assertTrue(stripped.playlists.isEmpty() && stripped.similarArtists.isEmpty())
+        assertEquals(listOf("Runaway"), stripped.topSongs)
+    }
+
+    @Test
+    fun `row 1221 - a copy kept before the proof keeps its bio, not its shelves`() {
+        val old = ArtistCompletedData(
+            v = ArtistCompletedData.BEFORE_PROOF,
+            artistId = "UCa",
+            extras = ArtistCompletedData.Part(ArtistExtraSources.Extras.EMPTY.copy(albums = listOf(yt("a1", "Namesake's"))), 5),
+            latest = ArtistCompletedData.Part(null, 5),
+            ranking = null,
+            bioChain = ArtistCompletedData.BIO_CHAIN,
+        )
+        val read = ArtistCompletedData.decode("UCa", ArtistCompletedData.encode(old))
+        assertEquals(ArtistCompletedData.VERSION, read?.v)
+        assertEquals(null, read?.extras)
+        assertEquals(null, read?.latest)
+        assertEquals(ArtistCompletedData.BIO_CHAIN, read?.bioChain)
+        val now = old.copy(v = ArtistCompletedData.VERSION)
+        assertEquals(listOf("a1"), ArtistCompletedData.decode("UCa", ArtistCompletedData.encode(now))?.extras?.value?.albums?.map { it.id })
+    }
+}
 }

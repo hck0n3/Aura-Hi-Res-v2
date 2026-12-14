@@ -108,7 +108,8 @@ class ArtistItemsRegistryGuardTest {
         assertTrue(page.contains("ArtistHomonyms.note(artistId, own, ArtistHomonyms.othersOf(sections, name), page = true)"))
         assertTrue(page.contains("async { ArtistHomonyms.catalogue(name, store, paced = false).orEmpty() }"))
         // Review 2 + owner 2026-12-10: repeated titles and lone shelved titles iTunes already floors, every read within one page budget.
-        assertTrue(page.contains(".filter { editionReads.incrementAndGet() <= MAX_EDITION_READS }"))
+        // Row 1222 (review): still one page budget, but a candidate past the cap is no longer counted against it.
+        assertTrue(page.contains("if (editionReads.incrementAndGet() > MAX_EDITION_READS) {\n                    editionReads.decrementAndGet()\n                    break"))
         assertTrue(page.contains("it.browseId in repeatedIds || it.browseId in flooredIds"))
         // Row 1222: each better-edition search reads with its own budget — sharing the probes' one, a page with four floored albums
         // (Lauren Daigle's) left the search for her bundle's real edition no read at all.

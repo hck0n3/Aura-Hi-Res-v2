@@ -1,5 +1,7 @@
 package iad1tya.echo.music.viewmodels
 
+import com.music.innertube.models.AlbumItem
+import com.music.innertube.models.Artist
 import iad1tya.echo.music.utils.ItunesAlbumHit
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -84,11 +86,111 @@ class EditionSearchBudgetTest {
         assertTrue(page.contains("private const val BETTER_EDITION_READS = 3"))
         // Before: the search read from what the probes left — nothing on a page with four floored albums.
         assertFalse(page.contains("betterEdition(album, quality, name, artistId, editionReads, MAX_EDITION_READS)"))
-        // The probes keep their own cap; the searches keep theirs.
-        assertTrue(page.contains(".filter { editionReads.incrementAndGet() <= MAX_EDITION_READS }"))
+        // The probes keep their own cap; the searches keep theirs. Review: a candidate past the cap is not counted.
+        assertTrue(page.contains("if (editionReads.incrementAndGet() > MAX_EDITION_READS) {\n                    editionReads.decrementAndGet()\n                    break"))
+        assertFalse(page.contains(".filter { editionReads.incrementAndGet() <= MAX_EDITION_READS }"))
         assertTrue(page.contains("if (betterEditionsAsked.incrementAndGet() > MAX_BETTER_EDITION_SEARCHES) break"))
+        // Review: the suspects first, an album the phone keeps judged with no read, the floors only from a proven catalogue, and only
+        // an album of clips searched for.
+        assertTrue(page.contains("editionProbeOrder(candidates.filter { it.browseId !in localIds }, repeatedIds, floors, keptCounts)"))
+        assertTrue(page.contains("ArtistItemsViewModel.noteAlbumDurations(album.browseId, songs.map { it.song.duration to it.song.title })"))
+        assertTrue(page.contains("buildFloorTracks(ArtistHomonyms.provenKnownCatalogue(artistId, name, pageOwn).map { it.title to it.trackCount })"))
+        assertTrue(page.contains("if (!quality.clipBundle || quality.songCount < 2 || album.browseId in AlbumEditions.all.value) continue"))
+        val list = File(root, "app/src/main/kotlin/com/music/echo/viewmodels/ArtistItemsViewModel.kt").readText()
+        assertTrue(list.contains("buildFloorTracks(ArtistHomonyms.provenKnownCatalogue(artistId, artistName).map { it.title to it.trackCount })"))
+        assertTrue(list.contains("val hits = editionCandidates(album, page.items, artistName, artistId)"))
+        assertTrue(list.contains("acceptsEdition(quality, failing, floor)"))
+        assertTrue(list.contains("val album = pickEdition(matches, floorTracks[target], target) { albumQualityCache[it] }"))
         // The album page already had its own: the same three reads.
         val albumPage = File(root, "app/src/main/kotlin/com/music/echo/viewmodels/AlbumViewModel.kt").readText()
         assertTrue(albumPage.contains("private const val BETTER_EDITION_READS = 3"))
+    }
+
+    private val laurenId = "UCLaurenDaigle"
+    private fun tile(id: String, title: String, year: Int?, artist: String = "Lauren Daigle", artistId: String? = laurenId) =
+        AlbumItem(browseId = id, playlistId = "OLAK$id", title = title, artists = listOf(Artist(artist, artistId)), year = year, thumbnail = "")
+
+    /** YouTube Music's tiles: the bundle (Apple's «Lauren Daigle TikTok Bundle», titled «Lauren Daigle») and the album, both 2023. */
+    private val bundleTile = tile("MPREb_bundle", "Lauren Daigle", 2023)
+    private val albumTile = tile("MPREb_album", "Lauren Daigle", 2023)
+
+    @Test
+    fun `row 1222 - the bundle's search finds the album and its tile opens it, by the same rules as the app`() {
+        assertEquals("Lauren Daigle Lauren Daigle", ArtistItemsViewModel.editionQuery("Lauren Daigle", bundleTile))
+        // What such a search may bring ([NO VERIFICADO]: YouTube Music's own answer could not be read here) — every kind of hit the
+        // filters exist for: the bundle itself, its instrumental, a remix and a sped-up record of the same title and year, another
+        // artist's «Lauren Daigle», another year, another of her albums, her Christmas single.
+        val hits = listOf(
+            bundleTile,
+            tile("MPREb_instr", "Lauren Daigle (Instrumental)", 2023),
+            tile("MPREb_remix", "Lauren Daigle (Remixes)", 2023),
+            tile("MPREb_sped", "Lauren Daigle (Sped Up)", 2023),
+            tile("MPREb_tribute", "Lauren Daigle", 2023, artist = "Piano Tribute Players", artistId = "UCtribute"),
+            tile("MPREb_old", "Lauren Daigle", 2019),
+            tile("MPREb_luc", "Look Up Child", 2018),
+            tile("MPREb_xmas", "Lauren Daigle with The Preservation Hall Jazz Band Christmas", 2026),
+            albumTile,
+        )
+        assertEquals(listOf(albumTile), ArtistItemsViewModel.editionCandidates(bundleTile, hits, "Lauren Daigle", laurenId))
+        val floor = buildFloorTracks(itunes)[plainKey(reconKey(bundleTile.title))]
+        val failing = ArtistItemsViewModel.qualityOf(bundle)
+        assertTrue(ArtistItemsViewModel.acceptsEdition(ArtistItemsViewModel.qualityOf(album), failing, floor))
+        assertFalse("an unread hit is no edition", ArtistItemsViewModel.acceptsEdition(null, failing, floor))
+        assertFalse("not the bundle again", ArtistItemsViewModel.acceptsEdition(failing, failing, floor))
+        // Found, it is recorded: the tile on the artist page and the album page open the album.
+        AlbumEditions.record(bundleTile, albumTile)
+        assertEquals(albumTile.browseId, AlbumEditions.openId(bundleTile.browseId))
+        val shelf = com.music.innertube.pages.ArtistSection(title = "Albums", items = listOf(bundleTile, tile("MPREb_luc", "Look Up Child", 2018)), moreEndpoint = null)
+        val drawn = AlbumEditions.withBetterSections(listOf(shelf), AlbumEditions.all.value).single().items
+        assertEquals(listOf("MPREb_album", "MPREb_luc"), drawn.map { it.id })
+        // Review: a remix, a sped-up or slowed record of the same title and year is never that edition.
+        val other = tile("MPREb_other", "Lauren Daigle", 2023)
+        AlbumEditions.record(other, tile("MPREb_slowed", "Lauren Daigle (Slowed + Reverb)", 2023))
+        assertEquals("MPREb_other", AlbumEditions.openId("MPREb_other"))
+        assertFalse(AlbumEditions.sameRelease(bundleTile, tile("MPREb_remix", "Lauren Daigle (Remixes)", 2023)))
+        assertTrue(AlbumEditions.sameRelease(tile("r1", "X (Remixes)", 2020), tile("r2", "X (Remix)", 2020)))
+    }
+
+    @Test
+    fun `row 1222 - Ver todos takes the album, not a longer title or the bundle, and shows it in the bundle's place`() {
+        val target = plainKey(reconKey("Lauren Daigle"))
+        val floor = buildFloorTracks(itunes)[target]
+        val xmas = tile("MPREb_xmas", "Lauren Daigle with The Preservation Hall Jazz Band Christmas", 2026)
+        // Phase A probed the bundle (it fails); the album and the single are not known yet.
+        val known = mapOf(bundleTile.browseId to ArtistItemsViewModel.qualityOf(bundle))
+        val matches = listOf(xmas, bundleTile, albumTile)
+        assertEquals(albumTile, pickEdition(matches, floor, target) { known[it] })
+        // Before, the first hit not known to fail was taken: the single, which then failed the floor and left the bundle the best.
+        assertEquals(xmas, matches.firstOrNull { known[it.browseId] == null })
+        // An edition known to pass is taken first, wherever it stands.
+        val passed = known + (albumTile.browseId to ArtistItemsViewModel.qualityOf(album))
+        assertEquals(albumTile, pickEdition(listOf(bundleTile, xmas, albumTile), floor, target) { passed[it] })
+        // Every hit known to fail: none (the community lists are looked at).
+        assertEquals(null, pickEdition(listOf(bundleTile), floor, target) { known[it] })
+        // The list shows one «Lauren Daigle» 2023: the album, in the bundle's place.
+        val listed = iad1tya.echo.music.ui.screens.artist.ArtistDiscography.dedupeReleases(listOf(bundleTile, tile("MPREb_luc", "Look Up Child", 2018), albumTile)) {
+            editionRank(passed[it.browseId])
+        }
+        assertEquals(listOf("MPREb_album", "MPREb_luc"), listed.map { it.id })
+    }
+
+    @Test
+    fun `row 1222 - the artist page reads the suspects first and searches only for an album of clips`() {
+        // Constructed: five albums iTunes floors; the phone keeps «Short» with 6 songs of a 12-song floor (a cut upload or a bundle).
+        val floors = mapOf("big one" to 30, "big two" to 25, "big three" to 20, "big four" to 15, "short" to 12)
+        val tiles = listOf("Big One", "Big Two", "Big Three", "Big Four", "Short").mapIndexed { i, t -> tile("MPREb_$i", t, 2020 + i) }
+        val order = editionProbeOrder(tiles, emptySet(), floors, mapOf("MPREb_4" to 6))
+        assertEquals("MPREb_4", order.first().browseId)
+        assertEquals(listOf("MPREb_0", "MPREb_1", "MPREb_2"), order.drop(1).take(3).map { it.browseId })
+        // A repeated title still goes first; a count that is not far below the floor is no suspect.
+        assertEquals("MPREb_3", editionProbeOrder(tiles, setOf("MPREb_3"), floors, mapOf("MPREb_4" to 6)).first().browseId)
+        assertEquals("MPREb_0", editionProbeOrder(tiles, emptySet(), floors, mapOf("MPREb_4" to 11)).first().browseId)
+        // The bundle is an album of clips; a real album failing only for a short «Reprise» is not looked past.
+        assertTrue(ArtistItemsViewModel.qualityOf(bundle).clipBundle)
+        val reprise = album.take(12).map { it.first to it.second } + (45 to "Valuable (Reprise)")
+        val withReprise = ArtistItemsViewModel.qualityOf(reprise)
+        assertFalse(withReprise.basicOk)
+        assertFalse(withReprise.clipBundle)
+        assertFalse(ArtistItemsViewModel.qualityOf(album).clipBundle)
     }
 }

@@ -96,6 +96,41 @@ object ArtistExtraSources {
             )
         }
 
+        /**
+         * Row 1221 (review): these extras without what came from a source that answered with a catalogue that is not the artist's
+         * ([apple], [spotify], [deezer]: true = take it away) — each added release by the store id it stands for ([appleIds]: Apple's
+         * plain, Spotify's [SPOTIFY_ID_PREFIX], Deezer's [DEEZER_ID_PREFIX]); with Apple's, also its playlists, similar artists,
+         * «Imprescindibles» and a latest release no other store's id stands for; with Apple's and Spotify's, «Aparece en» (only those two
+         * add to it). A copy kept from another day or an older rule never keeps a namesake's releases once his source answers.
+         */
+        fun withoutSources(apple: Boolean, spotify: Boolean, deezer: Boolean): Extras {
+            if (!apple && !spotify && !deezer) return this
+            fun gone(id: String): Boolean {
+                val source = appleIds[id] ?: return false
+                return when {
+                    source.startsWith(SPOTIFY_ID_PREFIX) -> spotify
+                    source.startsWith(DEEZER_ID_PREFIX) -> deezer
+                    else -> apple
+                }
+            }
+            fun <T : YTItem> kept(items: List<T>): List<T> = items.filterNot { gone(it.id) }
+            val latestId = latest?.item?.id
+            val latestGone = latestId != null && (gone(latestId) || (apple && appleIds[latestId] == null))
+            return copy(
+                liveAlbums = kept(liveAlbums),
+                appearsOn = if (apple && spotify) emptyList() else appearsOn,
+                similarArtists = if (apple) emptyList() else similarArtists,
+                playlists = if (apple) emptyList() else playlists,
+                albums = kept(albums),
+                singles = kept(singles),
+                compilations = kept(compilations),
+                latest = latest.takeUnless { latestGone },
+                liveLists = kept(liveLists),
+                essentials = if (apple) emptyList() else essentials,
+                appleIds = appleIds.filterKeys { !gone(it) },
+            )
+        }
+
         companion object {
             val EMPTY = Extras(emptyList(), emptyList(), emptyList())
         }
@@ -295,15 +330,18 @@ object ArtistExtraSources {
      * Row 1221 (owner 2026-12-14, «en las discografías me sigue agregando cosas que nada que ver»): [sameArtistCatalog] for what ADDS
      * releases to his discography, without what measured namesakes of iTunes share by chance — one title («Runaway» of AURORA and of a
      * house act Aurora, «La Culpa» of two Mora), a song named after themselves («Nova» of three Nova, «Angel») or an «Intro»: at least two
-     * titles in common, neither the artist's own name ([artistName]) nor an intro, outro, interlude or skit; one is enough only when it is
-     * all [sourceTitles] has (such a catalogue adds nothing). Nothing to compare is no proof: false.
+     * titles in common, neither the artist's own name ([artistName]) nor an intro, outro, interlude or skit. Review: one title in common
+     * is never enough, not even when it is all [sourceTitles] has — such a source does add things beyond its titles (Apple's «Aparece
+     * en», «Esenciales», playlists and similar artists, Spotify's «Aparece en»), and one chance title («Runaway») let a namesake's in.
+     * The owner prefers a discography that lacks something to one with a stranger's records: a newcomer with one song on YouTube Music
+     * gets nothing from the stores until he has two. Nothing to compare is no proof: false.
      */
     internal fun provenSameArtist(sourceTitles: Collection<String>, ownTitles: Collection<String>, artistName: String): Boolean {
         val source = sourceTitles.mapTo(HashSet()) { albumKey(displayTitle(it)) }.apply { remove("") }
         val own = ownTitles.mapTo(HashSet()) { albumKey(displayTitle(it)) }.apply { remove("") }
         val name = albumKey(artistName)
         val shared = source.count { it in own && it != name && !NO_PROOF_TITLE.matches(it) }
-        return shared >= 2 || (shared == 1 && source.size == 1)
+        return shared >= 2
     }
 
     /** Row 1221: a title (as [albumKey]) many artists' records carry, so no proof of whose a catalogue is. */
@@ -323,11 +361,15 @@ object ArtistExtraSources {
     internal fun catalogTitles(spotify: iad1tya.echo.music.spotify.SpotifyArtistInfo.Info): List<String> =
         (spotify.discography + listOfNotNull(spotify.latestRelease)).map { it.name } + spotify.topTracks.map { it.name }
 
-    /** Row 1039: [apple] without anything it would add as the artist's releases — its page could not be confirmed as his. */
+    /**
+     * Row 1039: [apple] without anything it would add as the artist's releases — its page could not be confirmed as his. Row 1221
+     * (review): nor its playlists and similar artists — a namesake's «Esenciales» and fans are not his. Its top songs stay: they only
+     * order the songs his page already shows.
+     */
     internal fun withoutReleases(apple: AppleMusicArtistPage.Sections): AppleMusicArtistPage.Sections =
         apple.copy(
             studioAlbums = emptyList(), singles = emptyList(), liveAlbums = emptyList(), compilations = emptyList(),
-            appearsOn = emptyList(), latestRelease = null, essentials = emptyList(),
+            appearsOn = emptyList(), latestRelease = null, essentials = emptyList(), playlists = emptyList(), similarArtists = emptyList(),
         )
 
     private val FIRST_VOLUME = Regex("""^(.*?)[\s,]*\(?\s*vol(?:ume|\.)?\s*(?:1|i|one)\s*\)?$""", RegexOption.IGNORE_CASE)
