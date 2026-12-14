@@ -104,6 +104,23 @@ object CloudLoginPolicy {
     /** Step of the bounded wait (only while a sign-in runs on the cloud page). */
     const val POLL_MS = 1_500L
 
+    /**
+     * Row 1211 (review): once [OAUTH_TIMEOUT_MS] has run out, a few more looks, counted from the first one after it (Android
+     * may have held Aura and rclone still far past the clock, and both wake together while the browser's answer arrives).
+     */
+    const val LATE_GRACE_MS = 6_000L
+
+    /** Row 1211 (review): the same, while rclone already has the code and is trading it for the token (bounded too). */
+    const val EXCHANGE_GRACE_MS = 30_000L
+
+    /**
+     * Row 1211 (review): whether the sign-in may still be waited for, [sinceFirstLateLook] ms after the first look past
+     * [OAUTH_TIMEOUT_MS]. [codeReceived]: the page was handed out and rclone's sign-in webserver has stopped while its job
+     * still runs, which is rclone exchanging the code (lib/oauthutil: the server stops as soon as the code comes in).
+     */
+    fun keepWaitingAfterDeadline(sinceFirstLateLook: Long, codeReceived: Boolean): Boolean =
+        sinceFirstLateLook < if (codeReceived) EXCHANGE_GRACE_MS else LATE_GRACE_MS
+
     /** Questions rclone may still ask after the browser (OneDrive: which drive); more is a loop, and fails. */
     const val MAX_QUESTIONS = 4
 

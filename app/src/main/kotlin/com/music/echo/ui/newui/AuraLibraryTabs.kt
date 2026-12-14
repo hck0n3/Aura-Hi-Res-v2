@@ -651,7 +651,9 @@ fun AuraLibraryHub(
     val podcastsLabel = stringResource(R.string.podcasts)
     val localLabel = stringResource(R.string.filter_local)
     val cloudLibraryLabel = stringResource(R.string.cloud_library_title)
-    val cloudLibraryIcon = ImageVector.vectorResource(R.drawable.cloud)
+    // Row 1212 (review): the cloud glyph is «Nube» alone; «En caché» (songs kept from listening) takes the classic UI's own
+    // «cached» arrows (Items.kt, cached_playlist), so the hub never shows two clouds side by side.
+    val cachedIcon = ImageVector.vectorResource(R.drawable.cached)
     // The tiles obey the same toggles as the classic UI (F9: every appearance setting must work in the new UI too).
     val shortcuts = buildList<AuraLibraryShortcut> {
         if (showLiked) add(AuraLibraryShortcut(AuraIcons.HeartFilled, likedLabel) { navController.navigate("auto_playlist/liked") })
@@ -661,7 +663,7 @@ fun AuraLibraryHub(
         }
         if (showTop) add(AuraLibraryShortcut(AuraIcons.Speed, topLabel) { navController.navigate("top_playlist/$topSize") })
         if (showDownloaded) add(AuraLibraryShortcut(AuraIcons.Downloaded, downloadedLabel) { navController.navigate("auto_playlist/downloaded") })
-        if (showCached) add(AuraLibraryShortcut(AuraIcons.Cloud, cachedLabel) { navController.navigate("cache_playlist/cached") })
+        if (showCached) add(AuraLibraryShortcut(cachedIcon, cachedLabel) { navController.navigate("cache_playlist/cached") })
         add(AuraLibraryShortcut(AuraIcons.Album, favoriteAlbumsLabel) { navController.navigate("favorite_albums") })
         // Row 570: the «Novedades» tile that sat here is gone (owner 2026-10-31: «no quiero nada repetido en Aura»). It opened the classic
         // radar list; the Novedades tab of the bar shows the SAME radar rows (plus the hero, the upcoming ones and YouTube's new
@@ -672,7 +674,7 @@ fun AuraLibraryHub(
         add(AuraLibraryShortcut(AuraIcons.Device, localLabel, onOpenLocal))
         // Row 1212 (owner 2026-12-14: «en la biblioteca haya un apartado para esa música de nube»): the cloud's songs, next to Local
         // (which stays what is on the phone, row 855).
-        add(AuraLibraryShortcut(cloudLibraryIcon, cloudLibraryLabel) { ActionLog.tap(ActionId.LIB_CLOUD); navController.navigate("cloud_library") })
+        add(AuraLibraryShortcut(AuraIcons.Cloud, cloudLibraryLabel) { ActionLog.tap(ActionId.LIB_CLOUD); navController.navigate("cloud_library") })
     }
 
     val isRefreshing by viewModel.isRefreshing.collectAsState()

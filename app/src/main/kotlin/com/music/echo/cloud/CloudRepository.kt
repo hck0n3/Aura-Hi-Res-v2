@@ -184,9 +184,21 @@ class CloudRepository @Inject constructor(
             }
             delay(CloudLoginPolicy.POLL_MS)
         }
-        // Row 1211: Android may hold Aura still while the browser is in front, so the clock can run out before the first look
-        // after coming back; a sign-in that finished meanwhile (token saved) is finished, not thrown away as too slow.
-        val last = RcResponses.jobStatus(client.call(RcRequests.jobStatus(jobId)))
+        // Row 1211: Android may hold Aura (and rclone with it) still while the browser is in front, so the clock can run out
+        // before the first look after coming back; a sign-in that finished meanwhile (token saved) is finished, not thrown
+        // away as too slow. One look is not enough when the code came in just now: a short bounded grace, counted from this
+        // look, and longer only while rclone is trading the code for the token (review of row 1211).
+        val lateStart = System.currentTimeMillis()
+        var last = RcResponses.jobStatus(client.call(RcRequests.jobStatus(jobId)))
+        while (!last.finished && CloudLoginPolicy.keepWaitingAfterDeadline(
+                System.currentTimeMillis() - lateStart,
+                codeReceived = pageShown && !RcResponses.oauthStatus(client.call(RcRequests.oauthStatus())).running,
+            )
+        ) {
+            delay(CloudLoginPolicy.POLL_MS)
+            currentCoroutineContext().ensureActive()
+            last = RcResponses.jobStatus(client.call(RcRequests.jobStatus(jobId)))
+        }
         if (last.finished) return last
         on(CloudLoginEvent.Timeout)
         return null

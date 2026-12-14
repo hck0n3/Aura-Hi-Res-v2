@@ -7415,6 +7415,9 @@ Los estantes que cada página ya tenía siguen en su sitio y en su orden.
 Petición del dueño: «necesito que en la biblioteca haya un apartado para esa música de nube, que se sincronice desde allí».
 La música de la nube ya estaba en la Biblioteca (artistas, álbumes, búsqueda, fila 891) pero sin un sitio propio; Local sigue
 siendo solo lo del móvil (fila 855). Los nueve atajos de siempre siguen en su sitio y con sus interruptores; el nuevo va el último.
+**Revisión (fila 1212):** para no ver dos nubes juntas, la nube es solo de «Nube»; el atajo **«En caché»** (mismo sitio, mismo
+interruptor, misma ruta `cache_playlist/cached`) cambia su icono de nube por las flechas circulares de «en caché» que ya usa la
+interfaz clásica (`R.drawable.cached`, `Items.kt`). No se quitó nada.
 
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
 |---|---|---|---|---|---|

@@ -93,8 +93,26 @@ class CloudSignInReturnTest {
     fun `a sign-in finished while Aura was held still is not thrown away as too slow`() {
         val wait = main("cloud/CloudRepository.kt").substringAfter("private suspend fun awaitJob(").substringBefore("\n    /** Row 1211: the page")
         val loopEnd = wait.indexOf("delay(CloudLoginPolicy.POLL_MS)\n        }")
-        val lastLook = wait.indexOf("val last = RcResponses.jobStatus(client.call(RcRequests.jobStatus(jobId)))")
+        val lastLook = wait.indexOf("var last = RcResponses.jobStatus(client.call(RcRequests.jobStatus(jobId)))")
         assertTrue(loopEnd > 0 && lastLook > loopEnd)
         assertTrue(wait.indexOf("if (last.finished) return last") in lastLook until wait.indexOf("on(CloudLoginEvent.Timeout)"))
+        // Review of row 1211: the late looks go on for a bounded grace counted from the first late look (not from the
+        // deadline, which may be an hour behind after Android held the app still), longer only while the code is traded.
+        val grace = wait.substring(lastLook, wait.indexOf("if (last.finished) return last"))
+        assertTrue(wait.indexOf("val lateStart = System.currentTimeMillis()") in loopEnd until lastLook)
+        assertTrue(grace.contains("while (!last.finished && CloudLoginPolicy.keepWaitingAfterDeadline(\n                System.currentTimeMillis() - lateStart,"))
+        assertTrue(grace.contains("codeReceived = pageShown && !RcResponses.oauthStatus(client.call(RcRequests.oauthStatus())).running,"))
+        assertTrue(grace.contains("delay(CloudLoginPolicy.POLL_MS)"))
+        assertTrue(grace.contains("currentCoroutineContext().ensureActive()"))
+    }
+
+    @Test
+    fun `the grace after the deadline is short, and longer only while rclone trades the code for the token`() {
+        assertTrue(CloudLoginPolicy.keepWaitingAfterDeadline(0, codeReceived = false))
+        assertTrue("a few more looks", CloudLoginPolicy.LATE_GRACE_MS >= 2 * CloudLoginPolicy.POLL_MS)
+        assertFalse(CloudLoginPolicy.keepWaitingAfterDeadline(CloudLoginPolicy.LATE_GRACE_MS, codeReceived = false))
+        assertTrue(CloudLoginPolicy.keepWaitingAfterDeadline(CloudLoginPolicy.LATE_GRACE_MS, codeReceived = true))
+        assertFalse("never unbounded", CloudLoginPolicy.keepWaitingAfterDeadline(CloudLoginPolicy.EXCHANGE_GRACE_MS, codeReceived = true))
+        assertTrue(CloudLoginPolicy.EXCHANGE_GRACE_MS in CloudLoginPolicy.LATE_GRACE_MS..60_000L)
     }
 }
