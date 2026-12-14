@@ -168,8 +168,15 @@ fun UpdateBannerHost(offer: UpdateOffer?, shown: Boolean, modifier: Modifier = M
         }
     }
 
+    val postponed = offer != null && remember(offer.tag, postponedTag, postponedAt) {
+        UpdateBannerRules.isPostponed(offer.tag, postponedTag, postponedAt, System.currentTimeMillis())
+    }
+    // Sixth review of row 1244: read by the long-lived collector below, so it sees the card as it is now.
+    val cardVisible by androidx.compose.runtime.rememberUpdatedState(offer != null && shown && !postponed)
+
     // The session's answer (UpdateInstallReceiver). A failure other than «closed» or «blocked» falls back to the system
-    // installer screen with the same, already verified file.
+    // installer screen with the same, already verified file — only while the card is on screen (sixth review: postponed or
+    // hidden, the system installer never pops up over whatever the user is doing).
     // Row 1244 (third review): only the answers of the session the card is waiting for; the ABORTED of a session it abandoned
     // itself (a new «Instalar», «Posponer») is ignored.
     LaunchedEffect(Unit) {
@@ -187,7 +194,9 @@ fun UpdateBannerHost(offer: UpdateOffer?, shown: Boolean, modifier: Modifier = M
                 is UpdateSessionInstaller.Result.Blocked -> step = UpdateBannerRules.Step.BLOCKED
                 is UpdateSessionInstaller.Result.Failed -> {
                     step = UpdateBannerRules.Step.NONE
-                    (download as? UpdateBannerRules.Download.Done)?.let { openSystemInstaller(context, File(it.filePath)) }
+                    if (UpdateBannerRules.openInstallerOnFailure(cardVisible)) {
+                        (download as? UpdateBannerRules.Download.Done)?.let { openSystemInstaller(context, File(it.filePath)) }
+                    }
                 }
             }
         }
@@ -258,12 +267,12 @@ fun UpdateBannerHost(offer: UpdateOffer?, shown: Boolean, modifier: Modifier = M
         }
     }
 
-    val postponed = offer != null && remember(offer.tag, postponedTag, postponedAt) {
-        UpdateBannerRules.isPostponed(offer.tag, postponedTag, postponedAt, System.currentTimeMillis())
-    }
     val phase = UpdateBannerRules.phaseOf(download, fileCheck, step)
 
     fun install(file: File, version: String, skipBackup: Boolean) {
+        // Sixth review: the session Android asked the user to confirm and that did not move since may be replaced, whatever
+        // its progress (on Android 12/12L it already reads 0.9 while it waits).
+        val waiting = waitingSession(awaitingUser, sessionMoved)
         installAttempt += 1
         awaitingUser = false
         sessionMoved = false
@@ -273,6 +282,13 @@ fun UpdateBannerHost(offer: UpdateOffer?, shown: Boolean, modifier: Modifier = M
             if (UpdateBackup.restoreRunning()) {
                 step = UpdateBannerRules.Step.NONE
                 android.widget.Toast.makeText(context, R.string.update_card_restore_running, android.widget.Toast.LENGTH_LONG).show()
+                return@launch
+            }
+            // Sixth review: an install that may still be going on is found BEFORE the library copy, so a repeated tap never
+            // writes a whole ZIP (disk, battery) only to learn it.
+            if (withContext(Dispatchers.IO) { UpdateSessionInstaller.runningSession(context, waiting) } != -1) {
+                alreadyInstalling(context)
+                step = UpdateBannerRules.Step.NONE
                 return@launch
             }
             if (!skipBackup) {
@@ -307,15 +323,15 @@ fun UpdateBannerHost(offer: UpdateOffer?, shown: Boolean, modifier: Modifier = M
                     return@launch
                 }
             }
-            val sessionId = withContext(Dispatchers.IO) { UpdateSessionInstaller.install(context, file, version) }
+            val sessionId = withContext(Dispatchers.IO) { UpdateSessionInstaller.install(context, file, version, waiting) }
             if (sessionId == -1) {
                 step = UpdateBannerRules.Step.NONE
                 openSystemInstaller(context, file)
             } else if (sessionId == UpdateSessionInstaller.ALREADY_INSTALLING) {
-                // Fifth review of row 1244: Android is already installing a session of Aura's; the card never stays on
-                // «Instalando…» without a way out — back to «Instalar», and that session's own answer still arrives.
+                // Fifth review of row 1244: a session of Aura's may still be installing (or waiting for the user); the card
+                // never stays on «Instalando…» without a way out — back to «Instalar», and that session's answer still arrives.
                 step = UpdateBannerRules.Step.NONE
-                android.widget.Toast.makeText(context, R.string.update_card_already_installing, android.widget.Toast.LENGTH_LONG).show()
+                alreadyInstalling(context)
             }
         }
     }
@@ -361,7 +377,8 @@ fun UpdateBannerHost(offer: UpdateOffer?, shown: Boolean, modifier: Modifier = M
                 // Row 1244 (third review): a session left waiting for a confirmation keeps a copy of the APK in the system;
                 // postponing gives it back.
                 if (step == UpdateBannerRules.Step.STALLED) step = UpdateBannerRules.Step.NONE
-                lifecycleOwner.lifecycleScope.launch(Dispatchers.IO) { UpdateSessionInstaller.abandonOwnSessions(context) }
+                val waiting = waitingSession(awaitingUser, sessionMoved)
+                lifecycleOwner.lifecycleScope.launch(Dispatchers.IO) { UpdateSessionInstaller.abandonOwnSessions(context, waiting) }
                 Timber.tag(UpdateSessionInstaller.TAG).i("update card postponed: target=%s", current.tag)
             },
             onCancel = {
@@ -394,6 +411,19 @@ fun UpdateBannerHost(offer: UpdateOffer?, shown: Boolean, modifier: Modifier = M
             },
         )
     }
+}
+
+/** The session the card knows Android asked the user to confirm and that did not move since; -1 when none. */
+private fun waitingSession(awaitingUser: Boolean, sessionMoved: Boolean): Int =
+    if (awaitingUser && !sessionMoved) UpdateSessionInstaller.currentSessionId else -1
+
+/**
+ * Sixth review of row 1244: one of Aura's sessions may still be installing. True for both cases Android cannot tell apart on
+ * 12–13 (confirmed and installing, or still waiting for the user's «Instalar» in its own window).
+ */
+private fun alreadyInstalling(context: Context) {
+    Timber.tag(UpdateSessionInstaller.TAG).i("install session %d may still be installing; no new one", UpdateSessionInstaller.currentSessionId)
+    android.widget.Toast.makeText(context, R.string.update_card_already_installing, android.widget.Toast.LENGTH_LONG).show()
 }
 
 @Composable

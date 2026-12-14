@@ -50,8 +50,8 @@ object UpdateSessionInstaller {
     }
 
     /**
-     * [install]'s answer when the system is already installing one of Aura's sessions: no second session is opened, the card
-     * goes back to «Instalar» with a short notice (never «Instalando…» with no way out) and that session's answer still counts.
+     * [install]'s answer when one of Aura's sessions may still be installing: no second session is opened, the card goes
+     * back to «Instalar» with a short notice (never «Instalando…» with no way out) and that session's answer still counts.
      */
     const val ALREADY_INSTALLING = -2
 
@@ -61,21 +61,54 @@ object UpdateSessionInstaller {
         private set
 
     /**
-     * Abandons this app's own sessions that are waiting for a confirmation («Posponer», a new «Instalar»). Never one the
-     * system is already installing (active, or past 0.8): abandoning it could break the install the user just confirmed
-     * (fourth review of row 1244). Returns false when such a session was left alone.
+     * Whether [old] may be abandoned ([UpdateBannerRules.mayAbandon]). [waitingForUser]: the session the card knows is
+     * waiting for the user's confirmation (-1: none). Its age comes from the marker [install] writes before committing
+     * (sixth review); the bound is the system's own longest verifier wait, PackageManager.MAXIMUM_VERIFICATION_TIMEOUT.
      */
-    fun abandonOwnSessions(context: Context): Boolean {
+    private fun mayAbandon(ctx: Context, old: PackageInstaller.SessionInfo, waitingForUser: Int, now: Long): Boolean {
+        val marker = ctx.getSharedPreferences(MARKER_PREFS, Context.MODE_PRIVATE)
+        val committedAt = if (marker.getInt(MARKER_SESSION, -1) == old.sessionId) marker.getLong(MARKER_AT, 0L) else 0L
+        return UpdateBannerRules.mayAbandon(
+            active = old.isActive,
+            progress = old.progress,
+            waitingForUser = waitingForUser != -1 && old.sessionId == waitingForUser,
+            committedAgoMs = if (committedAt > 0L) now - committedAt else null,
+            staleAfterMs = PackageManager.MAXIMUM_VERIFICATION_TIMEOUT,
+        )
+    }
+
+    private fun ownSessions(ctx: Context): List<PackageInstaller.SessionInfo> = runCatching {
+        ctx.packageManager.packageInstaller.mySessions.filter { it.appPackageName == ctx.packageName }
+    }.getOrDefault(emptyList())
+
+    /**
+     * Sixth review of row 1244: the same check as [abandonOwnSessions], abandoning nothing — the card asks it BEFORE the
+     * library copy, so an impatient «Instalar» never writes a whole ZIP only to find an install already going on. A session
+     * found becomes [currentSessionId] (its answer counts). Returns its id, or -1.
+     */
+    fun runningSession(context: Context, waitingForUser: Int = -1): Int {
+        val ctx = context.applicationContext
+        val now = System.currentTimeMillis()
+        val running = ownSessions(ctx).firstOrNull { !mayAbandon(ctx, it, waitingForUser, now) }?.sessionId ?: -1
+        if (running != -1) currentSessionId = running
+        return running
+    }
+
+    /**
+     * Abandons this app's own sessions that may be abandoned («Posponer», a new «Instalar»): never one the system may be
+     * installing (fourth to sixth reviews of row 1244). Returns false when such a session was left alone; it becomes
+     * [currentSessionId], so its answer is the one the card listens to.
+     */
+    fun abandonOwnSessions(context: Context, waitingForUser: Int = -1): Boolean {
         val ctx = context.applicationContext
         val installer = ctx.packageManager.packageInstaller
+        val now = System.currentTimeMillis()
         var installing = -1
-        runCatching {
-            installer.mySessions.filter { it.appPackageName == ctx.packageName }.forEach { old ->
-                if (UpdateBannerRules.mayAbandon(old.isActive, old.progress)) {
-                    runCatching { installer.abandonSession(old.sessionId) }
-                } else {
-                    installing = old.sessionId
-                }
+        ownSessions(ctx).forEach { old ->
+            if (mayAbandon(ctx, old, waitingForUser, now)) {
+                runCatching { installer.abandonSession(old.sessionId) }
+            } else {
+                installing = old.sessionId
             }
         }
         // Fifth review: the session the system is installing becomes the one whose answer the card listens to.
@@ -131,6 +164,8 @@ object UpdateSessionInstaller {
     internal const val MARKER_PREFS = "update_install_marker"
     internal const val MARKER_TARGET = "target"
     internal const val MARKER_AT = "at"
+    /** Sixth review: which session [MARKER_AT] belongs to, so a session's age since its commit is known after a restart. */
+    internal const val MARKER_SESSION = "session"
 
     /** How long after committing a session a «package replaced» still counts as this card's install. */
     internal const val MARKER_WINDOW_MS = 60L * 60L * 1000L
@@ -140,13 +175,13 @@ object UpdateSessionInstaller {
      * written, or [ALREADY_INSTALLING]. The new session becomes [currentSessionId] before the commit, so its answers are never
      * mistaken for stale ones.
      */
-    fun install(context: Context, apk: File, version: String): Int {
+    fun install(context: Context, apk: File, version: String, waitingForUser: Int = -1): Int {
         val ctx = context.applicationContext
         val installer = ctx.packageManager.packageInstaller
         // Row 1244 (review): a session left waiting for a confirmation the user never answered is abandoned first, so a new
         // «Instalar» never stacks a second pending install of the same APK. Their ABORTED answers name the old ids: ignored.
-        // One the system is already installing is left alone, and no second session is opened next to it.
-        if (!abandonOwnSessions(ctx)) {
+        // One the system may be installing is left alone, and no second session is opened next to it.
+        if (!abandonOwnSessions(ctx, waitingForUser)) {
             Timber.tag(TAG).i("an install is already running (session %d); no new session", currentSessionId)
             return ALREADY_INSTALLING
         }
@@ -177,7 +212,8 @@ object UpdateSessionInstaller {
                 // Read by UpdateReplacedReceiver in the new build: Android closes Aura to apply the update, so the user is
                 // told. Written synchronously and BEFORE the commit: the process may be gone right after it.
                 ctx.getSharedPreferences(MARKER_PREFS, Context.MODE_PRIVATE).edit()
-                    .putString(MARKER_TARGET, version).putLong(MARKER_AT, System.currentTimeMillis()).commit()
+                    .putString(MARKER_TARGET, version).putLong(MARKER_AT, System.currentTimeMillis())
+                    .putInt(MARKER_SESSION, sessionId).commit()
                 currentSessionId = sessionId
                 session.commit(pending.intentSender)
             }

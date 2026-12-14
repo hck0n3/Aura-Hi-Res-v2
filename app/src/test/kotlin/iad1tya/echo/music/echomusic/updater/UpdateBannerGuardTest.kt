@@ -94,8 +94,13 @@ class UpdateBannerGuardTest {
             .before("fun startInstall(")
         val backup = install.indexOf("UpdateBackup.beforeInstall(context)")
         val gate = install.indexOf("ApkVersionInspector.installGate(context, file, version)")
-        val session = install.indexOf("UpdateSessionInstaller.install(context, file, version)")
+        val session = install.indexOf("UpdateSessionInstaller.install(context, file, version, waiting)")
         assertTrue("backup, then the gate, then the session", backup in 0 until gate && gate < session)
+        // Sixth review of row 1244: an install that may still be going on is found BEFORE the copy (no ZIP per impatient tap).
+        val running = install.indexOf("if (withContext(Dispatchers.IO) { UpdateSessionInstaller.runningSession(context, waiting) } != -1) {")
+        assertTrue("the running-install check comes before the copy", running in 0 until backup)
+        assertTrue(install.after("UpdateSessionInstaller.runningSession(context, waiting) } != -1) {").before("if (!skipBackup) {")
+            .contains("alreadyInstalling(context)\n                step = UpdateBannerRules.Step.NONE\n                return@launch"))
         assertTrue(install.contains("UpdateApkFiles.InstallGate.INSTALL -> Unit"))
         // The finished file is checked as soon as the run names it, as on the update screen.
         assertTrue(banner.contains("fileCheck = when (withContext(Dispatchers.IO) { ApkVersionInspector.installGate(context, file, version) })"))
@@ -120,6 +125,11 @@ class UpdateBannerGuardTest {
         // Any other failure falls back to the system installer screen with the same file.
         assertTrue(banner.contains("is UpdateSessionInstaller.Result.Failed -> {"))
         assertTrue(banner.contains("openSystemInstaller(context, File(it.filePath))"))
+        // Sixth review of row 1244: only while the card is on screen — postponed or hidden, the installer never pops up.
+        assertTrue(banner.after("is UpdateSessionInstaller.Result.Failed -> {").before("openSystemInstaller(context, File(it.filePath))")
+            .contains("if (UpdateBannerRules.openInstallerOnFailure(cardVisible)) {"))
+        assertTrue(banner.contains("val cardVisible by androidx.compose.runtime.rememberUpdatedState(offer != null && shown && !postponed)"))
+        assertTrue(banner.contains("visible = offer != null && shown && !postponed,"))
         assertTrue(banner.contains("setDataAndType(uri, \"application/vnd.android.package-archive\")"))
     }
 
@@ -137,24 +147,35 @@ class UpdateBannerGuardTest {
         assertTrue(banner.contains("if (event == Lifecycle.Event.ON_PAUSE) {\n                stallCheck?.cancel()"))
         assertTrue(resume.contains("if (!lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return@launch"))
         assertTrue(banner.contains("sessionMoved = true\n            if (step == UpdateBannerRules.Step.STALLED) step = UpdateBannerRules.Step.INSTALLING"))
-        assertTrue(installer.contains("if (UpdateBannerRules.mayAbandon(old.isActive, old.progress)) {\n                    runCatching { installer.abandonSession(old.sessionId) }"))
-        assertTrue(installer.contains("if (!abandonOwnSessions(ctx)) {"))
+        assertTrue(installer.contains("if (mayAbandon(ctx, old, waitingForUser, now)) {\n                runCatching { installer.abandonSession(old.sessionId) }"))
+        assertTrue(installer.contains("if (!abandonOwnSessions(ctx, waitingForUser)) {"))
+        // Sixth review: the running-install check before the copy uses the same rule, and the age bound is the system's own
+        // longest verifier wait, measured from the commit marker of THAT session.
+        assertTrue(installer.contains("val running = ownSessions(ctx).firstOrNull { !mayAbandon(ctx, it, waitingForUser, now) }?.sessionId ?: -1"))
+        assertTrue(installer.contains("staleAfterMs = PackageManager.MAXIMUM_VERIFICATION_TIMEOUT,"))
+        assertTrue(installer.contains("val committedAt = if (marker.getInt(MARKER_SESSION, -1) == old.sessionId) marker.getLong(MARKER_AT, 0L) else 0L"))
+        assertTrue(installer.contains(".putInt(MARKER_SESSION, sessionId).commit()"))
+        // The session Android asked to confirm and that did not move is passed down, read BEFORE install() resets the flags.
+        assertTrue(banner.contains("if (awaitingUser && !sessionMoved) UpdateSessionInstaller.currentSessionId else -1"))
+        val installFn = banner.after("fun install(file: File, version: String, skipBackup: Boolean) {")
+        assertTrue(installFn.indexOf("val waiting = waitingSession(awaitingUser, sessionMoved)") in 0 until installFn.indexOf("awaitingUser = false"))
         // Fifth review: an install already running never leaves the card on «Instalando…» without a way out, and that
         // session's own answer still counts.
-        val afterSession = banner.after("val sessionId = withContext(Dispatchers.IO) { UpdateSessionInstaller.install(context, file, version) }")
+        val afterSession = banner.after("val sessionId = withContext(Dispatchers.IO) { UpdateSessionInstaller.install(context, file, version, waiting) }")
         assertTrue(afterSession.contains("} else if (sessionId == UpdateSessionInstaller.ALREADY_INSTALLING) {"))
-        assertTrue(afterSession.before("R.string.update_card_already_installing").contains("step = UpdateBannerRules.Step.NONE"))
+        assertTrue(afterSession.after("} else if (sessionId == UpdateSessionInstaller.ALREADY_INSTALLING) {").before("alreadyInstalling(context)").contains("step = UpdateBannerRules.Step.NONE"))
+        assertTrue(banner.after("private fun alreadyInstalling(context: Context) {").contains("R.string.update_card_already_installing"))
         assertTrue(installer.contains("currentSessionId = installing\n        return installing == -1"))
         assertTrue(banner.contains("installer.registerSessionCallback(callback, android.os.Handler(android.os.Looper.getMainLooper()))"))
         assertTrue(banner.contains("onDispose { runCatching { installer.unregisterSessionCallback(callback) } }"))
         assertTrue(banner.contains("Phase.READY, Phase.INSTALL_STALLED -> listOf(Triple(R.string.update_card_postpone, true, onPostpone), Triple(R.string.install, false, onInstall))"))
-        val install = installer.after("fun install(context: Context, apk: File, version: String): Int {")
-        assertTrue("old sessions go before a new one", install.indexOf("abandonOwnSessions(ctx)") in 0 until install.indexOf("installer.createSession(params)"))
+        val install = installer.after("fun install(context: Context, apk: File, version: String, waitingForUser: Int = -1): Int {")
+        assertTrue("old sessions go before a new one", install.indexOf("abandonOwnSessions(ctx, waitingForUser)") in 0 until install.indexOf("installer.createSession(params)"))
         // A second tap never starts another install while one is alive; «Posponer» gives a waiting session back.
         assertTrue(banner.contains("if (installJob?.isActive == true) return"))
         assertTrue(banner.contains("installJob = lifecycleOwner.lifecycleScope.launch {"))
         val postpone = banner.after("onPostpone = {").before("onCancel = {")
-        assertTrue(postpone.contains("UpdateSessionInstaller.abandonOwnSessions(context)"))
+        assertTrue(postpone.contains("UpdateSessionInstaller.abandonOwnSessions(context, waiting)"))
     }
 
     @Test
@@ -171,8 +192,8 @@ class UpdateBannerGuardTest {
         assertTrue(installer.contains("if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return@runCatching false"))
         assertTrue(installer.contains("channel == null || channel.importance != NotificationManager.IMPORTANCE_NONE"))
         // The marker is on disk before the commit (the process may die right after it).
-        val install = installer.after("fun install(context: Context, apk: File, version: String): Int {")
-        assertTrue(install.indexOf(".putLong(MARKER_AT, System.currentTimeMillis()).commit()") in 0 until install.indexOf("session.commit(pending.intentSender)"))
+        val install = installer.after("fun install(context: Context, apk: File, version: String, waitingForUser: Int = -1): Int {")
+        assertTrue(install.indexOf(".putInt(MARKER_SESSION, sessionId).commit()") in 0 until install.indexOf("session.commit(pending.intentSender)"))
     }
 
     @Test
@@ -189,7 +210,13 @@ class UpdateBannerGuardTest {
     @Test
     fun `the copy before installing is the backup screen's own ZIP and never replaces a good copy with an empty one`() {
         val backup = main("echomusic/updater/UpdateBackup.kt")
-        assertEquals(3, Regex("BackupRestoreViewModel\\.LibraryBackupZip\\.write\\(ctx, MusicDatabaseEntryPoint\\.get\\(ctx\\), ").findAll(backup).count())
+        // SAF (temporary name, and again under the final name only where the provider cannot rename), MediaStore, Android 8–9.
+        assertEquals(4, Regex("BackupRestoreViewModel\\.LibraryBackupZip\\.write\\(ctx, MusicDatabaseEntryPoint\\.get\\(ctx\\), ").findAll(backup).count())
+        // Sixth review of row 1244: a copy cut short by Android closing Aura is never named like a finished one.
+        assertTrue(backup.contains("dir.createFile(MIME, UpdateBannerRules.partialBackupName(name))"))
+        assertTrue(backup.contains("if (!runCatching { file.renameTo(name) }.getOrDefault(false)) {"))
+        assertTrue(backup.contains("LibraryBackupZip.write(ctx, MusicDatabaseEntryPoint.get(ctx), Uri.fromFile(partial))\n            if (!partial.renameTo(target)) throw java.io.IOException(\"rename failed\")"))
+        assertTrue(backup.contains("put(MediaStore.Downloads.IS_PENDING, 1)"))
         assertTrue(backup.contains("if (size == 0) {"))
         // Row 19: never while a restore copies song.db; the card then does not install.
         assertTrue(backup.contains("if (CrashHandler.isRestoring) return@withContext Outcome.RESTORING"))

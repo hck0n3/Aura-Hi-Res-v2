@@ -96,30 +96,59 @@ object UpdateBannerRules {
      */
     const val INSTALL_STALL_MS = 8_000L
 
-    /** Android's session progress: up to 0.8 the APK is written and the session waits; above it, the system is installing. */
+    /**
+     * Android's session progress (AOSP PackageInstallerSession.computeProgressLocked, Android 10–14): the client's part is
+     * 0.8 (the commit sets it), parsing the APK adds 0.1 (mInternalProgress 0.5 × 0.2). So 0.9 = parsed, and parsing runs
+     * when the system installs — on Android 12/12L also BEFORE it may ask the user to confirm (sixth review, see [mayAbandon]).
+     */
     private const val SESSION_WRITTEN = 0.8f
 
     fun installing(progress: Float): Boolean = progress > SESSION_WRITTEN + 0.01f
 
     /**
-     * Row 1244 (third review): «La instalación no terminó» only when Android asked the user to confirm ([awaitingUser]), the
-     * session did not move on since ([sessionMoved]: active or progressing) and it still exists and waits ([progress] null =
-     * gone: installed, or finished with an answer of its own).
+     * Row 1244: «La instalación no terminó» only when Android asked the user to confirm ([awaitingUser]), the session did
+     * not move on since ([sessionMoved]) and it still exists ([progress] null = gone: installed, or finished with an answer
+     * of its own). Sixth review: the progress LEVEL no longer decides — on Android 12/12L a session waiting for the user is
+     * already at 0.9 (parsed before the silent-update throttle sends it to the user). What tells a confirmed session is the
+     * movement Android reports after the confirmation: on 10–14 the install pass parses again and publishes its progress
+     * (computeProgressLocked(forcePublish = true)), and on 14 the session also turns active again.
      */
     fun installStalled(awaitingUser: Boolean, sessionMoved: Boolean, progress: Float?): Boolean =
-        awaitingUser && !sessionMoved && progress != null && !installing(progress)
+        awaitingUser && !sessionMoved && progress != null
 
     /**
-     * Only a session the system is not installing may be abandoned (fourth review of row 1244). Aura reports no write
-     * progress and the commit sets the session to 0.8, so below 0.8 it was never committed — an orphan left by a process that
-     * died while writing, still «active» because only close() deactivates it (fifth review): abandonable. Protected: past 0.8
-     * (installing, Android 10–11), or active at 0.8 (confirmed and installing, Android 12+). A session waiting for the user's
-     * confirmation (not active, 0.8) stays abandonable.
+     * Whether one of Aura's own sessions may be abandoned (a new «Instalar», «Posponer»). Abandoning one the system is
+     * installing could break the install the user just confirmed (fourth review), so by its state alone a session is
+     * protected once it was committed and is moving: past 0.8 (parsed: installing; AOSP 10–14 read), or active at 0.8
+     * (committed and not yet sent to the user; on Android 14 also confirmed, which reactivates it). On Android 12–13 a
+     * confirmed session stays INACTIVE and is protected only by reaching 0.9.
+     * Below 0.8 it was never committed: an orphan left by a process that died while writing, still «active» because only
+     * close() deactivates it (fifth review) — abandonable. Waiting for the user is (inactive, 0.8) on 10–11 and 13–14, but
+     * (inactive, 0.9) on Android 12/12L, the same state as a confirmed install there (sixth review). Two things settle it:
+     * [waitingForUser] — the card got Android's «confirm» answer for this session and saw no movement since (on 12 an
+     * abandon after the confirmed install was handed over is ignored by the system anyway: «Ignoring abandon after commit
+     * relinquished control») — and [committedAgoMs] — the time since Aura committed it; past [staleAfterMs] (the caller
+     * passes PackageManager.MAXIMUM_VERIFICATION_TIMEOUT, the longest the system waits for the verifier) a session still
+     * there is no install in progress. A clock set back (negative age) or an unknown age protects it.
      */
-    fun mayAbandon(active: Boolean, progress: Float): Boolean = !(installing(progress) || (active && progress >= COMMITTED))
+    fun mayAbandon(
+        active: Boolean,
+        progress: Float,
+        waitingForUser: Boolean = false,
+        committedAgoMs: Long? = null,
+        staleAfterMs: Long = Long.MAX_VALUE,
+    ): Boolean = waitingForUser ||
+        !(installing(progress) || (active && progress >= COMMITTED)) ||
+        (committedAgoMs != null && committedAgoMs >= staleAfterMs)
 
     /** The session progress once committed (the client's part, 0.8, complete). */
     private const val COMMITTED = SESSION_WRITTEN - 0.01f
+
+    /**
+     * Sixth review: a session's answer that would open the system installer screen (any failure but «closed» or «blocked»)
+     * only does so while the card is on screen; postponed or hidden, the card just goes back to «Instalar».
+     */
+    fun openInstallerOnFailure(cardVisible: Boolean): Boolean = cardVisible
 
     /** Row 1244 (third review): an answer counts only for the session the card is waiting for. */
     fun resultApplies(resultSessionId: Int, currentSessionId: Int): Boolean = currentSessionId > 0 && resultSessionId == currentSessionId
@@ -165,11 +194,24 @@ object UpdateBannerRules {
     fun isPreUpdateBackup(name: String): Boolean = BACKUP_NAME.matches(name)
 
     /**
+     * Sixth review: the SAF and Android 8–9 copies are written under this temporary name and renamed when complete, so a
+     * copy cut short (Android may close Aura in the middle of the ZIP) never looks like the newest pre-update copy.
+     */
+    const val PARTIAL_SUFFIX = ".part"
+
+    fun partialBackupName(name: String): String = name + PARTIAL_SUFFIX
+
+    /** A temporary copy left by a write that never finished (only of this name pattern). */
+    fun isPartialBackup(name: String): Boolean =
+        name.endsWith(PARTIAL_SUFFIX) && isPreUpdateBackup(name.removeSuffix(PARTIAL_SUFFIX))
+
+    /**
      * Only the newest pre-update copy is kept: every OTHER file of that name pattern goes, never a file of any other name.
-     * [shrunk] (row 1176): the library is under half its last copied size, so nothing earlier is deleted.
+     * [shrunk] (row 1176): the library is under half its last copied size, so nothing earlier is deleted. Temporary copies
+     * left by an unfinished write ([isPartialBackup]) always go: they are not copies of the library.
      */
     fun backupsToDelete(names: List<String>, keep: String, shrunk: Boolean = false): List<String> =
-        if (shrunk) emptyList() else names.filter { it != keep && isPreUpdateBackup(it) }
+        names.filter { it != keep && (isPartialBackup(it) || (!shrunk && isPreUpdateBackup(it))) }
 
     /** Row 1176's rule, the same as the automatic copies' ([iad1tya.echo.music.backup.AutoBackupPolicy.isShrunk]). */
     fun libraryShrunk(librarySize: Int, lastFullSize: Int): Boolean =

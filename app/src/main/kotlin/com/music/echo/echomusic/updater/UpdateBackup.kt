@@ -92,14 +92,24 @@ object UpdateBackup {
         outcome
     }
 
+    /**
+     * Sixth review of row 1244: written under a temporary name ([UpdateBannerRules.partialBackupName]) and renamed once the
+     * ZIP is complete — Android may close Aura in the middle of it, and a cut copy must never be the newest one. A provider
+     * that cannot rename gets the copy written again under its final name.
+     */
     private fun writeToFolder(ctx: Context, dir: DocumentFile, name: String, shrunk: Boolean): Outcome {
-        val file = runCatching { dir.createFile(MIME, name) }.getOrNull() ?: return Outcome.FAILED
-        val written = runCatching {
-            BackupRestoreViewModel.LibraryBackupZip.write(ctx, MusicDatabaseEntryPoint.get(ctx), file.uri)
-        }
-        if (written.isFailure) {
+        var file = runCatching { dir.createFile(MIME, UpdateBannerRules.partialBackupName(name)) }.getOrNull() ?: return Outcome.FAILED
+        if (runCatching { BackupRestoreViewModel.LibraryBackupZip.write(ctx, MusicDatabaseEntryPoint.get(ctx), file.uri) }.isFailure) {
             runCatching { file.delete() }
             return Outcome.FAILED
+        }
+        if (!runCatching { file.renameTo(name) }.getOrDefault(false)) {
+            runCatching { file.delete() }
+            file = runCatching { dir.createFile(MIME, name) }.getOrNull() ?: return Outcome.FAILED
+            if (runCatching { BackupRestoreViewModel.LibraryBackupZip.write(ctx, MusicDatabaseEntryPoint.get(ctx), file.uri) }.isFailure) {
+                runCatching { file.delete() }
+                return Outcome.FAILED
+            }
         }
         val keep = runCatching { file.name }.getOrNull() ?: name
         runCatching {
@@ -165,12 +175,15 @@ object UpdateBackup {
         }
         val dir = File(base, PUBLIC_SUBDIR)
         val target = File(dir, name)
+        // Sixth review: a temporary name, renamed once complete (same folder: an atomic rename), as in [writeToFolder].
+        val partial = File(dir, UpdateBannerRules.partialBackupName(name))
         val written = runCatching {
             if (!dir.isDirectory && !dir.mkdirs()) throw java.io.IOException("no folder")
-            BackupRestoreViewModel.LibraryBackupZip.write(ctx, MusicDatabaseEntryPoint.get(ctx), Uri.fromFile(target))
+            BackupRestoreViewModel.LibraryBackupZip.write(ctx, MusicDatabaseEntryPoint.get(ctx), Uri.fromFile(partial))
+            if (!partial.renameTo(target)) throw java.io.IOException("rename failed")
         }
         if (written.isFailure) {
-            runCatching { target.delete() }
+            runCatching { partial.delete() }
             return Outcome.FAILED
         }
         val names = dir.listFiles()?.filter { it.isFile }?.map { it.name }.orEmpty()

@@ -92,7 +92,10 @@ class UpdateBannerRulesTest {
     fun `a session is stalled only while it waits for the user, never while it installs`() {
         assertTrue(UpdateBannerRules.installStalled(awaitingUser = true, sessionMoved = false, progress = 0.8f))
         assertFalse("no confirmation was asked: a silent install in progress", UpdateBannerRules.installStalled(false, false, 0.8f))
-        assertFalse("confirmed: installing", UpdateBannerRules.installStalled(true, false, 0.9f))
+        // Sixth review: Android 12/12L parses BEFORE sending the session to the user, so a session waiting there reads 0.9;
+        // only the movement Android reports after a confirmation tells it is installing.
+        assertTrue("Android 12: waiting at 0.9", UpdateBannerRules.installStalled(true, false, 0.9f))
+        assertFalse("confirmed: its progress was published again", UpdateBannerRules.installStalled(true, true, 0.9f))
         assertFalse("confirmed: the session turned active", UpdateBannerRules.installStalled(true, true, 0.8f))
         assertFalse("the session is gone (installed or answered)", UpdateBannerRules.installStalled(true, false, null))
         assertTrue(UpdateBannerRules.installing(0.85f))
@@ -108,6 +111,19 @@ class UpdateBannerRulesTest {
         // Fifth review: never committed (Aura died while writing it: still active, progress 0) — an orphan, abandonable.
         assertTrue(UpdateBannerRules.mayAbandon(active = true, progress = 0f))
         assertTrue(UpdateBannerRules.mayAbandon(active = true, progress = 0.5f))
+        // Sixth review: on Android 12/12L a session waiting for the user is (inactive, 0.9), like a confirmed one on 12–13.
+        // The card's own knowledge (Android asked to confirm it, nothing moved since) lets it go...
+        assertTrue(UpdateBannerRules.mayAbandon(active = false, progress = 0.9f, waitingForUser = true))
+        // ...and so does its age past the system's longest verifier wait; younger, unknown or a clock set back: protected.
+        val hour = 60L * 60L * 1000L
+        assertTrue(UpdateBannerRules.mayAbandon(false, 0.9f, committedAgoMs = hour, staleAfterMs = hour))
+        assertTrue(UpdateBannerRules.mayAbandon(true, 0.8f, committedAgoMs = hour + 1, staleAfterMs = hour))
+        assertFalse(UpdateBannerRules.mayAbandon(false, 0.9f, committedAgoMs = hour - 1, staleAfterMs = hour))
+        assertFalse(UpdateBannerRules.mayAbandon(false, 0.9f, committedAgoMs = null, staleAfterMs = hour))
+        assertFalse(UpdateBannerRules.mayAbandon(false, 0.9f, committedAgoMs = -5_000L, staleAfterMs = hour))
+        // A failure opens the system installer screen only while the card is on screen (not postponed nor hidden).
+        assertTrue(UpdateBannerRules.openInstallerOnFailure(cardVisible = true))
+        assertFalse(UpdateBannerRules.openInstallerOnFailure(cardVisible = false))
     }
 
     @Test
@@ -158,6 +174,14 @@ class UpdateBannerRulesTest {
         assertEquals(listOf("Aura_antes_de_actualizar_20261201000000.backup"), UpdateBannerRules.backupsToDelete(folder, keep = name))
         // Row 1176: a library under half its last copied size deletes no earlier copy.
         assertEquals(emptyList<String>(), UpdateBannerRules.backupsToDelete(folder, keep = name, shrunk = true))
+        // Sixth review: a copy is written under a temporary name; one left by a write that never finished always goes, even
+        // with a shrunk library, and never anything else ending in .part.
+        val partial = UpdateBannerRules.partialBackupName("Aura_antes_de_actualizar_20261210000000.backup")
+        assertEquals("Aura_antes_de_actualizar_20261210000000.backup.part", partial)
+        assertTrue(UpdateBannerRules.isPartialBackup(partial))
+        assertFalse("a finished copy is not partial", UpdateBannerRules.isPreUpdateBackup(partial))
+        assertFalse(UpdateBannerRules.isPartialBackup("mine.part"))
+        assertEquals(listOf(partial), UpdateBannerRules.backupsToDelete(folder + partial + "mine.part", keep = name, shrunk = true))
         assertTrue(UpdateBannerRules.libraryShrunk(librarySize = 40, lastFullSize = 100))
         assertFalse(UpdateBannerRules.libraryShrunk(60, 100))
         assertFalse("no reference yet", UpdateBannerRules.libraryShrunk(1, 0))
