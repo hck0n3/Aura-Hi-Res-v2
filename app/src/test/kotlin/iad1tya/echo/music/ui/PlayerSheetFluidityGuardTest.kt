@@ -32,7 +32,8 @@ class PlayerSheetFluidityGuardTest {
     @Test
     fun `a tapped expand composes the player before the spring starts and never leaves it composed`() {
         val sheet = main("ui/component/BottomSheet.kt")
-        assertTrue("el contenido se compone también con contentWarm", sheet.contains("if (!state.isCollapsed || state.contentWarm)"))
+        // Row 1196 (review 2): a drag the page handed to the sheet also holds the content until it ends through the sheet.
+        assertTrue("el contenido se compone también con contentWarm", sheet.contains("if (!state.isCollapsed || state.contentWarm || state.contentHeld) {"))
         val expand = sheet.substringAfter("fun expand(animationSpec: AnimationSpec<Dp>)").substringBefore("private fun collapse()")
         assertTrue(expand.contains("contentWarm = true"))
         assertTrue("dos fotogramas de calentamiento antes de animar", expand.split("withFrameNanos").size - 1 == 2)
