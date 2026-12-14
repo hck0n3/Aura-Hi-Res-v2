@@ -147,11 +147,16 @@ object Paxsenix {
         emptyList()
     }
 
+    /**
+     * [isSameSong] gets each hit's title, artist and length in seconds (any of them may be missing); only hits it accepts
+     * are fetched (Aura row 1233).
+     */
     suspend fun getLyrics(
         title: String,
         artist: String,
         duration: Int,
         album: String? = null,
+        isSameSong: (title: String?, artist: String?, seconds: Double?) -> Boolean,
     ): Result<String> = runCatching {
         val cleanedTitle = cleanTitle(title)
         val cleanedArtist = cleanArtist(artist)
@@ -176,6 +181,7 @@ object Paxsenix {
             val searchResults = search(query)
             if (searchResults.isEmpty()) continue
             val scored = scoreAndFilterResults(searchResults, title, artist, duration)
+                .filter { (result, _) -> isSameSong(result.displayName, result.displayArtist, result.duration?.let { it / 1000.0 }) }
             if (scored.isNotEmpty()) {
                 allResults = scored
                 break

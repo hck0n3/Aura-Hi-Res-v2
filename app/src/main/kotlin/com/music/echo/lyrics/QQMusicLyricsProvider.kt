@@ -54,7 +54,7 @@ object QQMusicLyricsProvider : LyricsProvider {
                 header(HttpHeaders.UserAgent, LyricsSourceSupport.USER_AGENT)
                 header("Referer", REFERER)
             }.bodyAsText()
-            val mid = pickMid(detail, duration) ?: throw LyricsSourceMiss("No QQ Music match")
+            val mid = pickMid(detail, duration, title, artist) ?: throw LyricsSourceMiss("No QQ Music match")
             val lyric = LyricsSourceSupport.client.get(
                 "https://c.y.qq.com/lyric/fcgi-bin/fcg_query_lyric_new.fcg?songmid=$mid&format=json&nobase64=1"
             ) {
@@ -73,10 +73,25 @@ object QQMusicLyricsProvider : LyricsProvider {
             .filter { SONG_MID.matches(it) }
     }
 
-    /** `data[]`; QQ reports the length in whole seconds, as `interval`. */
-    internal fun pickMid(detailBody: String, durationSeconds: Int): String? {
+    /**
+     * `data[]`; QQ reports the length in whole seconds, as `interval`. Only the songs that are this song
+     * ([LyricsSongMatch], row 1233: `name`, `singer[].name`), then the closest in length.
+     */
+    internal fun pickMid(detailBody: String, durationSeconds: Int, title: String, artist: String): String? {
         val root = Json.parseToJsonElement(detailBody) as? JsonObject ?: return null
         val songs = (root["data"] as? JsonArray)?.mapNotNull { it as? JsonObject }.orEmpty()
+            .filter { song ->
+                LyricsSongMatch.isSameSong(
+                    title,
+                    artist,
+                    durationSeconds,
+                    (song["name"] as? JsonPrimitive)?.contentOrNull,
+                    (song["singer"] as? JsonArray)
+                        ?.mapNotNull { ((it as? JsonObject)?.get("name") as? JsonPrimitive)?.contentOrNull }
+                        ?.joinToString(", "),
+                    (song["interval"] as? JsonPrimitive)?.longOrNull?.toDouble(),
+                )
+            }
         val hit = LyricsSourceSupport.bestByDuration(durationSeconds, songs) { song ->
             (song["interval"] as? JsonPrimitive)?.longOrNull?.toDouble()
         }

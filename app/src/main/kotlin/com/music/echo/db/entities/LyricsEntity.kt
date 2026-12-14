@@ -53,7 +53,9 @@ data class LyricsEntity(
          *
          * 1 = LrcLib no longer accepts a duration-only match on a result set that was not
          *     constrained by artist (the wrong-artist / wrong-song lyrics bug).
+         * 2 = KuGou, Netease, QQ Music, YouLyPlus, Paxsenix and Unison only accept a hit that is the
+         *     playing song (LyricsSongMatch, row 1233).
          */
-        const val CURRENT_MATCH_RULES = 1
+        const val CURRENT_MATCH_RULES = 2
     }
 }

@@ -75,10 +75,10 @@ class LimusicNeteaseQQParsingTest {
               {"id":1002,"name":"x","duration":233700},
               {"id":1003,"name":"x","duration":231000}]},"code":200}
             """.trimIndent()
-        assertEquals(1002L, NeteaseLyricsProvider.pickSongId(search, 234))
-        assertEquals("no length on our side: the first hit stands", 1001L, NeteaseLyricsProvider.pickSongId(search, -1))
-        assertNull("every hit too far off", NeteaseLyricsProvider.pickSongId(search, 300))
-        assertNull(NeteaseLyricsProvider.pickSongId("""{"result":{"songCount":0},"code":200}""", 234))
+        assertEquals(1002L, NeteaseLyricsProvider.pickSongId(search, 234, "x", "y"))
+        assertEquals("no length on our side: the first hit stands", 1001L, NeteaseLyricsProvider.pickSongId(search, -1, "x", "y"))
+        assertNull("every hit too far off", NeteaseLyricsProvider.pickSongId(search, 300, "x", "y"))
+        assertNull(NeteaseLyricsProvider.pickSongId("""{"result":{"songCount":0},"code":200}""", 234, "x", "y"))
     }
 
     @Test
@@ -101,10 +101,10 @@ class LimusicNeteaseQQParsingTest {
         assertEquals(listOf("001abc", "002def"), QQMusicLyricsProvider.songMids(smartbox))
         assertEquals(emptyList<String>(), QQMusicLyricsProvider.songMids("""{"code":0,"data":{}}"""))
 
-        val detail = """{"code":0,"data":[{"mid":"001abc","interval":263},{"mid":"002def","interval":233}]}"""
-        assertEquals("002def", QQMusicLyricsProvider.pickMid(detail, 234))
-        assertEquals("001abc", QQMusicLyricsProvider.pickMid(detail, 0))
-        assertNull(QQMusicLyricsProvider.pickMid(detail, 400))
+        val detail = """{"code":0,"data":[{"mid":"001abc","name":"x","interval":263},{"mid":"002def","name":"x","interval":233}]}"""
+        assertEquals("002def", QQMusicLyricsProvider.pickMid(detail, 234, "x", "y"))
+        assertEquals("001abc", QQMusicLyricsProvider.pickMid(detail, 0, "x", "y"))
+        assertNull(QQMusicLyricsProvider.pickMid(detail, 400, "x", "y"))
     }
 
     @Test

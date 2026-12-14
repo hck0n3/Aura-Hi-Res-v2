@@ -51,7 +51,7 @@ object NeteaseLyricsProvider : LyricsProvider {
                     append("offset", "0")
                 }))
             }.bodyAsText()
-            val songId = pickSongId(search, duration) ?: throw LyricsSourceMiss("No Netease match")
+            val songId = pickSongId(search, duration, title, artist) ?: throw LyricsSourceMiss("No Netease match")
             val lyric = LyricsSourceSupport.client.get("https://music.163.com/api/song/lyric") {
                 header(HttpHeaders.UserAgent, LyricsSourceSupport.USER_AGENT)
                 header("Referer", REFERER)
@@ -63,12 +63,27 @@ object NeteaseLyricsProvider : LyricsProvider {
             lyricFrom(lyric) ?: throw LyricsSourceMiss("Lyrics unavailable")
         }.onFailure { e -> Timber.tag(name).d("Lyrics fetch failed: ${e.message}") }
 
-    /** `result.songs[]`; Netease reports `duration` in milliseconds. */
-    internal fun pickSongId(searchBody: String, durationSeconds: Int): Long? {
+    /**
+     * `result.songs[]`; Netease reports `duration` in milliseconds. Only the hits that are this song
+     * ([LyricsSongMatch], row 1233: `name`, `artists[].name`), then the closest in length.
+     */
+    internal fun pickSongId(searchBody: String, durationSeconds: Int, title: String, artist: String): Long? {
         val root = Json.parseToJsonElement(searchBody) as? JsonObject ?: return null
         val songs = ((root["result"] as? JsonObject)?.get("songs") as? JsonArray)
             ?.mapNotNull { it as? JsonObject }
             .orEmpty()
+            .filter { song ->
+                LyricsSongMatch.isSameSong(
+                    title,
+                    artist,
+                    durationSeconds,
+                    (song["name"] as? JsonPrimitive)?.contentOrNull,
+                    (song["artists"] as? JsonArray)
+                        ?.mapNotNull { ((it as? JsonObject)?.get("name") as? JsonPrimitive)?.contentOrNull }
+                        ?.joinToString(", "),
+                    (song["duration"] as? JsonPrimitive)?.longOrNull?.let { it / 1000.0 },
+                )
+            }
         val hit = LyricsSourceSupport.bestByDuration(durationSeconds, songs) { song ->
             (song["duration"] as? JsonPrimitive)?.longOrNull?.let { it / 1000.0 }
         }

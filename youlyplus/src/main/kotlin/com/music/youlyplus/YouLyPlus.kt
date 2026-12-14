@@ -15,6 +15,9 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.selects.select
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -73,6 +76,8 @@ object YouLyPlus {
      * Fetch lyrics by racing all servers in parallel.
      * Returns the first non-blank result; records the winning server so future
      * calls skip the slow ones.
+     * An answer that names its song must pass [isSameSong] (title, artist, length in seconds; Aura row 1233);
+     * one that names none is the server's own match for the title and artist asked.
      */
     suspend fun getLyrics(
         title: String,
@@ -81,6 +86,7 @@ object YouLyPlus {
         album: String? = null,
         id: String? = null,
         isrc: String? = null,
+        isSameSong: (title: String?, artist: String?, seconds: Double?) -> Boolean,
     ): Result<String> = runCatching {
         val scope = CoroutineScope(Dispatchers.IO)
         val jobs = servers.map { server ->
@@ -100,7 +106,7 @@ object YouLyPlus {
                 }
                 remaining.removeAll { it.first == winServer }
 
-                val lrc = winLyrics?.let { resp ->
+                val lrc = winLyrics?.takeIf { it.isSameSongOrUnnamed(isSameSong) }?.let { resp ->
                     resp.syncedLyrics?.takeIf { it.isNotBlank() }
                         ?: resp.lyrics?.convertToLrc()?.takeIf { it.isNotBlank() }
                         ?: resp.plainLyrics?.takeIf { it.isNotBlank() }
@@ -115,6 +121,16 @@ object YouLyPlus {
             scope.coroutineContext.cancelChildren()
         }
     }
+
+    private fun LyricsResponse.isSameSongOrUnnamed(
+        isSameSong: (title: String?, artist: String?, seconds: Double?) -> Boolean,
+    ): Boolean {
+        val theirTitle = metadata?.text("title") ?: trackName
+        if (theirTitle.isNullOrBlank()) return true
+        return isSameSong(theirTitle, metadata?.text("artist") ?: artistName, duration)
+    }
+
+    private fun JsonObject.text(key: String): String? = (get(key) as? JsonPrimitive)?.contentOrNull
 
     /**
      * Collect all lyrics options across servers; invokes [callback] for each

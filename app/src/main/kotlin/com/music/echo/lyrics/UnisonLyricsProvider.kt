@@ -27,7 +27,10 @@ object UnisonLyricsProvider : LyricsProvider {
                 title = title,
                 artist = artist,
                 album = album,
-                durationSeconds = duration
+                durationSeconds = duration,
+                isSameSong = { theirTitle, theirArtist, theirSeconds ->
+                    LyricsSongMatch.isSameSong(title, artist, duration, theirTitle, theirArtist, theirSeconds)
+                },
             ).map { convertIfTTML(it) }
         }.getOrElse { e ->
             when (e) {

@@ -22,7 +22,9 @@ object YouLyPlusLyricsProvider : LyricsProvider {
         album: String?,
     ): Result<String> {
         return runCatching {
-            YouLyPlus.getLyrics(title, artist, duration, album, id)
+            YouLyPlus.getLyrics(title, artist, duration, album, id) { theirTitle, theirArtist, theirSeconds ->
+                LyricsSongMatch.isSameSong(title, artist, duration, theirTitle, theirArtist, theirSeconds)
+            }
         }.getOrElse { e ->
             when (e) {
                 is CancellationException -> throw e

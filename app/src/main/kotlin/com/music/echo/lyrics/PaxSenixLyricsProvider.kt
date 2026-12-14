@@ -31,7 +31,9 @@ object PaxSenixLyricsProvider : LyricsProvider {
     ): Result<String> {
         Timber.tag(TAG).d("getLyrics: title='$title', artist='$artist', duration=$duration")
         return runCatching {
-            Paxsenix.getLyrics(title, artist, duration, album)
+            Paxsenix.getLyrics(title, artist, duration, album) { theirTitle, theirArtist, theirSeconds ->
+                LyricsSongMatch.isSameSong(title, artist, duration, theirTitle, theirArtist, theirSeconds)
+            }
         }.getOrElse { e ->
             // Silent failure — no stacktrace spam
             when (e) {

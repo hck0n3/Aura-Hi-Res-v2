@@ -46,6 +46,13 @@ object LyricsMatchRepair {
     private val SUSPECT_PROVIDERS = setOf("LrcLib", "Unknown")
 
     /**
+     * Row 1233 (rules 2): providers whose stored rows can be a search hit taken without checking it was the playing
+     * song. Rows from [SUSPECT_PROVIDERS] already re-checked under rules 1 are not asked again: their matching did not
+     * change.
+     */
+    private val SUSPECT_BEFORE_RULES_2 = setOf("Kugou", "Netease", "QQMusic", "YouLyPlus", "Paxsenix", "Unison")
+
+    /**
      * One re-check attempt per song per process. Bounds the cost when the re-check cannot conclude -
      * offline, or every provider timed out. Deliberately NOT persisted: an inconclusive attempt must
      * be retried on a later run, because the row is still unverified and may still be wrong.
@@ -95,7 +102,9 @@ object LyricsMatchRepair {
 
         // Rows from providers the bug could not have produced are settled without a request. This is
         // what keeps the repair from re-fetching a whole library's worth of correct lyrics.
-        if (stored.provider !in SUSPECT_PROVIDERS) {
+        val suspect = (stored.provider in SUSPECT_PROVIDERS && stored.matchRulesVersion < 1) ||
+            stored.provider in SUSPECT_BEFORE_RULES_2
+        if (!suspect) {
             database.query { markLyricsMatchVerified(stored.id, CURRENT_MATCH_RULES) }
             return
         }

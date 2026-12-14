@@ -19,7 +19,7 @@ import kotlin.math.abs
 
 /**
  * lrc.red: a search by "title artist", the hit that is the same song (same name, an artist in common, a
- * length within [DURATION_TOLERANCE_SECONDS]), then its TTML, word- or line-timed. The TTML goes through
+ * length within [LyricsSongMatch.DURATION_TOLERANCE_SECONDS]), then its TTML, word- or line-timed. The TTML goes through
  * the same [TTMLParser] as BetterLyrics, so word timings reach the karaoke sweep (rows 233/234).
  * Adapted from mostafaalagamy/Metrolist `LrcredLyricsProvider` and maxrave-dev/core `LyricsSourceSearch.lrcRed`
  * (GPL-3.0).
@@ -29,9 +29,6 @@ object LrcRedLyricsProvider : LyricsProvider {
 
     private const val SEARCH_URL = "https://lrc.red/api/v1"
     private const val ORIGIN = "https://lrc.red"
-
-    /** The length window the SimpMusic provider uses. */
-    private const val DURATION_TOLERANCE_SECONDS = 10.0
 
     /** Within this, two hits count as the same recording and the word-timed one is preferred (Metrolist's window). */
     private const val SAME_RECORDING_SECONDS = 2.0
@@ -97,26 +94,21 @@ object LrcRedLyricsProvider : LyricsProvider {
      * does not decide.
      */
     internal fun pickLyricsUrls(searchBody: String, title: String, artist: String, durationSeconds: Int): List<String> {
-        val wantedTitle = titleKey(title)
-        if (wantedTitle.isEmpty()) return emptyList()
-        val wantedArtists = artistKeys(artist)
         return json.decodeFromString<SearchAnswer>(searchBody).results
             .mapNotNull { hit ->
                 val url = hit.lyricsUrl?.trim()?.let { if (it.startsWith("/")) ORIGIN + it else it }
                     ?.takeIf { it.startsWith("$ORIGIN/") } ?: return@mapNotNull null
                 if (hit.timingType != "word" && hit.timingType != "line") return@mapNotNull null
-                if (titleKey(hit.trackName.orEmpty()) != wantedTitle) return@mapNotNull null
-                val theirArtists = artistKeys(hit.artistName.orEmpty())
-                if (wantedArtists.isNotEmpty() && theirArtists.isNotEmpty() &&
-                    wantedArtists.none { ours -> theirArtists.any { it == ours || it.contains(ours) || ours.contains(it) } }
-                ) return@mapNotNull null
+                // Row 1233: the same-song test every provider shares (it was this provider's own, moved out).
+                if (!LyricsSongMatch.isSameSong(title, artist, durationSeconds, hit.trackName, hit.artistName, hit.duration)) {
+                    return@mapNotNull null
+                }
                 val theirSeconds = hit.duration
                 val gap = when {
                     durationSeconds <= 0 -> 0.0
                     theirSeconds == null || theirSeconds <= 0 -> Double.POSITIVE_INFINITY
                     else -> abs(theirSeconds - durationSeconds)
                 }
-                if (gap.isFinite() && gap > DURATION_TOLERANCE_SECONDS) return@mapNotNull null
                 Triple(url, hit.timingType == "word", gap)
             }
             .sortedWith(
@@ -135,32 +127,4 @@ object LrcRedLyricsProvider : LyricsProvider {
         if (lines.isEmpty()) return null
         return TTMLParser.toLRC(lines).trimEnd().ifBlank { null }
     }
-
-    private val BRACKETED_VERSION_NOISE =
-        Regex("""[(\[]\s*(?:feat\.?|ft\.?|with|prod\.?)\b[^)\]]*[)\]]""", RegexOption.IGNORE_CASE)
-
-    /**
-     * A remaster mark and nothing else, in brackets or after " - ", with its year before or after:
-     * "(Remastered 2011)", "(2011 Remaster)", "[2009 Digital Remaster]", "- Remastered 2011". A bracket that also
-     * says something else ("(Live / Remastered 2011)") stays, so it can still tell a recording apart.
-     */
-    private val REMASTER_MARK = Regex(
-        """(?:[(\[]\s*|\s[-–—]\s+)(?:\d{4}\s+)?(?:digital(?:ly)?\s+)?remaster(?:ed)?(?:\s+(?:in\s+)?\d{4})?(?:\s+version)?\s*(?:[)\]]|$)""",
-        RegexOption.IGNORE_CASE,
-    )
-    private val TRAILING_FEATURE = Regex("""\s(?:feat\.?|ft\.?)\s.*$""", RegexOption.IGNORE_CASE)
-    private val ARTIST_SEPARATOR = Regex("""[,&/]|\b(?:feat\.?|ft\.?|with|x)\b""", RegexOption.IGNORE_CASE)
-    private val NON_WORD = Regex("""[^\p{L}\p{N}]+""")
-
-    /**
-     * The title as compared: lowercase, punctuation gone, and without the credits and remaster marks that do
-     * not change the recording. "(Live)", "(Acoustic)" or "(Remix)" stay, so another recording never matches.
-     */
-    private fun titleKey(title: String): String =
-        normalize(title.replace(BRACKETED_VERSION_NOISE, " ").replace(REMASTER_MARK, " ").replace(TRAILING_FEATURE, ""))
-
-    private fun artistKeys(artist: String): List<String> =
-        artist.split(ARTIST_SEPARATOR).map(::normalize).filter { it.isNotEmpty() }
-
-    private fun normalize(text: String): String = text.lowercase().replace(NON_WORD, " ").trim()
 }
