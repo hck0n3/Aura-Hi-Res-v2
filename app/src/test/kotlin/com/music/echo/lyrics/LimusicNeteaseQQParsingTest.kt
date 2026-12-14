@@ -124,6 +124,10 @@ class LimusicNeteaseQQParsingTest {
         val order = LyricsProviderRegistry.deserializeProviderOrder(old)
         assertTrue(order.containsAll(listOf("Limusic", "Netease", "QQMusic")))
         assertEquals(listOf("Paxsenix", "Unison"), order.takeLast(2))
-        assertEquals(LyricsProviderRegistry.getDefaultProviderOrder(), order)
+        // Row 1207 changed this pin by the owner's order: the default no longer keeps LrcLib first, so the user's own order
+        // (LrcLib first) is what reading it keeps; Netease and QQ Music still join the lazy tail.
+        assertEquals(listOf("Netease", "QQMusic", "Paxsenix", "Unison"), order.takeLast(4))
+        // …and the one-time migration of that saved order gives exactly today's default.
+        assertEquals(LyricsProviderRegistry.getDefaultProviderOrder(), LyricsProviderRegistry.wordFirstOrder(old).split(","))
     }
 }

@@ -17,6 +17,7 @@ import iad1tya.echo.music.utils.isLocalMediaId
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
@@ -24,6 +25,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 import kotlin.coroutines.cancellation.CancellationException
@@ -51,7 +53,8 @@ constructor(
             .toEnum(PreferredLyricsProvider.YOULYPLUS)
         val preferredName = LyricsProviderRegistry.getProviderNameForEnum(preferredEnum)
         val defaultOrder = LyricsProviderRegistry.getDefaultProviderOrder()
-        val migratedOrder = listOf(preferredName) + defaultOrder.filter { it != preferredName }
+        // Row 1207: the owner's priority (lrc.red, then the word-synced providers) also with no saved order.
+        val migratedOrder = LyricsProviderRegistry.applyWordFirstPriority(listOf(preferredName) + defaultOrder.filter { it != preferredName })
         return migratedOrder.mapNotNull { LyricsProviderRegistry.getProviderByName(it) }
     }
 
@@ -204,7 +207,11 @@ constructor(
             // result we give the remaining providers only SYNCED_HUNT_MS to produce synced lyrics, then
             // return the fallback. The synced-first case is unaffected: a high-priority provider that
             // returns synced still wins immediately.
+            // Row 1207 (owner: «primero los de letra por letra»): a WORD-synced result is the winner; a line-synced one is kept
+            // like the plaintext fallback, with the same bounded hunt, so a word-synced result from the providers already
+            // running behind it wins. The order still breaks ties.
             var syncedWinner: LyricsWithProvider? = null
+            var lineSyncedFallback: LyricsWithProvider? = null
             var unsyncedFallback: LyricsWithProvider? = null
             var huntDeadlineMs = Long.MAX_VALUE
             for (index in deferreds.indices) {
@@ -214,7 +221,7 @@ constructor(
                 // invariant and slow the common path for no gain (we already have lyrics to show), so
                 // skip the whole lazy tail. The eager providers above are already running, so awaiting
                 // them to hunt for a synced upgrade costs no extra latency or network work.
-                if (index >= lazyFromIndex && (syncedWinner != null || unsyncedFallback != null)) {
+                if (index >= lazyFromIndex && (syncedWinner != null || lineSyncedFallback != null || unsyncedFallback != null)) {
                     continue
                 }
                 // First time we reach the lazy tail with nothing found yet: start ALL remaining lazy
@@ -229,7 +236,7 @@ constructor(
                 // Once a displayable (unsynced) result is in hand, cap how long we keep hunting for a
                 // synced upgrade. remaining <= 0 means the grace window elapsed — stop and show it.
                 val remainingHuntMs =
-                    if (unsyncedFallback != null) huntDeadlineMs - SystemClock.elapsedRealtime() else Long.MAX_VALUE
+                    if (huntDeadlineMs != Long.MAX_VALUE) huntDeadlineMs - SystemClock.elapsedRealtime() else Long.MAX_VALUE
                 if (remainingHuntMs <= 0L) break
                 val providerResult = try {
                     if (remainingHuntMs == Long.MAX_VALUE) {
@@ -277,19 +284,25 @@ constructor(
                     LyricsProviderCircuitBreaker.recordSuccess(provider.name)
                     val candidate = LyricsWithProvider(lyrics, provider.name)
                     if (SYNCED_LINE.containsMatchIn(lyrics.trimStart().take(24))) {
-                        // Synced: best possible result, stop scanning immediately.
-                        syncedWinner = candidate
-                        break
+                        // Parsed off the main thread (MusicService asks from Dispatchers.Main).
+                        if (withContext(Dispatchers.Default) { isWordSynced(lyrics) }) {
+                            // Word-synced: best possible result, stop scanning immediately.
+                            syncedWinner = candidate
+                            break
+                        } else if (lineSyncedFallback == null) {
+                            lineSyncedFallback = candidate
+                            if (huntDeadlineMs == Long.MAX_VALUE) huntDeadlineMs = SystemClock.elapsedRealtime() + SYNCED_HUNT_MS
+                        }
                     } else if (unsyncedFallback == null) {
                         // First non-blank but unsynced: keep it as the fallback, start the grace
                         // window, and keep scanning the in-flight providers for a synced upgrade.
                         unsyncedFallback = candidate
-                        huntDeadlineMs = SystemClock.elapsedRealtime() + SYNCED_HUNT_MS
+                        if (huntDeadlineMs == Long.MAX_VALUE) huntDeadlineMs = SystemClock.elapsedRealtime() + SYNCED_HUNT_MS
                     }
                 }
             }
-            // Prefer synced; otherwise the first non-blank (unsynced) result.
-            val resolved = syncedWinner ?: unsyncedFallback
+            // Prefer word-synced, then line-synced; otherwise the first non-blank (unsynced) result.
+            val resolved = syncedWinner ?: lineSyncedFallback ?: unsyncedFallback
             // Once the winner is decided, stop any providers still in flight. This also completes
             // any LAZY deferred that was never started, so the enclosing coroutineScope (which
             // waits on every child) cannot hang on an unstarted coroutine.
@@ -388,6 +401,10 @@ constructor(
         // A result is SYNCED only if its first line is a real LRC timestamp ([m:ss] / [mm:ss...]),
         // NOT a bare "[" — otherwise "[Verse 1]" plaintext headers would be mistaken for synced.
         private val SYNCED_LINE = Regex("""^\[\d{1,2}:\d{2}""")
+
+        /** Row 1207: the lyrics carry word timings the player's karaoke can use (the same parser the player reads them with). */
+        internal fun isWordSynced(lyrics: String): Boolean =
+            runCatching { LyricsUtils.parseLyrics(lyrics).any { !it.words.isNullOrEmpty() } }.getOrDefault(false)
     }
 }
 

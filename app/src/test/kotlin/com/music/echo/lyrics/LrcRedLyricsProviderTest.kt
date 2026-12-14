@@ -129,10 +129,12 @@ class LrcRedLyricsProviderTest {
         assertEquals(emptyList<String>(), LrcRedLyricsProvider.pickLyricsUrls("""{"results":[]}""", "Song", "A", 200))
     }
 
+    // Row 1207 changed this pin by the owner's order («QUIERO QUE LA PRIORIDAD SEA EL NUEVO PROVEEDOR DE SIMPMUSIC»): lrc.red
+    // moved from right after the word-synced providers to first.
     @Test
-    fun `lrc red is on by default, right after the word-synced providers`() {
+    fun `lrc red is on by default, first`() {
         val order = LyricsProviderRegistry.getDefaultProviderOrder()
-        assertEquals(order.indexOf("SimpMusic") + 1, order.indexOf("LrcRed"))
+        assertEquals(0, order.indexOf("LrcRed"))
         assertTrue(order.indexOf("LrcRed") < order.indexOf("Kugou"))
         assertTrue(order.indexOf("LrcRed") < order.indexOf("YouTubeMusic"))
         assertEquals("lrc.red", LyricsProviderRegistry.getDisplayName("LrcRed"))
@@ -147,22 +149,24 @@ class LrcRedLyricsProviderTest {
         return asked.indexOf(name) in 0 until lazyFrom
     }
 
+    // Row 1207: lrc.red leads the default order, so it leads an order saved before it too (was: right after SimpMusic).
     @Test
-    fun `an order saved before lrc red puts it after SimpMusic and keeps it eager`() {
+    fun `an order saved before lrc red puts it first and keeps it eager`() {
         // What the priority dialog writes: the enabled providers in the user's order, then the rest (disabled ones
         // and the ones it cannot drag). Spotify (off by default) and the subtitles are off; Aura Hi-Res is always on.
         val saved = "BetterLyrics,LrcLib,SimpMusic,YouLyPlus,Kugou,Limusic,Netease,QQMusic,Paxsenix,Unison," +
             "Spotify,YouTubeSubtitle,YouTubeMusic"
         val disabled = setOf("Spotify", "YouTubeSubtitle")
         val order = LyricsProviderRegistry.deserializeProviderOrder(saved) { it !in disabled }
-        assertEquals(order.indexOf("SimpMusic") + 1, order.indexOf("LrcRed"))
+        assertEquals(0, order.indexOf("LrcRed"))
         // The user's own order is otherwise untouched.
         assertEquals(saved.split(","), order.filter { it != "LrcRed" })
         assertTrue(isEagerInHelper(order, disabled, "LrcRed"))
     }
 
+    // Row 1207: first, whatever is disabled (was: right after the nearest enabled provider ahead of it, YouLyPlus).
     @Test
-    fun `with SimpMusic disabled, lrc red is anchored on an enabled provider, not after Unison`() {
+    fun `with SimpMusic disabled, lrc red still goes first, not after Unison`() {
         // The dialog saves a disabled SimpMusic after Unison, with the rest.
         val saved = "LrcLib,BetterLyrics,YouLyPlus,Kugou,Limusic,Netease,QQMusic,Paxsenix,Unison," +
             "SimpMusic,Spotify,YouTubeSubtitle,YouTubeMusic"
@@ -171,7 +175,7 @@ class LrcRedLyricsProviderTest {
         val dialogEnabled = setOf("LrcLib", "BetterLyrics", "YouLyPlus", "Kugou", "Limusic", "Netease", "QQMusic", "Paxsenix", "Unison", "LrcRed")
         listOf<(String) -> Boolean>({ it !in disabled }, { it in dialogEnabled }).forEach { isEnabled ->
             val order = LyricsProviderRegistry.deserializeProviderOrder(saved, isEnabled)
-            assertEquals(order.indexOf("YouLyPlus") + 1, order.indexOf("LrcRed"))
+            assertEquals(0, order.indexOf("LrcRed"))
             assertEquals(saved.split(","), order.filter { it != "LrcRed" })
             assertTrue(isEagerInHelper(order, disabled, "LrcRed"))
         }

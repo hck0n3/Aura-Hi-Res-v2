@@ -796,6 +796,21 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
             }.onFailure { reportException(it) }
         }
 
+        // Row 1207 (owner 2026-12-14): lrc.red first, then the word-by-word providers, then the rest — also on an order
+        // saved from «Prioridad de proveedores», once. Which providers are on (their own switches) is not touched.
+        if (settings[iad1tya.echo.music.constants.LyricsProviderOrderWordFirstV1AppliedKey] != true) {
+            runCatching {
+                dataStore.edit { p ->
+                    val saved = p[iad1tya.echo.music.constants.LyricsProviderOrderKey].orEmpty()
+                    if (saved.isNotBlank()) {
+                        p[iad1tya.echo.music.constants.LyricsProviderOrderKey] =
+                            iad1tya.echo.music.lyrics.LyricsProviderRegistry.wordFirstOrder(saved)
+                    }
+                    p[iad1tya.echo.music.constants.LyricsProviderOrderWordFirstV1AppliedKey] = true
+                }
+            }.onFailure { reportException(it) }
+        }
+
         // SEPARATE (PackageManager component toggling; only acts when the removed Legacy Icon was enabled).
         // Owner 2026-12-01: «Aura Universal Pro» + his Sound settings for everyone, once, after every older audio migration.
         migrateUniversalProDefaults20261201(settings)

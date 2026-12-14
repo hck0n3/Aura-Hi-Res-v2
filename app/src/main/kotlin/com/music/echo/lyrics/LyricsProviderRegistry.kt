@@ -53,7 +53,8 @@ object LyricsProviderRegistry {
             val limit = if (name in LyricsHelper.LAST_RESORT_PROVIDERS) lastTwo else minOf(lastTwo, lastResortRun)
             val head = order.take(limit)
             val ahead = defaultOrder.take(defaultOrder.indexOf(name)).lastOrNull { it in head && it in enabled }
-            order.add(ahead?.let { head.indexOf(it) + 1 } ?: limit, name)
+            // Row 1207: the provider that leads the default order (lrc.red, the owner's priority) leads here too.
+            order.add(ahead?.let { head.indexOf(it) + 1 } ?: if (defaultOrder.first() == name) 0 else limit, name)
         }
         return order
     }
@@ -61,16 +62,39 @@ object LyricsProviderRegistry {
     fun serializeProviderOrder(providers: List<String>): String =
         providers.filter { it in providerNames }.joinToString(",")
 
+    /**
+     * Row 1207 (owner 2026-12-14): «QUIERO QUE LA PRIORIDAD SEA EL NUEVO PROVEEDOR DE SIMPMUSIC Y LOS DEMÁS DE RESPALDO, PERO
+     * LOS DE RESPALDO QUE SEAN PRIMERO LOS DE LETRA POR LETRA Y DE ALLÍ LOS DEMÁS». lrc.red first, then the providers whose
+     * code can return word timings (read in each: BetterLyrics' TTML, YouLyPlus' syllables, SimpMusic's richSyncLyrics,
+     * Limusic's words), then the rest. Paxsenix can return word timings too but stays in the lazy last-resort tail
+     * (its endpoint 403s / rate-limits; LyricsHelper only wakes the tail when everything ahead was empty).
+     */
+    private const val PRIORITY_PROVIDER = "LrcRed"
+    internal val WORD_SYNCED_PROVIDERS = setOf("BetterLyrics", "YouLyPlus", "SimpMusic", "Limusic")
+
+    /** [order] with the owner's priority (row 1207): lrc.red, the word-synced providers, the rest; stable within each group. */
+    fun applyWordFirstPriority(order: List<String>): List<String> = order.sortedBy { name ->
+        when (name) {
+            PRIORITY_PROVIDER -> 0
+            in WORD_SYNCED_PROVIDERS -> 1
+            else -> 2
+        }
+    }
+
+    /** Row 1207: the one-time migration of a SAVED order (App.kt); which providers are on is not touched. */
+    fun wordFirstOrder(orderString: String): String =
+        serializeProviderOrder(applyWordFirstPriority(deserializeProviderOrder(orderString)))
+
     fun getDefaultProviderOrder(): List<String> = listOf(
-        // Synced-first: LrcLib / BetterLyrics / YouLyPlus usually return timed LRC; hunt window in
-        // LyricsHelper prefers any SYNCED result over an earlier plaintext hit.
-        "LrcLib",
+        // Row 1207: lrc.red (row 1190: word-timed TTML for many songs, line-timed for the rest) first; then the providers
+        // that can return word timings; then the line-synced and plain-text ones. LyricsHelper prefers a word-synced
+        // result over a line-synced one, and any SYNCED result over an earlier plaintext hit.
+        "LrcRed",
         "BetterLyrics",
         "YouLyPlus",
         "SimpMusic",
-        // lrc.red (owner 2026-12-13, row 1190): word-timed TTML for many songs, line-timed for the rest. Right after
-        // the word-synced providers above and ahead of the line-only and plain-text ones below.
-        "LrcRed",
+        "Limusic",
+        "LrcLib",
         "Kugou",
         // Spotify needs a logged-in sp_dc session and its search must resolve the track first, so
         // it sits AFTER the anonymous providers — it only fires when those came back empty (or the
@@ -79,9 +103,8 @@ object LyricsProviderRegistry {
         "Spotify",
         "YouTubeSubtitle",
         "YouTubeMusic",
-        // Limusic / Netease / QQ Music (owner 2026-12-01). Limusic is asked with the others; Netease and QQ Music,
-        // right before Paxsenix + Unison, join LyricsHelper's lazy tail and only run when everything else was empty.
-        "Limusic",
+        // Netease / QQ Music (owner 2026-12-01; Limusic, added with them, is a word-synced provider above), right before
+        // Paxsenix + Unison, join LyricsHelper's lazy tail and only run when everything else was empty.
         "Netease",
         "QQMusic",
         // Paxsenix next-to-last: its public endpoint 403s / rate-limits often, so it is a
