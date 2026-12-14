@@ -278,6 +278,51 @@ class UpcomingDueCheckTest {
         assertEquals(listOf(converted, albumCard), AppleReleases.withoutReleased(listOf(converted, albumCard), emptyList()))
     }
 
+    private fun keyRow(playId: String, day: LocalDate, source: String = "spotify", title: String = "Real Hasta La Muerte II") =
+        ReleaseRadarItem(
+            id = ReleaseRadarMatching.dedupeKey("Anuel AA", title), artistId = "", title = title, artist = "Anuel AA", type = "single",
+            releaseDate = day.atStartOfDay(), source = source, playId = playId,
+        )
+
+    @Test
+    fun `the owner's case - the pass lets the album take the key of the November single and never drops its card unproven`() {
+        val single = keyRow("single", today.minusDays(25))
+        val album = keyRow("album", today).copy(type = "album")
+        assertFalse("the single does not stand for the album", ReleaseRadarRetention.sameHeldRelease(single, today))
+        assertTrue("a store a day ahead is the same release", ReleaseRadarRetention.sameHeldRelease(keyRow("x", today.minusDays(1)), today))
+        assertTrue("a year-only fallback row is upgraded elsewhere", ReleaseRadarRetention.sameHeldRelease(keyRow("x", LocalDate.of(today.year, 1, 1), "yt"), today))
+        assertEquals(listOf(album), ReleaseRadarRetention.newerOfHeldKeys(listOf(single), listOf(album)))
+        assertTrue("the same album is not rewritten", ReleaseRadarRetention.newerOfHeldKeys(listOf(album), listOf(album.copy(fetchedAt = album.fetchedAt.plusDays(1)))).isEmpty())
+        assertTrue("an album of the same days is not replaced", ReleaseRadarRetention.newerOfHeldKeys(listOf(keyRow("other", today)), listOf(album)).isEmpty())
+        assertTrue(ReleaseRadarRetention.newerOfHeldKeys(emptyList(), listOf(album)).isEmpty())
+        // The card of the album on its day: kept while only the single holds the key; dropped once the album's row is there.
+        val card = card("apple:7", "Real Hasta La Muerte II", today)
+        assertTrue(AppleReleases.awaitsItsRow(card, today, listOf(single)))
+        assertTrue("the eve too", AppleReleases.awaitsItsRow(card("apple:8", "Real Hasta La Muerte II", today.plusDays(1)), today, listOf(single)))
+        assertFalse(AppleReleases.awaitsItsRow(card, today, listOf(single, album)))
+        assertFalse("an announced card far ahead is Apple's to keep or drop", AppleReleases.awaitsItsRow(card("apple:9", "Y", today.plusDays(5)), today, emptyList()))
+        assertFalse("past the days it is searched", AppleReleases.awaitsItsRow(card("apple:10", "Y", today.minusDays(ReleaseRadarRetention.LOOKUP_RETRY_DAYS + 1)), today, emptyList()))
+    }
+
+    @Test
+    fun `Guardar al estrenarse saves the release's own album, never the older single of that name`() {
+        val card = card("apple:7", "Real Hasta La Muerte II", today, presaved = true)
+        val single = keyRow("single", today.minusDays(25))
+        assertNull(UpcomingDueCheck.presaveAlbumId(card, listOf(single)))
+        assertEquals(setOf("single"), UpcomingDueCheck.olderAlbumIds(card, listOf(single)))
+        assertEquals("album", UpcomingDueCheck.presaveAlbumId(card, listOf(single, keyRow("album", today))))
+        assertEquals("a store a day ahead", "early", UpcomingDueCheck.presaveAlbumId(card, listOf(keyRow("early", today.minusDays(1)))))
+        assertEquals("a year-only row of its year", "yt", UpcomingDueCheck.presaveAlbumId(card, listOf(keyRow("yt", LocalDate.of(today.year, 1, 1), "yt"))))
+        assertNull("another title's row", UpcomingDueCheck.presaveAlbumId(card, listOf(keyRow("o", today, title = "Otro"))))
+    }
+
+    @Test
+    fun `a failure that repeats is retried soon only a few times`() {
+        assertTrue((1..UpcomingDueCheck.MAX_SHORT_RETRIES).all { UpcomingDueCheck.retriesSoon(it) })
+        assertFalse(UpcomingDueCheck.retriesSoon(UpcomingDueCheck.MAX_SHORT_RETRIES + 1))
+        assertFalse(UpcomingDueCheck.retriesSoon(0))
+    }
+
     @Test
     fun `an album named like an earlier single takes the single's row, another album of the same days does not`() {
         val albumCard = card("apple:7", "Real Hasta La Muerte II", today)
@@ -329,12 +374,20 @@ class UpcomingDueCheckTest {
     private fun kt(path: String) =
         File(root, "app/src/main/kotlin/com/music/echo/$path").also { assertTrue("$path moved", it.isFile) }.readText()
 
+    /** The text between two anchors; a missing anchor fails here instead of quietly widening the slice to the whole file. */
+    private fun String.between(start: String, end: String): String {
+        assertTrue("anchor missing: $start", contains(start))
+        val rest = substringAfter(start)
+        assertTrue("anchor missing after $start: $end", rest.contains(end))
+        return rest.substringBefore(end)
+    }
+
     @Test
     fun `Novedades looks the cards up on entry, after a pass and on return from the artist`() {
         val vm = kt("viewmodels/NovedadesViewModel.kt")
-        val entry = vm.substringAfter("fun onScreenEntered()").substringBefore("fun refreshByUser()")
+        val entry = vm.between("fun onScreenEntered()", "fun refreshByUser()")
         assertTrue(entry.contains("if (!refreshRunsRadar) viewModelScope.launch { ReleaseRadarWorker.checkDueUpcoming(context) }"))
-        val radar = vm.substringAfter("private fun refreshRadar(automatic: Boolean)").substringBefore("fun refresh()")
+        val radar = vm.between("private fun refreshRadar(automatic: Boolean)", "fun refresh()")
         assertTrue(radar.indexOf("ReleaseRadarWorker.runInForeground(context, automatic)") <
             radar.indexOf("ReleaseRadarWorker.checkDueUpcoming(context, force = !automatic)"))
         assertTrue(vm.contains("fun onUpcomingArtistOpened(item: UpcomingReleaseEntity) = ReleaseRadarWorker.forgetDueCheck(context, item.id)"))
@@ -352,7 +405,7 @@ class UpcomingDueCheckTest {
     @Test
     fun `the check is bounded, quiet and leaves the pass lock alone`() {
         val worker = kt("releaseradar/ReleaseRadarWorker.kt")
-        val check = worker.substringAfter("internal suspend fun checkDue(force: Boolean)").substringBefore("private suspend fun savePresaved(")
+        val check = worker.between("internal suspend fun checkDue(force: Boolean)", "private suspend fun savePresaved(")
         assertTrue(check.contains("UpcomingDueCheck.due(cards, today, checkedAt, nowMs, force)"))
         assertTrue(check.contains(".entries.take(UpcomingDueCheck.MAX_ARTISTS)"))
         assertTrue(check.contains("YouTube.artist(channelId)"))
@@ -365,14 +418,14 @@ class UpcomingDueCheckTest {
         // Second review: greyed-out songs count against the proof.
         assertTrue(check.contains("page.songs.map { it.duration to it.unavailable }, page.typeText, page.declaredSongCount,"))
         // Third review: the slot is decided on the table inside the transaction, and a card goes only if its row is there after.
-        val tx = check.substringAfter("database.withTransaction {").substringBefore("prefs.edit().putBoolean(HAD_RELEASES_KEY, true)")
+        val tx = check.between("database.withTransaction {", "prefs.edit().putBoolean(HAD_RELEASES_KEY, true)")
         assertTrue(tx.indexOf("val before = releasesByIds(proven.map { it.second.id }).associateBy { it.id }") in 0 until tx.indexOf("upsertReleases(replaced)"))
         assertTrue("a radar row of the key holding another album of the same days keeps the card",
             tx.contains("rows = slots.filter { it.third != UpcomingDueCheck.Slot.TAKEN && after[it.second.id]?.playId == it.second.playId }"))
         assertTrue(tx.indexOf("val after = releasesByIds(") < tx.indexOf("deleteUpcomingByIds(done)"))
         assertTrue("an Apple answer without the id is a normal mark", check.contains("if (body == null || answered == null) {\n                        appleUnanswered += batch"))
         assertTrue(check.contains("albumUnanswered += card.id"))
-        val write = check.substringAfter("database.withTransaction {").substringBefore("prefs.edit().putBoolean(HAD_RELEASES_KEY, true)")
+        val write = check.between("database.withTransaction {", "prefs.edit().putBoolean(HAD_RELEASES_KEY, true)")
         assertTrue("an older album of the key gives way, only that row",
             write.contains("val replaced = slots.filter { it.third == UpcomingDueCheck.Slot.REPLACE }.map { it.second }"))
         assertTrue(write.contains("if (replaced.isNotEmpty()) upsertReleases(replaced)"))
@@ -380,10 +433,9 @@ class UpcomingDueCheckTest {
         assertTrue("«Ir al artista» during the check wins", check.contains("dueForgottenAt.filterValues { it > startGeneration }.keys"))
         assertTrue("and the forget marks do not pile up", check.contains("dueForgottenAt.clear()"))
         assertTrue("nobody answered: a short mark, not every entry",
-            check.contains("unanswered - forgotten, UpcomingDueCheck.shortMark(nowMs), keep,"))
+            check.contains("AppleReleases.readAnsweredAt(marked), short, UpcomingDueCheck.shortMark(nowMs), keep,"))
         assertTrue(worker.contains("internal fun passRunning(): Boolean = PASS_LOCK.isLocked"))
-        val entry = worker.substringAfter("suspend fun checkDueUpcoming(context: Context, force: Boolean = false): Int {")
-            .substringBefore("fun forgetDueCheck(")
+        val entry = worker.between("suspend fun checkDueUpcoming(context: Context, force: Boolean = false): Int {", "fun forgetDueCheck(")
         // Review of row 1215: a request met by a running check or pass is left pending, a pull's force kept, and run by whoever ends.
         assertTrue(entry.indexOf("duePendingForce = duePendingForce || force") in 0 until entry.indexOf("if (passRunning()) return 0"))
         // Second review: one drain at a time; a caller waits for the running one (bounded), so a pull's spinner outlives its check.
@@ -391,22 +443,51 @@ class UpcomingDueCheckTest {
         assertTrue(entry.contains("return kotlinx.coroutines.withTimeoutOrNull(DUE_AWAIT_MS) { drain.await() } ?: 0"))
         assertTrue("a drain ends only with no request left",
             entry.contains("if (!duePending || passRunning() || !iad1tya.echo.music.utils.NetworkState.online.value) {\n                        dueDrain = null"))
-        assertFalse("the check never takes the pass lock",
-            entry.substringBefore("internal fun runPendingDueCheck(").contains("PASS_LOCK"))
-        val run = worker.substringAfter("suspend fun run(automatic: Boolean = false): Boolean = PASS_LOCK.withLock {")
-            .substringBefore("private suspend fun runLocked()")
+        // Registry 998: «a pass is running» must keep meaning a pass. The due check's code, the waiter for a cancelled pass included,
+        // never takes the pass lock; up to the waiter it does not even name it.
+        assertTrue(entry.contains("internal fun runPendingDueCheck(context: Context, after: kotlinx.coroutines.Job? = null) {"))
+        assertFalse("the check never touches the pass lock",
+            entry.between("", "internal fun runPendingDueCheck(context: Context, after: kotlinx.coroutines.Job? = null) {").contains("PASS_LOCK"))
+        val dueCode = worker.between("suspend fun checkDueUpcoming(context: Context, force: Boolean = false): Int {", "private class PassCaller(")
+        assertFalse("nothing of the due check takes the pass lock",
+            Regex("""PASS_LOCK\.(withLock|lock|tryLock)""").containsMatchIn(dueCode))
+        val run = worker.between("suspend fun run(automatic: Boolean = false): Boolean = PASS_LOCK.withLock {", "private suspend fun runLocked()")
         assertTrue("after the pass let go of its lock", run.indexOf("}.also {") < run.indexOf("runPendingDueCheck(context)"))
         // Second review: a pass cancelled half-way (WorkManager, battery saver) hands the pending check to the app's scope.
-        val pass = worker.substringAfter("private suspend fun runLocked()").substringBefore("private suspend fun gatherSpotify(")
+        val pass = worker.between("private suspend fun runLocked()", "private suspend fun gatherSpotify(")
         assertTrue(pass.contains("runPendingDueCheck(context, after = coroutineContext[PassCaller]?.job)\n            throw e\n        } catch (e: Exception) {\n            Timber.tag(TAG).e(e, \"Release radar run failed\")"))
         assertTrue(worker.contains("private suspend fun runLocked(): Boolean = withContext(Dispatchers.IO + PassCaller(kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job])) {"))
         // Third review: a pass's Apple step does not put back a card a check converted meanwhile.
         assertTrue(pass.contains("val stillUpcoming = AppleReleases.withoutReleased(apple.upcoming, out)"))
         assertFalse(pass.contains("if (apple.upcoming.isNotEmpty()) upsertUpcomingReleases(apple.upcoming)"))
-        val pending = worker.substringAfter("internal fun runPendingDueCheck(context: Context) {").substringBefore("fun forgetDueCheck(")
-        assertTrue(pending.contains("app.applicationScope.launch {\n                after.join()\n                startDrain(app)"))
-        assertFalse("waiting never takes the pass lock (registry 998)", pending.substringBefore("private class PassCaller").contains("PASS_LOCK.withLock"))
-        val forget = worker.substringAfter("fun forgetDueCheck(context: Context, cardId: String) {").substringBefore("\n        }\n")
+        val pending = worker.between("internal fun runPendingDueCheck(context: Context, after: kotlinx.coroutines.Job? = null) {", "private class PassCaller(")
+        // Fourth review: the request is read after the wait, so one made while the cancelled pass still held its lock is served.
+        assertTrue(pending.contains("app.applicationScope.launch {\n                after.join()\n                if (synchronized(DUE_STATE) { duePending }) startDrain(app)"))
+        assertTrue(pending.indexOf("after.join()") < pending.lastIndexOf("duePending"))
+        // Fourth review (rule 7): repeated failures take the short mark only a few times in a row.
+        assertTrue(check.contains("UpcomingDueCheck.retriesSoon(dueShortStreak.merge(id, 1, Int::plus) ?: 1)"))
+        assertTrue(check.contains("val marked = AppleReleases.writeAnsweredAt(current, (checked + unanswered) - forgotten - short, nowMs, keep)"))
+        // Fourth review: «Guardar al estrenarse» read inside the transaction, not before the network.
+        assertTrue(tx.contains("val fresh = upcomingByIds(proven.map { it.first.id }).associateBy { it.id }"))
+        assertTrue(tx.indexOf("val fresh = upcomingByIds(") < tx.indexOf("deleteUpcomingByIds(done)"))
+        // Fourth review: the pass — an older single of the album's name neither blocks the album nor drops its card unproven.
+        assertTrue(pass.contains("val newerOfKey = ReleaseRadarRetention.newerOfHeldKeys(known.values, items)"))
+        assertTrue(pass.contains("if (newerOfKey.isNotEmpty()) upsertReleases(newerOfKey)"))
+        assertTrue(pass.contains("val appleNewerOfKey = ReleaseRadarRetention.newerOfHeldKeys(known.values, apple.rows)"))
+        val apple = worker.between("private suspend fun gatherApple(", "private suspend fun fetchFollowedSpotifyArtists(")
+        assertTrue(apple.contains("if (heldRow != null && ReleaseRadarRetention.sameHeldRelease(heldRow, release.date)) return@async null"))
+        assertFalse(apple.contains("if (key in held) return@async null"))
+        assertTrue(apple.contains("?.takeUnless { it.id == olderId }"))
+        assertTrue(apple.contains("!AppleReleases.awaitsItsRow(row, today, releasedRows)"))
+        assertTrue(apple.contains("dropUpcomingIds = (drop + unfollowed).distinct()"))
+        assertEquals("both stored-row reuses check it is the same release", 2,
+            Regex("""val older = stored\?\.takeUnless \{ ReleaseRadarRetention\.sameHeldRelease\(it, (hit\.)?date\) \}""").findAll(worker).count())
+        val presave = worker.between("private suspend fun savePresaved(", "private suspend fun saveAlbumToLibrary(")
+        assertTrue(presave.contains("val card = current[snapshot.id]?.takeIf { it.presaved } ?: continue"))
+        assertTrue(presave.contains("val albumId = UpcomingDueCheck.presaveAlbumId(card, rows)"))
+        assertTrue(presave.contains("?.takeUnless { it in older }"))
+        assertFalse("no key → playId map that picks the older single", presave.contains("albumByKey"))
+        val forget = worker.between("fun forgetDueCheck(context: Context, cardId: String) {", "\n        }\n")
         assertTrue(forget.contains("synchronized(DUE_MARKS_LOCK)"))
         assertTrue(forget.contains("dueForgottenAt[cardId] = dueForgetGeneration.incrementAndGet()"))
     }

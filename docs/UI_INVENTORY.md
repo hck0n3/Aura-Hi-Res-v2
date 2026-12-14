@@ -7439,7 +7439,8 @@ interfaz clásica (`R.drawable.cached`, `Items.kt`). No se quitó nada.
 > con el mismo nombre no cuentan, ni un disco con canciones en gris (aún no sale en tu país). Si no hay prueba, sigue diciendo
 > «No disponible aún» hasta 7 días, como antes. Único cambio en «Estrenos»: si ya había un sencillo anterior con el MISMO nombre que el
 > álbum que acaba de salir, la tarjeta de ese sencillo pasa a ser la del álbum (el radar guarda un disco por artista y título; antes el
-> álbum no llegaba nunca). Mismos botones, mismo aspecto.
+> álbum no llegaba nunca). «Guardar al estrenarse» guarda solo el álbum de ese estreno, nunca el sencillo anterior del mismo nombre.
+> Mismos botones, mismo aspecto.
 
 > **Fila 1216 (2026-12-14), Novedades ▸ «Próximamente» (tarjetas de Spotify):** si Spotify adelanta la fecha de un disco o sale
 > antes, la tarjeta toma la fecha nueva y se va el día real en lugar de seguir con la vieja; cada actualización del radar la

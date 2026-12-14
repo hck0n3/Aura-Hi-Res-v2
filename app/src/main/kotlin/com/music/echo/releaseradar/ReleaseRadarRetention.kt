@@ -111,6 +111,28 @@ object ReleaseRadarRetention {
         return YtUpgrade(deletes, upserts)
     }
 
+    /**
+     * Row 1215 (fourth review): whether a stored row of a release's key stands for THAT release — the same days (a store a day
+     * ahead, as [AppleReleases.visibleUpcoming]), or a year-only YouTube-fallback row ([upgradeYtRows] replaces those). A row from
+     * before is an older release of that name (the single «Real Hasta La Muerte II» weeks before the album), never the album.
+     */
+    fun sameHeldRelease(stored: ReleaseRadarItem, date: LocalDate): Boolean =
+        stored.source == SOURCE_YT || !stored.releaseDate.toLocalDate().isBefore(date.minusDays(1))
+
+    /**
+     * Row 1215 (fourth review): the rows of [items] whose key the table holds with an OLDER release of that name and another album
+     * ([sameHeldRelease] false): they take that row (upsert of that key only; no other row's «seen» changes, row 674). Insert-IGNORE
+     * alone kept the single and the album never reached «Estrenos».
+     */
+    fun newerOfHeldKeys(known: Collection<ReleaseRadarItem>, items: List<ReleaseRadarItem>): List<ReleaseRadarItem> {
+        val byId = known.associateBy { it.id }
+        return items.filter { item ->
+            val held = byId[item.id] ?: return@filter false
+            item.source != SOURCE_YT && item.playId.isNotBlank() && held.playId != item.playId &&
+                !sameHeldRelease(held, item.releaseDate.toLocalDate())
+        }.distinctBy { it.id }
+    }
+
     /** A fallback row for an album the table already holds under another id (a Spotify row's title spelling) would
      *  list the release twice: it is not inserted. */
     fun withoutDuplicateAlbums(known: Collection<ReleaseRadarItem>, items: List<ReleaseRadarItem>): List<ReleaseRadarItem> {

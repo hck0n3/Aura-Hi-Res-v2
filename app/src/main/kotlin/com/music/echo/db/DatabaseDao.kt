@@ -2668,6 +2668,10 @@ interface DatabaseDao {
     @Query("DELETE FROM upcoming_release WHERE id IN (:ids)")
     suspend fun deleteUpcomingByIds(ids: List<String>)
 
+    /** Row 1215 (fourth review): these «Próximamente» cards as they are now, read inside a transaction (their «Guardar al estrenarse»). */
+    @Query("SELECT * FROM upcoming_release WHERE id IN (:ids)")
+    suspend fun upcomingByIds(ids: List<String>): List<UpcomingReleaseEntity>
+
     // ---- Enhanced Shuffle ("Aleatorio mejorado") persistent per-context no-repeat memory ----
 
     /** Song ids already played this cycle for [contextId] (persists across restarts / days). */

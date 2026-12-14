@@ -217,6 +217,38 @@ object UpcomingDueCheck {
         albumUnanswered: Collection<String>,
     ): Set<String> = (looked - pageAnswered) + appleUnanswered + albumUnanswered
 
+    /**
+     * Fourth review of row 1215 (rule 7): short marks in a row a card may take; a failure that repeats (a page that never parses, a
+     * region block) then waits [RECHECK_MS] like an answered card. Counted in memory per process ([retriesSoon]).
+     */
+    const val MAX_SHORT_RETRIES = 3
+
+    /** Whether the [streak]-th short mark in a row (1 = the first) is still a short one. */
+    fun retriesSoon(streak: Int): Boolean = streak in 1..MAX_SHORT_RETRIES
+
+    /**
+     * Fourth review of row 1215: whether a radar row of the card's key is the card's own release — from its day − 1 on (a store a
+     * day ahead), or a year-only YouTube-fallback row of its year. An older single of the album's name is not.
+     */
+    private fun isCardRelease(card: UpcomingReleaseEntity, row: ReleaseRadarItem): Boolean {
+        val day = AppleReleases.dayOf(card)
+        val date = row.releaseDate.toLocalDate()
+        return if (row.source == ReleaseRadarRetention.SOURCE_YT) date.year == day.year else !date.isBefore(day.minusDays(1))
+    }
+
+    private fun rowsOfKey(card: UpcomingReleaseEntity, rows: Collection<ReleaseRadarItem>) =
+        ReleaseRadarMatching.dedupeKey(card.artistName, card.title).let { key ->
+            rows.filter { it.playId.isNotBlank() && ReleaseRadarMatching.dedupeKey(it.artist, it.title) == key }
+        }
+
+    /** Fourth review of row 1215: the album «Guardar al estrenarse» saves for [card] — only its own release's row ([isCardRelease]). */
+    fun presaveAlbumId(card: UpcomingReleaseEntity, rows: Collection<ReleaseRadarItem>): String? =
+        rowsOfKey(card, rows).filter { isCardRelease(card, it) }.maxByOrNull { it.releaseDate }?.playId
+
+    /** Fourth review of row 1215: the albums of the card's key that are an OLDER release of that name: never saved for it. */
+    fun olderAlbumIds(card: UpcomingReleaseEntity, rows: Collection<ReleaseRadarItem>): Set<String> =
+        rowsOfKey(card, rows).filterNot { isCardRelease(card, it) }.mapTo(HashSet()) { it.playId }
+
     /** The mark that makes [due] wait only [NO_ANSWER_RECHECK_MS] instead of [RECHECK_MS]. */
     fun shortMark(nowMs: Long): Long = nowMs - RECHECK_MS + NO_ANSWER_RECHECK_MS
 

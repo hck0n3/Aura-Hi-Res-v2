@@ -224,6 +224,17 @@ object AppleReleases {
         }
     }
 
+    /**
+     * Row 1215 (fourth review): a card the pass must not drop although Apple no longer gives it as a card — its eve, its day or the
+     * days the radar still searches it ([unavailableKeptSince]), with no release row of its key yet ([withoutReleased]). The pass
+     * skipped it (held by an older single of that name, or not the artist's newest): the «Próximamente» check proves it.
+     */
+    fun awaitsItsRow(card: UpcomingReleaseEntity, today: LocalDate, rows: Collection<ReleaseRadarItem>): Boolean {
+        val day = dayOf(card)
+        return !day.isAfter(today.plusDays(1)) && !day.isBefore(unavailableKeptSince(today)) &&
+            withoutReleased(listOf(card), rows.toList()).isNotEmpty()
+    }
+
     /** Apple answers the iTunes API's rate limit with 403 (seen 2026-12-03, empty body); 429 is the standard code for it. */
     fun isRateLimited(status: Int): Boolean = status == 403 || status == 429
 
