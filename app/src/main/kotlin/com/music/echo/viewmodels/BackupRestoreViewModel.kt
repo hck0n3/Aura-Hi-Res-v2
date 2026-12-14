@@ -341,9 +341,10 @@ class BackupRestoreViewModel @Inject constructor(
             //          OWN live login; only the library DB + EQ presets are restored. Best-effort so a
             //          failure never aborts the restart. ----
             if (prefsTemps.isNotEmpty()) {
+                // Row 1253: an EQ from before «Aura Universal Pro v2» is coming back; the next start applies it again. Decided
+                // from the extracted files BEFORE writing them, so a write failing halfway still gets it re-applied. On its own:
+                // failing here never stops the files below from being restored.
                 runCatching {
-                    // Row 1253: an EQ from before «Aura Universal Pro v2» is coming back; the next start applies it again. Decided
-                    // from the extracted files BEFORE writing them, so a write failing halfway still gets it re-applied.
                     val v2 = iad1tya.echo.music.ui.screens.equalizer.axion.AuraUniversalProV2
                     if (v2.restoredEqPredatesDefaults(
                             prefsTemps.keys,
@@ -354,10 +355,14 @@ class BackupRestoreViewModel @Inject constructor(
                         withContext(kotlinx.coroutines.NonCancellable) {
                             context.dataStore.edit {
                                 it[iad1tya.echo.music.constants.UniversalProV2ReapplyAfterRestoreKey] = true
-                                it[iad1tya.echo.music.constants.UniversalProV2RestoredDeviceProfilesKey] = "eq_device_profiles.xml" in prefsTemps
+                                it[iad1tya.echo.music.constants.UniversalProV2RestoredDeviceProfilesKey] =
+                                    (it[iad1tya.echo.music.constants.UniversalProV2RestoredDeviceProfilesKey] == true) ||
+                                        "eq_device_profiles.xml" in prefsTemps
                             }
                         }
                     }
+                }.onFailure { Timber.tag("RESTORE").w("Universal Pro v2 restore check failed (${it.javaClass.simpleName})") }
+                runCatching {
                     // EQ presets etc. live at <dataDir>/shared_prefs/<name>.xml. Overwriting the XML is
                     // picked up on the next launch (the process restarts below).
                     val spDir = java.io.File(context.dataDir, "shared_prefs").apply { mkdirs() }

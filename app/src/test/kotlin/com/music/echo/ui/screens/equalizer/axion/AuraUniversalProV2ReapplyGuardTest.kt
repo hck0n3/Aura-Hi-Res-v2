@@ -152,7 +152,16 @@ class AuraUniversalProV2ReapplyGuardTest {
                 "                        withContext(kotlinx.coroutines.NonCancellable) {\n" +
                 "                            context.dataStore.edit {\n" +
                 "                                it[iad1tya.echo.music.constants.UniversalProV2ReapplyAfterRestoreKey] = true\n" +
-                "                                it[iad1tya.echo.music.constants.UniversalProV2RestoredDeviceProfilesKey] = \"eq_device_profiles.xml\" in prefsTemps\n",
+                "                                it[iad1tya.echo.music.constants.UniversalProV2RestoredDeviceProfilesKey] =\n" +
+                "                                    (it[iad1tya.echo.music.constants.UniversalProV2RestoredDeviceProfilesKey] == true) ||\n" +
+                "                                        \"eq_device_profiles.xml\" in prefsTemps\n",
+        ))
+        // Review 2: in its own runCatching (a WARN without user data), so failing there never stops the XMLs from being restored;
+        // a second restore before the next start keeps «the backup brought eq_device_profiles».
+        assertTrue(applyPrefs.contains(
+            "                }.onFailure { Timber.tag(\"RESTORE\").w(\"Universal Pro v2 restore check failed (\${it.javaClass.simpleName})\") }\n" +
+                "                runCatching {\n" +
+                "                    // EQ presets etc.",
         ))
         // From the extracted temp files, before the write loop: a write failing halfway still gets it re-applied.
         val flag = applyPrefs.indexOf("v2.restoredEqPredatesDefaults(")
@@ -186,6 +195,15 @@ class AuraUniversalProV2ReapplyGuardTest {
         assertTrue(eq.contains("        scope.launch {\n            // Row 1253"))
         val at = eq.indexOf(wait)
         assertTrue("it waits", at >= 0)
+        // Review 2: a timeout is logged once, without user data, so «no se aplicó» can be read in app.log.
+        assertTrue(eq.contains(
+            "            if ($wait == null &&\n" +
+                "                !eqStartupWaitTimeoutLogged\n" +
+                "            ) {\n" +
+                "                eqStartupWaitTimeoutLogged = true\n" +
+                "                Timber.tag(TAG).w(\"EQ_DEVICE_PROFILE startup defaults not done after 3s\")\n",
+        ))
+        assertTrue(service.contains("    private var eqStartupWaitTimeoutLogged = false\n"))
         // Before it reads the output and its assignment, and before every write.
         for (later in listOf("store.currentOutputKey(this@MusicService)", "store.assignedProfileId(this@MusicService, key)",
             "eqProfileRepository.setActiveProfile(profile.id)", "applyDeviceAutoEq(key")) {

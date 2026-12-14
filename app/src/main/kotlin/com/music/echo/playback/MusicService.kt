@@ -2589,12 +2589,20 @@ class MusicService :
      */
     private var lastOutputProfileAssignment: Pair<String, String?>? = null
 
+    /** Row 1253: the startup wait in [applyEqForCurrentOutput] timing out is logged once (Main only). */
+    private var eqStartupWaitTimeoutLogged = false
+
     private fun applyEqForCurrentOutput() {
         if (!::eqProfileRepository.isInitialized || !::equalizerService.isInitialized) return
         scope.launch {
             // Row 1253: the first callback comes right at registration, while App may still be applying this start's EQ defaults;
             // reading the assignment before they move it would play the old profile over them for the whole session.
-            kotlinx.coroutines.withTimeoutOrNull(3_000) { iad1tya.echo.music.App.eqStartupDefaultsDone.await() }
+            if (kotlinx.coroutines.withTimeoutOrNull(3_000) { iad1tya.echo.music.App.eqStartupDefaultsDone.await() } == null &&
+                !eqStartupWaitTimeoutLogged
+            ) {
+                eqStartupWaitTimeoutLogged = true
+                Timber.tag(TAG).w("EQ_DEVICE_PROFILE startup defaults not done after 3s")
+            }
             val store = iad1tya.echo.music.eq.data.EqDeviceProfileStore
             // Feature off or no assignment → leave the live EQ exactly as the user left it.
             // Never call equalizerService.disable() / putBoolean("enabled", false) from this path.
