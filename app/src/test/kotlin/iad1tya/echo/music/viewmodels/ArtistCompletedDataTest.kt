@@ -148,6 +148,27 @@ class ArtistCompletedDataTest {
     }
 
     @Test
+    fun `row 1239 third review - what Ver todo found for the kept records comes back from the answers, in order, once`() {
+        val albums = (1..5).map { iad1tya.echo.music.utils.AppleMusicArtistPage.Album("g$it", "Colaboración $it", "Artista $it") }
+        val records = ArtistCompletedData.GuestRecords("mx", albums.map(ArtistCompletedData.GuestRecord::of))
+        fun found(id: String) = AlbumItem(browseId = id, playlistId = "OLAK_$id", title = id, artists = null, thumbnail = "")
+        val memo = ArtistExtraSources.MatchMemo()
+        // Found while scrolled (g4 and g1, the same album as g2), «not on YouTube Music» (g3), never answered (g5); another store's
+        // answer for the same id is not these records'.
+        memo.put(ArtistExtraSources.appearsMemoKey("mx", "g4"), found("MPREb_4"))
+        memo.put(ArtistExtraSources.appearsMemoKey("mx", "g1"), found("MPREb_1"))
+        memo.put(ArtistExtraSources.appearsMemoKey("mx", "g2"), found("MPREb_1"))
+        memo.put(ArtistExtraSources.appearsMemoKey("mx", "g3"), null)
+        memo.put(ArtistExtraSources.appearsMemoKey("us", "g5"), found("MPREb_5"))
+        assertEquals(listOf("MPREb_1", "MPREb_4"), records.foundIn(memo).map { it.id })
+        // After a restart: the answers kept on the phone restored into a fresh memo give the same finds.
+        val restored = ArtistExtraSources.MatchMemo()
+        restored.restoreAnswers(memo.answersFor(albums.map { ArtistExtraSources.appearsMemoKey("mx", it.appleId) }))
+        assertEquals(listOf("MPREb_1", "MPREb_4"), records.foundIn(restored).map { it.id })
+        assertTrue(records.foundIn(ArtistExtraSources.MatchMemo()).isEmpty())
+    }
+
+    @Test
     fun `the matches worth keeping are those of the items shown`() {
         assertEquals(setOf("MPREb_a", "UCb", "aura~ar~us~123"), record().shownIds())
         assertTrue(ArtistCompletedData(artistId = "UCa").isEmpty)

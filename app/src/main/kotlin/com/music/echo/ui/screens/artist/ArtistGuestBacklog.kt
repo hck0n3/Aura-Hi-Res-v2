@@ -26,8 +26,11 @@ object ArtistGuestBacklog {
 
     private const val MAX_ARTISTS = 16
 
-    /** One page of the backlog: the records [found] on YouTube Music, and whether this list may ask for another. */
-    data class Page(val found: List<AlbumItem>, val more: Boolean)
+    /**
+     * One page of the backlog: the records [found] on YouTube Music, and whether this list may ask for another. Third review: [batches],
+     * the batches it searched.
+     */
+    data class Page(val found: List<AlbumItem>, val more: Boolean, val batches: Int = 0)
 
     /**
      * [match]: one record's answer (whether it was answered, its album) — a search that failed is no answer; [onAnswered]: after a page
@@ -64,18 +67,21 @@ object ArtistGuestBacklog {
 
     /**
      * The next page of [artistId]'s backlog: [BATCH] records at a time (searched together, each under the matcher's own limit) until one
-     * page finds something, [MAX_EMPTY_BATCHES] pages found nothing, or a search failed (that record stays for later). [Page.more] only
-     * when records are left and this page found something: an end of list still in sight never runs the whole backlog on its own.
-     * Second review (D1): a record leaves the backlog only once answered — the «Ver todo» left mid-page (cancelled) loses none.
+     * page finds something, [maxBatches] (at most [MAX_EMPTY_BATCHES]) pages found nothing, or a search failed (that record stays for
+     * later). [Page.more] only when records are left and this page found something. Second review (D1): a record leaves the backlog only
+     * once answered — the «Ver todo» left mid-page (cancelled) loses none. Third review (rule 7): a list that asks again because what was
+     * found was already in it passes the batches it has left ([maxBatches]), so one end-of-list sighting searches at most
+     * [MAX_EMPTY_BATCHES] batches with nothing new: an end of list still in sight never runs the whole backlog on its own.
      */
-    suspend fun next(artistId: String): Page {
+    suspend fun next(artistId: String, maxBatches: Int = MAX_EMPTY_BATCHES): Page {
         val entry = synchronized(entries) { entries[artistId] } ?: return Page(emptyList(), more = false)
+        val cap = minOf(maxBatches, MAX_EMPTY_BATCHES)
         return entry.lock.withLock {
             val found = ArrayList<AlbumItem>()
             var failed = false
             var answered = false
             var batches = 0
-            while (found.isEmpty() && !failed && batches < MAX_EMPTY_BATCHES) {
+            while (found.isEmpty() && !failed && batches < cap) {
                 val batch = synchronized(entry.pending) { entry.pending.take(BATCH) }
                 if (batch.isEmpty()) break
                 batches++
@@ -100,7 +106,7 @@ object ArtistGuestBacklog {
             }
             if (answered) runCatching { entry.onAnswered() }
             val left = synchronized(entry.pending) { entry.pending.isNotEmpty() }
-            Page(found.distinctBy { it.id }, more = left && !failed && found.isNotEmpty())
+            Page(found.distinctBy { it.id }, more = left && !failed && found.isNotEmpty(), batches = batches)
         }
     }
 }

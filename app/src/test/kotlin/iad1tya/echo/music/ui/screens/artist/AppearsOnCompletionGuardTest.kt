@@ -161,4 +161,34 @@ class AppearsOnCompletionGuardTest {
         assertFalse(items.contains("if (ArtistSectionBuffer.liveAlbumsArtistId == id || ArtistSectionBuffer.guestListOf(id) != null) return false"))
         assertTrue(items.contains("val kept = ArtistViewModel.sessionPageOf(id)\n"))
     }
+
+    @Test
+    fun `third review - Ver todo keeps what it found, a sighting is capped, the kept backlog is the pass's`() {
+        // D1: the finds of the kept records (memo answers with an album) come back when the list or the grid is opened again.
+        val page = read("viewmodels/ArtistViewModel.kt")
+        assertTrue(page.contains("return guestRecordsByArtist[artistId]?.foundIn(appleMatchMemo).orEmpty().filterNot { it.id in placed }"))
+        // A record the pass placed (on the shelf, or left out on purpose as one of his own) never comes back through this way.
+        assertTrue(page.contains("val placed = artistExtrasCache[artistId]?.appearsOn.orEmpty().mapTo(HashSet()) { it.id }"))
+        // ...and what it finds after a restart with no pass is kept on the phone too (only [guestKeys]' answers are written).
+        assertTrue(page.contains("noteGuestKeys(artistId, pending.map { ArtistExtraSources.appearsMemoKey(kept.store, it.appleId) })"))
+        val items = read("viewmodels/ArtistItemsViewModel.kt")
+        assertTrue(
+            items.contains(
+                "(guestEntry?.additions.orEmpty() + guestEntry?.takeIf { it.records }?.let { artistId?.let(ArtistViewModel::guestFindsOf) }.orEmpty())",
+            ),
+        )
+        val screen = read("ui/newui/AuraArtistScreen.kt")
+        assertTrue(screen.contains("val guestFinds = if (ArtistExtraSources.isRecordsGuestShelf(section)) ArtistViewModel.guestFindsOf(artistId) else emptyList()"))
+        assertTrue(screen.contains("ArtistExtraSources.withAdditions(gridItems, guestFinds),"))
+        // D2 (rule 7): the list's end in sight runs at most MAX_EMPTY_BATCHES batches with nothing new, then stops.
+        val load = items.substring(items.indexOf("    private suspend fun loadGuestMore() {"), items.indexOf("    private suspend fun guestListFromKeptPage()"))
+        assertFalse(load.contains("while (true)"))
+        assertTrue(load.contains("        while (batches < ArtistGuestBacklog.MAX_EMPTY_BATCHES) {\n"))
+        assertTrue(load.contains("val page = ArtistGuestBacklog.next(id, ArtistGuestBacklog.MAX_EMPTY_BATCHES - batches)"))
+        assertTrue(load.contains("val more = page.more && (added || batches < ArtistGuestBacklog.MAX_EMPTY_BATCHES)"))
+        assertTrue(read("ui/screens/artist/ArtistGuestBacklog.kt").contains("val cap = minOf(maxBatches, MAX_EMPTY_BATCHES)"))
+        // M3: the backlog restored from the phone skips what the page's guest shelves show, as the pass does.
+        assertTrue(page.contains(".let { ArtistExtraSources.appearsCandidates(it, artistPage?.sections.orEmpty()) }"))
+        assertTrue(read("ui/screens/artist/ArtistExtraSources.kt").contains("val appearsWanted = appearsCandidates(apple.appearsOn, sections)"))
+    }
 }

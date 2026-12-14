@@ -1389,7 +1389,8 @@ class ArtistViewModel @Inject constructor(
 
     /**
      * Row 1239 (second review, D2): the page kept on the phone (or this session's answer) is final, so no pass offers its «Aparece en»
-     * backlog: it is offered from the records kept with it — those no answer covers yet — unless one is already waiting.
+     * backlog: it is offered from the records kept with it — those no answer covers yet — unless one is already waiting. Third review:
+     * only those a pass would search ([ArtistExtraSources.appearsCandidates]: none the page's guest shelves show by title).
      */
     private fun offerKeptGuestBacklog(name: String) {
         if (iad1tya.echo.music.ui.screens.artist.ArtistGuestBacklog.hasMore(artistId)) return
@@ -1397,6 +1398,9 @@ class ArtistViewModel @Inject constructor(
         val pending = kept.records
             .filter { appleMatchMemo.lookup(ArtistExtraSources.appearsMemoKey(kept.store, it.appleId)) == null }
             .map { it.toAlbum() }
+            .let { ArtistExtraSources.appearsCandidates(it, artistPage?.sections.orEmpty()) }
+        // Third review: their answers are kept on the phone too ([keepGuestAnswers] keeps those of [guestKeys]), or a restart loses them.
+        noteGuestKeys(artistId, pending.map { ArtistExtraSources.appearsMemoKey(kept.store, it.appleId) })
         offerGuestBacklog(artistId, context, kept.store, name, pending)
     }
 
@@ -1791,6 +1795,16 @@ class ArtistViewModel @Inject constructor(
             if (guestRecordsByArtist.size >= 200 && !guestRecordsByArtist.containsKey(artistId)) guestRecordsByArtist.clear()
             val records = albums.take(ArtistCompletedData.MAX_GUEST_ANSWERS).map(ArtistCompletedData.GuestRecord::of)
             guestRecordsByArtist[artistId] = ArtistCompletedData.GuestRecords(store, records)
+        }
+
+        /**
+         * Row 1239 (third review): the albums found on YouTube Music for [artistId]'s kept «Aparece en» records ([guestRecordsByArtist])
+         * — what its «Ver todo» found as it was scrolled, shown again when it is reopened before the page's next pass. Those a pass
+         * already placed ([artistExtrasCache]: on the shelf, or left out of it on purpose, e.g. one of his own) are not his list's to add.
+         */
+        internal fun guestFindsOf(artistId: String): List<com.music.innertube.models.AlbumItem> {
+            val placed = artistExtrasCache[artistId]?.appearsOn.orEmpty().mapTo(HashSet()) { it.id }
+            return guestRecordsByArtist[artistId]?.foundIn(appleMatchMemo).orEmpty().filterNot { it.id in placed }
         }
 
         private fun noteGuestKeys(artistId: String, keys: Collection<String>) {

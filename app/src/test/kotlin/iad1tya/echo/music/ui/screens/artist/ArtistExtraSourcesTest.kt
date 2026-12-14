@@ -1684,6 +1684,40 @@ class ArtistExtraSourcesTest {
     }
 
     @Test
+    fun `row 1239 third review - the backlog kept on the phone is cut as the pass cuts it, by the guest shelves' titles`() = runBlocking {
+        val guests = (1..14).map { AppleMusicArtistPage.Album("g$it", "Colaboración $it", "Artista $it") }
+        // YouTube Music's own «Aparece en» shows record 13 (an album) and record 14 (a song) by title; an own shelf with the same title
+        // (his «Colaboración 1») takes nothing away.
+        val sections = listOf(
+            ArtistSection("Álbumes", listOf(album("MPREb_own", "Colaboración 1", 2020)), null),
+            ArtistSection(
+                "Aparece en",
+                listOf(album("MPREb_c13", "Colaboración 13", 2020, "Artista 13"), SongItem(id = "s14", title = "Colaboración 14", artists = emptyList(), thumbnail = "")),
+                null,
+            ),
+        )
+        val candidates = ArtistExtraSources.appearsCandidates(guests, sections)
+        assertEquals((1..12).map { "g$it" }, candidates.map { it.appleId })
+        // The pass never searches nor queues those two: the restored queue ([ArtistViewModel.offerKeptGuestBacklog]) is the same.
+        var backlog: List<String>? = null
+        val searched = Collections.synchronizedList(ArrayList<String>())
+        ArtistExtraSources.resolve(
+            apple = AppleMusicArtistPage.Sections(liveAlbums = emptyList(), appearsOn = guests, similarArtists = emptyList(), store = "mx"),
+            artistName = "Marcos Witt",
+            artistChannelId = "UCwitt",
+            sections = sections,
+            searchAlbums = { q -> searched += q; emptyList() },
+            searchArtists = { emptyList() },
+            memo = ArtistExtraSources.MatchMemo(),
+            appearsBudget = 10,
+            onGuestBacklog = { pending -> backlog = pending.map { it.appleId } },
+        )
+        assertEquals(listOf("g11", "g12"), backlog)
+        assertFalse(searched.any { it.endsWith("Colaboración 13") || it.endsWith("Colaboración 14") })
+        assertEquals(guests, ArtistExtraSources.appearsCandidates(guests, sections.take(1)))
+    }
+
+    @Test
     fun `row 1239 - a namesake's Spotify profile adds no Aparece en, his own does`() {
         // The identity proof the artist page applies to Spotify before its «Aparece en» is used (row 1221's provenSameArtist).
         fun profile(vararg titles: String) = SpotifyArtistInfo.Info(

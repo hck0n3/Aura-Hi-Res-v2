@@ -2630,7 +2630,13 @@ internal fun auraArtistOpenSectionAll(
         if (gridItems.isEmpty()) {
             sectionItems.firstOrNull()?.let(onYtItemClick)
         } else {
-            ArtistSectionBuffer.open(section.title, gridItems, musicVideos = ArtistMusicVideos.isMusicVideosShelf(section))
+            // Row 1239 (third review): an «Aparece en» grid with what it found as it was scrolled, until the page's next pass shows it.
+            val guestFinds = if (ArtistExtraSources.isRecordsGuestShelf(section)) ArtistViewModel.guestFindsOf(artistId) else emptyList()
+            ArtistSectionBuffer.open(
+                section.title,
+                ArtistExtraSources.withAdditions(gridItems, guestFinds),
+                musicVideos = ArtistMusicVideos.isMusicVideosShelf(section),
+            )
             // Row 1239 (review): an «Aparece en» grid goes on with the records its page left unmatched, as it is scrolled.
             if (ArtistExtraSources.isRecordsGuestShelf(section) && ArtistGuestBacklog.hasMore(artistId)) {
                 ArtistSectionBuffer.continuation = ArtistGuestBacklog.MORE

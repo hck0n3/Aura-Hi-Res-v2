@@ -283,6 +283,15 @@ object ArtistExtraSources {
             .filter { it is AlbumItem || it is SongItem }.mapTo(HashSet()) { albumKey(it.title) }
 
     /**
+     * Row 1239 (third review): the stores' «Aparece en» records [resolve] matches — none a guest shelf of the page ([sections]) already
+     * shows by title ([guestKeysOf]); the backlog restored from the phone is cut the same way.
+     */
+    internal fun appearsCandidates(records: List<AppleMusicArtistPage.Album>, sections: List<ArtistSection>): List<AppleMusicArtistPage.Album> {
+        val shown = guestKeysOf(sections)
+        return records.filter { albumKey(it.title) !in shown }
+    }
+
+    /**
      * Row 1221 (fifth review, owner 2026-12-14: «cosas que nada que ver»): [artists] (a YouTube Music release's or song's credit) are
      * this artist's — by his channel ([channelIds]) when the credit carries ids (the electronic Mora's «La Culpa» shares the urban Mora's
      * name, never his channel), else by one credited artist whose whole name (as [ArtistDiscography.fold]) is in [names]. Sixth review:
@@ -533,7 +542,6 @@ object ArtistExtraSources {
         onGuestBacklog: (List<AppleMusicArtistPage.Album>) -> Unit = {},
     ): Resolved = coroutineScope {
         val ownAlbums = sections.filterNot { isArtistGuestSectionTitle(it.title) }.flatMap { it.items }.filterIsInstance<AlbumItem>()
-        val guestKeys = guestKeysOf(sections)
         val knownArtists = sections.flatMap { it.items }.filterIsInstance<ArtistItem>()
             .mapTo(HashSet()) { ArtistDiscography.fold(it.title) }
             .apply { add(ArtistDiscography.fold(artistName)) }
@@ -557,7 +565,7 @@ object ArtistExtraSources {
         // Round 7: how many of the artist's own Apple releases bear each title (liveness included): one only lets [pickReleaseMatch] look past the year.
         fun titleOf(album: AppleMusicArtistPage.Album) = albumKey(displayTitle(album.title)) + if (isLive(album.title)) "|live" else ""
         val titleCount = (apple.studioAlbums + apple.singles + apple.liveAlbums + apple.compilations).distinctBy { it.appleId }.groupingBy(::titleOf).eachCount()
-        val appearsWanted = apple.appearsOn.filter { albumKey(it.title) !in guestKeys }
+        val appearsWanted = appearsCandidates(apple.appearsOn, sections)
         // Round 4 («A los fans también les podría interesar» = YouTube Music + Apple Music + Spotify, sin repetir): every one of Apple's
         // similar artists, a name the page already shows never searched.
         val similarWanted = apple.similarArtists

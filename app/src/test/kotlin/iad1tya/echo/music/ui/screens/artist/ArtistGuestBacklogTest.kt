@@ -79,6 +79,39 @@ class ArtistGuestBacklogTest {
     }
 
     @Test
+    fun `third review - finds the list already shows count as nothing, a sighting searches a few batches at most`() = runBlocking {
+        val asked = Collections.synchronizedList(ArrayList<Int>())
+        // 388 records, every one found on YouTube Music but already in the list (a big artist's YouTube Music «Aparece en»).
+        ArtistGuestBacklog.offer("UCf", (1..388).map(::guest), { album -> asked += album.appleId.drop(1).toInt(); true to yt(0) })
+        val page = ArtistGuestBacklog.next("UCf", maxBatches = 1)
+        assertEquals("one batch when one is left", ArtistGuestBacklog.BATCH, asked.size)
+        assertEquals(1, page.batches)
+        assertTrue(page.more)
+        // The list's loop (ArtistItemsViewModel.loadGuestMore): it asks again with the batches it has left while nothing new is added.
+        asked.clear()
+        val shown = setOf(yt(0).id)
+        var batches = 0
+        var more = true
+        while (batches < ArtistGuestBacklog.MAX_EMPTY_BATCHES) {
+            val next = ArtistGuestBacklog.next("UCf", ArtistGuestBacklog.MAX_EMPTY_BATCHES - batches)
+            batches += next.batches
+            val added = next.found.any { it.id !in shown }
+            more = next.more && (added || batches < ArtistGuestBacklog.MAX_EMPTY_BATCHES)
+            if (added || !next.more) break
+        }
+        assertEquals("one sighting", ArtistGuestBacklog.BATCH * ArtistGuestBacklog.MAX_EMPTY_BATCHES, asked.size)
+        assertFalse("then the list waits for another opening", more)
+        assertTrue(ArtistGuestBacklog.hasMore("UCf"))
+        // Never more than the cap, whatever a caller asks; nothing found: the batches it searched.
+        asked.clear()
+        ArtistGuestBacklog.offer("UCg", (1..100).map(::guest), { album -> asked += album.appleId.drop(1).toInt(); true to null })
+        val empty = ArtistGuestBacklog.next("UCg", maxBatches = 50)
+        assertEquals(ArtistGuestBacklog.MAX_EMPTY_BATCHES, empty.batches)
+        assertEquals(ArtistGuestBacklog.BATCH * ArtistGuestBacklog.MAX_EMPTY_BATCHES, asked.size)
+        assertEquals(0, ArtistGuestBacklog.next("UCzz").batches)
+    }
+
+    @Test
     fun `second review D1 - leaving the list mid-page loses no record, and a search that throws keeps its own`() = runBlocking {
         val gate = CompletableDeferred<Unit>()
         val started = CompletableDeferred<Unit>()

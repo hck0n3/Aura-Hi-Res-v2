@@ -1,5 +1,6 @@
 package iad1tya.echo.music.viewmodels
 
+import com.music.innertube.models.AlbumItem
 import com.music.innertube.models.ArtistItem
 import com.music.innertube.models.SongItem
 import com.music.innertube.models.YTItem
@@ -53,7 +54,11 @@ internal data class ArtistCompletedData(
 ) {
     /** Row 1239 (second review): the «Aparece en» records of one store ([store]: the Apple storefront the page read). */
     @Serializable
-    data class GuestRecords(val store: String, val records: List<GuestRecord>)
+    data class GuestRecords(val store: String, val records: List<GuestRecord>) {
+        /** Row 1239 (third review): the albums [memo] answered these records with, in the stores' order, each once. */
+        fun foundIn(memo: ArtistExtraSources.MatchMemo): List<AlbumItem> =
+            records.mapNotNull { memo.lookup(ArtistExtraSources.appearsMemoKey(store, it.appleId))?.match as? AlbumItem }.distinctBy { it.id }
+    }
 
     /** Row 1239 (second review): one «Aparece en» record, as [iad1tya.echo.music.utils.AppleMusicArtistPage.Album] holds it. */
     @Serializable
