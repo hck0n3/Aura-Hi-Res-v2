@@ -103,8 +103,20 @@ class AuraPressIndicationGuardTest {
         assertEquals("clamped", TransformOrigin(0f, 1f), auraPressPivot(Offset(-5f, 250f), IntSize(200, 200)))
         assertEquals("not measured yet: the centre", TransformOrigin.Center, auraPressPivot(Offset(50f, 50f), IntSize.Zero))
         val sink = main("ui/newui/AuraPressIndication.kt").substringAfter("private class AuraPressSinkNode(").substringBefore("\n}\n")
-        assertTrue(sink.contains("if (interaction is PressInteraction.Press) pivot = auraPressPivot(interaction.pressPosition, measured)"))
-        assertTrue(sink.contains("transformOrigin = pivot"))
+        // Second review: the press is kept as it came and turned into the pivot inside the layer, against the layer's own size —
+        // never against a size from an earlier measure (on an element's first touch the node is born in the down event, unmeasured).
+        assertTrue(sink.contains("if (interaction is PressInteraction.Press) pressAt = interaction.pressPosition"))
+        assertTrue(sink.contains("transformOrigin = auraPressPivot(pressAt, IntSize(size.width.roundToInt(), size.height.roundToInt()))"))
+        assertFalse("no size remembered from a measure", sink.contains("measured"))
+    }
+
+    @Test
+    fun `a key press sinks around the centre, never the top-left corner`() {
+        // foundation 1.13.0: a key press is PressInteraction.Press(centerOffset), Offset.Zero before any pointer event.
+        assertEquals(TransformOrigin.Center, auraPressPivot(Offset.Zero, IntSize(200, 120)))
+        assertEquals("after a pointer event: the centre itself", TransformOrigin.Center, auraPressPivot(Offset(100f, 60f), IntSize(200, 120)))
+        assertEquals(TransformOrigin.Center, auraPressPivot(Offset.Unspecified, IntSize(200, 120)))
+        assertEquals("a finger near the corner keeps its corner", TransformOrigin(0.01f, 0.025f), auraPressPivot(Offset(2f, 3f), IntSize(200, 120)))
     }
 
     @Test

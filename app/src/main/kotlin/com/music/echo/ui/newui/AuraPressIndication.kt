@@ -23,6 +23,7 @@ import androidx.compose.ui.node.LayoutModifierNode
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntSize
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 /**
  * Row 1300 (owner 2026-12-14, «Todo lo anterior + listas», effect 2 of 4): cards, buttons and rows sink a little under the
@@ -37,6 +38,13 @@ import kotlinx.coroutines.launch
  * one picture, ripple and content, sinking together. The layer also carries the clickable's touch handling, so it sinks
  * around the point the finger went down on ([PressInteraction.Press.pressPosition]): that point does not move, and a finger
  * that stays on it never leaves the target (row 825's lesson: a sink must not cancel a tap near an edge).
+ *
+ * Second review: that point is turned into the pivot INSIDE the layer, against the layer's own size, never against a size
+ * remembered from an earlier measure. The indication is created lazily (no caller interaction source: foundation 1.13.0
+ * `AbstractClickableNode.initializeIndicationAndInteractionSourceIfNeeded`, called from the down event itself), so on an
+ * element's first touch this node is born inside that event, before any measure: the layer it places is laid out before the
+ * first frame that scales, and its block reads the press then. A press it never hears (born after the event went out) does
+ * not sink at all.
  */
 internal class AuraPressIndication(private val base: IndicationNodeFactory) : IndicationNodeFactory {
     override fun create(interactionSource: InteractionSource): DelegatableNode =
@@ -80,12 +88,14 @@ private class AuraPressNode(
 private class AuraPressSinkNode(private val interactionSource: InteractionSource) : Modifier.Node(), LayoutModifierNode {
     private val progress = Animatable(0f)
 
-    // Where the finger went down, as a fraction of the size: the sink's still point (centre for a key or TalkBack press).
-    private var pivot by mutableStateOf(TransformOrigin.Center)
+    // Where the finger went down, in the content's own pixels: the sink's still point. A key press comes at the content's centre,
+    // or at Offset.Zero before any pointer event reached it (foundation 1.13.0 `centerOffset`): the centre then ([auraPressPivot]).
+    private var pressAt by mutableStateOf(Offset.Zero)
 
     private val sink: GraphicsLayerScope.() -> Unit = {
         val s = auraPressScale(size.width, size.height, density, progress.value)
-        transformOrigin = pivot
+        // Against the layer's own size, read here: right on the first touch too, when no measure came before the press.
+        transformOrigin = auraPressPivot(pressAt, IntSize(size.width.roundToInt(), size.height.roundToInt()))
         scaleX = s
         scaleY = s
     }
@@ -100,19 +110,15 @@ private class AuraPressSinkNode(private val interactionSource: InteractionSource
                     is PressInteraction.Cancel -> presses -= interaction.press
                     else -> return@collect
                 }
-                if (interaction is PressInteraction.Press) pivot = auraPressPivot(interaction.pressPosition, measured)
+                if (interaction is PressInteraction.Press) pressAt = interaction.pressPosition
                 val target = if (presses.isEmpty()) 0f else 1f
                 launch { progress.animateTo(target, AuraMotion.press()) }
             }
         }
     }
 
-    // The content's size at its last measure (plain: read when a press arrives, never drawn).
-    private var measured = IntSize.Zero
-
     override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
         val placeable = measurable.measure(constraints)
-        measured = IntSize(placeable.width, placeable.height)
         return layout(placeable.width, placeable.height) { placeable.placeWithLayer(0, 0, layerBlock = sink) }
     }
 
@@ -125,9 +131,13 @@ private class AuraPressSinkNode(private val interactionSource: InteractionSource
     override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurable: IntrinsicMeasurable, width: Int) = measurable.maxIntrinsicHeight(width)
 }
 
-/** Pure, for test: the sink's still point — where the finger went down, as a fraction of the size ([size] empty: the centre). */
+/**
+ * Pure, for test: the sink's still point — where the finger went down, as a fraction of the size. The centre when [size] is
+ * empty or the press carries no usable position: [Offset.Zero] is what a key press reports before any pointer event (second
+ * review: it used to pivot a keyboard press on the top-left corner).
+ */
 internal fun auraPressPivot(pressPosition: Offset, size: IntSize): TransformOrigin =
-    if (size.width <= 0 || size.height <= 0) {
+    if (size.width <= 0 || size.height <= 0 || pressPosition == Offset.Zero || !pressPosition.isValid()) {
         TransformOrigin.Center
     } else {
         TransformOrigin(
