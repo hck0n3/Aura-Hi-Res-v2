@@ -170,6 +170,19 @@ class UpcomingDueCheckTest {
     }
 
     @Test
+    fun `a Spotify card takes the date its album has in the pass's discographies`() {
+        val spotifyCard = card("4abc", "Nadie Sabe", today.plusDays(7))
+        val same = card("5def", "Otro", today.plusDays(3))
+        val apple = card("apple:1", "Nadie Sabe", today.plusDays(7))
+        val dates = mapOf("4abc" to today, "5def" to today.plusDays(3), "apple:1" to today)
+        val fixed = AppleReleases.correctedSpotifyCards(listOf(spotifyCard, same, apple), dates)
+        assertEquals("only the moved Spotify card, by its album id; Apple's keep Apple's date", listOf("4abc"), fixed.map { it.id })
+        assertEquals(today, AppleReleases.dayOf(fixed.single()))
+        assertTrue("out now, it leaves «Próximamente» at once", AppleReleases.visibleUpcoming(fixed, today).isEmpty())
+        assertTrue(AppleReleases.correctedSpotifyCards(listOf(spotifyCard), emptyMap()).isEmpty())
+    }
+
+    @Test
     fun `a card still to come west of UTC is not pruned the evening before`() {
         val release = LocalDate.of(2026, 12, 12)
         val c = card("4abc", "Spotify", release)
@@ -201,6 +214,11 @@ class UpcomingDueCheckTest {
         assertEquals(2, Regex("""viewModel\.onUpcomingArtistOpened\(item\); navController\.navigate\(route\)""").findAll(screen).count())
         // Row 1216: Spotify's card takes the date Spotify gives now.
         assertTrue(vm.contains("if (!date.isAfter(today) && prev == null) return@mapNotNull null"))
+        // Review of row 1216: and on every radar pass, from the discographies the pass downloads anyway (no request of its own).
+        val worker = kt("releaseradar/ReleaseRadarWorker.kt")
+        assertTrue(worker.contains("val corrected = AppleReleases.correctedSpotifyCards(database.upcomingReleases().first(), spotifyDates)"))
+        assertTrue(worker.contains(".onEach { album -> if (album.id.isNotBlank()) parseExactDate(album.releaseDate)?.let { spotifyDates[album.id] = it } }"))
+        assertTrue(worker.contains("spotifyDates = gathered.spotifyDates"))
     }
 
     @Test

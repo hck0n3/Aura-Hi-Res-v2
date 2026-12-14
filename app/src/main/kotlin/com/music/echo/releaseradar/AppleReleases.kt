@@ -151,6 +151,16 @@ object AppleReleases {
     /** Row 1217: `prunePastUpcoming`'s bound — the cards whose day is before the user's [today] (never one still to come). */
     fun pruneBefore(today: LocalDate): Long = epochOf(today)
 
+    /**
+     * Review of row 1216: another source's (Spotify's) cards whose album the radar pass read with another date — Spotify's date now,
+     * never a guessed one. Matched by the album id only (the card's id is Spotify's album id), so a single with the album's name never
+     * moves the album's card.
+     */
+    fun correctedSpotifyCards(rows: List<UpcomingReleaseEntity>, dates: Map<String, LocalDate>): List<UpcomingReleaseEntity> =
+        rows.filterNot(::isAppleUpcoming).mapNotNull { row ->
+            dates[row.id]?.takeIf { it != dayOf(row) }?.let { row.copy(releaseEpochMs = epochOf(it)) }
+        }
+
     /** The «Próximamente» row of an Apple release; [previous] keeps the user's «Guardar al salir». */
     fun upcomingRow(release: Release, auraArtistId: String, previous: UpcomingReleaseEntity?): UpcomingReleaseEntity =
         UpcomingReleaseEntity(

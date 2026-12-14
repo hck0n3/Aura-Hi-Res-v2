@@ -7438,7 +7438,8 @@ interfaz clásica (`R.drawable.cached`, `Items.kt`). No se quitó nada.
 > Mismos botones, mismo aspecto, nada se quita ni se oculta.
 
 > **Fila 1216 (2026-12-14), Novedades ▸ «Próximamente» (tarjetas de Spotify):** si Spotify adelanta la fecha de un disco o sale
-> antes, la tarjeta toma la fecha nueva y se va el día real en lugar de seguir con la vieja. Nada se quita ni se oculta.
+> antes, la tarjeta toma la fecha nueva y se va el día real en lugar de seguir con la vieja; cada actualización del radar la
+> corrige también, así que no convive con el mismo disco en «Estrenos». Nada se quita ni se oculta.
 
 > **Fila 1217 (2026-12-14), Novedades ▸ «Próximamente»:** al oeste de UTC (América) una tarjeta ya no desaparece la tarde
 > anterior a su estreno; se va el día que le toca, por la fecha del teléfono. Nada se quita ni se oculta.

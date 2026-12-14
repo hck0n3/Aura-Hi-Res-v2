@@ -149,6 +149,8 @@ class ReleaseRadarWorker(
             var dropYtIds: List<String> = emptyList()
             // Apple ids of followed artists the iTunes path's album searches already gave (the Apple step does not search them again).
             var itunesAppleIds: Map<String, String> = emptyMap()
+            // Review of row 1216: every Spotify album id → its date, from the discographies this pass downloads anyway.
+            var spotifyDates: Map<String, LocalDate> = emptyMap()
             val prefs = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
             // Which releases the YouTube searches below answer for THIS pass (the Apple step does not search them again).
             val lookupsAtStart = ReleaseRadarRetention.readLookups(prefs.getStringSet(LOOKED_UP_KEY, null).orEmpty(), today)
@@ -157,6 +159,7 @@ class ReleaseRadarWorker(
                 if (prefs.getBoolean(SPOTIFY_TOKEN_FAILED_KEY, false)) prefs.edit().remove(SPOTIFY_TOKEN_FAILED_KEY).apply()
                 val gathered = gatherSpotify(database, today, windowStart, known)
                 items = gathered.items
+                spotifyDates = gathered.spotifyDates
                 emptyIsTrusted = gathered.feedOk
             } else if (spotifySessionStored() && known.values.any { it.source != ReleaseRadarRetention.SOURCE_YT }) {
                 // Review of row 674: a Spotify session exists but its token could not be refreshed (transient). The
@@ -274,6 +277,19 @@ class ReleaseRadarWorker(
 
             // Row 969: the presaved releases that are out now go to the library.
             savePresaved(database, presavedOut, known.values + items + apple.rows, today)
+            // Review of row 1216: a Spotify «Próximamente» card takes the date its album has in the discographies this pass read (out
+            // early or moved), so it never sits beside the same release in «Estrenos»; one presaved and out now is saved too.
+            val corrected = AppleReleases.correctedSpotifyCards(database.upcomingReleases().first(), spotifyDates)
+            if (corrected.isNotEmpty()) {
+                database.upsertUpcomingReleases(corrected)
+                val heldOut = presavedOut.mapTo(HashSet()) { it.id }
+                savePresaved(
+                    database,
+                    corrected.filter { it.presaved && it.id !in heldOut && !AppleReleases.dayOf(it).isAfter(today) },
+                    known.values + items + apple.rows,
+                    today,
+                )
+            }
 
             // Row 968: the worker retries a pass no source answered.
             sourceAnswered
@@ -292,6 +308,8 @@ class ReleaseRadarWorker(
         val feedOk: Boolean,
         /** Folded artist name → Apple id, from the iTunes album searches ([AppleReleases.artistIdFromAlbums]). */
         val appleIds: Map<String, String> = emptyMap(),
+        /** Review of row 1216: Spotify album id → its exact date, every album the pass read (not only the window's). */
+        val spotifyDates: Map<String, LocalDate> = emptyMap(),
     )
 
     private data class SpotifyReleaseHit(
@@ -340,6 +358,7 @@ class ReleaseRadarWorker(
         // (no solo intentos) es lo que permite distinguir "escaneamos y no había nada nuevo" de
         // "no pudimos escanear".
         val discoSuccesses = java.util.concurrent.atomic.AtomicInteger(0)
+        val spotifyDates = java.util.concurrent.ConcurrentHashMap<String, LocalDate>()
         val discoReleases = coroutineScope {
             scanArtists.map { (artist, followed) ->
                 async {
@@ -348,6 +367,7 @@ class ReleaseRadarWorker(
                             .onSuccess { discoSuccesses.incrementAndGet() }
                             .onFailure { if (it !is kotlin.coroutines.cancellation.CancellationException) Timber.tag(TAG).w("Discography failed for an artist: %s", iad1tya.echo.music.utils.privacySafeSummary(it)) }
                             .getOrDefault(emptyList())
+                            .onEach { album -> if (album.id.isNotBlank()) parseExactDate(album.releaseDate)?.let { spotifyDates[album.id] = it } }
                             .toReleaseHits(artist.name, followed, today, windowStart)
                     }
                 }
@@ -434,7 +454,8 @@ class ReleaseRadarWorker(
         // BOTH sources must be trustworthy for an empty result to mean "no releases this week" — the
         // discography scan is the PRIMARY source (see discogOk above); the feed is only supplementary,
         // so its success alone was never enough to justify wiping a good radar.
-        return SpotifyGather(items = items, feedOk = feedResult.isSuccess && discogOk)
+        feedResult.getOrNull()?.albums?.items.orEmpty().forEach { album -> if (album.id.isNotBlank()) parseExactDate(album.releaseDate)?.let { spotifyDates[album.id] = it } }
+        return SpotifyGather(items = items, feedOk = feedResult.isSuccess && discogOk, spotifyDates = HashMap(spotifyDates))
     }
 
     /**
