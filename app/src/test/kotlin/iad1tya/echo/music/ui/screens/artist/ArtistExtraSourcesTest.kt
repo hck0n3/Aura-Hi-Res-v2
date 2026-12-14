@@ -1329,6 +1329,18 @@ class ArtistExtraSourcesTest {
     }
 
     @Test
+    fun `row 1288 review - a guest tile built from its songs never repeats one of his own releases by its title`() {
+        val drawn = listOf(
+            ArtistSection("Sencillos", listOf(album("MPREb_tb", "Te Boté (Remix)", 2018, "Nio García", "Bad Bunny")), null),
+            ArtistSection("Aparece en", listOf(song("s_other")), null),
+        )
+        val rule = ArtistExtraSources.GuestShelfRule(drawn)
+        val own = ArtistLists.tile(ArtistLists.appleKey(ArtistLists.Kind.APPLE_RELEASE, "us", "1")!!, "Te Boté (Remix) - Single", "Nio García", null, "2018")
+        assertFalse(rule.admits(own))
+        assertTrue(rule.admits(ArtistLists.tile(ArtistLists.appleKey(ArtistLists.Kind.APPLE_RELEASE, "us", "2")!!, "Colaboración", "Marcos Witt", null, "2021")))
+    }
+
+    @Test
     fun `row 1239 sixth review - a store's own co-lead single cut from the stores' records reaches neither resolve's guests nor the Ver todo queue`() = runBlocking {
         // Bad Bunny, cold first visit: Apple lists «Te Boté (Remix)» as his single AND under «Appears On» (13th, past the page's budget);
         // YouTube Music's page has not got his copy yet. The artist page's steps, called here one by one in its order (the stores'

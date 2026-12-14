@@ -329,7 +329,9 @@ object ArtistExtraSources {
             .apply { ownReleases.mapTo(this) { it.id } }
         private val ownByKey = ownCopiesByTitle(sections + ArtistSection(OWN_RELEASES, ownReleases, null))
 
-        fun admits(item: YTItem): Boolean = albumKey(item.title) !in shownGuests && item.id !in ownIds && !isOnOwnShelf(item, ownByKey)
+        // Row 1288 (review): a tile built from its songs ([ArtistLists.tile]) carries no credits — one of his own releases' title is his.
+        fun admits(item: YTItem): Boolean = albumKey(item.title) !in shownGuests && item.id !in ownIds && !isOnOwnShelf(item, ownByKey) &&
+            !(item is PlaylistItem && ArtistLists.isListTile(item) && albumKey(displayTitle(item.title)) in ownByKey)
     }
 
     // Row 1239 (fifth review): the title [GuestShelfRule] files [GuestShelfRule]'s own releases under — no guest shelf's.

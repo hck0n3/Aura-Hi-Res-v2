@@ -1847,11 +1847,13 @@ constructor(
             // review 2: a store another screen is still asking is waited for a bounded time, then left out.
             .map { store ->
                 async {
-                    withTimeoutOrNull(ArtistHomonyms.CATALOGUE_WAIT_MS) { ArtistHomonyms.catalogue(artistName, store, paced = false) }.orEmpty()
-                        .onEach { hit -> hit.collectionId?.let { storeOfRelease.putIfAbsent(it, store) } }
+                    store to withTimeoutOrNull(ArtistHomonyms.CATALOGUE_WAIT_MS) { ArtistHomonyms.catalogue(artistName, store, paced = false) }.orEmpty()
                 }
             }
             .awaitAll()
+            // Review: in the stores' order, not whichever answered first — a release is always built from the same store (its list key).
+            .onEach { (store, hits) -> hits.forEach { hit -> hit.collectionId?.let { storeOfRelease.putIfAbsent(it, store) } } }
+            .map { it.second }
             .flatten()
             .let { hits -> provenCatalogue(hits, ownTitles, artistName) }
         // Two views of the SAME iTunes track counts, per normalized title (built by the pure, unit-tested
@@ -1998,7 +2000,8 @@ constructor(
                     // can never be filed under (and claimed by) the studio release of the same name.
                     val key = reconKey(mt)
                     val allowInstrumental = target in itunesInstrumental
-                    val matches = YouTube.search("$artistName $mt", YouTube.SearchFilter.FILTER_ALBUM)
+                    val albumSearch = YouTube.search("$artistName $mt", YouTube.SearchFilter.FILTER_ALBUM)
+                    val matches = albumSearch
                         .getOrNull()?.items?.filterIsInstance<AlbumItem>()
                         ?.filter {
                             credited(it) && titleMatch(it.title, target) &&
@@ -2028,7 +2031,8 @@ constructor(
                         // hit here can still lose to a full community upload for the same title.
                         key to (album as YTItem)
                     } else {
-                        val candidates = YouTube.search("$artistName $mt", YouTube.SearchFilter.FILTER_COMMUNITY_PLAYLIST)
+                        val playlistSearch = YouTube.search("$artistName $mt", YouTube.SearchFilter.FILTER_COMMUNITY_PLAYLIST)
+                        val candidates = playlistSearch
                             .getOrNull()?.items?.filterIsInstance<PlaylistItem>()
                             ?.filter { p ->
                                 val t = norm(p.title)
@@ -2117,7 +2121,8 @@ constructor(
                             }
                             if (picked != null) break
                         }
-                        answered.add(key)
+                        // Review: only when both searches answered — a failed one (offline, throttled) is no «nothing there».
+                        if (albumSearch.isSuccess && playlistSearch.isSuccess) answered.add(key)
                         picked ?: lastResort
                     }
                   }
@@ -2275,7 +2280,9 @@ constructor(
         // Row 1288 (owner, point 16): a release its searches answered with nothing — no album, no list — is built from its songs at the
         // list's end, as it is scrolled ([ArtistReleaseBuilds]): Apple's from the store it was read from, Spotify's and Deezer's by id.
         val builds = missing.filter { reconKey(it) in answered && reconKey(it) !in emitted }.distinctBy { reconKey(it) }.mapNotNull { title ->
-            val apple = itunesMeta.firstOrNull { it.title == title && it.collectionId?.let(storeOfRelease::containsKey) == true }
+            // Review: «X - Single» and «X» share a key — the album (the fullest) is built, never the single's tracks under its name.
+            val apple = itunesMeta.filter { reconKey(it.title) == reconKey(title) && it.collectionId?.let(storeOfRelease::containsKey) == true }
+                .maxWithOrNull(compareBy<ItunesAlbumHit>({ !isEpOrSingle(it.title) }, { it.trackCount }))
             val appleId = apple?.collectionId
             val store = storeReleases.firstOrNull { storeCompletionTitle(it.release.name, it.release.kind) == title }
             when {
@@ -2283,7 +2290,7 @@ constructor(
                     .appleKey(iad1tya.echo.music.ui.screens.artist.ArtistLists.Kind.APPLE_RELEASE, storeOfRelease.getValue(appleId), appleId)
                     ?.let { key ->
                         ArtistReleaseBuilds.Candidate(
-                            key, iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.displayTitle(title), artistName,
+                            key, iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.displayTitle(apple.title), artistName,
                             apple.artwork?.replace("100x100bb", "600x600bb"), apple.releaseDate?.take(4)?.toIntOrNull(),
                         )
                     }

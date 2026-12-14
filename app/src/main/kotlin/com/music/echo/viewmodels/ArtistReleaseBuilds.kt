@@ -32,11 +32,22 @@ internal object ArtistReleaseBuilds {
 
     private const val MAX_LISTS = 16
 
+    // Review: the artists this process keeps answers for, bounded as [ArtistViewModel]'s guestKeys (cleared past it; the phone keeps them).
+    private const val MAX_ARTISTS = 200
+
+    private const val MAX_READ_FAILURES = 2
+
     /** One release to build: its list ([key]), its name and artist as the tile shows them, its cover (null: its first song's) and year. */
     data class Candidate(val key: ArtistLists.Key, val title: String, val author: String?, val artwork: String?, val year: Int?)
 
     /** One page: the tiles built, whether the list may ask for another, the batches it searched. */
     data class Page(val found: List<YTItem>, val more: Boolean, val batches: Int = 0)
+
+    /**
+     * One release's build: [answered] (its [tile]; null: none of its songs is on YouTube Music) or not; [unreadable]: its store tracklist
+     * could not be read (review: it goes to the back of the list, and after [MAX_READ_FAILURES] it is left for the process).
+     */
+    data class Built(val answered: Boolean, val tile: YTItem?, val unreadable: Boolean = false)
 
     private class Entry(val artistId: String, val pending: ArrayDeque<Candidate>) {
         val lock = Mutex()
@@ -54,6 +65,21 @@ internal object ArtistReleaseBuilds {
     /** By artist id: the keys answered this session ([answersOf]); and the artists whose kept answers were read. */
     private val answeredBy = ConcurrentHashMap<String, Set<String>>()
     private val restored: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    /** By list key: the times its store tracklist could not be read this process ([Built.unreadable]). */
+    private val readFailures = ConcurrentHashMap<String, Int>()
+
+    /** Review: past [MAX_ARTISTS] artists, this process's answers are forgotten — read again from the phone ([firstRead]). */
+    private fun bound(artistId: String) {
+        synchronized(answeredBy) {
+            if ((answeredBy.size >= MAX_ARTISTS && !answeredBy.containsKey(artistId)) || (restored.size >= MAX_ARTISTS && artistId !in restored)) {
+                answers.clear()
+                answeredBy.clear()
+                restored.clear()
+                readFailures.clear()
+            }
+        }
+    }
 
     fun ownList(artistId: String, browseId: String): String = "$artistId:$browseId"
 
@@ -86,38 +112,49 @@ internal object ArtistReleaseBuilds {
     /**
      * The next page of [listId]: [ArtistGuestBacklog.BATCH] releases at a time (built together, each under the shared search limit) until
      * one page built something, [maxBatches] (at most [ArtistGuestBacklog.MAX_EMPTY_BATCHES]) found nothing, or a build went unanswered
-     * (that release stays for later). A release leaves the list only once answered. [build]: one release's answer, (answered, tile).
+     * (that release stays for later). A release leaves the list only once answered. [build]: one release's answer ([Built]). Review: a
+     * release answered before (this session, or kept on the phone) is shown from its answer at once — never built, never counted as a
+     * batch; one whose tracklist could not be read goes to the back of the list (not again in this page), and is left for the process
+     * after [MAX_READ_FAILURES].
      */
     suspend fun next(
         listId: String,
         maxBatches: Int = ArtistGuestBacklog.MAX_EMPTY_BATCHES,
         onAnswered: (artistId: String) -> Unit = {},
-        build: suspend (Candidate) -> Pair<Boolean, YTItem?>,
+        build: suspend (Candidate) -> Built,
     ): Page {
         val entry = synchronized(entries) { entries[listId] } ?: return Page(emptyList(), more = false)
         val cap = minOf(maxBatches, ArtistGuestBacklog.MAX_EMPTY_BATCHES)
         return entry.lock.withLock {
             val found = ArrayList<YTItem>()
+            synchronized(entry.pending) {
+                val known = entry.pending.filter { answers.containsKey(it.key.value) || (readFailures[it.key.value] ?: 0) >= MAX_READ_FAILURES }
+                entry.pending.removeAll(known.toSet())
+                known.mapNotNullTo(found) { answers[it.key.value]?.tile }
+            }
+            val tried = HashSet<String>()
             var failed = false
             var answered = false
             var batches = 0
             while (found.isEmpty() && !failed && batches < cap) {
-                val batch = synchronized(entry.pending) { entry.pending.take(ArtistGuestBacklog.BATCH) }
+                val batch = synchronized(entry.pending) { entry.pending.filter { it.key.value !in tried }.take(ArtistGuestBacklog.BATCH) }
                 if (batch.isEmpty()) break
                 batches++
+                batch.mapTo(tried) { it.key.value }
                 val results = coroutineScope {
                     batch.map { candidate ->
                         async {
-                            answers[candidate.key.value]?.let { return@async true to it.tile }
+                            answers[candidate.key.value]?.let { return@async Built(true, it.tile) }
                             val result = try {
                                 build(candidate)
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
                             } catch (_: Exception) {
-                                false to null
+                                Built(false, null)
                             }
-                            if (result.first) {
-                                answers[candidate.key.value] = Answer(result.second)
+                            if (result.answered) {
+                                bound(entry.artistId)
+                                answers[candidate.key.value] = Answer(result.tile)
                                 answeredBy.merge(entry.artistId, setOf(candidate.key.value)) { old, new -> old + new }
                                 answered = true
                             }
@@ -125,10 +162,14 @@ internal object ArtistReleaseBuilds {
                         }
                     }.awaitAll()
                 }
-                val done = batch.filterIndexedTo(HashSet()) { index, _ -> results[index].first }
-                synchronized(entry.pending) { entry.pending.removeAll { it in done } }
-                if (done.size < batch.size) failed = true
-                results.mapNotNullTo(found) { it.second }
+                val done = batch.filterIndexedTo(HashSet()) { index, _ -> results[index].answered }
+                val unreadable = batch.filterIndexed { index, _ -> !results[index].answered && results[index].unreadable }
+                synchronized(entry.pending) {
+                    entry.pending.removeAll { it in done || it in unreadable }
+                    unreadable.filter { (readFailures.merge(it.key.value, 1) { a, b -> a + b } ?: 0) < MAX_READ_FAILURES }.forEach(entry.pending::addLast)
+                }
+                if (done.size + unreadable.size < batch.size) failed = true
+                results.mapNotNullTo(found) { it.tile }
             }
             if (answered) runCatching { onAnswered(entry.artistId) }
             val left = synchronized(entry.pending) { entry.pending.isNotEmpty() }
@@ -137,15 +178,19 @@ internal object ArtistReleaseBuilds {
     }
 
     /** Whether [artistId]'s answers kept on the phone still have to be read ([restore]); true once per artist and process. */
-    fun firstRead(artistId: String): Boolean = restored.add(artistId)
+    fun firstRead(artistId: String): Boolean {
+        bound(artistId)
+        return restored.add(artistId)
+    }
 
     /**
      * Row 1288: [candidate] built from its songs — the first [CHECK_TRACKS] of its store tracklist looked for one at a time with official
      * songs, stopping at the first one found; none: those same tracks once with users' uploads (the owner's order: official, then
-     * uploads). (true, tile) when one is on YouTube Music; (true, null) when every track looked for answered and none is; (false, null)
-     * when the store or a search did not answer (asked again later). The searches go under [ArtistListResolver]'s shared limit.
+     * uploads). Answered with the tile when one is on YouTube Music, with none when every track looked for answered and none is; not
+     * answered when the store or a search did not answer (asked again later; review: also a search of the uploads pass —
+     * [ArtistListResolver.unanswered]). The searches go under [ArtistListResolver]'s shared limit.
      */
-    suspend fun build(context: Context, candidate: Candidate): Pair<Boolean, YTItem?> {
+    suspend fun build(context: Context, candidate: Candidate): Built {
         val key = candidate.key
         ArtistListResolver.register(key, candidate.title)
         ArtistListResolver.registerCover(key, candidate.artwork)
@@ -156,18 +201,19 @@ internal object ArtistReleaseBuilds {
                 ArtistListResolver.load(context, key, upTo, background = true)
             }
             val state = ArtistListResolver.state(key).value
-            if (state.failed || state.stalled) return false to null
-            if (state.songs.isNotEmpty()) return true to tile(state)
-            if (state.rows.size < minOf(upTo, state.total ?: upTo)) return false to null
+            if (state.failed) return Built(false, null, unreadable = true)
+            if (state.stalled) return Built(false, null)
+            if (state.songs.isNotEmpty()) return Built(true, tile(state))
+            if (state.rows.size < minOf(upTo, state.total ?: upTo)) return Built(false, null)
             if (state.total != null && upTo >= state.total) break
         }
         withContext(iad1tya.echo.music.spotifyimport.UploadedVideoMatch.Allowed(true, lastResort = true)) {
             ArtistListResolver.load(context, key, CHECK_TRACKS, background = true)
         }
         val state = ArtistListResolver.state(key).value
-        if (state.failed || state.stalled) return false to null
-        if (state.songs.isNotEmpty()) return true to tile(state)
-        return (state.rows.size >= minOf(CHECK_TRACKS, state.total ?: CHECK_TRACKS)) to null
+        if (state.failed || state.stalled || ArtistListResolver.unanswered(key, CHECK_TRACKS)) return Built(false, null)
+        if (state.songs.isNotEmpty()) return Built(true, tile(state))
+        return Built(state.rows.size >= minOf(CHECK_TRACKS, state.total ?: CHECK_TRACKS), null)
     }
 
     /** The list a release of [appleId] (Apple's, or `sp:` Spotify's, `dz:` Deezer's) of the Apple [store] is built from. */

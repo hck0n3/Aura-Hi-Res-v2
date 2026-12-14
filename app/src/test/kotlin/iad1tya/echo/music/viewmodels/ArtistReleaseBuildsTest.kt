@@ -1,6 +1,5 @@
 package iad1tya.echo.music.viewmodels
 
-import com.music.innertube.models.YTItem
 import iad1tya.echo.music.ui.screens.artist.ArtistExtraSources
 import iad1tya.echo.music.ui.screens.artist.ArtistGuestBacklog
 import iad1tya.echo.music.ui.screens.artist.ArtistLists
@@ -34,12 +33,12 @@ class ArtistReleaseBuildsTest {
         ArtistReleaseBuilds.offer(list, "UCbuilds", (1..30).map(::candidate))
         val asked = ArrayList<String>()
         // Only release 20 is on YouTube Music; release 5 does not answer.
-        val build: suspend (ArtistReleaseBuilds.Candidate) -> Pair<Boolean, YTItem?> = { release ->
+        val build: suspend (ArtistReleaseBuilds.Candidate) -> ArtistReleaseBuilds.Built = { release ->
             asked += release.key.id
             when (release.key.id) {
-                "20" -> true to ArtistLists.tile(release.key, release.title, release.author, null, "2020")
-                "5" -> false to null
-                else -> true to null
+                "20" -> ArtistReleaseBuilds.Built(true, ArtistLists.tile(release.key, release.title, release.author, null, "2020"))
+                "5" -> ArtistReleaseBuilds.Built(false, null)
+                else -> ArtistReleaseBuilds.Built(true, null)
             }
         }
         val first = ArtistReleaseBuilds.next(list, build = build)
@@ -72,7 +71,7 @@ class ArtistReleaseBuildsTest {
         val list = ArtistReleaseBuilds.guestList("UCsighting")
         ArtistReleaseBuilds.offer(list, "UCsighting", (1..100).map { candidate(it, "us") })
         var built = 0
-        val page = ArtistReleaseBuilds.next(list) { built++; true to null }
+        val page = ArtistReleaseBuilds.next(list) { built++; ArtistReleaseBuilds.Built(true, null) }
         assertEquals(ArtistGuestBacklog.MAX_EMPTY_BATCHES, page.batches)
         assertEquals(ArtistGuestBacklog.MAX_EMPTY_BATCHES * ArtistGuestBacklog.BATCH, built)
         assertFalse(page.more)
@@ -85,14 +84,75 @@ class ArtistReleaseBuildsTest {
     }
 
     @Test
+    fun `review - answers given before are no batches, and a release that cannot be read goes last and is left after two tries`() = runBlocking {
+        // 40 releases answered «none» before (kept on the phone), then one that is on YouTube Music: found in the first page.
+        val list = ArtistReleaseBuilds.ownList("UCmemo", "MPAD_memo")
+        ArtistReleaseBuilds.restore((1..40).associate { candidate(it, "fr").key.value to ArtistCompletedData.GuestAnswer(null, 1L) })
+        ArtistReleaseBuilds.offer(list, "UCmemo", (1..41).map { candidate(it, "fr") })
+        val asked = ArrayList<String>()
+        val first = ArtistReleaseBuilds.next(list) { release ->
+            asked += release.key.id
+            ArtistReleaseBuilds.Built(true, ArtistLists.tile(release.key, release.title, release.author, null, "2020"))
+        }
+        assertEquals(listOf("Release 41"), first.found.map { it.title })
+        assertEquals(listOf("41"), asked)
+        assertEquals(1, first.batches)
+        // Release 1's tracklist cannot be read: the rest of the batch and the next one go on, it is not asked twice in a page.
+        val unread = ArtistReleaseBuilds.guestList("UCunread")
+        ArtistReleaseBuilds.offer(unread, "UCunread", (1..14).map { candidate(it, "de") })
+        asked.clear()
+        val build: suspend (ArtistReleaseBuilds.Candidate) -> ArtistReleaseBuilds.Built = { release ->
+            asked += release.key.id
+            when (release.key.id) {
+                "1" -> ArtistReleaseBuilds.Built(false, null, unreadable = true)
+                "14" -> ArtistReleaseBuilds.Built(true, ArtistLists.tile(release.key, release.title, release.author, null, "2020"))
+                else -> ArtistReleaseBuilds.Built(true, null)
+            }
+        }
+        val page = ArtistReleaseBuilds.next(unread, build = build)
+        assertEquals(listOf("Release 14"), page.found.map { it.title })
+        assertEquals(2, page.batches)
+        assertEquals(1, asked.count { it == "1" })
+        assertTrue(ArtistReleaseBuilds.hasMore(unread))
+        asked.clear()
+        assertTrue(ArtistReleaseBuilds.next(unread, build = build).found.isEmpty())
+        assertEquals(listOf("1"), asked)
+        assertFalse("left after its second failed read", ArtistReleaseBuilds.hasMore(unread))
+        ArtistReleaseBuilds.offer(unread, "UCunread", listOf(candidate(1, "de")))
+        asked.clear()
+        ArtistReleaseBuilds.next(unread, build = build)
+        assertTrue("not again this process", asked.isEmpty())
+    }
+
+    @Test
+    fun `review - past 200 artists the process forgets its answers, read again from the phone`() = runBlocking {
+        val list = ArtistReleaseBuilds.ownList("UCbound", "MPAD_bound")
+        ArtistReleaseBuilds.restore(mapOf(candidate(1, "it").key.value to ArtistCompletedData.GuestAnswer(null, 1L)))
+        (0..200).forEach { ArtistReleaseBuilds.firstRead("UCbound$it") }
+        ArtistReleaseBuilds.offer(list, "UCbound", listOf(candidate(1, "it")))
+        var built = 0
+        ArtistReleaseBuilds.next(list) { built++; ArtistReleaseBuilds.Built(true, null) }
+        assertEquals(1, built)
+        assertTrue(ArtistReleaseBuilds.firstRead("UCbound0"))
+    }
+
+    @Test
     fun `only the Ver todo lists build, from what their searches answered with nothing, the page's own check untouched`() {
         val builds = read("viewmodels/ArtistReleaseBuilds.kt")
         assertTrue(builds.contains("const val CHECK_TRACKS = 3"))
         assertTrue(builds.contains("for (upTo in 1..CHECK_TRACKS) {"))
-        assertTrue(builds.contains("val batch = synchronized(entry.pending) { entry.pending.take(ArtistGuestBacklog.BATCH) }"))
+        assertTrue(builds.contains("val batch = synchronized(entry.pending) { entry.pending.filter { it.key.value !in tried }.take(ArtistGuestBacklog.BATCH) }"))
+        // Review: a throttled search of the uploads pass keeps its earlier row — not «none» for a week.
+        assertTrue(builds.contains("if (state.failed || state.stalled || ArtistListResolver.unanswered(key, CHECK_TRACKS)) return Built(false, null)"))
+        assertTrue(read("viewmodels/ArtistListResolver.kt").contains("synchronized(entry) { entry.recheck.any { it < upTo } }"))
         assertTrue(read("ui/screens/artist/ArtistExtraSources.kt").contains("const val BUILT_CHECK_TRACKS = 1"))
         val items = read("viewmodels/ArtistItemsViewModel.kt")
         assertTrue(items.contains("val builds = missing.filter { reconKey(it) in answered && reconKey(it) !in emitted }"))
+        // Review: answered only when both searches did (offline is no «nothing»); the album's own tracks, never the single's; one store.
+        assertTrue(items.contains("if (albumSearch.isSuccess && playlistSearch.isSuccess) answered.add(key)"))
+        assertTrue(items.contains(".maxWithOrNull(compareBy<ItunesAlbumHit>({ !isEpOrSingle(it.title) }, { it.trackCount }))"))
+        assertTrue(items.contains("            .awaitAll()\n            // Review: in the stores' order"))
+        assertTrue(items.contains(".onEach { (store, hits) -> hits.forEach { hit -> hit.collectionId?.let { storeOfRelease.putIfAbsent(it, store) } } }"))
         // The completion only lists them: nothing is built before the list's end is in sight.
         val completion = items.substringAfter("private suspend fun buildCompleteDiscography(").substringBefore("private suspend fun <T> withBudget(")
         assertFalse(completion.contains("nextBuilds(") || completion.contains("ArtistReleaseBuilds.build("))
