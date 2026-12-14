@@ -57,7 +57,9 @@ object RadarIdentity {
      * YouTube row (no store), nor one in [kept] (an album saved in the library, a «Guardar al estrenarse» release; id or playId).
      * Second review: set aside, not lost ([park]). Fourth review: such a row was stored before the proof, so nothing says which store
      * artist brought it; it comes back only by being found again — the pass forgets that its release was looked up, and a store artist
-     * proven (or followed on Spotify) that has it writes it anew; a namesake's never comes back.
+     * proven (or followed on Spotify) that has it writes it anew; a namesake's never comes back. Fifth review: only while it is still
+     * that artist's newest release — a pass writes one release per artist (the newest, rows 674 and 968); one he has followed since
+     * stays aside until it expires (60 days).
      */
     fun unprovenRows(
         rows: Collection<ReleaseRadarItem>,

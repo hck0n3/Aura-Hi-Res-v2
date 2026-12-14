@@ -186,7 +186,9 @@ class ReleaseRadarWorker(
      * never fails the pass (rows 969, 1268 after). Fourth review: such a row was stored before the proof, so nothing says which store
      * artist brought it, and no verdict can tell whether to bring it back (one could bring back a namesake's, or keep his own out). The
      * pass forgets that its release was looked up ([LOOKED_UP_KEY]): the next pass searches it again, and only a store artist proven
-     * (or followed on Spotify) that has it writes it anew — then its entry here goes. A namesake's never comes back.
+     * (or followed on Spotify) that has it writes it anew — then its entry here goes. A namesake's never comes back. Fifth review: only
+     * while it is still that artist's newest release (a pass writes one release per artist, rows 674 and 968); otherwise it stays aside
+     * until it expires.
      */
     private suspend fun pruneUnproven(database: MusicDatabase, before: LocalDateTime, today: LocalDate) {
         try {

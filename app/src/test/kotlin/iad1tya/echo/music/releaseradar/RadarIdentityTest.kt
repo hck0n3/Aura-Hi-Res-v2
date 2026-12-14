@@ -123,6 +123,13 @@ class RadarIdentityTest {
         val lookups = setOf("${today.toEpochDay()}:${odd.id}", "${today.toEpochDay() - 3}:keep|me")
         assertEquals(setOf("${today.toEpochDay() - 3}:keep|me"), ReleaseRadarRetention.forgetLookups(lookups, setOf(odd.id), today))
         assertFalse(ReleaseRadarRetention.forgetLookups(lookups, setOf(odd.id), today).any { it.endsWith(odd.id) })
+        // Fifth review: searched again, it is written only while it is still the artist's newest release — a pass keeps one per artist.
+        val parkedRelease = ReleaseCandidate("Old", "A", before.toLocalDate().minusDays(5), "spotify", null, "MPREb_old", followed = true)
+        val newer = parkedRelease.copy(title = "New", date = before.toLocalDate().minusDays(1), playId = "MPREb_new")
+        assertEquals(listOf("MPREb_new"), ReleaseRadarMatching.onePerArtist(listOf(parkedRelease, newer)).map { it.playId })
+        assertEquals(listOf("MPREb_old"), ReleaseRadarMatching.onePerArtist(listOf(parkedRelease)).map { it.playId })
+        assertTrue("the record of why", File(root, "app/src/main/kotlin/com/music/echo/releaseradar/ReleaseRadarWorker.kt").readText()
+            .contains("only\n     * while it is still that artist's newest release (a pass writes one release per artist, rows 674 and 968)"))
     }
 
     @Test
