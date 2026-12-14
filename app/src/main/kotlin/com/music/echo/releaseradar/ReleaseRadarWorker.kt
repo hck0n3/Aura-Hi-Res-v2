@@ -407,8 +407,14 @@ class ReleaseRadarWorker(
                     today,
                 )
             }
-            // Row 1268: with «Guardar en mi Biblioteca los estrenos de los artistas que sigo» on, the new releases go to the library.
-            saveFollowedReleases(database, today) { DislikeMatch.isDisliked(disliked, it, dislikedNames) }
+            // Row 1268: with «Guardar en mi Biblioteca los estrenos de los artistas que sigo» on, the new releases go to the library. A
+            // pass the user is watching ([notify] false: Novedades' refresh) does not keep its spinner on for the album pages it reads.
+            val dislikedRelease: (ReleaseRadarItem) -> Boolean = { DislikeMatch.isDisliked(disliked, it, dislikedNames) }
+            if (notify) {
+                saveFollowedReleases(database, dislikedRelease)
+            } else {
+                context.applicationScope.launch(Dispatchers.IO) { saveFollowedReleases(database, dislikedRelease) }
+            }
 
             // Row 968: the worker retries a pass no source answered.
             sourceAnswered
@@ -1407,11 +1413,21 @@ class ReleaseRadarWorker(
 
     /**
      * Row 1268 (owner 2026-12-14, OFF by default): «Guardar en mi Biblioteca los estrenos de los artistas que sigo» — the releases
-     * [FollowedReleaseSave.due] gives are saved through «Guardar al estrenarse»'s own save ([saveAlbumToLibrary]: an album already in
-     * the library is left as it is; nothing is ever removed). Inside this pass, no work of its own; with «Ahorro de datos» on, it waits
-     * for an unmetered network (row 994, as [RadarPlaylist]). An album that could not be read is tried again next pass.
+     * [FollowedReleaseSave.due] gives are saved through «Guardar al estrenarse»'s own save ([saveAlbumToLibrary], without its
+     * download-on-like: the owner asked to save, not to download; an album already in the library is left as it is; nothing is ever
+     * removed). Called by this pass only, no work of its own; with «Ahorro de datos» on, it waits for an unmetered network (row 994, as
+     * [RadarPlaylist]). An album that could not be read is tried again next pass. One at a time ([AUTO_SAVE_LOCK]).
      */
-    private suspend fun saveFollowedReleases(database: MusicDatabase, today: LocalDate, disliked: (ReleaseRadarItem) -> Boolean) {
+    private suspend fun saveFollowedReleases(database: MusicDatabase, disliked: (ReleaseRadarItem) -> Boolean): Unit = try {
+        AUTO_SAVE_LOCK.withLock { saveFollowedReleasesLocked(database, disliked) }
+    } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        // Best effort: the pass is not failed for it, and the next pass tries again.
+        Timber.tag(TAG).w("RADAR_AUTOSAVE failed: %s", iad1tya.echo.music.utils.privacySafeSummary(e))
+    }
+
+    private suspend fun saveFollowedReleasesLocked(database: MusicDatabase, disliked: (ReleaseRadarItem) -> Boolean) {
         val settings = context.dataStore.data.first()
         val sinceMs = settings[iad1tya.echo.music.constants.SaveFollowedReleasesSinceKey] ?: 0L
         if (sinceMs <= 0L) return
@@ -1419,9 +1435,15 @@ class ReleaseRadarWorker(
         val prefs = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
         val rows = database.releasesByDateDesc().first()
         val handled = prefs.getStringSet(AUTO_SAVED_KEY, null).orEmpty()
-        val since = LocalDateTime.ofInstant(Instant.ofEpochMilli(sinceMs), ZoneId.systemDefault())
-        val due = FollowedReleaseSave.due(rows, since, today, handled, disliked)
-        val saved = due.filter { runCatching { saveAlbumToLibrary(database, it.playId) }.getOrDefault(false) }.map { it.playId }
+        val since = LocalDateTime.ofInstant(Instant.ofEpochMilli(sinceMs), ZoneId.systemDefault()).toLocalDate()
+        val followedOn = database.artistsBookmarkedByNameAsc().first()
+            .mapNotNull { a -> a.artist.followedByUserAt?.let { a.artist.id to it.toLocalDate() } }.toMap()
+        val library = FollowedReleaseSave.libraryKeys(
+            database.albumsLikedByCreateDateAsc().first().map { a -> a.album.title to a.artists.map { it.name } },
+        )
+        val due = FollowedReleaseSave.due(rows, since, followedOn, handled, library, disliked)
+        val saved = due.filter { runCatching { saveAlbumToLibrary(database, it.playId, download = false) }.getOrDefault(false) }
+            .map { it.playId }
         prefs.edit().putStringSet(AUTO_SAVED_KEY, FollowedReleaseSave.keep(handled + saved, rows)).apply()
         // Counts only (rule 4).
         if (due.isNotEmpty()) Timber.tag(TAG).i("RADAR_AUTOSAVE due=%d saved=%d", due.size, saved.size)
@@ -1430,9 +1452,10 @@ class ReleaseRadarWorker(
     /**
      * The album page's «Guardar» ([iad1tya.echo.music.ui.newui.auraToggleAlbumSaved]: library bookmark, the account save, and
      * download-on-like) on an album that may not be stored yet: its page is stored first, as the album page does. An album already
-     * saved is left as it is (the toggle would remove it). False when the album could not be read.
+     * saved is left as it is (the toggle would remove it). False when the album could not be read. Row 1268: [download] false saves
+     * it (library bookmark and account save, [iad1tya.echo.music.db.entities.AlbumEntity.toggleLike]) without download-on-like.
      */
-    private suspend fun saveAlbumToLibrary(database: MusicDatabase, albumId: String): Boolean {
+    private suspend fun saveAlbumToLibrary(database: MusicDatabase, albumId: String, download: Boolean = true): Boolean {
         var album = database.albumWithSongs(albumId).first()
         if (album == null || album.songs.isEmpty()) {
             val page = YouTube.album(albumId).getOrNull() ?: return false
@@ -1441,7 +1464,12 @@ class ReleaseRadarWorker(
             album = database.albumWithSongs(albumId).first() ?: return false
         }
         if (album.album.bookmarkedAt == null) {
-            iad1tya.echo.music.ui.newui.auraToggleAlbumSaved(album, database, context.applicationScope, context)
+            if (download) {
+                iad1tya.echo.music.ui.newui.auraToggleAlbumSaved(album, database, context.applicationScope, context)
+            } else {
+                val entity = album.album
+                database.query { update(entity.toggleLike()) }
+            }
         }
         return true
     }
@@ -1547,6 +1575,9 @@ class ReleaseRadarWorker(
         private const val SCAN_OFFSET_APPLE_KEY = "release_radar_scan_offset_apple"
 
         private val PASS_LOCK = Mutex()
+
+        /** Row 1268: one «Guardar en mi Biblioteca los estrenos…» save at a time (a watched pass launches it apart). */
+        private val AUTO_SAVE_LOCK = Mutex()
 
         /** Registry 998: a pass is writing the table — its last step (Apple's) runs after [LAST_RUN_KEY] is written. */
         internal fun passRunning(): Boolean = PASS_LOCK.isLocked
