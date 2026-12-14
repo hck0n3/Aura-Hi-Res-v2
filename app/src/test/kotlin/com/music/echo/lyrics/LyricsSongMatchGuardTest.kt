@@ -206,6 +206,30 @@ class LyricsSongMatchGuardTest {
     }
 
     @Test
+    fun `official tags without a separator and label uploads with a quoted title are the song`() {
+        // Review 8 of row 1233; each case has a negative with another song of the same artist.
+        assertTrue(LyricsSongMatch.isSameSong("BLACKPINK - 'Pink Venom' Official MV", "BLACKPINK", 200, "Pink Venom", "BLACKPINK", 200.0))
+        assertFalse(LyricsSongMatch.isSameSong("BLACKPINK - 'Pink Venom' Official MV", "BLACKPINK", 200, "Shut Down", "BLACKPINK", 200.0))
+        assertTrue(LyricsSongMatch.isSameSong("(G)I-DLE - 'TOMBOY' Official Music Video", "(G)I-DLE", 174, "TOMBOY", "(G)I-DLE", 174.0))
+        assertFalse(LyricsSongMatch.isSameSong("(G)I-DLE - 'TOMBOY' Official Music Video", "(G)I-DLE", 174, "Nxde", "(G)I-DLE", 174.0))
+        assertTrue(LyricsSongMatch.isSameSong("Ozuna - Taki Taki (Video Lyric)", "Ozuna", 212, "Taki Taki", "Ozuna", 212.0))
+        assertFalse(LyricsSongMatch.isSameSong("Ozuna - Taki Taki (Video Lyric)", "Ozuna", 212, "Baila Baila Baila", "Ozuna", 212.0))
+        assertTrue(LyricsSongMatch.isSameSong("SEVENTEEN (세븐틴) 'HOT' Official MV", "SEVENTEEN", 196, "HOT", "SEVENTEEN", 196.0))
+        assertFalse(LyricsSongMatch.isSameSong("SEVENTEEN (세븐틴) 'HOT' Official MV", "SEVENTEEN", 196, "Darl+ing", "SEVENTEEN", 196.0))
+        assertTrue(LyricsSongMatch.isSameSong("NewJeans (뉴진스) 'Hype Boy' Official MV", "HYBE LABELS", 179, "Hype Boy", "NewJeans", 179.0))
+        assertFalse(LyricsSongMatch.isSameSong("NewJeans (뉴진스) 'Hype Boy' Official MV", "HYBE LABELS", 179, "Attention", "NewJeans", 179.0))
+        assertTrue(LyricsSongMatch.isSameSong("TWICE \"FANCY\" M/V", "TWICE", 213, "FANCY", "TWICE", 213.0))
+        assertFalse(LyricsSongMatch.isSameSong("TWICE \"FANCY\" M/V", "TWICE", 213, "What is Love?", "TWICE", 213.0))
+        assertTrue(LyricsSongMatch.isSameSong("TWICE “FANCY” M/V", "", 213, "FANCY", "TWICE", 213.0))
+        assertTrue(LyricsSongMatch.isSameSong("TWICE ‘FANCY’", "TWICE", 213, "FANCY", "TWICE", 213.0))
+        // The quoted form needs a name that credits an artist, and nothing but video tags after the quote.
+        assertFalse(LyricsSongMatch.isSameSong("Someone 'HOT' Official MV", "Someone", 196, "HOT", "SEVENTEEN", 196.0))
+        assertFalse(LyricsSongMatch.isSameSong("SEVENTEEN 'HOT' (Live)", "SEVENTEEN", 196, "HOT", "SEVENTEEN", 196.0))
+        // A label credit only waives the artist check when it names the hit's artist.
+        assertFalse(LyricsSongMatch.isSameSong("TWICE \"FANCY\" M/V", "TWICE", 213, "FANCY", "Someone Else", 213.0))
+    }
+
+    @Test
     fun `featuring credits and more video tags do not count`() {
         // Review of row 1233.
         assertTrue(LyricsSongMatch.isSameSong("Song (featuring B)", "A", 200, "Song", "A", 200.0))

@@ -49,7 +49,7 @@ object LyricsSongMatch {
         val artistNames = ourNames + theirNames
         val wantedTitle = titleKey(title, artistNames)
         if (wantedTitle.isEmpty() || titleKey(theirTitle.orEmpty(), artistNames) != wantedTitle) return false
-        val titleCreditsTheirArtist = leadingCredit(title)?.first?.any { it in theirNames } == true
+        val titleCreditsTheirArtist = credit(title)?.first?.any { it in theirNames } == true
         if (!titleCreditsTheirArtist && wantedArtists.isNotEmpty() && theirArtists.isNotEmpty() &&
             wantedArtists.none { ours -> theirArtists.any { sameName(it, ours) } }
         ) return false
@@ -94,6 +94,25 @@ object LyricsSongMatch {
         return if (names.isEmpty()) null else names to title.substring(dash.range.last + 1)
     }
 
+    /**
+     * A label upload with no dash: «SEVENTEEN (세븐틴) 'HOT' Official MV», «TWICE "FANCY" M/V». A name, at most one bracketed
+     * group, one quoted title and nothing after it but video tags ([LyricsQuery.cleanTitle]). Review 8 of row 1233.
+     */
+    private val QUOTED_LABEL = Regex("""^\s*(.+?)\s*(?:\(([^)]*)\)\s*)?(?:'([^']+)'|"([^"]+)"|‘([^’]+)’|“([^”]+)”)(.*)$""")
+
+    /** «Name (group) 'Title' tags» as the names of Name and group, and Title; null for any other shape. */
+    private fun quotedLabel(title: String): Pair<List<String>, String>? {
+        val match = QUOTED_LABEL.find(title) ?: return null
+        val quoted = (3..6).firstNotNullOfOrNull { match.groupValues[it].takeIf(String::isNotBlank) } ?: return null
+        if (LyricsQuery.cleanTitle("q" + match.groupValues[7]) != "q") return null
+        val names = creditNames(match.groupValues[1]) + creditNames(match.groupValues[2])
+        return if (names.isEmpty()) null else names to quoted
+    }
+
+    /** The credit a title opens with: «X - rest», or with no dash at all a [quotedLabel]. */
+    private fun credit(title: String): Pair<List<String>, String>? =
+        leadingCredit(title) ?: if (CREDIT_DASH.containsMatchIn(title)) null else quotedLabel(title)
+
     /** Two normalized names are the same artist when one is the other's words, in order, whole («eve» ≠ «steve aoki»). */
     private fun sameName(a: String, b: String): Boolean {
         val x = a.split(' ')
@@ -103,7 +122,7 @@ object LyricsSongMatch {
     }
 
     private fun titleKey(title: String, artistNames: List<String>): String {
-        val withoutArtist = leadingCredit(title)?.takeIf { (names, _) -> names.any { it in artistNames } }?.second ?: title
+        val withoutArtist = credit(title)?.takeIf { (names, _) -> names.any { it in artistNames } }?.second ?: title
         return normalize(
             LyricsQuery.cleanTitle(withoutArtist)
                 .replace(BRACKETED_VERSION_NOISE, " ")

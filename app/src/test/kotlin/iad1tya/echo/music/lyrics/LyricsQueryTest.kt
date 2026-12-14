@@ -51,6 +51,13 @@ class LyricsQueryTest {
         assertEquals("How You Like That", clean("How You Like That MV"))
         assertEquals("DÁKITI", clean("DÁKITI (Letra/Lyrics)"))
         assertEquals("DÁKITI", clean("DÁKITI (Lyrics/Letra)"))
+        // Review 8: official tags with no separator, and (Video Lyric).
+        assertEquals("'Pink Venom'", clean("'Pink Venom' Official MV"))
+        assertEquals("'Pink Venom'", clean("'Pink Venom' Official M/V"))
+        assertEquals("'TOMBOY'", clean("'TOMBOY' Official Music Video"))
+        assertEquals("Hello", clean("Hello Official Video"))
+        assertEquals("Taki Taki", clean("Taki Taki (Video Lyric)"))
+        assertEquals("Taki Taki", clean("Taki Taki [Video Lyrics]"))
         // A word that merely ends in «mv» is not the tag.
         assertEquals("Song Kmv", clean("Song Kmv"))
     }
