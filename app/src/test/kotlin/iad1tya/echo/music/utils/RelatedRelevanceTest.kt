@@ -60,7 +60,8 @@ class RelatedRelevanceTest {
             artist(mora),
         )
         val shown = RelatedRelevance.footerItems(related, anchors, max = 16).map { it.id }
-        assertEquals(listOf("PLthisis", "PLmora", "PLauthor", "own", "similar", "UCmora"), shown)
+        // «Mora: lo esencial» names only a one-word common name (review 1): dropped.
+        assertEquals(listOf("PLthisis", "PLauthor", "own", "similar", "UCmora"), shown)
         assertEquals(2, RelatedRelevance.footerItems(related, anchors, max = 2).size)
         // Nothing tied to the page: nothing, rather than something unrelated.
         assertTrue(RelatedRelevance.footerItems(listOf(list("PLhits", "Éxitos de hoy"), album("other", Artist("X Y Z", null))), anchors, 16).isEmpty())
@@ -96,6 +97,78 @@ class RelatedRelevanceTest {
         assertFalse(RelatedRelevance.creatorIsListArtist("UCbunny", emptyList()))
     }
 
+    @Test
+    fun `review 1 - a one-word common name alone in a list's title is not enough`() {
+        val queen = Artist("Queen", "UCqueen")
+        val anchors = RelatedRelevance.anchorsOf(listOf(PageSong("aaaaaaaaaa1", listOf(queen, Artist("Abba", null), Artist("Love", null)))))
+        val related = listOf(
+            list("PLthisIs", "This Is Queen"),
+            list("PLlove", "Love Songs"),
+            list("PLtwo", "Queen and Abba"),
+            list("PLauthor", "Greatest", author = queen),
+            list("PLauthorName", "Live", author = Artist("Queen", null)),
+        )
+        assertEquals(listOf("PLtwo", "PLauthor", "PLauthorName"), RelatedRelevance.footerItems(related, anchors, 16).map { it.id })
+        assertTrue(RelatedRelevance.weak("queen"))
+        assertFalse(RelatedRelevance.weak("rosalia"))
+        assertFalse(RelatedRelevance.weak("bad bunny"))
+    }
+
+    @Test
+    fun `review 1 - names in any script, without accents, and every artist of a credit line`() {
+        // Accents and punctuation do not matter.
+        val rosalia = RelatedRelevance.anchorsOf(listOf(PageSong("aaaaaaaaaa1", listOf(Artist("Rosalía", null), Artist("AC/DC", null)))))
+        assertTrue(rosalia.mentionedIn("Lo mejor de Rosalia"))
+        assertTrue(rosalia.mentionedIn("Best of AC-DC"))
+        // Cyrillic is a script with spaces: whole words, and a short one-word name is weak like a Latin one.
+        val kino = RelatedRelevance.anchorsOf(listOf(PageSong("aaaaaaaaaa1", listOf(Artist("Кино", null)))))
+        assertTrue(kino.mentionedIn("Группа Кино"))
+        assertTrue(RelatedRelevance.footerItems(listOf(list("PLk", "Кино — лучшее")), kino, 16).isEmpty())
+        assertEquals(listOf("k"), RelatedRelevance.footerItems(listOf(album("k", Artist("КИНО", null))), kino, 16).map { it.id })
+        // Hangul and Han are written without spaces: the name anywhere in the title (Korean particles stick to it).
+        val iu = RelatedRelevance.anchorsOf(listOf(PageSong("aaaaaaaaaa1", listOf(Artist("아이유", null), Artist("周杰伦", null)))))
+        assertEquals(
+            listOf("PLiu", "PLjay"),
+            RelatedRelevance.footerItems(listOf(list("PLiu", "아이유의 노래"), list("PLjay", "周杰伦精选"), list("PLx", "K-pop 2024")), iu, 16).map { it.id },
+        )
+        // «feat.», «ft.», «&», «x», «,» split one credit line into its artists; «Daft Punk» is not «Da» + «Punk».
+        assertEquals(listOf("bad bunny feat drake", "bad bunny", "drake"), RelatedRelevance.nameKeys("Bad Bunny feat. Drake"))
+        assertEquals(listOf("peso pluma x natanael cano", "peso pluma", "natanael cano"), RelatedRelevance.nameKeys("Peso Pluma x Natanael Cano"))
+        assertEquals(listOf("simon garfunkel", "simon", "garfunkel"), RelatedRelevance.nameKeys("Simon & Garfunkel"))
+        assertEquals(listOf("abc bcd ft cde", "abc", "bcd", "cde"), RelatedRelevance.nameKeys("Abc, Bcd ft. Cde"))
+        assertEquals(listOf("daft punk"), RelatedRelevance.nameKeys("Daft Punk"))
+        assertEquals(listOf("lefty sm"), RelatedRelevance.nameKeys("Lefty SM"))
+        val credit = RelatedRelevance.anchorsOf(listOf(PageSong("aaaaaaaaaa1", listOf(Artist("Bad Bunny feat. Drake", null)))))
+        assertTrue(credit.matches(Artist("Drake", "UCdrake")))
+        assertTrue(credit.matches(Artist("Drake & Future", null)))
+        // Songs of a related answer: by the page's artists only.
+        val shown = RelatedRelevance.footerItems(listOf(song("bbbbbbbbbb2", Artist("Drake", null)), song("cccccccccc3", Artist("Other", null))), credit, 16)
+        assertEquals(listOf("bbbbbbbbbb2"), shown.map { it.id })
+    }
+
+    @Test
+    fun `review 1 - a related page is kept per seed for a while and bounded, and a song is tried once a day`() {
+        val now = 1_000_000L
+        assertNull(RelatedPageCache.cached("seedReview1", now))
+        RelatedPageCache.put("seedReview1", RelatedPageCache.Answer(null, null), now)
+        assertTrue(RelatedPageCache.cached("seedReview1", now + 1) != null)
+        assertNull(RelatedPageCache.cached("seedReview1", now + RelatedPageCache.TTL_MS))
+        // A clock that went back expires the entry instead of keeping it for good.
+        RelatedPageCache.put("seedReview1b", RelatedPageCache.Answer(null, null), now)
+        assertNull(RelatedPageCache.cached("seedReview1b", now - 1))
+        // Bounded.
+        val last = 2 * RelatedPageCache.MAX_SEEDS - 1
+        for (i in 0..last) RelatedPageCache.put("seedBound$i", RelatedPageCache.Answer(null, null), now)
+        assertNull(RelatedPageCache.cached("seedBound0", now))
+        assertTrue(RelatedPageCache.cached("seedBound$last", now) != null)
+
+        assertTrue(RelatedLookupMemo.firstToday("songReview1", now))
+        assertFalse(RelatedLookupMemo.firstToday("songReview1", now + 60_000))
+        assertTrue(RelatedLookupMemo.firstToday("songReview1", now + RelatedLookupMemo.PERIOD_MS))
+        assertTrue(RelatedLookupMemo.firstToday("songReview1b", now))
+        assertTrue(RelatedLookupMemo.firstToday("songReview1b", now - 1))
+    }
+
     private val root: File by lazy {
         generateSequence(File("").absoluteFile) { it.parentFile }
             .firstOrNull { File(it, "settings.gradle.kts").isFile } ?: error("repo root not found")
@@ -110,16 +183,33 @@ class RelatedRelevanceTest {
     @Test
     fun `1205 - pin - the shelves go through the relevance rules and the album page writes no made-up About`() {
         val footer = main("ui/newui/AuraSuggestedFooter.kt")
-        assertTrue(footer.contains("val seedSongId = remember(pageSongs) { RelatedRelevance.seedOf(pageSongs) }"))
-        assertTrue(footer.contains("AuraFooterSuggestions.shown(online.filterNot { it.id in excludeIds }, anchors)"))
-        assertTrue(footer.contains("RelatedRelevance.footerItems(related, anchors, MAX_ITEMS)"))
+        // Review 1: the page's seed and artists are worked out off the main thread, again only when the list's length or ends change.
+        assertTrue(footer.contains("LaunchedEffect(songs.size, first, last) {"))
+        assertTrue(footer.contains("page = withContext(Dispatchers.Default) { RelatedRelevance.footerPage(current.map(asFooterSong)) }"))
+        assertTrue(footer.contains("else withContext(Dispatchers.Default) { RelatedRelevance.footerItems(related, page.anchors, max) }"))
+        assertTrue(footer.contains("val seedSongId = footerPage?.seed"))
+        assertTrue(footer.contains("remember(online, excludeIds) { online.filterNot { item -> item.id in excludeIds } },"))
         // One request per seed and session, as before (row 1082): the answer is kept whole, the page filters it.
         assertTrue(footer.contains("synchronized(bySeed) { bySeed[seedVideoId] = items }"))
-        for (page in listOf("AuraAlbumScreen", "AuraOnlinePlaylistScreen", "AuraExternalListScreen", "AuraCollectionScreens", "AuraLocalPlaylistScreen")) {
-            val screen = main("ui/newui/$page.kt")
-            assertTrue(page, screen.contains("pageSongs = remember("))
-            assertFalse(page, screen.contains("seedSongId = "))
+        assertTrue(footer.contains("val answer = RelatedPageCache.related(seedVideoId) ?: return@withLock emptyList()"))
+        for (page in listOf("AuraAlbumScreen", "AuraExternalListScreen", "AuraCollectionScreens")) {
+            assertTrue(page, main("ui/newui/$page.kt").contains("footerPage = rememberFooterPage("))
         }
+        // Review 1: YouTube Music's own related items of a list go through the same rules (phone and TV).
+        for (page in listOf("AuraOnlinePlaylistScreen", "AuraLocalPlaylistScreen")) {
+            val screen = main("ui/newui/$page.kt")
+            assertTrue(page, screen.contains("val allRelatedItems by viewModel.relatedItems.collectAsState()"))
+            assertTrue(page, screen.contains("val relatedItems = rememberRelatedForPage(allRelatedItems, footerPage)"))
+            assertTrue(page, screen.contains("footerPage = footerPage,"))
+            assertFalse(page, screen.contains("val relatedItems by viewModel.relatedItems.collectAsState()"))
+        }
+        val tv = main("ui/tv/TvCollectionScreens.kt")
+        assertEquals(2, Regex(Regex.escape("val relatedItems = rememberRelatedForPage(allRelatedItems, rememberFooterPage(")).findAll(tv).count())
+        assertFalse(tv.contains("val relatedItems by viewModel.relatedItems.collectAsState()"))
+        // Review 1: the regular expressions are built once, not on every call.
+        val rules = main("utils/RelatedRelevance.kt")
+        assertEquals(4, Regex("""private val [A-Z_]+ = Regex\(""").findAll(rules).count())
+        assertEquals(4, Regex("""Regex\(""").findAll(rules).count())
         val creator = main("viewmodels/ExternalListFooter.kt").substringAfter("private suspend fun loadCreatorLists() {").substringBefore("\n    }\n")
         assertTrue(creator.indexOf("RelatedRelevance.creatorIsListArtist(creator, loadedSongs.orEmpty())") in 0 until creator.indexOf("YouTube.artist(creator)"))
         val vm = main("viewmodels/AlbumViewModel.kt")
@@ -134,5 +224,26 @@ class RelatedRelevanceTest {
         assertTrue(album.contains("if (!wide && !fetchedAbout.isNullOrBlank()) AuraReleaseAboutTitle(stringResource(R.string.about_album))"))
         assertTrue(album.contains("if (!fetchedAbout.isNullOrBlank()) AuraDetailDescription("))
         assertFalse(main("ui/tv/TvCollectionScreens.kt").contains("albumStaticDescription"))
+    }
+
+    @Test
+    fun `1205 review 1 - pin - Inicio's related shelves drop No me gusta and share one cached read per seed`() {
+        val home = main("viewmodels/HomeViewModel.kt")
+        assertFalse(home.contains("YouTube.related("))
+        assertFalse(home.contains("YouTube.next("))
+        assertEquals(4, Regex(Regex.escape("RelatedPageCache.related(")).findAll(home).count())
+        val mixes = home.substringAfter("private suspend fun getDailyMixes() {").substringBefore("private suspend fun getQuickPicks() {")
+        assertTrue(mixes.contains("val recommendations = page.songs.filterDisliked(dislikedNow).filterIsInstance<SongItem>()"))
+        val picks = home.substringAfter("private suspend fun getQuickPicks() {").substringBefore("private suspend fun communityWanted()")
+        assertTrue(picks.contains("val relatedSongs = database.quickPicks().first().filterVideoSongs(hideVideoSongs).withoutDisliked()"))
+        assertTrue(picks.contains("val ytSimilar = ytSimilarSongs.withoutDisliked()"))
+        assertTrue(picks.contains("val combinedPool = (relatedSongs + forgotten + ytSimilar)"))
+        assertTrue(picks.contains(".filterVideoSongs(hideVideoSongs)\n                        .withoutDisliked()\n                        .shuffled(Random(daySeed))"))
+        // The player: one try per song and day, through the same cache.
+        val service = main("playback/MusicService.kt")
+        assertTrue(service.contains("if (!isOfflinePlayback && !database.hasRelatedSongs(mediaId) && RelatedLookupMemo.firstToday(mediaId)) {"))
+        assertTrue(service.contains("val relatedPage = RelatedPageCache.related(mediaId)?.page ?: return"))
+        // At most two related reads at a time.
+        assertTrue(main("utils/RelatedPageCache.kt").contains("return gate.withPermit {"))
     }
 }

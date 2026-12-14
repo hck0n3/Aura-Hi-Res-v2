@@ -178,7 +178,11 @@ fun AuraOnlinePlaylistScreen(
     val playlist by viewModel.playlist.collectAsState()
     val songs by viewModel.playlistSongs.collectAsState()
     val dbPlaylist by viewModel.dbPlaylist.collectAsState()
-    val relatedItems by viewModel.relatedItems.collectAsState()
+    // Row 1205 (review 1): YouTube Music's related items of the list, only what is tied to the list's artists (owner 2026-12-14:
+    // «me salen recomendaciones que nada que ver»); the same page also seeds the foot below.
+    val allRelatedItems by viewModel.relatedItems.collectAsState()
+    val footerPage = rememberFooterPage(songs) { it.asFooterSong() }
+    val relatedItems = rememberRelatedForPage(allRelatedItems, footerPage)
     // Beta9 D (owner 2026-12-10): the foot of the Spotify and Apple lists (row 975); its requests only while this list is seen.
     val footerState by viewModel.footer.state.collectAsState()
     // Row 1066: only with the new design (this page also opens with the switch off).
@@ -715,7 +719,7 @@ fun AuraOnlinePlaylistScreen(
                 if (bitChordRelease && !isSearching && !isLoading && !isLoadingMore && !hasMorePages && songs.isNotEmpty()) {
                     item(key = "aura_op_suggested", contentType = "aura_op_suggested") {
                         AuraSuggestedFooter(
-                            pageSongs = remember(songs) { songs.map { it.asFooterSong() } },
+                            footerPage = footerPage,
                             withOnline = shelfItems.isEmpty(),
                             excludeIds = setOf(currentPlaylist.id),
                             navController = navController,

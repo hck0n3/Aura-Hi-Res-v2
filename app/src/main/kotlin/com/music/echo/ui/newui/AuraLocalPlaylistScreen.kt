@@ -321,7 +321,11 @@ fun AuraLocalPlaylistScreen(
     val smartMixBuilding by viewModel.smartMixBuilding.collectAsState()
 
     // Row 427: a playlist the user follows gets YouTube's related shelf as its footer (an owned one gets suggested songs).
-    val relatedItems by viewModel.relatedItems.collectAsState()
+    // Row 1205 (review 1): of YouTube Music's related items of a followed list, only what is tied to the list's artists; the same
+    // page also seeds the foot below.
+    val allRelatedItems by viewModel.relatedItems.collectAsState()
+    val footerPage = rememberFooterPage(songs) { it.song.asFooterSong() }
+    val relatedItems = rememberRelatedForPage(allRelatedItems, footerPage)
     val followedBrowseId = if (!editable) playlist?.playlist?.browseId else null
     val offlineNow = iad1tya.echo.music.utils.rememberOfflineState().offline
     LaunchedEffect(followedBrowseId, offlineNow) {
@@ -1266,7 +1270,7 @@ fun AuraLocalPlaylistScreen(
             if (bitChordRelease && current != null && !isSearching && !inSelectMode && songs.isNotEmpty()) {
                 item(key = "aura_lp_foot_suggested", contentType = "aura_lp_foot_suggested") {
                     AuraSuggestedFooter(
-                        pageSongs = remember(songs) { songs.map { it.song.asFooterSong() } },
+                        footerPage = footerPage,
                         withOnline = editable || relatedItems.isEmpty(),
                         excludeIds = setOfNotNull(current.id, current.playlist.browseId),
                         navController = navController,

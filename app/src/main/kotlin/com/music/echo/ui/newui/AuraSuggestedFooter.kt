@@ -7,18 +7,18 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.navigation.NavController
-import com.music.innertube.YouTube
 import com.music.innertube.models.PlaylistItem
-import com.music.innertube.models.WatchEndpoint
 import com.music.innertube.models.YTItem
 import iad1tya.echo.music.LocalDatabase
 import iad1tya.echo.music.R
 import iad1tya.echo.music.constants.DataSaverEnabledKey
 import iad1tya.echo.music.db.entities.Playlist
+import iad1tya.echo.music.utils.RelatedPageCache
 import iad1tya.echo.music.utils.RelatedRelevance
 import iad1tya.echo.music.utils.rememberOfflineState
 import iad1tya.echo.music.utils.rememberPreference
@@ -37,7 +37,7 @@ import kotlinx.coroutines.withContext
  */
 internal object AuraFooterSuggestions {
     private const val MAX_SEEDS = 64
-    private const val MAX_ITEMS = 16
+    const val MAX_ITEMS = 16
     private val mutex = Mutex()
     private val bySeed = object : LinkedHashMap<String, List<YTItem>>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<YTItem>>?) = size > MAX_SEEDS
@@ -53,17 +53,12 @@ internal object AuraFooterSuggestions {
      */
     suspend fun related(seedVideoId: String): List<YTItem> = mutex.withLock {
         cached(seedVideoId)?.let { return@withLock it }
-        val next = YouTube.next(WatchEndpoint(videoId = seedVideoId)).getOrNull() ?: return@withLock emptyList()
-        val items = next.relatedEndpoint?.let { endpoint ->
-            val page = YouTube.related(endpoint).getOrNull() ?: return@withLock emptyList()
-            (page.playlists + page.albums + page.artists).distinctBy { it.id }
-        }.orEmpty()
+        // Review 1: the same session cache (and the same cap on parallel reads) as Inicio's related shelves.
+        val answer = RelatedPageCache.related(seedVideoId) ?: return@withLock emptyList()
+        val items = answer.page?.let { page -> (page.playlists + page.albums + page.artists).distinctBy { it.id } }.orEmpty()
         synchronized(bySeed) { bySeed[seedVideoId] = items }
         items
     }
-
-    /** Row 1205: what the foot of a page with these [anchors] shows of [related]. */
-    fun shown(related: List<YTItem>, anchors: RelatedRelevance.Anchors): List<YTItem> = RelatedRelevance.footerItems(related, anchors, MAX_ITEMS)
 }
 
 /** How long the foot waits for the page's own suggestions before asking YouTube Music for its own. */
@@ -75,6 +70,37 @@ internal fun iad1tya.echo.music.db.entities.Song.asFooterSong() =
 
 /** Row 1205: a YouTube Music song as the foot sees it. */
 internal fun com.music.innertube.models.SongItem.asFooterSong() = RelatedRelevance.PageSong(id, artists)
+
+/**
+ * Row 1205 (review 1): the page's seed song and artists ([RelatedRelevance.footerPage]), worked out off the main thread and only again
+ * when the list changes its length or its ends (a long «Me gusta» re-emitted while music plays is not walked again). Null meanwhile.
+ */
+@Composable
+internal fun <T> rememberFooterPage(songs: List<T>, asFooterSong: (T) -> RelatedRelevance.PageSong): RelatedRelevance.FooterPage? {
+    var page by remember { mutableStateOf<RelatedRelevance.FooterPage?>(null) }
+    val latest by rememberUpdatedState(songs)
+    val first = songs.firstOrNull()?.let(asFooterSong)?.id
+    val last = songs.lastOrNull()?.let(asFooterSong)?.id
+    LaunchedEffect(songs.size, first, last) {
+        val current = latest
+        page = withContext(Dispatchers.Default) { RelatedRelevance.footerPage(current.map(asFooterSong)) }
+    }
+    return page
+}
+
+/**
+ * Row 1205 (review 1): what a page whose songs make [page] may show of YouTube Music's [related] items ([RelatedRelevance.footerItems]:
+ * only what is tied to the page's artists), worked out off the main thread. Empty while [page] is not known, or when nothing is tied.
+ */
+@Composable
+internal fun rememberRelatedForPage(related: List<YTItem>, page: RelatedRelevance.FooterPage?, max: Int = Int.MAX_VALUE): List<YTItem> {
+    var shown by remember { mutableStateOf(emptyList<YTItem>()) }
+    LaunchedEffect(related, page) {
+        shown = if (page == null || related.isEmpty()) emptyList()
+        else withContext(Dispatchers.Default) { RelatedRelevance.footerItems(related, page.anchors, max) }
+    }
+    return shown
+}
 
 /** The user's own list as a card of the shelf (opened as a list of this device). */
 private fun Playlist.asFooterItem() = PlaylistItem(
@@ -89,13 +115,13 @@ private fun Playlist.asFooterItem() = PlaylistItem(
 )
 
 /**
- * The foot of an album / list page in the new design. [pageSongs]: the page's songs with their artists (row 1205: the online shelf
- * is about the page's most credited artist and shows only what is tied to the page's artists). [withOnline]: false where the page
- * already shows suggestions of its own. [excludeIds]: the page's own ids.
+ * The foot of an album / list page in the new design. [footerPage]: the page's seed song and artists ([rememberFooterPage]; row 1205:
+ * the online shelf is about the page's most credited artist and shows only what is tied to the page's artists; null while it is worked
+ * out). [withOnline]: false where the page already shows suggestions of its own. [excludeIds]: the page's own ids.
  */
 @Composable
 internal fun AuraSuggestedFooter(
-    pageSongs: List<RelatedRelevance.PageSong>,
+    footerPage: RelatedRelevance.FooterPage?,
     withOnline: Boolean,
     excludeIds: Set<String>,
     navController: NavController,
@@ -104,8 +130,7 @@ internal fun AuraSuggestedFooter(
     val database = LocalDatabase.current
     val offline = rememberOfflineState().offline
     val dataSaver by rememberPreference(DataSaverEnabledKey, false)
-    val seedSongId = remember(pageSongs) { RelatedRelevance.seedOf(pageSongs) }
-    val anchors = remember(pageSongs) { RelatedRelevance.anchorsOf(pageSongs) }
+    val seedSongId = footerPage?.seed
     var online by remember(seedSongId) {
         mutableStateOf(seedSongId?.let { AuraFooterSuggestions.cached(it) }.orEmpty())
     }
@@ -134,7 +159,11 @@ internal fun AuraSuggestedFooter(
     Column(modifier) {
         if (withOnline) {
             AuraRelatedShelf(
-                items = remember(online, anchors, excludeIds) { AuraFooterSuggestions.shown(online.filterNot { it.id in excludeIds }, anchors) },
+                items = rememberRelatedForPage(
+                    remember(online, excludeIds) { online.filterNot { item -> item.id in excludeIds } },
+                    footerPage,
+                    AuraFooterSuggestions.MAX_ITEMS,
+                ),
                 navController = navController,
             )
         }

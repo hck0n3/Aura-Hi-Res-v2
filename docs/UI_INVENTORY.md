@@ -7196,7 +7196,11 @@ Los estantes que cada página ya tenía siguen en su sitio y en su orden.
 > (antes salían también las del canal de YouTube Music o de un oyente). (3) Álbum ▸ «Más para escuchar»: solo lanzamientos de los
 > artistas del álbum. (4) Álbum ▸ «Acerca de» (móvil, tableta, plegable y TV): solo con un texto real del álbum (YouTube Music,
 > Wikipedia o Apple); sin él ya no sale la frase de relleno («… muestran su talento musical») ni el bloque. «Seguir escuchando»,
-> «Lista relacionada» / las relacionadas de YouTube Music de la propia lista y los artistas parecidos del álbum, sin cambios.
+> «Lista relacionada» y los artistas parecidos del álbum, sin cambios.
+> **Revisión 1:** las relacionadas de YouTube Music de la propia lista (el «Quizá te interese» de una lista de YouTube Music y de
+> una lista seguida, móvil y TV) pasan por la misma regla que el pie: solo lo que tiene que ver con los artistas de la lista; si no
+> queda nada, ese estante no sale y en su sitio queda el pie de la fila 1082. Con el relacionado de vuelta (fila 1205, punto 5),
+> el pie sale por primera vez con contenido de YouTube Music en Me gusta, colecciones y tus listas (decisión consciente, fila 1082).
 
 > **Filas 1083 y 1084 (2026-12-12):** «Elige un país» de la Radio se abre en la misma hoja de cristal que los menús ⋯ (mismo
 > contenido). En «Próximamente», «Guardar al estrenarse» e «Ir al artista» siguen los dos, ahora en una fila de botones bajo la

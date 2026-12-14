@@ -93,6 +93,9 @@ import iad1tya.echo.music.ui.newui.AuraExplicitBadge
 import iad1tya.echo.music.ui.newui.AuraGeneratedCover
 import iad1tya.echo.music.ui.newui.AuraIcons
 import iad1tya.echo.music.ui.newui.AuraPalette
+import iad1tya.echo.music.ui.newui.asFooterSong
+import iad1tya.echo.music.ui.newui.rememberFooterPage
+import iad1tya.echo.music.ui.newui.rememberRelatedForPage
 import iad1tya.echo.music.ui.newui.appleAudioLabel
 import iad1tya.echo.music.ui.newui.rememberAlbumSwap
 import iad1tya.echo.music.ui.newui.appleReleaseDateText
@@ -609,7 +612,9 @@ internal fun TvOnlinePlaylistScreen(
     val playlist by viewModel.playlist.collectAsState()
     val allSongs by viewModel.playlistSongs.collectAsState()
     val dbPlaylist by viewModel.dbPlaylist.collectAsState()
-    val relatedItems by viewModel.relatedItems.collectAsState()
+    // Row 1205 (review 1): of YouTube Music's related items, only what is tied to the list's artists (as on the phone).
+    val allRelatedItems by viewModel.relatedItems.collectAsState()
+    val relatedItems = rememberRelatedForPage(allRelatedItems, rememberFooterPage(allSongs) { it.asFooterSong() })
     val error by viewModel.error.collectAsState()
     val hideExplicit by rememberPreference(HideExplicitKey, false)
     val shuffleContextId = playlist?.let { ShuffleContexts.onlinePlaylist(it.id) }
@@ -782,7 +787,9 @@ internal fun TvLocalPlaylistScreen(
     val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
     val playlist by viewModel.playlist.collectAsState()
     val songs by viewModel.playlistSongs.collectAsState()
-    val relatedItems by viewModel.relatedItems.collectAsState()
+    // Row 1205 (review 1): of YouTube Music's related items of a followed list, only what is tied to the list's artists.
+    val allRelatedItems by viewModel.relatedItems.collectAsState()
+    val relatedItems = rememberRelatedForPage(allRelatedItems, rememberFooterPage(songs) { it.song.asFooterSong() })
 
     val current = playlist
     memory.RestoreFocus(ready = current != null)

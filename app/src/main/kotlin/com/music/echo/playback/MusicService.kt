@@ -4,6 +4,8 @@
 
 package iad1tya.echo.music.playback
 
+import iad1tya.echo.music.utils.RelatedLookupMemo
+import iad1tya.echo.music.utils.RelatedPageCache
 import iad1tya.echo.music.utils.ShareLinks
 
 import android.app.Notification
@@ -5770,11 +5772,10 @@ class MusicService :
                 }
             }
         }
-        if (!isOfflinePlayback && !database.hasRelatedSongs(mediaId)) {
-            val relatedEndpoint =
-                YouTube.next(WatchEndpoint(videoId = mediaId)).getOrNull()?.relatedEndpoint
-                    ?: return
-            val relatedPage = YouTube.related(relatedEndpoint).getOrNull() ?: return
+        // Row 1205 (review 1): one try per song and day (an answer with no related songs, or a failed read, is not asked again on
+        // every play), through the same session cache and parallel cap as Inicio's related shelves.
+        if (!isOfflinePlayback && !database.hasRelatedSongs(mediaId) && RelatedLookupMemo.firstToday(mediaId)) {
+            val relatedPage = RelatedPageCache.related(mediaId)?.page ?: return
             database.query {
                 relatedPage.songs
                     .map(SongItem::toMediaMetadata)

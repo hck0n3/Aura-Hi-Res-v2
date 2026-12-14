@@ -11,7 +11,6 @@ import com.music.innertube.models.AlbumItem
 import com.music.innertube.models.Artist
 import com.music.innertube.models.PlaylistItem
 import com.music.innertube.models.SongItem
-import com.music.innertube.models.WatchEndpoint
 import com.music.innertube.models.BrowseEndpoint
 import com.music.innertube.models.YTItem
 import com.music.innertube.models.filterExplicit
@@ -42,6 +41,7 @@ import iad1tya.echo.music.extensions.toMediaItem
 import iad1tya.echo.music.models.GenreMix
 import iad1tya.echo.music.models.SimilarRecommendation
 import iad1tya.echo.music.models.toMediaMetadata
+import iad1tya.echo.music.utils.RelatedPageCache
 import iad1tya.echo.music.utils.SyncUtils
 import iad1tya.echo.music.utils.anySyncActive
 import iad1tya.echo.music.utils.dataStore
@@ -694,16 +694,21 @@ class HomeViewModel @Inject constructor(
         if (seedPool.isEmpty()) return
 
         val seeds = seedPool.distinctBy { it.id }.rankedByTaste().take(3)
+        // Row 1205 (review 1): since the Related tab is found again these mixes are filled for the first time, so they drop
+        // «No me gusta» like every other related shelf of Inicio (explicit content is never hidden, row 486).
+        val dislikedNow = runCatching { dislikeStore.snapshot() }.getOrDefault(iad1tya.echo.music.dislike.DislikeStore.Disliked())
 
         val mixes = java.util.Collections.synchronizedList(mutableListOf<DailyMix>())
 
         kotlinx.coroutines.coroutineScope {
             seeds.map { seed ->
                 launch(Dispatchers.IO) {
-                    val endpoint = YouTube.next(WatchEndpoint(videoId = seed.id)).getOrNull()?.relatedEndpoint
+                    // Row 1205 (review 1): one read per seed and session, at most two at a time (RelatedPageCache).
+                    val answer = RelatedPageCache.related(seed.id)
+                    val endpoint = answer?.endpoint
                     if (endpoint != null) {
-                        YouTube.related(endpoint).onSuccess { page ->
-                            val recommendations = page.songs
+                        answer?.page?.let { page ->
+                            val recommendations = page.songs.filterDisliked(dislikedNow).filterIsInstance<SongItem>()
                                 .filter { item ->
                                     if (hideVideoSongs && item.isVideoSong) return@filter false
                                     true
@@ -747,7 +752,9 @@ class HomeViewModel @Inject constructor(
         val hideExplicit = context.dataStore.get(HideExplicitKey, false)
         when (quickPicksEnum.first()) {
             QuickPicks.QUICK_PICKS -> {
-                val relatedSongs = database.quickPicks().first().filterVideoSongs(hideVideoSongs)
+                // Row 1205 (review 1): «No me gusta» is dropped here too, as in «forgotten» below; the related songs of the user's
+                // plays fill this pool for the first time since the Related tab is found again.
+                val relatedSongs = database.quickPicks().first().filterVideoSongs(hideVideoSongs).withoutDisliked()
                 val forgotten = database.forgottenFavorites().first().filterVideoSongs(hideVideoSongs).withoutDisliked().take(8)
 
                 // Paint quick picks from LOCAL data immediately so the home appears fast — don't block the
@@ -789,9 +796,8 @@ class HomeViewModel @Inject constructor(
                         val ytSimilarSongs = ArrayList<Song>(24)
                         val seen = HashSet<String>()
                         for (seed in seeds) {
-                            val endpoint = YouTube.next(WatchEndpoint(videoId = seed.id))
-                                .getOrNull()?.relatedEndpoint ?: continue
-                            val page = YouTube.related(endpoint).getOrNull() ?: continue
+                            // Row 1205 (review 1): one read per seed and session, at most two at a time.
+                            val page = RelatedPageCache.related(seed.id)?.page ?: continue
                             for (ytSong in page.songs.take(10)) {
                                 if (!seen.add(ytSong.id)) continue
                                 if (hideExplicit && ytSong.explicit) continue
@@ -805,8 +811,9 @@ class HomeViewModel @Inject constructor(
                             }
                             if (ytSimilarSongs.size >= 18) break
                         }
-                        if (ytSimilarSongs.isEmpty()) return@launch
-                        val combinedPool = (relatedSongs + forgotten + ytSimilarSongs)
+                        val ytSimilar = ytSimilarSongs.withoutDisliked()
+                        if (ytSimilar.isEmpty()) return@launch
+                        val combinedPool = (relatedSongs + forgotten + ytSimilar)
                             .distinctBy { it.id }.rankedByTaste().take(48)
                         val combined = if (combinedPool.size <= 20) {
                             combinedPool
@@ -823,6 +830,7 @@ class HomeViewModel @Inject constructor(
                     val daySeed = LocalDate.now().toEpochDay()
                     quickPicks.value = database.getRelatedSongs(song.id).first()
                         .filterVideoSongs(hideVideoSongs)
+                        .withoutDisliked()
                         .shuffled(Random(daySeed))
                         .take(20)
                 }
@@ -898,9 +906,10 @@ class HomeViewModel @Inject constructor(
 
             songSeeds.map { seed ->
                 launch(Dispatchers.IO) {
-                    val endpoint = YouTube.next(WatchEndpoint(videoId = seed.id)).getOrNull()?.relatedEndpoint
-                    if (endpoint != null) {
-                        YouTube.related(endpoint).onSuccess { page ->
+                    // Row 1205 (review 1): one read per seed and session, at most two at a time.
+                    val answer = RelatedPageCache.related(seed.id)
+                    if (answer?.endpoint != null) {
+                        answer?.page?.let { page ->
                             page.playlists.forEach { playlist ->
                                 if (playlist.author?.name != "YouTube Music" &&
                                     playlist.author?.name != "YouTube" &&
@@ -1148,9 +1157,8 @@ class HomeViewModel @Inject constructor(
                 .shuffled().take(5)
                 .map { song ->
                     async(Dispatchers.IO) {
-                        val endpoint = YouTube.next(WatchEndpoint(videoId = song.id)).getOrNull()?.relatedEndpoint
-                            ?: return@async null
-                        val page = YouTube.related(endpoint).getOrNull() ?: return@async null
+                        // Row 1205 (review 1): one read per seed and session, at most two at a time.
+                        val page = RelatedPageCache.related(song.id)?.page ?: return@async null
                         SimilarRecommendation(
                             title = song,
                             items = (page.songs.shuffled().take(10) +

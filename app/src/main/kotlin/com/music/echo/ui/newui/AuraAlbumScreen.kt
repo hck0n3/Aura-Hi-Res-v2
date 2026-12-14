@@ -725,7 +725,7 @@ fun AuraAlbumScreen(
                 if (bitChordRelease && album.songs.isNotEmpty()) {
                     item(key = "aura_album_suggested", contentType = "aura_album_suggested") {
                         AuraSuggestedFooter(
-                            pageSongs = remember(album.songs) { album.songs.map { it.asFooterSong() } },
+                            footerPage = rememberFooterPage(album.songs) { it.asFooterSong() },
                             withOnline = versions.isEmpty() && releases.isEmpty() && related.isEmpty() && featuredOn.isEmpty() &&
                                 fromArtist.isEmpty(),
                             excludeIds = setOf(album.album.id),
