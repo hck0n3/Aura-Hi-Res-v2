@@ -51,7 +51,7 @@ class CrossfadeDjTransitionWiringGuardTest {
     @Test
     fun `the incoming filter is armed before the secondary player decodes anything`() {
         val prepare = engine.substringAfter("val sec = createExoPlayer(isSecondary = true)")
-        val arm = prepare.indexOf("playerDjFilters[sec]?.sweep(CrossfadeDjFilterAudioProcessor.FilterType.HIGH_PASS, CrossfadeDjSweep.highPassCutoffHz(0f))")
+        val arm = prepare.indexOf("playerDjFilters[sec]?.armForStart(CrossfadeDjFilterAudioProcessor.FilterType.HIGH_PASS, CrossfadeDjSweep.highPassCutoffHz(0f))")
         assertTrue("the incoming filter must be armed in the secondary's preparation", arm >= 0)
         for (decode in listOf("sec.prepare()", "sec.setMediaItems(", "sec.seekTo(")) {
             val at = prepare.indexOf(decode)
@@ -65,17 +65,35 @@ class CrossfadeDjTransitionWiringGuardTest {
         assertTrue(engine.contains("val djOn = crossfadeDjHint && !fidelityModeHint"))
         assertTrue(engine.contains("val djOut = fadingPlayer?.let { playerDjFilters[it] }"))
         assertTrue(engine.contains("val djIn = playerDjFilters[player]"))
-        val sweeps = engine.substringAfter("if (djOn) {").substringBefore("}")
+        val sweeps = engine.substringAfter("if (!djReleased) {").substringBefore("}")
         assertTrue(sweeps.contains("djOut?.sweep(CrossfadeDjFilterAudioProcessor.FilterType.LOW_PASS, CrossfadeDjSweep.lowPassCutoffHz(outP))"))
         assertTrue(sweeps.contains("djIn?.sweep(CrossfadeDjFilterAudioProcessor.FilterType.HIGH_PASS, CrossfadeDjSweep.highPassCutoffHz(inP))"))
         // Switched off at fade time: an incoming filter armed during preparation is released (with its ramp).
         val off = engine.substringAfter("if (!djOn) {").substringBefore("}")
         assertTrue(off.contains("djOut?.stop()") && off.contains("djIn?.stop()"))
-        val cleanup = engine.substringAfter("djIn?.sweep(").substringAfter("} finally {").substringBefore("runCatching {")
+        val cleanup = engine.substringAfter("djIn?.sweep(").substringAfter("} finally {").substringBefore("runCatching { cleanupCrossfade() }")
         assertTrue(cleanup.contains("djOut?.stop()") && cleanup.contains("djIn?.stop()"))
+        assertTrue(cleanup.contains("runCatching { djInPlayer.removeListener(djReleaseListener) }"))
         // Volume only: no tempo or pitch is ever touched by the transition.
         val loop = engine.substringAfter("val djIn = ").substringBefore("runCatching { cleanupCrossfade() }")
         assertTrue(!loop.contains("playbackParameters") && !loop.contains("setPlaybackSpeed"))
+    }
+
+    @Test
+    fun `a skip or seek on the incoming player mid-fade releases both filters`() {
+        // Review 2 of row 1180: nothing cancels the fade job on a skip, so without this the song the user picked
+        // stayed high-passed for the rest of the fade (a flush with the filter still set also started it wet).
+        assertTrue(engine.contains("var djReleased = !djOn"))
+        assertTrue(engine.contains("if (djOn) djInPlayer.addListener(djReleaseListener)"))
+        val listener = engine.substringAfter("val djReleaseListener = object : Player.Listener {").substringBefore("if (djOn) djInPlayer.addListener")
+        assertTrue(listener.contains("override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = release()"))
+        for (reason in listOf("SEEK", "SKIP", "REMOVE", "AUTO_TRANSITION")) {
+            assertTrue(reason, listener.contains("reason == Player.DISCONTINUITY_REASON_$reason"))
+        }
+        val release = listener.substringAfter("private fun release() {").substringBefore("override fun")
+        assertTrue(release.contains("djReleased = true") && release.contains("djOut?.stop()") && release.contains("djIn?.stop()"))
+        val processor = source("app/src/main/kotlin/com/music/echo/playback/audio/CrossfadeDjFilterAudioProcessor.kt")
+        assertTrue(processor.contains("wet = if (armedForStart && filterType != FilterType.OFF) 1.0 else 0.0"))
     }
 
     @Test

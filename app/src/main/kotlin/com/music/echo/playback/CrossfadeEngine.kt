@@ -948,7 +948,7 @@ internal fun MusicService.prepareSecondaryPlayer(targetIndex: Int) {
     // Row 1180 (review): the incoming filter is set before the player decodes anything, so it is filtered from its
     // first sample — the audio media3 queues ahead of the swap included.
     if (crossfadeDjHint && !fidelityModeHint) {
-        playerDjFilters[sec]?.sweep(CrossfadeDjFilterAudioProcessor.FilterType.HIGH_PASS, CrossfadeDjSweep.highPassCutoffHz(0f))
+        playerDjFilters[sec]?.armForStart(CrossfadeDjFilterAudioProcessor.FilterType.HIGH_PASS, CrossfadeDjSweep.highPassCutoffHz(0f))
     }
 
     // QUEUE COPY — the secondary BECOMES the live player at the swap (performCrossfadeSwap does
@@ -1251,6 +1251,36 @@ internal fun MusicService.performCrossfadeSwap() {
             djOut?.stop()
             djIn?.stop()
         }
+        // Row 1180 (review 2): nothing cancels this job on a skip mid-fade (only onDestroy does), so a skip or seek on
+        // the incoming player would leave the song the user chose high-passed for the rest of the fade. Any item change
+        // or user seek/skip on it releases both filters (dry ramp) and ends the sweep; the volume blend is unchanged.
+        val djInPlayer = player
+        var djReleased = !djOn
+        val djReleaseListener = object : Player.Listener {
+            private fun release() {
+                if (djReleased) return
+                djReleased = true
+                djOut?.stop()
+                djIn?.stop()
+            }
+
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = release()
+
+            override fun onPositionDiscontinuity(
+                oldPosition: Player.PositionInfo,
+                newPosition: Player.PositionInfo,
+                reason: Int,
+            ) {
+                if (reason == Player.DISCONTINUITY_REASON_SEEK ||
+                    reason == Player.DISCONTINUITY_REASON_SKIP ||
+                    reason == Player.DISCONTINUITY_REASON_REMOVE ||
+                    reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION
+                ) {
+                    release()
+                }
+            }
+        }
+        if (djOn) djInPlayer.addListener(djReleaseListener)
 
         try {
             // DUAL-CLOCK blend. The old single stepped loop had a `while (!player.isPlaying) delay`
@@ -1287,7 +1317,7 @@ internal fun MusicService.performCrossfadeSwap() {
                     player.volume = startVolume * fadeIn * xfHeadroom * sleepFadeGain
                     fp?.volume = startVolume * fadeOut * xfHeadroom * sleepFadeGain
                 } catch (e: Exception) { break }
-                if (djOn) {
+                if (!djReleased) {
                     djOut?.sweep(CrossfadeDjFilterAudioProcessor.FilterType.LOW_PASS, CrossfadeDjSweep.lowPassCutoffHz(outP))
                     djIn?.sweep(CrossfadeDjFilterAudioProcessor.FilterType.HIGH_PASS, CrossfadeDjSweep.highPassCutoffHz(inP))
                 }
@@ -1321,6 +1351,7 @@ internal fun MusicService.performCrossfadeSwap() {
             // silent for the rest of the session. Restore it to the user's real volume + tear down.
             djOut?.stop()
             djIn?.stop()
+            runCatching { djInPlayer.removeListener(djReleaseListener) }
             runCatching {
                 player.volume = sleepFadeGain * when {
                     !playerVolumeInitialized -> startVolume
