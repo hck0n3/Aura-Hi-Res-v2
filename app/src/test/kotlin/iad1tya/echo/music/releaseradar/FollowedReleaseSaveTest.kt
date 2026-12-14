@@ -111,6 +111,29 @@ class FollowedReleaseSaveTest {
     }
 
     @Test
+    fun `an EP saved in March never stands for the album of its name in October, an Apple album finds its other copy`() {
+        val year = today.minusDays(1).year
+        val ep = listOf(FollowedReleaseSave.LibraryAlbum("X", listOf("Bad Bunny"), year, 5))
+        val album = row("MPREb_xAlbum", artist = "Bad Bunny", title = "X")
+        val epRow = row("MPREb_xEp", artist = "Bad Bunny", title = "X", type = ReleaseRadarMatching.TYPE_EP)
+        val result = FollowedReleaseSave.due(listOf(album, epRow), since, mapOf("UCx" to since), emptySet(), FollowedReleaseSave.libraryByKey(ep)) { false }
+        assertEquals(listOf("MPREb_xAlbum"), result.save.map { it.playId })
+        assertEquals(listOf("MPREb_xEp"), result.alreadyHave.map { it.playId })
+
+        // iTunes / Apple Music: a single or an EP is named so («- Single», «- EP»), so a release of unknown type is an album.
+        val explicit = listOf(FollowedReleaseSave.LibraryAlbum("Nadie Sabe", listOf("Bad Bunny"), year, 22))
+        val apple = row("MPREb_clean", artist = "Bad Bunny", title = "Nadie Sabe", source = "apple", type = ReleaseRadarMatching.TYPE_UNKNOWN)
+        val itunes = apple.copy(playId = "MPREb_clean2", source = "itunes")
+        val viaApple = FollowedReleaseSave.due(listOf(apple, itunes), since, mapOf("UCx" to since), emptySet(), FollowedReleaseSave.libraryByKey(explicit)) { false }
+        assertTrue(viaApple.save.isEmpty())
+        assertEquals(listOf("MPREb_clean", "MPREb_clean2"), viaApple.alreadyHave.map { it.playId })
+        assertEquals(ReleaseRadarMatching.TYPE_SINGLE, FollowedReleaseSave.kindOfSongs(3))
+        assertEquals(ReleaseRadarMatching.TYPE_EP, FollowedReleaseSave.kindOfSongs(6))
+        assertEquals(ReleaseRadarMatching.TYPE_ALBUM, FollowedReleaseSave.kindOfSongs(7))
+        assertEquals(null, FollowedReleaseSave.kindOf(apple.copy(source = "spotify")))
+    }
+
+    @Test
     fun `a release the library already had is remembered, so taken out later it is not saved again`() {
         val year = today.minusDays(1).year
         // Pass 1: «Guardar al estrenarse» (or the user) saved the explicit copy; the radar's clean copy is set aside, not saved.

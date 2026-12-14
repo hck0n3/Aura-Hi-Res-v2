@@ -51,19 +51,40 @@ object FollowedReleaseSave {
 
     /**
      * Review of row 1268 («sin repetir»: the same release never twice, a different one never skipped): a library album is the row's
-     * release when it has the radar's artist + title key ([libraryByKey]) AND the same year AND the same kind — a single (one to three
-     * songs: Spotify's «single» of four to six is an EP, [ReleaseRadarMatching.releaseType]) or a longer record. A saved single «X»
-     * never stands for the later album «X»; a row of unknown type, or a copy of unknown year or song count, is never «the same».
+     * release when it has the radar's artist + title key ([libraryByKey]) AND the same year AND the same kind ([kindOf], [kindOfSongs]):
+     * a single, an EP or an album. A saved single or EP «X» never stands for the later album «X»; a row of no known kind, or a copy of
+     * unknown year or song count, is never «the same».
      */
     fun sameInLibrary(row: ReleaseRadarItem, library: Map<String, List<LibraryAlbum>>): Boolean {
         val copies = library[ReleaseRadarMatching.dedupeKey(row.artist, row.title)] ?: return false
-        val single = when (row.type) {
-            ReleaseRadarMatching.TYPE_SINGLE -> true
-            ReleaseRadarMatching.TYPE_EP, ReleaseRadarMatching.TYPE_ALBUM, ReleaseRadarMatching.TYPE_COMPILATION -> false
-            else -> return false
-        }
+        val kind = kindOf(row) ?: return false
         val year = row.releaseDate.year
-        return copies.any { it.year == year && it.songCount > 0 && (it.songCount <= 3) == single }
+        return copies.any { it.year == year && kindOfSongs(it.songCount) == kind }
+    }
+
+    /**
+     * Third review of row 1268: a radar row's kind. Its type when known; an iTunes / Apple Music row of unknown type is an album:
+     * Apple names a single «- Single» and an EP «- EP» (one song is a single too), which [ReleaseRadarMatching.releaseType] already
+     * read from its raw title, so what is left is an album. Null otherwise (a Spotify row always has its type).
+     */
+    fun kindOf(row: ReleaseRadarItem): String? = when (row.type) {
+        ReleaseRadarMatching.TYPE_SINGLE -> ReleaseRadarMatching.TYPE_SINGLE
+        ReleaseRadarMatching.TYPE_EP -> ReleaseRadarMatching.TYPE_EP
+        ReleaseRadarMatching.TYPE_ALBUM, ReleaseRadarMatching.TYPE_COMPILATION -> ReleaseRadarMatching.TYPE_ALBUM
+        ReleaseRadarMatching.TYPE_UNKNOWN -> ReleaseRadarMatching.TYPE_ALBUM.takeIf { row.source == "itunes" || row.source == AppleReleases.SOURCE_APPLE }
+        else -> null
+    }
+
+    /**
+     * Third review of row 1268: a library copy's kind by its song count, on the radar's own thresholds — one to three songs a single,
+     * four to six an EP (Spotify's «single» of four to six, [ReleaseRadarMatching.releaseType]), seven or more an album (an unknown
+     * type of seven songs or more, [ReleaseRadarRetention.searchType]). Null with no count.
+     */
+    fun kindOfSongs(songCount: Int): String? = when {
+        songCount <= 0 -> null
+        songCount <= 3 -> ReleaseRadarMatching.TYPE_SINGLE
+        songCount <= 6 -> ReleaseRadarMatching.TYPE_EP
+        else -> ReleaseRadarMatching.TYPE_ALBUM
     }
 
     /**
