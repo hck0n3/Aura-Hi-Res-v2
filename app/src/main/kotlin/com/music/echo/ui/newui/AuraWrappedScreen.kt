@@ -83,6 +83,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
 import coil3.imageLoader
@@ -301,15 +303,28 @@ fun AuraWrappedScreen(
 
             if (done != null && ready != null && summary != null && storyStart >= 0) {
                 val previewQueues = remember(ready.cards, summary) { auraWrappedPreviewQueues(ready.cards, summary) }
-                AuraWrappedStories(
-                    period = done.period,
-                    cards = ready.cards,
-                    summary = summary,
-                    photos = artistArt,
-                    previewQueues = previewQueues,
-                    startIndex = storyStart,
-                    onClose = { storyStart = -1 },
-                )
+                // Row 1225 (owner 2026-12-14: «la interfaz no se ve en pantalla completa»): the stories get a window of their
+                // own over the whole screen. Inside this page they sat between the status bar and the mini player (or the
+                // wide window's bar), which the app draws over its pages. Back in that window is the stories' own
+                // BackHandler (the dialog's dispatcher); onDismissRequest is the same close, should the dialog take it.
+                Dialog(
+                    onDismissRequest = {
+                        ActionLog.tap(ActionId.WRAPPED_STORY_CLOSE)
+                        storyStart = -1
+                    },
+                    properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+                ) {
+                    AuraWrappedStories(
+                        period = done.period,
+                        cards = ready.cards,
+                        summary = summary,
+                        photos = artistArt,
+                        previewQueues = previewQueues,
+                        startIndex = storyStart,
+                        onClose = { storyStart = -1 },
+                        fullWindow = true,
+                    )
+                }
             }
         }
     }
@@ -1923,8 +1938,9 @@ internal data class AuraWrappedShareSpec(
 
 /**
  * «Compartir como imagen» (the summary card's pill, [pill] = true) and «Compartir esta tarjeta» (the share icon of every
- * story): draws [spec] with [WrappedImage] and hands it to the system share sheet. The artwork is the one the card already
- * shows (read through the image cache); the picture is kept in the app's private cache, never in the gallery.
+ * story): sends the story as it is on the screen ([shot], row 1225) or, if that cannot be read back, draws [spec] with
+ * [WrappedImage], and hands it to the system share sheet. The artwork is the one the card already shows (read through the
+ * image cache); the picture is kept in the app's private cache, never in the gallery.
  */
 @Composable
 internal fun AuraWrappedShareButton(
@@ -1933,6 +1949,7 @@ internal fun AuraWrappedShareButton(
     tint: Color = AuraPalette.OnGround,
     pillFill: Color = AuraPalette.Teal,
     pillInk: Color = AuraPalette.OnAccent,
+    shot: (suspend () -> Bitmap?)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -1947,8 +1964,18 @@ internal fun AuraWrappedShareButton(
         sharing = true
         scope.launch {
             try {
-                val art = spec.artUrl?.let { auraWrappedLoadArt(context, it) }
-                val image = WrappedImage.render(spec.title, spec.subtitle, spec.lines, footer, top, bottom, accent, art, spec.artCircle)
+                // Row 1225: the story as it is on the screen; the text picture only if that could not be read back.
+                val shown = try {
+                    shot?.invoke()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    null
+                }
+                val image = shown ?: run {
+                    val art = spec.artUrl?.let { auraWrappedLoadArt(context, it) }
+                    WrappedImage.render(spec.title, spec.subtitle, spec.lines, footer, top, bottom, accent, art, spec.artCircle)
+                }
                 val uri = withContext(Dispatchers.IO) {
                     WrappedImage.saveForShare(context, image)
                 }

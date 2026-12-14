@@ -1,6 +1,7 @@
 package iad1tya.echo.music.ui.newui
 
 import android.view.View
+import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -116,6 +117,11 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.onPlaced
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
 import iad1tya.echo.music.stats.GenreArt
@@ -185,6 +191,8 @@ import kotlinx.coroutines.launch
  * [fitToRoom] (the TV, registry row 963): a remote cannot scroll a card, so the artwork takes the short window's size
  * and a card still taller than its room is drawn smaller, whole, instead of cut. The phone keeps the scroll.
  * [underTvTopBar] (the TV, row 963): the ground and the sides' artwork run up under the TV's top bar, as its pages' do.
+ * [fullWindow] (phone, tablet, foldable; row 1225): the stories own the whole window, edge to edge, and keep their words and
+ * buttons off the system bars.
  */
 @Composable
 internal fun AuraWrappedStories(
@@ -195,6 +203,7 @@ internal fun AuraWrappedStories(
     previewQueues: List<List<String>>,
     startIndex: Int,
     onClose: () -> Unit,
+    fullWindow: Boolean = false,
     underTvTopBar: Boolean = false,
     fitToRoom: Boolean = false,
 ) {
@@ -311,6 +320,14 @@ internal fun AuraWrappedStories(
     // The D-pad lands here, so left / right turn the cards from the first press. Once, at entry.
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 
+    // Row 1225: Share sends the story as it is drawn (each page's card and what is behind it, AuraWrappedShot.kt), read back
+    // only when it is tapped, for the page on screen at that moment, at the size of the stories' column.
+    val shots = remember { HashMap<Int, AuraWrappedPageShot>() }
+    val frame = remember { AuraWrappedFrame() }
+    val shoot: suspend () -> Bitmap? = remember(frame) {
+        suspend { shots[pagerState.currentPage]?.let { auraWrappedShot(it, frame.at) } }
+    }
+
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
@@ -361,7 +378,12 @@ internal fun AuraWrappedStories(
                     // Fresh review (row 963): on a TV the card's colour runs up under its top bar too, no cut.
                     val bar = if (underTvTopBar) TvTopBarHeight.toPx() else 0f
                     drawRect(chromeGround, topLeft = Offset(0f, -bar), size = Size(size.width, size.height + bar))
-                },
+                }
+                .onPlaced { frame.at = it }
+                // Row 1225 (owner 2026-12-14: «la interfaz no se ve en pantalla completa»): in a window of their own
+                // ([fullWindow]: phone, tablet, foldable) the card's colour runs to the screen's edges, under the system
+                // bars, and only the buttons, the card and the song line keep off those bars and the camera cut-out.
+                .then(if (fullWindow) Modifier.windowInsetsPadding(WindowInsets.safeDrawing) else Modifier),
         ) {
             val progress = stringResource(R.string.wrapped_progress, pagerState.currentPage + 1, cards.size)
             Row(
@@ -415,6 +437,7 @@ internal fun AuraWrappedStories(
                     spec = auraWrappedShareSpec(cards[pagerState.currentPage], period, summary, photos),
                     pill = false,
                     tint = chromeInk,
+                    shot = shoot,
                 )
                 AuraIconButton(
                     icon = Icons.Rounded.Close,
@@ -475,6 +498,13 @@ internal fun AuraWrappedStories(
                     val card = cards[page]
                     // Style B: the card's flat colour, its ink and its highlight, from the fixed palette in turn.
                     val swatch = auraWrappedSwatch(page)
+                    val backShot = rememberAuraWrappedLayer()
+                    val cardShot = rememberAuraWrappedLayer()
+                    DisposableEffect(page, backShot, cardShot) {
+                        val shot = AuraWrappedPageShot(backShot, cardShot, swatch.ground.toArgb())
+                        shots[page] = shot
+                        onDispose { if (shots[page] === shot) shots.remove(page) }
+                    }
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -513,11 +543,20 @@ internal fun AuraWrappedStories(
                             }
                             .semantics { contentDescription = nextLabel },
                     ) {
-                        AuraWrappedEcho(auraWrappedEchoWord(card, period, summary), swatch.ink)
+                        // What is behind the card, as drawn: part of what Share sends (row 1225).
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .onPlaced { backShot.at = it }
+                                .auraWrappedRecord(backShot.layer),
+                        ) {
+                            AuraWrappedEcho(auraWrappedEchoWord(card, period, summary), swatch.ink)
+                        }
                         CompositionLocalProvider(LocalAuraWrappedSwatch provides swatch) {
                             BoxWithConstraints(
                                 modifier = Modifier
                                     .fillMaxSize()
+                                    .onPlaced { cardShot.at = it }
                                     .graphicsLayer {
                                         alpha = 0.35f + 0.65f * appear
                                         translationY = (1f - appear) * 40.dp.toPx()
@@ -532,6 +571,8 @@ internal fun AuraWrappedStories(
                                         .verticalScroll(rememberScrollState())
                                         .heightIn(min = viewport)
                                         .then(if (fitToRoom) Modifier.auraWrappedFitRoom() else Modifier)
+                                        // The card whole, as drawn: what Share sends (row 1225), even when it scrolls here.
+                                        .auraWrappedRecord(cardShot.layer)
                                         .padding(horizontal = 28.dp, vertical = 24.dp),
                                 ) {
                                     AuraWrappedStoryCard(
@@ -545,6 +586,7 @@ internal fun AuraWrappedStories(
                                         // The height a card has inside its padding (24 dp above and below).
                                         room = (viewport - 48.dp).coerceAtLeast(0.dp),
                                         twoColumns = twoColumns,
+                                        shot = shoot,
                                     )
                                 }
                             }
@@ -1186,6 +1228,7 @@ private fun AuraWrappedStoryCard(
     artSize: Dp,
     room: Dp,
     twoColumns: Boolean,
+    shot: suspend () -> Bitmap?,
 ) {
     // Owner 2026-12-06 (row 964: «muy repetitivo y aburrido y simple»): every card has a picture of its own — a collage,
     // a chart, a clock, a podium, a calendar — beside its words on a wide window. The charts grow once, after the words,
@@ -1721,7 +1764,7 @@ private fun AuraWrappedStoryCard(
             }
 
             is WrappedBuilder.Card.Final -> {
-                AuraWrappedIn(0, settled, reducedMotion) { AuraWrappedFinal(card, period, summary, photos, twoColumns, accent) }
+                AuraWrappedIn(0, settled, reducedMotion) { AuraWrappedFinal(card, period, summary, photos, twoColumns, accent, shot) }
             }
         }
     }
@@ -2387,6 +2430,7 @@ private fun AuraWrappedFinal(
     photos: Map<String, String>,
     twoColumns: Boolean,
     accent: Color,
+    shot: suspend () -> Bitmap?,
 ) {
     val swatch = LocalAuraWrappedSwatch.current
     val ink = swatch.ink
@@ -2416,7 +2460,7 @@ private fun AuraWrappedFinal(
         }
     }
     val share: @Composable () -> Unit = {
-        AuraWrappedShareButton(spec = auraWrappedShareSpec(card, period, summary, photos), pill = true, pillFill = ink, pillInk = swatch.ground)
+        AuraWrappedShareButton(spec = auraWrappedShareSpec(card, period, summary, photos), pill = true, pillFill = ink, pillInk = swatch.ground, shot = shot)
         AuraWrappedStoryDetail(stringResource(R.string.wrapped_share_note))
     }
     Column(verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.fillMaxWidth()) {
