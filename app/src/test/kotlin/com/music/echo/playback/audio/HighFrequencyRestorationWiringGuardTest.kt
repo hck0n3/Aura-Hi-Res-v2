@@ -92,6 +92,9 @@ class HighFrequencyRestorationWiringGuardTest {
         val configure = service.substringAfter("audioSinkConfig: androidx.media3.exoplayer.audio.AudioSink.AudioSinkConfig,\n                    ) {")
             .substringBefore("super.configure(delegateConfig)")
         assertTrue(configure.contains("highFrequencyRestorer.onSinkConfigured(audioSinkConfig.mediaPeriodId?.periodUid)"))
+        // Round 2, item 1: the renderer's seek flush clears the generator's memory, before either route's pipeline flush.
+        val flush = service.substringAfter("override fun flush() {").substringBefore("super.flush()")
+        assertTrue(flush.contains("highFrequencyRestorer.onSeek()\n                        hiResDsp?.flush()"))
         // The audio thread reads the switch from a hint kept in step with the preference.
         assertTrue(service.contains("@Volatile internal var highFrequencyRestorationHint: Boolean = iad1tya.echo.music.constants.HighFrequencyRestorationDefault"))
         assertTrue(service.contains("highFrequencyRestorationHint = on"))

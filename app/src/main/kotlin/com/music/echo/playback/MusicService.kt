@@ -12375,6 +12375,8 @@ class MusicService :
                     }
 
                     override fun flush() {
+                        // Row 1200 (round 2): only the renderer's seek/discontinuity flush comes through here, on both routes.
+                        highFrequencyRestorer.onSeek()
                         hiResDsp?.flush()
                         hiResEosQueued = false
                         // The flush above activates a deferred 16-bit pipeline, and it is safe here: the

@@ -478,6 +478,31 @@ class HighFrequencyRestorationAudioProcessorTest {
     }
 
     @Test
+    fun `a flush of the previous pipeline after the sink moved on does not take the track back (round 2, item 2)`() {
+        // DefaultAudioSink leaving its int16 chain for Aura's float route: configure(B) and the float pipeline's flush (no
+        // period id), then the delegate's own flush of the OLD configuration's pipeline, which carries A's period id.
+        val rate = 44_100
+        val rig = Rig(rate, C.ENCODING_PCM_FLOAT, uid = "A")
+        engaged(rig, bandLimitedNoise(rate, -6.0, 16_000.0, 0.5))
+        rig.p.onSourceFormat("B", MimeTypes.AUDIO_FLAC)
+        rig.p.onSinkConfigured("B")
+        rig.p.flush()
+        rig.p.flush(period("A"))
+        val flac = bandLimitedNoise(rate, -6.0, 16_000.0, 0.5, seed = 6)
+        rig.feed(flac.copyOfRange(0, rate / 5))
+        val processed = rig.processed
+        rig.feed(flac)
+        assertEquals(HighFrequencyRestorationAudioProcessor.State.NOT_LOSSY, rig.p.state)
+        assertEquals("the FLAC cliff is never taken for A's codec", processed, rig.processed)
+        assertEquals(0, rig.p.measuredCutoffHz)
+        // Plain int16 gapless still moves to the next period: configure(C), then the flush that carries C's period id.
+        rig.p.onSourceFormat("C", MimeTypes.AUDIO_AAC)
+        rig.p.onSinkConfigured("C")
+        rig.p.flush(period("C"))
+        engaged(rig, bandLimitedNoise(rate, -6.0, 16_000.0, 0.5, seed = 7))
+    }
+
+    @Test
     fun `the next track's format arriving early does not disturb the one playing`() {
         val rig = Rig(48_000, C.ENCODING_PCM_FLOAT, uid = "A")
         val x = bandLimitedNoise(48_000, -6.0, 16_000.0, 0.5)
@@ -496,11 +521,70 @@ class HighFrequencyRestorationAudioProcessorTest {
         val x = bandLimitedNoise(rate, -6.0, 16_000.0, 0.5)
         val y0 = engaged(rig, x)
         val steady = bandDb(DoubleArray(x.size) { y0[it] - x[it].toFloat() }, rate, 16_500.0, 17_500.0, x.size / 2)
+        rig.p.onSeek()
         rig.p.flush(period("A"))
         val y = rig.feed(x.copyOfRange(10_000, 10_000 + 4_096))
         val first = bandDb(DoubleArray(4_096) { y[it] - x[10_000 + it].toFloat() }, rate, 16_500.0, 17_500.0)
         assertEquals(HighFrequencyRestorationAudioProcessor.State.ENGAGED, rig.p.state)
         assertEquals("no ramp from silence after the seek", steady, first, 3.0)
+    }
+
+    @Test
+    fun `a seek into silence or a quiet passage after loud music makes no burst (round 2, item 1)`() {
+        val rate = 48_000
+        for (enc in listOf(C.ENCODING_PCM_FLOAT, C.ENCODING_PCM_16BIT)) {
+            val rig = Rig(rate, enc, uid = "A")
+            val loud = bandLimitedNoise(rate, -6.0, 16_000.0, 0.9, seed = 1)
+            engaged(rig, loud)
+            // Into digital silence: nothing at all comes out (the old filter memory rang at -29 to -40 dBFS for ~1 ms).
+            rig.p.onSeek()
+            rig.p.flush(period("A"))
+            val silent = rig.feed(DoubleArray(4_096))
+            assertTrue("$enc: silence stays silent (${silent.maxOf { abs(it) }})", silent.all { it == 0.0 })
+            // Into a -40 dBFS passage: its first 20 ms carry no more added treble than its steady state (the old memory, the
+            // level and the limiter made a 20 ms burst 31 dB over it).
+            rig.feed(loud.copyOfRange(0, rate / 2))
+            rig.p.onSeek()
+            rig.p.flush(period("A"))
+            val quiet = bandLimitedNoise(rate, -6.0, 16_000.0, 0.01, seed = 2)
+            val y = rig.feed(quiet.copyOfRange(0, rate))
+            assertEquals(HighFrequencyRestorationAudioProcessor.State.ENGAGED, rig.p.state)
+            fun addedRms(from: Int, to: Int): Double {
+                var sum = 0.0
+                for (i in from until to) {
+                    val dry = if (enc == C.ENCODING_PCM_FLOAT) quiet[i].toFloat().toDouble() else (quiet[i] * 32768).roundToInt() / 32768.0
+                    sum += (y[i] - dry) * (y[i] - dry)
+                }
+                return 10 * log10(sum / (to - from) + 1e-30)
+            }
+            val burst = addedRms(0, rate / 50)
+            val steady = addedRms(rate / 2, rate)
+            assertTrue("$enc: first 20 ms $burst dB, steady $steady dB", burst <= steady + 6.0)
+        }
+    }
+
+    @Test
+    fun `seeks inside a track never switch the effect off for the rest of it (round 2, item 3)`() {
+        val rate = 44_100
+        val rig = Rig(rate, C.ENCODING_PCM_FLOAT, uid = "A")
+        // Music-like: a steep top and a strong bass line, so a splice is a big step whose spectrum splatters over the cut.
+        val noise = bandLimitedNoise(rate, -12.0, 16_000.0, 0.5)
+        val x = DoubleArray(noise.size) { noise[it] + 0.5 * sin(2 * PI * 60.0 * it / rate) }
+        val peak = x.maxOf { abs(it) }
+        for (i in x.indices) x[i] = x[i] / peak * 0.8
+        engaged(rig, x)
+        // A seek lands anywhere in the watch's cycle: 48 seeks of 0.3 to 1 s each cover it many times over. A frame half
+        // filled before a seek used to be analysed spliced to the audio after it (measured on this signal: the effect lost
+        // within 8 seeks in 22 runs out of 40, now in none).
+        val rnd = Random(5)
+        repeat(48) {
+            rig.p.onSeek()
+            rig.p.flush(period("A"))
+            val from = rnd.nextInt(x.size / 2)
+            rig.feed(x.copyOfRange(from, from + rate * 3 / 10 + rnd.nextInt(rate * 7 / 10)), block = 1000 + rnd.nextInt(1000))
+            assertEquals("seek $it", HighFrequencyRestorationAudioProcessor.State.ENGAGED, rig.p.state)
+        }
+        assertEquals(16_000.0, rig.p.measuredCutoffHz.toDouble(), CodecCutoffDetector.BAND_HZ)
     }
 
     // ---- safety ----

@@ -27,11 +27,13 @@ import kotlin.math.tan
  *    Anything else (24/32-bit integer: hi-res, lossless) leaves it inactive.
  *  - [fidelity] is read once per configure (= per track): under «Modo Fidelidad» it is not in the pipeline at all. It is
  *    read again on every block together with [switchOn], so turning either on mid-song ramps the effect out.
- *  - Which track is playing: the sink's period id at each flush (the int16 chain passes it in the flush; the float route
- *    through [onSinkConfigured]). Its codec comes from the decoder's input format for that same period ([onSourceFormat],
- *    main thread). Until that codec is known the track counts as unknown: passed through. Only a known lossy codec
- *    ([LOSSY_MIME_TYPES]) is measured; FLAC, ALAC, WAV/raw PCM or anything unknown is passed through untouched. Without a
- *    period id, the decoder's format event alone starts a new track (review 1, item 4).
+ *  - Which track is playing: the sink's period id at each flush, from its last configure ([onSinkConfigured]) and else
+ *    from the flush itself. The configure wins (round 2): a flush of the previous configuration's pipeline that comes after
+ *    it (DefaultAudioSink leaving its int16 chain for Aura's float route) does not take the track back. Its codec comes
+ *    from the decoder's input format for that same period ([onSourceFormat], main thread). Until that codec is known the
+ *    track counts as unknown: passed through. Only a known lossy codec ([LOSSY_MIME_TYPES]) is measured; FLAC, ALAC,
+ *    WAV/raw PCM or anything unknown is passed through untouched. Without a period id, the decoder's format event alone
+ *    starts a new track (review 1, item 4).
  *  - Outside its effect (switched off, lossless or unknown source, measuring, full band) the input is handed on as the
  *    output itself: same buffer, nothing copied, nothing written, bit-exact. Measuring only reads the buffer.
  *  - Cutoff ([CodecCutoffDetector]): measured from [CodecCutoffDetector.ANALYSIS_FRAMES] frames at the start of a track,
@@ -52,11 +54,13 @@ import kotlin.math.tan
  *  - Level (review 1, item 3): the whole new band together carries [LEVEL_DB] of the power of the real band's last
  *    [LEVEL_WINDOW_HZ], both measured continuously ([LEVEL_SECONDS]), so no part of it can be louder than that. It
  *    follows what is really just below the cutoff, whatever the music: a lone tone further down makes almost nothing.
- *  - Never a jump: on/off crossfades over [RAMP_SECONDS]; a flush (a seek or a track boundary) keeps the level and the
- *    filters' memory, so it never cuts the added treble off. Only a new PCM format (a new output stream, already a
- *    discontinuity) restarts it from silence. Never a clip: a lookahead limiter turns down ONLY the added treble, never
- *    the music, so no sample passes the dry signal's own peak (or the -1 dBTP ceiling, whichever is higher) and nothing
- *    reaches full scale. NaN/infinite float input reads as 0 and never enters a filter.
+ *  - Never a jump: on/off crossfades over [RAMP_SECONDS]; a flush (a seek or a track boundary) keeps the mix, so it never
+ *    cuts the added treble off. A gapless boundary also keeps the filters' memory; a seek ([onSeek]) clears it, with the
+ *    level and the limiter, so nothing of the audio before the seek rings into the audio after it (round 2). Only a new
+ *    PCM format (a new output stream, already a discontinuity) restarts it from silence. Never a clip: a lookahead
+ *    limiter turns down ONLY the added treble, never the music, so no sample passes the dry signal's own peak (or the
+ *    -1 dBTP ceiling, whichever is higher) and nothing reaches full scale. NaN/infinite float input reads as 0 and never
+ *    enters a filter.
  *  - No tempo, pitch or length change: one output frame per input frame.
  *
  * Written for Aura (no third-party code). The topology (band-pass the top octave, nonlinearity, high-pass, mix low) is
@@ -108,6 +112,18 @@ class HighFrequencyRestorationAudioProcessor(
      */
     fun onSinkConfigured(periodUid: Any?) {
         sinkPeriodUid = periodUid
+    }
+
+    /**
+     * Playback thread (the renderer's seek or discontinuity flush of the sink, ForwardingAudioSink.flush, the same thread
+     * the audio runs on): what follows is not continuous with what came before. Clears the generator's memory, the level
+     * and the limiter; the mix stays, so the added treble goes on without a ramp (round 2, item 1).
+     */
+    fun onSeek() {
+        state0.fill(0.0)
+        refPower = 0.0
+        genPower = 0.0
+        resetLimiter()
     }
 
     // ---- audio thread only ----
@@ -262,6 +278,10 @@ class HighFrequencyRestorationAudioProcessor(
 
     private fun measure(buffer: ByteBuffer, frames: Int, channels: Int, bytesPerSample: Int, isFloat: Boolean, sampleRate: Int) {
         val d = detector?.takeIf { it.sampleRate == sampleRate } ?: CodecCutoffDetector(sampleRate).also { detector = it }
+        if (d.skippable >= frames) {
+            d.skip(frames) // the whole block is skipped: no view allocated (round 2, item 4)
+            return
+        }
         // Read through a view: the buffer itself goes on untouched (position, limit and byte order).
         val view = buffer.duplicate().order(ByteOrder.nativeOrder())
         val start = view.position()
@@ -431,9 +451,10 @@ class HighFrequencyRestorationAudioProcessor(
 
     override fun onFlush(streamMetadata: AudioProcessor.StreamMetadata) {
         passThrough = null
-        // Which track follows (item 4): the sink's period id; a different one is a new track, measured afresh (and its
-        // codec unknown until its format event arrives). Without one, the decoder's format event decides, as before.
-        val uid = streamMetadata.periodUid ?: sinkPeriodUid
+        // Which track follows (item 4): the sink's period id, its last configure's first (round 2, item 2); a different one
+        // is a new track, measured afresh (and its codec unknown until its format event arrives). Without one, the
+        // decoder's format event decides, as before.
+        val uid = sinkPeriodUid ?: streamMetadata.periodUid
         val newIdentity = if (uid != null) uid != trackUid else trackUid != null || sourceGeneration != trackGeneration
         if (newIdentity) newTrack(uid)
         // A seek or a track boundary keeps the added treble running where it was (item 5): no cut, the ramp decides.
@@ -447,6 +468,8 @@ class HighFrequencyRestorationAudioProcessor(
             resetLimiter()
         }
         if (detector?.sampleRate != format.sampleRate) detector = null
+        // A frame half filled before the flush would be analysed spliced to what follows: dropped (round 2, item 3).
+        detector?.dropPartialFrame()
     }
 
     override fun onReset() {

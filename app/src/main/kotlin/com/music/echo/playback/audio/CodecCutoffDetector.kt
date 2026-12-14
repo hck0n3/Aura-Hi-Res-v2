@@ -88,6 +88,12 @@ internal class CodecCutoffDetector(val sampleRate: Int) {
         return true
     }
 
+    /** Drops a half-filled frame, whose audio is not continuous with what follows (a flush); the collected frames stay. */
+    fun dropPartialFrame() {
+        filled = 0
+        framePeak = 0.0
+    }
+
     /** Drops the collected frames to measure again (the buffers are kept). */
     fun restart() {
         frames = 0
