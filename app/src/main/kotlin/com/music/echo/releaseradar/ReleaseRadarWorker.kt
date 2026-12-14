@@ -1558,7 +1558,10 @@ class ReleaseRadarWorker(
                 offline += albumId
                 rowOffline = true
             }
-            if (generateSequence(error) { it.cause }.take(8).any { it is io.ktor.client.plugins.ClientRequestException }) rowRefused = true
+            // Eighth review: only YouTube's «no such album» (HTTP 404) — a 401/403/429 fails every read alike.
+            val status = generateSequence(error) { it.cause }.take(8)
+                .firstNotNullOfOrNull { (it as? io.ktor.client.plugins.ResponseException)?.response?.status?.value }
+            if (FollowedReleaseSave.isNotFound(status)) rowRefused = true
             return result.getOrNull().also {
                 if (it != null) answered++
                 pages[albumId] = it
@@ -1573,7 +1576,7 @@ class ReleaseRadarWorker(
         val setAside = ArrayList<String>()
         var undecided = 0
         // Seventh review: the rows whose read failed (not the network's fault), decided after the loop — with every read of the pass
-        // known (before or after); true: YouTube said the album does not exist, or it could not be saved.
+        // known (before or after); true: YouTube said the album does not exist (404), or it could not be saved.
         val failed = ArrayList<Pair<String, Boolean>>()
         for (row in due) {
             if (outOfReads) {
@@ -1594,29 +1597,30 @@ class ReleaseRadarWorker(
             val have: Boolean? = rowPage?.let { found ->
                 val rowAlbum = factsOf(found)
                 val songs = if (FollowedReleaseSave.isSingle(rowAlbum)) found.songs.map { it.id } else emptyList()
-                // Sixth review: another edition of it stored in the database, saved or not (saved and taken out, it stays out) — seventh
-                // review: found by its title, also an album stored without artists or songs (a device sync) or whose songs point elsewhere.
-                val stored = listOf(UpcomingDueCheck.creditlessTitle(row.title).trim(), found.album.title.trim())
-                    .filter { it.isNotBlank() }.distinct()
-                    .flatMap { database.albumsTitledLike(it) }.distinctBy { it.id }
-                    .filter { it.id != row.playId && FollowedReleaseSave.sameTitle(row, found.album.title, it.title) }
-                    .mapNotNull { entity -> database.album(entity.id).first() }
-                    .map { a ->
-                        FollowedReleaseSave.LibraryAlbum(
-                            a.album.id,
-                            a.album.title,
-                            FollowedReleaseSave.AlbumFacts(a.artists.map { it.name }, a.artists.map { it.id }, a.album.year, a.album.songCount),
-                            a.album.isLocal,
-                        )
-                    }
-                if (FollowedReleaseSave.hadInHand(row, rowAlbum, found.album.title, stored)) {
-                    true
-                } else if (songs.isNotEmpty() && database.getSongsByIds(songs).any { it.song.liked || it.song.inLibrary != null }) {
+                // Sixth review: another edition of it stored in the database, saved or not (saved and taken out, it stays out) — eighth
+                // review: the artist's stored albums, and the albums whose title holds the title's searchable part (likeFragment: also one
+                // stored without artists or songs, a device sync's shell, or whose songs point elsewhere); then by the title's key.
+                val byTitle = listOf(row.title, found.album.title).mapNotNull(FollowedReleaseSave::likeFragment).distinct()
+                    .flatMap { database.albumIdsTitledLike(it) }
+                    .filter { FollowedReleaseSave.sameTitle(row, found.album.title, it.title) }
+                    .mapNotNull { database.album(it.id).first() }
+                val byArtist = (rowAlbum.artistIds + row.artistId).filter { it.isNotBlank() }.distinct()
+                    .flatMap { database.artistAlbumsPreview(it, Int.MAX_VALUE).first() }
+                    .filter { FollowedReleaseSave.sameTitle(row, found.album.title, it.album.title) }
+                val stored = (byTitle + byArtist).distinctBy { it.album.id }.filter { it.album.id != row.playId }.map { a ->
+                    FollowedReleaseSave.LibraryAlbum(
+                        a.album.id,
+                        a.album.title,
+                        FollowedReleaseSave.AlbumFacts(a.artists.map { it.name }, a.artists.map { it.id }, a.album.year, a.album.songCount),
+                        a.album.isLocal,
+                    )
+                }
+                if (songs.isNotEmpty() && database.getSongsByIds(songs).any { it.song.liked || it.song.inLibrary != null }) {
                     true
                 } else {
-                    FollowedReleaseSave.haveCopy(row, rowAlbum, FollowedReleaseSave.copiesOf(row, found.album.title, library)) { id ->
-                        page(id)?.let(::factsOf)
-                    }
+                    // One stored without its artist is read from YouTube, never taken by its title alone (eighth review).
+                    val copies = (FollowedReleaseSave.copiesOf(row, found.album.title, library) + stored).distinctBy { it.id }
+                    FollowedReleaseSave.haveCopy(row, rowAlbum, copies) { id -> page(id)?.let(::factsOf) }
                 }
             }
             when {
@@ -1653,7 +1657,7 @@ class ReleaseRadarWorker(
         // A failed read counts against MAX_TRIES (then left unsaved for good) only when the server answered: it said the album does not
         // exist, or another read of this pass answered (sixth review: never a network failure).
         for ((playId, refused) in failed) {
-            if (!FollowedReleaseSave.countsAsTry(networkFailed = false, answeredThisPass = answered, serverSaidNo = refused)) {
+            if (!FollowedReleaseSave.countsAsTry(networkFailed = false, answeredThisPass = answered, notFound = refused)) {
                 undecided++
                 continue
             }

@@ -26,6 +26,7 @@ import iad1tya.echo.music.constants.SongSortType
 import iad1tya.echo.music.db.entities.Album
 import iad1tya.echo.music.db.entities.AlbumArtistMap
 import iad1tya.echo.music.db.entities.AlbumEntity
+import iad1tya.echo.music.db.entities.AlbumIdTitle
 import iad1tya.echo.music.db.entities.AlbumWithSongs
 import iad1tya.echo.music.db.entities.EnhancedShuffleContextEntity
 import iad1tya.echo.music.db.entities.EnhancedShufflePlayedEntity
@@ -1191,11 +1192,12 @@ interface DatabaseDao {
     }.map { it.reversed(descending) }
 
     /**
-     * Row 1268 (seventh review): every stored album whose title contains [title], saved or not, with or without artists or songs — a
+     * Row 1268 (seventh review): the stored albums whose title contains [fragment], saved or not, with or without artists or songs — a
      * removed edition (or a device sync's shell) keeps «Guardar … los estrenos de los artistas que sigo» from saving its release again.
+     * Eighth review: only id and title (rule 7), at most 200.
      */
-    @Query("SELECT * FROM album WHERE title LIKE '%' || :title || '%'")
-    suspend fun albumsTitledLike(title: String): List<AlbumEntity>
+    @Query("SELECT id, title FROM album WHERE title LIKE '%' || :fragment || '%' LIMIT 200")
+    suspend fun albumIdsTitledLike(fragment: String): List<AlbumIdTitle>
 
     @Transaction
     @SuppressWarnings(RoomWarnings.QUERY_MISMATCH)

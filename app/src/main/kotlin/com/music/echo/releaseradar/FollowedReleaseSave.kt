@@ -17,8 +17,11 @@ object FollowedReleaseSave {
      * songs, as its page gives them and as the library stores them (`insert(AlbumPage)`: `year`, `songCount` = the page's songs).
      */
     data class AlbumFacts(val artists: List<String>, val artistIds: List<String>, val year: Int?, val songCount: Int) {
-        /** Whether the library's row says it all; a Spotify import stores no artist, no year and no song count. */
-        val complete: Boolean get() = artists.isNotEmpty() && year != null && songCount > 0
+        /**
+         * Eighth review: whether the stored row names its artist (what a copy is compared by first; year and songs unknown are no
+         * difference). A Spotify import or a device sync's shell stores none.
+         */
+        val knowsArtist: Boolean get() = artists.isNotEmpty() || artistIds.any { it.isNotBlank() }
     }
 
     /** An album saved in the library. Fifth review: [isLocal], an album of the device's own files (it has no YouTube page). */
@@ -92,11 +95,8 @@ object FollowedReleaseSave {
      * number of songs ([closeCounts]: a YouTube clean edition can lack songs, 14 against 16, and a stored count is never updated). A
      * year or a count unknown (null, 0) is no difference.
      */
-    fun sameRelease(row: ReleaseRadarItem, rowAlbum: AlbumFacts, copy: AlbumFacts): Boolean =
-        byRowArtist(row, rowAlbum, copy) && sameYearAndSize(row, rowAlbum, copy)
-
-    /** Seventh review: [sameRelease] without the artist — of the row's year and a close number of songs (unknown: no difference). */
-    fun sameYearAndSize(row: ReleaseRadarItem, rowAlbum: AlbumFacts, copy: AlbumFacts): Boolean {
+    fun sameRelease(row: ReleaseRadarItem, rowAlbum: AlbumFacts, copy: AlbumFacts): Boolean {
+        if (!byRowArtist(row, rowAlbum, copy)) return false
         if (copy.year != null && copy.year != (rowAlbum.year ?: row.releaseDate.year)) return false
         return closeCounts(rowAlbum.songCount, copy.songCount)
     }
@@ -115,39 +115,44 @@ object FollowedReleaseSave {
     /**
      * Fifth review: whether the library already has [row]'s release — the first copy that is it ends the search (each page read is a
      * request: rule 7). An album of the device's files ([LibraryAlbum.isLocal]) has no page: sixth review, it is compared by what its
-     * tags gave (artist, year, songs; unknown is no difference); a copy whose stored facts do not say it all is compared by its page
-     * ([read]; null when it could not be read). Null: a copy
-     * could not be read and none was it — undecided, nothing saved.
+     * tags gave (artist, year, songs; unknown is no difference). Eighth review: [copies] are the library's and the other albums stored
+     * in the database (saved or not); one stored without its artist (a Spotify import, a device sync's shell, a compilation) is
+     * compared by its YouTube page ([read]; null when it could not be read or the read budget is spent), never by its title alone —
+     * those come last. Null: such a copy could not be read and none was it — undecided this pass, nothing saved.
      */
     inline fun haveCopy(row: ReleaseRadarItem, rowAlbum: AlbumFacts, copies: List<LibraryAlbum>, read: (String) -> AlbumFacts?): Boolean? {
         var unread = false
-        for (copy in copies) {
-            val facts = when {
-                copy.isLocal -> copy.facts
-                copy.facts.complete -> copy.facts
-                else -> read(copy.id)
-            }
+        for (copy in copies.sortedBy { needsPage(it) }) {
+            val facts = if (needsPage(copy)) read(copy.id) else copy.facts
             if (facts == null) unread = true else if (sameRelease(row, rowAlbum, facts)) return true
         }
         return if (unread) null else false
     }
 
+    /** Eighth review: a copy stored without its artist that YouTube can tell about (not an album of the device's files). */
+    fun needsPage(copy: LibraryAlbum): Boolean = !copy.isLocal && !copy.facts.knowsArtist
+
     /** Fifth review: a single of [MAX_SINGLE_SONGS] songs or fewer (its songs, when liked or in the library, are already his). */
     fun isSingle(rowAlbum: AlbumFacts): Boolean = rowAlbum.songCount in 1..MAX_SINGLE_SONGS
 
     /**
-     * Sixth review of row 1268 (owner's order: an album taken out of the library is never put back): [row]'s release is one the user
-     * had in hand when another album stored in the database ([stored], saved or not — an edition saved and taken out stays stored
-     * without its bookmark) is that release ([titleKey] of the store's or YouTube's title, [sameRelease]). Seventh review: an album
-     * stored with no artist (a device sync's shell) is it when its year and size fit — when in doubt, not saved. Also one this option
-     * stored and could not tell whether it saved (a cancel between storing and saving).
+     * Eighth review of row 1268: the part of a title SQLite's `LIKE` can find whatever its case and accents
+     * (`DatabaseDao.albumIdsTitledLike`, case-insensitive only for ASCII): its longest run of ASCII letters and digits, at least
+     * [MIN_LIKE_CHARS] long («Mañana Será Bonito» → «Bonito»); a title without one, written in a script with no case («봄날»), as it is;
+     * none for a short one («A», «X», «1») nor for one in a cased script without such a run («Ñu», «Любовь»): the artist's albums are
+     * looked up instead (rule 7: never the whole table).
      */
-    fun hadInHand(row: ReleaseRadarItem, rowAlbum: AlbumFacts, youtubeTitle: String?, stored: List<LibraryAlbum>): Boolean =
-        stored.any {
-            val noArtist = it.facts.artists.isEmpty() && it.facts.artistIds.all { id -> id.isBlank() }
-            it.id != row.playId && sameTitle(row, youtubeTitle, it.title) &&
-                (if (noArtist) sameYearAndSize(row, rowAlbum, it.facts) else sameRelease(row, rowAlbum, it.facts))
-        }
+    fun likeFragment(raw: String): String? {
+        val title = UpcomingDueCheck.creditlessTitle(raw).trim()
+        ASCII_WORD.findAll(title).map { it.value }.maxByOrNull { it.length }?.takeIf { it.length >= MIN_LIKE_CHARS }?.let { return it }
+        val caseless = title.codePoints().anyMatch { Character.isLetter(it) && !Character.isUpperCase(it) && !Character.isLowerCase(it) }
+        return title.takeIf { caseless && it.codePointCount(0, it.length) >= 2 }
+    }
+
+    private val ASCII_WORD = Regex("[A-Za-z0-9]+")
+
+    /** Eighth review: shorter ASCII fragments are not searched with `LIKE`. */
+    const val MIN_LIKE_CHARS = 3
 
     /** Seventh review: [title] is [row]'s by [titleKey] — the store's title or YouTube's ([youtubeTitle]). */
     fun sameTitle(row: ReleaseRadarItem, youtubeTitle: String?, title: String): Boolean {
@@ -157,11 +162,15 @@ object FollowedReleaseSave {
 
     /**
      * Sixth review: a failed read counts against [MAX_TRIES] only when it was no network failure ([networkFailed]) and the server
-     * answered — another read of this pass did, before or after ([answeredThisPass]), or (seventh review) YouTube said this album does
-     * not exist ([serverSaidNo]; also a save that failed). On a train or behind a network that blocks YouTube, nothing is given up.
+     * answered — another read of this pass did, before or after ([answeredThisPass]), or YouTube said this album does not exist
+     * ([notFound]: eighth review, an HTTP 404 only — a 401/403/429, an expired cookie or a throttled hour, fails every read alike and
+     * never counts by itself; also a save that failed). On a train or behind a network that blocks YouTube, nothing is given up.
      */
-    fun countsAsTry(networkFailed: Boolean, answeredThisPass: Int, serverSaidNo: Boolean = false): Boolean =
-        !networkFailed && (serverSaidNo || answeredThisPass > 0)
+    fun countsAsTry(networkFailed: Boolean, answeredThisPass: Int, notFound: Boolean = false): Boolean =
+        !networkFailed && (notFound || answeredThisPass > 0)
+
+    /** Eighth review: YouTube's «no such album» — an HTTP 404 answer ([status]), never another 4xx. */
+    fun isNotFound(status: Int?): Boolean = status == 404
 
     /** Sixth review: a network failure (as [RadarPlaylist]'s): an [java.io.IOException] in the cause chain. */
     fun isNetworkError(e: Throwable?): Boolean = generateSequence(e) { it.cause }.take(8).any { it is java.io.IOException }
