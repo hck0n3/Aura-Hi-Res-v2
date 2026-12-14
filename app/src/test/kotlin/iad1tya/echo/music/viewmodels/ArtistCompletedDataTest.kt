@@ -132,6 +132,25 @@ class ArtistCompletedDataTest {
     }
 
     @Test
+    fun `row 1239 twelfth review - a Spotify record's none from the older search is forgotten, its album kept under the current key`() {
+        val day = ArtistCompletedData.CHECK_EVERY_MS
+        val kept = mapOf(
+            "mx|appears|sp:none" to ArtistCompletedData.GuestAnswer(null, at = day),
+            "mx|appears|sp:found" to ArtistCompletedData.GuestAnswer(album, at = day),
+            "mx|appears|123" to ArtistCompletedData.GuestAnswer(null, at = day),
+            "mx|appears|q2|sp:new" to ArtistCompletedData.GuestAnswer(null, at = day),
+        )
+        assertEquals("mx|appears|q2|sp:found", ArtistExtraSources.appearsMemoKey("mx", "sp:found"))
+        assertEquals("Apple's records keep their key", "mx|appears|123", ArtistExtraSources.appearsMemoKey("mx", "123"))
+        val current = setOf("mx|appears|q2|sp:found", "mx|appears|123", "mx|appears|q2|sp:new")
+        assertEquals(current, ArtistCompletedData(artistId = "UCa", guestAnswers = kept).freshGuestAnswers(2 * day).keys)
+        assertEquals(album, ArtistCompletedData(artistId = "UCa", guestAnswers = kept).freshGuestAnswers(2 * day).getValue("mx|appears|q2|sp:found").match)
+        val next = ArtistCompletedData.keptGuestAnswers(kept, emptyMap(), 2 * day)
+        assertEquals(current, next.keys)
+        assertEquals("kept as answered: its time stays", day, next.getValue("mx|appears|q2|sp:found").at)
+    }
+
+    @Test
     fun `row 1239 second review D2 - the Aparece en records are kept with the answers, for a Ver todo with no pass behind it`() {
         val albums = listOf(
             iad1tya.echo.music.utils.AppleMusicArtistPage.Album("111", "Colaboración", "Otro Artista", guestYear = 2019),

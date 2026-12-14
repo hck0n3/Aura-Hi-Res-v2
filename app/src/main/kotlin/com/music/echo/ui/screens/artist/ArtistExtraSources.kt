@@ -405,9 +405,13 @@ object ArtistExtraSources {
         if (key.isEmpty()) return null
         val live = isLive(apple.title)
         // Apple's subtitle is plain text naming the primary artists (split at its «&», «,»…); YouTube's credit is compared whole.
-        // Row 1239 (eleventh review): a Spotify record names its artists each whole («Tyler, The Creator»), never one «, » line.
-        val names = (apple.leadArtists?.flatMapTo(HashSet()) { creditNames(it) } ?: creditNames(apple.subtitle.orEmpty()))
-            .ifEmpty { ownName(artistName) }
+        // Row 1239 (eleventh review): a Spotify record names its artists each whole («Tyler, The Creator», never «Tyler»); twelfth
+        // review: and all of them as one, as the line did (Spotify's ["Wisin", "Yandel"] is YouTube Music's «Wisin & Yandel»).
+        val names = (
+            apple.leadArtists?.let { artists ->
+                (artists + artists.joinToString(" ")).mapTo(HashSet(), ArtistDiscography::fold).apply { remove("") }
+            } ?: creditNames(apple.subtitle.orEmpty())
+            ).ifEmpty { ownName(artistName) }
         // Row 1239 (review, «nada ajeno al artista»): a «Various Artists» compilation of a generic title («Navidad», «Worship Hits») is
         // also another label's — it is this one only of the same year (±1, as [sameLiveAlbum]); a year unknown on either side: none.
         if (names.any { it in VARIOUS_ARTISTS }) {
@@ -429,7 +433,29 @@ object ArtistExtraSources {
     }
 
     /** Row 1239 (review): the [MatchMemo] key of one «Aparece en» record of [store] — the artist page's and its «Ver todo»'s alike. */
-    fun appearsMemoKey(store: String, appleId: String): String = "$store|appears|$appleId"
+    fun appearsMemoKey(store: String, appleId: String): String = "$store|${appearsKey(appleId)}"
+
+    /**
+     * Row 1239 (twelfth review): [appearsMemoKey] without its store, as [resolve]'s searches name it. A Spotify record's carries
+     * [SPOTIFY_APPEARS_QUERY]: its search and match changed (its artists each whole), so what was answered before is asked again.
+     */
+    private fun appearsKey(appleId: String): String =
+        if (appleId.startsWith(SPOTIFY_ID_PREFIX)) "appears|$SPOTIFY_APPEARS_QUERY|$appleId" else "appears|$appleId"
+
+    /** Row 1239 (twelfth review): the version of a Spotify record's «Aparece en» search and match ([appearsKey]). */
+    private const val SPOTIFY_APPEARS_QUERY = "q2"
+
+    /**
+     * Row 1239 (twelfth review): a kept «Aparece en» answer's key as [appearsMemoKey] writes it now — null to forget it. A Spotify
+     * record's answer from before [SPOTIFY_APPEARS_QUERY]: the album it found is still that record's (moved to the current key); its
+     * «none» is forgotten, so the record is searched again — within the page's budget, or by its «Ver todo» (rule 7). Others as kept.
+     */
+    fun currentAppearsKey(key: String, found: Boolean): String? {
+        val old = "|appears|$SPOTIFY_ID_PREFIX"
+        val at = key.indexOf(old)
+        if (at < 0) return key
+        return if (found) key.substring(0, at) + "|appears|$SPOTIFY_APPEARS_QUERY|" + key.substring(at + "|appears|".length) else null
+    }
 
     /**
      * Row 1239 (review, rule 7): one «Aparece en» record matched outside the artist page (its «Ver todo», [ArtistGuestBacklog]) exactly
@@ -874,7 +900,7 @@ object ArtistExtraSources {
         jobs += appearsLeft.map { album ->
             async(start = CoroutineStart.UNDISPATCHED) {
                 guestsTurn?.await()
-                val (_, match) = matchOnce("appears|${album.appleId}", { searchAlbums(appearsQuery(album, artistName)) }) {
+                val (_, match) = matchOnce(appearsKey(album.appleId), { searchAlbums(appearsQuery(album, artistName)) }) {
                     pickAppearsOnMatch(album, it, artistName)
                 }
                 if (match is AlbumItem) {
@@ -1299,11 +1325,16 @@ object ArtistExtraSources {
     private val VARIOUS_ARTISTS = setOf("various artists", "varios artistas", "varios interpretes")
     private const val VARIOUS = "various artists"
 
-    /** The guests a title credits in brackets: «(feat. A & B)», «[ft. A]» — never a «with» / «con» of the title itself. */
-    /** Row 319: whether [title]'s «(feat. …)» part names [artist] ([albumKey] of his name) — a guest spot of his. */
-    private fun namesGuest(title: String, artist: String): Boolean =
-        artist.isNotEmpty() && GUEST_PART.findAll(title).any { " ${ArtistDiscography.fold(it.groupValues[1])} ".contains(" $artist ") }
+    /**
+     * Row 319: whether [title]'s «(feat. …)» part names [artistName] — a guest spot of his. Row 1239 (twelfth review): both sides
+     * [ArtistDiscography.fold]ed alike, so a Devanagari, Bengali or Thai name («शंकर महादेवन») is found as a Latin one is.
+     */
+    private fun namesGuest(title: String, artistName: String): Boolean {
+        val artist = ArtistDiscography.fold(artistName).takeIf { it.isNotEmpty() } ?: return false
+        return GUEST_PART.findAll(title).any { " ${ArtistDiscography.fold(it.groupValues[1])} ".contains(" $artist ") }
+    }
 
+    /** The guests a title credits in brackets: «(feat. A & B)», «[ft. A]» — never a «with» / «con» of the title itself. */
     private val GUEST_PART = Regex("""[(\[]\s*(?:feat\.?|ft\.?|featuring)\s+([^)\]]+)[)\]]""", RegexOption.IGNORE_CASE)
 
     /** Where an edition's own words start after the shared title: «X: The Anthology», «X + Acoustic Collection», «X - Evolution». */
@@ -1402,7 +1433,7 @@ object ArtistExtraSources {
         // Row 319: a record of another artist the artist is a guest on («Ya Hit (feat. Drake, Travis Scott…)» in Drake's singles).
         fun guestOn(release: iad1tya.echo.music.spotify.SpotifyArtistInfo.Release): Boolean {
             if (artist.isEmpty()) return false
-            return namesGuest(release.name, artist)
+            return namesGuest(release.name, artistName)
         }
         // Row 1039: nor its instrumental / backing-track editions («UNO (Pistas Originales)»), as the «Ver todos» completion leaves out;
         // a release instrumental by itself («Instrumental Worship, Vol. 3») is added, as there.
@@ -1551,7 +1582,7 @@ object ArtistExtraSources {
             if (cuts.isEmpty() || cuts.any { storeOf(it.appleId) == store }) return false
             // Eleventh review: Apple names a record's guests in its title («Ojalá (feat. Joy)», credited «Jesse & Joy»): one that names
             // him there is a guest spot of his, whatever its line — as [withStoreReleases] leaves out of his shelves.
-            if (namesGuest(record.title, albumKey(artistName)) || !leadsCredit(record, artistName)) return false
+            if (namesGuest(record.title, artistName) || !leadsCredit(record, artistName)) return false
             val year = record.guestYear // its subtitle is its credit, never its year
             return cuts.any { copy -> copy.year.let { it == null || year == null || abs(year - it) <= 1 } }
         }

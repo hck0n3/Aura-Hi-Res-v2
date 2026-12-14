@@ -84,8 +84,11 @@ internal data class ArtistCompletedData(
     @Serializable
     data class GuestAnswer(val match: YTItem? = null, val at: Long)
 
-    /** Row 1239 (review): the [guestAnswers] answered less than [GUEST_ANSWER_MS] before [nowMs]. */
-    fun freshGuestAnswers(nowMs: Long): Map<String, GuestAnswer> = guestAnswers.filterValues { nowMs - it.at in 0 until GUEST_ANSWER_MS }
+    /**
+     * Row 1239 (review): the [guestAnswers] answered less than [GUEST_ANSWER_MS] before [nowMs]. Twelfth review: by their current key
+     * ([ArtistExtraSources.currentAppearsKey]: a Spotify record's «none» from an older search is forgotten).
+     */
+    fun freshGuestAnswers(nowMs: Long): Map<String, GuestAnswer> = currentKeys(guestAnswers.filterValues { nowMs - it.at in 0 until GUEST_ANSWER_MS })
 
     /**
      * Apple's bio of the artist page ([bio] null: Apple has none) and the artist's name there (what the TV panel and the player match).
@@ -145,6 +148,11 @@ internal data class ArtistCompletedData(
         /** Row 1239 (review): the most «Aparece en» answers kept per artist (the newest): Apple's and Spotify's 200 each. */
         const val MAX_GUEST_ANSWERS = 400
 
+        /** Row 1239 (twelfth review): [answers] by [ArtistExtraSources.currentAppearsKey] (the forgotten ones left out). */
+        private fun currentKeys(answers: Map<String, GuestAnswer>): Map<String, GuestAnswer> = buildMap {
+            for ((key, answer) in answers) ArtistExtraSources.currentAppearsKey(key, answer.match != null)?.let { putIfAbsent(it, answer) }
+        }
+
         /**
          * Row 1239 (review): the «Aparece en» answers to keep — the [kept] ones still fresh at [nowMs], with this session's [session] ones
          * ([ArtistExtraSources.MatchMemo.answersFor]): one the copy already has (the same album, or none again) keeps its time, a new or
@@ -152,7 +160,7 @@ internal data class ArtistCompletedData(
          */
         fun keptGuestAnswers(kept: Map<String, GuestAnswer>, session: Map<String, YTItem?>, nowMs: Long): Map<String, GuestAnswer> {
             val out = LinkedHashMap<String, GuestAnswer>()
-            for ((key, answer) in kept) if (nowMs - answer.at in 0 until GUEST_ANSWER_MS) out[key] = answer
+            for ((key, answer) in currentKeys(kept)) if (nowMs - answer.at in 0 until GUEST_ANSWER_MS) out[key] = answer
             for ((key, match) in session) {
                 val earlier = out[key]
                 if (earlier == null || earlier.match?.id != match?.id) out[key] = GuestAnswer(match, nowMs)

@@ -1495,6 +1495,16 @@ class ArtistExtraSourcesTest {
         // A copy kept before them (no artists) matches as before, by the line.
         val old = back.copy(leadArtists = null)
         assertEquals("Tyler See You Again", ArtistExtraSources.appearsQuery(old, "Kali Uchis"))
+        // Twelfth review: each artist whole, never a piece of one — an artist named «Tyler» is not Tyler, The Creator.
+        assertNull(ArtistExtraSources.pickAppearsOnMatch(record, listOf(album("MPREb_t", "See You Again", 2017, "Tyler")), "Kali Uchis"))
+        // ...and all of them as one, as the line was: Spotify's ["Wisin", "Yandel"] is YouTube Music's «Wisin & Yandel».
+        val duo = AppleMusicArtistPage.Album("sp:wy", "Pam Pam", "Wisin, Yandel", guestYear = 2005, leadArtists = listOf("Wisin", "Yandel"))
+        val wy = album("MPREb_wy", "Pam Pam", 2005, "Wisin & Yandel")
+        assertEquals(wy, ArtistExtraSources.pickAppearsOnMatch(duo, listOf(wy), "Daddy Yankee"))
+        // The page's search and its «Ver todo» remember a Spotify record under one key (its current search, twelfth review).
+        val memo = ArtistExtraSources.MatchMemo()
+        runBlocking { ArtistExtraSources.matchGuest(record, "us", "Kali Uchis", { listOf(yt) }, memo) }
+        assertEquals(yt, memo.lookup(ArtistExtraSources.appearsMemoKey("us", record.appleId))?.match)
     }
 
     @Test
@@ -1547,6 +1557,14 @@ class ArtistExtraSourcesTest {
         assertEquals(ap, kept("Joy", "Ojalá", apple("Ojalá (feat. Joy)", "Jesse & Joy")))
         assertEquals(ap, kept("Fire", "Fantasy", apple("Fantasy (feat. Fire)", "Earth, Wind & Fire")))
         assertEquals(ap, kept("Yandel", "Algo Me Gusta de Ti", apple("Algo Me Gusta de Ti (feat. Yandel)", "Wisin & Yandel, Chris Brown & T-Pain")))
+        // Twelfth review: a name of combining marks (Devanagari) is found in «(feat. …)» as a Latin one is.
+        assertEquals(ap, kept("शंकर महादेवन", "Breathless", apple("Breathless (feat. शंकर महादेवन)", "Javed Akhtar & शंकर महादेवन")))
+        // Row 319 alike: Spotify's release he is a guest on never joins his shelves.
+        val singer = AppleMusicArtistPage.Sections(liveAlbums = emptyList(), appearsOn = emptyList(), similarArtists = emptyList(), store = "in")
+        val guestSpot = SpotifyArtistInfo.Release("bt", "Breathless (feat. शंकर महादेवन)", null, 2008, null, "SINGLE")
+        assertEquals(singer, ArtistExtraSources.withSpotifyReleases(singer, listOf(guestSpot), "शंकर महादेवन"))
+        val own = SpotifyArtistInfo.Release("bt2", "Breathless", null, 2008, null, "SINGLE")
+        assertEquals(listOf("sp:bt2"), ArtistExtraSources.withSpotifyReleases(singer, listOf(own), "शंकर महादेवन").singles.map { it.appleId })
         val noCopy = AppleMusicArtistPage.Sections(
             liveAlbums = emptyList(), appearsOn = listOf(apple("Ojalá", "Jesse & Joy")), similarArtists = emptyList(),
             singles = listOf(AppleMusicArtistPage.Album("dz:own", "Ojalá (Remix)", "2008")), store = "us",
