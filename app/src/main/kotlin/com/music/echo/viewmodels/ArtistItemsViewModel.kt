@@ -1422,8 +1422,8 @@ constructor(
         if (baseUnique.size > probedBase.size) {
             // No silent caps: say out loud that the rest were NOT probed (they are trusted as present).
             Timber.tag(TAG).i(
-                "quality probe cap for '%s': probed %d of %d base albums; the remaining %d are trusted as present",
-                artistName, probedBase.size, baseUnique.size, baseUnique.size - probedBase.size,
+                "quality probe cap: probed %d of %d base albums; the remaining %d are trusted as present",
+                probedBase.size, baseUnique.size, baseUnique.size - probedBase.size,
             )
             // This IS a degradation, not just a log line: an unprobed base album is trusted as present
             // (countsAsHave), so a truncated one past the cap silently keeps its slot forever unless a
@@ -1452,7 +1452,7 @@ constructor(
         }
         if (reSearchable > 0) {
             Timber.tag(TAG).i(
-                "'%s': %d base album(s) probed as truncated → eligible for re-completion", artistName, reSearchable,
+                "%d base album(s) probed as truncated → eligible for re-completion", reSearchable,
             )
         }
 
@@ -1498,7 +1498,7 @@ constructor(
             degraded.set(true)
         }
         Timber.tag(TAG).i(
-            "'%s': %d base albums, %d already present, %d to look up", artistName, baseAlbums.size, have.size, missing.size,
+            "%d base albums, %d already present, %d to look up", baseAlbums.size, have.size, missing.size,
         )
 
         // Phase B — resolve each missing release on YouTube (album first, else community playlist).
@@ -1782,8 +1782,8 @@ constructor(
         val items = if (hideExplicit) result.filterExplicit(true) else result
         if (degraded.get()) {
             Timber.tag(TAG).w(
-                "'%s': DEGRADED run (a lookup/probe hit its budget, or a release fell back to a partial " +
-                    "playlist) → %d items cached as repairable", artistName, items.size,
+                "DEGRADED run (a lookup/probe hit its budget, or a release fell back to a partial " +
+                    "playlist) → %d items cached as repairable", items.size,
             )
         }
         DiscographyRun(items, degraded.get())
@@ -1997,8 +1997,8 @@ constructor(
         }
         if (candidates.isEmpty()) {
             Timber.tag(TAG).i(
-                "no track of the community playlist for '%s' points at a matching album (saw: %s) → keeping the partial playlist",
-                requestedKey, nameById.values.take(5).joinToString(", "),
+                "no track of the community playlist points at a matching album (saw: %s) → keeping the partial playlist",
+                nameById.keys.take(5).joinToString(", "),
             )
             return null
         }
@@ -2029,8 +2029,8 @@ constructor(
         if (quality == null) {
             // Fetch succeeded but carried no parseable songs. NEVER publish a zero-track album.
             Timber.tag(TAG).w(
-                "materialized album %s ('%s') came back with no tracks → keeping the partial playlist for '%s'",
-                albumId, album.title, requestedKey,
+                "materialized album %s came back with no tracks → keeping the partial playlist",
+                albumId,
             )
             return null
         }
@@ -2042,8 +2042,8 @@ constructor(
             (!allowInstrumental && INSTRUMENTAL.containsMatchIn(album.title))
         ) {
             Timber.tag(TAG).i(
-                "materialized album '%s' (%s) is not the release '%s' was asking for → keeping the partial playlist",
-                album.title, albumId, requestedKey,
+                "materialized album %s is not the requested release → keeping the partial playlist",
+                albumId,
             )
             return null
         }
@@ -2051,8 +2051,8 @@ constructor(
             // The whole point of the floor: a community playlist pointing at a truncated upload must add
             // NOTHING rather than publish a 3-of-13 album as the missing release.
             Timber.tag(TAG).i(
-                "materialized album '%s' (%s) has %d track(s), below the floor (%s) for '%s' → keeping the partial playlist",
-                album.title, albumId, quality.songCount, floor?.toString() ?: "none", requestedKey,
+                "materialized album %s has %d track(s), below the floor (%s) → keeping the partial playlist",
+                albumId, quality.songCount, floor?.toString() ?: "none",
             )
             return null
         }
