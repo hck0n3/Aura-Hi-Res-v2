@@ -1,5 +1,6 @@
 package iad1tya.echo.music.releaseradar
 
+import com.music.innertube.models.AlbumItem
 import iad1tya.echo.music.db.entities.ReleaseRadarItem
 import java.time.LocalDate
 
@@ -36,6 +37,15 @@ object ReleaseRadarRetention {
         today: LocalDate,
     ): List<ReleaseRadarItem> = rows.filter { row ->
         !isExpired(row, today) && (row.id !in retiredIds || row.playId in shownThisVisit)
+    }
+
+    /**
+     * Row 1215 (fifth review): «Estrenos» lists an album once — two rows that play the same album (Apple's «X (feat. Y)» and Spotify's
+     * «X», written before this rule) show only the first of [rows] (the table's newest date first). Rows without an album all stay.
+     */
+    fun onePerAlbum(rows: List<ReleaseRadarItem>): List<ReleaseRadarItem> {
+        val seen = HashSet<String>()
+        return rows.filter { it.playId.isBlank() || seen.add(it.playId) }
     }
 
     /**
@@ -112,25 +122,64 @@ object ReleaseRadarRetention {
     }
 
     /**
-     * Row 1215 (fourth review): whether a stored row of a release's key stands for THAT release — the same days (a store a day
-     * ahead, as [AppleReleases.visibleUpcoming]), or a year-only YouTube-fallback row ([upgradeYtRows] replaces those). A row from
-     * before is an older release of that name (the single «Real Hasta La Muerte II» weeks before the album), never the album.
+     * Row 1215 (fifth review): what a stored row of a release's key says about THAT release. [SAME]: the same days (a store a day ahead,
+     * as [AppleReleases.visibleUpcoming]) — its album is reused. [OLDER]: before them — an older release of that name (the single «Real
+     * Hasta La Muerte II» weeks before the album), whose album is never taken for it. [UNKNOWN]: a year-only YouTube-fallback row (dated
+     * 1 January): it may be the single or the album, so it proves nothing either way — the release is searched, and its album is not
+     * excluded ([pickYouTubeAlbum]); [upgradeYtRows] replaces it once a search gives the release's album.
      */
-    fun sameHeldRelease(stored: ReleaseRadarItem, date: LocalDate): Boolean =
-        stored.source == SOURCE_YT || !stored.releaseDate.toLocalDate().isBefore(date.minusDays(1))
+    enum class Held { SAME, OLDER, UNKNOWN }
+
+    fun heldRelease(stored: ReleaseRadarItem, date: LocalDate): Held = when {
+        stored.source == SOURCE_YT -> Held.UNKNOWN
+        !stored.releaseDate.toLocalDate().isBefore(date.minusDays(1)) -> Held.SAME
+        else -> Held.OLDER
+    }
+
+    fun sameHeldRelease(stored: ReleaseRadarItem, date: LocalDate): Boolean = heldRelease(stored, date) == Held.SAME
+
+    fun olderHeldRelease(stored: ReleaseRadarItem, date: LocalDate): Boolean = heldRelease(stored, date) == Held.OLDER
 
     /**
-     * Row 1215 (fourth review): the rows of [items] whose key the table holds with an OLDER release of that name and another album
-     * ([sameHeldRelease] false): they take that row (upsert of that key only; no other row's «seen» changes, row 674). Insert-IGNORE
-     * alone kept the single and the album never reached «Estrenos».
+     * Row 1215 (fifth review): the rows of [items] whose key [held] (the table as it is inside the write's transaction) holds with an
+     * OLDER release of that name and another album ([olderHeldRelease]): they take that row (upsert of that key only; no other row's
+     * «seen» changes, row 674). Insert-IGNORE alone kept the single and the album never reached «Estrenos». A year-only row is
+     * [upgradeYtRows]'s.
      */
-    fun newerOfHeldKeys(known: Collection<ReleaseRadarItem>, items: List<ReleaseRadarItem>): List<ReleaseRadarItem> {
-        val byId = known.associateBy { it.id }
+    fun newerOfHeldKeys(held: Collection<ReleaseRadarItem>, items: List<ReleaseRadarItem>): List<ReleaseRadarItem> {
+        val byId = held.associateBy { it.id }
         return items.filter { item ->
-            val held = byId[item.id] ?: return@filter false
-            item.source != SOURCE_YT && item.playId.isNotBlank() && held.playId != item.playId &&
-                !sameHeldRelease(held, item.releaseDate.toLocalDate())
+            val row = byId[item.id] ?: return@filter false
+            item.source != SOURCE_YT && item.playId.isNotBlank() && row.playId != item.playId &&
+                olderHeldRelease(row, item.releaseDate.toLocalDate())
         }.distinctBy { it.id }
+    }
+
+    /**
+     * Row 1215 (fifth review): the YouTube Music album for a release among the strict title/artist matches of one search ([matches], in
+     * YouTube's order). Never an album in [exclude] (the album of an OLDER release of that name the table holds), never one whose year
+     * YouTube gives as another than [year]. For an album ([releaseType] album or compilation) never a «Single»-typed one (the title
+     * single, also once the table no longer holds it), an album-typed one before an EP; for a single or an EP, a Single/EP-typed one
+     * first; type unknown, a «Single»-typed one last. Null when none fits: the release waits (a card a little longer beats a wrong album).
+     */
+    /**
+     * Row 1215 (fifth review): the type [pickYouTubeAlbum] goes by when the store gave none ([ReleaseRadarMatching.releaseType] without
+     * Spotify's type is [ReleaseRadarMatching.TYPE_UNKNOWN] for most iTunes/Apple albums): seven songs or more is an album — the stores'
+     * own rule, a single up to three songs and an EP four to six, as [ReleaseRadarMatching.releaseType] files Spotify's singles.
+     */
+    fun searchType(type: String, trackCount: Int): String =
+        if (type == ReleaseRadarMatching.TYPE_UNKNOWN && trackCount >= 7) ReleaseRadarMatching.TYPE_ALBUM else type
+
+    fun pickYouTubeAlbum(matches: List<AlbumItem>, exclude: Set<String>, year: Int, releaseType: String?): AlbumItem? {
+        val fitting = matches.filter { it.id !in exclude && (it.year == null || it.year == year) }
+        val ytType = { item: AlbumItem -> ReleaseRadarMatching.youTubeHeaderType(item.typeText) }
+        return when (releaseType) {
+            ReleaseRadarMatching.TYPE_ALBUM, ReleaseRadarMatching.TYPE_COMPILATION ->
+                fitting.filter { ytType(it) != ReleaseRadarMatching.TYPE_SINGLE }
+                    .minByOrNull { if (ytType(it) == ReleaseRadarMatching.TYPE_EP) 1 else 0 }
+            ReleaseRadarMatching.TYPE_SINGLE, ReleaseRadarMatching.TYPE_EP -> fitting.minByOrNull { if (ytType(it) != null) 0 else 1 }
+            else -> fitting.minByOrNull { if (ytType(it) == ReleaseRadarMatching.TYPE_SINGLE) 1 else 0 }
+        }
     }
 
     /** A fallback row for an album the table already holds under another id (a Spotify row's title spelling) would

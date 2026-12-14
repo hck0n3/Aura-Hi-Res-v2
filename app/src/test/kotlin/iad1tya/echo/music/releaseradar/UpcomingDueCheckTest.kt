@@ -34,8 +34,8 @@ class UpcomingDueCheckTest {
         presaved: Boolean = false,
     ) = UpcomingReleaseEntity(id, artistId, "Anuel AA", title, AppleReleases.epochOf(day), presaved = presaved)
 
-    private fun album(id: String, title: String, year: Int? = 2026) =
-        AlbumItem(browseId = id, playlistId = "OLAK$id", title = title, artists = null, year = year, thumbnail = "t")
+    private fun album(id: String, title: String, year: Int? = 2026, typeText: String? = null) =
+        AlbumItem(browseId = id, playlistId = "OLAK$id", title = title, artists = null, year = year, thumbnail = "t", typeText = typeText)
 
     private fun radarRow(playId: String, day: LocalDate) = ReleaseRadarItem(
         id = "k$playId", artistId = "", title = "x", artist = "y", type = "Single",
@@ -290,7 +290,15 @@ class UpcomingDueCheckTest {
         val album = keyRow("album", today).copy(type = "album")
         assertFalse("the single does not stand for the album", ReleaseRadarRetention.sameHeldRelease(single, today))
         assertTrue("a store a day ahead is the same release", ReleaseRadarRetention.sameHeldRelease(keyRow("x", today.minusDays(1)), today))
-        assertTrue("a year-only fallback row is upgraded elsewhere", ReleaseRadarRetention.sameHeldRelease(keyRow("x", LocalDate.of(today.year, 1, 1), "yt"), today))
+        // Fifth review: a year-only fallback row (1 January) may be the November single or the album — it proves neither.
+        val ytRow = keyRow("x", LocalDate.of(today.year, 1, 1), "yt")
+        assertEquals(ReleaseRadarRetention.Held.UNKNOWN, ReleaseRadarRetention.heldRelease(ytRow, today))
+        assertFalse("a year-only row is not reused as the release", ReleaseRadarRetention.sameHeldRelease(ytRow, today))
+        assertFalse("nor is its album excluded as an older one", ReleaseRadarRetention.olderHeldRelease(ytRow, today))
+        assertTrue(ReleaseRadarRetention.olderHeldRelease(single, today))
+        assertTrue("it is upgradeYtRows', not an older release", ReleaseRadarRetention.newerOfHeldKeys(listOf(ytRow), listOf(album)).isEmpty())
+        assertEquals("the album found by the search takes it", listOf("album"),
+            ReleaseRadarRetention.upgradeYtRows(listOf(ytRow), listOf(album)).upserts.map { it.playId })
         assertEquals(listOf(album), ReleaseRadarRetention.newerOfHeldKeys(listOf(single), listOf(album)))
         assertTrue("the same album is not rewritten", ReleaseRadarRetention.newerOfHeldKeys(listOf(album), listOf(album.copy(fetchedAt = album.fetchedAt.plusDays(1)))).isEmpty())
         assertTrue("an album of the same days is not replaced", ReleaseRadarRetention.newerOfHeldKeys(listOf(keyRow("other", today)), listOf(album)).isEmpty())
@@ -312,8 +320,86 @@ class UpcomingDueCheckTest {
         assertEquals(setOf("single"), UpcomingDueCheck.olderAlbumIds(card, listOf(single)))
         assertEquals("album", UpcomingDueCheck.presaveAlbumId(card, listOf(single, keyRow("album", today))))
         assertEquals("a store a day ahead", "early", UpcomingDueCheck.presaveAlbumId(card, listOf(keyRow("early", today.minusDays(1)))))
-        assertEquals("a year-only row of its year", "yt", UpcomingDueCheck.presaveAlbumId(card, listOf(keyRow("yt", LocalDate.of(today.year, 1, 1), "yt"))))
+        // Fifth review: a year-only row of its year may be the November single — never saved on that alone, nor excluded.
+        val yt = keyRow("yt", LocalDate.of(today.year, 1, 1), "yt")
+        assertNull("a year-only row proves nothing", UpcomingDueCheck.presaveAlbumId(card, listOf(yt)))
+        assertTrue("nor is it an older release to exclude", UpcomingDueCheck.olderAlbumIds(card, listOf(single, yt)) == setOf("single"))
+        assertEquals("only rows from before the card's day − 1 are older", emptySet<String>(),
+            UpcomingDueCheck.olderAlbumIds(card, listOf(keyRow("early", today.minusDays(1)))))
         assertNull("another title's row", UpcomingDueCheck.presaveAlbumId(card, listOf(keyRow("o", today, title = "Otro"))))
+    }
+
+    // ── Fifth review of row 1215 ─────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun `D1 - a year-only row is neither an earlier album nor the card's, and another album proven replaces it`() {
+        val albumCard = card("apple:7", "Real Hasta La Muerte II", today)
+        val ytAlbum = keyRow("ytAlbum", LocalDate.of(today.year, 1, 1), "yt")
+        // The variant: the year-only row IS the album — it must not be ruled out as «earlier» (the card stayed 7 days).
+        assertTrue(UpcomingDueCheck.earlierPlayIds(albumCard, listOf(ytAlbum)).isEmpty())
+        assertTrue(UpcomingDueCheck.sameRelease(albumCard.title, today, album("ytAlbum", "Real Hasta La Muerte II"), emptySet()))
+        assertEquals("proven the same album: nothing to write", UpcomingDueCheck.Slot.SAME, UpcomingDueCheck.slotFor(ytAlbum, "ytAlbum", emptySet()))
+        // The case: it is the November single's album — the album the songs proved takes the key.
+        assertEquals(UpcomingDueCheck.Slot.REPLACE, UpcomingDueCheck.slotFor(keyRow("ytSingle", LocalDate.of(today.year, 1, 1), "yt"), "album", emptySet()))
+    }
+
+    @Test
+    fun `D2 - the search picks among every match, never the older single, another year's or a Single for an album`() {
+        val single = album("single", "Real Hasta La Muerte II", typeText = "Single")
+        val theAlbum = album("album", "Real Hasta La Muerte II", typeText = "Álbum")
+        val albumType = ReleaseRadarMatching.TYPE_ALBUM
+        assertEquals("the title single first in the results does not hide the album", "album",
+            ReleaseRadarRetention.pickYouTubeAlbum(listOf(single, theAlbum), emptySet(), 2026, albumType)?.id)
+        assertNull("the single the table no longer holds is still not the album",
+            ReleaseRadarRetention.pickYouTubeAlbum(listOf(single), emptySet(), 2026, albumType))
+        assertEquals("the excluded older album is skipped inside the match, not after the first one", "album",
+            ReleaseRadarRetention.pickYouTubeAlbum(listOf(album("single", "Real Hasta La Muerte II"), theAlbum), setOf("single"), 2026, null)?.id)
+        assertNull("another year's", ReleaseRadarRetention.pickYouTubeAlbum(listOf(album("old", "X", year = 2024)), emptySet(), 2026, null))
+        assertEquals("no year on the result", "n", ReleaseRadarRetention.pickYouTubeAlbum(listOf(album("n", "X", year = null)), emptySet(), 2026, albumType)?.id)
+        assertEquals("an album before an EP", "album",
+            ReleaseRadarRetention.pickYouTubeAlbum(listOf(album("ep", "X", typeText = "EP"), theAlbum), emptySet(), 2026, albumType)?.id)
+        assertEquals("type unknown: a Single last", "album", ReleaseRadarRetention.pickYouTubeAlbum(listOf(single, theAlbum), emptySet(), 2026, null)?.id)
+        assertEquals("type unknown: a Single when it is all there is", "single", ReleaseRadarRetention.pickYouTubeAlbum(listOf(single), emptySet(), 2026, null)?.id)
+        assertEquals("a single release takes the Single", "single",
+            ReleaseRadarRetention.pickYouTubeAlbum(listOf(theAlbum, single), emptySet(), 2026, ReleaseRadarMatching.TYPE_SINGLE)?.id)
+        assertNull(ReleaseRadarRetention.pickYouTubeAlbum(emptyList(), emptySet(), 2026, null))
+        // iTunes and Apple give no type: seven songs or more is an album (a single is 1–3, an EP 4–6).
+        assertEquals(albumType, ReleaseRadarRetention.searchType(ReleaseRadarMatching.TYPE_UNKNOWN, 20))
+        assertEquals(ReleaseRadarMatching.TYPE_UNKNOWN, ReleaseRadarRetention.searchType(ReleaseRadarMatching.TYPE_UNKNOWN, 3))
+        assertEquals(ReleaseRadarMatching.TYPE_SINGLE, ReleaseRadarRetention.searchType(ReleaseRadarMatching.TYPE_SINGLE, 1))
+    }
+
+    @Test
+    fun `D3 - Apple's feat credit is the same release as Spotify's row, never a second row of that album`() {
+        val instagram = card("apple:1", "Instagram (feat. Blessd & Wisin)", today)
+        val spotify = keyRow("P", today, title = "Instagram")
+        assertEquals("anuelaa|instagram", UpcomingDueCheck.creditlessKey("Anuel AA", "Instagram (feat. Blessd & Wisin)"))
+        assertEquals(listOf("anuelaa|instagramsingle", "anuelaa|instagram"), AppleReleases.releaseKeys("Anuel AA", "Instagram - Single"))
+        assertTrue("no key for a title that folds to nothing", AppleReleases.releaseKeys("Anuel AA", "봄날").isEmpty())
+        assertTrue("released: the card goes", AppleReleases.withoutReleased(listOf(instagram), listOf(spotify)).isEmpty())
+        assertFalse("it does not wait 7 days for its own row", AppleReleases.awaitsItsRow(instagram, today, listOf(spotify)))
+        assertTrue(AppleReleases.visibleUpcoming(listOf(instagram), today, AppleReleases.releasedDays(listOf(spotify))).isEmpty())
+        assertEquals("an older single of the name keeps it", listOf(instagram),
+            AppleReleases.withoutReleased(listOf(instagram), listOf(keyRow("old", today.minusDays(20), title = "Instagram"))))
+        assertEquals("presaved: saved from Spotify's row", "P", UpcomingDueCheck.presaveAlbumId(instagram.copy(presaved = true), listOf(spotify)))
+        assertEquals("an edition is still another record", listOf(card("apple:2", "Instagram (Deluxe)", today)),
+            AppleReleases.withoutReleased(listOf(card("apple:2", "Instagram (Deluxe)", today)), listOf(spotify)))
+        // The check never writes a second row of an album the table already lists under another key: the card simply goes.
+        assertEquals(UpcomingDueCheck.Slot.HELD, UpcomingDueCheck.slotFor(null, "P", emptySet(), listedElsewhere = true))
+        assertEquals(UpcomingDueCheck.Slot.HELD, UpcomingDueCheck.slotFor(keyRow("single", today.minusDays(20)), "P", setOf("single"), true))
+        assertEquals(UpcomingDueCheck.Slot.SAME, UpcomingDueCheck.slotFor(keyRow("P", today), "P", emptySet(), true))
+        // «Estrenos» lists an album once even if two rows play it (rows written before this rule).
+        val twice = listOf(keyRow("P", today, title = "Instagram (feat. Blessd & Wisin)"), spotify, keyRow("", today, title = "a"), keyRow("", today, title = "b"))
+        assertEquals(listOf(twice[0], twice[2], twice[3]), ReleaseRadarRetention.onePerAlbum(twice))
+    }
+
+    @Test
+    fun `M4 - the album replaces a single this same pass wrote, read from the table inside the transaction`() {
+        // An artist followed today: the pass's first step writes the November single; the start-of-pass snapshot does not have it.
+        val single = keyRow("single", today.minusDays(25))
+        val album = keyRow("album", today).copy(type = "album", source = AppleReleases.SOURCE_APPLE)
+        assertTrue("the old snapshot (empty) let insert-IGNORE keep the single", ReleaseRadarRetention.newerOfHeldKeys(emptyList(), listOf(album)).isEmpty())
+        assertEquals("the table as it is now", listOf(album), ReleaseRadarRetention.newerOfHeldKeys(listOf(single), listOf(album)))
     }
 
     @Test
@@ -421,7 +507,13 @@ class UpcomingDueCheckTest {
         val tx = check.between("database.withTransaction {", "prefs.edit().putBoolean(HAD_RELEASES_KEY, true)")
         assertTrue(tx.indexOf("val before = releasesByIds(proven.map { it.second.id }).associateBy { it.id }") in 0 until tx.indexOf("upsertReleases(replaced)"))
         assertTrue("a radar row of the key holding another album of the same days keeps the card",
-            tx.contains("rows = slots.filter { it.third != UpcomingDueCheck.Slot.TAKEN && after[it.second.id]?.playId == it.second.playId }"))
+            tx.contains("(it.third != UpcomingDueCheck.Slot.TAKEN && after[it.second.id]?.playId == it.second.playId)"))
+        // Fifth review (D3): an album the table lists under another key is never a second row; its card goes as out.
+        assertTrue(tx.indexOf("val listed = releasesByPlayIds(proven.map { it.second.playId }.distinct())") in 0 until tx.indexOf("insertNewReleasesIgnore(inserted)"))
+        assertTrue(tx.contains("val elsewhere = listed[row.playId].orEmpty().any { it != row.id } || !claimed.add(row.playId)"))
+        assertTrue(tx.contains("it.third == UpcomingDueCheck.Slot.HELD ||"))
+        // Fifth review (rule 7): a card the radar already lists is not looked for again every 30 min.
+        assertTrue(check.contains("AppleReleases.withoutReleased(UpcomingDueCheck.due(cards, today, checkedAt, nowMs, force), radar)"))
         assertTrue(tx.indexOf("val after = releasesByIds(") < tx.indexOf("deleteUpcomingByIds(done)"))
         assertTrue("an Apple answer without the id is a normal mark", check.contains("if (body == null || answered == null) {\n                        appleUnanswered += batch"))
         assertTrue(check.contains("albumUnanswered += card.id"))
@@ -471,21 +563,51 @@ class UpcomingDueCheckTest {
         assertTrue(tx.contains("val fresh = upcomingByIds(proven.map { it.first.id }).associateBy { it.id }"))
         assertTrue(tx.indexOf("val fresh = upcomingByIds(") < tx.indexOf("deleteUpcomingByIds(done)"))
         // Fourth review: the pass — an older single of the album's name neither blocks the album nor drops its card unproven.
-        assertTrue(pass.contains("val newerOfKey = ReleaseRadarRetention.newerOfHeldKeys(known.values, items)"))
-        assertTrue(pass.contains("if (newerOfKey.isNotEmpty()) upsertReleases(newerOfKey)"))
-        assertTrue(pass.contains("val appleNewerOfKey = ReleaseRadarRetention.newerOfHeldKeys(known.values, apple.rows)"))
+        // Fifth review (M4): decided on the table inside each transaction — the Apple one sees the rows this pass just wrote.
+        val mainTx = pass.between("database.withTransaction {", "if (migratedNow)")
+        assertTrue(mainTx.contains("newerOfKey = ReleaseRadarRetention.newerOfHeldKeys(releasesByIds(items.map { it.id }.distinct()), items)"))
+        assertTrue(mainTx.indexOf("newerOfKey = ReleaseRadarRetention.newerOfHeldKeys(") < mainTx.indexOf("if (newerOfKey.isNotEmpty()) upsertReleases(newerOfKey)"))
+        assertFalse(pass.contains("ReleaseRadarRetention.newerOfHeldKeys(known.values"))
+        val appleTx = pass.between("val appleNewIds = HashSet<String>()", "if (apple.rows.isNotEmpty()) prefs.edit()")
+        assertTrue(appleTx.indexOf("val heldNow = releasesByIds(apple.rows.map { it.id }.distinct())") in 0 until
+            appleTx.indexOf("val appleNewerOfKey = ReleaseRadarRetention.newerOfHeldKeys(heldNow, apple.rows)"))
+        assertTrue(appleTx.indexOf("if (appleNewerOfKey.isNotEmpty()) upsertReleases(appleNewerOfKey)") < appleTx.indexOf("insertNewReleasesIgnore(apple.rows)"))
+        assertTrue(appleTx.contains("val out = releasesByIds(apple.upcoming.flatMap { AppleReleases.releaseKeys(it.artistName, it.title) }.distinct())"))
+        // Fifth review (M5): an album that took the single's row is news.
+        assertTrue(pass.contains("(it.id !in existingIds || it.id in replacedIds) && it.playId !in heldAlbums"))
+        assertTrue(pass.contains("val appleNewCount = apple.rows.count { it.id in appleNewIds && it.playId !in heldAlbums"))
         val apple = worker.between("private suspend fun gatherApple(", "private suspend fun fetchFollowedSpotifyArtists(")
         assertTrue(apple.contains("if (heldRow != null && ReleaseRadarRetention.sameHeldRelease(heldRow, release.date)) return@async null"))
         assertFalse(apple.contains("if (key in held) return@async null"))
-        assertTrue(apple.contains("?.takeUnless { it.id == olderId }"))
-        assertTrue(apple.contains("!AppleReleases.awaitsItsRow(row, today, releasedRows)"))
+        // Fifth review (D1/D2): only an OLDER release's album is excluded, inside the pick among every match.
+        assertTrue(apple.contains("val olderId = heldRow?.takeIf { ReleaseRadarRetention.olderHeldRelease(it, release.date) }?.playId"))
+        assertTrue(apple.contains("matches, setOfNotNull(olderId), release.date.year,"))
+        assertTrue(apple.contains("!(row.id in stillListed && !superseded(row, cardKeys) && AppleReleases.awaitsItsRow(row, today, releasedRows))"))
         assertTrue(apple.contains("dropUpcomingIds = (drop + unfollowed).distinct()"))
+        // Fifth review (D3): no second row of an album the table lists; a released card is not written back; a replaced id carries the presave.
+        assertTrue(apple.contains("val foundRows = foundAll.filter { row -> listedAlbums[row.playId].orEmpty().all { it == row.id } }"))
+        assertTrue(apple.contains("val cards = AppleReleases.withoutReleased(listedCards, releasedRows)"))
+        assertTrue(apple.contains("rows = foundRows,"))
+        assertTrue(apple.contains("AppleReleases.isAppleUpcoming(row) && row.id !in cardIds && row.presaved && row.artistId in answeredArtists &&"))
         assertEquals("both stored-row reuses check it is the same release", 2,
-            Regex("""val older = stored\?\.takeUnless \{ ReleaseRadarRetention\.sameHeldRelease\(it, (hit\.)?date\) \}""").findAll(worker).count())
+            Regex("""ReleaseRadarRetention\.sameHeldRelease\(stored, (hit\.)?date\)""").findAll(worker).count())
+        assertEquals("both exclude only an older release's album", 2,
+            Regex("""val older = stored\?\.takeIf \{ ReleaseRadarRetention\.olderHeldRelease\(it, (hit\.)?date\) \}""").findAll(worker).count())
+        assertEquals("all four searches pick among every match", 4, Regex("""ReleaseRadarRetention\.pickYouTubeAlbum\(""").findAll(worker).count())
+        assertFalse("nothing discards after the first match any more", worker.contains("?.takeUnless { it.id == older"))
+        assertTrue(worker.between("private suspend fun matchSpotifyToYoutubeAlbum(", "private fun normalizeForMatch(").contains("): List<AlbumItem>? {"))
         val presave = worker.between("private suspend fun savePresaved(", "private suspend fun saveAlbumToLibrary(")
         assertTrue(presave.contains("val card = current[snapshot.id]?.takeIf { it.presaved } ?: continue"))
         assertTrue(presave.contains("val albumId = UpcomingDueCheck.presaveAlbumId(card, rows)"))
-        assertTrue(presave.contains("?.takeUnless { it in older }"))
+        // Fifth review (M6): an Apple card on its last day is searched too, chosen like the radar's own searches.
+        assertTrue(presave.contains("?: if (AppleReleases.isAppleUpcoming(card) && !last) {"))
+        assertTrue(presave.contains("?.let { ReleaseRadarRetention.pickYouTubeAlbum(it, older, AppleReleases.dayOf(card).year, type)?.id }"))
+        assertTrue(presave.contains("appleCardTypes[card.id] ?: ReleaseRadarMatching.TYPE_ALBUM"))
+        // Fifth review (D3): Novedades lists an album once and hides a card by the title without a guest credit.
+        assertTrue(kt("releaseradar/ReleaseRadarFeed.kt")
+            .contains("ReleaseRadarRetention.onePerAlbum(ReleaseRadarRetention.visible(rows, retired.toSet(), shown, LocalDate.now()))"))
+        assertTrue(kt("viewmodels/NovedadesViewModel.kt")
+            .contains("AppleReleases.visibleUpcoming(upcoming, LocalDate.now(), AppleReleases.releasedDays(radar))"))
         assertFalse("no key → playId map that picks the older single", presave.contains("albumByKey"))
         val forget = worker.between("fun forgetDueCheck(context: Context, cardId: String) {", "\n        }\n")
         assertTrue(forget.contains("synchronized(DUE_MARKS_LOCK)"))

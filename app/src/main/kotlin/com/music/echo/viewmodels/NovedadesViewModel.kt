@@ -28,7 +28,6 @@ import iad1tya.echo.music.releaseradar.AppleReleases
 import iad1tya.echo.music.releaseradar.RadarPlaylist
 import iad1tya.echo.music.releaseradar.RadarView
 import iad1tya.echo.music.releaseradar.ReleaseRadarFeed
-import iad1tya.echo.music.releaseradar.ReleaseRadarMatching
 import iad1tya.echo.music.releaseradar.ReleaseRadarRetention
 import iad1tya.echo.music.releaseradar.ReleaseRadarWorker
 import iad1tya.echo.music.spotify.Spotify
@@ -114,12 +113,8 @@ constructor(
     // Owner 2026-12-03: Apple Music's announced releases too; an Apple card another source already shows is not drawn twice.
     private val upcomingOrNull: StateFlow<List<UpcomingReleaseEntity>?> =
         combine(database.upcomingReleases(), database.releasesByDateDesc(), dayTick) { upcoming, radar, _ ->
-            val released = HashMap<String, LocalDate>()
-            for (item in radar) {
-                val day = item.releaseDate.toLocalDate()
-                released.merge(ReleaseRadarMatching.dedupeKey(item.artist, item.title), day) { a, b -> maxOf(a, b) }
-            }
-            AppleReleases.visibleUpcoming(upcoming, LocalDate.now(), released)
+            // Row 1215 (fifth review): by key and by the title without a guest credit («Instagram (feat. X)» is Spotify's «Instagram»).
+            AppleReleases.visibleUpcoming(upcoming, LocalDate.now(), AppleReleases.releasedDays(radar))
         }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     val upcoming: StateFlow<List<UpcomingReleaseEntity>> =

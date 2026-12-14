@@ -54,11 +54,14 @@ object UpcomingDueCheck {
 
     /**
      * The albums of a radar row older than the card's day (a day early for the stores' time zones, as [AppleReleases.visibleUpcoming]):
-     * a single out weeks before its album, under the album's name, is not the album.
+     * a single out weeks before its album, under the album's name, is not the album. Fifth review: never a year-only YouTube row's
+     * (dated 1 January, it may be the album itself — [ReleaseRadarRetention.Held.UNKNOWN]); the songs' proof decides on it.
      */
     fun earlierPlayIds(card: UpcomingReleaseEntity, radar: List<ReleaseRadarItem>): Set<String> {
         val from = AppleReleases.dayOf(card).minusDays(1)
-        return radar.filter { it.playId.isNotBlank() && it.releaseDate.toLocalDate().isBefore(from) }.mapTo(HashSet()) { it.playId }
+        return radar.filter {
+            it.playId.isNotBlank() && it.source != ReleaseRadarRetention.SOURCE_YT && it.releaseDate.toLocalDate().isBefore(from)
+        }.mapTo(HashSet()) { it.playId }
     }
 
     private val STORE_SUFFIX = Regex("""\s+-\s+(?:single|ep)\s*$""", RegexOption.IGNORE_CASE)
@@ -73,6 +76,16 @@ object UpcomingDueCheck {
     /** [exactTitleKey] without a guest credit «(feat. X)» / «[ft. X]» / «feat. X» — counted only with the songs' proof. */
     fun creditlessTitleKey(raw: String): String =
         ArtistDiscography.fold(raw.replace(STORE_SUFFIX, "").replace(EXPLICIT_MARK, " ").replace(CREDIT_PART, " ").replace(CREDIT_TAIL, ""))
+
+    /**
+     * Fifth review of row 1215: the radar key ([ReleaseRadarMatching.dedupeKey]) of the title without a store suffix, an explicit mark or
+     * a guest credit — Apple's «Instagram (feat. Blessd & Wisin)» and Spotify's «Instagram» are one release ([AppleReleases.releaseKeys]).
+     */
+    fun creditlessKey(artist: String, title: String): String =
+        ReleaseRadarMatching.dedupeKey(
+            artist,
+            title.replace(STORE_SUFFIX, "").replace(EXPLICIT_MARK, " ").replace(CREDIT_PART, " ").replace(CREDIT_TAIL, ""),
+        )
 
     /**
      * Review of row 1215: the title may differ only by a store suffix, an explicit/clean mark or a guest credit — never by an edition,
@@ -191,14 +204,18 @@ object UpcomingDueCheck {
      * Second review of row 1215: what a proven release does with the radar row its key ([ReleaseRadarMatching.dedupeKey]) may hold.
      * [Slot.FREE] / [Slot.SAME]: inserted (or already there) and the card goes. [Slot.REPLACE]: the key holds an OLDER album of that
      * name ([earlier], e.g. the single «Real Hasta La Muerte II» weeks before the album) — the album takes its row, or the album
-     * would never reach «Estrenos». [Slot.TAKEN]: another album of the same days — the card stays.
+     * would never reach «Estrenos»; fifth review: so does a year-only YouTube row of another album (it proves nothing, the songs did).
+     * [Slot.TAKEN]: another album of the same days — the card stays. Fifth review: [Slot.HELD] — the album is already a row under
+     * another key ([listedElsewhere]: Spotify's «Instagram» for Apple's «Instagram (feat. Blessd & Wisin)»): nothing is written (it
+     * would list the album twice) and the card goes, as it is out.
      */
-    enum class Slot { FREE, SAME, REPLACE, TAKEN }
+    enum class Slot { FREE, SAME, REPLACE, TAKEN, HELD }
 
-    fun slotFor(occupant: ReleaseRadarItem?, playId: String, earlier: Set<String>): Slot = when {
+    fun slotFor(occupant: ReleaseRadarItem?, playId: String, earlier: Set<String>, listedElsewhere: Boolean = false): Slot = when {
+        occupant?.playId == playId -> Slot.SAME
+        listedElsewhere -> Slot.HELD
         occupant == null -> Slot.FREE
-        occupant.playId == playId -> Slot.SAME
-        occupant.playId in earlier -> Slot.REPLACE
+        occupant.source == ReleaseRadarRetention.SOURCE_YT || occupant.playId in earlier -> Slot.REPLACE
         else -> Slot.TAKEN
     }
 
@@ -227,27 +244,29 @@ object UpcomingDueCheck {
     fun retriesSoon(streak: Int): Boolean = streak in 1..MAX_SHORT_RETRIES
 
     /**
-     * Fourth review of row 1215: whether a radar row of the card's key is the card's own release — from its day − 1 on (a store a
-     * day ahead), or a year-only YouTube-fallback row of its year. An older single of the album's name is not.
+     * Fifth review of row 1215: what a radar row of the card's release ([rowsOfKey]) is — the card's own release from its day − 1 on (a
+     * store a day ahead), an OLDER release of that name before that (the single weeks before its album), or neither: a year-only
+     * YouTube-fallback row (dated 1 January) proves nothing ([ReleaseRadarRetention.Held.UNKNOWN]).
      */
-    private fun isCardRelease(card: UpcomingReleaseEntity, row: ReleaseRadarItem): Boolean {
-        val day = AppleReleases.dayOf(card)
-        val date = row.releaseDate.toLocalDate()
-        return if (row.source == ReleaseRadarRetention.SOURCE_YT) date.year == day.year else !date.isBefore(day.minusDays(1))
+    private fun heldFor(card: UpcomingReleaseEntity, row: ReleaseRadarItem): ReleaseRadarRetention.Held =
+        ReleaseRadarRetention.heldRelease(row, AppleReleases.dayOf(card))
+
+    /** The rows of the card's release: its key, or the same title without a guest credit / store suffix ([AppleReleases.releaseKeys]). */
+    private fun rowsOfKey(card: UpcomingReleaseEntity, rows: Collection<ReleaseRadarItem>): List<ReleaseRadarItem> {
+        val keys = AppleReleases.releaseKeys(card.artistName, card.title).toSet()
+        return rows.filter { row -> row.playId.isNotBlank() && AppleReleases.releaseKeys(row.artist, row.title).any { it in keys } }
     }
 
-    private fun rowsOfKey(card: UpcomingReleaseEntity, rows: Collection<ReleaseRadarItem>) =
-        ReleaseRadarMatching.dedupeKey(card.artistName, card.title).let { key ->
-            rows.filter { it.playId.isNotBlank() && ReleaseRadarMatching.dedupeKey(it.artist, it.title) == key }
-        }
-
-    /** Fourth review of row 1215: the album «Guardar al estrenarse» saves for [card] — only its own release's row ([isCardRelease]). */
+    /** Fifth review of row 1215: the album «Guardar al estrenarse» saves for [card] — only a row of its own release's days ([heldFor]). */
     fun presaveAlbumId(card: UpcomingReleaseEntity, rows: Collection<ReleaseRadarItem>): String? =
-        rowsOfKey(card, rows).filter { isCardRelease(card, it) }.maxByOrNull { it.releaseDate }?.playId
+        rowsOfKey(card, rows).filter { heldFor(card, it) == ReleaseRadarRetention.Held.SAME }.maxByOrNull { it.releaseDate }?.playId
 
-    /** Fourth review of row 1215: the albums of the card's key that are an OLDER release of that name: never saved for it. */
+    /**
+     * Fifth review of row 1215: the albums of the card's release that are an OLDER release of that name — dated before the card's own
+     * day − 1, never a year-only row — never saved for it ([ReleaseRadarRetention.pickYouTubeAlbum]'s exclusions).
+     */
     fun olderAlbumIds(card: UpcomingReleaseEntity, rows: Collection<ReleaseRadarItem>): Set<String> =
-        rowsOfKey(card, rows).filterNot { isCardRelease(card, it) }.mapTo(HashSet()) { it.playId }
+        rowsOfKey(card, rows).filter { heldFor(card, it) == ReleaseRadarRetention.Held.OLDER }.mapTo(HashSet()) { it.playId }
 
     /** The mark that makes [due] wait only [NO_ANSWER_RECHECK_MS] instead of [RECHECK_MS]. */
     fun shortMark(nowMs: Long): Long = nowMs - RECHECK_MS + NO_ANSWER_RECHECK_MS

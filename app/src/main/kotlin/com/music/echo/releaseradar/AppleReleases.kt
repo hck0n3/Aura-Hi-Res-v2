@@ -189,7 +189,9 @@ object AppleReleases {
      * [released] is the radar's latest day per `ReleaseRadarMatching.dedupeKey`, matched only from the card's day (a day early for
      * the stores' time zones; a title-track single out weeks before its album does not take the album's card) and only when both
      * artist and title keep letters after the key's folding (a non-Latin title folds to nothing) — and another source's card goes
-     * on its day, presaved or not (the radar pass still saves a presaved album from the stored row).
+     * on its day, presaved or not (the radar pass still saves a presaved album from the stored row). Fifth review of row 1215: [released]
+     * as [releasedDays] builds it, so a guest credit or a store suffix apart (Apple's «Instagram (feat. Blessd & Wisin)», Spotify's
+     * «Instagram») is the same release ([releaseKeys]).
      */
     fun visibleUpcoming(
         rows: List<UpcomingReleaseEntity>,
@@ -200,8 +202,8 @@ object AppleReleases {
         val oldest = unavailableKeptSince(today)
         return rows.filter { row ->
             val key = ReleaseRadarMatching.dedupeKey(row.artistName, row.title)
-            val out = released[key]?.let { !it.isBefore(dayOf(row).minusDays(1)) } == true &&
-                !key.startsWith("|") && !key.endsWith("|")
+            val from = dayOf(row).minusDays(1)
+            val out = releaseKeys(row.artistName, row.title).any { k -> released[k]?.let { !it.isBefore(from) } == true }
             when {
                 out -> false
                 isAppleUpcoming(row) -> key !in others && !dayOf(row).isBefore(oldest)
@@ -216,12 +218,31 @@ object AppleReleases {
      * the card's day − 1 on. An older single of the album's name keeps the album's card.
      */
     fun withoutReleased(cards: List<UpcomingReleaseEntity>, rows: List<ReleaseRadarItem>): List<UpcomingReleaseEntity> {
-        val released = HashMap<String, LocalDate>()
-        for (row in rows) released.merge(ReleaseRadarMatching.dedupeKey(row.artist, row.title), row.releaseDate.toLocalDate()) { a, b -> maxOf(a, b) }
+        val released = releasedDays(rows)
         return cards.filterNot { card ->
-            val key = ReleaseRadarMatching.dedupeKey(card.artistName, card.title)
-            !key.startsWith("|") && !key.endsWith("|") && released[key]?.let { !it.isBefore(dayOf(card).minusDays(1)) } == true
+            val from = dayOf(card).minusDays(1)
+            releaseKeys(card.artistName, card.title).any { k -> released[k]?.let { !it.isBefore(from) } == true }
         }
+    }
+
+    /**
+     * Fifth review of row 1215: the keys a release answers to — its radar key ([ReleaseRadarMatching.dedupeKey]) and the same without a
+     * guest credit, a store suffix or an explicit mark ([UpcomingDueCheck.creditlessKey]); none whose artist or title folds to nothing
+     * (a non-Latin title would collide with every other one of its artist).
+     */
+    fun releaseKeys(artist: String, title: String): List<String> =
+        listOf(ReleaseRadarMatching.dedupeKey(artist, title), UpcomingDueCheck.creditlessKey(artist, title))
+            .filter { !it.startsWith("|") && !it.endsWith("|") }
+            .distinct()
+
+    /** Fifth review of row 1215: the radar's latest day per [releaseKeys] of its rows (what [visibleUpcoming] and [withoutReleased] read). */
+    fun releasedDays(rows: Collection<ReleaseRadarItem>): Map<String, LocalDate> {
+        val released = HashMap<String, LocalDate>()
+        for (row in rows) {
+            val day = row.releaseDate.toLocalDate()
+            for (key in releaseKeys(row.artist, row.title)) released.merge(key, day) { a, b -> maxOf(a, b) }
+        }
+        return released
     }
 
     /**

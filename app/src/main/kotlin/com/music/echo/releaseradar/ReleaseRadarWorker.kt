@@ -111,6 +111,9 @@ class ReleaseRadarWorker(
     /** Row 968: whether a source answered this pass, or there was nobody to ask (see [runLocked]). */
     @Volatile private var sourceAnswered = false
 
+    /** Row 1215 (fifth review): Apple card id → its release type, from this worker's Apple step (empty: unknown, see [savePresaved]). */
+    @Volatile private var appleCardTypes: Map<String, String> = emptyMap()
+
     /**
      * Row 968: an [automatic] pass (worker, Novedades' entry) that waited for [PASS_LOCK] behind another one checks the 6 h gate
      * again: on first launch the install seed and the first entry no longer run two full passes back to back.
@@ -198,8 +201,9 @@ class ReleaseRadarWorker(
 
             val upgrade = ReleaseRadarRetention.upgradeYtRows(known.values, items)
             // Row 1215 (fourth review): a release whose key («artist|title») holds an OLDER one of that name (the single weeks before
-            // the album) takes that row; insert-IGNORE alone kept the single and the album never reached «Estrenos».
-            val newerOfKey = ReleaseRadarRetention.newerOfHeldKeys(known.values, items)
+            // the album) takes that row; insert-IGNORE alone kept the single and the album never reached «Estrenos». Fifth review: decided
+            // on the table as it is inside the transaction, and counted as news (its album changed).
+            var newerOfKey: List<ReleaseRadarItem> = emptyList()
             var migratedNow = false
             // One transaction: a screen reading the table never sees it empty between the clear and the insert
             // (that would flash «Estás al día»), nor a fallback row deleted before its Spotify replacement lands.
@@ -218,6 +222,7 @@ class ReleaseRadarWorker(
                     if (upgrade.deleteIds.isNotEmpty()) deleteReleasesByIds(upgrade.deleteIds)
                     if (dropYtIds.isNotEmpty()) deleteReleasesByIds(dropYtIds)
                     if (upgrade.upserts.isNotEmpty()) upsertReleases(upgrade.upserts)
+                    newerOfKey = ReleaseRadarRetention.newerOfHeldKeys(releasesByIds(items.map { it.id }.distinct()), items)
                     if (newerOfKey.isNotEmpty()) upsertReleases(newerOfKey)
                     val toInsert = ReleaseRadarRetention.withoutDuplicateAlbums(known.values, items)
                     if (toInsert.isNotEmpty()) insertNewReleasesIgnore(toInsert)
@@ -235,7 +240,10 @@ class ReleaseRadarWorker(
             val disliked = runCatching { DislikeStoreEntryPoint.get(context).snapshot() }.getOrDefault(DislikeStore.Disliked())
             // Row 968: a row with no artist id is matched to a hidden artist by name.
             val dislikedNames = runCatching { dislikedArtistNames(database, disliked) }.getOrDefault(emptySet())
-            val newCount = items.count { it.id !in existingIds && it.playId !in heldAlbums && !DislikeMatch.isDisliked(disliked, it, dislikedNames) }
+            // Row 1215 (fifth review): an album that took an older release's row (the single's key) is news too.
+            val replacedIds = newerOfKey.mapTo(HashSet()) { it.id }
+            val newCount = items.count {
+                (it.id !in existingIds || it.id in replacedIds) && it.playId !in heldAlbums && !DislikeMatch.isDisliked(disliked, it, dislikedNames) }
             if (newCount > 0 && notify) postNotification(newCount)
             // Counts only (rule 4): which source answered and what the pass changed.
             Timber.tag(TAG).i("RADAR_PASS items=%d new=%d droppedYearOnly=%d", items.size, newCount, dropYtIds.size)
@@ -257,6 +265,8 @@ class ReleaseRadarWorker(
                 Timber.tag(TAG).w("Apple releases failed: %s", iad1tya.echo.music.utils.privacySafeSummary(e))
                 AppleGather.NONE
             }
+            // Row 1215 (fifth review): the Apple rows the table did not hold, or that took an older release's row — the news of this step.
+            val appleNewIds = HashSet<String>()
             database.withTransaction {
                 // Apple's releases YouTube Music now has: playable rows like the others (one replaces a year-only fallback row of the
                 // same release). Its «Próximamente» / «No disponible aún» cards are replaced as a whole for the artists Apple answered.
@@ -264,21 +274,26 @@ class ReleaseRadarWorker(
                     val appleUpgrade = ReleaseRadarRetention.upgradeYtRows(known.values, apple.rows)
                     if (appleUpgrade.deleteIds.isNotEmpty()) deleteReleasesByIds(appleUpgrade.deleteIds)
                     if (appleUpgrade.upserts.isNotEmpty()) upsertReleases(appleUpgrade.upserts)
-                    // Row 1215 (fourth review): as in the pass above, a newer release takes the key of an older one of that name.
-                    val appleNewerOfKey = ReleaseRadarRetention.newerOfHeldKeys(known.values, apple.rows)
+                    // Row 1215 (fourth review): as in the pass above, a newer release takes the key of an older one of that name. Fifth
+                    // review: the rows as they are now — this pass's own rows included (an artist followed today: its single was written above).
+                    val heldNow = releasesByIds(apple.rows.map { it.id }.distinct())
+                    val appleNewerOfKey = ReleaseRadarRetention.newerOfHeldKeys(heldNow, apple.rows)
                     if (appleNewerOfKey.isNotEmpty()) upsertReleases(appleNewerOfKey)
+                    val heldIds = heldNow.mapTo(HashSet()) { it.id }
+                    apple.rows.forEach { if (it.id !in heldIds) appleNewIds += it.id }
+                    appleNewerOfKey.forEach { appleNewIds += it.id }
                     insertNewReleasesIgnore(apple.rows)
                 }
                 if (apple.dropUpcomingIds.isNotEmpty()) deleteUpcomingByIds(apple.dropUpcomingIds)
                 if (apple.upcoming.isNotEmpty()) {
                     // Third review of row 1215: a card a «Próximamente» check turned into a radar row while this pass ran is not put back.
-                    val out = releasesByIds(apple.upcoming.map { ReleaseRadarMatching.dedupeKey(it.artistName, it.title) }.distinct())
+                    val out = releasesByIds(apple.upcoming.flatMap { AppleReleases.releaseKeys(it.artistName, it.title) }.distinct())
                     val stillUpcoming = AppleReleases.withoutReleased(apple.upcoming, out)
                     if (stillUpcoming.isNotEmpty()) upsertUpcomingReleases(stillUpcoming)
                 }
             }
             if (apple.rows.isNotEmpty()) prefs.edit().putBoolean(HAD_RELEASES_KEY, true).apply()
-            val appleNewCount = apple.rows.count { it.id !in existingIds && it.playId !in heldAlbums && !DislikeMatch.isDisliked(disliked, it, dislikedNames) }
+            val appleNewCount = apple.rows.count { it.id in appleNewIds && it.playId !in heldAlbums && !DislikeMatch.isDisliked(disliked, it, dislikedNames) }
             // One notification a pass (the same one; it does not say how many).
             if (appleNewCount > 0 && newCount == 0 && notify) postNotification(appleNewCount)
             Timber.tag(TAG).i(
@@ -425,9 +440,10 @@ class ReleaseRadarWorker(
                 async {
                     val key = ReleaseRadarMatching.dedupeKey(hit.artistName, hit.album.name)
                     val stored = known[key]
-                    // Row 1215 (fourth review): only when it is this release — an older single of the album's name is not the album.
-                    val older = stored?.takeUnless { ReleaseRadarRetention.sameHeldRelease(it, hit.date) }
-                    if (stored != null && stored.playId.isNotBlank() && older == null) {
+                    // Row 1215 (fifth review): reused only when it is this release — an older single of the album's name is not the album,
+                    // and a year-only YouTube row proves neither (it is searched; its album is not excluded).
+                    val older = stored?.takeIf { ReleaseRadarRetention.olderHeldRelease(it, hit.date) }
+                    if (stored != null && stored.playId.isNotBlank() && ReleaseRadarRetention.sameHeldRelease(stored, hit.date)) {
                         return@async ReleaseCandidate(
                             title = hit.album.name,
                             artist = hit.artistName,
@@ -442,10 +458,13 @@ class ReleaseRadarWorker(
                     }
                     if (!ReleaseRadarRetention.needsLookup(hit.date, today, lookups.containsKey(key))) return@async null
                     semaphore.withPermit {
+                        val type = ReleaseRadarMatching.releaseType(hit.album.albumType, hit.album.totalTracks, hit.album.name)
                         // Recorded only when YouTube answered: a failed request is retried next pass.
+                        // Fifth review: chosen among ALL the strict matches — not the older single's album, not another year's, an album
+                        // never a «Single» ([ReleaseRadarRetention.pickYouTubeAlbum]).
                         val ytMatch = runCatching {
                             matchSpotifyToYoutubeAlbum(hit.album.name, hit.artistName) { lookups[key] = today.toEpochDay() }
-                        }.getOrNull()?.takeUnless { it.id == older?.playId }
+                        }.getOrNull()?.let { ReleaseRadarRetention.pickYouTubeAlbum(it, setOfNotNull(older?.playId), hit.date.year, type) }
                         ytMatch?.let {
                             ReleaseCandidate(
                                 title = hit.album.name,
@@ -455,7 +474,7 @@ class ReleaseRadarWorker(
                                 artworkUri = hit.album.images.firstOrNull()?.url ?: it.thumbnail,
                                 playId = it.id,
                                 followed = hit.followed,
-                                type = ReleaseRadarMatching.releaseType(hit.album.albumType, hit.album.totalTracks, hit.album.name),
+                                type = type,
                             )
                         }
                     }
@@ -559,15 +578,20 @@ class ReleaseRadarWorker(
                         val type = ReleaseRadarMatching.releaseType(null, hit.trackCount, hit.title)
                         val key = ReleaseRadarMatching.dedupeKey(artist.name, title)
                         val stored = known[key]
-                        // Row 1215 (fourth review): only when it is this release, as on the Spotify path.
-                        val older = stored?.takeUnless { ReleaseRadarRetention.sameHeldRelease(it, date) }
-                        if (stored != null && stored.playId.isNotBlank() && older == null) {
+                        // Row 1215 (fifth review): only when it is this release, as on the Spotify path.
+                        val older = stored?.takeIf { ReleaseRadarRetention.olderHeldRelease(it, date) }
+                        if (stored != null && stored.playId.isNotBlank() && ReleaseRadarRetention.sameHeldRelease(stored, date)) {
                             return@withPermit ReleaseCandidate(title, artist.name, date, "itunes", stored.artworkUri, stored.playId, true, type)
                         }
                         if (!ReleaseRadarRetention.needsLookup(date, today, lookups.containsKey(key))) return@withPermit null
                         val yt = runCatching {
                             matchSpotifyToYoutubeAlbum(title, artist.name) { lookups[key] = today.toEpochDay() }
-                        }.getOrNull()?.takeUnless { it.id == older?.playId } ?: return@withPermit null
+                        }.getOrNull()?.let {
+                            ReleaseRadarRetention.pickYouTubeAlbum(
+                                it, setOfNotNull(older?.playId), date.year, ReleaseRadarRetention.searchType(type, hit.trackCount),
+                            )
+                        }
+                            ?: return@withPermit null
                         ReleaseCandidate(title, artist.name, date, "itunes", yt.thumbnail, yt.id, true, type)
                     }
                 }
@@ -655,6 +679,11 @@ class ReleaseRadarWorker(
         if (answered.isEmpty()) return onlyUnfollowed
         sourceAnswered = true
         val split = AppleReleases.split(releases, answered, today, windowStart)
+        // Row 1215 (fifth review): each Apple card's type, for a «Guardar al estrenarse» card searched on its last day ([savePresaved]).
+        appleCardTypes = appleCardTypes + (split.released + split.upcoming).associate { release ->
+            AppleReleases.UPCOMING_ID_PREFIX + release.appleId to
+                ReleaseRadarRetention.searchType(ReleaseRadarMatching.releaseType(null, release.trackCount, release.rawTitle), release.trackCount)
+        }
 
         // Row 1215 (fourth review): a key held by an OLDER release of that name (the single weeks before the album) does not stand for
         // the album: the album is searched, and the single's own album id found again is not it.
@@ -679,7 +708,8 @@ class ReleaseRadarWorker(
                     val key = ReleaseRadarMatching.dedupeKey(artist.name, release.title)
                     val heldRow = heldRows[key]
                     if (heldRow != null && ReleaseRadarRetention.sameHeldRelease(heldRow, release.date)) return@async null
-                    val olderId = heldRow?.playId
+                    // Fifth review: only an OLDER release's album is excluded; a year-only row proves nothing (searched, not excluded).
+                    val olderId = heldRow?.takeIf { ReleaseRadarRetention.olderHeldRelease(it, release.date) }?.playId
                     val passNewest = newestInPass[normalizeForMatch(artist.name)]
                     if (passNewest != null && !passNewest.isBefore(release.date)) return@async null
                     // Searched by this pass's own path a moment ago and not found: YouTube Music does not have it yet.
@@ -689,7 +719,14 @@ class ReleaseRadarWorker(
                     } else {
                         semaphore.withPermit {
                             runCatching { matchSpotifyToYoutubeAlbum(release.title, artist.name) { lookups[key] = today.toEpochDay() } }.getOrNull()
-                                ?.takeUnless { it.id == olderId }
+                                ?.let { matches ->
+                                    ReleaseRadarRetention.pickYouTubeAlbum(
+                                        matches, setOfNotNull(olderId), release.date.year,
+                                        ReleaseRadarRetention.searchType(
+                                            ReleaseRadarMatching.releaseType(null, release.trackCount, release.rawTitle), release.trackCount,
+                                        ),
+                                    )
+                                }
                         }
                     }
                     if (yt == null) {
@@ -713,26 +750,52 @@ class ReleaseRadarWorker(
 
         val keptSince = AppleReleases.unavailableKeptSince(today)
         val existing = database.upcomingReleases().first()
+        // What this step found on YouTube Music, as radar rows (the album of each release it searched).
+        val foundAll = found.map { it.toEntity(artistIdFor(it, artists)) }
+        val releasedRows = known.values + items + foundAll
         val previous = existing.associateBy { it.id }
-        val cards = (split.upcoming + notOnYouTube.filter { !it.date.isBefore(keptSince) })
+        // Row 1215 (fifth review): «Guardar al estrenarse» follows the release when Apple gives it under a new id (a pre-order's id
+        // replaced at release): the new card keeps it, and the old one goes below.
+        val presavedKeys = existing.filter { AppleReleases.isAppleUpcoming(it) && it.presaved }
+            .flatMapTo(HashSet()) { AppleReleases.releaseKeys(it.artistName, it.title) }
+        val listedCards = (split.upcoming + notOnYouTube.filter { !it.date.isBefore(keptSince) })
             .distinctBy { it.appleId }
             .mapNotNull { release ->
                 val artist = byAppleId[release.artistId] ?: return@mapNotNull null
                 AppleReleases.upcomingRow(release, artist.id, previous[AppleReleases.UPCOMING_ID_PREFIX + release.appleId])
                     .copy(artistName = artist.name)
+                    .let { card ->
+                        val carried = !card.presaved && AppleReleases.releaseKeys(card.artistName, card.title).any { it in presavedKeys }
+                        if (carried) card.copy(presaved = true) else card
+                    }
             }
+        // Row 1215 (fifth review): a release the radar already lists, a guest credit apart («Instagram (feat. X)» / «Instagram»), is out —
+        // no «No disponible aún» card for it (rows as below: the table, this pass's, and what this step found).
+        val cards = AppleReleases.withoutReleased(listedCards, releasedRows)
         val cardIds = cards.mapTo(HashSet()) { it.id }
         val answeredArtists = answered.mapNotNullTo(HashSet()) { byAppleId[it]?.id }
-        // Row 969: a presaved card is left to the pass's presave step (savePresaved), which removes it once its album is saved.
-        val foundRows = found.map { it.toEntity(artistIdFor(it, artists)) }
+        // Row 1215 (fifth review): an album the table already lists under another key (Spotify's «Instagram» for Apple's «Instagram (feat.
+        // Blessd & Wisin)») is out, and is not written a second time (a year-only row of it is [ReleaseRadarRetention.upgradeYtRows]'s).
+        val listedAlbums = (known.values + items).filter { it.source != ReleaseRadarRetention.SOURCE_YT && it.playId.isNotBlank() }
+            .groupBy({ it.playId }, { it.id })
+        val foundRows = foundAll.filter { row -> listedAlbums[row.playId].orEmpty().all { it == row.id } }
         // Row 1215 (fourth review): a card on its eve, its day or the days after has no release row yet (this pass skipped it as held
         // by an older single, or as not the artist's newest) — it stays for the «Próximamente» check, which proves it; never dropped
-        // without its row.
-        val releasedRows = known.values + items + foundRows
+        // without its row. Fifth review: only while Apple still gives its id (an id replaced or withdrawn at release goes once its
+        // artist answered), and not once a card of this pass stands for the same release.
+        val stillListed = split.released.mapTo(HashSet()) { AppleReleases.UPCOMING_ID_PREFIX + it.appleId }
+        val cardKeys = cards.flatMapTo(HashSet()) { AppleReleases.releaseKeys(it.artistName, it.title) }
+        val presavedCardKeys = cards.filter { it.presaved }.flatMapTo(HashSet()) { AppleReleases.releaseKeys(it.artistName, it.title) }
+        val superseded = { row: UpcomingReleaseEntity, keys: Set<String> -> AppleReleases.releaseKeys(row.artistName, row.title).any { it in keys } }
+        // Row 969: a presaved card is left to the pass's presave step (savePresaved), which removes it once its album is saved — unless
+        // its artist answered and a card of this pass (a new id of the same release) carries its «Guardar al estrenarse» (above).
         val drop = existing.filter { row ->
             AppleReleases.isAppleUpcoming(row) && row.id !in cardIds && !row.presaved &&
                 (row.artistId in answeredArtists || AppleReleases.dayOf(row).isBefore(keptSince)) &&
-                !AppleReleases.awaitsItsRow(row, today, releasedRows)
+                !(row.id in stillListed && !superseded(row, cardKeys) && AppleReleases.awaitsItsRow(row, today, releasedRows))
+        }.map { it.id } + existing.filter { row ->
+            AppleReleases.isAppleUpcoming(row) && row.id !in cardIds && row.presaved && row.artistId in answeredArtists &&
+                superseded(row, presavedCardKeys)
         }.map { it.id }
         return AppleGather(
             rows = foundRows,
@@ -781,14 +844,17 @@ class ReleaseRadarWorker(
      *    reverse check (`albumName.contains(item.title)`) is gone, so a short YT title ("Love") no longer
      *    false-matches a longer query ("Love Story").
      *
-     * When nothing passes both checks it returns null and the caller DROPS the release (see [gatherSpotify]:
-     * `ytMatch?.let { … }` + `filterNotNull()`), so a wrong/similar release is never stored in `playId`.
+     * Row 1215 (fifth review): it returns EVERY candidate that passes both checks, in YouTube's order (null only when the search failed),
+     * and the caller picks one with [ReleaseRadarRetention.pickYouTubeAlbum] — the year, the type and the albums to exclude decide among
+     * all of them, not after the first one was taken (the title single first in the results hid the album). When none fits, the caller
+     * DROPS the release (see [gatherSpotify]: `ytMatch?.let { … }` + `filterNotNull()`), so a wrong/similar release is never stored in
+     * `playId`.
      */
     private suspend fun matchSpotifyToYoutubeAlbum(
         albumName: String,
         artistName: String,
         onAnswered: () -> Unit = {},
-    ): AlbumItem? {
+    ): List<AlbumItem>? {
         val query = listOf(albumName, artistName).filter { it.isNotBlank() }.joinToString(" ")
         if (query.isBlank()) return null
         val result = YouTube.search(query, YouTube.SearchFilter.FILTER_ALBUM).getOrNull() ?: return null
@@ -797,16 +863,16 @@ class ReleaseRadarWorker(
         val wantedTitle = normalizeForMatch(albumName)
         val wantedArtist = normalizeForMatch(artistName)
         // Without a usable title AND artist we cannot verify a match — drop rather than guess.
-        if (wantedTitle.isBlank() || wantedArtist.isBlank()) return null
+        if (wantedTitle.isBlank() || wantedArtist.isBlank()) return emptyList()
 
         return result.items
             .filterIsInstance<AlbumItem>()
-            .firstOrNull { item ->
+            .filter { item ->
                 val candidateTitle = normalizeForMatch(item.title)
                 // Forward-only: candidate title equals or contains the wanted album name.
                 val titleOk = candidateTitle.isNotBlank() &&
                     (candidateTitle == wantedTitle || candidateTitle.contains(wantedTitle))
-                if (!titleOk) return@firstOrNull false
+                if (!titleOk) return@filter false
 
                 // Artist verification: at least one candidate artist must line up with the Spotify artist.
                 item.artists.orEmpty().any { a ->
@@ -976,10 +1042,12 @@ class ReleaseRadarWorker(
             val startGeneration = dueForgetGeneration.get()
             val checkedAt = AppleReleases.readAnsweredAt(prefs.getStringSet(DUE_CHECKED_AT_KEY, null).orEmpty())
             val cards = database.upcomingReleases().first()
-            val byArtist = UpcomingDueCheck.due(cards, today, checkedAt, nowMs, force)
+            val radar = database.releasesByDateDesc().first()
+            // Fifth review of row 1215 (rule 7): a card whose release the radar already lists ([AppleReleases.withoutReleased], a guest
+            // credit apart) is hidden and needs no proof — it is not looked for again every 30 min while it waits for the pass to drop it.
+            val byArtist = AppleReleases.withoutReleased(UpcomingDueCheck.due(cards, today, checkedAt, nowMs, force), radar)
                 .groupBy { it.artistId }.entries.take(UpcomingDueCheck.MAX_ARTISTS)
             if (byArtist.isEmpty()) return@withContext 0
-            val radar = database.releasesByDateDesc().first()
             val semaphore = Semaphore(MAX_CONCURRENCY)
             val checked = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
             // 1. Candidates by title on the artist's own page.
@@ -1094,8 +1162,15 @@ class ReleaseRadarWorker(
             var rows: List<Pair<UpcomingReleaseEntity, ReleaseRadarItem>> = emptyList()
             database.withTransaction {
                 val before = releasesByIds(proven.map { it.second.id }).associateBy { it.id }
+                // Fifth review: an album already listed under another key (or claimed by an earlier card of this check) is never a second row.
+                val listed = releasesByPlayIds(proven.map { it.second.playId }.distinct()).groupBy({ it.playId }, { it.id })
+                val claimed = HashSet<String>()
                 val slots = proven.map { (card, row) ->
-                    Triple(card, row, UpcomingDueCheck.slotFor(before[row.id], row.playId, UpcomingDueCheck.earlierPlayIds(card, before.values.toList())))
+                    val elsewhere = listed[row.playId].orEmpty().any { it != row.id } || !claimed.add(row.playId)
+                    Triple(
+                        card, row,
+                        UpcomingDueCheck.slotFor(before[row.id], row.playId, UpcomingDueCheck.earlierPlayIds(card, before.values.toList()), elsewhere),
+                    )
                 }
                 // Only the row of the same key is replaced: no other row's «seen» changes (row 674).
                 val replaced = slots.filter { it.third == UpcomingDueCheck.Slot.REPLACE }.map { it.second }
@@ -1105,8 +1180,10 @@ class ReleaseRadarWorker(
                 val after = releasesByIds(proven.map { it.second.id }).associateBy { it.id }
                 // Fourth review: «Guardar al estrenarse» as it is NOW (tapped, or untapped, during the seconds of network above).
                 val fresh = upcomingByIds(proven.map { it.first.id }).associateBy { it.id }
-                rows = slots.filter { it.third != UpcomingDueCheck.Slot.TAKEN && after[it.second.id]?.playId == it.second.playId }
-                    .mapNotNull { (card, row, _) -> fresh[card.id]?.let { it to row } }
+                rows = slots.filter {
+                    it.third == UpcomingDueCheck.Slot.HELD ||
+                        (it.third != UpcomingDueCheck.Slot.TAKEN && after[it.second.id]?.playId == it.second.playId)
+                }.mapNotNull { (card, row, _) -> fresh[card.id]?.let { it to row } }
                 val done = rows.map { it.first }.filterNot { it.presaved }.map { it.id }
                 if (done.isNotEmpty()) deleteUpcomingByIds(done)
             }
@@ -1146,16 +1223,22 @@ class ReleaseRadarWorker(
         for (snapshot in presavedOut) {
             val card = current[snapshot.id]?.takeIf { it.presaved } ?: continue
             // Only the album of THIS release: a row of its key from its day − 1 on. An older single of that name is never saved for it;
-            // an Apple card is saved only from such a row (the «Próximamente» check proves it), a Spotify one may still be searched.
+            // an Apple card is saved from such a row (the «Próximamente» check proves it), a Spotify one may still be searched. Fifth
+            // review: an Apple card on its last day is searched too, rather than going unsaved — chosen like the radar's own searches
+            // ([ReleaseRadarRetention.pickYouTubeAlbum]: never an older release's album nor another year's; its type unknown, never a
+            // «Single», which may be the older single the table no longer holds).
+            val last = AppleReleases.dayOf(card).isBefore(AppleReleases.unavailableKeptSince(today))
             val older = UpcomingDueCheck.olderAlbumIds(card, rows)
             val albumId = UpcomingDueCheck.presaveAlbumId(card, rows)
-                ?: if (AppleReleases.isAppleUpcoming(card)) {
+                ?: if (AppleReleases.isAppleUpcoming(card) && !last) {
                     null
                 } else {
-                    runCatching { matchSpotifyToYoutubeAlbum(card.title, card.artistName)?.id }.getOrNull()?.takeUnless { it in older }
+                    val type = if (AppleReleases.isAppleUpcoming(card)) appleCardTypes[card.id] ?: ReleaseRadarMatching.TYPE_ALBUM else null
+                    runCatching { matchSpotifyToYoutubeAlbum(card.title, card.artistName) }.getOrNull()
+                        ?.let { ReleaseRadarRetention.pickYouTubeAlbum(it, older, AppleReleases.dayOf(card).year, type)?.id }
                 }
             val saved = albumId != null && runCatching { saveAlbumToLibrary(database, albumId) }.getOrDefault(false)
-            if (saved || AppleReleases.dayOf(card).isBefore(AppleReleases.unavailableKeptSince(today))) {
+            if (saved || last) {
                 database.deleteUpcomingByIds(listOf(card.id))
             }
         }

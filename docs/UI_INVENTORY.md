@@ -7448,7 +7448,11 @@ interfaz clásica (`R.drawable.cached`, `Items.kt`). No se quitó nada.
 > «No disponible aún» hasta 7 días, como antes. Único cambio en «Estrenos»: si ya había un sencillo anterior con el MISMO nombre que el
 > álbum que acaba de salir, la tarjeta de ese sencillo pasa a ser la del álbum (el radar guarda un disco por artista y título; antes el
 > álbum no llegaba nunca). «Guardar al estrenarse» guarda solo el álbum de ese estreno, nunca el sencillo anterior del mismo nombre.
-> Mismos botones, mismo aspecto.
+> Quinta revisión: una tarjeta como «Instagram (feat. Blessd & Wisin)» sale de «Próximamente» en cuanto «Estrenos» tiene
+> «Instagram» de esos días (antes se quedaba 7 días y luego el disco salía dos veces); «Estrenos» ya no repite un mismo álbum;
+> una tarjeta con «Guardar al estrenarse» que no se pudo comprobar se busca su último día en lugar de borrarse sin guardar; y si
+> Apple cambia el id de una preventa, la tarjeta vieja se va y la nueva conserva «Guardar al estrenarse». Nada se quita ni se oculta
+> que no esté ya en «Estrenos». Mismos botones, mismo aspecto.
 
 > **Fila 1216 (2026-12-14), Novedades ▸ «Próximamente» (tarjetas de Spotify):** si Spotify adelanta la fecha de un disco o sale
 > antes, la tarjeta toma la fecha nueva y se va el día real en lugar de seguir con la vieja; cada actualización del radar la
