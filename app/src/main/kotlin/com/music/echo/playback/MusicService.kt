@@ -1084,6 +1084,8 @@ class MusicService :
     // identical to the live queue before reusing it.
     internal var timelineVersion = 0L
     internal var secondaryTimelineVersion = -1L
+    // Row 1260: reason of the last onTimelineChanged, for the `preload-drop` log line only.
+    internal var lastTimelineChangeReason = -1
 
     // Shuffle score cache, SPLIT by what each half actually depends on. It used to be one
     // mediaId -> (tasteScore, primaryArtist) map cleared WHOLESALE whenever the taste profile instance
@@ -1130,6 +1132,9 @@ class MusicService :
     // always safe: no hint → exact 0.6.133 behavior.
     internal val tailSilenceHintMs = HashMap<String, Long>()
     internal val leadSilenceHintMs = HashMap<String, Long>()
+    // Row 1260: the tail memory is also kept on disk (TailSilenceHintStore), loaded once at start; writes wait for that.
+    internal var tailSilenceHintsLoaded = false
+    internal val tailSilenceHintWriteDispatcher = Dispatchers.IO.limitedParallelism(1)
 
     // LEAD-HINT TRUST: the intro measurement is only meaningful if counting started at the song's REAL
     // beginning. A mid-song start (session restore seeks to the persisted position; a near-start seek
@@ -2950,6 +2955,7 @@ class MusicService :
         // after an app-update restart can serve a still-valid resolved URL instead of re-running the slow
         // resolver. Best-effort, off the main thread; only non-expired entries are restored.
         loadPersistedSongUrlCache()
+        loadTailSilenceHints() // row 1260
 
         // Warm up the poToken WebView shortly after startup so the FIRST song starts faster (the slow
         // botguard/WebView init happens ahead of play time instead of when you press play). Fully guarded;
@@ -8668,7 +8674,11 @@ class MusicService :
         // swap, so it may only be reused while the timeline it copied is byte-identical. A counter — not
         // a content compare — because ANY mutation (append, remove, reorder, replaceMediaItem with the
         // same id) must invalidate, and comparing 5000 ids per reschedule would defeat the optimization.
-        timelineVersion++
+        // Row 1260: only a PLAYLIST change (every one of those, setShuffleOrder and replaceMediaItems included, in media3
+        // 1.11.1). A SOURCE_UPDATE (a duration arriving, the next item being prepared) leaves the copied items as they
+        // were, and dropping the preload there rebuilt it seconds before the fade: a late, short blend.
+        lastTimelineChangeReason = reason
+        if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) timelineVersion++
     }
 
     /** Consecutive automatic-radio NO_MUSIC skips; see the skip-storm guard in [onMediaItemTransition]. */
@@ -9559,6 +9569,8 @@ class MusicService :
             val target = sponsorBlock.skipTargetFor(pos) ?: continue
             val duration = player.duration
             val safeTarget = if (duration > 0) minOf(target, duration) else target
+            // Row 1260: ids and numbers only (AGENTS.md rule 4).
+            if (safeTarget > pos) Timber.tag(TAG).i("SPONSORBLOCK_SKIP id=%s fromMs=%d toMs=%d xfade=%d", player.currentMediaItem?.mediaId, pos, safeTarget, if (isCrossfading) 1 else 0)
             if (safeTarget > pos) internalSeek { player.seekTo(safeTarget) } // row 1180: not a user seek
         }
     }
@@ -13986,6 +13998,7 @@ class MusicService :
 
 
     internal var lastCrossfadeTraceKey: String? = null
+    internal var lastArmedTraceKey: String? = null // row 1260: `armed` once per song and player
 
 
 

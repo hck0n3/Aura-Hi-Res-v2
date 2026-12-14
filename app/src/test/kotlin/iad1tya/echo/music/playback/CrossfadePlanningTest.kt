@@ -261,6 +261,94 @@ class CrossfadePlanningTest {
         assertEquals(TailDecision.Hold, unset)
     }
 
+    // ── row 1260: the true-silence tier near the end (the quiet tier above is unchanged) ──────────
+
+    @Test
+    fun `row 1260 - silence window is fade plus 6s and only the silence tier uses it`() {
+        assertEquals(11_000L, CrossfadePlanning.silenceTierWindowMs(fade))
+        assertEquals(5_000L, CrossfadePlanning.tailFireWindowMs(fade)) // row 208 stays: quiet tier = fade only
+        assertEquals(0L, CrossfadePlanning.QUIET_TIER_EXTRA_WINDOW_MS)
+    }
+
+    @Test
+    fun `row 1260 - one and a half seconds of silence inside the last fade plus 6s fires`() {
+        // 240s song at 231s → remaining 9s: past the fade window (5s) but inside the silence window (11s).
+        val d = CrossfadePlanning.tailTierDecision(
+            silentNow = true, isPlaying = true, durationMs = 240_000L,
+            currentPositionMs = 231_000L, silenceDurationMs = 1_500L, crossfadeDurationMs = fade
+        )
+        assertEquals(TailDecision.Fire, d)
+        // Exactly on the window edge still fires.
+        assertEquals(
+            TailDecision.Fire,
+            CrossfadePlanning.tailTierDecision(true, true, 240_000L, 229_000L, 1_500L, fade)
+        )
+    }
+
+    @Test
+    fun `row 1260 - a shorter run inside the window waits for the 1_5s`() {
+        val d = CrossfadePlanning.tailTierDecision(true, true, 240_000L, 231_000L, 1_000L, fade)
+        assertEquals(TailDecision.Recheck(500L), d)
+    }
+
+    @Test
+    fun `row 1260 - silence just outside the window rechecks when the playhead enters it`() {
+        // remaining 13s, 3.5s of silence: 7s persistence would be 3.5s away, the window only 2s.
+        val d = CrossfadePlanning.tailTierDecision(true, true, 240_000L, 227_000L, 3_500L, fade)
+        assertEquals(TailDecision.Recheck(2_000L), d)
+    }
+
+    @Test
+    fun `row 1260 - the quiet tier does not get the silence window`() {
+        // Same position and run as the silence case above: the audible soft end still waits for the fade window.
+        val d = CrossfadePlanning.tailTierDecision(false, true, 240_000L, 231_000L, 2_500L, fade)
+        assertEquals(TailDecision.Recheck(4_000L), d)
+    }
+
+    @Test
+    fun `row 1260 - paused inside the silence window holds armed`() {
+        assertEquals(TailDecision.Hold, CrossfadePlanning.tailTierDecision(true, false, 240_000L, 231_000L, 1_500L, fade))
+    }
+
+    @Test
+    fun `row 1260 - delay until the silence window opens`() {
+        assertEquals(129_000L, CrossfadePlanning.silenceTierWindowDelayMs(240_000L, 100_000L, fade))
+        assertEquals(0L, CrossfadePlanning.silenceTierWindowDelayMs(240_000L, 235_000L, fade))
+    }
+
+    @Test
+    fun `row 1260 - the preload drop names the first missed condition`() {
+        fun reason(
+            liveTargetMediaId: String? = "next-song",
+            timelineVersionUnchanged: Boolean = true,
+            secondaryMediaId: String? = "next-song",
+            durationMs: Long = 200_000L,
+            gaplessBypass: Boolean = false,
+        ) = CrossfadePlanning.preloadDropReason(
+            liveTargetMediaId, timelineVersionUnchanged, secondaryMediaId, false, true, false, durationMs, fade, gaplessBypass
+        )
+        assertEquals(null, reason())
+        assertEquals("no-target", reason(liveTargetMediaId = null))
+        assertEquals("timeline", reason(timelineVersionUnchanged = false))
+        assertEquals("target", reason(secondaryMediaId = "other-song"))
+        assertEquals("duration", reason(durationMs = fade))
+        assertEquals("gapless", reason(gaplessBypass = true))
+        assertEquals("perf", CrossfadePlanning.preloadDropReason("a", true, "a", true, true, false, 200_000L, fade, false))
+        assertEquals("off", CrossfadePlanning.preloadDropReason("a", true, "a", false, false, false, 200_000L, fade, false))
+        assertEquals("video", CrossfadePlanning.preloadDropReason("a", true, "a", false, true, true, 200_000L, fade, false))
+    }
+
+    @Test
+    fun `row 1260 - only a rebuffer of the incoming leaves the outgoing playing`() {
+        val buffering = CrossfadePlanning.STATE_BUFFERING
+        assertTrue(CrossfadePlanning.isTransientIncomingStall(playWhenReady = true, playbackState = buffering, suppressed = false))
+        assertFalse("user pause", CrossfadePlanning.isTransientIncomingStall(false, buffering, false))
+        assertFalse("user pause while ready", CrossfadePlanning.isTransientIncomingStall(false, 3, false))
+        assertFalse("suppressed", CrossfadePlanning.isTransientIncomingStall(true, buffering, true))
+        assertFalse("ended", CrossfadePlanning.isTransientIncomingStall(true, 4, false))
+        assertFalse("idle / error", CrossfadePlanning.isTransientIncomingStall(true, 1, false))
+    }
+
     // ── tail memory classification ──────────────────────────────────────────────────────────────
 
     @Test
