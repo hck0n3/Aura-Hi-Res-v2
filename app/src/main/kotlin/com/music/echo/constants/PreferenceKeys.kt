@@ -33,6 +33,10 @@ val LastUpdateNotifiedTagKey = stringPreferencesKey("lastUpdateNotifiedTag")
 // Owner 2026-12-14: «Posponer» on the floating update card — the release postponed and when (epoch ms). New keys: never rename.
 val UpdatePostponedTagKey = stringPreferencesKey("update_postponed_tag")
 val UpdatePostponedAtKey = longPreferencesKey("update_postponed_at")
+// Row 1244 (review): library size of the last full pre-update copy (row 1176: a copy of a library under half of it keeps the old ones).
+val UpdateBackupLastSizeKey = intPreferencesKey("update_backup_last_size")
+// Row 1244 (review): the build whose «Novedades» sheet is still owed (offline first start); 0 = none. Cleared when it is shown.
+val WhatsNewPendingCodeKey = intPreferencesKey("whats_new_pending_code")
 // Home shows ONLY taste-based suggestions (followed artists / history / favourites + YouTube's
 // algorithm on those). When true, the generic "From the community" and "Mood & genres" browse
 // sections are hidden so nothing unrelated to the user's taste appears.

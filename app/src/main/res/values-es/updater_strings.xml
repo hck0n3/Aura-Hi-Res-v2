@@ -76,7 +76,7 @@
     <string name="update_card_update">Actualizar</string>
     <string name="update_card_waiting">Esperando conexión…</string>
     <string name="update_card_progress">%1$s de %2$s MB</string>
-    <string name="update_card_ready_body">La música se detendrá un momento mientras se instala. Antes se guarda una copia de tu biblioteca.</string>
+    <string name="update_card_ready_body">Aura se cerrará un momento para instalar y te avisará al terminar. Antes guarda una copia de tu biblioteca en Descargas/Aura (o en la carpeta de tus copias automáticas).</string>
     <string name="update_card_permission_title">Falta un permiso</string>
     <string name="update_card_permission_body">Permite que Aura instale apps para poder instalar su actualización.</string>
     <string name="update_card_permission_allow">Permitir</string>
@@ -85,9 +85,14 @@
     <string name="update_card_backup_failed_body">Puedes instalar igualmente; tu biblioteca no se toca.</string>
     <string name="update_card_install_anyway">Instalar igualmente</string>
     <string name="update_card_installing">Instalando…</string>
-    <string name="update_card_installing_body">La música se detendrá un momento.</string>
+    <string name="update_card_installing_body">Aura se cerrará un momento para instalar y te avisará al terminar.</string>
     <string name="update_card_blocked_title">Android bloqueó la instalación</string>
     <string name="update_card_blocked_body">Puede ser una protección del teléfono (en Samsung, «Bloqueador automático»). Desactívala un momento y toca Reintentar.</string>
     <string name="whats_new_sheet_title">Novedades de la %1$s</string>
     <string name="whats_new_sheet_all">Ver todas las novedades</string>
+    <string name="update_card_stalled_title">La instalación no terminó</string>
+    <string name="update_card_stalled_body">Si Android te pidió confirmar, vuelve a tocar Instalar.</string>
+    <string name="update_card_restore_running">Espera a que termine la restauración antes de instalar.</string>
+    <string name="update_done_title">Aura se actualizó</string>
+    <string name="update_done_body">Ya tienes la %1$s. Toca para abrir.</string>
 </resources>

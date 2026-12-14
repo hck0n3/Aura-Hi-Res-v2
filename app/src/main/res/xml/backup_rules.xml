@@ -61,4 +61,12 @@
     <exclude
         domain="database"
         path="exoplayer_internal.db" />
+    <!-- Row 1244 (review): the first build of the update card wrote a library copy here and the card's install marker; neither
+         belongs in Android's backup (a song.db ZIP could push it past its size limit and the whole backup would be skipped). -->
+    <exclude
+        domain="file"
+        path="./update_backup" />
+    <exclude
+        domain="sharedpref"
+        path="update_install_marker.xml" />
 </full-backup-content>

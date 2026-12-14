@@ -103,7 +103,7 @@ data class UpdateOffer(
  * update screen (UpdateDownloadWorker.WORK_NAME filtered by the release's tag, rows 121/452: no polling of its own), and
  * «Instalar» saves a copy of the library ([UpdateBackup]), checks the file ([ApkVersionInspector.installGate], rows 121/217)
  * and installs it through [UpdateSessionInstaller]. «Posponer» hides it for a day unless a newer release appears.
- * Phases adapted from LUC4N3X/Levyra-deepsound@5428924 (GPL-3.0), `ui/update/LevyraUpdateBanner.kt`.
+ * Phases adapted from LUC4N3X/Levyra-deepsound@5428924 (GPL-3.0-only), `ui/update/LevyraUpdateBanner.kt`.
  *
  * [shown]: the caller's own conditions (no welcome, the player sheet not open, not the update screen itself). The state lives
  * on while hidden, so a download or an install going on is shown again where it is.
@@ -117,6 +117,8 @@ fun UpdateBannerHost(offer: UpdateOffer?, shown: Boolean, modifier: Modifier = M
     var download by remember { mutableStateOf<UpdateBannerRules.Download>(UpdateBannerRules.Download.None) }
     var fileCheck by remember { mutableStateOf(UpdateBannerRules.FileCheck.PENDING) }
     var step by remember { mutableStateOf(UpdateBannerRules.Step.NONE) }
+    // Which «Instalar» the stall check belongs to (a newer tap makes an older check moot).
+    var installAttempt by remember { mutableStateOf(0) }
     val tag = offer?.tag
 
     DisposableEffect(tag) {
@@ -180,10 +182,23 @@ fun UpdateBannerHost(offer: UpdateOffer?, shown: Boolean, modifier: Modifier = M
     }
 
     // Back from «Instalar apps desconocidas»: with the permission given, the card offers «Instalar» again.
+    // Row 1244 (review): back in Aura while it still says «Instalando…» with no answer from the session (its confirmation left
+    // with Home, or never opened because Aura was in the background): after one short wait the card offers «Instalar» again,
+    // instead of «Instalando…» forever. One delay per return to the app, not a poll; a real install closes Aura before it.
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME && step == UpdateBannerRules.Step.PERMISSION && canInstallPackages(context)) {
                 step = UpdateBannerRules.Step.NONE
+            }
+            if (event == Lifecycle.Event.ON_RESUME && step == UpdateBannerRules.Step.INSTALLING) {
+                val attempt = installAttempt
+                lifecycleOwner.lifecycleScope.launch {
+                    kotlinx.coroutines.delay(UpdateBannerRules.INSTALL_STALL_MS)
+                    if (step == UpdateBannerRules.Step.INSTALLING && installAttempt == attempt) {
+                        step = UpdateBannerRules.Step.STALLED
+                        Timber.tag(UpdateSessionInstaller.TAG).i("install session unanswered; offering Install again")
+                    }
+                }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -195,13 +210,23 @@ fun UpdateBannerHost(offer: UpdateOffer?, shown: Boolean, modifier: Modifier = M
     }
     val phase = UpdateBannerRules.phaseOf(download, fileCheck, step)
 
-    fun install(file: File, version: String, afterBackupFailure: Boolean) {
+    fun install(file: File, version: String, skipBackup: Boolean) {
+        installAttempt += 1
         lifecycleOwner.lifecycleScope.launch {
-            if (!afterBackupFailure) {
+            if (!skipBackup) {
                 step = UpdateBannerRules.Step.BACKING_UP
-                if (UpdateBackup.beforeInstall(context) == UpdateBackup.Outcome.FAILED) {
-                    step = UpdateBannerRules.Step.BACKUP_FAILED
-                    return@launch
+                when (UpdateBackup.beforeInstall(context)) {
+                    UpdateBackup.Outcome.FAILED -> {
+                        step = UpdateBannerRules.Step.BACKUP_FAILED
+                        return@launch
+                    }
+                    // Row 19: a restore is copying song.db; installing now would close Aura in the middle of it.
+                    UpdateBackup.Outcome.RESTORING -> {
+                        step = UpdateBannerRules.Step.NONE
+                        android.widget.Toast.makeText(context, R.string.update_card_restore_running, android.widget.Toast.LENGTH_LONG).show()
+                        return@launch
+                    }
+                    UpdateBackup.Outcome.WRITTEN, UpdateBackup.Outcome.SKIPPED -> Unit
                 }
             }
             step = UpdateBannerRules.Step.INSTALLING
@@ -228,7 +253,8 @@ fun UpdateBannerHost(offer: UpdateOffer?, shown: Boolean, modifier: Modifier = M
         }
     }
 
-    fun startInstall(afterBackupFailure: Boolean) {
+    /** [skipBackup]: «Instalar igualmente» after a failed copy, or «Instalar» again after a stalled session (copy already made). */
+    fun startInstall(skipBackup: Boolean) {
         val version = tag ?: return
         // A second tap while the copy or the install runs (the step is set in the same frame: Main.immediate) starts nothing.
         if (step == UpdateBannerRules.Step.BACKING_UP || step == UpdateBannerRules.Step.INSTALLING) return
@@ -237,7 +263,7 @@ fun UpdateBannerHost(offer: UpdateOffer?, shown: Boolean, modifier: Modifier = M
             step = UpdateBannerRules.Step.PERMISSION
             return
         }
-        install(file, version, afterBackupFailure)
+        install(file, version, skipBackup)
     }
 
     AnimatedVisibility(
@@ -269,8 +295,11 @@ fun UpdateBannerHost(offer: UpdateOffer?, shown: Boolean, modifier: Modifier = M
                 ActionLog.tap(ActionId.UPDCARD_CANCEL)
                 WorkManager.getInstance(context).cancelUniqueWork(UpdateDownloadWorker.WORK_NAME)
             },
-            onInstall = { ActionLog.tap(ActionId.UPDCARD_INSTALL); startInstall(afterBackupFailure = false) },
-            onInstallAnyway = { ActionLog.tap(ActionId.UPDCARD_INSTALL_ANYWAY); startInstall(afterBackupFailure = true) },
+            onInstall = {
+                ActionLog.tap(ActionId.UPDCARD_INSTALL)
+                startInstall(skipBackup = step == UpdateBannerRules.Step.STALLED)
+            },
+            onInstallAnyway = { ActionLog.tap(ActionId.UPDCARD_INSTALL_ANYWAY); startInstall(skipBackup = true) },
             onAllow = {
                 ActionLog.tap(ActionId.UPDCARD_PERMISSION)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -362,6 +391,7 @@ private fun UpdateCard(
                                 Phase.BACKING_UP -> R.string.update_card_backing_up
                                 Phase.BACKUP_FAILED -> R.string.update_card_backup_failed_title
                                 Phase.INSTALLING -> R.string.update_card_installing
+                                Phase.INSTALL_STALLED -> R.string.update_card_stalled_title
                                 Phase.FAILED_DOWNLOAD -> R.string.download_failed
                                 Phase.FAILED_SIGNATURE -> R.string.update_failed
                                 Phase.FAILED_BLOCKED -> R.string.update_card_blocked_title
@@ -392,6 +422,7 @@ private fun UpdateCard(
                 Phase.PERMISSION -> R.string.update_card_permission_body
                 Phase.BACKUP_FAILED -> R.string.update_card_backup_failed_body
                 Phase.INSTALLING, Phase.BACKING_UP -> R.string.update_card_installing_body
+                Phase.INSTALL_STALLED -> R.string.update_card_stalled_body
                 Phase.FAILED_SIGNATURE -> R.string.update_signature_different
                 Phase.FAILED_BLOCKED -> R.string.update_card_blocked_body
                 else -> null
@@ -458,7 +489,7 @@ private fun UpdateCard(
             val actions: List<Triple<Int, Boolean, () -> Unit>> = when (phase) {
                 Phase.AVAILABLE -> listOf(Triple(R.string.update_card_postpone, true, onPostpone), Triple(R.string.update_card_update, false, onUpdate))
                 Phase.WAITING, Phase.DOWNLOADING -> listOf(Triple(R.string.cancel, true, onCancel))
-                Phase.READY -> listOf(Triple(R.string.update_card_postpone, true, onPostpone), Triple(R.string.install, false, onInstall))
+                Phase.READY, Phase.INSTALL_STALLED -> listOf(Triple(R.string.update_card_postpone, true, onPostpone), Triple(R.string.install, false, onInstall))
                 Phase.PERMISSION -> listOf(Triple(R.string.update_card_postpone, true, onPostpone), Triple(R.string.update_card_permission_allow, false, onAllow))
                 Phase.BACKUP_FAILED -> listOf(Triple(R.string.update_card_postpone, true, onPostpone), Triple(R.string.update_card_install_anyway, false, onInstallAnyway))
                 Phase.FAILED_DOWNLOAD, Phase.FAILED_BLOCKED -> listOf(Triple(R.string.update_card_postpone, true, onPostpone), Triple(R.string.retry, false, onRetry))

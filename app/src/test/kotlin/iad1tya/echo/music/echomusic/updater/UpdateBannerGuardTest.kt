@@ -26,9 +26,12 @@ class UpdateBannerGuardTest {
     fun `the start no longer jumps to the update screen, it offers the card`() {
         val check = mainActivity.substringAfter("runCatching { iad1tya.echo.music.echomusic.updater.reconcileStaleUpdateOffer(this@MainActivity) }")
             .substringBefore("DisposableEffect(Unit) {")
-        assertFalse("no navigation to Ajustes ▸ Actualizaciones on start", check.contains("navigate(\"settings/update\")"))
         assertTrue(check.contains("if (isAvailable) offer = iad1tya.echo.music.echomusic.updater.UpdateOffer(tag, changelog, size, sizeBytes, apkUrl)"))
-        assertTrue(check.contains("startupUpdateOffer = offer"))
+        // Row 1244 review (M7): the card only where the build may ask to install packages; FOSS keeps the update screen.
+        val offerOrScreen = check.substringAfter("if (iad1tya.echo.music.echomusic.updater.UpdateSessionInstaller.canInstallInPlace(this@MainActivity)) {")
+        assertTrue(offerOrScreen.startsWith("\n                        startupUpdateOffer = offer\n                    } else {\n                        runCatching { navController.navigate(\"settings/update\") { launchSingleTop = true } }"))
+        assertEquals("the screen opens on start only in that fallback", 1, Regex("navigate\\(\"settings/update\"\\)").findAll(check).count())
+        assertTrue(installer.contains("info.requestedPermissions?.contains(Manifest.permission.REQUEST_INSTALL_PACKAGES) == true"))
         // Still skipped during the welcome, still notifies once per release.
         assertTrue(check.contains("if (welcomeWillShow || showWelcomeDialog) return@LaunchedEffect"))
         assertTrue(check.contains("if (tag != last) {"))
@@ -41,7 +44,9 @@ class UpdateBannerGuardTest {
     fun `the card is hosted above the bars, under the menus, never over the welcome, the open player or the update screen`() {
         val host = mainActivity.substringAfter("iad1tya.echo.music.echomusic.updater.UpdateBannerHost(").substringBefore("BottomSheetPage(")
         assertTrue(host.contains("offer = startupUpdateOffer,"))
-        assertTrue(host.contains("shown = !welcomeWillShow && !showWelcomeDialog && !inPipMode &&\n                            !playerBottomSheetState.isExpanded && currentRoute != \"update\","))
+        assertTrue(host.contains("shown = !welcomeWillShow && !showWelcomeDialog && !inPipMode && !inOnboarding &&\n                            !playerBottomSheetState.isExpanded && currentRoute != \"update\" &&"))
+        // Row 1244 review (D3): the screens that own the whole window, the same list as navBarShown (ambient mode: rule 7).
+        assertTrue(host.contains("currentRoute != \"ambient_mode\" && currentRoute != \"login\" && currentRoute != \"spotify_login\" &&\n                            currentRoute?.startsWith(\"wrapped/\") != true,"))
         assertTrue(host.contains("modifier = Modifier.align(Alignment.BottomCenter),"))
         assertTrue("menus compose after it (on top)", mainActivity.indexOf("UpdateBannerHost(") < mainActivity.indexOf("BottomSheetMenu(\n                        state = LocalMenuState.current"))
         // Clear of the mini player and the bar: the same inset the pages' last row uses.
@@ -61,9 +66,12 @@ class UpdateBannerGuardTest {
         assertTrue(banner.contains("if (pendingOtherVersion) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP,"))
         assertTrue(banner.contains(".addTag(UpdateDownloadWorker.WORK_NAME)\n        .addTag(versionTag)"))
         // AGENTS rule 7.
-        for (forbidden in listOf("rememberInfiniteTransition", "infiniteRepeatable", "while (true)", "delay(")) {
+        for (forbidden in listOf("rememberInfiniteTransition", "infiniteRepeatable", "while (true)")) {
             assertFalse("$forbidden in the card", banner.contains(forbidden))
         }
+        // The one wait: once per return to the app while «Instalando…» has no answer (row 1244 review, D1), never a loop.
+        assertEquals(1, Regex("delay\\(").findAll(banner).count())
+        assertTrue(banner.contains("kotlinx.coroutines.delay(UpdateBannerRules.INSTALL_STALL_MS)"))
         assertTrue("a determinate bar only", banner.contains("progress = { fraction },"))
         // Downloads only on «Actualizar».
         assertEquals(2, Regex("enqueueUpdateDownload\\(context, current\\)").findAll(banner).count())
@@ -71,7 +79,7 @@ class UpdateBannerGuardTest {
 
     @Test
     fun `the file is checked before any install session is opened, at the tap too`() {
-        val install = banner.substringAfter("fun install(file: File, version: String, afterBackupFailure: Boolean) {")
+        val install = banner.substringAfter("fun install(file: File, version: String, skipBackup: Boolean) {")
             .substringBefore("fun startInstall(")
         val backup = install.indexOf("UpdateBackup.beforeInstall(context)")
         val gate = install.indexOf("ApkVersionInspector.installGate(context, file, version)")
@@ -101,6 +109,30 @@ class UpdateBannerGuardTest {
     }
 
     @Test
+    fun `an install with no answer never stays on Instalando, and a new one abandons the pending session`() {
+        val resume = banner.substringAfter("if (event == Lifecycle.Event.ON_RESUME && step == UpdateBannerRules.Step.INSTALLING) {")
+            .substringBefore("lifecycleOwner.lifecycle.addObserver(observer)")
+        assertTrue(resume.contains("if (step == UpdateBannerRules.Step.INSTALLING && installAttempt == attempt) {\n                        step = UpdateBannerRules.Step.STALLED"))
+        assertTrue(banner.contains("Phase.READY, Phase.INSTALL_STALLED -> listOf(Triple(R.string.update_card_postpone, true, onPostpone), Triple(R.string.install, false, onInstall))"))
+        val install = installer.substringAfter("fun install(context: Context, apk: File, version: String): Boolean {")
+        assertTrue("old sessions go before a new one", install.indexOf("installer.abandonSession(old.sessionId)") in 0 until install.indexOf("installer.createSession(params)"))
+    }
+
+    @Test
+    fun `after a silent install the new build tells the user, without opening anything by itself`() {
+        val manifest = read("app/src/main/AndroidManifest.xml")
+        assertTrue(manifest.contains("android:name=\".echomusic.updater.UpdateReplacedReceiver\"\n            android:exported=\"false\">\n            <intent-filter>\n                <action android:name=\"android.intent.action.MY_PACKAGE_REPLACED\" />"))
+        val receiver = installer.substringAfter("class UpdateReplacedReceiver : BroadcastReceiver() {")
+        assertTrue("only after the card's own install", receiver.contains("if (at <= 0L || age !in 0L until UpdateSessionInstaller.MARKER_WINDOW_MS) return"))
+        assertTrue(receiver.contains("Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED"))
+        assertTrue(receiver.contains("NotificationManagerCompat.from(context).notify(UPDATED_NOTIFICATION_ID, notification)"))
+        assertFalse("no activity started from the background", receiver.contains("startActivity("))
+        // The marker is on disk before the commit (the process may die right after it).
+        val install = installer.substringAfter("fun install(context: Context, apk: File, version: String): Boolean {")
+        assertTrue(install.indexOf(".putLong(MARKER_AT, System.currentTimeMillis()).commit()") in 0 until install.indexOf("session.commit(pending.intentSender)"))
+    }
+
+    @Test
     fun `the manifest declares the permission and a private receiver, and FOSS drops it like the install permission`() {
         val manifest = read("app/src/main/AndroidManifest.xml")
         assertTrue(manifest.contains("<uses-permission android:name=\"android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION\" />"))
@@ -114,9 +146,23 @@ class UpdateBannerGuardTest {
     @Test
     fun `the copy before installing is the backup screen's own ZIP and never replaces a good copy with an empty one`() {
         val backup = main("echomusic/updater/UpdateBackup.kt")
-        assertEquals(2, Regex("BackupRestoreViewModel\\.LibraryBackupZip\\.write\\(ctx, MusicDatabaseEntryPoint\\.get\\(ctx\\), ").findAll(backup).count())
+        assertEquals(3, Regex("BackupRestoreViewModel\\.LibraryBackupZip\\.write\\(ctx, MusicDatabaseEntryPoint\\.get\\(ctx\\), ").findAll(backup).count())
         assertTrue(backup.contains("if (size == 0) {"))
-        assertTrue(backup.contains("if (CrashHandler.isRestoring) return@withContext Outcome.SKIPPED"))
+        // Row 19: never while a restore copies song.db; the card then does not install.
+        assertTrue(backup.contains("if (CrashHandler.isRestoring) return@withContext Outcome.RESTORING"))
+        assertTrue(banner.contains("UpdateBackup.Outcome.RESTORING -> {\n                        step = UpdateBannerRules.Step.NONE"))
+        // Row 1244 review (D2): where «Importar desde archivo local» reaches it (the auto-backup folder or Downloads/Aura), never
+        // the app's private storage, which is also kept out of Android's own backup.
+        assertTrue(backup.contains("put(MediaStore.Downloads.RELATIVE_PATH, relativePath)"))
+        assertFalse(backup.contains("File(ctx.filesDir, \"update_backup\")\n        if"))
+        for (rules in listOf("app/src/main/res/xml/backup_rules.xml", "app/src/main/res/xml/data_extraction_rules.xml")) {
+            val xml = read(rules)
+            assertTrue(rules, xml.contains("path=\"./update_backup\" />"))
+            assertTrue(rules, xml.contains("path=\"update_install_marker.xml\" />"))
+        }
+        // Row 1176: a shrunk library keeps the earlier copies, and never becomes the new reference.
+        assertTrue(backup.contains("val shrunk = UpdateBannerRules.libraryShrunk(size, prefs[UpdateBackupLastSizeKey] ?: 0)"))
+        assertTrue(backup.contains("if (outcome == Outcome.WRITTEN && !shrunk) ctx.dataStore.edit { it[UpdateBackupLastSizeKey] = size }"))
         // A failed copy still lets the user install, and says so.
         assertTrue(banner.contains("step = UpdateBannerRules.Step.BACKUP_FAILED"))
         assertTrue(banner.contains("Phase.BACKUP_FAILED -> listOf(Triple(R.string.update_card_postpone, true, onPostpone), Triple(R.string.update_card_install_anyway, false, onInstallAnyway))"))
@@ -137,13 +183,16 @@ class UpdateBannerGuardTest {
         val effect = mainActivity.substringAfter("LaunchedEffect(lastOpenedVersionCode) {").substringBefore("// The \"tutorial de último\" trigger")
         assertEquals("the key is written once on an update", 1, Regex("setLastOpenedVersionCode\\(BuildConfig\\.VERSION_CODE\\)").findAll(effect).count())
         val update = effect.substringAfter("} else if (lastOpenedVersionCode < BuildConfig.VERSION_CODE) {")
-        assertTrue("read before the key advances", update.indexOf("whatsNewPending = true") in 0 until update.indexOf("setLastOpenedVersionCode(BuildConfig.VERSION_CODE)"))
+        assertTrue("read before the key advances", update.indexOf("setWhatsNewPendingCode(BuildConfig.VERSION_CODE)") in 0 until update.indexOf("setLastOpenedVersionCode(BuildConfig.VERSION_CODE)"))
         assertTrue(update.contains("UpdateBannerRules.whatsNewDue(lastOpenedVersionCode, BuildConfig.VERSION_CODE)"))
-        assertTrue(mainActivity.contains("var whatsNewPending by rememberSaveable { mutableStateOf(false) }"))
-        assertTrue(mainActivity.contains("if (whatsNewPending && !welcomeWillShow && !showWelcomeDialog && !policyNoticeOwed) {"))
+        // Row 1244 review (M8): stored, so an offline first start keeps it owed; cleared only once shown.
+        assertTrue(read("app/src/main/kotlin/com/music/echo/constants/PreferenceKeys.kt").contains("val WhatsNewPendingCodeKey = intPreferencesKey(\"whats_new_pending_code\")"))
+        assertTrue(mainActivity.contains("UpdateBannerRules.whatsNewShow(whatsNewPendingCode, BuildConfig.VERSION_CODE) &&\n                        !whatsNewSkippedThisRun && !welcomeWillShow && !showWelcomeDialog && !policyNoticeOwed"))
+        assertTrue(mainActivity.contains("onDone = { setWhatsNewPendingCode(0) },\n                            onUnavailable = { whatsNewSkippedThisRun = true },"))
+        assertTrue(mainActivity.contains("UpdateBannerRules.whatsNewStale(whatsNewPendingCode, BuildConfig.VERSION_CODE)) {\n                        setWhatsNewPendingCode(0)"))
         val sheet = main("echomusic/changelog/WhatsNewAfterUpdateSheet.kt")
         assertTrue("the changelog screen's cache and parser", sheet.contains("loadReleaseChangelog(context, \"v\${BuildConfig.VERSION_NAME}\")"))
-        assertTrue(sheet.contains("if (loaded.isNullOrEmpty()) done() else sections = loaded"))
+        assertTrue(sheet.contains("loaded == null -> unavailable()\n            loaded.isEmpty() -> done()"))
         val screen = main("echomusic/changelog/changelogscreen.kt")
         assertEquals("one parser for the screen and the sheet", 2, Regex("parseChangelogSections\\(changelogData\\.optJSONArray\\(\"changelog\"\\)\\)").findAll(screen).count())
     }

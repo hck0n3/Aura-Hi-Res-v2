@@ -92,7 +92,7 @@
     <string name="update_card_update">Update</string>
     <string name="update_card_waiting">Waiting for a connection…</string>
     <string name="update_card_progress">%1$s of %2$s MB</string>
-    <string name="update_card_ready_body">Music will stop for a moment while it installs. A copy of your library is saved first.</string>
+    <string name="update_card_ready_body">Aura will close for a moment to install and will let you know when it is done. A copy of your library is saved first in Downloads/Aura (or in your automatic backups folder).</string>
     <string name="update_card_permission_title">One permission needed</string>
     <string name="update_card_permission_body">Allow Aura to install apps so it can install its update.</string>
     <string name="update_card_permission_allow">Allow</string>
@@ -101,9 +101,14 @@
     <string name="update_card_backup_failed_body">You can install anyway; your library is not touched.</string>
     <string name="update_card_install_anyway">Install anyway</string>
     <string name="update_card_installing">Installing…</string>
-    <string name="update_card_installing_body">Music will stop for a moment.</string>
+    <string name="update_card_installing_body">Aura will close for a moment and will let you know when it is done.</string>
     <string name="update_card_blocked_title">Android blocked the installation</string>
     <string name="update_card_blocked_body">A phone protection may be on (on Samsung, «Auto Blocker»). Turn it off for a moment and tap Retry.</string>
     <string name="whats_new_sheet_title">What\'s new in %1$s</string>
     <string name="whats_new_sheet_all">See all changes</string>
+    <string name="update_card_stalled_title">The installation did not finish</string>
+    <string name="update_card_stalled_body">If Android asked you to confirm, tap Install again.</string>
+    <string name="update_card_restore_running">Wait for the restore to finish before installing.</string>
+    <string name="update_done_title">Aura was updated</string>
+    <string name="update_done_body">You now have %1$s. Tap to open.</string>
 </resources>

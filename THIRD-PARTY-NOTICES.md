@@ -593,15 +593,15 @@ PCM already flowing through the audio sink (`WaveSeekTap.kt`, `WaveSeekBins.kt`)
 background decode of songs already complete in the local cache (`WaveSeekDecoder.kt`). Same licence as Aura, so this component
 **is** redistributable with the rest of the repository.
 
-## Levyra-deepsound in-app update card — GPL-3.0 (registry row 1244)
+## Levyra-deepsound in-app update card — GPL-3.0-only (registry row 1244)
 
 | Path | Contents |
 | --- | --- |
 | `app/src/main/kotlin/com/music/echo/echomusic/updater/UpdateBanner.kt` (`UpdateBannerHost`, `UpdateCard`) | The floating update card at the bottom of every screen — download, progress and install from the card itself, its phases (available, downloading, ready, permission needed, installing, failed) and the expandable release notes — adapted from `app/src/main/java/com/luc4n3x/levyra/ui/update/LevyraUpdateBanner.kt` |
 | `app/src/main/kotlin/com/music/echo/echomusic/updater/UpdateBannerRules.kt` (`noteLines`) | The release-note lines shown on the card (markdown, bullets and links stripped, blanks and repeats dropped, capped), adapted from `levyraUpdateNoteLines` in the same file |
 
-Source: <https://github.com/LUC4N3X/Levyra-deepsound> at commit `5428924` (GPL-3.0, compatible with Aura's GPL-3.0).
-Copyright 2026 LUC4N3X and Levyra contributors (the holder named in the entries above).
+Source: <https://github.com/LUC4N3X/Levyra-deepsound> at commit `5428924` (GPL-3.0-only, compatible with Aura's GPL-3.0).
+Copyright 2026 LUC4N3X and Levyra contributors (the holder its `REUSE.toml` names for all of its files).
 Adapted, not copied verbatim: drawn with Aura's glass, palette and buttons, and driven by Aura's own update download
 (`UpdateDownloadWorker`), its APK version and signature check (`ApkVersionInspector`), its library backup
 (`LibraryBackupZip`) and its own `PackageInstaller` session (`UpdateSessionInstaller.kt`); Levyra's installer

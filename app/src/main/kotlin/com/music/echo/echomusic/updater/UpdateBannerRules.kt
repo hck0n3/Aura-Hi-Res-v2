@@ -52,11 +52,11 @@ object UpdateBannerRules {
     enum class FileCheck { PENDING, OK, WRONG_VERSION, SIGNATURE }
 
     /** Where the card's own install flow is, once the file is installable. */
-    enum class Step { NONE, PERMISSION, BACKING_UP, BACKUP_FAILED, INSTALLING, BLOCKED }
+    enum class Step { NONE, PERMISSION, BACKING_UP, BACKUP_FAILED, INSTALLING, STALLED, BLOCKED }
 
     /** What the card shows: Disponible → Descargando → Lista → (Permiso) → Copia → Instalando, or an error. */
     enum class Phase {
-        AVAILABLE, WAITING, DOWNLOADING, READY, PERMISSION, BACKING_UP, BACKUP_FAILED, INSTALLING,
+        AVAILABLE, WAITING, DOWNLOADING, READY, PERMISSION, BACKING_UP, BACKUP_FAILED, INSTALLING, INSTALL_STALLED,
         FAILED_DOWNLOAD, FAILED_SIGNATURE, FAILED_BLOCKED,
     }
 
@@ -76,6 +76,7 @@ object UpdateBannerRules {
                 Step.BACKING_UP -> Phase.BACKING_UP
                 Step.BACKUP_FAILED -> Phase.BACKUP_FAILED
                 Step.INSTALLING -> Phase.INSTALLING
+                Step.STALLED -> Phase.INSTALL_STALLED
                 Step.BLOCKED -> Phase.FAILED_BLOCKED
             }
         }
@@ -88,13 +89,26 @@ object UpdateBannerRules {
     fun downloadedBytes(fraction: Float, totalBytes: Long): Long =
         if (totalBytes <= 0L) 0L else (totalBytes * fraction.coerceIn(0f, 1f).toDouble()).toLong()
 
+    /**
+     * Row 1244 (review): back in Aura while the card still says «Instalando…» and no answer came (the system's confirmation
+     * left with Home, or never opened because Aura was in the background): after this wait the card offers «Instalar» again.
+     * One delay per return to the app, never a poll.
+     */
+    const val INSTALL_STALL_MS = 4_000L
+
     /** The «Novedades» sheet after an update: only when the app was opened before (never a fresh install) on an older build. */
     fun whatsNewDue(lastOpenedVersionCode: Int, currentVersionCode: Int): Boolean =
         lastOpenedVersionCode > 0 && lastOpenedVersionCode < currentVersionCode
 
+    /** The sheet is owed while the stored pending build is THIS build (it survives an offline first start). */
+    fun whatsNewShow(pendingCode: Int, currentVersionCode: Int): Boolean = pendingCode > 0 && pendingCode == currentVersionCode
+
+    /** A pending build that is not this one (a newer build was installed meanwhile, or a downgrade) is dropped. */
+    fun whatsNewStale(pendingCode: Int, currentVersionCode: Int): Boolean = pendingCode > 0 && pendingCode != currentVersionCode
+
     /**
      * The changelog as short plain lines for the card and the sheet: markdown marks removed, blank and repeated lines dropped,
-     * at most [max]. Adapted from LUC4N3X/Levyra-deepsound@5428924 (GPL-3.0), `levyraUpdateNoteLines`.
+     * at most [max]. Adapted from LUC4N3X/Levyra-deepsound@5428924 (GPL-3.0-only), `levyraUpdateNoteLines`.
      */
     fun noteLines(items: List<String>, max: Int = 12): List<String> = items.asSequence()
         .map { it.trim() }
@@ -122,6 +136,14 @@ object UpdateBannerRules {
 
     fun isPreUpdateBackup(name: String): Boolean = BACKUP_NAME.matches(name)
 
-    /** Only the newest pre-update copy is kept: every OTHER file of that name pattern goes, never a file of any other name. */
-    fun backupsToDelete(names: List<String>, keep: String): List<String> = names.filter { it != keep && isPreUpdateBackup(it) }
+    /**
+     * Only the newest pre-update copy is kept: every OTHER file of that name pattern goes, never a file of any other name.
+     * [shrunk] (row 1176): the library is under half its last copied size, so nothing earlier is deleted.
+     */
+    fun backupsToDelete(names: List<String>, keep: String, shrunk: Boolean = false): List<String> =
+        if (shrunk) emptyList() else names.filter { it != keep && isPreUpdateBackup(it) }
+
+    /** Row 1176's rule, the same as the automatic copies' ([iad1tya.echo.music.backup.AutoBackupPolicy.isShrunk]). */
+    fun libraryShrunk(librarySize: Int, lastFullSize: Int): Boolean =
+        iad1tya.echo.music.backup.AutoBackupPolicy.isShrunk(librarySize, lastFullSize)
 }

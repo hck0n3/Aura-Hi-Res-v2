@@ -1,5 +1,8 @@
 package iad1tya.echo.music.echomusic.updater
 
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -7,7 +10,13 @@ import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.core.app.ActivityCompat
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.IntentCompat
+import iad1tya.echo.music.BuildConfig
+import iad1tya.echo.music.MainActivity
+import iad1tya.echo.music.R
 import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -48,10 +57,34 @@ object UpdateSessionInstaller {
     internal const val ACTION_STATUS = "iad1tya.echo.music.UPDATE_INSTALL_STATUS"
     internal const val EXTRA_VERSION = "update_version"
 
+    /**
+     * Row 1244 (review): the card installs in place only where the build may ask to install packages at all. The FOSS manifest
+     * removes REQUEST_INSTALL_PACKAGES, so there the card would end in «Permitir» with no way out: the startup keeps the
+     * update screen instead.
+     */
+    fun canInstallInPlace(context: Context): Boolean = runCatching {
+        val info = context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_PERMISSIONS)
+        info.requestedPermissions?.contains(Manifest.permission.REQUEST_INSTALL_PACKAGES) == true
+    }.getOrDefault(false)
+
+    internal const val MARKER_PREFS = "update_install_marker"
+    internal const val MARKER_TARGET = "target"
+    internal const val MARKER_AT = "at"
+
+    /** How long after committing a session a «package replaced» still counts as this card's install. */
+    internal const val MARKER_WINDOW_MS = 60L * 60L * 1000L
+
     /** Writes [apk] into a new session and commits it. False when the session could not even be created or written. */
     fun install(context: Context, apk: File, version: String): Boolean {
         val ctx = context.applicationContext
         val installer = ctx.packageManager.packageInstaller
+        // Row 1244 (review): a session left waiting for a confirmation the user never answered is abandoned first, so a new
+        // «Instalar» never stacks a second pending install of the same APK.
+        runCatching {
+            installer.mySessions.filter { it.appPackageName == ctx.packageName }.forEach { old ->
+                runCatching { installer.abandonSession(old.sessionId) }
+            }
+        }
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
             setAppPackageName(ctx.packageName)
             setSize(apk.length())
@@ -75,6 +108,10 @@ object UpdateSessionInstaller {
                 val flags = PendingIntent.FLAG_UPDATE_CURRENT or
                     (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0)
                 val pending = PendingIntent.getBroadcast(ctx, sessionId, intent, flags)
+                // Read by UpdateReplacedReceiver in the new build: Android closes Aura to apply the update, so the user is
+                // told. Written synchronously and BEFORE the commit: the process may be gone right after it.
+                ctx.getSharedPreferences(MARKER_PREFS, Context.MODE_PRIVATE).edit()
+                    .putString(MARKER_TARGET, version).putLong(MARKER_AT, System.currentTimeMillis()).commit()
                 session.commit(pending.intentSender)
             }
             Timber.tag(TAG).i("install session committed: target=%s", version)
@@ -112,5 +149,53 @@ class UpdateInstallReceiver : BroadcastReceiver() {
             PackageInstaller.STATUS_FAILURE_BLOCKED -> UpdateSessionInstaller.report(UpdateSessionInstaller.Result.Blocked)
             else -> UpdateSessionInstaller.report(UpdateSessionInstaller.Result.Failed(status))
         }
+    }
+}
+
+/**
+ * Row 1244 (review): with no confirmation screen Android closes Aura to apply the update and nothing reopens it, which looks
+ * like a crash. The new build receives MY_PACKAGE_REPLACED and, only when the card started that install (its marker, at most
+ * an hour old), posts «Aura se actualizó — toca para abrir». No activity is started from the background.
+ */
+class UpdateReplacedReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
+        val prefs = context.getSharedPreferences(UpdateSessionInstaller.MARKER_PREFS, Context.MODE_PRIVATE)
+        val at = prefs.getLong(UpdateSessionInstaller.MARKER_AT, 0L)
+        prefs.edit().clear().apply()
+        val age = System.currentTimeMillis() - at
+        if (at <= 0L || age !in 0L until UpdateSessionInstaller.MARKER_WINDOW_MS) return
+        Timber.tag(UpdateSessionInstaller.TAG).i("update applied: now=%s", BuildConfig.VERSION_NAME)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ActivityCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                // The same channel as the «Actualización disponible» notice (MainActivity, UpdateCheckWorker).
+                context.getSystemService(NotificationManager::class.java).createNotificationChannel(
+                    NotificationChannel("app_updates", "Actualizaciones de la app", NotificationManager.IMPORTANCE_DEFAULT),
+                )
+            }
+            val open = PendingIntent.getActivity(
+                context,
+                UPDATED_NOTIFICATION_ID,
+                Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            val notification = NotificationCompat.Builder(context, "app_updates")
+                .setSmallIcon(R.drawable.ic_launcher_nobg)
+                .setContentTitle(context.getString(R.string.update_done_title))
+                .setContentText(context.getString(R.string.update_done_body, BuildConfig.VERSION_NAME))
+                .setContentIntent(open)
+                .setAutoCancel(true)
+                .build()
+            NotificationManagerCompat.from(context).notify(UPDATED_NOTIFICATION_ID, notification)
+        }
+    }
+
+    private companion object {
+        const val UPDATED_NOTIFICATION_ID = 2004
     }
 }

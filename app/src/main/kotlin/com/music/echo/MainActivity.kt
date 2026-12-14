@@ -1981,8 +1981,17 @@ class MainActivity : ComponentActivity() {
 
                 val (lastOpenedVersionCode, setLastOpenedVersionCode) = rememberPreference(iad1tya.echo.music.constants.LastOpenedVersionCodeKey, -1)
                 var showWelcomeDialog by remember { mutableStateOf(false) }
-                // The «Novedades» sheet owed on this first start of an updated build (saveable: the key has already advanced).
-                var whatsNewPending by rememberSaveable { mutableStateOf(false) }
+                // The build whose «Novedades» sheet is still owed (row 1244 review: stored, so an offline first start of the
+                // updated build does not lose it; cleared once it is shown, dropped when another build is installed).
+                val (whatsNewPendingCode, setWhatsNewPendingCode) =
+                    rememberPreference(iad1tya.echo.music.constants.WhatsNewPendingCodeKey, 0)
+                // The notes could not be read this run: the key stays and a later start tries again.
+                var whatsNewSkippedThisRun by rememberSaveable { mutableStateOf(false) }
+                LaunchedEffect(whatsNewPendingCode) {
+                    if (iad1tya.echo.music.echomusic.updater.UpdateBannerRules.whatsNewStale(whatsNewPendingCode, BuildConfig.VERSION_CODE)) {
+                        setWhatsNewPendingCode(0)
+                    }
+                }
                 // The release the startup check found, for the floating update card.
                 var startupUpdateOffer by remember { mutableStateOf<iad1tya.echo.music.echomusic.updater.UpdateOffer?>(null) }
                 // The welcome tour pending its "de ÚLTIMO" moment (fires on arrival at home).
@@ -2044,7 +2053,7 @@ class MainActivity : ComponentActivity() {
                         // Owner 2026-12-14: on the first start of an updated build, «Novedades de la <versión>» (read before the
                         // key advances, which it still does once and here).
                         if (iad1tya.echo.music.echomusic.updater.UpdateBannerRules.whatsNewDue(lastOpenedVersionCode, BuildConfig.VERSION_CODE)) {
-                            whatsNewPending = true
+                            setWhatsNewPendingCode(BuildConfig.VERSION_CODE)
                         }
                         setLastOpenedVersionCode(BuildConfig.VERSION_CODE)
                     }
@@ -2179,7 +2188,13 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
-                    startupUpdateOffer = offer
+                    // Row 1244 (review): a build that cannot ask to install packages (FOSS drops REQUEST_INSTALL_PACKAGES) would
+                    // leave the card on «Permitir» with no way out: there the update screen opens, as before the card.
+                    if (iad1tya.echo.music.echomusic.updater.UpdateSessionInstaller.canInstallInPlace(this@MainActivity)) {
+                        startupUpdateOffer = offer
+                    } else {
+                        runCatching { navController.navigate("settings/update") { launchSingleTop = true } }
+                    }
                 }
 
                 DisposableEffect(Unit) {
@@ -3111,11 +3126,15 @@ class MainActivity : ComponentActivity() {
                     // composes LAST = on top: a menu opened while the page is visible covers it,
                     // exactly like the ModalBottomSheet era when both were separate windows.
                     // Owner 2026-12-14: the floating update card, above the mini player and the bar, under the menus and the
-                    // windows; never over the welcome, the open player, the picture-in-picture or the update screen itself.
+                    // windows; never over the welcome, the open player, the picture-in-picture, the update screen itself or the
+                    // screens that own the whole window (row 1244 review: the same list as navBarShown; «Modo ambiente» keeps
+                    // the screen on for hours, and a glass card blurring over it would cost battery, rule 7).
                     iad1tya.echo.music.echomusic.updater.UpdateBannerHost(
                         offer = startupUpdateOffer,
-                        shown = !welcomeWillShow && !showWelcomeDialog && !inPipMode &&
-                            !playerBottomSheetState.isExpanded && currentRoute != "update",
+                        shown = !welcomeWillShow && !showWelcomeDialog && !inPipMode && !inOnboarding &&
+                            !playerBottomSheetState.isExpanded && currentRoute != "update" &&
+                            currentRoute != "ambient_mode" && currentRoute != "login" && currentRoute != "spotify_login" &&
+                            currentRoute?.startsWith("wrapped/") != true,
                         modifier = Modifier.align(Alignment.BottomCenter),
                     )
 
@@ -3257,11 +3276,14 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
-                    if (whatsNewPending && !welcomeWillShow && !showWelcomeDialog && !policyNoticeOwed) {
+                    if (iad1tya.echo.music.echomusic.updater.UpdateBannerRules.whatsNewShow(whatsNewPendingCode, BuildConfig.VERSION_CODE) &&
+                        !whatsNewSkippedThisRun && !welcomeWillShow && !showWelcomeDialog && !policyNoticeOwed
+                    ) {
                         iad1tya.echo.music.echomusic.changelog.WhatsNewAfterUpdateSheet(
-                            onDone = { whatsNewPending = false },
+                            onDone = { setWhatsNewPendingCode(0) },
+                            onUnavailable = { whatsNewSkippedThisRun = true },
                             onOpenAll = {
-                                whatsNewPending = false
+                                setWhatsNewPendingCode(0)
                                 runCatching { navController.navigate("settings/changelog") }
                             },
                         )

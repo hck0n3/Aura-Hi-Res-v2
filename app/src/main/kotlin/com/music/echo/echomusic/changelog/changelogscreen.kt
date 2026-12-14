@@ -480,7 +480,7 @@ internal fun parseChangelogSections(changelogArray: JSONArray?): List<ChangelogS
 
 /**
  * The sections of [tag]'s changelog.json, from this screen's cache or from the release (then cached, as the screen does);
- * null when neither has it. Blocking: call it off the main thread.
+ * empty when the release has none (404), null when it cannot be read now. Blocking: call it off the main thread.
  */
 fun loadReleaseChangelog(context: Context, tag: String): List<ChangelogSection>? {
     loadChangelogFromCache(context, tag)?.let { return it.sections }
@@ -491,7 +491,12 @@ fun loadReleaseChangelog(context: Context, tag: String): List<ChangelogSection>?
         connection.readTimeout = 10_000
         connection.setRequestProperty("User-Agent", "echomusic-Changelog-App")
         connection.setRequestProperty("Accept", "application/json")
-        if (connection.responseCode != 200) return null
+        // A release without a changelog.json (404) has no notes to owe; anything else may work on a later start.
+        when (connection.responseCode) {
+            200 -> Unit
+            404 -> return emptyList()
+            else -> return null
+        }
         val changelogData = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
         val sections = parseChangelogSections(changelogData.optJSONArray("changelog"))
         saveChangelogToCache(

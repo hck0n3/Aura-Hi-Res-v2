@@ -80,6 +80,9 @@ class UpdateBannerRulesTest {
         assertEquals(Phase.BACKUP_FAILED, UpdateBannerRules.phaseOf(done, FileCheck.OK, Step.BACKUP_FAILED))
         assertEquals(Phase.INSTALLING, UpdateBannerRules.phaseOf(done, FileCheck.OK, Step.INSTALLING))
         assertEquals(Phase.FAILED_BLOCKED, UpdateBannerRules.phaseOf(done, FileCheck.OK, Step.BLOCKED))
+        // Row 1244 review: an unanswered session offers «Instalar» again instead of «Instalando…» forever.
+        assertEquals(Phase.INSTALL_STALLED, UpdateBannerRules.phaseOf(done, FileCheck.OK, Step.STALLED))
+        assertTrue("a short, one-off wait", UpdateBannerRules.INSTALL_STALL_MS in 1_000L..10_000L)
         assertEquals("an install step never applies to a file that failed its check", Phase.FAILED_SIGNATURE, UpdateBannerRules.phaseOf(done, FileCheck.SIGNATURE, Step.INSTALLING))
         assertEquals(Phase.FAILED_SIGNATURE, UpdateBannerRules.phaseOf(Download.Failed(true), FileCheck.PENDING, Step.NONE))
         assertEquals(Phase.FAILED_DOWNLOAD, UpdateBannerRules.phaseOf(Download.Failed(false), FileCheck.PENDING, Step.NONE))
@@ -103,6 +106,17 @@ class UpdateBannerRulesTest {
     }
 
     @Test
+    fun `the owed Novedades survive an offline start and are dropped for another build`() {
+        assertTrue(UpdateBannerRules.whatsNewShow(pendingCode = 1179, currentVersionCode = 1179))
+        assertFalse("nothing owed", UpdateBannerRules.whatsNewShow(0, 1179))
+        assertFalse("owed for an older build", UpdateBannerRules.whatsNewShow(1178, 1179))
+        assertTrue("a newer build was installed meanwhile", UpdateBannerRules.whatsNewStale(1178, 1179))
+        assertTrue("a downgrade", UpdateBannerRules.whatsNewStale(1180, 1179))
+        assertFalse(UpdateBannerRules.whatsNewStale(1179, 1179))
+        assertFalse(UpdateBannerRules.whatsNewStale(0, 1179))
+    }
+
+    @Test
     fun `note lines drop markdown, blanks and repeats`() {
         val lines = UpdateBannerRules.noteLines(
             listOf("1. **Letras correctas:** solo la de la canción.", "", "  ", "- `Cola` [inteligente](https://x)", "1. **Letras correctas:** solo la de la canción.", "---"),
@@ -120,6 +134,11 @@ class UpdateBannerRulesTest {
         assertFalse("the automatic copies are not ours", UpdateBannerRules.isPreUpdateBackup("Aura_auto_20261214120000.backup"))
         val folder = listOf(name, "Aura_antes_de_actualizar_20261201000000.backup", "Aura_auto_20261214120000.backup", "mine.zip")
         assertEquals(listOf("Aura_antes_de_actualizar_20261201000000.backup"), UpdateBannerRules.backupsToDelete(folder, keep = name))
+        // Row 1176: a library under half its last copied size deletes no earlier copy.
+        assertEquals(emptyList<String>(), UpdateBannerRules.backupsToDelete(folder, keep = name, shrunk = true))
+        assertTrue(UpdateBannerRules.libraryShrunk(librarySize = 40, lastFullSize = 100))
+        assertFalse(UpdateBannerRules.libraryShrunk(60, 100))
+        assertFalse("no reference yet", UpdateBannerRules.libraryShrunk(1, 0))
     }
 
     @Test

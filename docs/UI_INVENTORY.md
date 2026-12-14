@@ -583,7 +583,10 @@ teclado.
 
 **Desde la fila 1244 el arranque ya NO abre la pantalla «Actualizar»:** si hay versión nueva sale esta tarjeta abajo. La pantalla
 sigue entera (Ajustes ▸ Actualizaciones y el aviso de la notificación la abren igual que antes) y comparte con la tarjeta la misma
-descarga. Textos en `res/values*/updater_strings.xml` (`update_card_*`, `whats_new_sheet_*`), con español.
+descarga. Textos en `res/values*/updater_strings.xml` (`update_card_*`, `whats_new_sheet_*`, `update_done_*`), con español.
+**Revisión de la fila 1244:** en las compilaciones que no pueden pedir instalar apps (foss) no hay tarjeta y el arranque abre la
+pantalla «Actualizar» como antes. La tarjeta tampoco sale en las pantallas que ocupan toda la ventana (bienvenida, Modo ambiente,
+inicio de sesión, Spotify, «Tu año en Aura»). La copia previa va a la carpeta de «Copia automática» o a **Descargas/Aura**.
 
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
 |---|---|---|---|---|---|
@@ -595,11 +598,14 @@ descarga. Textos en `res/values*/updater_strings.xml` (`update_card_*`, `whats_n
 | **«Cancelar»** — para la descarga | Tarjeta | `echomusic/updater/UpdateBanner.kt` (`UPDCARD_CANCEL`) | acción secundaria | ocasional | mientras descarga |
 | **«Instalar»** — copia de la biblioteca y luego instala (sin preguntar cuando Android lo permite) | Tarjeta | `echomusic/updater/UpdateBanner.kt` (`UPDCARD_INSTALL`) · `UpdateBackup.kt`, `UpdateSessionInstaller.kt` | acción primaria | ocasional | descarga lista y comprobada |
 | «Guardando copia de seguridad…» / «Instalando…» | Tarjeta | `echomusic/updater/UpdateBanner.kt` | informativo | ocasional | durante la instalación |
+| «La instalación no terminó» — «Si Android te pidió confirmar, vuelve a tocar Instalar.» + **«Posponer»** / **«Instalar»** | Tarjeta | `echomusic/updater/UpdateBanner.kt` (`Phase.INSTALL_STALLED`) | acción primaria | rara | al volver a Aura con la instalación sin respuesta (4 s después) |
+| Aviso «Espera a que termine la restauración antes de instalar.» | Tarjeta (aviso breve) | `echomusic/updater/UpdateBanner.kt` (`UpdateBackup.Outcome.RESTORING`) | informativo | rara | «Instalar» durante una restauración |
+| Notificación **«Aura se actualizó»** — «Ya tienes la <versión>. Toca para abrir.» | Notificaciones del sistema | `echomusic/updater/UpdateSessionInstaller.kt` (`UpdateReplacedReceiver`) | navegación | rara | tras una instalación iniciada desde la tarjeta, con permiso de notificaciones |
 | **«Permitir»** — abre el permiso «instalar apps desconocidas» | Tarjeta | `echomusic/updater/UpdateBanner.kt` (`UPDCARD_PERMISSION`) | navegación | rara | Android 8+ sin el permiso |
 | **«Instalar igualmente»** | Tarjeta | `echomusic/updater/UpdateBanner.kt` (`UPDCARD_INSTALL_ANYWAY`) | acción primaria | rara | si la copia de la biblioteca falló |
 | **«Reintentar»** | Tarjeta | `echomusic/updater/UpdateBanner.kt` (`UPDCARD_RETRY`) | acción primaria | rara | descarga fallida o instalación bloqueada (p. ej. «Bloqueador automático» de Samsung) |
 | Aviso «la firma no coincide» | Tarjeta | `echomusic/updater/UpdateBanner.kt` | informativo | rara | el APK descargado no está firmado como Aura |
-| Hoja **«Novedades de la <versión>»** con las viñetas de la release, **«Ver todas las novedades»** (abre «Registro de cambios») y **«Cerrar»** | Al abrir por primera vez la versión instalada | `echomusic/changelog/WhatsNewAfterUpdateSheet.kt` (`WHATSNEW_ALL`, `WHATSNEW_CLOSE`) · `MainActivity.kt` (`whatsNewPending`) | informativo | rara | solo tras actualizar (nunca en la primera instalación), si la release trae notas, sin la bienvenida ni el aviso legal delante |
+| Hoja **«Novedades de la <versión>»** con las viñetas de la release, **«Ver todas las novedades»** (abre «Registro de cambios») y **«Cerrar»** | Al abrir por primera vez la versión instalada | `echomusic/changelog/WhatsNewAfterUpdateSheet.kt` (`WHATSNEW_ALL`, `WHATSNEW_CLOSE`) · `MainActivity.kt` (`whatsNewPending`) | informativo | rara | solo tras actualizar (nunca en la primera instalación), si la release trae notas, sin la bienvenida ni el aviso legal delante; sin conexión queda pendiente para otro arranque (`WhatsNewPendingCodeKey`) |
 
 # 2. REPRODUCTOR
 

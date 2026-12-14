@@ -34,18 +34,24 @@ import kotlinx.coroutines.withContext
 /**
  * Owner 2026-12-14 («cuando ya inicia dice lo nuevo que contiene la actualización»): on the first start of an updated build, a
  * sheet from the bottom with this version's changelog.json (the «Novedades» screen's own cache and parser), and a way to the
- * full screen. Nothing is shown when the notes cannot be read (offline, a private build): [onDone] is called at once.
+ * full screen. A release with no notes calls [onDone] at once (nothing is owed); notes that cannot be read now (offline)
+ * call [onUnavailable], so the caller keeps them owed for a later start (row 1244 review).
  */
 @Composable
-fun WhatsNewAfterUpdateSheet(onDone: () -> Unit, onOpenAll: () -> Unit) {
+fun WhatsNewAfterUpdateSheet(onDone: () -> Unit, onUnavailable: () -> Unit, onOpenAll: () -> Unit) {
     val context = LocalContext.current
     val done by rememberUpdatedState(onDone)
+    val unavailable by rememberUpdatedState(onUnavailable)
     var sections by remember { mutableStateOf<List<ChangelogSection>?>(null) }
     LaunchedEffect(Unit) {
         val loaded = withContext(Dispatchers.IO) { loadReleaseChangelog(context, "v${BuildConfig.VERSION_NAME}") }
             ?.map { ChangelogSection(it.title, UpdateBannerRules.noteLines(it.items, max = Int.MAX_VALUE)) }
             ?.filter { it.items.isNotEmpty() }
-        if (loaded.isNullOrEmpty()) done() else sections = loaded
+        when {
+            loaded == null -> unavailable()
+            loaded.isEmpty() -> done()
+            else -> sections = loaded
+        }
     }
     val shown = sections ?: return
     val skin = rememberAuraPanelSkin()

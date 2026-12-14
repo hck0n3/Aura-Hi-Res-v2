@@ -575,6 +575,15 @@
             android:name=".echomusic.updater.UpdateInstallReceiver"
             android:exported="false" />
 
+        <!-- Row 1244 (review): after the card's install Android closes Aura; the new build tells the user it is done. -->
+        <receiver
+            android:name=".echomusic.updater.UpdateReplacedReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
         <receiver
             android:name="androidx.media3.session.MediaButtonReceiver"
             android:exported="true">
