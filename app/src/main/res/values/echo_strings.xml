@@ -1525,10 +1525,6 @@
     <string name="style_follow_any">Any style</string>
     <string name="style_follow_change">Change to</string>
     <string name="style_follow_cd">Change the style the queue follows</string>
-    <string name="queue_mode_familiar">Familiar</string>
-    <string name="queue_mode_blend">Blend</string>
-    <string name="queue_mode_discover">Discover</string>
-    <string name="queue_mode_cd">Choose between artists you know and new ones</string>
     <string name="header_actions_show">Show quick actions</string>
     <string name="header_actions_hide">Hide quick actions</string>
     <!-- Offline body: downloaded albums / playlists (registry 425) -->

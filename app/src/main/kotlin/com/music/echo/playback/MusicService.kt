@@ -1099,7 +1099,6 @@ class MusicService :
     internal var leadHintTrustedForArmedTrack = false
     @Volatile internal var keepGenreLaneHint: Boolean = true
     @Volatile internal var queueExternalSourcesHint: Boolean = true
-    @Volatile internal var queueModeHint: iad1tya.echo.music.reco.QueueMode = iad1tya.echo.music.reco.QueueMode.BLEND
     @Volatile private var persistentQueueHint: Boolean = true
     @Volatile private var historyDurationMsHint: Float = 30000f
     @Volatile private var pauseListenHistoryHint: Boolean = false
@@ -3753,7 +3752,6 @@ class MusicService :
                 fadeOnManualChangeHint = prefs[iad1tya.echo.music.constants.FadeOnManualChangeKey] ?: true
                 keepGenreLaneHint = prefs[KeepGenreLaneKey] ?: true
                 queueExternalSourcesHint = prefs[iad1tya.echo.music.constants.QueueExternalSourcesKey] ?: true
-                queueModeHint = iad1tya.echo.music.reco.QueueMode.fromPref(prefs[iad1tya.echo.music.constants.QueueModeKey])
                 persistentQueueHint = prefs[PersistentQueueKey] ?: true
                 historyDurationMsHint = (prefs[HistoryDuration]?.times(1000f)) ?: 30000f
                 pauseListenHistoryHint = prefs[PauseListenHistoryKey] ?: false
@@ -6245,13 +6243,12 @@ class MusicService :
                 else initialStatus.items.mapNotNull { it.metadata }
             // Row 345b — the collection's own NAME ("Cumbias cristianas") is the clearest style signal it has.
             radioSeedTitle = if (queue is iad1tya.echo.music.playback.queues.YouTubeQueue) null else initialStatus.title
-            // A tapped song's radio is the infinite queue's first batch (row 311): the mode judges it too.
+            // A tapped song's radio is the infinite queue's first batch (row 311): its songs are queue picks too.
             if (!isRestore && queue is YouTubeQueue && initialStatus.items.size > 1 &&
                 (queue.automaticRadio || queue.isSongRadio)
             ) {
                 val started = player.currentMediaItem?.mediaId
                 queueAddedIds.addAll(initialStatus.items.mapNotNull { it.mediaId.takeIf { id -> id != started } })
-                applyQueueMode(queueModeHint)
             }
             // STUDY THE COLLECTION NOW, not when it ends (owner 2026-10-04: "quiero que la cola antes de
             // empezar estudie la playlist para saber con qué seguir"). The genre profile that steers the
@@ -6771,7 +6768,7 @@ class MusicService :
     @Volatile private var cachedQueueOutcomes: Map<String, Double> = emptyMap()
     @Volatile private var cachedQueueOutcomesAt: Long = 0L
 
-    /** How the queue's own picks of each artist fared ([iad1tya.echo.music.reco.QueueMode.artistOutcomes]); same cache rule as [tasteProfile]. */
+    /** How the queue's own picks of each artist fared ([iad1tya.echo.music.reco.QueueOutcomes.artistOutcomes]); same cache rule as [tasteProfile]. */
     private suspend fun queueOutcomes(): Map<String, Double> {
         val now = System.currentTimeMillis()
         if (now - cachedQueueOutcomesAt < 5 * 60_000L && cachedQueueOutcomesAt > iad1tya.echo.music.reco.QuickSkipLog.clearedAtMs) {
@@ -6779,12 +6776,12 @@ class MusicService :
         }
         val outcomes = runCatching {
             val rows = withContext(Dispatchers.IO) {
-                database.prunePlayOutcomes(iad1tya.echo.music.reco.QueueMode.OUTCOME_ROWS)
-                database.recentPlayOutcomes(iad1tya.echo.music.reco.QueueMode.OUTCOME_ROWS)
+                database.prunePlayOutcomes(iad1tya.echo.music.reco.QueueOutcomes.OUTCOME_ROWS)
+                database.recentPlayOutcomes(iad1tya.echo.music.reco.QueueOutcomes.OUTCOME_ROWS)
             }
-            iad1tya.echo.music.reco.QueueMode.artistOutcomes(
+            iad1tya.echo.music.reco.QueueOutcomes.artistOutcomes(
                 rows.filter { it.queuePicked }.map {
-                    iad1tya.echo.music.reco.QueueMode.Companion.Outcome(it.artistName, it.atMs, it.listenedMs, it.durationMs)
+                    iad1tya.echo.music.reco.QueueOutcomes.Outcome(it.artistName, it.atMs, it.listenedMs, it.durationMs)
                 },
                 now,
             )
@@ -6792,61 +6789,6 @@ class MusicService :
         cachedQueueOutcomes = outcomes
         cachedQueueOutcomesAt = now
         return outcomes
-    }
-
-    /**
-     * Songs the queue added and then took back before they played were never heard: the no-repeat memories
-     * that counted them as queued let them go, so another mode can offer them again. Anything actually
-     * heard stays.
-     */
-    private fun forgetUnplayedQueued(items: List<MediaItem>) {
-        val unplayed = items.filter { it.mediaId.isNotEmpty() && it.mediaId !in sessionHeardIds }
-        if (unplayed.isEmpty()) return
-        val ids = unplayed.mapTo(HashSet()) { it.mediaId }
-        sessionPlayedIds.removeAll(ids)
-        queueAddedIds.removeAll(ids)
-        sessionPlayedDedupKeys.removeAll(unplayed.mapNotNull { it.dedupKeyOrNull() }.filterTo(HashSet()) { it !in sessionHeardDedupKeys })
-        noRepeatVersion.incrementAndGet()
-        val contextId = radioOriginContextId ?: return
-        scope.launch(Dispatchers.IO + SilentHandler) {
-            runCatching { database.deleteRadioContinuationPlayed(contextId, ids.toList()) }
-        }
-    }
-
-    /**
-     * The user picked what the infinite queue leans towards. What the queue already added and has not
-     * played is re-judged at once, like [setExactStyleOverride] does for the style.
-     */
-    internal fun applyQueueMode(mode: iad1tya.echo.music.reco.QueueMode) {
-        queueModeHint = mode
-        // Shuffle plays in its own order: «what comes after the current index» is not what is left to play.
-        if (mode == iad1tya.echo.music.reco.QueueMode.BLEND || player.shuffleModeEnabled) return
-        val tail = (player.currentMediaItemIndex + 1 until player.mediaItemCount)
-            .map { player.getMediaItemAt(it) }
-            .filter { it.mediaId in queueAddedIds }
-        if (tail.isEmpty()) return
-        val generation = queueGeneration
-        scope.launch(SilentHandler) {
-            val p = tasteProfile() ?: return@launch
-            if (queueGeneration != generation) return@launch
-            val keep = iad1tya.echo.music.reco.QueueMode.select(tail, mode, CONTEXT_DROP_MIN_SURVIVORS) { mi ->
-                mi.metadata?.artists?.firstOrNull()?.name?.let { p.queueKind(it) }
-            }.mapTo(HashSet()) { it.mediaId }
-            val drop = tail.map { it.mediaId }.filter { it !in keep }.toHashSet()
-            val taken = ArrayList<MediaItem>()
-            for (i in player.mediaItemCount - 1 downTo player.currentMediaItemIndex + 1) {
-                val item = player.getMediaItemAt(i)
-                if (item.mediaId in drop) {
-                    player.removeMediaItem(i)
-                    if (i < originalQueueSize) originalQueueSize--
-                    taken.add(item)
-                }
-            }
-            val removed = taken.size
-            forgetUnplayedQueued(taken)
-            Timber.tag(TAG).i("QUEUE_MODE re-judged the queued tail: removed=%d of %d", removed, tail.size)
-            if (removed > 0 && !player.hasNextMediaItem()) startRadioSeamlessly()
-        }
     }
 
     internal suspend fun tasteProfile(): iad1tya.echo.music.reco.TasteProfile? {
@@ -7199,7 +7141,7 @@ class MusicService :
             if (versionDemotion > 0.0) versionDemoted++
             val learned = m?.artists?.firstOrNull()?.name?.trim()?.lowercase()?.let { queueOutcomes[it] } ?: 0.0
             val key = index.toDouble() - pull + soft + jitter + ctx + sunk + skipDemotion + versionDemotion -
-                learned * iad1tya.echo.music.reco.QueueMode.OUTCOME_RANKS
+                learned * iad1tya.echo.music.reco.QueueOutcomes.OUTCOME_RANKS
             // NO-REPEAT: "heard" is now SESSION-WIDE ([sessionPlayedIds] — everything played OR appended this
             // session), broadened beyond the last-~120 [recentSnapshot] and the ~5-min DB [playedHistory].
             // Ronda 10: also caught by TITLE+artist ([sessionPlayedDedupKeys]) so a different upload of a
@@ -7255,13 +7197,6 @@ class MusicService :
             else mi.metadata?.let { NoRepeatKey.of(it.title, it.artists.firstOrNull()?.name) }
             val freshKey = k == null || batchKeys.add(k)
             freshId && freshKey
-        }.let { ranked ->
-            // Only what the infinite queue adds on its own ([strictNoRepeat]); a list the user chose keeps every
-            // song (row 400) and a shaped artist radio keeps its mix ([keepOrder]).
-            if (!strictNoRepeat || keepOrder) ranked
-            else iad1tya.echo.music.reco.QueueMode.select(ranked, queueModeHint, CONTEXT_DROP_MIN_SURVIVORS) { mi ->
-                mi.metadata?.artists?.firstOrNull()?.name?.let { name -> p?.queueKind(name) }
-            }
         }
         val unheard = if (usePattern && patternLane != null && patternContextArtist != null && ctxProfile != null) {
             // The pattern does its own artist spacing inside each lane (same 2-slot window), so the generic

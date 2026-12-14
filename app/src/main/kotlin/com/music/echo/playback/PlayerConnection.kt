@@ -172,16 +172,6 @@ class PlayerConnection(
     val styleFollow: kotlinx.coroutines.flow.StateFlow<iad1tya.echo.music.reco.StyleContinuity.Follow?> =
         service.exactStyle.follow
 
-    /** What the infinite queue leans towards from now on; the songs it already queued are re-judged at once. */
-    fun setQueueMode(mode: iad1tya.echo.music.reco.QueueMode) {
-        if (shouldBlockPlaybackChanges?.invoke() == true) return
-        try {
-            service.applyQueueMode(mode)
-        } catch (e: Exception) {
-            Timber.tag(TAG).e(e, "Error in setQueueMode")
-        }
-    }
-
     /** Fila 356 — the user's correction of [styleFollow]; null goes back to what the app detected. */
     fun setStyleOverride(override: iad1tya.echo.music.reco.StyleContinuity.Override?) {
         if (shouldBlockPlaybackChanges?.invoke() == true) return

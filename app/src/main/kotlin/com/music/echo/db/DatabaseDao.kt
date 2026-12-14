@@ -2748,10 +2748,6 @@ interface DatabaseDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertRadioContinuationPlayed(entities: List<RadioContinuationPlayedEntity>)
 
-    /** The radio took these back before they played ([contextId] only): they may be offered again. */
-    @Query("DELETE FROM radio_continuation_played WHERE contextId = :contextId AND songId IN (:songIds)")
-    suspend fun deleteRadioContinuationPlayed(contextId: String, songIds: List<String>)
-
     @Query("DELETE FROM radio_continuation_played WHERE contextId LIKE 'PL:%' AND substr(contextId, 4) NOT IN (SELECT id FROM playlist)")
     suspend fun pruneOrphanRadioContinuationPlayed()
 
