@@ -67,6 +67,12 @@
         <exclude
             domain="sharedpref"
             path="update_install_marker.xml" />
+        <!-- Row 1244 (fourth review): on Android 8–9 without storage access the pre-update copy goes to
+             Android/data/<package>/files/Download/Aura (domain "external", relative to getExternalFilesDir(null));
+             a song.db ZIP there could push Aura past Android's backup quota and no backup would be made at all. -->
+        <exclude
+            domain="external"
+            path="Download/Aura" />
     </cloud-backup>
     <device-transfer>
         <exclude
@@ -125,5 +131,11 @@
         <exclude
             domain="sharedpref"
             path="update_install_marker.xml" />
+        <!-- Row 1244 (fourth review): on Android 8–9 without storage access the pre-update copy goes to
+             Android/data/<package>/files/Download/Aura (domain "external", relative to getExternalFilesDir(null));
+             a song.db ZIP there could push Aura past Android's backup quota and no backup would be made at all. -->
+        <exclude
+            domain="external"
+            path="Download/Aura" />
     </device-transfer>
 </data-extraction-rules>

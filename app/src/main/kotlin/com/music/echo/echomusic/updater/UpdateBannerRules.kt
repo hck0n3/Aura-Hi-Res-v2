@@ -109,6 +109,9 @@ object UpdateBannerRules {
     fun installStalled(awaitingUser: Boolean, sessionMoved: Boolean, progress: Float?): Boolean =
         awaitingUser && !sessionMoved && progress != null && !installing(progress)
 
+    /** Fourth review of row 1244: only a session that is not being installed (not active, not past 0.8) may be abandoned. */
+    fun mayAbandon(active: Boolean, progress: Float): Boolean = !active && !installing(progress)
+
     /** Row 1244 (third review): an answer counts only for the session the card is waiting for. */
     fun resultApplies(resultSessionId: Int, currentSessionId: Int): Boolean = currentSessionId > 0 && resultSessionId == currentSessionId
 

@@ -194,18 +194,23 @@ fun UpdateBannerHost(offer: UpdateOffer?, shown: Boolean, modifier: Modifier = M
     }
 
     // Row 1244 (third review): Android's own session events (no polling). After the user confirms, the session installs:
-    // its progress passes 0.8 or it turns active, so the card keeps «Instalando…» instead of calling it stalled.
+    // its progress passes 0.8 or it turns active, so the card keeps «Instalando…» instead of calling it stalled — and goes
+    // back to «Instalando…» if it had already said «La instalación no terminó» (fourth review: confirmed from Recents).
     DisposableEffect(Unit) {
         val installer = context.packageManager.packageInstaller
+        fun moved() {
+            sessionMoved = true
+            if (step == UpdateBannerRules.Step.STALLED) step = UpdateBannerRules.Step.INSTALLING
+        }
         val callback = object : android.content.pm.PackageInstaller.SessionCallback() {
             override fun onCreated(sessionId: Int) = Unit
             override fun onBadgingChanged(sessionId: Int) = Unit
             override fun onActiveChanged(sessionId: Int, active: Boolean) {
-                if (active && awaitingUser && sessionId == UpdateSessionInstaller.currentSessionId) sessionMoved = true
+                if (active && awaitingUser && sessionId == UpdateSessionInstaller.currentSessionId) moved()
             }
             override fun onProgressChanged(sessionId: Int, progress: Float) {
                 if (awaitingUser && sessionId == UpdateSessionInstaller.currentSessionId && UpdateBannerRules.installing(progress)) {
-                    sessionMoved = true
+                    moved()
                 }
             }
             override fun onFinished(sessionId: Int, success: Boolean) = Unit
@@ -218,15 +223,24 @@ fun UpdateBannerHost(offer: UpdateOffer?, shown: Boolean, modifier: Modifier = M
     // Row 1244 (review): back in Aura while it still says «Instalando…» because Android's confirmation was left with Home (or
     // never opened from the background): after one wait, and only if Android did ask for a confirmation and that session is
     // still waiting (not installing, not gone), the card offers «Instalar» again. One check per return to the app, not a poll.
+    // Fourth review: the wait belongs to Aura being on screen — it is cancelled when Aura leaves (the confirmation reopened
+    // from Recents) and only decides while Aura is still in front.
     DisposableEffect(lifecycleOwner) {
+        var stallCheck: kotlinx.coroutines.Job? = null
         val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) {
+                stallCheck?.cancel()
+                stallCheck = null
+            }
             if (event == Lifecycle.Event.ON_RESUME && step == UpdateBannerRules.Step.PERMISSION && canInstallPackages(context)) {
                 step = UpdateBannerRules.Step.NONE
             }
             if (event == Lifecycle.Event.ON_RESUME && step == UpdateBannerRules.Step.INSTALLING) {
                 val attempt = installAttempt
-                lifecycleOwner.lifecycleScope.launch {
+                stallCheck?.cancel()
+                stallCheck = lifecycleOwner.lifecycleScope.launch {
                     kotlinx.coroutines.delay(UpdateBannerRules.INSTALL_STALL_MS)
+                    if (!lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return@launch
                     if (step != UpdateBannerRules.Step.INSTALLING || installAttempt != attempt) return@launch
                     val sessionId = UpdateSessionInstaller.currentSessionId
                     val progress = withContext(Dispatchers.IO) { UpdateSessionInstaller.sessionProgress(context, sessionId) }
@@ -238,7 +252,10 @@ fun UpdateBannerHost(offer: UpdateOffer?, shown: Boolean, modifier: Modifier = M
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+        onDispose {
+            stallCheck?.cancel()
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
     }
 
     val postponed = offer != null && remember(offer.tag, postponedTag, postponedAt) {
@@ -396,7 +413,11 @@ private fun UpdateCard(
     val notifies = remember(phase) { UpdateSessionInstaller.canNotifyWhenDone(context) }
     val appFolder = remember(phase) { UpdateBackup.usesAppFolder(context) }
     val closeText = stringResource(if (notifies) R.string.update_card_close_notify else R.string.update_card_close_plain)
-    val copyText = stringResource(if (appFolder) R.string.update_card_copy_app_folder else R.string.update_card_copy_downloads)
+    val copyText = if (appFolder) {
+        stringResource(R.string.update_card_copy_app_folder, context.packageName)
+    } else {
+        stringResource(R.string.update_card_copy_downloads)
+    }
     val notes = remember(offer.tag) { UpdateBannerRules.noteLines(offer.changelog.flatMap { it.items }) }
     var notesOpen by rememberSaveable(offer.tag) { mutableStateOf(false) }
 

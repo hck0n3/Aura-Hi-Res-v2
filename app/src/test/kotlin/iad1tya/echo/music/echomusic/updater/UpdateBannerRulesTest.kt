@@ -101,6 +101,10 @@ class UpdateBannerRulesTest {
         assertTrue(UpdateBannerRules.resultApplies(resultSessionId = 42, currentSessionId = 42))
         assertFalse(UpdateBannerRules.resultApplies(41, 42))
         assertFalse("no session pending", UpdateBannerRules.resultApplies(42, -1))
+        // Only a session that waits may be abandoned; one the system is installing never (fourth review).
+        assertTrue(UpdateBannerRules.mayAbandon(active = false, progress = 0.8f))
+        assertFalse(UpdateBannerRules.mayAbandon(active = true, progress = 0.8f))
+        assertFalse(UpdateBannerRules.mayAbandon(active = false, progress = 0.9f))
     }
 
     @Test

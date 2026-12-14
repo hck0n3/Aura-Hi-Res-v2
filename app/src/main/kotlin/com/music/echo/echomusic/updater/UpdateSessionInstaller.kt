@@ -49,21 +49,34 @@ object UpdateSessionInstaller {
         data class Failed(override val sessionId: Int, val status: Int) : Result
     }
 
+    /** [install]'s answer when the system is already installing one of Aura's sessions: the card keeps «Instalando…». */
+    const val ALREADY_INSTALLING = -2
+
     /** The session the card is waiting for; -1 when none. */
     @Volatile
     var currentSessionId: Int = -1
         private set
 
-    /** Abandons this app's own sessions that are still open or waiting for a confirmation («Posponer», a new «Instalar»). */
-    fun abandonOwnSessions(context: Context) {
+    /**
+     * Abandons this app's own sessions that are waiting for a confirmation («Posponer», a new «Instalar»). Never one the
+     * system is already installing (active, or past 0.8): abandoning it could break the install the user just confirmed
+     * (fourth review of row 1244). Returns false when such a session was left alone.
+     */
+    fun abandonOwnSessions(context: Context): Boolean {
         val ctx = context.applicationContext
         val installer = ctx.packageManager.packageInstaller
+        var leftInstalling = false
         runCatching {
             installer.mySessions.filter { it.appPackageName == ctx.packageName }.forEach { old ->
-                runCatching { installer.abandonSession(old.sessionId) }
+                if (UpdateBannerRules.mayAbandon(old.isActive, old.progress)) {
+                    runCatching { installer.abandonSession(old.sessionId) }
+                } else {
+                    leftInstalling = true
+                }
             }
         }
-        currentSessionId = -1
+        if (!leftInstalling) currentSessionId = -1
+        return !leftInstalling
     }
 
     /** The session's progress as Android reports it, or null when the session no longer exists (installed or finished). */
@@ -119,15 +132,20 @@ object UpdateSessionInstaller {
     internal const val MARKER_WINDOW_MS = 60L * 60L * 1000L
 
     /**
-     * Writes [apk] into a new session and commits it; returns its id, or -1 when the session could not even be created or
-     * written. The new session becomes [currentSessionId] before the commit, so its answers are never mistaken for stale ones.
+     * Writes [apk] into a new session and commits it; returns its id, -1 when the session could not even be created or
+     * written, or [ALREADY_INSTALLING]. The new session becomes [currentSessionId] before the commit, so its answers are never
+     * mistaken for stale ones.
      */
     fun install(context: Context, apk: File, version: String): Int {
         val ctx = context.applicationContext
         val installer = ctx.packageManager.packageInstaller
         // Row 1244 (review): a session left waiting for a confirmation the user never answered is abandoned first, so a new
         // «Instalar» never stacks a second pending install of the same APK. Their ABORTED answers name the old ids: ignored.
-        abandonOwnSessions(ctx)
+        // One the system is already installing is left alone, and no second session is opened next to it.
+        if (!abandonOwnSessions(ctx)) {
+            Timber.tag(TAG).i("an install is already running; no new session")
+            return if (currentSessionId > 0) currentSessionId else ALREADY_INSTALLING
+        }
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
             setAppPackageName(ctx.packageName)
             setSize(apk.length())

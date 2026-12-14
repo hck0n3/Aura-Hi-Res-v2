@@ -111,6 +111,6 @@
     <string name="update_done_body">You now have %1$s. Tap to open.</string>
     <string name="update_card_close_notify">Aura will close for a moment to install and will let you know when it is done.</string>
     <string name="update_card_close_plain">Aura will close for a moment to install; open it again when it is done.</string>
-    <string name="update_card_copy_downloads">A copy of your library is saved first in Downloads/Aura (or in your automatic backups folder).</string>
-    <string name="update_card_copy_app_folder">A copy of your library is saved first in Aura\'s own folder, Android/data/…/Download/Aura (or in your automatic backups folder).</string>
+    <string name="update_card_copy_downloads">First, Aura saves a copy of your library in Downloads/Aura (or in your automatic backups folder).</string>
+    <string name="update_card_copy_app_folder">First, Aura saves a copy of your library in Android/data/%1$s/files/Download/Aura (or in your automatic backups folder). That copy is deleted if you uninstall Aura or clear its data.</string>
 </resources>
