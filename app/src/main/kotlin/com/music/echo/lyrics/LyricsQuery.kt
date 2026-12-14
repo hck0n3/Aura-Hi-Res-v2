@@ -38,8 +38,9 @@ object LyricsQuery {
      */
     private val BRACKETED_NOISE = Regex(
         """\s*[(\[]\s*(?:
-            official(?:\s+(?:music|lyric|lyrics|video|audio|visualizer|visualiser|hd|4k))*\s*(?:video|audio|visualizer|visualiser)?
+            official(?:\s+(?:music|lyric|lyrics|video|audio|visualizer|visualiser|hd|4k|mv|m/v))*\s*(?:video|audio|visualizer|visualiser)?
             |lyrics?(?:\s+video)?
+            |(?:letra|lyrics?)\s*/\s*(?:letra|lyrics?)
             |audio
             |visuali[sz]er
             |m/?v
@@ -56,9 +57,9 @@ object LyricsQuery {
         setOf(RegexOption.IGNORE_CASE, RegexOption.COMMENTS),
     )
 
-    /** The same noise when it trails without brackets: "Song - Official Video". */
+    /** The same noise when it trails without brackets: "Song - Official Video", and a bare "Song M/V". */
     private val TRAILING_NOISE = Regex(
-        """\s*[-–—|]\s*(?:official\s+(?:music\s+)?video|official\s+audio|lyrics?\s+video|visuali[sz]er|m/?v)\s*$""",
+        """(?:\s*[-–—|]\s*(?:official\s+(?:music\s+)?video|official\s+audio|lyrics?\s+video|visuali[sz]er|m/?v)|\s+m/?v)\s*$""",
         RegexOption.IGNORE_CASE,
     )
 

@@ -44,6 +44,15 @@ class LyricsQueryTest {
         assertEquals("Hello", clean("Hello (Official HD Video)"))
         assertEquals("Hello", clean("Hello (Official Video HD)"))
         assertEquals("Hello", clean("Hello [Official 4K Video]"))
+        // Review 7: MV tags and Letra/Lyrics combos.
+        assertEquals("Blueming", clean("Blueming [Official MV]"))
+        assertEquals("Blueming", clean("Blueming (Official M/V)"))
+        assertEquals("'How You Like That'", clean("'How You Like That' M/V"))
+        assertEquals("How You Like That", clean("How You Like That MV"))
+        assertEquals("DÁKITI", clean("DÁKITI (Letra/Lyrics)"))
+        assertEquals("DÁKITI", clean("DÁKITI (Lyrics/Letra)"))
+        // A word that merely ends in «mv» is not the tag.
+        assertEquals("Song Kmv", clean("Song Kmv"))
     }
 
     @Test

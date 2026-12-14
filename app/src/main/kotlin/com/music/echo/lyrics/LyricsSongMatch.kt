@@ -19,7 +19,9 @@ import kotlin.math.abs
  * Review of row 1233: a leading «X - » is not part of the title when X credits one of our artists or one of the hit's (a
  * YouTube video «Artista - Título (Video Oficial)», a channel upload «Adele - Hello (Lyrics)» by «7clouds», an untagged
  * «Adele - Hello.mp3», «Bad Bunny x Jhay Cortez - Dákiti»; X is split like a credit list), never any other prefix. When X
- * credits one of the hit's artists, the title has named the artist, so the artist check is met. With no artist of ours, or the
+ * credits one of the hit's artists, the title has named the artist, so the artist check is met. The dash may be «-», «–» or «—».
+ * Names are compared by whole words («Daddy Yankee» is in «Luis Fonsi, Daddy Yankee»; «Eve» is not in «Steve Aoki», review 7
+ * of row 1233). With no artist of ours, or the
  * local scanner's «unknown artist» name ([unknownArtistName]), the artist does not decide. Otherwise names must be equal once
  * normalized: a Traditional and a Simplified Chinese spelling (周杰倫 / 周杰伦) are different names here (accepted cost, row 1233).
  */
@@ -49,7 +51,7 @@ object LyricsSongMatch {
         if (wantedTitle.isEmpty() || titleKey(theirTitle.orEmpty(), artistNames) != wantedTitle) return false
         val titleCreditsTheirArtist = leadingCredit(title)?.first?.any { it in theirNames } == true
         if (!titleCreditsTheirArtist && wantedArtists.isNotEmpty() && theirArtists.isNotEmpty() &&
-            wantedArtists.none { ours -> theirArtists.any { it == ours || it.contains(ours) || ours.contains(it) } }
+            wantedArtists.none { ours -> theirArtists.any { sameName(it, ours) } }
         ) return false
         if (durationSeconds > 0 && theirSeconds != null && theirSeconds > 0 &&
             abs(theirSeconds - durationSeconds) > DURATION_TOLERANCE_SECONDS
@@ -82,12 +84,22 @@ object LyricsSongMatch {
     private fun creditNames(credit: String): List<String> =
         (credit.split(CREDIT_SEPARATOR).map(::normalize) + normalize(credit)).filter { it.isNotEmpty() }
 
-    /** «X - rest» as X's [creditNames] and rest; null without a credit before « - ». */
+    /** The dash between a credit and the title: «-», «–» or «—» with a space on each side. */
+    private val CREDIT_DASH = Regex("""\s[-–—]\s""")
+
+    /** «X - rest» as X's [creditNames] and rest; null without a credit before the dash. */
     private fun leadingCredit(title: String): Pair<List<String>, String>? {
-        val dash = title.indexOf(" - ")
-        if (dash <= 0) return null
-        val names = creditNames(title.substring(0, dash))
-        return if (names.isEmpty()) null else names to title.substring(dash + 3)
+        val dash = CREDIT_DASH.find(title)?.takeIf { it.range.first > 0 } ?: return null
+        val names = creditNames(title.substring(0, dash.range.first))
+        return if (names.isEmpty()) null else names to title.substring(dash.range.last + 1)
+    }
+
+    /** Two normalized names are the same artist when one is the other's words, in order, whole («eve» ≠ «steve aoki»). */
+    private fun sameName(a: String, b: String): Boolean {
+        val x = a.split(' ')
+        val y = b.split(' ')
+        val (shorter, longer) = if (x.size <= y.size) x to y else y to x
+        return (0..longer.size - shorter.size).any { i -> longer.subList(i, i + shorter.size) == shorter }
     }
 
     private fun titleKey(title: String, artistNames: List<String>): String {
@@ -100,8 +112,10 @@ object LyricsSongMatch {
         )
     }
 
+    /** The credited names; a name that is only a separator word (the band «X») is kept whole, not read as no artist. */
     private fun artistKeys(artist: String): List<String> =
         artist.split(ARTIST_SEPARATOR).map(::normalize).filter { it.isNotEmpty() }
+            .ifEmpty { listOf(normalize(artist)).filter { it.isNotEmpty() } }
 
     private fun normalize(text: String): String =
         Normalizer.normalize(text.lowercase(), Normalizer.Form.NFD)

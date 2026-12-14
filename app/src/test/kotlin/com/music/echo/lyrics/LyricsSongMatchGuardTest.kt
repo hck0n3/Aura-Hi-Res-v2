@@ -168,6 +168,41 @@ class LyricsSongMatchGuardTest {
         assertTrue(LyricsSongMatch.isSameSong("Simon y Garfunkel - The Boxer", "", 308, "The Boxer", "Simon and Garfunkel", 308.0))
         // A different song by the credited artist is still another song.
         assertFalse(LyricsSongMatch.isSameSong("Bad Bunny ft. Jhay Cortez - Dakiti", "Bad Bunny", 205, "Yo Perreo Sola", "Bad Bunny", 205.0))
+        // The artist check is waived only when the credit names an artist of the HIT, not one of ours (review 7).
+        assertFalse(LyricsSongMatch.isSameSong("Adele - Hello", "Adele", 295, "Hello", "Lionel Richie", 295.0))
+    }
+
+    @Test
+    fun `artist names are compared by whole words, not by letters inside another name`() {
+        // Review 7 of row 1233.
+        assertFalse(LyricsSongMatch.isSameSong("Song", "Eve", 200, "Song", "Steve Aoki", 200.0))
+        assertFalse(LyricsSongMatch.isSameSong("Song", "Sia", 200, "Song", "Asia", 200.0))
+        assertFalse(LyricsSongMatch.isSameSong("Song", "X", 200, "Song", "Xavier", 200.0))
+        assertTrue(LyricsSongMatch.isSameSong("Despacito", "Daddy Yankee", 228, "Despacito", "Luis Fonsi, Daddy Yankee", 228.0))
+        assertTrue(LyricsSongMatch.isSameSong("Despacito", "Luis Fonsi feat. Daddy Yankee", 228, "Despacito", "Daddy Yankee", 228.0))
+        assertTrue(LyricsSongMatch.isSameSong("Blinding Lights", "Weeknd", 200, "Blinding Lights", "The Weeknd", 200.0))
+        assertTrue(LyricsSongMatch.isSameSong("Bohemian Rhapsody", "Queen & David Bowie", 357, "Bohemian Rhapsody", "Queen", 357.0))
+    }
+
+    @Test
+    fun `common video titles are the song, and another song is still rejected`() {
+        // Review 7 of row 1233: «–»/«—» before the title, [Official MV], a bare M/V, quotes, Letra/Lyrics.
+        assertTrue(LyricsSongMatch.isSameSong("Imagine Dragons – Believer (Official Video)", "Imagine Dragons", 204, "Believer", "Imagine Dragons", 204.0))
+        assertTrue(LyricsSongMatch.isSameSong("Imagine Dragons — Believer", "", 204, "Believer", "Imagine Dragons", 204.0))
+        assertTrue(LyricsSongMatch.isSameSong("IU - Blueming [Official MV]", "IU", 217, "Blueming", "IU", 217.0))
+        assertTrue(LyricsSongMatch.isSameSong("IU - Blueming (Official MV)", "IU", 217, "Blueming", "IU", 217.0))
+        assertTrue(LyricsSongMatch.isSameSong("BLACKPINK - 'How You Like That' M/V", "BLACKPINK", 182, "How You Like That", "BLACKPINK", 182.0))
+        assertTrue(LyricsSongMatch.isSameSong("BLACKPINK - “How You Like That” MV", "BLACKPINK", 182, "How You Like That", "BLACKPINK", 182.0))
+        assertTrue(LyricsSongMatch.isSameSong("BLACKPINK - ‘How You Like That’", "BLACKPINK", 182, "How You Like That", "BLACKPINK", 182.0))
+        assertTrue(LyricsSongMatch.isSameSong("BLACKPINK - \"How You Like That\"", "BLACKPINK", 182, "How You Like That", "BLACKPINK", 182.0))
+        assertTrue(LyricsSongMatch.isSameSong("Bad Bunny - DÁKITI (Letra/Lyrics)", "Bad Bunny", 205, "Dakiti", "Bad Bunny", 205.0))
+        assertTrue(LyricsSongMatch.isSameSong("Bad Bunny - DÁKITI (Lyrics/Letra)", "Bad Bunny", 205, "Dakiti", "Bad Bunny", 205.0))
+        assertFalse(LyricsSongMatch.isSameSong("Imagine Dragons – Believer (Official Video)", "Imagine Dragons", 204, "Thunder", "Imagine Dragons", 204.0))
+        assertFalse(LyricsSongMatch.isSameSong("IU - Blueming [Official MV]", "IU", 217, "Palette", "IU", 217.0))
+        assertFalse(LyricsSongMatch.isSameSong("BLACKPINK - 'How You Like That' M/V", "BLACKPINK", 182, "Kill This Love", "BLACKPINK", 182.0))
+        assertFalse(LyricsSongMatch.isSameSong("Bad Bunny - DÁKITI (Letra/Lyrics)", "Bad Bunny", 205, "Yo Perreo Sola", "Bad Bunny", 205.0))
+        // A prefix that names nobody is still part of the title, with any dash.
+        assertFalse(LyricsSongMatch.isSameSong("Live – Believer", "Imagine Dragons", 204, "Believer", "Imagine Dragons", 204.0))
     }
 
     @Test
