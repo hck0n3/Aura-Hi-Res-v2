@@ -305,6 +305,7 @@ class CloudSignInStepsTest {
             "val refusedDrives = mutableSetOf<String>()",
             "if (failure != CloudFailure.RECONNECT) failure = CloudLoginPolicy.classifyStep(out.error)",
             "val drive = offeredDrive",
+            "var refusal = false",
             "if (drive != null && CloudLoginPolicy.isDriveRefusal(status)) {\n" +
                 "                    refusedDrives += drive\n" +
                 "                    refusal = true\n" +
