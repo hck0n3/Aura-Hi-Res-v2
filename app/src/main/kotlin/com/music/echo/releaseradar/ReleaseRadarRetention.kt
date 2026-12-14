@@ -162,7 +162,7 @@ object ReleaseRadarRetention {
     ): List<String> = known.filter { row ->
         row.source == SOURCE_YT && !isHiddenYt(row) && !isExpired(row, today) && row.id !in kept && (
             (row.artistId.isNotBlank() && row.artistId in settledArtistIds) ||
-                matchTitle(row.artist).let { it.isNotEmpty() && it in settledNames }
+                matchArtist(row.artist).let { it.isNotEmpty() && it in settledNames }
             )
     }.map { it.id }
 
@@ -251,6 +251,14 @@ object ReleaseRadarRetention {
         iad1tya.echo.music.ui.screens.artist.ArtistDiscography.fold(raw.lowercase().replace(FEAT, " "))
 
     /**
+     * Row 1266 (owner 2026-12-14): [matchTitle] for an artist's NAME. [matchTitle] keeps only a-z and 0-9, so a name in another script
+     * («아이유», «米津玄師», «عمرو دياب») was "": it matched no YouTube Music album and every such artist was one in the pass. A name with a
+     * letter of another script ([ReleaseRadarMatching.hasNonLatinLetter]) keeps its letters ([foldTitle]); a Latin name is [matchTitle]
+     * as before (its stored Spotify id is still found).
+     */
+    fun matchArtist(raw: String): String = if (ReleaseRadarMatching.hasNonLatinLetter(raw)) foldTitle(raw) else matchTitle(raw)
+
+    /**
      * The strict title/artist filter of the radar's YouTube Music album search (`ReleaseRadarWorker.matchSpotifyToYoutubeAlbum`), in
      * YouTube's order. A candidate passes only when BOTH hold ([matchTitle] form):
      *  - ARTIST: one of its artists equals, contains, or is contained in [artistName] (collaborations, «Artist & Guest» listings);
@@ -262,14 +270,14 @@ object ReleaseRadarRetention {
      */
     fun strictMatches(items: List<AlbumItem>, albumName: String, artistName: String): List<AlbumItem> {
         val wantedTitle = matchTitle(albumName)
-        val wantedArtist = matchTitle(artistName)
+        val wantedArtist = matchArtist(artistName)
         if (wantedTitle.isBlank() || wantedArtist.isBlank()) return emptyList()
         return items.filter { item ->
             val candidateTitle = matchTitle(item.title)
             val titleOk = (candidateTitle.isNotBlank() && (candidateTitle == wantedTitle || candidateTitle.contains(wantedTitle))) ||
                 exactTitle(albumName, item.title)
             titleOk && item.artists.orEmpty().any { a ->
-                val candidateArtist = matchTitle(a.name)
+                val candidateArtist = matchArtist(a.name)
                 candidateArtist.isNotBlank() && (
                     candidateArtist == wantedArtist ||
                         candidateArtist.contains(wantedArtist) ||

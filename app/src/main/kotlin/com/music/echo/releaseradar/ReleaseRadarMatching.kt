@@ -18,10 +18,26 @@ data class ReleaseCandidate(
 object ReleaseRadarMatching {
     private fun norm(s: String) = s.lowercase().replace(Regex("[^a-z0-9]"), "")
 
+    /**
+     * Row 1266 (owner 2026-12-14, «sin repetir»): the artist half of the radar's keys. [norm] keeps only a-z and 0-9, so every name
+     * written in another script (Korean, Japanese, Arabic…) was the same empty key and one such artist's release pushed out all the
+     * others ([onePerArtist]). A name with a letter of another script keeps its letters ([ArtistDiscography.fold], no spaces); a Latin
+     * name keeps its old key, so the stored rows and lookups still match.
+     */
+    fun artistKey(artist: String): String =
+        if (hasNonLatinLetter(artist)) iad1tya.echo.music.ui.screens.artist.ArtistDiscography.fold(artist).replace(" ", "") else norm(artist)
+
+    /** Row 1266: a letter of a script other than Latin (accents, «ø», «ß» and digits are Latin or common: those names keep their key). */
+    fun hasNonLatinLetter(text: String): Boolean = text.codePoints().anyMatch { cp ->
+        Character.isLetter(cp) && Character.UnicodeScript.of(cp).let {
+            it != Character.UnicodeScript.LATIN && it != Character.UnicodeScript.COMMON && it != Character.UnicodeScript.INHERITED
+        }
+    }
+
     fun dedupeKey(c: ReleaseCandidate): String = dedupeKey(c.artist, c.title)
 
-    /** The same key before a candidate exists (the worker looks a release up in the table by it). */
-    fun dedupeKey(artist: String, title: String): String = norm(artist) + "|" + norm(title)
+    /** The same key before a candidate exists (the worker looks a release up in the table by it). Row 1266: the artist by [artistKey]. */
+    fun dedupeKey(artist: String, title: String): String = artistKey(artist) + "|" + norm(title)
 
     /** Keep one per key; prefer source "yt" (directly playable). */
     fun dedupe(items: List<ReleaseCandidate>): List<ReleaseCandidate> =
@@ -34,7 +50,7 @@ object ReleaseRadarMatching {
      * (a followed release wins ties so the priority artist survives the cap).
      */
     fun onePerArtist(items: List<ReleaseCandidate>): List<ReleaseCandidate> =
-        items.groupBy { norm(it.artist) }
+        items.groupBy { artistKey(it.artist) }
             .values
             .map { group ->
                 group.maxWithOrNull(
@@ -54,7 +70,7 @@ object ReleaseRadarMatching {
         followed: (T) -> Boolean,
         cap: Int,
     ): List<T> =
-        items.groupBy { norm(artist(it)) }
+        items.groupBy { artistKey(artist(it)) }
             .values
             .map { group -> group.maxWithOrNull(compareBy<T> { date(it) }.thenBy { followed(it) })!! }
             .sortedWith(compareByDescending<T> { followed(it) }.thenByDescending { date(it) })

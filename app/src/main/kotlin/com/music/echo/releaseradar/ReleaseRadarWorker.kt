@@ -117,6 +117,60 @@ class ReleaseRadarWorker(
      */
     @Volatile private var appleCardTypes: Map<String, Pair<String, Int>> = emptyMap()
 
+    /** Row 1266: the kept store-artist verdicts ([RadarIdentity]), read once a pass and stored by [saveIdentity]. */
+    private val identity: java.util.concurrent.ConcurrentHashMap<String, RadarIdentity.Verdict> by lazy {
+        java.util.concurrent.ConcurrentHashMap(
+            RadarIdentity.read(context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE).getStringSet(IDENTITY_KEY, null).orEmpty()),
+        )
+    }
+
+    /** Row 1266: each channel's own titles, read at most once a pass (only for a store artist with no verdict kept). */
+    private val channelTitles = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
+
+    /** Row 1266: this pass's identity checks — proven, not proven, could not be told, channel pages read (counts only, rule 4). */
+    private val identityCounts = java.util.concurrent.atomic.AtomicIntegerArray(4)
+
+    /**
+     * Row 1266 (owner 2026-12-14, «sin cosas que nada que ver con el artista»): whether the store's artist [storeArtistId], found by
+     * [artist]'s NAME, is him — the artist page's proof ([RadarIdentity.proves]) on [storeTitles] (that store artist's releases) and his
+     * channel's own shelves. Null when it cannot be told this pass (no YouTube Music channel, his page did not answer or listed
+     * nothing): nothing of that store artist is added then. A kept verdict asks nothing ([RadarIdentity.known]): a store artist proven
+     * once keeps his releases also when the page fails later.
+     */
+    private suspend fun sameArtist(
+        store: String,
+        storeArtistId: String,
+        artist: iad1tya.echo.music.db.entities.ArtistEntity,
+        storeTitles: List<String>,
+        today: LocalDate,
+    ): Boolean? {
+        val verdict = if (storeArtistId.isBlank() || !RadarIdentity.checkable(artist.id)) {
+            null
+        } else {
+            val key = RadarIdentity.key(store, storeArtistId, artist.id)
+            RadarIdentity.known(identity[key], today) ?: run {
+                val own = channelTitles[artist.id] ?: YouTube.artist(artist.id).getOrNull()
+                    ?.let { iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.ownTitlesOf(it.sections) }
+                    ?.takeIf { it.isNotEmpty() }
+                    ?.also {
+                        channelTitles[artist.id] = it
+                        identityCounts.incrementAndGet(3)
+                    }
+                own?.let { RadarIdentity.proves(storeTitles, it, artist.name) }
+                    ?.also { identity[key] = RadarIdentity.Verdict(it, today.toEpochDay()) }
+            }
+        }
+        identityCounts.incrementAndGet(if (verdict == null) 2 else if (verdict) 0 else 1)
+        return verdict
+    }
+
+    /** Row 1266: the verdicts kept, only those of channels still subscribed. */
+    private suspend fun saveIdentity(database: MusicDatabase) {
+        val channels = database.artistsBookmarkedByNameAsc().first().mapTo(HashSet()) { it.artist.id }
+        context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE).edit()
+            .putStringSet(IDENTITY_KEY, RadarIdentity.write(identity, channels)).apply()
+    }
+
     /**
      * Row 968: an [automatic] pass (worker, Novedades' entry) that waited for [PASS_LOCK] behind another one checks the 6 h gate
      * again: on first launch the install seed and the first entry no longer run two full passes back to back.
@@ -206,6 +260,8 @@ class ReleaseRadarWorker(
                 }
             }
 
+            // Row 1266: what the identity checks of this gather learned is kept before anything below can be cancelled.
+            saveIdentity(database)
             val upgrade = ReleaseRadarRetention.upgradeYtRows(known.values, items)
             val staleYtIds = ReleaseRadarRetention.staleYtRows(
                 known.values, itunesSettled.first, itunesSettled.second, upgrade.upserts.mapTo(HashSet()) { it.id } + items.map { it.id }, today,
@@ -327,6 +383,12 @@ class ReleaseRadarWorker(
                 "RADAR_APPLE rows=%d new=%d upcoming=%d dropped=%d",
                 apple.rows.size, appleNewCount, apple.upcoming.size, apple.dropUpcomingIds.size,
             )
+            saveIdentity(database)
+            // Row 1266: counts only (rule 4) — store artists proven, not proven, not provable this pass, and channel pages read.
+            Timber.tag(TAG).i(
+                "RADAR_IDENTITY proven=%d notProven=%d unknown=%d pages=%d",
+                identityCounts.get(0), identityCounts.get(1), identityCounts.get(2), identityCounts.get(3),
+            )
             // Row 968: Apple alone answered — the pass counts too.
             if (!answeredBeforeLastStep && sourceAnswered) prefs.edit().putLong(LAST_RUN_KEY, System.currentTimeMillis()).apply()
 
@@ -405,6 +467,11 @@ class ReleaseRadarWorker(
         // only filtered the 50-item «What's new» feed, so their own releases were never scanned; now each is resolved to its Spotify
         // artist (exact name, cached) and its discography scanned too.
         val auraOnSpotify = resolveOnSpotify(bookmarked.map { it.name }, followedSpotify)
+        // Row 1266: a Spotify artist found only by an Aura subscription's NAME (not followed on Spotify) adds nothing until his
+        // discography proves he is that subscription ([sameArtist]); a namesake's releases were listed as his.
+        val followedSpotifyIds = followedSpotify.mapTo(HashSet()) { it.id }
+        val byName = auraOnSpotify.filter { it.id !in followedSpotifyIds }
+            .associate { found -> found.id to bookmarked.firstOrNull { it.name == found.name } }
         // Aura subscriptions first: with more Spotify follows than MAX_ARTISTS_SCAN they would otherwise never be scanned.
         // Row 968: with more than MAX_ARTISTS_SCAN, each pass scans the next MAX_ARTISTS_SCAN of the list (scanShare).
         val scanArtists = (auraOnSpotify + followedSpotify).map { it to true }
@@ -427,12 +494,16 @@ class ReleaseRadarWorker(
             scanArtists.map { (artist, followed) ->
                 async {
                     semaphore.withPermit {
-                        runCatching { Spotify.artistDiscography(artist.id).getOrThrow() }
+                        val albums = runCatching { Spotify.artistDiscography(artist.id).getOrThrow() }
                             .onSuccess { discoSuccesses.incrementAndGet() }
                             .onFailure { if (it !is kotlin.coroutines.cancellation.CancellationException) Timber.tag(TAG).w("Discography failed for an artist: %s", iad1tya.echo.music.utils.privacySafeSummary(it)) }
                             .getOrDefault(emptyList())
                             .onEach { album -> if (album.id.isNotBlank()) parseExactDate(album.releaseDate)?.let { spotifyDates[album.id] = it } }
-                            .toReleaseHits(artist.name, followed, today, windowStart)
+                        // Row 1266: unproven (or not provable this pass), none of his releases.
+                        if (artist.id in byName && albums.isNotEmpty() && byName[artist.id]
+                                ?.let { sameArtist(RadarIdentity.SPOTIFY, artist.id, it, albums.map { album -> album.name }, today) } != true
+                        ) return@withPermit emptyList<SpotifyReleaseHit>()
+                        albums.toReleaseHits(artist.name, followed, today, windowStart)
                     }
                 }
             }.awaitAll().flatten()
@@ -447,6 +518,11 @@ class ReleaseRadarWorker(
         val feedReleases = feedResult.getOrNull()?.albums?.items.orEmpty().mapNotNull { album ->
             val artistName = album.artists.firstOrNull()?.name ?: return@mapNotNull null
             if (artistName.lowercase() !in followedNames) return@mapNotNull null
+            // Row 1266: the name alone is not the artist — only a Spotify artist he follows there, or one proven his Aura subscription.
+            val artistId = album.artists.firstOrNull()?.id.orEmpty()
+            val proven = artistId in followedSpotifyIds || byName[artistId]
+                ?.let { identity[RadarIdentity.key(RadarIdentity.SPOTIFY, artistId, it.id)]?.proven } == true
+            if (!proven) return@mapNotNull null
             val date = parseExactDate(album.releaseDate) ?: return@mapNotNull null
             if (date.isBefore(windowStart) || date.isAfter(today)) return@mapNotNull null
             SpotifyReleaseHit(album, artistName, date, followed = artistName.lowercase() in followedNames)
@@ -604,10 +680,16 @@ class ReleaseRadarWorker(
             artists.map { artist ->
                 async {
                     semaphore.withPermit {
-                        val hits = iad1tya.echo.music.utils.iTunesDiscography.fetchAlbumMeta(artist.name)
-                        if (hits.isNotEmpty()) answered.incrementAndGet()
-                        AppleReleases.artistIdFromAlbums(artist.name, hits.map { it.artistName to it.artistId })
-                            ?.let { appleIds[AppleReleases.nameKey(artist.name)] = it }
+                        val found = iad1tya.echo.music.utils.iTunesDiscography.fetchAlbumMeta(artist.name)
+                        if (found.isNotEmpty()) answered.incrementAndGet()
+                        val appleId = AppleReleases.artistIdFromAlbums(artist.name, found.map { it.artistName to it.artistId })
+                        appleId?.let { appleIds[AppleReleases.nameKey(artist.name)] = it }
+                        // Row 1266: only the albums of the iTunes artist proven to be this subscription ([sameArtist]); a namesake's, or
+                        // an artist not provable this pass, none (and he is not settled: his year-only rows stay).
+                        val own = found.filter { it.artistId == appleId }
+                        val hits = if (appleId != null && own.isNotEmpty() &&
+                            sameArtist(RadarIdentity.APPLE, appleId, artist, own.map { it.title }, today) == true
+                        ) own else emptyList()
                         val newest = hits.mapNotNull { hit -> parseExactDate(hit.releaseDate)?.let { hit to it } }
                             .filter { (_, date) -> !date.isBefore(windowStart) && !date.isAfter(today) }
                             .maxByOrNull { (_, date) -> date }
@@ -727,7 +809,15 @@ class ReleaseRadarWorker(
         }
         if (answered.isEmpty()) return onlyUnfollowed
         sourceAnswered = true
-        val split = AppleReleases.split(releases, answered, today, windowStart)
+        // Row 1266: Apple's artist was found by the subscription's NAME — only one proven his ([sameArtist]) gives releases and cards. A
+        // namesake answered with nothing (his cards go below); one not provable this pass did not answer (his cards stay as they are).
+        val sameArtists = answered.associateWith { appleId ->
+            byAppleId[appleId]?.let { artist ->
+                sameArtist(RadarIdentity.APPLE, appleId, artist, releases.filter { it.artistId == appleId }.map { it.title }, today)
+            }
+        }
+        val provenIds = sameArtists.filterValues { it == true }.keys
+        val split = AppleReleases.split(releases, provenIds, today, windowStart)
         // Row 1215 (fifth review): each Apple card's type, for a «Guardar al estrenarse» card searched on its last day ([savePresaved]).
         appleCardTypes = appleCardTypes + (split.released + split.upcoming).associate { release ->
             AppleReleases.UPCOMING_ID_PREFIX + release.appleId to (
@@ -817,7 +907,7 @@ class ReleaseRadarWorker(
         val foundAll = found.map { it.toEntity(artistIdFor(it, artists)) }
         val releasedRows = known.values + items + foundAll
         val previous = existing.associateBy { it.id }
-        val answeredArtists = answered.mapNotNullTo(HashSet()) { byAppleId[it]?.id }
+        val answeredArtists = sameArtists.filterValues { it != null }.keys.mapNotNullTo(HashSet()) { byAppleId[it]?.id }
         // Row 1215 (fifth/sixth reviews): «Guardar al estrenarse» follows the release when Apple gives it under a new id (a pre-order's
         // id replaced at release): only from a marked card Apple no longer gives at all (its artist answered), to a card of the same
         // release ([AppleReleases.sameCardRelease], one way) on the SAME day — never to the single «X - Single» a week before the marked album «X»,
@@ -940,9 +1030,10 @@ class ReleaseRadarWorker(
     /**
      * Normalizes a title/artist for tolerant-but-safe comparison: strips diacritics (é→e), lowercases,
      * removes feat./ft./featuring markers, and reduces punctuation to single spaces. Used by
-     * [matchSpotifyToYoutubeAlbum] so "Beyoncé" ≈ "Beyonce" and "Album (Deluxe)" ≈ "album deluxe".
+     * [matchSpotifyToYoutubeAlbum] so "Beyoncé" ≈ "Beyonce" and "Album (Deluxe)" ≈ "album deluxe". Row 1266: every caller passes an
+     * artist's name, so a name in another script keeps its letters ([ReleaseRadarRetention.matchArtist]; it was "" for all of them).
      */
-    private fun normalizeForMatch(raw: String): String = ReleaseRadarRetention.matchTitle(raw)
+    private fun normalizeForMatch(raw: String): String = ReleaseRadarRetention.matchArtist(raw)
 
     /**
      * Parses a Spotify release-date string to an exact [LocalDate]. Accepts full ISO datetimes
@@ -1407,6 +1498,9 @@ class ReleaseRadarWorker(
 
         /** Subscribed-in-Aura artist name (folded) → Apple Music artist id, "" when Apple has none ([AppleReleases.resolveArtistIds]). */
         private const val APPLE_IDS_KEY = "release_radar_apple_ids"
+
+        /** Row 1266: the store-artist verdicts of [RadarIdentity] ("store\tstoreArtistId\tchannelId\t1|0\tepochDay"). */
+        private const val IDENTITY_KEY = "release_radar_identity"
 
         /** When the Apple step last met the iTunes rate limit ([AppleReleases.coolingDown]). */
         private const val APPLE_LIMITED_AT_KEY = "release_radar_apple_limited_at"
