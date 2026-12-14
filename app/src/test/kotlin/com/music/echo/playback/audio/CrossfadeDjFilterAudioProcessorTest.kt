@@ -196,7 +196,9 @@ class CrossfadeDjFilterAudioProcessorTest {
             dj.configure(AudioProcessor.AudioFormat(rate, 2, enc))
             dj.sweep(CrossfadeDjFilterAudioProcessor.FilterType.HIGH_PASS, CrossfadeDjSweep.highPassCutoffHz(0f))
             dj.flush()
-            val samples = DoubleArray(1024) { 0.4 + 0.1 * sin(2 * PI * 100 * it / rate) }
+            // Row 1206: the high-pass now starts at ~180 Hz, so the tone sits in its stop band at 25 Hz (it was 100 Hz
+            // under the old ~1.6 kHz start; 100 Hz would now leak 0.0145). Python port: max 0.0031 in float and 16-bit.
+            val samples = DoubleArray(1024) { 0.4 + 0.1 * sin(2 * PI * 25 * it / rate) }
             val input = block(enc, samples)
             dj.queueInput(input)
             val out = dj.output
@@ -462,12 +464,44 @@ class CrossfadeDjFilterAudioProcessorTest {
             val lp = CrossfadeDjSweep.lowPassCutoffHz(p)
             val hp = CrossfadeDjSweep.highPassCutoffHz(p)
             assertTrue(lp <= lastLp && hp <= lastHp)
-            assertTrue(lp in 200f..20_000f && hp in 20f..2_000f)
+            assertTrue(lp in 200f..20_000f && hp in 20f..200f)
             lastLp = lp
             lastHp = hp
         }
         assertTrue("mid-fade the outgoing is already muffled", CrossfadeDjSweep.lowPassCutoffHz(0.5f) < 2_500f)
         assertEquals(2_000f, CrossfadeDjSweep.lowPassCutoffHz(0.5f), 1f)
-        assertEquals(200f, CrossfadeDjSweep.highPassCutoffHz(0.5f), 0.1f)
+        assertEquals(63.25f, CrossfadeDjSweep.highPassCutoffHz(0.5f), 0.1f) // row 1206: 200 Hz -> 20 Hz, sqrt(200 * 20)
+    }
+
+    @Test
+    fun `the incoming song comes in without its bass, not as treble only`() {
+        // Row 1206, owner: «la canción que viene entrando entra muy brillante y hace distorsionar los agudos». The
+        // high-pass started at SimpMusic's 2 kHz (~1.6 kHz at the start of the fade), so for the first part of the
+        // fade the incoming song was its treble alone: its treble against its body (250 Hz-2 kHz) went up 14.4 dB on
+        // these tones. Now it starts where the outgoing low-pass ends (200 Hz): only the bass is missing. Python port
+        // of this test: tilt +1.02 / +0.77 / +0.34 dB at 0 / 10 / 25 % of the fade (old start: +14.4 / +12.8 /
+        // +9.2 dB); the treble itself is never louder than the dry song (-0.00 dB, old start -0.12 dB).
+        val tones = intArrayOf(62, 124, 250, 500, 1_000, 2_000, 4_000, 8_000, 16_000) // whole cycles in half a second
+        val x = DoubleArray(rate) { i -> tones.sumOf { f -> 0.05 * sqrt(1_000.0 / f) * sin(2 * PI * f * i / rate) } }
+        fun power(y: DoubleArray, hz: Int): Double {
+            var s = 0.0
+            var c = 0.0
+            for (i in y.size / 2 until y.size) {
+                val a = 2 * PI * hz * i / rate
+                s += y[i] * sin(a)
+                c += y[i] * kotlin.math.cos(a)
+            }
+            return s * s + c * c
+        }
+        fun treble(y: DoubleArray) = power(y, 4_000) + power(y, 8_000) + power(y, 16_000)
+        fun body(y: DoubleArray) = power(y, 250) + power(y, 500) + power(y, 1_000) + power(y, 2_000)
+        for (p in listOf(0f, 0.1f, 0.25f)) {
+            val cutoff = CrossfadeDjSweep.highPassCutoffHz(p)
+            val y = filteredLeft(C.ENCODING_PCM_FLOAT, x, CrossfadeDjFilterAudioProcessor.FilterType.HIGH_PASS) { cutoff }
+            val tilt = 10 * log10((treble(y) / body(y)) / (treble(x) / body(x)))
+            val trebleDb = 10 * log10(treble(y) / treble(x))
+            assertTrue("p=$p ($cutoff Hz): treble against body $tilt dB", tilt <= 1.5)
+            assertTrue("p=$p: the treble is never turned up ($trebleDb dB)", trebleDb <= 0.1)
+        }
     }
 }
