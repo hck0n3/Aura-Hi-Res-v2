@@ -62,8 +62,9 @@ Obtain your own licence from <mailto:licensing@superpowered.com>.
 
 | Path | Contents |
 | --- | --- |
-| `app/src/main/assets/solver/yt.solver.lib.js` | `yt-dlp-ejs` 0.8.0 library bundle (meriyah ISC, astring MIT), unmodified |
-| `app/src/main/assets/solver/yt.solver.core.js` | `yt-dlp-ejs` 0.8.0 core, one line patched (marked `AURA PATCH` in its header) |
+| `app/src/main/assets/solver/yt.solver.lib.js` | `yt-dlp-ejs` 0.9.0 library bundle (meriyah 7.4.2 ISC, astring 1.9.0 MIT), unmodified |
+| `app/src/main/assets/solver/yt.solver.core.js` | `yt-dlp-ejs` 0.9.0 core, one line patched (marked `AURA PATCH` in its header) |
+| `app/src/main/assets/solver/EJS_VERSION` | the bundled `yt-dlp-ejs` version (`0.9.0`) |
 
 Source: <https://github.com/yt-dlp/ejs> (Unlicense). All three licences are GPL-3.0 compatible, so this
 component **is** redistributable with the rest of the repository. It solves YouTube's signature and `n`

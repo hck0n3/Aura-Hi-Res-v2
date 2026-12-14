@@ -8,6 +8,31 @@
 <script>if (!Object.hasOwn) Object.hasOwn = function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); };</script>
 <script src="yt.solver.lib.js"></script>
 <script>Object.assign(globalThis, lib);</script>
+<!-- EJS 0.9.0 (row 1204): the core loads its parser through require(), and the lib calls structuredClone (Chromium 98+);
+     both shims are the ones yt-dlp's own runner puts before the core. Since 0.9.0 the prelude the core puts in front of
+     the player also runs `globalThis.window.location = globalThis.location;`: in a WebView that is a navigation that
+     unloads this page. The core file stays upstream + its one AURA PATCH line, so the parser handed to the core drops
+     that one statement instead. -->
+<script>
+function _assignsWindowLocation(s) {
+    var e = s && s.type === 'ExpressionStatement' ? s.expression : null;
+    var l = e && e.type === 'AssignmentExpression' ? e.left : null;
+    return !!(l && l.type === 'MemberExpression' && !l.computed && l.property.name === 'location' &&
+        l.object.type === 'MemberExpression' && !l.object.computed && l.object.property.name === 'window' &&
+        l.object.object.type === 'Identifier' && l.object.object.name === 'globalThis');
+}
+function require(name) {
+    var m = (lib && lib.lib ? lib.lib : lib)[name];
+    if (!m) throw new Error('Missing library: ' + name);
+    if (name !== 'meriyah') return m;
+    return {parse: function (source, options) {
+        var ast = m.parse(source, options);
+        if (ast && ast.body) ast.body = ast.body.filter(function (s) { return !_assignsWindowLocation(s); });
+        return ast;
+    }};
+}
+if (typeof structuredClone !== 'function') globalThis.structuredClone = function (x) { return JSON.parse(JSON.stringify(x)); };
+</script>
 <script src="yt.solver.core.js"></script>
 <script>
 var _solvers = {n: null, sig: null};
@@ -51,7 +76,7 @@ function _full() {
                 return;
             }
             EjsBridge.onLog('preprocessing the player (' + playerCode.length + ' chars)');
-            var res = jsc({type: 'player', player: playerCode, requests: [], output_preprocessed: true});
+            var res = jsc.default({type: 'player', player: playerCode, requests: [], output_preprocessed: true});
             var pre = res.preprocessed_player;
             if (!pre) {
                 EjsBridge.onSolverError('no preprocessed player');

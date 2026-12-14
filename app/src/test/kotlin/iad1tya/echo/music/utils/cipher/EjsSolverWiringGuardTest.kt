@@ -76,4 +76,25 @@ class EjsSolverWiringGuardTest {
         assertTrue(page.contains("function solve(id, kind, value)") && page.contains("EjsBridge.onSolved(id, kind, String(r))"))
         assertFalse("los motores viejos sueltos ya no se empaquetan", File(root, "$assets/meriyah.js").exists() || File(root, "$assets/astring.js").exists())
     }
+
+    @Test
+    fun `the page loads EJS 0_9 the way yt-dlp does and never lets the prelude assign window location`() {
+        val page = file("$assets/yt.solver.page.html")
+        val core = file("$assets/yt.solver.core.js")
+        val coreTag = page.indexOf("<script src=\"yt.solver.core.js\"></script>")
+        // Row 1204: 0.9.0's core asks for its parser through require() and exports jsc.default.
+        assertTrue("require() antes del core", page.indexOf("function require(name) {") in 1 until coreTag)
+        assertTrue("structuredClone (Chromium 98+) rellenado antes del core", page.indexOf("if (typeof structuredClone !== 'function')") in 1 until coreTag)
+        assertTrue(page.contains("var res = jsc.default({type: 'player', player: playerCode, requests: [], output_preprocessed: true});"))
+        // The 0.9.0 prelude assigns window.location (a navigation in a WebView): the parser the core gets drops it.
+        val shim = page.substring(page.indexOf("function require(name) {"), coreTag)
+        assertTrue(shim.contains("if (name !== 'meriyah') return m;") && shim.contains("return !_assignsWindowLocation(s);"))
+        assertTrue(page.contains("l.object.property.name === 'window'") && page.contains("l.property.name === 'location'"))
+        // The core stays upstream + the one AURA PATCH line (the robot rebuilds it byte for byte); its version is recorded.
+        assertTrue(core.contains("var location = new URL(") && !core.contains("globalThis.location = new URL("))
+        assertTrue("EJS_VERSION sin salto de línea", Regex("^\\d+\\.\\d+\\.\\d+$").matches(file("$assets/EJS_VERSION")))
+        val solver = file("$kt/sabr/EjsNTransformSolver.kt")
+        assertFalse("la caché preprocesada no reutiliza la de 0.8.0", solver.contains("ejs_pre_080a1_"))
+        assertTrue(solver.contains("dir.listFiles { f -> f.name.startsWith(\"ejs_pre_\") }?.forEach { it.delete() }"))
+    }
 }
