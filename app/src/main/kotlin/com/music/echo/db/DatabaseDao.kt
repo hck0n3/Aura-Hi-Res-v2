@@ -40,6 +40,7 @@ import iad1tya.echo.music.stats.StatsSongRow
 import iad1tya.echo.music.db.entities.FormatEntity
 import iad1tya.echo.music.db.entities.LyricsEntity
 import iad1tya.echo.music.db.entities.PlayCountEntity
+import iad1tya.echo.music.db.entities.PlayOutcomeEntity
 import iad1tya.echo.music.db.entities.Playlist
 import iad1tya.echo.music.db.entities.PlaylistEntity
 import iad1tya.echo.music.db.entities.PlaylistSong
@@ -1695,6 +1696,16 @@ interface DatabaseDao {
     @Transaction
     @Query("DELETE FROM event")
     fun clearListenHistory()
+
+    @Insert
+    fun insert(outcome: PlayOutcomeEntity)
+
+    /** The newest [limit] rows of the smart queue's listening memory, newest first. */
+    @Query("SELECT * FROM play_outcome ORDER BY atMs DESC LIMIT :limit")
+    suspend fun recentPlayOutcomes(limit: Int): List<PlayOutcomeEntity>
+
+    @Query("DELETE FROM play_outcome")
+    fun clearPlayOutcomes()
 
     @Transaction
     @Query("SELECT * FROM search_history WHERE `query` LIKE :query || '%' ORDER BY id DESC")

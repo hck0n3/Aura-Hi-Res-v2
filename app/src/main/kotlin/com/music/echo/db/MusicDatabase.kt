@@ -28,6 +28,7 @@ import iad1tya.echo.music.db.entities.Event
 import iad1tya.echo.music.db.entities.FormatEntity
 import iad1tya.echo.music.db.entities.LyricsEntity
 import iad1tya.echo.music.db.entities.PlayCountEntity
+import iad1tya.echo.music.db.entities.PlayOutcomeEntity
 import iad1tya.echo.music.db.entities.PlaylistEntity
 import iad1tya.echo.music.db.entities.PlaylistSongMap
 import iad1tya.echo.music.db.entities.PlaylistSongMapPreview
@@ -176,14 +177,15 @@ private fun Throwable.isDbConnectionClosed(): Boolean {
         UpcomingReleaseEntity::class,
         EnhancedShufflePlayedEntity::class,
         EnhancedShuffleContextEntity::class,
-        RadioContinuationPlayedEntity::class
+        RadioContinuationPlayedEntity::class,
+        PlayOutcomeEntity::class
     ],
     views = [
         SortedSongArtistMap::class,
         SortedSongAlbumMap::class,
         PlaylistSongMapPreview::class,
     ],
-    version = 47,
+    version = 48,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 2, to = 3),
@@ -251,6 +253,9 @@ private fun Throwable.isDbConnectionClosed(): Boolean {
         AutoMigration(from = 45, to = 46),
         // 46 -> 47: additive nullable search_history.thumbnailUrl (row 954), the same kind of AutoMigration as 45 -> 46.
         AutoMigration(from = 46, to = 47),
+        // 47 -> 48: additive `play_outcome` table (smart queue listening memory). An AutoMigration (47.json is
+        // committed), so it travels with this annotation to BOTH builders, like 45 -> 46.
+        AutoMigration(from = 47, to = 48),
     ],
 )
 @TypeConverters(Converters::class)

@@ -92,6 +92,7 @@ fun PrivacySettings(
                         showClearListenHistoryDialog = false
                         database.query {
                             clearListenHistory()
+                            clearPlayOutcomes()
                             // Row 720: the quick skips are listening history too (Home, radio and shuffle read them).
                             iad1tya.echo.music.reco.QuickSkipLog.clear(context)
                         }

@@ -1407,6 +1407,20 @@ class MusicService :
      *  it spans the WHOLE session, so the radio pagination (Path A) and the re-seed / [orderedByTaste] paths can
      *  HARD-DROP anything already heard/queued — the infinite queue never repeats a song. */
     private val noRepeatVersion = java.util.concurrent.atomic.AtomicInteger(0)
+    /** Ids the infinite queue appended this session (bounded), so a listen can be told apart from a song the user chose. */
+    internal val queueAddedIds: MutableSet<String> = java.util.Collections.synchronizedSet(
+        java.util.Collections.newSetFromMap(
+            object : java.util.LinkedHashMap<String, Boolean>(4096, 0.75f, false) {
+                override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Boolean>?): Boolean = size > 4000
+            }
+        )
+    )
+    /** The queue context each recent song STARTED in: by the time its listen is recorded a new queue may already be set. */
+    private val playStartContexts: MutableMap<String, String?> = java.util.Collections.synchronizedMap(
+        object : java.util.LinkedHashMap<String, String?>(16, 0.75f, false) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String?>?): Boolean = size > 16
+        }
+    )
     internal val sessionPlayedIds: MutableSet<String> = java.util.Collections.synchronizedSet(
         java.util.Collections.newSetFromMap(
             object : java.util.LinkedHashMap<String, Boolean>(4096, 0.75f, false) {
@@ -6672,6 +6686,7 @@ class MusicService :
                 }
                 player.addMediaItems(liveIndex + 1, toAppend)
                 sessionPlayedIds.addAll(toAppend.mapNotNull { it.mediaId }) // NO-REPEAT: record what we appended
+                queueAddedIds.addAll(toAppend.mapNotNull { it.mediaId })
                 sessionPlayedDedupKeys.addAll(toAppend.mapNotNull { it.dedupKeyOrNull() })
                 _mixActive.value = true
                 if (initialStatus.title != null) queueTitle = initialStatus.title
@@ -8266,6 +8281,7 @@ class MusicService :
     ) {
         val previousMediaId = currentPlayingMediaId
         currentPlayingMediaId = mediaItem?.mediaId
+        mediaItem?.mediaId?.let { playStartContexts[it] = radioOriginContextId }
         val trackChanged = previousMediaId != mediaItem?.mediaId
         currentSongWasReady = player.playbackState == Player.STATE_READY
         readyFollowsSeekInSong = false
@@ -8944,6 +8960,7 @@ class MusicService :
                     val mediaItems = fresh
                     player.addMediaItems(mediaItems)
                     sessionPlayedIds.addAll(mediaItems.mapNotNull { it.mediaId }) // NO-REPEAT: record what we appended
+                    if (styleGateQueue) queueAddedIds.addAll(mediaItems.mapNotNull { it.mediaId })
                     sessionPlayedDedupKeys.addAll(mediaItems.mapNotNull { it.dedupKeyOrNull() })
                     // Ronda 10 (persistent) — see [radioOriginContextId]'s own doc comment.
                     if (pageOriginContextId != null) {
@@ -12545,6 +12562,38 @@ class MusicService :
             setEnableDecoderFallback(true)
         }
 
+    /**
+     * The smart queue's listening memory ([iad1tya.echo.music.db.entities.PlayOutcomeEntity]): how long this song
+     * played and who put it in the queue. Skipped for the same moves [recordQuickSkip] does not count as the user's.
+     */
+    private fun recordPlayOutcome(mediaItem: MediaItem, listenedMs: Long) {
+        val id = mediaItem.mediaId
+        if (listenedMs <= 0 || id.isEmpty() || pauseListenHistoryHint || id in recentlyFailedSongs ||
+            id in dislikeHandledHere || PlaybackOfflineSession.isActive ||
+            (::listenTogetherManager.isInitialized && listenTogetherManager.isInRoom && !listenTogetherManager.isHost) ||
+            castConnectionHandler?.isCasting?.value == true || onlyShowingMirror
+        ) return
+        val m = mediaItem.metadata
+        val artist = m?.artists?.firstOrNull()
+        val row = iad1tya.echo.music.db.entities.PlayOutcomeEntity(
+            songId = id,
+            artistId = artist?.id,
+            artistName = artist?.name,
+            atMs = System.currentTimeMillis(),
+            listenedMs = listenedMs,
+            durationMs = if (m != null && m.duration > 0) m.duration * 1000L else 0L,
+            queuePicked = id in queueAddedIds,
+            contextId = if (playStartContexts.containsKey(id)) playStartContexts[id] else radioOriginContextId,
+        )
+        database.query {
+            try {
+                insert(row)
+            } catch (e: SQLException) {
+                Timber.d(e, "Failed to insert play outcome")
+            }
+        }
+    }
+
     override fun onPlaybackStatsReady(
         eventTime: AnalyticsListener.EventTime,
         playbackStats: PlaybackStats,
@@ -12555,6 +12604,7 @@ class MusicService :
         StreamHealth.rebuffers(playbackStats.totalRebufferCount)
         val mediaItem = eventTime.timeline.getWindow(eventTime.windowIndex, Timeline.Window()).mediaItem
         val historyDurationMs = historyDurationMsHint
+        recordPlayOutcome(mediaItem, playbackStats.totalPlayTimeMs)
 
         if (playbackStats.totalPlayTimeMs >= historyDurationMs &&
             !pauseListenHistoryHint

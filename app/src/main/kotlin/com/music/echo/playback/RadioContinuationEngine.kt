@@ -820,6 +820,7 @@ fun MusicService.startRadioSeamlessly(
             }
             player.addMediaItems(liveIndex + 1, toAppend)
             sessionPlayedIds.addAll(toAppend.mapNotNull { it.mediaId }) // NO-REPEAT: record what we appended
+            queueAddedIds.addAll(toAppend.mapNotNull { it.mediaId })
             sessionPlayedDedupKeys.addAll(toAppend.mapNotNull { it.dedupKeyOrNull() })
             // Ronda 10 — see [radioOriginContextId]'s own doc comment. Fire-and-forget, off the
             // player thread: this is memory for the NEXT time the collection is replayed, never
