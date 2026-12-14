@@ -39,7 +39,7 @@ object UpdateSessionInstaller {
     sealed interface Result {
         val sessionId: Int
         data class Success(override val sessionId: Int) : Result
-        /** Android asked the user to confirm (its screen was opened, or could not be from the background). */
+        /** Android asked the user to confirm (its screen was opened, or not: from the background, or the card not in front). */
         data class PendingUser(override val sessionId: Int) : Result
         /** The user closed the system's confirmation: back to «Instalar». */
         data class Aborted(override val sessionId: Int) : Result
@@ -55,15 +55,23 @@ object UpdateSessionInstaller {
      */
     const val ALREADY_INSTALLING = -2
 
+    /**
+     * Eleventh review of row 1244: [install]'s answer when the card left the front while the APK was written into the
+     * session — it is abandoned before the commit, so nothing installs (Android 12+ would close Aura) or asks behind it.
+     */
+    const val NOT_IN_FRONT = -3
+
     /** The session the card is waiting for; -1 when none. */
     @Volatile
     var currentSessionId: Int = -1
         private set
 
     /**
-     * Tenth review of row 1244: the card is on screen and Aura is in front ([UpdateBannerRules.cardInFront]), set by the
-     * card. [UpdateInstallReceiver] opens Android's confirmation only then; otherwise it holds it, and the card offers
-     * «Instalar» again through «La instalación no terminó» once the user is back.
+     * Tenth/eleventh reviews of row 1244: the card is on screen and Aura is in front ([UpdateBannerRules.cardInFront]), set
+     * by the card (at once on pause and resume). [install] commits and [UpdateInstallReceiver] opens Android's confirmation
+     * only then. Otherwise the confirmation is NOT opened: the session stays waiting with no window, it is marked
+     * ([MARKER_HELD]) as waiting for the user, and the next «Instalar» (offered through «La instalación no terminó») abandons
+     * it and opens a new one.
      */
     @Volatile
     var cardInFront: Boolean = false
@@ -87,7 +95,9 @@ object UpdateSessionInstaller {
         return UpdateBannerRules.mayAbandon(
             active = old.isActive,
             progress = old.progress,
-            waitingForUser = waitingForUser != -1 && old.sessionId == waitingForUser,
+            // Eleventh review: or one whose confirmation the receiver did not open (that window does not exist; Android 12
+            // would otherwise keep it at 0.9 for an hour, «pending» with nothing to confirm).
+            waitingForUser = (waitingForUser != -1 && old.sessionId == waitingForUser) || marker.getInt(MARKER_HELD, -1) == old.sessionId,
             stale = UpdateBannerRules.sessionStale(mark, now, createdAgo, PackageManager.MAXIMUM_VERIFICATION_TIMEOUT),
             waitsParsed = Build.VERSION.SDK_INT == Build.VERSION_CODES.S || Build.VERSION.SDK_INT == Build.VERSION_CODES.S_V2,
         )
@@ -197,6 +207,8 @@ object UpdateSessionInstaller {
     internal const val MARKER_VERSION_CODE = "version_code"
     internal const val MARKER_BOOT = "boot"
     internal const val MARKER_ELAPSED = "elapsed"
+    /** Eleventh review: the session whose confirmation [UpdateInstallReceiver] did not open (the card was not in front). */
+    internal const val MARKER_HELD = "held"
 
     /** How long after committing a session a «package replaced» still counts as this card's install. */
     internal const val MARKER_WINDOW_MS = 60L * 60L * 1000L
@@ -240,13 +252,20 @@ object UpdateSessionInstaller {
                 val flags = PendingIntent.FLAG_UPDATE_CURRENT or
                     (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0)
                 val pending = PendingIntent.getBroadcast(ctx, sessionId, intent, flags)
+                // Eleventh review: writing the APK took a moment; the user may have left. Read again right before committing.
+                if (!cardInFront) {
+                    Timber.tag(TAG).i("install not committed: the card is not in front (session %d)", sessionId)
+                    runCatching { session.abandon() }
+                    if (currentSessionId == sessionId) currentSessionId = -1
+                    return NOT_IN_FRONT
+                }
                 // Read by UpdateReplacedReceiver in the new build: Android closes Aura to apply the update, so the user is
                 // told. Written synchronously and BEFORE the commit: the process may be gone right after it.
                 val mark = markNow(ctx)
                 ctx.getSharedPreferences(MARKER_PREFS, Context.MODE_PRIVATE).edit()
                     .putString(MARKER_TARGET, version).putLong(MARKER_AT, System.currentTimeMillis())
                     .putInt(MARKER_VERSION_CODE, mark.versionCode).putInt(MARKER_BOOT, mark.boot).putLong(MARKER_ELAPSED, mark.elapsedMs)
-                    .putInt(MARKER_SESSION, sessionId).commit()
+                    .putInt(MARKER_SESSION, sessionId).remove(MARKER_HELD).commit()
                 currentSessionId = sessionId
                 session.commit(pending.intentSender)
             }
@@ -280,11 +299,14 @@ class UpdateInstallReceiver : BroadcastReceiver() {
         )
         when (status) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
-                // Tenth review of row 1244: never over another screen or app. With the card not in front the confirmation is
-                // held: the session waits, the card sees «Android asked» and, back in front, says «La instalación no
-                // terminó» with «Instalar».
+                // Tenth/eleventh reviews of row 1244: never over another screen or app. With the card not in front the
+                // confirmation is NOT opened (its intent is dropped): the session is marked as waiting for the user, the card
+                // sees «Android asked» and, back in front, says «La instalación no terminó»; its «Instalar» abandons this
+                // session and opens a new one (after a restart too, through the mark).
                 if (!UpdateSessionInstaller.cardInFront) {
-                    Timber.tag(UpdateSessionInstaller.TAG).i("confirmation held: the card is not in front (session %d)", session)
+                    Timber.tag(UpdateSessionInstaller.TAG).i("confirmation not opened: the card is not in front (session %d)", session)
+                    context.getSharedPreferences(UpdateSessionInstaller.MARKER_PREFS, Context.MODE_PRIVATE).edit()
+                        .putInt(UpdateSessionInstaller.MARKER_HELD, session).commit()
                     UpdateSessionInstaller.report(UpdateSessionInstaller.Result.PendingUser(session))
                     return
                 }

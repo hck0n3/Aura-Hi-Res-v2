@@ -197,11 +197,18 @@ class UpdateBannerRulesTest {
         val folder = listOf(b[0], b[1], p[1], b[2], p[3], "mine.zip")
         // Verified, not shrunk: every older copy and part goes.
         assertEquals(listOf(b[0], b[1], p[1], p[3]), UpdateBannerRules.backupsToDelete(folder, keep = b[2]))
-        // Unverified (or failed): only older parts; never a finished copy, never what must stay with it.
-        assertEquals(listOf(p[1]), UpdateBannerRules.backupsToDelete(folder, keep = b[2], verified = false, alsoKeep = setOf(p[3])))
-        // Shrunk with the last full copy known: it stays, the rest rotates (row 1176, like the automatic copies).
-        assertEquals(listOf(b[1], p[1], p[3]), UpdateBannerRules.backupsToDelete(folder, keep = b[2], shrunk = true, anchor = b[0]))
-        assertEquals(listOf(p[1]), UpdateBannerRules.backupsToDelete(folder, keep = b[2], shrunk = true, verified = false, anchor = b[0], alsoKeep = setOf(p[3])))
+        // Unverified (or failed), eleventh review: the newest three stamps stay (a copy with its part), older ones go...
+        assertEquals(listOf(b[0]), UpdateBannerRules.backupsToDelete(folder, keep = b[2], verified = false, alsoKeep = setOf(p[3])))
+        // ...but never the last full copy, nor anything newer than it.
+        assertEquals(emptyList<String>(), UpdateBannerRules.backupsToDelete(folder, keep = b[2], verified = false, anchor = b[0], alsoKeep = setOf(p[3])))
+        assertEquals(listOf(b[0]), UpdateBannerRules.backupsToDelete(folder, keep = b[2], verified = false, anchor = b[1], alsoKeep = setOf(p[3])))
+        // Shrunk with the last full copy known (row 1176): it stays, and so does everything newer than it — a later copy or
+        // part may hold a bigger library that was never verified; only older files go...
+        assertEquals(emptyList<String>(), UpdateBannerRules.backupsToDelete(folder, keep = b[2], shrunk = true, anchor = b[0]))
+        assertEquals(listOf(b[0]), UpdateBannerRules.backupsToDelete(folder, keep = b[2], shrunk = true, anchor = b[1]))
+        // ...plus, after a verified copy, the previous verified copy of the shrunk library (one copy, not one per update).
+        assertEquals(listOf(b[1]), UpdateBannerRules.backupsToDelete(folder, keep = b[2], shrunk = true, anchor = b[0], previousShrunk = b[1]))
+        assertEquals(emptyList<String>(), UpdateBannerRules.backupsToDelete(folder, keep = b[2], shrunk = true, verified = false, anchor = b[0], previousShrunk = b[1], alsoKeep = setOf(p[3])))
         // Shrunk with none known: nothing at all.
         assertEquals(emptyList<String>(), UpdateBannerRules.backupsToDelete(folder, keep = b[2], shrunk = true))
         // Shrunk with a last full copy this folder does not hold (another folder chosen since, or deleted): nothing either.
@@ -211,13 +218,18 @@ class UpdateBannerRulesTest {
     }
 
     @Test
-    fun `the install's own system UI starts only with the card in front, and a verified copy is reused for the same release`() {
+    fun `the install's own system UI starts only with the card in front, and a fresh copy is reused for the same release`() {
         assertTrue(UpdateBannerRules.cardInFront(cardVisible = true, resumed = true))
         assertFalse("the player or another screen over the card", UpdateBannerRules.cardInFront(cardVisible = false, resumed = true))
         assertFalse("another app in front", UpdateBannerRules.cardInFront(cardVisible = true, resumed = false))
-        assertTrue(UpdateBannerRules.reuseBackup(backupDoneFor = "v2.0.70", version = "v2.0.70"))
-        assertFalse(UpdateBannerRules.reuseBackup("v2.0.69", "v2.0.70"))
-        assertFalse(UpdateBannerRules.reuseBackup(null, "v2.0.70"))
+        val at = 1_000_000L
+        assertTrue(UpdateBannerRules.reuseBackup(backupDoneFor = "v2.0.70", version = "v2.0.70", doneAtMs = at, nowMs = at + 60_000L))
+        assertFalse(UpdateBannerRules.reuseBackup("v2.0.69", "v2.0.70", at, at + 60_000L))
+        assertFalse(UpdateBannerRules.reuseBackup(null, "v2.0.70", at, at + 60_000L))
+        // Eleventh review: only for a few minutes — hours later the library is copied as it is then.
+        assertTrue(UpdateBannerRules.reuseBackup("v2.0.70", "v2.0.70", at, at + UpdateBannerRules.REUSE_WINDOW_MS))
+        assertFalse(UpdateBannerRules.reuseBackup("v2.0.70", "v2.0.70", at, at + UpdateBannerRules.REUSE_WINDOW_MS + 1))
+        assertFalse("a clock that went back (another boot)", UpdateBannerRules.reuseBackup("v2.0.70", "v2.0.70", at, at - 1))
     }
 
     @Test

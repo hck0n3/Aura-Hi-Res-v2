@@ -55,6 +55,8 @@ class UpdateBackupFlowTest {
             files.remove(name)
         }
 
+        override fun exists(name: String): Boolean = name in files
+
         fun complete(name: String) = files[name]?.size == 5000
     }
 
@@ -118,14 +120,49 @@ class UpdateBackupFlowTest {
         val folder = FakeFolder(canRename = false, reportsSize = true, copyCutAt = 10)
         folder.files[name(1)] = ByteArray(5000) { 7 }
         for (day in 2..9) UpdateBackupFlow.write(folder, name(day), shrunk = false, anchor = null)
-        assertEquals("the good copy and the newest complete part", listOf(name(1), part(9)), folder.names())
+        assertEquals("the newest three complete parts", listOf(part(7), part(8), part(9)), folder.names())
+        assertTrue(listOf(7, 8, 9).all { folder.complete(part(it)) })
+    }
+
+    @Test
+    fun `copies do not pile up on a provider that never renames nor reports a size`() {
+        val folder = FakeFolder(canRename = false, reportsSize = false)
+        for (day in 1..9) UpdateBackupFlow.write(folder, name(day), shrunk = false, anchor = null)
+        assertEquals(listOf(name(7), part(7), name(8), part(8), name(9), part(9)).sorted(), folder.names().sorted())
+    }
+
+    @Test
+    fun `after unverified copies the last full copy and everything newer stay`() {
+        val folder = FakeFolder(canRename = false, reportsSize = false)
+        folder.files[name(1)] = ByteArray(5000) { 7 }
+        for (day in 2..6) UpdateBackupFlow.write(folder, name(day), shrunk = false, anchor = name(1))
+        assertTrue(folder.complete(name(1)))
+        assertTrue((2..6).all { folder.complete(part(it)) })
+    }
+
+    @Test
+    fun `a shrunk library never loses a bigger copy newer than the last full one`() {
+        // Eleventh review's case: A verified (1000 songs); B (1100) ends as a complete part with a cut final copy (Aura
+        // closed during the byte copy); the user deletes 700; the next copy is verified and shrunk.
+        val folder = FakeFolder()
+        folder.files[name(1)] = ByteArray(5000) { 7 }
+        folder.files[name(2)] = ByteArray(100)
+        folder.files[part(2)] = ByteArray(5000) { 7 }
+        val result = UpdateBackupFlow.write(folder, name(3), shrunk = true, anchor = name(1))
+        assertTrue(result.verified)
+        assertEquals(listOf(name(1), name(2), part(2), name(3)), folder.names())
+        assertTrue("the 1100-song state is still there", folder.complete(part(2)))
     }
 
     @Test
     fun `a shrunk library keeps the last full copy and rotates the rest, never piling up`() {
         val folder = FakeFolder()
         folder.files[name(1)] = ByteArray(5000) { 7 }
-        for (day in 2..9) UpdateBackupFlow.write(folder, name(day), shrunk = true, anchor = name(1))
+        var previous: String? = null
+        for (day in 2..9) {
+            val result = UpdateBackupFlow.write(folder, name(day), shrunk = true, anchor = name(1), previousShrunk = previous)
+            if (result.verified) previous = result.copy
+        }
         assertEquals(listOf(name(1), name(9)), folder.names())
     }
 
@@ -156,6 +193,6 @@ class UpdateBackupFlowTest {
         assertTrue(folder.complete(name(1)))
         assertTrue("finished copies stay after an unverified one", folder.complete(name(2)))
         assertTrue(folder.complete(part(3)))
-        assertFalse("an older part may go", part(2) in folder.files)
+        assertTrue("a part newer than the last full copy stays", folder.complete(part(2)))
     }
 }

@@ -203,10 +203,15 @@ object UpdateBannerRules {
     fun cardInFront(cardVisible: Boolean, resumed: Boolean): Boolean = cardVisible && resumed
 
     /**
-     * Tenth review: the next «Instalar» of [version] reuses the verified copy already written for it in this run of the app
-     * ([backupDoneFor]) instead of writing another whole ZIP (rule 7).
+     * Tenth/eleventh reviews of row 1244: the next «Instalar» of [version] reuses the copy just written for it
+     * ([backupDoneFor], at [doneAtMs] on the monotonic clock) instead of writing another whole ZIP (rule 7) — only within
+     * [REUSE_WINDOW_MS] of it (an «Instalar» hours later must copy the library as it is then), and the caller also checks
+     * that the copy is still there.
      */
-    fun reuseBackup(backupDoneFor: String?, version: String): Boolean = backupDoneFor != null && backupDoneFor == version
+    fun reuseBackup(backupDoneFor: String?, version: String, doneAtMs: Long, nowMs: Long): Boolean =
+        backupDoneFor != null && backupDoneFor == version && nowMs - doneAtMs in 0L..REUSE_WINDOW_MS
+
+    const val REUSE_WINDOW_MS = 5L * 60L * 1000L
 
     /** Row 1244 (third review): an answer counts only for the session the card is waiting for. */
     fun resultApplies(resultSessionId: Int, currentSessionId: Int): Boolean = currentSessionId > 0 && resultSessionId == currentSessionId
@@ -251,6 +256,13 @@ object UpdateBannerRules {
 
     fun isPreUpdateBackup(name: String): Boolean = BACKUP_NAME.matches(name)
 
+    /** Eleventh review: the yyyyMMddHHmmss stamp of a pre-update copy or its `.part` (sortable as text); null for any other name. */
+    fun backupStamp(name: String): String? {
+        val base = name.removeSuffix(PARTIAL_SUFFIX)
+        if (!isPreUpdateBackup(base)) return null
+        return base.substring(BACKUP_PREFIX.length, BACKUP_PREFIX.length + 14)
+    }
+
     /**
      * Sixth review: the SAF and Android 8–9 copies are written under this temporary name and renamed when complete, so a
      * copy cut short (Android may close Aura in the middle of the ZIP) never looks like the newest pre-update copy.
@@ -281,16 +293,18 @@ object UpdateBannerRules {
     }
 
     /**
-     * Which of Aura's pre-update files go after a copy was written ([keep]; [alsoKeep]: files that must stay with it), never
-     * a file of any other name. Tenth review of row 1244:
-     * - only after a [verified] copy do older finished copies go (and every `.part`, cut copies included); after an
-     *   unverified one (a provider that reports no size) or a failed one, only older `.part` files may go — the copy just
-     *   made may be bad, so no finished copy is touched (a `.part` may be a complete copy: ninth review);
-     * - [shrunk] (row 1176): the library is under half its last full copy's size. Like the automatic copies
-     *   ([iad1tya.echo.music.backup.AutoBackupPolicy.protecting]), the last full copy ([anchor]) is never deleted and the
-     *   rest rotates, so a library trimmed on purpose does not pile up one copy per update; with no [anchor] known (a copy
-     *   from before this rule), or one this folder does not hold (another folder chosen since, or deleted by the user),
-     *   nothing at all is deleted.
+     * Which of Aura's pre-update files (copies and `.part`, by name only — no file is read to decide) go after a copy was
+     * written ([keep]; [alsoKeep]: files that must stay with it). Never a file of any other name, never [keep]. Eleventh
+     * review of row 1244, simple rules that keep files when unsure:
+     * - [shrunk] (row 1176: the library is under half its last full copy's size): only with the last full copy ([anchor])
+     *   in this folder; it stays, and so does EVERYTHING newer than it (a later copy or `.part` may hold a bigger library
+     *   that was never verified); only files older than it go, plus, after a [verified] copy, the previous verified copy of
+     *   the shrunk library ([previousShrunk]), so a library trimmed on purpose keeps one copy, not one per update. No
+     *   [anchor], or one this folder does not hold: nothing at all is deleted.
+     * - not shrunk, [verified] copy: every other one goes (it is the new last full copy).
+     * - not shrunk, unverified or failed copy (a provider that reports no size, or a copy cut short): the copies of the
+     *   newest [UNVERIFIED_KEEP] stamps stay, the [anchor] stays and nothing newer than it goes; older stamps go, so a
+     *   provider that never verifies does not pile up one copy per update.
      */
     fun backupsToDelete(
         names: List<String>,
@@ -299,11 +313,26 @@ object UpdateBannerRules {
         verified: Boolean = true,
         anchor: String? = null,
         alsoKeep: Set<String> = emptySet(),
+        previousShrunk: String? = null,
     ): List<String> {
-        if (shrunk && (anchor == null || anchor !in names)) return emptyList()
-        val kept = alsoKeep + keep + listOfNotNull(anchor.takeIf { shrunk })
-        return names.filter { n -> n !in kept && (isPartialBackup(n) || (verified && isPreUpdateBackup(n))) }
+        val ours = names.filter { backupStamp(it) != null }
+        val anchorStamp = anchor?.takeIf { it in names }?.let(::backupStamp)
+        if (shrunk) {
+            if (anchorStamp == null) return emptyList()
+            val kept = alsoKeep + keep + anchor
+            return ours.filter { n -> n !in kept && (backupStamp(n)!! < anchorStamp || (verified && n == previousShrunk)) }
+        }
+        val kept = alsoKeep + keep
+        if (verified) return ours.filter { it !in kept }
+        val newest = ours.mapNotNull(::backupStamp).distinct().sortedDescending().take(UNVERIFIED_KEEP).toSet()
+        return ours.filter { n ->
+            val stamp = backupStamp(n)!!
+            n !in kept && n != anchor && stamp !in newest && (anchorStamp == null || stamp < anchorStamp)
+        }
     }
+
+    /** How many of the newest copies (by stamp, a copy and its `.part` together) stay after an unverified or failed copy. */
+    const val UNVERIFIED_KEEP = 3
 
     /** Row 1176's rule, the same as the automatic copies' ([iad1tya.echo.music.backup.AutoBackupPolicy.isShrunk]). */
     fun libraryShrunk(librarySize: Int, lastFullSize: Int): Boolean =

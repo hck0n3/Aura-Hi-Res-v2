@@ -27,6 +27,9 @@ object UpdateBackupFlow {
         fun size(name: String): Long
 
         fun delete(name: String)
+
+        /** Whether [name] is still in the folder (eleventh review: a copy is reused only if it is). */
+        fun exists(name: String): Boolean
     }
 
     /**
@@ -37,11 +40,11 @@ object UpdateBackupFlow {
 
     /**
      * Writes the copy as `<name>.part`, then gives it its final name (rename, else a byte copy checked by
-     * [UpdateBannerRules.copyCheck]) and rotates ([UpdateBannerRules.backupsToDelete]): after a verified copy the older
-     * ones go (with a shrunk library, never [anchor], the last full one); after an unverified or failed one only older
-     * `.part` files may go, never a finished copy, and never the complete `.part` just written.
+     * [UpdateBannerRules.copyCheck]) and rotates ([UpdateBannerRules.backupsToDelete], which says what goes): never the
+     * copy just made, never the complete `.part` kept with an unverified or failed one, never [anchor] (the last full
+     * copy) nor, with a shrunk library, anything newer than it. [previousShrunk]: the last verified copy of the shrunk library.
      */
-    fun write(folder: Folder, name: String, shrunk: Boolean, anchor: String?): Result {
+    fun write(folder: Folder, name: String, shrunk: Boolean, anchor: String?, previousShrunk: String? = null): Result {
         val part = folder.create(UpdateBannerRules.partialBackupName(name)) ?: return Result(null, false)
         if (!folder.export(part)) {
             folder.delete(part)
@@ -78,7 +81,7 @@ object UpdateBackupFlow {
             }
         }
         val keep = result.copy ?: part
-        val gone = UpdateBannerRules.backupsToDelete(folder.names(), keep, shrunk, result.verified, anchor, kept)
+        val gone = UpdateBannerRules.backupsToDelete(folder.names(), keep, shrunk, result.verified, anchor, kept, previousShrunk)
         gone.forEach { folder.delete(it) }
         return result
     }

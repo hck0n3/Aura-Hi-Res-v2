@@ -81,7 +81,7 @@ class UpdateBannerGuardTest {
             assertFalse("$forbidden in the card", banner.contains(forbidden))
         }
         // The one wait: once per return to the app while «Instalando…» has no answer (row 1244 review, D1), never a loop;
-        // tenth review: the same single wait when the card shows again (a confirmation held while it was hidden).
+        // tenth review: the same single wait when the card shows again (a confirmation not opened while it was hidden).
         assertEquals(2, Regex("delay\\(").findAll(banner).count())
         assertEquals(2, Regex("kotlinx\\.coroutines\\.delay\\(UpdateBannerRules\\.INSTALL_STALL_MS\\)").findAll(banner).count())
         assertTrue(banner.contains("kotlinx.coroutines.delay(UpdateBannerRules.INSTALL_STALL_MS)"))
@@ -101,7 +101,7 @@ class UpdateBannerGuardTest {
         // Sixth review of row 1244: an install that may still be going on is found BEFORE the copy (no ZIP per impatient tap).
         val running = install.indexOf("if (withContext(Dispatchers.IO) { UpdateSessionInstaller.runningSession(context, waiting) } != -1) {")
         assertTrue("the running-install check comes before the copy", running in 0 until backup)
-        assertTrue(install.after("UpdateSessionInstaller.runningSession(context, waiting) } != -1) {").before("if (!skipBackup && !UpdateBannerRules.reuseBackup(backupDoneFor, version)) {")
+        assertTrue(install.after("UpdateSessionInstaller.runningSession(context, waiting) } != -1) {").before("if (!skipBackup && !reuse) {")
             .contains("alreadyInstalling(context)\n                step = UpdateBannerRules.Step.NONE\n                return@launch"))
         assertTrue(install.contains("UpdateApkFiles.InstallGate.INSTALL -> Unit"))
         // The finished file is checked as soon as the run names it, as on the update screen.
@@ -164,7 +164,7 @@ class UpdateBannerGuardTest {
         assertFalse("no callback moves the session by itself", banner.contains("moved()"))
         // Fourth review: the wait is Aura's time on screen (cancelled on pause, decides only while resumed), a session that
         // moves on brings «Instalando…» back, and a session the system is installing is never abandoned.
-        assertTrue(banner.contains("if (event == Lifecycle.Event.ON_PAUSE) {\n                resumedNow = false\n                stallCheck?.cancel()"))
+        assertTrue(banner.contains("if (event == Lifecycle.Event.ON_PAUSE) {\n                UpdateSessionInstaller.cardInFront = false\n                resumedNow = false\n                stallCheck?.cancel()"))
         assertTrue(resume.contains("if (!lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return@launch"))
         assertTrue(banner.contains("sessionMoved = true\n            if (step == UpdateBannerRules.Step.STALLED) step = UpdateBannerRules.Step.INSTALLING"))
         assertTrue(installer.contains("if (mayAbandon(ctx, old, waitingForUser, now)) {\n                runCatching { installer.abandonSession(old.sessionId) }"))
@@ -184,7 +184,7 @@ class UpdateBannerGuardTest {
         val replaced = installer.after("class UpdateReplacedReceiver : BroadcastReceiver() {")
         assertTrue(replaced.contains("prefs.edit().remove(UpdateSessionInstaller.MARKER_TARGET).remove(UpdateSessionInstaller.MARKER_AT).apply()"))
         assertFalse(replaced.contains(".clear()"))
-        assertTrue(installer.contains(".putInt(MARKER_SESSION, sessionId).commit()"))
+        assertTrue(installer.contains(".putInt(MARKER_SESSION, sessionId).remove(MARKER_HELD).commit()"))
         // The session Android asked to confirm and that did not move is passed down, read BEFORE install() resets the flags.
         assertTrue(banner.contains("if (awaitingUser && !sessionMoved) UpdateSessionInstaller.currentSessionId else -1"))
         val installFn = banner.after("fun install(file: File, version: String, skipBackup: Boolean) {")
@@ -219,29 +219,53 @@ class UpdateBannerGuardTest {
                 front < install.indexOf("UpdateSessionInstaller.install(context, file, version, waiting)"))
         assertTrue(install.contains("val frontNow = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)\n            if (!UpdateBannerRules.cardInFront(cardVisible, frontNow)) {\n                step = UpdateBannerRules.Step.NONE"))
         assertTrue(install.after("if (!UpdateBannerRules.cardInFront(cardVisible, frontNow)) {").before("val sessionId =").contains("return@launch"))
-        // The receiver opens Android's confirmation only with the card in front; otherwise it holds it (the session waits,
-        // the card is told Android asked, and «La instalación no terminó» offers «Instalar» back in front).
+        // The receiver opens Android's confirmation only with the card in front; otherwise it does not open it (the session
+        // waits with no window, the card is told Android asked, and «La instalación no terminó» offers «Instalar», which
+        // replaces that session).
         val pending = installer.after("PackageInstaller.STATUS_PENDING_USER_ACTION -> {").before("PackageInstaller.STATUS_SUCCESS ->")
         val hold = pending.indexOf("if (!UpdateSessionInstaller.cardInFront) {")
-        assertTrue("held before any activity is started", hold in 0 until pending.indexOf("context.startActivity("))
+        assertTrue("decided before any activity is started", hold in 0 until pending.indexOf("context.startActivity("))
         assertTrue(pending.after("if (!UpdateSessionInstaller.cardInFront) {").before("val confirm =")
             .contains("UpdateSessionInstaller.report(UpdateSessionInstaller.Result.PendingUser(session))\n                    return"))
         assertEquals(1, Regex("startActivity\\(").findAll(installer).count())
         assertTrue(installer.contains("@Volatile\n    var cardInFront: Boolean = false"))
         // Published by the card from its visibility and Aura's own resumed state; cleared when the card leaves composition.
-        assertTrue(banner.contains("UpdateSessionInstaller.cardInFront = UpdateBannerRules.cardInFront(cardVisible, resumedNow)"))
+        // Eleventh review: written at once by the lifecycle observer (false on ON_PAUSE, before Aura may stop and its frames
+        // with it), and by the effect with Aura's state read at that moment, never a value from an earlier frame.
+        assertTrue(banner.contains("if (event == Lifecycle.Event.ON_RESUME) {\n                resumedNow = true\n                UpdateSessionInstaller.cardInFront = UpdateBannerRules.cardInFront(cardVisible, resumed = true)"))
+        assertTrue(banner.contains("val inFront = UpdateBannerRules.cardInFront(cardVisible, lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))\n        UpdateSessionInstaller.cardInFront = inFront"))
+        assertEquals(4, Regex("UpdateSessionInstaller\\.cardInFront = ").findAll(banner).count())
         assertTrue(banner.contains("DisposableEffect(Unit) { onDispose { UpdateSessionInstaller.cardInFront = false } }"))
-        assertTrue(banner.contains("if (event == Lifecycle.Event.ON_RESUME) resumedNow = true"))
-        // A held confirmation while the card was hidden with Aura in front gets the single stall check when it shows again.
+        // A confirmation not opened while the card was hidden with Aura in front gets the single stall check when it shows again.
         val shown = banner.after("LaunchedEffect(cardVisible) {").before("val phase = UpdateBannerRules.phaseOf(")
         assertTrue(shown.contains("if (!cardVisible || step != UpdateBannerRules.Step.INSTALLING || !awaitingUser) return@LaunchedEffect"))
         assertTrue(shown.contains("if (!lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) || !cardVisible) return@LaunchedEffect"))
         assertTrue(shown.contains("if (UpdateBannerRules.installStalled(awaitingUser, sessionMoved, progress)) step = UpdateBannerRules.Step.STALLED"))
         // Fix 5: a verified copy of this same release is reused by the next tap, and a failure not shown is shown later.
-        assertTrue(install.contains("UpdateBackup.Outcome.WRITTEN -> backupDoneFor = version"))
-        assertTrue(install.contains("UpdateBackup.Outcome.WRITTEN_UNVERIFIED, UpdateBackup.Outcome.SKIPPED -> Unit"))
+        // Eleventh review: a copy (verified or not, its complete part stays with it) is reused only for a few minutes and
+        // only while it is still there; set in one place.
+        assertTrue(install.contains("UpdateBackup.Outcome.WRITTEN, UpdateBackup.Outcome.WRITTEN_UNVERIFIED -> {\n                        backupDoneFor = version\n                        backupDoneAt = android.os.SystemClock.elapsedRealtime()"))
+        assertTrue(install.contains("val reuse = !skipBackup &&\n                UpdateBannerRules.reuseBackup(backupDoneFor, version, backupDoneAt, android.os.SystemClock.elapsedRealtime()) &&\n                UpdateBackup.lastCopyStillThere()"))
         assertEquals(1, Regex("backupDoneFor = ").findAll(banner).count())
-        assertTrue(banner.contains("if (failureNoticeOwed && UpdateBannerRules.cardInFront(cardVisible, resumedNow)) {\n            failureNoticeOwed = false\n            android.widget.Toast.makeText(context, R.string.update_failed, android.widget.Toast.LENGTH_LONG).show()"))
+        val backup = main("echomusic/updater/UpdateBackup.kt")
+        assertTrue("a copy of an earlier call is never taken for this one", backup.contains("if (CrashHandler.isRestoring) return@withContext Outcome.RESTORING\n        lastCopy = null"))
+        assertTrue(backup.contains("{ target.exists(copy) }"))
+        assertTrue(backup.contains("{ mediaStoreHas(ctx, copy) }"))
+        // Eleventh review: re-read right before the commit (writing the APK takes a moment): abandoned, nothing installs.
+        val session = installer.after("fun install(context: Context, apk: File, version: String, waitingForUser: Int = -1): Int {")
+        val recheck = session.indexOf("if (!cardInFront) {")
+        assertTrue(recheck in session.indexOf("session.fsync(out)") until session.indexOf("session.commit(pending.intentSender)"))
+        assertTrue(recheck < session.indexOf(".putInt(MARKER_SESSION, sessionId)"))
+        assertTrue(session.after("if (!cardInFront) {").before("val mark = markNow(ctx)").contains("runCatching { session.abandon() }"))
+        assertTrue(session.after("if (!cardInFront) {").before("val mark = markNow(ctx)").contains("return NOT_IN_FRONT"))
+        assertTrue(install.contains("} else if (sessionId == UpdateSessionInstaller.NOT_IN_FRONT) {\n                // Eleventh review"))
+        // Eleventh review: a confirmation not opened is marked, so after a restart the next «Instalar» frees that session
+        // (Android 12 keeps it at 0.9, where nothing else would) instead of «Android tiene pendiente…» with no window.
+        assertTrue(pending.after("if (!UpdateSessionInstaller.cardInFront) {").before("UpdateSessionInstaller.report(")
+            .contains(".putInt(UpdateSessionInstaller.MARKER_HELD, session).commit()"))
+        assertTrue(installer.contains("|| marker.getInt(MARKER_HELD, -1) == old.sessionId,"))
+        assertTrue(installer.contains(".putInt(MARKER_SESSION, sessionId).remove(MARKER_HELD).commit()"))
+        assertTrue(banner.contains("if (failureNoticeOwed && inFront) {\n            failureNoticeOwed = false\n            android.widget.Toast.makeText(context, R.string.update_failed, android.widget.Toast.LENGTH_LONG).show()"))
     }
 
     @Test
@@ -259,7 +283,7 @@ class UpdateBannerGuardTest {
         assertTrue(installer.contains("channel == null || channel.importance != NotificationManager.IMPORTANCE_NONE"))
         // The marker is on disk before the commit (the process may die right after it).
         val install = installer.after("fun install(context: Context, apk: File, version: String, waitingForUser: Int = -1): Int {")
-        assertTrue(install.indexOf(".putInt(MARKER_SESSION, sessionId).commit()") in 0 until install.indexOf("session.commit(pending.intentSender)"))
+        assertTrue(install.indexOf(".putInt(MARKER_SESSION, sessionId).remove(MARKER_HELD).commit()") in 0 until install.indexOf("session.commit(pending.intentSender)"))
     }
 
     @Test
@@ -284,9 +308,10 @@ class UpdateBannerGuardTest {
         // UpdateBackupFlowTest; the adapters only list, create, export, rename, copy, measure and delete.
         val flow = main("echomusic/updater/UpdateBackupFlow.kt")
         assertTrue(flow.contains("val part = folder.create(UpdateBannerRules.partialBackupName(name)) ?: return Result(null, false)"))
-        assertEquals("both folders go through the tested flow", 2, Regex("UpdateBackupFlow\\.write\\(").findAll(backup).count())
-        assertTrue(backup.contains("UpdateBackupFlow.write(SafFolder(ctx, folder), name, shrunk, anchor)"))
-        assertTrue(backup.contains("return UpdateBackupFlow.write(FileFolder(ctx, dir), name, shrunk, anchor)"))
+        assertEquals("both folders go through the tested flow, in one call", 1, Regex("UpdateBackupFlow\\.write\\(").findAll(backup).count())
+        assertTrue(backup.contains("val target: UpdateBackupFlow.Folder? = folder?.let { SafFolder(ctx, it) }\n            ?: if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) legacyFolder(ctx) else null"))
+        assertTrue(backup.contains("target != null -> UpdateBackupFlow.write(target, name, shrunk, anchor, previousShrunk)"))
+        assertTrue(backup.contains("return FileFolder(ctx, File(base, PUBLIC_SUBDIR))"))
         assertFalse("no rotation outside the flow but MediaStore's", backup.contains("copyCheck("))
         // Ninth/tenth review: the complete `.part` goes only after a size-verified copy, and older copies only then; after an
         // unverified or failed copy no finished copy and not that `.part` (the rule gets verified = false and keeps them).
@@ -297,7 +322,6 @@ class UpdateBannerGuardTest {
             .contains("result = Result(target, verified = false)\n                    kept = setOfNotNull(target, part)"))
         assertTrue(flow.after("UpdateBannerRules.CopyCheck.FAILED -> {").before("val keep = result.copy ?: part")
             .contains("result = Result(null, verified = false)\n                    kept = setOf(part)"))
-        assertTrue(flow.contains("val gone = UpdateBannerRules.backupsToDelete(folder.names(), keep, shrunk, result.verified, anchor, kept)"))
         // Eighth review (row 1176): no file is judged by reading it (size or tail) before deciding what to delete; only names
         // and the library's size decide, in the SAF folder, MediaStore and Android 8–9's folder.
         for (source in listOf(backup, flow)) {
@@ -305,7 +329,8 @@ class UpdateBannerGuardTest {
             assertFalse(source.contains("readTail"))
             assertFalse(source.contains("incomplete"))
         }
-        assertTrue(backup.contains("UpdateBannerRules.backupsToDelete(rows.map { it.second }, keep, shrunk, verified = true, anchor = anchor)"))
+        assertTrue(backup.contains("UpdateBannerRules.backupsToDelete(rows.map { it.second }, keep, shrunk, verified = true, anchor = anchor, previousShrunk = previousShrunk)"))
+        assertTrue(flow.contains("UpdateBannerRules.backupsToDelete(folder.names(), keep, shrunk, result.verified, anchor, kept, previousShrunk)"))
         assertTrue(backup.contains("LibraryBackupZip.write(ctx, MusicDatabaseEntryPoint.get(ctx), Uri.fromFile(File(dir, name)))"))
         // Ninth review: Android 8–9 — a failed rename after a finished ZIP keeps the temporary file (no delete on that path):
         // the rename gives null and the flow copies, keeping the part unless the copy is verified.
@@ -317,11 +342,10 @@ class UpdateBannerGuardTest {
         assertTrue(banner.contains("UpdateBackup.Outcome.RESTORING -> {\n                        step = UpdateBannerRules.Step.NONE"))
         // Row 1244 (third review): checked before EVERY install, also those that skip the copy.
         val install = banner.after("fun install(file: File, version: String, skipBackup: Boolean) {")
-        assertTrue(install.indexOf("if (UpdateBackup.restoreRunning()) {") in 0 until install.indexOf("if (!skipBackup && !UpdateBannerRules.reuseBackup(backupDoneFor, version)) {"))
+        assertTrue(install.indexOf("if (UpdateBackup.restoreRunning()) {") in 0 until install.indexOf("if (!skipBackup && !reuse) {"))
         // Android 8–9 without storage access: Aura's own Downloads folder, not a copy that fails on every update; kept out of
         // Android's own backup (fourth review), and the card names the real folder.
-        assertTrue(backup.contains("ctx.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: return UpdateBackupFlow.Result(null, false)"))
-        assertTrue(backup.contains("val dir = File(base, PUBLIC_SUBDIR)"))
+        assertTrue(backup.contains("ctx.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: return null"))
         assertTrue(backup.contains("const val PUBLIC_SUBDIR = \"Aura\""))
         assertEquals(1, Regex("domain=\"external\"\\s+path=\"Download/Aura\" />").findAll(read("app/src/main/res/xml/backup_rules.xml")).count())
         assertEquals(2, Regex("domain=\"external\"\\s+path=\"Download/Aura\" />").findAll(read("app/src/main/res/xml/data_extraction_rules.xml")).count())
@@ -339,9 +363,11 @@ class UpdateBannerGuardTest {
             assertTrue(rules, xml.contains("path=\"update_install_marker.xml\" />"))
         }
         // Row 1176: a shrunk library keeps the last full copy, and never becomes the new reference. Tenth review: that copy's
-        // name is remembered, and only a VERIFIED copy of a library that did not shrink replaces size and name.
+        // name is remembered, and only a VERIFIED copy of a library that did not shrink replaces size and name. Eleventh: a
+        // verified copy of the shrunk library is remembered apart, so the next one replaces it.
         assertTrue(backup.contains("val shrunk = UpdateBannerRules.libraryShrunk(size, prefs[UpdateBackupLastSizeKey] ?: 0)"))
-        assertTrue(backup.contains("if (result.verified && !shrunk && result.copy != null) {\n            ctx.dataStore.edit {\n                it[UpdateBackupLastSizeKey] = size\n                it[UpdateBackupAnchorKey] = result.copy"))
+        assertTrue(backup.contains("if (result.verified && result.copy != null) {\n            ctx.dataStore.edit {\n                if (!shrunk) {\n                    it[UpdateBackupLastSizeKey] = size\n                    it[UpdateBackupAnchorKey] = result.copy\n                    it.remove(UpdateBackupShrunkCopyKey)\n                } else {\n                    it[UpdateBackupShrunkCopyKey] = result.copy"))
+        assertEquals(1, Regex("it\\[UpdateBackupShrunkCopyKey\\] = ").findAll(backup).count())
         assertEquals(1, Regex("it\\[UpdateBackupLastSizeKey\\] = ").findAll(backup).count())
         assertEquals(1, Regex("it\\[UpdateBackupAnchorKey\\] = ").findAll(backup).count())
         assertTrue(backup.contains("val anchor = prefs[UpdateBackupAnchorKey]?.takeIf { it.isNotBlank() }"))

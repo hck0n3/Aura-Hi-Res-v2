@@ -12,6 +12,7 @@ import iad1tya.echo.music.backup.AutoBackupEnabledKey
 import iad1tya.echo.music.backup.AutoBackupFolderKey
 import iad1tya.echo.music.constants.UpdateBackupAnchorKey
 import iad1tya.echo.music.constants.UpdateBackupLastSizeKey
+import iad1tya.echo.music.constants.UpdateBackupShrunkCopyKey
 import iad1tya.echo.music.db.MusicDatabaseEntryPoint
 import iad1tya.echo.music.utils.CrashHandler
 import iad1tya.echo.music.utils.dataStore
@@ -30,16 +31,17 @@ import timber.log.Timber
  * the licence), and it always lands where «Importar ▸ Importar desde archivo local» can pick it: the «Copia automática» folder
  * when that is on, otherwise the public Downloads/Aura folder (row 1244 review: a copy in the app's private storage could
  * not be restored from the app, died with an uninstall and swelled Android's own backup).
- * An empty or unreadable library writes nothing; a library under half its last copied size (row 1176) is copied but the
- * earlier pre-update copies are kept; otherwise only the newest pre-update copy stays. Never while a restore runs (row 19).
+ * An empty or unreadable library writes nothing; a library under half its last copied size (row 1176) is copied and the
+ * last full copy, with everything newer than it, is kept; otherwise only the newest pre-update copy stays (which files go
+ * is [UpdateBannerRules.backupsToDelete]). Never while a restore runs (row 19).
  */
 object UpdateBackup {
 
     /**
      * [RESTORING]: a restore is copying song.db; installing now would kill the process in the middle of it.
-     * [WRITTEN]: a verified copy (tenth review: the card may reuse it for the next «Instalar» of the same version).
-     * [WRITTEN_UNVERIFIED]: a copy exists but its provider reports no size to check it — installing goes on, nothing older
-     * was deleted, and it is not reused.
+     * [WRITTEN]: a verified copy. [WRITTEN_UNVERIFIED]: a copy exists but its provider reports no size to check it (its
+     * complete `.part` stays next to it) — installing goes on. Either may be reused for the next «Instalar» of the same
+     * version for a few minutes while it is still there ([lastCopyStillThere], eleventh review).
      */
     enum class Outcome { WRITTEN, WRITTEN_UNVERIFIED, SKIPPED, FAILED, RESTORING }
 
@@ -48,6 +50,16 @@ object UpdateBackup {
     private const val MIME = "application/octet-stream"
     /** The public folder the copy goes to without «Copia automática» (Downloads/Aura). */
     const val PUBLIC_SUBDIR = "Aura"
+
+    /** Eleventh review of row 1244: how to tell that the copy the last [beforeInstall] wrote is still where it was put. */
+    @Volatile
+    private var lastCopy: (() -> Boolean)? = null
+
+    /** Whether the copy the last [beforeInstall] wrote in this run of the app is still there (IO: lists or queries its folder). */
+    suspend fun lastCopyStillThere(): Boolean = withContext(Dispatchers.IO) {
+        val check = lastCopy ?: return@withContext false
+        runCatching { check() }.getOrDefault(false)
+    }
 
     /** Row 19: a restore is copying song.db (the card checks it before every install, with or without a copy). */
     fun restoreRunning(): Boolean = CrashHandler.isRestoring
@@ -65,6 +77,7 @@ object UpdateBackup {
     suspend fun beforeInstall(context: Context): Outcome = withContext(Dispatchers.IO) {
         val ctx = context.applicationContext
         if (CrashHandler.isRestoring) return@withContext Outcome.RESTORING
+        lastCopy = null
         // The first build of this card kept its copy in the app's private storage: nothing could restore it from there.
         runCatching { File(ctx.filesDir, "update_backup").deleteRecursively() }
         val size = try {
@@ -92,19 +105,33 @@ object UpdateBackup {
             null
         }
         val anchor = prefs[UpdateBackupAnchorKey]?.takeIf { it.isNotBlank() }
-        val result = if (folder != null) {
-            UpdateBackupFlow.write(SafFolder(ctx, folder), name, shrunk, anchor)
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            writeMediaStore(ctx, name, shrunk, anchor)
-        } else {
-            writeLegacyPublic(ctx, name, shrunk, anchor)
+        val previousShrunk = prefs[UpdateBackupShrunkCopyKey]?.takeIf { it.isNotBlank() }
+        val target: UpdateBackupFlow.Folder? = folder?.let { SafFolder(ctx, it) }
+            ?: if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) legacyFolder(ctx) else null
+        val result = when {
+            target != null -> UpdateBackupFlow.write(target, name, shrunk, anchor, previousShrunk)
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> writeMediaStore(ctx, name, shrunk, anchor, previousShrunk)
+            else -> UpdateBackupFlow.Result(null, false)
         }
         // Row 1176: only a VERIFIED copy of a library that did not shrink becomes the new reference (size and name), so the
-        // last full copy keeps being protected while the library is shrunk.
-        if (result.verified && !shrunk && result.copy != null) {
+        // last full copy keeps being protected while the library is shrunk; a verified copy of the shrunk library is
+        // remembered so the next one replaces it (eleventh review) instead of piling up.
+        if (result.verified && result.copy != null) {
             ctx.dataStore.edit {
-                it[UpdateBackupLastSizeKey] = size
-                it[UpdateBackupAnchorKey] = result.copy
+                if (!shrunk) {
+                    it[UpdateBackupLastSizeKey] = size
+                    it[UpdateBackupAnchorKey] = result.copy
+                    it.remove(UpdateBackupShrunkCopyKey)
+                } else {
+                    it[UpdateBackupShrunkCopyKey] = result.copy
+                }
+            }
+        }
+        result.copy?.let { copy ->
+            lastCopy = if (target != null) {
+                { target.exists(copy) }
+            } else {
+                { mediaStoreHas(ctx, copy) }
             }
         }
         val outcome = when {
@@ -170,6 +197,9 @@ object UpdateBackup {
             file(name)?.let { f -> runCatching { f.delete() } }
             files.remove(name)
         }
+
+        override fun exists(name: String): Boolean =
+            runCatching { dir.findFile(name)?.let { it.exists() && it.isFile } == true }.getOrDefault(false)
     }
 
     /** Android 8–9's Downloads/Aura (or Aura's own Downloads folder, [usesAppFolder]) as plain files. */
@@ -199,10 +229,12 @@ object UpdateBackup {
         override fun delete(name: String) {
             runCatching { File(dir, name).delete() }
         }
+
+        override fun exists(name: String): Boolean = File(dir, name).isFile
     }
 
     /** Downloads/Aura on Android 10+ (MediaStore, no permission): IS_PENDING until the ZIP is complete, so always verified. */
-    private fun writeMediaStore(ctx: Context, name: String, shrunk: Boolean, anchor: String?): UpdateBackupFlow.Result {
+    private fun writeMediaStore(ctx: Context, name: String, shrunk: Boolean, anchor: String?, previousShrunk: String?): UpdateBackupFlow.Result {
         val resolver = ctx.contentResolver
         val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
         val relativePath = Environment.DIRECTORY_DOWNLOADS + "/" + PUBLIC_SUBDIR + "/"
@@ -236,7 +268,7 @@ object UpdateBackup {
                 arrayOf(relativePath, "Aura_antes_de_actualizar_%"),
                 null,
             )?.use { c -> while (c.moveToNext()) rows.add(c.getLong(0) to c.getString(1)) }
-            val gone = UpdateBannerRules.backupsToDelete(rows.map { it.second }, keep, shrunk, verified = true, anchor = anchor).toSet()
+            val gone = UpdateBannerRules.backupsToDelete(rows.map { it.second }, keep, shrunk, verified = true, anchor = anchor, previousShrunk = previousShrunk).toSet()
             rows.filter { it.second in gone }.forEach { (id, _) ->
                 runCatching { resolver.delete(android.content.ContentUris.withAppendedId(collection, id), null, null) }
             }
@@ -244,14 +276,25 @@ object UpdateBackup {
         return UpdateBackupFlow.Result(keep, verified = true)
     }
 
+    /** Whether Downloads/Aura holds a copy of this name that Aura wrote (Android 10+: only its own rows are visible). */
+    private fun mediaStoreHas(ctx: Context, name: String): Boolean = runCatching {
+        ctx.contentResolver.query(
+            MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+            arrayOf(MediaStore.Downloads._ID),
+            "${MediaStore.Downloads.RELATIVE_PATH} = ? AND ${MediaStore.Downloads.DISPLAY_NAME} = ?",
+            arrayOf(Environment.DIRECTORY_DOWNLOADS + "/" + PUBLIC_SUBDIR + "/", name),
+            null,
+        )?.use { it.moveToFirst() } == true
+    }.getOrDefault(false)
+
+    /** Android 8–9: the public Downloads/Aura, or Aura's own Downloads folder without the storage permission ([usesAppFolder]). */
     @Suppress("DEPRECATION")
-    private fun writeLegacyPublic(ctx: Context, name: String, shrunk: Boolean, anchor: String?): UpdateBackupFlow.Result {
+    private fun legacyFolder(ctx: Context): UpdateBackupFlow.Folder? {
         val base = if (usesAppFolder(ctx)) {
-            ctx.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: return UpdateBackupFlow.Result(null, false)
+            ctx.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: return null
         } else {
             Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
         }
-        val dir = File(base, PUBLIC_SUBDIR)
-        return UpdateBackupFlow.write(FileFolder(ctx, dir), name, shrunk, anchor)
+        return FileFolder(ctx, File(base, PUBLIC_SUBDIR))
     }
 }
