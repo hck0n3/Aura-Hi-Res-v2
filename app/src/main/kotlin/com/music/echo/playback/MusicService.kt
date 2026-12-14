@@ -6247,7 +6247,7 @@ class MusicService :
             radioSeedTitle = if (queue is iad1tya.echo.music.playback.queues.YouTubeQueue) null else initialStatus.title
             // A tapped song's radio is the infinite queue's first batch (row 311): the mode judges it too.
             if (!isRestore && queue is YouTubeQueue && initialStatus.items.size > 1 &&
-                (queue.automaticRadio || (tappedAnchor != null && queue.metricsPlaylistId.let { it == null || it.startsWith("RD") }))
+                (queue.automaticRadio || queue.isSongRadio)
             ) {
                 val started = player.currentMediaItem?.mediaId
                 queueAddedIds.addAll(initialStatus.items.mapNotNull { it.mediaId.takeIf { id -> id != started } })

@@ -11,6 +11,9 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpHeaders
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.contentOrNull
@@ -48,6 +51,12 @@ object ListenBrainzSimilar {
     /** MusicBrainz refuses requests without a client name. */
     private const val USER_AGENT = "AuraHiRes/2.0 (music player)"
 
+    /** MusicBrainz asks for at most one request per second from a client. */
+    private const val MUSICBRAINZ_GAP_MS = 1_100L
+
+    private val musicBrainzTurn = Mutex()
+    private var lastMusicBrainzAt = 0L
+
     private val failedThisSession: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val inFlight: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
@@ -75,6 +84,12 @@ object ListenBrainzSimilar {
         return out
     }
 
+    /** «Borrar historial de escucha»: the stored answers are keyed by the artists that were played. */
+    fun clear(context: Context) {
+        prefs(context).edit().clear().apply()
+        failedThisSession.clear()
+    }
+
     /** Asks about the [artistNames] not stored yet. Safe to call often; honours the mobile-data switch. */
     suspend fun ensure(context: Context, artistNames: Collection<String>) = withContext(Dispatchers.IO) {
         val p = prefs(context)
@@ -100,14 +115,24 @@ object ListenBrainzSimilar {
 
     /** Null = a request failed (store nothing); empty = both answered and know no such artist or no similar ones. */
     private suspend fun fetch(artistName: String): List<String>? = runCatching {
-        val search = client.get("https://musicbrainz.org/ws/2/artist") {
-            header(HttpHeaders.UserAgent, USER_AGENT)
-            parameter("query", "artist:\"" + artistName.replace("\"", " ") + "\"")
-            parameter("limit", SEARCH_LIMIT.toString())
-            parameter("fmt", "json")
-        }
-        if (!search.status.isSuccess()) return@runCatching null
-        val found = parseSearch(search.bodyAsText(), artistName) ?: return@runCatching null
+        // One caller at a time and never two requests within the gap, whoever asks; a «busy» answer gets one more try.
+        val found = musicBrainzTurn.withLock {
+            var parsed: List<String>? = null
+            for (attempt in 0 until 2) {
+                val wait = lastMusicBrainzAt + MUSICBRAINZ_GAP_MS - System.currentTimeMillis()
+                if (wait > 0) delay(wait)
+                val search = client.get("https://musicbrainz.org/ws/2/artist") {
+                    header(HttpHeaders.UserAgent, USER_AGENT)
+                    parameter("query", "artist:\"" + artistName.replace("\"", " ") + "\"")
+                    parameter("limit", SEARCH_LIMIT.toString())
+                    parameter("fmt", "json")
+                }
+                lastMusicBrainzAt = System.currentTimeMillis()
+                parsed = if (search.status.isSuccess()) parseSearch(search.bodyAsText(), artistName) else null
+                if (parsed != null) break
+            }
+            parsed
+        } ?: return@runCatching null
         val mbid = found.ifEmpty { return@runCatching emptyList() }.first()
         val similar = client.get("https://labs.api.listenbrainz.org/similar-artists/json") {
             parameter("artist_mbids", mbid)

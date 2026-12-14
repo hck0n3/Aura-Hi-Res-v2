@@ -69,6 +69,12 @@ object DeezerRelated {
         return out
     }
 
+    /** «Borrar historial de escucha»: the stored answers are keyed by the artists that were played. */
+    fun clear(context: Context) {
+        prefs(context).edit().clear().apply()
+        failedThisSession.clear()
+    }
+
     /** Asks Deezer about the [artistNames] not stored yet. Safe to call often; honours the mobile-data switch. */
     suspend fun ensure(context: Context, artistNames: Collection<String>) = withContext(Dispatchers.IO) {
         val p = prefs(context)
