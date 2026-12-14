@@ -1322,7 +1322,7 @@ internal fun MusicService.performCrossfadeSwap() {
                     fp?.volume = startVolume * fadeOut * xfHeadroom * sleepFadeGain
                 } catch (e: Exception) { break }
                 if (djOn) {
-                    djOut?.sweep(CrossfadeDjFilterAudioProcessor.FilterType.LOW_PASS, CrossfadeDjSweep.lowPassCutoffHz(outP))
+                    djOut?.sweep(CrossfadeDjFilterAudioProcessor.FilterType.LOW_PASS, CrossfadeDjSweep.lowPassCutoffHz(CrossfadeMath.djOutgoingSweepProgress(curve, outP)))
                 }
                 if (!djInReleased) {
                     djIn?.sweep(CrossfadeDjFilterAudioProcessor.FilterType.HIGH_PASS, CrossfadeDjSweep.highPassCutoffHz(inP))

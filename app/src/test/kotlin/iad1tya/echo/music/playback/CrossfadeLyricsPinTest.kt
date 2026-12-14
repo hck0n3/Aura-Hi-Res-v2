@@ -82,7 +82,7 @@ class CrossfadeLyricsPinTest {
 
         val released = sim.releasedAtMs
         assertNotNull("pin must be released even though the incoming ramp never progressed", released)
-        assertTrue("released $released ms in; the outgoing is silent from ~510ms", released!! <= 600L)
+        assertTrue("released $released ms in; the outgoing is silent from ~592ms", released!! <= 600L)
         assertNull("the loop itself is still running - that is the whole point", sim.loopEndMs)
     }
 
@@ -237,11 +237,10 @@ class CrossfadeLyricsPinTest {
     }
 
     @Test
-    fun `default curve is inaudible from 85 percent of the outgoing ramp`() {
-        // Documents WHY ramp progress is the wrong release signal: with the shipped default the outgoing has
-        // been at zero gain for the last 15% of its ramp, and the loop would still be waiting on the
-        // incoming clock.
-        assertTrue(CrossfadeMath.getGains(DEFAULT_CURVE, 0.85f).second <= CrossfadeLyricsPin.INAUDIBLE_CURVE_GAIN)
-        assertTrue(CrossfadeMath.getGains(DEFAULT_CURVE, 0.70f).second > CrossfadeLyricsPin.INAUDIBLE_CURVE_GAIN)
+    fun `default curve is inaudible only at the very end of the outgoing ramp`() {
+        // Row 1256: the default curve 4 is now cos over the whole ramp, so the outgoing crosses the threshold at
+        // p ≈ 0.987. Ramp progress is still the wrong release signal: the loop also waits on the incoming clock.
+        assertTrue(CrossfadeMath.getGains(DEFAULT_CURVE, 0.99f).second <= CrossfadeLyricsPin.INAUDIBLE_CURVE_GAIN)
+        assertTrue(CrossfadeMath.getGains(DEFAULT_CURVE, 0.98f).second > CrossfadeLyricsPin.INAUDIBLE_CURVE_GAIN)
     }
 }

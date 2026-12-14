@@ -68,7 +68,8 @@ class CrossfadeDjTransitionWiringGuardTest {
         assertTrue(engine.contains("val djIn = playerDjFilters[player]"))
         // Review 3: the outgoing low-pass follows its own fade to the end; only the incoming side can be released.
         val outSweep = engine.substringAfter("if (djOn) {\n                    djOut?.sweep(").substringBefore("}")
-        assertTrue(outSweep.startsWith("CrossfadeDjFilterAudioProcessor.FilterType.LOW_PASS, CrossfadeDjSweep.lowPassCutoffHz(outP))"))
+        // Row 1256: on curve 4 the outgoing progress is mapped so the sweep runs while the song is still loud.
+        assertTrue(outSweep.startsWith("CrossfadeDjFilterAudioProcessor.FilterType.LOW_PASS, CrossfadeDjSweep.lowPassCutoffHz(CrossfadeMath.djOutgoingSweepProgress(curve, outP)))"))
         val inSweep = engine.substringAfter("if (!djInReleased) {").substringBefore("}")
         assertTrue(inSweep.contains("djIn?.sweep(CrossfadeDjFilterAudioProcessor.FilterType.HIGH_PASS, CrossfadeDjSweep.highPassCutoffHz(inP))"))
         assertTrue(!inSweep.contains("djOut"))

@@ -1,5 +1,7 @@
 package iad1tya.echo.music.playback
 
+import iad1tya.echo.music.playback.audio.CrossfadeDjSweep
+import kotlin.math.log10
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -65,36 +67,59 @@ class CrossfadeMathTest {
     }
 
     @Test
-    fun `curve 4 asymmetric rise - gradual both ways, loudness-capped, rise spans 85 percent`() {
-        // Fully resolved by p=0.85: incoming EXACTLY full, outgoing EXACTLY silent from there on.
-        val (inFull, outAtFull) = CrossfadeMath.getGains(4, 0.85f)
-        assertEquals("incoming must reach full level at p=0.85", 1f, inFull, 1e-3f)
-        assertTrue("outgoing must be silent from p=0.85", outAtFull <= 1e-3f)
-        val (inLate, _) = CrossfadeMath.getGains(4, 0.9f)
-        assertEquals("incoming must hold full level after p=0.85", 1f, inLate, 1e-3f)
-        // BOTH movements audible together: by 40% of the window the outgoing has ALREADY dropped
-        // noticeably (the owner could not hear the old asymmetric pair's decay at all).
-        val outAt40 = CrossfadeMath.getGains(4, 0.4f).second
-        assertTrue("outgoing must be audibly lowering by p=0.4 (<0.93)", outAt40 < 0.93f)
-        val (inNearFull, _) = CrossfadeMath.getGains(4, 0.8f)
-        assertTrue("incoming must land smoothly (>=0.98 at p=0.8)", inNearFull >= 0.98f)
-        // The rise is AUDIBLE for most of the blend ("se va haciendo notar"): clearly rising mid-window.
-        val (inMid, _) = CrossfadeMath.getGains(4, 0.5f)
-        assertTrue("incoming must be mid-rise at p=0.5 (0.6..0.95)", inMid in 0.6f..0.95f)
-        // Gentle start: the first tenth of the window stays quiet (eased ramp, no abrupt entry).
-        val (inEarly, _) = CrossfadeMath.getGains(4, 0.1f)
-        assertTrue("incoming must start gently (<0.15 at p=0.1)", inEarly < 0.15f)
-        // Outgoing decays gradually across the WHOLE window: audible mid-window, gone at 1.
-        val outMid = CrossfadeMath.getGains(4, 0.5f).second
-        assertTrue("outgoing must still be audible mid-window (0.5..0.9)", outMid in 0.5f..0.9f)
-        val outEarly = CrossfadeMath.getGains(4, 0.1f).second
-        assertTrue("outgoing must decay gently at the start (>0.95 at p=0.1)", outEarly > 0.95f)
-        // LOUDNESS CAP: combined power never exceeds a single song's — the blend can never sound louder
-        // than normal playback (the owner heard the raw +1.8dB mid-blend bump as "suena más").
+    fun `curve 4 natural cross - the outgoing falls over the whole window, constant power, dB table of row 1256`() {
+        // Owner (beta 19): «el efecto de salida casi no se nota». Row 1256: equal-power sin/cos over the WHOLE window.
+        fun db(g: Float) = 20.0 * log10(g.toDouble())
         for (step in 0..100) {
             val p = step / 100f
             val (fadeIn, fadeOut) = CrossfadeMath.getGains(4, p)
-            assertTrue("power must stay <= 1 (p=$p)", fadeIn * fadeIn + fadeOut * fadeOut <= 1f + 1e-3f)
+            assertEquals("constant power at p=$p (no dip, no bump)", 1f, fadeIn * fadeIn + fadeOut * fadeOut, 1e-3f)
+            if (step in 1..99) assertTrue("outgoing still sounding at p=$p", fadeOut > CrossfadeLyricsPin.INAUDIBLE_CURVE_GAIN || p > 0.98f)
+        }
+        // Still at −6 dB or louder at the midpoint (it is −3.01 dB).
+        assertEquals(-3.01, db(CrossfadeMath.getGains(4, 0.5f).second), 0.01)
+        // The registry table, 6 s fade: outgoing (and mirrored incoming) in dB at 1..5 s.
+        val sixOut = listOf(-0.30, -1.25, -3.01, -6.02, -11.74)
+        for (s in 1..5) {
+            val (fadeIn, fadeOut) = CrossfadeMath.getGains(4, s / 6f)
+            assertEquals("6 s fade, outgoing at $s s", sixOut[s - 1], db(fadeOut), 0.01)
+            assertEquals("6 s fade, incoming at $s s", sixOut[5 - s], db(fadeIn), 0.01)
+        }
+        // 5 s fade at 1..4 s.
+        val fiveOut = listOf(-0.44, -1.84, -4.61, -10.20)
+        for (s in 1..4) {
+            val (fadeIn, fadeOut) = CrossfadeMath.getGains(4, s / 5f)
+            assertEquals("5 s fade, outgoing at $s s", fiveOut[s - 1], db(fadeOut), 0.01)
+            assertEquals("5 s fade, incoming at $s s", fiveOut[4 - s], db(fadeIn), 0.01)
+        }
+        // The old shape was silent from 85 % of the window on; the new one is still at −12 dB at 5 of 6 s.
+        assertTrue(CrossfadeMath.getGains(4, 0.85f).second > 0.2f)
+    }
+
+    @Test
+    fun `curve 4 DJ low-pass sweeps while the outgoing is still loud, other curves untouched`() {
+        // The sweep ends exactly where the curve-4 outgoing reaches −6 dB.
+        assertEquals(0.5f, CrossfadeMath.getGains(4, CrossfadeMath.NATURAL_DJ_SWEEP_END).second, 1e-4f)
+        assertEquals(1f, CrossfadeMath.djOutgoingSweepProgress(4, CrossfadeMath.NATURAL_DJ_SWEEP_END), 1e-6f)
+        assertEquals(1f, CrossfadeMath.djOutgoingSweepProgress(4, 1f), 0f)
+        assertEquals(0f, CrossfadeMath.djOutgoingSweepProgress(4, 0f), 0f)
+        // The cutoff reaches 1 kHz with the outgoing at −6 dB or louder (it used to be at −10 dB).
+        var first = -1f
+        for (step in 0..1000) {
+            val p = step / 1000f
+            if (CrossfadeDjSweep.lowPassCutoffHz(CrossfadeMath.djOutgoingSweepProgress(4, p)) <= 1000f) { first = p; break }
+        }
+        assertTrue("cutoff reaches 1 kHz at p=$first", first in 0.3f..0.5f)
+        assertTrue(CrossfadeMath.getGains(4, first).second >= 0.5f)
+        // Full sweep done by 2/3 of the window, then held at its end.
+        assertEquals(
+            CrossfadeDjSweep.lowPassCutoffHz(1f),
+            CrossfadeDjSweep.lowPassCutoffHz(CrossfadeMath.djOutgoingSweepProgress(4, 0.8f)),
+            0f,
+        )
+        for (curve in listOf(0, 1, 2, 3, 5, 6, 7, 8)) for (step in 0..100) {
+            val p = step / 100f
+            assertEquals("curve $curve sweep untouched", p, CrossfadeMath.djOutgoingSweepProgress(curve, p), 0f)
         }
     }
 
