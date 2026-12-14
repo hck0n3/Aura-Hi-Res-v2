@@ -102,16 +102,16 @@ class LyricsWordFirstPriorityTest {
     }
 
     @Test
-    fun `a word-synced result wins over a line-synced one, the order breaks ties, the hunt stays bounded`() {
+    fun `the helper hands the choice to the race with lrc red as priority and the word-capable providers`() {
         val helper = src("lyrics/LyricsHelper.kt")
         val search = helper.substringAfter("private suspend fun searchProviders(").substringBefore("suspend fun getAllLyrics(")
-        assertTrue(search.contains("if (withContext(Dispatchers.Default) { isWordSynced(lyrics) }) {\n                            // Word-synced: best possible result, stop scanning immediately.\n                            syncedWinner = candidate\n                            break"))
-        assertTrue(search.contains("} else if (lineSyncedFallback == null) {\n                            lineSyncedFallback = candidate\n                            if (huntDeadlineMs == Long.MAX_VALUE) huntDeadlineMs = SystemClock.elapsedRealtime() + SYNCED_HUNT_MS"))
-        assertTrue(search.contains("val resolved = syncedWinner ?: lineSyncedFallback ?: unsyncedFallback"))
-        // The lazy tail is still never woken once something displayable is in hand.
-        assertTrue(search.contains("if (index >= lazyFromIndex && (syncedWinner != null || lineSyncedFallback != null || unsyncedFallback != null)) {"))
-        // One deadline, set once: a later fallback never extends the wait.
-        assertEquals(2, Regex("""if \(huntDeadlineMs == Long\.MAX_VALUE\) huntDeadlineMs = SystemClock\.elapsedRealtime\(\) \+ SYNCED_HUNT_MS""").findAll(search).count())
-        assertTrue(search.contains("if (huntDeadlineMs != Long.MAX_VALUE) huntDeadlineMs - SystemClock.elapsedRealtime() else Long.MAX_VALUE"))
+        assertTrue(search.contains("priority = provider === priority,\n                    wordCapable = provider in wordCapable,\n                    lazy = index >= lazyFromIndex,"))
+        assertTrue(search.contains("val picked = LyricsProviderRace.pick(entries, SYNCED_HUNT_MS) { index, providerResult ->"))
+        assertEquals(LyricsProviderRegistry.getProviderByName("LrcRed"), LyricsProviderRegistry.priorityProvider)
+        assertEquals(
+            listOf("LrcRed", "BetterLyrics", "YouLyPlus", "SimpMusic", "Limusic", "Paxsenix")
+                .map { LyricsProviderRegistry.getProviderByName(it) }.toSet(),
+            LyricsProviderRegistry.wordCapableProviders,
+        )
     }
 }

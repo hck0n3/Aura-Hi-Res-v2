@@ -72,6 +72,14 @@ object LyricsProviderRegistry {
     private const val PRIORITY_PROVIDER = "LrcRed"
     internal val WORD_SYNCED_PROVIDERS = setOf("BetterLyrics", "YouLyPlus", "SimpMusic", "Limusic")
 
+    /** Row 1210 (review): lrc.red's provider — its timed lyrics win at once (LyricsProviderRace). */
+    internal val priorityProvider: LyricsProvider? get() = providerMap[PRIORITY_PROVIDER]
+
+    /** Row 1210 (review): the providers that can return word timings — lrc.red, the group above and Paxsenix (lazy tail). */
+    internal val wordCapableProviders: Set<LyricsProvider> by lazy {
+        (WORD_SYNCED_PROVIDERS + PRIORITY_PROVIDER + "Paxsenix").mapNotNull { providerMap[it] }.toSet()
+    }
+
     /** [order] with the owner's priority (row 1210): lrc.red, the word-synced providers, the rest; stable within each group. */
     fun applyWordFirstPriority(order: List<String>): List<String> = order.sortedBy { name ->
         when (name) {
@@ -87,8 +95,9 @@ object LyricsProviderRegistry {
 
     fun getDefaultProviderOrder(): List<String> = listOf(
         // Row 1210: lrc.red (row 1190: word-timed TTML for many songs, line-timed for the rest) first; then the providers
-        // that can return word timings; then the line-synced and plain-text ones. LyricsHelper prefers a word-synced
-        // result over a line-synced one, and any SYNCED result over an earlier plaintext hit.
+        // that can return word timings; then the line-synced and plain-text ones. lrc.red's timed lyrics win at once; among
+        // the backups a word-synced result beats a line-synced one, and any SYNCED result an earlier plaintext hit
+        // (LyricsProviderRace).
         "LrcRed",
         "BetterLyrics",
         "YouLyPlus",
