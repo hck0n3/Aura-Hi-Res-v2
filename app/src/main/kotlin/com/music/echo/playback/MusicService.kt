@@ -13683,6 +13683,7 @@ class MusicService :
                 updateWidgetUI(player.isPlaying)
             }
             MusicWidgetReceiver.ACTION_UPDATE_WIDGET -> {
+                widgetManager.requestFullRender()
                 updateWidgetUI(player.isPlaying)
             }
             ACTION_CLEAR_SONG_CACHE -> {
@@ -13699,6 +13700,7 @@ class MusicService :
             }
             // Turntable widget: sent when a widget is added/resized so it stops showing the default layout.
             TurntableWidgetReceiver.ACTION_UPDATE_TURNTABLE_WIDGET -> {
+                widgetManager.requestFullRender()
                 updateWidgetUI(player.isPlaying)
             }
         }
@@ -13876,6 +13878,10 @@ class MusicService :
                 val screenOn = (getSystemService(POWER_SERVICE) as? android.os.PowerManager)
                     ?.isInteractive != false
                 when {
+                    hasWidgets && player.isPlaying && screenOn && iad1tya.echo.music.utils.AppForeground.visible.value -> {
+                        // Row 1274: Aura itself is on screen, so no home-screen widget is; park until it leaves (no polling).
+                        iad1tya.echo.music.utils.AppForeground.visible.first { !it }
+                    }
                     hasWidgets && player.isPlaying && screenOn -> {
                         updateWidgetUI(true)
                         delay(1000)

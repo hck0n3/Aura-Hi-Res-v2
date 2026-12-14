@@ -55,7 +55,8 @@ class EchoMusicWidgetManager @Inject constructor(
      * True when the user has AT LEAST ONE of our widgets on a home screen. Lets the 1 Hz updater skip its
      * entire body — binder round trips, RemoteViews building, bitmap work and the playlist widget's Room
      * queries — for the majority of users who have no widget at all (#55 battery/heat). Cheap: a few
-     * getAppWidgetIds calls, and the caller only probes it every ~30s.
+     * getAppWidgetIds calls. A failed probe answers false (row 1274): the updater re-probes a minute later and the
+     * event-driven updates (song, like, play/pause) still reach a real widget.
      */
     fun hasAnyWidget(): Boolean {
         val mgr = AppWidgetManager.getInstance(context) ?: return false
@@ -65,8 +66,39 @@ class EchoMusicWidgetManager @Inject constructor(
                 TurntableWidgetReceiver::class.java,
             ).any { mgr.getAppWidgetIds(ComponentName(context, it)).isNotEmpty() } ||
                 playlistWidgetManager.hasAnyWidget()
-        }.getOrDefault(true) // On any doubt, keep updating — never silently freeze a real widget.
+        }.getOrDefault(false)
     }
+
+    /**
+     * Row 1274: the next [updateWidgets] re-parcels the full RemoteViews (a widget was added or resized, so its layout
+     * may change while the content did not). A flag consumed at evaluation, so a full render already in flight cannot
+     * swallow the request.
+     */
+    @Volatile
+    private var fullRenderRequested = true
+
+    fun requestFullRender() {
+        fullRenderRequested = true
+    }
+
+    /** Row 1274: as [PlaylistWidgetManager]'s fingerprint — everything a full render depends on except the position. */
+    private data class RenderedContent(
+        val title: String,
+        val artist: String,
+        val artworkUri: String?,
+        val isPlaying: Boolean,
+        val isLiked: Boolean,
+        val musicWidgetIds: List<Int>,
+        val turntableWidgetIds: List<Int>,
+    )
+
+    @Volatile
+    private var lastRenderedContent: RenderedContent? = null
+    private var ticksSinceFullRender = 0
+
+    /** Music widgets drawn with the full layout at the last full render: the only ones with a progress bar. */
+    @Volatile
+    private var progressWidgetIds: List<Int> = emptyList()
 
     suspend fun updateWidgets(
         title: String,
@@ -78,6 +110,49 @@ class EchoMusicWidgetManager @Inject constructor(
         currentPosition: Long = 0
     ) {
         val appWidgetManager = AppWidgetManager.getInstance(context)
+        val componentName = ComponentName(context, MusicWidgetReceiver::class.java)
+        val widgetIds = appWidgetManager.getAppWidgetIds(componentName)
+        val turntableComponentName = ComponentName(context, TurntableWidgetReceiver::class.java)
+        val turntableWidgetIds = appWidgetManager.getAppWidgetIds(turntableComponentName)
+
+        // Row 1274: the 1 Hz tick only moves the progress bar. While the content matches the last full render, ship one
+        // setImageLevel action to the full-layout widgets (no bitmap, no re-inflation) — PlaylistWidgetManager's pattern,
+        // with its periodic self-heal and the failed-artwork retry below.
+        val content = RenderedContent(
+            title = title,
+            artist = artist,
+            artworkUri = artworkUri,
+            isPlaying = isPlaying,
+            isLiked = isLiked,
+            musicWidgetIds = widgetIds.sorted(),
+            turntableWidgetIds = turntableWidgetIds.sorted(),
+        )
+        val retryArtwork = artworkUri != null && artworkUri == cachedArtworkUri && cachedAlbumArt == null &&
+            ++artworkRetryTicks % ARTWORK_RETRY_TICKS == 0
+        val forced = fullRenderRequested
+        fullRenderRequested = false
+        if (!forced && !retryArtwork && content == lastRenderedContent &&
+            ticksSinceFullRender < PlaylistWidgetManager.FULL_RENDER_MAX_TICKS
+        ) {
+            ticksSinceFullRender++
+            val progressIds = progressWidgetIds
+            if (progressIds.isNotEmpty()) {
+                val partialViews = RemoteViews(context.packageName, R.layout.widget_music_player)
+                val level = if (duration > 0) ((currentPosition.toDouble() / duration.toDouble()) * 10000).toInt() else 0
+                partialViews.setInt(R.id.widget_progress_fill, "setImageLevel", level)
+                progressIds.forEach { widgetId -> appWidgetManager.partiallyUpdateAppWidget(widgetId, partialViews) }
+            }
+            playlistWidgetManager.updateWidgets(
+                title = title,
+                artist = artist,
+                artworkUri = artworkUri,
+                isPlaying = isPlaying,
+                isLiked = isLiked,
+                duration = duration,
+                currentPosition = currentPosition,
+            )
+            return
+        }
 
         // Use cached album art if URI hasn't changed, otherwise load new one
         val albumArt: Bitmap?
@@ -88,9 +163,7 @@ class EchoMusicWidgetManager @Inject constructor(
         // as long as that song played. Matching on the URI alone means one attempt per song — but a
         // FAILED load must still get a second chance, or one network blip at track start leaves the
         // launcher icon for the whole song (forever under repeat-one). Retry occasionally, not per tick.
-        if (artworkUri != null && artworkUri == cachedArtworkUri &&
-            (cachedAlbumArt != null || ++artworkRetryTicks % ARTWORK_RETRY_TICKS != 0)
-        ) {
+        if (artworkUri != null && artworkUri == cachedArtworkUri && !retryArtwork) {
             albumArt = cachedAlbumArt
             circularAlbumArt = cachedCircularAlbumArt
         } else {
@@ -103,11 +176,11 @@ class EchoMusicWidgetManager @Inject constructor(
         }
 
         // Update main music player widgets
-        val componentName = ComponentName(context, MusicWidgetReceiver::class.java)
-        val widgetIds = appWidgetManager.getAppWidgetIds(componentName)
+        val fullLayoutIds = mutableListOf<Int>()
         if (widgetIds.isNotEmpty()) {
             widgetIds.forEach { widgetId ->
                 val options = appWidgetManager.getAppWidgetOptions(widgetId)
+                if (usesFullLayout(options)) fullLayoutIds += widgetId
                 val views = createRemoteViewsForSize(
                     options,
                     title,
@@ -123,8 +196,6 @@ class EchoMusicWidgetManager @Inject constructor(
         }
 
         // Update turntable widgets
-        val turntableComponentName = ComponentName(context, TurntableWidgetReceiver::class.java)
-        val turntableWidgetIds = appWidgetManager.getAppWidgetIds(turntableComponentName)
         if (turntableWidgetIds.isNotEmpty()) {
             val turntableViews = createTurntableRemoteViews(
                 circularAlbumArt,
@@ -136,6 +207,10 @@ class EchoMusicWidgetManager @Inject constructor(
             }
         }
 
+        progressWidgetIds = fullLayoutIds
+        lastRenderedContent = content
+        ticksSinceFullRender = 0
+
         playlistWidgetManager.updateWidgets(
             title = title,
             artist = artist,
@@ -146,6 +221,10 @@ class EchoMusicWidgetManager @Inject constructor(
             currentPosition = currentPosition,
         )
     }
+
+    /** The `else` branch of [createRemoteViewsForSize] (both compact branches are `minHeight < 100`): the only layout with a progress bar. */
+    private fun usesFullLayout(options: Bundle): Boolean =
+        options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT) >= 100
 
     private fun createRemoteViewsForSize(
         options: Bundle,

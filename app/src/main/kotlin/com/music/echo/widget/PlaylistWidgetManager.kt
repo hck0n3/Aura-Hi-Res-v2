@@ -68,7 +68,7 @@ class PlaylistWidgetManager @Inject constructor(
         AppWidgetManager.getInstance(context)
             .getAppWidgetIds(ComponentName(context, PlaylistWidgetReceiver::class.java))
             .isNotEmpty()
-    }.getOrDefault(true)
+    }.getOrDefault(false)
 
     @Volatile
     private var cachedArtworkUri: String? = null
@@ -853,7 +853,7 @@ class PlaylistWidgetManager @Inject constructor(
         val cornerRadius: Int,
     )
 
-    private companion object {
+    internal companion object {
         /** ~30 s between retries of a FAILED artwork load (matches EchoMusicWidgetManager's policy). */
         const val ARTWORK_RETRY_TICKS = 30
 
