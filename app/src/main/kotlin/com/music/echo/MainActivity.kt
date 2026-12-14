@@ -2200,7 +2200,9 @@ class MainActivity : ComponentActivity() {
                     !(pauseListenHistory && eventCount == 0)
                 }
 
-                val baseBg = if (pureBlack) Color.Black else MaterialTheme.colorScheme.surfaceContainer
+                // Row 1231: what the Scaffold shows behind a transparent page (its default container colour), so the
+                // bars' glass samples the colour the user sees there.
+                val baseBg = MaterialTheme.colorScheme.background
 
                 // ── The four global top-bar actions, re-hosted in the new screens' own header ──────
                 // Read the two snackbar strings here (not inside the TopAppBar's `actions` scope) so the
@@ -2846,20 +2848,22 @@ class MainActivity : ComponentActivity() {
                                     .fillMaxHeight()
                                     // Split player open: the screen you were on keeps the LEFT pane.
                                     .padding(end = splitContentEnd)
-                                    // The classic settings pages have no background of their own: give them the cover's.
-                                    .auraShellScreenBackground(
-                                        enabled = currentRoute?.startsWith("settings/") == true || currentRoute == "uptime" ||
-                                            (currentRoute == "settings" && settingsPageOnScreen) || settingsScreenInPane,
-                                    )
                                     .then(
                                         // WebView login screens are left out of the haze source: the
                                         // recorded layer never shows the WebView's own drawing, so the
                                         // YouTube and Spotify logins rendered as an empty page.
                                         if (shellHazeState != null && currentRoute != "login" && currentRoute != "spotify_login") {
-                                            Modifier.shellHazeSource(shellHazeState)
+                                            // Row 1231: the source records what is shown behind a transparent page (the
+                                            // Scaffold's colour, then the Ajustes ground below), not nothing.
+                                            Modifier.shellHazeSource(shellHazeState).background(baseBg)
                                         } else {
                                             Modifier
                                         }
+                                    )
+                                    // The classic settings pages have no background of their own: give them the cover's.
+                                    .auraShellScreenBackground(
+                                        enabled = currentRoute?.startsWith("settings/") == true || currentRoute == "uptime" ||
+                                            (currentRoute == "settings" && settingsPageOnScreen) || settingsScreenInPane,
                                     )
                                     // Row 877: in landscape the camera cut-out is beside the content. Every screen,
                                     // its own header included, moves off it here (consumed, so nothing below adds it
@@ -3032,7 +3036,7 @@ class MainActivity : ComponentActivity() {
                                                 glassEffectConfig.anyComponentEnabled) ||
                                                 (navGlassBar && currentRoute != "login" && currentRoute != "spotify_login")
                                             ) {
-                                                // Row 1228: the Ajustes ground the shell paints under the transparent pages sits
+                                                // Row 1230: the Ajustes ground the shell paints under the transparent pages sits
                                                 // outside this layer, so the bars' glass sampled only `baseBg` there (a flat pill).
                                                 Modifier.layerBackdrop(appBackdrop).auraShellScreenBackground(
                                                     enabled = currentRoute?.startsWith("settings/") == true || currentRoute == "uptime" ||

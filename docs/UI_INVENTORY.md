@@ -2888,10 +2888,14 @@ Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/SettingsScreen.
 > los dos lados (antes la barra de la página de la derecha encendía una segunda luz centrada en su panel). Mismas pantallas,
 > filas, botones y textos; nada se ha quitado ni ocultado. Diseño anterior, tema claro, AMOLED, Fondo propio, TV y coche:
 > como antes; «Juntos» y «Actualización del sistema» abiertos fuera de Ajustes, como antes.
-> **Cristal de las barras de abajo en Ajustes (dueño 2026-12-14, fila 1228).** En las páginas de Ajustes (Actualización de Aura
+> **Cristal de las barras de abajo en Ajustes (dueño 2026-12-14, fila 1230).** En las páginas de Ajustes (Actualización de Aura
 > Hi-Res, Cuentas, Contenido, Reproductor, Acerca de, Registros…) la barra de abajo y el mini reproductor vuelven a verse con el
 > mismo cristal líquido que en Inicio, refractando el degradado de detrás, en vez de una píldora plana de otro color. Mismas
 > barras, botones y textos; nada se ha quitado ni ocultado. Modo alto rendimiento (barra opaca) y Android anterior a 12: como antes.
+> **Y en las demás pantallas (fila 1231).** Con el cristal básico (ventana ancha con Liquid Glass y sin «Cristal interactivo»)
+> las barras y los menús de Ajustes también dejan ver el degradado; y en las pantallas sin fondo propio (Cuenta en el teléfono,
+> Álbumes recién lanzados, Explorar una sección, Reconocer…) el cristal toma el mismo color que se ve alrededor. Nada se ha
+> quitado ni ocultado.
 
 ### 1.1 Suscripción Pro (sub-pantalla en línea, no es ruta)
 
