@@ -118,6 +118,7 @@ import iad1tya.echo.music.ui.newui.AuraQualityBadge
 import iad1tya.echo.music.ui.newui.AuraShapes
 import iad1tya.echo.music.ui.newui.auraArtworkEdge
 import iad1tya.echo.music.ui.newui.auraListArt
+import iad1tya.echo.music.ui.newui.auraListArtOver
 import iad1tya.echo.music.ui.newui.auraListArtStored
 import iad1tya.echo.music.ui.newui.rememberAuraListArtWhole
 import iad1tya.echo.music.ui.newui.auraSpotifyMosaicFirst
@@ -1212,7 +1213,7 @@ fun ItemThumbnail(
             val whole = rememberAuraListArtWhole(stored)
             AsyncImage(
                 model = ImageRequest.Builder(LocalContext.current)
-                    .apply { if (listArt && shown != null && !whole.failed) auraListArt(shown, 544) else data(shown) }
+                    .apply { if (listArt && shown != null && !whole.failed) auraListArt(shown, 544).auraListArtOver(whole) else data(shown) }
                     .memoryCachePolicy(coil3.request.CachePolicy.ENABLED)
                     .diskCachePolicy(coil3.request.CachePolicy.ENABLED)
                     .networkCachePolicy(coil3.request.CachePolicy.ENABLED)
@@ -1226,9 +1227,12 @@ fun ItemThumbnail(
                 } else {
                     ContentScale.Fit
                 },
-                placeholder = painterResource(R.drawable.ic_launcher_nobg),
+                // Row 1236 fifth review: while the whole one is retried, the stored one stays drawn under it (no logo flash).
+                placeholder = if (whole.retrying) null else painterResource(R.drawable.ic_launcher_nobg),
                 error = painterResource(R.drawable.ic_launcher_nobg),
                 fallback = painterResource(R.drawable.ic_launcher_nobg),
+                onLoading = { if (stored != null) whole.started() },
+                onSuccess = { if (stored != null) whole.painted(it.result.memoryCacheKey) },
                 onError = { if (stored != null) whole.markFailed() },
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1330,15 +1334,18 @@ fun PlaylistThumbnail(
             val whole = rememberAuraListArtWhole(stored)
             AsyncImage(
                 model = ImageRequest.Builder(LocalContext.current)
-                    .apply { if (own && !whole.failed) auraListArt(shown, 544) else data(shown) }
+                    .apply { if (own && !whole.failed) auraListArt(shown, 544).auraListArtOver(whole) else data(shown) }
                     .memoryCachePolicy(coil3.request.CachePolicy.ENABLED)
                     .diskCachePolicy(coil3.request.CachePolicy.ENABLED)
                     .networkCachePolicy(coil3.request.CachePolicy.ENABLED)
                     .build(),
                 contentDescription = null,
                 contentScale = if (cropAlbumArt || effectiveThumbnails.size > 1) ContentScale.Crop else ContentScale.Fit,
-                placeholder = painterResource(R.drawable.ic_launcher_nobg),
+                // Row 1236 fifth review: while the whole one is retried, the stored one stays drawn under it (no logo flash).
+                placeholder = if (whole.retrying) null else painterResource(R.drawable.ic_launcher_nobg),
                 error = painterResource(R.drawable.ic_launcher_nobg),
+                onLoading = { if (stored != null) whole.started() },
+                onSuccess = { if (stored != null) whole.painted(it.result.memoryCacheKey) },
                 onError = { if (stored != null && !whole.failed) whole.markFailed() else primaryFailed = true },
                 modifier = Modifier
                     .size(size)

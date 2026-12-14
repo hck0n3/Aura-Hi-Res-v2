@@ -443,6 +443,8 @@ internal suspend fun extractAuraBloom(
      * YouTube's collage as its first cover ([auraListArt], brought to the same 100 px). Spotify's grid is its first cover always.
      */
     listArt: Boolean = false,
+    /** Row 1236 fifth review: called when the colours come from the list's stored picture (the whole one failed), not the cut. */
+    onStoredPicture: (() -> Unit)? = null,
 ): AuraBloomEntry? {
     val source = auraSpotifyMosaicFirst(thumbnailUrl)
     val bitmap: Bitmap = withContext(Dispatchers.IO) {
@@ -465,7 +467,11 @@ internal suspend fun extractAuraBloom(
         // on the disk — gives the colours rather than none.
         (
             context.imageLoader.execute(request(cut = listArt)).image
-                ?: if (listArt && auraListArtStored(source) != null) context.imageLoader.execute(request(cut = false)).image else null
+                ?: if (listArt && auraListArtStored(source) != null) {
+                    context.imageLoader.execute(request(cut = false)).image?.also { onStoredPicture?.invoke() }
+                } else {
+                    null
+                }
             )?.toBitmap()
     } ?: return null
 

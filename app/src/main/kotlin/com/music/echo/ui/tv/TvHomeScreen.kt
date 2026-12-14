@@ -654,10 +654,17 @@ private const val TV_HOME_SHELF = "tv_home_shelf"
 /** The seasonal shelf's key: its cards play their list instead of opening it (owner 2026-12-08). */
 private const val TV_SEASONAL_KEY = "tv_seasonal"
 
-/** Inicio's focused card across navigation: what the backdrop and the hero draw of it (its glyph is drawn by the card only). */
+/**
+ * Inicio's focused card across navigation: what the backdrop and the hero draw of it (its glyph is drawn by the card only).
+ * Row 1236 fifth review: with its [TvTile.listArt], so a list's backdrop comes back cut; a state saved before it reads false.
+ */
 internal val TvFocusTileSaver = listSaver<TvTile?, Any?>(
     save = { tile ->
-        if (tile == null) emptyList() else listOf(tile.key, tile.title, tile.subtitle, tile.artworkUrl, tile.round, tile.description)
+        if (tile == null) {
+            emptyList()
+        } else {
+            listOf(tile.key, tile.title, tile.subtitle, tile.artworkUrl, tile.round, tile.description, tile.listArt)
+        }
     },
     restore = {
         TvTile(
@@ -667,6 +674,7 @@ internal val TvFocusTileSaver = listSaver<TvTile?, Any?>(
             artworkUrl = it[3] as String?,
             round = it[4] as Boolean,
             description = it[5] as String?,
+            listArt = it.getOrNull(6) as? Boolean ?: false,
         )
     },
 )

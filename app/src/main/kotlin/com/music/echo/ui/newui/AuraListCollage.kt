@@ -7,10 +7,10 @@ import android.graphics.Rect
 import android.os.SystemClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -19,6 +19,7 @@ import coil3.ImageLoader
 import coil3.asImage
 import coil3.decode.DecodeResult
 import coil3.decode.Decoder
+import coil3.memory.MemoryCache
 import coil3.fetch.SourceFetchResult
 import coil3.request.ImageRequest
 import coil3.request.Options
@@ -229,59 +230,109 @@ internal fun auraListArtStored(picture: String?): String? =
     picture?.takeIf { AuraCollage.requestUrl(it).let { whole -> whole != null && whole != it } }
 
 /**
- * Row 1236 fourth review: whether a cover outside [AuraStableCoverImage] (the classic rows and cards, a list menu's header, the
- * TV's backdrop) asks its list's [auraListArtStored] picture instead of the whole one. [failed] after the whole one failed; then
- * ONE more try at the whole one, by row 1003's own rule ([AuraCoverChain.retryDue]): when the network comes back, or when the
- * cover is recomposed after [PhotoRetryGate.RETRY_AFTER_MS] — no timer, no loop. Offline the stored one stays.
+ * Row 1236 fourth/fifth review: the one retry of a list's whole picture after its [auraListArtStored] picture stood in, for the
+ * covers outside [AuraStableCoverImage] (the classic rows and cards, a list menu's header, the TV's backdrop). Row 1003's rule:
+ * the whole one is asked ONCE more when the network comes back (its epoch changed since the whole request STARTED, so a change
+ * during a request that hung is not missed), or when the cover is recomposed after the wait while ONLINE (offline the time path
+ * never fires: the retry would fail at once and be spent). No timer, no loop. Pure, for test.
+ */
+internal data class AuraListArtRetry(
+    /** The stored picture this state is for: another one starts afresh ([forStored]). */
+    val stored: String? = null,
+    /** The whole picture failed: the stored one is asked. */
+    val failed: Boolean = false,
+    val failedAtMs: Long = 0L,
+    val failedEpoch: Long = 0L,
+    /** The one retry was spent. */
+    val retried: Boolean = false,
+    /** The network epoch when the current whole request started; null before it starts. */
+    val startEpoch: Long? = null,
+) {
+    /** This state for [picture]: the same one, or a fresh one when the cover's stored picture changed. */
+    fun forStored(picture: String?): AuraListArtRetry = if (picture == stored) this else AuraListArtRetry(stored = picture)
+
+    /** The whole picture's request started at [epoch] (its `onLoading`); a request of the stored one changes nothing. */
+    fun started(epoch: Long): AuraListArtRetry = if (failed) this else copy(startEpoch = epoch)
+
+    /** The whole picture's request failed (its `onError`) at [nowMs]; the network then is the one of its start. */
+    fun wholeFailed(nowMs: Long, epochNow: Long): AuraListArtRetry =
+        if (failed || stored == null) this else copy(failed = true, failedAtMs = nowMs, failedEpoch = startEpoch ?: epochNow)
+
+    /** Whether the one retry is due: the network changed since the failed request started, or [waitMs] went by while [online]. */
+    fun retryDue(nowMs: Long, epochNow: Long, online: Boolean, waitMs: Long): Boolean =
+        failed && !retried && stored != null && (epochNow != failedEpoch || online && nowMs - failedAtMs >= waitMs)
+
+    /** The retry: the whole one is asked again, never a second time. */
+    fun retry(): AuraListArtRetry = copy(failed = false, retried = true, startEpoch = null)
+}
+
+/**
+ * [AuraListArtRetry] held for one cover. [standInKey]: the memory-cache key of the stored picture once drawn, so the whole one's
+ * retry keeps it on screen while it loads (`placeholderMemoryCacheKey`; [retrying]: the caller drops its own placeholder then)
+ * instead of the logo or a blank backdrop (row 940).
  */
 @Stable
-internal class AuraListArtWhole {
+internal class AuraListArtWhole internal constructor(
+    private val holder: MutableState<AuraListArtRetry>,
+    private val stored: String?,
+) {
+    internal val state: AuraListArtRetry get() = holder.value.forStored(stored)
+
     /** The whole picture failed: the stored one is asked. */
-    var failed by mutableStateOf(false)
+    val failed: Boolean get() = state.failed
+
+    var standInKey by mutableStateOf<MemoryCache.Key?>(null)
         private set
-    internal var failedAtMs by mutableLongStateOf(0L)
-        private set
-    internal var failedEpoch = 0L
-        private set
-    internal var retried = false
-        private set
+
+    /** The whole one is being asked again over the stored one already drawn. */
+    val retrying: Boolean get() = !state.failed && state.retried && standInKey != null
+
+    /** A request's `onLoading`. */
+    fun started() {
+        holder.value = state.started(NetworkState.epoch.value)
+    }
 
     /** The whole picture's request failed (its `onError`). */
     fun markFailed() {
-        if (failed) return
-        failed = true
-        failedAtMs = SystemClock.elapsedRealtime()
-        failedEpoch = NetworkState.epoch.value
+        holder.value = state.wholeFailed(SystemClock.elapsedRealtime(), NetworkState.epoch.value)
     }
 
-    internal fun retry() {
-        retried = true
-        failed = false
+    /** A request's `onSuccess`: the stored picture's key is kept while it is the one drawn. */
+    fun painted(key: MemoryCache.Key?) {
+        if (state.failed) standInKey = key
+    }
+
+    internal fun retryIfDue() {
+        val now = state
+        val due = now.retryDue(
+            nowMs = SystemClock.elapsedRealtime(),
+            epochNow = NetworkState.epoch.value,
+            online = NetworkState.online.value,
+            waitMs = PhotoRetryGate.RETRY_AFTER_MS,
+        )
+        if (due) holder.value = now.retry()
     }
 }
 
 /** [AuraListArtWhole] for a cover whose list picture as stored is [stored] (null: nothing to fall back to, nothing retried). */
 @Composable
 internal fun rememberAuraListArtWhole(stored: String?): AuraListArtWhole {
-    val whole = remember(stored) { AuraListArtWhole() }
-    if (stored != null && whole.failed && !whole.retried) {
-        LaunchedEffect(whole, whole.failedAtMs) {
-            NetworkState.epoch.first { it != whole.failedEpoch }
-            whole.retry()
+    val holder = remember { mutableStateOf(AuraListArtRetry()) }
+    val whole = remember(holder, stored) { AuraListArtWhole(holder, stored) }
+    val state = whole.state
+    if (state.failed && !state.retried && state.stored != null) {
+        LaunchedEffect(whole, state.failedAtMs) {
+            NetworkState.epoch.first { it != state.failedEpoch }
+            whole.retryIfDue()
         }
-        SideEffect {
-            val due = AuraCoverChain.retryDue(
-                failedAtMs = whole.failedAtMs,
-                failedEpoch = whole.failedEpoch,
-                nowMs = SystemClock.elapsedRealtime(),
-                epochNow = NetworkState.epoch.value,
-                waitMs = PhotoRetryGate.RETRY_AFTER_MS,
-            )
-            if (due) whole.retry()
-        }
+        SideEffect { whole.retryIfDue() }
     }
     return whole
 }
+
+/** The whole picture of a list asked over its stored one while [whole] retries it ([AuraListArtWhole.standInKey]). */
+internal fun ImageRequest.Builder.auraListArtOver(whole: AuraListArtWhole): ImageRequest.Builder =
+    whole.standInKey?.takeIf { whole.retrying }?.let { placeholderMemoryCacheKey(it) } ?: this
 
 /**
  * Row 1236: the covers drawn under it are a list's OWN picture (its YouTube thumbnail), so [AuraCover] asks them through

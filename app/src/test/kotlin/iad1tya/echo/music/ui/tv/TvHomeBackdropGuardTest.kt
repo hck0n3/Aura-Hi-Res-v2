@@ -61,6 +61,14 @@ class TvHomeBackdropGuardTest {
         val saved = with(TvFocusTileSaver) { scope.save(tile) }
         assertNotNull(saved)
         assertEquals(tile, TvFocusTileSaver.restore(saved!!))
+        // Row 1236 fifth review: a list card keeps its cut across navigation; a state saved before the flag existed still loads.
+        val list = TvTile(key = "l", title = "t", subtitle = null, artworkUrl = "https://yt3.ggpht.com/abc=s576", description = null, listArt = true)
+        val savedList = with(TvFocusTileSaver) { scope.save(list) }
+        assertEquals(list, TvFocusTileSaver.restore(savedList!!))
+        assertEquals(true, TvFocusTileSaver.restore(savedList)?.listArt)
+        val older = listOf("k", "t", null, "https://a/b", true, "d")
+        assertEquals(tile, TvFocusTileSaver.restore(older))
+        assertEquals(false, TvFocusTileSaver.restore(older)?.listArt)
         // No card yet: nothing saved, so the screen starts again from the seed.
         assertNull(with(TvFocusTileSaver) { scope.save(null) })
     }
@@ -79,7 +87,7 @@ class TvHomeBackdropGuardTest {
         assertTrue(backdrop.contains("endY = size.height * heightFraction"))
         // One extraction per artwork, outside the shared cache (browsing must not push the playing song's colours out).
         val wash = components.substringAfter("private fun TvCoverWash(")
-        assertTrue(wash.contains("extractAuraBloom(context, art.resize(TV_BACKDROP_DECODE_PX, TV_BACKDROP_DECODE_PX), listArt = listArt)"))
+        assertTrue(wash.contains("extractAuraBloom(context, art.resize(TV_BACKDROP_DECODE_PX, TV_BACKDROP_DECODE_PX), listArt = listArt, onStoredPicture = { standIn = true })"))
         assertFalse(components.contains("AuraBloomCache"))
         // Painted once into a small bitmap per size, drawn as one image; nothing on the ambient clock.
         assertTrue(wash.contains("val raster = tvWashRaster(shown, size)"))

@@ -38,7 +38,7 @@ class AuraFlatGroundGuardTest {
         assertTrue(bloom.contains("val flatGround: Color? = null,"))
         assertTrue(bloom.contains("extractAuraBloom(context, thumbnailUrl, withFlatGround = flatGroundWanted, listArt = AuraCoverFocus.isListArt(mediaId))"))
         // Row 1236 fourth review: the TV wash passes its list flag, still never the flat ground.
-        assertTrue(main("ui/tv/TvComponents.kt").contains("extractAuraBloom(context, art.resize(TV_BACKDROP_DECODE_PX, TV_BACKDROP_DECODE_PX), listArt = listArt)"))
+        assertTrue(main("ui/tv/TvComponents.kt").contains("extractAuraBloom(context, art.resize(TV_BACKDROP_DECODE_PX, TV_BACKDROP_DECODE_PX), listArt = listArt, onStoredPicture = { standIn = true })"))
         assertFalse(main("ui/tv/TvComponents.kt").contains("withFlatGround"))
     }
 

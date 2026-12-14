@@ -86,6 +86,7 @@ import iad1tya.echo.music.ui.newui.AuraIcons
 import iad1tya.echo.music.ui.newui.AuraPalette
 import iad1tya.echo.music.ui.newui.auraGroundBrush
 import iad1tya.echo.music.ui.newui.auraListArt
+import iad1tya.echo.music.ui.newui.auraListArtOver
 import iad1tya.echo.music.ui.newui.auraListArtStored
 import iad1tya.echo.music.ui.newui.rememberAuraListArtWhole
 import iad1tya.echo.music.ui.newui.bloomLobeColors
@@ -565,12 +566,15 @@ internal fun TvBackdrop(
                 val whole = rememberAuraListArtWhole(stored)
                 AsyncImage(
                     model = ImageRequest.Builder(context)
-                        .apply { if (shownListArt && !whole.failed) auraListArt(sized, TV_BACKDROP_DECODE_PX) else data(sized) }
+                        .apply { if (shownListArt && !whole.failed) auraListArt(sized, TV_BACKDROP_DECODE_PX).auraListArtOver(whole) else data(sized) }
                         .crossfade(false)
                         .build(),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     alpha = 0.85f,
+                    // Row 1236 fifth review: the retry keeps the stored picture on screen while it loads (row 940: never a blank backdrop).
+                    onLoading = { if (stored != null) whole.started() },
+                    onSuccess = { if (stored != null) whole.painted(it.result.memoryCacheKey) },
                     onError = { if (stored != null) whole.markFailed() },
                     modifier = Modifier
                         .fillMaxSize()
@@ -634,8 +638,13 @@ private fun TvCoverWash(url: String?, listArt: Boolean = false) {
         val art = url ?: return@produceState
         val key = memo ?: return@produceState
         tvWashColours[key]?.let { value = it; return@produceState }
-        runCatching { extractAuraBloom(context, art.resize(TV_BACKDROP_DECODE_PX, TV_BACKDROP_DECODE_PX), listArt = listArt) }.getOrNull()?.let {
-            tvWashColours.put(key, it)
+        // Row 1236 fifth review: colours read off the list's stored picture (offline: possibly the 2×2) are drawn, never memoised
+        // under the cut's key — the next time the whole picture is read again.
+        var standIn = false
+        runCatching {
+            extractAuraBloom(context, art.resize(TV_BACKDROP_DECODE_PX, TV_BACKDROP_DECODE_PX), listArt = listArt, onStoredPicture = { standIn = true })
+        }.getOrNull()?.let {
+            if (!standIn) tvWashColours.put(key, it)
             value = it
         }
     }

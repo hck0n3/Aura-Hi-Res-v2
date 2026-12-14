@@ -216,7 +216,7 @@ class AuraListCollageGuardTest {
         val cut = extract.indexOf(".apply { if (cut) auraListArt(source, 100) }")
         assertTrue("after .size(100, 100), which would undo the whole-picture request", cut > extract.indexOf(".size(100, 100)"))
         // Third review: offline, the stored picture gives the colours rather than none.
-        assertTrue(bloom.contains("?: if (listArt && auraListArtStored(source) != null) context.imageLoader.execute(request(cut = false)).image else null"))
+        assertTrue(bloom.contains("?: if (listArt && auraListArtStored(source) != null) {\n                    context.imageLoader.execute(request(cut = false)).image?.also { onStoredPicture?.invoke() }"))
     }
 
     @Test
@@ -253,7 +253,7 @@ class AuraListCollageGuardTest {
         assertEquals("the TV's card and quick tile", 2, components.split("listArt = tile.listArt,").size - 1)
         assertTrue(
             "the TV's backdrop: the same first cover",
-            components.contains(".apply { if (shownListArt && !whole.failed) auraListArt(sized, TV_BACKDROP_DECODE_PX) else data(sized) }"),
+            components.contains(".apply { if (shownListArt && !whole.failed) auraListArt(sized, TV_BACKDROP_DECODE_PX).auraListArtOver(whole) else data(sized) }"),
         )
         assertTrue(main("ui/tv/TvDesign.kt").contains("AuraCoverFocus.keyOf(coverUrl, listArt)"))
         val collection = main("ui/tv/TvCollectionScreens.kt")
@@ -273,10 +273,10 @@ class AuraListCollageGuardTest {
         val items = main("ui/component/Items.kt")
         assertEquals("YouTube's list rows and grid cards", 2, items.split("listArt = item is PlaylistItem,").size - 1)
         assertTrue(items.contains("val shown = thumbnailUrl?.let(::auraSpotifyMosaicFirst)?.let { if (resize) it.resize(544, 544) else it }"))
-        assertTrue(items.contains(".apply { if (listArt && shown != null && !whole.failed) auraListArt(shown, 544) else data(shown) }"))
+        assertTrue(items.contains(".apply { if (listArt && shown != null && !whole.failed) auraListArt(shown, 544).auraListArtOver(whole) else data(shown) }"))
         assertTrue("Spotify's grid always; the songs standing in never cut", items.contains("val shown = auraSpotifyMosaicFirst(effectiveThumbnails[0]).resize(544, 544)"))
         assertTrue(items.contains("val own = listArt && effectiveThumbnails === thumbnails"))
-        assertTrue(items.contains(".apply { if (own && !whole.failed) auraListArt(shown, 544) else data(shown) }"))
+        assertTrue(items.contains(".apply { if (own && !whole.failed) auraListArt(shown, 544).auraListArtOver(whole) else data(shown) }"))
         assertTrue("a saved list's own picture", items.contains("fallbackThumbnails = playlist.songCovers,\n            listArt = playlist.playlist.thumbnailUrl != null,"))
         assertTrue(main("ui/menu/PlaylistMenu.kt").contains("fallbackThumbnails = playlist.songCovers,\n                listArt = playlist.playlist.thumbnailUrl != null,"))
         assertTrue(main("ui/component/NewMenuComponents.kt").contains("        listArt = listArt,\n        modifier = Modifier.size(MenuHeaderThumbSize),"))
@@ -391,18 +391,13 @@ class AuraListCollageGuardTest {
 
     @Test
     fun `fourth review - the stored step is retried once, row 1003's way, and the widget and the TV's Inicio cut too`() {
-        // M5: the whole picture failing is not for good: ONE more try when the network comes back or after RETRY_AFTER_MS on a
-        // recomposition (row 1003's rule), no timer, no loop; offline the stored one stays.
+        // M5 (fifth review: the wiring; the rule itself is tested on [AuraListArtRetry] below).
         val src = main("ui/newui/AuraListCollage.kt")
         val remembered = src.substringAfter("internal fun rememberAuraListArtWhole(").substringBefore("\n}\n")
-        assertTrue(remembered.contains("val whole = remember(stored) { AuraListArtWhole() }"))
-        assertTrue("one retry only", remembered.contains("if (stored != null && whole.failed && !whole.retried) {"))
-        assertTrue("the network back", remembered.contains("NetworkState.epoch.first { it != whole.failedEpoch }"))
-        assertTrue("row 1003's own rule", remembered.contains("AuraCoverChain.retryDue(") && remembered.contains("waitMs = PhotoRetryGate.RETRY_AFTER_MS,"))
+        assertTrue("the network back", remembered.contains("NetworkState.epoch.first { it != state.failedEpoch }"))
+        assertTrue(remembered.contains("SideEffect { whole.retryIfDue() }"))
         assertFalse("no timer, no polling", remembered.contains("delay(") || remembered.contains("while (") || remembered.contains("Handler"))
-        val state = src.substringAfter("internal class AuraListArtWhole {").substringBefore("\n}\n")
-        assertTrue(state.contains("if (failed) return") && state.contains("failedEpoch = NetworkState.epoch.value"))
-        assertTrue(state.contains("retried = true\n        failed = false"))
+        assertTrue("offline never spends it", src.contains("online = NetworkState.online.value,"))
         // D1: a saved list pinned to Inicio from its menu is a LOCAL_PLAYLIST pin: cut as the saved list itself is.
         val widget = main("widget/PlaylistWidgetManager.kt")
         assertTrue(widget.contains("listArt = snapshot.playlists.firstOrNull { it.id == item.id }?.listArt == true,"))
@@ -413,8 +408,52 @@ class AuraListCollageGuardTest {
         val components = main("ui/tv/TvComponents.kt")
         assertTrue(components.contains("if (wash) TvCoverWash(url, listArt)"))
         assertTrue("the flag travels with its picture", components.contains("targetState = url?.let { it to listArt },"))
-        assertTrue(components.contains("extractAuraBloom(context, art.resize(TV_BACKDROP_DECODE_PX, TV_BACKDROP_DECODE_PX), listArt = listArt)"))
+        assertTrue(components.contains("extractAuraBloom(context, art.resize(TV_BACKDROP_DECODE_PX, TV_BACKDROP_DECODE_PX), listArt = listArt, onStoredPicture = { standIn = true })"))
         assertTrue(main("ui/tv/TvHomeScreen.kt").contains("wash = true, listArt = backdropListArt)"))
         assertTrue(main("ui/tv/TvTiles.kt").contains("generated = auraGeneratedCoverFor(this),\n        listArt = true,"))
+    }
+
+    @Test
+    fun `fifth review - the one retry of the whole picture, as a pure rule`() {
+        val stored = collageGgpht
+        val wait = 30_000L
+        val fresh = AuraListArtRetry().forStored(stored)
+        // The epoch is the one of the request's START: a network change while it hung is seen.
+        val failed = fresh.started(epoch = 4).wholeFailed(nowMs = 1_000, epochNow = 5)
+        assertTrue(failed.failed)
+        assertEquals("captured at start", 4L, failed.failedEpoch)
+        assertTrue("the network changed since it started", failed.retryDue(nowMs = 1_001, epochNow = 5, online = true, waitMs = wait))
+        // Without a network change nor the wait, nothing.
+        val still = fresh.started(epoch = 5).wholeFailed(nowMs = 1_000, epochNow = 5)
+        assertFalse(still.retryDue(nowMs = 1_000 + wait - 1, epochNow = 5, online = true, waitMs = wait))
+        assertTrue("the wait, online", still.retryDue(nowMs = 1_000 + wait, epochNow = 5, online = true, waitMs = wait))
+        // Offline the time path never fires (the retry would fail at once and be spent); the network coming back still does.
+        assertFalse(still.retryDue(nowMs = 1_000 + 10 * wait, epochNow = 5, online = false, waitMs = wait))
+        assertTrue(still.retryDue(nowMs = 1_000 + 10 * wait, epochNow = 6, online = false, waitMs = wait))
+        // One retry only: the retried whole one failing again keeps the stored one, for good.
+        val retried = still.retry()
+        assertFalse(retried.failed)
+        assertTrue(retried.retried)
+        assertEquals("a new start is read for the retry", null, retried.startEpoch)
+        val again = retried.started(epoch = 6).wholeFailed(nowMs = 50_000, epochNow = 7)
+        assertTrue(again.failed)
+        assertFalse(again.retryDue(nowMs = 50_000 + 10 * wait, epochNow = 9, online = true, waitMs = wait))
+        // A stored request's own start or failure changes nothing once the whole one failed.
+        assertEquals(still, still.started(epoch = 9))
+        assertEquals(still, still.wholeFailed(nowMs = 99_000, epochNow = 9))
+        // Another stored picture (the cover shows another list): a fresh state; the same one keeps it.
+        assertEquals(AuraListArtRetry(stored = "https://yt3.ggpht.com/other=s576"), again.forStored("https://yt3.ggpht.com/other=s576"))
+        assertEquals(again, again.forStored(stored))
+        // Nothing to fall back to: never failed, never retried.
+        val none = AuraListArtRetry().forStored(null).wholeFailed(nowMs = 1, epochNow = 1)
+        assertFalse(none.failed || none.retryDue(nowMs = 1 + wait, epochNow = 2, online = true, waitMs = wait))
+        // Wiring: the retry keeps the stored picture under the whole one (no logo, no blank backdrop — row 940).
+        val src = main("ui/newui/AuraListCollage.kt")
+        assertTrue(src.contains("whole.standInKey?.takeIf { whole.retrying }?.let { placeholderMemoryCacheKey(it) } ?: this"))
+        val items = main("ui/component/Items.kt")
+        assertEquals(2, items.split("placeholder = if (whole.retrying) null else painterResource(R.drawable.ic_launcher_nobg),").size - 1)
+        assertEquals("started at its start, the stored one's key kept", 2, items.split("onLoading = { if (stored != null) whole.started() },\n                onSuccess = { if (stored != null) whole.painted(it.result.memoryCacheKey) },").size - 1)
+        val tv = main("ui/tv/TvComponents.kt")
+        assertTrue(tv.contains("onLoading = { if (stored != null) whole.started() },\n                    onSuccess = { if (stored != null) whole.painted(it.result.memoryCacheKey) },"))
     }
 }

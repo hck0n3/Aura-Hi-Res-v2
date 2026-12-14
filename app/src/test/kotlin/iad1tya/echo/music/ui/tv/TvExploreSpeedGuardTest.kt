@@ -52,8 +52,9 @@ class TvExploreSpeedGuardTest {
         assertTrue(wash.contains("val memo = url?.let { AuraCoverFocus.keyOf(it, listArt) }"))
         // A remembered artwork is never decoded again; a new one is read as before (row 940) and only a real result is kept.
         assertTrue(wash.contains("tvWashColours[key]?.let { value = it; return@produceState }"))
-        assertTrue(wash.contains("extractAuraBloom(context, art.resize(TV_BACKDROP_DECODE_PX, TV_BACKDROP_DECODE_PX), listArt = listArt)"))
-        assertTrue(wash.contains(".getOrNull()?.let {\n            tvWashColours.put(key, it)\n            value = it\n        }"))
+        assertTrue(wash.contains("extractAuraBloom(context, art.resize(TV_BACKDROP_DECODE_PX, TV_BACKDROP_DECODE_PX), listArt = listArt, onStoredPicture = { standIn = true })"))
+        // Row 1236 fifth review: colours read off a list's stored picture (offline) are drawn but never memoised under the cut's key.
+        assertTrue(wash.contains(".getOrNull()?.let {\n            if (!standIn) tvWashColours.put(key, it)\n            value = it\n        }"))
         // Bounded, its own store (never the shared one the player's colours live in), built on first use only.
         assertTrue(components.contains("private val tvWashColours by lazy { LruCache<String, AuraBloomEntry>(TV_WASH_MEMO_ENTRIES) }"))
         assertTrue(components.contains("private const val TV_WASH_MEMO_ENTRIES = 32"))
