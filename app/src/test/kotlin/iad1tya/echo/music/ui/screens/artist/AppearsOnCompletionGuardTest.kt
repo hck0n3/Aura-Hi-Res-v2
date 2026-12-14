@@ -195,6 +195,10 @@ class AppearsOnCompletionGuardTest {
         assertTrue(grid.contains("iad1tya.echo.music.viewmodels.ArtistViewModel.guestRuleOf(id, drawn)"))
         assertTrue(page.contains("val own = listOfNotNull(artistExtrasCache[artistId], progressExtras[artistId])"))
         assertTrue(page.contains("                        noteProgressExtras(artistId, partial)\n"))
+        // Sixth review: the stores' own releases leave their «Aparece en» before any record is noted, kept, searched or queued.
+        val filter = page.indexOf(").let { ArtistExtraSources.withoutOwnStoreGuests(it, name) }")
+        assertTrue(filter in 0 until page.indexOf("noteGuestRecords(artistId, guestStore, stores.appearsOn)"))
+        assertTrue(filter < page.indexOf("noteGuestKeys(artistId, stores.appearsOn.map {"))
         // Fifth review: the grid goes on past finds it turns away, within the cap, and its end is watched with its size.
         assertTrue(grid.contains("ArtistGuestBacklog.goOn("))
         assertTrue(grid.contains("Triple(nearEnd, continuation, loadingMore) to (if (section.guestArtistId != null) items.size else 0)"))

@@ -1312,8 +1312,9 @@ class ArtistExtraSourcesTest {
     }
 
     @Test
-    fun `row 1239 fifth review - a single the pass matched after Ver todo opened is still his, never a guest`() {
-        // «Ver todo» opened while the pass was still adding Apple's singles: the shelves drawn then lack «Te Boté (Remix)».
+    fun `row 1239 fifth review - a single the page matched after its shelves were drawn is still his when the list reads the rule again`() {
+        // The shelves drawn when «Ver todo» was tapped lack «Te Boté (Remix)»; the page matched it later (the pass pauses while «Ver todo»
+        // covers the page: this holds when the list is opened again — the open list is covered by withoutOwnStoreGuests, sixth review).
         val drawn = listOf(
             ArtistSection("Sencillos", listOf(album("MPREb_x", "Otra", 2019, "Bad Bunny")), null),
             ArtistSection("Aparece en", listOf(song("s_other")), null),
@@ -1325,6 +1326,57 @@ class ArtistExtraSourcesTest {
         assertFalse(rule.admits(found))
         assertFalse(rule.admits(own))
         assertTrue(rule.admits(album("MPREb_g", "Colaboración", 2021, "Marcos Witt")))
+    }
+
+    @Test
+    fun `row 1239 sixth review - a store's own co-lead single never reaches the page's guests nor its Ver todo queue`() = runBlocking {
+        // Bad Bunny, cold first visit: Apple lists «Te Boté (Remix)» as his single AND under «Appears On» (13th, past the page's budget);
+        // YouTube Music's page has not got his copy yet. The artist page's flow: the stores' records, then the pass, then the queue.
+        val guests = (1..12).map { AppleMusicArtistPage.Album("g$it", "Colaboración $it", "Artista $it") }
+        val coLead = AppleMusicArtistPage.Album("tb_appears", "Te Boté (Remix) - Single", "Nio García, Casper Mágico & Bad Bunny")
+        val last = AppleMusicArtistPage.Album("g13", "Colaboración 13", "Artista 13")
+        val apple = AppleMusicArtistPage.Sections(
+            liveAlbums = emptyList(),
+            appearsOn = guests + coLead + last,
+            similarArtists = emptyList(),
+            singles = listOf(AppleMusicArtistPage.Album("tb_single", "Te Boté (Remix) - Single", "Nio García, Casper Mágico & Bad Bunny")),
+            store = "us",
+        )
+        val stores = ArtistExtraSources.withoutOwnStoreGuests(apple, "Bad Bunny")
+        assertEquals((guests + last).map { it.appleId }, stores.appearsOn.map { it.appleId })
+        val searched = Collections.synchronizedList(ArrayList<String>())
+        val search: suspend (String) -> List<AlbumItem>? = { q ->
+            searched += q
+            when {
+                q.startsWith("Nio García") -> listOf(album("MPREb_tb2", "Te Boté (Remix)", 2018, "Nio García", "Bad Bunny"))
+                "Colaboración" in q -> q.substringAfterLast(' ').let { n -> listOf(album("MPREb_c$n", "Colaboración $n", 2020, "Artista $n")) }
+                else -> emptyList()
+            }
+        }
+        val memo = ArtistExtraSources.MatchMemo()
+        val resolved = ArtistExtraSources.resolve(
+            apple = stores,
+            artistName = "Bad Bunny",
+            artistChannelId = "UCbb",
+            sections = listOf(ArtistSection("Sencillos", listOf(album("MPREb_x", "Otra", 2019, "Bad Bunny")), null)),
+            searchAlbums = search,
+            searchArtists = { emptyList() },
+            memo = memo,
+            appearsBudget = ArtistExtraSources.APPEARS_PAGE_BUDGET,
+            onGuestBacklog = { pending ->
+                ArtistGuestBacklog.offer("UCbb_sixth", pending, { album -> ArtistExtraSources.matchGuest(album, "us", "Bad Bunny", search, memo) })
+            },
+        )
+        // «Ver todo» opened and scrolled to the end, the pass paused: its queue holds no own release.
+        val first = ArtistGuestBacklog.next("UCbb_sixth")
+        val (items, _) = ArtistGuestBacklog.goOn("UCbb_sixth", first, emptyList(), { true }, ArtistExtraSources::withAdditions)
+        assertEquals(listOf("MPREb_c13"), items.map { it.id })
+        assertFalse("never searched as a guest", searched.any { it.startsWith("Nio García") })
+        assertFalse(resolved.extras.appearsOn.any { it.id == "MPREb_tb2" })
+        assertFalse(ArtistGuestBacklog.hasMore("UCbb_sixth"))
+        // A record of that title that does not credit him is another artist's — kept.
+        val cover = AppleMusicArtistPage.Album("cv", "Te Boté (Remix)", "Otro Cantante")
+        assertEquals(listOf(cover), ArtistExtraSources.withoutOwnStoreGuests(apple.copy(appearsOn = listOf(cover)), "Bad Bunny").appearsOn)
     }
 
     @Test

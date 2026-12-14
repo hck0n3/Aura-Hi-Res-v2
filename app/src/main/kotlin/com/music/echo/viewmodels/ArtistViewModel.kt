@@ -870,7 +870,7 @@ class ArtistViewModel @Inject constructor(
                     ),
                     spotifyOwn?.appearsOn.orEmpty(),
                     name,
-                )
+                ).let { ArtistExtraSources.withoutOwnStoreGuests(it, name) } // Row 1239 (sixth review): his own releases are no guests.
                 // Row 1239 (review): the «Aparece en» answers of these records are kept on the phone a week ([keepGuestAnswers]).
                 val guestStore = stores.store
                 noteGuestKeys(artistId, stores.appearsOn.map { ArtistExtraSources.appearsMemoKey(guestStore, it.appleId) })
@@ -1826,8 +1826,10 @@ class ArtistViewModel @Inject constructor(
 
         /**
          * Row 1239 (fifth review): the guest-shelf rule of [artistId]'s page — its shelves as drawn when «Ver todo» opened ([drawn]) and
-         * the releases the stores added to his own shelves since ([artistExtrasCache], and what a pass still running published): a single
-         * of his matched after that tap is his, never a guest record. Built when a page of the list is added or it opens, never per frame.
+         * the releases the stores added to his own shelves ([artistExtrasCache], and what a pass published): those matched before the list
+         * was opened again. Sixth review: the pass pauses while «Ver todo» covers the page, so this learns nothing while the list is open;
+         * what keeps a store's own release out of the guests then is [ArtistExtraSources.withoutOwnStoreGuests], applied to the stores'
+         * records before any queue is built. Built when a page of the list is added or it opens, never per frame.
          */
         internal fun guestRuleOf(artistId: String, drawn: List<com.music.innertube.pages.ArtistSection>): ArtistExtraSources.GuestShelfRule {
             val own = listOfNotNull(artistExtrasCache[artistId], progressExtras[artistId])

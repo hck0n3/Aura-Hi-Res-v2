@@ -1475,6 +1475,21 @@ object ArtistExtraSources {
     }
 
     /**
+     * Row 1239 (sixth review, row 319): [stores] without the «Aparece en» records that are his own releases in those very stores — the
+     * same title ([albumKey] of [displayTitle]) as one of his albums, singles, compilations, live albums or latest release, with his name
+     * among the record's credits (a co-lead single Apple also files under «Appears On»: «Te Boté (Remix)»). Known before any YouTube Music
+     * match, so neither the page nor its «Ver todo» (its queue, its answers kept on the phone) ever searches or shows it as a guest. Pure.
+     */
+    fun withoutOwnStoreGuests(stores: AppleMusicArtistPage.Sections, artistName: String): AppleMusicArtistPage.Sections {
+        val me = ArtistDiscography.fold(artistName).takeIf { it.isNotEmpty() } ?: return stores
+        val own = (stores.studioAlbums + stores.singles + stores.compilations + stores.liveAlbums + listOfNotNull(stores.latestRelease))
+            .mapTo(HashSet()) { albumKey(displayTitle(it.title)) }.apply { remove("") }
+        if (own.isEmpty()) return stores
+        val kept = stores.appearsOn.filterNot { albumKey(displayTitle(it.title)) in own && me in creditNames(it.subtitle.orEmpty()) }
+        return if (kept.size == stores.appearsOn.size) stores else stores.copy(appearsOn = kept)
+    }
+
+    /**
      * Row 1239 (review): one «Aparece en» record as [withSpotifyAppearsOn] compares them: its title key, who else it credits and its year.
      * Second review (M-b): two «Various Artists» compilations of one title are one record only of the same year (±1) or when one is undated.
      */
