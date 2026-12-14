@@ -158,7 +158,16 @@ enum class AuraSharedHeroKind {
  */
 internal object AuraHeroOrigin {
     /** One origin: the cover's key and its place ([currentCompositeKeyHashCode], the same when its page comes back). */
-    internal data class Flight(val key: String, val place: Long) : java.io.Serializable
+    internal data class Flight(val key: String, val place: Long) : java.io.Serializable {
+        /**
+         * Row 1298 second review: the tapped card's picture, so the page it opens can show it in a provisional header while its
+         * own data loads ([auraHeroOpening]). Outside the identity (not in the data class's equality); saved with the page.
+         */
+        var picture: Picture? = null
+    }
+
+    /** Row 1298 second review: a card's picture as its cover asked for it (the same request: the bitmap in the memory cache). */
+    internal data class Picture(val url: String, val decodeTo: Int, val listArt: Boolean) : java.io.Serializable
 
     private class Press(val flight: Flight, val atMs: Long)
 
@@ -195,12 +204,25 @@ internal object AuraHeroOrigin {
 
     /** Pure, for test: a header flies only on the page a press of its key opened. */
     fun headerTakesPart(openedBy: Flight?, key: String): Boolean = openedBy?.key == key
+
+    /**
+     * Pure, for test. Row 1298 second review: the key the shared bounds match on — the cover's key AND the origin's place, so a
+     * header meets only the very cover that opened its page (and that cover only it). Two pages of one album opened from two
+     * shelves (Biblioteca's and Novedades', swapped by a tab) never fly into each other: their keys differ.
+     */
+    fun sharedKey(key: String, place: Long): String = "$key@$place"
+
+    /** Pure, for test: the press that opened a page was a cover of [kind] (the page's own key: that press opened it). */
+    fun opensKind(openedBy: Flight, kind: AuraSharedHeroKind): Boolean = openedBy.key.startsWith(kind.key(""))
 }
 
 /** Row 1298 review: one cover as an origin — its shared bounds are on, but take part only as [AuraHeroOrigin] says. */
 @Stable
 internal class AuraHeroOriginRef(val flight: AuraHeroOrigin.Flight) : SharedTransitionScope.SharedContentConfig {
-    fun press() = AuraHeroOrigin.press(flight)
+    // Row 1298 second review: the card's picture ([auraHeroPicture]); plain, read when the card is clicked.
+    var picture: AuraHeroOrigin.Picture? = null
+
+    fun press() = AuraHeroOrigin.press(flight.copy().also { it.picture = picture })
 
     override val SharedTransitionScope.SharedContentState.isEnabled: Boolean
         get() = AuraHeroOrigin.originEnabled(flight)
@@ -216,13 +238,26 @@ private class AuraHeroOriginMark(val origin: AuraHeroOriginRef) : ModifierNodeEl
     override fun hashCode() = System.identityHashCode(origin)
 }
 
+private fun Modifier.auraHeroOriginRef(): AuraHeroOriginRef? =
+    foldIn<AuraHeroOriginRef?>(null) { found, element -> found ?: (element as? AuraHeroOriginMark)?.origin }
+
+/**
+ * Row 1298 second review: the card that carries a hero cover tells it its picture as its cover asks for it (idempotent, the
+ * item's own; nothing without a hero cover; none for a generated cover, which is not that picture), so the page it opens can
+ * show that picture while it loads.
+ */
+internal fun auraHeroPicture(cover: Modifier, url: String?, decodeTo: Int, listArt: Boolean, generated: Boolean) {
+    val origin = cover.auraHeroOriginRef() ?: return
+    val picture = url?.takeIf { it.isNotBlank() && !generated }?.let { AuraHeroOrigin.Picture(it, decodeTo, listArt) }
+    if (origin.picture != picture) origin.picture = picture
+}
+
 /**
  * Row 1298 review: a card's click, recording first the press of the hero cover it carries ([auraSharedCoverElement] and the
  * others put it on the cover's modifier); a card without one keeps its click untouched (Buscar, the switch off).
  */
 internal fun auraHeroClick(cover: Modifier, onClick: (() -> Unit)?): (() -> Unit)? {
-    val origin = cover.foldIn<AuraHeroOriginRef?>(null) { found, element -> found ?: (element as? AuraHeroOriginMark)?.origin }
-        ?: return onClick
+    val origin = cover.auraHeroOriginRef() ?: return onClick
     return onClick?.let { click -> { origin.press(); click() } }
 }
 
@@ -259,13 +294,42 @@ fun Modifier.auraSharedHeaderElement(kind: AuraSharedHeroKind, id: String): Modi
     val animatedVisibilityScope = LocalNavAnimatedVisibilityScope.current ?: return this
     // Row 1298 review: only on the page a press of this cover opened (the same page on the way back); otherwise no flight.
     if (!AuraHeroOrigin.headerTakesPart(LocalAuraHeroOpenedBy.current, kind.key(id))) return this
-    return with(sharedTransitionScope) {
-        this@auraSharedHeaderElement.sharedBounds(
-            rememberSharedContentState(key = kind.key(id)),
-            animatedVisibilityScope = animatedVisibilityScope,
-            boundsTransform = AuraHeroBounds,
-        )
+    val openedBy = LocalAuraHeroOpenedBy.current ?: return this
+    return auraHeroDestination(sharedTransitionScope, animatedVisibilityScope, openedBy)
+}
+
+/**
+ * Row 1298 second review: the press that opened this page, when it was a cover of [kind] with a picture — for the provisional
+ * header the page draws while its own data loads (row 1070's way for albums). Null with the switch off, outside a page that
+ * publishes the transition, or with no such press: the page's loading state of today.
+ */
+@Composable
+internal fun auraHeroOpening(kind: AuraSharedHeroKind): AuraHeroOrigin.Flight? {
+    if (!LocalAuraRichMotion.current || LocalSharedTransitionScope.current == null || LocalNavAnimatedVisibilityScope.current == null) {
+        return null
     }
+    return LocalAuraHeroOpenedBy.current?.takeIf { it.picture != null && AuraHeroOrigin.opensKind(it, kind) }
+}
+
+/** Row 1298 second review: the provisional header's destination — the same key the real header takes over ([auraHeroOpening]). */
+@Composable
+internal fun Modifier.auraSharedOpeningElement(opening: AuraHeroOrigin.Flight): Modifier {
+    val sharedTransitionScope = LocalSharedTransitionScope.current ?: return this
+    val animatedVisibilityScope = LocalNavAnimatedVisibilityScope.current ?: return this
+    return auraHeroDestination(sharedTransitionScope, animatedVisibilityScope, opening)
+}
+
+@Composable
+private fun Modifier.auraHeroDestination(
+    sharedTransitionScope: SharedTransitionScope,
+    animatedVisibilityScope: AnimatedVisibilityScope,
+    openedBy: AuraHeroOrigin.Flight,
+): Modifier = with(sharedTransitionScope) {
+    this@auraHeroDestination.sharedBounds(
+        rememberSharedContentState(key = AuraHeroOrigin.sharedKey(openedBy.key, openedBy.place)),
+        animatedVisibilityScope = animatedVisibilityScope,
+        boundsTransform = AuraHeroBounds,
+    )
 }
 
 /** Row 1298: the YouTube item's cover as an origin, for the three kinds that open a page with a header. */
@@ -281,10 +345,12 @@ internal fun Modifier.auraSharedYtItemCover(item: com.music.innertube.models.YTI
 private fun Modifier.auraSharedOrigin(
     sharedTransitionScope: SharedTransitionScope,
     animatedVisibilityScope: AnimatedVisibilityScope,
-    key: String,
+    coverKey: String,
 ): Modifier {
     val place = currentCompositeKeyHashCode
-    val origin = remember(key, place) { AuraHeroOriginRef(AuraHeroOrigin.Flight(key, place)) }
+    val origin = remember(coverKey, place) { AuraHeroOriginRef(AuraHeroOrigin.Flight(coverKey, place)) }
+    // Row 1298 second review: matched with the one header this very cover opened ([AuraHeroOrigin.sharedKey]).
+    val key = AuraHeroOrigin.sharedKey(coverKey, place)
     // Row 1298 review: the bounds are always tracked (the cover is measured before its flight starts), but the cover takes part
     // only while [AuraHeroOriginRef.isEnabled] says so — a state the shared bounds observe, so the click turns it on in time.
     return with(sharedTransitionScope) {

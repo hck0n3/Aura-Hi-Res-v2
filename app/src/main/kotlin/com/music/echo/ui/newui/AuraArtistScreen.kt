@@ -633,8 +633,15 @@ fun AuraArtistScreen(
                 }
             } else if (!isKnownArtist && !showLocal) {
                 item(key = "aura_artist_skeleton", contentType = "aura_artist_skeleton") {
+                    // Row 1298 second review: a page a cover's press opened shows that cover's picture where the photo will be
+                    // (the phone's single column), wearing the destination the photo takes over — row 1070's way for albums.
+                    val opening = auraHeroOpening(AuraSharedHeroKind.Artist)?.takeIf { !wideTop && rememberAuraDetailHeaderWidth() == null }
                     Column {
-                        Spacer(Modifier.height(auraStatusBarPadding() + 56.dp))
+                        if (opening != null) {
+                            AuraArtistOpeningPhoto(opening, ratio = if (artistEditorial) AURA_ARTIST_EDITORIAL_PHOTO_RATIO else 1f)
+                        } else {
+                            Spacer(Modifier.height(auraStatusBarPadding() + 56.dp))
+                        }
                         ShimmerHost { repeat(8) { AuraDetailSkeletonRow() } }
                     }
                 }
@@ -1879,6 +1886,36 @@ private fun AuraArtistTopFade(
  * The parallax is a DRAW-phase read of the list offset inside [graphicsLayer]: the hero translates and
  * fades without recomposing, which is what keeps scrolling an artist off the thermal budget.
  */
+/**
+ * Row 1298 second review: the provisional photo of an artist page a cover's press opened, while the artist loads — the tapped
+ * picture as that cover asked for it, on the box the photo will have ([AuraArtistHero]: full width, [ratio], its dissolve) and
+ * with the destination of its flight, which the photo takes over when it arrives.
+ */
+@Composable
+private fun AuraArtistOpeningPhoto(opening: AuraHeroOrigin.Flight, ratio: Float) {
+    val picture = opening.picture ?: return
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val photoWidth = maxWidth
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(ratio)
+                .auraSharedOpeningElement(opening)
+                .auraHeroDissolve(),
+        ) {
+            AuraCover(
+                thumbnailUrl = picture.url,
+                size = photoWidth,
+                seed = picture.url,
+                shape = RectangleShape,
+                decodeTo = picture.decodeTo,
+                ratio = ratio,
+                listArt = picture.listArt,
+            )
+        }
+    }
+}
+
 @OptIn(ExperimentalHazeApi::class)
 @Composable
 private fun AuraArtistHero(

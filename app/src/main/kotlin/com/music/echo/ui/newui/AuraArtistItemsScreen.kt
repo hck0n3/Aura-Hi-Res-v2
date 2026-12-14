@@ -662,6 +662,8 @@ internal fun AuraSimilarArtistCard(
         seed = item.id,
         width = width,
         shape = if (round) CircleShape else AuraShapes.Artwork,
+        // Row 1298 second review: the photo is an origin — it grows into the artist page it opens.
+        imageModifier = Modifier.auraSharedCoverElement(AuraSharedHeroKind.Artist, item.id),
         onClick = onClick,
         onLongClick = onLongClick,
         modifier = modifier,

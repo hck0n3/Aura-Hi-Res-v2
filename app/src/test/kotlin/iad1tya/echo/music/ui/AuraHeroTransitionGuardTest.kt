@@ -177,4 +177,67 @@ class AuraHeroTransitionGuardTest {
         val header = main("ui/newui/AuraBitChordArtist.kt").substringAfter("internal fun AuraBitChordArtistHeader(").substringBefore("\n}\n")
         assertTrue(header.indexOf(".then(photoModifier)") in 0 until header.indexOf(".auraHeroDissolve("))
     }
+
+    @Test
+    fun `a header meets only the very cover that opened its page`() {
+        // Row 1298 second review: one album open from Biblioteca and from Novedades (a tab swaps the two pages): two origins, two keys.
+        assertEquals("k@7", AuraHeroOrigin.sharedKey("k", 7L))
+        assertFalse(AuraHeroOrigin.sharedKey("k", 1L) == AuraHeroOrigin.sharedKey("k", 2L))
+        assertFalse(AuraHeroOrigin.sharedKey("k", 1L) == AuraHeroOrigin.sharedKey("other", 1L))
+        val hero = main("ui/newui/AuraSharedTransition.kt")
+        val origin = hero.substringAfter("private fun Modifier.auraSharedOrigin(").substringBefore("\n}\n")
+        assertTrue(origin.contains("val key = AuraHeroOrigin.sharedKey(coverKey, place)"))
+        val header = hero.substringAfter("fun Modifier.auraSharedHeaderElement(").substringBefore("\n}\n")
+        assertTrue(header.contains("return auraHeroDestination(sharedTransitionScope, animatedVisibilityScope, openedBy)"))
+        val destination = hero.substringAfter("private fun Modifier.auraHeroDestination(").substringBefore("\n}\n")
+        assertTrue(destination.contains("rememberSharedContentState(key = AuraHeroOrigin.sharedKey(openedBy.key, openedBy.place)),"))
+        val provisional = hero.substringAfter("fun Modifier.auraSharedOpeningElement(").substringBefore("\n}\n")
+        assertTrue(provisional.contains("return auraHeroDestination(sharedTransitionScope, animatedVisibilityScope, opening)"))
+    }
+
+    @Test
+    fun `the press carries the tapped picture, outside the origin's identity`() {
+        val pictured = AuraHeroOrigin.Flight("k", 1L).also { it.picture = AuraHeroOrigin.Picture("https://x/y", 512, listArt = false) }
+        assertEquals("the picture is not part of which cover it is", AuraHeroOrigin.Flight("k", 1L), pictured)
+        assertTrue(AuraHeroOrigin.opensKind(AuraHeroOrigin.Flight(AuraSharedHeroKind.Artist.key("UC1"), 1L), AuraSharedHeroKind.Artist))
+        assertFalse(AuraHeroOrigin.opensKind(AuraHeroOrigin.Flight(AuraSharedHeroKind.Album.key("MPREb1"), 1L), AuraSharedHeroKind.Artist))
+        assertTrue(AuraHeroOrigin.opensKind(AuraHeroOrigin.Flight(AuraSharedHeroKind.Playlist.key("VLPL1"), 1L), AuraSharedHeroKind.Playlist))
+        val hero = main("ui/newui/AuraSharedTransition.kt")
+        assertTrue(hero.contains("fun press() = AuraHeroOrigin.press(flight.copy().also { it.picture = picture })"))
+        val opening = hero.substringAfter("internal fun auraHeroOpening(").substringBefore("\n}\n")
+        assertTrue("the switch off: today's loading state", opening.contains("if (!LocalAuraRichMotion.current || LocalSharedTransitionScope.current == null || LocalNavAnimatedVisibilityScope.current == null) {"))
+        val content = main("ui/newui/AuraContent.kt")
+        val card = content.substringAfter("fun AuraCoverCard(").substringBefore("\n}\n")
+        assertTrue(card.contains("auraHeroPicture(imageModifier, thumbnailUrl, decodeTo, listArt, generated != null)\n    val openClick = auraHeroClick(imageModifier, onClick)"))
+        val row = content.substringAfter("fun AuraSongRow(").substringBefore("\n}\n")
+        assertTrue(row.contains("auraHeroPicture(artworkModifier, thumbnailUrl, 256, listArt, generated != null)\n    val openClick = auraHeroClick(artworkModifier, onClick)"))
+    }
+
+    @Test
+    fun `an artist or a list page a press opened shows the tapped picture while it loads`() {
+        val artist = main("ui/newui/AuraArtistScreen.kt")
+        val skeleton = artist.substringAfter("item(key = \"aura_artist_skeleton\", contentType = \"aura_artist_skeleton\") {").substringBefore("ShimmerHost {")
+        assertTrue(skeleton.contains("val opening = auraHeroOpening(AuraSharedHeroKind.Artist)?.takeIf { !wideTop && rememberAuraDetailHeaderWidth() == null }"))
+        assertTrue(skeleton.contains("AuraArtistOpeningPhoto(opening, ratio = if (artistEditorial) AURA_ARTIST_EDITORIAL_PHOTO_RATIO else 1f)"))
+        assertTrue("no press: the skeleton of today", skeleton.contains("} else {\n                            Spacer(Modifier.height(auraStatusBarPadding() + 56.dp))\n                        }"))
+        val photo = artist.substringAfter("private fun AuraArtistOpeningPhoto(").substringBefore("\n}\n")
+        assertTrue(photo.contains(".aspectRatio(ratio)\n                .auraSharedOpeningElement(opening)\n                .auraHeroDissolve(),"))
+        assertTrue(photo.contains("decodeTo = picture.decodeTo,"))
+        assertTrue(photo.contains("listArt = picture.listArt,"))
+        val list = main("ui/newui/AuraOnlinePlaylistScreen.kt")
+        val loading = list.substringAfter("item(key = \"aura_op_loading\", contentType = \"aura_op_loading\") {").substringBefore("item(key = \"aura_op_error\"")
+        assertTrue(loading.contains("val opening = auraHeroOpening(AuraSharedHeroKind.Playlist)\n                            ?.takeIf { bitChordRelease && rememberAuraDetailHeaderWidth() == null }"))
+        assertTrue(loading.contains(".padding(top = if (underHeader) 24.dp else 120.dp, bottom = 32.dp),"))
+        assertTrue("no press: the spinner of today", loading.contains("} else {\n                            spinner(false)\n                        }"))
+        val header = list.substringAfter("private fun AuraOnlinePlaylistOpeningHeader(").substringBefore("\n}\n")
+        assertTrue(header.contains("sleeveModifier = Modifier.auraSharedOpeningElement(opening),"))
+        assertTrue(header.contains("decodeTo = picture.decodeTo,"))
+        assertTrue(header.contains("listArt = picture.listArt,"))
+    }
+
+    @Test
+    fun `a similar artist's photo is an origin`() {
+        val card = main("ui/newui/AuraArtistItemsScreen.kt").substringAfter("internal fun AuraSimilarArtistCard(").substringBefore("\n}\n")
+        assertTrue(card.contains("imageModifier = Modifier.auraSharedCoverElement(AuraSharedHeroKind.Artist, item.id),"))
+    }
 }

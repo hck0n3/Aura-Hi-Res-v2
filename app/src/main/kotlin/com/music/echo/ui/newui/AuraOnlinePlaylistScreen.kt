@@ -366,13 +366,27 @@ fun AuraOnlinePlaylistScreen(
             if (currentPlaylist == null) {
                 if (isLoading) {
                     item(key = "aura_op_loading", contentType = "aura_op_loading") {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 120.dp, bottom = 32.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            CircularProgressIndicator(color = AuraPalette.Teal)
+                        // Row 1298 second review: a page a cover's press opened shows that cover's picture in the sleeve while the
+                        // list loads (the single column), wearing the destination the real sleeve takes over — row 1070's way.
+                        val opening = auraHeroOpening(AuraSharedHeroKind.Playlist)
+                            ?.takeIf { bitChordRelease && rememberAuraDetailHeaderWidth() == null }
+                        val spinner: @Composable (Boolean) -> Unit = { underHeader ->
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = if (underHeader) 24.dp else 120.dp, bottom = 32.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                CircularProgressIndicator(color = AuraPalette.Teal)
+                            }
+                        }
+                        if (opening != null) {
+                            Column {
+                                AuraOnlinePlaylistOpeningHeader(opening)
+                                spinner(true)
+                            }
+                        } else {
+                            spinner(false)
                         }
                     }
                 } else {
@@ -1009,6 +1023,46 @@ internal fun rememberAuraOnlinePlaylistShuffle(
 }
 
 @OptIn(ExperimentalHazeApi::class)
+/**
+ * Row 1298 second review: the provisional release header of a list page a cover's press opened, while the list loads — the
+ * tapped picture as that cover asked for it in the sleeve, with the destination of its flight (the real sleeve takes it over),
+ * and the buttons drawn disabled where the real ones will be ([AuraAlbumPreviewHeader]'s way).
+ */
+@Composable
+private fun AuraOnlinePlaylistOpeningHeader(opening: AuraHeroOrigin.Flight) {
+    val picture = opening.picture ?: return
+    AuraBitChordReleaseHeader(
+        title = "",
+        credit = null,
+        meta = "",
+        topPadding = auraReleaseHeaderTop(),
+        sleeve = { side ->
+            AuraCover(
+                thumbnailUrl = picture.url,
+                size = side,
+                seed = picture.url,
+                shape = RectangleShape,
+                decodeTo = picture.decodeTo,
+                fillBleed = true,
+                listArt = picture.listArt,
+            )
+        },
+        sleeveModifier = Modifier.auraSharedOpeningElement(opening),
+        actions = {
+            AuraReleaseCircle(icon = AuraIcons.Shuffle, contentDescription = stringResource(R.string.shuffle_label), onClick = {}, enabled = false)
+            AuraReleasePill(
+                icon = AuraIcons.Play,
+                label = stringResource(R.string.play),
+                filled = true,
+                onClick = {},
+                modifier = Modifier.weight(1f),
+                enabled = false,
+            )
+            AuraReleaseCircle(icon = AuraIcons.Plus, contentDescription = stringResource(R.string.add_to_library), onClick = {}, enabled = false)
+        },
+    )
+}
+
 @Composable
 private fun AuraOnlinePlaylistHeader(
     playlist: PlaylistItem,

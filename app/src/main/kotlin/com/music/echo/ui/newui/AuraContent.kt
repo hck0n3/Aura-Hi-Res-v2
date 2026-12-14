@@ -876,6 +876,8 @@ fun AuraCoverCard(
     val bitChord = LocalAuraBitChordHome.current
     val coverShape = if (bitChord && shape == AuraShapes.Artwork) auraBitChordCardShape() else shape
     // Row 1298 review: the card's click records its hero cover's press first (any way it is activated; a scroll never).
+    // Second review: with the picture it draws, for the page's provisional header.
+    auraHeroPicture(imageModifier, thumbnailUrl, decodeTo, listArt, generated != null)
     val openClick = auraHeroClick(imageModifier, onClick)
     Column(
         // Row 1302: the card's place in its page's entrance (a no-op outside one).
@@ -1253,6 +1255,8 @@ fun AuraSongRow(
     // Row 1030: an album / playlist page of the new design draws BitChord's row (its wide columns keep Aura's).
     val releaseRow = appleLayout && LocalAuraBitChordRelease.current && !columnsLayout
     // Row 1298 review: the row's click records its hero cover's press first (as [AuraCoverCard]'s).
+    // Second review: with the picture it draws (its cover's default size), for the page's provisional header.
+    auraHeroPicture(artworkModifier, thumbnailUrl, 256, listArt, generated != null)
     val openClick = auraHeroClick(artworkModifier, onClick)
 
     val row: @Composable () -> Unit = if (releaseRow) {
