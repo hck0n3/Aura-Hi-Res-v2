@@ -97,6 +97,24 @@ class AlbumOtherVersionsTest {
     }
 
     @Test
+    fun `review - the header is read first, the albums only as a fallback with two of the same title`() {
+        // «Más de …» with two cards, one «<artist> (Deluxe)»: neither the header nor two same-title albums.
+        val moreTwo = shelf("Más de Lauren Daigle", listOf(card("MPREb_deluxe", "Lauren Daigle (Deluxe)", lauren), card("MPREb_luc", "Look Up Child", lauren)))
+        assertTrue(AlbumPage.otherVersions(contents(moreTwo), bundle).isEmpty())
+        // Even with two same-title albums, a «Más de» / «Releases for you» shelf is not taken by its albums.
+        val moreSame = shelf("Más de Lauren Daigle", listOf(card("MPREb_a", "Lauren Daigle", lauren), card("MPREb_b", "Lauren Daigle (Deluxe)", lauren)))
+        assertTrue(AlbumPage.otherVersions(contents(moreSame), bundle).isEmpty())
+        val releases = shelf("Releases for you", listOf(card("MPREb_a", "Lauren Daigle", lauren), card("MPREb_b", "Lauren Daigle (Deluxe)", lauren)))
+        assertTrue(AlbumPage.otherVersions(contents(releases), bundle).isEmpty())
+        // A versions header later on the page wins over an earlier shelf that only looks like one.
+        val unknown = shelf("その他", listOf(card("MPREb_a", "Lauren Daigle", lauren), card("MPREb_b", "Lauren Daigle (Deluxe)", lauren)))
+        val page = contents(unknown, shelf("Otras versiones", listOf(card("MPREb_album", "Lauren Daigle", lauren))))
+        assertEquals(listOf("MPREb_album"), AlbumPage.otherVersions(page, bundle).map { it.browseId })
+        // One same-title album alone is no versions shelf without its header.
+        assertFalse(AlbumPage.isVersionsShelf(listOf(bundle.copy(browseId = "MPREb_other")), bundle))
+    }
+
+    @Test
     fun `the album page parser uses it`() {
         val root = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "settings.gradle.kts").exists() }
         val youTube = File(root, "innertube/src/main/kotlin/com/music/innertube/YouTube.kt").readText()

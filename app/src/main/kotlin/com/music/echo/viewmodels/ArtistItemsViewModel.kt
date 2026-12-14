@@ -612,9 +612,22 @@ object AlbumEditions {
     fun record(failing: AlbumItem, found: AlbumItem) {
         // Row 1262: an edition whose page shows no year is taken by its title, channel and songs ([FullEdition.accepts]) — the failing
         // album's year stands for it, as [withBetter] already shows it.
-        val replacement = if (found.year == null) found.copy(year = failing.year) else found
+        val replacement = dated(failing, found)
         if (replacement.browseId == failing.browseId || !sameRelease(failing, replacement)) return
         better.update { (if (it.size >= 300) emptyMap() else it) + (failing.browseId to replacement) }
+    }
+
+    private fun dated(failing: AlbumItem, found: AlbumItem): AlbumItem = if (found.year == null) found.copy(year = failing.year) else found
+
+    /** Row 1262 review (H2): whether [record] keeps [found] for [failing] — the album page opens or keeps nothing it would not. */
+    fun takes(failing: AlbumItem, found: AlbumItem): Boolean {
+        val replacement = dated(failing, found)
+        return replacement.browseId != failing.browseId && sameRelease(failing, replacement)
+    }
+
+    /** Row 1262 review (H6): [browseId]'s edition is gone (its page answered NOT_FOUND): that album opens as itself again. */
+    fun forget(browseId: String) {
+        better.update { if (browseId in it) it - browseId else it }
     }
 
     /** Row 1262: the edition the phone kept for [browseId] ([FullEdition.restore]; judged when it was found). */
@@ -1356,8 +1369,9 @@ constructor(
          * within the page's wait. A failure when the search did not answer.
          *
          * Row 1262: cheapest first — the bundle's own «Otras versiones» ([versions]) and the album of its longest song ([songs])
-         * ([FullEdition.nearHits]); the album search only when none of them is its full edition, and a hit of it without a year is not
-         * rejected for that. Every hit is read whole ([readEdition]) so [FullEdition.accepts] can judge it; [reads] is shared by them all.
+         * ([FullEdition.nearHits], their own reads); the album search's hits read only when none of them is its full edition, and a hit
+         * of it without a year is not rejected for that. Every hit is read whole ([readEdition]) so [FullEdition.accepts] can judge it;
+         * [reads] is the album search's alone (review H3).
          */
         internal suspend fun readEditionHits(
             album: AlbumItem,
@@ -1369,18 +1383,27 @@ constructor(
             songs: List<Pair<Int, String>> = emptyList(),
             look: FullEdition.Look? = null,
         ): Result<List<Pair<AlbumItem, AlbumQuality?>>> = coroutineScope {
-            val near = FullEdition.nearHits(
-                album, songs, artistName, artistId, versions, reads, maxReads, editionFloor(album, artistName, artistId), look,
-            )
-            if (near.found) return@coroutineScope Result.success(near.hits)
-            val hits = editionHitsCache[album.browseId] ?: run {
-                val page = YouTube.search(editionQuery(artistName, album), YouTube.SearchFilter.FILTER_ALBUM).getOrNull()
-                    ?: return@coroutineScope Result.failure(IllegalStateException("search not answered"))
-                editionCandidates(album, page.items, artistName, artistId, yearOptional = true).also {
-                    if (editionHitsCache.size >= 300) editionHitsCache.clear()
-                    editionHitsCache[album.browseId] = it
+            // Review (H3): the album search goes at the same time as the near candidates' reads (the answer within the page's wait);
+            // its hits are read only when none of them is the full edition, with [reads] for them alone. No read left: no search.
+            val searched = async<List<AlbumItem>?> {
+                if (reads.get() >= maxReads && !editionHitsCache.containsKey(album.browseId)) return@async emptyList()
+                val hits = editionHitsCache[album.browseId] ?: run {
+                    // Review (H4): sent without the account — an automatic search, not one of the user's (row 997).
+                    val page = YouTube.search(editionQuery(artistName, album), YouTube.SearchFilter.FILTER_ALBUM, anonymous = true).getOrNull()
+                        ?: return@async null
+                    editionCandidates(album, page.items, artistName, artistId, yearOptional = true).also {
+                        if (editionHitsCache.size >= 300) editionHitsCache.clear()
+                        editionHitsCache[album.browseId] = it
+                    }
                 }
+                hits
             }
+            val near = FullEdition.nearHits(album, songs, artistName, artistId, versions, editionFloor(album, artistName, artistId), look)
+            if (near.found) {
+                searched.cancel()
+                return@coroutineScope Result.success(near.hits)
+            }
+            val hits = searched.await() ?: return@coroutineScope Result.failure(IllegalStateException("search not answered"))
             val nearIds = near.hits.mapTo(HashSet()) { it.first.browseId }
             Result.success(
                 near.hits + hits.filter { it.browseId !in nearIds }.map { hit ->

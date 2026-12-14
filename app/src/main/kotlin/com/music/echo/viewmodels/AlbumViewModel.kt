@@ -172,11 +172,22 @@ constructor(
      * the candidates cheapest first and the general rule that needs no iTunes proof ([FullEdition]); a late answer is offered on the
      * page ([lateEdition]), still never swapped; the answer kept on the phone ([FullEdition.write]); one `EDITION` line per look.
      */
-    private fun lookForBetterEdition(current: AlbumItem, songs: List<Pair<Int, String>>, retry: Boolean = false): Boolean {
+    private fun lookForBetterEdition(
+        current: AlbumItem,
+        songs: List<Pair<Int, String>>,
+        retry: Boolean = false,
+        typeText: String? = null,
+    ): Boolean {
         val artist = current.artists?.firstOrNull()
         val channel = artist?.id
-        // Row 1262: an edition with fewer than 60 % of the songs of its title's known iTunes floor (a cut upload) is looked at too.
-        val truncated = !asIs && channel != null &&
+        // Row 1262 review (H1): a release YouTube calls a Single or an EP is neither a bundle nor a cut edition of its title's album.
+        if (FullEdition.singleOrEp(ReleaseRadarMatching.youTubeHeaderType(typeText) ?: youTubeType.value)) {
+            if (!retry && !asIs && looksLikeClipBundle(songs.map { it.first })) Timber.i("%s", FullEdition.skipLine(albumId, "single_or_ep"))
+            return false
+        }
+        // Row 1262: an edition with fewer than 60 % of the songs of its title's known iTunes floor (a cut upload) is looked at too —
+        // review (H1): only one YouTube types as an album, with at least [FullEdition.MIN_CUT_SONGS] songs.
+        val truncated = !asIs && channel != null && FullEdition.mayBeCut(typeText, songs.size) &&
             ArtistItemsViewModel.truncatedEdition(current, songs.size, artist?.name.orEmpty(), channel)
         if (!truncated) {
             if (asIs || !looksLikeClipBundle(songs.map { it.first })) return false
@@ -235,7 +246,10 @@ constructor(
                 result = answer
                 within = !retry && lookingForBetterEdition.value
                 answered = answer.isSuccess
-                val found = answer.getOrNull()
+                // Review (H1, H2): only what the album's tiles keep ([AlbumEditions.takes]) opens or is kept, and nothing for a release
+                // YouTube's answer (it may come after the songs on the phone started this look) calls a Single or an EP.
+                val found = answer.getOrNull()?.takeIf { AlbumEditions.takes(current, it) && !FullEdition.singleOrEp(youTubeType.value) }
+                if (found == null && answer.getOrNull() != null) result = Result.success(null) // the log says what the page did
                 if (found != null) {
                     AlbumEditions.record(current, found)
                     if (lookingForBetterEdition.value) betterEdition.value = found
@@ -434,6 +448,7 @@ constructor(
                             database.albumWithSongs(albumId).first()?.songs?.map { song -> song.song.duration to song.song.title }.orEmpty()
                         },
                         retry = lookedFromPhone,
+                        typeText = it.typeText,
                     )
                     database.transaction {
                         if (album == null) {
@@ -595,6 +610,8 @@ constructor(
                         // Row 1262: the full edition kept on the phone for the bundle that opened it is gone — from the next launch that
                         // bundle opens as itself again, and its look is asked again a day later.
                         openedInsteadOf.value?.let { bundleId ->
+                            // Review (H6): and in this session too.
+                            AlbumEditions.forget(bundleId)
                             withContext(Dispatchers.IO) {
                                 FullEdition.write(
                                     iad1tya.echo.music.utils.CompletedDataStore.shared(context.noBackupFilesDir), bundleId, null,

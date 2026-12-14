@@ -173,8 +173,81 @@ class FullEditionTest {
             Result.failure(notAnswered), Result.failure(notAnswered), bundle, bundleSongs, channels, null, false, reads::get,
         )
         assertEquals("search not answered", failed.exceptionOrNull()?.message)
-        // What row 1222's floor proved wins.
+        // What row 1222's floor proved wins — confirmed by its own page.
         assertEquals("MPREb_full", answer(Result.success(full), emptyList()).getOrNull()?.browseId)
+    }
+
+    @Test
+    fun `row 1262 review H2 - row 1222's proven answer is opened only when its own page confirms it`() {
+        val greatest = album("MPREb_gh", title = "Greatest Hits", year = 2010)
+        val ghSongs = (1..14).map { 200 to "Hit $it" }
+        val ghBundleSongs = (1..8).map { 40 to "Hit $it" }
+        val ghBundle = album("MPREb_ghb", title = "Greatest Hits", year = 2010)
+        val otherYear = album("MPREb_gh2020", title = "Greatest Hits", year = null)
+        val otherArtist = album("MPREb_ghx", title = "Greatest Hits", year = null)
+        val reads = mapOf(
+            // Its page says 2020: another «Greatest Hits», whatever the floor proved (the card had no year).
+            "MPREb_gh2020" to FullEdition.Read(otherYear.copy(year = 2020), ghSongs),
+            // A namesake's self-titled record on the same shelf: another channel.
+            "MPREb_ghx" to FullEdition.Read(otherArtist.copy(artists = listOf(Artist("Someone", "UCsomeoneElse000000000000"))), ghSongs),
+            "MPREb_gh" to FullEdition.Read(greatest, ghSongs),
+        )
+        fun answer(proven: AlbumItem, hits: List<AlbumItem>) = FullEdition.answer(
+            Result.success(proven), Result.success(hits.map { it to null }), ghBundle, ghBundleSongs, channels, 14, false, reads::get,
+        )
+        assertNull(answer(otherYear, listOf(otherYear)).getOrNull())
+        assertNull(answer(otherArtist, listOf(otherArtist)).getOrNull())
+        // Not read: asked again, never opened on the floor alone.
+        val unread = answer(album("MPREb_unread", title = "Greatest Hits", year = 2010), emptyList())
+        assertEquals("not judged", unread.exceptionOrNull()?.message)
+        assertEquals("MPREb_gh", answer(greatest, listOf(otherYear, greatest)).getOrNull()?.browseId)
+        // What the album page keeps is what the tiles keep (record's own rule).
+        assertTrue(AlbumEditions.takes(ghBundle, greatest))
+        assertTrue(AlbumEditions.takes(ghBundle, greatest.copy(browseId = "MPREb_noyear", year = null)))
+        assertFalse(AlbumEditions.takes(ghBundle, greatest.copy(browseId = "MPREb_2020", year = 2020)))
+        assertFalse(AlbumEditions.takes(ghBundle, ghBundle))
+        assertTrue(FullEdition.confirms(ghBundle, ghBundleSongs, channels, reads.getValue("MPREb_gh")))
+    }
+
+    @Test
+    fun `row 1262 review H7 - on a tie the explicit card, then the one with more songs`() {
+        val clean = album("MPREb_clean")
+        val explicit = album("MPREb_explicit").copy(explicit = true)
+        val longer = album("MPREb_longer")
+        val reads = mapOf(
+            "MPREb_clean" to FullEdition.Read(clean, albumSongs),
+            "MPREb_explicit" to FullEdition.Read(album("MPREb_explicit"), albumSongs), // YouTube.album sets no explicit mark
+            "MPREb_longer" to FullEdition.Read(longer, albumSongs + (300 to "Bonus")),
+        )
+        fun answer(hits: List<AlbumItem>) = FullEdition.answer(
+            Result.failure(IllegalStateException("no proven floor yet")), Result.success(hits.map { it to null }), bundle, bundleSongs,
+            channels, null, false, reads::get,
+        ).getOrNull()
+        assertEquals("MPREb_explicit", answer(listOf(clean, explicit))?.browseId)
+        assertTrue(answer(listOf(clean, explicit))!!.explicit)
+        assertEquals("MPREb_longer", answer(listOf(clean, longer))?.browseId)
+        // «Otras versiones» are read in this order: the exact title, then the explicit card.
+        val deluxe = album("MPREb_deluxe", title = "Lauren Daigle (Deluxe)")
+        val ordered = listOf(deluxe, clean, explicit).sortedWith(FullEdition.nearOrder(bundle))
+        assertEquals(listOf("MPREb_explicit", "MPREb_clean", "MPREb_deluxe"), ordered.map { it.browseId })
+    }
+
+    @Test
+    fun `row 1262 review H1 - a single or an EP is never a bundle nor a cut edition, and a cut one is typed as an album`() {
+        assertTrue(FullEdition.singleOrEp("single"))
+        assertTrue(FullEdition.singleOrEp("ep"))
+        assertFalse(FullEdition.singleOrEp(null))
+        // «Lover», the single (1 song, floor 18 from the album): typed «Sencillo» — never a cut «Lover».
+        assertFalse(FullEdition.mayBeCut("Sencillo", 1))
+        assertFalse(FullEdition.mayBeCut("Single", 5))
+        assertFalse(FullEdition.mayBeCut("EP", 5))
+        // Type unknown (the songs on the phone before YouTube answers): no.
+        assertFalse(FullEdition.mayBeCut(null, 10))
+        // An album of three songs: no; of four: yes (then the floor decides).
+        assertFalse(FullEdition.mayBeCut("Álbum", 3))
+        assertTrue(FullEdition.mayBeCut("Álbum", 4))
+        assertTrue(FullEdition.mayBeCut("Album", 10) && FullEdition.truncated(10, 18))
+        assertEquals(4, FullEdition.MIN_CUT_SONGS)
     }
 
     @Test
@@ -190,7 +263,10 @@ class FullEditionTest {
         // A clock set back: not trusted.
         assertNull(FullEdition.decode("MPREb_bundle", none, at - 1))
         val found = FullEdition.encode("MPREb_bundle", album("MPREb_full"), at)
-        assertEquals("MPREb_full", FullEdition.decode("MPREb_bundle", found, at + 30 * day)?.first?.browseId)
+        assertEquals("MPREb_full", FullEdition.decode("MPREb_bundle", found, at + 29 * day)?.first?.browseId)
+        // Review (H6): an edition found is asked again after a month, never kept for ever.
+        assertEquals(30 * day, FullEdition.FOUND_RECHECK_MS)
+        assertNull(FullEdition.decode("MPREb_bundle", found, at + 30 * day))
         // Another album's file, or not ours: nothing.
         assertNull(FullEdition.decode("MPREb_other", found, at))
         assertNull(FullEdition.decode("MPREb_bundle", "{not json", at))
@@ -217,6 +293,17 @@ class FullEditionTest {
         AlbumEditions.noteSwap("MPREb_bundle_swap", "MPREb_full_swap")
         assertEquals("MPREb_bundle_swap", AlbumEditions.takeSwap("MPREb_full_swap"))
         assertNull(AlbumEditions.takeSwap("MPREb_full_swap"))
+        // Review (H6): an edition gone (NOT_FOUND) is forgotten: the bundle opens as itself again in this session.
+        AlbumEditions.restore("MPREb_bundle_gone", album("MPREb_full_gone"))
+        assertEquals("MPREb_full_gone", AlbumEditions.openId("MPREb_bundle_gone"))
+        AlbumEditions.forget("MPREb_bundle_gone")
+        assertEquals("MPREb_bundle_gone", AlbumEditions.openId("MPREb_bundle_gone"))
+        // Review (H3): each source has its own reads.
+        val id = "MPREb_budget_${System.nanoTime()}"
+        FullEdition.budget(id, "otherVersions").set(2)
+        assertEquals(0, FullEdition.budget(id).get())
+        assertEquals(0, FullEdition.budget(id, "song").get())
+        assertEquals(2, FullEdition.budget(id, "otherVersions").get())
     }
 
     @Test
@@ -284,15 +371,33 @@ class FullEditionTest {
 
         val items = source("app/src/main/kotlin/com/music/echo/viewmodels/ArtistItemsViewModel.kt")
         assertTrue(items.contains("val near = FullEdition.nearHits("))
-        assertTrue(items.contains("if (near.found) return@coroutineScope Result.success(near.hits)"))
+        assertTrue(items.contains("if (near.found) {\n                searched.cancel()\n                return@coroutineScope Result.success(near.hits)"))
+        // Review (H3, H4): the album search at the same time as the near reads, without the account, not sent with no read left.
+        assertTrue(items.contains("val searched = async<List<AlbumItem>?> {"))
+        assertTrue(items.contains("if (reads.get() >= maxReads && !editionHitsCache.containsKey(album.browseId)) return@async emptyList()"))
+        assertTrue(items.contains("YouTube.search(editionQuery(artistName, album), YouTube.SearchFilter.FILTER_ALBUM, anonymous = true)"))
+        assertTrue(items.contains("better.update { if (browseId in it) it - browseId else it }"))
         assertTrue(items.contains("editionCandidates(album, page.items, artistName, artistId, yearOptional = true)"))
         assertTrue(vm.contains("private const val BETTER_EDITION_READS = 3"))
 
         val full = source("app/src/main/kotlin/com/music/echo/viewmodels/FullEdition.kt")
-        // At most three «Otras versiones» and two song albums; one song search, kept for the session.
-        assertTrue(full.contains("val near = versions.filter { candidate(bundle, it) }.distinctBy { it.browseId }.take(3)"))
+        // Review (H3): «Otras versiones» in order, one by one, with their own reads; a song's album with its own; one song search,
+        // kept for the session, without the account (H4), not sent with no read left.
+        assertTrue(full.contains("for (hit in versions.filter { candidate(bundle, it) }.distinctBy { it.browseId }.sortedWith(nearOrder(bundle))) {"))
+        assertTrue(full.contains("read(hit.browseId, versionReads, VERSION_READS) ?: continue"))
+        assertTrue(full.contains("const val VERSION_READS = 2"))
+        assertTrue(full.contains("const val SONG_READS = 1"))
         assertTrue(full.contains("}.map { it.album!!.id }.distinct().take(2)"))
-        assertTrue(full.contains("val ids = songHits[bundle.browseId] ?: YouTube.search("))
+        assertTrue(full.contains("if (cached == null && songReads.get() >= SONG_READS) return@coroutineScope Near(hits, false)"))
+        assertTrue(full.contains("YouTube.search(\"\$artistName \$track\", YouTube.SearchFilter.FILTER_SONG, anonymous = true)"))
+        assertTrue(full.contains("return getOrPut(\"\$albumId|\$source\")") || full.contains("budgets.getOrPut(\"\$albumId|\$source\")"))
+        // Review (H1, H2, H6) on the album page.
+        assertTrue(vm.contains("if (FullEdition.singleOrEp(ReleaseRadarMatching.youTubeHeaderType(typeText) ?: youTubeType.value)) {"))
+        assertTrue(vm.contains("val truncated = !asIs && channel != null && FullEdition.mayBeCut(typeText, songs.size) &&"))
+        assertTrue(vm.contains("                        retry = lookedFromPhone,\n                        typeText = it.typeText,\n"))
+        assertTrue(vm.contains("val found = answer.getOrNull()?.takeIf { AlbumEditions.takes(current, it) && !FullEdition.singleOrEp(youTubeType.value) }"))
+        assertTrue(vm.indexOf("val found = answer.getOrNull()?.takeIf") < vm.indexOf("FullEdition.write(\n"))
+        assertTrue(gone.contains("AlbumEditions.forget(bundleId)"))
 
         assertTrue(source("app/src/main/kotlin/com/music/echo/ui/newui/NavigateOnce.kt").contains("AlbumEditions.noteSwap(currentAlbumId, albumId)"))
         val screen = source("app/src/main/kotlin/com/music/echo/ui/newui/AuraAlbumScreen.kt")
