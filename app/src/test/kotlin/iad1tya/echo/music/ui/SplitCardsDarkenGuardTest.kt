@@ -113,6 +113,8 @@ class SplitCardsDarkenGuardTest {
         }
         assertTrue(main("ui/screens/artist/ArtistSongsScreen.kt").contains("modifier = Modifier.fillMaxSize().auraDrawnGround(drawnGround),"))
         assertTrue(main("ui/screens/artist/ArtistAlbumsScreen.kt").contains("modifier = Modifier.fillMaxSize().auraDrawnGround(drawnGround)\n"))
+        // Listen together outside Ajustes: its page paints the drawn ground, the composed one only off the gate.
+        assertTrue(main("ui/screens/ListenTogetherScreen.kt").contains(".then(if (drawnGround) Modifier.auraDrawnGround(true) else Modifier.background(if (deepSettings) Color.Transparent else if (auraDark) AuraPalette.Ground else MaterialTheme.colorScheme.background))"))
         val radar = main("ui/screens/library/ReleaseRadarScreen.kt")
         assertTrue(radar.contains("modifier = Modifier.fillMaxSize().auraDrawnGround(drawnGround),"))
         assertTrue(radar.contains("containerColor = if (drawnGround) Color.Transparent else MaterialTheme.colorScheme.background,"))

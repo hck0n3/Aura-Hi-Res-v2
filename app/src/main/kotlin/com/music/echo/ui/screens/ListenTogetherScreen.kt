@@ -132,6 +132,7 @@ import iad1tya.echo.music.ui.utils.tvFocusRestorer
 import iad1tya.echo.music.ui.utils.tvFocusable
 import iad1tya.echo.music.utils.rememberPreference
 import kotlinx.coroutines.launch
+import iad1tya.echo.music.ui.component.auraDrawnGround
 
 /**
  * Listen Together — the SimpMusic/Metrolist room screen, on this app's surfaces.
@@ -251,6 +252,9 @@ fun ListenTogetherScreen(
     // Row 1213 (owner 2026-12-14, «todo tiene que coincidir»): in Ajustes' right pane, on the deep ground, the screen lets the
     // index's ground show and its bar wears the depth (the tab keeps its own flat ground).
     val deepSettings = auraDark && iad1tya.echo.music.ui.newui.auraOnSettingsDeepGround()
+    // Row 1296 (review): off the Ajustes deep ground, on the new design's flat ground the page paints the ground while drawing, the
+    // colour of its bar's plate (also darkened beside the split player); otherwise its background as before.
+    val drawnGround = iad1tya.echo.music.ui.component.auraDrawnGroundOn() && !deepSettings
     // Row 897: one TV-remote gate read for this panel (free inside the screen's AuraTvFocusScope).
     val isTvOrCar = rememberAuraTvFocus()
     // Row 1117: «B · Entrada y tarjeta grande» on the phone with the new design (the Buscar / Sin conexión gate: never TV,
@@ -261,7 +265,7 @@ fun ListenTogetherScreen(
         state = lazyListState,
         modifier = Modifier
             .fillMaxSize()
-            .background(if (deepSettings) Color.Transparent else if (auraDark) AuraPalette.Ground else MaterialTheme.colorScheme.background)
+            .then(if (drawnGround) Modifier.auraDrawnGround(true) else Modifier.background(if (deepSettings) Color.Transparent else if (auraDark) AuraPalette.Ground else MaterialTheme.colorScheme.background))
             .imePadding()
             .tvFocusRestorer(),
         contentPadding = PaddingValues(

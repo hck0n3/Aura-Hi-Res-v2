@@ -197,6 +197,22 @@ class SettingsOneGroundGuardTest {
                 }
             }
         }
+        // Row 1296 (review): a pane screen that paints the drawn flat ground (the split player's darkened tone) does it only off the
+        // Ajustes deep ground, so the right pane keeps the index's one gradient.
+        for (file in paneScreens.values.flatten().distinct()) {
+            val src = main(file)
+            for (line in src.lines()) {
+                val code = line.substringBefore("//")
+                if (code.contains("auraDrawnGroundOn()")) {
+                    assertTrue("$file: ${line.trim()}", code.contains("&& !iad1tya.echo.music.ui.newui.auraOnSettingsDeepGround()") ||
+                        (code.contains("&& !deepSettings") && src.contains("val deepSettings = auraDark && iad1tya.echo.music.ui.newui.auraOnSettingsDeepGround()")))
+                } else if (code.contains("auraDrawnGround(")) {
+                    assertTrue("$file: ${line.trim()}", code.contains("drawnGround"))
+                }
+            }
+        }
+        assertTrue(main("ui/screens/AccountScreen.kt").contains("val drawnGround = auraDrawnGroundOn() && !iad1tya.echo.music.ui.newui.auraOnSettingsDeepGround()"))
+        assertTrue(main("ui/screens/ListenTogetherScreen.kt").contains("val drawnGround = iad1tya.echo.music.ui.component.auraDrawnGroundOn() && !deepSettings"))
         // The ones this review added: Servicios Aura (no bar of its own) and the two onboarding pickers from Contenido.
         val services = main("ui/screens/settings/integrations/AuraServicesSettings.kt")
         assertTrue(services.contains("val deepSettings = skin.darkGround && auraOnSettingsDeepGround()"))

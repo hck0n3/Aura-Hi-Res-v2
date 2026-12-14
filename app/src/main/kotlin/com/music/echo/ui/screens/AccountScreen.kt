@@ -81,8 +81,9 @@ fun AccountScreen(
     }
 
     // Row 1296 (review): on the new design's flat ground this page paints the ground while drawing, the colour of its bar's plate
-    // (also darkened beside the split player); otherwise it stands on the theme's ground as before.
-    val drawnGround = auraDrawnGroundOn()
+    // (also darkened beside the split player); otherwise it stands on the theme's ground as before. In Ajustes' right pane it lets
+    // the Ajustes deep ground through, as before (row 1213).
+    val drawnGround = auraDrawnGroundOn() && !iad1tya.echo.music.ui.newui.auraOnSettingsDeepGround()
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = GridThumbnailHeight + if (gridItemSize == GridItemSize.BIG) 24.dp else (-24).dp),
         modifier = if (drawnGround) Modifier.fillMaxSize().auraDrawnGround(true) else Modifier,
