@@ -1,8 +1,25 @@
-# Aura Hi-Res v2.0.72-beta19 — Letras correctas, nuevo sonido «Aura Universal Pro v2» y altavoz protegido
+# Aura Hi-Res v2.0.73-beta20 — Animaciones nuevas, actualizaciones desde la app y «Pedir música» renovado
 
 Sobre la 2.0.71. Se instala encima de las betas anteriores, sin desinstalar nada, y conserva tus datos y tu sesión. Beta privada. Arriba lo nuevo de esta beta; debajo, lo que trajo cada beta anterior.
 
-## Beta 19 — lo nuevo
+## Beta 20 — lo nuevo
+
+- 1. **Actualizaciones desde la app:** cuando hay versión nueva sale un aviso abajo; se descarga e instala desde ahí mismo (o puedes dejarla para mañana) y, al abrir, te cuenta lo nuevo. Antes de instalar guarda una copia de tu biblioteca.
+- 2. **Animaciones nuevas:** la portada crece hasta la página al abrir un álbum, una lista o un artista; las tarjetas se hunden un poco al tocarlas; las listas entran una fila tras otra; y la portada del mini crece hasta el reproductor. Se apagan solas con el ahorro de batería o si reduces las animaciones del móvil.
+- 3. **«Pedir música» renovado:** en el móvil se abre a pantalla completa, con la portada y el fondo negro como Inicio.
+- 4. **Plegable y tablet:** con el reproductor al lado, cada tarjeta lleva su color más oscuro y se separan con una línea fina.
+- 5. **Una sola portada en las listas,** sin cuadrícula, también en «Tu año en Aura».
+- 6. **Discografías completas:** «Aparece en» y «Ver todo» se completan con Apple Music, Spotify y YouTube Music sin repetidos, y los álbumes incompletos se arman canción por canción.
+- 7. **Álbumes correctos:** se abre el álbum completo y no un paquete de recortes con el mismo nombre.
+- 8. **Fotos de artistas en Buscar:** ya no salen artistas sin foto.
+- 9. **Novedades sin repetidos** ni discos de otros artistas, y opción nueva para guardar solos en tu Biblioteca los estrenos de los artistas que sigues (apagada por defecto).
+- 10. **«Aura Universal Pro v2»** sale una sola vez, en «Preajustes audiófilos», y se aplica al actualizar.
+- 11. **Transición DJ:** la canción que se va baja poco a poco hasta el final, y ya no queda un silencio corto entre algunas canciones.
+- 12. **OneDrive:** ya se puede conectar.
+- 13. **Menos batería y calor:** con la pantalla apagada, con el widget y sin conexión, Aura trabaja menos y usa menos memoria.
+- 14. **Cierres inesperados:** si Aura se cierra sola, el registro guarda dónde falló para poder arreglarlo.
+
+## Beta 19
 
 - 1. **Nuevo sonido «Aura Universal Pro v2»:** ecualización nueva activada para todos, en «Míos» del ecualizador. Al elegirla también deja Ajustes ▸ Sonido como lo recomendamos.
 - 2. **«Recuperar agudos» activado por defecto.**
