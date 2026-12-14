@@ -7383,3 +7383,9 @@ Los estantes que cada página ya tenía siguen en su sitio y en su orden.
 > mini a su sitio y la aparición / desaparición de la barra terminan antes (muelle «medio-bajo» en vez de «bajo», sin rebote); abrir
 > y cerrar el reproductor con un toque o con Atrás va con el mismo muelle que al lanzarlo con el dedo. Mismo recorrido, nada se mueve
 > de sitio, nada se quita ni se oculta.
+> **Fila 1206 (2026-12-14), marcos de las listas sin texto dentro:** la miniatura con marco («A · Pila») ya no escribe el nombre
+> de la lista dentro; la portada ocupa ese sitio, centrada en todo el marco y más grande (algo más de las tres cuartas partes del
+> lado, antes dos tercios). Siguen el color, las dos copias giradas detrás, la marca de Aura arriba a la derecha y el ✎. El
+> nombre no se pierde: todas las tarjetas, filas y cabeceras que dibujan el marco (Biblioteca, fijados, Inicio, Buscar, artista,
+> Novedades, páginas de lista y TV) ya lo escriben debajo o al lado, y así sigue. Una lista vacía muestra el color, la pila sin
+> foto y la marca. Nada más se quita ni se oculta.
