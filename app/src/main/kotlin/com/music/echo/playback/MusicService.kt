@@ -1199,6 +1199,14 @@ class MusicService :
     private var tasteReactJob: kotlinx.coroutines.Job? = null
     // What the upcoming smart songs were ordered with, captured at the FIRST change of a burst of taps (player thread only).
     private var tasteReactBaseline: TasteReactBaseline? = null
+    // Review 2026-12-14: a running re-rank is never cancelled ([TasteReactGate]); the latest «No me gusta» set as the watcher got
+    // it (no DataStore read on the main thread); a re-rank held back while the crossfade preload is loaded (player thread).
+    private val tasteReactGate = TasteReactGate()
+    private var tasteReactDisliked = iad1tya.echo.music.dislike.DislikeStore.Disliked()
+    private var tasteReactDeferred = false
+    // Smart songs appended while a re-rank waits: their batch was already ordered with the new taste, so they only leave on a
+    // «No me gusta» and never move twice (player thread).
+    private val smartTailSettled = HashSet<String>()
 
     private class TasteReactBaseline(
         val taste: iad1tya.echo.music.reco.TasteProfile?,
@@ -1589,9 +1597,11 @@ class MusicService :
     internal fun rememberSmartTail(items: List<MediaItem>, keepOrder: Boolean = false) {
         if (smartTailGeneration != queueGeneration) {
             smartTailIds.clear()
+            smartTailSettled.clear()
             smartTailGeneration = queueGeneration
         }
         items.forEach { if (it.mediaId.isNotEmpty()) smartTailIds[it.mediaId] = keepOrder }
+        if (tasteReactBaseline != null) items.forEach { if (it.mediaId.isNotEmpty()) smartTailSettled.add(it.mediaId) }
         if (smartTailIds.size > PERSISTED_NO_REPEAT_LIMIT) {
             val live = (0 until player.mediaItemCount).mapNotNullTo(HashSet()) { i -> runCatching { player.getMediaItemAt(i).mediaId }.getOrNull() }
             smartTailIds.keys.retainAll(live)
@@ -6882,8 +6892,9 @@ class MusicService :
             val followed = withContext(Dispatchers.IO) {
                 runCatching { database.artistsBookmarkedByCreateDateAsc().first().map { it.artist } }.getOrDefault(emptyList())
             }
-            val disliked = runCatching { dislikeStore.snapshot() }
-                .getOrDefault(iad1tya.echo.music.dislike.DislikeStore.Disliked())
+            val disliked = withContext(Dispatchers.IO) {
+                runCatching { dislikeStore.snapshot() }.getOrDefault(iad1tya.echo.music.dislike.DislikeStore.Disliked())
+            }
             val genres = iad1tya.echo.music.reco.GenreCache.snapshot(this@MusicService)
             val onboarding = iad1tya.echo.music.reco.OnboardingGenres.itunesGenres(this@MusicService)
             // SECONDARY, opt-in ListenBrainz taste seed. Only when the switch is ON and a token is set, otherwise
@@ -6903,10 +6914,12 @@ class MusicService :
             withContext(Dispatchers.Default) {
                 iad1tya.echo.music.reco.AffinityEngine.buildProfile(events, disliked, artistGenres = genres, onboardingGenres = onboarding, librarySongs = library, followedArtists = followed, externalArtistWeights = listenBrainz, quickSkips = quickSkips, dislikedSongs = dislikedSongs)
             }.also {
+                // Row 1218 review: a build whose coroutine was cancelled is never cached (its inner reads may have come back empty).
+                if (!kotlinx.coroutines.currentCoroutineContext().isActive) throw CancellationException("taste build cancelled")
                 cachedTaste = it
                 cachedTasteAt = now
             }
-        }.getOrNull()
+        }.onFailure { if (it is CancellationException) throw it }.getOrNull()
     }
 
     /**
@@ -6933,7 +6946,9 @@ class MusicService :
                 }
                 counts
             }
-        }.getOrDefault(emptyMap())
+        }.onFailure { if (it is CancellationException) throw it }.getOrDefault(emptyMap())
+        // Row 1218 review: a cancelled build (empty map) must not be served for 5 minutes.
+        if (!kotlinx.coroutines.currentCoroutineContext().isActive) throw CancellationException("co-relation build cancelled")
         cachedCoRel = map
         cachedCoRelAt = now
         return map
@@ -7352,6 +7367,7 @@ class MusicService :
                 .collect { now ->
                     val before = last
                     last = now
+                    tasteReactDisliked = now.second
                     // Row 1220: the player-thread checks (isHeardForSmartQueue) only read the cache: load it once.
                     if (now.third == SmartQueueFocus.DISCOVER && before?.third != SmartQueueFocus.DISCOVER) {
                         scope.launch(Dispatchers.IO) { everPlayedVersionKeys() }
@@ -7369,38 +7385,76 @@ class MusicService :
         previousFocus: SmartQueueFocus,
         invalidateTaste: Boolean,
     ) {
-        if (tasteReactBaseline == null) {
+        // While one runs, the baseline is what that run applies (it sets it before it ends).
+        if (tasteReactBaseline == null && !tasteReactGate.isRunning) {
             tasteReactBaseline = TasteReactBaseline(cachedTaste, cachedCoRel, previousDisliked, previousFocus)
         }
         // The next batch is ordered with the new taste too, not with one up to 5 minutes old.
         if (invalidateTaste) tasteInvalidatedAt = System.currentTimeMillis()
+        // Review 2026-12-14: only a re-rank still in its debounce wait is cancelled; a running one finishes, then runs again.
+        if (!tasteReactGate.onChange()) return
         tasteReactJob?.cancel()
         tasteReactJob = scope.launch(SilentHandler) {
             delay(TASTE_REACT_DEBOUNCE_MS)
-            reactToTasteChange()
+            tasteReactGate.onRunStart()
+            try {
+                reactToTasteChange()
+            } finally {
+                if (tasteReactGate.onRunEnd()) {
+                    tasteReactBaseline?.let { scheduleTasteReaction(it.disliked, it.focus, invalidateTaste = false) }
+                }
+            }
         }
+    }
+
+    /** Player thread, at a song change: a re-rank held back while the crossfade preload was loaded runs now. */
+    private fun resumeDeferredTasteReaction() {
+        if (!tasteReactDeferred) return
+        tasteReactDeferred = false
+        tasteReactBaseline?.let { scheduleTasteReaction(it.disliked, it.focus, invalidateTaste = false) }
+    }
+
+    /**
+     * Review 2026-12-14 (row 1218): under shuffle a bulk drop can become a `replaceMediaItems`, which media3 re-inserts at
+     * random places of the shuffle order (a heard song could become the next one). The order is set back as it was, minus
+     * the dropped songs ([setShuffleOrderAsItWas], the offline edits' own call).
+     */
+    private fun keepShuffleOrderAfterDrops(orderBefore: List<Int>?, target: IntArray) {
+        if (orderBefore == null || !player.shuffleModeEnabled) return
+        val newIndex = HashMap<Int, Int>(target.size * 2)
+        target.forEachIndexed { newI, oldI -> newIndex[oldI] = newI }
+        val order = orderBefore.mapNotNull { newIndex[it] }
+        if (order.size != player.mediaItemCount || order.toHashSet().size != order.size) return
+        setShuffleOrderAsItWas(order.toIntArray())
     }
 
     /**
      * Row 1218. Only the songs the smart queue appended ([smartTailIds]) move or leave, among the places they already hold:
-     * the playing song, what already played and what the user queued keep their places, and the next song keeps its place
-     * (its preload / crossfade is armed). A hard-disliked song or artist leaves (not the next song while it is fading in);
-     * «Menos de esto» only moves a song later. Under shuffle only the drops apply. One bulk change (row 1007).
+     * the playing song, what already played and what the user queued keep their places, and the next song keeps its place.
+     * A hard-disliked song or artist leaves (not the next song while it is fading in); «Menos de esto» only moves a song later.
+     * Under shuffle only the drops apply, and the shuffle order is kept. One bulk change (row 1007). While the crossfade has the
+     * next song's preload loaded, the whole change waits for the song change (any queue change rebuilds that preload), unless
+     * the next song itself leaves. Review 2026-12-14: never cancelled once it runs ([TasteReactGate]).
      */
     private suspend fun reactToTasteChange() {
         val base = tasteReactBaseline ?: return
         // Nothing of the smart queue in this queue: no rebuild here (the next batch rebuilds it lazily).
         if (smartTailIds.isEmpty() || smartTailGeneration != queueGeneration) {
             tasteReactBaseline = null
+            smartTailSettled.clear()
             return
         }
-        val taste = tasteProfile()
-        val coRel = coRelMap()
-        val disliked = runCatching { dislikeStore.snapshot() }
-            .getOrDefault(iad1tya.echo.music.dislike.DislikeStore.Disliked())
+        // The rebuild runs off the main thread (it reads the database and files).
+        val rebuilt = withContext(Dispatchers.IO) { tasteProfile() to coRelMap() }
+        val taste = rebuilt.first
+        val coRel = rebuilt.second
+        val disliked = tasteReactDisliked
         val focus = queueFocusHint
         // Back on the player thread: read, plan and apply in this one turn, so nothing else changes the queue in between.
-        tasteReactBaseline = null
+        // What this run orders with becomes the baseline of the one that follows it, if a change came in meanwhile.
+        tasteReactBaseline = if (tasteReactGate.followUpPending) TasteReactBaseline(taste, coRel, disliked, focus) else null
+        val settled = HashSet(smartTailSettled)
+        smartTailSettled.clear()
         if (!playerInitialized.value || smartTailGeneration != queueGeneration) return
         if (iad1tya.echo.music.devicesync.RemotePlayback.target.value != null) return
         if (::listenTogetherManager.isInitialized &&
@@ -7433,12 +7487,24 @@ class MusicService :
                     val knownBefore = base.taste?.let { SmartQueueFocus.isKnown(names, it::isKnownArtist) } ?: knownNow
                     SmartQueueFocus.term(focus, knownNow) - SmartQueueFocus.term(base.focus, knownBefore)
                 }
-                TailRerank.Slot(i, smart = true, fixed = i == next, drop = drop, shift = soft - pullDelta + focusDelta)
+                val shift = if (mi.mediaId in settled) 0.0 else soft - pullDelta + focusDelta
+                TailRerank.Slot(i, smart = true, fixed = i == next, drop = drop, shift = shift)
             }
         }
         val plan = TailRerank.plan(player.mediaItemCount, slots, reorder = !player.shuffleModeEnabled) ?: return
         val nextBefore = next?.let { player.getMediaItemAt(it).mediaId }
+        // Review 2026-12-14: any queue change makes the crossfade rebuild a preload it already loaded for the next song (a
+        // like in the last seconds would cut late). Unless the next song itself leaves, wait for the song change.
+        val nextLeaves = next != null && next !in plan.target
+        if (!nextLeaves && secondaryPlayer != null) {
+            tasteReactBaseline = base
+            smartTailSettled.addAll(settled)
+            tasteReactDeferred = true
+            return
+        }
+        val shuffleOrderBefore = if (player.shuffleModeEnabled && plan.dropped > 0) fullPlayOrder() else null
         if (!applyQueueTarget(plan.target, emptyList())) return
+        keepShuffleOrderAfterDrops(shuffleOrderBefore, plan.target)
         // Counts only (AGENTS.md rule 4).
         Timber.tag(TAG).i("TASTE_REACT reordered=%d dropped=%d", plan.reordered, plan.dropped)
         val nextAfter = indicesInPlayOrder(forward = true)?.firstOrNull()?.let { player.getMediaItemAt(it).mediaId }
@@ -8622,6 +8688,7 @@ class MusicService :
             },
         )
         rememberHeardVersion(mediaItem?.metadata ?: player.currentMetadata) // Row 1220
+        resumeDeferredTasteReaction() // Row 1218
         // Automatic YouTube radio only: skip non-music uploads (tutorials/how-tos) with null musicVideoType.
         // Never skip user-tapped songs / playlists (YouTubeQueue without automaticRadio) — those often lack
         // a type when hydrated from DB and must still play.
@@ -9333,6 +9400,7 @@ class MusicService :
         previousMediaItemIndex = player.currentMediaItemIndex
         player.currentMediaItem?.let { rememberRecentRadioId(it.mediaId, it.dedupKeyOrNull()) }
         player.currentMediaItem?.let { if (it.mediaId.isNotBlank()) rememberHeardVersion(it.metadata) } // Row 1220
+        resumeDeferredTasteReaction() // Row 1218
         // The exact-style gate and the queue's quick-skip memory track "the song that really plays" from
         // onMediaItemTransition — which a crossfade swap (the DEFAULT) never fires, so after every auto-advance
         // they still pointed at the song BEFORE: the next skip was attributed to the wrong song and timed from

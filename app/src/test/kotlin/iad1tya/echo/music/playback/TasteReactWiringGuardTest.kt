@@ -67,4 +67,34 @@ class TasteReactWiringGuardTest {
         assertTrue(service.contains("val pull = TailRerank.pull(taste, coRel)"))
         assertTrue(service.contains("val soft = if (m != null && softMarked(m, disliked)) TailRerank.SOFT_DEMOTION else 0.0"))
     }
+
+    /** Review 2026-12-14: what a second tap, the shuffle order, the crossfade preload and the main thread need. */
+    @Test
+    fun `a running re-rank finishes, caches never keep a cancelled build, nothing blocks the main thread`() {
+        val schedule = service.substringAfter("private fun scheduleTasteReaction(").substringBefore("\n    }\n")
+        assertTrue(schedule.indexOf("if (!tasteReactGate.onChange()) return") in 0 until schedule.indexOf("tasteReactJob?.cancel()"))
+        assertTrue(schedule.contains("tasteReactGate.onRunStart()"))
+        assertTrue(schedule.contains("if (tasteReactGate.onRunEnd()) {"))
+        val taste = service.substringAfter("internal suspend fun tasteProfile(): iad1tya.echo.music.reco.TasteProfile? {").substringBefore("\n    }\n")
+        assertTrue(taste.contains("}.onFailure { if (it is CancellationException) throw it }.getOrNull()"))
+        assertTrue(taste.indexOf("if (!kotlinx.coroutines.currentCoroutineContext().isActive) throw CancellationException") in 0 until taste.indexOf("cachedTaste = it"))
+        val coRel = service.substringAfter("private suspend fun coRelMap(): Map<String, Int> {").substringBefore("\n    }\n")
+        assertTrue(coRel.contains("}.onFailure { if (it is CancellationException) throw it }.getOrDefault(emptyMap())"))
+        assertTrue(coRel.indexOf("if (!kotlinx.coroutines.currentCoroutineContext().isActive) throw CancellationException") in 0 until coRel.indexOf("cachedCoRel = map"))
+
+        val react = service.substringAfter("private suspend fun reactToTasteChange() {").substringBefore("\n    }\n")
+        assertFalse("no DataStore runBlocking on the main thread", react.contains("dislikeStore.snapshot()"))
+        assertTrue(react.contains("val disliked = tasteReactDisliked"))
+        assertTrue(react.contains("withContext(Dispatchers.IO) { tasteProfile() to coRelMap() }"))
+        // the crossfade preload of an unchanged next song is never thrown away: wait for the song change
+        assertTrue(react.indexOf("if (!nextLeaves && secondaryPlayer != null) {") in 0 until react.indexOf("applyQueueTarget(plan.target, emptyList())"))
+        assertTrue(service.contains("resumeDeferredTasteReaction() // Row 1218\n"))
+        assertTrue(service.substringAfter("override fun onMediaItemTransition(").substringBefore("\n    }\n").contains("resumeDeferredTasteReaction()"))
+        assertTrue(service.substringAfter("internal fun applyAutoAdvanceSideEffects() {").substringBefore("\n    }\n").contains("resumeDeferredTasteReaction()"))
+        // shuffle: the order is set back as it was, minus the dropped songs
+        assertTrue(react.contains("keepShuffleOrderAfterDrops(shuffleOrderBefore, plan.target)"))
+        assertTrue(service.substringAfter("private fun keepShuffleOrderAfterDrops(").substringBefore("\n    }\n").contains("setShuffleOrderAsItWas(order.toIntArray())"))
+        // songs appended while it waited were ordered with the new taste already: they never move twice
+        assertTrue(react.contains("val shift = if (mi.mediaId in settled) 0.0 else soft - pullDelta + focusDelta"))
+    }
 }
