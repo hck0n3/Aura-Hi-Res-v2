@@ -1,0 +1,103 @@
+# EJS update robot. Owner's standing authorization 2026-12-14 («AUTORIZO TODO ESTO», AGENTS.md, point 5): when yt-dlp publishes
+# a new EJS solver, prepare a private beta. scripts/ejs_watch.py compares PyPI's yt-dlp-ejs with the app's
+# app/src/main/assets/solver/EJS_VERSION, re-applies the AURA PATCH, runs the autoheal check (scripts/player_check.py) with the
+# new solver on YouTube's live player, and only then this workflow commits the files to a NEW branch claude/ejs-bump-<version>.
+# It never touches main, opens no pull request and builds nothing; the owner is told on Telegram.
+# A push made with GITHUB_TOKEN starts no other workflow: run unit-tests.yml on that branch by hand (or push to it) before the beta.
+name: EJS watch
+
+on:
+  schedule:
+    - cron: "41 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ejs-watch
+  cancel-in-progress: false
+
+env:
+  RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      - name: Install the verifier (jsdom, pinned by package-lock.json)
+        run: cd scripts/verify && npm ci --no-audit --no-fund --silent
+
+      - name: Fetch the pinned yt-dlp EJS (the reference the new one is compared with)
+        run: |
+          echo "EJS_WHEEL_DIR=$RUNNER_TEMP/ejs" >> "$GITHUB_ENV"
+          python3 -m pip download --quiet --no-deps --only-binary :all: --require-hashes \
+            -r scripts/verify/ejs-reference.txt -d "$RUNNER_TEMP/ejs"
+
+      - name: Compare, patch and check
+        id: check
+        run: cd scripts && python3 ejs_watch.py check
+
+      - name: Commit to its own branch (never main)
+        id: branch
+        if: steps.check.outputs.status == 'ready'
+        env:
+          BRANCH: ${{ steps.check.outputs.branch }}
+          VERSION: ${{ steps.check.outputs.version }}
+          WHY: ${{ steps.check.outputs.why }}
+        run: |
+          set -e
+          case "$BRANCH" in claude/ejs-bump-*) ;; *) echo "refusing branch $BRANCH"; exit 1 ;; esac
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$BRANCH"
+          git add app/src/main/assets/solver/yt.solver.lib.js app/src/main/assets/solver/yt.solver.core.js \
+            app/src/main/assets/solver/EJS_VERSION scripts/verify/ejs-reference.txt
+          git commit -m "EJS $VERSION: bundled solver and reference pin (prepared by ejs-watch for a private beta)" \
+            -m "Upstream yt-dlp-ejs $VERSION from PyPI (sha256 checked), AURA PATCH re-applied, checked against the live player." \
+            -m "$WHY"
+          git push origin "HEAD:refs/heads/$BRANCH"
+
+      - name: Already told the owner about this?
+        id: seen
+        if: always() && steps.check.outputs.status != 'up_to_date' && steps.check.outputs.status != 'branch_exists' && steps.check.outputs.status != 'ready'
+        uses: actions/cache/restore@v6
+        with:
+          path: .ejs-note
+          key: ejs-note-${{ steps.check.outputs.status || 'error' }}-${{ steps.check.outputs.version }}
+
+      - name: Telegram
+        if: always() && steps.check.outputs.status != 'up_to_date' && steps.check.outputs.status != 'branch_exists' && steps.seen.outputs.cache-hit != 'true'
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT: ${{ secrets.TELEGRAM_CHAT }}
+          STATUS: ${{ steps.check.outputs.status }}
+          BRANCH_OK: ${{ steps.branch.outcome }}
+          VERSION: ${{ steps.check.outputs.version }}
+          WHY: ${{ steps.check.outputs.why }}
+          WARNINGS: ${{ steps.check.outputs.warnings }}
+        run: |
+          status="${STATUS:-error}"
+          if [ "$status" = "ready" ] && [ "$BRANCH_OK" != "success" ]; then status=error; WHY="the branch could not be pushed"; fi
+          cd scripts && python3 ejs_watch.py notify --status "$status" --version "$VERSION" --why "$WHY" --warnings "$WARNINGS"
+
+      # «ready» is not remembered here: once its branch exists the next run is «branch_exists» and stays quiet.
+      - name: Remember it
+        if: always() && steps.check.outputs.status != 'up_to_date' && steps.check.outputs.status != 'branch_exists' && steps.check.outputs.status != 'ready' && steps.seen.outputs.cache-hit != 'true'
+        run: mkdir -p .ejs-note && echo "${{ steps.check.outputs.status }}" > .ejs-note/status
+
+      - name: Save
+        if: always() && steps.check.outputs.status != 'up_to_date' && steps.check.outputs.status != 'branch_exists' && steps.check.outputs.status != 'ready' && steps.seen.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: .ejs-note
+          key: ejs-note-${{ steps.check.outputs.status || 'error' }}-${{ steps.check.outputs.version }}
