@@ -2373,7 +2373,8 @@ el texto de rclone (regla 4).
 | `cloud: <nube> browser step done` | El navegador volvió con el permiso y la cuenta quedó guardada |
 | `cloud: <nube> sign-in job ended unsuccessfully` | El inicio de sesión terminó sin permiso (el motivo sale en la línea `sign-in failed`) |
 | `cloud: <nube> sign-in got no job` | No se pudo empezar el inicio de sesión |
-| `cloud: <nube> sign-in question not answered (<opción>, asked=N)` | OneDrive pidió algo que Aura no sabe contestar (p. ej. `config_driveid`) |
+| `cloud: <nube> sign-in question not answered (<opción>, asked=N)` | OneDrive pidió algo que Aura no sabe contestar (p. ej. `config_driveid_fixed`), o se agotaron los 4 pasos; `(null, …)`: el último paso era un error de la nube (ver la línea anterior) |
+| `cloud: <nube> sign-in step reported a problem (<motivo>, http=N)` | Tras el permiso, la nube respondió con error en un paso (OneDrive: al leer la lista de unidades o la unidad elegida); Aura lo reintenta como hace rclone, dentro del límite de 4 pasos. `http=-1`: el error no traía estado HTTP (fila 1234) |
 | `cloud: <nube> first listing failed (<motivo>, http=N)` | Conectó, pero la primera lectura de la nube falló |
 | `cloud: <nube> sign-in stopped by <etiqueta>` | El inicio de sesión se cortó por un error interno |
 | `cloud: <nube> sign-in connected / failed (<motivo>) / cancelled` | Resultado final del inicio de sesión |

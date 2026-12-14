@@ -161,6 +161,21 @@ object CloudLoginPolicy {
         else -> null
     }
 
+    /**
+     * Row 1234: what Aura sends back for [out]. A question gets [answer]; a step with no question gets its own `Result`, as
+     * rclone's own config loop does (fs/config/ui.go `backendConfig`, v1.76.0). rclone's `BackendConfig` only stops at
+     * such a step when it carries an `Error` (fs/backend_config.go), e.g. OneDrive's `ConfigError("choose_type", …)` when
+     * the chosen drive does not answer: going on starts the drive choice again. null = Aura has no answer.
+     */
+    fun reply(provider: CloudProvider, out: RcResponses.ConfigOut): String? {
+        val question = out.question ?: return out.result
+        return answer(provider, question)
+    }
+
+    /** Row 1234: the HTTP status in rclone's error text («HTTP error 403 (…)», lib/rest), or -1. Only this is ever logged. */
+    fun httpStatusOf(rcError: String): Int =
+        Regex("""HTTP error (\d{3})""").find(rcError)?.groupValues?.get(1)?.toInt() ?: -1
+
     /** The user's own OneDrive (personal or business) before any SharePoint library. */
     fun pickDrive(examples: List<Pair<String, String>>): String? =
         (examples.firstOrNull { (_, help) -> help.endsWith("(personal)") || help.endsWith("(business)") } ?: examples.firstOrNull())

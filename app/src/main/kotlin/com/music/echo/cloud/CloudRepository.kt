@@ -139,13 +139,20 @@ class CloudRepository @Inject constructor(
 
         var out = RcResponses.configOut(job.output)
         var asked = 0
+        var failure = CloudFailure.OTHER
         while (out.state.isNotEmpty()) {
+            // Row 1234: a step with no question carries rclone's Error; only its HTTP status and the reason are logged.
+            if (out.error.isNotEmpty()) {
+                failure = CloudLoginPolicy.classify(out.error)
+                val status = CloudLoginPolicy.httpStatusOf(out.error)
+                Timber.tag(TAG).w("cloud: %s sign-in step reported a problem (%s, http=%d)", provider.label, failure, status)
+            }
             val question = out.question
-            val answer = question?.let { CloudLoginPolicy.answer(provider, it) }
+            val answer = CloudLoginPolicy.reply(provider, out)
             if (answer == null || ++asked > CloudLoginPolicy.MAX_QUESTIONS) {
                 // The option name is rclone's own constant (e.g. config_driveid), never the user's data.
                 Timber.tag(TAG).w("cloud: %s sign-in question not answered (%s, asked=%d)", provider.label, question?.name, asked)
-                return on(CloudLoginEvent.Fail(CloudFailure.OTHER))
+                return on(CloudLoginEvent.Fail(failure))
             }
             out = RcResponses.configOut(client.call(RcRequests.continueConfig(provider.remoteName, out.state, answer, parameters)))
         }

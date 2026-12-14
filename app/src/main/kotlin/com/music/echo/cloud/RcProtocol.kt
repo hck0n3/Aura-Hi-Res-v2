@@ -174,8 +174,11 @@ object RcResponses {
     /** A question rclone's config stopped at: the option [name] and its choices (value, help). */
     data class ConfigQuestion(val name: String, val examples: List<Pair<String, String>>)
 
-    /** fs.ConfigOut reshaped by rc: an empty [state] means the config is finished. */
-    data class ConfigOut(val state: String, val question: ConfigQuestion?, val error: String)
+    /**
+     * fs.ConfigOut reshaped by rc: an empty [state] means the config is finished. [result] is what rclone passes on to
+     * [state] when there is no question (row 1234).
+     */
+    data class ConfigOut(val state: String, val question: ConfigQuestion?, val error: String, val result: String = "")
 
     fun configOut(o: JSONObject?): ConfigOut {
         if (o == null) return ConfigOut("", null, "")
@@ -189,7 +192,7 @@ object RcResponses {
                 },
             )
         }
-        return ConfigOut(state = o.optString("State"), question = question, error = o.optString("Error"))
+        return ConfigOut(state = o.optString("State"), question = question, error = o.optString("Error"), result = o.optString("Result"))
     }
 
     /** The `error` field of an rc error body (it also echoes the input: never log the body). */
