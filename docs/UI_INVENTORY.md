@@ -2872,9 +2872,10 @@ Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/SettingsScreen.
 > **Revisión 2 (fila 1150):** con el gesto de atrás de Android el índice no se duplica mientras se arrastra; abriendo Ajustes
 > desde la hoja de cuenta o el reproductor, cada visita nueva empieza con el índice arriba (dentro de la visita se conserva).
 > **Un solo fondo en Ajustes (dueño 2026-12-14, fila 1213).** Diseño nuevo: Acerca de, Registros, Reporte de errores,
-> Estado de servicios, Retenidos, Sincronizar dispositivos, Ajustes de Escuchar juntos, Importar de Spotify, Términos y
+> Estado de servicios, Retenidos, Sincronizar dispositivos, Ajustes de Escuchar juntos, Servicios Aura, Importar de Spotify, Términos y
 > Política de privacidad (en el teléfono y a la derecha), y Actualización del sistema y Juntos abiertos a la derecha, ya no
-> pintan el color liso de la portada: muestran el mismo degradado del índice (el tono que se funde a negro), y su barra de
+> pintan el color liso de la portada (tampoco «Elige tus artistas favoritos» y «¿Qué géneros te gustan?» abiertos desde Contenido a
+> la derecha): muestran el mismo degradado del índice (el tono que se funde a negro), y su barra de
 > arriba (y el pie de botones de la actualización) lo continúa. Con dos paneles, la luz tenue de arriba es una sola para
 > los dos lados (antes la barra de la página de la derecha encendía una segunda luz centrada en su panel). Mismas pantallas,
 > filas, botones y textos; nada se ha quitado ni ocultado. Diseño anterior, tema claro, AMOLED, Fondo propio, TV y coche:
@@ -7387,7 +7388,8 @@ Los estantes que cada página ya tenía siguen en su sitio y en su orden.
 > de arrastre (se cierran arrastrándola, tocando fuera o con Atrás), esquinas arriba y la línea fina del móvil, con el ancho
 > acotado y centrado de la pantalla ancha (menú 500 dp, página 560 dp, ventana compacta 460 dp). La hoja de la cuenta (avatar)
 > lleva en plegable/tableta con el diseño nuevo el mismo cuerpo «C · Dial» que en el móvil (fila 1112), con las mismas opciones.
-> Sin cambios: TV (sus menús y sus tarjetas), coche, diseño anterior, la búsqueda rápida. Nada se quita ni se oculta: son las
+> Sin cambios: TV, coche y cajas Android manejadas con mando (siguen con la tarjeta), diseño anterior, la búsqueda rápida. Nada
+> se quita ni se oculta: son las
 > mismas ventanas con las mismas opciones; solo cambia su forma y de dónde salen.
 >
 > **Fila 1148 (2026-12-13), el mismo fondo, más barato y centrado:** se ve igual, pero el fondo de las páginas, de la letra y

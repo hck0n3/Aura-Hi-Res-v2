@@ -40,7 +40,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.widthIn
-import iad1tya.echo.music.ui.utils.rememberIsTvShell
+import iad1tya.echo.music.ui.utils.rememberIsTvOrCar
 import iad1tya.echo.music.ui.utils.AuraTvFocusScope
 import iad1tya.echo.music.ui.utils.tvModalFocusGroup
 
@@ -167,10 +167,10 @@ private fun AuraInWindowDialogPanel(
     // corners, a soft shadow and a lit edge, no drag handle (see AuraWindowRecipe.kt). A phone keeps what it had.
     // Row 1214 (owner 2026-12-14, «en modo plegable siento que no se parecen los menús flotantes al estilo que ya tenemos en el
     // móvil»): an unfolded foldable or a tablet now shows the phone's windows (the sheet from the bottom edge with its drag
-    // handle, or the centred card) at the wide widths; the card stays only on the TV form (D-pad, no bottom edge to rise from).
+    // handle, or the centred card) at the wide widths; the card stays only on a remote-driven wide window — TV, car, TV box (D-pad).
     val wideWidths = rememberAuraWideWindows()
-    val tvShell = rememberIsTvShell()
-    val wide = wideWidths && tvShell
+    val tvOrCar = rememberIsTvOrCar()
+    val wide = wideWidths && tvOrCar
     val windowEnter = rememberAuraWindowEnter(wide)
     val windowExit = rememberAuraWindowExit(wide)
     val shape = when {

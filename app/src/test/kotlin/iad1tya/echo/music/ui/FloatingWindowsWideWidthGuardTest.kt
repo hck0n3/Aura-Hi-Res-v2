@@ -63,9 +63,11 @@ class FloatingWindowsWideWidthGuardTest {
         val inWindow = main("ui/newui/AuraInWindowDialog.kt")
         assertTrue(inWindow.contains(".widthIn(max = AuraDialogMaxWidthDp.dp)"))
         assertTrue(inWindow.contains(".widthIn(max = (if (fullHeight) AuraWidePageWidthDp else AuraWideCompactWidthDp).dp)"))
-        // Row 1214: the phone's sheets in a wide window, at the wide widths (the card stays for the TV form's dialogs only).
+        // Row 1214: the card (TV, car, TV box) keeps its widths; the phone's sheet in a touch wide window takes the wide widths.
         assertTrue(inWindow.contains(".widthIn(max = (if (!wideWidths) AuraSheetMaxWidthDp else if (fullHeight) AuraWidePageWidthDp else AuraWideCompactWidthDp).dp)"))
-        assertTrue(main("ui/component/BottomSheetMenu.kt").contains("if (wide) iad1tya.echo.music.ui.newui.AuraWideMenuWidthDp\n                                else iad1tya.echo.music.ui.newui.AuraSheetMaxWidthDp"))
+        assertTrue(main("ui/component/BottomSheetMenu.kt").contains(".widthIn(max = iad1tya.echo.music.ui.newui.AuraWideMenuWidthDp.dp)"))
+        assertTrue(main("ui/component/BottomSheetPage.kt").contains(".widthIn(max = iad1tya.echo.music.ui.newui.AuraWidePageWidthDp.dp)"))
+        assertTrue(main("ui/component/BottomSheetMenu.kt").contains("if (wideWidths) iad1tya.echo.music.ui.newui.AuraWideMenuWidthDp\n                                        else iad1tya.echo.music.ui.newui.AuraSheetMaxWidthDp"))
         assertTrue(main("ui/component/BottomSheetPage.kt").contains("else iad1tya.echo.music.ui.newui.AuraSheetMaxWidthDp"))
         val material = main("ui/component/AuraMaterialDialogs.kt")
         assertTrue("Material sheets share the cap", material.contains("sheetMaxWidth: Dp = iad1tya.echo.music.ui.newui.AuraSheetMaxWidthDp.dp,"))
@@ -92,9 +94,9 @@ class FloatingWindowsWideWidthGuardTest {
         val recipe = main("ui/newui/AuraWindowRecipe.kt").substringAfter("fun rememberAuraWideWindows(): Boolean {").substringBefore("\n}")
         assertTrue(recipe.contains("val width = window.widthDp"))
         assertTrue(recipe.contains("val height = window.heightDp"))
-        // Row 1214: the menus and pages no longer have a wide card, so no window-height cap of their own (the phone's cap).
-        assertEquals(0, Regex(Regex.escape("auraWindowInfo().heightDp *")).findAll(main("ui/component/BottomSheetMenu.kt")).count())
-        assertEquals(0, Regex(Regex.escape("auraWindowInfo().heightDp *")).findAll(main("ui/component/BottomSheetPage.kt")).count())
+        // Row 1214: the card (TV, car, TV box) keeps its window-height cap; the phone's sheet keeps the phone's cap.
+        assertEquals(1, Regex(Regex.escape("auraWindowInfo().heightDp *")).findAll(main("ui/component/BottomSheetMenu.kt")).count())
+        assertEquals(1, Regex(Regex.escape("auraWindowInfo().heightDp *")).findAll(main("ui/component/BottomSheetPage.kt")).count())
         assertTrue("the wide quick search reads the window",
             main("ui/component/BottomSheetPage.kt").contains("((if (wideSpotlight) window.heightDp else screenHeightDp.toFloat()) *"))
         assertTrue(main("ui/newui/AuraInWindowDialog.kt").contains("val wideMaxHeight = (auraWindowInfo().heightDp *"))

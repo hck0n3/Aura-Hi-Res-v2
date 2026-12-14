@@ -54,6 +54,8 @@ import iad1tya.echo.music.ui.component.IntegrationCardItem
 import iad1tya.echo.music.ui.newui.AuraPalette
 import iad1tya.echo.music.ui.newui.AuraPanelSkin
 import iad1tya.echo.music.ui.newui.rememberAuraPanelSkin
+import iad1tya.echo.music.ui.newui.auraOnSettingsDeepGround
+import androidx.compose.ui.graphics.Color
 import iad1tya.echo.music.utils.rememberPreference
 import kotlinx.coroutines.launch
 import iad1tya.echo.music.utils.ActionId
@@ -72,7 +74,9 @@ fun AuraServicesSettings(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val skin: AuraPanelSkin = rememberAuraPanelSkin()
-    val ground = if (skin.darkGround) AuraPalette.Ground else MaterialTheme.colorScheme.surface
+    // Row 1213: on the Ajustes deep ground (the index's, beside it in the right pane) the page lets it through.
+    val deepSettings = skin.darkGround && auraOnSettingsDeepGround()
+    val ground = if (deepSettings) Color.Transparent else if (skin.darkGround) AuraPalette.Ground else MaterialTheme.colorScheme.surface
 
     var enabled by rememberPreference(EdgeEnabledKey, true)
     var queueAiJudge by rememberPreference(iad1tya.echo.music.edge.QueueAiJudgeKey, false)

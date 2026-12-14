@@ -60,22 +60,7 @@ class FloatingWindowDesignGuardTest {
 
     @Test
     fun `the three hosts share the one recipe and a wide card has no drag handle`() {
-        // Row 1214 (owner 2026-12-14, «en modo plegable siento que no se parecen los menús flotantes al estilo que ya tenemos en el
-        // móvil»): the menus and pages are the phone's sheet in a wide window too; the card stays only for the TV form's
-        // in-window dialogs (the TV's menus and pages are its own panel, TvMenuPanel).
-        for (name in listOf("BottomSheetMenu", "BottomSheetPage")) {
-            val src = hosts.getValue(name)
-            assertTrue("$name: the phone's entry", src.contains("rememberAuraWindowEnter(wide = false)"))
-            assertTrue("$name: the phone's exit", src.contains("rememberAuraWindowExit(wide = false)"))
-            assertFalse("$name: no card", src.contains("AuraWindowShapeWide") || src.contains("auraWindowShadow(") || src.contains("auraWideWindowArea()"))
-            assertTrue("$name conserva la barrita", src.contains("AuraSheetHandle("))
-            assertTrue("$name conserva el arrastre", src.contains("auraSheetDragOffset("))
-            assertTrue("$name sale del borde de abajo", src.contains(".align(Alignment.BottomCenter)"))
-        }
-        assertTrue(hosts.getValue("AuraInWindowDialog").contains("val wide = wideWidths && tvShell"))
-        // Row 1214: the account sheet («C · Dial», row 1112) is the phone's in a wide window with the new design too (never TV/car).
-        assertTrue(main("ui/screens/SettingDialoge.kt").contains("val dialPhone = (uprightDialPhone || (wideWindow && newDesign && !tvOrCar)) && premium"))
-        for ((name, src) in hosts.filterKeys { it == "AuraInWindowDialog" }) {
+        for ((name, src) in hosts) {
             assertTrue("$name usa la receta ancha", src.contains("rememberAuraWideWindows()"))
             assertTrue("$name usa la entrada compartida", src.contains("rememberAuraWindowEnter(wide)"))
             assertTrue("$name usa la salida compartida", src.contains("rememberAuraWindowExit(wide)"))
@@ -86,7 +71,23 @@ class FloatingWindowDesignGuardTest {
             assertTrue("$name conserva la barrita en el móvil", src.contains("AuraSheetHandle("))
             assertTrue("$name conserva el arrastre en el móvil", src.contains("auraSheetDragOffset("))
         }
+        assertTrue(main("ui/component/BottomSheetMenu.kt").contains("A card has no drag handle"))
         assertTrue(main("ui/newui/AuraInWindowDialog.kt").contains("if (!center && !wide) {"))
+    }
+
+    @Test
+    fun `the card is for a remote-driven wide window only and a touch foldable or tablet gets the phone's sheet`() {
+        // Row 1214 (owner 2026-12-14, «en modo plegable siento que no se parecen los menús flotantes al estilo que ya tenemos en el
+        // móvil»): the row 469 card stays where there is no touch (TV, car, TV box: rememberIsTvOrCar), the same gate in all three
+        // hosts; an unfolded foldable or a touch tablet shows the phone's sheet at the wide widths.
+        assertTrue(hosts.getValue("BottomSheetMenu").contains("val tvOrCar = iad1tya.echo.music.ui.utils.rememberIsTvOrCar()\n                val wide = wideWidths && tvOrCar\n"))
+        assertTrue(hosts.getValue("BottomSheetPage").contains("val tvOrCar = iad1tya.echo.music.ui.utils.rememberIsTvOrCar()\n                val wide = wideWidths && tvOrCar && !state.fullScreen\n"))
+        assertTrue(hosts.getValue("AuraInWindowDialog").contains("val tvOrCar = rememberIsTvOrCar()\n    val wide = wideWidths && tvOrCar\n"))
+        for ((name, src) in hosts) {
+            assertFalse("$name: never the TV shell alone (a car or a TV box would lose the card)", src.contains("val wide = wideWidths && tvShell"))
+        }
+        // Row 1214: the account sheet («C · Dial», row 1112) is the phone's in a wide window with the new design too (never TV/car).
+        assertTrue(main("ui/screens/SettingDialoge.kt").contains("val dialPhone = (uprightDialPhone || (wideWindow && newDesign && !tvOrCar)) && premium"))
     }
 
     @Test
@@ -96,13 +97,15 @@ class FloatingWindowDesignGuardTest {
         assertTrue(r.contains("const val AuraWidePageWidthDp = 560"))
         assertTrue(r.contains("const val AuraWideCompactWidthDp = 460"))
         assertTrue(r.contains("const val AuraWideWindowMaxHeightFraction = 0.80f"))
+        assertTrue(main("ui/component/BottomSheetMenu.kt").contains("AuraWideMenuWidthDp.dp"))
+        assertTrue(main("ui/component/BottomSheetPage.kt").contains("AuraWidePageWidthDp.dp"))
+        assertTrue(main("ui/newui/AuraInWindowDialog.kt").contains("AuraWideCompactWidthDp"))
         // Row 1214: the phone's sheets keep the wide widths (the page's cap, AuraSheetMaxWidthDp, is the wide page's 560 dp).
-        assertTrue(main("ui/component/BottomSheetMenu.kt").contains("if (wide) iad1tya.echo.music.ui.newui.AuraWideMenuWidthDp"))
+        assertTrue(main("ui/component/BottomSheetMenu.kt").contains("if (wideWidths) iad1tya.echo.music.ui.newui.AuraWideMenuWidthDp"))
         assertTrue(main("ui/component/BottomSheetPage.kt").contains("else iad1tya.echo.music.ui.newui.AuraSheetMaxWidthDp"))
         assertTrue(main("ui/newui/AuraFloatingChrome.kt").contains("const val AuraSheetMaxWidthDp = 560"))
-        assertTrue(main("ui/newui/AuraInWindowDialog.kt").contains("AuraWideCompactWidthDp"))
         // the quick search (full screen) keeps its own shape
-        assertTrue(main("ui/component/BottomSheetPage.kt").contains("val panelShape = if (state.fullScreen) RectangleShape else AuraShapes.Sheet"))
+        assertTrue(main("ui/component/BottomSheetPage.kt").contains("wideWidths && tvOrCar && !state.fullScreen"))
     }
 
     @Test

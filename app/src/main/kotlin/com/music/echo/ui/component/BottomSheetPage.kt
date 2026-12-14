@@ -54,6 +54,9 @@ import iad1tya.echo.music.ui.newui.auraFloatingContentColor
 import iad1tya.echo.music.ui.newui.auraFloatingScrimColor
 import iad1tya.echo.music.ui.newui.rememberAuraPanelSkin
 import iad1tya.echo.music.ui.newui.floatingWindowGlass
+import iad1tya.echo.music.ui.newui.auraWideWindowArea
+import iad1tya.echo.music.ui.newui.auraWindowBorder
+import iad1tya.echo.music.ui.newui.auraWindowShadow
 import iad1tya.echo.music.ui.newui.rememberAuraSheetMaxHeight
 import iad1tya.echo.music.ui.newui.AuraSheetHandle
 import iad1tya.echo.music.ui.newui.auraSheetDragOffset
@@ -191,43 +194,69 @@ fun BottomSheetPage(
                 // Cerrar arrastrando la barrita (dueño, 2026-10-18). Estado propio de ESTA apertura.
                 val drag = iad1tya.echo.music.ui.newui.rememberAuraSheetDragState()
                 androidx.compose.runtime.LaunchedEffect(visible) { if (visible) drag.offsetPx = 0f }
-                // Row 1214 (owner 2026-12-14, «en modo plegable siento que no se parecen los menús flotantes al estilo que ya
-                // tenemos en el móvil»): the phone's sheet in a wide window too (the card of row 469 is gone); its width cap,
-                // AuraSheetMaxWidthDp, is already the wide page's (AuraWidePageWidthDp, 560 dp).
-                val windowEnter = iad1tya.echo.music.ui.newui.rememberAuraWindowEnter(wide = false)
-                val windowExit = iad1tya.echo.music.ui.newui.rememberAuraWindowExit(wide = false)
-                val panelShape = if (state.fullScreen) RectangleShape else AuraShapes.Sheet
-                Box(modifier = Modifier.fillMaxSize()) {
+                // WIDE WINDOWS (owner 2026-10-19): a floating CARD instead of a sheet glued to the bottom edge — the
+                // same recipe as the menus (AuraWindowRecipe.kt). A full-screen page (the quick search) keeps its shape.
+                // Row 1214 (owner 2026-12-14): the card only on a remote-driven wide window (car, TV box); an unfolded foldable
+                // or a touch tablet shows the phone's sheet (its cap, AuraSheetMaxWidthDp, is the wide page's 560 dp).
+                val wideWidths = iad1tya.echo.music.ui.newui.rememberAuraWideWindows()
+                val tvOrCar = iad1tya.echo.music.ui.utils.rememberIsTvOrCar()
+                val wide = wideWidths && tvOrCar && !state.fullScreen
+                val windowEnter = iad1tya.echo.music.ui.newui.rememberAuraWindowEnter(wide)
+                val windowExit = iad1tya.echo.music.ui.newui.rememberAuraWindowExit(wide)
+                val panelShape = when {
+                    state.fullScreen -> RectangleShape
+                    wide -> iad1tya.echo.music.ui.newui.AuraWindowShapeWide
+                    else -> AuraShapes.Sheet
+                }
+                val wideMaxHeight = (iad1tya.echo.music.ui.newui.auraWindowInfo().heightDp *
+                    iad1tya.echo.music.ui.newui.AuraWideWindowMaxHeightFraction).dp
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(if (wide) Modifier.auraWideWindowArea() else Modifier),
+                ) {
                 androidx.compose.animation.AnimatedVisibility(
                     visible = visible,
                     enter = windowEnter,
                     exit = windowExit,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .auraSheetDragOffset(drag)
-                        // Plegable abierto / tableta: centrada con ancho máximo (ver AuraSheetMaxWidthDp).
-                        // widthIn VA ANTES de fillMaxWidth: así fillMaxWidth llena el tope, no la ventana.
-                        .widthIn(
-                            max = (
-                                if (state.fullScreen) iad1tya.echo.music.ui.newui.AuraFullScreenSheetMaxWidthDp
-                                else iad1tya.echo.music.ui.newui.AuraSheetMaxWidthDp
-                                ).dp,
-                        )
-                        .fillMaxWidth()
-                        // A pantalla completa se llena de verdad (la búsqueda rápida la pide así, con
-                        // el teclado arriba). En el resto el 85 % pasa a ser TOPE y no objetivo: una
-                        // página con poco contenido sube solo lo que necesita. Ver
-                        // [rememberAuraSheetMaxHeight].
-                        .then(
-                            if (state.fullScreen) {
-                                Modifier.fillMaxHeight()
-                            } else {
-                                Modifier.heightIn(max = sheetMaxHeight)
-                            },
+                    modifier = (
+                        if (wide) {
+                            Modifier
+                                .align(Alignment.Center)
+                                .widthIn(max = iad1tya.echo.music.ui.newui.AuraWidePageWidthDp.dp)
+                                .fillMaxWidth()
+                                .heightIn(max = wideMaxHeight)
+                        } else {
+                            Modifier
+                                .align(Alignment.BottomCenter)
+                                .auraSheetDragOffset(drag)
+                                // Plegable abierto / tableta: centrada con ancho máximo (ver AuraSheetMaxWidthDp).
+                                // widthIn VA ANTES de fillMaxWidth: así fillMaxWidth llena el tope, no la ventana.
+                                .widthIn(
+                                    max = (
+                                        if (state.fullScreen) iad1tya.echo.music.ui.newui.AuraFullScreenSheetMaxWidthDp
+                                        else iad1tya.echo.music.ui.newui.AuraSheetMaxWidthDp
+                                        ).dp,
+                                )
+                                .fillMaxWidth()
+                                // A pantalla completa se llena de verdad (la búsqueda rápida la pide así, con
+                                // el teclado arriba). En el resto el 85 % pasa a ser TOPE y no objetivo: una
+                                // página con poco contenido sube solo lo que necesita. Ver
+                                // [rememberAuraSheetMaxHeight].
+                                .then(
+                                    if (state.fullScreen) {
+                                        Modifier.fillMaxHeight()
+                                    } else {
+                                        Modifier.heightIn(max = sheetMaxHeight)
+                                    },
+                                )
+                        }
                         ),
                 ) {
                     Column(
                         modifier = Modifier
+                            // The shadow goes BEFORE the clip, or the clip would cut it.
+                            .auraWindowShadow(panelShape, enabled = wide)
                             .then(
                                 if (state.fullScreen) Modifier.fillMaxSize() else Modifier.fillMaxWidth(),
                             )
@@ -238,17 +267,24 @@ fun BottomSheetPage(
                             .pointerInput(Unit) { detectTapGestures { } }
                             // Same opaque floating plate as menus and dialogs (one material everywhere).
                             .background(AuraPalette.FloatingWindowPlate)
+                            .then(if (wide) Modifier.auraWindowBorder(panelShape) else Modifier)
                             .floatingWindowGlass(shellHazeState)
                             .then(if (state.fullScreen) Modifier.statusBarsPadding() else Modifier)
                             .imePadding()
                             .navigationBarsPadding(),
                     ) {
+                        if (wide) {
+                            // A card has no drag handle (it is not a bottom sheet): it closes with the scrim, back or its
+                            // own buttons.
+                            androidx.compose.foundation.layout.Spacer(Modifier.size(width = 1.dp, height = 10.dp))
+                        } else {
                         // Drag handle — TOP CENTER (owner 2026-08-31): same fix as the menu. Draggable down to close
                         // (owner 2026-10-18).
                         AuraSheetHandle(
                             state = drag,
                             onDismiss = { focusManager.clearFocus(); state.dismiss() },
                         )
+                        }
                         CompositionLocalProvider(LocalAuraFloatingChrome provides true) {
                             Column(
                                 modifier = Modifier

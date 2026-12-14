@@ -93,4 +93,117 @@ class SettingsOneGroundGuardTest {
         assertTrue(screen.contains("val paneWidthDp = auraPaneWidthDp()\n    val indexWidth = auraSettingsIndexWidthDp(paneWidthDp).dp"))
         assertEquals("only Ajustes provides it", 1, Regex("""LocalAuraSharedGroundWidth provides""").findAll(screen).count())
     }
+
+    /**
+     * Review of row 1213: every screen the Ajustes right pane can show, by route. A new pane route fails here until its screen is
+     * listed (and checked), so no page can slip back to a flat block next to the index's gradient.
+     */
+    private val paneScreens: Map<String, List<String>> = mapOf(
+        "settings/player" to listOf("ui/screens/settings/PlayerSettings.kt"),
+        "settings/sound" to listOf("ui/screens/settings/SoundSettings.kt"),
+        "settings/performance" to listOf("ui/screens/settings/PerformanceSettings.kt"),
+        "settings/content" to listOf("ui/screens/settings/ContentSettings.kt"),
+        "settings/ai" to listOf("ui/screens/settings/AiSettings.kt"),
+        "settings/accounts" to listOf("ui/screens/settings/AccountsScreen.kt"),
+        "settings/ytm_sync" to listOf("ui/screens/settings/YtmSyncScreen.kt"),
+        "settings/lastfm" to listOf("ui/screens/settings/LastFMSettingsScreen.kt"),
+        "settings/cloud" to listOf("ui/screens/settings/CloudAccountsScreen.kt"),
+        "settings/storage" to listOf("ui/screens/settings/StorageSettings.kt"),
+        "settings/integrations/listen_together" to listOf("ui/screens/settings/integrations/ListenTogetherSettings.kt"),
+        "settings/device_sync" to listOf("ui/screens/settings/integrations/DeviceSyncSettings.kt"),
+        "settings/aura_services" to listOf("ui/screens/settings/integrations/AuraServicesSettings.kt"),
+        "settings/backup_restore" to listOf("ui/screens/settings/BackupAndRestore.kt"),
+        "settings/privacy" to listOf("ui/screens/settings/PrivacySettings.kt"),
+        "settings/appearance" to listOf("ui/screens/settings/AppearanceSettings.kt"),
+        "settings/logs" to listOf("ui/screens/settings/LogsScreen.kt"),
+        "settings/feedback" to listOf("ui/screens/settings/FeedbackScreen.kt"),
+        "settings/update" to listOf("ui/screens/settings/UpdateSettings.kt"),
+        "settings/about" to listOf("ui/screens/settings/AboutScreen.kt"),
+        "settings/appearance/theme" to listOf("ui/screens/settings/ThemeScreen.kt"),
+        "settings/appearance/liquidglass" to listOf("ui/screens/settings/GlassEffectSettings.kt"),
+        "settings/content/romanization" to listOf("ui/screens/settings/RomanizationSettings.kt"),
+        "settings/content/hidden" to listOf("ui/screens/settings/HiddenItemsScreen.kt"),
+        "settings/sound/autoeq" to emptyList(), // the equalizer (AGENTS.md rule 6): not touched here
+        "settings/accounts/subscription_cleanup" to listOf("ui/screens/settings/SubscriptionCleanupScreen.kt"),
+        "settings/accounts/tv_link_receive" to listOf("ui/screens/settings/TvLinkScreens.kt"),
+        "settings/accounts/tv_link_send" to listOf("ui/screens/settings/TvLinkScreens.kt"),
+        "settings/device_sync/held" to listOf("ui/screens/settings/integrations/HeldRemovalsScreen.kt"),
+        "settings/ai/taste" to listOf("ui/screens/settings/TasteScreen.kt"),
+        "settings/equalizer" to emptyList(), // the equalizer (AGENTS.md rule 6): not touched here
+        "settings/youtube_decryption" to listOf("ui/screens/settings/YoutubeDecryptionSettings.kt"),
+        "settings/changelog" to listOf("echomusic/changelog/changelogscreen.kt"),
+        "update" to listOf("echomusic/updater/echomusicupdater.kt"),
+        "settings/terms" to listOf("legal/TermsScreens.kt"),
+        "settings/privacy_policy" to listOf("legal/TermsScreens.kt"),
+        "settings/spotify_import" to listOf("ui/screens/SpotifyImportScreen.kt"),
+        "account" to listOf("ui/screens/AccountScreen.kt"),
+        "migration" to listOf("ui/newui/AuraMigrationScreen.kt"),
+        "migration/tidal" to listOf("ui/newui/AuraMigrationScreen.kt"),
+        "migration/apple" to listOf("ui/newui/AuraMigrationScreen.kt"),
+        "migration/amazon" to listOf("ui/newui/AuraMigrationScreen.kt"),
+        "uptime" to listOf("ui/screens/settings/UptimeScreen.kt"),
+        "onboarding_artists" to listOf("ui/screens/OnboardingArtistsScreen.kt"),
+        "onboarding_genres" to listOf("ui/screens/OnboardingGenresScreen.kt"),
+        "stats" to listOf("ui/newui/AuraStatsScreen.kt"),
+        "listen_together_from_topbar" to listOf("ui/screens/ListenTogetherScreen.kt"),
+    )
+
+    /** The pane routes as AuraSettingsPanes.kt lists them (the three lists, by their string keys). */
+    private fun paneRoutes(): Set<String> {
+        val panes = main("ui/newui/AuraSettingsPanes.kt")
+        fun block(start: String) = panes.substringAfter(start).substringBefore("\n)")
+        val quoted = Regex("""^\s*"([^"]+)"""", RegexOption.MULTILINE)
+        val routes = quoted.findAll(block("val AURA_SETTINGS_PANE_ROUTES: List<String> = listOf(")).map { it.groupValues[1] }.toMutableSet()
+        routes += quoted.findAll(block("val AURA_SETTINGS_PANE_CHILDREN: Map<String, String> = mapOf(")).map { it.groupValues[1] }
+        routes += quoted.findAll(block("val AURA_SETTINGS_PANE_FROM_SETTINGS: Map<String, String> = mapOf(")).map { it.groupValues[1] }
+        assertTrue(panes.contains("    AURA_SETTINGS_LISTEN_TOGETHER_PANE to AURA_SETTINGS_LISTEN_TOGETHER_PANE,"))
+        assertTrue(panes.contains("const val AURA_SETTINGS_LISTEN_TOGETHER_PANE = \"listen_together_from_topbar\""))
+        routes += "listen_together_from_topbar"
+        return routes
+    }
+
+    @Test
+    fun `every screen the right pane can show lets the Ajustes deep ground through`() {
+        assertEquals("a new Ajustes pane route needs its screen listed here (and checked)", paneRoutes(), paneScreens.keys)
+        val flatGround = Regex("""AuraPalette\.Ground\b(?![A-Za-z])""")
+        // The blocking terms gate (first run, never a pane) and the terms reader's dark scheme are the only flat tones allowed.
+        val allowed = setOf(
+            "                .background(AuraPalette.Ground)",
+            "    background = AuraPalette.Ground,",
+            "    surface = AuraPalette.Ground,",
+        )
+        for ((route, files) in paneScreens) {
+            for (file in files.distinct()) {
+                val src = main(file)
+                for (line in src.lines()) {
+                    val code = line.substringBefore("//").trimEnd()
+                    if (code.trimStart().startsWith("*") || !flatGround.containsMatchIn(code) || code in allowed) continue
+                    assertTrue("$route ($file): a flat tone not gated on the Ajustes deep ground: ${line.trim()}", code.contains("if (deepSettings) Color.Transparent"))
+                }
+                // Outside the cover scheme (settings/…, uptime) the app scheme's background is OPAQUE: a Scaffold there must set its
+                // own container (gated), never take the default.
+                if (!(route.startsWith("settings/") || route == "uptime")) {
+                    var at = src.indexOf("Scaffold(")
+                    while (at >= 0) {
+                        var depth = 0
+                        var end = at + "Scaffold".length
+                        do {
+                            when (src[end]) { '(' -> depth++; ')' -> depth-- }
+                            end++
+                        } while (depth > 0)
+                        assertTrue("$route ($file): a Scaffold with the default opaque container", src.substring(at, end).contains("containerColor ="))
+                        at = src.indexOf("Scaffold(", end)
+                    }
+                }
+            }
+        }
+        // The ones this review added: Servicios Aura (no bar of its own) and the two onboarding pickers from Contenido.
+        val services = main("ui/screens/settings/integrations/AuraServicesSettings.kt")
+        assertTrue(services.contains("val deepSettings = skin.darkGround && auraOnSettingsDeepGround()"))
+        assertTrue(services.contains("Box(Modifier.fillMaxSize().background(ground)) {"))
+        for (page in listOf("ui/screens/OnboardingArtistsScreen.kt", "ui/screens/OnboardingGenresScreen.kt")) {
+            val src = main(page)
+            assertTrue(page, src.contains("val deepSettings = iad1tya.echo.music.ui.newui.auraOnSettingsDeepGround()\n    Scaffold(\n        containerColor = if (deepSettings) androidx.compose.ui.graphics.Color.Transparent else MaterialTheme.colorScheme.background,"))
+        }
+    }
 }

@@ -126,7 +126,11 @@ fun OnboardingGenresScreen(
         return
     }
 
+    // Row 1213: opened from Ajustes ▸ Contenido in the right pane, the page stands on the Ajustes deep ground (Scaffold's default
+    // container is the app scheme's opaque background); anywhere else, as before.
+    val deepSettings = iad1tya.echo.music.ui.newui.auraOnSettingsDeepGround()
     Scaffold(
+        containerColor = if (deepSettings) androidx.compose.ui.graphics.Color.Transparent else MaterialTheme.colorScheme.background,
         topBar = {
             iad1tya.echo.music.ui.component.AuraTopAppBar(title = {
                 Column {
