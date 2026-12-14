@@ -902,7 +902,7 @@ class ReleaseRadarWorker(
     }
 
     /**
-     * Row 1206 ([UpcomingDueCheck], owner 2026-12-14): the Apple cards whose day came are looked for on their artist's own YouTube
+     * Row 1215 ([UpcomingDueCheck], owner 2026-12-14): the Apple cards whose day came are looked for on their artist's own YouTube
      * Music page; found, each becomes a radar row (Apple's date, the album that page lists, its type from Apple when Apple answers)
      * and leaves «Próximamente» (a presaved one through [savePresaved]). At most [UpcomingDueCheck.MAX_ARTISTS] pages and one iTunes
      * lookup per ten found; a card at most once per [UpcomingDueCheck.RECHECK_MS] unless [force]. No notification. Never throws.
@@ -1130,14 +1130,14 @@ class ReleaseRadarWorker(
         /** Registry 998: a pass is writing the table — its last step (Apple's) runs after [LAST_RUN_KEY] is written. */
         internal fun passRunning(): Boolean = PASS_LOCK.isLocked
 
-        /** Row 1206: one [Pass.checkDue] at a time (its own lock: [passRunning] must keep meaning «a pass», registry 998). */
+        /** Row 1215: one [Pass.checkDue] at a time (its own lock: [passRunning] must keep meaning «a pass», registry 998). */
         private val DUE_LOCK = Mutex()
 
-        /** Row 1206: when each «Próximamente» card was last looked for on its artist's page ("cardId\tms"). */
+        /** Row 1215: when each «Próximamente» card was last looked for on its artist's page ("cardId\tms"). */
         private const val DUE_CHECKED_AT_KEY = "release_radar_due_checked_at"
 
         /**
-         * Row 1206 (owner 2026-12-14): the «Próximamente» cards whose day came are looked for on their artist's YouTube Music page
+         * Row 1215 (owner 2026-12-14): the «Próximamente» cards whose day came are looked for on their artist's YouTube Music page
          * ([Pass.checkDue]); in the app's scope, so leaving Novedades does not stop it half-way. Nothing while offline, while a pass
          * runs (the caller after a pass asks once it ended) or while another check runs. How many cards left.
          */
@@ -1153,7 +1153,7 @@ class ReleaseRadarWorker(
             }.await()
         }
 
-        /** Row 1206: «Ir al artista» on a card — back on Novedades, that card is looked for again whatever [UpcomingDueCheck.RECHECK_MS] says. */
+        /** Row 1215: «Ir al artista» on a card — back on Novedades, that card is looked for again whatever [UpcomingDueCheck.RECHECK_MS] says. */
         fun forgetDueCheck(context: Context, cardId: String) {
             val prefs = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
             val stored = prefs.getStringSet(DUE_CHECKED_AT_KEY, null).orEmpty()

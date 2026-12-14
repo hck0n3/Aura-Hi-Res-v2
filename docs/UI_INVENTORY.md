@@ -7423,7 +7423,7 @@ siendo solo lo del móvil (fila 855). Los nueve atajos de siempre siguen en su s
 | Tarjeta **«Nube (OneDrive y Dropbox)»** — «Elegir carpetas de música» → Ajustes ▸ Nube | Biblioteca ▸ Nube | `ui/newui/AuraCloudLibraryScreen.kt` `AuraCloudCard` | navegación | rara | con carpetas elegidas o con canciones |
 | Estado vacío: «Conecta tu OneDrive o tu Dropbox y elige tus carpetas de música para ver aquí la música de tu nube.» + **«Nube (OneDrive y Dropbox)»** → Ajustes ▸ Nube, o «Aún no hay canciones de tu nube. Toca Sincronizar para buscarlas en tus carpetas.» (con la tarjeta «Sincronizar» debajo) | Biblioteca ▸ Nube | `ui/newui/AuraCloudLibraryScreen.kt` | acción primaria | rara | sin canciones de la nube |
 
-> **Fila 1206 (2026-12-14), Novedades ▸ «Próximamente» ▸ «No disponible aún»:** al abrir Novedades (y al volver de «Ir al
+> **Fila 1215 (2026-12-14), Novedades ▸ «Próximamente» ▸ «No disponible aún»:** al abrir Novedades (y al volver de «Ir al
 > artista», y al deslizar para actualizar), una tarjeta de Apple Music cuyo día ya llegó se busca en la página de YouTube Music de
 > su artista; si ya está allí, sale de «Próximamente» y aparece como estreno normal en «Estrenos» (con «Guardar al estrenarse»
 > marcado, además se guarda en la biblioteca). Si todavía no está, sigue diciendo «No disponible aún» hasta 7 días, como antes.
