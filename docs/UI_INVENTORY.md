@@ -7432,6 +7432,12 @@ Los estantes que cada página ya tenía siguen en su sitio y en su orden.
 > nombre no se pierde: todas las tarjetas, filas y cabeceras que dibujan el marco (Biblioteca, fijados, Inicio, Buscar, artista,
 > Novedades, páginas de lista y TV) ya lo escriben debajo o al lado, y así sigue. Una lista vacía muestra el color, la pila sin
 > foto y la marca. Nada más se quita ni se oculta.
+> **Fila 1232 (2026-12-14), ninguna palabra sobre la miniatura de una lista:** las filas de Biblioteca ▸ Fijados (vista en
+> lista), Buscar (biblioteca, sugerencias y resultados de YouTube Music) y la búsqueda sin conexión ya no ponen la pastilla
+> «Playlist» encima de la portada de una lista; en Buscar a lo ancho (plegable, tableta) la pastilla de la cuadrícula se queda
+> solo con su icono en las listas. El tipo no se pierde: la línea bajo el nombre sigue diciendo «Playlist · …», el icono sigue en
+> la cuadrícula ancha y TalkBack lo sigue leyendo. Álbumes, artistas, vídeos, EP y sencillos conservan su pastilla con palabra. El
+> marco («A · Pila») y su tamaño no cambian. Nada se quita ni se oculta.
 
 ## Anexo 2026-12-14 (fila 1212): Biblioteca ▸ «Nube» — se añade, no se quitó ni se ocultó nada
 

@@ -1012,7 +1012,7 @@ fun AuraLibraryHub(
                                 isPlaying = isPlaying,
                                 artworkShape = visual.shape,
                                 artworkSize = visual.rowWidth,
-                                typeChip = visual.label,
+                                typeChip = visual.label.takeIf { r.contentKind != AuraContentKind.Playlist },
                                 generated = auraGeneratedCoverFor(r),
                                 onClick = { ActionLog.tap(ActionId.LIB_PIN); openPin(r) },
                                 onLongClick = { ActionLog.tap(ActionId.LIB_PIN_MENU); openPinMenu(r) },

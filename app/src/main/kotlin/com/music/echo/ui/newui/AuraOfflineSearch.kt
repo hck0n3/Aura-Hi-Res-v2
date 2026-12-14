@@ -442,7 +442,7 @@ private fun OfflineCollectionResultRow(
         seed = collection.id,
         artworkShape = visual.shape,
         artworkSize = visual.rowWidth,
-        typeChip = visual.label,
+        typeChip = visual.label.takeIf { kind != AuraContentKind.Playlist },
         onClick = onClick,
         modifier = Modifier.padding(horizontal = AuraSpacing.Gutter),
     )

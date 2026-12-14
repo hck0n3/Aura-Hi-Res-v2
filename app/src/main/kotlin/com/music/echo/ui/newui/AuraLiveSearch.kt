@@ -1014,7 +1014,6 @@ private fun AuraLiveLibraryRow(
                 seed = item.id,
                 artworkShape = visual.shape,
                 artworkSize = visual.rowWidth,
-                typeChip = visual.label,
                 generated = auraGeneratedCoverFor(item.playlist),
                 onClick = onClick,
                 modifier = Modifier.padding(horizontal = inset),

@@ -169,6 +169,7 @@ internal fun auraTypeTint(kind: AuraContentKind): Color = when (kind) {
 internal fun AuraTypeBadge(
     kind: AuraContentKind,
     modifier: Modifier = Modifier,
+    label: Boolean = true,
 ) {
     val tint = auraTypeTint(kind)
     Row(
@@ -180,14 +181,21 @@ internal fun AuraTypeBadge(
             .border(1.dp, tint.copy(alpha = 0.40f), AuraShapes.Pill)
             .padding(horizontal = 7.dp, vertical = 3.dp),
     ) {
-        AuraIconGlyph(icon = auraTypeIcon(kind), contentDescription = null, size = 11.dp, tint = tint)
-        Text(
-            text = auraSearchKindLabel(kind),
-            style = AuraType.QualityBadge,
-            color = tint,
-            maxLines = 1,
-            overflow = AuraDefaultOverflow,
+        AuraIconGlyph(
+            icon = auraTypeIcon(kind),
+            contentDescription = if (label) null else auraSearchKindLabel(kind),
+            size = 11.dp,
+            tint = tint,
         )
+        if (label) {
+            Text(
+                text = auraSearchKindLabel(kind),
+                style = AuraType.QualityBadge,
+                color = tint,
+                maxLines = 1,
+                overflow = AuraDefaultOverflow,
+            )
+        }
     }
 }
 
@@ -504,7 +512,9 @@ internal fun AuraSearchGridCard(
         isPlaying = isPlaying,
         onClick = onClick,
         onLongClick = onLongClick,
-        badge = { AuraTypeBadge(entry.kind, Modifier.align(Alignment.TopStart).padding(7.dp)) },
+        badge = {
+            AuraTypeBadge(entry.kind, Modifier.align(Alignment.TopStart).padding(7.dp), label = entry.kind != AuraContentKind.Playlist)
+        },
         explicit = entry.explicit,
         generated = entry.generated?.copy(badgeTopStart = true),
         modifier = modifier.then(

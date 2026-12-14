@@ -516,7 +516,7 @@ internal fun AuraYtItemRow(
         artworkRatio = visual.ratio,
         artworkSize = visual.rowWidth,
         typeChip = visual.label.takeIf {
-            visual.kind != AuraContentKind.Song && visual.kind != AuraContentKind.Album
+            visual.kind != AuraContentKind.Song && visual.kind != AuraContentKind.Album && visual.kind != AuraContentKind.Playlist
         },
         generated = (item as? PlaylistItem)?.let { auraGeneratedCoverFor(it) },
         onClick = onClick,
@@ -851,7 +851,6 @@ fun AuraLocalSearchResults(
                         seed = item.id,
                         artworkShape = visual.shape,
                         artworkSize = visual.rowWidth,
-                        typeChip = visual.label,
                         generated = auraGeneratedCoverFor(item.playlist),
                         onClick = {
                             ActionLog.tap(ActionId.SEARCH_LOCAL_PLAYLIST)
