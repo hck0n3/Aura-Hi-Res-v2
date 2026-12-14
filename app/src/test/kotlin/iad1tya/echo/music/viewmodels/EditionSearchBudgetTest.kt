@@ -82,8 +82,15 @@ class EditionSearchBudgetTest {
     fun `row 1222 - each better-edition search of the artist page reads with its own budget`() {
         val page = File(root, "app/src/main/kotlin/com/music/echo/viewmodels/ArtistViewModel.kt").readText()
         assertTrue(page.contains("val searchReads = java.util.concurrent.atomic.AtomicInteger(0)"))
-        assertTrue(page.contains("ArtistItemsViewModel.betterEdition(album, quality, name, artistId, searchReads, BETTER_EDITION_READS)"))
+        assertTrue(page.contains("ArtistItemsViewModel.betterEditionAnswer(album, quality, name, artistId, searchReads, BETTER_EDITION_READS)"))
         assertTrue(page.contains("private const val BETTER_EDITION_READS = 3"))
+        // Fourth review: an album with no proven floor yet, or no answer, is asked again by the next run (the catalogue's or the proof's
+        // arrival) — before, it stayed asked with nothing found for the whole visit; the catalogue is read even when a verdict is known.
+        assertTrue(page.contains("if (floors[plainKey(reconKey(album.title))] == null) {\n                    editionsAsked -= album.browseId\n                    continue"))
+        assertTrue(page.contains("if (answer.isFailure) editionsAsked -= album.browseId"))
+        assertTrue(page.contains("if (name.isNotEmpty() && shelved.isNotEmpty() && !editionCatalogueAsked && ArtistHomonyms.knownCatalogue(name).isEmpty()) {"))
+        assertTrue(page.contains("withContext(Dispatchers.Main.immediate) { probeEditions(probedSections ?: sections) }"))
+        assertTrue(page.contains("        if (known.isEmpty() && candidates.isEmpty()) return\n"))
         // Before: the search read from what the probes left — nothing on a page with four floored albums.
         assertFalse(page.contains("betterEdition(album, quality, name, artistId, editionReads, MAX_EDITION_READS)"))
         // The probes keep their own cap; the searches keep theirs. Review: a candidate past the cap is not counted.
@@ -104,8 +111,10 @@ class EditionSearchBudgetTest {
         assertTrue(list.contains("acceptsEdition(quality, failing, floor)"))
         assertTrue(list.contains("val album = pickEdition(matches, floorTracks[target], target, target in itunesAlbums) { albumQualityCache[it] }"))
         assertTrue(list.contains("val itunesAlbums: Set<String> = buildAlbumTitles(itunesPairs)"))
-        // Third review: with no proven floor the album page records no other edition (nor spends a search on it).
-        assertTrue(list.contains("if (floor == null) {\n                return if (ArtistHomonyms.knownCatalogue(artistName).isEmpty()) {"))
+        // Third review: with no proven floor the album page records no other edition (nor spends a search on it). Fourth review: and
+        // never a definite «none» — asked again (the album page's retries) once the catalogue or the proof arrives.
+        assertTrue(list.contains("if (floor == null) return Result.failure(IllegalStateException(\"no proven floor yet\"))"))
+        assertFalse(list.contains("Result.success(null)"))
         assertTrue(list.contains("floor != null && isComplete(quality, floor) && quality!!.songCount >= failing.songCount"))
         // Second review: nor is a single the last resort for an album; an album with unknown durations is read, not judged.
         assertTrue(list.contains("val lastResort = matches.firstOrNull { !singleForAlbum(it, target in itunesAlbums) }?.let { key to (it as YTItem) }"))
@@ -115,6 +124,15 @@ class EditionSearchBudgetTest {
         // The album page already had its own: the same three reads.
         val albumPage = File(root, "app/src/main/kotlin/com/music/echo/viewmodels/AlbumViewModel.kt").readText()
         assertTrue(albumPage.contains("private const val BETTER_EDITION_READS = 3"))
+        // Fourth review: from any entry (search, library, player) the album page reads the catalogue and takes the proof from his page
+        // (this session's, the phone's, or the one it reads itself) before it asks.
+        val look = albumPage.substringAfter("private fun lookForBetterEdition(").substringBefore("val answer = ArtistItemsViewModel.betterEditionAnswer(")
+        assertTrue(look.contains("val catalogue = launch { ArtistItemsViewModel.readEditionCatalogue(artist.name) }"))
+        assertTrue(look.contains("val artistPage = artistPageCache[artistId] ?: ArtistPageCache.load(context, artistId)"))
+        assertTrue(look.contains("shownArtistPage.first { it?.first == artistId }"))
+        assertTrue(look.contains("ArtistItemsViewModel.noteEditionProof(artistId, artistPage)\n                catalogue.join()"))
+        assertTrue(albumPage.contains("shownArtistPage.value = firstArtistId to artistPage"))
+        assertTrue(list.contains("page.sections.filterNot { it.title.equals(\"Videos oficiales\", ignoreCase = true) },"))
     }
 
     private val laurenId = "UCLaurenDaigle"
@@ -137,6 +155,8 @@ class EditionSearchBudgetTest {
             tile("MPREb_remix", "Lauren Daigle (Remixes)", 2023),
             tile("MPREb_sped", "Lauren Daigle (Sped Up)", 2023),
             tile("MPREb_tribute", "Lauren Daigle", 2023, artist = "Piano Tribute Players", artistId = "UCtribute"),
+            // Row 1221 (fourth review): a namesake credited by the same name, with another channel.
+            tile("MPREb_namesake", "Lauren Daigle", 2023, artistId = "UCanotherLauren"),
             tile("MPREb_old", "Lauren Daigle", 2019),
             tile("MPREb_luc", "Look Up Child", 2018),
             tile("MPREb_xmas", "Lauren Daigle with The Preservation Hall Jazz Band Christmas", 2026),

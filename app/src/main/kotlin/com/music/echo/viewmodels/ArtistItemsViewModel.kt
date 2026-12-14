@@ -783,6 +783,19 @@ internal fun pickEdition(
 }
 
 /**
+ * Row 1221 (fourth review, owner 2026-12-14: «cosas que nada que ver»): an album hit is [artistName]'s. With no credit, yes (the
+ * artist page lists its own so). When its credit carries channel ids and [artistId] is a channel («UC…»), only by that id — the
+ * electronic Mora's «La Culpa» shares the urban Mora's name, never his channel ([iad1tya.echo.music.ui.screens.artist.ArtistDiscography.creditsArtist]'s rule); otherwise by
+ * name ([iTunesDiscography.creditedTo]), as before. Pure.
+ */
+internal fun creditedAlbum(artists: List<com.music.innertube.models.Artist>?, artistId: String?, artistName: String): Boolean {
+    if (artists.isNullOrEmpty()) return true
+    val channel = artistId?.takeIf { it.startsWith("UC") }
+    if (channel != null && artists.any { !it.id.isNullOrBlank() }) return artists.any { it.id == channel }
+    return artists.any { (artistId != null && it.id == artistId) || iTunesDiscography.creditedTo(it.name, artistName) }
+}
+
+/**
  * Row 1222 (second review): [hit] is a single YouTube Music offers for an ALBUM of iTunes ([albumRelease]: [buildAlbumTitles]). The
  * normalized title drops «- Single» and YouTube titles its singles without it, so a same-titled single ties with the album as an exact
  * match; it is never the album's edition. The type is the search line's first word ([AlbumItem.typeText]), known in English and Spanish
@@ -1198,15 +1211,9 @@ constructor(
         ): Result<AlbumItem?> {
             // Row 1221 (review): the floor only from an iTunes artist proven to be this one — never a namesake's track count.
             val floor = buildFloorTracks(ArtistHomonyms.provenKnownCatalogue(artistId, artistName).map { it.title to it.trackCount })[plainKey(reconKey(album.title))]
-            // Row 1222 (third review): no proven floor, no replacement (an album opened with his page never seen has no proof; a 10-of-23
-            // upload would pass) — asked again later while his iTunes catalogue is not read yet, a definite «none» once it is.
-            if (floor == null) {
-                return if (ArtistHomonyms.knownCatalogue(artistName).isEmpty()) {
-                    Result.failure(IllegalStateException("no proven floor yet"))
-                } else {
-                    Result.success(null)
-                }
-            }
+            // Row 1222 (third review): no proven floor, no replacement (a 10-of-23 upload would pass). Fourth review: never a definite
+            // «none» either — his iTunes catalogue or his page's proof may still be on its way ([noteEditionProof], [readEditionCatalogue]): asked again.
+            if (floor == null) return Result.failure(IllegalStateException("no proven floor yet"))
             val page = YouTube.search(editionQuery(artistName, album), YouTube.SearchFilter.FILTER_ALBUM).getOrNull()
                 ?: return Result.failure(IllegalStateException("search not answered"))
             val hits = editionCandidates(album, page.items, artistName, artistId)
@@ -1218,6 +1225,28 @@ constructor(
                 acceptsEdition(quality, failing, floor)
             }
             return if (found == null && unjudged) Result.failure(IllegalStateException("not judged")) else Result.success(found)
+        }
+
+        /**
+         * Row 1222 (fourth review): what [betterEditionAnswer]'s floor needs, for a screen that is not the artist page (the album page,
+         * opened from a search, the library or the player) — the proof of whose an iTunes catalogue is, from [artistPage]: his page as
+         * YouTube Music sent it (kept or live), its own shelves only ([ArtistHomonyms.noteProof]: no guest shelf, not the «Videos
+         * oficiales» an older version kept with it).
+         */
+        internal fun noteEditionProof(artistId: String, artistPage: com.music.innertube.pages.ArtistPage?) {
+            val page = artistPage ?: return
+            ArtistHomonyms.noteProof(
+                artistId,
+                iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.ownItemsOf(
+                    page.sections.filterNot { it.title.equals("Videos oficiales", ignoreCase = true) },
+                ),
+            )
+        }
+
+        /** Row 1222 (fourth review): [artistName]'s iTunes catalogue for the floor ([ArtistHomonyms.catalogue]: shared, once a session). */
+        internal suspend fun readEditionCatalogue(artistName: String) {
+            if (ArtistHomonyms.knownCatalogue(artistName).isNotEmpty()) return
+            ArtistHomonyms.stores().forEach { store -> runCatching { ArtistHomonyms.catalogue(artistName, store, paced = false) } }
         }
 
         /** Row 1222: the album search [betterEditionAnswer] makes for [album]'s other edition. */
@@ -1235,7 +1264,7 @@ constructor(
                 .filter { hit ->
                     hit.browseId != album.browseId && AlbumEditions.sameRelease(album, hit) &&
                         (instrumental || !INSTRUMENTAL.containsMatchIn(hit.title)) &&
-                        (hit.artists.isNullOrEmpty() || hit.artists.orEmpty().any { it.id == artistId || iTunesDiscography.creditedTo(it.name, artistName) })
+                        creditedAlbum(hit.artists, artistId, artistName)
                 }
                 .take(3)
         }
@@ -1527,11 +1556,8 @@ constructor(
         // mostrarse en la sección equivocada.
         val baseAlbums = baseItems.filterIsInstance<AlbumItem>().filter { isEpOrSingle(it.title) == isSinglesSection }
 
-        fun credited(a: AlbumItem): Boolean {
-            val arts = a.artists
-            if (arts.isNullOrEmpty()) return true
-            return arts.any { it.id == artistId || iTunesDiscography.creditedTo(it.name, artistName) }
-        }
+        // Row 1221 (fourth review): by his channel id when the hit carries ids ([creditedAlbum]).
+        fun credited(a: AlbumItem): Boolean = creditedAlbum(a.artists, artistId, artistName)
         // titleMatch is now a top-level helper (see above): the community-playlist materialization must
         // apply the SAME title relation as the album search, and a local function is invisible to it.
 
@@ -1722,8 +1748,10 @@ constructor(
                             ?.filter { p ->
                                 val t = norm(p.title)
                                 (t == target || (target.length >= 4 && (t.contains(target) || target.contains(t)))) &&
-                                    (p.title.contains(artistName, ignoreCase = true) ||
-                                        p.author?.name?.contains(artistName, ignoreCase = true) == true) &&
+                                    // Row 1221 (fourth review): his list by author id or by a whole name in its title — not «Morat».
+                                    iad1tya.echo.music.ui.screens.artist.ArtistDiscography.creditsList(
+                                        p, setOfNotNull(artistId?.takeIf { it.startsWith("UC") }), artistName,
+                                    ) &&
                                     // Same "liveness" as the release we searched for, so a studio upload is
                                     // never filed as the live edition (or the other way round).
                                     matchesLiveness(p.title, key)

@@ -113,7 +113,8 @@ class ArtistItemsRegistryGuardTest {
         assertTrue(page.contains("it.browseId in repeatedIds || it.browseId in flooredIds"))
         // Row 1222: each better-edition search reads with its own budget — sharing the probes' one, a page with four floored albums
         // (Lauren Daigle's) left the search for her bundle's real edition no read at all.
-        assertTrue(page.contains("ArtistItemsViewModel.betterEdition(album, quality, name, artistId, searchReads, BETTER_EDITION_READS)"))
+        // Row 1222 (fourth review): the answer itself, so an album with none yet is asked again.
+        assertTrue(page.contains("ArtistItemsViewModel.betterEditionAnswer(album, quality, name, artistId, searchReads, BETTER_EDITION_READS)"))
         assertFalse(page.contains("ArtistItemsViewModel.betterEdition(album, quality, name, artistId, editionReads, MAX_EDITION_READS)"))
         assertTrue(page.contains("?.let { AlbumEditions.record(album, it) }"))
     }

@@ -119,7 +119,9 @@ class DiscographyIdentityTest {
         assertTrue(page.contains("ArtistHomonyms.noteProof(artistId, ArtistExtraSources.ownItemsOf(filteredPage.sections))"))
         // Second review: only the shelves YouTube Music sent for his channel prove it — never the page as drawn, which holds shelves
         // the app built: «Videos oficiales» (searched by his NAME — a namesake's clips), «Aparece en», the stores' shelves.
-        assertTrue(page.contains("sentSections = filteredSections\n                    artistPage = filteredPage"))
+        assertTrue(page.contains(
+            "sentSections = if (kept == null) filteredSections else filteredSections.filterNot { isAppearsOnSectionTitle(it.title) }\n" +
+                "                    artistPage = filteredPage"))
         assertTrue(page.contains("pageProof(page.sections),"))
         assertTrue(page.contains("val ownCatalog = ownCatalogOnce(page.sections)"))
         assertFalse(page.contains("proofTitles(artistPage?.sections"))
@@ -249,16 +251,28 @@ class DiscographyIdentityTest {
         // A namesake with the same name but another channel is not him; his own song is no guest.
         assertFalse(disc.guestOf(credit("m3", "Otra", "DJ X" to "UCdjx", "Mora" to "UCotherMora"), mora, "Mora"))
         assertFalse(disc.guestOf(credit("m4", "La Inocente", "Mora" to "UCmora", "Feid" to "UCfeid"), mora, "Mora"))
-        // No ids at all: a whole credited name, or the «feat.» part of the title.
-        assertTrue(disc.guestOf(credit("n1", "Song", "Someone & Mora" to null), mora, "Mora"))
-        assertFalse(disc.guestOf(credit("n2", "Song", "Someone & Morat" to null), mora, "Mora"))
+        // No ids at all: a whole credited artist, or the «feat.» part of the title.
+        assertTrue(disc.guestOf(credit("n1", "Song", "Someone" to null, "Mora" to null), mora, "Mora"))
+        assertFalse(disc.guestOf(credit("n2", "Song", "Someone" to null, "Morat" to null), mora, "Mora"))
+        assertFalse("his own, unlinked", disc.guestOf(credit("n6", "Song", "Mora" to null, "Someone" to null), mora, "Mora"))
         assertTrue(disc.guestOf(credit("n3", "Song (feat. Mora)", "Someone" to null), mora, "Mora"))
         assertFalse(disc.guestOf(credit("n4", "Song (feat. Morat)", "Someone" to null), mora, "Mora"))
         assertFalse("ids present: the title is not looked at", disc.guestOf(credit("n5", "Song (feat. Mora)", "Someone" to "UCsomeone"), mora, "Mora"))
-        assertTrue(disc.namedIn(listOf("Lil Nas X, Billy Ray Cyrus"), "Lil Nas X"))
-        assertTrue(disc.namedIn(listOf("Wisin y Yandel & Daddy Yankee"), "Wisin y Yandel"))
+        assertTrue(disc.namedIn(listOf("Lil Nas X", "Billy Ray Cyrus"), "Lil Nas X"))
+        assertTrue(disc.namedIn(listOf("Wisin y Yandel", "Daddy Yankee"), "Wisin y Yandel"))
+        assertTrue(disc.namedIn(listOf("Beyoncé"), "Beyonce"))
         assertFalse(disc.namedIn(listOf("Kali Uchis"), "Kali"))
-        // «Ver todos» of his songs: the band «KALI» is not the rapper Kali; with no id known, by name as before.
+        // Fourth review: one artist's name is never split — a duo is not one of its members.
+        assertFalse(disc.namedIn(listOf("Simon & Garfunkel"), "Simon"))
+        assertFalse(disc.namedIn(listOf("Earth, Wind & Fire"), "Earth"))
+        assertFalse(disc.namedIn(listOf("Jesse & Joy"), "Joy"))
+        assertTrue(disc.namedIn(listOf("Jesse & Joy"), "Jesse & Joy"))
+        assertFalse(disc.guestOf(credit("j1", "Song", "Someone" to null, "Jesse & Joy" to null), setOf("UCjoy"), "Joy"))
+        // Only a title's «feat.» part (plain text) is split at its separators.
+        assertTrue(disc.titleCredits("Song (feat. Mora & Someone)", "Mora"))
+        assertTrue(disc.titleCredits("Song (feat. Wisin y Yandel)", "Wisin y Yandel"))
+        assertFalse(disc.titleCredits("Song (feat. Morat)", "Mora"))
+        // «Ver todos» of his songs: the band «KALI» is not the rapper Kali; with no id known, by a whole credited name.
         val band = credit("b1", "Desire", "KALI" to "UCkaliBand")
         val his = credit("r1", "Na ceste", "Kali" to "UCkali")
         assertEquals(listOf("r1"), disc.missingSongs(emptyList(), listOf(band, his), "Kali", artistIds = setOf("UCkali")).map { it.id })
@@ -279,7 +293,8 @@ class DiscographyIdentityTest {
         assertTrue(page.contains("}.filter { it !is SongItem || iad1tya.echo.music.ui.screens.artist.ArtistDiscography.guestCredits(it, channelIds(page), artistName) }"))
         // The namesake evidence (which also decides what proves a store's catalogue) from the shelves YouTube sent only, and the evidence
         // and the editions' floors run again once those are known.
-        assertTrue(page.contains("fun checkNamesakes(drawn: List<ArtistSection>, artistName: String?) {\n        val sections = sentSections"))
+        assertTrue(page.contains("fun checkNamesakes(drawn: List<ArtistSection>, artistName: String?) {"))
+        assertTrue(page.contains("        val sections = sentSections\n        val own = ArtistHomonyms.ownAlbums(sections)"))
         assertTrue(page.contains("checkNamesakes(filteredSections, filteredPage.artist.title)\n                    probedSections?.let { probeEditions(it) }"))
         assertTrue(page.contains("    fun probeEditions(sections: List<ArtistSection>) {\n        probedSections = sections"))
         val grid = read("ui/screens/artist/ArtistAlbumsGridScreen.kt")
@@ -287,5 +302,55 @@ class DiscographyIdentityTest {
         assertFalse(grid.contains("it.name.contains(artist, ignoreCase = true)"))
         assertTrue(read("viewmodels/ArtistItemsViewModel.kt").contains(
             ".missingSongs(baseItems.filterIsInstance<SongItem>(), found, name, artistIds = setOfNotNull(artistId?.takeIf { it.startsWith(\"UC\") }))"))
+    }
+
+    private fun list(title: String, author: Pair<String, String?>?) = com.music.innertube.models.PlaylistItem(
+        id = "VL$title", title = title, author = author?.let { com.music.innertube.models.Artist(it.first, it.second) }, songCountText = null,
+        thumbnail = null, playEndpoint = null, shuffleEndpoint = null, radioEndpoint = null,
+    )
+
+    private fun albumBy(vararg artists: Pair<String, String?>) = AlbumItem(
+        browseId = "MPREb_culpa", playlistId = "OLAK_culpa", title = "La Culpa", year = 2023,
+        artists = artists.map { com.music.innertube.models.Artist(it.first, it.second) }, thumbnail = "",
+    )
+
+    @Test
+    fun `row 1221 fourth review - an album or list a search brings is his by his channel id, or by a whole name`() {
+        val disc = iad1tya.echo.music.ui.screens.artist.ArtistDiscography
+        // The electronic Mora's «La Culpa» (credited «Mora», another channel) is not the urban Mora's.
+        assertFalse(creditedAlbum(albumBy("Mora" to "UCelectronicMora").artists, "UCmora", "Mora"))
+        assertTrue(creditedAlbum(albumBy("Mora" to "UCmora").artists, "UCmora", "Mora"))
+        assertTrue(creditedAlbum(albumBy("Jhayco" to "UCjhayco", "Mora" to "UCmora").artists, "UCmora", "Mora"))
+        // No id on the hit, or no channel known: by name (iTunes' rule), and an album naming no one is the page's own.
+        assertTrue(creditedAlbum(albumBy("Mora" to null).artists, "UCmora", "Mora"))
+        assertTrue(creditedAlbum(albumBy("Mora" to "UCelectronicMora").artists, "MPLAmora", "Mora"))
+        assertFalse(creditedAlbum(albumBy("Morat" to null).artists, "UCmora", "Mora"))
+        assertTrue(creditedAlbum(null, "UCmora", "Mora"))
+        // A community list: his whole name as a part of its title, or its author by id — never a part of a name.
+        assertTrue(disc.creditsList(list("Mora - La Culpa", "Some User" to "UCuser"), setOf("UCmora"), "Mora"))
+        assertTrue(disc.creditsList(list("La Culpa | Mora", null), setOf("UCmora"), "Mora"))
+        assertFalse(disc.creditsList(list("Morat - Balas Perdidas", null), setOf("UCmora"), "Mora"))
+        assertFalse(disc.creditsList(list("Kali Uchis - Isolation", "Kali" to "UCuser"), setOf("UCkali"), "Kali"))
+        assertTrue(disc.creditsList(list("La Culpa (Álbum completo)", "Mora" to "UCmora"), setOf("UCmora"), "Mora"))
+        assertTrue(disc.creditsList(list("La Culpa", "Mora" to null), emptySet(), "Mora"))
+        val items = read("viewmodels/ArtistItemsViewModel.kt")
+        assertTrue(items.contains("fun credited(a: AlbumItem): Boolean = creditedAlbum(a.artists, artistId, artistName)"))
+        assertTrue(items.contains("                        creditedAlbum(hit.artists, artistId, artistName)\n"))
+        assertTrue(items.contains("iad1tya.echo.music.ui.screens.artist.ArtistDiscography.creditsList(\n" +
+            "                                        p, setOfNotNull(artistId?.takeIf { it.startsWith(\"UC\") }), artistName,"))
+        assertFalse(items.contains("p.title.contains(artistName, ignoreCase = true)"))
+        assertFalse(items.contains("it.id == artistId || iTunesDiscography.creditedTo(it.name, artistName)"))
+    }
+
+    @Test
+    fun `row 1221 fourth review - the namesake hold ends, a kept page's own guest shelf proves nothing, an empty video page stops`() {
+        val page = read("viewmodels/ArtistViewModel.kt")
+        val check = page.substringAfter("    fun checkNamesakes(drawn: List<ArtistSection>, artistName: String?) {").substringBefore("ArtistHomonyms.note(")
+        // The hold's limit starts from the albums drawn, before (and whatever) YouTube's own shelves say.
+        assertTrue(check.contains("if (namesakeTimer == null && ArtistHomonyms.ownAlbums(drawn).isNotEmpty()) {"))
+        assertTrue(check.indexOf("namesakeTimer = viewModelScope.launch") < check.indexOf("if (own.isEmpty()) return"))
+        assertTrue(check.contains("val sections = sentSections\n        val own = ArtistHomonyms.ownAlbums(sections)"))
+        val grid = read("ui/screens/artist/ArtistAlbumsGridScreen.kt")
+        assertTrue(grid.contains("merged.size <= currentItems.size -> null"))
     }
 }

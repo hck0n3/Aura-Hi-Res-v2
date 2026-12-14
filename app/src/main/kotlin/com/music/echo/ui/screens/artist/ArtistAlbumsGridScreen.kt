@@ -174,9 +174,11 @@ suspend fun loadArtistVideoSearchContinuation(
                 (!hideExplicit || !v.explicit)
         }
     val merged = (currentItems + added).distinctBy { it.id }.take(ArtistSectionBuffer.MAX_SEARCH_ITEMS)
+    // Row 1221 (fourth review, rule 7): a page that adds none of his videos ends the list — the grid asks for the next one while its
+    // «loading» cell shows, so with his-only credit a search that has moved on to other artists would chain requests until YouTube stops.
     val next = when {
         merged.size >= ArtistSectionBuffer.MAX_SEARCH_ITEMS -> null
-        added.isEmpty() && page.continuation == continuation -> null
+        merged.size <= currentItems.size -> null
         else -> page.continuation
     }
     merged to next

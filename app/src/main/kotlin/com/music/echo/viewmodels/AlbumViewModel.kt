@@ -141,6 +141,9 @@ constructor(
     /** While that edition is looked for the page stays loading — at most [BETTER_EDITION_WAIT_MS], then it shows this album. */
     val lookingForBetterEdition = MutableStateFlow(false)
 
+    // Row 1222 (fourth review): the album artist's page this load showed (artist id, page as YouTube sent it), for the look's proof.
+    private val shownArtistPage = MutableStateFlow<Pair<String, com.music.innertube.pages.ArtistPage>?>(null)
+
     /**
      * Row 1039 (review 3): when [current] (its songs: [songs], (seconds, title)) is an album of clips ([looksLikeClipBundle], review 4:
      * not any album failing the median check — punk, classical sets, a reprise are not looked at), looks for its better edition —
@@ -165,6 +168,15 @@ constructor(
             }
             var answered = false
             try {
+                // Row 1222 (fourth review): the floor from any entry (search, library, player) — his iTunes catalogue read here, and the
+                // proof of whose it is from his page: this session's, the one kept on the phone, or the one this load reads below.
+                val catalogue = launch { ArtistItemsViewModel.readEditionCatalogue(artist.name) }
+                val artistPage = artistPageCache[artistId] ?: ArtistPageCache.load(context, artistId)
+                    ?: kotlinx.coroutines.withTimeoutOrNull(BETTER_EDITION_WAIT_MS) {
+                        shownArtistPage.first { it?.first == artistId }
+                    }?.second
+                ArtistItemsViewModel.noteEditionProof(artistId, artistPage)
+                catalogue.join()
                 val answer = ArtistItemsViewModel.betterEditionAnswer(
                     current, quality, artist.name, artistId, java.util.concurrent.atomic.AtomicInteger(0), BETTER_EDITION_READS,
                 )
@@ -362,6 +374,7 @@ constructor(
                         val thisAlbum = it.album
                         viewModelScope.launch(Dispatchers.IO) {
                             fun show(artistPage: com.music.innertube.pages.ArtistPage) {
+                                shownArtistPage.value = firstArtistId to artistPage
                                 moreFromArtist.value = AlbumMoreFromArtist.releases(
                                     sections = artistPage.sections,
                                     artistId = firstArtistId,

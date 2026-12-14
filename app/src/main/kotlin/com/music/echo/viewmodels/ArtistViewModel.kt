@@ -422,7 +422,8 @@ class ArtistViewModel @Inject constructor(
     // spent it all and the search for the failing bundle's real edition could read none of its hits.
     private val _editionQuality = MutableStateFlow<Map<String, AlbumQuality>>(emptyMap())
     val editionQuality: StateFlow<Map<String, AlbumQuality>> = _editionQuality
-    private val editionsAsked = HashSet<String>()
+    // Fourth review: read and written on the main thread and from the probes' IO work (an album with no answer is freed for the next run).
+    private val editionsAsked: MutableSet<String> = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap())
     private val editionReads = java.util.concurrent.atomic.AtomicInteger(0)
     private val betterEditionsAsked = java.util.concurrent.atomic.AtomicInteger(0)
     private var editionCatalogueAsked = false
@@ -465,19 +466,21 @@ class ArtistViewModel @Inject constructor(
         val knownIds = known.mapTo(HashSet()) { it.first.browseId }
         val repeatedIds = repeated.mapTo(HashSet()) { it.browseId }
         val candidates = open.filter { it.browseId !in knownIds && (it.browseId in repeatedIds || it.browseId in flooredIds) }
-        if (known.isEmpty() && candidates.isEmpty()) {
-            if (name.isEmpty() || ArtistHomonyms.knownCatalogue(name).isNotEmpty() || editionCatalogueAsked || shelved.isEmpty()) return
+        // Row 1222 (fourth review): the catalogue the floors come from is read whenever it is not known yet — also when some album's
+        // verdict is already known (opened before on its own page): without it that album has no floor, so no search, and the run the
+        // catalogue's arrival makes asks again (with the shelves drawn last).
+        if (name.isNotEmpty() && shelved.isNotEmpty() && !editionCatalogueAsked && ArtistHomonyms.knownCatalogue(name).isEmpty()) {
             editionCatalogueAsked = true
             viewModelScope.launch(Dispatchers.IO) {
                 ArtistHomonyms.stores().forEach { store ->
                     runCatching { ArtistHomonyms.catalogue(name, store, paced = false) }
                 }
                 if (ArtistHomonyms.knownCatalogue(name).isNotEmpty()) {
-                    withContext(Dispatchers.Main.immediate) { probeEditions(sections) }
+                    withContext(Dispatchers.Main.immediate) { probeEditions(probedSections ?: sections) }
                 }
             }
-            return
         }
+        if (known.isEmpty() && candidates.isEmpty()) return
         known.forEach { editionsAsked += it.first.browseId }
         candidates.forEach { editionsAsked += it.browseId }
         viewModelScope.launch(Dispatchers.IO) {
@@ -509,10 +512,20 @@ class ArtistViewModel @Inject constructor(
             if (name.isEmpty()) return@launch
             for ((album, quality) in found) {
                 if (!quality.clipBundle || quality.songCount < 2 || album.browseId in AlbumEditions.all.value) continue
+                // Row 1222 (fourth review): no proven floor yet (his catalogue or his page's own shelves still on their way) — no search
+                // and none of the page's searches spent; the album is asked again by the run their arrival makes.
+                if (floors[plainKey(reconKey(album.title))] == null) {
+                    editionsAsked -= album.browseId
+                    continue
+                }
                 if (betterEditionsAsked.incrementAndGet() > MAX_BETTER_EDITION_SEARCHES) break
                 val searchReads = java.util.concurrent.atomic.AtomicInteger(0)
-                runCatching { ArtistItemsViewModel.betterEdition(album, quality, name, artistId, searchReads, BETTER_EDITION_READS) }.getOrNull()
-                    ?.let { AlbumEditions.record(album, it) }
+                val answer = runCatching {
+                    ArtistItemsViewModel.betterEditionAnswer(album, quality, name, artistId, searchReads, BETTER_EDITION_READS)
+                }.getOrElse { Result.failure(it) }
+                answer.getOrNull()?.let { AlbumEditions.record(album, it) }
+                // Without an answer (no network, a hit not judged) the next run may ask again, within the page's searches.
+                if (answer.isFailure) editionsAsked -= album.browseId
             }
         }
     }
@@ -532,19 +545,20 @@ class ArtistViewModel @Inject constructor(
      * Row 1221 (third review): from the shelves YouTube Music sent for his channel only ([sentSections]; nothing until they are known —
      * the live page calls this again), never the shelves as drawn ([drawn]): that evidence also decides what proves whose a store's catalogue is
      * ([ArtistHomonyms.proofTitles]), and «Videos oficiales» or «Aparece en» built by the app hold another artist's titles. The screen
-     * still hides from the shelves as drawn ([ArtistHomonyms.withoutHidden] adds them itself).
+     * still hides from the shelves as drawn ([ArtistHomonyms.withoutHidden] adds them itself). Fourth review: the hold's limit
+     * ([ArtistHomonyms.HOLD_MS]) starts from the albums drawn, whatever YouTube sent — a page that never brings its shelves (offline,
+     * painted from the phone, no album shelf of its own) must not hold its suspects back for the whole visit.
      */
-    @Suppress("UNUSED_PARAMETER")
     fun checkNamesakes(drawn: List<ArtistSection>, artistName: String?) {
-        val sections = sentSections
-        val own = ArtistHomonyms.ownAlbums(sections)
-        if (own.isEmpty()) return
-        if (namesakeTimer == null) {
+        if (namesakeTimer == null && ArtistHomonyms.ownAlbums(drawn).isNotEmpty()) {
             namesakeTimer = viewModelScope.launch {
                 kotlinx.coroutines.delay(ArtistHomonyms.HOLD_MS)
                 _namesakeHolding.value = false
             }
         }
+        val sections = sentSections
+        val own = ArtistHomonyms.ownAlbums(sections)
+        if (own.isEmpty()) return
         val name = artistName?.trim()?.takeIf { it.isNotEmpty() }
         ArtistHomonyms.note(artistId, own, ArtistHomonyms.othersOf(sections, name), page = true)
         if (name == null || namesakeCatalogueAsked) return
@@ -1834,7 +1848,9 @@ class ArtistViewModel @Inject constructor(
                         .filter { section -> section.items.isNotEmpty() }
 
                     val filteredPage = page.copy(sections = filteredSections)
-                    sentSections = filteredSections
+                    // Row 1221 (fourth review): a page kept on the phone also holds the «Aparece en» the app built (its «feat.» search:
+                    // other artists' songs) — never YouTube's own, so never the namesake evidence or the proof.
+                    sentSections = if (kept == null) filteredSections else filteredSections.filterNot { isAppearsOnSectionTitle(it.title) }
                     artistPage = filteredPage
                     // Row 1221 (third review): the namesake evidence and the editions' floors from the shelves YouTube sent, now that they
                     // are known — a page painted from the phone before ran them without (its shelves may compare equal, so the screen's
