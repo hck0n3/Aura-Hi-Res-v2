@@ -116,12 +116,18 @@ class UpdateBannerRulesTest {
         assertTrue(UpdateBannerRules.mayAbandon(active = false, progress = 0.9f, waitingForUser = true, waitsParsed = true))
         assertTrue(UpdateBannerRules.mayAbandon(active = false, progress = 0.9f, stale = true, waitsParsed = true))
         assertFalse("12: fresh and not known to wait", UpdateBannerRules.mayAbandon(false, 0.9f, waitsParsed = true))
-        // ...seventh review: but never an ACTIVE session (confirmed on Android 14) nor one past the point where Android waits
-        // for the user (0.9 is a confirmed install on 10–11 and 13–14), however old or «waiting» the card thinks it is.
+        // ...seventh review: but never an ACTIVE session (confirmed on Android 14), however old or «waiting» it looks.
         assertFalse("14: confirmed, active again", UpdateBannerRules.mayAbandon(active = true, progress = 0.8f, waitingForUser = true, stale = true))
         assertFalse(UpdateBannerRules.mayAbandon(active = true, progress = 0.9f, waitingForUser = true, stale = true, waitsParsed = true))
-        assertFalse("13: confirmed, inactive at 0.9", UpdateBannerRules.mayAbandon(active = false, progress = 0.9f, waitingForUser = true, stale = true, waitsParsed = false))
-        assertFalse("12: past its wait point", UpdateBannerRules.mayAbandon(active = false, progress = 0.95f, waitingForUser = true, stale = true, waitsParsed = true))
+        // Age alone never frees one past the point where Android waits for the user (0.9 = confirmed on 10–11 and 13–14).
+        assertFalse("13: confirmed, inactive at 0.9", UpdateBannerRules.mayAbandon(active = false, progress = 0.9f, stale = true, waitsParsed = false))
+        assertFalse("12: past its wait point", UpdateBannerRules.mayAbandon(active = false, progress = 0.95f, stale = true, waitsParsed = true))
+        // Eighth review: what the card knows of THIS session (Android asked to confirm it, no movement since) frees it on any
+        // version and at any progress — a version that waits after parsing like 12 (15/16 not read) never dead-ends. A
+        // confirmed session shows movement, so the card never calls it waiting (waitingSession = -1): protected as above.
+        assertTrue("15/16: waits at 0.9 like 12", UpdateBannerRules.mayAbandon(active = false, progress = 0.9f, waitingForUser = true, waitsParsed = false))
+        assertTrue(UpdateBannerRules.mayAbandon(active = false, progress = 0.95f, waitingForUser = true, waitsParsed = true))
+        assertFalse("not known to wait: protected", UpdateBannerRules.mayAbandon(active = false, progress = 0.9f, waitingForUser = false, waitsParsed = false))
     }
 
     @Test
@@ -166,27 +172,18 @@ class UpdateBannerRulesTest {
     }
 
     @Test
-    fun `a copy cut short is never kept as a copy, and good earlier copies stay`() {
-        val bytes = java.io.ByteArrayOutputStream()
-        java.util.zip.ZipOutputStream(bytes).use { zip ->
-            zip.putNextEntry(java.util.zip.ZipEntry("song.db"))
-            zip.write(ByteArray(4096) { it.toByte() })
-            zip.closeEntry()
-        }
-        val whole = bytes.toByteArray()
-        fun tail(b: ByteArray) = if (b.size < UpdateBannerRules.ZIP_END_LENGTH) ByteArray(0) else b.copyOfRange(b.size - UpdateBannerRules.ZIP_END_LENGTH, b.size)
-        assertTrue(UpdateBannerRules.zipComplete(tail(whole)))
-        assertFalse("cut before the end record", UpdateBannerRules.zipComplete(tail(whole.copyOf(whole.size - 10))))
-        assertFalse(UpdateBannerRules.zipComplete(tail(whole.copyOf(whole.size / 2))))
-        assertFalse(UpdateBannerRules.zipComplete(ByteArray(0)))
+    fun `with a shrunk library no earlier pre-update copy is ever deleted, whatever its content looks like`() {
+        // Eighth review (row 1176): no guess about a file's content (a cloud provider reporting size 0, a stream with no size,
+        // a copy that may be cut) can delete a copy — only its name and the library's size decide.
         val keep = "Aura_antes_de_actualizar_20261214120000.backup"
-        val cut = "Aura_antes_de_actualizar_20261213120000.backup"
+        val maybeCut = "Aura_antes_de_actualizar_20261213120000.backup"
         val good = "Aura_antes_de_actualizar_20261201000000.backup"
-        val folder = listOf(keep, cut, good, "mine.zip")
-        // Row 1176 (shrunk): the good earlier copy stays, the cut one goes; never another file, never the new copy.
-        assertEquals(listOf(cut), UpdateBannerRules.backupsToDelete(folder, keep = keep, shrunk = true, incomplete = setOf(cut)))
-        assertEquals(listOf(cut, good), UpdateBannerRules.backupsToDelete(folder, keep = keep, incomplete = setOf(cut)))
-        assertEquals(emptyList<String>(), UpdateBannerRules.backupsToDelete(folder, keep = keep, shrunk = true, incomplete = setOf(keep, "mine.zip")))
+        val partial = UpdateBannerRules.partialBackupName("Aura_antes_de_actualizar_20261212000000.backup")
+        val folder = listOf(keep, maybeCut, good, partial, "mine.zip")
+        assertEquals("shrunk: only the unfinished temporary file goes", listOf(partial), UpdateBannerRules.backupsToDelete(folder, keep = keep, shrunk = true))
+        assertEquals("not shrunk: every earlier copy goes after a good one", listOf(maybeCut, good, partial), UpdateBannerRules.backupsToDelete(folder, keep = keep))
+        assertFalse("never the new copy", keep in UpdateBannerRules.backupsToDelete(folder, keep = keep))
+        assertFalse("never another file", "mine.zip" in UpdateBannerRules.backupsToDelete(folder, keep = keep))
     }
 
     @Test

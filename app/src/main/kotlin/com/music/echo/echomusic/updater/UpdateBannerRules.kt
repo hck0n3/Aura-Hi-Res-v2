@@ -125,13 +125,18 @@ object UpdateBannerRules {
      * Below 0.8 it was never committed: an orphan left by a process that died while writing, still «active» because only
      * close() deactivates it (fifth review) — abandonable. Waiting for the user is (inactive, 0.8) on 10–11 and 13–14, but
      * (inactive, 0.9) on Android 12/12L ([waitsParsed]), the same state as a confirmed install there (sixth review).
-     * Two things settle that, and NEITHER ever touches an active session nor one past the point where Android waits for
-     * the user (0.9 on 12/12L, 0.8 elsewhere) — seventh review: an active session at 0.8 is a confirmed one on Android 14:
-     * - [waitingForUser]: the card got Android's «confirm» answer for this session and saw no movement since
-     *   ([sessionMovedAfterConfirm]); on 11–12 an abandon after the confirmed install was handed over is ignored by the
-     *   system anyway («Ignoring abandon after commit relinquished control»);
+     * Two things settle that, and neither ever touches an ACTIVE session (seventh review: active at 0.8 is a confirmed
+     * one on Android 14; Android deactivates every session it sends to the user):
+     * - [waitingForUser]: the card got Android's «confirm» answer for THIS session and saw no movement since
+     *   ([sessionMovedAfterConfirm]) — on ANY version and at any progress (eighth review: a version that, like 12, waits
+     *   after parsing — 15/16 are not read — must not loop between «Android tiene pendiente…» and «Instalar»); a confirmed
+     *   session shows movement (10–14: the parsed progress published again; 14: active again) and stays protected; on
+     *   11–12 an abandon after the confirmed install was handed over is ignored by the system anyway («Ignoring abandon
+     *   after commit relinquished control»). Widening [waitsParsed] to every API ≥ 31 instead would free confirmed
+     *   sessions on 13–14, where (inactive, 0.9) means confirmed;
      * - [stale] ([sessionStale]): the session predates this build, or was committed in an earlier boot, or longer ago than
-     *   the system's longest verifier wait.
+     *   the system's longest verifier wait — and only while it is still at the point where Android waits for the user
+     *   (0.9 on 12/12L, 0.8 elsewhere): nothing the card knew says it waits, so a session past that point is a confirmed one.
      */
     fun mayAbandon(
         active: Boolean,
@@ -141,8 +146,9 @@ object UpdateBannerRules {
         waitsParsed: Boolean = false,
     ): Boolean {
         if (!(installing(progress) || (active && progress >= COMMITTED))) return true
-        val atUserPoint = !active && progress <= (if (waitsParsed) PARSED else SESSION_WRITTEN) + 0.01f
-        return atUserPoint && (waitingForUser || stale)
+        if (active) return false
+        if (waitingForUser) return true
+        return stale && progress <= (if (waitsParsed) PARSED else SESSION_WRITTEN) + 0.01f
     }
 
     /** The session progress once committed (the client's part, 0.8, complete). */
@@ -246,25 +252,13 @@ object UpdateBannerRules {
 
     /**
      * Only the newest pre-update copy is kept: every OTHER file of that name pattern goes, never a file of any other name.
-     * [shrunk] (row 1176): the library is under half its last copied size, so nothing earlier is deleted. Temporary copies
-     * left by an unfinished write ([isPartialBackup]) always go, and so do [incomplete] pre-update copies (seventh review: a
-     * copy cut short whose ZIP never got its end record, [zipComplete]): neither is a copy of the library.
+     * [shrunk] (row 1176): the library is under half its last copied size, so NO earlier copy is deleted — whatever its
+     * content looks like (eighth review: a «looks cut» guess read through a cloud provider that reports size 0 deleted good
+     * copies; a cut copy kept is harmless, a good one deleted is not). Temporary copies left by an unfinished write
+     * ([isPartialBackup]) always go: by their name, they never were a finished copy.
      */
-    fun backupsToDelete(names: List<String>, keep: String, shrunk: Boolean = false, incomplete: Set<String> = emptySet()): List<String> =
-        names.filter {
-            it != keep && (isPartialBackup(it) || (isPreUpdateBackup(it) && (it in incomplete || !shrunk)))
-        }
-
-    /** Length of a ZIP's end-of-central-directory record with no comment (what ZipOutputStream writes last). */
-    const val ZIP_END_LENGTH = 22
-
-    /**
-     * Seventh review: whether [tail] (the file's last [ZIP_END_LENGTH] bytes) is the end record a finished ZIP carries
-     * («PK\u0005\u0006», comment length 0). A copy cut short before the end has no such record.
-     */
-    fun zipComplete(tail: ByteArray): Boolean =
-        tail.size == ZIP_END_LENGTH && tail[0] == 0x50.toByte() && tail[1] == 0x4b.toByte() && tail[2] == 0x05.toByte() &&
-            tail[3] == 0x06.toByte() && tail[20] == 0.toByte() && tail[21] == 0.toByte()
+    fun backupsToDelete(names: List<String>, keep: String, shrunk: Boolean = false): List<String> =
+        names.filter { it != keep && (isPartialBackup(it) || (!shrunk && isPreUpdateBackup(it))) }
 
     /** Row 1176's rule, the same as the automatic copies' ([iad1tya.echo.music.backup.AutoBackupPolicy.isShrunk]). */
     fun libraryShrunk(librarySize: Int, lastFullSize: Int): Boolean =

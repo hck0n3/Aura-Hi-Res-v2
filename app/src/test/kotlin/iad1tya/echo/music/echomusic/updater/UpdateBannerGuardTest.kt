@@ -238,11 +238,15 @@ class UpdateBannerGuardTest {
         // Sixth review of row 1244: a copy cut short by Android closing Aura is never named like a finished one.
         assertTrue(backup.contains("dir.createFile(MIME, UpdateBannerRules.partialBackupName(name))"))
         assertTrue(backup.contains("val file = if (runCatching { part.renameTo(name) }.getOrDefault(false)) part else copyFinished(ctx, dir, part, name)"))
-        val copy = backup.after("private fun copyFinished(").before("private fun zipComplete(")
+        val copy = backup.after("private fun copyFinished(").before("private fun writePublic(")
         assertFalse(copy.contains("LibraryBackupZip"))
         assertTrue(copy.contains("written > 0L && (source <= 0L || written == source)"))
-        // A cut copy (no ZIP end record) is removed by the next copy, in the SAF folder and in Android 8–9's.
-        assertEquals(2, Regex("UpdateBannerRules\\.backupsToDelete\\([^\\n]*incomplete").findAll(backup).count())
+        // Eighth review (row 1176): no file is judged by reading it (size or tail) before deciding what to delete; only names
+        // and the library's size decide, in the SAF folder, MediaStore and Android 8–9's folder.
+        assertFalse(backup.contains("FileChannel"))
+        assertFalse(backup.contains("readTail"))
+        assertFalse(backup.contains("incomplete"))
+        assertEquals(3, Regex("UpdateBannerRules\\.backupsToDelete\\([^\\n]*shrunk").findAll(backup).count())
         assertTrue(backup.contains("LibraryBackupZip.write(ctx, MusicDatabaseEntryPoint.get(ctx), Uri.fromFile(partial))\n            if (!partial.renameTo(target)) throw java.io.IOException(\"rename failed\")"))
         assertTrue(backup.contains("put(MediaStore.Downloads.IS_PENDING, 1)"))
         assertTrue(backup.contains("if (size == 0) {"))
