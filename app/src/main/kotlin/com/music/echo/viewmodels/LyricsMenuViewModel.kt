@@ -20,6 +20,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -103,8 +104,10 @@ constructor(
             }
             // upsert keys on mediaMetadata.id, so it overwrites any existing row
             // for this song; the prior explicit pre-delete was redundant.
+            // Row 1233 (review): the text a repair parked stays restorable («Restaurar anteriores»).
+            val parked = database.lyrics(mediaMetadata.id).first()?.supersededLyrics.orEmpty()
             database.upsert(
-                LyricsEntity(mediaMetadata.id, lyricsWithProvider.lyrics, lyricsWithProvider.provider),
+                LyricsEntity(mediaMetadata.id, lyricsWithProvider.lyrics, lyricsWithProvider.provider, supersededLyrics = parked),
             )
         }
     }

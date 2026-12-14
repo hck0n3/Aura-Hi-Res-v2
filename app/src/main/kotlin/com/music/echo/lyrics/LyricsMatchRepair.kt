@@ -160,7 +160,7 @@ object LyricsMatchRepair {
             // anteriores» (the slot was checked free above), and is settled so it is not searched again.
             if (!legacySuspect) {
                 database.query {
-                    val updated = repairMismatchedLyrics(stored.id, LYRICS_NOT_FOUND, refetched.provider, CURRENT_MATCH_RULES)
+                    val updated = repairMismatchedLyrics(stored.id, LYRICS_NOT_FOUND, refetched.provider, CURRENT_MATCH_RULES, stored.lyrics)
                     if (updated > 0) Timber.i("Hid mismatched lyrics for %s (was %s)", stored.id, stored.provider)
                 }
             }
@@ -190,6 +190,7 @@ object LyricsMatchRepair {
                     newLyrics = refetched.lyrics,
                     provider = refetched.provider,
                     rulesVersion = CURRENT_MATCH_RULES,
+                    expectedLyrics = stored.lyrics,
                 )
             if (updated > 0) {
                 Timber.i("Replaced mismatched lyrics for %s (was %s)", stored.id, stored.provider)
@@ -201,13 +202,15 @@ object LyricsMatchRepair {
     internal enum class OwnVerdict { ASK_LATER, KEEP, WRONG_SONG }
 
     /**
-     * Not asked (null): decide nothing, ask again next session. Found the song (even with an empty text) or a plain «no
-     * lyrics»: no sign the stored text is another song's, keep it. Only other songs ([LyricsSongMismatch]): it is.
+     * Found the song (lyrics, even an empty text): keep it. Only other songs ([LyricsSongMismatch]): the stored text is
+     * another song's. Anything else (not asked, a plain «no lyrics», which some modules also return for a network
+     * failure): decide nothing, ask again next session.
      */
     internal fun ownVerdict(own: Result<String>?): OwnVerdict = when {
         own == null -> OwnVerdict.ASK_LATER
+        own.isSuccess -> OwnVerdict.KEEP
         own.exceptionOrNull() is LyricsSongMismatch -> OwnVerdict.WRONG_SONG
-        else -> OwnVerdict.KEEP
+        else -> OwnVerdict.ASK_LATER
     }
 
     /** Review of row 1233: the stored text can be hidden or replaced only into an empty `supersededLyrics`, never a user's row. */

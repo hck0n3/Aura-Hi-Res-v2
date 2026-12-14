@@ -825,14 +825,17 @@ interface DatabaseDao {
      * otherwise overwrite the user's original with a machine result from the previous repair.
      * (SQL evaluates every right-hand side against the pre-update row, so `lyrics` here is the old
      * text, not `:newLyrics`.)
+     *
+     * `AND lyrics = :expectedLyrics` (row 1233): only the text the repair read before its search; lyrics
+     * saved meanwhile (a «Cargar de nuevo») are not overwritten.
      */
     @Query(
         "UPDATE lyrics SET lyrics = :newLyrics, provider = :provider, " +
             "supersededLyrics = CASE WHEN supersededLyrics = '' THEN lyrics ELSE supersededLyrics END, " +
             "matchRulesVersion = :rulesVersion, translatedLyrics = '', translationLanguage = '', " +
-            "translationMode = '' WHERE id = :id AND userEdited = 0",
+            "translationMode = '' WHERE id = :id AND userEdited = 0 AND lyrics = :expectedLyrics",
     )
-    fun repairMismatchedLyrics(id: String, newLyrics: String, provider: String, rulesVersion: Int): Int
+    fun repairMismatchedLyrics(id: String, newLyrics: String, provider: String, rulesVersion: Int, expectedLyrics: String): Int
 
     /**
      * Puts back the text a repair displaced and marks the row user-owned, so the automatic passes

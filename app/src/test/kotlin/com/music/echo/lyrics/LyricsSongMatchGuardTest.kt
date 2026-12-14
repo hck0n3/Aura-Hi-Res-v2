@@ -204,10 +204,12 @@ class LyricsSongMatchGuardTest {
 
     @Test
     fun `a stored row is kept unless its own provider finds only other songs`() {
-        // 3a: found (even an empty text) or a plain miss: kept and settled; not asked: decided next session.
+        // 3a: found (even an empty text): kept and settled. Anything else decides nothing: a plain «no lyrics» too, which
+        // YouLyPlus, Paxsenix and Unison also return for a network failure.
         assertEquals(LyricsMatchRepair.OwnVerdict.KEEP, LyricsMatchRepair.ownVerdict(Result.success("[00:01.00]x")))
         assertEquals(LyricsMatchRepair.OwnVerdict.KEEP, LyricsMatchRepair.ownVerdict(Result.success("")))
-        assertEquals(LyricsMatchRepair.OwnVerdict.KEEP, LyricsMatchRepair.ownVerdict(Result.failure(LyricsSourceMiss("No Netease match"))))
+        assertEquals(LyricsMatchRepair.OwnVerdict.ASK_LATER, LyricsMatchRepair.ownVerdict(Result.failure(LyricsSourceMiss("No Netease match"))))
+        assertEquals(LyricsMatchRepair.OwnVerdict.ASK_LATER, LyricsMatchRepair.ownVerdict(Result.failure(IllegalStateException("No tracks found on Paxsenix"))))
         assertEquals(LyricsMatchRepair.OwnVerdict.ASK_LATER, LyricsMatchRepair.ownVerdict(null))
         // 3b: only other songs: the stored text is evidence of a wrong match.
         assertEquals(LyricsMatchRepair.OwnVerdict.WRONG_SONG, LyricsMatchRepair.ownVerdict(Result.failure(LyricsSongMismatch())))
@@ -252,11 +254,26 @@ class LyricsSongMatchGuardTest {
             ),
         )
         // 3b: nothing found for it: hidden, parked, settled.
-        assertTrue(verify.contains("val updated = repairMismatchedLyrics(stored.id, LYRICS_NOT_FOUND, refetched.provider, CURRENT_MATCH_RULES)"))
+        assertTrue(verify.contains("val updated = repairMismatchedLyrics(stored.id, LYRICS_NOT_FOUND, refetched.provider, CURRENT_MATCH_RULES, stored.lyrics)"))
+        assertTrue(verify.contains("rulesVersion = CURRENT_MATCH_RULES,\n                    expectedLyrics = stored.lyrics,\n"))
         // The repair UPDATE parks the old text and never touches a row the user wrote.
         val dao = app("db/DatabaseDao.kt")
         assertTrue(dao.contains("\"supersededLyrics = CASE WHEN supersededLyrics = '' THEN lyrics ELSE supersededLyrics END, \" +"))
-        assertTrue(dao.contains("\"translationMode = '' WHERE id = :id AND userEdited = 0\","))
+        // Only the text read before the search: lyrics saved meanwhile («Cargar de nuevo») are not overwritten.
+        assertTrue(dao.contains("\"translationMode = '' WHERE id = :id AND userEdited = 0 AND lyrics = :expectedLyrics\","))
+        assertTrue(dao.contains("fun repairMismatchedLyrics(id: String, newLyrics: String, provider: String, rulesVersion: Int, expectedLyrics: String): Int"))
+        // A later save keeps the text a repair parked.
+        val vm = app("viewmodels/LyricsMenuViewModel.kt")
+        assertTrue(vm.contains("val parked = database.lyrics(mediaMetadata.id).first()?.supersededLyrics.orEmpty()"))
+        assertTrue(vm.contains("LyricsEntity(mediaMetadata.id, lyricsWithProvider.lyrics, lyricsWithProvider.provider, supersededLyrics = parked),"))
+        val inline = app("ui/player/InlineLyricsView.kt")
+        assertTrue(
+            inline.contains(
+                "val parked = database.lyrics(meta.id).first()?.supersededLyrics.orEmpty()\n" +
+                    "                    database.query {\n" +
+                    "                        upsert(LyricsEntity(meta.id, sidecar.lyrics, sidecar.provider, supersededLyrics = parked))\n",
+            ),
+        )
         // askProvider: only a plain «no lyrics» or other songs count as an answer.
         assertTrue(app("lyrics/LyricsHelper.kt").contains("return if (error is IllegalStateException && !isNetworkTrouble(error)) answer else null"))
         assertTrue(app("lyrics/LyricsHelper.kt").contains("LyricsSongMatch.unknownArtistName = context.getString(R.string.unknown_artist)"))
