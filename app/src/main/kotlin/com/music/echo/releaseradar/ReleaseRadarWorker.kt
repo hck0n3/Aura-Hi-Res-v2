@@ -207,13 +207,8 @@ class ReleaseRadarWorker(
             }
 
             val upgrade = ReleaseRadarRetention.upgradeYtRows(known.values, items)
-            // Eighth review: never the album of a card a «Próximamente» check found listed under another key (it would vanish with it).
-            val heldCardAlbums = synchronized(DUE_MARKS_LOCK) {
-                AppleReleases.readHeldCards(prefs.getStringSet(DUE_HELD_KEY, null).orEmpty()).values.toSet()
-            }
             val staleYtIds = ReleaseRadarRetention.staleYtRows(
-                known.values, itunesSettled.first, itunesSettled.second, upgrade.upserts.mapTo(HashSet()) { it.id } + items.map { it.id },
-                heldCardAlbums, today,
+                known.values, itunesSettled.first, itunesSettled.second, upgrade.upserts.mapTo(HashSet()) { it.id } + items.map { it.id }, today,
             )
             var hiddenCount = 0
             // Row 1215 (fourth review): a release whose key («artist|title») holds an OLDER one of that name (the single weeks before
@@ -238,7 +233,12 @@ class ReleaseRadarWorker(
                     if (upgrade.deleteIds.isNotEmpty()) deleteReleasesByIds(upgrade.deleteIds)
                     if (upgrade.upserts.isNotEmpty()) upsertReleases(upgrade.upserts)
                     // Eighth review: hidden, not deleted — and only rows still year-only fallback rows as the table is now.
-                    val hidden = if (staleYtIds.isEmpty()) emptyList() else ReleaseRadarRetention.hiddenYtRows(releasesByIds(staleYtIds))
+                    // Eighth review: never the album of a card a «Próximamente» check found listed under another key (it would vanish with
+                    // it). Tenth review: read here, under the marks' lock — a check writes them inside its own transaction.
+                    val heldCardAlbums = if (staleYtIds.isEmpty()) emptySet() else synchronized(DUE_MARKS_LOCK) {
+                        AppleReleases.readHeldCards(prefs.getStringSet(DUE_HELD_KEY, null).orEmpty()).values.toSet()
+                    }
+                    val hidden = if (staleYtIds.isEmpty()) emptyList() else ReleaseRadarRetention.hiddenYtRows(releasesByIds(staleYtIds), heldCardAlbums)
                     if (hidden.isNotEmpty()) upsertReleases(hidden)
                     hiddenCount = hidden.size
                     newerOfKey = ReleaseRadarRetention.newerOfHeldKeys(releasesByIds(items.map { it.id }.distinct()), items)
@@ -1221,6 +1221,7 @@ class ReleaseRadarWorker(
                 }
                 // Only the row of the same key is replaced: no other row's «seen» changes (row 674).
                 val replaced = slots.filter { it.third == UpcomingDueCheck.Slot.REPLACE }.map { it.second }
+                    .let { ReleaseRadarRetention.keepingYtState(before.values, it) }
                 if (replaced.isNotEmpty()) upsertReleases(replaced)
                 val inserted = slots.filter { it.third == UpcomingDueCheck.Slot.FREE }.map { it.second }
                 if (inserted.isNotEmpty()) insertNewReleasesIgnore(inserted)

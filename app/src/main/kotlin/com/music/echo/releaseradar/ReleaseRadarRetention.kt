@@ -37,7 +37,9 @@ object ReleaseRadarRetention {
         shownThisVisit: Set<String>,
         today: LocalDate,
     ): List<ReleaseRadarItem> = rows.filter { row ->
-        !isExpired(row, today) && (row.id !in retiredIds || row.playId in shownThisVisit)
+        // Row 1215 (tenth review): a row a pass hid during this visit stays under the finger too (row 675); real expiry is unchanged.
+        (!isExpired(row, today) || (isHiddenYt(row) && row.playId in shownThisVisit)) &&
+            (row.id !in retiredIds || row.playId in shownThisVisit)
     }
 
     /**
@@ -146,7 +148,7 @@ object ReleaseRadarRetention {
      * HIDE ([YT_HIDDEN_AT]; never deleted) — those of an artist iTunes settled this pass ([settledArtistIds], or [settledNames] in
      * [matchTitle] form for a row with no artist id: iTunes answered and its newest release of the window is in this pass's rows, or it
      * has none in the window), that this pass does not replace ([kept]). Never one whose album backs a «Próximamente» card a check found
-     * listed under another key ([heldAlbums]: hidden, the card would be gone and its album too); an artist whose newest release was not
+     * listed under another key ([hiddenYtRows]' held albums); an artist whose newest release was not
      * resolved (not on YouTube Music yet, or searched already and not searched again) keeps its rows — the year-only row may be that
      * release's only one. Another source's row never; nor one already expired (no screen draws it: nothing to change — its first
      * `fetchedAt` is kept, row 674).
@@ -156,10 +158,9 @@ object ReleaseRadarRetention {
         settledArtistIds: Set<String>,
         settledNames: Set<String>,
         kept: Set<String>,
-        heldAlbums: Set<String>,
         today: LocalDate,
     ): List<String> = known.filter { row ->
-        row.source == SOURCE_YT && !isHiddenYt(row) && !isExpired(row, today) && row.id !in kept && row.playId !in heldAlbums && (
+        row.source == SOURCE_YT && !isHiddenYt(row) && !isExpired(row, today) && row.id !in kept && (
             (row.artistId.isNotBlank() && row.artistId in settledArtistIds) ||
                 matchTitle(row.artist).let { it.isNotEmpty() && it in settledNames }
             )
@@ -168,11 +169,22 @@ object ReleaseRadarRetention {
     /**
      * Row 1215 (eighth review): [staleYtRows] as the table is inside the write's transaction ([rows], read there by id) — only rows still
      * year-only YouTube-fallback rows (a «Próximamente» check may have replaced one with a proven row meanwhile), hidden with their seen
-     * flag and album kept.
+     * flag and album kept. Never one whose album backs a card a check found listed under another key ([heldAlbums], read in the same
+     * transaction — tenth review): hidden, the card would be gone and its album too.
      */
-    fun hiddenYtRows(rows: Collection<ReleaseRadarItem>): List<ReleaseRadarItem> = rows.filter { row ->
-        row.source == SOURCE_YT && !isHiddenYt(row) && row.releaseDate.toLocalDate().let { it.dayOfMonth == 1 && it.monthValue == 1 }
+    fun hiddenYtRows(rows: Collection<ReleaseRadarItem>, heldAlbums: Set<String>): List<ReleaseRadarItem> = rows.filter { row ->
+        row.source == SOURCE_YT && !isHiddenYt(row) && row.playId !in heldAlbums &&
+            row.releaseDate.toLocalDate().let { it.dayOfMonth == 1 && it.monthValue == 1 }
     }.map { it.copy(fetchedAt = YT_HIDDEN_AT) }
+
+    /**
+     * Row 1215 (tenth review): proven rows ([rows], another source) that take a year-only row's slot, with that row's state — [upgradeYtRows]'
+     * rule: «seen» from a year-only row of the same album (never notified again), and never its hidden placeholder date. Others as given.
+     */
+    fun keepingYtState(held: Collection<ReleaseRadarItem>, rows: List<ReleaseRadarItem>): List<ReleaseRadarItem> {
+        val up = upgradeYtRows(held, rows).upserts.associateBy { it.id }
+        return rows.map { up[it.id] ?: it }
+    }
 
     /**
      * Row 1215 (fifth review): what a stored row of a release's key says about THAT release. [SAME]: the same days (a store a day ahead,

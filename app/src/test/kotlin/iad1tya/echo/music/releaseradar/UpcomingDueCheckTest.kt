@@ -338,7 +338,8 @@ class UpcomingDueCheckTest {
         // The variant: the year-only row IS the album — it must not be ruled out as «earlier» (the card stayed 7 days).
         assertTrue(UpcomingDueCheck.earlierPlayIds(albumCard, listOf(ytAlbum)).isEmpty())
         assertTrue(UpcomingDueCheck.sameRelease(albumCard.title, today, album("ytAlbum", "Real Hasta La Muerte II"), emptySet()))
-        assertEquals("proven the same album: nothing to write", UpcomingDueCheck.Slot.SAME, UpcomingDueCheck.slotFor(ytAlbum, "ytAlbum", emptySet()))
+        // Tenth review: proven the same album — the exact-date row takes the year-only row's slot (a hidden one would show nowhere).
+        assertEquals(UpcomingDueCheck.Slot.REPLACE, UpcomingDueCheck.slotFor(ytAlbum, "ytAlbum", emptySet()))
         // The case: it is the November single's album — the album the songs proved takes the key.
         assertEquals(UpcomingDueCheck.Slot.REPLACE, UpcomingDueCheck.slotFor(keyRow("ytSingle", LocalDate.of(today.year, 1, 1), "yt"), "album", emptySet()))
     }
@@ -526,26 +527,42 @@ class UpcomingDueCheckTest {
         val notAnswered = keyRow("ytD", jan1, "yt", title = "Kept").copy(artistId = "UCz", artist = "Someone Else", id = "someoneelse|kept")
         val spotify = keyRow("S", today, title = "Real").copy(artistId = "UCa")
         val known = listOf(answeredYt, byName, replaced, heldAlbum, notAnswered, spotify)
-        val stale = ReleaseRadarRetention.staleYtRows(known, setOf("UCa"), setOf("anuel aa"), setOf(replaced.id), setOf("ytH"), today)
-        assertEquals("never the album of a held «Próximamente» card", listOf(answeredYt.id, byName.id), stale)
-        assertTrue("nobody settled: nothing", ReleaseRadarRetention.staleYtRows(known, emptySet(), emptySet(), emptySet(), emptySet(), today).isEmpty())
+        val stale = ReleaseRadarRetention.staleYtRows(known, setOf("UCa"), setOf("anuel aa"), setOf(replaced.id), today)
+        assertEquals(listOf(answeredYt.id, byName.id, heldAlbum.id), stale)
+        // Tenth review: the held cards' albums are read inside the transaction, where the rows are hidden.
+        assertEquals("never the album of a held «Próximamente» card", listOf(answeredYt.id),
+            ReleaseRadarRetention.hiddenYtRows(listOf(answeredYt, heldAlbum), setOf("ytH")).map { it.id })
+        assertTrue("nobody settled: nothing", ReleaseRadarRetention.staleYtRows(known, emptySet(), emptySet(), emptySet(), today).isEmpty())
         // Ninth review: an already expired row is drawn nowhere — nothing to change, its first fetchedAt stays (row 674).
         val expired = answeredYt.copy(fetchedAt = today.minusDays(ReleaseRadarRetention.MAX_AGE_DAYS + 1).atStartOfDay())
-        assertTrue(ReleaseRadarRetention.staleYtRows(listOf(expired), setOf("UCa"), emptySet(), emptySet(), emptySet(), today).isEmpty())
+        assertTrue(ReleaseRadarRetention.staleYtRows(listOf(expired), setOf("UCa"), emptySet(), emptySet(), today).isEmpty())
         // Hidden, not deleted: the row stays (seen kept) and no screen draws it; a row a check replaced meanwhile is left alone.
         val proven = spotify.copy(id = answeredYt.id, source = AppleReleases.SOURCE_APPLE)
-        val hidden = ReleaseRadarRetention.hiddenYtRows(listOf(answeredYt, byName, proven))
+        val hidden = ReleaseRadarRetention.hiddenYtRows(listOf(answeredYt, byName, proven), emptySet())
         assertEquals(listOf(answeredYt.id, byName.id), hidden.map { it.id })
         assertTrue(hidden.first().seen)
         assertTrue(hidden.all { ReleaseRadarRetention.isHiddenYt(it) })
         assertTrue(ReleaseRadarRetention.visible(hidden, emptySet(), emptySet(), today).isEmpty())
+        // Tenth review (row 675): a card hidden while the user looks at it stays until the next visit; real expiry is unchanged.
+        assertEquals(listOf(hidden.first()), ReleaseRadarRetention.visible(hidden, emptySet(), setOf("ytA"), today))
+        assertTrue(ReleaseRadarRetention.visible(listOf(expired), emptySet(), setOf("ytA"), today).isEmpty())
         assertTrue("already hidden: nothing to write",
-            ReleaseRadarRetention.staleYtRows(hidden, setOf("UCa"), setOf("anuel aa"), emptySet(), emptySet(), today).isEmpty())
+            ReleaseRadarRetention.staleYtRows(hidden, setOf("UCa"), setOf("anuel aa"), emptySet(), today).isEmpty())
         // The fallback gives it again: a release the table knows (insert-IGNORE keeps the hidden row, it is not new, not re-inserted).
         assertTrue(ReleaseRadarRetention.withoutDuplicateAlbums(hidden, listOf(byName.copy(id = "anuelaa|otherspelling"))).isEmpty())
         // A row a source replaces does not take the hidden placeholder date.
         val up = ReleaseRadarRetention.upgradeYtRows(hidden, listOf(spotify.copy(id = byName.id, playId = "ytB")))
         assertFalse(up.upserts.single().fetchedAt == ReleaseRadarRetention.YT_HIDDEN_AT)
+        // Tenth review: a «Próximamente» check that proves the album of a hidden (or visible) year-only row takes its slot, visible, its
+        // «seen» kept (no second notice); another source's row of that album is still SAME.
+        val ytRow = hidden.first()
+        assertEquals(UpcomingDueCheck.Slot.REPLACE, UpcomingDueCheck.slotFor(ytRow, "ytA", emptySet()))
+        val provenRow = spotify.copy(id = ytRow.id, playId = "ytA", source = AppleReleases.SOURCE_APPLE)
+        val taken = ReleaseRadarRetention.keepingYtState(listOf(ytRow), listOf(provenRow)).single()
+        assertTrue(taken.seen)
+        assertFalse(ReleaseRadarRetention.isHiddenYt(taken))
+        assertEquals(listOf(taken), ReleaseRadarRetention.visible(listOf(taken), emptySet(), emptySet(), today))
+        assertEquals("not a year-only row: as given", provenRow, ReleaseRadarRetention.keepingYtState(listOf(spotify), listOf(provenRow)).single())
     }
 
     @Test
@@ -801,11 +818,15 @@ class UpcomingDueCheckTest {
         assertFalse(pass.contains("dropYtIds"))
         assertFalse(pass.contains("deleteReleasesByIds(staleYtIds)"))
         assertTrue(pass.contains("itunesSettled = itunes.settledArtistIds to itunes.settledNames"))
-        assertTrue(pass.contains("known.values, itunesSettled.first, itunesSettled.second, upgrade.upserts.mapTo(HashSet()) { it.id } + items.map { it.id },\n                heldCardAlbums, today,"))
-        assertTrue(pass.contains("AppleReleases.readHeldCards(prefs.getStringSet(DUE_HELD_KEY, null).orEmpty()).values.toSet()"))
+        assertTrue(pass.contains("known.values, itunesSettled.first, itunesSettled.second, upgrade.upserts.mapTo(HashSet()) { it.id } + items.map { it.id }, today,"))
+        // Tenth review: the held cards' albums are read inside the main transaction, under the marks' lock.
+        assertTrue(mainTx.contains("val heldCardAlbums = if (staleYtIds.isEmpty()) emptySet() else synchronized(DUE_MARKS_LOCK) {\n                        AppleReleases.readHeldCards(prefs.getStringSet(DUE_HELD_KEY, null).orEmpty()).values.toSet()"))
+        assertTrue(mainTx.indexOf("val heldCardAlbums = ") in 0 until mainTx.indexOf("ReleaseRadarRetention.hiddenYtRows(releasesByIds(staleYtIds), heldCardAlbums)"))
         assertTrue(mainTx.indexOf("if (upgrade.upserts.isNotEmpty()) upsertReleases(upgrade.upserts)\n                    // Eighth review: hidden, not deleted") in 0 until
             mainTx.indexOf("val toInsert = ReleaseRadarRetention.withoutDuplicateAlbums(known.values, items)"))
-        assertTrue(mainTx.contains("val hidden = if (staleYtIds.isEmpty()) emptyList() else ReleaseRadarRetention.hiddenYtRows(releasesByIds(staleYtIds))\n                    if (hidden.isNotEmpty()) upsertReleases(hidden)"))
+        assertTrue(mainTx.contains("val hidden = if (staleYtIds.isEmpty()) emptyList() else ReleaseRadarRetention.hiddenYtRows(releasesByIds(staleYtIds), heldCardAlbums)\n                    if (hidden.isNotEmpty()) upsertReleases(hidden)"))
+        // Tenth review (D): a proven row that takes a year-only row's slot keeps its «seen» and never its hidden date.
+        assertTrue(write.contains("val replaced = slots.filter { it.third == UpcomingDueCheck.Slot.REPLACE }.map { it.second }\n                    .let { ReleaseRadarRetention.keepingYtState(before.values, it) }"))
         assertFalse(worker.contains("fallbackOnly"))
         assertFalse(worker.contains("revivedYtRows"))
         // Ninth review (M3): a hidden row lists nothing — a check never turns a card HELD because of it, nor keeps a HELD mark for it.

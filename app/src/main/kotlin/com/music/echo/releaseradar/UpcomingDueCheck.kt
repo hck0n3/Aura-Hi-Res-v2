@@ -208,12 +208,14 @@ object UpcomingDueCheck {
      * would never reach «Estrenos»; fifth review: so does a year-only YouTube row of another album (it proves nothing, the songs did).
      * [Slot.TAKEN]: another album of the same days — the card stays. Fifth review: [Slot.HELD] — the album is already a row under
      * another key ([listedElsewhere]: Spotify's «Instagram» for Apple's «Instagram (feat. Blessd & Wisin)»): nothing is written (it
-     * would list the album twice) and the card goes, as it is out.
+     * would list the album twice) and the card goes, as it is out. Tenth review: a year-only YouTube row of the SAME album (hidden or
+     * not) is [Slot.REPLACE] too — the proven exact-date row takes it ([ReleaseRadarRetention.keepingYtState]: its «seen» kept, never
+     * hidden), or the release would show nowhere until the year's end.
      */
     enum class Slot { FREE, SAME, REPLACE, TAKEN, HELD }
 
     fun slotFor(occupant: ReleaseRadarItem?, playId: String, earlier: Set<String>, listedElsewhere: Boolean = false): Slot = when {
-        occupant?.playId == playId -> Slot.SAME
+        occupant?.playId == playId && occupant.source != ReleaseRadarRetention.SOURCE_YT -> Slot.SAME
         listedElsewhere -> Slot.HELD
         occupant == null -> Slot.FREE
         occupant.source == ReleaseRadarRetention.SOURCE_YT || occupant.playId in earlier -> Slot.REPLACE
