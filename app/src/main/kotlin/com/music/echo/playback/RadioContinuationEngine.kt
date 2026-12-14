@@ -821,6 +821,7 @@ fun MusicService.startRadioSeamlessly(
             player.addMediaItems(liveIndex + 1, toAppend)
             sessionPlayedIds.addAll(toAppend.mapNotNull { it.mediaId }) // NO-REPEAT: record what we appended
             sessionPlayedDedupKeys.addAll(toAppend.mapNotNull { it.dedupKeyOrNull() })
+            rememberSmartTail(toAppend) // Row 1206: these are the smart queue's own songs
             // Ronda 10 — see [radioOriginContextId]'s own doc comment. Fire-and-forget, off the
             // player thread: this is memory for the NEXT time the collection is replayed, never
             // something the current playback needs to wait on.

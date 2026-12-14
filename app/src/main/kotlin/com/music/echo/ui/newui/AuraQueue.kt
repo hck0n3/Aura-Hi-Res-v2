@@ -459,6 +459,10 @@ fun AuraQueue(
                     val safeFrom = from.coerceIn(0, queueWindows.lastIndex.coerceAtLeast(0))
                     val safeTo = to.coerceIn(0, queueWindows.lastIndex.coerceAtLeast(0))
                     if (!playerConnection.player.shuffleModeEnabled) {
+                        // Row 1206: a song the user placed by hand is his; a later like / dislike never moves it again.
+                        playerConnection.service.forgetSmartTail(
+                            runCatching { playerConnection.player.getMediaItemAt(safeFrom).mediaId }.getOrNull(),
+                        )
                         playerConnection.player.moveMediaItem(safeFrom, safeTo)
                     } else {
                         playerConnection.player.setShuffleOrder(

@@ -224,6 +224,7 @@ import iad1tya.echo.music.constants.ExportedFileUrisKey
 import iad1tya.echo.music.constants.ExportedSongIdsKey
 import iad1tya.echo.music.constants.ExportedVideoIdsKey
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -1184,6 +1185,25 @@ class MusicService :
     @Volatile private var cachedCoRel: Map<String, Int>? = null
     @Volatile private var cachedCoRelAt: Long = 0L
 
+    // Row 1206 — the songs the smart queue itself put in THIS queue (appendSeed, an autoplay chip, a smart radio page), id →
+    // keepOrder (a page already ordered by its queue: only «Menos de esto» moves it, as in orderedByTaste). Only these are
+    // re-ranked or dropped when the user's taste changes ([reactToTasteChange]); a song he queued by hand or dragged leaves the
+    // set. Written on the player thread; a new queue (queueGeneration) starts empty.
+    private val smartTailIds = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+    @Volatile private var smartTailGeneration = -1
+    // Row 1206: a like, dislike or «Menos de esto» since this instant; a taste / co-relation map built before it is not served
+    // (same shape as QuickSkipLog.clearedAtMs: a build that STARTED before the change can finish after it).
+    @Volatile private var tasteInvalidatedAt: Long = 0L
+    private var tasteReactJob: kotlinx.coroutines.Job? = null
+    // What the upcoming smart songs were ordered with, captured at the FIRST change of a burst of taps (player thread only).
+    private var tasteReactBaseline: TasteReactBaseline? = null
+
+    private class TasteReactBaseline(
+        val taste: iad1tya.echo.music.reco.TasteProfile?,
+        val coRel: Map<String, Int>?,
+        val disliked: iad1tya.echo.music.dislike.DislikeStore.Disliked,
+    )
+
     // Bounded, cached set of song ids the user has RECENTLY PLAYED (from the on-device event history), so the
     // infinite radio doesn't re-append songs already heard days/weeks ago — the last ~120 in-session transitions
     // in [recentRadioIds] can't see that far back. One DB read every few minutes; O(1) membership at append
@@ -1538,6 +1558,26 @@ class MusicService :
     private fun rememberQueuedItems(items: List<MediaItem>) {
         sessionPlayedIds.addAll(items.mapNotNull { it.mediaId.takeIf(String::isNotEmpty) })
         sessionPlayedDedupKeys.addAll(items.mapNotNull { it.dedupKeyOrNull() })
+        // Row 1206: what the user queues is his, never re-ranked by the smart queue.
+        items.forEach { smartTailIds.remove(it.mediaId) }
+    }
+
+    /** Row 1206: [items] were appended by the smart queue to the current queue. Player thread. */
+    internal fun rememberSmartTail(items: List<MediaItem>, keepOrder: Boolean = false) {
+        if (smartTailGeneration != queueGeneration) {
+            smartTailIds.clear()
+            smartTailGeneration = queueGeneration
+        }
+        items.forEach { if (it.mediaId.isNotEmpty()) smartTailIds[it.mediaId] = keepOrder }
+        if (smartTailIds.size > PERSISTED_NO_REPEAT_LIMIT) {
+            val live = (0 until player.mediaItemCount).mapNotNullTo(HashSet()) { i -> runCatching { player.getMediaItemAt(i).mediaId }.getOrNull() }
+            smartTailIds.keys.retainAll(live)
+        }
+    }
+
+    /** Row 1206: a song the user dragged to a place is his now; the smart queue no longer moves it. */
+    fun forgetSmartTail(mediaId: String?) {
+        if (mediaId != null) smartTailIds.remove(mediaId)
     }
     private fun rememberRecentRadioId(id: String?, dedupKey: String? = null) {
         noteOfflineQueueTransition(id)
@@ -2734,6 +2774,7 @@ class MusicService :
         // Row 528: the user's devices in step (only does anything while the app is paired in Ajustes ▸ Sincronizar dispositivos).
         deviceSync = iad1tya.echo.music.devicesync.DeviceSyncEngine(this).also { it.start() }
         watchSyncedDislikes()
+        watchTasteReactions()
         // The Cast handler OBJECT exists from the start; only its initialize() (GMS listeners) waits for the first real
         // playback (initializeCast). It used to be created there, so everything that captured `castConnectionHandler` earlier
         // — PlayerConnection.isEffectivelyPlaying at construction, the player/mini/queue composables with
@@ -6737,6 +6778,7 @@ class MusicService :
                 player.addMediaItems(liveIndex + 1, toAppend)
                 sessionPlayedIds.addAll(toAppend.mapNotNull { it.mediaId }) // NO-REPEAT: record what we appended
                 sessionPlayedDedupKeys.addAll(toAppend.mapNotNull { it.dedupKeyOrNull() })
+                rememberSmartTail(toAppend) // Row 1206
                 _mixActive.value = true
                 if (initialStatus.title != null) queueTitle = initialStatus.title
                 if (player.shuffleModeEnabled) {
@@ -6803,7 +6845,7 @@ class MusicService :
 
     internal suspend fun tasteProfile(): iad1tya.echo.music.reco.TasteProfile? {
         val now = System.currentTimeMillis()
-        cachedTaste?.let { if (now - cachedTasteAt < 5 * 60_000L && cachedTasteAt > iad1tya.echo.music.reco.QuickSkipLog.clearedAtMs) return it }
+        cachedTaste?.let { if (now - cachedTasteAt < 5 * 60_000L && cachedTasteAt > iad1tya.echo.music.reco.QuickSkipLog.clearedAtMs && cachedTasteAt > tasteInvalidatedAt) return it }
         return runCatching {
             val events = withContext(Dispatchers.IO) { database.recentEventsWithSong(3000).first() }
             val library = withContext(Dispatchers.IO) {
@@ -6851,7 +6893,7 @@ class MusicService :
      */
     private suspend fun coRelMap(): Map<String, Int> {
         val now = System.currentTimeMillis()
-        cachedCoRel?.let { if (now - cachedCoRelAt < 5 * 60_000L) return it }
+        cachedCoRel?.let { if (now - cachedCoRelAt < 5 * 60_000L && cachedCoRelAt > tasteInvalidatedAt) return it }
         val map = runCatching {
             withContext(Dispatchers.IO) {
                 val graph = iad1tya.echo.music.reco.SongGraphCache.snapshot(this@MusicService)
@@ -7079,10 +7121,7 @@ class MusicService :
             val coRel = if (m == null) 0 else (coRelCounts[m.id] ?: 0).coerceAtMost(3)
             // Phase B #7 — "Menos de esto" graded feedback: a BOUNDED penalty (~6 spots LATER), NOT a drop. The
             // hard-dislike sledgehammer (filtered out above) stays untouched and separate. Reuses `disliked`.
-            val soft = if (m != null && (
-                    m.id in disliked.softSongs ||
-                    m.artists.any { (it.id != null && it.id in disliked.softArtists) || it.name.lowercase() in disliked.softArtists }
-                )) 6.0 else 0.0
+            val soft = if (m != null && softMarked(m, disliked)) TailRerank.SOFT_DEMOTION else 0.0
             // Genre-aware continuation: the candidate's context-affinity nudge. Bounded [-4, +6] inside
             // steerTerm; runCatching so a surprise in the lane lookup can never kill the batch (the term
             // just goes neutral). 0.0 whenever the profile is off — the key below is then byte-identical.
@@ -7115,7 +7154,7 @@ class MusicService :
             // Assertiveness (owner): taste weight raised so anchor artists/genres win more often against
             // raw YouTube relatedness, still capped so a favorite cannot scramble a short page.
             val jitter = if (p == null) 0.0 else rnd.nextDouble() * 1.0
-            val pull = (taste * 5.5 + coRel * 2.5).coerceAtMost(10.0)
+            val pull = TailRerank.pull(taste, coRel)
             // See [deprioritized]: dominates every other term so a sunk off-context candidate can never be
             // lifted back into the head by the pull cap or the exploration quota.
             val sunk = if (m != null && m.id in deprioritized) 1000.0 else 0.0
@@ -7229,6 +7268,104 @@ class MusicService :
     }
 
     // Artist spacing and the exploration quota moved to RadioQueueShaping (HALLAZGO-021 split, phase A).
+
+    /** Row 721: the «Menos de esto» marks of [m] (the song, or its artist by id or name), as orderedByTaste reads them. */
+    private fun softMarked(
+        m: iad1tya.echo.music.models.MediaMetadata,
+        disliked: iad1tya.echo.music.dislike.DislikeStore.Disliked,
+    ): Boolean = m.id in disliked.softSongs ||
+        m.artists.any { (it.id != null && it.id in disliked.softArtists) || it.name.lowercase() in disliked.softArtists }
+
+    /**
+     * Row 1206 (owner 2026-12-14: «la sensibilidad explícita de Apple Music ante tus favoritos y bloqueos para refinar la cola al
+     * instante»): a like / unlike (any screen, any device: the liked set in the database), a «No me gusta», a «Menos de esto» or
+     * an artist block (local or synced: [dislikeStore]) re-ranks the smart queue's upcoming songs at once ([reactToTasteChange]).
+     * The first emission of each source is the baseline; afterwards every emission is a real change (distinct).
+     */
+    private fun watchTasteReactions() {
+        scope.launch(SilentHandler) {
+            val likes = database.likedSongIds()
+                .map { ids -> ids.toSet() }
+                .distinctUntilChanged()
+                .flowOn(Dispatchers.IO)
+            var last: Pair<Set<String>, iad1tya.echo.music.dislike.DislikeStore.Disliked>? = null
+            combine(likes, dislikeStore.disliked.distinctUntilChanged().flowOn(Dispatchers.IO)) { l, d -> l to d }.collect { now ->
+                val before = last
+                last = now
+                if (before == null) return@collect
+                scheduleTasteReaction(before.second)
+            }
+        }
+    }
+
+    /** Player thread. Debounced: a burst of taps is one re-rank, measured against what the queue was ordered with before it. */
+    private fun scheduleTasteReaction(previousDisliked: iad1tya.echo.music.dislike.DislikeStore.Disliked) {
+        if (tasteReactBaseline == null) tasteReactBaseline = TasteReactBaseline(cachedTaste, cachedCoRel, previousDisliked)
+        // The next batch is ordered with the new taste too, not with one up to 5 minutes old.
+        tasteInvalidatedAt = System.currentTimeMillis()
+        tasteReactJob?.cancel()
+        tasteReactJob = scope.launch(SilentHandler) {
+            delay(TASTE_REACT_DEBOUNCE_MS)
+            reactToTasteChange()
+        }
+    }
+
+    /**
+     * Row 1206. Only the songs the smart queue appended ([smartTailIds]) move or leave, among the places they already hold:
+     * the playing song, what already played and what the user queued keep their places, and the next song keeps its place
+     * (its preload / crossfade is armed). A hard-disliked song or artist leaves (not the next song while it is fading in);
+     * «Menos de esto» only moves a song later. Under shuffle only the drops apply. One bulk change (row 1007).
+     */
+    private suspend fun reactToTasteChange() {
+        val base = tasteReactBaseline ?: return
+        // Nothing of the smart queue in this queue: no rebuild here (the next batch rebuilds it lazily).
+        if (smartTailIds.isEmpty() || smartTailGeneration != queueGeneration) {
+            tasteReactBaseline = null
+            return
+        }
+        val taste = tasteProfile()
+        val coRel = coRelMap()
+        val disliked = runCatching { dislikeStore.snapshot() }
+            .getOrDefault(iad1tya.echo.music.dislike.DislikeStore.Disliked())
+        // Back on the player thread: read, plan and apply in this one turn, so nothing else changes the queue in between.
+        tasteReactBaseline = null
+        if (!playerInitialized.value || smartTailGeneration != queueGeneration) return
+        if (iad1tya.echo.music.devicesync.RemotePlayback.target.value != null) return
+        if (::listenTogetherManager.isInitialized &&
+            runCatching { listenTogetherManager.shouldBlockPlaybackChanges() }.getOrDefault(false)
+        ) return
+        val upcoming = indicesInPlayOrder(forward = true) ?: return
+        val next = upcoming.firstOrNull()
+        val oldCoRel = base.coRel ?: coRel
+        val slots = upcoming.map { i ->
+            val mi = player.getMediaItemAt(i)
+            val keepOrder = smartTailIds[mi.mediaId]
+            val m = mi.metadata
+            if (keepOrder == null || m == null) {
+                TailRerank.Slot(i, smart = false, fixed = true, drop = false, shift = 0.0)
+            } else {
+                val drop = (m.id in disliked.songs || m.artists.any { it.id != null && it.id in disliked.artists }) &&
+                    !(i == next && isCrossfading)
+                val soft = (if (softMarked(m, disliked)) TailRerank.SOFT_DEMOTION else 0.0) -
+                    (if (softMarked(m, base.disliked)) TailRerank.SOFT_DEMOTION else 0.0)
+                val names = m.artists.map { it.name }
+                val pullDelta = if (keepOrder) 0.0 else TailRerank.pullDelta(
+                    oldTaste = base.taste?.scoreNames(names, m.title),
+                    newTaste = taste?.scoreNames(names, m.title),
+                    oldCoRel = oldCoRel[m.id] ?: 0,
+                    newCoRel = coRel[m.id] ?: 0,
+                )
+                TailRerank.Slot(i, smart = true, fixed = i == next, drop = drop, shift = soft - pullDelta)
+            }
+        }
+        val plan = TailRerank.plan(player.mediaItemCount, slots, reorder = !player.shuffleModeEnabled) ?: return
+        val nextBefore = next?.let { player.getMediaItemAt(it).mediaId }
+        if (!applyQueueTarget(plan.target, emptyList())) return
+        // Counts only (AGENTS.md rule 4).
+        Timber.tag(TAG).i("TASTE_REACT reordered=%d dropped=%d", plan.reordered, plan.dropped)
+        val nextAfter = indicesInPlayOrder(forward = true)?.firstOrNull()?.let { player.getMediaItemAt(it).mediaId }
+        if (nextAfter != nextBefore) scheduleCrossfade()
+    }
 
     fun getAutomixAlbum(albumId: String) {
         scope.launch(SilentHandler) {
@@ -9011,6 +9148,8 @@ class MusicService :
                     player.addMediaItems(mediaItems)
                     sessionPlayedIds.addAll(mediaItems.mapNotNull { it.mediaId }) // NO-REPEAT: record what we appended
                     sessionPlayedDedupKeys.addAll(mediaItems.mapNotNull { it.dedupKeyOrNull() })
+                    // Row 1206: a smart radio page (strict, as orderedByTaste above) is the smart queue's; a list the user chose is not.
+                    if (styleGateQueue) rememberSmartTail(mediaItems, keepOrder = shapedPage)
                     // Ronda 10 (persistent) — see [radioOriginContextId]'s own doc comment.
                     if (pageOriginContextId != null) {
                         val now = System.currentTimeMillis()
@@ -13660,6 +13799,12 @@ class MusicService :
          * whole play history (owner: never bring back anything ever played); the query scans every event either way.
          */
         private const val NO_REPEAT_HISTORY_LIMIT = Int.MAX_VALUE
+
+        /**
+         * Row 1206: how long a burst of like / dislike / «Menos de esto» taps waits before the upcoming smart songs are re-ranked
+         * once. A chosen value (not measured): long enough for a double tap or an undo, short enough to look immediate.
+         */
+        private const val TASTE_REACT_DEBOUNCE_MS = 1500L
 
         const val ROOT = "root"
         const val SONG = "song"
