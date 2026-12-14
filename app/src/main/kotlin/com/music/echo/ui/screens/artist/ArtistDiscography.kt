@@ -124,13 +124,25 @@ object ArtistDiscography {
      *
      * Row 1039: with [rank], a repeated release keeps the place of the first one listed but shows the edition [rank] scores highest (the
      * first on a tie): Lauren Daigle's 8-clip «Lauren Daigle» bundle and her 23-song «Lauren Daigle» album share title and year.
+     * Row 1262 (fifth review, redone): on the same score, the explicit edition of a clean one ([outranks]; row 486).
      */
-    fun dedupe(items: List<YTItem>, rank: ((AlbumItem) -> Int)? = null): List<YTItem> {
+    fun dedupe(items: List<YTItem>, rank: ((AlbumItem) -> Int)? = null): List<YTItem> = editions(items, rank).first
+
+    /**
+     * Row 1039, row 486 (row 1262, fifth review redone): [item] shows in place of [current] — [rank] scores it higher, or the same and it is
+     * explicit and [current] is not. One order (the score, then the mark): never a lower score over a higher one.
+     */
+    private fun outranks(item: AlbumItem, current: AlbumItem, rank: (AlbumItem) -> Int): Boolean =
+        compareBy<AlbumItem>(rank, { it.explicit }).compare(item, current) > 0
+
+    /** [dedupe]'s list and, with [rank], the edition it shows for each album it lists, by id. */
+    private fun editions(items: List<YTItem>, rank: ((AlbumItem) -> Int)?): Pair<List<YTItem>, Map<String, AlbumItem>> {
         val seenIds = HashSet<String>()
         // An album that names no artist (the artist page lists its own albums so) is the same release as any of that title and year.
         val seenReleases = HashMap<String, HashSet<String>>()
         val keptByRelease = HashMap<String, MutableList<AlbumItem>>()
         val best = HashMap<String, AlbumItem>()
+        val intoOf = HashMap<String, AlbumItem>()
         val kept = items.filter { item ->
             if (!seenIds.add(item.id)) return@filter false
             if (item !is AlbumItem) return@filter true
@@ -141,15 +153,18 @@ object ArtistDiscography {
             artists.add(artist)
             if (!repeated) {
                 keptByRelease.getOrPut(release) { ArrayList() }.add(item)
+                intoOf[item.id] = item
             } else if (rank != null) {
                 val into = keptByRelease[release]?.firstOrNull { k ->
                     fold(k.artists?.firstOrNull()?.name.orEmpty()).let { it.isEmpty() || artist.isEmpty() || it == artist }
                 }
-                if (into != null && rank(item) > rank(best[into.id] ?: into)) best[into.id] = item
+                if (into != null) intoOf[item.id] = into
+                if (into != null && outranks(item, best[into.id] ?: into, rank)) best[into.id] = item
             }
             !repeated
         }
-        return if (best.isEmpty()) kept else kept.map { item -> (item as? AlbumItem)?.let { best[it.id] } ?: item }
+        val shown = if (rank == null) emptyMap() else intoOf.mapValues { (_, into) -> best[into.id] ?: into }
+        return (if (best.isEmpty()) kept else kept.map { item -> (item as? AlbumItem)?.let { best[it.id] } ?: item }) to shown
     }
 
     /**
@@ -161,7 +176,8 @@ object ArtistDiscography {
      * artists are only de-duplicated by id. The first one listed is kept, in its place.
      *
      * Row 1039: with [rank], two dated albums of one release keep the first one's place but show the edition [rank] scores highest (the
-     * first on a tie), as [dedupe] does on the page's shelves.
+     * first on a tie; row 1262 fifth review, redone: on the same score the explicit one, [outranks]), as [dedupe] does on the page's
+     * shelves.
      */
     fun dedupeReleases(items: List<YTItem>, rank: ((AlbumItem) -> Int)? = null): List<YTItem> {
         fun keyOf(item: YTItem): Triple<String, String, Int?>? = when (item) {
@@ -194,7 +210,7 @@ object ArtistDiscography {
             } else if (rank != null && item is AlbumItem) {
                 val into = ids[at]
                 val current = best[into] ?: byId[into]
-                if (current != null && rank(item) > rank(current)) best[into] = item
+                if (current != null && outranks(item, current, rank)) best[into] = item
             }
         }
         val seenIds = HashSet<String>()
@@ -215,12 +231,24 @@ object ArtistDiscography {
     /**
      * What each shelf of the artist page draws ([shelves]: their items, in the order the page draws them): its [dedupe]d items without
      * those an earlier shelf already shows, by id. A shelf left with nothing keeps its items, so its «Ver todos» stays reachable.
+     *
+     * Row 1262 (fifth review, redone; row 612): with [rank], an album another shelf also lists shows as the edition that shelf (the first
+     * one listing it) shows for it — «Último lanzamiento», pinned from «Álbumes» before any rank, shows the edition «Álbumes» keeps, which
+     * then does not draw the same disc a second time. The same album only: no release is ever matched across shelves.
      */
     fun shelves(shelves: List<List<YTItem>>, rank: ((AlbumItem) -> Int)? = null): List<List<YTItem>> {
+        val drawn = shelves.map { editions(it, rank) }
         val shown = HashSet<String>()
-        return shelves.map { items ->
-            val own = dedupe(items, rank)
-            own.filter { shown.add(it.id) }.ifEmpty { own }
+        return drawn.mapIndexed { index, (own, _) ->
+            val items = if (rank == null) {
+                own
+            } else {
+                own.map { item ->
+                    val source = drawn.indices.firstOrNull { it != index && item.id in drawn[it].second }
+                    source?.let { drawn[it].second[item.id] } ?: item
+                }
+            }
+            items.filter { shown.add(it.id) }.ifEmpty { items }
         }
     }
 }

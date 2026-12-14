@@ -43,6 +43,59 @@ class ArtistDiscographyTest {
     }
 
     @Test
+    fun row1262_fifthReviewRedone_theExplicitEditionOnTheSameScoreAndOneDiscPerRelease() {
+        val clean = album("CLEAN", "X", 2023, artist = "Lauren Daigle")
+        val explicit = album("EXPLICIT", "X", 2023, artist = "Lauren Daigle", explicit = true)
+        val other = album("LUC", "Look Up Child", 2018, artist = "Lauren Daigle")
+        val tie: (AlbumItem) -> Int = { 2_013 }
+        // B (row 486): a clean «X» and the explicit «X» of the same year with the same score — the explicit one, in either order.
+        assertEquals(listOf("EXPLICIT", "LUC"), ArtistDiscography.dedupe(listOf(clean, other, explicit), tie).map { it.id })
+        assertEquals(listOf("EXPLICIT", "LUC"), ArtistDiscography.dedupe(listOf(explicit, other, clean), tie).map { it.id })
+        assertEquals(listOf("EXPLICIT", "LUC"), ArtistDiscography.dedupeReleases(listOf(clean, other, explicit), tie).map { it.id })
+        assertEquals(listOf("EXPLICIT", "LUC"), ArtistDiscography.dedupeReleases(listOf(explicit, other, clean), tie).map { it.id })
+        // Row 1039: a higher score always wins — an explicit bundle of 8 clips never over the clean album (failing with 14 songs or
+        // passing, 2 014), in either order.
+        val bundle = album("XBUNDLE", "X", 2023, artist = "Lauren Daigle", explicit = true)
+        for (full in listOf(14, 2_014)) {
+            val score: (AlbumItem) -> Int = { if (it.browseId == "XBUNDLE") 8 else full }
+            assertEquals(listOf("CLEAN", "LUC"), ArtistDiscography.dedupe(listOf(bundle, other, clean), score).map { it.id })
+            assertEquals(listOf("CLEAN", "LUC"), ArtistDiscography.dedupe(listOf(clean, other, bundle), score).map { it.id })
+            assertEquals(listOf("CLEAN", "LUC"), ArtistDiscography.dedupeReleases(listOf(bundle, other, clean), score).map { it.id })
+            assertEquals(listOf("CLEAN", "LUC"), ArtistDiscography.dedupeReleases(listOf(clean, other, bundle), score).map { it.id })
+        }
+        fun ids(out: List<List<com.music.innertube.models.YTItem>>) = out.map { shelf -> shelf.map { it.id } }
+        // Row 612: «Último lanzamiento» (pinned before any score, from «Álbumes») shows the edition «Álbumes» keeps — the disc once, the
+        // explicit one; and the complete album for a pinned bundle (row 1039).
+        assertEquals(listOf(listOf("EXPLICIT"), listOf("LUC")), ids(ArtistDiscography.shelves(listOf(listOf(clean), listOf(clean, other, explicit)), tie)))
+        val bundleScore: (AlbumItem) -> Int = { if (it.browseId == "XBUNDLE") 8 else 2_014 }
+        assertEquals(listOf(listOf("CLEAN"), listOf("LUC")), ids(ArtistDiscography.shelves(listOf(listOf(bundle), listOf(bundle, other, clean)), bundleScore)))
+        // The same album only: Billie Eilish's single «Happier Than Ever» (2021) and her album of that title and year — on the artist page
+        // neither names an artist — stay two discs, each on its shelf.
+        val single = AlbumItem(browseId = "SINGLE", playlistId = "OLAK_S", title = "Happier Than Ever", artists = null, year = 2021, thumbnail = "")
+        val lp = AlbumItem(browseId = "LP", playlistId = "OLAK_L", title = "Happier Than Ever", artists = null, year = 2021, thumbnail = "", explicit = true)
+        val scored: (AlbumItem) -> Int = { if (it.browseId == "LP") 2_016 else 1_000 }
+        assertEquals(
+            listOf(listOf("SINGLE"), listOf("LP"), listOf("LUC")),
+            ids(ArtistDiscography.shelves(listOf(listOf(single), listOf(lp), listOf(single, other)), scored)),
+        )
+        // Without a score (TV, «Más de este artista»): as before (row 612's first).
+        assertEquals(listOf(listOf("CLEAN"), listOf("LUC")), ids(ArtistDiscography.shelves(listOf(listOf(clean), listOf(clean, other, explicit)))))
+        assertEquals(listOf("CLEAN", "LUC"), ArtistDiscography.dedupe(listOf(clean, other, explicit)).map { it.id })
+
+        // withBetter never takes the mark away: an explicit tile opening an edition with none (a list's materialized album, an album
+        // page: neither sets one) keeps its «E»; a clean tile opening the explicit edition gets it.
+        val editions = iad1tya.echo.music.viewmodels.AlbumEditions
+        val materialized = album("MATERIALIZED", "X", 2023, artist = "Lauren Daigle")
+        assertEquals(true, (editions.withBetter(listOf(bundle), mapOf("XBUNDLE" to materialized)).single() as AlbumItem).explicit)
+        val cleanBundle = album("BUNDLE", "X", 2023, artist = "Lauren Daigle")
+        val drawn = editions.withBetter(listOf(clean, cleanBundle, other), mapOf("BUNDLE" to explicit))
+        assertEquals(listOf("CLEAN", "EXPLICIT", "LUC"), drawn.map { it.id })
+        assertEquals(true, (drawn[1] as AlbumItem).explicit)
+        assertEquals(listOf("EXPLICIT", "LUC"), ArtistDiscography.dedupe(drawn, tie).map { it.id })
+        assertEquals(false, (editions.withBetter(listOf(cleanBundle), mapOf("BUNDLE" to materialized)).single() as AlbumItem).explicit)
+    }
+
+    @Test
     fun accentsPunctuationAndSpacingDoNotMakeANewRelease() {
         val out = ArtistDiscography.dedupe(listOf(album("A", "Mi Música", 2000), album("B", "mi  musica!", 2000)))
         assertEquals(1, out.size)

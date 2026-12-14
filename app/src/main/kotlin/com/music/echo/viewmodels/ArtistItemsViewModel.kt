@@ -732,6 +732,9 @@ object AlbumEditions {
                     id = replacement.id,
                     thumbnail = replacement.thumbnail,
                     year = replacement.year ?: album.year,
+                    // Row 1262 (fifth review, redone): an explicit mark is never taken away (row 486) — an edition read from its own page
+                    // carries none (`YouTube.album` and a list's materialized album set none), and an explicit edition gives the tile its own.
+                    explicit = album.explicit || replacement.explicit,
                 )
             }
         }
