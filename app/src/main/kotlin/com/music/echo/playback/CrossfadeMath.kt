@@ -97,7 +97,8 @@ object CrossfadeMath {
 
     /**
      * Row 1256: progress fed to the outgoing «Transición DJ» low-pass. On curve 4 its whole sweep runs while the
-     * outgoing is still at −6 dB or louder (it used to reach 1 kHz only at −10 dB); every other curve is unchanged.
+     * outgoing's curve gain is still at −6 dB or louder (−7.7 dB audible with Safe Volume's row-912 headroom, −8.7 dB
+     * without; it used to reach 1 kHz only at −10 dB); every other curve is unchanged.
      */
     fun djOutgoingSweepProgress(curve: Int, outP: Float): Float =
         if (curve == 4) (outP / NATURAL_DJ_SWEEP_END).coerceIn(0f, 1f) else outP

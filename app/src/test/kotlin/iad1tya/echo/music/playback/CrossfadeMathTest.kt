@@ -67,18 +67,18 @@ class CrossfadeMathTest {
     }
 
     @Test
-    fun `curve 4 natural cross - the outgoing falls over the whole window, constant power, dB table of row 1256`() {
+    fun `curve 4 natural cross - the outgoing falls over the whole window, equal-power gains before headroom, dB table of row 1256`() {
         // Owner (beta 19): «el efecto de salida casi no se nota». Row 1256: equal-power sin/cos over the WHOLE window.
         fun db(g: Float) = 20.0 * log10(g.toDouble())
         for (step in 0..100) {
             val p = step / 100f
             val (fadeIn, fadeOut) = CrossfadeMath.getGains(4, p)
-            assertEquals("constant power at p=$p (no dip, no bump)", 1f, fadeIn * fadeIn + fadeOut * fadeOut, 1e-3f)
+            assertEquals("equal-power gains before the row-912 headroom at p=$p", 1f, fadeIn * fadeIn + fadeOut * fadeOut, 1e-3f)
             if (step in 1..99) assertTrue("outgoing still sounding at p=$p", fadeOut > CrossfadeLyricsPin.INAUDIBLE_CURVE_GAIN || p > 0.98f)
         }
-        // Still at −6 dB or louder at the midpoint (it is −3.01 dB).
+        // Curve gain (before the row-912 headroom) still at −6 dB or louder at the midpoint (it is −3.01 dB).
         assertEquals(-3.01, db(CrossfadeMath.getGains(4, 0.5f).second), 0.01)
-        // The registry table, 6 s fade: outgoing (and mirrored incoming) in dB at 1..5 s.
+        // The registry table, 6 s fade: curve gains before headroom, outgoing (and mirrored incoming) in dB at 1..5 s.
         val sixOut = listOf(-0.30, -1.25, -3.01, -6.02, -11.74)
         for (s in 1..5) {
             val (fadeIn, fadeOut) = CrossfadeMath.getGains(4, s / 6f)
