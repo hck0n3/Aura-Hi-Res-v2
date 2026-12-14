@@ -170,16 +170,25 @@ constructor(
             try {
                 // Row 1222 (fourth review): the floor from any entry (search, library, player) — his iTunes catalogue read here, and the
                 // proof of whose it is from his page: this session's, the one kept on the phone, or the one this load reads below.
-                val catalogue = launch { ArtistItemsViewModel.readEditionCatalogue(artist.name) }
-                val artistPage = artistPageCache[artistId] ?: ArtistPageCache.load(context, artistId)
-                    ?: kotlinx.coroutines.withTimeoutOrNull(BETTER_EDITION_WAIT_MS) {
-                        shownArtistPage.first { it?.first == artistId }
-                    }?.second
-                ArtistItemsViewModel.noteEditionProof(artistId, artistPage)
-                catalogue.join()
-                val answer = ArtistItemsViewModel.betterEditionAnswer(
-                    current, quality, artist.name, artistId, java.util.concurrent.atomic.AtomicInteger(0), BETTER_EDITION_READS,
-                )
+                // Fifth review: all at the same time — the search and its reads (the floor is needed only to accept), the two stores, the
+                // proof — so the answer comes within the page's wait (row 1039 review 3: the real album at the first tap). One later than
+                // the wait is remembered for the next tap, as review 7 decided: the page on screen is never replaced.
+                val hits = async {
+                    ArtistItemsViewModel.readEditionHits(
+                        current, artist.name, artistId, java.util.concurrent.atomic.AtomicInteger(0), BETTER_EDITION_READS,
+                    )
+                }
+                fun floor() = ArtistItemsViewModel.editionFloor(current, artist.name, artistId)
+                val proof = async {
+                    val artistPage = artistPageCache[artistId] ?: ArtistPageCache.load(context, artistId)
+                        ?: kotlinx.coroutines.withTimeoutOrNull(BETTER_EDITION_WAIT_MS) {
+                            shownArtistPage.first { it?.first == artistId }
+                        }?.second
+                    ArtistItemsViewModel.noteEditionProof(artistId, artistPage)
+                }
+                ArtistItemsViewModel.readEditionCatalogue(artist.name) { floor() != null }
+                if (floor() == null) proof.await() else proof.cancel()
+                val answer = ArtistItemsViewModel.answerEdition(hits.await(), quality, floor())
                 answered = answer.isSuccess
                 val found = answer.getOrNull()
                 if (found != null) {

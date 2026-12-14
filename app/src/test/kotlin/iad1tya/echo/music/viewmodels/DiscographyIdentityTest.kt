@@ -301,7 +301,7 @@ class DiscographyIdentityTest {
         assertTrue(grid.contains("(artist.isNullOrBlank() || ArtistDiscography.creditsArtist(v.artists, artistIds, artist)) &&"))
         assertFalse(grid.contains("it.name.contains(artist, ignoreCase = true)"))
         assertTrue(read("viewmodels/ArtistItemsViewModel.kt").contains(
-            ".missingSongs(baseItems.filterIsInstance<SongItem>(), found, name, artistIds = setOfNotNull(artistId?.takeIf { it.startsWith(\"UC\") }))"))
+            ".missingSongs(baseItems.filterIsInstance<SongItem>(), found, name, artistIds = ArtistChannels.of(artistId))"))
     }
 
     private fun list(title: String, author: Pair<String, String?>?) = com.music.innertube.models.PlaylistItem(
@@ -318,14 +318,23 @@ class DiscographyIdentityTest {
     fun `row 1221 fourth review - an album or list a search brings is his by his channel id, or by a whole name`() {
         val disc = iad1tya.echo.music.ui.screens.artist.ArtistDiscography
         // The electronic Mora's «La Culpa» (credited «Mora», another channel) is not the urban Mora's.
-        assertFalse(creditedAlbum(albumBy("Mora" to "UCelectronicMora").artists, "UCmora", "Mora"))
-        assertTrue(creditedAlbum(albumBy("Mora" to "UCmora").artists, "UCmora", "Mora"))
-        assertTrue(creditedAlbum(albumBy("Jhayco" to "UCjhayco", "Mora" to "UCmora").artists, "UCmora", "Mora"))
+        val urban = setOf("UCmora")
+        assertFalse(creditedAlbum(albumBy("Mora" to "UCelectronicMora").artists, urban, "Mora"))
+        assertTrue(creditedAlbum(albumBy("Mora" to "UCmora").artists, urban, "Mora"))
+        assertTrue(creditedAlbum(albumBy("Jhayco" to "UCjhayco", "Mora" to "UCmora").artists, urban, "Mora"))
         // No id on the hit, or no channel known: by name (iTunes' rule), and an album naming no one is the page's own.
-        assertTrue(creditedAlbum(albumBy("Mora" to null).artists, "UCmora", "Mora"))
-        assertTrue(creditedAlbum(albumBy("Mora" to "UCelectronicMora").artists, "MPLAmora", "Mora"))
-        assertFalse(creditedAlbum(albumBy("Morat" to null).artists, "UCmora", "Mora"))
-        assertTrue(creditedAlbum(null, "UCmora", "Mora"))
+        assertTrue(creditedAlbum(albumBy("Mora" to null).artists, urban, "Mora"))
+        assertFalse(creditedAlbum(albumBy("Morat" to null).artists, urban, "Mora"))
+        assertTrue(creditedAlbum(null, urban, "Mora"))
+        // Fifth review: a library row (`LA…`) is credited by the channel its page resolved — not by name, which the electronic Mora shares.
+        ArtistChannels.note("LAmora_1221", listOf("LAmora_1221", "UCmora"))
+        assertEquals(setOf("UCmora"), ArtistChannels.of("LAmora_1221"))
+        assertFalse(creditedAlbum(albumBy("Mora" to "UCelectronicMora").artists, ArtistChannels.of("LAmora_1221"), "Mora"))
+        assertTrue(creditedAlbum(albumBy("Mora" to "UCmora").artists, ArtistChannels.of("LAmora_1221"), "Mora"))
+        assertEquals(setOf("UCx"), ArtistChannels.of("UCx"))
+        // No channel known at all: by his whole name only — never a part of one artist's name.
+        assertTrue(creditedAlbum(albumBy("Mora" to "UCelectronicMora").artists, emptySet(), "Mora"))
+        assertFalse(creditedAlbum(albumBy("Jesse & Joy" to null).artists, emptySet(), "Joy"))
         // A community list: his whole name as a part of its title, or its author by id — never a part of a name.
         assertTrue(disc.creditsList(list("Mora - La Culpa", "Some User" to "UCuser"), setOf("UCmora"), "Mora"))
         assertTrue(disc.creditsList(list("La Culpa | Mora", null), setOf("UCmora"), "Mora"))
@@ -334,10 +343,10 @@ class DiscographyIdentityTest {
         assertTrue(disc.creditsList(list("La Culpa (Álbum completo)", "Mora" to "UCmora"), setOf("UCmora"), "Mora"))
         assertTrue(disc.creditsList(list("La Culpa", "Mora" to null), emptySet(), "Mora"))
         val items = read("viewmodels/ArtistItemsViewModel.kt")
-        assertTrue(items.contains("fun credited(a: AlbumItem): Boolean = creditedAlbum(a.artists, artistId, artistName)"))
-        assertTrue(items.contains("                        creditedAlbum(hit.artists, artistId, artistName)\n"))
+        assertTrue(items.contains("val channels = ArtistChannels.of(artistId)\n        fun credited(a: AlbumItem): Boolean = creditedAlbum(a.artists, channels, artistName)"))
+        assertTrue(items.contains("                        creditedAlbum(hit.artists, ArtistChannels.of(artistId), artistName)\n"))
         assertTrue(items.contains("iad1tya.echo.music.ui.screens.artist.ArtistDiscography.creditsList(\n" +
-            "                                        p, setOfNotNull(artistId?.takeIf { it.startsWith(\"UC\") }), artistName,"))
+            "                                        p, channels, artistName,"))
         assertFalse(items.contains("p.title.contains(artistName, ignoreCase = true)"))
         assertFalse(items.contains("it.id == artistId || iTunesDiscography.creditedTo(it.name, artistName)"))
     }
@@ -352,5 +361,57 @@ class DiscographyIdentityTest {
         assertTrue(check.contains("val sections = sentSections\n        val own = ArtistHomonyms.ownAlbums(sections)"))
         val grid = read("ui/screens/artist/ArtistAlbumsGridScreen.kt")
         assertTrue(grid.contains("merged.size <= currentItems.size -> null"))
+    }
+
+    @Test
+    fun `row 1221 fifth review - Apple's releases, lists standing for a release and the grid credit by channel and whole name`() {
+        val x = ArtistExtraSources
+        val urban = setOf("UCmora")
+        val apple = iad1tya.echo.music.utils.AppleMusicArtistPage.Album("a1", "La Culpa", "2023")
+        val electronic = albumBy("Mora" to "UCelectronicMora")
+        val his = albumBy("Mora" to "UCmora")
+        // «Mora La Culpa» brings the electronic Mora's first: never the urban Mora's Apple release.
+        assertEquals(null, x.pickReleaseMatch(apple, listOf(electronic), "Mora", channelIds = urban))
+        assertEquals(his, x.pickReleaseMatch(apple, listOf(electronic, his), "Mora", channelIds = urban))
+        // One artist's name is never split, by id or by name.
+        assertFalse(x.creditsOwn(listOf(com.music.innertube.models.Artist("Jesse & Joy", null)), x.ownName("Joy"), emptySet()))
+        assertTrue(x.creditsOwn(listOf(com.music.innertube.models.Artist("Jesse & Joy", null)), x.ownName("Jesse & Joy"), emptySet()))
+        assertFalse(x.creditsOwn(listOf(com.music.innertube.models.Artist("Simon & Garfunkel", null)), x.ownName("Simon"), emptySet()))
+        // A list «Mora - La Culpa» of the electronic one: its songs say «Mora», but not his channel.
+        val songs = (1..10).map { credit("e$it", "Track $it", "Mora" to "UCelectronicMora") }
+        assertFalse(x.mostlyArtistSongs("Mora", songs, channelIds = urban))
+        assertTrue(x.mostlyArtistSongs("Mora", (1..10).map { credit("u$it", "Track $it", "Mora" to "UCmora") }, channelIds = urban))
+        // A user's upload is credited to the uploader: his name in the title still counts.
+        assertTrue(x.mostlyArtistSongs("Mora", (1..10).map { credit("p$it", "Mora - Track $it", "Some User" to "UCuser") }, channelIds = urban))
+        val disc = iad1tya.echo.music.ui.screens.artist.ArtistDiscography
+        assertTrue(disc.creditsList(list("La Culpa - Mora (Álbum completo)", null), urban, "Mora"))
+        assertTrue(disc.creditsList(list("La Culpa by Mora", null), urban, "Mora"))
+        assertFalse(disc.creditsList(list("La Culpa by Morat [Full Album]", null), urban, "Mora"))
+        val source = read("ui/screens/artist/ArtistExtraSources.kt")
+        assertTrue(source.contains("pickReleaseMatch(release, found, artistName, channelIds = channelIds)"))
+        assertTrue(source.contains("pickLiveMatch(album, it, artistName, studioKeys, channelIds = artistChannelIds)"))
+        assertTrue(source.contains("acceptPlaylist(album.title, titles, artistName, candidate, songs, lengths, channelIds = artistChannelIds)"))
+        assertTrue(source.contains("                        channelIds = artistChannelIds,\n"))
+        assertFalse(source.contains("creditNames(artist.name)"))
+        val page = read("viewmodels/ArtistViewModel.kt")
+        assertTrue(page.contains("artistChannelIds = channelIds(page),"))
+        assertTrue(page.contains("                channelIds = channelIds(page),\n            )"))
+        assertTrue(page.contains("ArtistChannels.note(artistId, ids)"))
+        assertTrue(page.contains("filterTo(HashSet()) { it.startsWith(\"UC\") }"))
+        assertTrue(read("viewmodels/ArtistItemsViewModel.kt").contains("                                        channelIds = channels,\n"))
+        // The «Ver todos» grid keeps the ids that go with its name (the buffer holds the last list opened's).
+        val grid = read("ui/newui/AuraAlbumGridScreens.kt")
+        assertTrue(grid.contains("val artistIdsFilter: Set<String> = ArtistSectionBuffer.artistIdsFilter"))
+        assertTrue(grid.contains("artistIds = section.artistIdsFilter,"))
+        assertFalse(read("ui/screens/artist/ArtistAlbumsGridScreen.kt").contains("artistIds: Set<String> = ArtistSectionBuffer.artistIdsFilter"))
+    }
+
+    @Test
+    fun `row 1221 fifth review - a hold still on gets its whole time once the catalogue is asked`() {
+        val page = read("viewmodels/ArtistViewModel.kt")
+        val check = page.substringAfter("    fun checkNamesakes(drawn: List<ArtistSection>, artistName: String?) {").substringBefore("    // The page's background matching")
+        val asked = check.substringAfter("namesakeCatalogueAsked = true")
+        assertTrue(asked.contains("if (_namesakeHolding.value) {\n            namesakeTimer?.cancel()\n            namesakeTimer = viewModelScope.launch {\n" +
+            "                kotlinx.coroutines.delay(ArtistHomonyms.HOLD_MS)"))
     }
 }

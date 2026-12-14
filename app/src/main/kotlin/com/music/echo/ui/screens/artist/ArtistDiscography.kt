@@ -105,13 +105,17 @@ object ArtistDiscography {
     /**
      * Row 1221 (fourth review): a community list a search for his release brought ([list]) is his — its author is him ([creditsArtist]:
      * by his channel id, or by whole name when it carries none), or one part of its title between «-», «–», «—», «|», «•», «:» is his
-     * whole name («Mora - La Culpa»; not «Morat - Balas Perdidas»). Pure.
+     * whole name («Mora - La Culpa»; not «Morat - Balas Perdidas»). Pure. Fifth review: also after « by », and each part without what
+     * it holds in brackets («La Culpa - Mora (Álbum completo)», «La Culpa by Mora»); never a part of a name («Mora La Culpa» is not
+     * read as his: the name would have to be cut out of the title).
      */
     internal fun creditsList(list: PlaylistItem, artistIds: Set<String>, artistName: String): Boolean =
         (list.author?.let { creditsArtist(listOf(it), artistIds, artistName) } == true) ||
-            namedIn(list.title.split(LIST_TITLE_SPLIT), artistName)
+            namedIn(list.title.split(LIST_TITLE_SPLIT).map { it.replace(LIST_TITLE_BRACKETS, " ") }, artistName)
 
-    private val LIST_TITLE_SPLIT = Regex("""\s*[|•:]\s*|\s+[-–—]\s+""")
+    private val LIST_TITLE_SPLIT = Regex("""\s*[|•:]\s*|\s+[-–—]\s+|\s+by\s+""", RegexOption.IGNORE_CASE)
+
+    private val LIST_TITLE_BRACKETS = Regex("""[(\[{][^)\]}]*[)\]}]""")
 
     /**
      * [items] without the repeated releases; every other kind of item (songs, videos, playlists, artists) is only de-duplicated by id, as

@@ -86,7 +86,11 @@ class EditionSearchBudgetTest {
         assertTrue(page.contains("private const val BETTER_EDITION_READS = 3"))
         // Fourth review: an album with no proven floor yet, or no answer, is asked again by the next run (the catalogue's or the proof's
         // arrival) — before, it stayed asked with nothing found for the whole visit; the catalogue is read even when a verdict is known.
-        assertTrue(page.contains("if (floors[plainKey(reconKey(album.title))] == null) {\n                    editionsAsked -= album.browseId\n                    continue"))
+        // Fifth review: the floor as it is when the album is released (not as the pass began), and asked again at once when one came
+        // between the check and the release.
+        assertTrue(page.contains("if (ArtistItemsViewModel.editionFloor(album, name, artistId) == null) {\n                    editionsAsked -= album.browseId\n" +
+            "                    if (ArtistItemsViewModel.editionFloor(album, name, artistId) != null) {"))
+        assertFalse(page.contains("if (floors[plainKey(reconKey(album.title))] == null) {\n                    editionsAsked -= album.browseId"))
         assertTrue(page.contains("if (answer.isFailure) editionsAsked -= album.browseId"))
         assertTrue(page.contains("if (name.isNotEmpty() && shelved.isNotEmpty() && !editionCatalogueAsked && ArtistHomonyms.knownCatalogue(name).isEmpty()) {"))
         assertTrue(page.contains("withContext(Dispatchers.Main.immediate) { probeEditions(probedSections ?: sections) }"))
@@ -126,11 +130,21 @@ class EditionSearchBudgetTest {
         assertTrue(albumPage.contains("private const val BETTER_EDITION_READS = 3"))
         // Fourth review: from any entry (search, library, player) the album page reads the catalogue and takes the proof from his page
         // (this session's, the phone's, or the one it reads itself) before it asks.
-        val look = albumPage.substringAfter("private fun lookForBetterEdition(").substringBefore("val answer = ArtistItemsViewModel.betterEditionAnswer(")
-        assertTrue(look.contains("val catalogue = launch { ArtistItemsViewModel.readEditionCatalogue(artist.name) }"))
+        // Fifth review: at the same time — the search and its reads, the two stores, the proof — within the page's wait.
+        val look = albumPage.substringAfter("private fun lookForBetterEdition(").substringBefore("answered = answer.isSuccess")
+        assertTrue(look.contains("val hits = async {\n                    ArtistItemsViewModel.readEditionHits("))
+        assertTrue(look.contains("val proof = async {"))
         assertTrue(look.contains("val artistPage = artistPageCache[artistId] ?: ArtistPageCache.load(context, artistId)"))
         assertTrue(look.contains("shownArtistPage.first { it?.first == artistId }"))
-        assertTrue(look.contains("ArtistItemsViewModel.noteEditionProof(artistId, artistPage)\n                catalogue.join()"))
+        assertTrue(look.contains("ArtistItemsViewModel.noteEditionProof(artistId, artistPage)"))
+        assertTrue(look.contains("ArtistItemsViewModel.readEditionCatalogue(artist.name) { floor() != null }\n" +
+            "                if (floor() == null) proof.await() else proof.cancel()\n" +
+            "                val answer = ArtistItemsViewModel.answerEdition(hits.await(), quality, floor())"))
+        assertFalse(look.contains("catalogue.join()"))
+        // The stores at the same time, the wait ending once the floor is there; the album page's retries search once.
+        assertTrue(list.contains("async { runCatching { ArtistHomonyms.catalogue(artistName, store, paced = false) } }"))
+        assertFalse(list.contains("ArtistHomonyms.stores().forEach { store -> runCatching { ArtistHomonyms.catalogue(artistName, store, paced = false) } }"))
+        assertTrue(list.contains("val hits = editionHitsCache[album.browseId] ?: run {"))
         assertTrue(albumPage.contains("shownArtistPage.value = firstArtistId to artistPage"))
         assertTrue(list.contains("page.sections.filterNot { it.title.equals(\"Videos oficiales\", ignoreCase = true) },"))
     }
@@ -171,6 +185,13 @@ class EditionSearchBudgetTest {
         // Third review: no proven floor (the album opened without his page: no proof), no edition — a 10-of-23 upload would pass.
         assertFalse(ArtistItemsViewModel.acceptsEdition(ArtistItemsViewModel.qualityOf(album.take(10)), failing, null))
         assertFalse(ArtistItemsViewModel.acceptsEdition(ArtistItemsViewModel.qualityOf(album), failing, null))
+        // Fifth review: the album page's answer on hits read beforehand — never «none» without a floor, never without judging them all.
+        val read = Result.success(listOf(bundleTile to failing, albumTile to ArtistItemsViewModel.qualityOf(album)))
+        assertEquals(albumTile, ArtistItemsViewModel.answerEdition(read, failing, floor).getOrNull())
+        assertTrue("no floor: asked again", ArtistItemsViewModel.answerEdition(read, failing, null).isFailure)
+        assertTrue("a hit not judged", ArtistItemsViewModel.answerEdition(Result.success(listOf(albumTile to null)), failing, floor).isFailure)
+        assertTrue("no search answer", ArtistItemsViewModel.answerEdition(Result.failure(IllegalStateException()), failing, floor).isFailure)
+        assertEquals(Result.success(null), ArtistItemsViewModel.answerEdition(Result.success(listOf(bundleTile to failing)), failing, floor))
         // Found, it is recorded: the tile on the artist page and the album page open the album.
         AlbumEditions.record(bundleTile, albumTile)
         assertEquals(albumTile.browseId, AlbumEditions.openId(bundleTile.browseId))

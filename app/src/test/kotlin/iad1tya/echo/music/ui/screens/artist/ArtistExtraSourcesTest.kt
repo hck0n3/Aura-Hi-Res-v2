@@ -117,7 +117,9 @@ class ArtistExtraSourcesTest {
         assertEquals(match, ArtistExtraSources.pickAppearsOnMatch(coritos, listOf(album("MPREb_s", "Coritos", 2025, "Miel San Marcos"), match), "Marcos Witt"))
         assertNull(ArtistExtraSources.pickAppearsOnMatch(coritos, listOf(album("MPREb_o", "Coritos (En Vivo)", 2025, "Otro")), "Marcos Witt"))
         val cien = apple("Cien (feat. Juanes) - Single", "Cultura Tres")
-        val cienYt = album("MPREb_cien", "Cien", 2025, "Cultura Tres & Juanes")
+        // Row 1221 (fifth review): YouTube lists each credited artist apart, and one artist's name is never split («Jesse & Joy»).
+        val cienYt = album("MPREb_cien", "Cien", 2025, "Cultura Tres", "Juanes")
+        assertNull(ArtistExtraSources.pickAppearsOnMatch(apple("Song - Single", "Joy"), listOf(album("MPREb_jj", "Song", 2025, "Jesse & Joy")), "Juanes"))
         assertEquals(cienYt, ArtistExtraSources.pickAppearsOnMatch(cien, listOf(cienYt), "Juanes"))
         assertTrue("antonio orozco" in ArtistExtraSources.creditNames("Aitana, Alejandro Sanz, Antonio José & Antonio Orozco"))
     }

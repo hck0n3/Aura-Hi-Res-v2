@@ -514,8 +514,13 @@ class ArtistViewModel @Inject constructor(
                 if (!quality.clipBundle || quality.songCount < 2 || album.browseId in AlbumEditions.all.value) continue
                 // Row 1222 (fourth review): no proven floor yet (his catalogue or his page's own shelves still on their way) — no search
                 // and none of the page's searches spent; the album is asked again by the run their arrival makes.
-                if (floors[plainKey(reconKey(album.title))] == null) {
+                // Fifth review: the floor as it is now, not as this pass began (the catalogue may have come meanwhile); and a floor that
+                // came between this check and the release (its run found the album still asked) has it asked again at once.
+                if (ArtistItemsViewModel.editionFloor(album, name, artistId) == null) {
                     editionsAsked -= album.browseId
+                    if (ArtistItemsViewModel.editionFloor(album, name, artistId) != null) {
+                        withContext(Dispatchers.Main.immediate) { probeEditions(probedSections ?: sections) }
+                    }
                     continue
                 }
                 if (betterEditionsAsked.incrementAndGet() > MAX_BETTER_EDITION_SEARCHES) break
@@ -564,6 +569,16 @@ class ArtistViewModel @Inject constructor(
         if (name == null || namesakeCatalogueAsked) return
         val reading = ArtistHomonyms.requestCatalogue(artistId, name) ?: return
         namesakeCatalogueAsked = true
+        // Row 1221 (fifth review): the catalogue is asked only now (YouTube's own shelves came, maybe 7 s after the albums were drawn
+        // from the phone): a hold still on gets its whole [ArtistHomonyms.HOLD_MS] from here — once a page, so at most twice that from
+        // the first albums, never for good — or the suspects would show for the last second and vanish when the answer comes.
+        if (_namesakeHolding.value) {
+            namesakeTimer?.cancel()
+            namesakeTimer = viewModelScope.launch {
+                kotlinx.coroutines.delay(ArtistHomonyms.HOLD_MS)
+                _namesakeHolding.value = false
+            }
+        }
         viewModelScope.launch {
             try {
                 reading.join()
@@ -834,6 +849,7 @@ class ArtistViewModel @Inject constructor(
                     ),
                     artistName = name,
                     artistChannelId = page.artist.id,
+                    artistChannelIds = channelIds(page),
                     sections = sections,
                     searchAlbums = { query ->
                         YouTube.search(query, YouTube.SearchFilter.FILTER_ALBUM).getOrNull()
@@ -990,10 +1006,16 @@ class ArtistViewModel @Inject constructor(
      */
     @Volatile private var sentSections: List<ArtistSection> = emptyList()
 
-    /** Row 1221 (third review): this artist's channel ids — the one navigated to, the page's own and the one it resolved to. */
-    private fun channelIds(page: ArtistPage?): Set<String> =
-        (listOfNotNull(artistId, resolvedChannelIds[artistId]) + listOfNotNull(page?.artist?.id, page?.artist?.channelId))
-            .filterTo(HashSet()) { it.isNotBlank() }
+    /**
+     * Row 1221 (third review): this artist's channel ids — the one navigated to, the page's own and the one it resolved to. Fifth
+     * review: YouTube channels only («UC…»): a library row's own id (`LA…`) is in no credit, and alone it would turn every hit away.
+     */
+    private fun channelIds(page: ArtistPage?): Set<String> {
+        val ids = listOfNotNull(artistId, resolvedChannelIds[artistId], page?.artist?.id, page?.artist?.channelId).filterTo(HashSet()) { it.startsWith("UC") }
+        // Noted for his «Ver todos» lists, opened by this page's route id ([ArtistChannels]).
+        ArtistChannels.note(artistId, ids)
+        return ids
+    }
 
     /**
      * Row 1221 (third review): [sections] with each guest shelf's songs credited to this artist only ([iad1tya.echo.music.ui.screens
@@ -1147,6 +1169,7 @@ class ArtistViewModel @Inject constructor(
                 },
                 buildRelease = { buildSpotifyRelease(release, name) },
                 searchLimit = pageSearches,
+                channelIds = channelIds(page),
             )
             // A request that went unanswered is asked again on the next visit; an answer (found or not) is kept for the session.
             if (resolved.complete) {
@@ -1851,6 +1874,7 @@ class ArtistViewModel @Inject constructor(
                     // Row 1221 (fourth review): a page kept on the phone also holds the «Aparece en» the app built (its «feat.» search:
                     // other artists' songs) — never YouTube's own, so never the namesake evidence or the proof.
                     sentSections = if (kept == null) filteredSections else filteredSections.filterNot { isAppearsOnSectionTitle(it.title) }
+                    channelIds(filteredPage)
                     artistPage = filteredPage
                     // Row 1221 (third review): the namesake evidence and the editions' floors from the shelves YouTube sent, now that they
                     // are known — a page painted from the phone before ran them without (its shelves may compare equal, so the screen's

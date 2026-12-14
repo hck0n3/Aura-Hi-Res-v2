@@ -160,7 +160,7 @@ suspend fun loadArtistVideoSearchContinuation(
     continuation: String,
     artistNameFilter: String?,
     hideExplicit: Boolean,
-    artistIds: Set<String> = ArtistSectionBuffer.artistIdsFilter,
+    artistIds: Set<String>,
 ): Pair<List<YTItem>, String?> = withContext(Dispatchers.IO) {
     val page = YouTube.searchContinuation(continuation).getOrNull()
         ?: return@withContext currentItems to null

@@ -271,8 +271,22 @@ object ArtistExtraSources {
         sections.filter { isArtistGuestSectionTitle(it.title) }.flatMap { it.items }
             .filter { it is AlbumItem || it is SongItem }.mapTo(HashSet()) { albumKey(it.title) }
 
-    private fun creditedToAny(album: AlbumItem, names: Set<String>): Boolean =
-        album.artists.orEmpty().any { artist -> creditNames(artist.name).any { it in names } }
+    /**
+     * Row 1221 (fifth review, owner 2026-12-14: «cosas que nada que ver»): [artists] (a YouTube Music release's or song's credit) are
+     * this artist's — by his channel ([channelIds]) when the credit carries ids (the electronic Mora's «La Culpa» shares the urban Mora's
+     * name, never his channel), else by one credited artist whose whole name (as [ArtistDiscography.fold]) is in [names]: one artist's
+     * name is never split («Jesse & Joy» is not «Joy»). Pure.
+     */
+    internal fun creditsOwn(artists: List<com.music.innertube.models.Artist>, names: Set<String>, channelIds: Set<String>): Boolean {
+        if (channelIds.isNotEmpty() && artists.any { !it.id.isNullOrBlank() }) return artists.any { a -> a.id?.let { it in channelIds } == true }
+        return artists.any { ArtistDiscography.fold(it.name) in names }
+    }
+
+    /** Row 1221 (fifth review): this artist's whole name, folded, as [creditsOwn] compares it. */
+    internal fun ownName(artistName: String): Set<String> = setOf(ArtistDiscography.fold(artistName)).filterTo(HashSet()) { it.isNotEmpty() }
+
+    private fun creditedToAny(album: AlbumItem, names: Set<String>, channelIds: Set<String> = emptySet()): Boolean =
+        creditsOwn(album.artists.orEmpty(), names, channelIds)
 
     /**
      * The same live release: same title once edition words are dropped, and the same year (±1: Apple and YouTube Music date some
@@ -298,9 +312,10 @@ object ArtistExtraSources {
         candidates: List<AlbumItem>,
         artistName: String?,
         appleStudioKeys: Set<String> = emptySet(),
+        channelIds: Set<String> = emptySet(),
     ): AlbumItem? {
-        val names = artistName?.let(::creditNames)
-        val same = candidates.filter { yt -> sameLiveAlbum(apple, yt) && (names == null || creditedToAny(yt, names)) }
+        val names = artistName?.let(::ownName)
+        val same = candidates.filter { yt -> sameLiveAlbum(apple, yt) && (names == null || creditedToAny(yt, names, channelIds)) }
         same.firstOrNull { isLive(it.title) }?.let { return it }
         if (isLive(apple.title) || albumKey(apple.title) in appleStudioKeys) return null
         val only = same.distinctBy { ArtistDiscography.fold(it.title) }.singleOrNull() ?: return null
@@ -321,7 +336,8 @@ object ArtistExtraSources {
         val key = albumKey(apple.title)
         if (key.isEmpty()) return null
         val live = isLive(apple.title)
-        val names = creditNames(apple.subtitle.orEmpty()).ifEmpty { creditNames(artistName) }
+        // Apple's subtitle is plain text naming the primary artists (split at its «&», «,»…); YouTube's credit is compared whole.
+        val names = creditNames(apple.subtitle.orEmpty()).ifEmpty { ownName(artistName) }
         return candidates.firstOrNull { yt -> albumKey(yt.title) == key && isLive(yt.title) == live && creditedToAny(yt, names) }
     }
 
@@ -453,6 +469,8 @@ object ArtistExtraSources {
         onLatestReady: () -> Unit = {},
         /** Row 1039: the songs of a YouTube Music album (null: unanswered), to tell Apple's «X, Vol. 1» is it ([sameFirstVolume]). */
         albumSongs: suspend (String) -> List<SongItem>? = { null },
+        /** Row 1221 (fifth review): this artist's channel ids — a search hit carrying ids is his only by one of them. */
+        artistChannelIds: Set<String> = setOfNotNull(artistChannelId.takeIf { it.startsWith("UC") }),
     ): Resolved = coroutineScope {
         val ownAlbums = sections.filterNot { isArtistGuestSectionTitle(it.title) }.flatMap { it.items }.filterIsInstance<AlbumItem>()
         val guestKeys = guestKeysOf(sections)
@@ -616,7 +634,7 @@ object ArtistExtraSources {
                     for (candidate in worth) {
                         // Null: the network failed (the next pass asks again); empty: a list that cannot be read (deleted, private).
                         val songs = run.search { playlistSongs(candidate.id) } ?: return null
-                        if (acceptPlaylist(album.title, titles, artistName, candidate, songs, lengths)) {
+                        if (acceptPlaylist(album.title, titles, artistName, candidate, songs, lengths, channelIds = artistChannelIds)) {
                             val tile = candidate.copy(
                                 title = title,
                                 author = com.music.innertube.models.Artist(artistName, null),
@@ -676,7 +694,10 @@ object ArtistExtraSources {
         jobs += releaseWanted.map { album ->
             async(start = CoroutineStart.UNDISPATCHED) {
                 val (answered, match) = matchOnce("release|${album.appleId}", { searchAlbums("$artistName ${displayTitle(album.title)}") }) {
-                    pickReleaseMatch(album, it, artistName, uniqueTitle = album.appleId != latestAppleId && titleCount[titleOf(album)] == 1)
+                    pickReleaseMatch(
+                        album, it, artistName, uniqueTitle = album.appleId != latestAppleId && titleCount[titleOf(album)] == 1,
+                        channelIds = artistChannelIds,
+                    )
                 }
                 fun show(item: YTItem) {
                     releases[album.appleId] = item
@@ -695,7 +716,7 @@ object ArtistExtraSources {
         jobs += liveWanted.map { album ->
             async(start = CoroutineStart.UNDISPATCHED) {
                 val (answered, match) = matchOnce("live|${album.appleId}", { searchAlbums("$artistName ${album.title}") }) {
-                    pickLiveMatch(album, it, artistName, studioKeys)
+                    pickLiveMatch(album, it, artistName, studioKeys, channelIds = artistChannelIds)
                 }
                 if (match is AlbumItem) {
                     live[album.appleId] = match
@@ -822,13 +843,15 @@ object ArtistExtraSources {
         searchAlbums: suspend (String) -> List<AlbumItem>?,
         buildRelease: suspend () -> Built?,
         searchLimit: Semaphore = Semaphore(PARALLEL_SEARCHES),
+        /** Row 1221 (fifth review): this artist's channel ids ([pickReleaseMatch]). */
+        channelIds: Set<String> = emptySet(),
     ): LatestResolved {
         val release = AppleMusicArtistPage.Album(appleId = "", title = title, subtitle = year?.toString())
         val ownAlbums = sections.filterNot { isArtistGuestSectionTitle(it.title) }.flatMap { it.items }.filterIsInstance<AlbumItem>()
         ownAlbums.firstOrNull { sameRelease(release, it) }?.let { return LatestResolved(Latest(it, releaseDate), complete = true) }
         val found = searchLimit.withPermit { runCatching { searchAlbums("$artistName ${displayTitle(title)}") }.getOrNull() }
             ?: return LatestResolved(null, complete = false)
-        pickReleaseMatch(release, found, artistName)?.let { return LatestResolved(Latest(it, releaseDate), complete = true) }
+        pickReleaseMatch(release, found, artistName, channelIds = channelIds)?.let { return LatestResolved(Latest(it, releaseDate), complete = true) }
         val built = runCatching { buildRelease() }.getOrNull() ?: return LatestResolved(null, complete = false)
         return LatestResolved(built.tile?.let { Latest(it, releaseDate) }, complete = true)
     }
@@ -1076,6 +1099,7 @@ object ArtistExtraSources {
         candidate: PlaylistItem,
         songs: List<SongItem>,
         appleDurationsMs: List<Long?> = emptyList(),
+        channelIds: Set<String> = emptySet(),
     ): Boolean {
         val n = appleTracks.size
         if (n < PLAYLIST_MIN_TRACKS) return false
@@ -1096,8 +1120,7 @@ object ArtistExtraSources {
         if (songs.size * 10 < n * 7 || songs.size * 10 > n * 15) return false
         val (found, timed) = matchedTracks(appleTitle, appleTracks, appleDurationsMs, songs)
         if (found * 10 < n * 7) return false
-        val names = creditNames(artistName)
-        val byArtist = songs.count { song -> song.artists.any { artist -> creditNames(artist.name).any { it in names } } }
+        val byArtist = songs.count { song -> creditsOwn(song.artists, ownName(artistName), channelIds) }
         return byArtist * 2 > songs.size || timed * 10 >= n * 7
     }
 
@@ -1107,12 +1130,19 @@ object ArtistExtraSources {
      * artist in their title — and is not mostly karaoke, covers or other alternative versions ([isAltVersion]) unless
      * [allowAltVersions]: the release itself is an instrumental or backing-track one.
      */
-    internal fun mostlyArtistSongs(artistName: String, songs: List<SongItem>, allowAltVersions: Boolean = false): Boolean {
+    internal fun mostlyArtistSongs(
+        artistName: String,
+        songs: List<SongItem>,
+        allowAltVersions: Boolean = false,
+        channelIds: Set<String> = emptySet(),
+    ): Boolean {
         if (songs.isEmpty()) return false
-        val names = creditNames(artistName)
+        val names = ownName(artistName)
         val wanted = ArtistDiscography.fold(artistName)
+        // Row 1221 (fifth review): credited to him by his channel, or by his whole name ([creditsOwn]) — the electronic Mora's songs
+        // («Mora», another channel) do not make a list the urban Mora's.
         val own = songs.count { song ->
-            song.artists.any { artist -> creditNames(artist.name).any { it in names } } ||
+            creditsOwn(song.artists, names, channelIds) ||
                 hasWords(ArtistDiscography.fold(song.title), wanted)
         }
         val alternative = songs.count { isAltVersion(it.title) }
@@ -1288,9 +1318,10 @@ object ArtistExtraSources {
         candidates: List<AlbumItem>,
         artistName: String,
         uniqueTitle: Boolean = false,
+        channelIds: Set<String> = emptySet(),
     ): AlbumItem? {
-        val names = creditNames(artistName)
-        candidates.firstOrNull { yt -> sameRelease(apple, yt) && creditedToAny(yt, names) }?.let { return it }
+        val names = ownName(artistName)
+        candidates.firstOrNull { yt -> sameRelease(apple, yt) && creditedToAny(yt, names, channelIds) }?.let { return it }
         // Round 7: YouTube Music often dates a re-delivered album by its upload, not its release («Lenguaje de Amor», 2010 on Apple).
         // When the artist has no other release of that title ([uniqueTitle], liveness included), the one album of that title and
         // version credited to the artist (by name: any of his channels) is it, whatever its year. Never for the latest release (row 319).
@@ -1302,7 +1333,7 @@ object ArtistExtraSources {
         val markers = versionMarkers(apple.title) - "feat"
         return candidates.filter { yt ->
             key.isNotEmpty() && albumKey(yt.title) == key && isLive(yt.title) == isLive(apple.title) && (yt.year ?: 0) > appleYear &&
-                versionMarkers(yt.title) - "feat" == markers && creditedToAny(yt, names)
+                versionMarkers(yt.title) - "feat" == markers && creditedToAny(yt, names, channelIds)
         }.distinctBy { it.id }.singleOrNull()
     }
 

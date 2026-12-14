@@ -783,17 +783,38 @@ internal fun pickEdition(
 }
 
 /**
- * Row 1221 (fourth review, owner 2026-12-14: «cosas que nada que ver»): an album hit is [artistName]'s. With no credit, yes (the
- * artist page lists its own so). When its credit carries channel ids and [artistId] is a channel («UC…»), only by that id — the
- * electronic Mora's «La Culpa» shares the urban Mora's name, never his channel ([iad1tya.echo.music.ui.screens.artist.ArtistDiscography.creditsArtist]'s rule); otherwise by
- * name ([iTunesDiscography.creditedTo]), as before. Pure.
+ * Row 1221 (fifth review): the YouTube channels («UC…») of each artist page opened this session, by its route id — a channel, or a
+ * library row (`LA…`) whose channel the page resolved by name — so its «Ver todos» lists ([ArtistItemsViewModel], opened with the
+ * same route id) credit by them. In memory only, like the resolution itself.
  */
-internal fun creditedAlbum(artists: List<com.music.innertube.models.Artist>?, artistId: String?, artistName: String): Boolean {
-    if (artists.isNullOrEmpty()) return true
-    val channel = artistId?.takeIf { it.startsWith("UC") }
-    if (channel != null && artists.any { !it.id.isNullOrBlank() }) return artists.any { it.id == channel }
-    return artists.any { (artistId != null && it.id == artistId) || iTunesDiscography.creditedTo(it.name, artistName) }
+object ArtistChannels {
+    private val known = java.util.concurrent.ConcurrentHashMap<String, Set<String>>()
+
+    fun note(routeId: String, ids: Collection<String>) {
+        val channels = ids.filterTo(HashSet()) { it.startsWith("UC") }
+        if (channels.isEmpty()) return
+        if (known.size >= 300) known.clear()
+        known.merge(routeId, channels) { kept, new -> kept + new }
+    }
+
+    /** [routeId]'s channels: itself when a channel, and those its page noted; empty when none is known (then by whole name). */
+    fun of(routeId: String?): Set<String> {
+        val id = routeId ?: return emptySet()
+        return known[id].orEmpty() + listOfNotNull(id.takeIf { it.startsWith("UC") })
+    }
 }
+
+/**
+ * Row 1221 (fourth review, owner 2026-12-14: «cosas que nada que ver»): an album hit is [artistName]'s. With no credit, yes (the
+ * artist page lists its own so). Fifth review: [iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.creditsOwn]'s rule — by his
+ * channels ([channelIds], [ArtistChannels.of]: a library row's too) when the hit carries ids (the electronic Mora's «La Culpa» shares
+ * the urban Mora's name, never his channel), else by one credited artist's whole name, never split. Pure.
+ */
+internal fun creditedAlbum(artists: List<com.music.innertube.models.Artist>?, channelIds: Set<String>, artistName: String): Boolean =
+    artists.isNullOrEmpty() ||
+        iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.creditsOwn(
+            artists, iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.ownName(artistName), channelIds,
+        )
 
 /**
  * Row 1222 (second review): [hit] is a single YouTube Music offers for an ALBUM of iTunes ([albumRelease]: [buildAlbumTitles]). The
@@ -1210,7 +1231,7 @@ constructor(
             maxReads: Int,
         ): Result<AlbumItem?> {
             // Row 1221 (review): the floor only from an iTunes artist proven to be this one — never a namesake's track count.
-            val floor = buildFloorTracks(ArtistHomonyms.provenKnownCatalogue(artistId, artistName).map { it.title to it.trackCount })[plainKey(reconKey(album.title))]
+            val floor = editionFloor(album, artistName, artistId)
             // Row 1222 (third review): no proven floor, no replacement (a 10-of-23 upload would pass). Fourth review: never a definite
             // «none» either — his iTunes catalogue or his page's proof may still be on its way ([noteEditionProof], [readEditionCatalogue]): asked again.
             if (floor == null) return Result.failure(IllegalStateException("no proven floor yet"))
@@ -1243,10 +1264,76 @@ constructor(
             )
         }
 
-        /** Row 1222 (fourth review): [artistName]'s iTunes catalogue for the floor ([ArtistHomonyms.catalogue]: shared, once a session). */
-        internal suspend fun readEditionCatalogue(artistName: String) {
-            if (ArtistHomonyms.knownCatalogue(artistName).isNotEmpty()) return
-            ArtistHomonyms.stores().forEach { store -> runCatching { ArtistHomonyms.catalogue(artistName, store, paced = false) } }
+        /**
+         * Row 1222 (fourth review): [artistName]'s iTunes catalogue for the floor ([ArtistHomonyms.catalogue]: shared, once a session).
+         * Fifth review: its stores are asked at the same time, and the wait ends as soon as [enough] (the floor is there) — the other
+         * store's answer is still kept when it comes ([ArtistHomonyms.catalogue] reads in its own scope).
+         */
+        internal suspend fun readEditionCatalogue(artistName: String, enough: () -> Boolean = { false }) {
+            if (enough()) return
+            coroutineScope {
+                val reads = ArtistHomonyms.stores().map { store ->
+                    async { runCatching { ArtistHomonyms.catalogue(artistName, store, paced = false) } }
+                }
+                if (reads.isEmpty()) return@coroutineScope
+                val done = kotlinx.coroutines.CompletableDeferred<Unit>()
+                reads.forEach { read ->
+                    launch {
+                        read.await()
+                        if (enough() || reads.all { it.isCompleted }) done.complete(Unit)
+                    }
+                }
+                done.await()
+                // Only this wait is cut: each store's read goes on in [ArtistHomonyms]' scope and is kept.
+                reads.forEach { it.cancel() }
+            }
+        }
+
+        /** Row 1222 (fifth review): [album]'s floor — the track count of its title in the iTunes catalogue proven to be his; null: none yet. */
+        internal fun editionFloor(album: AlbumItem, artistName: String, artistId: String): Int? =
+            buildFloorTracks(ArtistHomonyms.provenKnownCatalogue(artistId, artistName).map { it.title to it.trackCount })[plainKey(reconKey(album.title))]
+
+        // Row 1222 (fifth review): the candidates of each album's search this session (by its id): the album page's retries search once.
+        private val editionHitsCache = java.util.concurrent.ConcurrentHashMap<String, List<AlbumItem>>()
+
+        /**
+         * Row 1222 (fifth review): the album page's search for [album]'s other edition and its candidates' verdicts, read at the same
+         * time (at most [maxReads] reads; a known verdict costs none) — run while the floor is still being made ready, so the answer comes
+         * within the page's wait. A failure when the search did not answer.
+         */
+        internal suspend fun readEditionHits(
+            album: AlbumItem,
+            artistName: String,
+            artistId: String,
+            reads: java.util.concurrent.atomic.AtomicInteger,
+            maxReads: Int,
+        ): Result<List<Pair<AlbumItem, AlbumQuality?>>> = coroutineScope {
+            val hits = editionHitsCache[album.browseId] ?: run {
+                val page = YouTube.search(editionQuery(artistName, album), YouTube.SearchFilter.FILTER_ALBUM).getOrNull()
+                    ?: return@coroutineScope Result.failure(IllegalStateException("search not answered"))
+                editionCandidates(album, page.items, artistName, artistId).also {
+                    if (editionHitsCache.size >= 300) editionHitsCache.clear()
+                    editionHitsCache[album.browseId] = it
+                }
+            }
+            Result.success(
+                hits.map { hit ->
+                    async {
+                        hit to (albumQualityCache[hit.browseId] ?: if (reads.incrementAndGet() <= maxReads) fetchAlbumQuality(hit.browseId) else null)
+                    }
+                }.awaitAll(),
+            )
+        }
+
+        /**
+         * Row 1222 (fifth review): [betterEditionAnswer]'s verdict on hits read beforehand ([readEditionHits]) against [floor]: a failure
+         * with no floor (asked again), when the search did not answer, or when a hit could not be judged and none passed. Pure.
+         */
+        internal fun answerEdition(hits: Result<List<Pair<AlbumItem, AlbumQuality?>>>, failing: AlbumQuality, floor: Int?): Result<AlbumItem?> {
+            if (floor == null) return Result.failure(IllegalStateException("no proven floor yet"))
+            val read = hits.getOrElse { return Result.failure(it) }
+            val found = read.firstOrNull { (_, quality) -> acceptsEdition(quality, failing, floor) }?.first
+            return if (found == null && read.any { it.second == null }) Result.failure(IllegalStateException("not judged")) else Result.success(found)
         }
 
         /** Row 1222: the album search [betterEditionAnswer] makes for [album]'s other edition. */
@@ -1264,7 +1351,7 @@ constructor(
                 .filter { hit ->
                     hit.browseId != album.browseId && AlbumEditions.sameRelease(album, hit) &&
                         (instrumental || !INSTRUMENTAL.containsMatchIn(hit.title)) &&
-                        creditedAlbum(hit.artists, artistId, artistName)
+                        creditedAlbum(hit.artists, ArtistChannels.of(artistId), artistName)
                 }
                 .take(3)
         }
@@ -1442,7 +1529,7 @@ constructor(
                                 (first.items + more).filterIsInstance<SongItem>()
                             }.orEmpty()
                             val extra = iad1tya.echo.music.ui.screens.artist.ArtistDiscography
-                                .missingSongs(baseItems.filterIsInstance<SongItem>(), found, name, artistIds = setOfNotNull(artistId?.takeIf { it.startsWith("UC") }))
+                                .missingSongs(baseItems.filterIsInstance<SongItem>(), found, name, artistIds = ArtistChannels.of(artistId))
                                 .filterExplicit(hideExplicit)
                                 .filterVideoSongs(hideVideoSongs)
                                 .let { iad1tya.echo.music.utils.UnavailableSongs.playableOnly(it) }
@@ -1557,7 +1644,8 @@ constructor(
         val baseAlbums = baseItems.filterIsInstance<AlbumItem>().filter { isEpOrSingle(it.title) == isSinglesSection }
 
         // Row 1221 (fourth review): by his channel id when the hit carries ids ([creditedAlbum]).
-        fun credited(a: AlbumItem): Boolean = creditedAlbum(a.artists, artistId, artistName)
+        val channels = ArtistChannels.of(artistId)
+        fun credited(a: AlbumItem): Boolean = creditedAlbum(a.artists, channels, artistName)
         // titleMatch is now a top-level helper (see above): the community-playlist materialization must
         // apply the SAME title relation as the album search, and a local function is invisible to it.
 
@@ -1750,7 +1838,7 @@ constructor(
                                 (t == target || (target.length >= 4 && (t.contains(target) || target.contains(t)))) &&
                                     // Row 1221 (fourth review): his list by author id or by a whole name in its title — not «Morat».
                                     iad1tya.echo.music.ui.screens.artist.ArtistDiscography.creditsList(
-                                        p, setOfNotNull(artistId?.takeIf { it.startsWith("UC") }), artistName,
+                                        p, channels, artistName,
                                     ) &&
                                     // Same "liveness" as the release we searched for, so a studio upload is
                                     // never filed as the live edition (or the other way round).
@@ -1820,6 +1908,7 @@ constructor(
                                     iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.mostlyArtistSongs(
                                         artistName,
                                         plSongs,
+                                        channelIds = channels,
                                         // The release itself is an instrumental / backing-track one («Álbum (Pistas)»): its
                                         // songs are alternative versions by design.
                                         allowAltVersions = allowInstrumental ||

@@ -175,6 +175,9 @@ internal class AuraArtistSectionGridState : ViewModel() {
     val items = mutableStateOf(ArtistSectionBuffer.items)
     val continuation = mutableStateOf(ArtistSectionBuffer.continuation)
     val artistNameFilter: String? = ArtistSectionBuffer.artistNameFilter
+
+    // Row 1221 (fifth review): the channel ids that go with [artistNameFilter], kept with it — the buffer's are the last list opened's.
+    val artistIdsFilter: Set<String> = ArtistSectionBuffer.artistIdsFilter
     val musicVideos: Boolean = ArtistSectionBuffer.musicVideos
 }
 
@@ -353,6 +356,7 @@ internal fun AuraArtistSectionGridLoadMore(gridState: LazyGridState, section: Au
                     currentItems = items,
                     continuation = token,
                     artistNameFilter = artistNameFilter,
+                    artistIds = section.artistIdsFilter,
                     hideExplicit = hideExplicit,
                 )
                 items = merged
