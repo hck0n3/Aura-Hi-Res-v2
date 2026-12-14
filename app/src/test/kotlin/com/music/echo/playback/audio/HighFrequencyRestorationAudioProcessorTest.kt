@@ -23,8 +23,11 @@ import kotlin.math.sin
  * Row 1200 («Recuperar agudos»): the effect is bit-exact and uncopied while off, on lossless or unknown sources, under
  * «Modo Fidelidad» and on full-band tracks; it finds a codec's cut from a synthetic band-limited signal, adds treble above
  * it mixed low (16-bit and float), never takes a sample past the dry peak or full scale, and survives NaN/infinite input.
- * The constants it states as measured ([CodecCutoffDetector.CLIFF_DB], [HighFrequencyRestorationAudioProcessor.MIX_GAIN])
- * are measured here.
+ * Review 1: a cutoff measured too low is raised as soon as real content shows above it; almost nothing folds back below
+ * Nyquist; the level follows the real band just below the cutoff (a lone tone makes almost nothing); track identity comes
+ * from the period id, a same-format gapless successor carries the cutoff over, and a flush never cuts the effect off.
+ * The constants it states as measured ([CodecCutoffDetector.CLIFF_DB], [HighFrequencyRestorationAudioProcessor.LEVEL_DB],
+ * [HighFrequencyRestorationAudioProcessor.SOURCE_TOP_FRACTION]) are measured here.
  */
 @Suppress("DEPRECATION")
 class HighFrequencyRestorationAudioProcessorTest {
@@ -35,11 +38,12 @@ class HighFrequencyRestorationAudioProcessorTest {
         mime: String? = MimeTypes.AUDIO_AAC,
         var on: Boolean = true,
         var fidelity: Boolean = false,
+        uid: Any? = null,
     ) {
         val p = HighFrequencyRestorationAudioProcessor(fidelity = { fidelity }, switchOn = { on }).also {
-            it.onSourceFormat(mime)
+            it.onSourceFormat(uid, mime)
             it.configure(AudioProcessor.AudioFormat(rate, 2, encoding))
-            it.flush()
+            if (uid != null) it.flush(period(uid)) else it.flush()
         }
         var passedThrough = 0
         var processed = 0
@@ -125,9 +129,12 @@ class HighFrequencyRestorationAudioProcessorTest {
 
     private fun detect(x: DoubleArray, rate: Int): Int? {
         val d = CodecCutoffDetector(rate)
-        for (v in x) if (d.add(if (abs(v) < 1e-12) 0.0 else (v * 32768).roundToInt() / 32768.0)) break
+        for (v in x) {
+            d.add(if (abs(v) < 1e-12) 0.0 else (v * 32768).roundToInt() / 32768.0)
+            if (d.done) break
+        }
         assertTrue("enough audio to measure", d.done)
-        return d.cutoffHz()
+        return (d.result() as? CodecCutoffDetector.Cut.At)?.hz
     }
 
     /** A rig already past its measurement on [x] (engaged if the cut was found); returns the whole output. */
@@ -217,13 +224,16 @@ class HighFrequencyRestorationAudioProcessorTest {
         for (slope in listOf(-3.0, -6.0)) {
             assertEquals(16_000.0, detect(bandLimitedNoise(44_100, slope, 16_000.0, 0.03), 44_100)!!.toDouble(), CodecCutoffDetector.BAND_HZ)
         }
+        fun search(b: DoubleArray, floor: Double = 0.0) = CodecCutoffDetector.search(b, 250.0, CodecCutoffDetector.SEARCH_FROM_HZ, floor)
         val bands = DoubleArray(88) { if (it < 64) 1.0 else 10.0.pow(-(CodecCutoffDetector.CLIFF_DB - 1) / 10) }
-        assertNull("a 19 dB drop is not a cut", CodecCutoffDetector.cutoffFromBands(bands, 250.0))
+        assertEquals("a 19 dB drop is not a cut", CodecCutoffDetector.Cut.None, search(bands))
         val cut = DoubleArray(88) { if (it < 64) 1.0 else 10.0.pow(-(CodecCutoffDetector.CLIFF_DB + 1) / 10) }
-        assertEquals(16_000, CodecCutoffDetector.cutoffFromBands(cut, 250.0))
+        assertEquals(CodecCutoffDetector.Cut.At(16_000), search(cut))
         // A notch that comes back up is not a cut.
         val notch = DoubleArray(88) { if (it in 64..70) 1e-6 else 1.0 }
-        assertNull(CodecCutoffDetector.cutoffFromBands(notch, 250.0))
+        assertEquals(CodecCutoffDetector.Cut.None, search(notch))
+        // Review 1: a cliff on a band quieter than the floor decides nothing.
+        assertEquals(CodecCutoffDetector.Cut.TooQuiet, search(cut, floor = 2.0))
     }
 
     @Test
@@ -235,10 +245,10 @@ class HighFrequencyRestorationAudioProcessorTest {
         assertEquals(HighFrequencyRestorationAudioProcessor.State.CUTOFF_TOO_LOW, HighFrequencyRestorationAudioProcessor.decide(9_750))
     }
 
-    // ---- the effect itself and its level (MIX_GAIN) ----
+    // ---- the effect itself and its level (LEVEL_DB) ----
 
     @Test
-    fun `on, it adds treble above the cutoff, mixed about 6 dB under the last real kHz, float and 16-bit`() {
+    fun `on, it adds treble above the cutoff, mixed under the last real kHz, float and 16-bit`() {
         for (rate in listOf(44_100, 48_000)) for (enc in listOf(C.ENCODING_PCM_FLOAT, C.ENCODING_PCM_16BIT)) {
             val fc = 16_000.0
             val x = bandLimitedNoise(rate, -6.0, fc, 0.5)
@@ -251,7 +261,8 @@ class HighFrequencyRestorationAudioProcessorTest {
             // Measured from 500 Hz above the cut: the analysis window's own leakage fills its first bins.
             val rise = bandDb(y, rate, fc + 500, fc + 1_500, from) - bandDb(x, rate, fc + 500, fc + 1_500, from)
             assertTrue("$rate $enc: energy above the cutoff rises ($rise dB)", rise > 30)
-            assertEquals("$rate $enc: mixed low", -6.0, firstNew - lastReal, 3.0)
+            // Review 1: the whole new band carries a quarter (-6 dB) of the last 2 real kHz, so its first kHz sits lower.
+            assertTrue("$rate $enc: mixed low (${firstNew - lastReal} dB)", firstNew - lastReal in -16.0..-6.0)
             // The real band below is left as it was (what the generator leaks under fc is ~12 dB below it at most).
             val belowIn = bandDb(x, rate, fc - 4_000, fc - 2_000, from)
             val belowOut = bandDb(y, rate, fc - 4_000, fc - 2_000, from)
@@ -261,12 +272,52 @@ class HighFrequencyRestorationAudioProcessorTest {
 
     @Test
     fun `never louder than the real content just below the cutoff, for any usual slope`() {
-        for (slope in listOf(-3.0, -9.0, -12.0)) for (fc in listOf(11_000.0, 18_000.0)) {
-            val x = bandLimitedNoise(48_000, slope, fc, 0.5)
-            val y = engaged(Rig(48_000, C.ENCODING_PCM_FLOAT), x)
+        // Measured (review 1): the first new kHz sits 8 to 20 dB under the last real one, the first 2 kHz 7.7 to 18 dB under
+        // the last 2 (LEVEL_DB bounds the whole band at -6 dB).
+        for (rate in listOf(44_100, 48_000)) for (slope in listOf(-3.0, -6.0, -9.0, -12.0)) for (fc in listOf(11_000.0, 16_000.0, 18_000.0)) {
+            val x = bandLimitedNoise(rate, slope, fc, 0.5)
+            val y = engaged(Rig(rate, C.ENCODING_PCM_FLOAT), x)
             val from = x.size / 2
-            val rel = bandDb(y, 48_000, fc, fc + 1_000, from) - bandDb(y, 48_000, fc - 1_000, fc, from)
-            assertTrue("$slope $fc: $rel dB", rel <= 0.0 && rel >= -18.0)
+            val rel = bandDb(y, rate, fc, fc + 1_000, from) - bandDb(y, rate, fc - 1_000, fc, from)
+            val rel2 = bandDb(y, rate, fc, fc + 2_000, from) - bandDb(y, rate, fc - 2_000, fc, from)
+            assertTrue("$rate $slope $fc: $rel dB", rel <= -6.0 && rel >= -22.0)
+            assertTrue("$rate $slope $fc: $rel2 dB", rel2 <= HighFrequencyRestorationAudioProcessor.LEVEL_DB)
+        }
+    }
+
+    @Test
+    fun `a lone tone under the cutoff makes almost nothing above it (review 1, item 3)`() {
+        // The reviewer's case: engaged at 16 kHz, then tones only. With a fixed gain a 9.6 kHz tone made 19.2 kHz at -3 dB
+        // of it and a 13 kHz tone an inharmonic 18.1 kHz at -9 dB. Measured now: 39 to 93 dB under the tone, all added
+        // content together (the worst, 13 kHz, is the stated limit: part of a tone within ~1 kHz under the level's window
+        // counts as content just below the cutoff).
+        val rate = 44_100
+        for (f0 in listOf(9_000.0, 9_600.0, 10_500.0, 13_000.0, 15_000.0)) {
+            val rig = Rig(rate, C.ENCODING_PCM_FLOAT)
+            engaged(rig, bandLimitedNoise(rate, -6.0, 16_000.0, 0.5))
+            val x = DoubleArray(rate) { 0.1 * sin(2 * PI * f0 * it / rate) }
+            val y = rig.feed(x)
+            assertEquals(HighFrequencyRestorationAudioProcessor.State.ENGAGED, rig.p.state)
+            var added = 0.0
+            var tone = 0.0
+            for (i in rate / 2 until rate) {
+                val d = y[i] - x[i].toFloat()
+                added += d * d
+                tone += x[i] * x[i]
+            }
+            val db = 10 * log10(added / tone + 1e-30)
+            assertTrue("$f0 Hz: added $db dB re the tone", db < -35.0)
+        }
+    }
+
+    @Test
+    fun `what folds back below Nyquist stays far under the added band (review 1, item 2)`() {
+        // A multitone with integer cycles per 32768 samples: every component the squarer makes is a known sum or difference
+        // of two tones, or a sum past Nyquist folded back (fs - sum). Measured: the folded share is 29 to 39 dB under the
+        // added band (the first version: 9 to 20 dB).
+        for (rate in listOf(44_100, 48_000)) for (fc in listOf(16_000.0, 18_000.0)) {
+            val share = foldedShareDb(rate, fc)
+            assertTrue("$rate $fc: folded share $share dB", share < -28.0)
         }
     }
 
@@ -288,12 +339,168 @@ class HighFrequencyRestorationAudioProcessorTest {
         val x = bandLimitedNoise(48_000, -6.0, 16_000.0, 0.5)
         val rig = Rig(48_000, C.ENCODING_PCM_16BIT)
         engaged(rig, x)
-        rig.p.onSourceFormat(MimeTypes.AUDIO_OPUS)
+        rig.p.onSourceFormat(null, MimeTypes.AUDIO_OPUS)
         rig.feed(x.copyOfRange(0, 24_000))
         assertEquals(HighFrequencyRestorationAudioProcessor.State.MEASURING, rig.p.state)
         val pass = rig.passedThrough
         rig.feed(x.copyOfRange(0, 4_096))
         assertTrue("back to the zero-copy pass-through while measuring", rig.passedThrough > pass)
+    }
+
+    // ---- review 1: the cutoff is watched, and raised, never lowered ----
+
+    @Test
+    fun `a cutoff measured too low on the intro is raised as soon as real content shows above it (review 1, item 1)`() {
+        // The reviewer's case: an intro with nothing above 12 kHz decides 12 kHz; the song then has real content to 16 kHz.
+        for (rate in listOf(44_100, 48_000)) {
+            val intro = bandLimitedNoise(rate, -6.0, 12_000.0, 0.3, seed = 1)
+            val body = bandLimitedNoise(rate, -6.0, 16_000.0, 0.5, seed = 2)
+            val rig = Rig(rate, C.ENCODING_PCM_FLOAT)
+            engaged(rig, intro)
+            assertEquals(12_000.0, rig.p.measuredCutoffHz.toDouble(), CodecCutoffDetector.BAND_HZ)
+            var raisedAt = -1
+            val y = DoubleArray(body.size)
+            var t = 0
+            while (t < body.size) {
+                val len = minOf(1024, body.size - t)
+                rig.feed(body.copyOfRange(t, t + len)).copyInto(y, t)
+                if (raisedAt < 0 && rig.p.measuredCutoffHz > 12_250) raisedAt = t + len
+                t += len
+            }
+            // One watched frame every ~0.7 s: measured ~65 ms here, never more than 0.75 s.
+            assertTrue("$rate: raised after ${raisedAt * 1000 / rate} ms", raisedAt in 0..(rate * 3 / 4))
+            assertEquals(16_000.0, rig.p.measuredCutoffHz.toDouble(), CodecCutoffDetector.BAND_HZ)
+            // Then nothing is added over the real 12-16 kHz: each kHz 17 dB or more under it (measured 17.5 to 75).
+            val from = rate
+            val added = DoubleArray(body.size) { y[it] - body[it].toFloat() }
+            for (lo in listOf(12_000.0, 13_000.0, 14_000.0, 15_000.0)) {
+                val rel = bandDb(added, rate, lo, lo + 1_000, from) - bandDb(body, rate, lo, lo + 1_000, from)
+                assertTrue("$rate $lo: added $rel dB re the real content", rel < -15.0)
+                assertEquals("$rate $lo: real band kept", bandDb(body, rate, lo, lo + 1_000, from), bandDb(y, rate, lo, lo + 1_000, from), 0.3)
+            }
+            // Never lowered again: the intro's 12 kHz cliff coming back changes nothing.
+            rig.feed(intro)
+            assertEquals(16_000.0, rig.p.measuredCutoffHz.toDouble(), CodecCutoffDetector.BAND_HZ)
+        }
+    }
+
+    @Test
+    fun `a band that turns out complete stops the effect for the track`() {
+        val rig = Rig(48_000, C.ENCODING_PCM_FLOAT)
+        engaged(rig, bandLimitedNoise(48_000, -6.0, 14_000.0, 0.5))
+        rig.feed(bandLimitedNoise(48_000, -6.0, null, 0.5, seed = 3).copyOfRange(0, 48_000))
+        assertTrue("${rig.p.state}", rig.p.state == HighFrequencyRestorationAudioProcessor.State.NO_CUTOFF ||
+            rig.p.state == HighFrequencyRestorationAudioProcessor.State.FULL_BAND)
+        val pass = rig.passedThrough
+        rig.feed(bandLimitedNoise(48_000, -6.0, null, 0.5, seed = 4).copyOfRange(0, 8_192))
+        assertTrue("back to the zero-copy pass-through", rig.passedThrough > pass)
+    }
+
+    @Test
+    fun `frames too quiet to tell a cut from the noise floor decide nothing`() {
+        // Float, so no 16-bit floor fills the empty band: only the quiet gate (QUIET_MARGIN_DB) keeps it from deciding.
+        val rig = Rig(44_100, C.ENCODING_PCM_FLOAT)
+        rig.feed(bandLimitedNoise(44_100, -6.0, 16_000.0, 0.01))
+        assertEquals(HighFrequencyRestorationAudioProcessor.State.MEASURING, rig.p.state)
+        assertEquals(0, rig.processed)
+        // Loud enough later: decided (re-measured at the watch's pace, one frame in WATCH_STRIDE).
+        rig.feed(bandLimitedNoise(44_100, -6.0, 16_000.0, 0.5, seed = 9))
+        rig.feed(bandLimitedNoise(44_100, -6.0, 16_000.0, 0.5, seed = 10))
+        rig.feed(bandLimitedNoise(44_100, -6.0, 16_000.0, 0.5, seed = 11))
+        assertEquals(HighFrequencyRestorationAudioProcessor.State.ENGAGED, rig.p.state)
+        assertEquals(16_000.0, rig.p.measuredCutoffHz.toDouble(), CodecCutoffDetector.BAND_HZ)
+    }
+
+    // ---- review 1: which track is playing, gapless boundaries and flushes ----
+
+    @Test
+    fun `a gapless successor with the same codec carries the cutoff over, without a gap`() {
+        val rate = 48_000
+        val rig = Rig(rate, C.ENCODING_PCM_FLOAT, uid = "A")
+        val a = bandLimitedNoise(rate, -6.0, 16_000.0, 0.5, seed = 1)
+        val ya = engaged(rig, a)
+        val steady = bandDb(DoubleArray(a.size) { ya[it] - a[it].toFloat() }, rate, 16_500.0, 17_500.0, a.size / 2)
+        // The decoder reports B's format ahead of its audio (as it does), then the sink reaches B.
+        rig.p.onSourceFormat("B", MimeTypes.AUDIO_AAC)
+        rig.p.flush(period("B"))
+        val pass = rig.passedThrough
+        val b = bandLimitedNoise(rate, -6.0, 16_000.0, 0.5, seed = 2)
+        val yb = rig.feed(b.copyOfRange(0, 8_192))
+        assertEquals(HighFrequencyRestorationAudioProcessor.State.ENGAGED, rig.p.state)
+        assertTrue(rig.p.carriedOver)
+        assertEquals("no pass-through block at the boundary", pass, rig.passedThrough)
+        val first = bandDb(DoubleArray(8_192) { yb[it] - b[it].toFloat() }, rate, 16_500.0, 17_500.0)
+        assertEquals("the added treble goes on at its level", steady, first, 3.0)
+        rig.feed(b)
+        assertFalse("then confirmed by B's own measurement", rig.p.carriedOver)
+        assertEquals(HighFrequencyRestorationAudioProcessor.State.ENGAGED, rig.p.state)
+    }
+
+    @Test
+    fun `a carried-over cutoff is dropped at once when the new track has content above it`() {
+        val rate = 48_000
+        val rig = Rig(rate, C.ENCODING_PCM_FLOAT, uid = "A")
+        engaged(rig, bandLimitedNoise(rate, -6.0, 14_000.0, 0.5))
+        rig.p.onSourceFormat("B", MimeTypes.AUDIO_AAC)
+        rig.p.flush(period("B"))
+        val b = bandLimitedNoise(rate, -6.0, null, 0.5, seed = 5)
+        var t = 0
+        while (rig.p.state == HighFrequencyRestorationAudioProcessor.State.ENGAGED && t < b.size) {
+            rig.feed(b.copyOfRange(t, t + 1024))
+            t += 1024
+        }
+        // One analysed frame (4096 samples, ~85 ms) is enough.
+        assertTrue("dropped after $t samples", t <= 2 * CodecCutoffDetector.FFT_SIZE)
+        rig.feed(b.copyOfRange(t, t + rate / 5))
+        val pass = rig.passedThrough
+        rig.feed(b.copyOfRange(0, 4_096))
+        assertTrue("ramped out, then the zero-copy pass-through", rig.passedThrough > pass)
+    }
+
+    @Test
+    fun `a lossless track after a lossy one never gets the effect, even when its format arrives late (review 1, item 4)`() {
+        for (late in listOf(false, true)) {
+            val rate = 44_100
+            val rig = Rig(rate, C.ENCODING_PCM_16BIT, uid = "A")
+            engaged(rig, bandLimitedNoise(rate, -6.0, 16_000.0, 0.5))
+            if (!late) rig.p.onSourceFormat("B", MimeTypes.AUDIO_FLAC)
+            rig.p.flush(period("B"))
+            val flac = bandLimitedNoise(rate, -6.0, 16_000.0, 0.5, seed = 6)
+            // Unknown or lossless: it ramps out over RAMP_SECONDS (never in), then hands every block on untouched.
+            rig.feed(flac.copyOfRange(0, rate / 5))
+            assertEquals(HighFrequencyRestorationAudioProcessor.State.NOT_LOSSY, rig.p.state)
+            if (late) rig.p.onSourceFormat("B", MimeTypes.AUDIO_FLAC)
+            val processed = rig.processed
+            rig.feed(flac)
+            assertEquals("late=$late: nothing processed on the FLAC track after the ramp", processed, rig.processed)
+            assertEquals(HighFrequencyRestorationAudioProcessor.State.NOT_LOSSY, rig.p.state)
+        }
+    }
+
+    @Test
+    fun `the next track's format arriving early does not disturb the one playing`() {
+        val rig = Rig(48_000, C.ENCODING_PCM_FLOAT, uid = "A")
+        val x = bandLimitedNoise(48_000, -6.0, 16_000.0, 0.5)
+        engaged(rig, x)
+        rig.p.onSourceFormat("B", MimeTypes.AUDIO_FLAC)
+        val pass = rig.passedThrough
+        rig.feed(x.copyOfRange(0, 24_000))
+        assertEquals(HighFrequencyRestorationAudioProcessor.State.ENGAGED, rig.p.state)
+        assertEquals("A keeps its effect until the sink reaches B", pass, rig.passedThrough)
+    }
+
+    @Test
+    fun `a seek keeps the effect running instead of cutting it off (review 1, item 5)`() {
+        val rate = 48_000
+        val rig = Rig(rate, C.ENCODING_PCM_FLOAT, uid = "A")
+        val x = bandLimitedNoise(rate, -6.0, 16_000.0, 0.5)
+        val y0 = engaged(rig, x)
+        val steady = bandDb(DoubleArray(x.size) { y0[it] - x[it].toFloat() }, rate, 16_500.0, 17_500.0, x.size / 2)
+        rig.p.flush(period("A"))
+        val y = rig.feed(x.copyOfRange(10_000, 10_000 + 4_096))
+        val first = bandDb(DoubleArray(4_096) { y[it] - x[10_000 + it].toFloat() }, rate, 16_500.0, 17_500.0)
+        assertEquals(HighFrequencyRestorationAudioProcessor.State.ENGAGED, rig.p.state)
+        assertEquals("no ramp from silence after the seek", steady, first, 3.0)
     }
 
     // ---- safety ----
@@ -329,8 +536,46 @@ class HighFrequencyRestorationAudioProcessorTest {
         assertTrue("treble still added", bandDb(after, 48_000, 16_500.0, 17_500.0) - bandDb(x, 48_000, 16_500.0, 17_500.0, 4_096) > 30)
     }
 
+    /** Folded share of the added band above [fc], in dB, for an engaged processor fed a multitone (exact bins). */
+    private fun foldedShareDb(rate: Int, fc: Double): Double {
+        val n = 1 shl 15
+        val rnd = Random(3)
+        val ks = (0 until 60).map { (n * 2_000.0 * ((rate / 2.0 - 200) / 2_000.0).pow(it / 59.0) / rate).roundToInt() }
+            .distinct().filter { it.toDouble() * rate / n < fc - 50 }
+        val phase = ks.associateWith { rnd.nextDouble() * 2 * PI }
+        val reps = 6
+        val x = DoubleArray(n * reps) { t -> ks.sumOf { k -> (k.toDouble() * rate / n / 1_000).pow(-0.5) * cos(2 * PI * k * t / n + phase.getValue(k)) } }
+        val peak = x.maxOf { abs(it) }
+        for (i in x.indices) x[i] = x[i] / peak * 0.5
+        val rig = Rig(rate, C.ENCODING_PCM_FLOAT)
+        engaged(rig, bandLimitedNoise(rate, -6.0, fc, 0.5))
+        val y = rig.feed(x)
+        assertEquals(HighFrequencyRestorationAudioProcessor.State.ENGAGED, rig.p.state)
+        val last = n * (reps - 1)
+        val re = DoubleArray(n) { y[last + it] - x[last + it].toFloat() }
+        val im = DoubleArray(n)
+        val (c, s) = tables(n)
+        CodecCutoffDetector.fft(re, im, c, s)
+        val legit = HashSet<Int>()
+        val folded = HashSet<Int>()
+        for (a in ks) for (b in ks) {
+            if (a + b <= n / 2) legit.add(a + b) else folded.add(n - a - b)
+            legit.add(abs(a - b))
+        }
+        var total = 0.0
+        var fold = 0.0
+        for (k in kotlin.math.ceil(fc * n / rate).toInt() until n / 2) {
+            val p = re[k] * re[k] + im[k] * im[k]
+            total += p
+            if (k in folded && k !in legit) fold += p
+        }
+        return 10 * log10(fold / total + 1e-30)
+    }
+
     private companion object {
         fun bytes(encoding: Int) = if (encoding == C.ENCODING_PCM_FLOAT) 4 else 2
+
+        fun period(uid: Any): AudioProcessor.StreamMetadata = AudioProcessor.StreamMetadata.Builder().setPeriodUid(uid).build()
 
         fun block(encoding: Int, x: DoubleArray, from: Int, len: Int): ByteBuffer {
             val buf = ByteBuffer.allocateDirect(len * 2 * bytes(encoding)).order(ByteOrder.nativeOrder())

@@ -4232,13 +4232,13 @@ class MusicService :
                 if (!isSecondary) addListener(this@MusicService)
                 addAnalyticsListener(PlaybackStatsListener(false, this@MusicService))
                 addAnalyticsListener(audioTrackDiagnosticsListener)
-                // Row 1200: the decoder's input format tells the processor which codec each new stream comes from.
+                // Row 1200: the decoder's input format tells the processor which codec each new stream (period) comes from.
                 addAnalyticsListener(object : AnalyticsListener {
                     override fun onAudioInputFormatChanged(
                         eventTime: AnalyticsListener.EventTime,
                         format: androidx.media3.common.Format,
                         decoderReuseEvaluation: androidx.media3.exoplayer.DecoderReuseEvaluation?,
-                    ) = highFrequencyRestorer.onSourceFormat(format.sampleMimeType)
+                    ) = highFrequencyRestorer.onSourceFormat(eventTime.mediaPeriodId?.periodUid, format.sampleMimeType)
                 })
                 // Debug-only video-swap latency probe (see videoSwapDebugListener). Registered on every
                 // player instance so it survives the crossfade publish of a new main player; it only logs
@@ -12074,6 +12074,8 @@ class MusicService :
                         audioSinkConfig: androidx.media3.exoplayer.audio.AudioSink.AudioSinkConfig,
                     ) {
                         val inputFormat = audioSinkConfig.format
+                        // Row 1200 (review 1): the period this stream starts, for the float route's flush (no period id).
+                        highFrequencyRestorer.onSinkConfigured(audioSinkConfig.mediaPeriodId?.periodUid)
                         tapEncoding = inputFormat.pcmEncoding
                         tapSampleRate = inputFormat.sampleRate
                         tapChannels = inputFormat.channelCount

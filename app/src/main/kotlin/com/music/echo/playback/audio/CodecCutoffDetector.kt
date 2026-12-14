@@ -1,27 +1,41 @@
 package iad1tya.echo.music.playback.audio
 
 import kotlin.math.PI
-import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
- * Row 1200: finds a lossy codec's low-pass cutoff in a short stretch of one track, once (audio thread, see
- * [HighFrequencyRestorationAudioProcessor]). Fed mono samples; after [ANALYSIS_FRAMES] non-silent frames of [FFT_SIZE]
- * samples it is [done] and [cutoffHz] says where the spectrum falls off a cliff, or null if it does not.
+ * Row 1200: finds a lossy codec's low-pass cutoff (audio thread, see [HighFrequencyRestorationAudioProcessor]). Fed mono
+ * samples. Each analysed frame of [FFT_SIZE] samples leaves its band powers in [frameBands] (the processor checks each
+ * one against the cutoff it is using, review 1); after [ANALYSIS_FRAMES] of them [done] is true and [result] reads the
+ * cut from their median.
  *
- * Cost: one 4096-point FFT per 4096 samples fed (one every ~85 ms of audio) until it is done, ~1.4 s of music per track;
- * nothing after that. Memory: ~170 KB while measuring (five 4096-double arrays), released when done.
+ * Cost: one 4096-point FFT per analysed frame. While a track is first measured every frame is analysed (~1.4 s of music);
+ * after that, or when [stride] is raised, one frame out of [stride], the rest skipped without reading them
+ * ([skippable]). Memory: ~170 KB (five 4096-double arrays) while the detector exists.
  *
  * How: each frame's power spectrum (Hann window) is summed into [BAND_HZ]-wide bands; the per-band MEDIAN over the frames
  * (robust to a transient, a fade or a few milliseconds of the previous track) is searched for the lowest band edge
  * above which EVERY band is at least [CLIFF_DB] under the mean of the [WINDOW_HZ] just below the edge. A codec cut is a
  * cliff (the encoder codes nothing above it); music rolls off gently, so its next bands are never that far down, and a
- * notch that comes back up is not a cut.
+ * notch that comes back up is not a cut. A cliff whose kHz below is too quiet to tell from the 16-bit noise floor
+ * ([quietFloor]) decides nothing ([Cut.TooQuiet]): the processor measures again instead of trusting it.
  */
 internal class CodecCutoffDetector(val sampleRate: Int) {
+
+    /** What a spectrum says about the codec's cutoff. */
+    sealed interface Cut {
+        /** A cliff at [hz] (a band edge), on a level loud enough to trust. */
+        data class At(val hz: Int) : Cut
+
+        /** No cliff: the spectrum continues to the top. */
+        data object None : Cut
+
+        /** The lowest cliff sits on too quiet a band to tell it from the noise floor: decide nothing. */
+        data object TooQuiet : Cut
+    }
 
     private val bandCount = (sampleRate / 2.0 / BAND_HZ).toInt()
     private val window = DoubleArray(FFT_SIZE) { 0.5 - 0.5 * cos(2.0 * PI * it / FFT_SIZE) }
@@ -34,25 +48,56 @@ internal class CodecCutoffDetector(val sampleRate: Int) {
     private var filled = 0
     private var framePeak = 0.0
     private var frames = 0
+    private var skipLeft = 0
 
-    /** True once [ANALYSIS_FRAMES] non-silent frames have been measured. */
+    /** Band powers of the last analysed frame. */
+    val frameBands = DoubleArray(bandCount)
+
+    /** [quietFloor] for this sample rate. */
+    val floor = quietFloor(sampleRate)
+
+    /** One frame out of [stride] is analysed (1 = every frame). The others are skipped. */
+    var stride = 1
+
+    /** True once [ANALYSIS_FRAMES] non-silent frames have been collected for the median. */
     val done: Boolean get() = frames >= ANALYSIS_FRAMES
 
-    /** Feeds one mono sample; returns [done]. Silent frames (peak under [SILENCE_PEAK]) are dropped. */
-    fun add(sample: Double): Boolean {
-        if (done) return true
-        frame[filled++] = sample
-        framePeak = maxOf(framePeak, abs(sample))
-        if (filled == FFT_SIZE) {
-            if (framePeak >= SILENCE_PEAK) analyse(bands[frames++])
-            filled = 0
-            framePeak = 0.0
-        }
-        return done
+    /** Samples the detector will ignore next: the caller may [skip] them without reading them. */
+    val skippable: Int get() = skipLeft
+
+    fun skip(samples: Int) {
+        skipLeft -= samples.coerceAtMost(skipLeft)
     }
 
-    /** The cutoff in Hz (a band edge), or null when the median spectrum has no cliff. Only meaningful once [done]. */
-    fun cutoffHz(): Int? {
+    /**
+     * Feeds one mono sample; returns true when it completed a non-silent frame, now analysed into [frameBands] (and, until
+     * [done], kept for the median). A silent frame (peak under [SILENCE_PEAK]) is dropped.
+     */
+    fun add(sample: Double): Boolean {
+        frame[filled++] = sample
+        val a = if (sample < 0) -sample else sample
+        if (a > framePeak) framePeak = a
+        if (filled < FFT_SIZE) return false
+        filled = 0
+        val loud = framePeak >= SILENCE_PEAK
+        framePeak = 0.0
+        skipLeft = (stride - 1).coerceAtLeast(0) * FFT_SIZE
+        if (!loud) return false
+        analyse(frameBands)
+        if (frames < ANALYSIS_FRAMES) frameBands.copyInto(bands[frames++])
+        return true
+    }
+
+    /** Drops the collected frames to measure again (the buffers are kept). */
+    fun restart() {
+        frames = 0
+        filled = 0
+        framePeak = 0.0
+        skipLeft = 0
+    }
+
+    /** The cut read from the median of the collected frames. Only meaningful once [done]. */
+    fun result(): Cut {
         val median = DoubleArray(bandCount)
         val column = DoubleArray(ANALYSIS_FRAMES)
         for (j in 0 until bandCount) {
@@ -60,10 +105,11 @@ internal class CodecCutoffDetector(val sampleRate: Int) {
             column.sort()
             median[j] = (column[ANALYSIS_FRAMES / 2 - 1] + column[ANALYSIS_FRAMES / 2]) / 2.0
         }
-        return cutoffFromBands(median, BAND_HZ)
+        return search(median, BAND_HZ, SEARCH_FROM_HZ, floor)
     }
 
     private fun analyse(into: DoubleArray) {
+        into.fill(0.0)
         for (i in 0 until FFT_SIZE) {
             re[i] = frame[i] * window[i]
             im[i] = 0.0
@@ -90,7 +136,7 @@ internal class CodecCutoffDetector(val sampleRate: Int) {
 
         /**
          * 16 frames, ~1.4 s of music at 44.1/48 kHz. The per-band median of 16 frames ignores up to 7 odd frames (a hit, a
-         * fade, the previous track's last milliseconds before the decoder's new-source event reaches the processor).
+         * fade, the previous track's last milliseconds before the new track's identity reaches the processor).
          */
         const val ANALYSIS_FRAMES = 16
 
@@ -108,6 +154,13 @@ internal class CodecCutoffDetector(val sampleRate: Int) {
         const val CLIFF_DB = 20.0
 
         /**
+         * How far over the 16-bit noise floor the kHz below a cliff must sit for the cliff to count (review 1): [CLIFF_DB]
+         * to see the drop at all, plus 10 dB for the spread of one band's power from frame to frame (the max of ~40 noise
+         * bands of ~23 bins each). Below that a "cliff" may only be a quiet passage, and nothing is decided from it.
+         */
+        const val QUIET_MARGIN_DB = CLIFF_DB + 10.0
+
+        /**
          * Lowest edge searched. FFmpeg's AAC encoder cuts stereo music at 48 kb/s at 5.75 kHz
          * (libavcodec/psymodel.h AAC_CUTOFF_FROM_BITRATE); starting at 5 kHz such a low cut is found (and then left alone,
          * HighFrequencyRestorationAudioProcessor.ENGAGE_FROM_HZ) instead of being mistaken for a higher edge.
@@ -117,21 +170,52 @@ internal class CodecCutoffDetector(val sampleRate: Int) {
         private val CLIFF_RATIO = 10.0.pow(CLIFF_DB / 10.0)
 
         /**
-         * The search itself, on per-band powers [bands] of width [bandHz] starting at 0 Hz: the lowest edge (with at least
-         * two bands above it) above which every band is [CLIFF_DB] or more under the [WINDOW_HZ] below it. Pure, for the
-         * tests. A cut inside a band lands on the next edge up (the partly filled band is not under the cliff).
+         * Power of one [BAND_HZ] band of 16-bit quantisation noise in [analyse]'s units, times [QUIET_MARGIN_DB]. The noise
+         * is white with variance q^2/12 (q = 1/32768); a Hann-windowed bin of white noise carries variance x sum(w^2)
+         * = variance x 3N/8, and a band holds BAND_HZ x N / sampleRate bins.
          */
-        fun cutoffFromBands(bands: DoubleArray, bandHz: Double): Int? {
+        fun quietFloor(sampleRate: Int): Double {
+            val q = 1.0 / 32768.0
+            val binsPerBand = BAND_HZ * FFT_SIZE / sampleRate
+            val noiseBand = q * q / 12.0 * (3.0 * FFT_SIZE / 8.0) * binsPerBand
+            return noiseBand * 10.0.pow(QUIET_MARGIN_DB / 10.0)
+        }
+
+        /**
+         * The search itself, on per-band powers [bands] of width [bandHz] starting at 0 Hz: the lowest edge at or above
+         * [fromHz] (with at least two bands above it) above which every band is [CLIFF_DB] or more under the [WINDOW_HZ]
+         * below it. That edge counts only if the window below is at least [floor]. Pure, for the tests. A cut inside a band
+         * lands on the next edge up (the partly filled band is not under the cliff).
+         */
+        fun search(bands: DoubleArray, bandHz: Double, fromHz: Double, floor: Double): Cut {
             val w = (WINDOW_HZ / bandHz).roundToInt()
-            val from = maxOf(w, (SEARCH_FROM_HZ / bandHz).roundToInt())
+            val from = maxOf(w, (fromHz / bandHz).roundToInt())
             // Highest band above each edge, computed once from the top.
             val maxAbove = DoubleArray(bands.size + 1)
             for (j in bands.size - 1 downTo 0) maxAbove[j] = maxOf(bands[j], maxAbove[j + 1])
             for (e in from..bands.size - 2) {
                 val below = mean(bands, e - w, e)
-                if (below > 0.0 && maxAbove[e] * CLIFF_RATIO <= below) return (e * bandHz).roundToInt()
+                if (below > 0.0 && maxAbove[e] * CLIFF_RATIO <= below) {
+                    return if (below >= floor) Cut.At((e * bandHz).roundToInt()) else Cut.TooQuiet
+                }
             }
-            return null
+            return Cut.None
+        }
+
+        /**
+         * Review 1: true when [bands] (one frame) show real content above [cutoffHz]: the [WINDOW_HZ] below it is at least
+         * [floor] and some band from one band above the edge up is within [CLIFF_DB] of it. The band right at the edge is
+         * skipped: the cut is only known to one band.
+         */
+        fun contentAbove(bands: DoubleArray, bandHz: Double, cutoffHz: Int, floor: Double): Boolean {
+            val w = (WINDOW_HZ / bandHz).roundToInt()
+            val e = (cutoffHz / bandHz).roundToInt()
+            if (e - w < 0 || e + 1 >= bands.size) return false
+            val below = mean(bands, e - w, e)
+            if (below < floor) return false
+            var top = 0.0
+            for (j in e + 1 until bands.size) if (bands[j] > top) top = bands[j]
+            return top * CLIFF_RATIO > below
         }
 
         private fun mean(a: DoubleArray, from: Int, to: Int): Double {

@@ -85,9 +85,13 @@ class HighFrequencyRestorationWiringGuardTest {
                     "                                    highFrequencyRestorer, // row 1200",
             ),
         )
-        // The codec comes from the decoder's input format (the sink's PCM format carries no codec mime).
+        // The codec comes from the decoder's input format (the sink's PCM format carries no codec mime), tied to its
+        // period; the float route's flush carries no period id, so its sink configure reports it (review 1, item 4).
         assertTrue(service.contains("override fun onAudioInputFormatChanged("))
-        assertTrue(service.contains(") = highFrequencyRestorer.onSourceFormat(format.sampleMimeType)"))
+        assertTrue(service.contains(") = highFrequencyRestorer.onSourceFormat(eventTime.mediaPeriodId?.periodUid, format.sampleMimeType)"))
+        val configure = service.substringAfter("audioSinkConfig: androidx.media3.exoplayer.audio.AudioSink.AudioSinkConfig,\n                    ) {")
+            .substringBefore("super.configure(delegateConfig)")
+        assertTrue(configure.contains("highFrequencyRestorer.onSinkConfigured(audioSinkConfig.mediaPeriodId?.periodUid)"))
         // The audio thread reads the switch from a hint kept in step with the preference.
         assertTrue(service.contains("@Volatile internal var highFrequencyRestorationHint: Boolean = iad1tya.echo.music.constants.HighFrequencyRestorationDefault"))
         assertTrue(service.contains("highFrequencyRestorationHint = on"))
