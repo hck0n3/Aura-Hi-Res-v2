@@ -180,6 +180,39 @@ class NativeTombstoneSummaryTest {
     }
 
     @Test
+    fun `quoted text in the abort message is never written - review of row 1264`() {
+        val clean = NativeTombstoneSummary.sanitizeAbortMessage(
+            "JNI DETECTED ERROR IN APPLICATION: input is not valid Modified UTF-8: illegal start byte 0xf0\n" +
+                "    string: 'Mi Canción Favorita 🎵'\n    in call to NewStringUTF from java.lang.String \"Otro Título\" " +
+                "terminating due to uncaught exception: std::runtime_error: \"Artista - Canción\"",
+        )
+        assertFalse(clean, clean.contains("Canción"))
+        assertFalse(clean, clean.contains("Título"))
+        assertFalse(clean, clean.contains("Artista"))
+        assertTrue(clean, clean.contains("string: '<text>'"))
+        assertTrue(clean, clean.contains("java.lang.String \"<text>\""))
+        assertTrue(clean, clean.startsWith("JNI DETECTED ERROR IN APPLICATION"))
+    }
+
+    @Test
+    fun `a huge abort message is cut before any regex runs - review of row 1264`() {
+        val huge = "a".repeat(NativeTombstoneSummary.MAX_KEPT_BYTES)
+        val started = System.nanoTime()
+        val clean = NativeTombstoneSummary.sanitizeAbortMessage(huge)
+        val ms = (System.nanoTime() - started) / 1_000_000
+        assertEquals(NativeTombstoneSummary.ABORT_MAX_CHARS + 1, clean.length)
+        assertTrue("took $ms ms", ms < 2_000)
+        val src = read("app/src/main/kotlin/com/music/echo/utils/NativeTombstoneSummary.kt")
+            .substringAfter("fun sanitizeAbortMessage(raw: String): String {")
+        assertTrue(src, src.trimStart().startsWith("var text = raw.take(ABORT_SCAN_MAX_CHARS)"))
+        assertTrue(src.indexOf("raw.take(ABORT_SCAN_MAX_CHARS)") < src.indexOf("EMAIL.replace"))
+
+        val cutQuote = NativeTombstoneSummary.sanitizeAbortMessage("JNI string: 'Mi Canción " + "x".repeat(5000) + "'")
+        assertFalse(cutQuote, cutQuote.contains("Canción"))
+        assertTrue(cutQuote, cutQuote.startsWith("JNI string: '<text>"))
+    }
+
+    @Test
     fun `abort message in the tombstone goes through the sanitizer`() {
         val out = NativeTombstoneSummary.summarize(
             ByteArrayInputStream(tombstone(abort = "bad file '/storage/emulated/0/Music/Secret Title.mp3'")),
@@ -221,6 +254,28 @@ class NativeTombstoneSummaryTest {
         assertTrue(reader, reader.contains("Build.VERSION.SDK_INT < Build.VERSION_CODES.S"))
         assertTrue(reader, reader.contains("stream.use { NativeTombstoneSummary.summarize(it) }"))
         assertTrue(reader, reader.contains(".getOrNull()"))
+    }
+
+    @Test
+    fun `native crashes listed before this update get their tombstone read once - review of row 1264`() {
+        val src = read("app/src/main/kotlin/com/music/echo/utils/ExitReasonReporter.kt")
+        val collect = src.substringAfter("private fun collectInternal(").substringBefore("val prefs =")
+        // Before the early return on an empty list, so the one-time pass is always marked done on the first start.
+        assertTrue(collect, collect.contains("runCatching { rereadListedNativeCrashesOnce(context, records) }"))
+        assertTrue(collect.indexOf("rereadListedNativeCrashesOnce") < collect.indexOf("if (records.isEmpty()) return"))
+
+        val once = src.substringAfter("private fun rereadListedNativeCrashesOnce(", "").substringBefore("fun resetWatermark")
+        assertTrue("rereadListedNativeCrashesOnce missing", once.isNotEmpty())
+        assertTrue(once, once.contains("if (prefs.getBoolean(KEY_TOMBSTONE_REREAD_DONE, false)) return"))
+        assertTrue(once, once.contains("it.reason == ApplicationExitInfo.REASON_CRASH_NATIVE && it.timestamp <= lastSeen"))
+        assertTrue(once, once.contains("readNativeTombstone(info)"))
+        assertTrue(once, once.contains("Timber.w(\"CRASH_NATIVE"))
+        // Marked done only once the summaries are on disk (or when there was nothing to write).
+        assertTrue(once, once.contains("AppLogger.appendExitReasons(context, text) { markDone() }"))
+        assertTrue(once, once.contains("putBoolean(KEY_TOMBSTONE_REREAD_DONE, true)"))
+        // The exit line itself is not repeated: no formatRecord here.
+        assertFalse(once, once.contains("formatRecord("))
+        assertTrue(src.contains("KEY_TOMBSTONE_REREAD_DONE = \"exit_reasons_tombstone_reread_1264\""))
     }
 
     @Test

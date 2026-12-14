@@ -61,6 +61,9 @@ object ExitReasonReporter {
     private const val PREFS_NAME = "app_prefs"
     private const val KEY_LAST_SEEN = "exit_reasons_last_ts"
 
+    /** Row 1264 (review): set once the native crashes already listed before the tombstone reader existed were re-read. */
+    private const val KEY_TOMBSTONE_REREAD_DONE = "exit_reasons_tombstone_reread_1264"
+
     /**
      * Reads every process-exit record newer than the stored watermark and appends it to the exit
      * log. Safe to call unconditionally: it no-ops below API 30 and never throws.
@@ -86,6 +89,7 @@ object ExitReasonReporter {
         val records = runCatching {
             activityManager.getHistoricalProcessExitReasons(context.packageName, 0, MAX_RECORDS)
         }.getOrNull().orEmpty()
+        runCatching { rereadListedNativeCrashesOnce(context, records) }
         if (records.isEmpty()) return
 
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -124,6 +128,35 @@ object ExitReasonReporter {
             // low-memory kill moments after startup would lose, re-importing the same records.
             prefs.edit().putLong(KEY_LAST_SEEN, newest).commit()
         }
+    }
+
+    /**
+     * Row 1264 (review): the watermark survives updates, so a CRASH_NATIVE listed by an older build (the owner's beta 19,
+     * `status=6`) counts as seen and its tombstone would never be read. Once per install, the native crashes Android still
+     * keeps BEHIND the watermark get their tombstone summary written, under a short pointer to their already listed line
+     * (the line itself is not repeated). Records ahead of the watermark are left to [collectInternal], which reads theirs.
+     */
+    @RequiresApi(Build.VERSION_CODES.R)
+    private fun rereadListedNativeCrashesOnce(context: Context, records: List<ApplicationExitInfo>) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (prefs.getBoolean(KEY_TOMBSTONE_REREAD_DONE, false)) return
+        val storedLastSeen = prefs.getLong(KEY_LAST_SEEN, 0L)
+        val lastSeen = if (storedLastSeen > System.currentTimeMillis()) 0L else storedLastSeen
+        val format = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
+        val text = buildString {
+            records
+                .filter { it.reason == ApplicationExitInfo.REASON_CRASH_NATIVE && it.timestamp <= lastSeen }
+                .sortedBy { it.timestamp }
+                .forEach { info ->
+                    val summary = readNativeTombstone(info) ?: return@forEach
+                    val time = format.format(Date(info.timestamp))
+                    append("--- tombstone of the CRASH_NATIVE of ").append(time).append(" listed above (read once after the update) ---\n")
+                    append(summary)
+                    Timber.w("CRASH_NATIVE %s (listed before, read once after the update)\n%s", time, summary.trimEnd())
+                }
+        }
+        val markDone = { prefs.edit().putBoolean(KEY_TOMBSTONE_REREAD_DONE, true).commit() }
+        if (text.isEmpty()) markDone() else AppLogger.appendExitReasons(context, text) { markDone() }
     }
 
     /**

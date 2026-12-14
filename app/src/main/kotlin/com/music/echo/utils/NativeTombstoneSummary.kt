@@ -154,16 +154,30 @@ internal object NativeTombstoneSummary {
         "/(?:data/user(?:_de)?/\\d+|data/data|data/media|storage|sdcard|mnt/media_rw|mnt/user)/[^\"'<>]+?(?=: |[\"'<>]|\\z)",
     )
 
+    /** Quoted text: an ART/JNI abort (`string: '…'`, `java.lang.String "…"`) or a C++ `what()` can quote a song title. */
+    private val QUOTED = Regex("'[^']*'|\"[^\"]*\"")
+    private val PLACEHOLDER = Regex("<(?:path|email|query|text)>")
+    private val UNCLOSED_QUOTE = Regex("(['\"])[^'\"]*\\z")
+
+    /** The regexes below never see more than this, so a huge abort message costs nothing (row 1264, review). */
+    const val ABORT_SCAN_MAX_CHARS = 4096
+
     /**
-     * One line, no URL query, no private file path, no email, at most [ABORT_MAX_CHARS] characters. A path in
-     * shared storage carries folder and file names (song titles), so the whole path goes, spaces included.
+     * One line, no URL query, no private file path, no email, no quoted text, at most [ABORT_MAX_CHARS] characters. A
+     * path in shared storage carries folder and file names (song titles), so the whole path goes, spaces included.
      */
     fun sanitizeAbortMessage(raw: String): String {
-        var text = raw.replace('\r', ' ').replace('\n', ' ').replace('\t', ' ')
+        var text = raw.take(ABORT_SCAN_MAX_CHARS).replace('\r', ' ').replace('\n', ' ').replace('\t', ' ')
         text = text.filter { it >= ' ' }
         text = EMAIL.replace(text, "<email>")
         text = URL_QUERY.replace(text, "$1?<query>")
         text = PRIVATE_PATH.replace(text, "<path>")
+        text = QUOTED.replace(text) { match ->
+            val inner = match.value.substring(1, match.value.length - 1)
+            if (PLACEHOLDER.matches(inner)) match.value else "${match.value[0]}<text>${match.value[0]}"
+        }
+        // Cut at ABORT_SCAN_MAX_CHARS, a quote whose closing mark was past the cut still hides what follows it.
+        if (raw.length > ABORT_SCAN_MAX_CHARS) text = UNCLOSED_QUOTE.replace(text, "$1<text>")
         text = text.trim()
         return if (text.length > ABORT_MAX_CHARS) text.take(ABORT_MAX_CHARS) + "…" else text
     }
