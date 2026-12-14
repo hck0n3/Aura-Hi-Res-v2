@@ -78,7 +78,7 @@ class AuraCoverFocusTest {
         val root = generateSequence(File("").absoluteFile) { it.parentFile }
             .first { File(it, "settings.gradle.kts").isFile }
         fun src(path: String) = File(root, "app/src/main/kotlin/com/music/echo/$path").readText()
-        assertTrue(src("ui/screens/YouTubeBrowseScreen.kt").contains("AuraCoverFocusEffect(heroUrl, detailPage = false)"))
+        assertTrue(src("ui/screens/YouTubeBrowseScreen.kt").contains("AuraCoverFocusEffect(heroUrl, detailPage = false, listArt = heroListArt)"))
         assertTrue(src("ui/newui/AuraCoverFocus.kt").contains("AuraCoverFocusEffect(if (newDesignOn && !isTvOrCar) coverUrl else null)"))
         assertTrue(src("ui/newui/AuraCollectionScreens.kt").contains("    AuraPageGround(coverUrl)\n"))
     }

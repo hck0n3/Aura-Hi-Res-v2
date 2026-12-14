@@ -888,6 +888,7 @@ fun AuraLibraryHub(
                                             size = if (compacto) 44.dp else 52.dp,
                                             seed = r.pin.id,
                                             shape = auraTypeVisual(r.contentKind).shape,
+                                            listArt = r.listArt,
                                         )
                                     },
                                     trailing = {
@@ -1014,6 +1015,7 @@ fun AuraLibraryHub(
                                 artworkSize = visual.rowWidth,
                                 typeChip = visual.label.takeIf { r.contentKind != AuraContentKind.Playlist },
                                 generated = auraGeneratedCoverFor(r),
+                                listArt = r.listArt,
                                 onClick = { ActionLog.tap(ActionId.LIB_PIN); openPin(r) },
                                 onLongClick = { ActionLog.tap(ActionId.LIB_PIN_MENU); openPinMenu(r) },
                                 onMenuClick = { openPinMenu(r) },

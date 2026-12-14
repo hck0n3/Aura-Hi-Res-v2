@@ -20,10 +20,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -229,7 +233,9 @@ internal fun AuraFramedArt(
     // Row 1208: no name under it, so the stack sits in the middle of the whole frame.
     val stackTop = (frame - stack) / 2
     val shape = RoundedCornerShape(frame * AuraFrameGeometry.STACK_CORNER)
-    // One decode: the copies ask for the same image at the same size, so they share the cached bitmap.
+    // One request, one decode: the front copy loads the cover and records it ([art]); the two tilted copies draw that recording
+    // (row 1236 second review, rule 7: three requests of the same picture each fetched and decoded it when nothing was cached yet).
+    val art = rememberGraphicsLayer()
     val decodeSide = (decodeTo * AuraFrameGeometry.STACK).roundToInt().coerceAtLeast(64)
     // Row 1236 review (row 1003's fallback): a song's cover standing in, by its id ([seed]), tries the song's own YouTube picture once.
     val fallbackUrl = if (cover.ownArt) null else youtubeCoverOrFallback(seed, null)
@@ -255,16 +261,23 @@ internal fun AuraFramedArt(
                     .clip(shape)
                     .background(Color.Black.copy(alpha = 0.18f)),
             ) {
-                if (artUrl != null) {
+                if (artUrl != null && ghost) {
+                    Box(Modifier.fillMaxSize().drawBehind { drawLayer(art) })
+                } else if (artUrl != null) {
                     AuraStableCoverImage(
                         url = artUrl,
                         contentScale = ContentScale.Crop,
                         decodeTo = decodeSide,
                         seed = seed,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .drawWithContent {
+                                art.record { this@drawWithContent.drawContent() }
+                                drawLayer(art)
+                            },
                         fallbackUrl = fallbackUrl,
-                        // Row 1236: YouTube's 2×2 collage of a list drawn as its first cover — the same request on all three, so one
-                        // decode. Review: only the list's own picture; a song's cover standing in is never cut (it can be a real 2×2).
+                        // Row 1236: YouTube's 2×2 collage of a list drawn as its first cover. Review: only the list's own picture; a
+                        // song's cover standing in is never cut (it can be a real 2×2).
                         listArt = cover.ownArt,
                     )
                 }

@@ -26,8 +26,11 @@ internal class AuraCoverChain private constructor(
     fun originalExhaustedAt(failed: Int): Boolean = failed < originalCount && failed + 1 >= originalCount
 
     companion object {
-        fun of(url: String?, fallbackUrl: String?, request: (String) -> String): AuraCoverChain {
-            val original = stepsOf(url, request)
+        fun of(url: String?, fallbackUrl: String?, request: (String) -> String): AuraCoverChain = of(url, fallbackUrl, request, asIs = null)
+
+        /** [asIs]: one more step of the original, asked exactly as given after its own steps (row 1236: a list's stored picture). */
+        fun of(url: String?, fallbackUrl: String?, request: (String) -> String, asIs: String?): AuraCoverChain {
+            val original = (stepsOf(url, request) + listOfNotNull(asIs?.takeIf { it.isNotBlank() })).distinct()
             val fallback = stepsOf(fallbackUrl, request).filter { it !in original }
             return AuraCoverChain(original + fallback, original.size)
         }

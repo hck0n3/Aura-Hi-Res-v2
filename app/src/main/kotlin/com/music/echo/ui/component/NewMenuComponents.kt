@@ -293,6 +293,8 @@ fun MenuHeaderCover(
     thumbnailUrl: String?,
     circle: Boolean = false,
     isVideo: Boolean = false,
+    /** Row 1236: a YouTube list's own picture (its 2×2 collage drawn as its first cover). */
+    listArt: Boolean = false,
 ) {
     ItemThumbnail(
         thumbnailUrl = thumbnailUrl,
@@ -302,6 +304,7 @@ fun MenuHeaderCover(
         fillBleed = isVideo,
         // Artist avatars are "…=s…" URLs that resize() would break (see ItemThumbnail).
         resize = !circle,
+        listArt = listArt,
         modifier = Modifier.size(MenuHeaderThumbSize),
     )
 }

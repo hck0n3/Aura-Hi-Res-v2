@@ -149,8 +149,13 @@ fun YouTubeBrowseScreen(
     }
     // Row 360: the page wears its own image's colours (not the song playing) while it is shown.
     // Row 1028: a genre page is not an artist / album / playlist page — the new design's flat tone stays the song playing's.
-    AuraCoverFocusEffect(heroUrl, detailPage = false)
-    val bloom = rememberAuraBloomForCover(heroUrl, mediaMetadata?.id)
+    // Row 1236 (owner: «Sí, en todas»): the image is the first playlist's own picture (not the genre's artwork) — YouTube's 2×2
+    // collage shows as its first cover, and the page wears that cover's colours.
+    val heroListArt = remember(result, heroUrl) {
+        heroUrl != null && result?.items.orEmpty().any { section -> section.items.any { it is PlaylistItem && it.thumbnail == heroUrl } }
+    }
+    AuraCoverFocusEffect(heroUrl, detailPage = false, listArt = heroListArt)
+    val bloom = rememberAuraBloomForCover(heroUrl, mediaMetadata?.id, listArt = heroListArt)
 
     val insets = LocalPlayerAwareWindowInsets.current
     val bottomPad = insets.only(WindowInsetsSides.Bottom).asPaddingValues().calculateBottomPadding() + 24.dp
@@ -276,7 +281,7 @@ fun YouTubeBrowseScreen(
                                         .padding(12.dp),
                                 ) {
                                     if (heroUrl != null) {
-                                        AuraCover(thumbnailUrl = heroUrl, size = 96.dp, seed = heroUrl)
+                                        AuraCover(thumbnailUrl = heroUrl, size = 96.dp, seed = heroUrl, listArt = heroListArt)
                                         Spacer(Modifier.width(16.dp))
                                     }
                                     val title = result.title
@@ -315,6 +320,7 @@ fun YouTubeBrowseScreen(
                                 AuraWideTop(
                                     thumbnailUrl = heroUrl,
                                     seed = heroUrl,
+                                    listArt = heroListArt,
                                     lean = rememberLeanMode(),
                                     modifier = Modifier.padding(bottom = 8.dp),
                                     info = { pageTitle(0.dp) },
@@ -335,6 +341,7 @@ fun YouTubeBrowseScreen(
                                         isPlaying = false,
                                         listState = listState,
                                         seed = heroUrl,
+                                        listArt = heroListArt,
                                     )
                                     pageTitle(32.dp)
                                 }

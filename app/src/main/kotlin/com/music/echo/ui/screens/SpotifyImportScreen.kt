@@ -711,7 +711,8 @@ private fun SpotifySourceThumbnail(source: SpotifyImportSourceUi) {
     ) {
         if (!source.thumbnailUrl.isNullOrBlank()) {
             AsyncImage(
-                model = source.thumbnailUrl,
+                // Row 1236 (owner: «Sí, en todas»): Spotify's grid of a list is its first cover.
+                model = iad1tya.echo.music.ui.newui.auraSpotifyMosaicFirst(source.thumbnailUrl.orEmpty()),
                 contentDescription = null,
                 modifier = Modifier.fillMaxSize(),
             )

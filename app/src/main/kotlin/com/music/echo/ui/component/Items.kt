@@ -117,6 +117,8 @@ import iad1tya.echo.music.ui.newui.AuraPalette
 import iad1tya.echo.music.ui.newui.AuraQualityBadge
 import iad1tya.echo.music.ui.newui.AuraShapes
 import iad1tya.echo.music.ui.newui.auraArtworkEdge
+import iad1tya.echo.music.ui.newui.auraListArt
+import iad1tya.echo.music.ui.newui.auraSpotifyMosaicFirst
 import iad1tya.echo.music.ui.newui.AuraType
 import iad1tya.echo.music.ui.newui.LocalAuraFloatingChrome
 import iad1tya.echo.music.ui.utils.resize
@@ -894,6 +896,7 @@ fun PlaylistListItem(
         PlaylistThumbnail(
             thumbnails = playlist.thumbnails,
             fallbackThumbnails = playlist.songCovers,
+            listArt = playlist.playlist.thumbnailUrl != null,
             size = LocalListItemSizing.current.thumbnail,
             placeHolder = {
                 val painter = when (playlist.playlist.name) {
@@ -983,6 +986,7 @@ fun YouTubeListItem(
                     thumbnailRatio = thumbnailRatio,
                     shape = if (item is ArtistItem) CircleShape else RoundedCornerShape(ThumbnailCornerRadius),
                     resize = item !is ArtistItem,
+                    listArt = item is PlaylistItem,
                     modifier = Modifier
                         .height(ListThumbnailSize)
                         .width(ListThumbnailSize * thumbnailRatio)
@@ -1105,6 +1109,7 @@ fun YouTubeGridItem(
             isPlaying = isPlaying,
             shape = if (item is ArtistItem) CircleShape else RoundedCornerShape(ThumbnailCornerRadius),
             resize = item !is ArtistItem,
+            listArt = item is PlaylistItem,
             // HALLAZGO-057: video thumbnails fill their card. On this item's default 16:9 frame
             // the propagated ratio sizes the box to the card (Crop then follows from
             // ratio != 1f); on square frames (HomeScreen forces thumbnailRatio = 1f) fillBleed
@@ -1167,7 +1172,10 @@ fun ItemThumbnail(
     // Artist AVATARS are yt3.ggpht.com "…=s…" URLs; resize() truncates that token at "-s" and produces a
     // 404 (blank circle) — album/song lh3 covers are fine. Pass resize=false for artists to render raw
     // (like the working Onboarding "pick artists" screen). Default true keeps album/song behavior.
-    resize: Boolean = true
+    resize: Boolean = true,
+    // Row 1236 (owner: «No quiero cuadrícula en las listas», «Sí, en todas»): a YouTube list's own picture — its 2×2 collage is
+    // drawn as its first cover ([auraListArt]).
+    listArt: Boolean = false,
 ) {
     // "Recortar las portadas" (default OFF) keeps deciding Crop vs Fit — the skin only changes the FRAME
     // the cover sits in, never whether the image is cropped inside it.
@@ -1195,7 +1203,11 @@ fun ItemThumbnail(
         if (albumIndex == null) {
             AsyncImage(
                 model = ImageRequest.Builder(LocalContext.current)
-                    .data(if (resize) thumbnailUrl?.resize(544, 544) else thumbnailUrl)
+                    .apply {
+                        // Row 1236: Spotify's grid of a list is its first cover, always.
+                        val shown = thumbnailUrl?.let(::auraSpotifyMosaicFirst)?.let { if (resize) it.resize(544, 544) else it }
+                        if (listArt && shown != null) auraListArt(shown, 544) else data(shown)
+                    }
                     .memoryCachePolicy(coil3.request.CachePolicy.ENABLED)
                     .diskCachePolicy(coil3.request.CachePolicy.ENABLED)
                     .networkCachePolicy(coil3.request.CachePolicy.ENABLED)
@@ -1271,7 +1283,9 @@ fun PlaylistThumbnail(
     placeHolder: @Composable () -> Unit,
     shape: Shape,
     cacheKey: String? = null,
-    fallbackThumbnails: List<String> = emptyList()
+    fallbackThumbnails: List<String> = emptyList(),
+    // Row 1236: [thumbnails] is the list's own picture — YouTube's 2×2 collage is drawn as its first cover ([auraListArt]).
+    listArt: Boolean = false,
 ) {
     val cropAlbumArt by rememberPreference(CropAlbumArtKey, false)
     // Same 11 dp artwork radius as `ItemThumbnail`; identity outside a row.
@@ -1301,8 +1315,11 @@ fun PlaylistThumbnail(
         }
         else -> AsyncImage(
             model = ImageRequest.Builder(LocalContext.current)
-                .data(effectiveThumbnails[0].resize(544, 544))
-                .apply {  }
+                .apply {
+                    // Row 1236: Spotify's grid is its first cover, always; the list's own picture (never the songs' standing in) is cut.
+                    val shown = auraSpotifyMosaicFirst(effectiveThumbnails[0]).resize(544, 544)
+                    if (listArt && effectiveThumbnails === thumbnails) auraListArt(shown, 544) else data(shown)
+                }
                 .memoryCachePolicy(coil3.request.CachePolicy.ENABLED)
                 .diskCachePolicy(coil3.request.CachePolicy.ENABLED)
                 .networkCachePolicy(coil3.request.CachePolicy.ENABLED)

@@ -679,6 +679,7 @@ fun PlaylistMenu(
             PlaylistThumbnail(
                 thumbnails = playlist.thumbnails,
                 fallbackThumbnails = playlist.songCovers,
+                listArt = playlist.playlist.thumbnailUrl != null,
                 size = MenuHeaderThumbSize,
                 placeHolder = {
                     Icon(

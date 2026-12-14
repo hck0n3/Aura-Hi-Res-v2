@@ -239,7 +239,7 @@ class ArtistPhotoByNameGuardTest {
         val s = main("ui/newui/AuraContent.kt")
         val image = s.substringAfter("fun AuraStableCoverImage(").substringBefore("/** Upgrade ytimg URLs")
         assertTrue(image.contains("fallbackUrl: String? = null,"))
-        assertTrue(image.contains("val chain = remember(url, fallbackUrl, decodeTo, lean) { AuraCoverChain.of(url, fallbackUrl, ::requestData) }"))
+        assertTrue(image.contains("val chain = remember(url, fallbackUrl, decodeTo, lean, listArt) { AuraCoverChain.of(url, fallbackUrl, ::requestData, asIs = storedListArt) }"))
         // A null URL draws its first step from the start (asked once), never cleared and asked again.
         assertTrue(image.contains("if (url == null && painted != chain.steps.firstOrNull()) {"))
         // The first request is drawn underneath at once, and its failure moves the chain on.

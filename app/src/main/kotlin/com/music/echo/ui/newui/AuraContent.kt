@@ -538,10 +538,19 @@ fun AuraStableCoverImage(
 ) {
     val context = LocalContext.current
     val identity = seed?.takeIf { it.isNotBlank() } ?: url
-    // Row 1236 review: Spotify's grid of a list is its first cover, exactly ([auraSpotifyMosaicFirst]).
-    fun requestData(raw: String) = auraSpotifyMosaicFirst(raw).let { if (decodeTo != null) it.resize(decodeTo, decodeTo) else it }
-    // Row 1236 review: a list's own picture is asked through [auraListArt], cut to [decodeTo] (YouTube's collage → its first cover).
-    fun ImageRequest.Builder.cover(picture: String) = if (listArt) auraListArt(picture, decodeTo ?: AURA_LIST_ART_DEFAULT_PX) else data(picture)
+    // Row 1236 review: Spotify's grid of a list is its first cover, exactly ([auraSpotifyMosaicFirst]); a list's own picture of
+    // YouTube's collage shape is asked whole ([AuraCollage.requestUrl]).
+    fun requestData(raw: String) = auraSpotifyMosaicFirst(raw).let { picture ->
+        (if (listArt) AuraCollage.requestUrl(picture) else null) ?: if (decodeTo != null) picture.resize(decodeTo, decodeTo) else picture
+    }
+    // Row 1236 review: that request is cut ([auraListArt]: YouTube's collage → its first cover); any other step is asked as it is.
+    fun ImageRequest.Builder.cover(picture: String) =
+        if (listArt && AuraCollage.requestUrl(picture) == picture) auraListArt(picture, decodeTo ?: AURA_LIST_ART_DEFAULT_PX) else data(picture)
+    // Row 1236 second review: the list's picture as it is stored, next in the chain when the whole one fails (offline after the
+    // update, a saved `=s576` is the one in the disk cache: drawn as it is rather than no cover).
+    val storedListArt = remember(url, listArt) {
+        if (listArt) url?.let(::auraSpotifyMosaicFirst)?.takeIf { AuraCollage.requestUrl(it).let { whole -> whole != null && whole != it } } else null
+    }
     // Row 1003 (owner 2026-12-06: «En cualquier lado que deba cargar portadas de mi app tiene que cargarlas»): EVERY request,
     // the first one included, goes through the chain (the original's steps, then [fallbackUrl]'s while no valid cover of this item
     // is on screen), each step a distinct request. When the original's steps all failed — whether the fallback loaded or nothing
@@ -549,7 +558,7 @@ fun AuraStableCoverImage(
     // [PhotoRetryGate.RETRY_AFTER_MS]: no loop, no timer.
     // Built once per URL (and size bucket): its regexes never run on a plain recomposition.
     val lean = iad1tya.echo.music.utils.LeanMode.isOn()
-    val chain = remember(url, fallbackUrl, decodeTo, lean) { AuraCoverChain.of(url, fallbackUrl, ::requestData) }
+    val chain = remember(url, fallbackUrl, decodeTo, lean, listArt) { AuraCoverChain.of(url, fallbackUrl, ::requestData, asIs = storedListArt) }
     // The request drawn underneath for this item, and whether it loaded. It starts as the first step (drawn at once, as before) and,
     // once loaded, stays under the next request until that one loads (no empty-plate flash). One that never loaded is no cover.
     var painted by remember(identity) { mutableStateOf(chain.steps.firstOrNull()) }
