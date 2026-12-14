@@ -24,7 +24,8 @@ import kotlin.coroutines.cancellation.CancellationException
  *    ties.
  *  · Answers are read as they COME, not in order, so a finished result is never lost behind a slow provider.
  *  · Among the backups the wait is bounded: one deadline, set at the first displayable answer and never extended; at the
- *    deadline the best answer already in counts (lrc.red, if still pending, is still awaited). Before it, the search only
+ *    deadline the best answer already in counts; if lrc.red is still pending it is still awaited, and backups that answer
+ *    meanwhile still count, so the result is out by lrc.red's own timeout at most. Before it, the search only
  *    waits for a backup that could still beat what is held: with a word-timed result, a word-capable provider
  *    ([Entry.wordCapable]) ahead of it in the order; with a line-timed one, a word-capable provider or one ahead of it in the
  *    order; with plain text, any.
