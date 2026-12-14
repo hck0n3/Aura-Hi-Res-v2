@@ -19,9 +19,9 @@ class ForegroundReconnectGuardTest {
     fun `the backoff wait can be cut short and an old wake-up is dropped first`() {
         val c = read("app/src/main/kotlin/com/music/echo/devicesync/DeviceSyncClient.kt")
         val wait = c.substringAfter("val wait = (2 shl attempt.coerceAtMost(5)).coerceAtMost(60)").substringBefore("fun reconnectNow()")
-        assertTrue(wait.indexOf("wake.tryReceive()") in 0 until wait.indexOf("for (left in wait downTo 1)"))
-        assertTrue(wait.contains("if (withTimeoutOrNull(1_000) { wake.receive() } != null) break"))
-        assertFalse("no fixed sleep left in the countdown", wait.contains("delay(1_000)"))
+        // Row 1276: the 1 Hz countdown became one wait of the whole backoff; a wake-up still cuts it short.
+        assertTrue(wait.indexOf("wake.tryReceive()") in 0 until wait.indexOf("withTimeoutOrNull(wait * 1_000L) { wake.receive() }"))
+        assertFalse("no fixed sleep left in the wait", wait.contains("delay("))
         assertTrue(c.contains("wake.trySend(Unit)"))
     }
 

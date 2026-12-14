@@ -7,6 +7,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -81,10 +82,10 @@ class DeviceSyncClient(private val scope: CoroutineScope) {
                 attempt++
                 val wait = (2 shl attempt.coerceAtMost(5)).coerceAtMost(60)
                 wake.tryReceive() // a wake-up sent while connected is not for this wait
-                for (left in wait downTo 1) {
-                    state.value = DeviceSyncHub.Connection.Retrying(left)
-                    if (withTimeoutOrNull(1_000) { wake.receive() } != null) break
-                }
+                // Row 1276: one wait, not a 1 Hz countdown; and no attempt without a network — the next one starts when it returns.
+                state.value = DeviceSyncHub.Connection.Retrying(wait)
+                withTimeoutOrNull(wait * 1_000L) { wake.receive() }
+                iad1tya.echo.music.utils.NetworkState.online.first { it }
             }
         }
     }
