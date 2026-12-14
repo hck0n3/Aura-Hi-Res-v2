@@ -1501,20 +1501,56 @@ class ReleaseRadarWorker(
         val since = LocalDateTime.ofInstant(Instant.ofEpochMilli(sinceMs), ZoneId.systemDefault()).toLocalDate()
         val followedOn = database.artistsBookmarkedByNameAsc().first()
             .mapNotNull { a -> a.artist.followedByUserAt?.let { a.artist.id to it.toLocalDate() } }.toMap()
-        val library = FollowedReleaseSave.libraryByKey(
+        // Fourth review: only rows stored once the identity proof existed (row 1266, stamped by this pass's start).
+        val provenSinceMs = prefs.getLong(IDENTITY_SINCE_KEY, 0L).takeIf { it > 0L } ?: return
+        val provenSince = LocalDateTime.ofInstant(Instant.ofEpochMilli(provenSinceMs), ZoneId.systemDefault())
+        // Fourth review: a row row 1266 set aside keeps its «handled» mark while it lasts (put back, it is not saved again).
+        val parked = RadarIdentity.unpark(prefs.getStringSet(PARKED_KEY, null).orEmpty()).mapTo(HashSet()) { it.row.playId }
+        val library = FollowedReleaseSave.libraryByTitle(
             database.albumsLikedByCreateDateAsc().first().map { a ->
-                FollowedReleaseSave.LibraryAlbum(a.album.title, a.artists.map { it.name }, a.album.year, a.album.songCount)
+                FollowedReleaseSave.LibraryAlbum(
+                    a.album.id,
+                    a.album.title,
+                    FollowedReleaseSave.AlbumFacts(a.artists.map { it.name }, a.artists.map { it.id }, a.album.year, a.album.songCount),
+                )
             },
         )
-        val due = FollowedReleaseSave.due(rows, since, followedOn, handled, library, disliked)
-        val saved = due.save.filter { runCatching { saveAlbumToLibrary(database, it.playId, download = false) }.getOrDefault(false) }
-            .map { it.playId }
-        // Review: a release already in the library as another copy is remembered too — taken out later, it is not saved again.
-        val setAside = due.alreadyHave.map { it.playId }
-        prefs.edit().putStringSet(AUTO_SAVED_KEY, FollowedReleaseSave.keep(handled + saved + setAside, rows)).apply()
+        val due = FollowedReleaseSave.due(rows, since, followedOn, handled, provenSince, disliked)
+        // Fourth review: a library album of the same title is compared by YouTube's own page of both albums (read once a pass, only
+        // for such a row: rule 7); a copy the library stores without artists, year or song count (a Spotify import) is read too.
+        val pages = HashMap<String, FollowedReleaseSave.AlbumFacts?>()
+        suspend fun facts(albumId: String): FollowedReleaseSave.AlbumFacts? {
+            if (pages.containsKey(albumId)) return pages[albumId]
+            return YouTube.album(albumId).getOrNull()?.let { page ->
+                val artists = page.album.artists.orEmpty()
+                FollowedReleaseSave.AlbumFacts(artists.map { it.name }, artists.mapNotNull { it.id }, page.album.year, page.songs.size)
+            }.also { pages[albumId] = it }
+        }
+        val saved = ArrayList<String>()
+        val setAside = ArrayList<String>()
+        var undecided = 0
+        for (row in due) {
+            val copies = FollowedReleaseSave.copiesOf(row, library)
+            val same: Boolean? = if (copies.isEmpty()) false else facts(row.playId)?.let { rowAlbum ->
+                val copyFacts = copies.map { copy -> copy.facts.takeIf { it.complete } ?: facts(copy.id) }
+                when {
+                    copyFacts.any { it != null && FollowedReleaseSave.sameRelease(row, rowAlbum, it) } -> true
+                    copyFacts.any { it == null } -> null
+                    else -> false
+                }
+            }
+            when (same) {
+                // A release already in the library as another copy is remembered too — taken out later, it is not saved again.
+                true -> setAside += row.playId
+                false -> if (runCatching { saveAlbumToLibrary(database, row.playId, download = false) }.getOrDefault(false)) saved += row.playId
+                // A page that did not answer: asked again next pass, nothing remembered.
+                null -> undecided++
+            }
+        }
+        prefs.edit().putStringSet(AUTO_SAVED_KEY, FollowedReleaseSave.keep(handled + saved + setAside, rows, parked)).apply()
         // Counts only (rule 4).
-        if (due.save.isNotEmpty() || setAside.isNotEmpty()) {
-            Timber.tag(TAG).i("RADAR_AUTOSAVE due=%d saved=%d had=%d", due.save.size, saved.size, setAside.size)
+        if (due.isNotEmpty()) {
+            Timber.tag(TAG).i("RADAR_AUTOSAVE due=%d saved=%d had=%d undecided=%d", due.size, saved.size, setAside.size, undecided)
         }
     }
 
