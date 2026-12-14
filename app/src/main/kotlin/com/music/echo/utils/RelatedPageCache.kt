@@ -3,6 +3,7 @@ package iad1tya.echo.music.utils
 import com.music.innertube.YouTube
 import com.music.innertube.models.BrowseEndpoint
 import com.music.innertube.models.WatchEndpoint
+import com.music.innertube.models.YTItem
 import com.music.innertube.pages.RelatedPage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -112,5 +113,40 @@ object RelatedLookupMemo {
         if (last != null && now >= last && now - last < PERIOD_MS) return false
         triedAt[songId] = now
         return true
+    }
+}
+
+/**
+ * Row 1205 (review 4): what a foot shelf showed of a related answer ([RelatedRelevance.footerItems]), kept for the [MAX_ENTRIES] most
+ * recent ones. The foot item leaves composition when scrolled away; when it comes back with the same answer (the session cache's own
+ * list) and the same page (the screen's [RelatedRelevance.FooterPage]), its first frame reads the result here instead of starting
+ * empty or filtering again on the main thread. Keyed by the identity of the answer and of the page, so a lookup costs nothing.
+ */
+object RelatedShownMemo {
+    const val MAX_ENTRIES = 16
+
+    private class Key(val related: List<YTItem>, val page: RelatedRelevance.FooterPage, val excludeIds: Set<String>, val max: Int) {
+        override fun equals(other: Any?): Boolean =
+            other is Key && other.related === related && other.page === page && other.excludeIds == excludeIds && other.max == max
+
+        override fun hashCode(): Int =
+            ((System.identityHashCode(related) * 31 + System.identityHashCode(page)) * 31 + excludeIds.hashCode()) * 31 + max
+    }
+
+    private val shown = object : LinkedHashMap<Key, List<YTItem>>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Key, List<YTItem>>): Boolean = size > MAX_ENTRIES
+    }
+
+    /** What was shown for exactly this answer and page; null: not worked out yet. */
+    @Synchronized
+    fun get(related: List<YTItem>, page: RelatedRelevance.FooterPage, excludeIds: Set<String>, max: Int): List<YTItem>? =
+        shown[Key(related, page, excludeIds, max)]
+
+    /** Works it out ([RelatedRelevance.footerItems], off the main thread) unless already kept, and keeps it. */
+    fun filter(related: List<YTItem>, page: RelatedRelevance.FooterPage, excludeIds: Set<String>, max: Int): List<YTItem> {
+        get(related, page, excludeIds, max)?.let { return it }
+        val result = RelatedRelevance.footerItems(related.filterNot { it.id in excludeIds }, page.anchors, max)
+        synchronized(this) { shown[Key(related, page, excludeIds, max)] = result }
+        return result
     }
 }

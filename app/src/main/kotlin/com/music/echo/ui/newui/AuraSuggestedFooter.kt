@@ -20,6 +20,7 @@ import iad1tya.echo.music.constants.DataSaverEnabledKey
 import iad1tya.echo.music.db.entities.Playlist
 import iad1tya.echo.music.utils.RelatedPageCache
 import iad1tya.echo.music.utils.RelatedRelevance
+import iad1tya.echo.music.utils.RelatedShownMemo
 import iad1tya.echo.music.utils.rememberOfflineState
 import iad1tya.echo.music.utils.rememberPreference
 import kotlinx.coroutines.CancellationException
@@ -75,18 +76,22 @@ internal fun com.music.innertube.models.SongItem.asFooterSong() = RelatedRelevan
  * Row 1205 (review 1): the page's seed song and artists ([RelatedRelevance.footerPage]), worked out off the main thread and only again
  * when the list changes its length or its ends (a long «Me gusta» re-emitted while music plays is not walked again). Null meanwhile.
  * Review 3: after the first pass a change waits [FOOTER_PAGE_SETTLE_MS], so a list that grows a row at a time is walked once when it
- * settles, not once per row (each new change cancels the wait).
+ * settles, not once per row (each new change cancels the wait). Review 4: only once a pass was made over real songs
+ * ([footerPageSettles]): every page first passes an empty list while it loads, and its first real songs are walked at once.
  */
 @Composable
 internal fun <T> rememberFooterPage(songs: List<T>, asFooterSong: (T) -> RelatedRelevance.PageSong): RelatedRelevance.FooterPage? {
     var page by remember { mutableStateOf<RelatedRelevance.FooterPage?>(null) }
+    // How many songs the current [page] was worked out from (not state: only the effect reads it).
+    val walked = remember { intArrayOf(0) }
     val latest by rememberUpdatedState(songs)
     val first = songs.firstOrNull()?.let(asFooterSong)?.id
     val last = songs.lastOrNull()?.let(asFooterSong)?.id
     LaunchedEffect(songs.size, first, last) {
-        if (page != null) delay(FOOTER_PAGE_SETTLE_MS)
+        if (footerPageSettles(walked[0])) delay(FOOTER_PAGE_SETTLE_MS)
         val current = latest
         page = withContext(Dispatchers.Default) { RelatedRelevance.footerPage(current.map(asFooterSong)) }
+        walked[0] = current.size
     }
     return page
 }
@@ -94,31 +99,30 @@ internal fun <T> rememberFooterPage(songs: List<T>, asFooterSong: (T) -> Related
 /** Review 3: how long a change of a page's songs waits before [rememberFooterPage] walks them again. */
 private const val FOOTER_PAGE_SETTLE_MS = 500L
 
-/** Review 3: up to this many related items are filtered at once on the first frame ([rememberRelatedForPage]). */
-private const val SYNC_FILTER_MAX = 64
+/** Review 4: a change of a page's songs waits only once the current page was worked out from real songs ([walkedSongs] of them). */
+internal fun footerPageSettles(walkedSongs: Int): Boolean = walkedSongs > 0
 
 /**
  * Row 1205 (review 1): what a page whose songs make [page] may show of YouTube Music's [related] items ([RelatedRelevance.footerItems]:
- * only what is tied to the page's artists), worked out off the main thread. Empty while [page] is not known, or when nothing is tied.
- * Review 3: on its first frame a short answer ([SYNC_FILTER_MAX] items at most: a related page, not a list's songs) is filtered at
- * once, so the foot item, which leaves composition when scrolled away and finds its answer in the session cache when it comes back,
- * shows its shelf straight away instead of popping it in above «Seguir escuchando». The answer itself stays in the item: it is only
- * asked for once the foot is reached (row 1082), so moving it to the screen would ask on every page open.
+ * only what is tied to the page's artists, less [excludeIds]), always worked out off the main thread. Empty while [page] is not known,
+ * or when nothing is tied. Review 4: the result is kept ([RelatedShownMemo], by the identity of the answer and of the page), so the
+ * foot item, which leaves composition when scrolled away and comes back with the session cache's same answer and the screen's same
+ * page, reads its shelf on its first frame instead of popping it in above «Seguir escuchando», and nothing is filtered again. The
+ * answer itself stays in the item: it is only asked for once the foot is reached (row 1082), so moving it to the screen would ask on
+ * every page open.
  */
 @Composable
-internal fun rememberRelatedForPage(related: List<YTItem>, page: RelatedRelevance.FooterPage?, max: Int = Int.MAX_VALUE): List<YTItem> {
-    var shown by remember {
-        mutableStateOf(
-            if (page != null && related.isNotEmpty() && related.size <= SYNC_FILTER_MAX) {
-                RelatedRelevance.footerItems(related, page.anchors, max)
-            } else {
-                emptyList()
-            },
-        )
-    }
-    LaunchedEffect(related, page) {
+internal fun rememberRelatedForPage(
+    related: List<YTItem>,
+    page: RelatedRelevance.FooterPage?,
+    max: Int = Int.MAX_VALUE,
+    excludeIds: Set<String> = emptySet(),
+): List<YTItem> {
+    var shown by remember { mutableStateOf(page?.let { RelatedShownMemo.get(related, it, excludeIds, max) }.orEmpty()) }
+    LaunchedEffect(related, page, excludeIds) {
         shown = if (page == null || related.isEmpty()) emptyList()
-        else withContext(Dispatchers.Default) { RelatedRelevance.footerItems(related, page.anchors, max) }
+        else RelatedShownMemo.get(related, page, excludeIds, max)
+            ?: withContext(Dispatchers.Default) { RelatedShownMemo.filter(related, page, excludeIds, max) }
     }
     return shown
 }
@@ -180,11 +184,8 @@ internal fun AuraSuggestedFooter(
     Column(modifier) {
         if (withOnline) {
             AuraRelatedShelf(
-                items = rememberRelatedForPage(
-                    remember(online, excludeIds) { online.filterNot { item -> item.id in excludeIds } },
-                    footerPage,
-                    AuraFooterSuggestions.MAX_ITEMS,
-                ),
+                // Review 4: the session cache's own list (the same one when the item comes back), the page's ids left out inside.
+                items = rememberRelatedForPage(online, footerPage, AuraFooterSuggestions.MAX_ITEMS, excludeIds),
                 navController = navController,
             )
         }

@@ -26,14 +26,37 @@ object RelatedRelevance {
      * [seedOf] asks about), whose own short name may stand alone in a list's title (review 2: «Feid: lo esencial» on a Feid album).
      */
     class Anchors(val ids: Set<String>, val names: Set<String>, val lead: Set<String> = emptySet()) {
+        /** Review 4: worked out once, so a title costs its own words, not the page's names. */
+        private val unspacedNames = names.filter { RelatedRelevance.unspaced(it) }
+        private val maxWords = names.maxOfOrNull { name -> name.count { it == ' ' } + 1 } ?: 0
+
         /** An artist field: its id, its whole name or, for a credit line with no id of its own, one of the names it credits («A feat. B»). */
         fun matches(artist: Artist): Boolean =
             artist.id?.let { it in ids } == true || RelatedRelevance.keysOf(artist).any { it in names }
 
         /** The names [text] mentions: as whole words, or anywhere for a script written without spaces (Han, kana, Hangul, Thai). */
-        fun mentionedNames(text: String): Set<String> {
-            val folded = " " + RelatedRelevance.fold(text) + " "
-            return names.filterTo(HashSet()) { name -> if (RelatedRelevance.unspaced(name)) folded.contains(name) else folded.contains(" $name ") }
+        fun mentionedNames(text: String): Set<String> = namesIn(RelatedRelevance.fold(text))
+
+        /**
+         * The names a [folded] text mentions. Review 4: every run of up to [maxWords] whole words of the text is looked up in [names]
+         * (a folded name is single-spaced words, like the folded text), so the cost is the title's, whatever the page's size; only
+         * the names of the scripts without spaces are searched one by one.
+         */
+        internal fun namesIn(folded: String): Set<String> {
+            val found = HashSet<String>()
+            if (folded.isEmpty() || names.isEmpty()) return found
+            val words = folded.split(' ')
+            for (start in words.indices) {
+                val run = StringBuilder()
+                for (end in start until minOf(words.size, start + maxWords)) {
+                    if (end > start) run.append(' ')
+                    run.append(words[end])
+                    val candidate = run.toString()
+                    if (candidate in names) found.add(candidate)
+                }
+            }
+            for (name in unspacedNames) if (folded.contains(name)) found.add(name)
+            return found
         }
 
         fun mentionedIn(text: String): Boolean = mentionedNames(text).isNotEmpty()
@@ -137,7 +160,8 @@ object RelatedRelevance {
      * («A feat. B»). Review 3: an id the library made up for a name with no channel («LA…», `ArtistEntity.generateArtistId`) proves
      * nothing, so «Bad Bunny, Jhay Cortez» saved that way is still split.
      */
-    internal fun keysOf(artist: Artist): List<String> = nameKeys(artist.name, split = artist.id?.startsWith("UC") != true)
+    internal fun keysOf(artist: Artist): List<String> =
+        nameKeys(artist.name, split = artist.id?.let { ArtistSyncPolicy.channelKey(it).startsWith("UC") } != true)
 
     /** The artists credited on the page's [songs] («Various Artists» and the like are no artist), and its [Anchors.lead]. */
     fun anchorsOf(songs: List<PageSong>): Anchors {
@@ -186,19 +210,22 @@ object RelatedRelevance {
      * artist ([Anchors.lead]). Generic lists («Éxitos de hoy», mixes of other genres) are dropped.
      */
     fun footerItems(related: List<YTItem>, anchors: Anchors, max: Int): List<YTItem> {
+        // Review 4: the similar artists are anchors of their own; the page's set is never copied.
         val similar = related.filterIsInstance<ArtistItem>()
-        val all = Anchors(
-            ids = anchors.ids + similar.map { it.id },
-            names = anchors.names + similar.flatMap { nameKeys(it.title, split = false) },
-            lead = anchors.lead,
+        val near = Anchors(
+            ids = similar.mapTo(HashSet()) { it.id },
+            names = similar.flatMapTo(HashSet()) { nameKeys(it.title, split = false) },
         )
+        fun tied(artist: Artist): Boolean = anchors.matches(artist) || near.matches(artist)
         return related.filter { item ->
             when (item) {
                 is ArtistItem -> true
-                is AlbumItem -> item.artists.orEmpty().any(all::matches)
-                is SongItem -> item.artists.any(all::matches)
-                is PlaylistItem -> item.author?.let(all::matches) == true ||
-                    all.mentionedNames(item.title).let { found -> found.any { !weak(it) || it in all.lead } || found.size >= 2 }
+                is AlbumItem -> item.artists.orEmpty().any(::tied)
+                is SongItem -> item.artists.any(::tied)
+                is PlaylistItem -> item.author?.let(::tied) == true || fold(item.title).let { title ->
+                    val found = anchors.namesIn(title) + near.namesIn(title)
+                    found.any { !weak(it) || it in anchors.lead } || found.size >= 2
+                }
                 else -> false
             }
         }.distinctBy { it.id }.take(max)

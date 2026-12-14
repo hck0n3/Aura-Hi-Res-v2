@@ -311,13 +311,78 @@ class RelatedRelevanceTest {
         val external = main("ui/newui/AuraExternalListScreen.kt")
         assertTrue(external.contains("rememberFooterPage<SongItem>(if (bitChordRelease && page != null && page.continuation == null) songs else emptyList())"))
         val footer = main("ui/newui/AuraSuggestedFooter.kt")
-        assertTrue(footer.contains("if (page != null) delay(FOOTER_PAGE_SETTLE_MS)"))
-        assertTrue(footer.contains("if (page != null && related.isNotEmpty() && related.size <= SYNC_FILTER_MAX) {"))
+        assertTrue(footer.contains("if (footerPageSettles(walked[0])) delay(FOOTER_PAGE_SETTLE_MS)"))
         assertFalse(main("viewmodels/HomeViewModel.kt").contains("two at a time"))
         assertFalse(main("utils/RelatedPageCache.kt").contains("about one round"))
         val rules = main("utils/RelatedRelevance.kt")
-        assertTrue(rules.contains("nameKeys(artist.name, split = artist.id?.startsWith(\"UC\") != true)"))
+        assertTrue(rules.contains("nameKeys(artist.name, split = artist.id?.let { ArtistSyncPolicy.channelKey(it).startsWith(\"UC\") } != true)"))
         assertTrue(rules.contains("variationSelector(cp) -> Unit"))
+    }
+
+    @Test
+    fun `review 4 - a library alias of a channel («MPLAUC…») is one artist too`() {
+        assertEquals(listOf("earth wind fire"), RelatedRelevance.keysOf(Artist("Earth, Wind & Fire", "MPLAUCewf")))
+        // An «MPLA» id that is not a channel's proves nothing.
+        assertEquals(listOf("abc bcd", "abc", "bcd"), RelatedRelevance.keysOf(Artist("Abc & Bcd", "MPLAxyz")))
+    }
+
+    @Test
+    fun `review 4 - a title costs its own words, and finds the same names as before`() {
+        // A long page: thousands of names, as at the end of a big «Me gusta».
+        val many = (1..5000).map { PageSong("v%010d".format(it), listOf(Artist("Artist Number $it", null))) }
+        val anchors = RelatedRelevance.anchorsOf(many + PageSong("aaaaaaaaaa1", listOf(Artist("Bad Bunny feat. Drake", null), Artist("아이유", null))))
+        assertEquals(setOf("artist number 4321"), anchors.mentionedNames("Best of Artist Number 4321"))
+        assertEquals(setOf("bad bunny", "drake"), anchors.mentionedNames("Bad Bunny y Drake"))
+        assertEquals(setOf("아이유"), anchors.mentionedNames("아이유의 노래"))
+        assertTrue(anchors.mentionedNames("Number 43 hits").isEmpty())
+        assertTrue(anchors.mentionedNames("").isEmpty())
+        val lists = (1..15).map { list("PL$it", "Mix $it of Artist Number ${it * 100}") } + list("PLother", "Reggaeton Hits")
+        assertEquals(15, RelatedRelevance.footerItems(lists, anchors, 64).size)
+    }
+
+    @Test
+    fun `review 4 - the shelf of an answer and a page is kept by their identity and read back without filtering again`() {
+        val page = RelatedRelevance.footerPage(listOf(PageSong("aaaaaaaaaa1", listOf(bunny))))
+        val answer = listOf(list("PLthisis", "This Is Bad Bunny"), list("PLhits", "Éxitos de hoy"), album("own", bunny))
+        assertNull(RelatedShownMemo.get(answer, page, emptySet(), 16))
+        val first = RelatedShownMemo.filter(answer, page, emptySet(), 16)
+        assertEquals(listOf("PLthisis", "own"), first.map { it.id })
+        // The item coming back: same answer, same page, same ids left out → the very same list, nothing filtered again.
+        assertTrue(RelatedShownMemo.get(answer, page, setOf(), 16) === first)
+        assertTrue(RelatedShownMemo.filter(answer, page, emptySet(), 16) === first)
+        // The page's own ids are left out inside.
+        assertEquals(listOf("PLthisis"), RelatedShownMemo.filter(answer, page, setOf("own"), 16).map { it.id })
+        // An equal but different answer, or another page, is another entry.
+        assertNull(RelatedShownMemo.get(answer.toList(), page, emptySet(), 16))
+        assertNull(RelatedShownMemo.get(answer, RelatedRelevance.footerPage(listOf(PageSong("aaaaaaaaaa1", listOf(bunny)))), emptySet(), 16))
+        // Bounded.
+        repeat(RelatedShownMemo.MAX_ENTRIES) { RelatedShownMemo.filter(listOf(album("x$it", bunny)), page, emptySet(), 16) }
+        assertNull(RelatedShownMemo.get(answer, page, emptySet(), 16))
+    }
+
+    @Test
+    fun `review 4 - the foot's page waits for a burst only after a pass over real songs`() {
+        // Every page first passes an empty list while it loads: its first real songs are walked at once.
+        assertFalse(iad1tya.echo.music.ui.newui.footerPageSettles(0))
+        assertTrue(iad1tya.echo.music.ui.newui.footerPageSettles(1))
+        assertTrue(iad1tya.echo.music.ui.newui.footerPageSettles(1000))
+    }
+
+    @Test
+    fun `1205 review 4 - pin - nothing is filtered on the main thread, and the memo is read first`() {
+        val footer = main("ui/newui/AuraSuggestedFooter.kt")
+        val remembered = footer.substringAfter("internal fun rememberRelatedForPage(").substringBefore("\n}\n")
+        // The first frame only reads the memo; the only filtering is inside withContext(Dispatchers.Default).
+        assertTrue(remembered.contains("var shown by remember { mutableStateOf(page?.let { RelatedShownMemo.get(related, it, excludeIds, max) }.orEmpty()) }"))
+        assertFalse(remembered.contains("RelatedRelevance.footerItems("))
+        assertEquals(1, Regex(Regex.escape("RelatedShownMemo.filter(")).findAll(remembered).count())
+        assertTrue(remembered.contains("?: withContext(Dispatchers.Default) { RelatedShownMemo.filter(related, page, excludeIds, max) }"))
+        assertFalse(footer.contains("SYNC_FILTER_MAX"))
+        assertTrue(footer.contains("walked[0] = current.size"))
+        // The page's set is never copied per call.
+        val rules = main("utils/RelatedRelevance.kt")
+        assertFalse(rules.contains("anchors.names + "))
+        assertTrue(rules.contains("val found = anchors.namesIn(title) + near.namesIn(title)"))
     }
 
     private val root: File by lazy {
@@ -337,9 +402,9 @@ class RelatedRelevanceTest {
         // Review 1: the page's seed and artists are worked out off the main thread, again only when the list's length or ends change.
         assertTrue(footer.contains("LaunchedEffect(songs.size, first, last) {"))
         assertTrue(footer.contains("page = withContext(Dispatchers.Default) { RelatedRelevance.footerPage(current.map(asFooterSong)) }"))
-        assertTrue(footer.contains("else withContext(Dispatchers.Default) { RelatedRelevance.footerItems(related, page.anchors, max) }"))
+        assertTrue(footer.contains("?: withContext(Dispatchers.Default) { RelatedShownMemo.filter(related, page, excludeIds, max) }"))
         assertTrue(footer.contains("val seedSongId = footerPage?.seed"))
-        assertTrue(footer.contains("remember(online, excludeIds) { online.filterNot { item -> item.id in excludeIds } },"))
+        assertTrue(footer.contains("items = rememberRelatedForPage(online, footerPage, AuraFooterSuggestions.MAX_ITEMS, excludeIds),"))
         // One request per seed and session, as before (row 1082): the answer is kept whole, the page filters it.
         assertTrue(footer.contains("synchronized(bySeed) { bySeed[seedVideoId] = items }"))
         assertTrue(footer.contains("val answer = RelatedPageCache.related(seedVideoId) ?: return@withLock emptyList()"))
@@ -366,7 +431,7 @@ class RelatedRelevanceTest {
         assertEquals(3, Regex("""private val [A-Z_]+ = Regex\(""").findAll(rules).count())
         assertEquals(3, Regex("""Regex\(""").findAll(rules).count())
         // Review 2: the lead's short name counts alone; an artist with its own id is never split; Hangul recomposed.
-        assertTrue(rules.contains("found.any { !weak(it) || it in all.lead } || found.size >= 2"))
+        assertTrue(rules.contains("found.any { !weak(it) || it in anchors.lead } || found.size >= 2"))
         assertTrue(rules.contains("return Normalizer.normalize(kept, Normalizer.Form.NFC)"))
         val creator = main("viewmodels/ExternalListFooter.kt").substringAfter("private suspend fun loadCreatorLists() {").substringBefore("\n    }\n")
         assertTrue(creator.indexOf("RelatedRelevance.creatorIsListArtist(creator, loadedSongs.orEmpty())") in 0 until creator.indexOf("YouTube.artist(creator)"))
