@@ -231,6 +231,17 @@ private val EP_OR_SINGLE = Regex("(?i)[-–—]\\s*(ep|single)\\b|\\((?:ep|singl
 /** Does iTunes mark [title] as an EP or a Single (e.g. "Privé - EP", "Solo (Single)")? */
 fun isEpOrSingle(title: String): Boolean = EP_OR_SINGLE.containsMatchIn(title)
 
+/**
+ * Row 1286: a Spotify or Deezer release ([name], of their type [kind]) under the name iTunes would give it — «- Single» / «- EP» on a single
+ * or an EP, so the completion's Albums / Singles rules ([isEpOrSingle]) read it as they read iTunes' own.
+ */
+fun storeCompletionTitle(name: String, kind: String?): String = when {
+    isEpOrSingle(name) -> name
+    kind == "SINGLE" -> "$name - Single"
+    kind == "EP" -> "$name - EP"
+    else -> name
+}
+
 fun buildReleaseDates(itunesMeta: List<Pair<String, String?>>): Map<String, String> {
     val out = HashMap<String, String>()
     for ((rawTitle, date) in itunesMeta) {
@@ -1002,8 +1013,12 @@ constructor(
 
     // Round 2 (owner 2026-12-03: «toda su discografía sea la de YouTube más la de Apple Music»): the Apple releases the artist page
     // added to the shelf this list was opened from. Empty for any other list.
-    private val appleAdditions: List<YTItem> =
-        if (artistId != null && ArtistSectionBuffer.liveAlbumsArtistId == artistId) ArtistSectionBuffer.appleAdditions else emptyList()
+    // Row 1286 (owner: «"Ver todo" se queda corto si no lo abres desde la página del artista»): they come with this very list only when
+    // the page opened it knowing them ([ArtistSectionBuffer.additionsBrowseId]); any other opening reads the page's own when it loads.
+    private val additionsFromPage: Boolean =
+        artistId != null && ArtistSectionBuffer.liveAlbumsArtistId == artistId && ArtistSectionBuffer.additionsBrowseId == browseId
+    @Volatile private var appleAdditions: List<YTItem> =
+        if (additionsFromPage) ArtistSectionBuffer.appleAdditions else emptyList()
 
     // Row 1239: this list is YouTube Music's own behind the artist page's «Aparece en» «Ver todo» — other artists' records: never
     // completed with nor counted as his discography (his own albums were added to it). Review D1: the stores' guests the page added to
@@ -1650,6 +1665,15 @@ constructor(
                         .filterExplicit(hideExplicit)
                         .filterVideoSongs(hideVideoSongs)
                         .let { iad1tya.echo.music.utils.UnavailableSongs.playableOnly(it) }
+                    // Row 1286: opened from another screen (or without them), his own Albums / Singles list shows what his page added from
+                    // Apple Music, Spotify and Deezer too — this session's pass, else the copy kept on the phone; no request.
+                    val ownId = artistId
+                    if (!additionsFromPage && !guestList && ownId != null && baseItems.any { it is AlbumItem }) {
+                        appleAdditions = iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.additionsFor(
+                            pageTitle.orEmpty(),
+                            ArtistViewModel.extrasOf(context, ownId),
+                        )
+                    }
                     // For the albums list, build the COMPLETE discography up front (iTunes-driven, in
                     // parallel) and publish it in ONE shot, so the whole discography shows at once instead
                     // of extra albums popping in seconds later. Other lists publish as-is.
@@ -1799,6 +1823,11 @@ constructor(
         // proofTitles]). Review: never the drawn shelves ([ArtistHomonyms.evidence]): they hold the stores' additions and «Aparece en», so
         // two releases of a namesake added there once «proved» his whole catalogue.
         val ownTitles = proofTitlesOf(baseItems, artistId?.let(ArtistHomonyms::proofTitles).orEmpty())
+        // Row 1286 (owner: «completar la discografía que se ve en pantalla», whatever screen opened it): Spotify's WHOLE discography and
+        // Deezer's, each only from a catalogue proven his ([ArtistViewModel.storeReleases]), read alongside iTunes', bounded as it is.
+        val storeRead = artistId?.let { id ->
+            async { withTimeoutOrNull(ArtistHomonyms.CATALOGUE_WAIT_MS) { ArtistViewModel.storeReleases(context, id, artistName, ownTitles) } }
+        }
         val itunesMeta = stores
             // Row 1039 (review): through the session's shared answers, so the artist page's and this list's look ask each store once;
             // review 2: a store another screen is still asking is waited for a bounded time, then left out.
@@ -1828,10 +1857,22 @@ constructor(
         val itunesInstrumental: Set<String> = buildInstrumentalTitles(itunesPairs)
         // Row 1222 (third review): the titles iTunes lists as albums — only for those is YouTube's «Single» never the edition.
         val itunesAlbums: Set<String> = buildAlbumTitles(itunesPairs)
-        val itunes = itunesMeta.map { it.title }.distinct()
+        // Row 1286: after iTunes' titles, the stores' — under the name iTunes would give them ([storeCompletionTitle]), never a
+        // compilation, nor a title iTunes or the page's additions already have (the same release: [reconKey], editions and years aside).
+        // A read cut off by its budget is a degraded run (repaired later); no store answer at all is just no store titles.
+        val storeAnswer = storeRead?.await()
+        if (storeRead != null && storeAnswer == null) degraded.set(true)
+        val storeReleases = storeAnswer.orEmpty().filter { it.release.kind != "COMPILATION" }
+        val knownKeys = (itunesMeta.map { it.title } + appleAdditions.map { it.title }).mapTo(HashSet()) { reconKey(it) }
+        val storeDated = storeReleases
+            .map { storeCompletionTitle(it.release.name, it.release.kind) to (it.release.releaseDate ?: it.release.year?.toString()) }
+            .filter { (title, _) -> reconKey(title) !in knownKeys }
+        val storeTitles = storeDated.map { it.first }
+        Timber.tag(TAG).i("STORE_TITLES releases=%d added=%d", storeReleases.size, storeTitles.distinct().size)
+        val itunes = (itunesMeta.map { it.title } + storeTitles).distinct()
         // Ronda 9 (dueño): "que se apegue al orden de las discografías de iTunes y Apple Music" — see
         // buildReleaseDates. Used only at final assembly, below, to ORDER the published list.
-        val releaseDateByKey: Map<String, String> = buildReleaseDates(itunesMeta.map { it.title to it.releaseDate })
+        val releaseDateByKey: Map<String, String> = buildReleaseDates(itunesMeta.map { it.title to it.releaseDate } + storeDated)
 
         // 6 concurrent network calls (album fetches + searches): more can itself trip YouTube throttling,
         // which then times out individual lookups and silently drops real albums. Shared across all phases.

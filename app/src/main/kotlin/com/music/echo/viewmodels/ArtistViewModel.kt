@@ -351,6 +351,8 @@ class ArtistViewModel @Inject constructor(
                     bioChain = if (bio != null) ArtistCompletedData.BIO_CHAIN else kept?.bioChain ?: 0,
                     guestAnswers = guestAnswersToKeep(id, kept, System.currentTimeMillis()),
                     guestRecords = guestRecordsByArtist[id] ?: kept?.guestRecords,
+                    // Row 1286: his «Ver todo» lists' read of Spotify's whole discography — this session's, else the one kept.
+                    spotifyDiscography = ArtistCompletedData.next(spotifyDiscographyCache[id], kept?.spotifyDiscography),
                 )
                 if (merged.isEmpty) return@launch
                 val shown = merged.shownIds()
@@ -1871,6 +1873,94 @@ class ArtistViewModel @Inject constructor(
             )
         }
 
+        // Row 1286: by artist id, his whole Spotify discography as his «Ver todo» lists read it this session — only a complete read.
+        private val spotifyDiscographyCache =
+            java.util.concurrent.ConcurrentHashMap<String, ArtistCompletedData.Part<ArtistCompletedData.StoreDiscography>>()
+
+        /** Row 1286: [id]'s copy kept on the phone; null when none can be read. */
+        private suspend fun readKept(context: Context, id: String): ArtistCompletedData? {
+            val file = ArtistCompletedData.fileOf(id) ?: return null
+            return withContext(Dispatchers.IO) {
+                iad1tya.echo.music.utils.CompletedDataStore.shared(context.applicationContext.noBackupFilesDir).read(file)
+                    ?.let { ArtistCompletedData.decode(id, it) }
+            }
+        }
+
+        /**
+         * Row 1286 (owner: «"Ver todo" se queda corto si no lo abres desde la página del artista»): what [artistId]'s page added to his
+         * shelves from Apple Music, Spotify and Deezer — this session's pass, else the copy kept on the phone (what the page shows from
+         * it). No request. Null when the page never completed any.
+         */
+        internal suspend fun extrasOf(context: Context, artistId: String): ArtistExtraSources.Extras? =
+            artistExtrasCache[artistId] ?: readKept(context, artistId)?.extras?.value
+
+        /**
+         * Row 1286 (owner: «de Spotify solo llega una parte de la discografía»): the releases Spotify's whole discography and Deezer list for
+         * [artistName], each source only when its catalogue is proven his ([ArtistExtraSources.provenSameArtist] with [ownTitles], rows
+         * 1039 and 1221), Spotify's first. Asked only by his «Ver todo» lists, never by the page: Spotify's read is kept a day
+         * ([spotifyDiscographyOf]), Deezer's for the session (the page's own cache, [deezerReleasesCache]).
+         */
+        internal suspend fun storeReleases(context: Context, artistId: String, artistName: String, ownTitles: Collection<String>): List<StoreRelease> =
+            coroutineScope {
+                val spotify = async { spotifyDiscographyOf(context, artistId, artistName) }
+                val deezer = async {
+                    deezerReleasesCache[artistId] ?: iad1tya.echo.music.utils.DeezerDiscography.fetch(artistName)
+                        .takeUnless { it.failed }?.releases?.also { deezerReleasesCache[artistId] = it }
+                }
+                fun proven(releases: List<iad1tya.echo.music.spotify.SpotifyArtistInfo.Release>?) =
+                    releases?.takeIf { ArtistExtraSources.provenSameArtist(it.map { release -> release.name }, ownTitles, artistName) }.orEmpty()
+                proven(spotify.await()).map { StoreRelease(ArtistExtraSources.SPOTIFY_ID_PREFIX + it.id, it) } +
+                    proven(deezer.await()).map { StoreRelease(ArtistExtraSources.DEEZER_ID_PREFIX + it.id, it) }
+            }
+
+        /**
+         * Row 1286: [artistId]'s whole Spotify discography ([iad1tya.echo.music.spotify.SpotifyArtistInfo.fetchDiscography]) — a read of
+         * less than a day (this session's or kept on the phone) is the answer; else his Spotify page (this session's, the one kept, or one
+         * read without its «Aparece en») gives his id and its releases, which stay the answer when the whole list is not served. Only a
+         * complete read is kept. Null when Spotify did not answer; empty when it has no artist of that name.
+         */
+        private suspend fun spotifyDiscographyOf(context: Context, artistId: String, artistName: String): List<iad1tya.echo.music.spotify.SpotifyArtistInfo.Release>? {
+            val now = System.currentTimeMillis()
+            spotifyDiscographyCache[artistId]?.takeIf { it.fresh(now) }?.let { return it.value.releases }
+            val kept = readKept(context, artistId)
+            kept?.spotifyDiscography?.takeIf { it.fresh(now) }?.let { part ->
+                spotifyDiscographyCache.putIfAbsent(artistId, part)
+                return part.value.releases
+            }
+            val session = spotifyInfoCache[artistId]
+            val info = when {
+                session != null -> session.info ?: return emptyList()
+                kept?.spotify != null -> kept.spotify.value ?: return emptyList()
+                else -> {
+                    val outcome = iad1tya.echo.music.spotify.SpotifyArtistInfo.fetch(context.applicationContext, artistName)
+                    if (outcome.failed) return null
+                    outcome.info ?: run {
+                        keepSpotifyDiscography(context, artistId, ArtistCompletedData.StoreDiscography(null, emptyList()))
+                        return emptyList()
+                    }
+                }
+            }
+            val read = iad1tya.echo.music.spotify.SpotifyArtistInfo.fetchDiscography(context.applicationContext, info.spotifyId, info.discography)
+            if (read.complete) keepSpotifyDiscography(context, artistId, ArtistCompletedData.StoreDiscography(info.spotifyId, read.releases))
+            return read.releases
+        }
+
+        /** Row 1286: [value] as this session's read of [id]'s whole Spotify discography, written to the copy kept on the phone. */
+        private fun keepSpotifyDiscography(context: Context, id: String, value: ArtistCompletedData.StoreDiscography) {
+            val part = ArtistCompletedData.Part(value, System.currentTimeMillis())
+            spotifyDiscographyCache[id] = part
+            val file = ArtistCompletedData.fileOf(id) ?: return
+            val appContext = context.applicationContext
+            completedScope.launch {
+                val store = iad1tya.echo.music.utils.CompletedDataStore.shared(appContext.noBackupFilesDir)
+                synchronized(completedLock) {
+                    val kept = store.read(file)?.let { ArtistCompletedData.decode(id, it) }
+                    val next = (kept ?: ArtistCompletedData(artistId = id)).copy(spotifyDiscography = part)
+                    if (next != kept) store.write(file, ArtistCompletedData.encode(next))
+                }
+            }
+        }
+
         /** Row 1239 (review): [id]'s «Aparece en» answers to keep — the kept ones still fresh and this session's ([guestKeys]). */
         private fun guestAnswersToKeep(id: String, kept: ArtistCompletedData?, nowMs: Long): Map<String, ArtistCompletedData.GuestAnswer> =
             ArtistCompletedData.keptGuestAnswers(kept?.guestAnswers.orEmpty(), appleMatchMemo.answersFor(guestKeys[id].orEmpty()), nowMs)
@@ -2344,3 +2434,6 @@ class ArtistViewModel @Inject constructor(
                 section.items.any { it is com.music.innertube.models.AlbumItem || it is com.music.innertube.models.SongItem }
         }
 }
+
+/** Row 1286: one release of Spotify's or Deezer's for an artist's «Ver todo» lists: [id] carries the source's prefix (`sp:` / `dz:`). */
+internal data class StoreRelease(val id: String, val release: iad1tya.echo.music.spotify.SpotifyArtistInfo.Release)

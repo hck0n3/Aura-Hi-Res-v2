@@ -235,4 +235,60 @@ class SpotifyArtistInfoTest {
         assertEquals(max, capped.size)
         assertEquals(max / SpotifyArtistInfo.APPEARS_ON_PAGE, asked.size)
     }
+
+    /** One `queryArtistDiscographyAll` page (`discography.all` with `totalCount` and `items[].releases.items[]`); [type] each release's. */
+    private fun discographyPage(total: Int?, ids: List<String>, type: String = "ALBUM"): JsonObject = Json.parseToJsonElement(
+        """{"discography":{"all":{${total?.let { "\"totalCount\":$it," }.orEmpty()}"items":[""" +
+            ids.joinToString(",") { id ->
+                """{"releases":{"items":[{"id":"$id","uri":"spotify:album:$id","name":"Release $id","type":"$type",""" +
+                    """"date":{"year":"2020","month":"5","day":"1","precision":"DAY"}}]}}"""
+            } + "]}}}",
+    ).jsonObject
+
+    @Test
+    fun `row 1286 - the whole discography is read 50 at a time until its totalCount, then the overview's releases, each once`() = runBlocking {
+        val preview = listOf(SpotifyArtistInfo.Release("d0", "Release d0", null, 2020, null, "ALBUM"), SpotifyArtistInfo.Release("own", "Own", null, 2019, null, "SINGLE"))
+        val asked = ArrayList<Int>()
+        val read = SpotifyArtistInfo.allDiscography(preview) { offset ->
+            asked += offset
+            discographyPage(120, (offset until minOf(offset + SpotifyArtistInfo.DISCOGRAPHY_PAGE, 120)).map { "d$it" }, type = "SINGLE")
+        }
+        assertTrue(read.complete)
+        assertEquals(listOf(0, 50, 100), asked)
+        assertEquals(121, read.releases.size)
+        assertEquals("Spotify's order first", "d0", read.releases.first().id)
+        assertEquals("SINGLE", read.releases.first().kind)
+        assertEquals("2020-05-01", read.releases.first().releaseDate)
+        assertEquals("the overview's release no page brought, last", "own", read.releases.last().id)
+        assertEquals(read.releases.size, read.releases.distinctBy { it.id }.size)
+    }
+
+    @Test
+    fun `row 1286 - a refused query keeps today's overview, a later page unanswered is partial, and it stops at the cap`() = runBlocking {
+        val preview = listOf(SpotifyArtistInfo.Release("p1", "P1", null, null, null, "ALBUM"))
+        // Spotify does not serve the query (412): the overview's releases, as before, final.
+        assertEquals(SpotifyArtistInfo.DiscographyRead(preview, complete = true), SpotifyArtistInfo.allDiscography(preview) { null })
+        // The first page unanswered for another reason (429, network): the overview's, asked again later.
+        assertEquals(SpotifyArtistInfo.DiscographyRead(preview, complete = false), SpotifyArtistInfo.allDiscography(preview, notServed = { false }) { null })
+        // A later page unanswered: what came, never kept as final.
+        val partial = SpotifyArtistInfo.allDiscography(preview) { offset -> if (offset == 0) discographyPage(300, (0 until 50).map { "q$it" }) else null }
+        assertFalse(partial.complete)
+        assertEquals(51, partial.releases.size)
+        // No totalCount: until an empty page.
+        val noTotal = SpotifyArtistInfo.allDiscography(emptyList()) { offset ->
+            discographyPage(null, if (offset < 100) (offset until offset + 50).map { "n$it" } else emptyList())
+        }
+        assertEquals(100, noTotal.releases.size)
+        assertTrue(noTotal.complete)
+        // The cap (rule 7): never more than iTunes' own lookup bound, the overview's releases included.
+        val asked = ArrayList<Int>()
+        val capped = SpotifyArtistInfo.allDiscography(preview) { offset ->
+            asked += offset
+            discographyPage(5000, (offset until offset + 50).map { "c$it" })
+        }
+        val max = iad1tya.echo.music.utils.AppleMusicArtistPage.LOOKUP_CAP
+        assertEquals(max, capped.releases.size)
+        assertEquals(max / SpotifyArtistInfo.DISCOGRAPHY_PAGE, asked.size)
+        assertTrue(SpotifyArtistInfo.discographyAllOf(null).isEmpty())
+    }
 }

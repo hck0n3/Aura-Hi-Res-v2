@@ -47,6 +47,10 @@ object SpotifyHashProvider {
             // (psst, Quackify, spicetify-apps, ShadeTube); not checked against Spotify from here — a rejected hash only leaves the
             // shelf as Apple and YouTube Music fill it.
             "queryArtistAppearsOn" to "9a4bb7a20d6720fe52d7b47bc001cfa91940ddf5e7113761460b4a288d18a4c1",
+            // Row 1286 (owner: «completar la discografía que se ve en pantalla»): the web player's full discography, as four open
+            // clients carry it (spicetify-apps, chorus-studio/spotify, Spotifly, mixmusic); not checked against Spotify from here — a
+            // rejected hash leaves the overview's releases, as before.
+            "queryArtistDiscographyAll" to "5e07d323febb57b4a56a42abbf781490e58764aa45feb6e3dc0591564fc56599",
             "getAlbum" to "b9bfabef66ed756e5e13f68a942deb60bd4125ec1f1be8cc42769dc0259b4b10",
             "queryWhatsNewFeed" to "3b53dede3c6054e8b7c962dd280eb6761c5d1c82b06b039f4110d76a62b4966b",
             "addToPlaylist" to "47b2a1234b17748d332dd0431534f22450e9ecbb3d5ddcdacbd83368636a0990",

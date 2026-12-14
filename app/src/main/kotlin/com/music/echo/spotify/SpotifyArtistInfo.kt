@@ -229,6 +229,69 @@ object SpotifyArtistInfo {
         return AppearsOnRead((read + preview).distinctBy { it.release.id }.take(max), complete)
     }
 
+    /** Row 1286: the releases `queryArtistDiscographyAll` is asked for a page at a time (as [APPEARS_ON_PAGE]). */
+    const val DISCOGRAPHY_PAGE = 50
+
+    /** Row 1286: the releases read ([releases]) and whether every page asked for answered ([complete]). */
+    data class DiscographyRead(val releases: List<Release>, val complete: Boolean)
+
+    /** Row 1286: `discography.all` of an `artistUnion` ([Spotify.artistDiscographyAll]): each item's first release, once by id. */
+    internal fun discographyAllOf(artistUnion: JsonObject?): List<Release> =
+        artistUnion?.get("discography").obj()?.get("all").obj()?.get("items").arr().orEmpty()
+            .mapNotNull { item -> releaseOf(item.obj()?.get("releases").obj()?.get("items").arr()?.firstOrNull()) }
+            .distinctBy { it.id }
+
+    /**
+     * Row 1286 (owner: «completar la discografía que se ve en pantalla»; «de Spotify solo llega una parte»): every page of the artist's
+     * whole Spotify discography ([page]: the `artistUnion` at an offset, null when unanswered), [DISCOGRAPHY_PAGE] at a time from 0, until
+     * its `totalCount`, an empty page or [iad1tya.echo.music.utils.AppleMusicArtistPage.LOOKUP_CAP] — then the overview's [preview], each
+     * release once. The same reading as [allAppearsOn]: a page past the first that went unanswered leaves it not [DiscographyRead.complete];
+     * the first one unanswered gives [preview] alone, complete only when [notServed] says Spotify does not serve the query (412).
+     */
+    internal suspend fun allDiscography(
+        preview: List<Release>,
+        notServed: () -> Boolean = { true },
+        page: suspend (offset: Int) -> JsonObject?,
+    ): DiscographyRead {
+        val max = iad1tya.echo.music.utils.AppleMusicArtistPage.LOOKUP_CAP
+        val read = ArrayList<Release>()
+        var offset = 0
+        var complete = true
+        while (offset < max) {
+            val union = page(offset)
+            if (union == null) {
+                complete = offset == 0 && notServed()
+                break
+            }
+            val all = union["discography"].obj()?.get("all").obj()
+            if (all?.get("items").arr().isNullOrEmpty()) break
+            read += discographyAllOf(union)
+            offset += DISCOGRAPHY_PAGE
+            val total = all?.get("totalCount").str()?.toIntOrNull()
+            if (total != null && offset >= total) break
+        }
+        return DiscographyRead((read + preview).distinctBy { it.id }.take(max), complete)
+    }
+
+    /**
+     * Row 1286: [allDiscography] of the Spotify artist [spotifyId], [preview] being the overview's releases. With the token in memory; with
+     * none, one read token first — never a new one for a refused page (a rotated hash would mint one per artist). Nothing logged.
+     */
+    suspend fun fetchDiscography(context: android.content.Context, spotifyId: String, preview: List<Release>): DiscographyRead {
+        if (Spotify.accessToken == null) {
+            val repository = iad1tya.echo.music.spotifyimport.SpotifyImportRepository.get(context)
+            val hasToken = runCatching { repository.ensureSpotifyReadToken() }.getOrDefault(false)
+            currentCoroutineContext().ensureActive()
+            if (!hasToken) return DiscographyRead(preview, complete = false)
+        }
+        var firstFailure: Throwable? = null
+        val read = allDiscography(preview, notServed = { (firstFailure as? Spotify.SpotifyException)?.statusCode == 412 }) { offset ->
+            Spotify.artistDiscographyAll(spotifyId, DISCOGRAPHY_PAGE, offset).onFailure { if (offset == 0) firstFailure = it }.getOrNull()
+        }
+        currentCoroutineContext().ensureActive()
+        return read
+    }
+
     /** The parts of one `artistUnion` (see [Spotify.artistOverview]) the artist page uses; null when it is not an artist. */
     fun parseOverview(artistUnion: JsonObject, spotifyId: String, artistName: String): Info? = runCatching {
         if (artistUnion["profile"].obj() == null) return@runCatching null

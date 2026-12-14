@@ -51,7 +51,16 @@ internal data class ArtistCompletedData(
      * on with those not answered yet when the page itself is not matched again (a fresh copy, after the app was closed).
      */
     val guestRecords: GuestRecords? = null,
+    /**
+     * Row 1286: the artist's whole Spotify discography as his «Ver todo» lists read it ([SpotifyArtistInfo.allDiscography]), kept a day
+     * like the Spotify page ([Part.fresh]), so opening them again reads nothing.
+     */
+    val spotifyDiscography: Part<StoreDiscography>? = null,
 ) {
+    /** Row 1286: [releases] of the Spotify artist [spotifyId]; [spotifyId] null: Spotify has no artist of that name. */
+    @Serializable
+    data class StoreDiscography(val spotifyId: String?, val releases: List<SpotifyArtistInfo.Release>)
+
     /** Row 1239 (second review): the «Aparece en» records of one store ([store]: the Apple storefront the page read). */
     @Serializable
     data class GuestRecords(val store: String, val records: List<GuestRecord>) {
@@ -115,7 +124,7 @@ internal data class ArtistCompletedData(
     /** No part kept: nothing to write. */
     val isEmpty: Boolean
         get() = extras == null && videos == null && spotify == null && latest == null && similar == null && ranking == null && bio == null &&
-            appleBio == null && guestAnswers.isEmpty() && guestRecords == null
+            appleBio == null && guestAnswers.isEmpty() && guestRecords == null && spotifyDiscography == null
 
     companion object {
         /**

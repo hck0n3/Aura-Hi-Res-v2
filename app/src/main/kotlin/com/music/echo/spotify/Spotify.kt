@@ -1704,6 +1704,24 @@ object Spotify {
                 ?: throw SpotifyException(500, "Invalid queryArtistAppearsOn response")
         }
 
+    /**
+     * Row 1286: one page of [limit] of [artistId]'s whole discography, newest first — the raw `artistUnion` of
+     * `queryArtistDiscographyAll` (its `discography.all`), read by [iad1tya.echo.music.spotify.SpotifyArtistInfo.allDiscography].
+     */
+    suspend fun artistDiscographyAll(artistId: String, limit: Int = 50, offset: Int = 0): Result<JsonObject> =
+        runCatching {
+            val vars =
+                buildJsonObject {
+                    put("uri", "spotify:artist:$artistId")
+                    put("offset", offset)
+                    put("limit", limit)
+                    put("order", "DATE_DESC")
+                }
+            graphqlPost(operationName = "queryArtistDiscographyAll", variables = vars)
+                .obj("data")?.obj("artistUnion")
+                ?: throw SpotifyException(500, "Invalid queryArtistDiscographyAll response")
+        }
+
     suspend fun artist(artistId: String): Result<SpotifyArtist> =
         runCatching {
             val vars =

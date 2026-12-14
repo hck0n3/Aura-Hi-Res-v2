@@ -90,6 +90,12 @@ object ArtistSectionBuffer {
     var appleAdditions: List<YTItem> = emptyList()
 
     /**
+     * Row 1286: the list (its browse id) [appleAdditions] were left for — the «Ver todos» the artist page opened with its additions
+     * known; null when that list was opened without them (the album page's «Más de…», a grid). Any other list reads them itself.
+     */
+    var additionsBrowseId: String? = null
+
+    /**
      * Row 1239: the YouTube Music list behind an artist page's «Aparece en» «Ver todo» ([browseId], [params]): other artists' records —
      * never completed with, nor counted as, his discography — and the stores' guests that page added to the shelf ([additions], shown
      * in that list only; review D1: never in his own lists). [records]: the shelf of records the stores' guests join, not YouTube Music's

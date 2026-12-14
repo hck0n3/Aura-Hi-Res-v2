@@ -242,4 +242,30 @@ class ArtistItemsRegistryGuardTest {
         assertTrue(File(root, "app/src/main/kotlin/com/music/echo/ui/menu/YouTubeSongMenu.kt").readText()
             .contains("navController.navigateOnce(\"album/\" + iad1tya.echo.music.viewmodels.AlbumEditions.openId(album.id))"))
     }
+
+    @Test
+    fun `row 1286 - Ver todo completes from Spotify's whole discography and Deezer's, only proven his, whatever screen opened it`() {
+        // The page's additions come with the very list it opened knowing them; any other opening reads the page's own (kept on the phone).
+        assertTrue(source.contains("ArtistSectionBuffer.liveAlbumsArtistId == artistId && ArtistSectionBuffer.additionsBrowseId == browseId"))
+        val loaded = source.substringAfter("private suspend fun onItemsLoaded(").substringBefore("holdNamesakes(baseItems, isSinglesSection)")
+        assertTrue(loaded.contains("if (!additionsFromPage && !guestList && ownId != null && baseItems.any { it is AlbumItem }) {"))
+        assertTrue(loaded.contains("ArtistViewModel.extrasOf(context, ownId),"))
+        // The stores' titles: only through the proven read, never a compilation, bounded as iTunes' own.
+        val complete = source.substringAfter("private suspend fun buildCompleteDiscography(").substringBefore("val missingAll = itunes")
+        assertTrue(complete.contains("withTimeoutOrNull(ArtistHomonyms.CATALOGUE_WAIT_MS) { ArtistViewModel.storeReleases(context, id, artistName, ownTitles) }"))
+        assertTrue(complete.contains("val storeReleases = storeAnswer.orEmpty().filter { it.release.kind != \"COMPILATION\" }"))
+        assertTrue(complete.contains("val itunes = (itunesMeta.map { it.title } + storeTitles).distinct()"))
+        val vm = File(root, "app/src/main/kotlin/com/music/echo/viewmodels/ArtistViewModel.kt").readText()
+        val stores = vm.substringAfter("internal suspend fun storeReleases(").substringBefore("private suspend fun spotifyDiscographyOf(")
+        assertTrue(stores.contains("releases?.takeIf { ArtistExtraSources.provenSameArtist(it.map { release -> release.name }, ownTitles, artistName) }"))
+        assertTrue(stores.contains("proven(spotify.await())") && stores.contains("proven(deezer.await())"))
+        // Only a complete read is kept a day.
+        assertTrue(vm.contains("if (read.complete) keepSpotifyDiscography(context, artistId, ArtistCompletedData.StoreDiscography(info.spotifyId, read.releases))"))
+        // The artist page's own pass never reads the whole discography (battery): only the «Ver todo» lists ask for it.
+        val page = File(root, "app/src/main/kotlin/com/music/echo/ui/screens/artist/ArtistExtraSources.kt").readText()
+        assertFalse(page.contains("fetchDiscography(") || page.contains("storeReleases("))
+        assertFalse(vm.substringBefore("companion object").contains("storeReleases(") || vm.substringBefore("companion object").contains("fetchDiscography("))
+        val screen = File(root, "app/src/main/kotlin/com/music/echo/ui/newui/AuraArtistScreen.kt").readText()
+        assertFalse(screen.contains("storeReleases(") || screen.contains("fetchDiscography("))
+    }
 }

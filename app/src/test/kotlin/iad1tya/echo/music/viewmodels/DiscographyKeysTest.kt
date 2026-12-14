@@ -807,4 +807,22 @@ class DiscographyKeysTest {
         val albums = completionCandidates(catalog, isSinglesSection = false).toSet()
         assertEquals(catalog.toSet(), albums)
     }
+
+    // ── Row 1286: Spotify's and Deezer's releases under the name iTunes would give them ──
+
+    @Test fun aStoreReleaseIsNamedAsItunesNamesItsType() {
+        assertEquals("Solo - Single", storeCompletionTitle("Solo", "SINGLE"))
+        assertEquals("Regreso a Ti - EP", storeCompletionTitle("Regreso a Ti", "EP"))
+        assertEquals("Lenguaje de Amor", storeCompletionTitle("Lenguaje de Amor", "ALBUM"))
+        assertEquals("Lenguaje de Amor", storeCompletionTitle("Lenguaje de Amor", null))
+        // Already marked: never twice.
+        assertEquals("Solo (Single)", storeCompletionTitle("Solo (Single)", "SINGLE"))
+        // The Singles / EP screen completes them, the Albums screen with that shelf leaves them to it (rows 16 and 292).
+        assertTrue(isEpOrSingle(storeCompletionTitle("Solo", "SINGLE")))
+        assertTrue(isEpOrSingle(storeCompletionTitle("Regreso a Ti", "EP")))
+        assertFalse(isEpOrSingle(storeCompletionTitle("Lenguaje de Amor", "ALBUM")))
+        // The same release as iTunes' own: one key, so it is never searched twice.
+        assertEquals(reconKey("Solo - Single"), reconKey(storeCompletionTitle("Solo", "SINGLE")))
+        assertEquals(reconKey("Regreso a Ti - EP"), reconKey(storeCompletionTitle("Regreso a Ti", "ALBUM")))
+    }
 }

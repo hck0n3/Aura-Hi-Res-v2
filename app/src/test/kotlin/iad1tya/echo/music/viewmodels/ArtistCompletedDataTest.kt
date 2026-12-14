@@ -174,4 +174,16 @@ class ArtistCompletedDataTest {
         assertTrue(ArtistCompletedData(artistId = "UCa").isEmpty)
         assertNull(ArtistCompletedData.fileOf("bad/id"))
     }
+
+    @Test
+    fun `row 1286 - the whole Spotify discography read by Ver todo is kept, «no such artist» too, and an older copy reads none`() {
+        val releases = listOf(SpotifyArtistInfo.Release("s1", "Solo", "2020-05-01", 2020, "https://a", "SINGLE"))
+        val part = ArtistCompletedData.Part(ArtistCompletedData.StoreDiscography("sp", releases), at = 9L)
+        val record = ArtistCompletedData(artistId = "UCa", spotifyDiscography = part)
+        assertFalse("the discography alone is worth writing", record.isEmpty)
+        assertEquals(part, ArtistCompletedData.decode("UCa", ArtistCompletedData.encode(record))?.spotifyDiscography)
+        val none = record.copy(spotifyDiscography = ArtistCompletedData.Part(ArtistCompletedData.StoreDiscography(null, emptyList()), at = 9L))
+        assertEquals(none, ArtistCompletedData.decode("UCa", ArtistCompletedData.encode(none)))
+        assertNull(ArtistCompletedData.decode("UCa", "{\"v\":3,\"artistId\":\"UCa\"}")?.spotifyDiscography)
+    }
 }

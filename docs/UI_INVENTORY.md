@@ -5776,15 +5776,15 @@ Cambia el anexo anterior en dos puntos: «This Is» ya **no** necesita Spotify c
 | Artista ▸ «Acerca de» | Si YouTube Music, Wikipedia y Last.fm no tienen biografía, la de Spotify, con la línea **«Fuente: Spotify»**. |
 | Artista ▸ canciones populares | Ordenadas como las más escuchadas en Spotify (si Spotify no tiene, las de Apple Music); una de esas que no esté en la lista de YouTube Music se añade solo si se encuentra en YouTube Music. El resto sigue en el orden de YouTube Music; la sección tiene el mismo largo. |
 | Artista ▸ **Último lanzamiento** | El que Apple Music marca como último lanzamiento, salvo que el de YouTube Music sea más nuevo. Si YouTube Music no tiene ese álbum, es una baldosa armada con sus canciones (ver abajo). |
-| Artista ▸ Álbumes / Sencillos y EP | Se suman, en su año, los álbumes y sencillos más recientes de Apple Music que la página no tenía (hasta 6 por sección): el álbum de YouTube Music, o una **baldosa armada con sus canciones** (y el vídeo si YouTube Music solo la tiene en vídeo). Si la página no tenía la sección, se crea («Álbumes», «Sencillos y EP»). Sus «Ver todos» también las incluyen (y no incluyen las recopilaciones). |
-| Artista ▸ **Recopilaciones** (sección nueva) | Las recopilaciones de Apple Music (hasta 6): el álbum de YouTube Music o una baldosa armada. Salen de las demás secciones propias para no repetirse. «Ver todos» abre la cuadrícula simple. |
+| Artista ▸ Álbumes / Sencillos y EP | Se suman, en su año, los álbumes y sencillos de Apple Music, Spotify y Deezer que la página no tenía (sin tope desde la ronda 4; cada fuente solo si su catálogo es el del artista, filas 1039 y 1221): el álbum de YouTube Music, o una **baldosa armada con sus canciones** (y el vídeo si YouTube Music solo la tiene en vídeo). Si la página no tenía la sección, se crea («Álbumes», «Sencillos y EP»). Sus «Ver todos» también las incluyen (y no incluyen las recopilaciones), los abra la página del artista u otra pantalla (fila 1286). |
+| Artista ▸ **Recopilaciones** (sección nueva) | Las recopilaciones de Apple Music (sin tope desde la ronda 4): el álbum de YouTube Music o una baldosa armada. Salen de las demás secciones propias para no repetirse. «Ver todos» abre la cuadrícula simple. |
 | Artista ▸ «Aparece en» | Al final, las listas de Spotify donde está el artista («Se incluye en»: las de Spotify y las de «Descubierto en», hasta 10), sin repetir. |
 | Artista ▸ listas de reproducción del artista | «This Is <artista>» **con o sin Spotify conectado**; detrás, las listas editoriales de Apple Music del artista («Esenciales», «Set list»…, hasta 6) con su portada y su curador. **Limitación aceptada (fila 1221, 2026-12-14):** las listas de Apple Music solo salen si la página de Apple Music queda demostrada como suya (dos títulos en común con lo que YouTube Music lista en su canal). Un artista cuyo YouTube Music escribe sus títulos en su alfabeto (coreano, japonés…) mientras Apple los traduce o romaniza (medido: IU en la tienda `kr`, ONE OK ROCK en `jp`) se queda sin ella: incompleta antes que ajena, por orden del dueño; no hay excepción por alfabeto. |
 | Baldosas de lista (This Is, Se incluye en, Esenciales, lanzamiento armado) | Al tocarlas **se abre la lista de canciones y no suena nada**; si aún se están buscando, la lista dice «Por favor, espera» y se va llenando; si no se encuentra ninguna, «Reintentar». Pulsación larga: nada (no son listas de YouTube Music). En las cuadrículas «Ver todos» se abren igual. |
 
 Lo que se busca: una lectura de la página de Spotify del artista (con token anónimo si no hay sesión) y la página de Apple Music que ya se
-leía; luego, como mucho, una búsqueda por cada lanzamiento de Apple que falte, 3 lanzamientos armados (4 canciones cada uno antes de
-mostrarlos), las 20 primeras canciones de «This Is» y 10 canciones populares que falten. Todo una vez por artista y sesión, en segundo
+leía; luego, como mucho, una búsqueda por cada lanzamiento de las tiendas que falte, los lanzamientos armados (1 canción encontrada
+antes de mostrar cada uno; el resto al abrirlo), las 20 primeras canciones de «This Is» y 10 canciones populares que falten. Todo una vez por artista y sesión, en segundo
 plano; si algo no responde, la página queda como antes.
 
 ## Anexo 2026-12-03: «Tu año en Aura» en Inicio como Spotify
@@ -7582,3 +7582,8 @@ Sin cambios: los accesos de arriba de la página (la ficha «Canciones» con sus
 > Álbumes o Sencillos. Nada se quita ni se oculta: lo que antes salía de golpe ahora sale al desplazarse.
 > Segunda revisión (mismo día): ese «Ver todo» sigue cargando el resto también después de cerrar la app, y una lista corta que
 > cabe en la pantalla (sobre todo en TV) sigue cargando sola, sin tener que desplazarse. Nada se quita ni se oculta.
+> **Fila 1286 (2026-12-14), Artista ▸ «Ver todo» de Álbumes y de Sencillos y EP:** abierto desde cualquier pantalla (también el
+> «Más de…» de un álbum) muestra lo mismo que la página del artista añadió de Apple Music, Spotify y Deezer, y la lista ya no hereda
+> lo de otra sección abierta antes. Al completarse busca, además de la discografía de iTunes, la discografía entera del artista en
+> Spotify (antes solo sus primeros lanzamientos) y la de Deezer, cada una solo si es la del artista; un lanzamiento que no está en
+> YouTube Music no aparece. La página del artista no lee nada nuevo. Sin textos nuevos. Nada se quita ni se oculta.
