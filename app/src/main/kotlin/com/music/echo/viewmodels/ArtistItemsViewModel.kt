@@ -1270,8 +1270,9 @@ constructor(
 
         /**
          * Row 1039 (review): another edition of [album] (one that failed the check: Lauren Daigle's 8-clip «Lauren Daigle») that
-         * passes it — the same search and filters as the «Ver todos» completion (credit, title, liveness, instrumental), the first of
-         * at most three hits that passes ([fetchAlbumQuality], shared). Null when none does: the tile stays as it is. Review 2: only
+         * passes it — the same search and filters as the «Ver todos» completion (credit, title, liveness, instrumental), of at most
+         * three hits the one [preferredEdition] takes ([fetchAlbumQuality], shared; row 1262 second review: no longer the first that
+         * passes). Null when none does: the tile stays as it is. Review 2: only
          * the same release ([AlbumEditions.sameRelease]: same title, year ±1 — never «Greatest Hits, Vol. 2» for «Greatest Hits»),
          * complete against the iTunes count this session already read ([isComplete], the completion's floor) and with at least as
          * many songs as [failing]; an album not read yet only while [reads] stays within [maxReads] (the page's budget).
@@ -1306,12 +1307,13 @@ constructor(
                 ?: return Result.failure(IllegalStateException("search not answered"))
             val hits = editionCandidates(album, page.items, artistName, artistId)
             var unjudged = false
-            val found = hits.firstOrNull { hit ->
+            val judged = hits.map { hit ->
                 val quality = albumQualityCache[hit.browseId]
                     ?: if (reads.incrementAndGet() <= maxReads) fetchAlbumQuality(hit.browseId) else null
                 if (quality == null) unjudged = true
-                acceptsEdition(quality, failing, floor)
+                hit to quality
             }
+            val found = preferredEdition(judged, failing, floor)
             return if (found == null && unjudged) Result.failure(IllegalStateException("not judged")) else Result.success(found)
         }
 
@@ -1419,13 +1421,23 @@ constructor(
         /**
          * Row 1222 (fifth review): [betterEditionAnswer]'s verdict on hits read beforehand ([readEditionHits]) against [floor]: a failure
          * with no floor (asked again), when the search did not answer, or when a hit could not be judged and none passed. Pure.
+         * Row 1262 review: of the hits it accepts, the one [preferredEdition] takes.
          */
         internal fun answerEdition(hits: Result<List<Pair<AlbumItem, AlbumQuality?>>>, failing: AlbumQuality, floor: Int?): Result<AlbumItem?> {
             if (floor == null) return Result.failure(IllegalStateException("no proven floor yet"))
             val read = hits.getOrElse { return Result.failure(it) }
-            val found = read.firstOrNull { (_, quality) -> acceptsEdition(quality, failing, floor) }?.first
+            val found = preferredEdition(read, failing, floor)
             return if (found == null && read.any { it.second == null }) Result.failure(IllegalStateException("not judged")) else Result.success(found)
         }
+
+        /**
+         * Row 1262 second review: of [judged] hits (in search order, with their verdicts), those [acceptsEdition] takes, the explicit card
+         * first, then the one with more songs ([FullEdition.answer]'s H7; row 486: explicit is never hidden); a tie keeps the search
+         * order. Null when none is taken. Pure — the artist page's search ([betterEditionAnswer]) and the album page's ([answerEdition]).
+         */
+        internal fun preferredEdition(judged: List<Pair<AlbumItem, AlbumQuality?>>, failing: AlbumQuality, floor: Int?): AlbumItem? =
+            judged.filter { (_, quality) -> acceptsEdition(quality, failing, floor) }
+                .maxWithOrNull(compareBy<Pair<AlbumItem, AlbumQuality?>>({ it.first.explicit }, { it.second?.songCount }))?.first
 
         /** Row 1222: the album search [betterEditionAnswer] makes for [album]'s other edition. */
         internal fun editionQuery(artistName: String, album: AlbumItem): String = "$artistName ${album.title}"

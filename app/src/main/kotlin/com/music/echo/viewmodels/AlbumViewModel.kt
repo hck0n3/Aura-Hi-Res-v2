@@ -180,13 +180,10 @@ constructor(
     ): Boolean {
         val artist = current.artists?.firstOrNull()
         val channel = artist?.id
-        // Row 1262 review (H1): a release YouTube calls a Single or an EP is neither a bundle nor a cut edition of its title's album.
-        if (FullEdition.singleOrEp(ReleaseRadarMatching.youTubeHeaderType(typeText) ?: youTubeType.value)) {
-            if (!retry && !asIs && looksLikeClipBundle(songs.map { it.first })) Timber.i("%s", FullEdition.skipLine(albumId, "single_or_ep"))
-            return false
-        }
         // Row 1262: an edition with fewer than 60 % of the songs of its title's known iTunes floor (a cut upload) is looked at too —
-        // review (H1): only one YouTube types as an album, with at least [FullEdition.MIN_CUT_SONGS] songs.
+        // review (H1): only one YouTube types as an album, never a Single or an EP, with at least [FullEdition.MIN_CUT_SONGS] songs.
+        // Second review: a bundle of clips is looked at whatever YouTube types it (a TikTok bundle may be an «EP»): [FullEdition.confirms]
+        // guards what replaces it.
         val truncated = !asIs && channel != null && FullEdition.mayBeCut(typeText, songs.size) &&
             ArtistItemsViewModel.truncatedEdition(current, songs.size, artist?.name.orEmpty(), channel)
         if (!truncated) {
@@ -239,16 +236,18 @@ constructor(
                     .let { proven ->
                         FullEdition.answer(
                             proven, hits.await(), current, songs, ArtistChannels.of(artistId) + artistId, floor(), look.unanswered,
-                            FullEdition::readOf,
+                            look.unread, FullEdition::readOf,
                         )
                     }
                 hitsSeen = hits.await().getOrNull().orEmpty()
                 result = answer
                 within = !retry && lookingForBetterEdition.value
                 answered = answer.isSuccess
-                // Review (H1, H2): only what the album's tiles keep ([AlbumEditions.takes]) opens or is kept, and nothing for a release
-                // YouTube's answer (it may come after the songs on the phone started this look) calls a Single or an EP.
-                val found = answer.getOrNull()?.takeIf { AlbumEditions.takes(current, it) && !FullEdition.singleOrEp(youTubeType.value) }
+                // Review (H1, H2): only what the album's tiles keep ([AlbumEditions.takes]) opens or is kept, and nothing for a cut edition
+                // YouTube's answer calls a Single or an EP (second review: a bundle of clips is replaced whatever its type).
+                val found = answer.getOrNull()?.takeIf {
+                    AlbumEditions.takes(current, it) && !(truncated && FullEdition.singleOrEp(youTubeType.value))
+                }
                 if (found == null && answer.getOrNull() != null) result = Result.success(null) // the log says what the page did
                 if (found != null) {
                     AlbumEditions.record(current, found)

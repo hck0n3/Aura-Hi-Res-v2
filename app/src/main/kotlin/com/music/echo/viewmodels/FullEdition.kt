@@ -138,6 +138,9 @@ object FullEdition {
 
         /** A search the look needed was not answered: no definite «none». */
         @Volatile var unanswered = false
+
+        /** Review: a candidate's read that had its turn failed (no network): no definite «none» — never a «none» kept a day for it. */
+        @Volatile var unread = false
     }
 
     /** The near candidates ([nearHits]) and whether one is already the full edition (then no album search is made). */
@@ -149,6 +152,14 @@ object FullEdition {
     private val budgets = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicInteger>()
 
     fun readOf(browseId: String): Read? = reads[browseId]
+
+    /**
+     * Review: what the look asks YouTube — its song search, sent without the account (H4: not one of the user's searches, row 997),
+     * and an album's page ([ArtistItemsViewModel.readEdition]). A test puts its simulated YouTube here.
+     */
+    internal var songSearch: suspend (String) -> List<YTItem>? =
+        { query -> YouTube.search(query, YouTube.SearchFilter.FILTER_SONG, anonymous = true).getOrNull()?.items }
+    internal var albumRead: suspend (String) -> Read? = { ArtistItemsViewModel.readEdition(it) }
 
     internal fun keep(browseId: String, read: Read): Read {
         if (reads.size >= 300) reads.clear()
@@ -165,21 +176,30 @@ object FullEdition {
         return budgets.getOrPut("$albumId|$source") { java.util.concurrent.atomic.AtomicInteger(0) }
     }
 
-    /** [browseId] read within [reads]' budget of [maxReads] ([ArtistItemsViewModel.readEdition]); a read that failed gives its turn back. */
-    internal suspend fun read(browseId: String, reads: java.util.concurrent.atomic.AtomicInteger, maxReads: Int): Read? {
+    /**
+     * [browseId] read within [reads]' budget of [maxReads] ([ArtistItemsViewModel.readEdition]); a read that failed gives its turn back
+     * and, unlike one the budget left out, tells [look] (review: a failed read is «not judged», never a «none»).
+     */
+    internal suspend fun read(browseId: String, reads: java.util.concurrent.atomic.AtomicInteger, maxReads: Int, look: Look? = null): Read? {
         readOf(browseId)?.let { return it }
         if (reads.incrementAndGet() > maxReads) {
             reads.decrementAndGet()
             return null
         }
-        return ArtistItemsViewModel.readEdition(browseId).also { if (it == null) reads.decrementAndGet() }
+        return albumRead(browseId).also {
+            if (it == null) {
+                reads.decrementAndGet()
+                look?.unread = true
+            }
+        }
     }
 
     /**
      * The cheapest candidates of [bundle] ([songs]: its songs), read: those of its own «Otras versiones» ([versions], no search, in
      * [nearOrder], one after another until one is its full edition, at most [VERSION_READS]) and, when none is, the albums of its
      * longest song (one song search, kept for the session, at most [SONG_READS] read). Only the candidates read are listed: one the
-     * budget left unread is no «not judged» for ever. [floor]: its known iTunes floor, if any.
+     * budget left unread is no «not judged» for ever; one whose read failed marks [look] ([Look.unread]). [floor]: its known iTunes floor,
+     * if any.
      */
     internal suspend fun nearHits(
         bundle: AlbumItem,
@@ -196,7 +216,7 @@ object FullEdition {
         val versionReads = budget(bundle.browseId, "otherVersions")
         for (hit in versions.filter { candidate(bundle, it) }.distinctBy { it.browseId }.sortedWith(nearOrder(bundle))) {
             look?.sources?.putIfAbsent(hit.browseId, "otherVersions")
-            read(hit.browseId, versionReads, VERSION_READS) ?: continue
+            read(hit.browseId, versionReads, VERSION_READS, look) ?: continue
             hits += hit to ArtistItemsViewModel.knownAlbumQuality(hit.browseId)
             if (accepted(hit.browseId)) return@coroutineScope Near(hits, true)
         }
@@ -205,13 +225,13 @@ object FullEdition {
         val cached = songHits[bundle.browseId]
         // No read left for a song's album: its search is not sent (nothing it found could be judged).
         if (cached == null && songReads.get() >= SONG_READS) return@coroutineScope Near(hits, false)
-        val ids = cached ?: YouTube.search("$artistName $track", YouTube.SearchFilter.FILTER_SONG, anonymous = true).getOrNull()
-            ?.let { page -> songAlbums(bundle, page.items, channels).also { if (songHits.size >= 300) songHits.clear(); songHits[bundle.browseId] = it } }
+        val ids = cached ?: songSearch("$artistName $track")
+            ?.let { items -> songAlbums(bundle, items, channels).also { if (songHits.size >= 300) songHits.clear(); songHits[bundle.browseId] = it } }
         if (ids == null) look?.unanswered = true
         val known = hits.mapTo(HashSet()) { it.first.browseId }
         for (id in ids.orEmpty().filter { it !in known }) {
             look?.sources?.putIfAbsent(id, "song")
-            val album = read(id, songReads, SONG_READS)?.album ?: continue
+            val album = read(id, songReads, SONG_READS, look)?.album ?: continue
             hits += album to ArtistItemsViewModel.knownAlbumQuality(id)
             if (accepted(id)) return@coroutineScope Near(hits, true)
         }
@@ -220,8 +240,9 @@ object FullEdition {
 
     /**
      * The look's answer: the edition [proven] by row 1222's rule (the iTunes floor) when its own page [confirms] it (review H2), else the
-     * best of [hits] [accepts] takes (review H7: the explicit card, then the most songs; its read album, [read]); a definite «none» when
-     * every hit was judged and every search answered ([unanswered]: not), or when [proven] already said so; else asked again. Pure.
+     * best of [hits] [accepts] takes (review H7: the explicit card, then the most songs; its read album, [read]); a definite «none» only
+     * when every search answered ([unanswered]: not) and no candidate's read failed ([unread]: not — second review), and every hit was
+     * judged or [proven] already said so; else asked again. Pure.
      */
     fun answer(
         proven: Result<AlbumItem?>,
@@ -231,6 +252,7 @@ object FullEdition {
         channels: Set<String>,
         floor: Int?,
         unanswered: Boolean,
+        unread: Boolean,
         read: (String) -> Read?,
     ): Result<AlbumItem?> {
         val provenFound = proven.getOrNull()
@@ -244,6 +266,8 @@ object FullEdition {
             .maxWithOrNull(compareBy<Pair<AlbumItem, Read>>({ it.first.explicit || it.second.album.explicit }, { it.second.songs.size }))
             ?.let { (hit, it) -> return Result.success(edition(hit, it)) }
         if (unanswered) return Result.failure(IllegalStateException("song search not answered"))
+        // Review: a candidate whose read failed is not listed — without this, «every hit read» would hold over what is left.
+        if (unread) return notJudged
         val provenNone = proven.isSuccess && provenFound == null
         val allRead = list.all { (hit, _) -> read(hit.browseId) != null } && (provenFound == null || read(provenFound.browseId) != null)
         if (provenNone || allRead) return Result.success<AlbumItem?>(null)

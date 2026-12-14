@@ -154,7 +154,7 @@ class FullEditionTest {
         )
         val noFloor = Result.failure<AlbumItem?>(IllegalStateException("no proven floor yet"))
         fun answer(proven: Result<AlbumItem?>, hits: List<AlbumItem>, unanswered: Boolean = false) = FullEdition.answer(
-            proven, Result.success(hits.map { it to null }), bundle, bundleSongs, channels, null, unanswered, reads::get,
+            proven, Result.success(hits.map { it to null }), bundle, bundleSongs, channels, null, unanswered, false, reads::get,
         )
         // Found without the floor: the album as its own page gives it (with its year).
         assertEquals(2023, answer(noFloor, listOf(instr, full)).getOrNull()?.year)
@@ -170,7 +170,7 @@ class FullEditionTest {
         // The search not answered: row 1222's failure (answerEdition gives the hits' own) stays.
         val notAnswered = IllegalStateException("search not answered")
         val failed = FullEdition.answer(
-            Result.failure(notAnswered), Result.failure(notAnswered), bundle, bundleSongs, channels, null, false, reads::get,
+            Result.failure(notAnswered), Result.failure(notAnswered), bundle, bundleSongs, channels, null, false, false, reads::get,
         )
         assertEquals("search not answered", failed.exceptionOrNull()?.message)
         // What row 1222's floor proved wins — confirmed by its own page.
@@ -193,7 +193,7 @@ class FullEditionTest {
             "MPREb_gh" to FullEdition.Read(greatest, ghSongs),
         )
         fun answer(proven: AlbumItem, hits: List<AlbumItem>) = FullEdition.answer(
-            Result.success(proven), Result.success(hits.map { it to null }), ghBundle, ghBundleSongs, channels, 14, false, reads::get,
+            Result.success(proven), Result.success(hits.map { it to null }), ghBundle, ghBundleSongs, channels, 14, false, false, reads::get,
         )
         assertNull(answer(otherYear, listOf(otherYear)).getOrNull())
         assertNull(answer(otherArtist, listOf(otherArtist)).getOrNull())
@@ -221,7 +221,7 @@ class FullEditionTest {
         )
         fun answer(hits: List<AlbumItem>) = FullEdition.answer(
             Result.failure(IllegalStateException("no proven floor yet")), Result.success(hits.map { it to null }), bundle, bundleSongs,
-            channels, null, false, reads::get,
+            channels, null, false, false, reads::get,
         ).getOrNull()
         assertEquals("MPREb_explicit", answer(listOf(clean, explicit))?.browseId)
         assertTrue(answer(listOf(clean, explicit))!!.explicit)
@@ -248,6 +248,189 @@ class FullEditionTest {
         assertTrue(FullEdition.mayBeCut("Álbum", 4))
         assertTrue(FullEdition.mayBeCut("Album", 10) && FullEdition.truncated(10, 18))
         assertEquals(4, FullEdition.MIN_CUT_SONGS)
+    }
+
+    @Test
+    fun `row 1262 second review - a candidate whose read failed is not judged, never a none kept for a day`() {
+        val instr = album("MPREb_instr2", title = "Lauren Daigle (Instrumental)")
+        val reads = mapOf("MPREb_instr2" to FullEdition.Read(instr, albumSongs))
+        fun answer(proven: Result<AlbumItem?>, unread: Boolean) = FullEdition.answer(
+            proven, Result.success(listOf(instr to null)), bundle, bundleSongs, channels, null, false, unread, reads::get,
+        )
+        val noFloor = Result.failure<AlbumItem?>(IllegalStateException("no proven floor yet"))
+        // Every listed hit read and none taken: «none» only when no candidate's read failed.
+        assertNull(answer(noFloor, unread = false).getOrThrow())
+        assertEquals("not judged", answer(noFloor, unread = true).exceptionOrNull()?.message)
+        // Nor when row 1222's proof said «none» (its hits never held the candidate that failed).
+        assertEquals("not judged", answer(Result.success(null), unread = true).exceptionOrNull()?.message)
+        assertEquals("not judged", FullEdition.answer(
+            noFloor, Result.success(emptyList()), bundle, bundleSongs, channels, null, false, true, reads::get,
+        ).exceptionOrNull()?.message)
+        // An edition found still wins.
+        val full = album("MPREb_full2")
+        assertEquals("MPREb_full2", FullEdition.answer(
+            noFloor, Result.success(listOf(full to null)), bundle, bundleSongs, channels, null, false, true,
+            mapOf("MPREb_full2" to FullEdition.Read(full, albumSongs))::get,
+        ).getOrNull()?.browseId)
+    }
+
+    @Test
+    fun `row 1262 second review - row 1222's proven answer prefers the explicit card, then more songs`() {
+        val failing = ArtistItemsViewModel.qualityOf(bundleSongs)
+        val clean = album("MPREb_pclean")
+        val explicit = album("MPREb_pexplicit").copy(explicit = true)
+        val quality = ArtistItemsViewModel.qualityOf(albumSongs)
+        // Both pass row 1222's rule (floor 23); the clean one comes first in the search.
+        val hits = Result.success(listOf(clean to quality, explicit to quality))
+        assertEquals("MPREb_pexplicit", ArtistItemsViewModel.answerEdition(hits, failing, 23).getOrNull()?.browseId)
+        val longer = album("MPREb_plonger")
+        val more = Result.success(listOf(clean to quality, longer to ArtistItemsViewModel.qualityOf(albumSongs + (300 to "Bonus"))))
+        assertEquals("MPREb_plonger", ArtistItemsViewModel.answerEdition(more, failing, 23).getOrNull()?.browseId)
+        // A tie stays in search order.
+        assertEquals("MPREb_pclean", ArtistItemsViewModel.answerEdition(Result.success(listOf(clean to quality, longer to quality)), failing, 23).getOrNull()?.browseId)
+        // And the album page opens it once its page confirms it, with the card's explicit mark.
+        val reads = mapOf(
+            "MPREb_pclean" to FullEdition.Read(clean, albumSongs),
+            "MPREb_pexplicit" to FullEdition.Read(album("MPREb_pexplicit"), albumSongs),
+        )
+        val opened = FullEdition.answer(
+            ArtistItemsViewModel.answerEdition(hits, failing, 23), hits, bundle, bundleSongs, channels, 23, false, false, reads::get,
+        ).getOrNull()
+        assertEquals("MPREb_pexplicit", opened?.browseId)
+        assertTrue(opened!!.explicit)
+    }
+
+    @Test
+    fun `row 1262 second review - the artist page's search takes the same edition, through the same helper`() {
+        val failing = ArtistItemsViewModel.qualityOf(bundleSongs)
+        val quality = ArtistItemsViewModel.qualityOf(albumSongs)
+        val clean = album("MPREb_aclean")
+        val explicit = album("MPREb_aexplicit").copy(explicit = true)
+        val longer = album("MPREb_alonger")
+        val bonus = ArtistItemsViewModel.qualityOf(albumSongs + (300 to "Bonus"))
+        // The explicit card over the clean one found first, even against more songs; then more songs; a tie keeps the search order.
+        assertEquals("MPREb_aexplicit", ArtistItemsViewModel.preferredEdition(listOf(clean to quality, longer to bonus, explicit to quality), failing, 23)?.browseId)
+        assertEquals("MPREb_alonger", ArtistItemsViewModel.preferredEdition(listOf(clean to quality, longer to bonus), failing, 23)?.browseId)
+        assertEquals("MPREb_aclean", ArtistItemsViewModel.preferredEdition(listOf(clean to quality, longer to quality), failing, 23)?.browseId)
+        // Only what row 1222's rule accepts: an explicit bundle, an unread hit or no floor take nothing.
+        assertNull(ArtistItemsViewModel.preferredEdition(listOf(explicit to failing, longer to null), failing, 23))
+        assertNull(ArtistItemsViewModel.preferredEdition(listOf(explicit to quality), failing, null))
+        // Both searches judge their hits first and pick through it — never the first that passes.
+        val items = source("app/src/main/kotlin/com/music/echo/viewmodels/ArtistItemsViewModel.kt")
+        val artistPage = items.substringAfter("internal suspend fun betterEditionAnswer(").substringBefore("internal fun noteEditionProof(")
+        assertTrue(artistPage.contains("val judged = hits.map { hit ->"))
+        assertTrue(artistPage.contains("val found = preferredEdition(judged, failing, floor)"))
+        assertFalse(artistPage.contains("firstOrNull"))
+        val albumPage = items.substringAfter("internal fun answerEdition(").substringBefore("internal fun preferredEdition(")
+        assertTrue(albumPage.contains("val found = preferredEdition(read, failing, floor)"))
+        assertFalse(albumPage.contains("firstOrNull"))
+    }
+
+    /** Review: a simulated YouTube for [FullEdition.nearHits] — its album pages and its song search — with every call written down. */
+    private fun <T> withYouTube(pages: Map<String, FullEdition.Read?>, songs: List<com.music.innertube.models.YTItem>?, calls: MutableList<String>, block: suspend () -> T): T {
+        val search = FullEdition.songSearch
+        val read = FullEdition.albumRead
+        FullEdition.songSearch = { query -> calls += "search:$query"; songs }
+        FullEdition.albumRead = { id -> calls += "read:$id"; pages[id]?.let { FullEdition.keep(id, it) } }
+        try {
+            return kotlinx.coroutines.runBlocking { block() }
+        } finally {
+            FullEdition.songSearch = search
+            FullEdition.albumRead = read
+        }
+    }
+
+    @Test
+    fun `row 1262 second review - nearHits on a simulated YouTube - order, budgets, a failed read, no repeat on retry`() {
+        val n = System.nanoTime()
+        val b = album("MPREb_b$n")
+        val other = listOf(Artist("Lauren Daigle", "UCanotherChannel000000000"))
+        val v1 = album("MPREb_v1$n")
+        val v2 = album("MPREb_v2$n").copy(explicit = true)
+        val v3 = album("MPREb_v3$n")
+        val v4 = album("MPREb_v4$n")
+        val pages = mapOf(
+            v1.browseId to FullEdition.Read(v1, bundleSongs + bundleSongs), // another bundle of clips
+            v2.browseId to null, // its read fails (no network)
+            v3.browseId to FullEdition.Read(album(v3.browseId, artists = other), albumSongs), // another channel
+            v4.browseId to FullEdition.Read(album(v4.browseId), albumSongs),
+            "MPREb_s1$n" to null, // the song's album whose read fails
+            "MPREb_s2$n" to FullEdition.Read(album("MPREb_s2$n", artists = other), albumSongs),
+        )
+        val found = listOf(song("x1$n", "MPREb_s1$n"), song("x2$n", "MPREb_s2$n"))
+        val calls = java.util.Collections.synchronizedList(ArrayList<String>())
+        val look = FullEdition.Look(b.browseId, clip = true, songs = 8, floor = null, startedMs = 0)
+        val near = withYouTube(pages, found, calls) {
+            FullEdition.nearHits(b, bundleSongs, "Lauren Daigle", channel, listOf(v1, v2, v3, v4), null, look)
+        }
+        // «Otras versiones» one by one, the explicit card first; a failed read gives its turn back; two reads, so v4 is never read; then
+        // one song search («artist + longest song») and one read of a song's album (the failed one gave its turn back too).
+        assertEquals(
+            listOf("read:${v2.browseId}", "read:${v1.browseId}", "read:${v3.browseId}", "search:Lauren Daigle Valuable", "read:MPREb_s1$n", "read:MPREb_s2$n"),
+            calls.toList(),
+        )
+        assertFalse(near.found)
+        assertEquals(listOf(v1.browseId, v3.browseId, "MPREb_s2$n"), near.hits.map { it.first.browseId })
+        assertEquals("otherVersions", look.sources[v1.browseId])
+        assertEquals("song", look.sources["MPREb_s2$n"])
+        assertFalse(look.unanswered)
+        assertTrue(look.unread)
+        // Two candidates could not be read: «not judged» (asked again), even with every listed hit read — never «none» on disk.
+        val said = FullEdition.answer(
+            Result.success(null), Result.success(near.hits), b, bundleSongs, channels, null, look.unanswered, look.unread, FullEdition::readOf,
+        )
+        assertEquals("not judged", said.exceptionOrNull()?.message)
+        // The retry in the same session: nothing asked again (reads and the song search kept; no read left for the rest).
+        calls.clear()
+        val again = FullEdition.Look(b.browseId, clip = true, songs = 8, floor = null, startedMs = 0)
+        val retry = withYouTube(pages, found, calls) {
+            FullEdition.nearHits(b, bundleSongs, "Lauren Daigle", channel, listOf(v1, v2, v3, v4), null, again)
+        }
+        assertEquals(emptyList<String>(), calls.toList())
+        assertEquals(near.hits.map { it.first.browseId }, retry.hits.map { it.first.browseId })
+        assertFalse("no turn is not a failed read", again.unread)
+    }
+
+    @Test
+    fun `row 1262 second review - nearHits on a simulated YouTube - found by a version or a song, no search with no read left`() {
+        val n = System.nanoTime()
+        val full = album("MPREb_full$n")
+        val pages = mapOf(full.browseId to FullEdition.Read(full, albumSongs))
+        val calls = java.util.Collections.synchronizedList(ArrayList<String>())
+        // Found in «Otras versiones»: no song search.
+        val byVersion = withYouTube(pages, listOf(song("x$n", full.browseId)), calls) {
+            FullEdition.nearHits(album("MPREb_bv$n"), bundleSongs, "Lauren Daigle", channel, listOf(full), null, null)
+        }
+        assertTrue(byVersion.found)
+        assertEquals(listOf("read:${full.browseId}"), calls.toList())
+        // Found by the longest song's album (the read kept: no second read of it).
+        calls.clear()
+        val look = FullEdition.Look("MPREb_bs$n", clip = true, songs = 8, floor = null, startedMs = 0)
+        val bySong = withYouTube(pages, listOf(song("x$n", full.browseId)), calls) {
+            FullEdition.nearHits(album("MPREb_bs$n"), bundleSongs, "Lauren Daigle", channel, emptyList(), null, look)
+        }
+        assertTrue(bySong.found)
+        assertEquals(listOf("search:Lauren Daigle Valuable"), calls.toList())
+        assertEquals("song", look.sources[full.browseId])
+        assertEquals(full.browseId, FullEdition.answer(
+            Result.failure(IllegalStateException("no proven floor yet")), Result.success(bySong.hits), album("MPREb_bs$n"), bundleSongs,
+            channels, null, look.unanswered, look.unread, FullEdition::readOf,
+        ).getOrNull()?.browseId)
+        // No read left for a song's album and no search kept: the song search is not sent.
+        calls.clear()
+        val spent = "MPREb_spent$n"
+        FullEdition.budget(spent, "song").set(FullEdition.SONG_READS)
+        val none = withYouTube(pages, listOf(song("x$n", full.browseId)), calls) {
+            FullEdition.nearHits(album(spent), bundleSongs, "Lauren Daigle", channel, emptyList(), null, null)
+        }
+        assertFalse(none.found)
+        assertEquals(emptyList<String>(), calls.toList())
+        // A song search not answered: the look says so (asked again).
+        val unanswered = FullEdition.Look("MPREb_un$n", clip = true, songs = 8, floor = null, startedMs = 0)
+        withYouTube(pages, null, calls) {
+            FullEdition.nearHits(album("MPREb_un$n"), bundleSongs, "Lauren Daigle", channel, emptyList(), null, unanswered)
+        }
+        assertTrue(unanswered.unanswered)
     }
 
     @Test
@@ -384,18 +567,23 @@ class FullEditionTest {
         // Review (H3): «Otras versiones» in order, one by one, with their own reads; a song's album with its own; one song search,
         // kept for the session, without the account (H4), not sent with no read left.
         assertTrue(full.contains("for (hit in versions.filter { candidate(bundle, it) }.distinctBy { it.browseId }.sortedWith(nearOrder(bundle))) {"))
-        assertTrue(full.contains("read(hit.browseId, versionReads, VERSION_READS) ?: continue"))
+        assertTrue(full.contains("read(hit.browseId, versionReads, VERSION_READS, look) ?: continue"))
         assertTrue(full.contains("const val VERSION_READS = 2"))
         assertTrue(full.contains("const val SONG_READS = 1"))
         assertTrue(full.contains("}.map { it.album!!.id }.distinct().take(2)"))
         assertTrue(full.contains("if (cached == null && songReads.get() >= SONG_READS) return@coroutineScope Near(hits, false)"))
-        assertTrue(full.contains("YouTube.search(\"\$artistName \$track\", YouTube.SearchFilter.FILTER_SONG, anonymous = true)"))
+        assertTrue(full.contains("val ids = cached ?: songSearch(\"\$artistName \$track\")"))
+        assertTrue(full.contains("{ query -> YouTube.search(query, YouTube.SearchFilter.FILTER_SONG, anonymous = true).getOrNull()?.items }"))
         assertTrue(full.contains("return getOrPut(\"\$albumId|\$source\")") || full.contains("budgets.getOrPut(\"\$albumId|\$source\")"))
         // Review (H1, H2, H6) on the album page.
-        assertTrue(vm.contains("if (FullEdition.singleOrEp(ReleaseRadarMatching.youTubeHeaderType(typeText) ?: youTubeType.value)) {"))
+        // Second review: a Single or an EP is never a cut edition (mayBeCut), but a bundle of clips is looked at whatever YouTube types it
+        // (a TikTok bundle typed «EP» was never replaced): what replaces it is guarded by confirms.
+        assertFalse(vm.contains("if (FullEdition.singleOrEp(ReleaseRadarMatching.youTubeHeaderType(typeText) ?: youTubeType.value)) {"))
         assertTrue(vm.contains("val truncated = !asIs && channel != null && FullEdition.mayBeCut(typeText, songs.size) &&"))
         assertTrue(vm.contains("                        retry = lookedFromPhone,\n                        typeText = it.typeText,\n"))
-        assertTrue(vm.contains("val found = answer.getOrNull()?.takeIf { AlbumEditions.takes(current, it) && !FullEdition.singleOrEp(youTubeType.value) }"))
+        assertTrue(vm.contains("AlbumEditions.takes(current, it) && !(truncated && FullEdition.singleOrEp(youTubeType.value))"))
+        // Second review: a candidate whose read failed is «not judged», never a «none» kept on the phone.
+        assertTrue(vm.contains("look.unread, FullEdition::readOf,"))
         assertTrue(vm.indexOf("val found = answer.getOrNull()?.takeIf") < vm.indexOf("FullEdition.write(\n"))
         assertTrue(gone.contains("AlbumEditions.forget(bundleId)"))
 
