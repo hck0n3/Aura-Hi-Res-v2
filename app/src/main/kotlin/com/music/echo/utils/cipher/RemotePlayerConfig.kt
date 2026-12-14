@@ -81,6 +81,13 @@ object RemotePlayerConfig {
         "https://raw.githubusercontent.com/hck0n3/Aura-Hi-Res-v2/main/player_configs.json"
 
     /**
+     * Row 1203: detached signature of [REMOTE_CONFIG_URL] — base64 DER ECDSA P-256 / SHA-256 over the exact bytes of
+     * the json (format in [PlayerConfigSignature]). Valid → accepted; present but invalid → the remote file is rejected
+     * and the last good set kept; absent → accepted while [PlayerConfigSignature.REQUIRE_SIGNATURE] is false.
+     */
+    const val REMOTE_CONFIG_SIG_URL = "$REMOTE_CONFIG_URL.sig"
+
+    /**
      * Secondary tables (owner 2026-12-10, path A): same idea as SimpMusic reading Faraday after its own
      * registry. Aura's [REMOTE_CONFIG_URL] always wins on a shared hash; these only fill hashes we lack.
      * Faraday/SimpMusic schema (`players` + `sig`/`nClass`/`sts`) is converted here — never published blindly
@@ -120,6 +127,10 @@ object RemotePlayerConfig {
 
     @Volatile
     private var lastForcedAttemptMs: Long = 0L
+
+    // Row 1203: the transition-mode INFO line is written once per process, not on every refresh.
+    @Volatile
+    private var loggedUnsigned = false
 
     /**
      * Monotonic version of the APPLIED config set: bumped every time the in-memory map actually
@@ -269,10 +280,21 @@ object RemotePlayerConfig {
                     Timber.tag(TAG).d("refresh: primary unchanged (304)")
                 }
                 else -> {
-                    val body = result.body
-                    if (body == null) {
+                    val bytes = result.bytes
+                    // Row 1203: the signature covers the exact bytes served; checked before anything is parsed.
+                    val verdict = bytes?.let {
+                        PlayerConfigSignature.verify(it, httpGet(REMOTE_CONFIG_SIG_URL, null, missingIsExpected = true)?.body)
+                    }
+                    val body = if (verdict != null && PlayerConfigSignature.accepts(verdict)) result.body else null
+                    if (verdict == null) {
                         Timber.tag(TAG).d("refresh: primary empty body")
+                    } else if (body == null) {
+                        Timber.tag(TAG).w("remote player config signature %s: rejected, keeping the last good config", verdict)
                     } else {
+                        if (verdict == PlayerConfigSignature.Verdict.ABSENT && !loggedUnsigned) {
+                            loggedUnsigned = true
+                            Timber.tag(TAG).i("remote player config has no signature yet: accepted (transition mode)")
+                        }
                         val parsed = parseConfigs(body)
                         if (parsed.isEmpty()) {
                             Timber.tag(TAG).d("refresh: primary parsed 0 entries")
@@ -352,13 +374,16 @@ object RemotePlayerConfig {
         }
     }
 
-    private class FetchResult(val body: String?, val etag: String?, val notModified: Boolean)
+    private class FetchResult(val bytes: ByteArray?, val etag: String?, val notModified: Boolean) {
+        val body: String? get() = bytes?.toString(Charsets.UTF_8)
+    }
 
     /**
      * Best-effort conditional GET. 2xx => body (capped) + response ETag; 304 => notModified; any
-     * other code or error => null. Never throws.
+     * other code or error => null. Never throws. [missingIsExpected]: a 404 is a normal answer (the `.sig` before the
+     * robot signs) and returns null without the WARN line.
      */
-    private fun httpGet(urlStr: String, ifNoneMatch: String?): FetchResult? {
+    private fun httpGet(urlStr: String, ifNoneMatch: String?, missingIsExpected: Boolean = false): FetchResult? {
         var conn: HttpURLConnection? = null
         return try {
             conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
@@ -372,8 +397,9 @@ object RemotePlayerConfig {
             }
             val code = conn.responseCode
             if (code == HttpURLConnection.HTTP_NOT_MODIFIED) {
-                return FetchResult(body = null, etag = ifNoneMatch, notModified = true)
+                return FetchResult(bytes = null, etag = ifNoneMatch, notModified = true)
             }
+            if (missingIsExpected && code == HttpURLConnection.HTTP_NOT_FOUND) return null
             if (code !in 200..299) {
                 // This is the SELF-HEALING channel: publishing one JSON is how a YouTube cipher
                 // rotation gets fixed for every user without an app update. A silent failure here means
@@ -381,12 +407,13 @@ object RemotePlayerConfig {
                 Timber.tag("RESOLVE_CIPHER").w("remote player config fetch HTTP $code")
                 return null
             }
-            val body = conn.inputStream.bufferedReader().use { it.readText() }
-            if (body.length > MAX_BODY_BYTES) {
-                Timber.tag("RESOLVE_CIPHER").w("remote player config too large (${body.length} bytes), ignored")
+            // Raw bytes (row 1203): the signature is checked over exactly what was served.
+            val bytes = conn.inputStream.use { it.readBytes() }
+            if (bytes.size > MAX_BODY_BYTES) {
+                Timber.tag("RESOLVE_CIPHER").w("remote player config too large (${bytes.size} bytes), ignored")
                 null
             } else {
-                FetchResult(body = body, etag = conn.getHeaderField("ETag"), notModified = false)
+                FetchResult(bytes = bytes, etag = conn.getHeaderField("ETag"), notModified = false)
             }
         } catch (e: Exception) {
             Timber.tag("RESOLVE_CIPHER").w("remote player config unreachable: ${e.javaClass.simpleName}: ${e.message}")
