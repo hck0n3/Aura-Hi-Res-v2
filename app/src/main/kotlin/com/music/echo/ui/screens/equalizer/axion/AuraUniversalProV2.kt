@@ -85,4 +85,39 @@ object AuraUniversalProV2 {
     suspend fun applyHighFrequencyRestoration(context: Context) {
         context.dataStore.edit { it[HighFrequencyRestorationKey] = true }
     }
+
+    // Row 1253 (owner 2026-12-14: «el nuevo preset debe aplicarse después de la actualización sí o sí … Ya si el usuario lo cambia
+    // después no hay problema»).
+
+    /** Written to `echo_eq_prefs` with the defaults, so a backup made after them carries it and its restore is respected. */
+    const val APPLIED_MARKER = "universal_pro_v2_applied"
+
+    /** Why the defaults are applied at this start: "update" (this version's once), "restore" (old EQ restored), null = not. */
+    fun applyReason(updateApplied: Boolean, restorePending: Boolean): String? = when {
+        !updateApplied -> "update"
+        restorePending -> "restore"
+        else -> null
+    }
+
+    /**
+     * True when a restore wrote EQ files ([restoredFiles], `<name>.xml`) from a backup made before these defaults: neither its
+     * `echo_eq_prefs` carries [APPLIED_MARKER] nor its `nanosonic_eq_profiles` holds this profile (backups of the builds of row 1228,
+     * which saved the profile but had no marker yet). A restore with no EQ file changes no EQ.
+     */
+    fun restoredEqPredatesDefaults(restoredFiles: Set<String>, eqPrefsXml: String?, profilesXml: String?): Boolean {
+        if (restoredFiles.none { it in RESTORED_EQ_FILES }) return false
+        if (eqPrefsXml?.contains("name=\"$APPLIED_MARKER\"") == true) return false
+        if (profilesXml?.contains(ID) == true) return false
+        return true
+    }
+
+    private val RESTORED_EQ_FILES = setOf("echo_eq_prefs.xml", "nanosonic_eq_profiles.xml", "eq_device_profiles.xml")
+
+    /**
+     * The `eq_device_profiles` entries that assign a saved profile to an output («EQ por dispositivo»): String values, except the
+     * Auto-EQ correction lines (`autoeq:<output>`, also Strings). Those not already on this profile, so the defaults move them to it:
+     * otherwise the next output callback plays the old profile over them.
+     */
+    fun deviceAssignmentsToMove(all: Map<String, *>): List<String> =
+        all.filter { (key, value) -> value is String && value != ID && !key.startsWith("autoeq:") }.keys.toList()
 }

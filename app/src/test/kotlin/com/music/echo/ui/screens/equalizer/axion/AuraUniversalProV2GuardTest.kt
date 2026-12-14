@@ -108,7 +108,8 @@ class AuraUniversalProV2GuardTest {
         val keys = main("constants/PreferenceKeys.kt")
         assertTrue(keys.contains("val UniversalProV2Defaults20261214AppliedKey = booleanPreferencesKey(\"universal_pro_v2_defaults_20261214_applied\")"))
         val m = app.substringAfter("private suspend fun migrateUniversalProV2Defaults20261214(").substringBefore("\n    }\n")
-        assertTrue(m.contains("if (settings[iad1tya.echo.music.constants.UniversalProV2Defaults20261214AppliedKey] == true) return"))
+        // Row 1253 (owner: «sí o sí»): gated by this update's stamp and a restore of an older EQ (AuraUniversalProV2ReapplyGuardTest).
+        assertTrue(m.contains(") ?: return\n"))
         assertTrue(m.contains("val v2 = iad1tya.echo.music.ui.screens.equalizer.axion.AuraUniversalProV2"))
         // The live EQ the DSP plays (echo_tuning, its Auto-EQ stage kept) and the profile in «Míos», made active.
         assertTrue(m.contains("id = \"echo_tuning\","))
@@ -129,10 +130,10 @@ class AuraUniversalProV2GuardTest {
         assertTrue(m.contains("types.forEachIndexed { i, t -> putInt(\"gtype_\$i\", t) }"))
         assertTrue(m.contains("}.commit()"))
         // The Sound settings after the EQ writes, then the flag: only when everything before it succeeded.
-        assertTrue(m.contains("v2.applySoundSettings(applicationContext)\n            dataStore.edit { it[iad1tya.echo.music.constants.UniversalProV2Defaults20261214AppliedKey] = true }"))
+        assertTrue(m.contains("v2.applySoundSettings(applicationContext)\n            dataStore.edit {\n                it[iad1tya.echo.music.constants.UniversalProV2Defaults20261214AppliedKey] = true\n"))
         assertTrue(m.indexOf("eqRepo.setActiveProfile(v2.ID)") < m.indexOf("v2.applySoundSettings(applicationContext)"))
         assertTrue(m.contains("}.onFailure { reportException(it) }.getOrDefault(false)"))
-        assertTrue(m.contains("Timber.i(\"UNIVERSAL_PRO_V2_DEFAULTS applied\")"))
+        assertTrue(m.contains("Timber.i(\"UNIVERSAL_PRO_V2_DEFAULTS applied reason=\$reason\")"))
     }
 
     @Test

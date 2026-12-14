@@ -1770,9 +1770,15 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
      *    filter types and preamp 0.0 dB, and the `echo_eq_prefs` mirror the same, EQ on, graphic mode;
      *  - his Sound settings ([AuraUniversalProV2.applySoundSettings]; the profile also carries them as its snapshot).
      * An Auto-EQ correction stage is left as it is (it stacks on top). Stamped only on success, so a failure retries.
+     * Row 1253 (owner: «sí o sí»): once more on this update (20261215 stamp, also where 20261214 is set), and again on the start
+     * after a restore of EQ files from before it ([AuraUniversalProV2.restoredEqPredatesDefaults]); «EQ por dispositivo»
+     * assignments move to it, or the next output callback would play the old profile.
      */
     private suspend fun migrateUniversalProV2Defaults20261214(settings: androidx.datastore.preferences.core.Preferences) {
-        if (settings[iad1tya.echo.music.constants.UniversalProV2Defaults20261214AppliedKey] == true) return
+        val reason = iad1tya.echo.music.ui.screens.equalizer.axion.AuraUniversalProV2.applyReason(
+            updateApplied = settings[iad1tya.echo.music.constants.UniversalProV2Defaults20261215AppliedKey] == true,
+            restorePending = settings[iad1tya.echo.music.constants.UniversalProV2ReapplyAfterRestoreKey] == true,
+        ) ?: return
         val applied = runCatching {
             val v2 = iad1tya.echo.music.ui.screens.equalizer.axion.AuraUniversalProV2
             val gains = v2.gains
@@ -1802,10 +1808,18 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
                 gains.forEachIndexed { i, g -> putFloat("band24_$i", g) }
                 qs.forEachIndexed { i, q -> putFloat("gq_$i", q) }
                 types.forEachIndexed { i, t -> putInt("gtype_$i", t) }
+                putBoolean(v2.APPLIED_MARKER, true)
             }.commit()
+            val devicePrefs = applicationContext.getSharedPreferences("eq_device_profiles", Context.MODE_PRIVATE)
+            val moved = v2.deviceAssignmentsToMove(devicePrefs.all)
+            if (moved.isNotEmpty()) devicePrefs.edit().apply { moved.forEach { putString(it, v2.ID) } }.commit()
             v2.applySoundSettings(applicationContext)
-            dataStore.edit { it[iad1tya.echo.music.constants.UniversalProV2Defaults20261214AppliedKey] = true }
-            Timber.i("UNIVERSAL_PRO_V2_DEFAULTS applied")
+            dataStore.edit {
+                it[iad1tya.echo.music.constants.UniversalProV2Defaults20261214AppliedKey] = true
+                it[iad1tya.echo.music.constants.UniversalProV2Defaults20261215AppliedKey] = true
+                it.remove(iad1tya.echo.music.constants.UniversalProV2ReapplyAfterRestoreKey)
+            }
+            Timber.i("UNIVERSAL_PRO_V2_DEFAULTS applied reason=$reason")
             true
         }.onFailure { reportException(it) }.getOrDefault(false)
         if (!applied) Timber.w("UNIVERSAL_PRO_V2_DEFAULTS not applied; retrying next start")

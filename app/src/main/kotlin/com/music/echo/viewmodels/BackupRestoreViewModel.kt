@@ -351,6 +351,18 @@ class BackupRestoreViewModel @Inject constructor(
                         }
                     }
                     Timber.tag("RESTORE").i("Restored ${prefsTemps.size} EQ/appearance pref file(s)")
+                    // Row 1253: an EQ from before «Aura Universal Pro v2» came back; the next start applies it again.
+                    val v2 = iad1tya.echo.music.ui.screens.equalizer.axion.AuraUniversalProV2
+                    if (v2.restoredEqPredatesDefaults(
+                            prefsTemps.keys,
+                            prefsTemps["echo_eq_prefs.xml"]?.readText(),
+                            prefsTemps["nanosonic_eq_profiles.xml"]?.readText(),
+                        )
+                    ) {
+                        withContext(kotlinx.coroutines.NonCancellable) {
+                            context.dataStore.edit { it[iad1tya.echo.music.constants.UniversalProV2ReapplyAfterRestoreKey] = true }
+                        }
+                    }
                 }.onFailure { Timber.tag("RESTORE").w(it, "shared_prefs restore failed (non-fatal)") }
             }
 
