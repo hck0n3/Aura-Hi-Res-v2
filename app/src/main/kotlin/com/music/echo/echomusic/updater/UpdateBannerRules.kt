@@ -109,8 +109,17 @@ object UpdateBannerRules {
     fun installStalled(awaitingUser: Boolean, sessionMoved: Boolean, progress: Float?): Boolean =
         awaitingUser && !sessionMoved && progress != null && !installing(progress)
 
-    /** Fourth review of row 1244: only a session that is not being installed (not active, not past 0.8) may be abandoned. */
-    fun mayAbandon(active: Boolean, progress: Float): Boolean = !active && !installing(progress)
+    /**
+     * Only a session the system is not installing may be abandoned (fourth review of row 1244). Aura reports no write
+     * progress and the commit sets the session to 0.8, so below 0.8 it was never committed — an orphan left by a process that
+     * died while writing, still «active» because only close() deactivates it (fifth review): abandonable. Protected: past 0.8
+     * (installing, Android 10–11), or active at 0.8 (confirmed and installing, Android 12+). A session waiting for the user's
+     * confirmation (not active, 0.8) stays abandonable.
+     */
+    fun mayAbandon(active: Boolean, progress: Float): Boolean = !(installing(progress) || (active && progress >= COMMITTED))
+
+    /** The session progress once committed (the client's part, 0.8, complete). */
+    private const val COMMITTED = SESSION_WRITTEN - 0.01f
 
     /** Row 1244 (third review): an answer counts only for the session the card is waiting for. */
     fun resultApplies(resultSessionId: Int, currentSessionId: Int): Boolean = currentSessionId > 0 && resultSessionId == currentSessionId

@@ -139,6 +139,12 @@ class UpdateBannerGuardTest {
         assertTrue(banner.contains("sessionMoved = true\n            if (step == UpdateBannerRules.Step.STALLED) step = UpdateBannerRules.Step.INSTALLING"))
         assertTrue(installer.contains("if (UpdateBannerRules.mayAbandon(old.isActive, old.progress)) {\n                    runCatching { installer.abandonSession(old.sessionId) }"))
         assertTrue(installer.contains("if (!abandonOwnSessions(ctx)) {"))
+        // Fifth review: an install already running never leaves the card on «Instalando…» without a way out, and that
+        // session's own answer still counts.
+        val afterSession = banner.after("val sessionId = withContext(Dispatchers.IO) { UpdateSessionInstaller.install(context, file, version) }")
+        assertTrue(afterSession.contains("} else if (sessionId == UpdateSessionInstaller.ALREADY_INSTALLING) {"))
+        assertTrue(afterSession.before("R.string.update_card_already_installing").contains("step = UpdateBannerRules.Step.NONE"))
+        assertTrue(installer.contains("currentSessionId = installing\n        return installing == -1"))
         assertTrue(banner.contains("installer.registerSessionCallback(callback, android.os.Handler(android.os.Looper.getMainLooper()))"))
         assertTrue(banner.contains("onDispose { runCatching { installer.unregisterSessionCallback(callback) } }"))
         assertTrue(banner.contains("Phase.READY, Phase.INSTALL_STALLED -> listOf(Triple(R.string.update_card_postpone, true, onPostpone), Triple(R.string.install, false, onInstall))"))

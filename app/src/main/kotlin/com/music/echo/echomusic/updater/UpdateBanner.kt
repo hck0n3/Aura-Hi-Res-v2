@@ -311,6 +311,11 @@ fun UpdateBannerHost(offer: UpdateOffer?, shown: Boolean, modifier: Modifier = M
             if (sessionId == -1) {
                 step = UpdateBannerRules.Step.NONE
                 openSystemInstaller(context, file)
+            } else if (sessionId == UpdateSessionInstaller.ALREADY_INSTALLING) {
+                // Fifth review of row 1244: Android is already installing a session of Aura's; the card never stays on
+                // «Instalando…» without a way out — back to «Instalar», and that session's own answer still arrives.
+                step = UpdateBannerRules.Step.NONE
+                android.widget.Toast.makeText(context, R.string.update_card_already_installing, android.widget.Toast.LENGTH_LONG).show()
             }
         }
     }

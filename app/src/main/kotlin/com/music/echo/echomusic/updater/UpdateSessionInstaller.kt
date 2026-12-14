@@ -49,7 +49,10 @@ object UpdateSessionInstaller {
         data class Failed(override val sessionId: Int, val status: Int) : Result
     }
 
-    /** [install]'s answer when the system is already installing one of Aura's sessions: the card keeps «Instalando…». */
+    /**
+     * [install]'s answer when the system is already installing one of Aura's sessions: no second session is opened, the card
+     * goes back to «Instalar» with a short notice (never «Instalando…» with no way out) and that session's answer still counts.
+     */
     const val ALREADY_INSTALLING = -2
 
     /** The session the card is waiting for; -1 when none. */
@@ -65,18 +68,19 @@ object UpdateSessionInstaller {
     fun abandonOwnSessions(context: Context): Boolean {
         val ctx = context.applicationContext
         val installer = ctx.packageManager.packageInstaller
-        var leftInstalling = false
+        var installing = -1
         runCatching {
             installer.mySessions.filter { it.appPackageName == ctx.packageName }.forEach { old ->
                 if (UpdateBannerRules.mayAbandon(old.isActive, old.progress)) {
                     runCatching { installer.abandonSession(old.sessionId) }
                 } else {
-                    leftInstalling = true
+                    installing = old.sessionId
                 }
             }
         }
-        if (!leftInstalling) currentSessionId = -1
-        return !leftInstalling
+        // Fifth review: the session the system is installing becomes the one whose answer the card listens to.
+        currentSessionId = installing
+        return installing == -1
     }
 
     /** The session's progress as Android reports it, or null when the session no longer exists (installed or finished). */
@@ -143,8 +147,8 @@ object UpdateSessionInstaller {
         // «Instalar» never stacks a second pending install of the same APK. Their ABORTED answers name the old ids: ignored.
         // One the system is already installing is left alone, and no second session is opened next to it.
         if (!abandonOwnSessions(ctx)) {
-            Timber.tag(TAG).i("an install is already running; no new session")
-            return if (currentSessionId > 0) currentSessionId else ALREADY_INSTALLING
+            Timber.tag(TAG).i("an install is already running (session %d); no new session", currentSessionId)
+            return ALREADY_INSTALLING
         }
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
             setAppPackageName(ctx.packageName)

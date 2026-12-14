@@ -105,6 +105,9 @@ class UpdateBannerRulesTest {
         assertTrue(UpdateBannerRules.mayAbandon(active = false, progress = 0.8f))
         assertFalse(UpdateBannerRules.mayAbandon(active = true, progress = 0.8f))
         assertFalse(UpdateBannerRules.mayAbandon(active = false, progress = 0.9f))
+        // Fifth review: never committed (Aura died while writing it: still active, progress 0) — an orphan, abandonable.
+        assertTrue(UpdateBannerRules.mayAbandon(active = true, progress = 0f))
+        assertTrue(UpdateBannerRules.mayAbandon(active = true, progress = 0.5f))
     }
 
     @Test
