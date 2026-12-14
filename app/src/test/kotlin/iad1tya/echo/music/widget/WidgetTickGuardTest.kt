@@ -30,10 +30,15 @@ class WidgetTickGuardTest {
     @Test
     fun `the ticker parks while Aura is on screen and ticks only for a visible home screen`() {
         val loop = read("playback/MusicService.kt").substringAfter("private fun startWidgetUpdates() {").substringBefore("private fun stopWidgetUpdates()")
-        val park = loop.indexOf("hasWidgets && player.isPlaying && screenOn && iad1tya.echo.music.utils.AppForeground.visible.value -> {")
+        val park = loop.indexOf(
+            "hasWidgets && player.isPlaying && screenOn && iad1tya.echo.music.utils.AppForeground.visible.value &&\n" +
+                "                        !iad1tya.echo.music.utils.AppForeground.inPictureInPicture.value -> {",
+        )
         val tick = loop.indexOf("hasWidgets && player.isPlaying && screenOn -> {")
         assertTrue("park branch first", park in 0 until tick)
-        assertTrue("event driven, no polling", loop.substring(park, tick).contains("AppForeground.visible.first { !it }"))
+        // Review fix: a picture-in-picture Aura is only paused (visible stays true) while the home screen shows; the park
+        // ends on either signal.
+        assertTrue("event driven, no polling", loop.substring(park, tick).contains("{ visible, inPip -> visible && !inPip }.first { !it }"))
         assertFalse(loop.substring(park, tick).contains("delay("))
         assertTrue("a failed probe is no widget", loop.contains("runCatching { widgetManager.hasAnyWidget() }.getOrDefault(false)"))
     }
@@ -93,5 +98,14 @@ class WidgetTickGuardTest {
         assertTrue(src.contains("options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT) >= 100"))
         assertTrue(src.contains("R.id.widget_progress_fill"))
         assertTrue(File(repoRoot, "app/src/main/res/layout/widget_music_player.xml").readText().contains("@+id/widget_progress_fill"))
+    }
+
+    @Test
+    fun `picture-in-picture is its own signal and does not change what visible means`() {
+        val fg = read("utils/AppForeground.kt")
+        assertTrue(fg.contains("val inPictureInPicture: StateFlow<Boolean> = _inPictureInPicture.asStateFlow()"))
+        assertTrue("visible is still fed by onStart/onStop only", fg.contains("fun set(visible: Boolean) {\n        _visible.value = visible\n    }"))
+        val main = read("MainActivity.kt").substringAfter("override fun onPictureInPictureModeChanged(").substringBefore("\n    }\n")
+        assertTrue(main.contains("AppForeground.setPictureInPicture(isInPictureInPictureMode)"))
     }
 }

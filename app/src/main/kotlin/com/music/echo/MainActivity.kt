@@ -552,6 +552,8 @@ class MainActivity : ComponentActivity() {
     ) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         inPipMode = isInPictureInPictureMode
+        // Row 1274: the widget ticker treats a floating Aura as off screen (the home screen and its widget show).
+        iad1tya.echo.music.utils.AppForeground.setPictureInPicture(isInPictureInPictureMode)
         if (isInPictureInPictureMode) {
             updatePipActions()
             // Keep the play/pause action icon in sync with playback while floating.

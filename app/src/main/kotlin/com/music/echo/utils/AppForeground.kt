@@ -26,4 +26,16 @@ object AppForeground {
     fun set(visible: Boolean) {
         _visible.value = visible
     }
+
+    private val _inPictureInPicture = MutableStateFlow(false)
+
+    /**
+     * Row 1274: true while `MainActivity` floats as a picture-in-picture window — still started, so [visible] stays true,
+     * but the home screen is showing around it. [visible] keeps its meaning for everyone else.
+     */
+    val inPictureInPicture: StateFlow<Boolean> = _inPictureInPicture.asStateFlow()
+
+    fun setPictureInPicture(inPip: Boolean) {
+        _inPictureInPicture.value = inPip
+    }
 }

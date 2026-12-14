@@ -13870,9 +13870,14 @@ class MusicService :
                 val screenOn = (getSystemService(POWER_SERVICE) as? android.os.PowerManager)
                     ?.isInteractive != false
                 when {
-                    hasWidgets && player.isPlaying && screenOn && iad1tya.echo.music.utils.AppForeground.visible.value -> {
-                        // Row 1274: Aura itself is on screen, so no home-screen widget is; park until it leaves (no polling).
-                        iad1tya.echo.music.utils.AppForeground.visible.first { !it }
+                    hasWidgets && player.isPlaying && screenOn && iad1tya.echo.music.utils.AppForeground.visible.value &&
+                        !iad1tya.echo.music.utils.AppForeground.inPictureInPicture.value -> {
+                        // Row 1274: Aura itself fills the screen, so no home-screen widget is visible; park until it leaves
+                        // or shrinks to a picture-in-picture window, which leaves the home screen showing (no polling).
+                        combine(
+                            iad1tya.echo.music.utils.AppForeground.visible,
+                            iad1tya.echo.music.utils.AppForeground.inPictureInPicture,
+                        ) { visible, inPip -> visible && !inPip }.first { !it }
                     }
                     hasWidgets && player.isPlaying && screenOn -> {
                         updateWidgetUI(true)
