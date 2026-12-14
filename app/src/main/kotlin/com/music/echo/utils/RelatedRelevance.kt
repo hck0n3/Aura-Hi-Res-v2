@@ -21,11 +21,14 @@ object RelatedRelevance {
     /** What a page's foot needs of its songs, worked out once: the song to ask about ([seed], null: none) and its [anchors]. */
     class FooterPage(val seed: String?, val anchors: Anchors)
 
-    /** The page's artists: their channel ids and their [nameKeys]. */
-    class Anchors(val ids: Set<String>, val names: Set<String>) {
-        /** An artist field: its id, its whole name or one of the names it credits («A feat. B»). */
+    /**
+     * The page's artists: their channel ids and their [nameKeys]. [lead]: the name keys of the page's most credited artist (the one
+     * [seedOf] asks about), whose own short name may stand alone in a list's title (review 2: «Feid: lo esencial» on a Feid album).
+     */
+    class Anchors(val ids: Set<String>, val names: Set<String>, val lead: Set<String> = emptySet()) {
+        /** An artist field: its id, its whole name or, for a credit line with no id of its own, one of the names it credits («A feat. B»). */
         fun matches(artist: Artist): Boolean =
-            artist.id?.let { it in ids } == true || RelatedRelevance.nameKeys(artist.name).any { it in names }
+            artist.id?.let { it in ids } == true || RelatedRelevance.keysOf(artist).any { it in names }
 
         /** The names [text] mentions: as whole words, or anywhere for a script written without spaces (Han, kana, Hangul, Thai). */
         fun mentionedNames(text: String): Set<String> {
@@ -48,8 +51,8 @@ object RelatedRelevance {
 
     /** A YouTube video id: a song of this device (local file) has none to ask about. */
     private val VIDEO_ID = Regex("^[A-Za-z0-9_-]{11}$")
-    private val MARKS = Regex("\\p{Mn}+")
-    private val NON_WORD = Regex("[^\\p{L}\\p{N}]+")
+    /** What is not a letter, a digit or a mark (a vowel sign of Thai or Devanagari is part of its word). */
+    private val NON_WORD = Regex("[^\\p{L}\\p{N}\\p{M}]+")
 
     /** Where one credit line names several artists: «,», «&», «+», « x », «feat.», «ft.», «featuring». */
     private val CREDIT_SPLIT = Regex("\\s*(?:,|&|\\+|\\s[x×]\\s|\\b(?:feat|ft|featuring)\\b\\.?)\\s*", RegexOption.IGNORE_CASE)
@@ -62,9 +65,31 @@ object RelatedRelevance {
         Character.UnicodeScript.THAI,
     )
 
-    /** Accents off, lower case, every run of what is not a letter or a digit (any script) one space. */
-    internal fun fold(raw: String): String =
-        MARKS.replace(Normalizer.normalize(raw, Normalizer.Form.NFD), "").lowercase(Locale.ROOT).replace(NON_WORD, " ").trim()
+    /** The scripts whose accents are dropped («Rosalía» = «Rosalia», «Ёлка» = «Елка»); other marks stay with their letter. */
+    private val UNACCENTED_SCRIPTS = setOf(Character.UnicodeScript.LATIN, Character.UnicodeScript.GREEK, Character.UnicodeScript.CYRILLIC)
+
+    /**
+     * Accents off (Latin, Greek, Cyrillic), lower case, every run of what is not a letter or a digit (any script) one space. Recomposed
+     * (NFC) after the accents go, so a Hangul syllable is one character again, never its jamo (review 2: «비» must not match «빈»), and
+     * a kana keeps its voicing mark.
+     */
+    internal fun fold(raw: String): String {
+        val split = Normalizer.normalize(raw, Normalizer.Form.NFD)
+        val kept = StringBuilder(split.length)
+        var baseScript: Character.UnicodeScript? = null
+        var i = 0
+        while (i < split.length) {
+            val cp = split.codePointAt(i)
+            if (Character.getType(cp) == Character.NON_SPACING_MARK.toInt()) {
+                if (baseScript !in UNACCENTED_SCRIPTS) kept.appendCodePoint(cp)
+            } else {
+                baseScript = Character.UnicodeScript.of(cp)
+                kept.appendCodePoint(cp)
+            }
+            i += Character.charCount(cp)
+        }
+        return Normalizer.normalize(kept, Normalizer.Form.NFC).lowercase(Locale.ROOT).replace(NON_WORD, " ").trim()
+    }
 
     internal fun unspaced(key: String): Boolean = key.codePoints().anyMatch { Character.UnicodeScript.of(it) in UNSPACED_SCRIPTS }
 
@@ -72,10 +97,13 @@ object RelatedRelevance {
 
     internal fun weak(key: String): Boolean = ' ' !in key && key.length < WEAK_BELOW && !unspaced(key)
 
-    /** The keys of one artist line: the whole line and each artist it credits; a placeholder («Various Artists») or a too-short name gives none. */
-    internal fun nameKeys(raw: String): List<String> {
+    /**
+     * The keys of one artist line: the whole line and, when [split], each artist it credits; a placeholder («Various Artists») or a
+     * too-short name gives none.
+     */
+    internal fun nameKeys(raw: String, split: Boolean = true): List<String> {
         if (ArtistPhotoByName.isPlaceholderName(raw)) return emptyList()
-        val parts = raw.split(CREDIT_SPLIT).filter { it.isNotBlank() }
+        val parts = if (split) raw.split(CREDIT_SPLIT).filter { it.isNotBlank() } else emptyList()
         val lines = if (parts.size > 1) listOf(raw) + parts else listOf(raw)
         return lines.asSequence()
             .filterNot { ArtistPhotoByName.isPlaceholderName(it) }
@@ -85,15 +113,24 @@ object RelatedRelevance {
             .toList()
     }
 
-    /** The artists credited on the page's [songs] («Various Artists» and the like are no artist). */
+    /**
+     * The keys of one credited [artist]. Review 2: one that comes with its own channel id is ONE artist, its name never split
+     * («Florence + The Machine», «Belle & Sebastian», «Earth, Wind & Fire»); a credit line with no id may name several («A feat. B»).
+     */
+    internal fun keysOf(artist: Artist): List<String> = nameKeys(artist.name, split = artist.id.isNullOrBlank())
+
+    /** The artists credited on the page's [songs] («Various Artists» and the like are no artist), and its [Anchors.lead]. */
     fun anchorsOf(songs: List<PageSong>): Anchors {
         val ids = HashSet<String>()
         val names = HashSet<String>()
         for (song in songs) for (artist in song.artists) {
             artist.id?.takeIf(String::isNotBlank)?.let(ids::add)
-            names.addAll(nameKeys(artist.name))
+            names.addAll(keysOf(artist))
         }
-        return Anchors(ids, names)
+        val top = leadKey(songs)
+        val lead: Set<String> = if (top == null) emptySet() else songs.asSequence().flatMap { it.artists.asSequence() }
+            .filter { artistKey(it) == top }.flatMap { keysOf(it).asSequence() }.toHashSet()
+        return Anchors(ids, names, lead)
     }
 
     /** [seedOf] and [anchorsOf] at once (off the main thread: a long list costs a pass over all its artists). */
@@ -106,25 +143,34 @@ object RelatedRelevance {
     fun seedOf(songs: List<PageSong>): String? {
         val asked = songs.filter { VIDEO_ID.matches(it.id) }
         if (asked.isEmpty()) return null
-        val credits = LinkedHashMap<String, Int>()
-        for (song in asked) for (key in song.artists.mapNotNull(::artistKey).distinct()) credits[key] = (credits[key] ?: 0) + 1
-        val top = credits.maxByOrNull { it.value }?.key ?: return asked.first().id
+        val top = leadKey(songs) ?: return asked.first().id
         return asked.first { song -> song.artists.any { artistKey(it) == top } }.id
     }
 
-    private fun artistKey(artist: Artist): String? = artist.id?.takeIf(String::isNotBlank) ?: nameKeys(artist.name).firstOrNull()?.let { "name:$it" }
+    /** The most credited artist among the songs that can be asked about (first credited wins a tie); null: none. */
+    private fun leadKey(songs: List<PageSong>): String? {
+        val credits = LinkedHashMap<String, Int>()
+        for (song in songs) {
+            if (!VIDEO_ID.matches(song.id)) continue
+            for (key in song.artists.mapNotNull(::artistKey).distinct()) credits[key] = (credits[key] ?: 0) + 1
+        }
+        return credits.maxByOrNull { it.value }?.key
+    }
+
+    private fun artistKey(artist: Artist): String? = artist.id?.takeIf(String::isNotBlank) ?: keysOf(artist).firstOrNull()?.let { "name:$it" }
 
     /**
      * What a «related» answer ([related]: lists, albums, artists, songs) may show on a page with these [anchors]: the similar artists it
      * brings; albums and songs by the page's artists or by those similar artists; lists whose author is one of them, or whose title
-     * names one of them — a one-word common name («Love», «Queen») only together with a second one. Generic lists («Éxitos de hoy»,
-     * mixes of other genres) are dropped.
+     * names one of them — a one-word common name («Love», «Queen») only together with a second one, unless it is the page's lead
+     * artist ([Anchors.lead]). Generic lists («Éxitos de hoy», mixes of other genres) are dropped.
      */
     fun footerItems(related: List<YTItem>, anchors: Anchors, max: Int): List<YTItem> {
         val similar = related.filterIsInstance<ArtistItem>()
         val all = Anchors(
             ids = anchors.ids + similar.map { it.id },
-            names = anchors.names + similar.flatMap { nameKeys(it.title) },
+            names = anchors.names + similar.flatMap { nameKeys(it.title, split = false) },
+            lead = anchors.lead,
         )
         return related.filter { item ->
             when (item) {
@@ -132,7 +178,7 @@ object RelatedRelevance {
                 is AlbumItem -> item.artists.orEmpty().any(all::matches)
                 is SongItem -> item.artists.any(all::matches)
                 is PlaylistItem -> item.author?.let(all::matches) == true ||
-                    all.mentionedNames(item.title).let { found -> found.any { !weak(it) } || found.size >= 2 }
+                    all.mentionedNames(item.title).let { found -> found.any { !weak(it) || it in all.lead } || found.size >= 2 }
                 else -> false
             }
         }.distinctBy { it.id }.take(max)

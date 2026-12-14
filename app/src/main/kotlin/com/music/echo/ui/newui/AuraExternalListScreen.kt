@@ -143,6 +143,9 @@ internal fun AuraExternalListScreen(
     // What every action works on: a track still looked for ([ArtistListResolver.isMissingRow]) is not a song.
     val songs = remember(rows) { rows.filterNot { ArtistListResolver.isMissingRow(it) } }
     val heardIds = rememberHeardSongIds(songs.map { it.id })
+    // Row 1205 (review 2): at screen level, not in the foot's list item: the item leaves composition when scrolled away and would
+    // come back with no page, its shelf popping in above «Seguir escuchando» again.
+    val footerPage = rememberFooterPage<SongItem>(if (bitChordRelease) songs else emptyList()) { it.asFooterSong() }
 
     val lazyListState = rememberLazyListState()
     // Row 876: in two columns the header has a list of its own.
@@ -548,7 +551,7 @@ internal fun AuraExternalListScreen(
                     if (bitChordRelease && !isSearching && page.continuation == null && songs.isNotEmpty()) {
                         item(key = "aura_xl_suggested", contentType = "aura_xl_suggested") {
                             AuraSuggestedFooter(
-                                footerPage = rememberFooterPage(songs) { it.asFooterSong() },
+                                footerPage = footerPage,
                                 withOnline = footer == null || footerState.ownLists.isEmpty() && footerState.otherLists.isEmpty(),
                                 excludeIds = emptySet(),
                                 navController = navController,

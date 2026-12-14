@@ -352,6 +352,11 @@ fun AuraAlbumScreen(
     val album = albumWithSongs.takeUnless { lookingForBetterEdition || swapping }
     // Row 1040: «Lo que dijo la crítica» is read once the album is on screen (the TV has its own page and never asks).
     val criticAlbum = album?.takeIf { it.songs.isNotEmpty() }
+    // Row 1205 (review 2): at screen level, not in the foot's list item: the item leaves composition when scrolled away and would
+    // come back with no page, its shelf popping in above «Seguir escuchando» again.
+    val footerPage = rememberFooterPage<iad1tya.echo.music.db.entities.Song>(if (bitChordRelease) album?.songs.orEmpty() else emptyList()) {
+        it.asFooterSong()
+    }
     LaunchedEffect(criticAlbum?.album?.id) {
         criticAlbum?.let { viewModel.loadCriticReview(it.album.title, it.artists.firstOrNull()?.name) }
     }
@@ -725,7 +730,7 @@ fun AuraAlbumScreen(
                 if (bitChordRelease && album.songs.isNotEmpty()) {
                     item(key = "aura_album_suggested", contentType = "aura_album_suggested") {
                         AuraSuggestedFooter(
-                            footerPage = rememberFooterPage(album.songs) { it.asFooterSong() },
+                            footerPage = footerPage,
                             withOnline = versions.isEmpty() && releases.isEmpty() && related.isEmpty() && featuredOn.isEmpty() &&
                                 fromArtist.isEmpty(),
                             excludeIds = setOf(album.album.id),

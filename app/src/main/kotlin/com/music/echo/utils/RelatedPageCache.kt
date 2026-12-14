@@ -4,6 +4,13 @@ import com.music.innertube.YouTube
 import com.music.innertube.models.BrowseEndpoint
 import com.music.innertube.models.WatchEndpoint
 import com.music.innertube.pages.RelatedPage
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
@@ -12,10 +19,14 @@ import kotlinx.coroutines.sync.withPermit
  * [TTL_MS] and at most [CONCURRENT] seeds at a time. Since the Related tab is found again (row 1205, e), an Inicio load asks for up to
  * ~13 of them in parallel; the foot of the pages asks for one. Only complete answers are kept (one with no Related tab included); a
  * failed read is asked again next time. Bounded to the [MAX_SEEDS] most recently used seeds.
+ *
+ * Review 2: a seed already being read is not read twice: every caller waits on the same read ([shared]). The cap is wide enough
+ * for Inicio's cold load to go in about one round, as before this cache (with 2 it took ~7 rounds, and «Similar a», under a 25 s
+ * limit, could come out empty on a slow network); a caller that gives up does not cancel the read the others wait on.
  */
 object RelatedPageCache {
     const val MAX_SEEDS = 64
-    const val CONCURRENT = 2
+    const val CONCURRENT = 6
     const val TTL_MS = 6L * 60 * 60 * 1000
 
     /** [endpoint]: the seed's Related tab (null: it has none); [page]: what it holds (null exactly when [endpoint] is null). */
@@ -24,6 +35,8 @@ object RelatedPageCache {
     private class Kept(val answer: Answer, val savedAt: Long)
 
     private val gate = Semaphore(CONCURRENT)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val inFlight = HashMap<String, Deferred<Answer?>>()
 
     private val kept = object : LinkedHashMap<String, Kept>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Kept>): Boolean = size > MAX_SEEDS
@@ -46,15 +59,35 @@ object RelatedPageCache {
     }
 
     /** The related page of [seedId]; null when it could not be read (call off the main thread: it waits on the network). */
-    suspend fun related(seedId: String): Answer? {
+    suspend fun related(seedId: String): Answer? = shared(seedId) {
+        val next = YouTube.next(WatchEndpoint(videoId = seedId)).getOrNull() ?: return@shared null
+        val endpoint = next.relatedEndpoint
+        val page = if (endpoint == null) null else YouTube.related(endpoint).getOrNull() ?: return@shared null
+        Answer(endpoint, page)
+    }
+
+    /**
+     * [read] of [seedId] at most once at a time, under the [CONCURRENT] cap, shared by every caller that asks meanwhile; a non-null
+     * answer is kept. Runs in this object's own scope, so one caller's cancellation never cancels the read for the rest.
+     */
+    internal suspend fun shared(seedId: String, read: suspend () -> Answer?): Answer? {
         cached(seedId)?.let { return it }
-        return gate.withPermit {
-            cached(seedId)?.let { return@withPermit it }
-            val next = YouTube.next(WatchEndpoint(videoId = seedId)).getOrNull() ?: return@withPermit null
-            val endpoint = next.relatedEndpoint
-            val page = if (endpoint == null) null else YouTube.related(endpoint).getOrNull() ?: return@withPermit null
-            Answer(endpoint, page).also { put(seedId, it) }
+        val reading = synchronized(inFlight) {
+            inFlight[seedId] ?: scope.async(start = CoroutineStart.LAZY) {
+                try {
+                    gate.withPermit { cached(seedId) ?: read()?.also { put(seedId, it) } }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    null
+                } finally {
+                    // Before the answer reaches anyone: the next caller finds it kept, or (a failed read) reads again.
+                    synchronized(inFlight) { inFlight.remove(seedId) }
+                }
+            }.also { inFlight[seedId] = it }
         }
+        reading.start()
+        return reading.await()
     }
 }
 

@@ -241,6 +241,9 @@ internal fun AuraSongCollectionScaffold(
     val isPlaying by playerConnection.isEffectivelyPlaying.collectAsState()
     val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
     AuraPageGround(coverUrl)
+    // Row 1205 (review 2): at screen level, not in the foot's list item: the item leaves composition when scrolled away and would
+    // come back with no page, its shelf popping in above «Seguir escuchando» again.
+    val footerPage = rememberFooterPage<Song>(if (bitChordRelease && navController != null) songs.orEmpty() else emptyList()) { it.asFooterSong() }
 
     var isSearching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -593,7 +596,7 @@ internal fun AuraSongCollectionScaffold(
             if (bitChordRelease && navController != null && !isSearching && !inSelectMode && !footSongs.isNullOrEmpty()) {
                 item(key = "aura_coll_suggested", contentType = "aura_coll_suggested") {
                     AuraSuggestedFooter(
-                        footerPage = rememberFooterPage(footSongs) { it.asFooterSong() },
+                        footerPage = footerPage,
                         withOnline = true,
                         excludeIds = emptySet(),
                         navController = navController,

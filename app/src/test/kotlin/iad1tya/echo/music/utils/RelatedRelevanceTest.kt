@@ -7,6 +7,10 @@ import com.music.innertube.models.PlaylistItem
 import com.music.innertube.models.SongItem
 import iad1tya.echo.music.utils.RelatedRelevance.PageSong
 import java.io.File
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -100,7 +104,14 @@ class RelatedRelevanceTest {
     @Test
     fun `review 1 - a one-word common name alone in a list's title is not enough`() {
         val queen = Artist("Queen", "UCqueen")
-        val anchors = RelatedRelevance.anchorsOf(listOf(PageSong("aaaaaaaaaa1", listOf(queen, Artist("Abba", null), Artist("Love", null)))))
+        // Bad Bunny leads the page; Queen, Abba and Love are credited once.
+        val anchors = RelatedRelevance.anchorsOf(
+            listOf(
+                PageSong("aaaaaaaaaa1", listOf(bunny)),
+                PageSong("bbbbbbbbbb2", listOf(bunny)),
+                PageSong("cccccccccc3", listOf(queen, Artist("Abba", null), Artist("Love", null))),
+            ),
+        )
         val related = listOf(
             list("PLthisIs", "This Is Queen"),
             list("PLlove", "Love Songs"),
@@ -120,10 +131,16 @@ class RelatedRelevanceTest {
         val rosalia = RelatedRelevance.anchorsOf(listOf(PageSong("aaaaaaaaaa1", listOf(Artist("Rosalía", null), Artist("AC/DC", null)))))
         assertTrue(rosalia.mentionedIn("Lo mejor de Rosalia"))
         assertTrue(rosalia.mentionedIn("Best of AC-DC"))
-        // Cyrillic is a script with spaces: whole words, and a short one-word name is weak like a Latin one.
-        val kino = RelatedRelevance.anchorsOf(listOf(PageSong("aaaaaaaaaa1", listOf(Artist("Кино", null)))))
+        // Cyrillic is a script with spaces: whole words, and a short one-word name is weak like a Latin one (unless it leads the page).
+        val kino = RelatedRelevance.anchorsOf(
+            listOf(
+                PageSong("aaaaaaaaaa1", listOf(Artist("Сплин", null))),
+                PageSong("bbbbbbbbbb2", listOf(Artist("Сплин", null))),
+                PageSong("cccccccccc3", listOf(Artist("Кино", null))),
+            ),
+        )
         assertTrue(kino.mentionedIn("Группа Кино"))
-        assertTrue(RelatedRelevance.footerItems(listOf(list("PLk", "Кино — лучшее")), kino, 16).isEmpty())
+        assertEquals(listOf("PLs"), RelatedRelevance.footerItems(listOf(list("PLk", "Кино — лучшее"), list("PLs", "Сплин: лучшее")), kino, 16).map { it.id })
         assertEquals(listOf("k"), RelatedRelevance.footerItems(listOf(album("k", Artist("КИНО", null))), kino, 16).map { it.id })
         // Hangul and Han are written without spaces: the name anywhere in the title (Korean particles stick to it).
         val iu = RelatedRelevance.anchorsOf(listOf(PageSong("aaaaaaaaaa1", listOf(Artist("아이유", null), Artist("周杰伦", null)))))
@@ -169,6 +186,92 @@ class RelatedRelevanceTest {
         assertTrue(RelatedLookupMemo.firstToday("songReview1b", now - 1))
     }
 
+    @Test
+    fun `review 2 - the page's lead artist's own short name stands alone in a list title, another short word does not`() {
+        val feid = Artist("Feid", "UCfeid")
+        // A Feid album with one song featuring someone called «Love».
+        val anchors = RelatedRelevance.anchorsOf(
+            listOf(
+                PageSong("aaaaaaaaaa1", listOf(feid)),
+                PageSong("bbbbbbbbbb2", listOf(feid, Artist("Love", null))),
+                PageSong("cccccccccc3", listOf(feid)),
+            ),
+        )
+        assertEquals(setOf("feid"), anchors.lead)
+        val related = listOf(
+            // YouTube Music's own editorial list of the artist: its author is YouTube Music, not Feid.
+            list("PLessentials", "Feid: lo esencial", author = Artist("YouTube Music", "UC-9-kyTW8ZkZNDHQJ6FgpwQ")),
+            list("PLlove", "Love Songs"),
+            list("PLdrama", "Drama Queen"),
+        )
+        assertEquals(listOf("PLessentials"), RelatedRelevance.footerItems(related, anchors, 16).map { it.id })
+        // The lead is the one the seed is asked about.
+        assertEquals("aaaaaaaaaa1", RelatedRelevance.seedOf(listOf(PageSong("aaaaaaaaaa1", listOf(feid)))))
+        // A page of no song that can be asked about has no lead.
+        assertTrue(RelatedRelevance.anchorsOf(listOf(PageSong("local-1", listOf(feid)))).lead.isEmpty())
+    }
+
+    @Test
+    fun `review 2 - an artist with its own id is one artist, its name never split`() {
+        assertEquals(listOf("florence the machine"), RelatedRelevance.keysOf(Artist("Florence + The Machine", "UCflorence")))
+        assertEquals(listOf("belle sebastian"), RelatedRelevance.keysOf(Artist("Belle & Sebastian", "UCbelle")))
+        assertEquals(listOf("earth wind fire"), RelatedRelevance.keysOf(Artist("Earth, Wind & Fire", "UCewf")))
+        val page = RelatedRelevance.anchorsOf(
+            listOf(PageSong("aaaaaaaaaa1", listOf(Artist("Florence + The Machine", "UCflorence"), Artist("Belle & Sebastian", "UCbelle")))),
+        )
+        assertFalse(page.matches(Artist("Sebastian", null)))
+        assertFalse(page.mentionedIn("The Machine Mix"))
+        assertTrue(page.mentionedIn("Florence + The Machine: lo esencial"))
+        // A credit line with no id of its own still names each of its artists.
+        assertEquals(listOf("bad bunny feat drake", "bad bunny", "drake"), RelatedRelevance.keysOf(Artist("Bad Bunny feat. Drake", null)))
+        // A similar artist from the related answer is one artist too.
+        val similar = RelatedRelevance.footerItems(
+            listOf(artist(Artist("Florence + The Machine", "UCflorence")), album("machine", Artist("The Machine", null))),
+            RelatedRelevance.anchorsOf(listOf(PageSong("aaaaaaaaaa1", listOf(feid)))),
+            16,
+        )
+        assertEquals(listOf("UCflorence"), similar.map { it.id })
+    }
+
+    @Test
+    fun `review 2 - Hangul is folded by syllable, not by jamo, and a kana keeps its voicing`() {
+        assertEquals("아이유", RelatedRelevance.fold("아이유"))
+        assertEquals("ガ", RelatedRelevance.fold("ガ"))
+        assertEquals("rosalia", RelatedRelevance.fold("Rosalía"))
+        // «비» (Rain) is one syllable: too short to tie anything (by name; its id still does), never a match for «빈», «빛», «빌».
+        assertTrue(RelatedRelevance.nameKeys("비").isEmpty())
+        val two = RelatedRelevance.anchorsOf(listOf(PageSong("aaaaaaaaaa1", listOf(Artist("태여", null)))))
+        assertFalse(two.mentionedIn("태연 베스트"))
+        assertTrue(two.mentionedIn("태여 베스트"))
+        // A Thai vowel sign stays in its word.
+        assertEquals("ศิลปิน", RelatedRelevance.fold("ศิลปิน"))
+    }
+
+    @Test
+    fun `review 2 - one read per seed at a time, shared by every caller, and a failed read is not kept`() = runBlocking {
+        val reads = java.util.concurrent.atomic.AtomicInteger()
+        val release = CompletableDeferred<Unit>()
+        val first = async {
+            RelatedPageCache.shared("review2Shared") { reads.incrementAndGet(); release.await(); RelatedPageCache.Answer(null, null) }
+        }
+        val second = async {
+            RelatedPageCache.shared("review2Shared") { reads.incrementAndGet(); RelatedPageCache.Answer(null, null) }
+        }
+        repeat(5) { yield() }
+        release.complete(Unit)
+        val a = first.await()
+        val b = second.await()
+        assertEquals(1, reads.get())
+        assertTrue(a != null && a === b)
+        // Kept: a later caller does not read again.
+        assertTrue(RelatedPageCache.shared("review2Shared") { reads.incrementAndGet(); null } === a)
+        assertEquals(1, reads.get())
+        // A failed read is not kept: the next caller reads again.
+        assertNull(RelatedPageCache.shared("review2Failed") { reads.incrementAndGet(); null })
+        assertTrue(RelatedPageCache.shared("review2Failed") { reads.incrementAndGet(); RelatedPageCache.Answer(null, null) } != null)
+        assertEquals(3, reads.get())
+    }
+
     private val root: File by lazy {
         generateSequence(File("").absoluteFile) { it.parentFile }
             .firstOrNull { File(it, "settings.gradle.kts").isFile } ?: error("repo root not found")
@@ -192,8 +295,12 @@ class RelatedRelevanceTest {
         // One request per seed and session, as before (row 1082): the answer is kept whole, the page filters it.
         assertTrue(footer.contains("synchronized(bySeed) { bySeed[seedVideoId] = items }"))
         assertTrue(footer.contains("val answer = RelatedPageCache.related(seedVideoId) ?: return@withLock emptyList()"))
+        // Review 2: at screen level, never inside the foot's list item (it would come back with no page on every re-entry).
         for (page in listOf("AuraAlbumScreen", "AuraExternalListScreen", "AuraCollectionScreens")) {
-            assertTrue(page, main("ui/newui/$page.kt").contains("footerPage = rememberFooterPage("))
+            val screen = main("ui/newui/$page.kt")
+            assertTrue(page, screen.contains("    val footerPage = rememberFooterPage<"))
+            assertTrue(page, screen.contains("footerPage = footerPage,"))
+            assertFalse(page, screen.contains("footerPage = rememberFooterPage("))
         }
         // Review 1: YouTube Music's own related items of a list go through the same rules (phone and TV).
         for (page in listOf("AuraOnlinePlaylistScreen", "AuraLocalPlaylistScreen")) {
@@ -208,8 +315,12 @@ class RelatedRelevanceTest {
         assertFalse(tv.contains("val relatedItems by viewModel.relatedItems.collectAsState()"))
         // Review 1: the regular expressions are built once, not on every call.
         val rules = main("utils/RelatedRelevance.kt")
-        assertEquals(4, Regex("""private val [A-Z_]+ = Regex\(""").findAll(rules).count())
-        assertEquals(4, Regex("""Regex\(""").findAll(rules).count())
+        assertEquals(3, Regex("""private val [A-Z_]+ = Regex\(""").findAll(rules).count())
+        assertEquals(3, Regex("""Regex\(""").findAll(rules).count())
+        // Review 2: the lead's short name counts alone; an artist with its own id is never split; Hangul recomposed.
+        assertTrue(rules.contains("found.any { !weak(it) || it in all.lead } || found.size >= 2"))
+        assertTrue(rules.contains("internal fun keysOf(artist: Artist): List<String> = nameKeys(artist.name, split = artist.id.isNullOrBlank())"))
+        assertTrue(rules.contains("return Normalizer.normalize(kept, Normalizer.Form.NFC)"))
         val creator = main("viewmodels/ExternalListFooter.kt").substringAfter("private suspend fun loadCreatorLists() {").substringBefore("\n    }\n")
         assertTrue(creator.indexOf("RelatedRelevance.creatorIsListArtist(creator, loadedSongs.orEmpty())") in 0 until creator.indexOf("YouTube.artist(creator)"))
         val vm = main("viewmodels/AlbumViewModel.kt")
@@ -243,7 +354,11 @@ class RelatedRelevanceTest {
         val service = main("playback/MusicService.kt")
         assertTrue(service.contains("if (!isOfflinePlayback && !database.hasRelatedSongs(mediaId) && RelatedLookupMemo.firstToday(mediaId)) {"))
         assertTrue(service.contains("val relatedPage = RelatedPageCache.related(mediaId)?.page ?: return"))
-        // At most two related reads at a time.
-        assertTrue(main("utils/RelatedPageCache.kt").contains("return gate.withPermit {"))
+        // A cap on parallel related reads.
+        val cache = main("utils/RelatedPageCache.kt")
+        assertTrue(cache.contains("gate.withPermit { cached(seedId) ?: read()?.also { put(seedId, it) } }"))
+        // Review 2: wide enough for Inicio's cold load in about one round, and one read per seed in flight.
+        assertTrue(cache.contains("const val CONCURRENT = 6"))
+        assertTrue(cache.contains("inFlight[seedId] ?: scope.async(start = CoroutineStart.LAZY) {"))
     }
 }
