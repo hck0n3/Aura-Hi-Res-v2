@@ -88,7 +88,7 @@ class TvVideoLoadGuardTest {
         assertTrue(prefetch.contains("nextVideoResolve = id to service.scope.launch(Dispatchers.IO) {"))
         val await = coordinator.substringAfter("private suspend fun awaitNextVideoPrefetch(id: String): ResolvedVideo? {")
             .substringBefore("\n    }\n")
-        assertTrue(await.contains("if (prefetchId != id) return null"))
+        assertTrue(await.contains("nextVideoResolve?.takeIf { it.first == id }?.second"))
         assertTrue(await.indexOf("job.join()") in 0 until await.indexOf("MusicService.videoUrlCache[id]"))
         assertTrue(
             "read as the cache HIT reads it",

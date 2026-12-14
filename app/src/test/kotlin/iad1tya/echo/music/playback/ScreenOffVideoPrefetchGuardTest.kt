@@ -36,7 +36,10 @@ class ScreenOffVideoPrefetchGuardTest {
         assertTrue("the gate parks a waiter and returns", g.substring(visible).startsWith(
             "if (!iad1tya.echo.music.utils.AppForeground.visible.value) {\n            prefetchWhenVisible()\n            return\n        }",
         ))
-        assertTrue("screen off (not interactive) also returns", g.contains("?.isInteractive == false) return"))
+        // Review fix: screen off while the activity is still started (before onStop) also leaves a waiter, for the next onStart.
+        assertTrue("screen off (not interactive) waits for the next start", g.contains(
+            "?.isInteractive == false) {\n            prefetchWhenVisible(afterNextStop = true)\n            return\n        }",
+        ))
         // Before any network: the budget token, the dedupe set and the IO launch all come after the gate.
         assertTrue(visible < g.indexOf("if (!prebuildingIds.add(id)) return"))
         assertTrue(visible < g.indexOf("speculativeVideoBudget.tryConsume("))
@@ -45,12 +48,33 @@ class ScreenOffVideoPrefetchGuardTest {
     @Test
     fun `the waiter is single, event driven and re-runs every guard`() {
         val src = coordinator()
-        val waiter = src.substringAfter("private fun prefetchWhenVisible() {").substringBefore("\n    }\n")
+        val waiter = src.substringAfter("private fun prefetchWhenVisible(afterNextStop: Boolean = false) {")
+            .substringBefore("\n    }\n")
         assertTrue("one waiter at most", waiter.contains("if (visibleWaiter?.isActive == true) return"))
         assertTrue("parks on the flag", waiter.contains("AppForeground.visible.first { it }"))
-        assertTrue("re-enters the guarded entry point", waiter.contains("prefetchCurrentVideoUrl()"))
+        assertTrue("screen-off case waits for onStop first", waiter.contains(
+            "if (afterNextStop) iad1tya.echo.music.utils.AppForeground.visible.first { !it }",
+        ))
+        // Review fix: the slot is freed BEFORE re-entering, or a re-entry that must wait again finds it «active» (itself)
+        // and leaves no waiter at all.
+        val free = waiter.indexOf("visibleWaiter = null")
+        assertTrue("slot freed before re-entry", free in 0 until waiter.indexOf("prefetchCurrentVideoUrl()"))
         for (polling in listOf("delay(", "while (")) {
             assertFalse("no polling: $polling", waiter.contains(polling))
         }
+    }
+
+    @Test
+    fun `a Video toggle waits for the current song's speculative resolve instead of a second extraction`() {
+        val src = coordinator()
+        assertTrue(src.contains("currentVideoResolve = id to service.scope.launch(Dispatchers.IO) {"))
+        val await = src.substringAfter("private suspend fun awaitNextVideoPrefetch(id: String): ResolvedVideo? {")
+            .substringBefore("\n    }\n")
+        assertTrue("only while it still runs", await.contains(
+            "currentVideoResolve?.takeIf { it.first == id && it.second.isActive }?.second",
+        ))
+        assertTrue(await.indexOf("currentVideoResolve") in 0 until await.indexOf("job.join()"))
+        val live = src.substringAfter("internal fun applyVideoToCurrent(")
+        assertTrue(live.contains("val prefetched = if (attempt == 0) awaitNextVideoPrefetch(id) else null"))
     }
 }

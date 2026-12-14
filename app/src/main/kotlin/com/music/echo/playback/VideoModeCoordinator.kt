@@ -1271,10 +1271,14 @@ class VideoModeCoordinator(private val service: MusicService) {
     /** Row 1272: at most one waiter; it parks on the visibility flag (no polling) and re-runs every guard. */
     private var visibleWaiter: Job? = null
 
-    private fun prefetchWhenVisible() {
+    /** Row 1272: [afterNextStop] = the screen went off while the activity is still started, so wait for the next onStart. */
+    private fun prefetchWhenVisible(afterNextStop: Boolean = false) {
         if (visibleWaiter?.isActive == true) return
         visibleWaiter = service.scope.launch {
+            if (afterNextStop) iad1tya.echo.music.utils.AppForeground.visible.first { !it }
             iad1tya.echo.music.utils.AppForeground.visible.first { it }
+            // Done waiting: free the slot first, so a guard below that needs to wait again can leave a new waiter.
+            visibleWaiter = null
             prefetchCurrentVideoUrl()
         }
     }
@@ -1291,7 +1295,10 @@ class VideoModeCoordinator(private val service: MusicService) {
             prefetchWhenVisible()
             return
         }
-        if ((service.getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager)?.isInteractive == false) return
+        if ((service.getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager)?.isInteractive == false) {
+            prefetchWhenVisible(afterNextStop = true)
+            return
+        }
         // Do not contend with the live audio resolve (loader thread) for shared WebView mutexes. A busy audio
         // resolve used to END the attempt for this track for good (the only trigger was the track transition,
         // which is exactly when the next song's audio is resolving) — so the toggle later paid a cold,
@@ -1336,7 +1343,8 @@ class VideoModeCoordinator(private val service: MusicService) {
             prebuildingIds.remove(id)
             return
         }
-        service.scope.launch(Dispatchers.IO) {
+        // Row 1272: kept so a «Vídeo» pressed while this runs waits for it instead of extracting the same id twice.
+        currentVideoResolve = id to service.scope.launch(Dispatchers.IO) {
             try {
                 // Bail if audio resolve grabbed the locks while we were queued — and try again shortly.
                 if (service.audioStreamResolveInFlight.get() > 0 || YTPlayerUtils.isStreamResolveBusy) {
@@ -1407,14 +1415,20 @@ class VideoModeCoordinator(private val service: MusicService) {
     /** T14: the next video's URL resolve last launched (its id and job), so the live resolve of that id waits for it. */
     @Volatile private var nextVideoResolve: Pair<String, Job>? = null
 
+    /** Row 1272: the current song's speculative URL resolve last launched ([prefetchCurrentVideoUrl]). */
+    @Volatile private var currentVideoResolve: Pair<String, Job>? = null
+
     /**
      * T14: a skip to the next video while its prefetch is still resolving would extract the same video twice at once. Waits
      * for that prefetch instead and hands back its URL — read as [applyVideoToCurrent]'s cache HIT reads it — or null (other
      * id, or nothing usable came of it) so the ladder runs as before.
      */
     private suspend fun awaitNextVideoPrefetch(id: String): ResolvedVideo? {
-        val (prefetchId, job) = nextVideoResolve ?: return null
-        if (prefetchId != id) return null
+        // Row 1272: the current song's own speculative resolve too, while it is still running (one that already ended was
+        // read through the URL cache by the planning above).
+        val job = nextVideoResolve?.takeIf { it.first == id }?.second
+            ?: currentVideoResolve?.takeIf { it.first == id && it.second.isActive }?.second
+            ?: return null
         job.join()
         val url = VideoModePlanning.cachedVideoUrl(MusicService.videoUrlCache[id], System.currentTimeMillis())
             ?.takeIf { SongModePlanning.cachedVideoUsable(SongModeAvailability.isBlocked(id), id in newPipeMuxedVideoIds) }
