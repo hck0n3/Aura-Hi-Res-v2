@@ -20,6 +20,7 @@ import iad1tya.echo.music.utils.DeviceTier
 import iad1tya.echo.music.utils.ReducedMotion
 import iad1tya.echo.music.utils.rememberDeviceThrottle
 import iad1tya.echo.music.utils.rememberPreference
+import iad1tya.echo.music.utils.rememberReducedMotion
 import kotlinx.coroutines.delay
 
 /**
@@ -105,6 +106,9 @@ object AuraAmbientMotion {
         // stay where they are; it goes on from there when playback does (cast-aware).
         val playerConnection = LocalPlayerConnection.current
         val playing by (playerConnection?.isEffectivelyPlaying?.collectAsState() ?: remember { mutableStateOf(false) })
+        // Row 1282: battery saver or «Quitar animaciones» (event-driven, row 771) — no clock at all; it used to keep waking at
+        // 15 fps (7.5 under the glass) only to stand still. Leaving the composition cancels the effect; it starts again when the signal clears.
+        if (rememberReducedMotion()) return
 
         LaunchedEffect(highPerformanceMode, deviceHot, lowTier, playing, lifecycle, behindGlass) {
             if (highPerformanceMode || deviceHot || lowTier || !playing) return@LaunchedEffect
