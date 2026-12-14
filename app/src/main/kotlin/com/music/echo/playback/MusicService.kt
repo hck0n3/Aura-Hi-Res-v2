@@ -1417,10 +1417,13 @@ class MusicService :
             }
         )
     )
-    /** The queue context each recent song STARTED in: by the time its listen is recorded a new queue may already be set. */
-    private val playStartContexts: MutableMap<String, String?> = java.util.Collections.synchronizedMap(
-        object : java.util.LinkedHashMap<String, String?>(16, 0.75f, false) {
-            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String?>?): Boolean = size > 16
+    /**
+     * The queue context each recent song STARTED in and whether the infinite queue had added it: by the time
+     * its listen is recorded a new queue may already be set.
+     */
+    private val playStartContexts: MutableMap<String, Pair<String?, Boolean>> = java.util.Collections.synchronizedMap(
+        object : java.util.LinkedHashMap<String, Pair<String?, Boolean>>(16, 0.75f, false) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<String?, Boolean>>?): Boolean = size > 16
         }
     )
     internal val sessionPlayedIds: MutableSet<String> = java.util.Collections.synchronizedSet(
@@ -5890,6 +5893,7 @@ class MusicService :
             ?.takeIf { !it.id.isLocalMediaId() && !it.id.startsWith("http", ignoreCase = true) }
         radioAnchorId = tappedAnchor?.id
         radioAnchorMetadata = tappedAnchor
+        queueAddedIds.clear()
         radioOriginContextId = queue.contextId
         queueSourceRoute = (queue as? ListQueue)?.sourceRoute
             // Row 1039 (review 8): an album opened as itself carries its page too (saved with the queue).
@@ -6774,7 +6778,10 @@ class MusicService :
             return cachedQueueOutcomes
         }
         val outcomes = runCatching {
-            val rows = withContext(Dispatchers.IO) { database.recentPlayOutcomes(iad1tya.echo.music.reco.QueueMode.OUTCOME_ROWS) }
+            val rows = withContext(Dispatchers.IO) {
+                database.prunePlayOutcomes(iad1tya.echo.music.reco.QueueMode.OUTCOME_ROWS)
+                database.recentPlayOutcomes(iad1tya.echo.music.reco.QueueMode.OUTCOME_ROWS)
+            }
             iad1tya.echo.music.reco.QueueMode.artistOutcomes(
                 rows.filter { it.queuePicked }.map {
                     iad1tya.echo.music.reco.QueueMode.Companion.Outcome(it.artistName, it.atMs, it.listenedMs, it.durationMs)
@@ -6831,6 +6838,7 @@ class MusicService :
                 val item = player.getMediaItemAt(i)
                 if (item.mediaId in drop) {
                     player.removeMediaItem(i)
+                    if (i < originalQueueSize) originalQueueSize--
                     taken.add(item)
                 }
             }
@@ -7071,9 +7079,14 @@ class MusicService :
         val deezerRelated = if (deezerSeeds.isEmpty()) emptySet() else runCatching {
             withContext(Dispatchers.IO) { iad1tya.echo.music.reco.DeezerRelated.relatedOf(this@MusicService, deezerSeeds) }
         }.getOrDefault(emptySet())
+        // ListenBrainz, the reinforcement behind Deezer: same seeds, same rules.
+        val listenBrainzRelated = if (deezerSeeds.isEmpty()) emptySet() else runCatching {
+            withContext(Dispatchers.IO) { iad1tya.echo.music.reco.ListenBrainzSimilar.relatedOf(this@MusicService, deezerSeeds) }
+        }.getOrDefault(emptySet())
         if (deezerSeeds.isNotEmpty()) {
             scope.launch(Dispatchers.IO + SilentHandler) {
                 runCatching { iad1tya.echo.music.reco.DeezerRelated.ensure(this@MusicService, deezerSeeds) }
+                runCatching { iad1tya.echo.music.reco.ListenBrainzSimilar.ensure(this@MusicService, deezerSeeds) }
             }
         }
         // Genre-aware continuation — ONE bounded additive nudge toward the FINISHED context's profile
@@ -7170,9 +7183,10 @@ class MusicService :
             // Assertiveness (owner): taste weight raised so anchor artists/genres win more often against
             // raw YouTube relatedness, still capped so a favorite cannot scramble a short page.
             val jitter = if (p == null) 0.0 else rnd.nextDouble() * 1.0
-            val deezerVote = if (m != null && deezerRelated.isNotEmpty() &&
-                m.artists.any { iad1tya.echo.music.reco.DeezerRelated.key(it.name) in deezerRelated }
-            ) 1 else 0
+            // One vote per outside source that also names the candidate's artist.
+            val deezerVote = if (m == null) 0 else listOf(deezerRelated, listenBrainzRelated).count { related ->
+                related.isNotEmpty() && m.artists.any { iad1tya.echo.music.reco.DeezerRelated.key(it.name) in related }
+            }
             val pull = (taste * 5.5 + (coRel + deezerVote) * 2.5).coerceAtMost(10.0)
             // See [deprioritized]: dominates every other term so a sunk off-context candidate can never be
             // lifted back into the head by the pull cap or the exploration quota.
@@ -8169,6 +8183,7 @@ class MusicService :
         // Row 656: a whole new queue is no longer the request it replaced — its artist lock, style target and «already
         // served after this list» memory (all read by this id) must not follow it. adoptExternalQueue sets the same value.
         radioOriginContextId = contextId
+        queueAddedIds.clear()
         queueSourceRoute = null
         // Row 995: the previous queue's no-repeat bucket must not record this one either (row 102: no memory beats a wrong one);
         // adoptExternalQueue sets the same value right after.
@@ -8259,6 +8274,7 @@ class MusicService :
         // failure this counter exists to catch.
         queueGeneration++
         radioOriginContextId = contextId // see [radioOriginContextId]'s own doc comment
+        queueAddedIds.clear()
         adoptDirectQueue(items = items, title = null, contextId = contextId, startIndex = startIndex)
         shuffleContextId = contextId
         pendingExternalShuffle = shuffle
@@ -8397,7 +8413,7 @@ class MusicService :
     ) {
         val previousMediaId = currentPlayingMediaId
         currentPlayingMediaId = mediaItem?.mediaId
-        mediaItem?.mediaId?.let { playStartContexts[it] = radioOriginContextId }
+        mediaItem?.mediaId?.let { playStartContexts[it] = radioOriginContextId to (it in queueAddedIds) }
         val trackChanged = previousMediaId != mediaItem?.mediaId
         currentSongWasReady = player.playbackState == Player.STATE_READY
         readyFollowsSeekInSong = false
@@ -12691,6 +12707,7 @@ class MusicService :
         ) return
         val m = mediaItem.metadata
         val artist = m?.artists?.firstOrNull()
+        val started = playStartContexts[id]
         val row = iad1tya.echo.music.db.entities.PlayOutcomeEntity(
             songId = id,
             artistId = artist?.id,
@@ -12698,8 +12715,8 @@ class MusicService :
             atMs = System.currentTimeMillis(),
             listenedMs = listenedMs,
             durationMs = if (m != null && m.duration > 0) m.duration * 1000L else 0L,
-            queuePicked = id in queueAddedIds,
-            contextId = if (playStartContexts.containsKey(id)) playStartContexts[id] else radioOriginContextId,
+            queuePicked = started?.second ?: (id in queueAddedIds),
+            contextId = if (started != null) started.first else radioOriginContextId,
         )
         database.query {
             try {

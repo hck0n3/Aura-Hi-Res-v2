@@ -37,7 +37,11 @@ object DeezerRelated {
     /** Deezer's own page size for `/artist/{id}/related`. */
     private const val RELATED_LIMIT = 25
 
+    /** How many hits of the artist search are read to find the one with the same name. */
+    private const val SEARCH_LIMIT = 5
+
     private val failedThisSession: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    private val inFlight: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
     private val client by lazy {
@@ -73,13 +77,19 @@ object DeezerRelated {
             .distinctBy { key(it) }
             .take(MAX_BATCH)
         if (pending.isEmpty() || !GenreCache.mayUseNetwork(context)) return@withContext
-        for (name in pending) {
-            val related = fetch(name)
-            if (related == null) {
-                failedThisSession.add(key(name))
-                return@withContext
+        // One request per artist at a time: the queue calls this on every batch.
+        val mine = pending.filter { inFlight.add(key(it)) }
+        try {
+            for (name in mine) {
+                val related = fetch(name)
+                if (related == null) {
+                    failedThisSession.add(key(name))
+                    return@withContext
+                }
+                p.edit().putString(key(name), related.joinToString(SEPARATOR)).apply()
             }
-            p.edit().putString(key(name), related.joinToString(SEPARATOR)).apply()
+        } finally {
+            mine.forEach { inFlight.remove(key(it)) }
         }
     }
 
@@ -87,7 +97,7 @@ object DeezerRelated {
     private suspend fun fetch(artistName: String): List<String>? = runCatching {
         val search = client.get("https://api.deezer.com/search/artist") {
             parameter("q", artistName)
-            parameter("limit", "1")
+            parameter("limit", SEARCH_LIMIT.toString())
         }
         if (!search.status.isSuccess()) return@runCatching null
         val found = parseSearch(search.bodyAsText(), artistName) ?: return@runCatching null
@@ -101,15 +111,19 @@ object DeezerRelated {
 
     /**
      * The Deezer id of [artistName] from a `/search/artist` body: a one-element list, an empty list when
-     * Deezer answered but its first hit is another artist, null when the body is not a result page (Deezer
+     * Deezer answered but none of its hits has that name, null when the body is not a result page (Deezer
      * reports quota and other errors with status 200 and an `error` object).
      */
     internal fun parseSearch(body: String, artistName: String): List<Long>? {
         val data = runCatching { json.parseToJsonElement(body).jsonObject["data"]?.jsonArray }.getOrNull() ?: return null
-        val first = data.firstOrNull()?.jsonObject ?: return emptyList()
-        val name = first["name"]?.jsonPrimitive?.contentOrNull ?: return emptyList()
-        val id = first["id"]?.jsonPrimitive?.longOrNull ?: return emptyList()
-        return if (key(name) == key(artistName)) listOf(id) else emptyList()
+        val wanted = key(artistName)
+        for (hit in data) {
+            val o = runCatching { hit.jsonObject }.getOrNull() ?: continue
+            val name = o["name"]?.jsonPrimitive?.contentOrNull ?: continue
+            val id = o["id"]?.jsonPrimitive?.longOrNull ?: continue
+            if (key(name) == wanted) return listOf(id)
+        }
+        return emptyList()
     }
 
     /** Lowercased artist names of a `/artist/{id}/related` body; null when it is not a result page. */

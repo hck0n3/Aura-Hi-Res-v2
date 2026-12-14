@@ -1707,6 +1707,10 @@ interface DatabaseDao {
     @Query("DELETE FROM play_outcome")
     fun clearPlayOutcomes()
 
+    /** Keeps only the newest [keep] rows: nothing reads further back. */
+    @Query("DELETE FROM play_outcome WHERE id NOT IN (SELECT id FROM play_outcome ORDER BY atMs DESC, id DESC LIMIT :keep)")
+    suspend fun prunePlayOutcomes(keep: Int)
+
     @Transaction
     @Query("SELECT * FROM search_history WHERE `query` LIKE :query || '%' ORDER BY id DESC")
     fun searchHistory(query: String = ""): Flow<List<SearchHistory>>

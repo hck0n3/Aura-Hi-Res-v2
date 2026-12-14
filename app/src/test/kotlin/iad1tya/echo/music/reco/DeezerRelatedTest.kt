@@ -6,10 +6,11 @@ import org.junit.Test
 
 class DeezerRelatedTest {
     @Test
-    fun `the searched artist is taken only when the first hit is him`() {
-        val body = """{"data":[{"id":210,"name":"Eagles","type":"artist"}],"total":1}"""
+    fun `the searched artist is the hit with his name, wherever it is`() {
+        val body = """{"data":[{"id":7,"name":"Eagles of Death Metal"},{"id":210,"name":"Eagles","type":"artist"}],"total":2}"""
         assertEquals(listOf(210L), DeezerRelated.parseSearch(body, " eagles "))
-        assertEquals(emptyList<Long>(), DeezerRelated.parseSearch(body, "Eagles of Death Metal"))
+        assertEquals(listOf(7L), DeezerRelated.parseSearch(body, "Eagles of Death Metal"))
+        assertEquals(emptyList<Long>(), DeezerRelated.parseSearch(body, "The Eagles Tribute"))
     }
 
     @Test

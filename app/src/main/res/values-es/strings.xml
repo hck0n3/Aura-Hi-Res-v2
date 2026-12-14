@@ -794,8 +794,8 @@
     <string name="qobuz_err_bad_token">El token de Qobuz no es válido o caducó.</string>
     <string name="qobuz_err_probe">No se pudo verificar la cuenta de Qobuz. Inténtalo de nuevo.</string>
     <!-- Aprender géneros con datos móviles (puerta de enriquecimiento de GenreCache) -->
-    <string name="queue_external_sources">Mejorar la cola infinita con Deezer</string>
-    <string name="queue_external_sources_desc">Pregunta a Deezer qué artistas se parecen a lo que suena. Solo se envía el nombre del artista: sin cuenta y sin datos tuyos.</string>
+    <string name="queue_external_sources">Mejorar la cola infinita con Deezer y ListenBrainz</string>
+    <string name="queue_external_sources_desc">Pregunta a Deezer y a ListenBrainz qué artistas se parecen a lo que suena. Solo se envía el nombre del artista: sin cuenta y sin datos tuyos.</string>
     <string name="genre_enrich_on_mobile">Aprender géneros con datos móviles</string>
     <string name="genre_enrich_on_mobile_desc">Usa datos móviles para aprender los géneros de tus artistas — pequeñas consultas, solo cuando hace falta. Desactivado = solo con WiFi.</string>
     <string name="cast_video_unavailable">Este vídeo no se puede enviar al TV. Se reproduce solo el audio.</string>
