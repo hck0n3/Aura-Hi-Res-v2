@@ -286,4 +286,46 @@ class AuraUniversalProV2GuardTest {
             assertTrue("${preset.name} is $farthest dB away at most", farthest >= 2 * FACTORY_PRESET_MATCH_TOLERANCE_DB)
         }
     }
+
+    // ── Row 1270 (owner 2026-12-14): it shows once, under «Preajustes audiófilos» — not in «Míos» ─────────────────────────────
+
+    @Test
+    fun `row 1270 - mine drops only its id, and its stored copy is still what its chips apply`() {
+        val v2 = AuraUniversalProV2
+        val stored = v2.profile().copy(isActive = false)
+        val a = v2.profile().copy(id = "custom_1", name = "Mine")
+        val b = v2.profile().copy(id = "custom_2", name = "Also mine")
+        assertEquals(listOf(a, b), v2.mine(listOf(a, stored, b)))
+        assertEquals(listOf(a, b), v2.mine(listOf(a, b)))
+        assertEquals(emptyList<Any>(), v2.mine(listOf(stored)))
+        // Not deleted, only hidden: the full list still holds it for profileIn (its chips in «Preajustes audiófilos»).
+        assertSame(stored, v2.profileIn(listOf(a, stored, b)))
+        assertTrue("stored as custom, so customProfiles keeps it", v2.profile().isCustom)
+        assertEquals(1, Regex("""fun mine\(""").findAll(main("ui/screens/equalizer/axion/AuraUniversalProV2.kt")).count())
+    }
+
+    @Test
+    fun `row 1270 - every «Míos» list and count goes through mine, the presets chips and EQ por dispositivo do not`() {
+        // «Gestionar preajustes» (the ✎ of «Míos»).
+        assertEquals(1, Regex("""^\s+ManagePresetsDialog\(\n""", RegexOption.MULTILINE).findAll(screen).count())
+        assertTrue(screen.contains("ManagePresetsDialog(\n            customProfiles = AuraUniversalProV2.mine(customProfiles),"))
+        // The presets row's «Míos (M)» and the sheet's «Míos» chips, in the one EqMainContent (phone, wide, TV).
+        val content = screen.substringAfter("private fun ColumnScope.EqMainContent(").substringBefore("\n}\n")
+        assertTrue(content.contains("val mineProfiles = remember(customProfiles) { AuraUniversalProV2.mine(customProfiles) }"))
+        assertTrue(content.contains("customCount = mineProfiles.size,"))
+        assertTrue(content.contains("if (mineProfiles.isNotEmpty()) {\n                CustomPresetRow(\n                    customProfiles = mineProfiles,"))
+        assertEquals(1, Regex("""^\s+EqMainContent\(\n""", RegexOption.MULTILINE).findAll(screen).count())
+        assertEquals(1, Regex("""^\s+EqPresetsRow\(\n""", RegexOption.MULTILINE).findAll(content).count())
+        assertEquals(1, Regex("""^\s+CustomPresetRow\(\n""", RegexOption.MULTILINE).findAll(screen).count())
+        assertTrue(content.indexOf("val mineProfiles =") < content.indexOf("customCount = mineProfiles.size,"))
+        // Its own chips keep the full list (the stored copy), so picking it marks it active as before.
+        assertEquals(2, Regex(Regex.escape("AuraUniversalProV2.profileIn(customProfiles)")).findAll(content).count())
+        // «EQ por dispositivo» keeps it: the update assigns it to the outputs, and the menu names the assigned profile.
+        assertTrue(screen.contains("DeviceEqDialog(\n            customProfiles = customProfiles,"))
+        val device = screen.substringAfter("private fun DeviceEqDialog(").substringBefore("\n}\n")
+        assertTrue(device.contains("val selectedName = customProfiles.firstOrNull { it.id == assignments[out.key] }?.name"))
+        // The view model's list still holds it (only the UI hides it); the backup check still looks for its id.
+        assertTrue(main("ui/screens/equalizer/axion/AxionEqViewModel.kt").contains("profiles.filter { it.isCustom && it.id != \"echo_tuning\" }"))
+        assertTrue(main("ui/screens/equalizer/axion/AuraUniversalProV2.kt").contains("if (profilesXml?.contains(ID) == true) return false"))
+    }
 }

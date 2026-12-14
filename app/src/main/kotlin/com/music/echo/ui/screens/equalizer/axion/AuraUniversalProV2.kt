@@ -28,7 +28,7 @@ object AuraUniversalProV2 {
 
     fun bands(): List<ParametricEQBand> = buildEqBands(gains, types, qs)
 
-    /** The profile as it sits in «Míos» (custom, so the chip lists it). */
+    /** The profile as it is stored (custom, so [profileIn] and «EQ por dispositivo» find it; row 1270: «Míos» does not list it). */
     fun profile(): SavedEQProfile = SavedEQProfile(
         id = ID,
         name = NAME,
@@ -46,6 +46,12 @@ object AuraUniversalProV2 {
      */
     fun profileIn(customProfiles: List<SavedEQProfile>): SavedEQProfile =
         customProfiles.firstOrNull { it.id == ID } ?: profile()
+
+    /**
+     * Row 1270 (owner): the «Míos» lists and counts without it — it shows once, under «Preajustes audiófilos». Its stored copy
+     * stays: active profile, [profileIn], «EQ por dispositivo» and the backup check still find it.
+     */
+    fun mine(customProfiles: List<SavedEQProfile>): List<SavedEQProfile> = customProfiles.filter { it.id != ID }
 
     /** Row 1234: its preset chips show selected by the rule of the «Míos» chips — every band within 0.5 dB of [gains]. */
     fun matches(bandGains: FloatArray): Boolean {

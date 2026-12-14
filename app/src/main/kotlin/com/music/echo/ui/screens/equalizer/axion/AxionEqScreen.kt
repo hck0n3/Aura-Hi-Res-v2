@@ -195,7 +195,7 @@ fun AxionEqScreen(
     }
     if (showManageDialog) {
         ManagePresetsDialog(
-            customProfiles = customProfiles,
+            customProfiles = AuraUniversalProV2.mine(customProfiles),
             onDismiss = { showManageDialog = false },
             onDeleteSelected = { ids ->
                 viewModel.deleteProfiles(ids)
@@ -1175,13 +1175,15 @@ private fun ColumnScope.EqMainContent(
 
     // Factory presets drive/show the 10-band GRAPHIC curve only — hidden in PARAMETRIC mode where they'd be inaudible
     // and misleading; the saved ones show in both modes, as before.
+    // Row 1270: «Míos» without «Aura Universal Pro v2» (it shows in «Preajustes audiófilos»); its chips there keep customProfiles.
+    val mineProfiles = remember(customProfiles) { AuraUniversalProV2.mine(customProfiles) }
     EqPresetsRow(
         skin = skin,
         graphic = eqMode == EqMode.GRAPHIC,
         // Selection reads the FROZEN gains while a finger is on a fader or a node (#181).
         selectionGains = selectionGains,
         enabled = graphicEnabled,
-        customCount = customProfiles.size,
+        customCount = mineProfiles.size,
         onPresetClick = { viewModel.applyPreset(it) },
         // Row 1234: the same call as its chip in «Míos».
         onUniversalProV2Click = { viewModel.applySavedProfile(AuraUniversalProV2.profileIn(customProfiles)) },
@@ -1306,9 +1308,9 @@ private fun ColumnScope.EqMainContent(
                     onUniversalProV2Click = { viewModel.applySavedProfile(AuraUniversalProV2.profileIn(customProfiles)) },
                 )
             }
-            if (customProfiles.isNotEmpty()) {
+            if (mineProfiles.isNotEmpty()) {
                 CustomPresetRow(
-                    customProfiles = customProfiles,
+                    customProfiles = mineProfiles,
                     bandGains = selectionGains,
                     enabled = enabled,
                     onApplyProfile = { viewModel.applySavedProfile(it) },
