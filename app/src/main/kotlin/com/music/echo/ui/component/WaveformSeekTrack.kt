@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.C
@@ -53,7 +54,8 @@ import kotlinx.coroutines.withContext
 internal val WAVEFORM_TRACK_HEIGHT = 28.dp
 
 // Registry row 1224 (owner 2026-12-14: «no es como la de Levyra»): Levyra's own numbers (PlayerDesign.kt, PremiumSeekbar.kt,
-// PlayerProgress.kt at 6749643). The rail and the thumb grow while dragged; the bars stand from 72 % of the rail up to 20 dp.
+// PlayerProgress.kt at 6749643). The rail and the thumb grow while dragged; a standing bar's half-height runs from 72 % of the
+// rail (the shortest bar is 1.44 × the rail) up to 10 dp (a 20 dp bar).
 internal const val WAVEFORM_BAR_COUNT = 96
 internal val WAVEFORM_RAIL = 5.dp
 internal val WAVEFORM_RAIL_DRAGGED = 8.dp
@@ -79,8 +81,9 @@ internal fun waveformHandleOffset(fraction: Float, length: Float, thumbRadius: F
 }
 
 /**
- * Row 1224: half the height of one bar, in px: Levyra's `drawMeasuredWaveform`. [level] 0..1 maps from 72 % of the [rail]
- * height to [maxHalf]; [swell] 0 lays every bar down on the rail (half the rail), 1 stands it up. Pure, for test.
+ * Row 1224: half the height of one bar, in px: Levyra's `drawMeasuredWaveform`. [level] 0..1 maps the half-height from 72 %
+ * of the [rail] height (a bar 1.44 × the rail) to [maxHalf]; [swell] 0 lays every bar down on the rail (half the rail), 1
+ * stands it up. Pure, for test.
  */
 internal fun waveformBarHalfHeight(level: Float, rail: Float, maxHalf: Float, swell: Float): Float {
     val minHalf = rail * WAVEFORM_BAR_MIN_HALF_OF_RAIL
@@ -91,13 +94,16 @@ internal fun waveformBarHalfHeight(level: Float, rail: Float, maxHalf: Float, sw
 /**
  * Row 1224: what Levyra animates on this bar, handed over as states and read in the draw phase only, so a change redraws the
  * rail and recomposes nothing. [scrub] 0→1 while dragged (rail 5→8 dp, thumb 7→10 dp); [swell] 1 while playing and not
- * dragged (the bars stand up), 0 paused or dragged (they lie on the rail); [buffered] the fraction already buffered, or null.
+ * dragged (the bars stand up), 0 paused or dragged (they lie on the rail); [buffered] the fraction already buffered, or null;
+ * [inset] where the rail's ends sit from the canvas's sides, when the caller widened the slider past the time labels (the new
+ * design's 2 dp bleed, row 1224 review): never less than Levyra's half-rail cap, so 0 keeps Levyra's geometry.
  */
 @Stable
 internal class WaveformRailMotion(
     val scrub: State<Float>,
     val swell: State<Float>,
     val buffered: State<Float?>,
+    val inset: Dp = 0.dp,
 )
 
 /**
@@ -181,8 +187,9 @@ internal fun WaveformSliderTrack(
     val played = if (enabled) colors.activeTrackColor else colors.disabledActiveTrackColor
     val rest = if (enabled) colors.inactiveTrackColor else colors.disabledInactiveTrackColor
     val thumb = if (enabled) colors.thumbColor else colors.disabledThumbColor
-    val unplayedBars = rest.copy(alpha = maxOf(rest.alpha, WAVEFORM_UNPLAYED_ALPHA))
-    val bufferedRail = rest.copy(alpha = maxOf(rest.alpha, WAVEFORM_BUFFERED_ALPHA))
+    // Levyra's floors only while enabled: a Listen Together guest keeps the faint disabled rail, so played still stands out.
+    val unplayedBars = if (enabled) rest.copy(alpha = maxOf(rest.alpha, WAVEFORM_UNPLAYED_ALPHA)) else rest
+    val bufferedRail = if (enabled) rest.copy(alpha = maxOf(rest.alpha, WAVEFORM_BUFFERED_ALPHA)) else rest
     val stop = played.copy(alpha = played.alpha * WAVEFORM_STOP_ALPHA)
     Spacer(
         modifier
@@ -204,8 +211,8 @@ internal fun WaveformSliderTrack(
                     val rail = WAVEFORM_RAIL.toPx() + (WAVEFORM_RAIL_DRAGGED - WAVEFORM_RAIL).toPx() * scrub
                     val thumbRadius = WAVEFORM_THUMB_RADIUS.toPx() +
                         (WAVEFORM_THUMB_RADIUS_DRAGGED - WAVEFORM_THUMB_RADIUS).toPx() * scrub
-                    val start = rail / 2f
-                    val length = (size.width - rail).coerceAtLeast(0f)
+                    val start = maxOf(rail / 2f, (now?.inset ?: 0.dp).toPx())
+                    val length = (size.width - 2f * start).coerceAtLeast(0f)
                     val head = start + waveformHandleOffset(fraction, length, thumbRadius)
                     val y = center.y
                     val corner = CornerRadius(rail / 2f, rail / 2f)

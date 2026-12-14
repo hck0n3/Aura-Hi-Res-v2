@@ -85,6 +85,20 @@ class WaveformSeekTrackLevyraTest {
         // The motion states are read while drawing only.
         val body = track.substringAfter("internal fun WaveformSliderTrack(").substringBefore("onDrawBehind {")
         assertFalse(body.contains(".scrub.value") || body.contains("scrub?.value") || body.contains("swell?.value"))
+        // Review 1: Levyra's alpha floors only while enabled (a Listen Together guest keeps the faint disabled rail).
+        assertTrue(body.contains("val unplayedBars = if (enabled) rest.copy(alpha = maxOf(rest.alpha, WAVEFORM_UNPLAYED_ALPHA)) else rest"))
+        assertTrue(body.contains("val bufferedRail = if (enabled) rest.copy(alpha = maxOf(rest.alpha, WAVEFORM_BUFFERED_ALPHA)) else rest"))
+        // Review 1: the new design bleeds the slider 2 dp past the column while the times sit 2 dp inside it; the rail is
+        // drawn that far in, never closer to the edge than Levyra's half-rail cap, and only the waveform style takes it.
+        assertTrue(draw.contains("val start = maxOf(rail / 2f, (now?.inset ?: 0.dp).toPx())"))
+        assertTrue(draw.contains("val length = (size.width - 2f * start).coerceAtLeast(0f)"))
+        assertTrue(branch.contains("WaveformRailMotion(railScrub, railSwell, railBuffered, waveformRailInset)"))
+        val player = source("app/src/main/kotlin/com/music/echo/ui/newui/AuraPlayer.kt")
+        assertTrue(player.contains("waveformRailInset = if (tidal != null) TIDAL_SLIDER_BLEED * 2 else 0.dp,"))
+        assertTrue(player.contains("Modifier.height(tidal.timesHeight + tidal.timesToTransport).padding(horizontal = TIDAL_SLIDER_BLEED)"))
+        assertTrue(player.contains(".then(if (tidal != null) Modifier.auraBleedHorizontal(TIDAL_SLIDER_BLEED) else Modifier)"))
+        assertTrue("attribution header", slider.startsWith("/*\n * The SliderStyle.WAVEFORM branch's drag and play/pause animations are adapted from Levyra-deepsound"))
+        assertTrue(slider.substringBefore("package ").contains("SPDX-License-Identifier: GPL-3.0-only"))
         // The settings preview shows the same thumb.
         val settings = source("app/src/main/kotlin/com/music/echo/ui/screens/settings/AppearanceSettings.kt")
         val preview = settings.substringAfter("val waveformPreviewLevels = remember {").substringBefore("WaveformSliderTrack(")

@@ -1,3 +1,11 @@
+/*
+ * The SliderStyle.WAVEFORM branch's drag and play/pause animations are adapted from Levyra-deepsound
+ * (https://github.com/LUC4N3X/Levyra-deepsound), commit 6749643, app/src/main/java/com/luc4n3x/levyra/ui/components/PremiumSeekbar.kt
+ * (scrubAmount, waveIntensity) and ui/theme/LevyraMotion.kt (its expressive spring).
+ * Copyright 2026 LUC4N3X and Levyra contributors. SPDX-License-Identifier: GPL-3.0-only
+ * Modified for Aura Hi-Res (registry row 1224): Material's drag interaction instead of Levyra's gesture detector, always
+ * animated, handed to the rail as states read while drawing. The rest of this file is Aura's own. See THIRD-PARTY-NOTICES.md.
+ */
 
 
 package iad1tya.echo.music.ui.component
@@ -90,6 +98,11 @@ fun PlayerProgressSlider(
      * [activeTrackPaint]. The other styles stay what Ajustes picks, with [colors], so the setting is never dead.
      */
     tidalColors: SliderColors? = null,
+    /**
+     * WAVEFORM only (row 1224 review): where the waveform rail's ends sit from the slider's sides, for a caller that widened the
+     * slider past its time labels (the new design's [tidalColors] layout bleeds 2 dp each side). Touch target unchanged.
+     */
+    waveformRailInset: Dp = 0.dp,
 ) {
     val activePaint = if (enabled) activeTrackPaint else null
     val sliderStyle by rememberEnumPreference(SliderStyleKey, SliderStyle.DEFAULT)
@@ -249,7 +262,9 @@ fun PlayerProgressSlider(
                 label = "waveformSwell",
             )
             val railBuffered = rememberUpdatedState(bufferedFraction)
-            val railMotion = remember(railScrub, railSwell, railBuffered) { WaveformRailMotion(railScrub, railSwell, railBuffered) }
+            val railMotion = remember(railScrub, railSwell, railBuffered, waveformRailInset) {
+                WaveformRailMotion(railScrub, railSwell, railBuffered, waveformRailInset)
+            }
             Slider(
                 state = state,
                 onValueChange = { if (enabled) onValueChange(it) },

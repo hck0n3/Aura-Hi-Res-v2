@@ -2547,6 +2547,9 @@ private fun AuraPlayerShape(
                         // (`tidalColors`), which paints no gradient and reads no clock; its other styles keep the gradient.
                         activeTrackPaint = remember(effectiveIsPlaying) { AuraTimelinePaint(animated = effectiveIsPlaying) },
                         tidalColors = if (newDesignPlayer) auraTidalSliderColors() else null,
+                        // Row 1224 review: the bar bleeds TIDAL_SLIDER_BLEED past the column and the times sit as much inside it,
+                        // so the waveform rail is drawn 2 × that in from the slider's sides to start and end where the times do.
+                        waveformRailInset = if (tidal != null) TIDAL_SLIDER_BLEED * 2 else 0.dp,
                         // D3: buffered extent of the timeline (0 when unknown). The scrub haptic is
                         // NOT wired here on purpose — MainActivity's global haptics layer already
                         // ticks CLOCK_TICK on every drag (audit finding: no double-buzz).
