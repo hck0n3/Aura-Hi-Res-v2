@@ -19,4 +19,10 @@ fun auraRichMotion(lean: Boolean, reducedMotion: Boolean, tvOrCar: Boolean): Boo
 object AuraRichMotionValues {
     /** Row 1298: the cover's flight into the header — the tapped open of the player sheet's stiffness (row 1159), no bounce. */
     const val HERO_STIFFNESS = Spring.StiffnessMedium
+
+    /** Row 1300: how far a pressed card or button sinks — 4 % of its size… */
+    const val PRESS_SINK_FRACTION = 0.04f
+
+    /** …and at most this on its long side (dp), so a full-width row only gives a little. Spring: [AuraMotion.press]. */
+    const val PRESS_SINK_MAX_DP = 6f
 }

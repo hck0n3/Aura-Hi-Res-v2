@@ -11,6 +11,7 @@ import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.Composable
@@ -67,9 +68,15 @@ fun ProvideNavSharedTransition(
     enabled: Boolean = true,
     content: @Composable () -> Unit,
 ) {
+    // Row 1300: the browsing pages that publish this (never Ajustes, the equalizer, the bars or the player) also sink their
+    // cards, buttons and rows under the finger — with the rich motion only, read from the same switch.
+    val base = LocalIndication.current
+    val rich = LocalAuraRichMotion.current
+    val indication = remember(base, rich) { auraPressIndication(base, rich) }
     CompositionLocalProvider(
         LocalSharedTransitionScope provides sharedTransitionScope.takeIf { enabled },
         LocalNavAnimatedVisibilityScope provides animatedVisibilityScope.takeIf { enabled },
+        LocalIndication provides indication,
         content = content,
     )
 }
