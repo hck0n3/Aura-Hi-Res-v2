@@ -27,10 +27,20 @@ object FollowedReleaseSave {
     /** An album saved in the library. Fifth review: [isLocal], an album of the device's own files (it has no YouTube page). */
     data class LibraryAlbum(val id: String, val title: String, val facts: AlbumFacts, val isLocal: Boolean = false)
 
+    /**
+     * Eleventh review: a stored album's facts from its artists (id to name). An album of the device's files keeps no artist that only
+     * stands for «no artist» ([filler]: the local scanner names a file without an artist tag `R.string.unknown_artist`, in the language
+     * of that scan) — such an album does not know its artist.
+     */
+    fun storedFacts(artists: List<Pair<String, String>>, year: Int?, songCount: Int, isLocal: Boolean, filler: (String) -> Boolean): AlbumFacts {
+        val kept = if (isLocal) artists.filterNot { filler(it.second) } else artists
+        return AlbumFacts(kept.map { it.second }, kept.map { it.first }, year, songCount)
+    }
+
     /** Fifth review: at most this many YouTube album pages read by one pass (rule 7); the rest wait for the next pass. */
     const val MAX_PAGE_READS = 12
 
-    /** Fifth review: a release left undecided this many passes (tenth review: whatever the reason) is left unsaved for good. */
+    /** Fifth review: a release left undecided this many days (eleventh review: [countsAsTry], at most one a day) is left unsaved for good. */
     const val MAX_TRIES = 3
 
     /** Fifth review: up to this many songs, a single: its songs already liked or in the library mean the user has it. */
@@ -115,7 +125,8 @@ object FollowedReleaseSave {
     /**
      * Ninth review: whether the library or the database already has [row]'s release. [YES]/[NO]: decided. [UNKNOWN] (tenth review):
      * a copy's page could not be read — whatever the failure, a 404 too (a label can take an album down and put it up again under
-     * another id: the user's removal must hold) — or more than [MAX_COPY_READS] to read; in doubt, never saved (a try).
+     * another id: the user's removal must hold) — or more than [MAX_COPY_READS] to read; eleventh review: or an album of the device's
+     * files of the title that does not know its artist. In doubt, never saved.
      */
     enum class Have { YES, NO, UNKNOWN }
 
@@ -131,12 +142,14 @@ object FollowedReleaseSave {
      * tags gave (artist, year, songs; unknown is no difference). Eighth review: [copies] are the library's and the other albums stored
      * in the database (saved or not); one stored without its artist (a Spotify import, a device sync's shell, a compilation) is
      * compared by its YouTube page ([read]; null: not read), never by its title alone — those come last. Tenth review: the first that
-     * cannot be read, or one past [MAX_COPY_READS], leaves the row [Have.UNKNOWN].
+     * cannot be read, or one past [MAX_COPY_READS], leaves the row [Have.UNKNOWN]; eleventh review: so does an album of the device's
+     * files that does not know its artist ([storedFacts]).
      */
     inline fun haveCopy(row: ReleaseRadarItem, rowAlbum: AlbumFacts, copies: List<LibraryAlbum>, read: (String) -> AlbumFacts?): Have {
         var reads = 0
         for (copy in copies.sortedBy { needsPage(it) }) {
             val facts = if (!needsPage(copy)) {
+                if (copy.isLocal && !copy.facts.knowsArtist) return Have.UNKNOWN
                 copy.facts
             } else {
                 if (reads == MAX_COPY_READS) return Have.UNKNOWN
@@ -174,31 +187,37 @@ object FollowedReleaseSave {
     }
 
     /**
-     * Tenth review of row 1268: a pass that neither saved nor set aside a release — whatever the reason: its page or a copy's not read,
-     * too many copies, the stored titles not read, the save failed — counts against [MAX_TRIES], unless the network failed one of its
-     * reads ([networkFailed]) or no read of the pass was answered ([answeredThisPass]: a page, or YouTube's «no such album», a 404 —
-     * a 401/403/429, an expired cookie or a throttled hour, fails every read alike). On a train or behind a network that blocks
-     * YouTube, nothing is given up.
+     * Eleventh review of row 1268: a pass that neither saved nor set aside a release counts against [MAX_TRIES] only when every read
+     * it made for it — its page and each copy's, one read before included — was answered (a page, or YouTube's «no such album», a
+     * 404: [unanswered] false) and the phone did not fail (the stored titles not read, the save failed: [localFailure] false). Never
+     * the network, a 401/403/429, a 5xx, a page that could not be parsed, a full disk or a locked database: none says the release
+     * cannot be saved.
      */
-    fun countsAsTry(networkFailed: Boolean, answeredThisPass: Int): Boolean = !networkFailed && answeredThisPass > 0
+    fun countsAsTry(unanswered: Boolean, localFailure: Boolean): Boolean = !unanswered && !localFailure
 
     /** Eighth review: YouTube's «no such album» — an HTTP 404 answer ([status]), never another 4xx (tenth review: an answer). */
     fun isNotFound(status: Int?): Boolean = status == 404
 
-    /** Sixth review: a network failure (as [RadarPlaylist]'s): an [java.io.IOException] in the cause chain. */
-    fun isNetworkError(e: Throwable?): Boolean = generateSequence(e) { it.cause }.take(8).any { it is java.io.IOException }
+    /** Eleventh review: a release's tries so far and the day ([LocalDate.toEpochDay]) of the last one (null: stored before). */
+    data class Tries(val count: Int, val day: Long?)
 
-    /** Fifth review: the failed passes of each release ("playId\tcount"); an unreadable entry is dropped. */
-    fun readTries(stored: Set<String>): Map<String, Int> = stored.mapNotNull { entry ->
-        val tab = entry.lastIndexOf('\t')
-        val count = entry.substring(tab + 1).toIntOrNull()
-        if (tab <= 0 || count == null) null else entry.substring(0, tab) to count
+    /** Eleventh review: the tries after one more on [today]; null when one was already counted today (refreshes by hand never add up). */
+    fun nextTry(previous: Tries?, today: Long): Tries? =
+        if (previous?.day == today) null else Tries((previous?.count ?: 0) + 1, today)
+
+    /** Fifth review: the tries of each release ("playId\tcount\tday"; eleventh review: "playId\tcount" read too); an unreadable entry is dropped. */
+    fun readTries(stored: Set<String>): Map<String, Tries> = stored.mapNotNull { entry ->
+        val parts = entry.split('\t')
+        val count = parts.getOrNull(1)?.toIntOrNull()
+        val day = parts.getOrNull(2)?.toLongOrNull()
+        if (parts[0].isEmpty() || count == null || parts.size !in 2..3 || (parts.size == 3 && day == null)) null
+        else parts[0] to Tries(count, day)
     }.toMap()
 
     /** Only the releases still due are kept. */
-    fun writeTries(tries: Map<String, Int>, due: List<ReleaseRadarItem>): Set<String> {
+    fun writeTries(tries: Map<String, Tries>, due: List<ReleaseRadarItem>): Set<String> {
         val ids = due.mapTo(HashSet()) { it.playId }
-        return tries.filterKeys { it in ids }.mapTo(HashSet()) { (id, count) -> "$id\t$count" }
+        return tries.filterKeys { it in ids }.mapTo(HashSet()) { (id, t) -> if (t.day == null) "$id\t${t.count}" else "$id\t${t.count}\t${t.day}" }
     }
 
     /**

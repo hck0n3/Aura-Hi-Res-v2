@@ -1491,8 +1491,8 @@ class ReleaseRadarWorker(
      * download-on-like: the owner asked to save, not to download; an album already in the library is left as it is; nothing is ever
      * removed). Called by this pass only, no work of its own; with «Ahorro de datos» on, it waits for an unmetered network (row 994, as
      * [RadarPlaylist]). A release that could not be decided is tried again next pass — fifth review: up to
-     * [FollowedReleaseSave.MAX_TRIES] passes (sixth review: a network failure is not counted; tenth review: any other reason is), then
-     * left unsaved (when in doubt, not saved: it stays in Novedades to save by hand). One at a
+     * [FollowedReleaseSave.MAX_TRIES] passes (eleventh review: only one where YouTube answered every read and the phone did not fail,
+     * at most one a day), then left unsaved (when in doubt, not saved: it stays in Novedades to save by hand). One at a
      * time ([AUTO_SAVE_LOCK]).
      */
     private suspend fun saveFollowedReleases(database: MusicDatabase, disliked: (ReleaseRadarItem) -> Boolean): Unit = try {
@@ -1520,43 +1520,47 @@ class ReleaseRadarWorker(
         val provenSince = LocalDateTime.ofInstant(Instant.ofEpochMilli(provenSinceMs), ZoneId.systemDefault())
         // Fourth review: a row row 1266 set aside keeps its «handled» mark while it lasts (put back, it is not saved again).
         val parked = RadarIdentity.unpark(prefs.getStringSet(PARKED_KEY, null).orEmpty()).mapTo(HashSet()) { it.playId }
-        val libraryAlbums = database.albumsLikedByCreateDateAsc().first().mapTo(ArrayList()) { a ->
-            FollowedReleaseSave.LibraryAlbum(
-                a.album.id,
-                a.album.title,
-                FollowedReleaseSave.AlbumFacts(a.artists.map { it.name }, a.artists.map { it.id }, a.album.year, a.album.songCount),
-                a.album.isLocal,
-            )
-        }
+        // Eleventh review: an album of the device's files keeps no «no artist» filler (the scanner's `unknown_artist`, in any of the
+        // app's languages or this one): one without a real artist leaves the row undecided, never saved.
+        val unknownArtist = runCatching { context.getString(R.string.unknown_artist) }.getOrNull()
+        fun libraryAlbum(a: iad1tya.echo.music.db.entities.Album) = FollowedReleaseSave.LibraryAlbum(
+            a.album.id,
+            a.album.title,
+            FollowedReleaseSave.storedFacts(a.artists.map { it.id to it.name }, a.album.year, a.album.songCount, a.album.isLocal) {
+                iad1tya.echo.music.utils.ArtistPhotoByName.isPlaceholderName(it, unknownArtist)
+            },
+            a.album.isLocal,
+        )
+        val libraryAlbums = database.albumsLikedByCreateDateAsc().first().mapTo(ArrayList()) { libraryAlbum(it) }
         var library = FollowedReleaseSave.libraryByTitle(libraryAlbums)
         val due = FollowedReleaseSave.due(rows, since, followedOn, handled, provenSince, disliked)
         // Fifth review: YouTube's page of each due album (its title, artists, year, songs; read once, passed on to the save) and of a
         // library copy whose stored facts do not say it all — at most MAX_PAGE_READS a pass (rule 7); the rest wait for the next pass.
         val pages = HashMap<String, AlbumPage?>()
         var reads = 0
-        // Sixth review: a read the network failed is no reason to give a release up (a train, a network that blocks YouTube). Eighth
-        // review: only a page or YouTube's «no such album» (HTTP 404) is an answer — a 401/403/429 fails every read alike. Tenth
-        // review: the albums each row read (its own and its copies'), to tell whether the network failed one of them.
-        val offline = HashSet<String>()
+        // Eleventh review: only a page or YouTube's «no such album» (HTTP 404) is an answer — the network, a 401/403/429, a 5xx or a
+        // page that could not be parsed is not ([unanswered]); the albums each row read (its own and its copies', one read before
+        // included), and whether the phone failed it (the stored titles not read, the save failed).
+        val unanswered = HashSet<String>()
         val rowReads = HashSet<String>()
-        var answered = 0
+        var localFailed = false
         suspend fun page(albumId: String): AlbumPage? {
             rowReads += albumId
             if (pages.containsKey(albumId)) return pages[albumId]
-            if (reads >= FollowedReleaseSave.MAX_PAGE_READS) return null
+            if (reads >= FollowedReleaseSave.MAX_PAGE_READS) {
+                unanswered += albumId
+                return null
+            }
             reads++
             val result = YouTube.album(albumId)
             val error = result.exceptionOrNull()
             // A cancelled pass (WorkManager) stops here, nothing counted.
             if (error is kotlin.coroutines.cancellation.CancellationException) throw error
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
-            if (FollowedReleaseSave.isNetworkError(error)) offline += albumId
             val status = generateSequence(error) { it.cause }.take(8)
                 .firstNotNullOfOrNull { (it as? io.ktor.client.plugins.ResponseException)?.response?.status?.value }
-            return result.getOrNull().also {
-                if (it != null || FollowedReleaseSave.isNotFound(status)) answered++
-                pages[albumId] = it
-            }
+            if (error != null && !FollowedReleaseSave.isNotFound(status)) unanswered += albumId
+            return result.getOrNull().also { pages[albumId] = it }
         }
         fun factsOf(page: AlbumPage): FollowedReleaseSave.AlbumFacts {
             val artists = page.album.artists.orEmpty()
@@ -1576,11 +1580,10 @@ class ReleaseRadarWorker(
         val saved = ArrayList<String>()
         val setAside = ArrayList<String>()
         var undecided = 0
-        // Seventh review: the rows neither saved nor set aside, decided after the loop — with every read of the pass known (before or
-        // after); true: the network failed one of its reads.
+        // Seventh review: the rows neither saved nor set aside; eleventh review: true when it is a try (FollowedReleaseSave.countsAsTry).
         val failed = ArrayList<Pair<String, Boolean>>()
         // Tenth review: the rows tried before go after the others (one that cannot be decided never holds the older ones back).
-        for (row in due.sortedBy { tries[it.playId] ?: 0 }) {
+        for (row in due.sortedBy { tries[it.playId]?.count ?: 0 }) {
             // Fifth review (owner's order: an album taken out of the library is never put back): an album stored in the database is
             // one the user had in hand — saved (it is in the library), or opened, played or saved and taken out (Aura keeps no record
             // of which; the radar never stores one it does not save). When in doubt, not saved: it stays in Novedades to save by hand.
@@ -1601,6 +1604,7 @@ class ReleaseRadarWorker(
                 continue
             }
             rowReads.clear()
+            localFailed = false
             val rowPage = page(row.playId)
             if (rowPage != null && FollowedReleaseSave.titleKey(rowPage.album.title).isBlank()) {
                 setAside += row.playId
@@ -1617,20 +1621,14 @@ class ReleaseRadarWorker(
                 if (songs.isNotEmpty() && database.getSongsByIds(songs).any { it.song.liked || it.song.inLibrary != null }) {
                     FollowedReleaseSave.Have.YES
                 } else if (titled == null) {
+                    localFailed = true
                     FollowedReleaseSave.Have.UNKNOWN
                 } else {
                     val byTitle = titled.mapNotNull { database.album(it).first() }
                     val byArtist = (rowAlbum.artistIds + row.artistId).filter { it.isNotBlank() }.distinct()
                         .flatMap { database.artistAlbumsPreview(it, Int.MAX_VALUE).first() }
                         .filter { FollowedReleaseSave.sameTitle(row, found.album.title, it.album.title) }
-                    val stored = (byTitle + byArtist).distinctBy { it.album.id }.filter { it.album.id != row.playId }.map { a ->
-                        FollowedReleaseSave.LibraryAlbum(
-                            a.album.id,
-                            a.album.title,
-                            FollowedReleaseSave.AlbumFacts(a.artists.map { it.name }, a.artists.map { it.id }, a.album.year, a.album.songCount),
-                            a.album.isLocal,
-                        )
-                    }
+                    val stored = (byTitle + byArtist).distinctBy { it.album.id }.filter { it.album.id != row.playId }.map { libraryAlbum(it) }
                     // One stored without its artist is read from YouTube, never taken by its title alone (eighth review); tenth review: one
                     // not read (a 404 too) or more than MAX_COPY_READS to read leave the row undecided.
                     val copies = (FollowedReleaseSave.copiesOf(row, found.album.title, library) + stored).distinctBy { it.id }
@@ -1661,23 +1659,23 @@ class ReleaseRadarWorker(
                 library = FollowedReleaseSave.libraryByTitle(libraryAlbums)
                 continue
             }
-            // Tenth review: neither saved nor set aside, whatever the reason (its page or a copy's not read, a 404 too; too many copies;
-            // the stored titles not read; the save failed).
-            failed += row.playId to rowReads.any { it in offline }
+            // Eleventh review: a save that failed (a full disk, a locked database) is the phone's.
+            if (have == FollowedReleaseSave.Have.NO) localFailed = true
+            failed += row.playId to FollowedReleaseSave.countsAsTry(unanswered = rowReads.any { it in unanswered }, localFailure = localFailed)
         }
-        // Tenth review: a try (then, after MAX_TRIES, left unsaved for good) unless the network failed one of its reads or no read of
-        // the pass was answered.
-        for ((playId, networkFailed) in failed) {
-            if (!FollowedReleaseSave.countsAsTry(networkFailed, answeredThisPass = answered)) {
+        // A try, then after MAX_TRIES left unsaved for good — eleventh review: at most one a day (refreshes by hand never add up).
+        val today = LocalDate.now().toEpochDay()
+        for ((playId, isTry) in failed) {
+            val next = if (isTry) FollowedReleaseSave.nextTry(tries[playId], today) else null
+            if (next == null) {
                 undecided++
                 continue
             }
-            val count = (tries[playId] ?: 0) + 1
-            if (count >= FollowedReleaseSave.MAX_TRIES) {
+            if (next.count >= FollowedReleaseSave.MAX_TRIES) {
                 tries -= playId
                 setAside += playId
             } else {
-                tries[playId] = count
+                tries[playId] = next
                 undecided++
             }
         }
