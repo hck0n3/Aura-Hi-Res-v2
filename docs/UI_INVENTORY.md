@@ -7266,6 +7266,24 @@ Los estantes que cada página ya tenía siguen en su sitio y en su orden.
 > (y la de cada género) abre con su portada a todo el ancho fundida a negro y el **←** de cristal; Reproducir, aleatorio,
 > «Guardar en tu biblioteca» ↔ «Guardada…» y las filas siguen igual. «Aún no hay suficiente música» y Cargando, igual, sobre el
 > negro. Sin cambios: las historias, la tarjeta de Inicio, la tableta, el plegable abierto, la TV, el coche y el diseño anterior.
+> **Fila 1206 (2026-12-14), «Tu año en Aura» / «Tu mes», la parte de abajo de la página con el estilo de todo Aura (no se quitó
+> ni se ocultó nada):** dueño, dictado: «la parte de abajo de tu año en Aura, donde salen los géneros, quiero que tenga el mismo
+> estilo de los géneros de la búsqueda, y las listas también: el mismo estilo de todo Aura … álbumes, artistas, playlists,
+> géneros». Teléfono, tableta y plegable (la TV, `TvWrappedScreen.kt`, no cambia). Los cinco apartados siguen, en el mismo orden,
+> con los mismos elementos, números y toques: **Tus canciones más escuchadas** (cabecera → lista, ▶ reproduce; la tarjeta de la
+> lista; las 10 primeras, «1. …», toque = suena la lista desde ella, pulsación larga = menú), **Tus listas por género** (una
+> tarjeta por género → su lista), **Tus artistas más escuchados** («1. …», tiempo, foto redonda → artista), **Tus álbumes más
+> escuchados** («1. …» → álbum si tiene id) y **Tus géneros más escuchados** (→ historia de géneros). Lo que cambia es el aspecto:
+> los estantes son el estante de Inicio (`AuraShelf`) y cada tarjeta, la tarjeta de Aura (`AuraCoverCard`) al tamaño de Aura
+> para su tipo (diseño nuevo: el de Inicio, 150 dp y la regla de anchos de tableta; diseño anterior: el tamaño tipado, ~151 dp
+> portadas y 132 dp artistas; antes, 128 dp fijos); las canciones llevan además el indicador de «sonando» y la «E» de explícito,
+> como en el resto de Aura. Las **listas** (la de canciones y las de género) pasan a esa misma tarjeta, con sus mismas portadas
+> (mosaico de 4 o la del género), el nombre entero y su línea debajo («Las canciones que más has escuchado.» / «N canciones», en
+> dos líneas como antes); el año o el mes que iba escrito encima de la portada ya no se pinta ahí porque está en el nombre de la
+> lista («… en 2026»). Los **géneros** son la baldosa de Buscar con su regla: en el diseño nuevo, sólida con la portada inclinada;
+> en el teléfono, tres por fila y más bajas (dos con letra grande), como Buscar; en la tableta, de 3 a 5 por fila según el ancho;
+> en el diseño anterior, la baldosa de cristal de antes (conserva su inicial), con las mismas columnas que Buscar (2 en el
+> teléfono). Batería: nada por fotograma, sin peticiones nuevas (las portadas se piden igual que antes).
 
 > **Fila 1106 (2026-12-12), el contenido pasa bajo la barra y el mini de cristal:** en Ajustes (Apariencia, Reproductor,
 > Sonido, Contenido, Privacidad, Almacenamiento, IA, Last.fm, Rendimiento, Actualizaciones, Romanización, Ocultos, Cuentas,

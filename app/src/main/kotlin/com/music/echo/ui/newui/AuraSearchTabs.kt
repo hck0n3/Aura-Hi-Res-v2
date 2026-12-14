@@ -207,6 +207,20 @@ internal fun auraExploreColumns(paneWidth: Dp, wide: Boolean): Int {
     return ((available + spacing) / (190.dp + spacing)).toInt().coerceIn(3, 5)
 }
 
+/**
+ * Buscar's mood / genre tiles per row, shared with «Tu año en Aura»'s genres (row 1206): on the dial phone (row 1110) three while
+ * each keeps room for a long word at the user's font size (review 2026-12-12, row 1072), else two; elsewhere [auraExploreColumns]. Pure.
+ */
+internal fun auraExploreTileColumns(paneWidth: Dp, fontScale: Float, dial: Boolean, wide: Boolean): Int =
+    if (dial) {
+        if ((paneWidth - 32.dp) / 3 >= 96.dp * fontScale) 3 else 2
+    } else {
+        auraExploreColumns(paneWidth, wide)
+    }
+
+/** Buscar's mood / genre tile height, shared with «Tu año en Aura»'s genres (row 1206). Pure. */
+internal fun auraExploreTileHeight(dial: Boolean, wide: Boolean): Dp = if (dial) 58.dp else if (wide) 84.dp else 64.dp
+
 /** How much bigger the shelf covers of the Sugerencias tab are in a wide window. */
 internal const val AURA_WIDE_SHELF_SCALE = 1.3f
 
@@ -236,7 +250,7 @@ fun AuraExploreTab(
     // Row 1110 (Buscar «C · Dial» on the phone): «Buscar en» + «RECIENTES» open the list; compact tiles in 3 columns.
     val dialHeader = LocalAuraSearchDialHeader.current
     val dial = dialHeader != null
-    val tileHeight = if (dial) 58.dp else if (wideTabs) 84.dp else 64.dp
+    val tileHeight = auraExploreTileHeight(dial, wideTabs)
 
     // Owner 2026-12-03 («Explorar con categorías reales»): Spotify's categories, asked for once the moods are there (or failed).
     // Phone, foldable and tablet only: the TV's Buscar (which reuses this tab) stays as it was.
@@ -259,9 +273,7 @@ fun AuraExploreTab(
     }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-    // Review 2026-12-12: three tiles a row only while each keeps room for a long word at the user's font size (row 1072).
-    val dialColumns = if ((maxWidth - 32.dp) / 3 >= 96.dp * LocalDensity.current.fontScale) 3 else 2
-    val columns = if (dial) dialColumns else auraExploreColumns(maxWidth, wideTabs)
+    val columns = auraExploreTileColumns(maxWidth, LocalDensity.current.fontScale, dial, wideTabs)
     // The categories arrive above the moods: when the list is still at its top, it stays at the top (they come into view) instead
     // of keeping the moods' header first. Any other position is kept as it is.
     val categoryItems = categories?.takeIf { it.isNotEmpty() }?.let { 1 + (it.size + columns - 1) / columns } ?: 0

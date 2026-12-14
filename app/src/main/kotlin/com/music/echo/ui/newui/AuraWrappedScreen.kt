@@ -30,9 +30,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -413,6 +411,23 @@ private fun AuraWrappedHub(
     val tiles = remember(cards, summary) { WrappedHub.tiles(cards, summary.topSongs) }
     val playTopSongs = rememberAuraWrappedPlay(title = listTitle, entries = summary.topSongs, songs = songs)
     val openSongMenu = rememberAuraWrappedSongMenu(navController)
+    // Row 1206 (owner 2026-12-14, «el mismo estilo de todo Aura»): the shelves' cards at Aura's size for their kind — the new
+    // Inicio's (and its wide-pane rule) in the new design, the typed shelf size in the previous one.
+    val newHomeScale = rememberAuraNewHomeScale()
+    val sizingPaneDp = auraWideSizingPaneDp()
+    val cardWidth: (AuraContentKind) -> Dp = { kind ->
+        newHomeScale?.let { auraNewHomeCardWidth(kind, it, sizingPaneDp) } ?: auraTypeVisual(kind).shelfWidth
+    }
+    val songVisual = auraTypeVisual(AuraContentKind.Song)
+    val artistVisual = auraTypeVisual(AuraContentKind.Artist)
+    val albumVisual = auraTypeVisual(AuraContentKind.Album)
+    // The playing badge every Aura song card wears; event-driven (a new song, play / pause), never per frame.
+    val playerConnection = LocalPlayerConnection.current
+    val mediaMetadata = playerConnection?.mediaMetadata?.collectAsState()?.value
+    val isPlaying = playerConnection?.isEffectivelyPlaying?.collectAsState()?.value == true
+    // Buscar's rule for its genre tiles: the dial phone's compact three, the wide tabs' larger ones.
+    val genreDial = rememberAuraSearchDialPhone()
+    val genreWide = rememberAuraWideTabs()
 
     val periodTitle = auraWrappedPeriodTitle(period)
     // Owner 2026-12-12 (option «B · Panel de cifras»): the entry card with the user's covers, and the tiles as a panel of figures.
@@ -527,14 +542,13 @@ private fun AuraWrappedHub(
                         playTopSongs(null, false)
                     },
                 )
-                AuraWrappedShelf {
+                AuraShelf {
                     item(key = "wrapped_list_cover", contentType = "wrapped_list_cover") {
-                        AuraWrappedListCover(
+                        AuraWrappedListCard(
                             title = listTitle,
-                            body = stringResource(R.string.wrapped_hub_top_songs_list_body),
-                            label = periodLabel,
+                            subtitle = stringResource(R.string.wrapped_hub_top_songs_list_body),
                             entries = summary.topSongs,
-                            size = 150.dp,
+                            width = cardWidth(AuraContentKind.Playlist),
                             onClick = onOpenList,
                         )
                     }
@@ -543,9 +557,14 @@ private fun AuraWrappedHub(
                         AuraCoverCard(
                             title = "${index + 1}. ${song?.song?.title ?: entry.name}",
                             subtitle = song?.artists?.joinToString { it.name } ?: entry.subtitle,
+                            explicit = song?.song?.explicit == true,
                             thumbnailUrl = song?.song?.thumbnailUrl ?: entry.thumbnailUrl,
                             seed = entry.id,
-                            width = 128.dp,
+                            width = cardWidth(songVisual.kind),
+                            ratio = songVisual.ratio,
+                            shape = songVisual.shape,
+                            isActive = entry.id == mediaMetadata?.id,
+                            isPlaying = isPlaying,
                             onClick = {
                                 ActionLog.tap(ActionId.WRAPPED_SONG)
                                 playTopSongs(entry.id, false)
@@ -561,14 +580,13 @@ private fun AuraWrappedHub(
         if (genreLists.isNotEmpty()) {
             item(key = "wrapped_hub_genre_lists", contentType = "wrapped_hub_shelf") { Column {
                 AuraSectionHeader(title = stringResource(R.string.wrapped_genre_lists))
-                AuraWrappedShelf {
+                AuraShelf {
                     items(genreLists, key = { "genre_list_" + it.genre.key }) { list ->
-                        AuraWrappedListCover(
+                        AuraWrappedListCard(
                             title = stringResource(R.string.wrapped_genre_list, list.genre.name, periodLabel),
-                            body = pluralStringResource(R.plurals.n_song, list.songs.size, list.songs.size),
-                            label = periodLabel,
+                            subtitle = pluralStringResource(R.plurals.n_song, list.songs.size, list.songs.size),
                             entries = list.songs,
-                            size = 150.dp,
+                            width = cardWidth(AuraContentKind.Playlist),
                             onClick = { onOpenGenreList(list.genre.key) },
                             art = { size -> AuraWrappedGenreListArt(summary, list.genre, size) },
                         )
@@ -581,16 +599,17 @@ private fun AuraWrappedHub(
         if (artists.isNotEmpty()) {
             item(key = "wrapped_hub_artists", contentType = "wrapped_hub_shelf") { Column {
                 AuraSectionHeader(title = stringResource(R.string.wrapped_top_artists), onClick = { openTile(WrappedHub.Tile.TOP_ARTISTS) })
-                AuraWrappedShelf {
+                AuraShelf {
                     itemsIndexed(artists, key = { _, e -> "artist_" + e.key }) { index, entry ->
                         AuraCoverCard(
                             title = "${index + 1}. ${entry.name}",
                             subtitle = StatsFormat.hoursMinutes(entry.playTimeMs),
                             thumbnailUrl = photos[entry.id],
                             seed = entry.id,
-                            width = 128.dp,
+                            width = cardWidth(artistVisual.kind),
+                            ratio = artistVisual.ratio,
                             // Artists are round everywhere in this app.
-                            shape = CircleShape,
+                            shape = artistVisual.shape,
                             onClick = {
                                 ActionLog.tap(ActionId.WRAPPED_ARTIST)
                                 navController.navigateOnce("artist/${entry.id}")
@@ -605,7 +624,7 @@ private fun AuraWrappedHub(
         if (albums.isNotEmpty()) {
             item(key = "wrapped_hub_albums", contentType = "wrapped_hub_shelf") { Column {
                 AuraSectionHeader(title = stringResource(R.string.wrapped_top_albums), onClick = { openTile(WrappedHub.Tile.TOP_ALBUMS) })
-                AuraWrappedShelf {
+                AuraShelf {
                     itemsIndexed(albums, key = { _, e -> "album_" + e.key }) { index, entry ->
                         val albumId = WrappedHub.albumRouteId(entry)
                         AuraCoverCard(
@@ -613,7 +632,9 @@ private fun AuraWrappedHub(
                             subtitle = entry.subtitle,
                             thumbnailUrl = entry.thumbnailUrl,
                             seed = entry.id,
-                            width = 128.dp,
+                            width = cardWidth(albumVisual.kind),
+                            ratio = albumVisual.ratio,
+                            shape = albumVisual.shape,
                             onClick = if (albumId == null) null else ({
                                 ActionLog.tap(ActionId.WRAPPED_ALBUM)
                                 navController.navigateOnce("album/$albumId")
@@ -628,30 +649,38 @@ private fun AuraWrappedHub(
         if (genres.isNotEmpty()) {
             item(key = "wrapped_hub_genres", contentType = "wrapped_hub_genres") { Column {
                 AuraSectionHeader(title = stringResource(R.string.wrapped_top_genres), onClick = { openTile(WrappedHub.Tile.TOP_GENRES) })
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier
+                // Row 1206 (owner 2026-12-14): Buscar's genre tiles — its tile, its solid look in the new design, its rows and height.
+                BoxWithConstraints(
+                    Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = AuraSpacing.Gutter)
                         .padding(top = AuraSpacing.SectionGap),
                 ) {
-                    genres.chunked(if (wide) 4 else 2).forEach { row ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                            row.forEach { genre ->
-                                AuraGenreTile(
-                                    label = genre.name,
-                                    covers = summary.genreCovers[genre.key].orEmpty(),
-                                    showInitial = true,
-                                    // Row 1129: solid on the phone's black ground (glass only on what floats).
-                                    glass = !portada,
-                                    onClick = {
-                                        ActionLog.tap(ActionId.WRAPPED_GENRE)
-                                        onStories(WrappedHub.storyIndex(cards, WrappedHub.Tile.TOP_GENRES))
-                                    },
-                                    modifier = Modifier.weight(1f),
-                                )
+                    val columns = auraExploreTileColumns(maxWidth, LocalDensity.current.fontScale, genreDial, genreWide)
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = AuraSpacing.Gutter),
+                    ) {
+                        genres.chunked(columns).forEach { row ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                                row.forEach { genre ->
+                                    AuraGenreTile(
+                                        label = genre.name,
+                                        onClick = {
+                                            ActionLog.tap(ActionId.WRAPPED_GENRE)
+                                            onStories(WrappedHub.storyIndex(cards, WrappedHub.Tile.TOP_GENRES))
+                                        },
+                                        modifier = Modifier.weight(1f),
+                                        minHeight = auraExploreTileHeight(genreDial, genreWide),
+                                        covers = summary.genreCovers[genre.key].orEmpty(),
+                                        showInitial = true,
+                                        solid = newHomeScale != null,
+                                        compact = genreDial,
+                                    )
+                                }
+                                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                             }
-                            repeat((if (wide) 4 else 2) - row.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
                 }
@@ -659,18 +688,6 @@ private fun AuraWrappedHub(
         }
     }
     if (portada) AuraWrappedTopScrim(listState)
-}
-
-@Composable
-private fun AuraWrappedShelf(content: LazyListScope.() -> Unit) {
-    LazyRow(
-        contentPadding = PaddingValues(horizontal = AuraSpacing.Gutter),
-        horizontalArrangement = Arrangement.spacedBy(11.dp),
-        modifier = Modifier
-            .padding(top = AuraSpacing.SectionGap)
-            .tvFocusRestorer(),
-        content = content,
-    )
 }
 
 /**
@@ -1750,20 +1767,7 @@ internal fun AuraWrappedListCover(
                 .clip(AuraShapes.Artwork)
                 .background(AuraPalette.coverPlaceholder(title)),
         ) {
-            val covers = entries.take(4)
-            if (art != null) {
-                art(size)
-            } else if (covers.size == 4) {
-                Column {
-                    covers.chunked(2).forEach { pair ->
-                        Row {
-                            pair.forEach { AuraCover(thumbnailUrl = it.thumbnailUrl, size = size / 2, seed = it.id, shape = RectangleShape) }
-                        }
-                    }
-                }
-            } else {
-                covers.firstOrNull()?.let { AuraCover(thumbnailUrl = it.thumbnailUrl, size = size, seed = it.id, shape = RectangleShape) }
-            }
+            AuraWrappedListArt(entries = entries, size = size, art = art)
             Box(
                 Modifier
                     .fillMaxSize()
@@ -1792,6 +1796,52 @@ internal fun AuraWrappedListCover(
             Text(text = body, style = AuraType.RowSubtitle, color = AuraPalette.OnGroundMuted, maxLines = 2, overflow = AuraDefaultOverflow)
         }
     }
+}
+
+/** The square of a list: [art] when given (a genre's), else its first four covers, or its first one. */
+@Composable
+private fun AuraWrappedListArt(entries: List<ListeningStats.Entry>, size: Dp, art: (@Composable (Dp) -> Unit)?) {
+    val covers = entries.take(4)
+    if (art != null) {
+        art(size)
+    } else if (covers.size == 4) {
+        Column {
+            covers.chunked(2).forEach { pair ->
+                Row {
+                    pair.forEach { AuraCover(thumbnailUrl = it.thumbnailUrl, size = size / 2, seed = it.id, shape = RectangleShape) }
+                }
+            }
+        }
+    } else {
+        covers.firstOrNull()?.let { AuraCover(thumbnailUrl = it.thumbnailUrl, size = size, seed = it.id, shape = RectangleShape) }
+    }
+}
+
+/**
+ * Row 1206 (owner 2026-12-14, «las listas también: el mismo estilo de todo Aura»): a list of the page's shelves as Aura's shelf
+ * card ([AuraCoverCard], the list's whole name as every list shows it), its square drawn by [AuraWrappedListArt]. The period
+ * stays in [title].
+ */
+@Composable
+private fun AuraWrappedListCard(
+    title: String,
+    subtitle: String,
+    entries: List<ListeningStats.Entry>,
+    width: Dp,
+    onClick: () -> Unit,
+    art: (@Composable (Dp) -> Unit)? = null,
+) {
+    AuraCoverCard(
+        title = title,
+        subtitle = subtitle,
+        thumbnailUrl = null,
+        seed = title,
+        width = width,
+        onClick = onClick,
+        badge = { AuraWrappedListArt(entries = entries, size = width, art = art) },
+        fullTitle = true,
+        subtitleLines = 2,
+    )
 }
 
 /** The square of a genre's list: the genre's own covers, as its tile draws them ([GenreArt]); nothing is fetched. */

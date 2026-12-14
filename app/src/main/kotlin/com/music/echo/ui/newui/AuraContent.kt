@@ -843,6 +843,8 @@ fun AuraCoverCard(
     generated: AuraGeneratedCover? = null,
     /** Row 1069: the title and the subtitle centred under the cover, as Apple Music's round artist photos. */
     centerText: Boolean = false,
+    /** Row 1206: the lines the subtitle may take («Tu año en Aura»'s lists keep their two-line description); 1 everywhere else. */
+    subtitleLines: Int = 1,
 ) {
     // Row 1031: on the new design's Inicio, BitChord's shelf card (ShelfRow.kt `ShelfCard`): 12 dp corners on the cover (a
     // caller's own shape, e.g. an artist's, is kept), no padding around the card, the title and the subtitle on one line each.
@@ -940,7 +942,7 @@ fun AuraCoverCard(
         // +2.dp slack: a Box height equal to lineHeight alone clips glyph bottoms (album years).
         val titleStyle = if (bitChord) AuraType.RowTitle else AuraType.CoverTitle
         val titleMinHeight = with(density) { titleStyle.lineHeight.toDp() } + 2.dp
-        val subtitleBlockHeight = with(density) { AuraType.RowSubtitle.lineHeight.toDp() } + 2.dp
+        val subtitleBlockHeight = with(density) { AuraType.RowSubtitle.lineHeight.toDp() } * subtitleLines + 2.dp
         AuraBadgedTitle(
             text = title,
             badge = if (explicit) ({ AuraExplicitBadge() }) else null,
@@ -962,7 +964,7 @@ fun AuraCoverCard(
                     text = subtitle,
                     style = AuraType.RowSubtitle,
                     color = AuraPalette.OnGroundMuted,
-                    maxLines = 1,
+                    maxLines = subtitleLines,
                     overflow = AuraDefaultOverflow,
                 )
             }
