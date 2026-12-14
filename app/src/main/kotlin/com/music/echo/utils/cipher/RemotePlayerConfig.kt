@@ -85,10 +85,13 @@ object RemotePlayerConfig {
      * registry. Aura's [REMOTE_CONFIG_URL] always wins on a shared hash; these only fill hashes we lack.
      * Faraday/SimpMusic schema (`players` + `sig`/`nClass`/`sts`) is converted here — never published blindly
      * into our JSON (autoheal still verifies before writing main).
+     * Row 1203 (owner 2026-12-14): their bodies go through [parseThirdPartyConfigs] only — that schema, every field
+     * checked against a strict grammar — because the `sig` they publish is executed as JS in the cipher WebView.
+     * Pairs are (source name for the log, url).
      */
     private val FALLBACK_CONFIG_URLS = listOf(
-        "https://raw.githubusercontent.com/maxrave-dev/simpmusic-files/main/registry/player_configs.json",
-        "https://raw.githubusercontent.com/MetrolistGroup/faraday/master/registry/player_configs.json",
+        "simpmusic" to "https://raw.githubusercontent.com/maxrave-dev/simpmusic-files/main/registry/player_configs.json",
+        "faraday" to "https://raw.githubusercontent.com/MetrolistGroup/faraday/master/registry/player_configs.json",
     )
 
     private const val CACHE_FILE_NAME = "player_configs_cache.json"
@@ -283,9 +286,9 @@ object RemotePlayerConfig {
                 }
             }
             val merged = LinkedHashMap<String, FunctionNameExtractor.HardcodedPlayerConfig>()
-            for (url in FALLBACK_CONFIG_URLS) {
+            for ((source, url) in FALLBACK_CONFIG_URLS) {
                 val body = httpGet(url, ifNoneMatch = null)?.body ?: continue
-                for ((hash, config) in parseConfigs(body)) {
+                for ((hash, config) in parseThirdPartyConfigs(body, source)) {
                     merged.putIfAbsent(hash, config)
                 }
             }
@@ -402,7 +405,7 @@ object RemotePlayerConfig {
         val trimmed = json.trim()
         if (trimmed.startsWith("{")) {
             val obj = runCatching { JSONObject(trimmed) }.getOrNull() ?: return emptyMap()
-            obj.optJSONObject("players")?.let { return parseFaradayPlayers(it) }
+            obj.optJSONObject("players")?.let { return parseFaradayPlayers(it, source = "aura") }
             obj.optJSONArray("configs")?.let { return parseAuraArray(it) }
             return emptyMap()
         }
@@ -436,17 +439,58 @@ object RemotePlayerConfig {
         return out
     }
 
-    private fun parseFaradayPlayers(players: JSONObject): Map<String, FunctionNameExtractor.HardcodedPlayerConfig> {
+    /**
+     * Row 1203: a THIRD-PARTY registry body (SimpMusic, Faraday). Only their own `{ "players": { … } }` schema is
+     * read — never Aura's array form, whose `sigJsExpression`/`nJsExpression` are free JS — and every field must
+     * match [parseFaradayPlayers]' strict grammar. A rejection logs only [source] and the field, never the value.
+     */
+    internal fun parseThirdPartyConfigs(
+        json: String,
+        source: String,
+    ): Map<String, FunctionNameExtractor.HardcodedPlayerConfig> {
+        val players = json.trim().takeIf { it.startsWith("{") }
+            ?.let { runCatching { JSONObject(it) }.getOrNull() }
+            ?.optJSONObject("players")
+        if (players == null) {
+            Timber.tag(TAG).w("third-party player config rejected: source=%s field=players", source)
+            return emptyMap()
+        }
+        return parseFaradayPlayers(players, source)
+    }
+
+    /**
+     * Strict grammar (row 1203), taken from the real registries (2026-12-14: Faraday 588 players, SimpMusic 483, every
+     * entry matches) and from Aura's own verified table:
+     *  - hash and aliases: 8 lowercase hex ([HASH_RE]);
+     *  - `nClass`: one identifier ([N_CLASS_RE]); it is spliced into `new g.<nClass>(…)`;
+     *  - `sts`: a JSON integer > 0 (a string or a fraction is rejected);
+     *  - `sig`: [THIRD_PARTY_SIG_RE] — `id(int,int,INPUT)`, optionally nested up to the 3 calls Aura's own table uses.
+     * A key that is not a hash, or an entry with any other shape, is dropped; one WARN per rejected field, no values.
+     */
+    private fun parseFaradayPlayers(
+        players: JSONObject,
+        source: String,
+    ): Map<String, FunctionNameExtractor.HardcodedPlayerConfig> {
         val out = LinkedHashMap<String, FunctionNameExtractor.HardcodedPlayerConfig>(players.length())
+        val rejected = LinkedHashMap<String, Int>()
+        fun reject(field: String) { rejected[field] = (rejected[field] ?: 0) + 1 }
         val keys = players.keys()
         while (keys.hasNext()) {
-            val hash = keys.next().trim().lowercase()
-            if (!HASH_RE.matches(hash)) continue
-            val o = players.optJSONObject(hash) ?: continue
+            val key = keys.next()
+            val hash = key.trim().lowercase()
+            if (!HASH_RE.matches(hash)) { reject("hash"); continue }
+            val o = players.optJSONObject(key)
+            if (o == null) { reject("entry"); continue }
             val sig = o.optString("sig").trim()
             val nClass = o.optString("nClass").trim()
-            val sts = o.optInt("sts", 0)
-            if (sig.isEmpty() || nClass.isEmpty() || sts <= 0 || !N_CLASS_RE.matches(nClass)) continue
+            val sts = when (val raw = o.opt("sts")) {
+                is Int -> raw
+                is Long -> if (raw in 1..Int.MAX_VALUE) raw.toInt() else 0
+                else -> 0
+            }
+            if (!THIRD_PARTY_SIG_RE.matches(sig)) { reject("sig"); continue }
+            if (!N_CLASS_RE.matches(nClass)) { reject("nClass"); continue }
+            if (sts <= 0) { reject("sts"); continue }
             val config = FunctionNameExtractor.HardcodedPlayerConfig(
                 sigFuncName = "_expr_sig",
                 sigConstantArg = null,
@@ -461,8 +505,11 @@ object RemotePlayerConfig {
             val aliases = o.optJSONArray("aliases") ?: continue
             for (i in 0 until aliases.length()) {
                 val alias = aliases.optString(i).trim().lowercase()
-                if (HASH_RE.matches(alias)) out.putIfAbsent(alias, config)
+                if (HASH_RE.matches(alias)) out.putIfAbsent(alias, config) else reject("aliases")
             }
+        }
+        for ((field, count) in rejected) {
+            Timber.tag(TAG).w("third-party player config rejected: source=%s field=%s count=%d", source, field, count)
         }
         return out
     }
@@ -473,6 +520,14 @@ object RemotePlayerConfig {
 
     private val HASH_RE = Regex("^[a-f0-9]{8}$")
     private val N_CLASS_RE = Regex("^[A-Za-z_$][\\w$]*$")
+
+    // One `id(int,int,` opening; the int args are the player's own small constants (seen up to 4 digits).
+    private const val SIG_CALL_OPEN = "[A-Za-z_$][\\w$]*\\(\\d{1,5},\\d{1,5},"
+
+    /** `id(1,2,INPUT)`, `id(1,2,id(3,4,INPUT))` or three calls deep — nothing else reaches the WebView from a third party. */
+    internal val THIRD_PARTY_SIG_RE = Regex(
+        "^$SIG_CALL_OPEN(?:INPUT|$SIG_CALL_OPEN(?:INPUT|${SIG_CALL_OPEN}INPUT\\))\\))\\)$",
+    )
 
     private fun strOrEmpty(o: JSONObject, key: String): String =
         if (o.has(key) && !o.isNull(key)) o.optString(key) else ""
