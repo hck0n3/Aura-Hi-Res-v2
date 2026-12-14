@@ -3032,7 +3032,12 @@ class MainActivity : ComponentActivity() {
                                                 glassEffectConfig.anyComponentEnabled) ||
                                                 (navGlassBar && currentRoute != "login" && currentRoute != "spotify_login")
                                             ) {
-                                                Modifier.layerBackdrop(appBackdrop)
+                                                // Row 1228: the Ajustes ground the shell paints under the transparent pages sits
+                                                // outside this layer, so the bars' glass sampled only `baseBg` there (a flat pill).
+                                                Modifier.layerBackdrop(appBackdrop).auraShellScreenBackground(
+                                                    enabled = currentRoute?.startsWith("settings/") == true || currentRoute == "uptime" ||
+                                                        (currentRoute == "settings" && settingsPageOnScreen) || settingsScreenInPane,
+                                                )
                                             } else {
                                                 Modifier
                                             }
