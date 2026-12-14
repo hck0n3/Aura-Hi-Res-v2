@@ -4,7 +4,9 @@ package iad1tya.echo.music.ui.component
 
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -26,6 +28,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -229,14 +232,34 @@ fun PlayerProgressSlider(
             val levels = rememberWaveSeekLevels()
             val state = remember(valueRange) { SliderState(value, trackRange = valueRange) }
             state.value = value
+            // Row 1206 (owner 2026-12-14, «no es como la de Levyra»): Levyra's bar draws its own round thumb in the rail, so
+            // Material's 4 × 44 dp handle gives way to nothing (as SLIM does). Dragging grows rail and thumb with Levyra's
+            // spring; paused or dragged, the bars lie down on the rail in 180 ms. Both run only on those events, never on the
+            // position tick (rule 7), and the rail reads them while drawing.
+            val railInteraction = remember { MutableInteractionSource() }
+            val railDragged by railInteraction.collectIsDraggedAsState()
+            val railScrub = animateFloatAsState(
+                targetValue = if (railDragged) 1f else 0f,
+                animationSpec = spring(dampingRatio = 0.64f, stiffness = 460f),
+                label = "waveformScrub",
+            )
+            val railSwell = animateFloatAsState(
+                targetValue = if (isPlaying && !railDragged) 1f else 0f,
+                animationSpec = tween(durationMillis = 180),
+                label = "waveformSwell",
+            )
+            val railBuffered = rememberUpdatedState(bufferedFraction)
+            val railMotion = remember(railScrub, railSwell, railBuffered) { WaveformRailMotion(railScrub, railSwell, railBuffered) }
             Slider(
                 state = state,
                 onValueChange = { if (enabled) onValueChange(it) },
                 onValueChangeFinished = { if (enabled) onValueChangeFinished() },
                 enabled = enabled,
                 colors = colors,
+                interactionSource = railInteraction,
+                thumb = { Spacer(modifier = Modifier.size(0.dp)) },
                 track = { sliderState ->
-                    WaveformSliderTrack(sliderState = sliderState, colors = colors, enabled = enabled, levels = levels)
+                    WaveformSliderTrack(sliderState = sliderState, colors = colors, enabled = enabled, levels = levels) { railMotion }
                 },
                 modifier = modifier,
             )
