@@ -1655,6 +1655,7 @@ fun AuraLibraryAlbumsTab(
                     null
                 },
                 modifier = Modifier.animateItem(),
+                coverModifier = Modifier.auraSharedCoverElement(AuraHeroKind.Album, album.id),
                 onClick = { ActionLog.tap(ActionId.LIB_ALBUM); navController.navigateOnce("album/${album.id}") },
                 onLongClick = {
                     ActionLog.tap(ActionId.LIB_ALBUM_MENU)
@@ -1804,6 +1805,7 @@ fun AuraLibraryArtistsTab(
                     null
                 },
                 modifier = Modifier.animateItem(),
+                coverModifier = Modifier.auraSharedCoverElement(AuraHeroKind.Artist, artist.id),
                 onClick = { ActionLog.tap(ActionId.LIB_ARTIST); navController.navigateOnce("artist/${artist.id}") },
                 onLongClick = {
                     ActionLog.tap(ActionId.LIB_ARTIST_MENU)
@@ -2172,6 +2174,8 @@ fun AuraLibraryPlaylistsTab(
                 // is on screen. `animateItem` is available on LazyGridItemScope exactly as it is on the
                 // list scopes, and the `it.id` key above is what makes it work.
                 modifier = Modifier.animateItem(),
+                // Row 1298: both pages it may open answer to the YouTube id of a synced list, to its own id otherwise.
+                coverModifier = Modifier.auraSharedCoverElement(AuraHeroKind.Playlist, playlist.playlist.browseId ?: playlist.id),
                 // Routing copied verbatim from `LibraryPlaylistGridItem`: a saved-but-unfetched YouTube
                 // playlist opens ONLINE, everything else opens local. Getting this wrong sends a synced
                 // playlist to an empty local screen.

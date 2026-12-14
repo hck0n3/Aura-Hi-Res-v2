@@ -136,7 +136,12 @@ fun NavGraphBuilder.navigationBuilder(
     }
 
     composable(Screens.Novedades.route) {
-        if (rememberIsTvShell()) TvScaled { TvNovedadesScreen(navController) } else NovedadesScreenHost(navController)
+        // Row 1298: Novedades, Biblioteca, an artist and the two list pages take part in the cover's flight (rich motion only).
+        if (rememberIsTvShell()) {
+            TvScaled { TvNovedadesScreen(navController) }
+        } else {
+            ProvideNavSharedTransition(sharedTransitionScope, this, enabled = iad1tya.echo.music.ui.newui.LocalAuraRichMotion.current) { NovedadesScreenHost(navController) }
+        }
     }
 
     composable(Screens.Search.route) {
@@ -158,7 +163,11 @@ fun NavGraphBuilder.navigationBuilder(
     }
 
     composable(Screens.Library.route) {
-        if (rememberIsTvShell()) TvScaled { TvLibraryScreen(navController) } else LibraryScreenHost(navController)
+        if (rememberIsTvShell()) {
+            TvScaled { TvLibraryScreen(navController) }
+        } else {
+            ProvideNavSharedTransition(sharedTransitionScope, this, enabled = iad1tya.echo.music.ui.newui.LocalAuraRichMotion.current) { LibraryScreenHost(navController) }
+        }
     }
 
     // TV shell: «Más» of «Tu biblioteca» opens the full library (sorting, pins, editing, import, the local scan).
@@ -374,7 +383,13 @@ fun NavGraphBuilder.navigationBuilder(
         ),
     ) {
         // Reached from the NEW player's artist line, and from the player menu's "Ir a > Artista".
-        if (rememberIsTvShell()) TvScaled { TvArtistScreen(navController) } else ArtistScreenHost(navController, scrollBehavior)
+        if (rememberIsTvShell()) {
+            TvScaled { TvArtistScreen(navController) }
+        } else {
+            ProvideNavSharedTransition(sharedTransitionScope, this, enabled = iad1tya.echo.music.ui.newui.LocalAuraRichMotion.current) {
+                ArtistScreenHost(navController, scrollBehavior)
+            }
+        }
     }
 
     composable(
@@ -488,7 +503,13 @@ fun NavGraphBuilder.navigationBuilder(
             }
         ),
     ) {
-        if (rememberIsTvShell()) TvScaled { TvOnlinePlaylistScreen(navController) } else OnlinePlaylistScreenHost(navController, scrollBehavior)
+        if (rememberIsTvShell()) {
+            TvScaled { TvOnlinePlaylistScreen(navController) }
+        } else {
+            ProvideNavSharedTransition(sharedTransitionScope, this, enabled = iad1tya.echo.music.ui.newui.LocalAuraRichMotion.current) {
+                OnlinePlaylistScreenHost(navController, scrollBehavior)
+            }
+        }
     }
 
     composable(
@@ -499,7 +520,13 @@ fun NavGraphBuilder.navigationBuilder(
             },
         ),
     ) {
-        if (rememberIsTvShell()) TvScaled { TvLocalPlaylistScreen(navController) } else LocalPlaylistScreenHost(navController, scrollBehavior)
+        if (rememberIsTvShell()) {
+            TvScaled { TvLocalPlaylistScreen(navController) }
+        } else {
+            ProvideNavSharedTransition(sharedTransitionScope, this, enabled = iad1tya.echo.music.ui.newui.LocalAuraRichMotion.current) {
+                LocalPlaylistScreenHost(navController, scrollBehavior)
+            }
+        }
     }
 
     // TV shell: «Gestionar» of a list opens its full page (reorder, search, sort, the cover, «Mejorar», download, «Añadir música»).

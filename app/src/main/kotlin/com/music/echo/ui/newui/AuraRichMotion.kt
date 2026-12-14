@@ -1,0 +1,22 @@
+package iad1tya.echo.music.ui.newui
+
+import androidx.compose.animation.core.Spring
+import androidx.compose.runtime.compositionLocalOf
+
+/**
+ * Rows 1298-1304 (owner 2026-12-14, «Todo lo anterior + listas»: the cover that grows into a page's header, the press sink,
+ * the staggered entrance of lists, the mini player's cover growing into the player). The ONE switch for that motion: off
+ * with the performance mode (row 395), the system's «Quitar animaciones» or the battery saver (row 771), on the TV shell and
+ * on a TV / car head unit — and then each of those surfaces is exactly what it was before those rows.
+ * Read ONCE by MainActivity and handed down (row 1098: never one reader per card). False outside that provider.
+ */
+val LocalAuraRichMotion = compositionLocalOf { false }
+
+/** Pure, for test: see [LocalAuraRichMotion]. */
+fun auraRichMotion(lean: Boolean, reducedMotion: Boolean, tvOrCar: Boolean): Boolean = !lean && !reducedMotion && !tvOrCar
+
+/** The values of rows 1298-1304, in one place so they can be tuned once the owner has seen them on a device. */
+object AuraRichMotionValues {
+    /** Row 1298: the cover's flight into the header — the tapped open of the player sheet's stiffness (row 1159), no bounce. */
+    const val HERO_STIFFNESS = Spring.StiffnessMedium
+}

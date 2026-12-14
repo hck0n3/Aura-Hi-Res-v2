@@ -2932,6 +2932,8 @@ internal fun AuraTypedYtCoverCard(
     /** Registry 979: the artist-page shelf the card is on, which decides a list's cover ([auraArtistShelfCover]). Null = its id. */
     artistShelf: AuraArtistShelfKind? = null,
     squareArtists: Boolean = false,
+    /** Row 1298: false where a cover must not grow into the page it opens (Buscar, row 1024). */
+    heroCover: Boolean = true,
 ) {
     // Premium identity from [auraTypeVisual]: Apple release sizes + YTM 16:9 videos / soft playlists.
     val visual = auraTypeVisual(item)
@@ -2959,7 +2961,8 @@ internal fun AuraTypedYtCoverCard(
         onClick = onClick,
         onLongClick = onLongClick,
         modifier = modifier,
-        imageModifier = imageModifier,
+        // Row 1298: a caller's own cover modifier (Inicio's Ronda 5 album hero) is kept; otherwise the item's own origin.
+        imageModifier = if (heroCover && imageModifier === Modifier) Modifier.auraSharedYtItemCover(item) else imageModifier,
         fillBleed = fillBleed,
         decodeTo = decodeTo,
         onPlay = onPlay,

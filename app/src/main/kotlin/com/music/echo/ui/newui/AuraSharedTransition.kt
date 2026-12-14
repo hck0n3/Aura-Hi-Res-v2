@@ -4,12 +4,28 @@
 package iad1tya.echo.music.ui.newui
 
 import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.BoundsTransform
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.currentCompositeKeyHashCode
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 
 /**
  * Ronda 5 (premium UX, dueño): la transición "hero" — la portada de un álbum crece visualmente desde
@@ -44,11 +60,16 @@ val LocalNavAnimatedVisibilityScope = compositionLocalOf<AnimatedVisibilityScope
 fun ProvideNavSharedTransition(
     sharedTransitionScope: SharedTransitionScope,
     animatedVisibilityScope: AnimatedVisibilityScope,
+    /**
+     * Row 1298: the pages added by that row pass [LocalAuraRichMotion] — off, they publish nothing, exactly as before them.
+     * The provider itself stays, so a flip of the switch (the battery saver) never rebuilds the page or loses its scroll.
+     */
+    enabled: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     CompositionLocalProvider(
-        LocalSharedTransitionScope provides sharedTransitionScope,
-        LocalNavAnimatedVisibilityScope provides animatedVisibilityScope,
+        LocalSharedTransitionScope provides sharedTransitionScope.takeIf { enabled },
+        LocalNavAnimatedVisibilityScope provides animatedVisibilityScope.takeIf { enabled },
         content = content,
     )
 }
@@ -74,10 +95,115 @@ fun Modifier.auraSharedAlbumCoverElement(albumId: String): Modifier {
     if (iad1tya.echo.music.utils.rememberLeanMode()) return this
     val sharedTransitionScope = LocalSharedTransitionScope.current ?: return this
     val animatedVisibilityScope = LocalNavAnimatedVisibilityScope.current ?: return this
+    // Row 1298: with the rich motion on, Inicio's album cards are origins like every other cover (only the tapped one).
+    if (LocalAuraRichMotion.current) {
+        return auraSharedOrigin(sharedTransitionScope, animatedVisibilityScope, AuraHeroKind.Album.key(albumId))
+    }
     return with(sharedTransitionScope) {
         this@auraSharedAlbumCoverElement.sharedBounds(
             rememberSharedContentState(key = "aura-album-cover-$albumId"),
             animatedVisibilityScope = animatedVisibilityScope,
+        )
+    }
+}
+
+/** Row 1298: what a cover opens — its key names the page whose header it grows into. */
+enum class AuraHeroKind {
+    Album,
+    Playlist,
+    Artist;
+
+    /** Album keeps Ronda 5's key. A YouTube list id is read without its «VL» browse prefix, as the list routes take it. */
+    fun key(id: String): String = when (this) {
+        Album -> "aura-album-cover-$id"
+        Playlist -> "aura-playlist-cover-${id.removePrefix("VL")}"
+        Artist -> "aura-artist-cover-$id"
+    }
+}
+
+/**
+ * Row 1298: the cover the finger last went down on, by key and by its place in the composition. Two cards of the same
+ * album (Inicio can show one in two shelves) would be two origins of one key; once the finger has gone down on one of
+ * them, only that one takes part, there and on the way back (its place is the same when the page comes back).
+ */
+internal object AuraHeroOrigin {
+    var pressed by mutableStateOf<Pair<String, Long>?>(null)
+
+    /** Pure, for test: a cover of [key] at [place] takes part unless another cover of the same key was the one pressed. */
+    fun takesPart(pressed: Pair<String, Long>?, key: String, place: Long): Boolean =
+        pressed == null || pressed.first != key || pressed.second == place
+}
+
+/** Row 1298: the flight's spring — [AuraRichMotionValues.HERO_STIFFNESS], no bounce. */
+private val AuraHeroBounds = object : BoundsTransform {
+    override fun createAnimationSpec(initialBounds: Rect, targetBounds: Rect): FiniteAnimationSpec<Rect> = spring(
+        dampingRatio = Spring.DampingRatioNoBouncy,
+        stiffness = AuraRichMotionValues.HERO_STIFFNESS,
+        visibilityThreshold = Rect.VisibilityThreshold,
+    )
+}
+
+/**
+ * Row 1298 (owner 2026-12-14): a cover on a list, a shelf or a grid that opens an album, a list or an artist grows into that
+ * page's header and goes back to its place. Nothing without [LocalAuraRichMotion] or outside a page that publishes the
+ * transition (Buscar never does: row 1024).
+ */
+@Composable
+fun Modifier.auraSharedCoverElement(kind: AuraHeroKind, id: String): Modifier {
+    if (!LocalAuraRichMotion.current) return this
+    val sharedTransitionScope = LocalSharedTransitionScope.current ?: return this
+    val animatedVisibilityScope = LocalNavAnimatedVisibilityScope.current ?: return this
+    return auraSharedOrigin(sharedTransitionScope, animatedVisibilityScope, kind.key(id))
+}
+
+/**
+ * Row 1298: the header of the page a cover opens — always the destination of its key. Album keeps Ronda 5's hero when the
+ * rich motion is off; the other pages have none then.
+ */
+@Composable
+fun Modifier.auraSharedHeaderElement(kind: AuraHeroKind, id: String): Modifier {
+    if (!LocalAuraRichMotion.current) return if (kind == AuraHeroKind.Album) auraSharedAlbumCoverElement(id) else this
+    val sharedTransitionScope = LocalSharedTransitionScope.current ?: return this
+    val animatedVisibilityScope = LocalNavAnimatedVisibilityScope.current ?: return this
+    return with(sharedTransitionScope) {
+        this@auraSharedHeaderElement.sharedBounds(
+            rememberSharedContentState(key = kind.key(id)),
+            animatedVisibilityScope = animatedVisibilityScope,
+            boundsTransform = AuraHeroBounds,
+        )
+    }
+}
+
+/** Row 1298: the YouTube item's cover as an origin, for the three kinds that open a page with a header. */
+@Composable
+internal fun Modifier.auraSharedYtItemCover(item: com.music.innertube.models.YTItem): Modifier = when (item) {
+    is com.music.innertube.models.AlbumItem -> auraSharedCoverElement(AuraHeroKind.Album, item.id)
+    is com.music.innertube.models.PlaylistItem -> auraSharedCoverElement(AuraHeroKind.Playlist, item.id)
+    is com.music.innertube.models.ArtistItem -> auraSharedCoverElement(AuraHeroKind.Artist, item.id)
+    else -> this
+}
+
+@Composable
+private fun Modifier.auraSharedOrigin(
+    sharedTransitionScope: SharedTransitionScope,
+    animatedVisibilityScope: AnimatedVisibilityScope,
+    key: String,
+): Modifier {
+    val place = currentCompositeKeyHashCode
+    val takesPart by remember(key, place) { derivedStateOf { AuraHeroOrigin.takesPart(AuraHeroOrigin.pressed, key, place) } }
+    // Noted on the way down (Initial pass, nothing consumed): the click and every gesture over the cover are untouched.
+    val noted = this.pointerInput(key, place) {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            AuraHeroOrigin.pressed = key to place
+        }
+    }
+    if (!takesPart) return noted
+    return with(sharedTransitionScope) {
+        noted.sharedBounds(
+            rememberSharedContentState(key = key),
+            animatedVisibilityScope = animatedVisibilityScope,
+            boundsTransform = AuraHeroBounds,
         )
     }
 }

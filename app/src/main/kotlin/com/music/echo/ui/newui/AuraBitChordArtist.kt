@@ -418,6 +418,8 @@ internal fun AuraBitChordArtistHeader(
     modifier: Modifier = Modifier,
     canvas: (@Composable BoxScope.() -> Unit)? = null,
     leading: (@Composable () -> Unit)? = null,
+    /** Row 1298: on the photo's whole box (its scrim and dissolve with it): the tapped artist's picture grows into it. */
+    photoModifier: Modifier = Modifier,
 ) {
     val lean = rememberLeanMode()
     BoxWithConstraints(modifier.fillMaxWidth()) {
@@ -433,6 +435,7 @@ internal fun AuraBitChordArtistHeader(
                     .fillMaxWidth()
                     .wrapContentHeight(align = Alignment.Top, unbounded = true)
                     .height(photoHeight)
+                    .then(photoModifier)
                     // Review 2: the foot dissolves into whatever the page draws behind it (the two-tone ground, the bloom's
                     // lobes with AMOLED or a custom «Fondo»), from where BitChord's scrim starts — never a flat edge (row 355).
                     .auraHeroDissolve(fadeFraction = AURA_BITCHORD_HEADER_DISSOLVE),

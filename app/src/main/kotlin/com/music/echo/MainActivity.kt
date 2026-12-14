@@ -2939,7 +2939,18 @@ class MainActivity : ComponentActivity() {
                                 // NavHost ya le da a cada `composable { }`.
                                 // Settings pages (classic) wear the cover's accents and ink; the content pane reports its
                                 // real width while the split player takes the right one (rows 380-381).
+                                // Rows 1298-1304: the one switch of the cover flights, the press sink and the lists' entrance, read
+                                // here once (row 1098). Every read first, never behind a short-circuit (stable call count).
+                                val richLean = iad1tya.echo.music.utils.rememberLeanMode()
+                                val richReduced = iad1tya.echo.music.utils.rememberReducedMotion()
+                                val richTvOrCar = iad1tya.echo.music.ui.utils.rememberIsTvOrCar()
+                                val auraRichMotion = iad1tya.echo.music.ui.newui.auraRichMotion(
+                                    lean = richLean,
+                                    reducedMotion = richReduced,
+                                    tvOrCar = tvShell || richTvOrCar,
+                                )
                                 androidx.compose.runtime.CompositionLocalProvider(
+                                    iad1tya.echo.music.ui.newui.LocalAuraRichMotion provides auraRichMotion,
                                     iad1tya.echo.music.ui.utils.LocalContentPaneWidth provides
                                         (if (splitActive && splitOpen) windowMaxWidth - widePaneWidth else null),
                                     // Row 1133: the new design's pages size their shelves and grids by the pane (AuraWideSizing.kt).

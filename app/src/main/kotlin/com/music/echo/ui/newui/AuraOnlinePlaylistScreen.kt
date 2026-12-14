@@ -1098,6 +1098,8 @@ private fun AuraOnlinePlaylistHeader(
                     seed = playlist.id,
                 )
             },
+            // Row 1298: the list's cover grows here from the one tapped.
+            sleeveModifier = Modifier.auraSharedHeaderElement(AuraHeroKind.Playlist, playlist.id),
             extras = if (hasExplicitContent) {
                 { AuraExplicitBadge(modifier = Modifier.padding(top = 6.dp)) }
             } else null,
@@ -1352,6 +1354,7 @@ private fun AuraOnlinePlaylistHeader(
                 seed = playlist.id,
                 lean = rememberLeanMode(),
                 modifier = Modifier.padding(bottom = 8.dp),
+                coverModifier = Modifier.auraSharedHeaderElement(AuraHeroKind.Playlist, playlist.id),
                 // Row 1049 (review): with the new design the wide header draws no frame either — the list's plain cover.
                 generated = if (auraBitChordChrome()) null else auraGeneratedCoverFor(playlist),
                 info = info,

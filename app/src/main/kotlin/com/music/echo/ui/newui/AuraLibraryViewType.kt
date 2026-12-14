@@ -168,6 +168,8 @@ internal fun AuraLibraryCell(
     group: AuraShortcutGroup? = null,
     /** Row 1236: [thumbnailUrl] is a list's own picture (not a song's cover standing in for it). */
     listArt: Boolean = false,
+    /** Row 1298: on the cover only, in both views — the page it opens grows from it ([auraSharedCoverElement]). */
+    coverModifier: Modifier = Modifier,
 ) {
     // Row 1236: [thumbnailUrl] is the list's own picture — a YouTube 2×2 collage is cut to its first cover (AuraCollageTopLeft).
     androidx.compose.runtime.CompositionLocalProvider(LocalAuraListArt provides listArt) {
@@ -198,6 +200,7 @@ internal fun AuraLibraryCell(
                 onLongClick = onLongClick,
                 modifier = if (bleed) modifier.auraBleedHorizontal(AuraSpacing.Gutter) else modifier,
                 generated = generated,
+                artworkModifier = coverModifier,
             )
         } else {
             AuraCoverCard(
@@ -216,6 +219,7 @@ internal fun AuraLibraryCell(
                 fullTitle = fullTitle,
                 badge = badge,
                 generated = generated,
+                imageModifier = coverModifier,
             )
         }
     }

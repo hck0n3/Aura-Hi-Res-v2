@@ -1202,6 +1202,8 @@ private fun PaneYtArtist(env: PaneEnv, pick: AuraSearchPick, item: ArtistItem, l
                                     item = shelfItem,
                                     cardScale = 0.8f,
                                     artistShelf = auraArtistShelfKind(section),
+                                    // Row 1298: Buscar stays as it is (row 1024), its transitions included.
+                                    heroCover = false,
                                     isActive = when (shelfItem) {
                                         is SongItem -> env.mediaId == shelfItem.id
                                         is AlbumItem -> env.albumId == shelfItem.id

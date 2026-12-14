@@ -1075,6 +1075,7 @@ fun AuraArtistScreen(
                             thumbnailUrl = portrait,
                             seed = portrait ?: artistName,
                             lean = lean,
+                            coverModifier = Modifier.auraSharedHeaderElement(AuraHeroKind.Artist, viewModel.artistId),
                             // The Apple-Music background clip plays over the cover square: nothing the hero had is lost.
                             coverOverlay = if (showArtistBackgroundVideo && clip != null) {
                                 {
@@ -1107,6 +1108,7 @@ fun AuraArtistScreen(
                                 }
                             } else null,
                             leading = smallArtistVideo,
+                            photoModifier = Modifier.auraSharedHeaderElement(AuraHeroKind.Artist, viewModel.artistId),
                         )
                     }
 

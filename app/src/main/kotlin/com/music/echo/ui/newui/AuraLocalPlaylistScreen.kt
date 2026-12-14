@@ -1842,6 +1842,7 @@ private fun AuraLocalPlaylistHeader(
                 seed = contextId,
                 lean = rememberLeanMode(),
                 modifier = Modifier.padding(bottom = 8.dp),
+                coverModifier = Modifier.auraSharedHeaderElement(AuraHeroKind.Playlist, playlist.playlist.browseId ?: playlist.playlist.id),
                 coverContent = { cover(AURA_WIDE_TOP_COVER) },
                 info = { info(true) },
                 listArt = ownArt,
