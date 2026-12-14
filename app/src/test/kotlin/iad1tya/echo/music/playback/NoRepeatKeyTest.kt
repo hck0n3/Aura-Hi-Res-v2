@@ -77,7 +77,7 @@ class NoRepeatKeyTest {
         assertNotEquals(queueKey("Hello", "Adele"), queueKey("Hello", "Lionel Richie"))
     }
 
-    /** Row 1208 (owner 2026-12-14, «Solo en Descubrir»): the key that tells a live or remix version apart from its original. */
+    /** Row 1220 (owner 2026-12-14, «Solo en Descubrir»): the key that tells a live or remix version apart from its original. */
     @Test
     fun `en Descubrir, en vivo y remix son otra cancion, acustica y el empaquetado no`() {
         val base = queueKey("Hello")

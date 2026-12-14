@@ -462,7 +462,7 @@ fun AuraQueue(
                     val safeFrom = from.coerceIn(0, queueWindows.lastIndex.coerceAtLeast(0))
                     val safeTo = to.coerceIn(0, queueWindows.lastIndex.coerceAtLeast(0))
                     if (!playerConnection.player.shuffleModeEnabled) {
-                        // Row 1206: a song the user placed by hand is his; a later like / dislike never moves it again.
+                        // Row 1218: a song the user placed by hand is his; a later like / dislike never moves it again.
                         playerConnection.service.forgetSmartTail(
                             runCatching { playerConnection.player.getMediaItemAt(safeFrom).mediaId }.getOrNull(),
                         )
@@ -1171,8 +1171,8 @@ fun AuraQueue(
                                         }
                                     }
 
-                                    // Row 1207 (owner 2026-12-14): «Conocidas · Equilibrado · Descubrir» — only the ORDER of what the smart
-                                    // queue adds; changing it re-ranks the smart songs already queued (row 1206).
+                                    // Row 1219 (owner 2026-12-14): «Conocidas · Equilibrado · Descubrir» — only the ORDER of what the smart
+                                    // queue adds; changing it re-ranks the smart songs already queued (row 1218).
                                     if (!isListenTogetherGuest) {
                                         item(key = "aura_smart_queue_focus", contentType = "aura_autoplay_chips") {
                                             var focus by rememberEnumPreference(SmartQueueFocusKey, SmartQueueFocus.BALANCED)

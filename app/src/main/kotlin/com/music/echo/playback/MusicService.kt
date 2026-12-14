@@ -1125,7 +1125,7 @@ class MusicService :
     // silence" would make later plays seek past REAL music. Set at the arm/reset site, checked at store.
     internal var leadHintTrustedForArmedTrack = false
     @Volatile internal var keepGenreLaneHint: Boolean = true
-    /** Row 1207: «Conocidas · Equilibrado · Descubrir» (SmartQueueFocusKey); BALANCED = the order before the control existed. */
+    /** Row 1219: «Conocidas · Equilibrado · Descubrir» (SmartQueueFocusKey); BALANCED = the order before the control existed. */
     @Volatile internal var queueFocusHint: SmartQueueFocus = SmartQueueFocus.BALANCED
     @Volatile private var persistentQueueHint: Boolean = true
     @Volatile private var historyDurationMsHint: Float = 30000f
@@ -1187,13 +1187,13 @@ class MusicService :
     @Volatile private var cachedCoRel: Map<String, Int>? = null
     @Volatile private var cachedCoRelAt: Long = 0L
 
-    // Row 1206 — the songs the smart queue itself put in THIS queue (appendSeed, an autoplay chip, a smart radio page), id →
+    // Row 1218 — the songs the smart queue itself put in THIS queue (appendSeed, an autoplay chip, a smart radio page), id →
     // keepOrder (a page already ordered by its queue: only «Menos de esto» moves it, as in orderedByTaste). Only these are
     // re-ranked or dropped when the user's taste changes ([reactToTasteChange]); a song he queued by hand or dragged leaves the
     // set. Written on the player thread; a new queue (queueGeneration) starts empty.
     private val smartTailIds = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
     @Volatile private var smartTailGeneration = -1
-    // Row 1206: a like, dislike or «Menos de esto» since this instant; a taste / co-relation map built before it is not served
+    // Row 1218: a like, dislike or «Menos de esto» since this instant; a taste / co-relation map built before it is not served
     // (same shape as QuickSkipLog.clearedAtMs: a build that STARTED before the change can finish after it).
     @Volatile private var tasteInvalidatedAt: Long = 0L
     private var tasteReactJob: kotlinx.coroutines.Job? = null
@@ -1507,18 +1507,18 @@ class MusicService :
         val md = metadata ?: return null
         return NoRepeatKey.queueOf(md.title, md.artists.firstOrNull()?.name)
     }
-    /** Row 1208: a live / remix version's own key ([NoRepeatKey.versionOrNull]); recorded beside [dedupKeyOrNull] in EVERY mode. */
+    /** Row 1220: a live / remix version's own key ([NoRepeatKey.versionOrNull]); recorded beside [dedupKeyOrNull] in EVERY mode. */
     internal fun MediaItem.versionKeyOrNull(): String? {
         val md = metadata ?: return null
         return NoRepeatKey.versionOrNull(md.title, md.artists.firstOrNull()?.name)
     }
     /**
-     * Row 1208 (owner 2026-12-14, «Solo en Descubrir»): the key a smart-queue candidate is compared with. Only in «Descubrir» a
+     * Row 1220 (owner 2026-12-14, «Solo en Descubrir»): the key a smart-queue candidate is compared with. Only in «Descubrir» a
      * live / remix version of a heard song is its own song; the same video id is still caught by id everywhere.
      */
     internal fun MediaItem.noRepeatLookupKey(versionsApart: Boolean = queueFocusHint == SmartQueueFocus.DISCOVER): String? =
         (if (versionsApart) versionKeyOrNull() else null) ?: dedupKeyOrNull()
-    /** Row 1208: a heard live / remix version is remembered as itself too, so «Descubrir» still never repeats IT. */
+    /** Row 1220: a heard live / remix version is remembered as itself too, so «Descubrir» still never repeats IT. */
     private fun rememberHeardVersion(md: iad1tya.echo.music.models.MediaMetadata?) {
         val key = md?.let { NoRepeatKey.versionOrNull(it.title, it.artists.firstOrNull()?.name) } ?: return
         sessionPlayedDedupKeys.add(key)
@@ -1580,12 +1580,12 @@ class MusicService :
     private fun rememberQueuedItems(items: List<MediaItem>) {
         sessionPlayedIds.addAll(items.mapNotNull { it.mediaId.takeIf(String::isNotEmpty) })
         sessionPlayedDedupKeys.addAll(items.mapNotNull { it.dedupKeyOrNull() })
-        sessionPlayedDedupKeys.addAll(items.mapNotNull { it.versionKeyOrNull() }) // Row 1208
-        // Row 1206: what the user queues is his, never re-ranked by the smart queue.
+        sessionPlayedDedupKeys.addAll(items.mapNotNull { it.versionKeyOrNull() }) // Row 1220
+        // Row 1218: what the user queues is his, never re-ranked by the smart queue.
         items.forEach { smartTailIds.remove(it.mediaId) }
     }
 
-    /** Row 1206: [items] were appended by the smart queue to the current queue. Player thread. */
+    /** Row 1218: [items] were appended by the smart queue to the current queue. Player thread. */
     internal fun rememberSmartTail(items: List<MediaItem>, keepOrder: Boolean = false) {
         if (smartTailGeneration != queueGeneration) {
             smartTailIds.clear()
@@ -1598,7 +1598,7 @@ class MusicService :
         }
     }
 
-    /** Row 1206: a song the user dragged to a place is his now; the smart queue no longer moves it. */
+    /** Row 1218: a song the user dragged to a place is his now; the smart queue no longer moves it. */
     fun forgetSmartTail(mediaId: String?) {
         if (mediaId != null) smartTailIds.remove(mediaId)
     }
@@ -6344,7 +6344,7 @@ class MusicService :
             // started from. Records the full list regardless of the preload/normal branch above.
             sessionPlayedIds.addAll(initialStatus.items.mapNotNull { it.mediaId })
             sessionPlayedDedupKeys.addAll(initialStatus.items.mapNotNull { it.dedupKeyOrNull() })
-            sessionPlayedDedupKeys.addAll(initialStatus.items.mapNotNull { it.versionKeyOrNull() }) // Row 1208
+            sessionPlayedDedupKeys.addAll(initialStatus.items.mapNotNull { it.versionKeyOrNull() }) // Row 1220
 
             // Phase A #1/#6 — multi-seed pool: snapshot the collection's tracks so a later re-seed preserves its
             // artist/genre mix instead of collapsing to the single last song. Skip pure radios (YouTubeQueue) —
@@ -6803,8 +6803,8 @@ class MusicService :
                 player.addMediaItems(liveIndex + 1, toAppend)
                 sessionPlayedIds.addAll(toAppend.mapNotNull { it.mediaId }) // NO-REPEAT: record what we appended
                 sessionPlayedDedupKeys.addAll(toAppend.mapNotNull { it.dedupKeyOrNull() })
-                sessionPlayedDedupKeys.addAll(toAppend.mapNotNull { it.versionKeyOrNull() }) // Row 1208
-                rememberSmartTail(toAppend) // Row 1206
+                sessionPlayedDedupKeys.addAll(toAppend.mapNotNull { it.versionKeyOrNull() }) // Row 1220
+                rememberSmartTail(toAppend) // Row 1218
                 _mixActive.value = true
                 if (initialStatus.title != null) queueTitle = initialStatus.title
                 if (player.shuffleModeEnabled) {
@@ -6992,7 +6992,7 @@ class MusicService :
     }
 
     /**
-     * Row 1208: the live / remix versions in the play history as themselves ([NoRepeatKey.versionOrNull]), so «Descubrir»
+     * Row 1220: the live / remix versions in the play history as themselves ([NoRepeatKey.versionOrNull]), so «Descubrir»
      * never brings back a version already heard. Only read in «Descubrir»; cached like [everPlayedKeys].
      */
     private suspend fun everPlayedVersionKeys(): Set<String> {
@@ -7022,7 +7022,7 @@ class MusicService :
             val mi = runCatching { player.getMediaItemAt(i) }.getOrNull() ?: continue
             if (mi.mediaId.isNotEmpty()) ids.add(mi.mediaId)
             mi.dedupKeyOrNull()?.let { keys.add(it) }
-            mi.versionKeyOrNull()?.let { keys.add(it) } // Row 1208
+            mi.versionKeyOrNull()?.let { keys.add(it) } // Row 1220
         }
         // The songs the next batch will FOLLOW (primary artists, oldest first), for the artist spacing at the seam.
         // Callers that replace the tail after the current song (appendSeed, autoplay chips) follow the CURRENT item
@@ -7094,7 +7094,7 @@ class MusicService :
             m.id !in disliked.songs && m.artists.none { it.id != null && it.id in disliked.artists }
         }
         val p = tasteProfile() // may be null (no taste yet) → pure relatedness order, still recency/dislike-filtered
-        // Row 1207: «Conocidas · Descubrir» only orders the smart queue's own batches (strict), never a page already ordered by
+        // Row 1219: «Conocidas · Descubrir» only orders the smart queue's own batches (strict), never a page already ordered by
         // its queue nor a list the user chose. BALANCED (the default) adds 0 to every key: the order of before.
         val focus = if (strictNoRepeat && !keepOrder) queueFocusHint else SmartQueueFocus.BALANCED
         // "Already heard" now has TWO memories: the last ~120 in-session transitions ([recentRadioIds]) AND the
@@ -7108,7 +7108,7 @@ class MusicService :
         val playedHistory = recentlyPlayedIds()
         val everPlayed = if (strictNoRepeat) everPlayedIds() else emptySet()
         val playedKeyHistory = if (strictNoRepeat) everPlayedKeys() else emptySet()
-        // Row 1208: only the smart queue in «Descubrir» tells a live / remix version apart from its original.
+        // Row 1220: only the smart queue in «Descubrir» tells a live / remix version apart from its original.
         val versionsApart = strictNoRepeat && queueFocusHint == SmartQueueFocus.DISCOVER
         val playedVersionHistory = if (versionsApart) everPlayedVersionKeys() else emptySet()
         // Phase B #5 — read the cached co-relatedness counts ONCE here (NEVER per item): candidateId -> how many
@@ -7332,10 +7332,10 @@ class MusicService :
         m.artists.any { (it.id != null && it.id in disliked.softArtists) || it.name.lowercase() in disliked.softArtists }
 
     /**
-     * Row 1206 (owner 2026-12-14: «la sensibilidad explícita de Apple Music ante tus favoritos y bloqueos para refinar la cola al
+     * Row 1218 (owner 2026-12-14: «la sensibilidad explícita de Apple Music ante tus favoritos y bloqueos para refinar la cola al
      * instante»): a like / unlike (any screen, any device: the liked set in the database), a «No me gusta», a «Menos de esto» or
      * an artist block (local or synced: [dislikeStore]) re-ranks the smart queue's upcoming songs at once ([reactToTasteChange]),
-     * and so does a new «Conocidas · Equilibrado · Descubrir» choice (row 1207, no taste rebuild for it).
+     * and so does a new «Conocidas · Equilibrado · Descubrir» choice (row 1219, no taste rebuild for it).
      * The first emission of each source is the baseline; afterwards every emission is a real change (distinct).
      */
     private fun watchTasteReactions() {
@@ -7352,7 +7352,7 @@ class MusicService :
                 .collect { now ->
                     val before = last
                     last = now
-                    // Row 1208: the player-thread checks (isHeardForSmartQueue) only read the cache: load it once.
+                    // Row 1220: the player-thread checks (isHeardForSmartQueue) only read the cache: load it once.
                     if (now.third == SmartQueueFocus.DISCOVER && before?.third != SmartQueueFocus.DISCOVER) {
                         scope.launch(Dispatchers.IO) { everPlayedVersionKeys() }
                     }
@@ -7382,7 +7382,7 @@ class MusicService :
     }
 
     /**
-     * Row 1206. Only the songs the smart queue appended ([smartTailIds]) move or leave, among the places they already hold:
+     * Row 1218. Only the songs the smart queue appended ([smartTailIds]) move or leave, among the places they already hold:
      * the playing song, what already played and what the user queued keep their places, and the next song keeps its place
      * (its preload / crossfade is armed). A hard-disliked song or artist leaves (not the next song while it is fading in);
      * «Menos de esto» only moves a song later. Under shuffle only the drops apply. One bulk change (row 1007).
@@ -7427,7 +7427,7 @@ class MusicService :
                     oldCoRel = oldCoRel[m.id] ?: 0,
                     newCoRel = coRel[m.id] ?: 0,
                 )
-                // Row 1207: the «Conocidas · Descubrir» term as orderedByTaste adds it (not on a page ordered by its queue).
+                // Row 1219: the «Conocidas · Descubrir» term as orderedByTaste adds it (not on a page ordered by its queue).
                 val focusDelta = if (keepOrder || taste == null) 0.0 else {
                     val knownNow = SmartQueueFocus.isKnown(names, taste::isKnownArtist)
                     val knownBefore = base.taste?.let { SmartQueueFocus.isKnown(names, it::isKnownArtist) } ?: knownNow
@@ -7831,7 +7831,7 @@ class MusicService :
         contextCoverageSize += items.size
         sessionPlayedIds.addAll(items.mapNotNull { it.mediaId })
         sessionPlayedDedupKeys.addAll(items.mapNotNull { it.dedupKeyOrNull() })
-        sessionPlayedDedupKeys.addAll(items.mapNotNull { it.versionKeyOrNull() }) // Row 1208
+        sessionPlayedDedupKeys.addAll(items.mapNotNull { it.versionKeyOrNull() }) // Row 1220
         // Auditoría del algoritmo (ronda 9, dueño: "vela que nada sea placebo"): a diferencia de
         // appendSeed (la otra vía de "cola infinita"), esta función nunca reprogramaba el crossfade.
         // Si el reproductor llegaba a la última canción del primer lote de "pedir música" justo antes
@@ -8621,7 +8621,7 @@ class MusicService :
                 NoRepeatKey.queueOf(it.title, it.artists.firstOrNull()?.name)
             },
         )
-        rememberHeardVersion(mediaItem?.metadata ?: player.currentMetadata) // Row 1208
+        rememberHeardVersion(mediaItem?.metadata ?: player.currentMetadata) // Row 1220
         // Automatic YouTube radio only: skip non-music uploads (tutorials/how-tos) with null musicVideoType.
         // Never skip user-tapped songs / playlists (YouTubeQueue without automaticRadio) — those often lack
         // a type when hydrated from DB and must still play.
@@ -9230,8 +9230,8 @@ class MusicService :
                     player.addMediaItems(mediaItems)
                     sessionPlayedIds.addAll(mediaItems.mapNotNull { it.mediaId }) // NO-REPEAT: record what we appended
                     sessionPlayedDedupKeys.addAll(mediaItems.mapNotNull { it.dedupKeyOrNull() })
-                    sessionPlayedDedupKeys.addAll(mediaItems.mapNotNull { it.versionKeyOrNull() }) // Row 1208
-                    // Row 1206: a smart radio page (strict, as orderedByTaste above) is the smart queue's; a list the user chose is not.
+                    sessionPlayedDedupKeys.addAll(mediaItems.mapNotNull { it.versionKeyOrNull() }) // Row 1220
+                    // Row 1218: a smart radio page (strict, as orderedByTaste above) is the smart queue's; a list the user chose is not.
                     if (styleGateQueue) rememberSmartTail(mediaItems, keepOrder = shapedPage)
                     // Ronda 10 (persistent) — see [radioOriginContextId]'s own doc comment.
                     if (pageOriginContextId != null) {
@@ -9332,7 +9332,7 @@ class MusicService :
         }
         previousMediaItemIndex = player.currentMediaItemIndex
         player.currentMediaItem?.let { rememberRecentRadioId(it.mediaId, it.dedupKeyOrNull()) }
-        player.currentMediaItem?.let { if (it.mediaId.isNotBlank()) rememberHeardVersion(it.metadata) } // Row 1208
+        player.currentMediaItem?.let { if (it.mediaId.isNotBlank()) rememberHeardVersion(it.metadata) } // Row 1220
         // The exact-style gate and the queue's quick-skip memory track "the song that really plays" from
         // onMediaItemTransition — which a crossfade swap (the DEFAULT) never fires, so after every auto-advance
         // they still pointed at the song BEFORE: the next skip was attributed to the wrong song and timed from
@@ -13885,7 +13885,7 @@ class MusicService :
         private const val NO_REPEAT_HISTORY_LIMIT = Int.MAX_VALUE
 
         /**
-         * Row 1206: how long a burst of like / dislike / «Menos de esto» taps waits before the upcoming smart songs are re-ranked
+         * Row 1218: how long a burst of like / dislike / «Menos de esto» taps waits before the upcoming smart songs are re-ranked
          * once. A chosen value (not measured): long enough for a double tap or an undo, short enough to look immediate.
          */
         private const val TASTE_REACT_DEBOUNCE_MS = 1500L

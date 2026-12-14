@@ -7,7 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Registry row 1206 (owner 2026-12-14: «…la sensibilidad explícita de Apple Music ante tus favoritos y bloqueos para refinar la
+ * Registry row 1218 (owner 2026-12-14: «…la sensibilidad explícita de Apple Music ante tus favoritos y bloqueos para refinar la
  * cola al instante»): a like, a dislike, «Menos de esto» or an artist block re-ranks the smart queue's upcoming songs at once —
  * never what the user queued, never the playing song, never the next one; a block drops, «Menos de esto» only demotes.
  */

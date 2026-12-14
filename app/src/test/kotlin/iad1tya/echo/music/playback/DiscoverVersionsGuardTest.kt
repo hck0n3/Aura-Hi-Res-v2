@@ -5,7 +5,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Registry row 1208 (owner 2026-12-14, «Solo en Descubrir»): only with «Descubrir» chosen, a live or remix version of a song
+ * Registry row 1220 (owner 2026-12-14, «Solo en Descubrir»): only with «Descubrir» chosen, a live or remix version of a song
  * already heard is not a repeat for the smart queue; in Conocidas / Equilibrado the queue key folds them as before (row 650 /
  * 1015, owner 2026-12-08). The same video id is a repeat in every mode. Source-text checks: these paths need a real player.
  */
@@ -49,16 +49,16 @@ class DiscoverVersionsGuardTest {
     @Test
     fun `both keys are remembered in every mode, so switching mode never forgets a version`() {
         val remember = service.substringAfter("private fun rememberQueuedItems(items: List<MediaItem>) {").substringBefore("\n    }\n")
-        assertTrue(remember.contains("sessionPlayedDedupKeys.addAll(items.mapNotNull { it.versionKeyOrNull() }) // Row 1208"))
+        assertTrue(remember.contains("sessionPlayedDedupKeys.addAll(items.mapNotNull { it.versionKeyOrNull() }) // Row 1220"))
         val appended = Regex("""sessionPlayedDedupKeys\.addAll\((\w+(?:\.\w+)?)\.mapNotNull \{ it\.dedupKeyOrNull\(\) \}\)""")
-        val versioned = Regex("""sessionPlayedDedupKeys\.addAll\((\w+(?:\.\w+)?)\.mapNotNull \{ it\.versionKeyOrNull\(\) \}\) // Row 1208""")
+        val versioned = Regex("""sessionPlayedDedupKeys\.addAll\((\w+(?:\.\w+)?)\.mapNotNull \{ it\.versionKeyOrNull\(\) \}\) // Row 1220""")
         for (src in listOf(service, main("playback/RadioContinuationEngine.kt"))) {
             val a = appended.findAll(src).map { it.groupValues[1] }.toList()
             val v = versioned.findAll(src).map { it.groupValues[1] }.toList()
             assertTrue("every folded record has its version record: $a vs $v", a == v)
         }
-        assertTrue(service.contains("rememberHeardVersion(mediaItem?.metadata ?: player.currentMetadata) // Row 1208"))
-        assertTrue(service.contains("player.currentMediaItem?.let { if (it.mediaId.isNotBlank()) rememberHeardVersion(it.metadata) } // Row 1208"))
-        assertTrue(service.contains("mi.versionKeyOrNull()?.let { keys.add(it) } // Row 1208"))
+        assertTrue(service.contains("rememberHeardVersion(mediaItem?.metadata ?: player.currentMetadata) // Row 1220"))
+        assertTrue(service.contains("player.currentMediaItem?.let { if (it.mediaId.isNotBlank()) rememberHeardVersion(it.metadata) } // Row 1220"))
+        assertTrue(service.contains("mi.versionKeyOrNull()?.let { keys.add(it) } // Row 1220"))
     }
 }

@@ -1,7 +1,7 @@
 package iad1tya.echo.music.playback
 
 /**
- * Registry row 1206 (owner 2026-12-14, «la sensibilidad explícita de Apple Music ante tus favoritos y bloqueos para refinar
+ * Registry row 1218 (owner 2026-12-14, «la sensibilidad explícita de Apple Music ante tus favoritos y bloqueos para refinar
  * la cola al instante»): when the user likes or unlikes a song, marks «No me gusta» / «Menos de esto» or blocks an artist,
  * the songs the SMART QUEUE already put after the playing one are re-ordered at once, instead of only the next batch.
  *

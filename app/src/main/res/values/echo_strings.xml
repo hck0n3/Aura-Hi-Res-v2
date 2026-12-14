@@ -1528,7 +1528,7 @@
     <string name="style_follow_any">Any style</string>
     <string name="style_follow_change">Change to</string>
     <string name="style_follow_cd">Change the style the queue follows</string>
-    <!-- Row 1207: what the smart queue prefers (order only) -->
+    <!-- Row 1219: what the smart queue prefers (order only) -->
     <string name="smart_queue_focus_familiar">Familiar</string>
     <string name="smart_queue_focus_balanced">Balanced</string>
     <string name="smart_queue_focus_discover">Discover</string>

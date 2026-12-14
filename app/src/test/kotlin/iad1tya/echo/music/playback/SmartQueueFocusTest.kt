@@ -7,7 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Registry row 1207 (owner 2026-12-14: «filtros interactivos en tiempo real (variar entre canciones conocidas o
+ * Registry row 1219 (owner 2026-12-14: «filtros interactivos en tiempo real (variar entre canciones conocidas o
  * descubrimientos)»): «Conocidas · Equilibrado · Descubrir» in the queue. Equilibrado (the default) must be EXACTLY the
  * order of before; the other two only order, never filter.
  */
@@ -58,7 +58,7 @@ class SmartQueueFocusTest {
         assertTrue(service.contains("val orderKey = if (keepOrder) index.toDouble() + soft + sunk + skipDemotion + versionDemotion else key"))
         assertTrue(service.contains("queueFocusHint = SmartQueueFocus.of(prefs[iad1tya.echo.music.constants.SmartQueueFocusKey])"))
         assertTrue(main("constants/PreferenceKeys.kt").contains("val SmartQueueFocusKey = stringPreferencesKey(\"smartQueueFocus\")"))
-        // changing it re-ranks the smart songs already queued (row 1206), without rebuilding the taste
+        // changing it re-ranks the smart songs already queued (row 1218), without rebuilding the taste
         val watch = service.substringAfter("private fun watchTasteReactions() {").substringBefore("\n    }\n")
         assertTrue(watch.contains("SmartQueueFocus.of(it[iad1tya.echo.music.constants.SmartQueueFocusKey])"))
         assertTrue(watch.contains("val tasteChanged = before.first != now.first || before.second != now.second"))

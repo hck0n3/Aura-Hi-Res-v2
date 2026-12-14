@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Registry row 1206 — the wiring of the instant re-rank ([TailRerank]): which songs are the smart queue's, what triggers it and
+ * Registry row 1218 — the wiring of the instant re-rank ([TailRerank]): which songs are the smart queue's, what triggers it and
  * how it touches the player. Source-text checks on purpose: these paths need a real player and media3's callbacks.
  */
 class TasteReactWiringGuardTest {
@@ -24,8 +24,8 @@ class TasteReactWiringGuardTest {
     @Test
     fun `only songs the smart queue appended are re-ranked, never what the user queued or dragged`() {
         val engine = main("playback/RadioContinuationEngine.kt")
-        assertTrue("appendSeed", engine.contains("rememberSmartTail(toAppend) // Row 1206"))
-        assertTrue("autoplay chip", service.contains("rememberSmartTail(toAppend) // Row 1206"))
+        assertTrue("appendSeed", engine.contains("rememberSmartTail(toAppend) // Row 1218"))
+        assertTrue("autoplay chip", service.contains("rememberSmartTail(toAppend) // Row 1218"))
         assertTrue("smart radio pages only", service.contains("if (styleGateQueue) rememberSmartTail(mediaItems, keepOrder = shapedPage)"))
         val remember = service.substringAfter("private fun rememberQueuedItems(items: List<MediaItem>) {").substringBefore("\n    }\n")
         assertTrue(remember.contains("items.forEach { smartTailIds.remove(it.mediaId) }"))

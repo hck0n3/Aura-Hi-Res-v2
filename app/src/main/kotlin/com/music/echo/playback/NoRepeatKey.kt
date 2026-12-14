@@ -56,7 +56,7 @@ object NoRepeatKey {
     fun queueOf(title: String, primaryArtist: String?): String = queueKey(title, primaryArtist, keepLiveAndRemix = false)
 
     /**
-     * Row 1208 (owner 2026-12-14, «Solo en Descubrir»): [queueOf] where a live («Live», «En Vivo», «Ao Vivo») or remix version
+     * Row 1220 (owner 2026-12-14, «Solo en Descubrir»): [queueOf] where a live («Live», «En Vivo», «Ao Vivo») or remix version
      * keeps that word, so it is not the same song as its studio original. Acoustic / unplugged stay folded as in [queueOf].
      */
     fun versionOf(title: String, primaryArtist: String?): String = queueKey(title, primaryArtist, keepLiveAndRemix = true)

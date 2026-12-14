@@ -3,7 +3,7 @@ package iad1tya.echo.music.playback
 import iad1tya.echo.music.playlistimport.MusicRequestFocusFilter
 
 /**
- * Registry row 1207 (owner 2026-12-14: «filtros interactivos en tiempo real (variar entre canciones conocidas o
+ * Registry row 1219 (owner 2026-12-14: «filtros interactivos en tiempo real (variar entre canciones conocidas o
  * descubrimientos)»): the «Conocidas · Equilibrado · Descubrir» choice of the smart queue, in the queue's autoplay footer.
  *
  *  · [BALANCED] is exactly what the smart queue did before: [term] is 0 for every song.
