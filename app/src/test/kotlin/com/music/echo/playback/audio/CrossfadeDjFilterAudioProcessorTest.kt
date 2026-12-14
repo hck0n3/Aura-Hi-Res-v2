@@ -186,14 +186,15 @@ class CrossfadeDjFilterAudioProcessorTest {
     }
 
     @Test
-    fun `an incoming player armed before it decodes is filtered from its first sample, and only that stream`() {
-        // Review of row 1180: the incoming filter is armed before the secondary player prepares, so the audio media3
+    fun `a stream that starts with the filter set is filtered from its first sample, across flushes, until released`() {
+        // Review of row 1180: the incoming filter is set before the secondary player prepares, so the audio media3
         // queues ahead of the swap is already high-passed (a dry start would be a full-band blast, then a dip).
-        // Review 2: a later flush (a skip or seek mid-fade) must not start wet again: it restarts from dry and ramps.
+        // Review 3: a flush mid-sweep that is not a song change (a speed change drains the sink, an output switch)
+        // stays filtered instead of dropping to dry; a skip releases the filter first (CrossfadeEngine), so it is dry.
         for (enc in listOf(C.ENCODING_PCM_FLOAT, C.ENCODING_PCM_16BIT)) {
             val dj = CrossfadeDjFilterAudioProcessor { true }
             dj.configure(AudioProcessor.AudioFormat(rate, 2, enc))
-            dj.armForStart(CrossfadeDjFilterAudioProcessor.FilterType.HIGH_PASS, CrossfadeDjSweep.highPassCutoffHz(0f))
+            dj.sweep(CrossfadeDjFilterAudioProcessor.FilterType.HIGH_PASS, CrossfadeDjSweep.highPassCutoffHz(0f))
             dj.flush()
             val samples = DoubleArray(1024) { 0.4 + 0.1 * sin(2 * PI * 100 * it / rate) }
             val input = block(enc, samples)
@@ -204,10 +205,12 @@ class CrossfadeDjFilterAudioProcessorTest {
             assertEquals("enc $enc: first sample", 0.0, y[0], 1e-3)
             assertTrue("enc $enc: no dry leak (${y.maxOf { kotlin.math.abs(it) }})", y.all { kotlin.math.abs(it) < 0.01 })
 
-            dj.flush() // a skip mid-fade, with the high-pass still set
+            dj.flush() // a speed change mid-sweep, the high-pass still set
             dj.queueInput(block(enc, samples))
-            assertEquals("enc $enc: the new stream starts dry, then ramps", 0.4, left(enc, dj.output)[0], 1e-3)
-            dj.stop()
+            val again = left(enc, dj.output)
+            assertTrue("enc $enc: still filtered after the flush", again.all { kotlin.math.abs(it) < 0.01 })
+
+            dj.stop() // a skip: the engine releases the incoming filter before the skip's flush
             dj.flush()
             val after = block(enc, samples)
             dj.queueInput(after)
@@ -215,7 +218,7 @@ class CrossfadeDjFilterAudioProcessorTest {
         }
     }
 
-    /** Left channel after [type] at [cutoffAt] (fade progress 0..1, per 1024-frame block), armed at start. */
+    /** Left channel after [type] at [cutoffAt] (fade progress 0..1, per 1024-frame block), set before the stream starts. */
     private fun filteredLeft(
         encoding: Int,
         x: DoubleArray,
@@ -224,7 +227,7 @@ class CrossfadeDjFilterAudioProcessorTest {
     ): DoubleArray {
         val dj = CrossfadeDjFilterAudioProcessor { true }
         dj.configure(AudioProcessor.AudioFormat(rate, 2, encoding))
-        dj.armForStart(type, cutoffAt(0f))
+        dj.sweep(type, cutoffAt(0f))
         dj.flush()
         val y = ArrayList<Double>()
         var t = 0
@@ -237,11 +240,8 @@ class CrossfadeDjFilterAudioProcessorTest {
         return y.toDoubleArray()
     }
 
-    @Test
-    fun `the high-pass overshoot is soft-limited under full scale in float and 16-bit alike, never hard-clipped`() {
-        // Review of row 1180: a bass-heavy song (band-limited 55 Hz square + 110 Hz, peaks 0.85) under the incoming
-        // high-pass overshoots to 1.85; the old int16 clamp hit 1,160 samples, and float passed it on to a limiter that
-        // does not always run (review 2). Python port of this exact test: both peaks 0.99997, 0 clamp hits.
+    /** A bass-heavy master (band-limited 55 Hz square + 110 Hz) with 0.85 peaks, on 16-bit steps. */
+    private fun bassHeavy(): DoubleArray {
         val raw = DoubleArray(rate) { i ->
             var v = 0.3 * sin(2 * PI * 110 * i / rate)
             var h = 1
@@ -252,40 +252,83 @@ class CrossfadeDjFilterAudioProcessorTest {
             v
         }
         val peakIn = raw.maxOf { kotlin.math.abs(it) }
-        val x = DoubleArray(raw.size) { (0.85 * raw[it] / peakIn * 32768).roundToInt() / 32768.0 }
+        return DoubleArray(raw.size) { (0.85 * raw[it] / peakIn * 32768).roundToInt() / 32768.0 }
+    }
+
+    /** Residual after the best scalar fit of [out] onto [reference], relative to it (second half only). */
+    private fun residual(out: DoubleArray, reference: DoubleArray): Double {
+        val from = out.size / 2
+        var uv = 0.0
+        var vv = 0.0
+        for (i in from until out.size) {
+            uv += out[i] * reference[i]
+            vv += reference[i] * reference[i]
+        }
+        val g = uv / vv
+        var ee = 0.0
+        for (i in from until out.size) ee += (out[i] - g * reference[i]).let { it * it }
+        return sqrt(ee / (g * g * vv))
+    }
+
+    @Test
+    fun `the high-pass overshoot is limited to the ceiling in float and 16-bit alike, never at full scale`() {
+        // Review of row 1180: under the incoming high-pass sweep this master overshoots to 1.85; the old int16 clamp
+        // hit 1,160 samples, and float passed it on to a limiter that does not always run. Python port of this exact
+        // test: float peak 0.8912509, 16-bit 29205/32768, 0 clamp hits, float and 16-bit within 0.5 LSB.
+        val x = bassHeavy()
         val hp = CrossfadeDjFilterAudioProcessor.FilterType.HIGH_PASS
         val f = filteredLeft(C.ENCODING_PCM_FLOAT, x, hp) { CrossfadeDjSweep.highPassCutoffHz(it) }
         val s = filteredLeft(C.ENCODING_PCM_16BIT, x, hp) { CrossfadeDjSweep.highPassCutoffHz(it) }
-        val top = CrossfadeDjFilterAudioProcessor.TOP
-        val knee = CrossfadeDjFilterAudioProcessor.KNEE
+        val ceiling = CrossfadeDjFilterAudioProcessor.CEILING
         val peakF = f.maxOf { kotlin.math.abs(it) }
         val peakS = s.maxOf { kotlin.math.abs(it) }
-        assertTrue("float: the knee was reached ($peakF)", peakF > knee)
-        assertTrue("float: under full scale ($peakF)", peakF <= top + 1e-7)
-        assertTrue("16-bit: under full scale ($peakS)", peakS <= top)
+        assertTrue("float: up to the ceiling ($peakF)", peakF <= ceiling + 1e-7 && peakF > ceiling - 1e-3)
+        assertTrue("16-bit: up to the ceiling ($peakS)", peakS <= ceiling + 1.0 / 32768)
+        assertTrue("16-bit: never at full scale", s.none { kotlin.math.abs(it) >= 32767.0 / 32768 })
         // One limiter for both: the 16-bit output is the float one rounded.
         for (i in f.indices) assertEquals("sample $i", f[i], s[i], 1.0 / 32768)
     }
 
     @Test
+    fun `the limiter turns the overshoot down instead of clipping it, keeping the waveform`() {
+        // Review 3 of row 1180: the previous memoryless tanh knee was soft clipping. With a fixed 50 Hz high-pass the
+        // master overshoots to 1.44; the same input at half scale stays under the ceiling, so 2x its output is the
+        // unlimited waveform. Python port: residual 0.45 % with the peak limiter, 6.6 % with the tanh knee.
+        val x = bassHeavy()
+        val hp = CrossfadeDjFilterAudioProcessor.FilterType.HIGH_PASS
+        val full = filteredLeft(C.ENCODING_PCM_FLOAT, x, hp) { 50f }
+        val half = filteredLeft(C.ENCODING_PCM_FLOAT, DoubleArray(x.size) { x[it] * 0.5 }, hp) { 50f }
+        assertTrue("the reference is under the ceiling", half.maxOf { kotlin.math.abs(it) } < CrossfadeDjFilterAudioProcessor.CEILING)
+        assertTrue("limited, not clipped: residual ${residual(full, half)}", residual(full, half) < 0.01)
+    }
+
+    @Test
     fun `a signal already under the ceiling goes through a wet filter unchanged by the limiter`() {
         // Review 2 of row 1180: the first knee started at -2.1 dBFS and squashed in-range masters (a 0.88 peak to
-        // 0.86) through every fade. Now it starts at the -1 dBTP ceiling: a wide-open low-pass leaves 0.88 alone.
+        // 0.86) through every fade. Below the -1 dBTP ceiling the limiter's gain is exactly 1.
         val x = DoubleArray(rate / 2) { (0.88 * sin(2 * PI * 1_000 * it / rate) * 32768).roundToInt() / 32768.0 }
         val lp = CrossfadeDjFilterAudioProcessor.FilterType.LOW_PASS
         val f = filteredLeft(C.ENCODING_PCM_FLOAT, x, lp) { 20_000f }
         val s = filteredLeft(C.ENCODING_PCM_16BIT, x, lp) { 20_000f }
-        val peakS = s.maxOf { kotlin.math.abs(it) }
-        assertTrue("16-bit peak kept ($peakS; the old knee gave 0.86)", peakS > 0.875)
-        for (i in f.indices) assertEquals("sample $i", f[i], s[i], 1.0 / 32768)
-        // The knee itself: identity up to the ceiling, slope 1 where it starts, never at full scale.
-        for (v in listOf(0.0, 0.5, -0.88, CrossfadeDjFilterAudioProcessor.KNEE)) {
-            assertEquals(v, CrossfadeDjFilterAudioProcessor.softLimit(v), 0.0)
+        val half = filteredLeft(C.ENCODING_PCM_FLOAT, DoubleArray(x.size) { x[it] * 0.5 }, lp) { 20_000f }
+        for (i in f.indices) {
+            assertEquals("float sample $i, against the linear reference", 2 * half[i], f[i], 1e-6)
+            assertEquals("16-bit sample $i", f[i], s[i], 1.0 / 32768)
         }
-        val k = CrossfadeDjFilterAudioProcessor.KNEE
-        assertEquals(1.0, (CrossfadeDjFilterAudioProcessor.softLimit(k + 1e-6) - k) / 1e-6, 1e-3)
-        assertTrue(CrossfadeDjFilterAudioProcessor.softLimit(5.0) <= CrossfadeDjFilterAudioProcessor.TOP)
-        assertTrue(CrossfadeDjFilterAudioProcessor.softLimit(-5.0) >= -CrossfadeDjFilterAudioProcessor.TOP)
+        assertTrue("peak kept (the old knee gave 0.86)", s.maxOf { kotlin.math.abs(it) } > 0.875)
+    }
+
+    @Test
+    fun `non-finite float input reads as silence and cannot latch the filter`() {
+        val dj = processor(C.ENCODING_PCM_FLOAT)
+        dj.sweep(CrossfadeDjFilterAudioProcessor.FilterType.LOW_PASS, 1_000f)
+        val bad = DoubleArray(256) { if (it == 10) Double.NaN else if (it == 20) Double.POSITIVE_INFINITY else 0.25 }
+        dj.queueInput(block(C.ENCODING_PCM_FLOAT, bad))
+        assertTrue(left(C.ENCODING_PCM_FLOAT, dj.output).all { it.isFinite() })
+        dj.queueInput(block(C.ENCODING_PCM_FLOAT, DoubleArray(4_800) { 0.25 }))
+        val y = left(C.ENCODING_PCM_FLOAT, dj.output)
+        assertTrue(y.all { it.isFinite() })
+        assertEquals("the low-pass settles back on the signal", 0.25, y.last(), 1e-3)
     }
 
     @Test

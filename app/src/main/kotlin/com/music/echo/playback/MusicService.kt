@@ -905,6 +905,20 @@ class MusicService :
     internal val playerDjFilters = java.util.WeakHashMap<Player, iad1tya.echo.music.playback.audio.CrossfadeDjFilterAudioProcessor>()
     // Row 1180: the «Transición DJ» switch (default ON), read where a fade arms the filters (main thread).
     @Volatile internal var crossfadeDjHint: Boolean = true
+    // Row 1180 (review 3): > 0 while the app makes its own in-song seek (SponsorBlock, instant silence skip). ExoPlayer
+    // reports a seek's discontinuity synchronously inside seekTo() when called outside a listener callback, so the
+    // crossfade's release listener can tell these from a user seek. Main thread only.
+    internal var internalSeekDepth = 0
+
+    /** Row 1180 (review 3): runs an app-initiated seek that must not end the incoming song's «Transición DJ» sweep. */
+    internal inline fun internalSeek(seek: () -> Unit) {
+        internalSeekDepth++
+        try {
+            seek()
+        } finally {
+            internalSeekDepth--
+        }
+    }
 
 
     private val instantSilenceSkipEnabled = MutableStateFlow(false)
@@ -9147,7 +9161,7 @@ class MusicService :
             val target = sponsorBlock.skipTargetFor(pos) ?: continue
             val duration = player.duration
             val safeTarget = if (duration > 0) minOf(target, duration) else target
-            if (safeTarget > pos) player.seekTo(safeTarget)
+            if (safeTarget > pos) internalSeek { player.seekTo(safeTarget) } // row 1180: not a user seek
         }
     }
 
@@ -11015,7 +11029,7 @@ class MusicService :
 
                 
                 silenceProcessor.resetTracking()
-                player.seekTo(target)
+                internalSeek { player.seekTo(target) } // row 1180: not a user seek
                 hops++
 
                 if (hops >= 80 || target >= duration - 500) break

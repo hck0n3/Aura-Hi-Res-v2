@@ -948,7 +948,7 @@ internal fun MusicService.prepareSecondaryPlayer(targetIndex: Int) {
     // Row 1180 (review): the incoming filter is set before the player decodes anything, so it is filtered from its
     // first sample — the audio media3 queues ahead of the swap included.
     if (crossfadeDjHint && !fidelityModeHint) {
-        playerDjFilters[sec]?.armForStart(CrossfadeDjFilterAudioProcessor.FilterType.HIGH_PASS, CrossfadeDjSweep.highPassCutoffHz(0f))
+        playerDjFilters[sec]?.sweep(CrossfadeDjFilterAudioProcessor.FilterType.HIGH_PASS, CrossfadeDjSweep.highPassCutoffHz(0f))
     }
 
     // QUEUE COPY — the secondary BECOMES the live player at the swap (performCrossfadeSwap does
@@ -1209,6 +1209,48 @@ internal fun MusicService.performCrossfadeSwap() {
     syncAudioEffectSessions()
     runCatching { writeMemoryLine("xfade-swap") } // row 949: both players alive, counts only
 
+    // Row 1180 («Transición DJ»): low-pass on the outgoing song, high-pass on the incoming one, each on its own clock.
+    // Switched off since the incoming was armed: both go back to dry (each filter ramps, never a jump).
+    val djOn = crossfadeDjHint && !fidelityModeHint
+    val djOut = fadingPlayer?.let { playerDjFilters[it] }
+    val djIn = playerDjFilters[player]
+    if (!djOn) {
+        djOut?.stop()
+        djIn?.stop()
+    }
+    // Row 1180 (reviews 2 and 3): nothing cancels the fade job on a skip mid-fade (only onDestroy does). A song change,
+    // or a user seek/skip, on the incoming player releases ITS filter (dry ramp) and ends its sweep; the outgoing keeps
+    // its low-pass to the end of its own fade (snapping it back to full band would put it on top of the chosen song).
+    // The app's own in-song seeks (SponsorBlock, instant silence skip; [MusicService.internalSeek]) are not a release.
+    // Added here, before the job starts, so no event slips between the swap and the first loop turn.
+    val djInPlayer = player
+    var djInReleased = !djOn
+    val djReleaseListener = object : Player.Listener {
+        private fun release() {
+            if (djInReleased) return
+            djInReleased = true
+            djIn?.stop()
+        }
+
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = release()
+
+        override fun onPositionDiscontinuity(
+            oldPosition: Player.PositionInfo,
+            newPosition: Player.PositionInfo,
+            reason: Int,
+        ) {
+            val userSeek = reason == Player.DISCONTINUITY_REASON_SEEK && internalSeekDepth == 0
+            if (userSeek ||
+                reason == Player.DISCONTINUITY_REASON_SKIP ||
+                reason == Player.DISCONTINUITY_REASON_REMOVE ||
+                reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION
+            ) {
+                release()
+            }
+        }
+    }
+    if (djOn) djInPlayer.addListener(djReleaseListener)
+
     crossfadeJob = scope.launch {
         val configured = crossfadeDuration.toLong()
         // OUTGOING decay must COMPLETE within the fading track's audible life (owner: "la que sale
@@ -1242,45 +1284,6 @@ internal fun MusicService.performCrossfadeSwap() {
         // (CrossfadeMath.overlapHeadroom) keeps the sum under 0 dBFS; it is 1 at both ends of the fade, so nothing steps.
         // Each player is behind its true-peak limiter while Safe Volume runs its chain; otherwise assume full scale.
         val xfPeak = if (safeVolumeEnabledHint) CrossfadeMath.LIMITED_PEAK_LINEAR else 1f
-        // Row 1180 («Transición DJ»): low-pass on the outgoing song, high-pass on the incoming one, each on its own clock.
-        // Switched off since the incoming was armed: both go back to dry (each filter ramps, never a jump).
-        val djOn = crossfadeDjHint && !fidelityModeHint
-        val djOut = fadingPlayer?.let { playerDjFilters[it] }
-        val djIn = playerDjFilters[player]
-        if (!djOn) {
-            djOut?.stop()
-            djIn?.stop()
-        }
-        // Row 1180 (review 2): nothing cancels this job on a skip mid-fade (only onDestroy does), so a skip or seek on
-        // the incoming player would leave the song the user chose high-passed for the rest of the fade. Any item change
-        // or user seek/skip on it releases both filters (dry ramp) and ends the sweep; the volume blend is unchanged.
-        val djInPlayer = player
-        var djReleased = !djOn
-        val djReleaseListener = object : Player.Listener {
-            private fun release() {
-                if (djReleased) return
-                djReleased = true
-                djOut?.stop()
-                djIn?.stop()
-            }
-
-            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = release()
-
-            override fun onPositionDiscontinuity(
-                oldPosition: Player.PositionInfo,
-                newPosition: Player.PositionInfo,
-                reason: Int,
-            ) {
-                if (reason == Player.DISCONTINUITY_REASON_SEEK ||
-                    reason == Player.DISCONTINUITY_REASON_SKIP ||
-                    reason == Player.DISCONTINUITY_REASON_REMOVE ||
-                    reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION
-                ) {
-                    release()
-                }
-            }
-        }
-        if (djOn) djInPlayer.addListener(djReleaseListener)
 
         try {
             // DUAL-CLOCK blend. The old single stepped loop had a `while (!player.isPlaying) delay`
@@ -1317,8 +1320,10 @@ internal fun MusicService.performCrossfadeSwap() {
                     player.volume = startVolume * fadeIn * xfHeadroom * sleepFadeGain
                     fp?.volume = startVolume * fadeOut * xfHeadroom * sleepFadeGain
                 } catch (e: Exception) { break }
-                if (!djReleased) {
+                if (djOn) {
                     djOut?.sweep(CrossfadeDjFilterAudioProcessor.FilterType.LOW_PASS, CrossfadeDjSweep.lowPassCutoffHz(outP))
+                }
+                if (!djInReleased) {
                     djIn?.sweep(CrossfadeDjFilterAudioProcessor.FilterType.HIGH_PASS, CrossfadeDjSweep.highPassCutoffHz(inP))
                 }
 
