@@ -12075,7 +12075,7 @@ class MusicService :
                         audioSinkConfig: androidx.media3.exoplayer.audio.AudioSink.AudioSinkConfig,
                     ) {
                         val inputFormat = audioSinkConfig.format
-                        // Row 1200 (review 1): the period this stream starts, for the float route's flush (no period id).
+                        // Row 1200 (review 2): the period this stream starts; it decides the track on both routes.
                         highFrequencyRestorer.onSinkConfigured(audioSinkConfig.mediaPeriodId?.periodUid)
                         tapEncoding = inputFormat.pcmEncoding
                         tapSampleRate = inputFormat.sampleRate

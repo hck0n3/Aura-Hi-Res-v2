@@ -107,8 +107,8 @@ class HighFrequencyRestorationAudioProcessor(
     }
 
     /**
-     * Playback thread (the float route's sink configure): the period the next flush starts. The int16 chain passes it in
-     * the flush itself; this covers the float route, whose pipeline is flushed without it.
+     * Playback thread (every sink configure, both routes): the period the next flush starts. It wins over the flush's own
+     * period id, because the old pipeline's flush after a configure still carries the previous period (review 2).
      */
     fun onSinkConfigured(periodUid: Any?) {
         sinkPeriodUid = periodUid
