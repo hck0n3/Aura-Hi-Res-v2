@@ -270,6 +270,8 @@ internal data class AuraNetReading(
     val lackedInternetEpoch: Long?,
     val caps: Long,
     val proof: Long = 0L,
+    /** `validatedGains`: how many times the network became VALIDATED (row 1236 twelfth review). */
+    val gains: Long = 0L,
 ) {
     /** The app reaches the internet: the screens' own reading (row 951, `AutoOfflinePolicy.reachable`), never a copy of it. */
     val reachable: Boolean get() = AutoOfflinePolicy.reachable(online, lackedInternetEpoch, epoch, validated)
@@ -313,7 +315,9 @@ internal enum class AuraListArtRetryWay { ARRIVAL, PROOF, TIME }
  *  · [AuraListArtRetryWay.TIME]: ONE retry per network, [waitMs] after the failure AND after the network last arrived or lost
  *    something ([networkSinceMs]), if reachable then — or as soon as it is reachable after that. This is how a network that
  *    carries traffic but never validates (a VPN, IPv6 only — row 284) gets it.
- * A loss (`validated` true→false, `online` lost) never retries: it cancels a pending arrival or proof and restarts the wait. A
+ * A loss (`validated` true→false, `online` lost) never retries: it cancels a pending arrival or proof and restarts the wait.
+ * Twelfth review: a VALIDATED gain is told by `validatedGains`, so one that happened while a retry was in flight (nothing read
+ * the network then; `validated` lost and back reads the same) is still an arrival once that retry fails — one per gain. A
  * retry that failed never blocks the next network's chances, and the retries are bounded by the network's own changes: no
  * loop, no polling.
  */
@@ -340,6 +344,8 @@ internal data class AuraListArtWatch(
     val proofUsed: Boolean = false,
     /** This network's one time retry was asked. */
     val timeUsed: Boolean = false,
+    /** The `validatedGains` last read: one that moved is a gain, even if `validated` reads as it was (lost and back unseen). */
+    val gainsSeen: Long = 0L,
 ) {
     /**
      * The whole one failed again after a retry: the network's chances so far stay spent, and only a proof after this failure
@@ -384,11 +390,12 @@ internal data class AuraListArtWatch(
                 arrivalPending = false,
                 proofPending = false,
             )
-            !validated && now.validated -> copy(online = now.online, validated = true, arrivalPending = true)
+            !validated && now.validated || now.gains != gainsSeen && now.validated ->
+                copy(online = now.online, validated = true, arrivalPending = true)
             else -> copy(online = now.online)
         }
         val proved = now.proof != proofSeen && !next.proofUsed
-        return next.copy(lastCaps = now.caps, proofSeen = now.proof, proofPending = next.proofPending || proved)
+        return next.copy(lastCaps = now.caps, proofSeen = now.proof, proofPending = next.proofPending || proved, gainsSeen = now.gains)
     }
 
     /** The retry due now, if any. [standInDone]: the stored picture's request ended (painted, or failed too). */
@@ -426,6 +433,7 @@ internal data class AuraListArtWatch(
             validated = now.validated,
             networkSinceMs = nowMs,
             proofSeen = now.proof,
+            gainsSeen = now.gains,
         ).seen(nowMs, now)
     }
 }
@@ -517,6 +525,16 @@ internal class AuraListArtWhole internal constructor(
         retryIfDue()
     }
 
+    /**
+     * Nothing is drawn in the whole one's place any more (the songs' covers standing in are gone, their request cancelled with no
+     * callback): the stand-in's turn is over, the retries go on (row 1236 twelfth review).
+     */
+    fun standInGone() {
+        if (!state.failed) return
+        standInDone = true
+        retryIfDue()
+    }
+
     /** The network read again; the whole one asked again when a retry is due ([AuraListArtWatch]). */
     internal fun retryIfDue() {
         val now = state
@@ -539,6 +557,8 @@ internal class AuraListArtWhole internal constructor(
     private fun readNetwork(): AuraNetReading {
         // capsEpoch BEFORE epoch (see [started]): never an old epoch read with the new network's caps.
         val caps = NetworkState.capsEpoch.value
+        // validatedGains BEFORE validated: NetworkState bumps it after setting validated, so a gain is never read off a stale one.
+        val gains = NetworkState.validatedGains.value
         return AuraNetReading(
             online = NetworkState.online.value,
             epoch = NetworkState.epoch.value,
@@ -546,6 +566,7 @@ internal class AuraListArtWhole internal constructor(
             lackedInternetEpoch = NetworkState.lackedInternetEpoch.value,
             caps = caps,
             proof = AuraInternetProof.count.value,
+            gains = gains,
         )
     }
 }
@@ -553,7 +574,9 @@ internal class AuraListArtWhole internal constructor(
 /** [AuraListArtWhole] for a cover whose list picture as stored is [stored] (null: nothing to fall back to, nothing retried). */
 @Composable
 internal fun rememberAuraListArtWhole(stored: String?): AuraListArtWhole {
-    val holder = remember { mutableStateOf(AuraListArtRetry()) }
+    // Keyed on the stored picture (twelfth review): a cover whose picture went A → B → A starts afresh, never with A's old failure
+    // and no watch (which would never retry).
+    val holder = remember(stored) { mutableStateOf(AuraListArtRetry(stored = stored)) }
     val whole = remember(holder, stored) { AuraListArtWhole(holder, stored) }
     val state = whole.state
     if (state.failed && state.stored != null) {
@@ -567,6 +590,7 @@ internal fun rememberAuraListArtWhole(stored: String?): AuraListArtWhole {
                     NetworkState.validated,
                     NetworkState.lackedInternetEpoch,
                     NetworkState.capsEpoch,
+                    NetworkState.validatedGains,
                     AuraInternetProof.count,
                 ),
             ) { }

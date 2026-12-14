@@ -412,7 +412,7 @@ class AuraListCollageGuardTest {
         assertTrue(
             "the network's events",
             remembered.contains(
-                "combine(\n                listOf<Flow<Any?>>(\n                    NetworkState.online,\n                    NetworkState.epoch,\n                    NetworkState.validated,\n                    NetworkState.lackedInternetEpoch,\n                    NetworkState.capsEpoch,\n                    AuraInternetProof.count,\n                ),\n            ) { }",
+                "combine(\n                listOf<Flow<Any?>>(\n                    NetworkState.online,\n                    NetworkState.epoch,\n                    NetworkState.validated,\n                    NetworkState.lackedInternetEpoch,\n                    NetworkState.capsEpoch,\n                    NetworkState.validatedGains,\n                    AuraInternetProof.count,\n                ),\n            ) { }",
             ),
         )
         assertTrue(
@@ -657,7 +657,9 @@ class AuraListCollageGuardTest {
         val src = main("ui/newui/AuraListCollage.kt")
         val whole = src.substringAfter("internal class AuraListArtWhole internal constructor(").substringBefore("\n}\n")
         assertTrue(whole.contains("startCaps = NetworkState.capsEpoch.value\n        startEpoch = NetworkState.epoch.value"))
-        assertTrue(whole.contains("val caps = NetworkState.capsEpoch.value\n        return AuraNetReading(\n            online = NetworkState.online.value,\n            epoch = NetworkState.epoch.value,"))
+        assertTrue(whole.contains("val caps = NetworkState.capsEpoch.value\n"))
+        assertTrue(whole.contains("return AuraNetReading(\n            online = NetworkState.online.value,\n            epoch = NetworkState.epoch.value,"))
+        assertTrue(whole.indexOf("val caps = NetworkState.capsEpoch.value") < whole.indexOf("epoch = NetworkState.epoch.value"))
 
         // Only the very next epoch, with its arrival still pending and no caps since, is the same arrival (API 29's double bump).
         val lingering = start.seen(2_000, net(6, 10)) // a pending arrival that never settles (Data Saver lifted, no caps after)
@@ -759,5 +761,53 @@ class AuraListCollageGuardTest {
             AuraListArtRetryWay.TIME,
             m.due(100_500 + wait, net(7, 11, proof = 1), standInDone = true, waitMs = wait),
         )
+    }
+
+    @Test
+    fun `twelfth review - a stand-in gone, a picture back to an old one, and a validation regained during a retry`() {
+        val wait = 30_000L
+        fun net(epoch: Long, caps: Long, gains: Long, validated: Boolean = true, proof: Long = 0) = AuraNetReading(
+            online = true, epoch = epoch, validated = validated, lackedInternetEpoch = null, caps = caps, proof = proof, gains = gains,
+        )
+        fun AuraListArtWatch.dueNow(at: Long, now: AuraNetReading) = due(at, now, standInDone = true, waitMs = wait)
+        val src = main("ui/newui/AuraListCollage.kt")
+        val items = main("ui/component/Items.kt")
+        val playlist = items.substringAfter("fun PlaylistThumbnail(").substringBefore("fun BoxScope.OverlayPlayButton(")
+
+        // 1. The songs standing in are gone while their request was in flight (no callback ever): nothing is drawn, and the
+        // cover's turn as stand-in is over, so its retries go on.
+        val own = listOf("https://yt3.ggpht.com/list=s1200")
+        assertEquals(emptyList<String>(), auraListArtShown(own, emptyList(), primaryFailed = true, ownStored = true, wholeFailed = true))
+        assertTrue(playlist.contains("0 -> {\n"))
+        assertTrue(playlist.contains("if (ownStored != null && whole.failed) LaunchedEffect(whole) { whole.standInGone() }"))
+        val gone = src.substringAfter("fun standInGone() {").substringBefore("\n    }\n")
+        assertTrue(gone.contains("if (!state.failed) return\n        standInDone = true\n        retryIfDue()"))
+
+        // 2. A cover's picture A → B → A starts afresh: the state is held per stored picture, never A's old failure with no watch.
+        assertTrue(src.contains("val holder = remember(stored) { mutableStateOf(AuraListArtRetry(stored = stored)) }"))
+        assertTrue(src.contains("val whole = remember(holder, stored) { AuraListArtWhole(holder, stored) }"))
+
+        // 3. Cellular, one network (epoch 6): the time retry is asked; while it hangs (nothing reads the network) VALIDATED is lost
+        // and comes back (gains 3 → 4). It fails: `validated` reads true as before, but the gain is told — an arrival.
+        var w = AuraListArtWatch.failed(nowMs = 1_000, startEpoch = 6, startCaps = 10, now = net(6, 10, gains = 3))
+        assertNull("no gain at the failure itself", w.dueNow(1_000, net(6, 10, gains = 3)))
+        assertEquals(AuraListArtRetryWay.TIME, w.dueNow(1_000 + wait, net(6, 10, gains = 3)))
+        w = w.spent(AuraListArtRetryWay.TIME).retryFailed(40_000, proof = 0)
+        val unseen = w.seen(40_000, net(6, 13, gains = 3))
+        assertNull("without the gain: nothing left but a proof", unseen.dueNow(40_000, net(6, 13, gains = 3)))
+        w = w.seen(40_000, net(6, 13, gains = 4))
+        assertEquals(AuraListArtRetryWay.ARRIVAL, w.dueNow(40_000, net(6, 13, gains = 4)))
+        w = w.spent(AuraListArtRetryWay.ARRIVAL).retryFailed(41_000, proof = 0)
+        assertNull("one per gain", w.seen(41_001, net(6, 13, gains = 4)).dueNow(41_001, net(6, 13, gains = 4)))
+        // Lost and not back yet: a loss, never a retry; its return is the arrival.
+        val down = w.seen(42_000, net(6, 14, gains = 4, validated = false))
+        assertNull(down.dueNow(42_000, net(6, 14, gains = 4, validated = false)))
+        assertEquals(AuraListArtRetryWay.ARRIVAL, down.seen(43_000, net(6, 15, gains = 5)).dueNow(43_000, net(6, 15, gains = 5)))
+        // NetworkState bumps the count AFTER setting validated, the cover reads it BEFORE validated, and is woken by it.
+        val state = File(root, "app/src/main/kotlin/com/music/echo/utils/NetworkState.kt").readText()
+        assertTrue(state.contains("val gained = !_validated.value && validated\n        _validated.value = validated\n        if (gained) _validatedGains.update { it + 1 }"))
+        val whole = src.substringAfter("internal class AuraListArtWhole internal constructor(").substringBefore("\n}\n")
+        assertTrue(whole.indexOf("val gains = NetworkState.validatedGains.value") < whole.indexOf("validated = NetworkState.validated.value"))
+        assertTrue(src.contains("NetworkState.capsEpoch,\n                    NetworkState.validatedGains,\n                    AuraInternetProof.count,"))
     }
 }

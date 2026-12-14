@@ -46,6 +46,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -1325,14 +1326,19 @@ fun PlaylistThumbnail(
     // BitChord / Apple Music: one clean framed sleeve, never a 2×2 mosaic.
     // Adapted from kushagrasinghx/BitChord@06b658585891248bb7dafa117000b22540a96673 (GPL-3.0).
     when (effectiveThumbnails.size) {
-        0 -> Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .size(size)
-                .clip(frameShape)
-                .background(MaterialTheme.colorScheme.surfaceContainer)
-        ) {
-            placeHolder()
+        0 -> {
+            // Row 1236 twelfth review: nothing drawn in place of a failed whole one (the songs' covers gone while one was asked,
+            // its request cancelled with no callback): the stand-in's turn is over, the retries go on.
+            if (ownStored != null && whole.failed) LaunchedEffect(whole) { whole.standInGone() }
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(size)
+                    .clip(frameShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainer)
+            ) {
+                placeHolder()
+            }
         }
         else -> {
             // Row 1236: Spotify's grid is its first cover, always; the list's own picture (never the songs' standing in) is cut.

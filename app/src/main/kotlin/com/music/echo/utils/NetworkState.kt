@@ -78,6 +78,15 @@ object NetworkState {
     /** Bumped on every `onCapabilitiesChanged`, AFTER [validated] was re-read for it. */
     val capsEpoch: StateFlow<Long> = _capsEpoch.asStateFlow()
 
+    private val _validatedGains = MutableStateFlow(0L)
+
+    /**
+     * Bumped each time the default network becomes VALIDATED (false → true), AFTER [validated] is set: a gain that a reader not
+     * looking at that moment still tells, even if VALIDATED was lost and came back in between (row 1236: a list cover whose
+     * retry was in flight).
+     */
+    val validatedGains: StateFlow<Long> = _validatedGains.asStateFlow()
+
     private val _lackedInternetEpoch = MutableStateFlow<Long?>(null)
 
     /**
@@ -249,7 +258,9 @@ object NetworkState {
         val caps = runCatching { cm.getNetworkCapabilities(cm.activeNetwork) }.getOrNull()
         val validated = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
         val lost = _validated.value && !validated
+        val gained = !_validated.value && validated
         _validated.value = validated
+        if (gained) _validatedGains.update { it + 1 }
         // Android flags a portal a moment after the network arrives: that flag is asked about too (no request is made for it).
         val portal = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL) == true
         val portalFound = portal && !captivePortal
