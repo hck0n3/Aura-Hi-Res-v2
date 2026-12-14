@@ -14,6 +14,7 @@ import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.cache.Cache
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.ContentMetadata
+import iad1tya.echo.music.playback.StreamCacheKeys
 import java.util.concurrent.Executors
 
 /**
@@ -40,21 +41,37 @@ object WaveSeekDecoder {
         }, "AuraWaveSeekDecode").apply { isDaemon = true }
     }
 
-    /** Main thread. [caches] in order of preference (downloads first, as playback does). */
-    fun request(context: Context, mediaId: String?, durationMs: Long, caches: List<Cache>) {
+    /**
+     * Main thread. [durationMs] must be [mediaId]'s own duration (the player's, for the item it is playing): it is the
+     * envelope's key and the 98 % rule's measure.
+     */
+    fun request(context: Context, mediaId: String?, durationMs: Long, downloadCache: Cache, playerCache: Cache) {
         val key = WaveSeekRules.storageKey(mediaId, durationMs) ?: return
         synchronized(attempted) { if (!attempted.add(key)) return }
         val app = context.applicationContext
         executor.execute {
-            runCatching { decodeIfComplete(app, mediaId!!, durationMs, caches) }
+            runCatching { decodeIfComplete(app, mediaId!!, durationMs, downloadCache, playerCache) }
         }
     }
 
-    private fun decodeIfComplete(context: Context, mediaId: String, durationMs: Long, caches: List<Cache>) {
+    /**
+     * Where [mediaId]'s bytes are complete on the phone, keyed exactly as playback keys them (review 1 of row 1201), in
+     * MusicService.isSongFullyCached's order: a download (downloadCache, under the mediaId); then the listen cache, where a
+     * YouTube stream lives under `yt-stream-<videoId>-<itag>` ([StreamCacheKeys], as `fullyCachedListenUri` looks it up)
+     * and any other host under the mediaId itself.
+     */
+    internal fun cacheKeyCandidates(mediaId: String, playerCacheKeys: Set<String>): List<String> =
+        StreamCacheKeys.keysOf(playerCacheKeys, mediaId).sorted() + mediaId
+
+    private fun decodeIfComplete(context: Context, mediaId: String, durationMs: Long, downloadCache: Cache, playerCache: Cache) {
         if (WaveSeekStore.contains(context, mediaId, durationMs)) return
-        val (cache, length) = caches.firstNotNullOfOrNull { c -> fullyCachedLength(c, mediaId)?.let { c to it } } ?: return
+        val candidates = listOf(downloadCache to mediaId) +
+            cacheKeyCandidates(mediaId, runCatching { playerCache.keys }.getOrDefault(emptySet())).map { playerCache to it }
+        val (cache, cacheKey, length) = candidates.firstNotNullOfOrNull { (c, k) ->
+            fullyCachedLength(c, k)?.let { Triple(c, k, it) }
+        } ?: return
         val bins = WaveSeekBins()
-        val source = CacheMediaDataSource(cache, mediaId, length)
+        val source = CacheMediaDataSource(cache, cacheKey, length)
         val extractor = MediaExtractor()
         var codec: MediaCodec? = null
         try {
@@ -127,17 +144,17 @@ object WaveSeekDecoder {
 
     private fun MediaFormat.getIntegerOrZero(key: String): Int = if (containsKey(key)) getInteger(key) else 0
 
-    /** Same full-cache check as MusicService and RingtoneHelper: the cache's own length known and [0, length) all there. */
-    private fun fullyCachedLength(cache: Cache, mediaId: String): Long? = try {
-        val length = ContentMetadata.getContentLength(cache.getContentMetadata(mediaId))
-        if (length != C.LENGTH_UNSET.toLong() && length > 0 && cache.isCached(mediaId, 0, length)) length else null
+    /** Same full-cache check as MusicService (OfflineIntegrity.isFullyOnDisk): the cache's own length known and all there. */
+    private fun fullyCachedLength(cache: Cache, key: String): Long? = try {
+        val length = ContentMetadata.getContentLength(cache.getContentMetadata(key))
+        if (length != C.LENGTH_UNSET.toLong() && length > 0 && cache.isCached(key, 0, length)) length else null
     } catch (e: Exception) {
         null
     }
 
     /**
-     * MediaExtractor reads through this from the cache only (null upstream), keyed like playback keys the caches
-     * (DataSpec.key = mediaId; the URI is a placeholder, as in RingtoneHelper). Reopens when the extractor jumps.
+     * MediaExtractor reads through this from the cache only (null upstream), by the cache key playback wrote it under
+     * (the URI is a placeholder, as in RingtoneHelper). Reopens when the extractor jumps.
      */
     private class CacheMediaDataSource(
         private val cache: Cache,

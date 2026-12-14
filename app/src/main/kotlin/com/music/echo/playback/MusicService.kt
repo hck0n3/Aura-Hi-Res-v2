@@ -8335,8 +8335,8 @@ class MusicService :
         }
         // Fila 356, punto 3 — the exact-style gate learns from quick skips / full listens (no I/O).
         exactStyleOnTransition(mediaItem, reason)
-        // Row 1201: keeps the finished song's waveform (when ≥ 98 % was heard) and tells the tap a new song starts.
-        iad1tya.echo.music.playback.waveseek.WaveSeekRuntime.onMediaItemTransition(this, player, previousMediaId, mediaItem?.mediaId, reason)
+        // Row 1201: keeps the song that ended naturally (when ≥ 98 % was heard); the sink tap finds the songs' edges itself.
+        iad1tya.echo.music.playback.waveseek.WaveSeekRuntime.onMediaItemTransition(this, player, previousMediaId, reason)
         // Metrics session net (SimpMusic sendBackToGoogle): a new track means the previous listen is
         // over. Cancel the heartbeat loop and clear the session so the next track's threshold crossing
         // starts a FRESH cpn. (SimpMusic restarts initPlayback per track; a skip mid-listen simply

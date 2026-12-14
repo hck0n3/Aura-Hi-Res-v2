@@ -149,22 +149,108 @@ class WaveSeekCaptureTest {
     }
 
     @Test
-    fun `a seek keeps the capture, a song the user picked starts a new one at the next flush`() {
+    fun `a seek inside the song keeps its capture`() {
         val tap = WaveSeekTap()
         tap.onStreamOffset(offset)
         tap.record(constant16(250, 1000), offset, C.ENCODING_PCM_16BIT, rate, 1)
         val song = tap.current
-        tap.onFlush() // a seek inside the song
+        tap.onFlush() // an in-song seek: media3 flushes the sink and never announces a stream offset for it
         tap.record(constant16(250, 1000), offset + 60_000_000L, C.ENCODING_PCM_16BIT, rate, 1)
         assertSame(song, tap.current)
         assertEquals(2, song.observed)
-        tap.markItemChange()
+    }
+
+    @Test
+    fun `a skip re-enabled at the same offset never puts the first song's audio in the second one's capture`() {
+        // Review 1 of row 1201, media3 1.11.1's own order for a skip to a preloaded item: disableRenderers (flush),
+        // setRendererOffset(1e12), enableRenderers (flush, then the SAME 1e12 offset announced), the new song's buffers —
+        // and only after all of that, maybe, the main thread's onMediaItemTransition.
+        val tap = WaveSeekTap()
+        tap.onStreamOffset(offset)
+        tap.record(constant16(1_000, 1000), offset, C.ENCODING_PCM_16BIT, rate, 1) // song A: 4 quiet slices
+        val a = tap.current
+        val aStream = a.stream
         tap.onFlush()
-        assertSame(song, tap.previous)
-        assertEquals(0, tap.current.observed)
-        // The same offset announced again after that (a new period that reuses it) does not throw the new capture away.
-        tap.onStreamOffset(offset + 1L)
-        assertSame(song, tap.previous)
+        tap.onFlush()
+        tap.onStreamOffset(offset) // same value
+        tap.record(constant16(500, 30000), offset, C.ENCODING_PCM_16BIT, rate, 1) // song B: 2 loud slices, same media time
+        val b = tap.current
+        assertSame(a, tap.previous)
+        assertTrue("B has its own capture", a !== b)
+        assertEquals(aStream + 1, b.stream)
+        val quiet = WaveSeekBins.quantize(1000f / 32768f).toByte()
+        val loud = WaveSeekBins.quantize(30000f / 32768f).toByte()
+        assertEquals(4, a.observed)
+        for (i in 0 until 4) assertEquals("A's slice $i is A's", quiet, a.peaks[i])
+        assertEquals(2, b.observed)
+        for (i in 0 until 2) assertEquals("B's slice $i is B's", loud, b.peaks[i])
+        assertEquals(0, b.peaks[2].toInt())
+        // The main thread hears of it only now (a SEEK): it keeps nothing for a change the user made, and leaves no state
+        // behind, so a later seek inside B does not split B.
+        tap.onFlush()
+        tap.record(constant16(250, 30000), offset + 60_000_000L, C.ENCODING_PCM_16BIT, rate, 1)
+        assertSame(b, tap.current)
+        assertEquals(3, b.observed)
+        // Had B then ended naturally, the finished song is B's capture, never A's (they are not the stream before C's).
+        tap.onStreamOffset(offset + 180_000_000L)
+        assertSame(b, tap.previous)
+        assertTrue(WaveSeekRules.finishedOnNaturalEnd(tap.previous.stream, tap.current.stream, tap.current.lastPositionUs))
+    }
+
+    @Test
+    fun `a natural end keeps the stream right before the new song's, and only that one`() {
+        assertTrue(WaveSeekRules.finishedOnNaturalEnd(4L, 5L, 600_000L))
+        assertTrue("the new song has no audio yet", WaveSeekRules.finishedOnNaturalEnd(4L, 5L, C.TIME_UNSET))
+        assertFalse("a stream between them", WaveSeekRules.finishedOnNaturalEnd(3L, 5L, 600_000L))
+        assertFalse("the newest stream is already well into a song", WaveSeekRules.finishedOnNaturalEnd(4L, 5L, 40_000_000L))
+        assertFalse("nothing before it", WaveSeekRules.finishedOnNaturalEnd(0L, 1L, 600_000L))
+    }
+
+    @Test
+    fun `a retiring crossfade player keeps the capture that matches where it stands`() {
+        val d = 180_000L
+        // Parked at its song's end, the next entry's opening fed ahead: the song is the capture before it.
+        assertEquals(WaveSeekRules.PREVIOUS, WaveSeekRules.retiringCapture(8L, 3_000_000L, 12, 7L, 180_000_000L, 719, 179_800L, d))
+        // Nothing fed ahead: the newest capture is the song.
+        assertEquals(WaveSeekRules.CURRENT, WaveSeekRules.retiringCapture(7L, 180_000_000L, 719, 6L, 200_000_000L, 799, 179_800L, d))
+        // Not consecutive: the older capture is no longer the stream right before, nothing is kept.
+        assertEquals(WaveSeekRules.NONE, WaveSeekRules.retiringCapture(9L, 3_000_000L, 12, 7L, 180_000_000L, 719, 179_800L, d))
+        // Neither matches the player's position.
+        assertEquals(WaveSeekRules.NONE, WaveSeekRules.retiringCapture(8L, 3_000_000L, 12, 7L, 90_000_000L, 359, 179_800L, d))
+    }
+
+    @Test
+    fun `the known silent head and tail do not count against coverage and are drawn flat`() {
+        val d = 200_000L // 800 slices
+        val peaks = ByteArray(WaveSeekBins.MAX_BINS)
+        // Heard: slices 0..759 (the crossfade never played the last 10 s, a silent tail of 12 s).
+        for (i in 0 until 760) peaks[i] = WaveSeekBins.quantize(0.8f).toByte()
+        assertNull("95 % without the hint", WaveSeekRules.completeEnvelope(peaks, 759, d))
+        val env = WaveSeekRules.completeEnvelope(peaks, 759, d, tailSilenceMs = 12_000L)
+        assertNotNull(env)
+        val levels = env!!.levels()
+        assertEquals("the unheard silent tail is flat", WaveSeekEnvelope.RESTING, levels[WaveSeekEnvelope.BUCKETS - 1], 0.01f)
+        assertTrue("the heard music is not", levels[10] > WaveSeekEnvelope.RESTING + 0.1f)
+        assertEquals("the copy passed in is not changed", 0, peaks[790].toInt())
+        // A head: slices 0..39 never heard (10 s of silent intro skipped), the rest heard.
+        val late = ByteArray(WaveSeekBins.MAX_BINS)
+        for (i in 40 until 800) late[i] = WaveSeekBins.quantize(0.8f).toByte()
+        assertNull(WaveSeekRules.completeEnvelope(late, 799, d))
+        assertNotNull(WaveSeekRules.completeEnvelope(late, 799, d, leadSilenceMs = 10_000L))
+        // Hints are bounded: an intro over 20 s, or a tail over half the song, is not taken as silence.
+        assertEquals(80 to 800, WaveSeekRules.silentEdges(d, leadSilenceMs = 60_000L, tailSilenceMs = 0L))
+        assertEquals(0 to 400, WaveSeekRules.silentEdges(d, leadSilenceMs = 0L, tailSilenceMs = 150_000L))
+        assertEquals(0 to 800, WaveSeekRules.silentEdges(d, 0L, 0L))
+    }
+
+    @Test
+    fun `the decode looks a song up under the keys playback caches it under`() {
+        val keys = setOf("yt-stream-abcdefghijk-251", "yt-stream-abcdefghijk-140", "yt-stream-yt-video-abcdefghijk-137", "other")
+        assertEquals(
+            listOf("yt-stream-abcdefghijk-140", "yt-stream-abcdefghijk-251", "abcdefghijk"),
+            WaveSeekDecoder.cacheKeyCandidates("abcdefghijk", keys),
+        )
+        assertEquals(listOf("qobuz:1"), WaveSeekDecoder.cacheKeyCandidates("qobuz:1", keys))
     }
 
     // ── Pure rules ──────────────────────────────────────────────────────────────────────────────

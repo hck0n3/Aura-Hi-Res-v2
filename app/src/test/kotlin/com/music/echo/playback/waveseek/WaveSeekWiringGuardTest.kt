@@ -110,17 +110,29 @@ class WaveSeekWiringGuardTest {
 
     @Test
     fun `each song's envelope is computed and kept once, when the song ends or a crossfade retires it`() {
-        assertTrue(service.contains("iad1tya.echo.music.playback.waveseek.WaveSeekRuntime.onMediaItemTransition(this, player, previousMediaId, mediaItem?.mediaId, reason)"))
+        assertTrue(service.contains("iad1tya.echo.music.playback.waveseek.WaveSeekRuntime.onMediaItemTransition(this, player, previousMediaId, reason)"))
         val engine = source("$main/playback/CrossfadeEngine.kt")
         val cleanup = engine.substringAfter("internal fun MusicService.cleanupCrossfade() {")
         val retire = cleanup.indexOf("iad1tya.echo.music.playback.waveseek.WaveSeekRuntime.onPlayerRetiring(this, fp)")
         assertTrue("before the outgoing player is stopped and released", retire in 0 until cleanup.indexOf("fadingPlayer?.stop()"))
+        // After the tail measurement is stored, so a first play already counts its silent tail as known.
+        assertTrue(cleanup.indexOf("storeTailHint(fp.currentMediaItem?.mediaId") in 0 until retire)
         val runtime = source("$waveseek/WaveSeekRuntime.kt")
         assertTrue(runtime.contains("if (WaveSeekStore.contains(app, mediaId, durationMs)) return@launch"))
-        assertTrue(runtime.contains("val finished = if (natural) tap.previous else tap.current"))
-        assertTrue(runtime.contains("if (!natural && newMediaId != previousMediaId) tap.markItemChange()"))
-        // A retiring player falls back to its older capture only when the newer one is just the next entry's opening.
-        assertTrue(runtime.contains("val candidates = if (WaveSeekRules.isNextSongOpening(tap.current.lastPositionUs)) {"))
+        // Review 1: songs are told apart by the playback thread's stream numbers, never by when the main thread hears of
+        // a change. A change the user made keeps nothing; a natural end keeps the stream right before the new song's.
+        val transition = runtime.substringAfter("fun onMediaItemTransition(").substringBefore("\n    }\n")
+        assertTrue(transition.contains("if (!natural) return"))
+        assertTrue(transition.contains("WaveSeekRules.finishedOnNaturalEnd(previous.stream, current.stream, current.lastPositionUs)"))
+        assertFalse("no main-thread item marks", runtime.contains("markItemChange"))
+        assertTrue(runtime.contains("WaveSeekRules.retiringCapture("))
+        assertTrue("a capture handed to another stream during the copy is refused", runtime.contains("if (bins.generation != generation || bins.stream != stream) return"))
+        assertTrue(runtime.contains("val tailMs = service.tailSilenceHintMs[mediaId] ?: 0L"))
+        val tap = source("$waveseek/WaveSeekTap.kt")
+        assertFalse(tap.contains("markItemChange"))
+        val offset = tap.substringAfter("fun onStreamOffset(offsetUs: Long) {").substringBefore("\n    }\n")
+        assertTrue("every announced stream opens a capture, even at the same offset", offset.contains("startNewCapture()"))
+        assertFalse(offset.contains("if ("))
         val store = source("$waveseek/WaveSeekStore.kt")
         assertTrue(store.substringAfter("fun save(").contains("if (prefs.contains(key)) return false"))
         val decoder = source("$waveseek/WaveSeekDecoder.kt")
@@ -128,6 +140,13 @@ class WaveSeekWiringGuardTest {
         assertTrue("cache only, never the network", decoder.contains("CacheDataSource(cache, /* upstream = */ null, /* flags = */ 0)"))
         assertTrue(decoder.contains("Process.setThreadPriority(Process.THREAD_PRIORITY_LOWEST)"))
         assertTrue(decoder.contains("if (WaveSeekStore.contains(context, mediaId, durationMs)) return"))
+        // Review 1: the listen cache keys YouTube streams as yt-stream-<id>-<itag>, as fullyCachedListenUri looks them up.
+        assertTrue(decoder.contains("StreamCacheKeys.keysOf(playerCacheKeys, mediaId)"))
+        // Review 1: the decode and the stored envelope use the song's own duration, never the bar's possibly stale range.
+        val track = source("$main/ui/component/WaveformSeekTrack.kt")
+        assertTrue(track.contains("it.currentMediaItem?.mediaId == mediaId"))
+        assertTrue(track.contains("WaveSeekDecoder.request(context, mediaId, durationMs, service.downloadCache, service.playerCache)"))
+        assertFalse(track.contains("valueRange.endInclusive"))
     }
 
     @Test

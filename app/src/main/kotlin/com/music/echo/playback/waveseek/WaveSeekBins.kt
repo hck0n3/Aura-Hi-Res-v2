@@ -39,6 +39,13 @@ class WaveSeekBins(capacity: Int = MAX_BINS) {
     @Volatile var generation: Int = 0
         private set
 
+    /**
+     * The sink stream this capture holds ([WaveSeekTap] numbers every stream the sink is told about, from 1; 0 = none yet).
+     * A capture only ever holds ONE stream: every new stream opens a new capture (review 1 of row 1201).
+     */
+    @Volatile var stream: Long = 0L
+        internal set
+
     fun clear() {
         generation++
         java.util.Arrays.fill(peaks, 0.toByte())

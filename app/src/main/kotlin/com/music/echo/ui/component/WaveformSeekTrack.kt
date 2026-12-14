@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.media3.common.C
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.playback.waveseek.WaveSeekDecoder
 import iad1tya.echo.music.playback.waveseek.WaveSeekEnvelope
@@ -51,12 +52,17 @@ private val WAVEFORM_BAR = 2.dp
  * in the background ([WaveSeekDecoder]).
  */
 @Composable
-internal fun rememberWaveSeekLevels(valueRange: ClosedFloatingPointRange<Float>): FloatArray? {
+internal fun rememberWaveSeekLevels(): FloatArray? {
     val connection = LocalPlayerConnection.current
     val context = LocalContext.current
     val metadata by (connection?.mediaMetadata?.collectAsState() ?: remember { mutableStateOf(null) })
     val mediaId = metadata?.id
-    val durationMs = valueRange.endInclusive.toLong()
+    val player = connection?.player
+    // Review 1 of row 1201: the bar's range can still hold the PREVIOUS song's duration for a moment after the song
+    // changes (the player screen refreshes it on its own tick). The envelope's key and the decode need THIS song's own
+    // duration, so it is taken from the player, only while the player is on this song; until then nothing is asked.
+    val durationMs = player?.takeIf { mediaId != null && it.currentMediaItem?.mediaId == mediaId }
+        ?.duration?.takeIf { it != C.TIME_UNSET && it > 0L } ?: 0L
     val storeRevision by WaveSeekStore.revision.collectAsState()
 
     val stored by produceState<FloatArray?>(null, mediaId, durationMs, storeRevision) {
@@ -67,12 +73,12 @@ internal fun rememberWaveSeekLevels(valueRange: ClosedFloatingPointRange<Float>)
         value = withContext(Dispatchers.IO) { WaveSeekStore.load(context, mediaId, durationMs)?.levels() }
         if (value == null && connection != null) {
             val service = connection.service
-            WaveSeekDecoder.request(context, mediaId, durationMs, listOf(service.downloadCache, service.playerCache))
+            WaveSeekDecoder.request(context, mediaId, durationMs, service.downloadCache, service.playerCache)
         }
     }
     stored?.let { return it }
 
-    val player = connection?.player ?: return null
+    if (player == null || durationMs <= 0L) return null
     val tap = WaveSeekRuntime.tapOf(player) ?: return null
     val positionMs = player.currentPosition
     val bins = listOf(tap.current, tap.previous).firstOrNull {

@@ -16,10 +16,18 @@ import java.nio.ByteBuffer
  * `DefaultAudioSink.setupAudioProcessors` itself computes the media position as `presentationTimeUs - outputStreamOffsetUs`.
  * So here too: media time = pts − the last announced offset.
  *
- * TWO captures ([slot]), so the song that just ended survives the first buffers of the next one (gapless: the next song
- * reaches the sink before the player reports the change; the main thread saves the finished one then). A new capture
- * starts when the offset changes (the next song in the same player) or, after the main thread called [markItemChange]
- * (the user picked another song), at the next flush. A crossfade uses two players, so each has its own tap.
+ * ONE CAPTURE PER STREAM (review 1 of row 1201). The sink is told about every new stream, and only about new streams:
+ * `setOutputStreamOffsetUs` is called from `MediaCodecRenderer.setOutputStreamInfo` with a set offset only by
+ * `onStreamChanged` (renderer enabled, or the next stream of a gapless run once the old one's output is all processed) and
+ * by `onProcessedOutputBuffer` (that queued change reached); `onDisabled` passes TIME_UNSET, which the audio renderer does
+ * not forward; an in-song seek (`resetPosition` → `onPositionReset`) never calls it. `DecoderAudioRenderer` (extension
+ * decoders) does the same from `processFirstSampleOfStream`. So [onStreamOffset] opens a new capture EVERY time, even with
+ * the same value: a user skip re-enables the renderer at the same 1e12 offset the first song had, and it must not be read
+ * as the same stream. It reaches the sink on the playback thread before the first buffer of its stream, so a capture never
+ * holds two songs, whatever the main thread hears about the change, and whenever.
+ *
+ * TWO captures ([slot]): the newest stream ([current]) and the one before it ([previous]), each numbered ([WaveSeekBins.stream])
+ * so the main thread can tell whether they are consecutive. A crossfade uses two players, so each has its own tap.
  */
 class WaveSeekTap {
 
@@ -32,8 +40,7 @@ class WaveSeekTap {
     // Playback thread only.
     private var streamOffsetUs = C.TIME_UNSET
     private var lastPtsUs = C.TIME_UNSET
-
-    @Volatile private var newItemAtNextFlush = false
+    private var streamSeq = 0L
 
     fun slot(index: Int): WaveSeekBins = slots[index and 1]
 
@@ -41,27 +48,19 @@ class WaveSeekTap {
 
     val previous: WaveSeekBins get() = slots[1 - currentIndex]
 
-    /** `AudioSink.setOutputStreamOffsetUs` (playback thread). Tracked even while disabled, so a mid-song switch maps right. */
+    /**
+     * `AudioSink.setOutputStreamOffsetUs` (playback thread): a new stream starts, so a new capture does — always, even when
+     * the offset is the same number as before. Tracked even while disabled, so a mid-song switch maps right.
+     */
     fun onStreamOffset(offsetUs: Long) {
-        if (offsetUs != streamOffsetUs) {
-            streamOffsetUs = offsetUs
-            startNewCapture()
-        }
+        streamOffsetUs = offsetUs
         lastPtsUs = C.TIME_UNSET
+        startNewCapture()
     }
 
     /** `AudioSink.flush` / `reset` (playback thread): a seek or a stream change; the next buffer is a new one. */
     fun onFlush() {
         lastPtsUs = C.TIME_UNSET
-        if (newItemAtNextFlush) {
-            newItemAtNextFlush = false
-            startNewCapture()
-        }
-    }
-
-    /** Main thread, on a song change the user made: what the sink plays after its next flush is another song. */
-    fun markItemChange() {
-        newItemAtNextFlush = true
     }
 
     /**
@@ -78,12 +77,17 @@ class WaveSeekTap {
         )
     }
 
-    /** An empty capture is reused as it is; a used one becomes [previous] and the other one is cleared for the new song. */
+    /** An empty capture is reused for the new stream; a used one becomes [previous] and the other is cleared for it. */
     private fun startNewCapture() {
+        streamSeq++
         val cur = slots[currentIndex]
-        if (cur.observed == 0 && cur.lastPositionUs == C.TIME_UNSET) return
+        if (cur.observed == 0 && cur.lastPositionUs == C.TIME_UNSET) {
+            cur.stream = streamSeq
+            return
+        }
         val next = 1 - currentIndex
         slots[next].clear()
+        slots[next].stream = streamSeq
         currentIndex = next
     }
 

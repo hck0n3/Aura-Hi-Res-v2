@@ -226,7 +226,7 @@ fun PlayerProgressSlider(
         // Registry row 1201 (owner 2026-12-14): the song's waveform, the played part tinted. Same Material Slider and the
         // same callbacks as the other styles, so dragging and seeking are unchanged; only the rail is drawn differently.
         SliderStyle.WAVEFORM -> {
-            val levels = rememberWaveSeekLevels(valueRange)
+            val levels = rememberWaveSeekLevels()
             val state = remember(valueRange) { SliderState(value, trackRange = valueRange) }
             state.value = value
             Slider(

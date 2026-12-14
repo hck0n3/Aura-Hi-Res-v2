@@ -28,13 +28,52 @@ object WaveSeekRules {
     /** The sink is fed ahead of the end, so a retiring player may already hold the next entry's first seconds. */
     private const val NEXT_SONG_OPENING_US = 10_000_000L
 
+    /** The silence detector only learns intros of 1..20 s; a longer "intro" is not trusted as silence. */
+    const val MAX_LEAD_SILENCE_MS = 20_000L
+
+    /** [retiringCapture]'s answers. */
+    const val NONE = -1
+    const val CURRENT = 0
+    const val PREVIOUS = 1
+
     /**
-     * True when a capture's newest audio is within the first seconds of a song: on a player retired at the end of its song,
-     * that capture is the next queue entry's opening, and the finished song is the other one. A capture that ends further
-     * in is the song itself (even if it was not heard enough to keep): never swapped for an older song's capture.
+     * True when a capture's newest audio is within the first seconds of a song: the stream a player has just moved to (or,
+     * on a player retired at the end of its song, the next queue entry's opening, fed ahead).
      */
     fun isNextSongOpening(lastPositionUs: Long): Boolean =
         lastPositionUs != C.TIME_UNSET && lastPositionUs in 0..NEXT_SONG_OPENING_US
+
+    /**
+     * Natural end (AUTO / REPEAT) of a player's song: the previous capture is that song only when the two captures are
+     * CONSECUTIVE streams (nothing reached the sink between them) and the newest one is just the next song's opening.
+     * Anything else — a stream with nothing heard in between, a newest stream already well in — and nothing is kept.
+     */
+    fun finishedOnNaturalEnd(previousStream: Long, currentStream: Long, currentLastUs: Long): Boolean =
+        previousStream > 0L && currentStream == previousStream + 1 &&
+            (currentLastUs == C.TIME_UNSET || isNextSongOpening(currentLastUs))
+
+    /**
+     * A crossfade's outgoing player, parked at the end of its song at [positionMs]: which capture is that song. The newest
+     * one, when its audio is where that player stands; or, when the newest is just the next entry's opening fed ahead, the
+     * one right before it (consecutive streams only), again only when ITS audio is where the player stands. Else [NONE].
+     */
+    fun retiringCapture(
+        currentStream: Long, currentLastUs: Long, currentMaxBin: Int,
+        previousStream: Long, previousLastUs: Long, previousMaxBin: Int,
+        positionMs: Long, durationMs: Long,
+    ): Int {
+        if (currentStream > 0L && matchesPlayback(currentLastUs, currentMaxBin, positionMs, durationMs)) {
+            // The next entry's opening can only "match" a player that is itself in its first seconds: then it is no
+            // song heard to its end anyway, and the 98 % rule drops it.
+            return CURRENT
+        }
+        if (previousStream > 0L && currentStream == previousStream + 1 && isNextSongOpening(currentLastUs) &&
+            matchesPlayback(previousLastUs, previousMaxBin, positionMs, durationMs)
+        ) {
+            return PREVIOUS
+        }
+        return NONE
+    }
 
     /** Grid slices that cover [durationMs]. */
     fun binCount(durationMs: Long): Int {
@@ -44,12 +83,14 @@ object WaveSeekRules {
     }
 
     /** Fraction of the song's slices heard. A song longer than the grid can never reach [MIN_COVERAGE]. */
-    fun coverage(peaks: ByteArray, durationMs: Long): Float {
-        val n = binCount(durationMs)
-        if (n <= 0) return 0f
+    fun coverage(peaks: ByteArray, durationMs: Long): Float = coverage(peaks, 0, binCount(durationMs))
+
+    /** Fraction of the slices in [from, to) heard; slices past the grid count as not heard. */
+    fun coverage(peaks: ByteArray, from: Int, to: Int): Float {
+        if (to <= from) return 0f
         var heard = 0
-        for (i in 0 until minOf(n, peaks.size)) if (peaks[i].toInt() != 0) heard++
-        return heard.toFloat() / n
+        for (i in maxOf(from, 0) until minOf(to, peaks.size)) if (peaks[i].toInt() != 0) heard++
+        return heard.toFloat() / (to - from)
     }
 
     /** The last slice heard in a copied capture, or -1. */
@@ -61,11 +102,44 @@ object WaveSeekRules {
     /** True when a capture holds sound past this song's end: it cannot be this song's. */
     fun overruns(maxBin: Int, durationMs: Long): Boolean = maxBin >= binCount(durationMs) + OVERRUN_BINS
 
-    /** The envelope to KEEP: only once [MIN_COVERAGE] of the song was heard; the few gaps are filled Levyra's way. */
-    fun completeEnvelope(peaks: ByteArray, maxBin: Int, durationMs: Long): WaveSeekEnvelope? {
+    /**
+     * The slices [from, to) that are the song's known silent head and tail: whole slices inside the first [leadSilenceMs]
+     * (at most [MAX_LEAD_SILENCE_MS]) and inside the last [tailSilenceMs] (at most half the song, as the crossfade's own
+     * tail memory). Returned as (head end, tail start).
+     */
+    fun silentEdges(durationMs: Long, leadSilenceMs: Long, tailSilenceMs: Long): Pair<Int, Int> {
+        val n = binCount(durationMs)
+        if (n <= 0) return 0 to 0
+        val leadMs = leadSilenceMs.coerceIn(0L, minOf(MAX_LEAD_SILENCE_MS, durationMs / 2))
+        val tailMs = tailSilenceMs.coerceIn(0L, durationMs / 2)
+        val headEnd = (leadMs * 1_000L / WaveSeekBins.BIN_US).toInt().coerceIn(0, n)
+        val tailStartUs = (durationMs - tailMs) * 1_000L
+        val tailStart = ((tailStartUs + WaveSeekBins.BIN_US - 1) / WaveSeekBins.BIN_US).toInt().coerceIn(headEnd, n)
+        return headEnd to tailStart
+    }
+
+    /**
+     * The envelope to KEEP: only once [MIN_COVERAGE] of the song was heard; the few gaps are filled Levyra's way. The song's
+     * known silent head and tail ([silentEdges]: the crossfade never plays a silent tail) are left out of that count, and
+     * what of them was not heard is drawn as silence (flat bars). [peaks] is not modified.
+     */
+    fun completeEnvelope(
+        peaks: ByteArray,
+        maxBin: Int,
+        durationMs: Long,
+        leadSilenceMs: Long = 0L,
+        tailSilenceMs: Long = 0L,
+    ): WaveSeekEnvelope? {
         if (durationMs <= 0L || overruns(maxBin, durationMs)) return null
-        if (coverage(peaks, durationMs) < MIN_COVERAGE) return null
-        val (bucketPeaks, heard) = bucketPeaks(peaks, binCount(durationMs))
+        val n = binCount(durationMs)
+        val (headEnd, tailStart) = silentEdges(durationMs, leadSilenceMs, tailSilenceMs)
+        if (coverage(peaks, headEnd, tailStart) < MIN_COVERAGE) return null
+        val filled = peaks.copyOf()
+        val silent = WaveSeekBins.quantize(0f).toByte()
+        for (i in (0 until headEnd) + (tailStart until n)) {
+            if (i < filled.size && filled[i].toInt() == 0) filled[i] = silent
+        }
+        val (bucketPeaks, heard) = bucketPeaks(filled, n)
         return WaveSeekEnvelope.measured(WaveSeekEnvelope.filledPeaks(bucketPeaks, heard))
     }
 

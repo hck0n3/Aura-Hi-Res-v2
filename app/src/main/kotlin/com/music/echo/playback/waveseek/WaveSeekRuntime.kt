@@ -1,9 +1,9 @@
 package iad1tya.echo.music.playback.waveseek
 
-import android.content.Context
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
+import iad1tya.echo.music.playback.MusicService
 import java.util.WeakHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -13,14 +13,20 @@ import kotlinx.coroutines.launch
 /**
  * Registry row 1201: where the waveform captures meet the songs they belong to. Main thread, event-driven only: it runs on
  * a song change and when a crossfade retires its outgoing player — never on a timer (Levyra polls its visualizer every
- * 120 ms; Aura does not, rule 7). The audio thread never knows which song it is hearing; these two moments do.
+ * 120 ms; Aura does not, rule 7).
  *
- * - Natural end (AUTO / REPEAT): the next song already reached the sink, so the finished song is the tap's PREVIOUS capture.
- * - The user picked another song: the finished song is the CURRENT capture, and the tap starts a new one at its next flush.
- * - Crossfade: the outgoing player is retired whole; its CURRENT capture is its song — unless that capture only holds the
- *   opening seconds of the next queue entry (the sink is fed ahead of the end), and then it is the PREVIOUS one.
- * In every case [WaveSeekRules.completeEnvelope] keeps it only when ≥ 98 % of the song was heard and nothing runs past its
- * end, so a capture that is not the song's is dropped instead of saved under the wrong name.
+ * Which capture is which song is decided from what the playback thread recorded, never from when the main thread hears
+ * about a change (review 1 of row 1201): every stream has its own numbered capture ([WaveSeekTap]), and a song is kept
+ * only from a moment whose order is fixed by media3 itself.
+ * - Natural end (AUTO / REPEAT): the playing period only advances once the next song is audible, so its stream already
+ *   reached the sink: the finished song is the stream right BEFORE the newest one ([WaveSeekRules.finishedOnNaturalEnd]).
+ * - Crossfade: the outgoing player is parked at the end of its song (`pauseAtEndOfMediaItems`); its song is the capture
+ *   whose newest audio matches where that player stands ([WaveSeekRules.retiringCapture]).
+ * - A change the user made (SEEK, PLAYLIST_CHANGED) keeps nothing: media3 reports it on the main thread before or after
+ *   the playback thread acts on it, so no capture can be tied to it by order. A song skipped in its last 2 % is simply
+ *   kept the next time it plays through.
+ * In every case [WaveSeekRules.completeEnvelope] keeps it only when ≥ 98 % of the song was heard (its known silent head and
+ * tail aside) and nothing runs past its end, and the capture must still hold the same stream after it was copied.
  */
 object WaveSeekRuntime {
 
@@ -44,44 +50,58 @@ object WaveSeekRuntime {
     fun tapOf(player: Player?): WaveSeekTap? = player?.let { tapsByPlayer[it] }
 
     /** MusicService.onMediaItemTransition (the current player's listener). */
-    fun onMediaItemTransition(context: Context, player: Player, previousMediaId: String?, newMediaId: String?, reason: Int) {
+    fun onMediaItemTransition(service: MusicService, player: Player, previousMediaId: String?, reason: Int) {
         if (!WaveSeekTap.enabled) return
-        val tap = tapOf(player) ?: return
         val natural = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
             reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT
-        val finished = if (natural) tap.previous else tap.current
-        if (!natural && newMediaId != previousMediaId) tap.markItemChange()
-        keep(context, listOf(finished), previousMediaId, windowDurationMs(player.currentTimeline, previousMediaId))
+        if (!natural) return
+        val tap = tapOf(player) ?: return
+        val current = tap.current
+        val previous = tap.previous
+        if (!WaveSeekRules.finishedOnNaturalEnd(previous.stream, current.stream, current.lastPositionUs)) return
+        keep(service, previous, previous.stream, previousMediaId, windowDurationMs(player.currentTimeline, previousMediaId))
     }
 
     /** cleanupCrossfade, before the outgoing player is stopped. */
-    fun onPlayerRetiring(context: Context, player: Player) {
+    fun onPlayerRetiring(service: MusicService, player: Player) {
         if (!WaveSeekTap.enabled) return
         val tap = tapOf(player) ?: return
-        val candidates = if (WaveSeekRules.isNextSongOpening(tap.current.lastPositionUs)) {
-            listOf(tap.current, tap.previous)
-        } else {
-            listOf(tap.current)
+        val current = tap.current
+        val previous = tap.previous
+        val durationMs = player.duration
+        val pick = WaveSeekRules.retiringCapture(
+            currentStream = current.stream, currentLastUs = current.lastPositionUs, currentMaxBin = current.maxBin,
+            previousStream = previous.stream, previousLastUs = previous.lastPositionUs, previousMaxBin = previous.maxBin,
+            positionMs = player.currentPosition, durationMs = durationMs,
+        )
+        val bins = when (pick) {
+            WaveSeekRules.CURRENT -> current
+            WaveSeekRules.PREVIOUS -> previous
+            else -> return
         }
-        keep(context, candidates, player.currentMediaItem?.mediaId, player.duration)
+        keep(service, bins, bins.stream, player.currentMediaItem?.mediaId, durationMs)
     }
 
-    /** Copies the [candidates] here (they keep being written), then keeps the first that is complete for this song. */
-    private fun keep(context: Context, candidates: List<WaveSeekBins>, mediaId: String?, durationMs: Long) {
-        if (mediaId.isNullOrBlank() || durationMs <= 0L) return
-        val copies = candidates.filter { it.observed > 0 }.mapNotNull { bins ->
-            val generation = bins.generation
-            val copy = bins.peaks.copyOf()
-            // Cleared for a new song while being copied: not this song's any more.
-            copy.takeIf { bins.generation == generation }
-        }
-        if (copies.isEmpty()) return
-        val app = context.applicationContext
+    /**
+     * Copies [bins] here (it keeps being written) and keeps it for [mediaId] if complete. Refused when the capture no longer
+     * holds [stream] before or after the copy: it was handed to another stream meanwhile, so the copy may mix two songs.
+     */
+    private fun keep(service: MusicService, bins: WaveSeekBins, stream: Long, mediaId: String?, durationMs: Long) {
+        if (mediaId.isNullOrBlank() || durationMs <= 0L || stream <= 0L || bins.observed <= 0) return
+        val generation = bins.generation
+        if (bins.stream != stream) return
+        val copy = bins.peaks.copyOf()
+        if (bins.generation != generation || bins.stream != stream) return
+        // Known silence (row 1201, review 1): with crossfade on, the silent tail is never played, so it is not held
+        // against the song's coverage and is drawn flat. Main-thread maps, read here on the main thread.
+        val leadMs = service.leadSilenceHintMs[mediaId] ?: 0L
+        val tailMs = service.tailSilenceHintMs[mediaId] ?: 0L
+        val app = service.applicationContext
         scope.launch {
             if (WaveSeekStore.contains(app, mediaId, durationMs)) return@launch
-            val envelope = copies.firstNotNullOfOrNull { copy ->
-                WaveSeekRules.completeEnvelope(copy, WaveSeekRules.lastHeardBin(copy), durationMs)
-            } ?: return@launch
+            val envelope = WaveSeekRules.completeEnvelope(
+                copy, WaveSeekRules.lastHeardBin(copy), durationMs, leadSilenceMs = leadMs, tailSilenceMs = tailMs,
+            ) ?: return@launch
             WaveSeekStore.save(app, mediaId, durationMs, envelope)
         }
     }
