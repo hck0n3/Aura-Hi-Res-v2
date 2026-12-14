@@ -232,6 +232,7 @@ class AuraUniversalProV2GuardTest {
         assertTrue(grid.contains("text = AuraUniversalProV2.NAME,"))
         assertTrue(grid.contains(".clickable(enabled = enabled) { ActionLog.tap(ActionId.EQ_PROFILE_APPLY); onUniversalProV2Click() }"))
         // After the group label, before the grid: the grid and its row balancing are still only the factory presets.
+        assertTrue(grid.contains("text = \"Preajustes audiófilos\","))
         assertTrue(grid.indexOf("text = \"Preajustes audiófilos\",") < grid.indexOf("text = AuraUniversalProV2.NAME,"))
         assertTrue(grid.indexOf("text = AuraUniversalProV2.NAME,") < grid.indexOf("FlowRow("))
         assertTrue(grid.contains("val sorted = FactoryPreset.entries.sortedWith("))
