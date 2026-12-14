@@ -535,6 +535,8 @@ fun AuraStableCoverImage(
     fallbackUrl: String? = null,
     /** Row 1236: [url] is a list's own picture: every request of the chain goes through [auraListArt] (YouTube's collage → its first cover). */
     listArt: Boolean = false,
+    /** Row 1304: called when a picture of the item is on screen (the mini player's flying cover waits for it). */
+    onShown: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val identity = seed?.takeIf { it.isNotBlank() } ?: url
@@ -613,7 +615,12 @@ fun AuraStableCoverImage(
                     .build(),
                 contentDescription = null,
                 contentScale = contentScale,
-                onSuccess = { if (painted == shown) paintedOk = true },
+                onSuccess = {
+                    if (painted == shown) {
+                        paintedOk = true
+                        onShown?.invoke()
+                    }
+                },
                 // The first request of the item failing (or one never loaded): it leaves, and the chain goes on from it.
                 onError = {
                     if (painted == shown && !paintedOk) {
@@ -637,6 +644,7 @@ fun AuraStableCoverImage(
                     if (attempt == index) {
                         painted = current
                         paintedOk = true
+                        onShown?.invoke()
                     }
                 },
                 onError = { if (attempt == index) failed(index) },

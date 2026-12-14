@@ -37,4 +37,13 @@ object AuraRichMotionValues {
 
     /** …on this spring, no bounce. */
     const val STAGGER_STIFFNESS = Spring.StiffnessMedium
+
+    /**
+     * Row 1304: the mini's cover flies into the player only if its picture is on screen while the sheet is still within this
+     * fraction of an end; a picture that comes later leaves that gesture with the fade (no cover popping in half way).
+     */
+    const val MINI_HERO_ARM_EDGE = 0.1f
+
+    /** …and that picture is asked at this size (px): sharp at the player's size, the real cover takes over when it lands. */
+    const val MINI_HERO_DECODE_PX = 544
 }

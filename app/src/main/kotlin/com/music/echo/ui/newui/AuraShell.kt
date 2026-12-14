@@ -1053,6 +1053,8 @@ fun AuraMiniPlayer(
     glassLive: Boolean = true,
     /** Row 1156: the pill slides to its fold rest on its own (read in the glass's draw, never here). */
     glassMoving: () -> Boolean = { false },
+    /** Row 1304: the new design's phone player flies this cover into its artwork ([AuraMiniCoverHero]); null elsewhere. */
+    coverHero: AuraMiniCoverHero? = null,
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
 
@@ -1510,6 +1512,7 @@ fun AuraMiniPlayer(
             val miniVideoFrameShown = rememberVideoFirstFrameShown(playerConnection.player, videoUrl, mediaMetadata?.id)
             // Row 1045: the new design's phone mini draws a 48 dp cover (16:9 at that height for a video); wide windows, 40 dp.
             AuraArtwork(
+                modifier = coverHero?.miniCover(coverShape) ?: Modifier,
                 size = if (bitChordTransport) {
                     if (wideVideoThumb) AURA_MINI_TALL_ART * AURA_MINI_VIDEO_THUMB_RATIO else AURA_MINI_TALL_ART
                 } else if (wideVideoThumb) AURA_MINI_VIDEO_THUMB_WIDTH else 40.dp,

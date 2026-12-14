@@ -929,6 +929,17 @@ private fun AuraPlayerShape(
     val newDesignPortrait = newDesignOn && !isTvOrCar && !isWideLayout && !useWideShape && !inSplitPane && !immersiveVideo &&
         immersiveCanvasArtwork == null
     val newDesignPlayer = newDesignPortrait && !isFullScreen
+    // Row 1304 (owner 2026-12-14, «Todo lo anterior + listas»): the mini's cover grows into this artwork while the sheet rises
+    // ([AuraMiniCoverHero]); null — the sheet's fade, as before — off this design's phone portrait with a song's own cover.
+    val miniHero = rememberAuraMiniCoverHero(
+        state = state,
+        newDesignPortrait = newDesignPortrait,
+        videoMode = videoMode,
+        videoSong = mediaMetadata?.isVideoSong == true,
+        canvas = canvasEnabled,
+        lyrics = showInlineLyrics || isFullScreen,
+        tvOrCar = isTvOrCar,
+    )
     // Owner 2026-12-09 (registry 1020): a WIDE portrait window (open foldable) playing a video keeps the previous layout, but with
     // the switch on its video card takes his reference's size and place (see [NEW_DESIGN_WIDE_VIDEO_WIDTH]). It is the vertical
     // branch (the wide shape steps aside while a video shows, [auraUsesWideShape]); lyrics and PiP keep their own slot.
@@ -1464,6 +1475,17 @@ private fun AuraPlayerShape(
         },
         // The destructive gesture: [dismissPlayerSheet] above (stops playback, wipes the queue + automix).
         onDismiss = dismissPlayerSheet,
+        // Row 1304: the mini's cover flying into the artwork (null: the fade, as before).
+        overlay = if (miniHero != null) {
+            {
+                AuraMiniCoverFlight(
+                    hero = miniHero,
+                    url = mediaMetadata?.thumbnailUrl,
+                    seed = mediaMetadata?.id,
+                    fallbackUrl = youtubeCoverOrFallback(mediaMetadata?.id, null),
+                )
+            }
+        } else null,
         collapsedContent = {
             // Was the CLASSIC [MiniPlayer] verbatim — which is why Liquid Glass kept appearing inside
             // the new player: the classic mini reads MiniPlayerBackgroundStyleKey, and the one-time
@@ -1485,6 +1507,7 @@ private fun AuraPlayerShape(
                 gesturesEnabled = state.isCollapsed,
                 glassLive = miniGlassLive,
                 glassMoving = { miniGlassMoving },
+                coverHero = miniHero,
             )
         },
     ) {
@@ -1799,7 +1822,9 @@ private fun AuraPlayerShape(
                         enabled = isFullScreen,
                         onSwipeRight = { if (!isListenTogetherGuest) playerConnection.seekToPrevious() },
                         onSwipeLeft = { if (!isListenTogetherGuest) playerConnection.seekToNext() },
-                    ),
+                    )
+                    // Row 1304: where the mini's cover lands (the slot's centred square), hidden while it flies.
+                    .then(miniHero?.playerSlot() ?: Modifier),
             ) {
                 if (showInlineLyrics) {
                     // Owner 2026-10-13 ("las letras: no funciona el botón de pantalla completa"): while the

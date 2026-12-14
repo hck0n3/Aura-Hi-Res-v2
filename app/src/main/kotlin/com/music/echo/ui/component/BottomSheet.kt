@@ -108,6 +108,10 @@ fun BottomSheet(
     // false: a tap on the docked strip does not expand the sheet; only [collapsedContent]'s own buttons act. Owner 2026-12-09:
     // the new player's bottom row opened the queue from a tap beside ⋯ / share / the text.
     expandOnCollapsedTap: Boolean = true,
+    // Row 1304: drawn over the content and the docked strip while the sheet travels — composed with the content, never at the
+    // expanded rest, so it costs nothing while the sheet sits still. null (the default): nothing, as before. The new design's
+    // phone player flies the mini's cover into its artwork in it ([iad1tya.echo.music.ui.newui.AuraMiniCoverFlight]).
+    overlay: (@Composable BoxScope.() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val density = LocalDensity.current
@@ -250,6 +254,11 @@ fun BottomSheet(
                     .height(collapsedContentHeight),
                 content = collapsedContent,
             )
+        }
+
+        // Row 1304: see [overlay]. Last, so it draws over the content and the strip; a plain Box takes no touch.
+        if (overlay != null && !state.isExpanded && (!state.isCollapsed || state.contentWarm || state.contentHeld)) {
+            Box(modifier = Modifier.fillMaxSize(), content = overlay)
         }
     }
 }
