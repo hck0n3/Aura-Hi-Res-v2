@@ -3184,6 +3184,8 @@ Nota: esta pantalla NO tiene barra superior ni botón Atrás propios (`SoundSett
 
 **Fila 1144 (2026-12-13) — «Estudio» con letra grande:** los **nombres de las bandas bajo la curva** (31 … 16k) crecen con la letra del sistema solo hasta 1,5 veces y, si aun así no caben uno al lado del otro, se dibuja uno de cada dos (o de cada tres…) empezando por el primero, más siempre el de la banda elegida (en el color de acento): nunca se montan. La banda que no lleva nombre sigue en la curva y en el inspector («‹ banda ›»). En la fila **Auto-EQ** con letra grande (≥ 1,3), el botón «Quitar Auto-EQ» pasa debajo del título y su estado, así el título usa todo el ancho y ocupa sus dos líneas en vez de cortarse; con letra normal sigue a la derecha. No se quitó ni se ocultó nada.
 
+**Fila 1227 (2026-12-14) — ventana «Guardar ajustes»** (la abre el botón redondo de guardar): ahora es la misma ventana de «ponle nombre» que «Crear lista» en el diseño nuevo (tarjeta de cristal centrada, icono de guardar, título, campo y «Cancelar» / «Guardar» a la derecha); el teclado sube solo al abrirla y «Hecho» guarda. Lleva lo mismo que antes: el título, el campo con su pista, «Cancelar» y «Guardar» (apagado con el nombre vacío). No se quitó ni se ocultó nada. «EQ por dispositivo», «Gestionar preajustes» y la ventana de escribir valores siguen como estaban.
+
 Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/equalizer/axion/AxionEqScreen.kt`
 (También accesible desde el reproductor: `ui/menu/PlayerMenu.kt:838` y `ui/player/Player.kt:2100`.) **[RETIRADO D-002]**
 

@@ -50,6 +50,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -3680,7 +3682,7 @@ private class EqNumberField(val label: String, val initial: Double, val min: Dou
 /**
  * Owner 2026-12-01: «quiero que cualquier control manual y del ecualizador yo pueda introducir manualmente los datos». The
  * values are typed (comma or dot), checked against each field's range, and handed back in [fields]' order. Same shell as
- * [SavePresetDialog].
+ * [ManagePresetsDialog].
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -3761,71 +3763,66 @@ private fun EqValuesDialog(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Row 1227 (owner 2026-12-14, «cuando toco el de guardar ajustes la ventana sale horrible, nada que ver con el nuevo diseño»):
+ * the app's own «name it» window — [iad1tya.echo.music.ui.component.DefaultDialog] laid out as
+ * [iad1tya.echo.music.ui.component.TextFieldDialog] («Crear lista», «Renombrar»): icon, sheet title, the floating field and
+ * the button pair, the keyboard up on open and «Done» saving. Its EQ action ids, strings and blank-name guard stay.
+ */
 @Composable
 private fun SavePresetDialog(
     onDismiss: () -> Unit,
     onSave: (String) -> Unit,
 ) {
     var name by remember { mutableStateOf("") }
+    val fieldColors = if (rememberAuraPanelSkin().darkGround) {
+        iad1tya.echo.music.ui.newui.auraFloatingTextFieldColors()
+    } else {
+        OutlinedTextFieldDefaults.colors()
+    }
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        delay(300)
+        runCatching { focusRequester.requestFocus() }
+    }
+    val tvOrCar = iad1tya.echo.music.ui.utils.rememberIsTvOrCar()
 
-    val skin = rememberAuraPanelSkin()
-    val ink = skin.ink
-    val accent = skin.accent
-    val blockShape = AbsoluteSmoothCornerShape(22.dp, 60)
-    val actionShape = AbsoluteSmoothCornerShape(18.dp, 60)
-
-    EqOverlayDialog(onDismiss = onDismiss) {
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(blockShape)
-                    .then(
-                        if (skin.darkGround) Modifier.background(Color.Transparent)
-                        else Modifier.background(MaterialTheme.colorScheme.surfaceContainer),
-                    )
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+    iad1tya.echo.music.ui.component.DefaultDialog(
+        onDismiss = onDismiss,
+        icon = { Icon(Icons.Rounded.Save, contentDescription = null) },
+        title = { Text(text = stringResource(R.string.eq_save_dialog_title)) },
+        buttons = {
+            TextButton(
+                onClick = { ActionLog.tap(ActionId.EQ_PROFILE_SAVE_CANCEL); onDismiss() },
+                modifier = Modifier.tvFocusable(tvOrCar, scaleFocused = 1f),
             ) {
-                Text(
-                    text = stringResource(R.string.eq_save_dialog_title),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = ink,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    placeholder = { Text(stringResource(R.string.eq_save_name_hint)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.medium,
-                    textStyle = MaterialTheme.typography.bodyMedium,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = accent,
-                        unfocusedBorderColor = skin.line,
-                    ),
-                )
+                Text(text = stringResource(R.string.cancel))
             }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            TextButton(
+                onClick = { ActionLog.tap(ActionId.EQ_PROFILE_SAVE_CONFIRM); if (name.isNotBlank()) onSave(name) },
+                enabled = name.isNotBlank(),
+                modifier = Modifier.tvFocusable(tvOrCar, scaleFocused = 1f),
             ) {
-                TextButton(onClick = { ActionLog.tap(ActionId.EQ_PROFILE_SAVE_CANCEL); onDismiss() }, shape = actionShape) {
-                    Text(text = stringResource(R.string.cancel))
-                }
-                iad1tya.echo.music.ui.component.AuraOutlinedButton(
-                    onClick = { ActionLog.tap(ActionId.EQ_PROFILE_SAVE_CONFIRM); if (name.isNotBlank()) onSave(name) },
-                    enabled = name.isNotBlank(),
-                    shape = actionShape,
-                ) {
-                    Text(text = stringResource(R.string.eq_save))
-                }
+                Text(text = stringResource(R.string.eq_save))
             }
-        }
+        },
+    ) {
+        OutlinedTextField(
+            value = name,
+            onValueChange = { name = it },
+            placeholder = { Text(stringResource(R.string.eq_save_name_hint)) },
+            singleLine = true,
+            colors = fieldColors,
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                imeAction = androidx.compose.ui.text.input.ImeAction.Done,
+            ),
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(
+                onDone = { ActionLog.tap(ActionId.EQ_PROFILE_SAVE_CONFIRM); if (name.isNotBlank()) onSave(name) },
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .focusRequester(focusRequester),
+        )
     }
 }
 
