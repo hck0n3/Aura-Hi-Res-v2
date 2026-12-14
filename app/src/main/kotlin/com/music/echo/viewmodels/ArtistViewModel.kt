@@ -456,6 +456,7 @@ class ArtistViewModel @Inject constructor(
         probedSections = sections
         val own = sections.filterNot { iad1tya.echo.music.ui.newui.isArtistGuestSectionTitle(it.title) }
         val albums = own.flatMap { it.items }.filterIsInstance<com.music.innertube.models.AlbumItem>().distinctBy { it.browseId }
+        val listedIds = sections.flatMap { it.items }.filterIsInstance<com.music.innertube.models.AlbumItem>().mapTo(HashSet()) { it.browseId }
         val repeated = albums.groupBy { iad1tya.echo.music.ui.screens.artist.ArtistDiscography.fold(it.title) + "|" + (it.year ?: 0) }
             .values.filter { it.size > 1 }.flatten()
         val shelved = own.filterNot { ArtistHomonyms.SINGLES_SHELF.containsMatchIn(it.title) }
@@ -537,7 +538,8 @@ class ArtistViewModel @Inject constructor(
                 searched++
                 val searchReads = java.util.concurrent.atomic.AtomicInteger(0)
                 val answer = runCatching {
-                    ArtistItemsViewModel.betterEditionAnswer(album, quality, name, artistId, searchReads, BETTER_EDITION_READS)
+                    // Row 1262 (third review): an edition the page already lists only when no other one is accepted.
+                    ArtistItemsViewModel.betterEditionAnswer(album, quality, name, artistId, searchReads, BETTER_EDITION_READS) { it in listedIds }
                 }.getOrElse { Result.failure(it) }
                 answer.getOrNull()?.let { AlbumEditions.record(album, it) }
                 if (answer.getOrNull() != null) recorded++

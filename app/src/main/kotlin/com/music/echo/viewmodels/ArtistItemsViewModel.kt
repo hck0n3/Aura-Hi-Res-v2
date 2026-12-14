@@ -1251,12 +1251,12 @@ constructor(
 
         /**
          * Row 1262: [browseId]'s page for a full-edition look — its album (artists with their channels, year) and songs ([FullEdition.Read],
-         * kept for the session) — its verdict stored as [fetchAlbumQuality]'s. Null when it could not be read or came back empty.
+         * kept for the session) — its verdict stored as [fetchAlbumQuality]'s. Null when it could not be read (no network). Third review:
+         * a page with no songs is YouTube's firm answer (an album gone, or not in this region) — kept as read, never taken.
          */
         internal suspend fun readEdition(browseId: String): FullEdition.Read? {
             FullEdition.readOf(browseId)?.let { return it }
             val page = YouTube.album(browseId).getOrNull() ?: return null
-            if (page.songs.isEmpty()) return null
             cacheAlbumQuality(browseId, page.songs)
             return FullEdition.keep(browseId, FullEdition.Read(page.album, page.songs.map { (it.duration ?: 0) to it.title }))
         }
@@ -1292,6 +1292,7 @@ constructor(
         /**
          * Review 4: [betterEdition] telling «none» apart from «not known»: a failure when the search did not answer or a hit could not
          * be judged (its read failed or the budget ran out) and none passed; success (the edition, or null: there is none) otherwise.
+         * Row 1262 third review: [listed] — an album the page already lists (by browse id), taken only when no other one is.
          */
         internal suspend fun betterEditionAnswer(
             album: AlbumItem,
@@ -1300,6 +1301,7 @@ constructor(
             artistId: String,
             reads: java.util.concurrent.atomic.AtomicInteger,
             maxReads: Int,
+            listed: (String) -> Boolean = { false },
         ): Result<AlbumItem?> {
             // Row 1221 (review): the floor only from an iTunes artist proven to be this one — never a namesake's track count.
             val floor = editionFloor(album, artistName, artistId)
@@ -1316,7 +1318,7 @@ constructor(
                 if (quality == null) unjudged = true
                 hit to quality
             }
-            val found = preferredEdition(judged, failing, floor)
+            val found = preferredEdition(judged, failing, floor, listed)
             return if (found == null && unjudged) Result.failure(IllegalStateException("not judged")) else Result.success(found)
         }
 
@@ -1437,10 +1439,19 @@ constructor(
          * Row 1262 second review: of [judged] hits (in search order, with their verdicts), those [acceptsEdition] takes, the explicit card
          * first, then the one with more songs ([FullEdition.answer]'s H7; row 486: explicit is never hidden); a tie keeps the search
          * order. Null when none is taken. Pure — the artist page's search ([betterEditionAnswer]) and the album page's ([answerEdition]).
+         * Third review: before all that, one the page does not already list ([listed]) — a «(Deluxe)» already on the page would leave
+         * the bundle's tile as it is ([AlbumEditions.withBetter] never lists an id twice): the explicit one still shows on its own tile.
          */
-        internal fun preferredEdition(judged: List<Pair<AlbumItem, AlbumQuality?>>, failing: AlbumQuality, floor: Int?): AlbumItem? =
+        internal fun preferredEdition(
+            judged: List<Pair<AlbumItem, AlbumQuality?>>,
+            failing: AlbumQuality,
+            floor: Int?,
+            listed: (String) -> Boolean = { false },
+        ): AlbumItem? =
             judged.filter { (_, quality) -> acceptsEdition(quality, failing, floor) }
-                .maxWithOrNull(compareBy<Pair<AlbumItem, AlbumQuality?>>({ it.first.explicit }, { it.second?.songCount }))?.first
+                .maxWithOrNull(
+                    compareBy<Pair<AlbumItem, AlbumQuality?>>({ !listed(it.first.browseId) }, { it.first.explicit }, { it.second?.songCount }),
+                )?.first
 
         /** Row 1222: the album search [betterEditionAnswer] makes for [album]'s other edition. */
         internal fun editionQuery(artistName: String, album: AlbumItem): String = "$artistName ${album.title}"

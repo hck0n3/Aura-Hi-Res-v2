@@ -151,6 +151,10 @@ object FullEdition {
     private val songHits = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
     private val budgets = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicInteger>()
 
+    // Third review: the candidates whose read failed, per look's album ("album|candidate"), for the session — one of them a retry leaves
+    // without a turn (the budget went to the next one) is still «not judged», never a «none».
+    private val failedReads = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
     fun readOf(browseId: String): Read? = reads[browseId]
 
     /**
@@ -178,18 +182,27 @@ object FullEdition {
 
     /**
      * [browseId] read within [reads]' budget of [maxReads] ([ArtistItemsViewModel.readEdition]); a read that failed gives its turn back
-     * and, unlike one the budget left out, tells [look] (review: a failed read is «not judged», never a «none»).
+     * and, unlike one the budget left out, tells [look] (review: a failed read is «not judged», never a «none») — third review: also
+     * when a later look of the same album leaves it without a turn.
      */
     internal suspend fun read(browseId: String, reads: java.util.concurrent.atomic.AtomicInteger, maxReads: Int, look: Look? = null): Read? {
         readOf(browseId)?.let { return it }
+        val failedKey = look?.let { "${it.albumId}|$browseId" }
         if (reads.incrementAndGet() > maxReads) {
             reads.decrementAndGet()
+            if (failedKey != null && failedKey in failedReads) look?.unread = true
             return null
         }
         return albumRead(browseId).also {
             if (it == null) {
                 reads.decrementAndGet()
                 look?.unread = true
+                if (failedKey != null) {
+                    if (failedReads.size >= 300) failedReads.clear()
+                    failedReads += failedKey
+                }
+            } else if (failedKey != null) {
+                failedReads -= failedKey
             }
         }
     }
