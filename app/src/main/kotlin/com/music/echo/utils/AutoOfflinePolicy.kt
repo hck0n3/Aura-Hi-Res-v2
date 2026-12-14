@@ -50,6 +50,15 @@ object AutoOfflinePolicy {
     fun automatic(manual: Boolean, auto: Boolean, online: Boolean, playbackOffline: Boolean = false): Boolean =
         !manual && auto && (!online || playbackOffline)
 
+    /**
+     * ¿Llega la app a internet? La lectura de las pantallas (fila 951): hay red ([online]) y la comprobación propia de la app
+     * no la dio por «sin internet» en ESTA red ([lackedInternetEpoch] == [epoch]) mientras Android no la validó. Sin exigir
+     * [validated]: una VPN, una red solo IPv6 o un portal ya firmado llevan tráfico y nunca lo reportan (fila 284). La usan
+     * `rememberOfflineState` y el reintento de la portada de una lista (fila 1236): una sola fórmula, no copias.
+     */
+    fun reachable(online: Boolean, lackedInternetEpoch: Long?, epoch: Long, validated: Boolean): Boolean =
+        online && !(lackedInternetEpoch == epoch && !validated)
+
     /** El retardo de arriba, como decisión y no como comparación suelta repartida por ahí. */
     fun shouldDeclareOffline(msWithoutNetwork: Long): Boolean =
         msWithoutNetwork >= OFFLINE_DEBOUNCE_MS

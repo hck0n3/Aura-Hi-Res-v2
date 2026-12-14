@@ -424,7 +424,13 @@ class OfflineFallbackGuardTest {
         assertTrue(state.contains("if (AppForeground.visible.value) checkInternet()"))
         assertTrue(main("MainActivity.kt").contains("NetworkState.refresh()\n        // On any tab: a network that arrived without validation while the app was off screen (or before it started) is asked.\n        iad1tya.echo.music.utils.NetworkState.checkInternet()"))
         // The screens read the verdict only on its own network and only while Android has not validated it.
-        assertTrue(main("utils/AutoOfflineMode.kt").contains("val reachable = online && !(lackedInternetEpoch == epoch && !validated)"))
+        // Row 1236 seventh review: one formula, shared with the list cover's retry (never copied).
+        assertTrue(
+            main("utils/AutoOfflineMode.kt").contains(
+                "val reachable = AutoOfflinePolicy.reachable(online = online, lackedInternetEpoch = lackedInternetEpoch, epoch = epoch, validated = validated)",
+            ),
+        )
+        assertTrue(main("utils/AutoOfflinePolicy.kt").contains("online && !(lackedInternetEpoch == epoch && !validated)"))
         assertTrue(main("ui/newui/AuraHomeScreen.kt").contains("(!isInternetAvailable(context) || (feedLackedInternetEpoch == networkEpoch && !networkValidated))"))
         val home = main("ui/screens/OfflineHome.kt")
         assertTrue(home.contains("} else if (automatic && online) {"))
