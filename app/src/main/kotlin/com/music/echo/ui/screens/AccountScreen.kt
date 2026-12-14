@@ -48,6 +48,9 @@ import iad1tya.echo.music.viewmodels.AccountContentType
 import iad1tya.echo.music.viewmodels.AccountViewModel
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
+import iad1tya.echo.music.ui.component.auraDrawnGround
+import iad1tya.echo.music.ui.component.auraDrawnGroundOn
+import androidx.compose.foundation.layout.fillMaxSize
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -77,8 +80,12 @@ fun AccountScreen(
         Modifier
     }
 
+    // Row 1296 (review): on the new design's flat ground this page paints the ground while drawing, the colour of its bar's plate
+    // (also darkened beside the split player); otherwise it stands on the theme's ground as before.
+    val drawnGround = auraDrawnGroundOn()
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = GridThumbnailHeight + if (gridItemSize == GridItemSize.BIG) 24.dp else (-24).dp),
+        modifier = if (drawnGround) Modifier.fillMaxSize().auraDrawnGround(true) else Modifier,
         // Registry row 518: the page draws its own bar over the grid, so the grid keeps the bar's height clear.
         contentPadding = LocalPlayerAwareWindowInsets.current
             .add(androidx.compose.foundation.layout.WindowInsets(top = iad1tya.echo.music.constants.AppBarHeight))

@@ -53,6 +53,17 @@ import iad1tya.echo.music.ui.newui.rememberAuraPanelSkin
 @Composable
 private fun auraPremium(): Boolean = rememberAuraPanelSkin().darkGround
 
+/**
+ * Row 1296 (review): the gate of [AuraTopAppBar]'s drawn plate (`perFrame`: the new design's dark, flat ground). A page that
+ * paints its own flat ground, or stands on the theme's, paints it with [auraDrawnGround] under this gate, so it is the same
+ * colour as that plate — also while the split player's two cards are darkened, when the composed [AuraPalette.Ground] is not.
+ */
+@Composable
+internal fun auraDrawnGroundOn(): Boolean = auraPremium() && AuraPalette.GroundDrawnPerFrame
+
+/** Row 1296 (review): [AuraPalette.GroundDrawn], read while drawing, behind this node when [on]; the modifier as it was otherwise. */
+internal fun Modifier.auraDrawnGround(on: Boolean): Modifier = if (on) drawBehind { drawRect(AuraPalette.GroundDrawn) } else this
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun auraTopBarColors(perFrame: Boolean): TopAppBarColors = TopAppBarDefaults.topAppBarColors(

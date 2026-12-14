@@ -90,4 +90,31 @@ class SplitCardsDarkenGuardTest {
         // Composed only where the split player is (MainActivity: `if (splitActive)`), so a phone never darkens.
         assertTrue(main("MainActivity.kt").contains("if (splitActive) {\n                                        iad1tya.echo.music.ui.newui.AuraSplitCardsFrame("))
     }
+    @Test
+    fun `a page that paints its own flat ground paints the bar plate's drawn colour, so no band beside the split player`() {
+        // Review of row 1296: the bar's plate is GroundDrawn (darkened with the cards); a page or a sticky header painting the
+        // composed Ground (never darkened) next to it showed a band with the split open. Same gate as the plate (`perFrame`).
+        val chrome = main("ui/component/AuraMaterialChrome.kt")
+        assertTrue(chrome.contains("val perFrame = premium && AuraPalette.GroundDrawnPerFrame"))
+        assertTrue(chrome.contains("internal fun auraDrawnGroundOn(): Boolean = auraPremium() && AuraPalette.GroundDrawnPerFrame"))
+        assertTrue(chrome.contains("internal fun Modifier.auraDrawnGround(on: Boolean): Modifier = if (on) drawBehind { drawRect(AuraPalette.GroundDrawn) } else this"))
+        val recognition = main("ui/screens/recognition/RecognitionHistoryScreen.kt")
+        assertTrue(recognition.contains("val drawnGround = iad1tya.echo.music.ui.component.auraDrawnGroundOn()"))
+        assertTrue(recognition.contains("        modifier = Modifier.auraDrawnGround(drawnGround),\n        // `MaterialTheme.colorScheme.background` IS the `Scaffold` default.\n        containerColor = if (drawnGround) Color.Transparent else ground,"))
+        assertTrue(recognition.contains(".then(if (drawnGround) Modifier.auraDrawnGround(true) else Modifier.background(if (auraDark) ground else MaterialTheme.colorScheme.surface))"))
+        val history = main("ui/screens/HistoryScreen.kt")
+        assertTrue(history.contains("val drawnHeaders = iad1tya.echo.music.ui.component.auraDrawnGroundOn()"))
+        assertEquals(1, history.split(".then(if (drawnHeaders) Modifier.auraDrawnGround(true) else Modifier.background(remoteHeaderBg))").size - 1)
+        assertEquals(2, history.split(".then(if (drawnHeaders) Modifier.auraDrawnGround(true) else Modifier.background(localHeaderBg))").size - 1)
+        assertEquals("every header fill is one of those three", 3, Regex("""\.background\((remote|local)HeaderBg\)""").findAll(history).count())
+        // Classic pages standing on the theme's ground under an AuraTopAppBar.
+        listOf("ui/screens/BrowseScreen.kt", "ui/screens/NewReleaseScreen.kt", "ui/screens/AccountScreen.kt").forEach {
+            assertTrue(it, main(it).contains("modifier = if (drawnGround) Modifier.fillMaxSize().auraDrawnGround(true) else Modifier,"))
+        }
+        assertTrue(main("ui/screens/artist/ArtistSongsScreen.kt").contains("modifier = Modifier.fillMaxSize().auraDrawnGround(drawnGround),"))
+        assertTrue(main("ui/screens/artist/ArtistAlbumsScreen.kt").contains("modifier = Modifier.fillMaxSize().auraDrawnGround(drawnGround)\n"))
+        val radar = main("ui/screens/library/ReleaseRadarScreen.kt")
+        assertTrue(radar.contains("modifier = Modifier.fillMaxSize().auraDrawnGround(drawnGround),"))
+        assertTrue(radar.contains("containerColor = if (drawnGround) Color.Transparent else MaterialTheme.colorScheme.background,"))
+    }
 }

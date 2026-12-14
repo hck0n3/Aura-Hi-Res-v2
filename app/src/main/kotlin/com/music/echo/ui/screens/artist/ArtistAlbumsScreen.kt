@@ -74,6 +74,8 @@ import iad1tya.echo.music.ui.component.LibraryAlbumGridItem
 import iad1tya.echo.music.ui.component.LocalMenuState
 import iad1tya.echo.music.utils.rememberEnumPreference
 import iad1tya.echo.music.viewmodels.ArtistAlbumsViewModel
+import iad1tya.echo.music.ui.component.auraDrawnGround
+import iad1tya.echo.music.ui.component.auraDrawnGroundOn
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -113,8 +115,11 @@ fun ArtistAlbumsScreen(
 
     val snackbarHostState = remember { SnackbarHostState() }
 
+    // Row 1296 (review): on the new design's flat ground this page paints the ground while drawing, the colour of its bar's plate
+    // (also darkened beside the split player); otherwise it stands on the theme's ground as before.
+    val drawnGround = auraDrawnGroundOn()
     BoxWithConstraints(
-        modifier = Modifier.fillMaxSize()
+        modifier = Modifier.fillMaxSize().auraDrawnGround(drawnGround)
     ) {
         // Panel-relative columns (split-screen aware): phone / narrow pane keeps 3; a wider content
         // pane adds columns instead of stretching 3 oversized cards.

@@ -90,6 +90,7 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
+import iad1tya.echo.music.ui.component.auraDrawnGround
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -212,6 +213,9 @@ fun RecognitionHistoryScreen(
     val skin = rememberAuraPanelSkin()
     val auraDark = skin.darkGround
     val ground = if (auraDark) AuraPalette.Ground else MaterialTheme.colorScheme.background
+    // Row 1296 (review): on the new design's flat ground the page and its date headers paint the ground while drawing, the
+    // colour of the bar's plate (also darkened beside the split player).
+    val drawnGround = iad1tya.echo.music.ui.component.auraDrawnGroundOn()
 
     // Owner 2026-12-12 chose «A · Como el iPhone» (row 1115) for the phone with the new design; a tablet / wide window, the
     // TV's «Gestionar», the car and a light ground keep the page below.
@@ -233,8 +237,9 @@ fun RecognitionHistoryScreen(
     }
 
     Scaffold(
+        modifier = Modifier.auraDrawnGround(drawnGround),
         // `MaterialTheme.colorScheme.background` IS the `Scaffold` default.
-        containerColor = ground,
+        containerColor = if (drawnGround) Color.Transparent else ground,
         topBar = {
             iad1tya.echo.music.ui.component.AuraTopAppBar(
                 deepGround = false, // Row 1131 review: this page paints its own flat ground.
@@ -390,7 +395,7 @@ fun RecognitionHistoryScreen(
                                     // painting, or the new UI gets a light stripe on black.
                                     val headerModifier = Modifier
                                         .fillMaxWidth()
-                                        .background(if (auraDark) ground else MaterialTheme.colorScheme.surface)
+                                        .then(if (drawnGround) Modifier.auraDrawnGround(true) else Modifier.background(if (auraDark) ground else MaterialTheme.colorScheme.surface))
                                     // Same date header as Historial: the Aura section header on the Aura ground.
                                     if (auraDark) {
                                         AuraSectionHeader(title = label, modifier = headerModifier)

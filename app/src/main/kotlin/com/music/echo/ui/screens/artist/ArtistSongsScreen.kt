@@ -72,6 +72,8 @@ import iad1tya.echo.music.utils.rememberPreference
 import iad1tya.echo.music.viewmodels.ArtistSongsViewModel
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
+import iad1tya.echo.music.ui.component.auraDrawnGround
+import iad1tya.echo.music.ui.component.auraDrawnGroundOn
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -114,8 +116,11 @@ fun ArtistSongsScreen(
     val fabHaze = remember { HazeState() }
     val fabGlass = LocalShellHazeState.current != null && !rememberLeanMode()
 
+    // Row 1296 (review): on the new design's flat ground this page paints the ground while drawing, the colour of its bar's plate
+    // (also darkened beside the split player); otherwise it stands on the theme's ground as before.
+    val drawnGround = auraDrawnGroundOn()
     Box(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().auraDrawnGround(drawnGround),
     ) {
         LazyColumn(
             state = lazyListState,

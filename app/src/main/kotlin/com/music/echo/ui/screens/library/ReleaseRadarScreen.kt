@@ -63,6 +63,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
+import iad1tya.echo.music.ui.component.auraDrawnGround
+import iad1tya.echo.music.ui.component.auraDrawnGroundOn
+import androidx.compose.ui.graphics.Color
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -93,6 +96,7 @@ fun ReleaseRadarScreen(
     // Spotify Release Radar parity: weekly worker + stale refresh on open (6h gate), album art/artist/year
     // per row, tap opens album/{playId}, play button runs full album radio. No further gaps found.
 
+    val drawnGround = auraDrawnGroundOn()
     Scaffold(
         topBar = {
             iad1tya.echo.music.ui.component.AuraTopAppBar(
@@ -125,7 +129,10 @@ fun ReleaseRadarScreen(
                 },
             )
         },
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().auraDrawnGround(drawnGround),
+        // Row 1296 (review): on the new design's flat ground the page paints the ground while drawing, the colour of its bar's
+        // plate (also darkened beside the split player); otherwise the Scaffold's default, the theme's ground, as before.
+        containerColor = if (drawnGround) Color.Transparent else MaterialTheme.colorScheme.background,
     ) { paddingValues ->
         LazyColumn(
             state = lazyListState,

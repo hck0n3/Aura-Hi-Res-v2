@@ -134,6 +134,7 @@ import iad1tya.echo.music.ui.newui.auraWindowInfo
 import iad1tya.echo.music.ui.newui.rememberAuraTopChromeScroll
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
+import iad1tya.echo.music.ui.component.auraDrawnGround
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -159,6 +160,9 @@ fun HistoryScreen(
     val bloom = rememberAuraBloom(mediaMetadata?.id)
     val remoteHeaderBg = if (auraDark) AuraPalette.Ground else MaterialTheme.colorScheme.background
     val localHeaderBg = if (auraDark) AuraPalette.Ground else MaterialTheme.colorScheme.surface
+    // Row 1296 (review): on the new design's flat ground the sticky date headers paint the ground while drawing, like the page
+    // under them and the dial band (also darkened beside the split player).
+    val drawnHeaders = iad1tya.echo.music.ui.component.auraDrawnGroundOn()
 
     var inSelectMode by rememberSaveable { mutableStateOf(false) }
     val selection = rememberSaveable(
@@ -497,7 +501,7 @@ fun HistoryScreen(
                             auraDark = auraDark,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(remoteHeaderBg)
+                                .then(if (drawnHeaders) Modifier.auraDrawnGround(true) else Modifier.background(remoteHeaderBg))
                         )
                     }
 
@@ -596,7 +600,7 @@ fun HistoryScreen(
                                 trailing = if (periodList) pluralStringResource(R.plurals.n_song, dateEvents.size, dateEvents.size) else null,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .background(localHeaderBg)
+                                    .then(if (drawnHeaders) Modifier.auraDrawnGround(true) else Modifier.background(localHeaderBg))
                                     .padding(horizontal = AURA_BITCHORD_GUTTER + 6.dp),
                             )
                         } else {
@@ -605,7 +609,7 @@ fun HistoryScreen(
                             auraDark = auraDark,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(localHeaderBg)
+                                .then(if (drawnHeaders) Modifier.auraDrawnGround(true) else Modifier.background(localHeaderBg))
                         )
                         }
                     }
