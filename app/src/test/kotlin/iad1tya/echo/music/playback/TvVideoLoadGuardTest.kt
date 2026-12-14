@@ -88,7 +88,7 @@ class TvVideoLoadGuardTest {
         assertTrue(prefetch.contains("nextVideoResolve = id to service.scope.launch(Dispatchers.IO) {"))
         val await = coordinator.substringAfter("private suspend fun awaitNextVideoPrefetch(id: String): ResolvedVideo? {")
             .substringBefore("\n    }\n")
-        assertTrue(await.contains("nextVideoResolve?.takeIf { it.first == id }?.second"))
+        assertTrue(await.contains("listOfNotNull(nextVideoResolve, currentVideoResolve).filter { it.first == id }.map { it.second }"))
         assertTrue(await.indexOf("job.join()") in 0 until await.indexOf("MusicService.videoUrlCache[id]"))
         assertTrue(
             "read as the cache HIT reads it",
@@ -98,7 +98,7 @@ class TvVideoLoadGuardTest {
         assertTrue(
             "only the first try of an id; a retry with another format keeps the ladder",
             live.indexOf("val prefetched = if (attempt == 0) awaitNextVideoPrefetch(id) else null") in 0 until
-                live.indexOf("?: resolveVideoDownTheLadder(id, maxH, attempt)"),
+                live.indexOf("startAttempt = if (walked != null) firstRungAfterSpeculative else attempt,"),
         )
         // The queue and the player are never touched: the soft «Música» exit (row 389) needs a single tracked video item.
         for (banned in listOf("replaceMediaItem", "videoModeItems[", "prepare(", "_videoUrl.value =", "_videoMode.value =")) {
