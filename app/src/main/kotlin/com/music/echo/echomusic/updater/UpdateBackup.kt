@@ -113,9 +113,10 @@ object UpdateBackup {
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> writeMediaStore(ctx, name, anchor)
             else -> UpdateBackupFlow.Result(null, false)
         }
-        // Row 1176: only a VERIFIED copy of a library that did not shrink becomes the new reference (size and name), so the
-        // last full copy keeps being protected while the library is shrunk. Twelfth review: «shrunk» decides nothing else.
-        if (result.verified && !shrunk && result.copy != null) {
+        // Row 1176: only a copy of a library that did not shrink becomes the new reference (size and name), so the last full
+        // copy keeps being protected while the library is shrunk. Twelfth review: «shrunk» decides nothing else. Thirteenth:
+        // an unverified copy too (UpdateBannerRules.becomesReference) — its complete `.part` is kept with it.
+        if (UpdateBannerRules.becomesReference(result.copy, shrunk) && result.copy != null) {
             ctx.dataStore.edit {
                 it[UpdateBackupLastSizeKey] = size
                 it[UpdateBackupAnchorKey] = result.copy

@@ -303,12 +303,13 @@ object UpdateBannerRules {
      * (0 = unknown); only names of this pattern are ever deleted. A copy and its `.part` (same stamp) count as one.
      * Kept:
      * - the [BACKUP_KEEP] newest stamps that have a finished copy;
-     * - the LARGEST file (a ZIP's size follows the library's) with its stamp: the biggest library survives a shrink, a
-     *   wipe, a reinstall or lost settings, with no stored size; an unknown size (0) never counts as the largest. It may
-     *   be a `.part` (a complete one next to a copy cut short, or from a provider whose copies always fail);
+     * - the LARGEST file of a stamp that has a finished copy (the copy, or the complete `.part` next to a copy cut short)
+     *   with its stamp — a ZIP's size follows the library's, so the biggest library survives a shrink, a wipe, a reinstall
+     *   or lost settings with no stored size; an unknown size (0) never counts. Thirteenth review: a `.part` with no copy
+     *   next to it (it may be an export cut short) never takes this place from a finished copy;
      * - the [anchor] (the last full copy, if known and present), [keep] and [alsoKeep] with their stamps;
-     * - at most [ORPHAN_PARTS_KEEP] `.part` files with no finished copy next to them: the largest file if it is one, then
-     *   the newest.
+     * - at most [ORPHAN_PARTS_KEEP] `.part` files with no finished copy next to them: the largest of them first (a
+     *   provider whose copies always fail leaves only those), then the newest.
      * [finished] false (the write made no finished copy): no finished copy and no `.part` with one goes — only orphan `.part`
      * files beyond those kept, so a provider whose copies always fail does not pile them up.
      */
@@ -321,11 +322,15 @@ object UpdateBannerRules {
     ): List<String> {
         val ours = files.keys.filter { backupStamp(it) != null }
         val withCopy = ours.filter(::isPreUpdateBackup).map { backupStamp(it)!! }.toSet()
-        val largest = ours.filter { (files[it] ?: 0L) > 0L }.maxByOrNull { files.getValue(it) }
         val orphans = ours.filter { isPartialBackup(it) && backupStamp(it) !in withCopy }
+        // Equal sizes: the newest.
+        fun largestOf(names: List<String>) = names.filter { (files[it] ?: 0L) > 0L }
+            .maxWithOrNull(compareBy<String>({ files.getValue(it) }, { backupStamp(it)!! + "|" + it }))
+        val largestCopy = largestOf(ours - orphans.toSet())
+        val largestOrphan = largestOf(orphans)
         val keptStamps = withCopy.sortedDescending().take(BACKUP_KEEP).toSet() +
-            (listOfNotNull(largest?.takeIf { it !in orphans }, anchor?.takeIf { it in files }) + keep + alsoKeep).mapNotNull(::backupStamp)
-        val orphansKept = (listOfNotNull(largest?.takeIf { it in orphans }) + orphans.sortedByDescending { backupStamp(it)!! + "|" + it })
+            (listOfNotNull(largestCopy, anchor?.takeIf { it in files }) + keep + alsoKeep).mapNotNull(::backupStamp)
+        val orphansKept = (listOfNotNull(largestOrphan) + orphans.sortedByDescending { backupStamp(it)!! + "|" + it })
             .distinct().take(ORPHAN_PARTS_KEEP).toSet()
         return ours.filter { n ->
             when {
@@ -350,4 +355,12 @@ object UpdateBannerRules {
      */
     fun libraryShrunk(librarySize: Int, lastFullSize: Int): Boolean =
         iad1tya.echo.music.backup.AutoBackupPolicy.isShrunk(librarySize, lastFullSize)
+
+    /**
+     * Row 1176: whether the copy just written ([copy], null = none) becomes the reference — the last full copy (anchor) and
+     * its library size. Thirteenth review: any finished copy of a library that did not shrink, verified or not; on a provider
+     * that reports no size (its copies are never verified, and no copy can be the «largest») this is what keeps the
+     * biggest library's copy, with its complete `.part` in the same stamp.
+     */
+    fun becomesReference(copy: String?, shrunk: Boolean): Boolean = copy != null && !shrunk
 }

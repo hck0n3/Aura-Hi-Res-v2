@@ -207,4 +207,39 @@ class UpdateBackupFlowTest {
         assertTrue(folder.complete(name(1), 20_000))
         assertTrue(folder.finished().size <= UpdateBannerRules.BACKUP_KEEP + 1)
     }
+
+    @Test
+    fun `a provider with no sizes keeps the biggest library through a wipe, by the reference written as beforeInstall does`() {
+        // Thirteenth review: such a provider never verifies and no copy can be the «largest»; the reference (anchor and
+        // library size) is written after any finished copy of a library that did not shrink, as UpdateBackup.beforeInstall.
+        val folder = FakeFolder(canRename = false, reportsSize = false)
+        var lastSize = 0
+        var anchor: String? = null
+        fun update(day: Int, songs: Int) {
+            folder.librarySize = songs * 10
+            val shrunk = UpdateBannerRules.libraryShrunk(songs, lastSize)
+            val result = UpdateBackupFlow.write(folder, name(day), anchor)
+            if (UpdateBannerRules.becomesReference(result.copy, shrunk)) {
+                lastSize = songs
+                anchor = result.copy
+            }
+        }
+        update(1, 2_000)
+        for (day in 2..9) update(day, 50)
+        assertEquals(name(1), anchor)
+        assertTrue("a complete 20 000 file remains", folder.files.values.any { it.size == 20_000 })
+        assertTrue(folder.complete(part(1), 20_000))
+    }
+
+    @Test
+    fun `a bigger orphan part never takes the largest copy's place`() {
+        // Thirteenth review: an orphan part may be an export cut short; the biggest finished copy stays anyway.
+        val folder = FakeFolder()
+        folder.files[name(1)] = ByteArray(10_000) { 7 }
+        folder.files[part(2)] = ByteArray(12_000) { 7 }
+        folder.librarySize = 1_000
+        for (day in 3..9) UpdateBackupFlow.write(folder, name(day), anchor = null)
+        assertTrue(folder.complete(name(1), 10_000))
+        assertTrue("and the orphan part keeps its own place", part(2) in folder.files)
+    }
 }

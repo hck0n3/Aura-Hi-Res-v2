@@ -371,9 +371,10 @@ class UpdateBannerGuardTest {
             assertTrue(rules, xml.contains("path=\"update_install_marker.xml\" />"))
         }
         // Row 1176: a shrunk library never becomes the new reference. Tenth review: the last full copy's name is remembered,
-        // and only a VERIFIED copy of a library that did not shrink replaces size and name.
+        // and only a copy of a library that did not shrink replaces size and name.
         assertTrue(backup.contains("val shrunk = UpdateBannerRules.libraryShrunk(size, prefs[UpdateBackupLastSizeKey] ?: 0)"))
-        assertTrue(backup.contains("if (result.verified && !shrunk && result.copy != null) {\n            ctx.dataStore.edit {\n                it[UpdateBackupLastSizeKey] = size\n                it[UpdateBackupAnchorKey] = result.copy"))
+        // Thirteenth review: and an unverified one (a provider with no sizes), through the tested rule.
+        assertTrue(backup.contains("if (UpdateBannerRules.becomesReference(result.copy, shrunk) && result.copy != null) {\n            ctx.dataStore.edit {\n                it[UpdateBackupLastSizeKey] = size\n                it[UpdateBackupAnchorKey] = result.copy"))
         assertFalse(backup.contains("UpdateBackupShrunkCopyKey"))
         assertEquals(1, Regex("it\\[UpdateBackupLastSizeKey\\] = ").findAll(backup).count())
         assertEquals(1, Regex("it\\[UpdateBackupAnchorKey\\] = ").findAll(backup).count())

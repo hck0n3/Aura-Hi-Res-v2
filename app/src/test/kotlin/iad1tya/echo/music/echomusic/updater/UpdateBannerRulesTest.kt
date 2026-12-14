@@ -292,6 +292,10 @@ class UpdateBannerRulesTest {
         assertFalse("a finished copy is not partial", UpdateBannerRules.isPreUpdateBackup(partial))
         assertFalse(UpdateBannerRules.isPartialBackup("mine.part"))
         assertEquals(emptyList<String>(), UpdateBannerRules.backupsToDelete((folder + partial + "mine.part").associateWith { 1L }, keep = name))
+        // Thirteenth review: any finished copy of a library that did not shrink becomes the reference, verified or not.
+        assertTrue(UpdateBannerRules.becomesReference("copy", shrunk = false))
+        assertFalse(UpdateBannerRules.becomesReference("copy", shrunk = true))
+        assertFalse(UpdateBannerRules.becomesReference(null, shrunk = false))
         assertTrue(UpdateBannerRules.libraryShrunk(librarySize = 40, lastFullSize = 100))
         assertFalse(UpdateBannerRules.libraryShrunk(60, 100))
         assertFalse("no reference yet", UpdateBannerRules.libraryShrunk(1, 0))
