@@ -5,6 +5,7 @@ import com.music.innertube.models.Artist
 import com.music.innertube.models.BrowseEndpoint
 import com.music.innertube.models.PlaylistPanelVideoRenderer
 import com.music.innertube.models.SongItem
+import com.music.innertube.models.Tabs
 import com.music.innertube.models.WatchEndpoint
 import com.music.innertube.models.oddElements
 import com.music.innertube.models.splitBySeparator
@@ -21,6 +22,22 @@ data class NextResult(
 )
 
 object NextPage {
+    /**
+     * Aura row 1205: the «Related» tab's endpoint of a watch page. Found by what it is (page type MUSIC_PAGE_TYPE_TRACK_RELATED, or a
+     * browse id starting «MPTRt»), not by its place: YouTube Music now sends Up next · Lyrics · Comments · Related, so the third tab
+     * (the old place, still the fallback for the three-tab layout) is Comments, which has no endpoint.
+     */
+    fun relatedTabEndpoint(tabs: List<Tabs.Tab>?): BrowseEndpoint? {
+        val endpoints = tabs.orEmpty().map { it.tabRenderer.endpoint?.browseEndpoint }
+        return endpoints.firstOrNull { endpoint ->
+            endpoint != null && (
+                endpoint.browseEndpointContextSupportedConfigs?.browseEndpointContextMusicConfig?.pageType ==
+                    BrowseEndpoint.BrowseEndpointContextSupportedConfigs.BrowseEndpointContextMusicConfig.MUSIC_PAGE_TYPE_TRACK_RELATED ||
+                    endpoint.browseId.startsWith("MPTRt")
+                )
+        } ?: endpoints.getOrNull(2)
+    }
+
     fun fromPlaylistPanelVideoRenderer(renderer: PlaylistPanelVideoRenderer): SongItem? {
         val longByLineRuns = renderer.longBylineText?.runs?.splitBySeparator() ?: return null
 
