@@ -115,12 +115,14 @@ internal object ArtistReleaseBuilds {
      * (that release stays for later). A release leaves the list only once answered. [build]: one release's answer ([Built]). Review: a
      * release answered before (this session, or kept on the phone) is shown from its answer at once — never built, never counted as a
      * batch; one whose tracklist could not be read goes to the back of the list (not again in this page), and is left for the process
-     * after [MAX_READ_FAILURES].
+     * after [MAX_READ_FAILURES] — counted only when another of its batch answered (the network did; second review: offline, nobody
+     * watching, every read «fails», so a batch with no answer stops the page and counts nothing). [onAnswered] gets the artist's
+     * answers as they stand then (this page's included), never read again after a [bound].
      */
     suspend fun next(
         listId: String,
         maxBatches: Int = ArtistGuestBacklog.MAX_EMPTY_BATCHES,
-        onAnswered: (artistId: String) -> Unit = {},
+        onAnswered: (artistId: String, answers: Map<String, YTItem?>) -> Unit = { _, _ -> },
         build: suspend (Candidate) -> Built,
     ): Page {
         val entry = synchronized(entries) { entries[listId] } ?: return Page(emptyList(), more = false)
@@ -128,10 +130,13 @@ internal object ArtistReleaseBuilds {
         return entry.lock.withLock {
             val found = ArrayList<YTItem>()
             synchronized(entry.pending) {
-                val known = entry.pending.filter { answers.containsKey(it.key.value) || (readFailures[it.key.value] ?: 0) >= MAX_READ_FAILURES }
-                entry.pending.removeAll(known.toSet())
-                known.mapNotNullTo(found) { answers[it.key.value]?.tile }
+                // Second review: one look at the answers — a [bound] meanwhile never takes a release out without its tile.
+                val known = entry.pending.mapNotNull { candidate -> answers[candidate.key.value]?.let { candidate to it } }
+                val given = entry.pending.filter { (readFailures[it.key.value] ?: 0) >= MAX_READ_FAILURES }
+                entry.pending.removeAll((known.map { it.first } + given).toSet())
+                known.mapNotNullTo(found) { it.second.tile }
             }
+            val pageAnswers = java.util.Collections.synchronizedMap(HashMap<String, YTItem?>())
             val tried = HashSet<String>()
             var failed = false
             var answered = false
@@ -156,6 +161,7 @@ internal object ArtistReleaseBuilds {
                                 bound(entry.artistId)
                                 answers[candidate.key.value] = Answer(result.tile)
                                 answeredBy.merge(entry.artistId, setOf(candidate.key.value)) { old, new -> old + new }
+                                pageAnswers[candidate.key.value] = result.tile
                                 answered = true
                             }
                             result
@@ -163,7 +169,8 @@ internal object ArtistReleaseBuilds {
                     }.awaitAll()
                 }
                 val done = batch.filterIndexedTo(HashSet()) { index, _ -> results[index].answered }
-                val unreadable = batch.filterIndexed { index, _ -> !results[index].answered && results[index].unreadable }
+                // Second review: an unread tracklist counts only when the network answered another release of the batch.
+                val unreadable = if (done.isEmpty()) emptyList() else batch.filterIndexed { index, _ -> !results[index].answered && results[index].unreadable }
                 synchronized(entry.pending) {
                     entry.pending.removeAll { it in done || it in unreadable }
                     unreadable.filter { (readFailures.merge(it.key.value, 1) { a, b -> a + b } ?: 0) < MAX_READ_FAILURES }.forEach(entry.pending::addLast)
@@ -171,7 +178,7 @@ internal object ArtistReleaseBuilds {
                 if (done.size + unreadable.size < batch.size) failed = true
                 results.mapNotNullTo(found) { it.tile }
             }
-            if (answered) runCatching { onAnswered(entry.artistId) }
+            if (answered) runCatching { onAnswered(entry.artistId, answersOf(entry.artistId) + synchronized(pageAnswers) { HashMap(pageAnswers) }) }
             val left = synchronized(entry.pending) { entry.pending.isNotEmpty() }
             Page(found.distinctBy { it.id }, more = left && !failed && found.isNotEmpty(), batches = batches)
         }

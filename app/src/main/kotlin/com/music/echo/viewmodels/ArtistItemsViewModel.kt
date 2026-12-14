@@ -232,6 +232,17 @@ private val EP_OR_SINGLE = Regex("(?i)[-–—]\\s*(ep|single)\\b|\\((?:ep|singl
 fun isEpOrSingle(title: String): Boolean = EP_OR_SINGLE.containsMatchIn(title)
 
 /**
+ * Row 1288 (second review): the iTunes hit a missing [title] is built from, among [hits] of its [reconKey] («X - Single» and «X» share
+ * it) — one of the title's own type (single/EP or not), the fullest; the other type only in the Albums list, never in the Singles &
+ * EP one (an album built there would repeat his Albums, rows 16/292). Pure.
+ */
+internal fun buildHitFor(title: String, hits: List<ItunesAlbumHit>, isSinglesSection: Boolean): ItunesAlbumHit? {
+    val sameKey = hits.filter { reconKey(it.title) == reconKey(title) }
+    val sameType = sameKey.filter { isEpOrSingle(it.title) == isEpOrSingle(title) }
+    return sameType.ifEmpty { if (isSinglesSection) emptyList() else sameKey }.maxByOrNull { it.trackCount }
+}
+
+/**
  * Row 1286: a Spotify or Deezer release ([name], of their type [kind]) under the name iTunes would give it — «- Single» / «- EP» on a single
  * or an EP, so the completion's Albums / Singles rules ([isEpOrSingle]) read it as they read iTunes' own.
  */
@@ -2291,9 +2302,8 @@ constructor(
         // Row 1288 (owner, point 16): a release its searches answered with nothing — no album, no list — is built from its songs at the
         // list's end, as it is scrolled ([ArtistReleaseBuilds]): Apple's from the store it was read from, Spotify's and Deezer's by id.
         val builds = missing.filter { reconKey(it) in answered && reconKey(it) !in emitted }.distinctBy { reconKey(it) }.mapNotNull { title ->
-            // Review: «X - Single» and «X» share a key — the album (the fullest) is built, never the single's tracks under its name.
-            val apple = itunesMeta.filter { reconKey(it.title) == reconKey(title) && it.collectionId?.let(storeOfRelease::containsKey) == true }
-                .maxWithOrNull(compareBy<ItunesAlbumHit>({ !isEpOrSingle(it.title) }, { it.trackCount }))
+            // Review: «X - Single» and «X» share a key — the one of the title's own type is built ([buildHitFor]).
+            val apple = buildHitFor(title, itunesMeta.filter { it.collectionId?.let(storeOfRelease::containsKey) == true }, isSinglesSection)
             val appleId = apple?.collectionId
             val store = storeReleases.firstOrNull { storeCompletionTitle(it.release.name, it.release.kind) == title }
             when {

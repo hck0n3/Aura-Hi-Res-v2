@@ -1,5 +1,6 @@
 package iad1tya.echo.music.viewmodels
 
+import com.music.innertube.models.YTItem
 import iad1tya.echo.music.ui.screens.artist.ArtistExtraSources
 import iad1tya.echo.music.ui.screens.artist.ArtistGuestBacklog
 import iad1tya.echo.music.ui.screens.artist.ArtistLists
@@ -115,13 +116,54 @@ class ArtistReleaseBuildsTest {
         assertEquals(1, asked.count { it == "1" })
         assertTrue(ArtistReleaseBuilds.hasMore(unread))
         asked.clear()
-        assertTrue(ArtistReleaseBuilds.next(unread, build = build).found.isEmpty())
+        // Second review: alone in its batch, nothing proves the network answered — the page stops and nothing is counted.
+        val alone = ArtistReleaseBuilds.next(unread, build = build)
+        assertTrue(alone.found.isEmpty())
+        assertFalse(alone.more)
         assertEquals(listOf("1"), asked)
+        assertTrue("not counted without an answer", ArtistReleaseBuilds.hasMore(unread))
+        // With another release answered in its batch: its second failed read, left for the process.
+        ArtistReleaseBuilds.offer(unread, "UCunread", listOf(candidate(1, "de"), candidate(15, "de")))
+        asked.clear()
+        assertTrue(ArtistReleaseBuilds.next(unread, build = build).found.isEmpty())
+        assertEquals(listOf("1", "15"), asked)
         assertFalse("left after its second failed read", ArtistReleaseBuilds.hasMore(unread))
         ArtistReleaseBuilds.offer(unread, "UCunread", listOf(candidate(1, "de")))
         asked.clear()
         ArtistReleaseBuilds.next(unread, build = build)
         assertTrue("not again this process", asked.isEmpty())
+    }
+
+    @Test
+    fun `second review - offline, a page reads one batch and stops, and no release is given up for it`() = runBlocking {
+        val list = ArtistReleaseBuilds.ownList("UCoffline", "MPAD_offline")
+        val asked = ArrayList<String>()
+        val offline: suspend (ArtistReleaseBuilds.Candidate) -> ArtistReleaseBuilds.Built = { asked += it.key.id; ArtistReleaseBuilds.Built(false, null, unreadable = true) }
+        repeat(2) {
+            ArtistReleaseBuilds.offer(list, "UCoffline", (1..30).map { candidate(it, "pt") })
+            asked.clear()
+            val page = ArtistReleaseBuilds.next(list, build = offline)
+            assertEquals(1, page.batches)
+            assertEquals((1..ArtistGuestBacklog.BATCH).map { "$it" }, asked)
+            assertFalse(page.more)
+        }
+        // Back online: the same releases are built (none was given up), the first one first.
+        asked.clear()
+        ArtistReleaseBuilds.next(list) { asked += it.key.id; ArtistReleaseBuilds.Built(true, null) }
+        assertEquals("1", asked.first())
+    }
+
+    @Test
+    fun `second review - what is written to the phone is the page's answers, even if a bound cleared them meanwhile`() = runBlocking {
+        val list = ArtistReleaseBuilds.ownList("UCsnapshot", "MPAD_snapshot")
+        ArtistReleaseBuilds.offer(list, "UCsnapshot", listOf(candidate(1, "nl"), candidate(2, "nl")))
+        var written: Map<String, YTItem?> = emptyMap()
+        ArtistReleaseBuilds.next(list, onAnswered = { _, answers -> written = answers }) { release ->
+            // While release 2 is built, 201 other artists are opened: the process's answers are cleared.
+            if (release.key.id == "2") (0..200).forEach { ArtistReleaseBuilds.firstRead("UCsnap$it") }
+            ArtistReleaseBuilds.Built(true, null)
+        }
+        assertEquals(setOf(candidate(1, "nl").key.value, candidate(2, "nl").key.value), written.keys)
     }
 
     @Test
@@ -150,7 +192,9 @@ class ArtistReleaseBuildsTest {
         assertTrue(items.contains("val builds = missing.filter { reconKey(it) in answered && reconKey(it) !in emitted }"))
         // Review: answered only when both searches did (offline is no «nothing»); the album's own tracks, never the single's; one store.
         assertTrue(items.contains("if (albumSearch.isSuccess && playlistSearch.isSuccess) answered.add(key)"))
-        assertTrue(items.contains(".maxWithOrNull(compareBy<ItunesAlbumHit>({ !isEpOrSingle(it.title) }, { it.trackCount }))"))
+        assertTrue(items.contains("val apple = buildHitFor(title, itunesMeta.filter { it.collectionId?.let(storeOfRelease::containsKey) == true }, isSinglesSection)"))
+        // Second review: the memoized answers read once, so a bound meanwhile never drops a tile.
+        assertTrue(builds.contains("val known = entry.pending.mapNotNull { candidate -> answers[candidate.key.value]?.let { candidate to it } }"))
         assertTrue(items.contains("            .awaitAll()\n            // Review: in the stores' order"))
         assertTrue(items.contains(".onEach { (store, hits) -> hits.forEach { hit -> hit.collectionId?.let { storeOfRelease.putIfAbsent(it, store) } } }"))
         // The completion only lists them: nothing is built before the list's end is in sight.

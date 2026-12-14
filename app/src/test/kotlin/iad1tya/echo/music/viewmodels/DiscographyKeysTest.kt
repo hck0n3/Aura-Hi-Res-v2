@@ -825,4 +825,25 @@ class DiscographyKeysTest {
         assertEquals(reconKey("Solo - Single"), reconKey(storeCompletionTitle("Solo", "SINGLE")))
         assertEquals(reconKey("Regreso a Ti - EP"), reconKey(storeCompletionTitle("Regreso a Ti", "ALBUM")))
     }
+
+    // ── Row 1288 (second review): the release built is of the title's own type ──
+
+    @Test fun aMissingSingleIsBuiltFromTheSingleAndAnAlbumFromTheAlbum() {
+        val single = iad1tya.echo.music.utils.ItunesAlbumHit("Solo - Single", 1, null, collectionId = "1")
+        val album = iad1tya.echo.music.utils.ItunesAlbumHit("Solo", 11, null, collectionId = "2")
+        val deluxe = iad1tya.echo.music.utils.ItunesAlbumHit("Solo (Deluxe)", 15, null, collectionId = "3")
+        assertEquals(reconKey("Solo - Single"), reconKey("Solo"))
+        // The Singles & EP list: the single, never the album (it would repeat his Albums, rows 16 and 292).
+        assertSame(single, buildHitFor("Solo - Single", listOf(album, single), isSinglesSection = true))
+        assertNull(buildHitFor("Solo - Single", listOf(album), isSinglesSection = true))
+        // The Albums list: each its own type; the other one only when its own is not there.
+        assertSame(single, buildHitFor("Solo - Single", listOf(album, single), isSinglesSection = false))
+        assertSame(album, buildHitFor("Solo", listOf(single, album), isSinglesSection = false))
+        assertSame(album, buildHitFor("Solo - Single", listOf(album), isSinglesSection = false))
+        assertSame(single, buildHitFor("Solo", listOf(single), isSinglesSection = false))
+        // Of one type, the fullest.
+        val fuller = iad1tya.echo.music.utils.ItunesAlbumHit("Solo", 14, null, collectionId = "4")
+        assertSame(fuller, buildHitFor("Solo", listOf(album, single, fuller), isSinglesSection = false))
+        assertNull(buildHitFor("Otra", listOf(album, single, deluxe), isSinglesSection = false))
+    }
 }

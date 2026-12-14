@@ -2006,22 +2006,21 @@ class ArtistViewModel @Inject constructor(
                 readKept(appContext, artistId)?.builtAnswers
                     ?.let { ArtistReleaseBuilds.restore(ArtistCompletedData.keptGuestAnswers(it, emptyMap(), System.currentTimeMillis())) }
             }
-            return ArtistReleaseBuilds.next(list, maxBatches, onAnswered = { keepBuiltAnswers(appContext, it) }) { candidate ->
+            return ArtistReleaseBuilds.next(list, maxBatches, onAnswered = { id, answers -> keepBuiltAnswers(appContext, id, answers) }) { candidate ->
                 withContext(Dispatchers.IO) { ArtistReleaseBuilds.build(appContext, candidate) }
             }
         }
 
         /** Row 1288: the releases [id]'s «Ver todo» lists built, written to the copy kept on the phone, nothing else changed. */
-        private fun keepBuiltAnswers(context: Context, id: String) {
+        private fun keepBuiltAnswers(context: Context, id: String, answers: Map<String, com.music.innertube.models.YTItem?>) {
             val file = ArtistCompletedData.fileOf(id) ?: return
             completedScope.launch {
                 val store = iad1tya.echo.music.utils.CompletedDataStore.shared(context.noBackupFilesDir)
                 synchronized(completedLock) {
                     val kept = store.read(file)?.let { ArtistCompletedData.decode(id, it) }
                     val next = (kept ?: ArtistCompletedData(artistId = id)).copy(
-                        builtAnswers = ArtistCompletedData.keptGuestAnswers(
-                            kept?.builtAnswers.orEmpty(), ArtistReleaseBuilds.answersOf(id), System.currentTimeMillis(),
-                        ),
+                        // Second review: the answers as [ArtistReleaseBuilds.next] gave them, not read again after a bound cleared them.
+                        builtAnswers = ArtistCompletedData.keptGuestAnswers(kept?.builtAnswers.orEmpty(), answers, System.currentTimeMillis()),
                     )
                     if (next != kept && !next.isEmpty) store.write(file, ArtistCompletedData.encode(next))
                 }
