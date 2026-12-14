@@ -129,7 +129,8 @@ fun NavGraphBuilder.navigationBuilder(
             TvScaled { TvHomeScreen(navController) }
         } else {
             // Ronda 5: origen de la transición hero de portada de álbum — ver AuraSharedTransition.kt.
-            ProvideNavSharedTransition(sharedTransitionScope, this) {
+            // Row 1302: no entrance of the rows here — Inicio is the screen the app opens on.
+            ProvideNavSharedTransition(sharedTransitionScope, this, stagger = false) {
                 HomeScreenHost(navController = navController, snackbarHostState = snackbarHostState)
             }
         }

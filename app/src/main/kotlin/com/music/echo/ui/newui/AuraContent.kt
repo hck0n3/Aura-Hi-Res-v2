@@ -868,7 +868,8 @@ fun AuraCoverCard(
     val bitChord = LocalAuraBitChordHome.current
     val coverShape = if (bitChord && shape == AuraShapes.Artwork) auraBitChordCardShape() else shape
     Column(
-        modifier = modifier
+        // Row 1302: the card's place in its page's entrance (a no-op outside one).
+        modifier = modifier.auraStaggerIn()
             // Row 897: TV ring inside an AuraTvFocusScope only; a ring the caller passed is not doubled.
             .let { if (onClick != null || onLongClick != null) it.auraTvRing(AuraShapes.Highlight) else it }
             .width(width)
@@ -1441,10 +1442,12 @@ fun AuraSongRow(
         }
     }
 
+    // Row 1302: the row's place in its page's entrance (a no-op outside one).
+    val entering = modifier.auraStaggerIn()
     if (swipeMediaItem != null) {
-        AuraSwipeSongBox(mediaItem = swipeMediaItem, modifier = modifier) { row() }
+        AuraSwipeSongBox(mediaItem = swipeMediaItem, modifier = entering) { row() }
     } else {
-        Box(modifier.fillMaxWidth()) { row() }
+        Box(entering.fillMaxWidth()) { row() }
     }
 }
 
@@ -1688,7 +1691,8 @@ fun AuraAlbumTrackRow(
             onLongClick = onLongClick,
             onMenuClick = onMenuClick,
             menuContentDescription = menuContentDescription,
-            modifier = modifier,
+            // Row 1302: the row's place in its page's entrance (a no-op outside one).
+            modifier = modifier.auraStaggerIn(),
         )
         return
     }
@@ -1797,7 +1801,7 @@ fun AuraAlbumTrackRow(
                 }
             }
         },
-        modifier = modifier,
+        modifier = modifier.auraStaggerIn(),
     )
 }
 

@@ -25,4 +25,16 @@ object AuraRichMotionValues {
 
     /** …and at most this on its long side (dp), so a full-width row only gives a little. Spring: [AuraMotion.press]. */
     const val PRESS_SINK_MAX_DP = 6f
+
+    /** Row 1302: the wait between one row of a page's entrance and the next (ms)… */
+    const val STAGGER_STEP_MS = 30L
+
+    /** …for this many rows at most (the last one starts 210 ms after the first)… */
+    const val STAGGER_MAX_ITEMS = 8
+
+    /** …each rising this far (dp) while it fades in… */
+    const val STAGGER_RISE_DP = 12f
+
+    /** …on this spring, no bounce. */
+    const val STAGGER_STIFFNESS = Spring.StiffnessMedium
 }

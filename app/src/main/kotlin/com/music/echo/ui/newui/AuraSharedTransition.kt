@@ -66,6 +66,8 @@ fun ProvideNavSharedTransition(
      * The provider itself stays, so a flip of the switch (the battery saver) never rebuilds the page or loses its scroll.
      */
     enabled: Boolean = true,
+    /** Row 1302: the page's rows come in one after the other when it opens (never Inicio: the screen the app opens on). */
+    stagger: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     // Row 1300: the browsing pages that publish this (never Ajustes, the equalizer, the bars or the player) also sink their
@@ -73,10 +75,12 @@ fun ProvideNavSharedTransition(
     val base = LocalIndication.current
     val rich = LocalAuraRichMotion.current
     val indication = remember(base, rich) { auraPressIndication(base, rich) }
+    val entrance = rememberAuraStagger(enabled = rich && stagger)
     CompositionLocalProvider(
         LocalSharedTransitionScope provides sharedTransitionScope.takeIf { enabled },
         LocalNavAnimatedVisibilityScope provides animatedVisibilityScope.takeIf { enabled },
         LocalIndication provides indication,
+        LocalAuraStagger provides entrance,
         content = content,
     )
 }
