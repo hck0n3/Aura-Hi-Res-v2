@@ -189,6 +189,17 @@
                 <data android:host="tidal-callback" />
             </intent-filter>
 
+            <!-- Row 1206: «Volver a Aura» on the page the cloud sign-in (OneDrive / Dropbox) ends on in the browser. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data android:scheme="echomusic" />
+                <data android:host="cloud-signin" />
+            </intent-filter>
+
             <!-- Youtube filter -->
             <!-- autoVerify is DELIBERATELY OMITTED here (it was android:autoVerify="true"). autoVerify asks
                  Android to confirm, via Digital Asset Links on the domain, that we OWN youtube.com /

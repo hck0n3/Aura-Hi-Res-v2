@@ -2,6 +2,7 @@ package iad1tya.echo.music.cloud
 
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
+import iad1tya.echo.music.R
 import iad1tya.echo.music.extensions.isInternetConnected
 import java.io.IOException
 import javax.inject.Inject
@@ -120,7 +121,8 @@ class CloudRepository @Inject constructor(
     private suspend fun signIn(client: RcClient, provider: CloudProvider, on: (CloudLoginEvent) -> Unit) {
         // A sign-in left half-way by an earlier attempt still holds port 53682: free it first.
         runCatching { client.call(RcRequests.oauthStop()) }
-        val parameters = CloudLoginPolicy.createParameters(provider)
+        // Row 1206: rclone's own «go back to rclone» page is replaced by Aura's, whose button brings the app back.
+        val parameters = CloudLoginPolicy.createParameters(provider) + (CloudLoginReturnPage.PARAMETER to returnPage())
         val jobId = RcResponses.jobId(client.call(RcRequests.createRemoteAsync(provider.remoteName, provider.type, parameters)))
         if (jobId < 0) {
             Timber.tag(TAG).w("cloud: %s sign-in got no job", provider.label)
@@ -182,9 +184,25 @@ class CloudRepository @Inject constructor(
             }
             delay(CloudLoginPolicy.POLL_MS)
         }
+        // Row 1206: Android may hold Aura still while the browser is in front, so the clock can run out before the first look
+        // after coming back; a sign-in that finished meanwhile (token saved) is finished, not thrown away as too slow.
+        val last = RcResponses.jobStatus(client.call(RcRequests.jobStatus(jobId)))
+        if (last.finished) return last
         on(CloudLoginEvent.Timeout)
         return null
     }
+
+    /** Row 1206: the page the browser shows after the provider's consent, in the user's language. */
+    private fun returnPage(): String = CloudLoginReturnPage.template(
+        CloudLoginReturnPage.Texts(
+            doneTitle = context.getString(R.string.cloud_return_done_title),
+            doneBody = context.getString(R.string.cloud_return_done_body),
+            failedTitle = context.getString(R.string.cloud_return_failed_title),
+            failedBody = context.getString(R.string.cloud_return_failed_body),
+            back = context.getString(R.string.cloud_return_back),
+        ),
+        context.resources.configuration.locales[0].toLanguageTag(),
+    )
 
     /** After anything but success: rclone's webserver and job stopped, the half-made remote removed. */
     private suspend fun cleanUp(provider: CloudProvider) {

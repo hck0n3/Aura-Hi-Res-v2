@@ -886,6 +886,11 @@
     <string name="cloud_index_partial">Algunas carpetas no se pudieron leer; se conserva lo que había.</string>
     <string name="cloud_play_reconnect">Vuelve a conectar tu nube</string>
     <string name="cloud_play_missing">Esta canción ya no está en tu nube</string>
+    <string name="cloud_return_done_title">Sesión iniciada</string>
+    <string name="cloud_return_done_body">Vuelve a Aura para terminar de conectar tu cuenta.</string>
+    <string name="cloud_return_failed_title">No se pudo iniciar sesión</string>
+    <string name="cloud_return_failed_body">Vuelve a Aura para ver qué pasó e intentarlo de nuevo.</string>
+    <string name="cloud_return_back">Volver a Aura</string>
     <string name="artist_source_phone">En tu móvil</string>
     <string name="artist_source_cloud">En tu nube</string>
     <string name="artist_live_albums">Álbumes en vivo</string>

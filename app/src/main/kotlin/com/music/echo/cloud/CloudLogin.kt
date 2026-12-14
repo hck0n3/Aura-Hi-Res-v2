@@ -179,6 +179,57 @@ object CloudLoginPolicy {
 }
 
 /**
+ * Row 1206 (owner 2026-12-14: «me salió "SUCCESS ALL DONE PLEASE GO BACK TO RCLONE" … en una pantalla llana y no pasó de
+ * allí»). Once the provider sends the browser back, rclone's local webserver answers with its own page
+ * (`DefaultAuthResponseTemplate`, lib/oauthutil/oauthutil.go v1.76.0): «All done. Please go back to rclone.», a program the
+ * user never saw, with nothing that leads back to Aura, so the browser tab stayed in front of the app. rclone takes that
+ * page from the `config_template` parameter instead (read at `*oauth-do`; a `config_` key is ephemeral, never written to
+ * rclone.conf; a value with a line break is refused by updateRemote): a Go html/template run with `.OK`. This one says, in
+ * the user's language, whether the sign-in went through, and its button opens [RETURN_URL], which MainActivity
+ * (singleTask, so the browser tab opened above it closes) answers by showing Ajustes ▸ Nube, where the sign-in finishes.
+ * Pure: the texts come from the caller.
+ */
+object CloudLoginReturnPage {
+    const val PARAMETER = "config_template"
+    /** The manifest's filter on MainActivity, spelled the same in its deep-link handler. */
+    const val RETURN_URL = "echomusic://cloud-signin"
+
+    data class Texts(val doneTitle: String, val doneBody: String, val failedTitle: String, val failedBody: String, val back: String)
+
+    /** One line (rclone refuses a value with a line break); only the `{{ if .OK }}` actions are Go template code. */
+    fun template(texts: Texts, languageTag: String): String {
+        val lang = languageTag.filter { it.isLetterOrDigit() || it == '-' }.ifEmpty { "en" }
+        return "<!DOCTYPE html><html lang=\"$lang\"><head><meta charset=\"utf-8\">" +
+            "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>Aura</title>" +
+            "<style>body{margin:0;padding:48px 24px;background:#000;color:#fff;font-family:sans-serif;text-align:center}" +
+            "h1{font-size:24px}p{font-size:16px;line-height:1.5;color:#ccc}" +
+            "a{display:inline-block;margin-top:24px;padding:14px 32px;border-radius:28px;background:#3FE7CE;color:#000;" +
+            "font-size:17px;font-weight:bold;text-decoration:none}</style></head><body>" +
+            "{{ if .OK }}<h1>${escape(texts.doneTitle)}</h1><p>${escape(texts.doneBody)}</p>" +
+            "{{ else }}<h1>${escape(texts.failedTitle)}</h1><p>${escape(texts.failedBody)}</p>{{ end }}" +
+            "<a href=\"$RETURN_URL\">${escape(texts.back)}</a>" +
+            "{{ if .OK }}<script>location.href=\"$RETURN_URL\"</script>{{ end }}</body></html>"
+    }
+
+    /** HTML text, with the template's own braces neutralised and no line breaks. */
+    private fun escape(text: String): String = buildString {
+        for (c in text) {
+            when (c) {
+                '&' -> append("&amp;")
+                '<' -> append("&lt;")
+                '>' -> append("&gt;")
+                '"' -> append("&quot;")
+                '\'' -> append("&#39;")
+                '{' -> append("&#123;")
+                '}' -> append("&#125;")
+                '\n', '\r' -> append(' ')
+                else -> append(c)
+            }
+        }
+    }
+}
+
+/**
  * Row 1166 (review): what the shared log says about an exception. The release build is shrunk by R8, which renames the
  * app's own classes and the libraries it bundles (a `javaClass.simpleName` of them reads «b»), so those get a fixed label;
  * the platform's classes (java., javax., android., org.json.) keep their name: R8 never renames them. Never the message: it can carry a path, an account or rclone's text (rule 4).

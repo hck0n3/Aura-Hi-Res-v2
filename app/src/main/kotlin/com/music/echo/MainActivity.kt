@@ -3501,6 +3501,13 @@ class MainActivity : ComponentActivity() {
             return
         }
 
+        // Row 1206: «Volver a Aura» on the page the cloud sign-in ends on (echomusic://cloud-signin, CloudLoginReturnPage). Arriving
+        // here closed the browser tab above (singleTask); the sign-in goes on in Ajustes ▸ Nube, shown (the same entry if open).
+        if (uri.scheme == "echomusic" && uri.host.equals("cloud-signin", ignoreCase = true)) {
+            runCatching { navController.navigateToReentryTarget("settings/cloud") }
+            return
+        }
+
         // Row 615: the QR of a pairing code (echomusic://pair?code=…) read by any camera app; the engine, which watches DeviceSyncCodeKey,
         // pairs this device once the code is saved. Only a FULL code counts; anything else is told, never half-applied. Row 836: an opened
         // link never saves the code on its own (it replaces the room, the licence one included); the dialog in setContent asks first.
