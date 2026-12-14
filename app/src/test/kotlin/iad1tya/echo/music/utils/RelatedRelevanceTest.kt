@@ -272,6 +272,54 @@ class RelatedRelevanceTest {
         assertEquals(3, reads.get())
     }
 
+    @Test
+    fun `review 3 - only a YouTube channel id makes a credit one artist, a library-made id does not`() {
+        // `ArtistEntity.generateArtistId()`: «LA» + 8 letters, for a name with no channel.
+        assertEquals(
+            listOf("bad bunny jhay cortez", "bad bunny", "jhay cortez"),
+            RelatedRelevance.keysOf(Artist("Bad Bunny, Jhay Cortez", "LAabcdefgh")),
+        )
+        assertEquals(listOf("bad bunny jhay cortez"), RelatedRelevance.keysOf(Artist("Bad Bunny, Jhay Cortez", "UCxyz")))
+        assertEquals(listOf("belle sebastian"), RelatedRelevance.keysOf(Artist("Belle & Sebastian", "UCbelle")))
+        // A Me gusta page whose song came from the library with that credit line ties an album by either artist.
+        val liked = RelatedRelevance.anchorsOf(listOf(PageSong("aaaaaaaaaa1", listOf(Artist("Bad Bunny, Jhay Cortez", "LAabcdefgh")))))
+        assertTrue(liked.matches(Artist("Jhay Cortez", "UCjhay")))
+        assertTrue(liked.matches(Artist("Bad Bunny", null)))
+    }
+
+    @Test
+    fun `review 3 - symbols, variation selectors, harakat and niqqud never stay in a name`() {
+        assertEquals("feid hits", RelatedRelevance.fold("⭐\uFE0FFeid hits"))
+        assertEquals("feid", RelatedRelevance.fold("Feid ❤\uFE0F"))
+        assertEquals(listOf("feid"), RelatedRelevance.nameKeys("Feid ❤\uFE0F"))
+        assertEquals("葛", RelatedRelevance.fold("葛\uDB40\uDD00"))
+        assertEquals("فيروز", RelatedRelevance.fold("فَيْرُوز"))
+        assertEquals(RelatedRelevance.fold("فيروز"), RelatedRelevance.fold("فَيْرُوز"))
+        assertEquals("שלום", RelatedRelevance.fold("שָׁלוֹם"))
+        // A mark with nothing before it goes too.
+        assertEquals("a", RelatedRelevance.fold("\u0301a"))
+        // Hangul and kana as before: by syllable, with their voicing.
+        assertEquals("아이유", RelatedRelevance.fold("아이유"))
+        assertEquals("ガ", RelatedRelevance.fold("ガ"))
+        assertEquals("ศิลปิน", RelatedRelevance.fold("ศิลปิน"))
+        val page = RelatedRelevance.anchorsOf(listOf(PageSong("aaaaaaaaaa1", listOf(Artist("Feid ❤\uFE0F", null)))))
+        assertTrue(page.mentionedIn("⭐\uFE0FFeid hits"))
+    }
+
+    @Test
+    fun `1205 review 3 - pin - the foot's page waits for a whole list and coalesces a burst, and stale text is gone`() {
+        val external = main("ui/newui/AuraExternalListScreen.kt")
+        assertTrue(external.contains("rememberFooterPage<SongItem>(if (bitChordRelease && page != null && page.continuation == null) songs else emptyList())"))
+        val footer = main("ui/newui/AuraSuggestedFooter.kt")
+        assertTrue(footer.contains("if (page != null) delay(FOOTER_PAGE_SETTLE_MS)"))
+        assertTrue(footer.contains("if (page != null && related.isNotEmpty() && related.size <= SYNC_FILTER_MAX) {"))
+        assertFalse(main("viewmodels/HomeViewModel.kt").contains("two at a time"))
+        assertFalse(main("utils/RelatedPageCache.kt").contains("about one round"))
+        val rules = main("utils/RelatedRelevance.kt")
+        assertTrue(rules.contains("nameKeys(artist.name, split = artist.id?.startsWith(\"UC\") != true)"))
+        assertTrue(rules.contains("variationSelector(cp) -> Unit"))
+    }
+
     private val root: File by lazy {
         generateSequence(File("").absoluteFile) { it.parentFile }
             .firstOrNull { File(it, "settings.gradle.kts").isFile } ?: error("repo root not found")
@@ -319,7 +367,6 @@ class RelatedRelevanceTest {
         assertEquals(3, Regex("""Regex\(""").findAll(rules).count())
         // Review 2: the lead's short name counts alone; an artist with its own id is never split; Hangul recomposed.
         assertTrue(rules.contains("found.any { !weak(it) || it in all.lead } || found.size >= 2"))
-        assertTrue(rules.contains("internal fun keysOf(artist: Artist): List<String> = nameKeys(artist.name, split = artist.id.isNullOrBlank())"))
         assertTrue(rules.contains("return Normalizer.normalize(kept, Normalizer.Form.NFC)"))
         val creator = main("viewmodels/ExternalListFooter.kt").substringAfter("private suspend fun loadCreatorLists() {").substringBefore("\n    }\n")
         assertTrue(creator.indexOf("RelatedRelevance.creatorIsListArtist(creator, loadedSongs.orEmpty())") in 0 until creator.indexOf("YouTube.artist(creator)"))
@@ -357,7 +404,7 @@ class RelatedRelevanceTest {
         // A cap on parallel related reads.
         val cache = main("utils/RelatedPageCache.kt")
         assertTrue(cache.contains("gate.withPermit { cached(seedId) ?: read()?.also { put(seedId, it) } }"))
-        // Review 2: wide enough for Inicio's cold load in about one round, and one read per seed in flight.
+        // Review 2: a wider cap (about 3 rounds for Inicio's ~13 reads, review 3), and one read per seed in flight.
         assertTrue(cache.contains("const val CONCURRENT = 6"))
         assertTrue(cache.contains("inFlight[seedId] ?: scope.async(start = CoroutineStart.LAZY) {"))
     }

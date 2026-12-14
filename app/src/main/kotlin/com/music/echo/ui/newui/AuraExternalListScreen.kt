@@ -145,7 +145,11 @@ internal fun AuraExternalListScreen(
     val heardIds = rememberHeardSongIds(songs.map { it.id })
     // Row 1205 (review 2): at screen level, not in the foot's list item: the item leaves composition when scrolled away and would
     // come back with no page, its shelf popping in above «Seguir escuchando» again.
-    val footerPage = rememberFooterPage<SongItem>(if (bitChordRelease) songs else emptyList()) { it.asFooterSong() }
+    // Review 3: only once the list is whole (its foot shows only then): while a Spotify or Apple list fills, its rows arrive one at a
+    // time and each would walk the whole list again.
+    val footerPage = rememberFooterPage<SongItem>(if (bitChordRelease && page != null && page.continuation == null) songs else emptyList()) {
+        it.asFooterSong()
+    }
 
     val lazyListState = rememberLazyListState()
     // Row 876: in two columns the header has a list of its own.

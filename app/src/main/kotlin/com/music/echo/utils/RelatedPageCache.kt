@@ -20,9 +20,10 @@ import kotlinx.coroutines.sync.withPermit
  * ~13 of them in parallel; the foot of the pages asks for one. Only complete answers are kept (one with no Related tab included); a
  * failed read is asked again next time. Bounded to the [MAX_SEEDS] most recently used seeds.
  *
- * Review 2: a seed already being read is not read twice: every caller waits on the same read ([shared]). The cap is wide enough
- * for Inicio's cold load to go in about one round, as before this cache (with 2 it took ~7 rounds, and «Similar a», under a 25 s
- * limit, could come out empty on a slow network); a caller that gives up does not cancel the read the others wait on.
+ * Review 2: a seed already being read is not read twice: every caller waits on the same read ([shared]). With 6 permits Inicio's
+ * ~13 reads of a cold load take about 3 rounds (fewer when shelves share a seed), not ~7 as with 2 (when «Similar a», under a 25 s
+ * limit, could come out empty on a slow network), still a bounded burst rather than all at once as before this cache; a caller that
+ * gives up does not cancel the read the others wait on.
  */
 object RelatedPageCache {
     const val MAX_SEEDS = 64

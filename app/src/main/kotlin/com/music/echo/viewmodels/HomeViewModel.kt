@@ -703,7 +703,7 @@ class HomeViewModel @Inject constructor(
         kotlinx.coroutines.coroutineScope {
             seeds.map { seed ->
                 launch(Dispatchers.IO) {
-                    // Row 1205 (review 1): one read per seed and session, at most two at a time (RelatedPageCache).
+                    // Row 1205 (review 1): one read per seed and session, under the shared cap of RelatedPageCache.
                     val answer = RelatedPageCache.related(seed.id)
                     val endpoint = answer?.endpoint
                     if (endpoint != null) {
@@ -796,7 +796,7 @@ class HomeViewModel @Inject constructor(
                         val ytSimilarSongs = ArrayList<Song>(24)
                         val seen = HashSet<String>()
                         for (seed in seeds) {
-                            // Row 1205 (review 1): one read per seed and session, at most two at a time.
+                            // Row 1205 (review 1): one read per seed and session, under the shared cap of RelatedPageCache.
                             val page = RelatedPageCache.related(seed.id)?.page ?: continue
                             for (ytSong in page.songs.take(10)) {
                                 if (!seen.add(ytSong.id)) continue
@@ -906,7 +906,7 @@ class HomeViewModel @Inject constructor(
 
             songSeeds.map { seed ->
                 launch(Dispatchers.IO) {
-                    // Row 1205 (review 1): one read per seed and session, at most two at a time.
+                    // Row 1205 (review 1): one read per seed and session, under the shared cap of RelatedPageCache.
                     val answer = RelatedPageCache.related(seed.id)
                     if (answer?.endpoint != null) {
                         answer?.page?.let { page ->
@@ -1157,7 +1157,7 @@ class HomeViewModel @Inject constructor(
                 .shuffled().take(5)
                 .map { song ->
                     async(Dispatchers.IO) {
-                        // Row 1205 (review 1): one read per seed and session, at most two at a time.
+                        // Row 1205 (review 1): one read per seed and session, under the shared cap of RelatedPageCache.
                         val page = RelatedPageCache.related(song.id)?.page ?: return@async null
                         SimilarRecommendation(
                             title = song,

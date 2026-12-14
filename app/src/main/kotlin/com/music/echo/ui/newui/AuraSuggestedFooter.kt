@@ -74,6 +74,8 @@ internal fun com.music.innertube.models.SongItem.asFooterSong() = RelatedRelevan
 /**
  * Row 1205 (review 1): the page's seed song and artists ([RelatedRelevance.footerPage]), worked out off the main thread and only again
  * when the list changes its length or its ends (a long «Me gusta» re-emitted while music plays is not walked again). Null meanwhile.
+ * Review 3: after the first pass a change waits [FOOTER_PAGE_SETTLE_MS], so a list that grows a row at a time is walked once when it
+ * settles, not once per row (each new change cancels the wait).
  */
 @Composable
 internal fun <T> rememberFooterPage(songs: List<T>, asFooterSong: (T) -> RelatedRelevance.PageSong): RelatedRelevance.FooterPage? {
@@ -82,19 +84,38 @@ internal fun <T> rememberFooterPage(songs: List<T>, asFooterSong: (T) -> Related
     val first = songs.firstOrNull()?.let(asFooterSong)?.id
     val last = songs.lastOrNull()?.let(asFooterSong)?.id
     LaunchedEffect(songs.size, first, last) {
+        if (page != null) delay(FOOTER_PAGE_SETTLE_MS)
         val current = latest
         page = withContext(Dispatchers.Default) { RelatedRelevance.footerPage(current.map(asFooterSong)) }
     }
     return page
 }
 
+/** Review 3: how long a change of a page's songs waits before [rememberFooterPage] walks them again. */
+private const val FOOTER_PAGE_SETTLE_MS = 500L
+
+/** Review 3: up to this many related items are filtered at once on the first frame ([rememberRelatedForPage]). */
+private const val SYNC_FILTER_MAX = 64
+
 /**
  * Row 1205 (review 1): what a page whose songs make [page] may show of YouTube Music's [related] items ([RelatedRelevance.footerItems]:
  * only what is tied to the page's artists), worked out off the main thread. Empty while [page] is not known, or when nothing is tied.
+ * Review 3: on its first frame a short answer ([SYNC_FILTER_MAX] items at most: a related page, not a list's songs) is filtered at
+ * once, so the foot item, which leaves composition when scrolled away and finds its answer in the session cache when it comes back,
+ * shows its shelf straight away instead of popping it in above «Seguir escuchando». The answer itself stays in the item: it is only
+ * asked for once the foot is reached (row 1082), so moving it to the screen would ask on every page open.
  */
 @Composable
 internal fun rememberRelatedForPage(related: List<YTItem>, page: RelatedRelevance.FooterPage?, max: Int = Int.MAX_VALUE): List<YTItem> {
-    var shown by remember { mutableStateOf(emptyList<YTItem>()) }
+    var shown by remember {
+        mutableStateOf(
+            if (page != null && related.isNotEmpty() && related.size <= SYNC_FILTER_MAX) {
+                RelatedRelevance.footerItems(related, page.anchors, max)
+            } else {
+                emptyList()
+            },
+        )
+    }
     LaunchedEffect(related, page) {
         shown = if (page == null || related.isEmpty()) emptyList()
         else withContext(Dispatchers.Default) { RelatedRelevance.footerItems(related, page.anchors, max) }

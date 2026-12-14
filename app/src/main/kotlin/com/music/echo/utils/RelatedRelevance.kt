@@ -65,11 +65,26 @@ object RelatedRelevance {
         Character.UnicodeScript.THAI,
     )
 
-    /** The scripts whose accents are dropped («Rosalía» = «Rosalia», «Ёлка» = «Елка»); other marks stay with their letter. */
-    private val UNACCENTED_SCRIPTS = setOf(Character.UnicodeScript.LATIN, Character.UnicodeScript.GREEK, Character.UnicodeScript.CYRILLIC)
+    /**
+     * The scripts whose marks are dropped: accents («Rosalía» = «Rosalia», «Ёлка» = «Елка»), Arabic harakat and Hebrew niqqud (review 3:
+     * «فَيْرُوز» = «فيروز»), and any mark on a symbol or a digit (COMMON, INHERITED). Other marks stay with their letter: a kana keeps its
+     * voicing, a Thai or Devanagari vowel sign stays in its word.
+     */
+    private val UNMARKED_SCRIPTS = setOf(
+        Character.UnicodeScript.LATIN,
+        Character.UnicodeScript.GREEK,
+        Character.UnicodeScript.CYRILLIC,
+        Character.UnicodeScript.ARABIC,
+        Character.UnicodeScript.HEBREW,
+        Character.UnicodeScript.COMMON,
+        Character.UnicodeScript.INHERITED,
+    )
+
+    /** Emoji and glyph variation selectors (U+FE00–FE0F, U+E0100–E01EF): never part of a name (review 3: «Feid ❤️» is «feid»). */
+    private fun variationSelector(cp: Int): Boolean = cp in 0xFE00..0xFE0F || cp in 0xE0100..0xE01EF
 
     /**
-     * Accents off (Latin, Greek, Cyrillic), lower case, every run of what is not a letter or a digit (any script) one space. Recomposed
+     * Marks off ([UNMARKED_SCRIPTS], variation selectors), lower case, every run of what is not a letter or a digit (any script) one space. Recomposed
      * (NFC) after the accents go, so a Hangul syllable is one character again, never its jamo (review 2: «비» must not match «빈»), and
      * a kana keeps its voicing mark.
      */
@@ -80,11 +95,14 @@ object RelatedRelevance {
         var i = 0
         while (i < split.length) {
             val cp = split.codePointAt(i)
-            if (Character.getType(cp) == Character.NON_SPACING_MARK.toInt()) {
-                if (baseScript !in UNACCENTED_SCRIPTS) kept.appendCodePoint(cp)
-            } else {
-                baseScript = Character.UnicodeScript.of(cp)
-                kept.appendCodePoint(cp)
+            when {
+                variationSelector(cp) -> Unit // dropped, whatever it follows
+                Character.getType(cp) == Character.NON_SPACING_MARK.toInt() ->
+                    if (baseScript != null && baseScript !in UNMARKED_SCRIPTS) kept.appendCodePoint(cp)
+                else -> {
+                    baseScript = Character.UnicodeScript.of(cp)
+                    kept.appendCodePoint(cp)
+                }
             }
             i += Character.charCount(cp)
         }
@@ -114,10 +132,12 @@ object RelatedRelevance {
     }
 
     /**
-     * The keys of one credited [artist]. Review 2: one that comes with its own channel id is ONE artist, its name never split
-     * («Florence + The Machine», «Belle & Sebastian», «Earth, Wind & Fire»); a credit line with no id may name several («A feat. B»).
+     * The keys of one credited [artist]. Review 2: one that comes with its own YouTube channel id («UC…») is ONE artist, its name never
+     * split («Florence + The Machine», «Belle & Sebastian», «Earth, Wind & Fire»); a credit line without one may name several
+     * («A feat. B»). Review 3: an id the library made up for a name with no channel («LA…», `ArtistEntity.generateArtistId`) proves
+     * nothing, so «Bad Bunny, Jhay Cortez» saved that way is still split.
      */
-    internal fun keysOf(artist: Artist): List<String> = nameKeys(artist.name, split = artist.id.isNullOrBlank())
+    internal fun keysOf(artist: Artist): List<String> = nameKeys(artist.name, split = artist.id?.startsWith("UC") != true)
 
     /** The artists credited on the page's [songs] («Various Artists» and the like are no artist), and its [Anchors.lead]. */
     fun anchorsOf(songs: List<PageSong>): Anchors {
