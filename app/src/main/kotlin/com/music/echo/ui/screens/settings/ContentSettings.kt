@@ -292,6 +292,16 @@ fun ContentSettings(
         }
         if (checked) iad1tya.echo.music.reco.WeeklyDiscoveryWorker.runNow(context, force = false)
     }
+    // Row 1268 (owner 2026-12-14): «Guardar en mi Biblioteca los estrenos de los artistas que sigo», OFF by default. The key holds when it
+    // was turned on (0 = off): only the releases the radar stores from then on are saved (ReleaseRadarWorker.Pass.saveFollowedReleases).
+    val (saveFollowedReleasesSince, onSaveFollowedReleasesSinceChange) = rememberPreference(
+        iad1tya.echo.music.constants.SaveFollowedReleasesSinceKey,
+        defaultValue = 0L
+    )
+    val saveFollowedReleases = saveFollowedReleasesSince > 0L
+    val onSaveFollowedReleasesToggle: (Boolean) -> Unit = { checked ->
+        onSaveFollowedReleasesSinceChange(if (checked) System.currentTimeMillis() else 0L)
+    }
     // Default ON: WiFi-only genre learning made GenreCache dead in the car (mobile data), which is where
     // the infinite queue runs — so the genre steer had nothing to steer with. MUST stay in sync with the
     // read-time default in GenreCache.enrich, or the switch would draw OFF while the feature runs.
@@ -1682,6 +1692,28 @@ fun ContentSettings(
                             android.widget.Toast.LENGTH_SHORT,
                         ).show()
                     }
+                ),
+                // Row 1268: the followed artists' new releases saved to the library by the radar pass (OFF by default).
+                Material3SettingsItem(
+                    icon = painterResource(R.drawable.library_add),
+                    title = { Text(stringResource(R.string.save_followed_releases_title)) },
+                    description = { Text(stringResource(R.string.save_followed_releases_desc)) },
+                    trailingContent = {
+                        Switch(
+                            checked = saveFollowedReleases,
+                            onCheckedChange = onSaveFollowedReleasesToggle,
+                            thumbContent = {
+                                Icon(
+                                    painter = painterResource(
+                                        id = if (saveFollowedReleases) R.drawable.check else R.drawable.close
+                                    ),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(SwitchDefaults.IconSize)
+                                )
+                            }
+                        )
+                    },
+                    onClick = { onSaveFollowedReleasesToggle(!saveFollowedReleases) }
                 ),
                 // Registry 811 (owner H6a): everything hidden from recommendations, with an undo per row.
                 Material3SettingsItem(

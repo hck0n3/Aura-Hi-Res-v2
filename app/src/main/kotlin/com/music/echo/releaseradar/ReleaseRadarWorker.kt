@@ -407,6 +407,8 @@ class ReleaseRadarWorker(
                     today,
                 )
             }
+            // Row 1268: with «Guardar en mi Biblioteca los estrenos de los artistas que sigo» on, the new releases go to the library.
+            saveFollowedReleases(database, today) { DislikeMatch.isDisliked(disliked, it, dislikedNames) }
 
             // Row 968: the worker retries a pass no source answered.
             sourceAnswered
@@ -1404,6 +1406,28 @@ class ReleaseRadarWorker(
     }
 
     /**
+     * Row 1268 (owner 2026-12-14, OFF by default): «Guardar en mi Biblioteca los estrenos de los artistas que sigo» — the releases
+     * [FollowedReleaseSave.due] gives are saved through «Guardar al estrenarse»'s own save ([saveAlbumToLibrary]: an album already in
+     * the library is left as it is; nothing is ever removed). Inside this pass, no work of its own; with «Ahorro de datos» on, it waits
+     * for an unmetered network (row 994, as [RadarPlaylist]). An album that could not be read is tried again next pass.
+     */
+    private suspend fun saveFollowedReleases(database: MusicDatabase, today: LocalDate, disliked: (ReleaseRadarItem) -> Boolean) {
+        val settings = context.dataStore.data.first()
+        val sinceMs = settings[iad1tya.echo.music.constants.SaveFollowedReleasesSinceKey] ?: 0L
+        if (sinceMs <= 0L) return
+        if (settings[iad1tya.echo.music.constants.DataSaverEnabledKey] == true && RadarPlaylist.metered(context)) return
+        val prefs = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
+        val rows = database.releasesByDateDesc().first()
+        val handled = prefs.getStringSet(AUTO_SAVED_KEY, null).orEmpty()
+        val since = LocalDateTime.ofInstant(Instant.ofEpochMilli(sinceMs), ZoneId.systemDefault())
+        val due = FollowedReleaseSave.due(rows, since, today, handled, disliked)
+        val saved = due.filter { runCatching { saveAlbumToLibrary(database, it.playId) }.getOrDefault(false) }.map { it.playId }
+        prefs.edit().putStringSet(AUTO_SAVED_KEY, FollowedReleaseSave.keep(handled + saved, rows)).apply()
+        // Counts only (rule 4).
+        if (due.isNotEmpty()) Timber.tag(TAG).i("RADAR_AUTOSAVE due=%d saved=%d", due.size, saved.size)
+    }
+
+    /**
      * The album page's «Guardar» ([iad1tya.echo.music.ui.newui.auraToggleAlbumSaved]: library bookmark, the account save, and
      * download-on-like) on an album that may not be stored yet: its page is stored first, as the album page does. An album already
      * saved is left as it is (the toggle would remove it). False when the album could not be read.
@@ -1501,6 +1525,9 @@ class ReleaseRadarWorker(
 
         /** Row 1266: the store-artist verdicts of [RadarIdentity] ("store\tstoreArtistId\tchannelId\t1|0\tepochDay"). */
         private const val IDENTITY_KEY = "release_radar_identity"
+
+        /** Row 1268: the albums «Guardar en mi Biblioteca los estrenos…» already saved (playIds), so one taken out stays out. */
+        private const val AUTO_SAVED_KEY = "release_radar_auto_saved"
 
         /** When the Apple step last met the iTunes rate limit ([AppleReleases.coolingDown]). */
         private const val APPLE_LIMITED_AT_KEY = "release_radar_apple_limited_at"

@@ -1259,6 +1259,8 @@
     <string name="weekly_discovery_refresh">Actualizar ahora</string>
     <string name="weekly_discovery_refresh_desc">Vuelve a crear la lista de esta semana en segundo plano.</string>
     <string name="weekly_discovery_refreshing">Actualizando «Descubrimiento semanal» en segundo plano…</string>
+    <string name="save_followed_releases_title">Guardar en mi Biblioteca los estrenos de los artistas que sigo</string>
+    <string name="save_followed_releases_desc">Cuando un artista que sigues saca un álbum o sencillo nuevo, se guarda en tu Biblioteca. No quita nada ni repite lo que ya tienes. Con «Ahorro de datos», espera al Wi-Fi.</string>
     <string name="radar_playlist_title">Radar de novedades</string>
     <string name="radar_playlist_subtitle">Nueva cada viernes</string>
     <string name="video_quality">Calidad de vídeo</string>

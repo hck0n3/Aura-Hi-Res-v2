@@ -939,6 +939,9 @@ val AiRecommendedPlaylistKey = booleanPreferencesKey("aiRecommendedPlaylist")
 val WeeklyDiscoveryKey = booleanPreferencesKey("weeklyDiscovery")
 val WeeklyDiscoveryHistoryKey = stringPreferencesKey("weeklyDiscoveryHistory")
 val WeeklyDiscoveryAttemptKey = longPreferencesKey("weeklyDiscoveryAttemptMs")
+// Row 1268 (owner 2026-12-14): «Guardar en mi Biblioteca los estrenos de los artistas que sigo», OFF by default. When it was turned
+// on (epoch ms); 0 or unset = off. Only releases the radar stores from then on are saved (ReleaseRadarWorker.Pass.saveFollowedReleases).
+val SaveFollowedReleasesSinceKey = longPreferencesKey("saveFollowedReleasesSince")
 val OpenRouterApiKey = stringPreferencesKey("openRouterApiKey")
 val AiProviderKey = stringPreferencesKey("aiProvider")
 val OpenRouterBaseUrlKey = stringPreferencesKey("openRouterBaseUrl")
