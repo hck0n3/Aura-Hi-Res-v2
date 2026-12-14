@@ -28,18 +28,27 @@ jobs:
         with:
           node-version: '22'
       - run: cd scripts/verify && npm install --no-audit --no-fund --silent
+      # The same real check as the autoheal robot (row 1202): equal to yt-dlp's EJS (pinned) and 2 real songs play.
+      - name: Fetch yt-dlp's EJS (pinned by hash)
+        run: |
+          echo "EJS_WHEEL_DIR=$RUNNER_TEMP/ejs" >> "$GITHUB_ENV"
+          python3 -m pip download --quiet --no-deps --only-binary :all: --require-hashes \
+            -r scripts/verify/ejs-reference.txt -d "$RUNNER_TEMP/ejs"
       - name: Build, verify and write the entry
         id: publish
         run: |
           set -o pipefail
           python3 scripts/player_publish.py | tee publish.log
       - name: Commit it to main
+        env:
+          PLAYER_CONFIG_SIGNING_KEY: ${{ secrets.PLAYER_CONFIG_SIGNING_KEY }}
         run: |
           if grep -q '^PUBLISHED ' publish.log; then
             h=$(grep '^PUBLISHED ' publish.log | cut -d' ' -f2)
+            (cd scripts && python3 player_autoheal.py sign)
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add player_configs.json
+            git add -A player_configs.json player_configs.json.sig 2>/dev/null || git add -A player_configs.json
             git commit -m "Player config for $h, built and run through the verifier (Publicar)"
             git push origin HEAD:main
           else

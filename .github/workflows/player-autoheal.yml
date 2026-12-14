@@ -1,12 +1,23 @@
-# Auto-repair YouTube player rotations (owner 2026-12-10: B then A — do not wait on a manual publish).
-# Every half hour: find the live player → if Aura does not know it, extract → RUN the real base.js in the verifier →
-# only on PASS commit player_configs.json to main (apps self-heal from raw.githubusercontent). REFUSED leaves the file alone.
+# Auto-repair YouTube player rotations. Owner's standing authorization 2026-12-14 («AUTORIZO TODO ESTO», AGENTS.md):
+#  1. the robot publishes player_configs.json to main by itself ONLY when the check passes, with a kill switch
+#     (repository variable AUTOHEAL_ENABLED = false), automatic take-back of its OWN entries and Telegram for every outcome;
+#  2. the check (scripts/player_check.py): equal to yt-dlp's EJS on the same player_ias base.js (the only basis for FAIL) AND
+#     2 real songs answer a ranged request with 206 (if YouTube refuses the runner, INCONCLUSIVE: nothing is published, nothing
+#     is taken back; AUTOHEAL_ALLOW_INCONCLUSIVE_STREAM = true lets the owner accept the EJS check alone);
+#  3. started every 30 minutes by the edge Worker (workflow_dispatch, docs/worker/edge); the schedule below is only a backup.
+# Pushes use GITHUB_TOKEN, so they do not start other workflows (no build, no release). Jamás valores adivinados.
 name: Player autoheal
 
 on:
   schedule:
     - cron: "19,49 * * * *"
   workflow_dispatch:
+    inputs:
+      source:
+        description: "Quién lo lanza (manual, cloudflare)"
+        required: false
+        type: string
+        default: manual
 
 permissions:
   contents: write
@@ -15,78 +26,176 @@ concurrency:
   group: player-autoheal
   cancel-in-progress: false
 
+env:
+  RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
 jobs:
-  autoheal:
+  # The kill switch, before anything else runs. Unset or 'true' = on; 'false' = off.
+  gate:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    outputs:
+      enabled: ${{ steps.gate.outputs.enabled }}
+      day: ${{ steps.gate.outputs.day }}
+    steps:
+      - name: Kill switch (AUTOHEAL_ENABLED)
+        id: gate
+        env:
+          AUTOHEAL_ENABLED: ${{ vars.AUTOHEAL_ENABLED }}
+        run: |
+          echo "day=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+          if [ "$AUTOHEAL_ENABLED" = "false" ]; then
+            echo "enabled=false" >> "$GITHUB_OUTPUT"; echo "Autoheal is switched off (AUTOHEAL_ENABLED=false)"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  # Switched off: say so on Telegram once a day, never every half hour.
+  disabled:
+    needs: gate
+    if: needs.gate.outputs.enabled == 'false'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Already said today?
+        id: seen
+        uses: actions/cache/restore@v6
+        with:
+          path: .autoheal-note
+          key: autoheal-note-disabled-${{ needs.gate.outputs.day }}
+      - name: Telegram
+        if: steps.seen.outputs.cache-hit != 'true'
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT: ${{ secrets.TELEGRAM_CHAT }}
+        run: |
+          if [ -z "$TELEGRAM_TOKEN" ] || [ -z "$TELEGRAM_CHAT" ]; then echo "No Telegram secrets; skip notify"; exit 0; fi
+          TEXT="Aura autoheal está APAGADO (variable AUTOHEAL_ENABLED = false). No se publica ni se retira nada. $RUN_URL"
+          code=$(curl -s -o /dev/null -w "%{http_code}" -X POST "https://api.telegram.org/bot${TELEGRAM_TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${TELEGRAM_CHAT}" --data-urlencode "text=${TEXT}")
+          echo "Telegram answered $code"
+      - name: Remember
+        if: steps.seen.outputs.cache-hit != 'true'
+        run: mkdir -p .autoheal-note && echo disabled > .autoheal-note/outcome
+      - name: Save
+        if: steps.seen.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: .autoheal-note
+          key: autoheal-note-disabled-${{ needs.gate.outputs.day }}
+
+  autoheal:
+    needs: gate
+    if: needs.gate.outputs.enabled != 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      AUTOHEAL_ALLOW_INCONCLUSIVE_STREAM: ${{ vars.AUTOHEAL_ALLOW_INCONCLUSIVE_STREAM }}
+      TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+      TELEGRAM_CHAT: ${{ secrets.TELEGRAM_CHAT }}
     steps:
       - uses: actions/checkout@v7
         with:
           ref: main
+          # Full history of main: an entry is the robot's only if the commit that introduced its line is the bot's.
+          fetch-depth: 0
 
       - uses: actions/setup-node@v7
         with:
           node-version: "22"
 
-      - name: Look at YouTube's player
-        id: watch
-        run: python3 scripts/player_watch.py
+      - name: Install the verifier (jsdom, pinned by package-lock.json)
+        run: cd scripts/verify && npm ci --no-audit --no-fund --silent
 
-      - name: Nothing to do
-        if: steps.watch.outputs.covered == 'true'
-        run: echo "Player ${{ steps.watch.outputs.hash }} already known."
-
-      - name: Install verifier deps
-        if: steps.watch.outputs.covered == 'false'
-        run: cd scripts/verify && npm install --no-audit --no-fund --silent
-
-      - name: Build, verify and write the entry
-        id: publish
-        if: steps.watch.outputs.covered == 'false'
+      - name: Fetch yt-dlp's EJS (pinned by hash in scripts/verify/ejs-reference.txt)
         run: |
-          set -o pipefail
-          python3 scripts/player_publish.py | tee publish.log
-          if grep -q '^PUBLISHED ' publish.log; then
-            echo "published=true" >> "$GITHUB_OUTPUT"
-            echo "hash=$(grep '^PUBLISHED ' publish.log | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
-          elif grep -q '^ALREADY ' publish.log; then
-            echo "published=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "published=false" >> "$GITHUB_OUTPUT"
-            echo "refused=true" >> "$GITHUB_OUTPUT"
-          fi
+          echo "EJS_WHEEL_DIR=$RUNNER_TEMP/ejs" >> "$GITHUB_ENV"
+          python3 -m pip download --quiet --no-deps --only-binary :all: --require-hashes \
+            -r scripts/verify/ejs-reference.txt -d "$RUNNER_TEMP/ejs"
 
-      - name: Commit it to main
-        if: steps.publish.outputs.published == 'true'
+      - name: Look at YouTube's player, re-check or publish
+        id: run
+        run: cd scripts && python3 player_autoheal.py run --player-dir "$RUNNER_TEMP"
+
+      - name: Sign, commit and push (publish / remove)
+        id: push
+        if: steps.run.outputs.outcome == 'published' || steps.run.outputs.outcome == 'removed'
+        env:
+          PLAYER_CONFIG_SIGNING_KEY: ${{ secrets.PLAYER_CONFIG_SIGNING_KEY }}
         run: |
-          h="${{ steps.publish.outputs.hash }}"
+          set -e
+          (cd scripts && python3 player_autoheal.py sign)
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add player_configs.json
-          git commit -m "Player config for $h, verified by autoheal (sig/n PASS)"
-          git push origin HEAD:main
+          git add -A player_configs.json player_configs.json.sig 2>/dev/null || git add -A player_configs.json
+          git commit -F "${{ steps.run.outputs.commit_message_file }}"
+          git push origin HEAD:main || { git pull --rebase origin main && git push origin HEAD:main; }
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Re-check the published file by its commit SHA
+        id: post
+        if: steps.run.outputs.outcome == 'published' && steps.push.outputs.sha != ''
+        run: |
+          cd scripts && python3 player_autoheal.py postcheck --sha "${{ steps.push.outputs.sha }}" \
+            --hash "${{ steps.run.outputs.hash }}" --player "${{ steps.run.outputs.player }}"
+
+      - name: Take it back (the live entry failed)
+        id: takeback
+        if: steps.post.outputs.outcome == 'reverted'
+        env:
+          PLAYER_CONFIG_SIGNING_KEY: ${{ secrets.PLAYER_CONFIG_SIGNING_KEY }}
+        run: |
+          set -e
+          (cd scripts && python3 player_autoheal.py sign)
+          git add -A player_configs.json player_configs.json.sig 2>/dev/null || git add -A player_configs.json
+          git commit -F "${{ steps.post.outputs.commit_message_file }}"
+          git push origin HEAD:main || { git pull --rebase origin main && git push origin HEAD:main; }
+
+      - name: Final outcome
+        id: final
+        if: always()
+        env:
+          RUN_OUTCOME: ${{ steps.run.outputs.outcome }}
+          POST_OUTCOME: ${{ steps.post.outputs.outcome }}
+          PUSH_OK: ${{ steps.push.outcome }}
+          TAKEBACK_OK: ${{ steps.takeback.outcome }}
+          RUN_WHY: ${{ steps.run.outputs.why }}
+          POST_WHY: ${{ steps.post.outputs.why }}
+        run: |
+          outcome="$RUN_OUTCOME"; why="$RUN_WHY"
+          if [ -z "$outcome" ]; then outcome=error; why="the run step failed"; fi
+          if { [ "$outcome" = "published" ] || [ "$outcome" = "removed" ]; } && [ "$PUSH_OK" != "success" ]; then
+            outcome=error; why="the commit to main could not be pushed; nothing changed for users"
+          fi
+          if [ -n "$POST_OUTCOME" ] && [ "$POST_OUTCOME" != "published" ]; then outcome="$POST_OUTCOME"; why="$POST_WHY"; fi
+          if [ "$POST_OUTCOME" = "reverted" ] && [ "$TAKEBACK_OK" != "success" ]; then
+            outcome=error; why="the published entry FAILED the re-check but could not be taken back: remove it by hand. $POST_WHY"
+          fi
+          echo "outcome=$outcome" >> "$GITHUB_OUTPUT"
+          { echo "why<<AUTOHEAL_EOF"; echo "$why"; echo "AUTOHEAL_EOF"; } >> "$GITHUB_OUTPUT"
+          cd scripts && python3 player_autoheal.py dedupe-key --outcome "$outcome" --hash "${{ steps.run.outputs.hash }}"
+
+      - name: Already told the owner about this?
+        id: seen
+        if: always() && steps.final.outputs.key != ''
+        uses: actions/cache/restore@v6
+        with:
+          path: .autoheal-note
+          key: ${{ steps.final.outputs.key }}
 
       - name: Telegram
-        if: always() && steps.watch.outputs.covered == 'false'
+        if: always() && steps.final.outputs.silent != 'true' && steps.seen.outputs.cache-hit != 'true'
         env:
-          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
-          TELEGRAM_CHAT: ${{ secrets.TELEGRAM_CHAT }}
-          HASH: ${{ steps.watch.outputs.hash }}
-          PUBLISHED: ${{ steps.publish.outputs.published }}
-          REFUSED: ${{ steps.publish.outputs.refused }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          if [ -z "$TELEGRAM_TOKEN" ] || [ -z "$TELEGRAM_CHAT" ]; then
-            echo "No Telegram secrets; skip notify"
-            exit 0
-          fi
-          if [ "$PUBLISHED" = "true" ]; then
-            TEXT="Aura autoheal: publicado $HASH (verificado). Los usuarios se auto-reparan. $RUN_URL"
-          elif [ "$REFUSED" = "true" ]; then
-            TEXT="Aura autoheal: REFUSED $HASH (el verificador no pasó; no se publicó nada). $RUN_URL"
-          else
-            TEXT="Aura autoheal: $HASH ya estaba o no hubo cambios. $RUN_URL"
-          fi
-          code=$(curl -s -o /dev/null -w "%{http_code}" -X POST "https://api.telegram.org/bot${TELEGRAM_TOKEN}/sendMessage" \
-            --data-urlencode "chat_id=${TELEGRAM_CHAT}" --data-urlencode "text=${TEXT}")
-          echo "Telegram answered $code"
+          OUTCOME: ${{ steps.final.outputs.outcome }}
+          HASH: ${{ steps.run.outputs.hash }}
+          WHY: ${{ steps.final.outputs.why }}
+        run: cd scripts && python3 player_autoheal.py notify --outcome "$OUTCOME" --hash "$HASH" --why "$WHY"
+
+      - name: Remember it
+        if: always() && steps.final.outputs.key != '' && steps.seen.outputs.cache-hit != 'true'
+        run: mkdir -p .autoheal-note && echo "${{ steps.final.outputs.outcome }}" > .autoheal-note/outcome
+
+      - name: Save
+        if: always() && steps.final.outputs.key != '' && steps.seen.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: .autoheal-note
+          key: ${{ steps.final.outputs.key }}
