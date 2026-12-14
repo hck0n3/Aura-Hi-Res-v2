@@ -74,8 +74,8 @@ internal fun AuraWrappedTopSongs(
     onSave: (String) -> Unit,
     onOpenSaved: () -> Unit,
     onBack: () -> Unit,
-    /** The cover's square instead of the songs' covers (a genre's list: [AuraWrappedGenreListArt]). */
-    art: (@Composable (Dp) -> Unit)? = null,
+    /** Row 1237: the list's one cover (a genre's list: its genre's first cover, [auraWrappedListCoverUrl]); null = its first song's. */
+    cover: String? = null,
     /** Row 1129 (owner 2026-12-13, «A · Foto del Nº 1», phone): the list's cover from the top edge, fading into the ground. */
     portada: Boolean = false,
 ) {
@@ -88,6 +88,7 @@ internal fun AuraWrappedTopSongs(
     val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
     val isPlaying by playerConnection.isEffectivelyPlaying.collectAsState()
     val playable = entries.count { it.id in songs }
+    val listCover = cover ?: auraWrappedListCoverUrl(entries)
 
     val header: @Composable (Modifier, Dp?) -> Unit = { modifier, bleedTop ->
         AuraWrappedTopSongsHeader(
@@ -109,7 +110,7 @@ internal fun AuraWrappedTopSongs(
                 if (saved) onOpenSaved() else onSave(title)
             },
             modifier = modifier,
-            art = art,
+            cover = listCover,
             bleedTop = bleedTop,
         )
     }
@@ -180,7 +181,7 @@ internal fun AuraWrappedTopSongs(
                 if (portada) {
                     BoxWithConstraints(Modifier.fillMaxWidth()) {
                         val bleed = maxWidth * AURA_WRAPPED_LIST_BLEED_RATIO
-                        AuraWrappedListBleed(title = title, entries = entries, art = art, width = maxWidth, height = bleed)
+                        AuraWrappedListBleed(title = title, cover = listCover, width = maxWidth, height = bleed)
                         header(
                             Modifier
                                 .fillMaxWidth()
@@ -209,14 +210,13 @@ private const val AURA_WRAPPED_LIST_BLEED_RATIO = 300f / 360f
 private const val AURA_WRAPPED_LIST_TITLE_AT = 0.78f
 
 /**
- * Row 1129: the list's own cover (its first four covers, one with fewer, or the genre's square [art]) from the top edge,
- * cropped to [height] and fading into the ground — the same pictures and sizes the square cover asks for, nothing more.
+ * Row 1129: the list's own cover from the top edge, cropped to [height] and fading into the ground — the same picture the square
+ * cover asks for, nothing more. Row 1237: its one [cover] (no 2×2), plain as every list page's big cover (row 1049).
  */
 @Composable
 private fun AuraWrappedListBleed(
     title: String,
-    entries: List<ListeningStats.Entry>,
-    art: (@Composable (Dp) -> Unit)?,
+    cover: String?,
     width: Dp,
     height: Dp,
 ) {
@@ -238,18 +238,7 @@ private fun AuraWrappedListBleed(
     ) {
         // The square at its full size, its foot cut by the frame (never squeezed into it).
         Box(Modifier.wrapContentHeight(align = Alignment.Top, unbounded = true)) {
-            val covers = entries.take(4)
-            if (art != null) {
-                art(width)
-            } else if (covers.size == 4) {
-                Column {
-                    covers.chunked(2).forEach { pair ->
-                        Row { pair.forEach { AuraCover(thumbnailUrl = it.thumbnailUrl, size = width / 2, seed = it.id, shape = RectangleShape) } }
-                    }
-                }
-            } else {
-                covers.firstOrNull()?.let { AuraCover(thumbnailUrl = it.thumbnailUrl, size = width, seed = it.id, shape = RectangleShape) }
-            }
+            AuraCover(thumbnailUrl = cover, size = width, seed = title, shape = RectangleShape)
         }
         Box(
             Modifier
@@ -270,7 +259,8 @@ private fun AuraWrappedTopSongsHeader(
     onShuffle: () -> Unit,
     onSave: () -> Unit,
     modifier: Modifier = Modifier,
-    art: (@Composable (Dp) -> Unit)? = null,
+    /** Row 1237: the list's one cover. */
+    cover: String? = null,
     /** Row 1129: where the title starts over the cover drawn from the top edge ([AuraWrappedListBleed]); null = today's header. */
     bleedTop: Dp? = null,
 ) {
@@ -306,7 +296,7 @@ private fun AuraWrappedTopSongsHeader(
                 modifier = Modifier.tvFocusable(isTvOrCar, CircleShape),
             )
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                AuraWrappedListCover(title = title, body = null, label = "", entries = entries, size = 220.dp, onClick = null, art = art)
+                AuraWrappedListCover(title = title, cover = cover, size = 220.dp)
             }
         }
         Text(text = title, style = AuraType.ScreenTitle, color = AuraPalette.OnGround)

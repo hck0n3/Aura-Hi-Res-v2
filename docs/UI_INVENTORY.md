@@ -7508,3 +7508,15 @@ tal cual con la misma portada».
 
 Nada más se quita ni se oculta: títulos, botones, el ✎, el marco y sus colores siguen igual. Fuera de esta orden (no son listas): la
 tarjeta «Top» de Inicio, las portadas de géneros, «Tu año en Aura», la bienvenida y la cabecera 3×2 de Biblioteca.
+
+## Anexo 2026-12-14 (fila 1237): las listas de «Tu año en Aura» con el diseño de las listas de Aura — orden del dueño (no se quitó ni se ocultó nada)
+
+Orden del dueño: «En tu año en aura las playlist no se ven con el nuevo diseño».
+
+| Pantalla | Qué cambia |
+|---|---|
+| «Tu año en Aura» / «Tu mes» ▸ «Tus canciones más escuchadas» (la tarjeta de la lista) y «Tus listas por género» (una tarjeta por género), teléfono, tableta y plegable | La portada es el marco de las listas de Aura («A · Pila», con la marca de Aura) con UNA portada: la de la primera canción, o en las de género la primera portada del género; antes, un 2×2 de cuatro portadas. El nombre entero con su periodo, «N canciones» / la línea de la lista, el toque (abre la lista) y el anillo de foco siguen igual. |
+| La página de esas listas (cabecera del teléfono, portada a sangre de «A · Foto del Nº 1» y página de la TV) | La portada grande es ese mismo marco con la misma portada (la portada a sangre, la portada sola); nada escrito encima: el nombre con su periodo sigue debajo, como título. Reproducir, Aleatorio, «Guardar en tu biblioteca» ↔ «Guardada…», las filas de canciones, su menú y Atrás, igual. |
+| TV ▸ «Tus listas por género» (estante) | Cada tarjeta lleva el marco de las listas de Aura con la primera portada del género; su nombre, «N canciones», el toque y el foco del mando, igual. |
+
+Sin cambios: los accesos de arriba de la página (la ficha «Canciones» con sus cuatro portadas, artistas, álbumes, géneros), las cifras, las historias y las imágenes para compartir, la tarjeta de Inicio y la «Ver todo» de la TV.

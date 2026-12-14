@@ -255,7 +255,7 @@ fun AuraWrappedScreen(
                                 ActionLog.tap(ActionId.WRAPPED_LIST_CLOSE)
                                 openGenre = null
                             },
-                            art = { size -> AuraWrappedGenreListArt(summary, genreList.genre, size) },
+                            cover = auraWrappedListCoverUrl(genreList.songs, summary.genreCovers[genreList.genre.key]),
                             portada = portada,
                         )
                     } else if (storyStart < 0) {
@@ -575,7 +575,7 @@ private fun AuraWrappedHub(
                         AuraWrappedListCard(
                             title = listTitle,
                             subtitle = stringResource(R.string.wrapped_hub_top_songs_list_body),
-                            entries = summary.topSongs,
+                            cover = auraWrappedListCoverUrl(summary.topSongs),
                             width = cardWidth(AuraContentKind.Playlist),
                             onClick = onOpenList,
                         )
@@ -613,10 +613,9 @@ private fun AuraWrappedHub(
                         AuraWrappedListCard(
                             title = stringResource(R.string.wrapped_genre_list, list.genre.name, periodLabel),
                             subtitle = pluralStringResource(R.plurals.n_song, list.songs.size, list.songs.size),
-                            entries = list.songs,
+                            cover = auraWrappedListCoverUrl(list.songs, summary.genreCovers[list.genre.key]),
                             width = cardWidth(AuraContentKind.Playlist),
                             onClick = { onOpenGenreList(list.genre.key) },
-                            art = { size -> AuraWrappedGenreListArt(summary, list.genre, size) },
                         )
                     }
                 }
@@ -1766,98 +1765,37 @@ private fun AuraWrappedAlbumsTile(summary: ListeningStats.Summary, onClick: () -
 }
 
 /**
- * The cover of «Tus canciones más escuchadas»: the first four covers in a square (one cover with fewer) with the period
- * written on it, then the list's name and line. Opens the list. [art], when given, draws the square instead of the covers
- * (a genre's list: [AuraWrappedGenreListArt]).
+ * Row 1237 (owner 2026-12-14: «En tu año en aura las playlist no se ven con el nuevo diseño»): the ONE cover of a list of «Tu año
+ * en Aura» — a genre's list takes its genre's own first cover ([ListeningStats.Summary.genreCovers]), any list its first song's;
+ * nothing is fetched. Pure, for test.
+ */
+internal fun auraWrappedListCoverUrl(entries: List<ListeningStats.Entry>, genreCovers: List<String>? = null): String? =
+    genreCovers.orEmpty().firstOrNull { it.isNotBlank() } ?: entries.firstNotNullOfOrNull { e -> e.thumbnailUrl?.takeIf { it.isNotBlank() } }
+
+/** Row 1237: the frame every list Aura makes wears (row 1002, «A · Pila», Aura's mark), its colour from the list's [title]. Pure. */
+internal fun auraWrappedListFrame(title: String): AuraGeneratedCover = auraListCover(AuraCoverOrigin.Aura, title, title)
+
+/**
+ * Row 1237: the cover of a list's page (the phone header and the TV page): the list's frame with its one [cover], nothing written on
+ * it (row 1232: the name and its period are the page's title, under it).
  */
 @Composable
-internal fun AuraWrappedListCover(
-    title: String,
-    body: String?,
-    label: String,
-    entries: List<ListeningStats.Entry>,
-    size: Dp,
-    onClick: (() -> Unit)?,
-    art: (@Composable (Dp) -> Unit)? = null,
-) {
-    val isTvOrCar = rememberIsTvOrCar()
-    Column(
-        modifier = Modifier
-            .width(size)
-            .then(if (onClick != null) Modifier.tvFocusable(isTvOrCar, AuraShapes.Highlight, scaleFocused = 1f) else Modifier)
-            .clip(AuraShapes.Highlight)
-            .then(if (onClick != null) Modifier.auraClickableInternal(onClick = onClick, contentDescription = title) else Modifier)
-            .padding(vertical = 4.dp),
-    ) {
-        Box(
-            Modifier
-                .size(size)
-                .clip(AuraShapes.Artwork)
-                .background(AuraPalette.coverPlaceholder(title)),
-        ) {
-            AuraWrappedListArt(entries = entries, size = size, art = art)
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(Brush.verticalGradient(listOf(AuraPalette.Ground.copy(alpha = 0f), AuraPalette.Ground.copy(alpha = 0.85f)))),
-            )
-            Text(
-                text = label,
-                style = AuraType.ContentSection,
-                color = AuraPalette.Teal,
-                maxLines = 1,
-                overflow = AuraDefaultOverflow,
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(10.dp),
-            )
-        }
-        if (body != null) {
-            Text(
-                text = title,
-                style = AuraType.CoverTitle,
-                color = AuraPalette.OnGround,
-                maxLines = 2,
-                overflow = AuraDefaultOverflow,
-                modifier = Modifier.padding(top = 8.dp),
-            )
-            Text(text = body, style = AuraType.RowSubtitle, color = AuraPalette.OnGroundMuted, maxLines = 2, overflow = AuraDefaultOverflow)
-        }
-    }
-}
-
-/** The square of a list: [art] when given (a genre's), else its first four covers, or its first one. */
-@Composable
-private fun AuraWrappedListArt(entries: List<ListeningStats.Entry>, size: Dp, art: (@Composable (Dp) -> Unit)?) {
-    val covers = entries.take(4)
-    if (art != null) {
-        art(size)
-    } else if (covers.size == 4) {
-        Column {
-            covers.chunked(2).forEach { pair ->
-                Row {
-                    pair.forEach { AuraCover(thumbnailUrl = it.thumbnailUrl, size = size / 2, seed = it.id, shape = RectangleShape) }
-                }
-            }
-        }
-    } else {
-        covers.firstOrNull()?.let { AuraCover(thumbnailUrl = it.thumbnailUrl, size = size, seed = it.id, shape = RectangleShape) }
-    }
+internal fun AuraWrappedListCover(title: String, cover: String?, size: Dp) {
+    AuraCover(thumbnailUrl = cover, size = size, seed = title, generated = auraWrappedListFrame(title))
 }
 
 /**
  * Row 1207 (owner 2026-12-14, «las listas también: el mismo estilo de todo Aura»): a list of the page's shelves as Aura's shelf
- * card ([AuraCoverCard], the list's whole name as every list shows it), its square drawn by [AuraWrappedListArt]. The period
- * stays in [title].
+ * card ([AuraCoverCard], the list's whole name as every list shows it). Row 1237: its square is the frame every list Aura makes
+ * wears, with the list's one [cover]; the name and its period stay under it, in [title].
  */
 @Composable
 private fun AuraWrappedListCard(
     title: String,
     subtitle: String,
-    entries: List<ListeningStats.Entry>,
+    cover: String?,
     width: Dp,
     onClick: () -> Unit,
-    art: (@Composable (Dp) -> Unit)? = null,
 ) {
     // Row 1207 review: the focus ring the list cover drew on the car / a d-pad box; the page has no AuraTvFocusScope.
     val isTvOrCar = rememberIsTvOrCar()
@@ -1865,24 +1803,13 @@ private fun AuraWrappedListCard(
         title = title,
         modifier = Modifier.tvFocusable(isTvOrCar, AuraShapes.Highlight, scaleFocused = 1f),
         subtitle = subtitle,
-        thumbnailUrl = null,
+        thumbnailUrl = cover,
         seed = title,
         width = width,
         onClick = onClick,
-        badge = { AuraWrappedListArt(entries = entries, size = width, art = art) },
+        generated = auraWrappedListFrame(title),
         fullTitle = true,
         subtitleLines = 2,
-    )
-}
-
-/** The square of a genre's list: the genre's own covers, as its tile draws them ([GenreArt]); nothing is fetched. */
-@Composable
-internal fun AuraWrappedGenreListArt(summary: ListeningStats.Summary, genre: ListeningStats.Entry, size: Dp) {
-    AuraGenreArt(
-        art = GenreArt.pick(summary.genreCovers[genre.key].orEmpty(), null, genre.name),
-        size = size,
-        seed = genre.key,
-        shape = RectangleShape,
     )
 }
 

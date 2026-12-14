@@ -113,9 +113,10 @@ class WrappedGenreListsTest {
         assertTrue("right after the top songs shelf", songs in 0 until lists && lists < artists)
         assertTrue(screen.contains("AuraSectionHeader(title = stringResource(R.string.wrapped_genre_lists))"))
         assertTrue("one card per list", screen.contains("items(genreLists, key = { \"genre_list_\" + it.genre.key }) { list ->"))
-        assertTrue("its cover from the genre's own covers", screen.contains("art = { size -> AuraWrappedGenreListArt(summary, list.genre, size) },"))
-        val art = screen.substringAfter("internal fun AuraWrappedGenreListArt(").substringBefore("\n}\n")
-        assertTrue("nothing fetched", art.contains("art = GenreArt.pick(summary.genreCovers[genre.key].orEmpty(), null, genre.name),"))
+        // Row 1237: its ONE cover, the genre's own first one (nothing fetched), in the frame every list Aura makes wears.
+        assertTrue("its cover from the genre's own covers", screen.contains("cover = auraWrappedListCoverUrl(list.songs, summary.genreCovers[list.genre.key]),"))
+        val pick = screen.substringAfter("internal fun auraWrappedListCoverUrl(").substringBefore("\n\n")
+        assertTrue("nothing fetched", pick.contains("genreCovers.orEmpty().firstOrNull { it.isNotBlank() } ?: entries.firstNotNullOfOrNull"))
         assertTrue("a card opens its list", screen.contains("ActionLog.tap(ActionId.WRAPPED_LIST_OPEN)\n                                openGenre = it"))
         assertTrue("the same list page as the top songs", screen.contains("entries = genreList.songs,"))
         assertEquals(2, Regex("""AuraWrappedTopSongs\(\n""").findAll(screen).count())
@@ -126,7 +127,9 @@ class WrappedGenreListsTest {
         assertTrue("the top songs list is unchanged", screen.contains("entries = summary.topSongs,\n                            songs = songs,\n                            saved = savedPlaylistId != null,"))
 
         val page = code(main("ui/newui/AuraWrappedTopSongs.kt"))
-        assertTrue("the list's cover takes the genre's square", page.contains("size = 220.dp, onClick = null, art = art)"))
+        assertTrue("the list's cover takes the genre's cover", page.contains("AuraWrappedListCover(title = title, cover = cover, size = 220.dp)"))
+        assertTrue("the genre's page passes it", screen.contains("cover = auraWrappedListCoverUrl(genreList.songs, summary.genreCovers[genreList.genre.key]),"))
+        assertTrue("any other list: its first song's", page.contains("val listCover = cover ?: auraWrappedListCoverUrl(entries)"))
     }
 
     @Test
@@ -141,7 +144,9 @@ class WrappedGenreListsTest {
         assertTrue(tv.contains("onClick = { onOpenGenreList(list.genre.key) },"))
         assertTrue("the TV list page", tv.contains("entries = genreList.songs,"))
         assertTrue(tv.contains("onSave = { name -> viewModel.saveGenreSongs(key, name) },"))
-        assertTrue(tv.contains("art = { size -> AuraWrappedGenreListArt(summary, genreList.genre, size) },"))
+        assertTrue(tv.contains("cover = auraWrappedListCoverUrl(genreList.songs, summary.genreCovers[genreList.genre.key]),"))
+        assertTrue("its card wears the lists' frame", tv.contains("generated = auraWrappedListFrame(stringResource(R.string.wrapped_genre_list, list.genre.name, periodLabel)),"))
+        assertTrue(tv.contains("cover = { size -> AuraWrappedListCover(title = title, cover = listCover, size = size) },"))
         assertTrue("Back closes the list before the page", tv.contains("BackHandler {\n                            ActionLog.tap(ActionId.WRAPPED_LIST_CLOSE)\n                            openGenre = null"))
         assertTrue("the list page's queue is the phone page's", tv.contains("val play = rememberAuraWrappedPlay(title = title, entries = entries, songs = songs)"))
         assertFalse("never a queue of its own", tv.contains("ListQueue(") || tv.contains("playQueue("))

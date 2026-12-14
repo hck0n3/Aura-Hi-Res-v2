@@ -63,14 +63,23 @@ class AuraWrappedSharedStyleGuardTest {
         assertEquals(2, Regex("""width = cardWidth\(AuraContentKind\.Playlist\),""").findAll(lower).count())
         val card = screen.substringAfter("private fun AuraWrappedListCard(").substringBefore("\n}\n")
         assertTrue(card.contains("AuraCoverCard("))
-        assertTrue(card.contains("badge = { AuraWrappedListArt(entries = entries, size = width, art = art) },"))
+        // Row 1237 («En tu año en aura las playlist no se ven con el nuevo diseño»): the frame every list Aura makes wears, ONE cover.
+        assertTrue(card.contains("thumbnailUrl = cover,"))
+        assertTrue(card.contains("generated = auraWrappedListFrame(title),"))
+        assertFalse("no square of four covers over the card", card.contains("badge ="))
         assertTrue(card.contains("fullTitle = true,") && card.contains("subtitleLines = 2,"))
         // Review of row 1207: the ring the list cover drew on the car / a d-pad box (no AuraTvFocusScope on this page).
         assertTrue(card.contains("val isTvOrCar = rememberIsTvOrCar()"))
         assertTrue(card.contains("modifier = Modifier.tvFocusable(isTvOrCar, AuraShapes.Highlight, scaleFocused = 1f),"))
-        // The list page and the TV keep their cover, with the same square.
+        // The list page and the TV keep their cover: the same frame with the same one cover, nothing written on it (row 1232).
         val cover = screen.substringAfter("internal fun AuraWrappedListCover(").substringBefore("\n}\n")
-        assertTrue(cover.contains("AuraWrappedListArt(entries = entries, size = size, art = art)"))
+        assertTrue(cover.contains("AuraCover(thumbnailUrl = cover, size = size, seed = title, generated = auraWrappedListFrame(title))"))
+        assertFalse("no label over the cover", cover.contains("Text("))
+        assertTrue(
+            "Aura's origin, as every list Aura makes",
+            screen.contains("internal fun auraWrappedListFrame(title: String): AuraGeneratedCover = auraListCover(AuraCoverOrigin.Aura, title, title)"),
+        )
+        assertFalse("no 2×2 left on the page", screen.contains("AuraWrappedListArt(") || screen.contains("AuraWrappedGenreListArt("))
 
         val coverCard = main("ui/newui/AuraContent.kt").substringAfter("fun AuraCoverCard(").substringBefore("\n}\n")
         assertTrue("every other card keeps one line", coverCard.contains("subtitleLines: Int = 1,"))
