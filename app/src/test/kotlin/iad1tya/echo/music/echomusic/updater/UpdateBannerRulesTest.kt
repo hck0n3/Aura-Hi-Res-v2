@@ -89,6 +89,21 @@ class UpdateBannerRulesTest {
     }
 
     @Test
+    fun `a session is stalled only while it waits for the user, never while it installs`() {
+        assertTrue(UpdateBannerRules.installStalled(awaitingUser = true, sessionMoved = false, progress = 0.8f))
+        assertFalse("no confirmation was asked: a silent install in progress", UpdateBannerRules.installStalled(false, false, 0.8f))
+        assertFalse("confirmed: installing", UpdateBannerRules.installStalled(true, false, 0.9f))
+        assertFalse("confirmed: the session turned active", UpdateBannerRules.installStalled(true, true, 0.8f))
+        assertFalse("the session is gone (installed or answered)", UpdateBannerRules.installStalled(true, false, null))
+        assertTrue(UpdateBannerRules.installing(0.85f))
+        assertFalse(UpdateBannerRules.installing(0.8f))
+        // Answers only count for the session the card waits for (the ABORTED of an abandoned one is ignored).
+        assertTrue(UpdateBannerRules.resultApplies(resultSessionId = 42, currentSessionId = 42))
+        assertFalse(UpdateBannerRules.resultApplies(41, 42))
+        assertFalse("no session pending", UpdateBannerRules.resultApplies(42, -1))
+    }
+
+    @Test
     fun `downloaded bytes for the progress line`() {
         assertEquals(50L, UpdateBannerRules.downloadedBytes(0.5f, 100L))
         assertEquals(0L, UpdateBannerRules.downloadedBytes(0.5f, 0L))

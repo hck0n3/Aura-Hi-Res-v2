@@ -586,7 +586,10 @@ sigue entera (Ajustes ▸ Actualizaciones y el aviso de la notificación la abre
 descarga. Textos en `res/values*/updater_strings.xml` (`update_card_*`, `whats_new_sheet_*`, `update_done_*`), con español.
 **Revisión de la fila 1244:** en las compilaciones que no pueden pedir instalar apps (foss) no hay tarjeta y el arranque abre la
 pantalla «Actualizar» como antes. La tarjeta tampoco sale en las pantallas que ocupan toda la ventana (bienvenida, Modo ambiente,
-inicio de sesión, Spotify, «Tu año en Aura»). La copia previa va a la carpeta de «Copia automática» o a **Descargas/Aura**.
+inicio de sesión, Spotify, «Tu año en Aura»). La copia previa va a la carpeta de «Copia automática» o a **Descargas/Aura**
+(Android 8–9 sin permiso de almacenamiento: la carpeta propia de Aura, `Android/data/…/Download/Aura`). El texto «Aura se cerrará un
+momento para instalar» añade «y te avisará al terminar» solo si las notificaciones de Aura y su canal de actualizaciones están
+activos; si no, «vuelve a abrirla al terminar».
 
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
 |---|---|---|---|---|---|
@@ -598,7 +601,7 @@ inicio de sesión, Spotify, «Tu año en Aura»). La copia previa va a la carpet
 | **«Cancelar»** — para la descarga | Tarjeta | `echomusic/updater/UpdateBanner.kt` (`UPDCARD_CANCEL`) | acción secundaria | ocasional | mientras descarga |
 | **«Instalar»** — copia de la biblioteca y luego instala (sin preguntar cuando Android lo permite) | Tarjeta | `echomusic/updater/UpdateBanner.kt` (`UPDCARD_INSTALL`) · `UpdateBackup.kt`, `UpdateSessionInstaller.kt` | acción primaria | ocasional | descarga lista y comprobada |
 | «Guardando copia de seguridad…» / «Instalando…» | Tarjeta | `echomusic/updater/UpdateBanner.kt` | informativo | ocasional | durante la instalación |
-| «La instalación no terminó» — «Si Android te pidió confirmar, vuelve a tocar Instalar.» + **«Posponer»** / **«Instalar»** | Tarjeta | `echomusic/updater/UpdateBanner.kt` (`Phase.INSTALL_STALLED`) | acción primaria | rara | al volver a Aura con la instalación sin respuesta (4 s después) |
+| «La instalación no terminó» — «Si Android te pidió confirmar, vuelve a tocar Instalar.» + **«Posponer»** / **«Instalar»** | Tarjeta | `echomusic/updater/UpdateBanner.kt` (`Phase.INSTALL_STALLED`) | acción primaria | rara | al volver a Aura cuando Android pidió confirmar y la sesión sigue esperando (8 s después; nunca mientras instala) |
 | Aviso «Espera a que termine la restauración antes de instalar.» | Tarjeta (aviso breve) | `echomusic/updater/UpdateBanner.kt` (`UpdateBackup.Outcome.RESTORING`) | informativo | rara | «Instalar» durante una restauración |
 | Notificación **«Aura se actualizó»** — «Ya tienes la <versión>. Toca para abrir.» | Notificaciones del sistema | `echomusic/updater/UpdateSessionInstaller.kt` (`UpdateReplacedReceiver`) | navegación | rara | tras una instalación iniciada desde la tarjeta, con permiso de notificaciones |
 | **«Permitir»** — abre el permiso «instalar apps desconocidas» | Tarjeta | `echomusic/updater/UpdateBanner.kt` (`UPDCARD_PERMISSION`) | navegación | rara | Android 8+ sin el permiso |

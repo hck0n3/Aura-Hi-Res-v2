@@ -32,16 +32,43 @@ import timber.log.Timber
  */
 object UpdateSessionInstaller {
 
-    /** What the last session answered; the card reads it and calls [consume]. */
+    /**
+     * What a session answered; the card reads it and calls [consume]. Every answer names its session (row 1244, third review):
+     * the card only acts on the session it is waiting for, never on the ABORTED of one it abandoned itself.
+     */
     sealed interface Result {
-        data object Success : Result
+        val sessionId: Int
+        data class Success(override val sessionId: Int) : Result
+        /** Android asked the user to confirm (its screen was opened, or could not be from the background). */
+        data class PendingUser(override val sessionId: Int) : Result
         /** The user closed the system's confirmation: back to «Instalar». */
-        data object Aborted : Result
+        data class Aborted(override val sessionId: Int) : Result
         /** A policy refused it (device admin, Samsung «Bloqueador automático» and the like). */
-        data object Blocked : Result
+        data class Blocked(override val sessionId: Int) : Result
         /** Any other failure: the card falls back to the system installer screen (ACTION_VIEW). */
-        data class Failed(val status: Int) : Result
+        data class Failed(override val sessionId: Int, val status: Int) : Result
     }
+
+    /** The session the card is waiting for; -1 when none. */
+    @Volatile
+    var currentSessionId: Int = -1
+        private set
+
+    /** Abandons this app's own sessions that are still open or waiting for a confirmation («Posponer», a new «Instalar»). */
+    fun abandonOwnSessions(context: Context) {
+        val ctx = context.applicationContext
+        val installer = ctx.packageManager.packageInstaller
+        runCatching {
+            installer.mySessions.filter { it.appPackageName == ctx.packageName }.forEach { old ->
+                runCatching { installer.abandonSession(old.sessionId) }
+            }
+        }
+        currentSessionId = -1
+    }
+
+    /** The session's progress as Android reports it, or null when the session no longer exists (installed or finished). */
+    fun sessionProgress(context: Context, sessionId: Int): Float? =
+        runCatching { context.packageManager.packageInstaller.getSessionInfo(sessionId)?.progress }.getOrNull()
 
     private val _result = MutableStateFlow<Result?>(null)
     val result: StateFlow<Result?> = _result.asStateFlow()
@@ -56,6 +83,23 @@ object UpdateSessionInstaller {
 
     internal const val ACTION_STATUS = "iad1tya.echo.music.UPDATE_INSTALL_STATUS"
     internal const val EXTRA_VERSION = "update_version"
+    internal const val EXTRA_SESSION = "update_session"
+
+    /**
+     * Whether «…y te avisará al terminar» is true: notifications allowed for Aura (POST_NOTIFICATIONS on 13+, or not blocked in
+     * the system settings) and the «app_updates» channel not switched off (row 1244, third review).
+     */
+    fun canNotifyWhenDone(context: Context): Boolean = runCatching {
+        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return@runCatching false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = context.getSystemService(NotificationManager::class.java).getNotificationChannel(UPDATES_CHANNEL)
+            channel == null || channel.importance != NotificationManager.IMPORTANCE_NONE
+        } else {
+            true
+        }
+    }.getOrDefault(false)
+
+    internal const val UPDATES_CHANNEL = "app_updates"
 
     /**
      * Row 1244 (review): the card installs in place only where the build may ask to install packages at all. The FOSS manifest
@@ -74,17 +118,16 @@ object UpdateSessionInstaller {
     /** How long after committing a session a «package replaced» still counts as this card's install. */
     internal const val MARKER_WINDOW_MS = 60L * 60L * 1000L
 
-    /** Writes [apk] into a new session and commits it. False when the session could not even be created or written. */
-    fun install(context: Context, apk: File, version: String): Boolean {
+    /**
+     * Writes [apk] into a new session and commits it; returns its id, or -1 when the session could not even be created or
+     * written. The new session becomes [currentSessionId] before the commit, so its answers are never mistaken for stale ones.
+     */
+    fun install(context: Context, apk: File, version: String): Int {
         val ctx = context.applicationContext
         val installer = ctx.packageManager.packageInstaller
         // Row 1244 (review): a session left waiting for a confirmation the user never answered is abandoned first, so a new
-        // «Instalar» never stacks a second pending install of the same APK.
-        runCatching {
-            installer.mySessions.filter { it.appPackageName == ctx.packageName }.forEach { old ->
-                runCatching { installer.abandonSession(old.sessionId) }
-            }
-        }
+        // «Instalar» never stacks a second pending install of the same APK. Their ABORTED answers name the old ids: ignored.
+        abandonOwnSessions(ctx)
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
             setAppPackageName(ctx.packageName)
             setSize(apk.length())
@@ -104,6 +147,7 @@ object UpdateSessionInstaller {
                 val intent = Intent(ctx, UpdateInstallReceiver::class.java)
                     .setAction(ACTION_STATUS)
                     .putExtra(EXTRA_VERSION, version)
+                    .putExtra(EXTRA_SESSION, sessionId)
                 // Mutable: the system adds the status extras to this explicit intent.
                 val flags = PendingIntent.FLAG_UPDATE_CURRENT or
                     (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0)
@@ -112,14 +156,16 @@ object UpdateSessionInstaller {
                 // told. Written synchronously and BEFORE the commit: the process may be gone right after it.
                 ctx.getSharedPreferences(MARKER_PREFS, Context.MODE_PRIVATE).edit()
                     .putString(MARKER_TARGET, version).putLong(MARKER_AT, System.currentTimeMillis()).commit()
+                currentSessionId = sessionId
                 session.commit(pending.intentSender)
             }
             Timber.tag(TAG).i("install session committed: target=%s", version)
-            true
+            sessionId
         } catch (e: Exception) {
             Timber.tag(TAG).w("install session failed: %s", e.javaClass.simpleName)
             if (sessionId != -1) runCatching { installer.abandonSession(sessionId) }
-            false
+            if (currentSessionId == sessionId) currentSessionId = -1
+            -1
         }
     }
 
@@ -131,9 +177,14 @@ class UpdateInstallReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != UpdateSessionInstaller.ACTION_STATUS) return
         val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
+        val session = intent.getIntExtra(
+            UpdateSessionInstaller.EXTRA_SESSION,
+            intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1),
+        )
         Timber.tag(UpdateSessionInstaller.TAG).i(
-            "install status=%d target=%s",
+            "install status=%d session=%d target=%s",
             status,
+            session,
             intent.getStringExtra(UpdateSessionInstaller.EXTRA_VERSION),
         )
         when (status) {
@@ -142,12 +193,14 @@ class UpdateInstallReceiver : BroadcastReceiver() {
                 val opened = confirm != null && runCatching {
                     context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 }.isSuccess
-                if (!opened) UpdateSessionInstaller.report(UpdateSessionInstaller.Result.Failed(status))
+                UpdateSessionInstaller.report(
+                    if (opened) UpdateSessionInstaller.Result.PendingUser(session) else UpdateSessionInstaller.Result.Failed(session, status),
+                )
             }
-            PackageInstaller.STATUS_SUCCESS -> UpdateSessionInstaller.report(UpdateSessionInstaller.Result.Success)
-            PackageInstaller.STATUS_FAILURE_ABORTED -> UpdateSessionInstaller.report(UpdateSessionInstaller.Result.Aborted)
-            PackageInstaller.STATUS_FAILURE_BLOCKED -> UpdateSessionInstaller.report(UpdateSessionInstaller.Result.Blocked)
-            else -> UpdateSessionInstaller.report(UpdateSessionInstaller.Result.Failed(status))
+            PackageInstaller.STATUS_SUCCESS -> UpdateSessionInstaller.report(UpdateSessionInstaller.Result.Success(session))
+            PackageInstaller.STATUS_FAILURE_ABORTED -> UpdateSessionInstaller.report(UpdateSessionInstaller.Result.Aborted(session))
+            PackageInstaller.STATUS_FAILURE_BLOCKED -> UpdateSessionInstaller.report(UpdateSessionInstaller.Result.Blocked(session))
+            else -> UpdateSessionInstaller.report(UpdateSessionInstaller.Result.Failed(session, status))
         }
     }
 }
@@ -175,7 +228,7 @@ class UpdateReplacedReceiver : BroadcastReceiver() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 // The same channel as the «Actualización disponible» notice (MainActivity, UpdateCheckWorker).
                 context.getSystemService(NotificationManager::class.java).createNotificationChannel(
-                    NotificationChannel("app_updates", "Actualizaciones de la app", NotificationManager.IMPORTANCE_DEFAULT),
+                    NotificationChannel(UpdateSessionInstaller.UPDATES_CHANNEL, "Actualizaciones de la app", NotificationManager.IMPORTANCE_DEFAULT),
                 )
             }
             val open = PendingIntent.getActivity(
@@ -184,7 +237,7 @@ class UpdateReplacedReceiver : BroadcastReceiver() {
                 Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
-            val notification = NotificationCompat.Builder(context, "app_updates")
+            val notification = NotificationCompat.Builder(context, UpdateSessionInstaller.UPDATES_CHANNEL)
                 .setSmallIcon(R.drawable.ic_launcher_nobg)
                 .setContentTitle(context.getString(R.string.update_done_title))
                 .setContentText(context.getString(R.string.update_done_body, BuildConfig.VERSION_NAME))

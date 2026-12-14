@@ -91,10 +91,26 @@ object UpdateBannerRules {
 
     /**
      * Row 1244 (review): back in Aura while the card still says «Instalando…» and no answer came (the system's confirmation
-     * left with Home, or never opened because Aura was in the background): after this wait the card offers «Instalar» again.
-     * One delay per return to the app, never a poll.
+     * left with Home, or never opened because Aura was in the background): after this wait the card looks at the session once
+     * ([installStalled]). One delay per return to the app, never a poll; long enough for a confirmed install to show progress.
      */
-    const val INSTALL_STALL_MS = 4_000L
+    const val INSTALL_STALL_MS = 8_000L
+
+    /** Android's session progress: up to 0.8 the APK is written and the session waits; above it, the system is installing. */
+    private const val SESSION_WRITTEN = 0.8f
+
+    fun installing(progress: Float): Boolean = progress > SESSION_WRITTEN + 0.01f
+
+    /**
+     * Row 1244 (third review): «La instalación no terminó» only when Android asked the user to confirm ([awaitingUser]), the
+     * session did not move on since ([sessionMoved]: active or progressing) and it still exists and waits ([progress] null =
+     * gone: installed, or finished with an answer of its own).
+     */
+    fun installStalled(awaitingUser: Boolean, sessionMoved: Boolean, progress: Float?): Boolean =
+        awaitingUser && !sessionMoved && progress != null && !installing(progress)
+
+    /** Row 1244 (third review): an answer counts only for the session the card is waiting for. */
+    fun resultApplies(resultSessionId: Int, currentSessionId: Int): Boolean = currentSessionId > 0 && resultSessionId == currentSessionId
 
     /** The «Novedades» sheet after an update: only when the app was opened before (never a fresh install) on an older build. */
     fun whatsNewDue(lastOpenedVersionCode: Int, currentVersionCode: Int): Boolean =

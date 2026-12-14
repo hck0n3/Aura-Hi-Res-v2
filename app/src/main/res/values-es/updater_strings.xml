@@ -76,7 +76,6 @@
     <string name="update_card_update">Actualizar</string>
     <string name="update_card_waiting">Esperando conexión…</string>
     <string name="update_card_progress">%1$s de %2$s MB</string>
-    <string name="update_card_ready_body">Aura se cerrará un momento para instalar y te avisará al terminar. Antes guarda una copia de tu biblioteca en Descargas/Aura (o en la carpeta de tus copias automáticas).</string>
     <string name="update_card_permission_title">Falta un permiso</string>
     <string name="update_card_permission_body">Permite que Aura instale apps para poder instalar su actualización.</string>
     <string name="update_card_permission_allow">Permitir</string>
@@ -85,7 +84,6 @@
     <string name="update_card_backup_failed_body">Puedes instalar igualmente; tu biblioteca no se toca.</string>
     <string name="update_card_install_anyway">Instalar igualmente</string>
     <string name="update_card_installing">Instalando…</string>
-    <string name="update_card_installing_body">Aura se cerrará un momento para instalar y te avisará al terminar.</string>
     <string name="update_card_blocked_title">Android bloqueó la instalación</string>
     <string name="update_card_blocked_body">Puede ser una protección del teléfono (en Samsung, «Bloqueador automático»). Desactívala un momento y toca Reintentar.</string>
     <string name="whats_new_sheet_title">Novedades de la %1$s</string>
@@ -95,4 +93,8 @@
     <string name="update_card_restore_running">Espera a que termine la restauración antes de instalar.</string>
     <string name="update_done_title">Aura se actualizó</string>
     <string name="update_done_body">Ya tienes la %1$s. Toca para abrir.</string>
+    <string name="update_card_close_notify">Aura se cerrará un momento para instalar y te avisará al terminar.</string>
+    <string name="update_card_close_plain">Aura se cerrará un momento para instalar; vuelve a abrirla al terminar.</string>
+    <string name="update_card_copy_downloads">Antes guarda una copia de tu biblioteca en Descargas/Aura (o en la carpeta de tus copias automáticas).</string>
+    <string name="update_card_copy_app_folder">Antes guarda una copia de tu biblioteca en la carpeta propia de Aura, Android/data/…/Download/Aura (o en la carpeta de tus copias automáticas).</string>
 </resources>

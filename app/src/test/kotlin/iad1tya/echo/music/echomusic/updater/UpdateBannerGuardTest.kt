@@ -101,7 +101,11 @@ class UpdateBannerGuardTest {
         assertTrue(installer.contains("if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {\n                setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)"))
         assertTrue(installer.contains("PackageInstaller.STATUS_PENDING_USER_ACTION ->"))
         assertTrue(installer.contains("IntentCompat.getParcelableExtra(intent, Intent.EXTRA_INTENT, Intent::class.java)"))
-        assertTrue(installer.contains("PackageInstaller.STATUS_FAILURE_BLOCKED -> UpdateSessionInstaller.report(UpdateSessionInstaller.Result.Blocked)"))
+        assertTrue(installer.contains("PackageInstaller.STATUS_FAILURE_BLOCKED -> UpdateSessionInstaller.report(UpdateSessionInstaller.Result.Blocked(session))"))
+        // Row 1244 (third review): every answer names its session, and the card acts only on the one it waits for.
+        assertTrue(installer.contains(".putExtra(EXTRA_SESSION, sessionId)"))
+        assertTrue(installer.contains("currentSessionId = sessionId\n                session.commit(pending.intentSender)"))
+        assertTrue(banner.contains("if (!UpdateBannerRules.resultApplies(result.sessionId, UpdateSessionInstaller.currentSessionId)) return@collect"))
         // Any other failure falls back to the system installer screen with the same file.
         assertTrue(banner.contains("is UpdateSessionInstaller.Result.Failed -> {"))
         assertTrue(banner.contains("openSystemInstaller(context, File(it.filePath))"))
@@ -112,10 +116,22 @@ class UpdateBannerGuardTest {
     fun `an install with no answer never stays on Instalando, and a new one abandons the pending session`() {
         val resume = banner.substringAfter("if (event == Lifecycle.Event.ON_RESUME && step == UpdateBannerRules.Step.INSTALLING) {")
             .substringBefore("lifecycleOwner.lifecycle.addObserver(observer)")
-        assertTrue(resume.contains("if (step == UpdateBannerRules.Step.INSTALLING && installAttempt == attempt) {\n                        step = UpdateBannerRules.Step.STALLED"))
+        // Row 1244 (third review): stalled only if Android asked for a confirmation and that session still waits — not on the
+        // clock alone (a confirmed install of a big APK takes longer than any wait).
+        assertTrue(resume.contains("val progress = withContext(Dispatchers.IO) { UpdateSessionInstaller.sessionProgress(context, sessionId) }"))
+        assertTrue(resume.contains("if (UpdateBannerRules.installStalled(awaitingUser, sessionMoved, progress)) {\n                        step = UpdateBannerRules.Step.STALLED"))
+        assertTrue(banner.contains("is UpdateSessionInstaller.Result.PendingUser -> {\n                    awaitingUser = true"))
+        assertTrue(banner.contains("installer.registerSessionCallback(callback, android.os.Handler(android.os.Looper.getMainLooper()))"))
+        assertTrue(banner.contains("onDispose { runCatching { installer.unregisterSessionCallback(callback) } }"))
         assertTrue(banner.contains("Phase.READY, Phase.INSTALL_STALLED -> listOf(Triple(R.string.update_card_postpone, true, onPostpone), Triple(R.string.install, false, onInstall))"))
-        val install = installer.substringAfter("fun install(context: Context, apk: File, version: String): Boolean {")
-        assertTrue("old sessions go before a new one", install.indexOf("installer.abandonSession(old.sessionId)") in 0 until install.indexOf("installer.createSession(params)"))
+        val install = installer.substringAfter("fun install(context: Context, apk: File, version: String): Int {")
+        assertTrue("old sessions go before a new one", install.indexOf("abandonOwnSessions(ctx)") in 0 until install.indexOf("installer.createSession(params)"))
+        assertTrue(installer.contains("installer.mySessions.filter { it.appPackageName == ctx.packageName }.forEach { old ->\n                runCatching { installer.abandonSession(old.sessionId) }"))
+        // A second tap never starts another install while one is alive; «Posponer» gives a waiting session back.
+        assertTrue(banner.contains("if (installJob?.isActive == true) return"))
+        assertTrue(banner.contains("installJob = lifecycleOwner.lifecycleScope.launch {"))
+        val postpone = banner.substringAfter("onPostpone = {").substringBefore("onCancel = {")
+        assertTrue(postpone.contains("UpdateSessionInstaller.abandonOwnSessions(context)"))
     }
 
     @Test
@@ -127,6 +143,10 @@ class UpdateBannerGuardTest {
         assertTrue(receiver.contains("Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED"))
         assertTrue(receiver.contains("NotificationManagerCompat.from(context).notify(UPDATED_NOTIFICATION_ID, notification)"))
         assertFalse("no activity started from the background", receiver.contains("startActivity("))
+        // Row 1244 (third review): «…te avisará al terminar» only when that notice can be shown.
+        assertTrue(banner.contains("stringResource(if (notifies) R.string.update_card_close_notify else R.string.update_card_close_plain)"))
+        assertTrue(installer.contains("if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return@runCatching false"))
+        assertTrue(installer.contains("channel == null || channel.importance != NotificationManager.IMPORTANCE_NONE"))
         // The marker is on disk before the commit (the process may die right after it).
         val install = installer.substringAfter("fun install(context: Context, apk: File, version: String): Boolean {")
         assertTrue(install.indexOf(".putLong(MARKER_AT, System.currentTimeMillis()).commit()") in 0 until install.indexOf("session.commit(pending.intentSender)"))
@@ -151,6 +171,11 @@ class UpdateBannerGuardTest {
         // Row 19: never while a restore copies song.db; the card then does not install.
         assertTrue(backup.contains("if (CrashHandler.isRestoring) return@withContext Outcome.RESTORING"))
         assertTrue(banner.contains("UpdateBackup.Outcome.RESTORING -> {\n                        step = UpdateBannerRules.Step.NONE"))
+        // Row 1244 (third review): checked before EVERY install, also those that skip the copy.
+        val install = banner.substringAfter("fun install(file: File, version: String, skipBackup: Boolean) {")
+        assertTrue(install.indexOf("if (UpdateBackup.restoreRunning()) {") in 0 until install.indexOf("if (!skipBackup) {"))
+        // Android 8–9 without storage access: Aura's own Downloads folder, not a copy that fails on every update.
+        assertTrue(backup.contains("ctx.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: return Outcome.FAILED"))
         // Row 1244 review (D2): where «Importar desde archivo local» reaches it (the auto-backup folder or Downloads/Aura), never
         // the app's private storage, which is also kept out of Android's own backup.
         assertTrue(backup.contains("put(MediaStore.Downloads.RELATIVE_PATH, relativePath)"))

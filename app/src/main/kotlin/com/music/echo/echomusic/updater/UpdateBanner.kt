@@ -119,6 +119,11 @@ fun UpdateBannerHost(offer: UpdateOffer?, shown: Boolean, modifier: Modifier = M
     var step by remember { mutableStateOf(UpdateBannerRules.Step.NONE) }
     // Which «Instalar» the stall check belongs to (a newer tap makes an older check moot).
     var installAttempt by remember { mutableStateOf(0) }
+    // Row 1244 (third review): the running install (copy → check → session); a second «Instalar» starts nothing while it lives.
+    var installJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    // Android asked the user to confirm the current session, and whether that session moved on since (installing).
+    var awaitingUser by remember { mutableStateOf(false) }
+    var sessionMoved by remember { mutableStateOf(false) }
     val tag = offer?.tag
 
     DisposableEffect(tag) {
@@ -165,14 +170,21 @@ fun UpdateBannerHost(offer: UpdateOffer?, shown: Boolean, modifier: Modifier = M
 
     // The session's answer (UpdateInstallReceiver). A failure other than «closed» or «blocked» falls back to the system
     // installer screen with the same, already verified file.
+    // Row 1244 (third review): only the answers of the session the card is waiting for; the ABORTED of a session it abandoned
+    // itself (a new «Instalar», «Posponer») is ignored.
     LaunchedEffect(Unit) {
         UpdateSessionInstaller.result.collect { result ->
             if (result == null) return@collect
             UpdateSessionInstaller.consume()
+            if (!UpdateBannerRules.resultApplies(result.sessionId, UpdateSessionInstaller.currentSessionId)) return@collect
             when (result) {
-                UpdateSessionInstaller.Result.Success -> Unit
-                UpdateSessionInstaller.Result.Aborted -> step = UpdateBannerRules.Step.NONE
-                UpdateSessionInstaller.Result.Blocked -> step = UpdateBannerRules.Step.BLOCKED
+                is UpdateSessionInstaller.Result.Success -> Unit
+                is UpdateSessionInstaller.Result.PendingUser -> {
+                    awaitingUser = true
+                    sessionMoved = false
+                }
+                is UpdateSessionInstaller.Result.Aborted -> step = UpdateBannerRules.Step.NONE
+                is UpdateSessionInstaller.Result.Blocked -> step = UpdateBannerRules.Step.BLOCKED
                 is UpdateSessionInstaller.Result.Failed -> {
                     step = UpdateBannerRules.Step.NONE
                     (download as? UpdateBannerRules.Download.Done)?.let { openSystemInstaller(context, File(it.filePath)) }
@@ -181,10 +193,31 @@ fun UpdateBannerHost(offer: UpdateOffer?, shown: Boolean, modifier: Modifier = M
         }
     }
 
+    // Row 1244 (third review): Android's own session events (no polling). After the user confirms, the session installs:
+    // its progress passes 0.8 or it turns active, so the card keeps «Instalando…» instead of calling it stalled.
+    DisposableEffect(Unit) {
+        val installer = context.packageManager.packageInstaller
+        val callback = object : android.content.pm.PackageInstaller.SessionCallback() {
+            override fun onCreated(sessionId: Int) = Unit
+            override fun onBadgingChanged(sessionId: Int) = Unit
+            override fun onActiveChanged(sessionId: Int, active: Boolean) {
+                if (active && awaitingUser && sessionId == UpdateSessionInstaller.currentSessionId) sessionMoved = true
+            }
+            override fun onProgressChanged(sessionId: Int, progress: Float) {
+                if (awaitingUser && sessionId == UpdateSessionInstaller.currentSessionId && UpdateBannerRules.installing(progress)) {
+                    sessionMoved = true
+                }
+            }
+            override fun onFinished(sessionId: Int, success: Boolean) = Unit
+        }
+        runCatching { installer.registerSessionCallback(callback, android.os.Handler(android.os.Looper.getMainLooper())) }
+        onDispose { runCatching { installer.unregisterSessionCallback(callback) } }
+    }
+
     // Back from «Instalar apps desconocidas»: with the permission given, the card offers «Instalar» again.
-    // Row 1244 (review): back in Aura while it still says «Instalando…» with no answer from the session (its confirmation left
-    // with Home, or never opened because Aura was in the background): after one short wait the card offers «Instalar» again,
-    // instead of «Instalando…» forever. One delay per return to the app, not a poll; a real install closes Aura before it.
+    // Row 1244 (review): back in Aura while it still says «Instalando…» because Android's confirmation was left with Home (or
+    // never opened from the background): after one wait, and only if Android did ask for a confirmation and that session is
+    // still waiting (not installing, not gone), the card offers «Instalar» again. One check per return to the app, not a poll.
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME && step == UpdateBannerRules.Step.PERMISSION && canInstallPackages(context)) {
@@ -194,9 +227,12 @@ fun UpdateBannerHost(offer: UpdateOffer?, shown: Boolean, modifier: Modifier = M
                 val attempt = installAttempt
                 lifecycleOwner.lifecycleScope.launch {
                     kotlinx.coroutines.delay(UpdateBannerRules.INSTALL_STALL_MS)
-                    if (step == UpdateBannerRules.Step.INSTALLING && installAttempt == attempt) {
+                    if (step != UpdateBannerRules.Step.INSTALLING || installAttempt != attempt) return@launch
+                    val sessionId = UpdateSessionInstaller.currentSessionId
+                    val progress = withContext(Dispatchers.IO) { UpdateSessionInstaller.sessionProgress(context, sessionId) }
+                    if (UpdateBannerRules.installStalled(awaitingUser, sessionMoved, progress)) {
                         step = UpdateBannerRules.Step.STALLED
-                        Timber.tag(UpdateSessionInstaller.TAG).i("install session unanswered; offering Install again")
+                        Timber.tag(UpdateSessionInstaller.TAG).i("install session %d still waits for the user; offering Install again", sessionId)
                     }
                 }
             }
@@ -212,7 +248,16 @@ fun UpdateBannerHost(offer: UpdateOffer?, shown: Boolean, modifier: Modifier = M
 
     fun install(file: File, version: String, skipBackup: Boolean) {
         installAttempt += 1
-        lifecycleOwner.lifecycleScope.launch {
+        awaitingUser = false
+        sessionMoved = false
+        installJob = lifecycleOwner.lifecycleScope.launch {
+            // Row 19: a restore is copying song.db; installing now would close Aura in the middle of it. Checked on every
+            // path, «Instalar igualmente» and «Instalar» after a stall included (they skip the copy, not this).
+            if (UpdateBackup.restoreRunning()) {
+                step = UpdateBannerRules.Step.NONE
+                android.widget.Toast.makeText(context, R.string.update_card_restore_running, android.widget.Toast.LENGTH_LONG).show()
+                return@launch
+            }
             if (!skipBackup) {
                 step = UpdateBannerRules.Step.BACKING_UP
                 when (UpdateBackup.beforeInstall(context)) {
@@ -245,8 +290,8 @@ fun UpdateBannerHost(offer: UpdateOffer?, shown: Boolean, modifier: Modifier = M
                     return@launch
                 }
             }
-            val committed = withContext(Dispatchers.IO) { UpdateSessionInstaller.install(context, file, version) }
-            if (!committed) {
+            val sessionId = withContext(Dispatchers.IO) { UpdateSessionInstaller.install(context, file, version) }
+            if (sessionId == -1) {
                 step = UpdateBannerRules.Step.NONE
                 openSystemInstaller(context, file)
             }
@@ -256,8 +301,10 @@ fun UpdateBannerHost(offer: UpdateOffer?, shown: Boolean, modifier: Modifier = M
     /** [skipBackup]: «Instalar igualmente» after a failed copy, or «Instalar» again after a stalled session (copy already made). */
     fun startInstall(skipBackup: Boolean) {
         val version = tag ?: return
-        // A second tap while the copy or the install runs (the step is set in the same frame: Main.immediate) starts nothing.
+        // A second tap while the copy or the install runs (the step is set in the same frame: Main.immediate) starts nothing,
+        // and neither does one while the previous install's job is still alive (row 1244, third review).
         if (step == UpdateBannerRules.Step.BACKING_UP || step == UpdateBannerRules.Step.INSTALLING) return
+        if (installJob?.isActive == true) return
         val file = (download as? UpdateBannerRules.Download.Done)?.filePath?.let(::File) ?: return
         if (!canInstallPackages(context)) {
             step = UpdateBannerRules.Step.PERMISSION
@@ -289,6 +336,10 @@ fun UpdateBannerHost(offer: UpdateOffer?, shown: Boolean, modifier: Modifier = M
                 ActionLog.tap(ActionId.UPDCARD_POSTPONE)
                 postponedTag = current.tag
                 postponedAt = System.currentTimeMillis()
+                // Row 1244 (third review): a session left waiting for a confirmation keeps a copy of the APK in the system;
+                // postponing gives it back.
+                if (step == UpdateBannerRules.Step.STALLED) step = UpdateBannerRules.Step.NONE
+                lifecycleOwner.lifecycleScope.launch(Dispatchers.IO) { UpdateSessionInstaller.abandonOwnSessions(context) }
                 Timber.tag(UpdateSessionInstaller.TAG).i("update card postponed: target=%s", current.tag)
             },
             onCancel = {
@@ -339,6 +390,13 @@ private fun UpdateCard(
     val skin = rememberAuraPanelSkin()
     val hazeState = LocalOverlayHazeState.current
     val shape = AuraShapes.Card
+    val context = LocalContext.current
+    // Row 1244 (third review): «…y te avisará al terminar» only when the notice can really be shown (permission and channel),
+    // and the copy's folder as it really is (Android 8–9 without storage access: Aura's own folder). Re-read per phase.
+    val notifies = remember(phase) { UpdateSessionInstaller.canNotifyWhenDone(context) }
+    val appFolder = remember(phase) { UpdateBackup.usesAppFolder(context) }
+    val closeText = stringResource(if (notifies) R.string.update_card_close_notify else R.string.update_card_close_plain)
+    val copyText = stringResource(if (appFolder) R.string.update_card_copy_app_folder else R.string.update_card_copy_downloads)
     val notes = remember(offer.tag) { UpdateBannerRules.noteLines(offer.changelog.flatMap { it.items }) }
     var notesOpen by rememberSaveable(offer.tag) { mutableStateOf(false) }
 
@@ -418,18 +476,18 @@ private fun UpdateCard(
             }
 
             val body = when (phase) {
-                Phase.READY -> R.string.update_card_ready_body
-                Phase.PERMISSION -> R.string.update_card_permission_body
-                Phase.BACKUP_FAILED -> R.string.update_card_backup_failed_body
-                Phase.INSTALLING, Phase.BACKING_UP -> R.string.update_card_installing_body
-                Phase.INSTALL_STALLED -> R.string.update_card_stalled_body
-                Phase.FAILED_SIGNATURE -> R.string.update_signature_different
-                Phase.FAILED_BLOCKED -> R.string.update_card_blocked_body
+                Phase.READY -> "$closeText $copyText"
+                Phase.PERMISSION -> stringResource(R.string.update_card_permission_body)
+                Phase.BACKUP_FAILED -> stringResource(R.string.update_card_backup_failed_body)
+                Phase.INSTALLING, Phase.BACKING_UP -> closeText
+                Phase.INSTALL_STALLED -> stringResource(R.string.update_card_stalled_body)
+                Phase.FAILED_SIGNATURE -> stringResource(R.string.update_signature_different)
+                Phase.FAILED_BLOCKED -> stringResource(R.string.update_card_blocked_body)
                 else -> null
             }
             if (body != null) {
                 Spacer(Modifier.height(8.dp))
-                Text(text = stringResource(body), style = AuraType.RowSubtitle, color = skin.inkMuted)
+                Text(text = body, style = AuraType.RowSubtitle, color = skin.inkMuted)
             }
 
             if (phase == Phase.DOWNLOADING) {

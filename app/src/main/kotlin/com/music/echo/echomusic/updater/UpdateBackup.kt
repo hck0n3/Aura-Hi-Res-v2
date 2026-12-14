@@ -43,6 +43,19 @@ object UpdateBackup {
     /** The public folder the copy goes to without «Copia automática» (Downloads/Aura). */
     const val PUBLIC_SUBDIR = "Aura"
 
+    /** Row 19: a restore is copying song.db (the card checks it before every install, with or without a copy). */
+    fun restoreRunning(): Boolean = CrashHandler.isRestoring
+
+    /**
+     * Row 1244 (third review): on Android 8–9 the public Downloads folder needs the storage permission, which only the MP3
+     * export asks for; without it the copy goes to Aura's own Downloads folder (Android/data/…/Download/Aura, no permission,
+     * reachable from the file picker on those versions) instead of failing on every update.
+     */
+    fun usesAppFolder(context: Context): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
+            androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.WRITE_EXTERNAL_STORAGE) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+
     suspend fun beforeInstall(context: Context): Outcome = withContext(Dispatchers.IO) {
         val ctx = context.applicationContext
         if (CrashHandler.isRestoring) return@withContext Outcome.RESTORING
@@ -97,7 +110,7 @@ object UpdateBackup {
         return Outcome.WRITTEN
     }
 
-    /** Downloads/Aura: MediaStore on Android 10+ (no permission), the public folder before it (fails without storage access). */
+    /** Downloads/Aura: MediaStore on Android 10+ (no permission); before it the public folder, or Aura's own one ([usesAppFolder]). */
     private fun writePublic(ctx: Context, name: String, shrunk: Boolean): Outcome =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) writeMediaStore(ctx, name, shrunk) else writeLegacyPublic(ctx, name, shrunk)
 
@@ -145,7 +158,12 @@ object UpdateBackup {
 
     @Suppress("DEPRECATION")
     private fun writeLegacyPublic(ctx: Context, name: String, shrunk: Boolean): Outcome {
-        val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), PUBLIC_SUBDIR)
+        val base = if (usesAppFolder(ctx)) {
+            ctx.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: return Outcome.FAILED
+        } else {
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+        }
+        val dir = File(base, PUBLIC_SUBDIR)
         val target = File(dir, name)
         val written = runCatching {
             if (!dir.isDirectory && !dir.mkdirs()) throw java.io.IOException("no folder")
