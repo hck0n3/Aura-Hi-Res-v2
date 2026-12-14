@@ -223,6 +223,8 @@ class CrossfadeDjFilterAudioProcessorTest {
         encoding: Int,
         x: DoubleArray,
         type: CrossfadeDjFilterAudioProcessor.FilterType,
+        blockFrames: Int = 1024,
+        firstBlockFrames: Int = blockFrames,
         cutoffAt: (Float) -> Float,
     ): DoubleArray {
         val dj = CrossfadeDjFilterAudioProcessor { true }
@@ -232,10 +234,11 @@ class CrossfadeDjFilterAudioProcessorTest {
         val y = ArrayList<Double>()
         var t = 0
         while (t < x.size) {
+            val n = if (t == 0) firstBlockFrames else blockFrames
             dj.sweep(type, cutoffAt(t.toFloat() / x.size))
-            dj.queueInput(block(encoding, x.copyOfRange(t, minOf(x.size, t + 1024))))
+            dj.queueInput(block(encoding, x.copyOfRange(t, minOf(x.size, t + n))))
             y += left(encoding, dj.output).toList()
-            t += 1024
+            t += n
         }
         return y.toDoubleArray()
     }
@@ -365,6 +368,39 @@ class CrossfadeDjFilterAudioProcessorTest {
         assertTrue(f.maxOf { kotlin.math.abs(it) } <= ceiling + 1e-7)
         assertTrue("float: flat at the top for ${longestRunAtPeak(f, 1e-5)} samples", longestRunAtPeak(f, 1e-5) <= 2)
         assertTrue("16-bit: flat at the top for ${longestRunAtPeak(s, 0.0)} samples", longestRunAtPeak(s, 0.0) <= 2)
+    }
+
+    @Test
+    fun `the gain never drops in one sample at a block boundary, whatever the decoder's block size`() {
+        // Review 5 of row 1180: a peak in the first few ms of a block, unseen by the previous one, dropped the carried
+        // gain in one sample (0.67 -> 0.48 on this master with 865-frame blocks: the output stepped 0.08 against the
+        // waveform, a tick at decoder block edges). The gain now falls at most 1/96 per frame (the 2 ms ramp) across
+        // boundaries too; frames it cannot reach in time are capped at the threshold. Python port of this test: largest
+        // gain step 0.0104, output never steeper than the unlimited waveform by more than 0.006, peak at the ceiling.
+        val hp = CrossfadeDjFilterAudioProcessor.FilterType.HIGH_PASS
+        val ceiling = CrossfadeDjFilterAudioProcessor.CEILING
+        val attackStep = 1.0 / (CrossfadeDjFilterAudioProcessor.ATTACK_SECONDS * rate)
+        val bursts = DoubleArray(rate) { if ((it / (rate / 10)) % 2 == 0) 0.85 * sin(2 * PI * 80 * it / rate) else 0.0 }
+        for ((name, x) in listOf("bass-heavy" to bassHeavy(), "80 Hz bursts" to bursts)) {
+            for ((blockFrames, first) in listOf(865 to 865, 960 to 960, 1024 to 1024, 1152 to 1152, 4096 to 4096, 1024 to 865)) {
+                val y = filteredLeft(C.ENCODING_PCM_FLOAT, x, hp, blockFrames, first) { 25f }
+                // A quarter-scale run stays under the ceiling: 4x its output is the unlimited waveform.
+                val q = filteredLeft(C.ENCODING_PCM_FLOAT, DoubleArray(x.size) { x[it] * 0.25 }, hp, blockFrames, first) { 25f }
+                val w = DoubleArray(q.size) { 4 * q[it] }
+                assertTrue("$name/$blockFrames: reference unlimited", q.maxOf { kotlin.math.abs(it) } < ceiling)
+                assertTrue("$name/$blockFrames: never past the ceiling", y.maxOf { kotlin.math.abs(it) } <= ceiling + 1e-7)
+                var gainStep = 0.0
+                var excess = 0.0
+                for (n in 1 until y.size) {
+                    excess = maxOf(excess, kotlin.math.abs(y[n] - y[n - 1]) - kotlin.math.abs(w[n] - w[n - 1]))
+                    val measurable = kotlin.math.abs(w[n]) > 0.1 && kotlin.math.abs(w[n - 1]) > 0.1 &&
+                        kotlin.math.abs(y[n]) < ceiling - 1e-6 && kotlin.math.abs(y[n - 1]) < ceiling - 1e-6
+                    if (measurable) gainStep = maxOf(gainStep, kotlin.math.abs(y[n] / w[n] - y[n - 1] / w[n - 1]))
+                }
+                assertTrue("$name/$blockFrames: gain step $gainStep", gainStep <= attackStep + 1e-3)
+                assertTrue("$name/$blockFrames: output steeper than the waveform by $excess", excess <= 0.01)
+            }
+        }
     }
 
     @Test

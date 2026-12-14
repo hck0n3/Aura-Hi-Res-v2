@@ -28,7 +28,7 @@ import kotlin.math.sin
  *    [RAMP_SECONDS]; the filter keeps running until the dry side is back at full. A stream that starts (or restarts
  *    after a flush) while the filter is set is filtered from its first sample: the incoming player is armed before it
  *    decodes, and a skip or seek on it releases the filter before that flush (CrossfadeEngine).
- *  - The filtered side goes through a lookahead peak limiter ([requiredGain], [limit]), float and 16-bit alike: the
+ *  - The filtered side goes through a lookahead peak limiter ([limitThreshold], [limit]), float and 16-bit alike: the
  *    high-pass can overshoot full scale and the EQ's native limiter does not always run after it. It only takes back
  *    what the filter adds above the dry peak (never below the app's -1 dBTP ceiling), with no added latency.
  *    The dry side is never touched; NaN/infinite float input reads as 0.
@@ -70,6 +70,7 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
     private var dryBlock = DoubleArray(0) // one block, interleaved, grown on demand (only while filtering)
     private var wetBlock = DoubleArray(0)
     private var gainBlock = DoubleArray(0) // per frame
+    private var thresholdBlock = DoubleArray(0) // per frame: the most the filtered side may put out
     private var dryPeak = 0.0 // held/decaying dry peak, all channels linked: the limiter's threshold floor
     private var dryPeakHold = 0
     private var limiterGain = 1.0 // gain applied to the filtered side, carried across blocks
@@ -133,7 +134,10 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
             dryBlock = DoubleArray(samples)
             wetBlock = DoubleArray(samples)
         }
-        if (gainBlock.size < frames) gainBlock = DoubleArray(frames)
+        if (gainBlock.size < frames) {
+            gainBlock = DoubleArray(frames)
+            thresholdBlock = DoubleArray(frames)
+        }
         val hold = holdFrames(format.sampleRate)
         val release = releaseCoefficient(format.sampleRate)
         var pos = start
@@ -151,7 +155,9 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
                 i++
                 pos += bytesPerSample
             }
-            gainBlock[f] = requiredGain(peakDry, peakWet, hold, release)
+            val threshold = limitThreshold(peakDry, hold, release)
+            thresholdBlock[f] = threshold
+            gainBlock[f] = if (peakWet > threshold) threshold / peakWet else 1.0
         }
         limit(frames, format.sampleRate, hold, release)
         var mix = wet
@@ -160,9 +166,12 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
         for (f in 0 until frames) {
             mix = if (mix < target) minOf(target, mix + step) else maxOf(target, mix - step)
             val gain = gainBlock[f]
+            val threshold = thresholdBlock[f]
             for (c in 0 until channels) {
                 val x = dryBlock[i]
-                val y = x + mix * (wetBlock[i] * gain - x)
+                // The cap only acts on the few frames where the gain could not fall fast enough (see [limit]).
+                val limited = (wetBlock[i] * gain).coerceIn(-threshold, threshold)
+                val y = x + mix * (limited - x)
                 i++
                 if (isFloat) {
                     out.putFloat(y.toFloat())
@@ -213,6 +222,7 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
         dryBlock = DoubleArray(0)
         wetBlock = DoubleArray(0)
         gainBlock = DoubleArray(0)
+        thresholdBlock = DoubleArray(0)
         resetLimiter()
     }
 
@@ -236,13 +246,13 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
     private fun releaseCoefficient(sampleRate: Int): Double = exp(-1.0 / (RAMP_SECONDS * sampleRate))
 
     /**
-     * Gain one frame of the filtered side needs (reviews 3 and 4 of row 1180). The limiter only takes back what the
-     * filter ADDS: its threshold is the dry signal's own held peak, never below the app's -1 dBTP ceiling ([CEILING],
-     * row 912) and never past 16-bit full scale ([TOP]). A master peaking at -0.2 dBFS keeps its -0.2 dBFS through a
-     * transparent filter; only an overshoot above both is turned down. The dry peak is held and released like the
-     * gain (see [limit]), so it does not ripple inside a bass cycle.
+     * The most one frame of the filtered side may put out (reviews 3 and 4 of row 1180). The limiter only takes back
+     * what the filter ADDS: the threshold is the dry signal's own held peak, never below the app's -1 dBTP ceiling
+     * ([CEILING], row 912) and never past 16-bit full scale ([TOP]). A master peaking at -0.2 dBFS keeps its -0.2 dBFS
+     * through a transparent filter; only an overshoot above both is turned down. The dry peak is held and released
+     * like the gain (see [limit]), so it does not ripple inside a bass cycle.
      */
-    private fun requiredGain(peakDry: Double, peakWet: Double, hold: Int, release: Double): Double {
+    private fun limitThreshold(peakDry: Double, hold: Int, release: Double): Double {
         if (peakDry >= dryPeak) {
             dryPeak = peakDry
             dryPeakHold = hold
@@ -251,8 +261,7 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
         } else {
             dryPeak = maxOf(peakDry, dryPeak * release)
         }
-        val threshold = minOf(TOP, maxOf(CEILING, dryPeak))
-        return if (peakWet > threshold) threshold / peakWet else 1.0
+        return minOf(TOP, maxOf(CEILING, dryPeak))
     }
 
     /**
@@ -262,15 +271,18 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
      *    [ATTACK_SECONDS] before its peak and then eased off over another [ATTACK_SECONDS] at most, so the gain is already
      *    down when the peak arrives and the rising edge is not flattened at the threshold. 2 ms: long enough to cover
      *    the part of a bass wave above the threshold before its peak (about 1 ms at 80 Hz) and to spread the gain
-     *    change so it does not click; short enough to fit many times in one decoder buffer (~20 ms for AAC/Opus), so
-     *    only a peak in the first 2 ms of a block, which cannot be seen from the previous one, falls back to an
-     *    instant drop.
+     *    change so it does not click; short enough to fit many times in one decoder buffer (~20 ms for AAC/Opus).
+     *  - The gain never falls faster than that ramp (1/[ATTACK_SECONDS] of full scale per second), also across a block
+     *    boundary (review 5): a peak in the first few ms of a block, which the previous block could not see, used to
+     *    drop the carried gain in one sample (0.67 -> 0.48, a tick at decoder block edges). Carrying the lookahead
+     *    into the next block would need a delay line, i.e. latency on the live player, so instead the frames the ramp
+     *    cannot reach in time are capped sample by sample at the threshold: a brief flattening (a few samples, at the
+     *    very start of a block only) instead of a step.
      *  - Going forwards, a reduction is held for one period of 20 Hz ([CrossfadeDjSweep.HIGH_PASS_END_HZ], the lowest
      *    frequency the sweep lets through) so the gain does not ripple inside a bass cycle (that would be distortion),
      *    then released with the 100 ms time constant of the dry/filtered ramps ([RAMP_SECONDS]): slow enough not to
      *    pump on bass, fast enough to give the level back within the fade. Hold and release carry across blocks.
-     * The gain never exceeds what each frame requires, so no sample passes the threshold; with nothing to take back
-     * it is exactly 1.
+     * No sample passes the threshold (the gain, or the cap above); with nothing to take back the gain is exactly 1.
      */
     private fun limit(frames: Int, sampleRate: Int, hold: Int, release: Double) {
         val attackFrames = (ATTACK_SECONDS * sampleRate).roundToInt().coerceAtLeast(1)
@@ -292,7 +304,7 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
         for (f in 0 until frames) {
             val allowed = gainBlock[f]
             if (allowed <= limiterGain) {
-                limiterGain = allowed
+                limiterGain = maxOf(allowed, limiterGain - attackStep) // never a one-sample drop (review 5)
                 limiterGainHold = hold
             } else if (limiterGainHold > 0) {
                 limiterGainHold--
