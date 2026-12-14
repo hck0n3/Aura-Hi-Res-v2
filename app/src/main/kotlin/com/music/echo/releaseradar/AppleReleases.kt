@@ -232,9 +232,8 @@ object AppleReleases {
     /**
      * Fifth review of row 1215: the keys a release answers to — its radar key ([ReleaseRadarMatching.dedupeKey]) and the same without a
      * guest credit, a store suffix or an explicit mark ([UpcomingDueCheck.creditlessKey]); none whose artist or title folds to nothing
-     * (a non-Latin title would collide with every other one of its artist). Sixth review: only for a release Apple gives again under a
-     * new id ([ReleaseRadarWorker] carries «Guardar al estrenarse», same day) and the rows a pass reads; whether a release is OUT goes by
-     * [releasedOn], one way only.
+     * (a non-Latin title would collide with every other one of its artist). Sixth/seventh reviews: only for the rows a pass reads by
+     * key; whether a release is OUT goes by [releasedOn], and which card inherits «Guardar al estrenarse» by [sameCardRelease], one way.
      */
     fun releaseKeys(artist: String, title: String): List<String> =
         listOf(ReleaseRadarMatching.dedupeKey(artist, title), UpcomingDueCheck.creditlessKey(artist, title))
@@ -310,9 +309,18 @@ object AppleReleases {
     ): List<UpcomingReleaseEntity> =
         existing.filter { isAppleUpcoming(it) && it.presaved && it.id !in splitIds && it.artistId in answeredArtists }
 
-    /** Sixth review of row 1215: two cards of the same release — the same day, and a key in common ([releaseKeys]). */
-    fun sameCardRelease(a: UpcomingReleaseEntity, b: UpcomingReleaseEntity): Boolean =
-        dayOf(a) == dayOf(b) && releaseKeys(a.artistName, a.title).any { it in releaseKeys(b.artistName, b.title) }
+    /**
+     * Sixth review of row 1215: whether the new card [b] is the release of the gone marked card [a] — the same day and artist, and the
+     * same title. Seventh review: one way only, as [creditFreeKey]: the same title a store suffix or an explicit mark apart
+     * ([UpcomingDueCheck.exactTitleKey]: «X» and «X [Clean]»), or [a]'s title without its guest credit is [b]'s («Instagram (feat.
+     * Blessd & Wisin)» → «Instagram»); never the marked album «X» to the single «X (feat. Y)». Titles compared with every letter kept.
+     */
+    fun sameCardRelease(a: UpcomingReleaseEntity, b: UpcomingReleaseEntity): Boolean {
+        if (dayOf(a) != dayOf(b) || nameKey(a.artistName) != nameKey(b.artistName)) return false
+        val own = UpcomingDueCheck.exactTitleKey(b.title)
+        if (own.isEmpty()) return false
+        return own == UpcomingDueCheck.exactTitleKey(a.title) || own == UpcomingDueCheck.creditlessTitleKey(a.title)
+    }
 
     /**
      * Sixth review of row 1215: the «Próximamente» cards a check found already out under another radar key (card id → that album's

@@ -130,6 +130,26 @@ object ReleaseRadarRetention {
     }
 
     /**
+     * Rows 674/968, row 1215 (seventh review): the year-only YouTube-fallback rows ([SOURCE_YT], pinned to 1 January) of the artists
+     * iTunes answered for this pass ([answeredArtistIds], or [answeredNames] in [matchTitle] form for a row with no artist id) that
+     * this pass does not replace ([kept]: the ids it upserts or writes). iTunes gave those artists' releases with their exact day, so
+     * the year-only row is not one of them (a pass where iTunes failed for everyone wrote one per artist; e9d7ffc9 removed them once
+     * iTunes answered). Only the answered artists' — an artist this pass did not scan (row 968's window) or iTunes did not answer
+     * for keeps its rows; never a row of another source.
+     */
+    fun staleYtRows(
+        known: Collection<ReleaseRadarItem>,
+        answeredArtistIds: Set<String>,
+        answeredNames: Set<String>,
+        kept: Set<String>,
+    ): List<String> = known.filter { row ->
+        row.source == SOURCE_YT && row.id !in kept && (
+            (row.artistId.isNotBlank() && row.artistId in answeredArtistIds) ||
+                matchTitle(row.artist).let { it.isNotEmpty() && it in answeredNames }
+            )
+    }.map { it.id }
+
+    /**
      * Row 1215 (fifth review): what a stored row of a release's key says about THAT release. [SAME]: the same days (a store a day ahead,
      * as [AppleReleases.visibleUpcoming]) — its album is reused. [OLDER]: before them — an older release of that name (the single «Real
      * Hasta La Muerte II» weeks before the album), whose album is never taken for it. [UNKNOWN]: a year-only YouTube-fallback row (dated
@@ -187,13 +207,50 @@ object ReleaseRadarRetention {
             .trim()
 
     /**
+     * Row 1215 (seventh review): [matchTitle] keeping every letter ([iad1tya.echo.music.ui.screens.artist.ArtistDiscography.fold], the
+     * fold [UpcomingDueCheck.creditlessTitleKey] uses): [matchTitle] keeps only a-z and 0-9, so «LOVE 사랑» and «LOVE 이별» were both «love».
+     */
+    private fun foldTitle(raw: String): String =
+        iad1tya.echo.music.ui.screens.artist.ArtistDiscography.fold(raw.lowercase().replace(FEAT, " "))
+
+    /**
+     * The strict title/artist filter of the radar's YouTube Music album search (`ReleaseRadarWorker.matchSpotifyToYoutubeAlbum`), in
+     * YouTube's order. A candidate passes only when BOTH hold ([matchTitle] form):
+     *  - ARTIST: one of its artists equals, contains, or is contained in [artistName] (collaborations, «Artist & Guest» listings);
+     *  - TITLE: forward only — it equals or CONTAINS [albumName] (a short YouTube title «Love» never matches «Love Story»); or it is the
+     *    release's own title by [exactTitle] — row 1215 (seventh review): Apple's «Instagram (feat. Blessd & Wisin)» is searched as
+     *    «instagram blessd wisin», which YouTube Music's «Instagram» does not contain, so [exactTitle]'s credit-free branch was never
+     *    reached. [pickYouTubeAlbum] then keeps only the release's own title.
+     * Empty without a usable title AND artist: nothing can be verified, so nothing is guessed.
+     */
+    fun strictMatches(items: List<AlbumItem>, albumName: String, artistName: String): List<AlbumItem> {
+        val wantedTitle = matchTitle(albumName)
+        val wantedArtist = matchTitle(artistName)
+        if (wantedTitle.isBlank() || wantedArtist.isBlank()) return emptyList()
+        return items.filter { item ->
+            val candidateTitle = matchTitle(item.title)
+            val titleOk = (candidateTitle.isNotBlank() && (candidateTitle == wantedTitle || candidateTitle.contains(wantedTitle))) ||
+                exactTitle(albumName, item.title)
+            titleOk && item.artists.orEmpty().any { a ->
+                val candidateArtist = matchTitle(a.name)
+                candidateArtist.isNotBlank() && (
+                    candidateArtist == wantedArtist ||
+                        candidateArtist.contains(wantedArtist) ||
+                        wantedArtist.contains(candidateArtist)
+                    )
+            }
+        }
+    }
+
+    /**
      * Row 1215 (sixth review): whether a YouTube Music result is the release's own title, not one that only CONTAINS it («Amor de
      * Verano» for «Amor», «X Pt. 1» or «X (Remixes)» for «X»): the same [matchTitle], or the same title without a store suffix, an
      * explicit mark or a guest credit ([UpcomingDueCheck.creditlessTitleKey]: Apple's «Instagram (feat. Blessd & Wisin)» is «Instagram»).
+     * Seventh review: both compared with every letter kept ([foldTitle]).
      */
     fun exactTitle(wanted: String, candidate: String): Boolean {
-        val want = matchTitle(wanted)
-        if (want.isNotEmpty() && want == matchTitle(candidate)) return true
+        val want = foldTitle(wanted)
+        if (want.isNotEmpty() && want == foldTitle(candidate)) return true
         val bare = UpcomingDueCheck.creditlessTitleKey(wanted)
         return bare.isNotEmpty() && bare == UpcomingDueCheck.creditlessTitleKey(candidate)
     }
@@ -201,9 +258,10 @@ object ReleaseRadarRetention {
     /**
      * Row 1215 (fifth and sixth reviews): the YouTube Music album for a release among the strict title/artist matches of one search
      * ([matches], in YouTube's order). Never an album in [exclude] (the album of an OLDER release of that name the table holds), never one
-     * whose year YouTube gives as another than [year]. The release's own title first ([exactTitle]); a title that only contains it never
-     * when an exact one is there, and for an album or a release of unknown type never at all (an album not on YouTube Music yet does not
-     * take its «X Pt. 1» or «X (Remixes)»). The type only breaks ties among those: for an album ([releaseType] album or compilation) an
+     * whose year YouTube gives as another than [year]. Only the release's own title ([exactTitle]); a title that only contains it never
+     * (an album not on YouTube Music yet does not take its «X Pt. 1» or «X (Remixes)»; seventh review: nor a single or an EP — the
+     * owner's rule, «nunca un álbum diferente cuyo título lo contiene»; a guest credit apart is [exactTitle]'s own title). The type only
+     * breaks ties among those: for an album ([releaseType] album or compilation) an
      * album-typed one, then an EP, then a «Single» only for a release of one to three songs ([trackCount]; Spotify files a long two-song
      * album as an album, YouTube Music as a single) — a longer one, or of unknown count, never takes a «Single»; for a single or an EP, a
      * Single/EP-typed one first; type unknown, a «Single» after another exact one but never ruled out. Null when none fits: the release waits (a card a little
@@ -231,10 +289,19 @@ object ReleaseRadarRetention {
                         }
                     }
             ReleaseRadarMatching.TYPE_SINGLE, ReleaseRadarMatching.TYPE_EP ->
-                exact.ifEmpty { fitting }.minByOrNull { if (ytType(it) != null) 0 else 1 }
+                exact.minByOrNull { if (ytType(it) != null) 0 else 1 }
             else -> exact.minByOrNull { if (ytType(it) == ReleaseRadarMatching.TYPE_SINGLE) 1 else 0 }
         }
     }
+
+    /**
+     * Row 1215 (seventh review): the results that cannot be older than [day] — a search result gives only its year, so a result's
+     * earliest possible day is 1 January of it; one without a year proves nothing. A release of unknown type (a marked Spotify card, an
+     * Apple card on its last day without its type) is searched before YouTube Music may have its album: the same-title single of
+     * earlier that year must not spend its «Guardar al estrenarse». Where nothing proves it, nothing is saved; it waits for its row.
+     */
+    fun notOlderThan(matches: List<AlbumItem>, day: LocalDate): List<AlbumItem> =
+        matches.filter { item -> item.year?.let { !LocalDate.of(it, 1, 1).isBefore(day) } == true }
 
     /** A fallback row for an album the table already holds under another id (a Spotify row's title spelling) would
      *  list the release twice: it is not inserted. */

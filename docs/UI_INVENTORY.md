@@ -7466,7 +7466,11 @@ interfaz clásica (`R.drawable.cached`, `Items.kt`). No se quitó nada.
 > que no esté ya en «Estrenos». Sexta revisión: «Guardar al estrenarse» guarda el disco de su título exacto («Amor», nunca «Amor de
 > Verano»); la marca no salta a otra tarjeta del mismo nombre y otro día (el sencillo de la semana anterior al álbum); la tarjeta del
 > álbum «X» ya no desaparece porque salga el sencillo «X (feat. Y)»; y un estreno de solo año ya no desaparece de «Estrenos» sin otro
-> que lo sustituya. Mismos botones, mismo aspecto.
+> que lo sustituya. Séptima revisión: sin Spotify, los estrenos «de solo año» de un artista se van de «Estrenos» en cuanto iTunes
+> responde por él (ya no se quedan 60 días tras un corte de iTunes); un sencillo nunca abre un disco distinto cuyo título solo contiene
+> el suyo; «Guardar al estrenarse» de una tarjeta sin tipo (Spotify) ya no guarda el sencillo de meses antes con el mismo nombre: espera
+> al estreno, y si no se puede comprobar, la tarjeta se va sin guardar; la marca del álbum «X» no pasa al sencillo «X (feat. Y)».
+> Mismos botones, mismo aspecto.
 
 > **Fila 1216 (2026-12-14), Novedades ▸ «Próximamente» (tarjetas de Spotify):** si Spotify adelanta la fecha de un disco o sale
 > antes, la tarjeta toma la fecha nueva y se va el día real en lugar de seguir con la vieja; cada actualización del radar la
