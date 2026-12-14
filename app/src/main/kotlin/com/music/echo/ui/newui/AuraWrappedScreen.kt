@@ -324,7 +324,7 @@ fun AuraWrappedScreen(
                         startIndex = storyStart,
                         onClose = { storyStart = -1 },
                         mutedState = storyMuted,
-                        onSettled = { storyStart = it },
+                        onSettled = { if (storyStart >= 0) storyStart = it },
                         fullWindow = fullWindow,
                     )
                 }

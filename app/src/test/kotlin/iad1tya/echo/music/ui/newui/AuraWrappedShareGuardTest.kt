@@ -134,7 +134,7 @@ class AuraWrappedShareGuardTest {
             "if (inFront && !rememberAuraFullScreenPortal(AURA_WRAPPED_STORIES_PORTAL) { stories(true) }) stories(false)",
         ))
         assertTrue(screen.contains("onClose = { storyStart = -1 },\n                        mutedState = storyMuted,\n" +
-            "                        onSettled = { storyStart = it },\n                        fullWindow = fullWindow,"))
+            "                        onSettled = { if (storyStart >= 0) storyStart = it },\n                        fullWindow = fullWindow,"))
         assertEquals("Back is the stories' own: one close, one log", 0, Regex("""WRAPPED_STORY_CLOSE""").findAll(screen).count())
 
         val host = code(main("ui/newui/AuraOverlayHost.kt"))
