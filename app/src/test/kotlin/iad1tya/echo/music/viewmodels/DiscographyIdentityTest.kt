@@ -9,7 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Row 1206 (owner 2026-12-14: «en las discografías me sigue agregando cosas que nada que ver»). Fixtures measured on 2026-12-14 against
+ * Row 1221 (owner 2026-12-14: «en las discografías me sigue agregando cosas que nada que ver»). Fixtures measured on 2026-12-14 against
  * the public iTunes Search / Lookup API and the Deezer API (no network here). YouTube Music served no album or song shelves to the
  * environment that measured them, so the «own» titles stand for the YouTube page by the same artist's titles in another store.
  */
@@ -30,7 +30,7 @@ class DiscographyIdentityTest {
     )
 
     @Test
-    fun `row 1206 - the iTunes catalogue found by name completes the list only for an artist proven to be this one`() {
+    fun `row 1221 - the iTunes catalogue found by name completes the list only for an artist proven to be this one`() {
         // Before: the US store's most frequent «Kali» (9 of 13 hits) completed the rapper's «Ver todos» with «Circles», «Lucy», «Addicted».
         assertEquals(emptyList<ItunesAlbumHit>(), provenCatalogue(kaliIndieRock, kaliRapperOwn, "Kali"))
         // His own hits (another store, or his id the most frequent there) are kept; the band's, from the other store, are not.
@@ -43,7 +43,7 @@ class DiscographyIdentityTest {
     }
 
     @Test
-    fun `row 1206 - an artist whose catalogue is his keeps every release of it`() {
+    fun `row 1221 - an artist whose catalogue is his keeps every release of it`() {
         // DARLOTODO (iTunes 1692454785; Deezer 217668345 lists the same releases).
         val darlotodo = listOf(
             "Darlotodo", "Crisálida", "Euforia - EP", "La Venganza - EP", "Incendia Tu Alma (En Vivo)", "Veneno - Single", "Libérame - Single",
@@ -54,7 +54,7 @@ class DiscographyIdentityTest {
     }
 
     @Test
-    fun `row 1206 - one title in common by chance, the artist's own name or an intro prove nothing`() {
+    fun `row 1221 - one title in common by chance, the artist's own name or an intro prove nothing`() {
         // Measured: the real Duki's catalogue (iTunes 408527217) lists «Ese Culo (feat. Duki) - Single» by Raw14; «Duki.» (6816268742)
         // has only «ESE CULO». Row 1039's rule (one title in common, a side of three or fewer) lets that pass.
         val duki = listOf(
@@ -88,7 +88,7 @@ class DiscographyIdentityTest {
     private fun read(path: String) = File(root, "app/src/main/kotlin/com/music/echo/$path").readText()
 
     @Test
-    fun `row 1206 - every source that completes a discography proves the artist first`() {
+    fun `row 1221 - every source that completes a discography proves the artist first`() {
         val list = read("viewmodels/ArtistItemsViewModel.kt")
         // «Ver todos»: the iTunes catalogue (every store) goes through the proof before anything is looked up, floored or dated.
         val completion = list.substringAfter("private suspend fun buildCompleteDiscography(").substringBefore("val itunesPairs = ")

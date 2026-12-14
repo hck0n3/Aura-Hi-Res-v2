@@ -330,7 +330,7 @@ fun homonymAlbumIds(albums: List<AlbumItem>, otherTitles: Collection<String>, ca
 }
 
 /**
- * Row 1206 (owner 2026-12-14, «en las discografías me sigue agregando cosas que nada que ver»): of [hits] (iTunes' search by the artist's
+ * Row 1221 (owner 2026-12-14, «en las discografías me sigue agregando cosas que nada que ver»): of [hits] (iTunes' search by the artist's
  * NAME, every store; each store keeps its most frequent artist id, [iTunesDiscography.filterHomonyms]) only those of an iTunes artist
  * proven to be this one: its titles share titles with [ownTitles] (what YouTube Music lists as his) by
  * [iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.provenSameArtist]. Measured: for «Kali» the US store's most frequent id is an
@@ -1370,9 +1370,9 @@ constructor(
         // several stores in parallel and merge — the US store, the device's local store, and the main
         // Spanish-speaking markets — so a Latin/regional artist's catalog (e.g. Alex Campos) isn't cut
         // short by the US store alone. Each store is one cheap request; only releases that ALSO resolve on
-        // YouTube are actually added — row 1206: and only those of an iTunes artist proven to be this one ([provenCatalogue]).
+        // YouTube are actually added — row 1221: and only those of an iTunes artist proven to be this one ([provenCatalogue]).
         val stores = listOf("us", systemRegionCode(), "mx", "es", "co", "ar", "cl").distinct()
-        // Row 1206: what YouTube Music lists as his — this list (no album the namesake rule hides) and his page's other items.
+        // Row 1221: what YouTube Music lists as his — this list (no album the namesake rule hides) and his page's other items.
         val evidence = artistId?.let { ArtistHomonyms.evidence(it) }
         val ownItems = baseItems + evidence?.albums?.values.orEmpty()
         val hiddenNamesakes = namesakeHidden(ownItems)

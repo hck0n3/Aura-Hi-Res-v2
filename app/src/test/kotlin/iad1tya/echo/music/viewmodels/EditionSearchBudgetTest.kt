@@ -8,7 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Row 1207 (owner 2026-12-14: Lauren Daigle's page shows the 8-clip «Lauren Daigle» instead of her 23-song album; «a saber cuántos
+ * Row 1222 (owner 2026-12-14: Lauren Daigle's page shows the 8-clip «Lauren Daigle» instead of her 23-song album; «a saber cuántos
  * artistas más le pasa lo mismo»). Fixtures measured on 2026-12-14 against the public iTunes Search / Lookup API (no network here):
  * `term=Lauren+Daigle&entity=album&attribute=artistTerm&country=us` (artist 722177758) and `lookup?id=1830512736,1694346740&entity=song`.
  */
@@ -41,7 +41,7 @@ class EditionSearchBudgetTest {
     )
 
     @Test
-    fun `row 1207 - the page's own probes alone spend the four reads on Lauren Daigle's page`() {
+    fun `row 1222 - the page's own probes alone spend the four reads on Lauren Daigle's page`() {
         val floors = buildFloorTracks(itunes)
         // The bundle is its own iTunes title, so «Lauren Daigle» is floored by the album (23), and the bundle's tile is probed first.
         assertEquals(23, floors[plainKey(reconKey("Lauren Daigle"))])
@@ -54,7 +54,7 @@ class EditionSearchBudgetTest {
     }
 
     @Test
-    fun `row 1207 - the bundle fails, the album passes, so a search that can read one hit finds it`() {
+    fun `row 1222 - the bundle fails, the album passes, so a search that can read one hit finds it`() {
         val failing = ArtistItemsViewModel.qualityOf(bundle)
         assertFalse(failing.basicOk)
         assertTrue(looksLikeClipBundle(bundle.map { it.first }))
@@ -69,7 +69,7 @@ class EditionSearchBudgetTest {
     }
 
     @Test
-    fun `row 1207 - row 1206's identity check keeps Lauren Daigle's own catalogue`() {
+    fun `row 1222 - row 1221's identity check keeps Lauren Daigle's own catalogue`() {
         val hits = itunes.map { (title, count) -> ItunesAlbumHit(title = title, trackCount = count, artistId = "722177758", artistName = "Lauren Daigle") }
         // What her page lists: the bundle's «Lauren Daigle» proves nothing (it is her name), the other albums do.
         val own = listOf("Lauren Daigle", "Look Up Child", "How Can It Be", "Behold", "Thank God I Do", "You Say")
@@ -77,7 +77,7 @@ class EditionSearchBudgetTest {
     }
 
     @Test
-    fun `row 1207 - each better-edition search of the artist page reads with its own budget`() {
+    fun `row 1222 - each better-edition search of the artist page reads with its own budget`() {
         val page = File(root, "app/src/main/kotlin/com/music/echo/viewmodels/ArtistViewModel.kt").readText()
         assertTrue(page.contains("val searchReads = java.util.concurrent.atomic.AtomicInteger(0)"))
         assertTrue(page.contains("ArtistItemsViewModel.betterEdition(album, quality, name, artistId, searchReads, BETTER_EDITION_READS)"))
