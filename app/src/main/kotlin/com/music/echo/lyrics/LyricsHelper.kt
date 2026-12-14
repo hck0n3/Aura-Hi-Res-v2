@@ -227,47 +227,6 @@ constructor(
                 ?: LyricsWithProvider(LYRICS_NOT_FOUND, "Unknown")
     }
 
-    /**
-     * Review of row 1233: asks ONE provider for this song, with the cleaned query getLyrics opens with (the repair's re-check
-     * of a stored row against the provider it came from). Null when it could not really be asked: switched off, muted by
-     * the circuit breaker, offline, timed out, threw, or failed with anything but a plain «no lyrics» (an
-     * [IllegalStateException] with no I/O or HTTP error among its causes). A [LyricsSongMismatch] means it found only other songs.
-     */
-    internal suspend fun askProvider(provider: LyricsProvider, mediaMetadata: MediaMetadata): Result<String>? {
-        if (!canAsk(provider)) return null
-        val online = try {
-            networkConnectivity.isCurrentlyConnected()
-        } catch (e: Exception) {
-            true
-        }
-        if (!online) return null
-        LyricsSongMatch.unknownArtistName = context.getString(R.string.unknown_artist)
-        val answer =
-            try {
-                withTimeoutOrNull(PROVIDER_TIMEOUT_MS) {
-                    provider.getLyrics(
-                        mediaMetadata.id,
-                        LyricsQuery.cleanTitle(mediaMetadata.title),
-                        LyricsQuery.primaryArtist(mediaMetadata.artists.joinToString { it.name }),
-                        mediaMetadata.duration,
-                        mediaMetadata.album?.title,
-                    )
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                LyricsProviderCircuitBreaker.recordFailure(provider.name, e)
-                null
-            } ?: return null
-        val error = answer.exceptionOrNull() ?: return answer
-        LyricsProviderCircuitBreaker.recordFailure(provider.name, error)
-        return if (error is IllegalStateException && !isNetworkTrouble(error)) answer else null
-    }
-
-    /** Review of row 1233: the provider is switched on and not muted by the circuit breaker. */
-    internal fun canAsk(provider: LyricsProvider): Boolean =
-        provider.isEnabled(context) && !LyricsProviderCircuitBreaker.isBlocked(provider.name)
-
     suspend fun getAllLyrics(
         mediaId: String,
         songTitle: String,

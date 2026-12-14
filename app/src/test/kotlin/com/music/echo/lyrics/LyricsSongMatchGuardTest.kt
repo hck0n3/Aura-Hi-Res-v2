@@ -203,123 +203,53 @@ class LyricsSongMatchGuardTest {
     }
 
     @Test
-    fun `a stored row is kept unless its own provider finds only other songs`() {
-        // 3a: found (even an empty text): kept and settled. Anything else decides nothing: a plain «no lyrics» too, which
-        // YouLyPlus, Paxsenix and Unison also return for a network failure.
-        assertEquals(LyricsMatchRepair.OwnVerdict.KEEP, LyricsMatchRepair.ownVerdict(Result.success("[00:01.00]x")))
-        assertEquals(LyricsMatchRepair.OwnVerdict.KEEP, LyricsMatchRepair.ownVerdict(Result.success("")))
-        assertEquals(LyricsMatchRepair.OwnVerdict.ASK_LATER, LyricsMatchRepair.ownVerdict(Result.failure(LyricsSourceMiss("No Netease match"))))
-        assertEquals(LyricsMatchRepair.OwnVerdict.ASK_LATER, LyricsMatchRepair.ownVerdict(Result.failure(IllegalStateException("No tracks found on Paxsenix"))))
-        assertEquals(LyricsMatchRepair.OwnVerdict.ASK_LATER, LyricsMatchRepair.ownVerdict(null))
-        // 3b: only other songs: the stored text is evidence of a wrong match.
-        assertEquals(LyricsMatchRepair.OwnVerdict.WRONG_SONG, LyricsMatchRepair.ownVerdict(Result.failure(LyricsSongMismatch())))
-        // A row with text already parked is checked like any other; only a user's row is never touched.
+    fun `stored lyrics are not re-checked automatically, the repair stays as it shipped`() {
+        // Row 1233: a saved row keeps no trace of the song its hit was, so every automatic rule tried in review traded one
+        // failure for its opposite. This beta does not re-check stored rows; «Cargar de nuevo» fetches with the new check.
+        assertTrue(app("db/entities/LyricsEntity.kt").contains("const val CURRENT_MATCH_RULES = 1"))
+        val repair = app("lyrics/LyricsMatchRepair.kt")
+        listOf("askProvider", "SUSPECT_BEFORE_RULES_2", "recheckAgainstOwnProvider", "LyricsSongMismatch")
+            .forEach { assertFalse(it, repair.contains(it)) }
+        assertTrue(repair.contains("private val SUSPECT_PROVIDERS = setOf(\"LrcLib\", \"Unknown\")"))
+        assertTrue(
+            repair.contains(
+                "if (stored.provider !in SUSPECT_PROVIDERS) {\n" +
+                    "            database.query { markLyricsMatchVerified(stored.id, CURRENT_MATCH_RULES) }\n" +
+                    "            return\n",
+            ),
+        )
+        assertTrue(repair.contains("if (refetched.lyrics == LYRICS_NOT_FOUND || refetched.lyrics.isBlank()) return"))
+        assertFalse(app("lyrics/LyricsHelper.kt").contains("askProvider"))
+        // Rows a rules-1 check (or an earlier beta, at 2) settled are never processed again; only legacy rows are.
         val row = LyricsEntity("id", "text", "Kugou", matchRulesVersion = 1)
-        assertTrue(LyricsMatchRepair.needsVerification(row))
-        assertTrue(LyricsMatchRepair.needsVerification(row.copy(supersededLyrics = "older")))
-        assertFalse(LyricsMatchRepair.needsVerification(row.copy(userEdited = true)))
+        assertFalse(LyricsMatchRepair.needsVerification(row))
+        assertFalse(LyricsMatchRepair.needsVerification(row.copy(matchRulesVersion = 2)))
+        assertTrue(LyricsMatchRepair.needsVerification(row.copy(matchRulesVersion = 0)))
+        assertFalse(LyricsMatchRepair.needsVerification(row.copy(matchRulesVersion = 0, userEdited = true)))
     }
 
     @Test
-    fun `lyrics saved before this from those providers are checked once against their own provider`() {
-        assertTrue(app("db/entities/LyricsEntity.kt").contains("const val CURRENT_MATCH_RULES = 2"))
-        val repair = app("lyrics/LyricsMatchRepair.kt")
-        listOf(
-            "\"Kugou\" to KuGouLyricsProvider,",
-            "\"Netease\" to NeteaseLyricsProvider,",
-            "\"QQMusic\" to QQMusicLyricsProvider,",
-            "\"YouLyPlus\" to YouLyPlusLyricsProvider,",
-            "\"Paxsenix\" to PaxSenixLyricsProvider,",
-            "\"Unison\" to UnisonLyricsProvider,",
-        ).forEach { assertTrue(it, repair.contains(it)) }
-        val verify = repair.substringAfter("suspend fun verifyAndRepair(").substringBefore("private suspend fun recheckAgainstOwnProvider(")
-        assertFalse("parked text no longer skips the check", repair.contains("canMoveAside") || verify.contains("stored.supersededLyrics"))
-        // Once per session, then a rules-2 row goes to its own provider; the legacy path never hides.
+    fun `a repair never overwrites lyrics saved meanwhile, and later saves keep the parked text`() {
         assertTrue(
-            verify.contains(
-                "if (!attemptedThisSession.add(stored.id)) return\n\n" +
-                    "        if (!legacySuspect && ownProvider != null) {\n" +
-                    "            try {\n" +
-                    "                recheckAgainstOwnProvider(database, lyricsHelper, mediaMetadata, stored, ownProvider)\n",
-            ),
+            app("lyrics/LyricsMatchRepair.kt").contains("rulesVersion = CURRENT_MATCH_RULES,\n                    expectedLyrics = stored.lyrics,\n"),
         )
-        assertFalse(verify.contains("LYRICS_NOT_FOUND, refetched.provider"))
-        assertTrue(verify.contains("rulesVersion = CURRENT_MATCH_RULES,\n                    expectedLyrics = stored.lyrics,\n"))
-        val recheck = repair.substringAfter("private suspend fun recheckAgainstOwnProvider(").substringBefore("internal enum class OwnVerdict")
-        // Its provider switched off or muted: the others are asked, never hidden.
-        assertTrue(
-            recheck.contains(
-                "if (!lyricsHelper.canAsk(ownProvider)) {\n" +
-                    "            val found = lyricsHelper.getLyrics(mediaMetadata)\n" +
-                    "            if (found.lyrics != LYRICS_NOT_FOUND) replaceOrSettle(database, stored, found.lyrics, found.provider)\n" +
-                    "            return\n" +
-                    "        }\n",
-            ),
-        )
-        // Its provider returns the song: a different text is replaced, not just settled.
-        assertTrue(
-            recheck.contains(
-                "OwnVerdict.ASK_LATER -> return\n" +
-                    "            OwnVerdict.KEEP -> {\n" +
-                    "                replaceOrSettle(database, stored, own?.getOrNull().orEmpty(), ownProvider.name)\n" +
-                    "                return\n",
-            ),
-        )
-        // Only other songs and nothing elsewhere: hidden only for providers that keep network failures as such.
-        assertTrue(
-            recheck.contains(
-                "if (stored.provider !in HIDES_ON_NO_MATCH) return\n" +
-                    "        database.query {\n" +
-                    "            val updated = repairMismatchedLyrics(stored.id, LYRICS_NOT_FOUND, found.provider, CURRENT_MATCH_RULES, stored.lyrics)\n",
-            ),
-        )
-        assertTrue(repair.contains("private val HIDES_ON_NO_MATCH = setOf(\"Kugou\", \"Netease\", \"QQMusic\")"))
-        assertTrue(
-            repair.contains(
-                "if (lyrics.isBlank() || lyrics.trim() == stored.lyrics.trim()) {\n" +
-                    "            database.query { markLyricsMatchVerified(stored.id, CURRENT_MATCH_RULES) }\n" +
-                    "            return\n" +
-                    "        }\n" +
-                    "        database.query {\n" +
-                    "            val updated = repairMismatchedLyrics(stored.id, lyrics, provider, CURRENT_MATCH_RULES, expectedLyrics = stored.lyrics)\n",
-            ),
-        )
-        assertTrue(app("lyrics/LyricsHelper.kt").contains("provider.isEnabled(context) && !LyricsProviderCircuitBreaker.isBlocked(provider.name)"))
-        // The repair UPDATE parks the old text and never touches a row the user wrote.
         val dao = app("db/DatabaseDao.kt")
         assertTrue(dao.contains("\"supersededLyrics = CASE WHEN supersededLyrics = '' THEN lyrics ELSE supersededLyrics END, \" +"))
-        // Only the text read before the search: lyrics saved meanwhile («Cargar de nuevo») are not overwritten.
         assertTrue(dao.contains("\"translationMode = '' WHERE id = :id AND userEdited = 0 AND lyrics = :expectedLyrics\","))
         assertTrue(dao.contains("fun repairMismatchedLyrics(id: String, newLyrics: String, provider: String, rulesVersion: Int, expectedLyrics: String): Int"))
-        // A later save keeps the text a repair parked.
         val vm = app("viewmodels/LyricsMenuViewModel.kt")
         assertTrue(vm.contains("val parked = database.lyrics(mediaMetadata.id).first()?.supersededLyrics.orEmpty()"))
         assertTrue(vm.contains("LyricsEntity(mediaMetadata.id, lyricsWithProvider.lyrics, lyricsWithProvider.provider, supersededLyrics = parked),"))
         val menu = app("ui/menu/LyricsMenu.kt")
         assertTrue(menu.contains("supersededLyrics = lyricsProvider()?.takeIf { entity -> entity.id == mediaMetadataProvider().id }?.supersededLyrics.orEmpty(),"))
         assertTrue(menu.contains("supersededLyrics = lyricsProvider()?.takeIf { it.id == searchMediaMetadata.id }?.supersededLyrics.orEmpty(),"))
-        val inline = app("ui/player/InlineLyricsView.kt")
         assertTrue(
-            inline.contains(
+            app("ui/player/InlineLyricsView.kt").contains(
                 "val parked = database.lyrics(meta.id).first()?.supersededLyrics.orEmpty()\n" +
                     "                    database.query {\n" +
                     "                        upsert(LyricsEntity(meta.id, sidecar.lyrics, sidecar.provider, supersededLyrics = parked))\n",
             ),
         )
-        // askProvider: only a plain «no lyrics» or other songs count as an answer.
-        assertTrue(app("lyrics/LyricsHelper.kt").contains("return if (error is IllegalStateException && !isNetworkTrouble(error)) answer else null"))
         assertTrue(app("lyrics/LyricsHelper.kt").contains("LyricsSongMatch.unknownArtistName = context.getString(R.string.unknown_artist)"))
-        // The names match what LyricsHelper stores as the provider.
-        assertEquals(
-            listOf("Kugou", "Netease", "QQMusic", "YouLyPlus", "Paxsenix", "Unison"),
-            listOf(
-                KuGouLyricsProvider.name,
-                NeteaseLyricsProvider.name,
-                QQMusicLyricsProvider.name,
-                YouLyPlusLyricsProvider.name,
-                PaxSenixLyricsProvider.name,
-                UnisonLyricsProvider.name,
-            ),
-        )
     }
 }
