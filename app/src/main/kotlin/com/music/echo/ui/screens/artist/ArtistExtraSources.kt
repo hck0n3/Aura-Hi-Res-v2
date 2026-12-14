@@ -253,6 +253,17 @@ object ArtistExtraSources {
             for ((key, match) in found) if (key !in entries) entries[key] = match
         }
 
+        /** Row 1239 (review): the answers to [keys] this session has — a match, or null for «none» — by key. */
+        @Synchronized
+        fun answersFor(keys: Collection<String>): Map<String, YTItem?> =
+            keys.mapNotNull { key -> entries[key]?.let { key to (it as? YTItem) } }.toMap()
+
+        /** Row 1239 (review): answers kept on the phone, «none» ones too ([answersFor]): an answer this session already has wins. */
+        @Synchronized
+        fun restoreAnswers(answers: Map<String, YTItem?>) {
+            for ((key, match) in answers) if (key !in entries) entries[key] = match ?: None
+        }
+
         data class Answer(val match: YTItem?)
     }
 
@@ -342,7 +353,45 @@ object ArtistExtraSources {
         val live = isLive(apple.title)
         // Apple's subtitle is plain text naming the primary artists (split at its «&», «,»…); YouTube's credit is compared whole.
         val names = creditNames(apple.subtitle.orEmpty()).ifEmpty { ownName(artistName) }
+        // Row 1239 (review, «nada ajeno al artista»): a «Various Artists» compilation of a generic title («Navidad», «Worship Hits») is
+        // also another label's — it is this one only of the same year (±1, as [sameLiveAlbum]); a year unknown on either side: none.
+        if (names.any { it in VARIOUS_ARTISTS }) {
+            val year = apple.guestYear ?: return null
+            return candidates.firstOrNull { yt ->
+                albumKey(yt.title) == key && isLive(yt.title) == live && creditedToAny(yt, names + VARIOUS_ARTISTS) &&
+                    yt.year?.let { abs(it - year) <= 1 } == true
+            }
+        }
         return candidates.firstOrNull { yt -> albumKey(yt.title) == key && isLive(yt.title) == live && creditedToAny(yt, names) }
+    }
+
+    /** The YouTube Music album search for one «Aparece en» record: its primary artist (this artist when it names none) and its title. */
+    internal fun appearsQuery(album: AppleMusicArtistPage.Album, artistName: String): String {
+        val primary = album.subtitle?.split(CREDIT_SPLIT)?.firstOrNull()?.trim().orEmpty().ifEmpty { artistName }
+        return "$primary ${album.title}"
+    }
+
+    /** Row 1239 (review): the [MatchMemo] key of one «Aparece en» record of [store] — the artist page's and its «Ver todo»'s alike. */
+    fun appearsMemoKey(store: String, appleId: String): String = "$store|appears|$appleId"
+
+    /**
+     * Row 1239 (review, rule 7): one «Aparece en» record matched outside the artist page (its «Ver todo», [ArtistGuestBacklog]) exactly
+     * as [resolve] matches it: [memo] first, else one album search ([appearsQuery]) and [pickAppearsOnMatch], the answer remembered.
+     * (whether it was answered, its album); a search that failed is no answer.
+     */
+    suspend fun matchGuest(
+        album: AppleMusicArtistPage.Album,
+        store: String,
+        artistName: String,
+        searchAlbums: suspend (String) -> List<AlbumItem>?,
+        memo: MatchMemo?,
+    ): Pair<Boolean, AlbumItem?> {
+        val key = appearsMemoKey(store, album.appleId)
+        memo?.lookup(key)?.let { return true to (it.match as? AlbumItem) }
+        val found = runCatching { searchAlbums(appearsQuery(album, artistName)) }.getOrNull() ?: return false to null
+        val match = pickAppearsOnMatch(album, found, artistName)
+        memo?.put(key, match)
+        return true to match
     }
 
     /**
@@ -441,8 +490,9 @@ object ArtistExtraSources {
 
     /**
      * Matches the Apple shelves on YouTube Music — every item of them (round 4: no cap), in the order the page
-     * draws its shelves (the latest release, the albums and singles the page lacks, the live albums, the compilations, «Aparece en», the
-     * similar artists) so the shelves on screen fill first. Each Apple item is looked for, before any search, in [memo] and — an own
+     * draws its shelves (the latest release, the albums and singles the page lacks, the live albums, the compilations, the similar
+     * artists; row 1239's review: «Aparece en» last, only its first [appearsBudget] records) so the shelves on screen fill first.
+     * Each Apple item is looked for, before any search, in [memo] and — an own
      * release, never an «Aparece en» album — among the page's own albums and the artist's other YouTube Music releases ([ownCatalog]: its
      * own «Ver todos» lists, the library's albums of this artist); else with ONE search. At most [PARALLEL_SEARCHES] searches run at a time ([searchLimit]: the artist page passes the limit all its
      * background matching shares). [onProgress] gets what is matched so far each time an item is found, so the shelves fill in gradually.
@@ -475,6 +525,12 @@ object ArtistExtraSources {
         albumSongs: suspend (String) -> List<SongItem>? = { null },
         /** Row 1221 (fifth review): this artist's channel ids — a search hit carrying ids is his only by one of them. */
         artistChannelIds: Set<String> = setOfNotNull(artistChannelId.takeIf { it.startsWith("UC") }),
+        /** Row 1239 (review, rule 7): the first «Aparece en» records searched here ([APPEARS_PAGE_BUDGET]); the rest only from [memo]. */
+        appearsBudget: Int = Int.MAX_VALUE,
+        /** Row 1239 (review): what the «Aparece en» searches wait for — the page's other matching (similar artists, Populares) first. */
+        beforeGuests: suspend () -> Unit = {},
+        /** Row 1239 (review): the «Aparece en» records past [appearsBudget] that [memo] has no answer for — its «Ver todo»'s to match. */
+        onGuestBacklog: (List<AppleMusicArtistPage.Album>) -> Unit = {},
     ): Resolved = coroutineScope {
         val ownAlbums = sections.filterNot { isArtistGuestSectionTitle(it.title) }.flatMap { it.items }.filterIsInstance<AlbumItem>()
         val guestKeys = guestKeysOf(sections)
@@ -559,6 +615,15 @@ object ArtistExtraSources {
 
         // What the page and the artist's own catalogue already have needs no search: shown at once.
         for (album in wanted) inCatalog(album)?.let { releases[album.appleId] = it }
+        // Row 1239 (review, rule 7): past the page's budget, an «Aparece en» record is shown only from an answer already given (this
+        // session's, or kept on the phone); the others wait for its «Ver todo».
+        val appearsBacklog = appearsWanted.drop(appearsBudget.coerceAtLeast(0))
+        val appearsUnanswered = ArrayList<AppleMusicArtistPage.Album>()
+        for (album in appearsBacklog) {
+            val answer = memo?.lookup(appearsMemoKey(apple.store, album.appleId))
+            if (answer == null) appearsUnanswered += album else (answer.match as? AlbumItem)?.let { appears[album.appleId] = it }
+        }
+        onGuestBacklog(appearsUnanswered)
         for (album in apple.liveAlbums) {
             pickLiveMatch(album, ownAlbums + ownCatalog, artistName = null, studioKeys)?.let { live[album.appleId] = it }
         }
@@ -686,10 +751,11 @@ object ArtistExtraSources {
         // served), so the shelves higher on the page are matched first; a release's fallback ([fallback]) queues after its album search.
         val releaseWanted = wanted.filterNot { releases.containsKey(it.appleId) }
         val liveWanted = apple.liveAlbums.filterNot { live.containsKey(it.appleId) }
-        val appearsLeft = appearsWanted.filterNot { appears.containsKey(it.appleId) }
+        val appearsLeft = appearsWanted.take(appearsBudget.coerceAtLeast(0)).filterNot { appears.containsKey(it.appleId) }
         // Review fix: [onShelvesMatched] once every item's own search answered (or failed) — the slow part (each release's iTunes
-        // lookup, playlists, built lists) goes on after it, so the page's next stages never wait for it.
-        val mainLeft = AtomicInteger(releaseWanted.size + liveWanted.size + appearsLeft.size + similarWanted.size)
+        // lookup, playlists, built lists) goes on after it, so the page's next stages never wait for it. Row 1239 (review): nor for the
+        // «Aparece en» searches, the last of the page's matching ([beforeGuests]).
+        val mainLeft = AtomicInteger(releaseWanted.size + liveWanted.size + similarWanted.size)
         fun mainDone() {
             if (mainLeft.decrementAndGet() == 0) onShelvesMatched()
         }
@@ -735,19 +801,6 @@ object ArtistExtraSources {
                 }
             }
         }
-        jobs += appearsLeft.map { album ->
-            async(start = CoroutineStart.UNDISPATCHED) {
-                val primary = album.subtitle?.split(CREDIT_SPLIT)?.firstOrNull()?.trim().orEmpty().ifEmpty { artistName }
-                val (_, match) = matchOnce("appears|${album.appleId}", { searchAlbums("$primary ${album.title}") }) {
-                    pickAppearsOnMatch(album, it, artistName)
-                }
-                if (match is AlbumItem) {
-                    appears[album.appleId] = match
-                    publish()
-                }
-                mainDone()
-            }
-        }
         jobs += similarWanted.map { artist ->
             async(start = CoroutineStart.UNDISPATCHED) {
                 val (_, match) = matchOnce("artist|${artist.appleId}", { searchArtists(artist.name) }) { pickArtistMatch(artist.name, it) }
@@ -756,6 +809,22 @@ object ArtistExtraSources {
                     publish()
                 }
                 mainDone()
+            }
+        }
+        // Row 1239 (review, rule 7): the «Aparece en» records within the budget are searched last — after the similar artists, and
+        // after what [beforeGuests] waits for — so they never hold the page's other shelves back.
+        // Started by the first of them only (none: never created — a lazy child never started would hold this scope open).
+        val guestsTurn = if (appearsLeft.isEmpty()) null else async(start = CoroutineStart.LAZY) { runCatching { beforeGuests() } }
+        jobs += appearsLeft.map { album ->
+            async(start = CoroutineStart.UNDISPATCHED) {
+                guestsTurn?.await()
+                val (_, match) = matchOnce("appears|${album.appleId}", { searchAlbums(appearsQuery(album, artistName)) }) {
+                    pickAppearsOnMatch(album, it, artistName)
+                }
+                if (match is AlbumItem) {
+                    appears[album.appleId] = match
+                    publish()
+                }
             }
         }
 
@@ -1157,14 +1226,22 @@ object ArtistExtraSources {
     const val SPOTIFY_ID_PREFIX = "sp:"
 
     /**
-     * Rule 7: each Spotify «Aparece en» record is one YouTube Music search; at most this many are read and join Apple's, in Spotify's
-     * order. Row 1239 (owner, beta 19: «autocompleta de verdad»): the 200 that bound Apple's own lookup of them
-     * ([AppleMusicArtistPage.LOOKUP_CAP]), no longer 15.
+     * At most this many Spotify «Aparece en» records join Apple's, in Spotify's order. Row 1239 (owner, beta 19: «autocompleta de
+     * verdad»): the 200 that bound Apple's own lookup of them ([AppleMusicArtistPage.LOOKUP_CAP]), no longer 15. Review (rule 7): what
+     * bounds the searches is [APPEARS_PAGE_BUDGET] on the artist page, the rest only in its «Ver todo» ([ArtistGuestBacklog]).
      */
     const val MAX_SPOTIFY_APPEARS_ON = AppleMusicArtistPage.LOOKUP_CAP
 
-    /** Row 1239: a compilation's credit in place of its artists («Various Artists», Apple's «Varios artistas»): one record by title. */
+    /**
+     * Row 1239 (review, rule 7): the stores' «Aparece en» records the artist page itself searches on YouTube Music — the first ones, in
+     * the stores' order (Apple's shelf, its lookup newest first, then Spotify's), what the shelf's preview needs; the others are matched
+     * only when its «Ver todo» is scrolled ([ArtistGuestBacklog]) or from answers already kept. Reviewer's value, not measured.
+     */
+    const val APPEARS_PAGE_BUDGET = 12
+
+    /** Row 1239: a compilation's credit in place of its artists («Various Artists», Apple's «Varios artistas»). */
     private val VARIOUS_ARTISTS = setOf("various artists", "varios artistas", "varios interpretes")
+    private const val VARIOUS = "various artists"
 
     /** The guests a title credits in brackets: «(feat. A & B)», «[ft. A]» — never a «with» / «con» of the title itself. */
     private val GUEST_PART = Regex("""[(\[]\s*(?:feat\.?|ft\.?|featuring)\s+([^)\]]+)[)\]]""", RegexOption.IGNORE_CASE)
@@ -1294,9 +1371,13 @@ object ArtistExtraSources {
     /**
      * Owner 2026-12-08 («que se combine el "Se incluye en" de Spotify con el "Aparece en" de Apple, sin repetir»): [apple] with Spotify's
      * «Aparece en» records ([spotify]) its own «Aparece en» lacks, after Apple's, as Apple-like entries (id [SPOTIFY_ID_PREFIX] + Spotify's,
-     * the primary artists as the subtitle) — so [resolve] matches them on YouTube Music the same way and the page's own guest shelf, its own
-     * releases and Apple's copy of a record each keep it from showing twice. Never one of the artist's own records (he is its first
-     * artist), nor one without a title.
+     * the primary artists as the subtitle, Spotify's year as [AppleMusicArtistPage.Album.guestYear]) — so [resolve] matches them on
+     * YouTube Music the same way and the page's own guest shelf, its own releases and Apple's copy of a record each keep it from showing
+     * twice. Never one of the artist's own records (he is its first artist), nor one without a title.
+     * Row 1239 (review): one record is the same title ([albumKey]) credited to at least one same artist, in any order and the artist
+     * himself aside (Apple's «A & B» is Spotify's ["B", "A"]); with no one else credited on either side, the title alone. A «Various
+     * Artists» compilation of Spotify's is Apple's of the same title (Apple's lacking a year takes Spotify's); a concrete artist's record
+     * is never dropped for sharing a generic title with Apple's compilation.
      */
     fun withSpotifyAppearsOn(
         apple: AppleMusicArtistPage.Sections,
@@ -1305,26 +1386,42 @@ object ArtistExtraSources {
     ): AppleMusicArtistPage.Sections {
         if (spotify.isEmpty()) return apple
         val artist = ArtistDiscography.fold(artistName)
-        fun primary(credit: String?) = ArtistDiscography.fold(credit?.split(CREDIT_SPLIT)?.firstOrNull()?.trim().orEmpty())
-        val appleKeys = apple.appearsOn.mapTo(HashSet()) { albumKey(it.title) + "|" + primary(it.subtitle) }
-        val appleTitles = apple.appearsOn.mapTo(HashSet()) { albumKey(it.title) }
-        // Row 1239: Apple's compilations credit «Various Artists» (or its translation), Spotify's may name the lead: one record by title.
-        val appleVarious = apple.appearsOn.filter { primary(it.subtitle) in VARIOUS_ARTISTS }.mapTo(HashSet()) { albumKey(it.title) }
-        val added = spotify.mapNotNull { entry ->
-            val key = albumKey(entry.release.name)
-            val credit = entry.artists.joinToString(", ")
-            val lead = primary(credit)
-            when {
-                key.isEmpty() -> null
-                artist.isNotEmpty() && ArtistDiscography.fold(entry.artists.firstOrNull().orEmpty()) == artist -> null
-                "$key|$lead" in appleKeys || (lead.isEmpty() && key in appleTitles) -> null
-                key in appleVarious || (lead in VARIOUS_ARTISTS && key in appleTitles) -> null
-                else -> AppleMusicArtistPage.Album(SPOTIFY_ID_PREFIX + entry.release.id, entry.release.name, credit.ifEmpty { null }, entry.release.artwork)
+        val appleRecords = apple.appearsOn.map { GuestRecord(albumKey(it.title), guestCredits(listOfNotNull(it.subtitle), artist)) }
+        val lentYears = HashMap<Int, Int>()
+        val accepted = ArrayList<GuestRecord>()
+        val added = ArrayList<AppleMusicArtistPage.Album>()
+        for (entry in spotify) {
+            val record = GuestRecord(albumKey(entry.release.name), guestCredits(entry.artists, artist))
+            if (record.key.isEmpty()) continue
+            if (artist.isNotEmpty() && ArtistDiscography.fold(entry.artists.firstOrNull().orEmpty()) == artist) continue
+            val sameTitle = appleRecords.indices.filter { appleRecords[it].key == record.key }
+            if (VARIOUS in record.names && sameTitle.isNotEmpty()) {
+                val year = entry.release.year
+                val various = sameTitle.firstOrNull { VARIOUS in appleRecords[it].names && apple.appearsOn[it].guestYear == null }
+                if (year != null && various != null) lentYears.putIfAbsent(various, year)
+                continue
             }
-        }.distinctBy { albumKey(it.title) + "|" + primary(it.subtitle) }.take(MAX_SPOTIFY_APPEARS_ON)
-        if (added.isEmpty()) return apple
-        return apple.copy(appearsOn = apple.appearsOn + added)
+            if (sameTitle.any { appleRecords[it].sameAs(record) } || accepted.any { it.sameAs(record) }) continue
+            if (added.size >= MAX_SPOTIFY_APPEARS_ON) break
+            accepted += record
+            val credit = entry.artists.joinToString(", ")
+            added += AppleMusicArtistPage.Album(
+                SPOTIFY_ID_PREFIX + entry.release.id, entry.release.name, credit.ifEmpty { null }, entry.release.artwork, entry.release.year,
+            )
+        }
+        if (added.isEmpty() && lentYears.isEmpty()) return apple
+        val appleShelf = apple.appearsOn.mapIndexed { index, album -> lentYears[index]?.let { album.copy(guestYear = it) } ?: album }
+        return apple.copy(appearsOn = appleShelf + added)
     }
+
+    /** Row 1239 (review): one «Aparece en» record as [withSpotifyAppearsOn] compares them: its title key and who else it credits. */
+    private class GuestRecord(val key: String, val names: Set<String>) {
+        fun sameAs(other: GuestRecord) = key == other.key && (names.isEmpty() || other.names.isEmpty() || names.any { it in other.names })
+    }
+
+    /** The artists [credits] name, folded, every «Various Artists» spelling as one, without the artist himself ([artist], folded). */
+    private fun guestCredits(credits: Collection<String>, artist: String): Set<String> =
+        credits.flatMap { creditNames(it) }.mapTo(HashSet()) { if (it in VARIOUS_ARTISTS) VARIOUS else it }.apply { remove(artist) }
 
     /** The YouTube Music album of one of the artist's own Apple releases: the same release, credited to this artist. */
     internal fun pickReleaseMatch(
@@ -1467,9 +1564,7 @@ object ArtistExtraSources {
         if (appearsOn.isNotEmpty()) {
             // Prefer a guest shelf that is not playlist-only (YTM «Featured on»). When every guest shelf is
             // playlist-only, [unionInto] creates [appearsOnTitle] so collaborations still land in Aparece en.
-            out = unionInto(out, appearsOn, appearsOnTitle) { section ->
-                isArtistGuestSectionTitle(section.title) && section.items.none { it is PlaylistItem && !ArtistLists.isListTile(it) }
-            }
+            out = unionInto(out, appearsOn, appearsOnTitle, ::isRecordsGuestShelf)
         }
         // Round 4: YouTube Music's own similar artists, then Apple's, then Spotify's ([spotifySimilar]), none twice (id or name).
         if (extras.similarArtists.isNotEmpty() || spotifySimilar.isNotEmpty()) {
@@ -1508,6 +1603,13 @@ object ArtistExtraSources {
         val missing = added.filter { it.id !in ids && reconKey(it.title) !in titles }
         return if (missing.isEmpty()) items else items + missing
     }
+
+    /**
+     * A guest shelf of records — not YouTube Music's playlist-only «Featured on»: the one the stores' «Aparece en» records join ([merge]),
+     * whose «Ver todo» goes on with those its page left unmatched (row 1239's review, [ArtistGuestBacklog]).
+     */
+    fun isRecordsGuestShelf(section: ArtistSection): Boolean =
+        isArtistGuestSectionTitle(section.title) && section.items.none { it is PlaylistItem && !ArtistLists.isListTile(it) }
 
     /** [appleArtistSectionRank] of the artist's own albums, singles & EPs and compilations shelves. */
     private const val ALBUMS_RANK = 3

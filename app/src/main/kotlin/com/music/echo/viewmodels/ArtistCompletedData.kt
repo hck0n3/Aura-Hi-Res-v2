@@ -40,7 +40,19 @@ internal data class ArtistCompletedData(
     val videoAnswers: Map<String, SongItem> = emptyMap(),
     /** The web bio's search [bio] was read with (0: before [BIO_CHAIN]); a «none» of an older one is asked again at once. */
     val bioChain: Int = 0,
+    /**
+     * Row 1239 (review, rule 7): the stores' «Aparece en» records answered on YouTube Music — its album, or null: none there — by the
+     * match memo's key, each with when it was answered; kept [GUEST_ANSWER_MS], so a revisit or its «Ver todo» searches nothing again.
+     */
+    val guestAnswers: Map<String, GuestAnswer> = emptyMap(),
 ) {
+    /** Row 1239 (review): one «Aparece en» answer ([guestAnswers]). */
+    @Serializable
+    data class GuestAnswer(val match: YTItem? = null, val at: Long)
+
+    /** Row 1239 (review): the [guestAnswers] answered less than [GUEST_ANSWER_MS] before [nowMs]. */
+    fun freshGuestAnswers(nowMs: Long): Map<String, GuestAnswer> = guestAnswers.filterValues { nowMs - it.at in 0 until GUEST_ANSWER_MS }
+
     /**
      * Apple's bio of the artist page ([bio] null: Apple has none) and the artist's name there (what the TV panel and the player match).
      * Review fix (row 1043): [pageUrl], the page it was read from (empty: Apple has no page; null: a copy kept before it was).
@@ -69,7 +81,7 @@ internal data class ArtistCompletedData(
     /** No part kept: nothing to write. */
     val isEmpty: Boolean
         get() = extras == null && videos == null && spotify == null && latest == null && similar == null && ranking == null && bio == null &&
-            appleBio == null
+            appleBio == null && guestAnswers.isEmpty()
 
     companion object {
         /**
@@ -92,6 +104,28 @@ internal data class ArtistCompletedData(
 
         /** An artist page already completed is checked against its sources at most once a day. */
         const val CHECK_EVERY_MS = 24 * 60 * 60_000L
+
+        /** Row 1239 (review): how long an «Aparece en» answer is kept ([guestAnswers]). Reviewer's value, not measured. */
+        const val GUEST_ANSWER_MS = 7 * 24 * 60 * 60_000L
+
+        /** Row 1239 (review): the most «Aparece en» answers kept per artist (the newest): Apple's and Spotify's 200 each. */
+        const val MAX_GUEST_ANSWERS = 400
+
+        /**
+         * Row 1239 (review): the «Aparece en» answers to keep — the [kept] ones still fresh at [nowMs], with this session's [session] ones
+         * ([ArtistExtraSources.MatchMemo.answersFor]): one the copy already has (the same album, or none again) keeps its time, a new or
+         * changed one is dated [nowMs]; at most [MAX_GUEST_ANSWERS], the newest.
+         */
+        fun keptGuestAnswers(kept: Map<String, GuestAnswer>, session: Map<String, YTItem?>, nowMs: Long): Map<String, GuestAnswer> {
+            val out = LinkedHashMap<String, GuestAnswer>()
+            for ((key, answer) in kept) if (nowMs - answer.at in 0 until GUEST_ANSWER_MS) out[key] = answer
+            for ((key, match) in session) {
+                val earlier = out[key]
+                if (earlier == null || earlier.match?.id != match?.id) out[key] = GuestAnswer(match, nowMs)
+            }
+            if (out.size <= MAX_GUEST_ANSWERS) return out
+            return out.entries.sortedByDescending { it.value.at }.take(MAX_GUEST_ANSWERS).associateTo(LinkedHashMap()) { it.key to it.value }
+        }
 
         private val json = Json { ignoreUnknownKeys = true }
 

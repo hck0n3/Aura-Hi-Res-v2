@@ -27,7 +27,17 @@ import kotlinx.serialization.json.contentOrNull
  */
 object AppleMusicArtistPage {
 
-    data class Album(val appleId: String, val title: String, val subtitle: String?, val artwork: String? = null) {
+    data class Album(
+        val appleId: String,
+        val title: String,
+        val subtitle: String?,
+        val artwork: String? = null,
+        /**
+         * Row 1239 (review): an «Aparece en» record's year when its store says it (iTunes' lookup date, Spotify's release year); null
+         * otherwise — Apple's own shelf does not. A «Various Artists» compilation is matched only with it.
+         */
+        val guestYear: Int? = null,
+    ) {
         /** For a live album Apple's subtitle is its year; for an «Aparece en» one it is the primary artist(s). */
         val year: Int? get() = subtitle?.trim()?.takeIf { it.length == 4 }?.toIntOrNull()
     }
@@ -501,7 +511,8 @@ object AppleMusicArtistPage {
                 val year = date.take(4).takeIf { it.length == 4 && it.all(Char::isDigit) }
                 // An «Aparece en» album's subtitle is its primary artist (as on Apple's shelf); an own one's, its year.
                 val subtitle = if (shelf == Shelf.APPEARS_ON) credit.ifEmpty { null } else year
-                added.getOrPut(shelf) { ArrayList() }.add(Album(id, title, subtitle, artwork) to date)
+                val guestYear = year?.toIntOrNull()?.takeIf { shelf == Shelf.APPEARS_ON }
+                added.getOrPut(shelf) { ArrayList() }.add(Album(id, title, subtitle, artwork, guestYear) to date)
             }
             fun newestFirst(shelf: Shelf) = added[shelf].orEmpty().sortedByDescending { it.second }.map { it.first }
             sections.copy(

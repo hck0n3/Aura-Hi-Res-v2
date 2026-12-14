@@ -7555,3 +7555,7 @@ Sin cambios: los accesos de arriba de la página (la ficha «Canciones» con sus
 > completa de un álbum de recortes o recortado: «Se abrió la edición completa · Ver la otra» (abre la que se sustituyó, tal cual)
 > o, si la edición completa se encontró tarde, «Hay una edición completa (N canciones) · Abrir». Sin ella la página es la de
 > siempre. En la TV no aparece. Nada se quita ni se oculta.
+> Revisión (mismo día): la página del artista muestra en «Aparece en» lo que encuentra entre los 12 primeros discos de las tiendas
+> (más los que ya encontró antes); el resto llega en su «Ver todo» a medida que se desplaza hasta el final (de 12 en 12, en la lista
+> de YouTube Music y en la cuadrícula, también en TV). Los discos de otros artistas ya no aparecen al final de sus Canciones,
+> Álbumes o Sencillos. Nada se quita ni se oculta: lo que antes salía de golpe ahora sale al desplazarse.

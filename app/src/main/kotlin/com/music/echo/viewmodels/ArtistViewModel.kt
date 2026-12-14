@@ -212,6 +212,10 @@ class ArtistViewModel @Inject constructor(
         val kept = read ?: return
         val now = System.currentTimeMillis()
         appleMatchMemo.restore(kept.memo)
+        // Row 1239 (review, rule 7): the «Aparece en» answers kept a week, «not on YouTube Music» ones too: a revisit searches nothing.
+        val guestAnswers = kept.freshGuestAnswers(now)
+        appleMatchMemo.restoreAnswers(guestAnswers.mapValues { it.value.match })
+        noteGuestKeys(id, guestAnswers.keys)
         // Review fix: the bios were read in the app's language of then; in another one they are due at once (and not shown).
         val sameLanguage = kept.language == language
         // Review fix (row 1043, round 2): a copy kept before Apple's page address was is not fresh — the page is read once more.
@@ -343,6 +347,7 @@ class ArtistViewModel @Inject constructor(
                     // Review fix: Apple's videos already answered, so a check searches only the new ones.
                     videoAnswers = kept?.videoAnswers.orEmpty() + iad1tya.echo.music.ui.screens.artist.ArtistMusicVideos.answers(id),
                     bioChain = if (bio != null) ArtistCompletedData.BIO_CHAIN else kept?.bioChain ?: 0,
+                    guestAnswers = guestAnswersToKeep(id, kept, System.currentTimeMillis()),
                 )
                 if (merged.isEmpty) return@launch
                 val shown = merged.shownIds()
@@ -606,6 +611,9 @@ class ArtistViewModel @Inject constructor(
     private val appleLatestReady = Job()
     private val popularOrderDone = Job()
 
+    // Row 1239 (review): Spotify's similar artists had their first pass (or the page has none to match).
+    private val spotifySimilarFirstPass = Job()
+
     // Whether this artist page is on screen ([setOnScreen], from the screen's lifecycle). A page covered by another one (still in the
     // back stack) or left in the background matches nothing more and retries nothing until it is shown again: the next artist page
     // opened never waits behind it on the shared search limit. True until the screen says otherwise.
@@ -813,7 +821,8 @@ class ArtistViewModel @Inject constructor(
             suspend fun pass(): Boolean {
                 // A pass run before Spotify answered is not the last one: the next takes its releases. Review fix: nor one after a read
                 // that failed (not cached: the next visit asks again) — only an answer, the artist found or not, counts.
-                val spotifyRead = spotifyInfoCache[artistId] != null
+                // Row 1239 (review M1): nor one after a read whose «Aparece en» pages stopped part way ([SpotifyArtistInfo.Outcome.partial]).
+                val spotifyRead = spotifyInfoCache[artistId]?.partial == false
                 // Review fix: a read that failed this visit (its job over, nothing cached) cannot change before the next one.
                 spotifyFailed = !spotifyRead && spotifyJob?.isActive != true
                 // Nor one before Deezer answered, nor (review fix, as Spotify's) one after a Deezer read that failed: the next visit asks
@@ -855,16 +864,21 @@ class ArtistViewModel @Inject constructor(
                     spotifyOwn?.appearsOn.orEmpty(),
                     name,
                 )
+                // Row 1239 (review): the «Aparece en» answers of these records are kept on the phone a week ([keepGuestAnswers]).
+                val guestStore = stores.store
+                noteGuestKeys(artistId, stores.appearsOn.map { ArtistExtraSources.appearsMemoKey(guestStore, it.appleId) })
                 val resolved = ArtistExtraSources.resolve(
                     apple = stores,
                     artistName = name,
                     artistChannelId = page.artist.id,
                     artistChannelIds = channelIds(page),
                     sections = sections,
-                    searchAlbums = { query ->
-                        YouTube.search(query, YouTube.SearchFilter.FILTER_ALBUM).getOrNull()
-                            ?.items?.filterIsInstance<com.music.innertube.models.AlbumItem>()
-                    },
+                    searchAlbums = { query -> searchYouTubeAlbums(query) },
+                    // Row 1239 (review, rule 7): the page searches only the first «Aparece en» records, after its other matching; the
+                    // rest are matched as its «Ver todo» is scrolled, under the same shared limit, their answers kept on the phone.
+                    appearsBudget = ArtistExtraSources.APPEARS_PAGE_BUDGET,
+                    beforeGuests = { awaitGuestsTurn() },
+                    onGuestBacklog = { pending -> offerGuestBacklog(artistId, context, guestStore, name, pending) },
                     searchArtists = { query ->
                         YouTube.search(query, YouTube.SearchFilter.FILTER_ARTIST).getOrNull()
                             ?.items?.filterIsInstance<com.music.innertube.models.ArtistItem>()
@@ -941,6 +955,8 @@ class ArtistViewModel @Inject constructor(
                     },
                     albumSongs = { id -> YouTube.album(id).getOrNull()?.songs },
                 )
+                // Row 1239 (review): the page's «Aparece en» answers are kept on the phone at once (written only when something is new).
+                keepGuestAnswers(context.applicationContext, artistId)
                 // Row 1239: counts only (AGENTS rule 4) — Apple's and Spotify's «Aparece en» records, the two joined without repeats, and
                 // those found on YouTube Music (only those are shown).
                 timber.log.Timber.tag("ArtistExtras").i(
@@ -1310,9 +1326,12 @@ class ArtistViewModel @Inject constructor(
     private var spotifySimilarRequested = false
 
     private fun loadSpotifySimilar(page: ArtistPage) {
-        if (spotifySimilarRequested || spotifySimilarCache.containsKey(artistId)) return
+        if (spotifySimilarRequested) return
         val name = page.artist.title.trim()
-        if (name.isEmpty()) return
+        if (spotifySimilarCache.containsKey(artistId) || name.isEmpty()) {
+            spotifySimilarFirstPass.complete()
+            return
+        }
         spotifySimilarRequested = true
         viewModelScope.launch(Dispatchers.IO) {
             spotifyJob?.join()
@@ -1351,12 +1370,26 @@ class ArtistViewModel @Inject constructor(
                 return resolved.complete
             }
             // What went unanswered is asked again after the same growing pauses as Apple's shelves (the memo keeps every answer).
-            if (pass()) return@launch
+            val firstComplete = pass()
+            spotifySimilarFirstPass.complete()
+            if (firstComplete) return@launch
             for (pause in APPLE_RESUME_DELAYS_MS) {
                 kotlinx.coroutines.delay(pause)
                 awaitOnScreen()
                 if (pass()) break
             }
+        }.invokeOnCompletion { spotifySimilarFirstPass.complete() }
+    }
+
+    /**
+     * Row 1239 (review, rule 7): the page's «Aparece en» searches wait for its other matching — Apple's shelves, Spotify's similar
+     * artists' first pass, the popular songs' order — so they never delay them; at most [GUESTS_WAIT_MS].
+     */
+    private suspend fun awaitGuestsTurn() {
+        withTimeoutOrNull(GUESTS_WAIT_MS) {
+            appleShelvesDone.join()
+            spotifySimilarFirstPass.join()
+            popularOrderDone.join()
         }
     }
 
@@ -1365,13 +1398,15 @@ class ArtistViewModel @Inject constructor(
         if (name.isEmpty() || spotifyRequested) return
         spotifyRequested = true
         spotifyJob = viewModelScope.launch(Dispatchers.IO) {
-            // A miss is remembered for the session; a request that went unanswered is asked again on the next visit.
-            val outcome = spotifyInfoCache[artistId]
-                ?: iad1tya.echo.music.spotify.SpotifyArtistInfo.fetch(context, name, withAppearsOn = true).also {
-                    if (!it.failed) {
-                        spotifyInfoCache[artistId] = it
-                        noteAnswer(PART_SPOTIFY)
-                    }
+            // A miss is remembered for the session; a request that went unanswered is asked again on the next visit. Row 1239 (review
+            // M1): so is one whose «Aparece en» pages stopped part way — shown meanwhile, never kept on the phone as complete.
+            val earlier = spotifyInfoCache[artistId]
+            val outcome = earlier?.takeUnless { it.partial }
+                ?: iad1tya.echo.music.spotify.SpotifyArtistInfo.fetch(context, name, withAppearsOn = true).let {
+                    if (it.failed) return@let earlier ?: it
+                    spotifyInfoCache[artistId] = it
+                    if (!it.partial) noteAnswer(PART_SPOTIFY)
+                    it
                 }
             val info = outcome.info ?: return@launch
             _spotifyInfo.value = info
@@ -1718,6 +1753,65 @@ class ArtistViewModel @Inject constructor(
         private val partTimes = java.util.concurrent.ConcurrentHashMap<String, Long>()
         private val completedScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
         private val completedLock = Any()
+
+        // Row 1239 (review): how long the page's «Aparece en» searches wait at most for its other matching ([awaitGuestsTurn]).
+        private const val GUESTS_WAIT_MS = 60_000L
+
+        // Row 1239 (review): by artist id, the memo keys of the stores' «Aparece en» records his page listed — the answers kept on the
+        // phone ([keepGuestAnswers]). Bounded: cleared past 200 artists.
+        private val guestKeys = java.util.concurrent.ConcurrentHashMap<String, Set<String>>()
+
+        private fun noteGuestKeys(artistId: String, keys: Collection<String>) {
+            if (keys.isEmpty()) return
+            if (guestKeys.size >= 200 && !guestKeys.containsKey(artistId)) guestKeys.clear()
+            guestKeys.merge(artistId, keys.toHashSet()) { old, new -> old + new }
+        }
+
+        private suspend fun searchYouTubeAlbums(query: String): List<com.music.innertube.models.AlbumItem>? =
+            YouTube.search(query, YouTube.SearchFilter.FILTER_ALBUM).getOrNull()
+                ?.items?.filterIsInstance<com.music.innertube.models.AlbumItem>()
+
+        /**
+         * Row 1239 (review, rule 7): what the artist page left of the stores' «Aparece en» ([pending]) for its «Ver todo» to match as it
+         * is scrolled ([ArtistGuestBacklog]) — under the app's shared background limit, each answer kept on the phone. Holds no page.
+         */
+        private fun offerGuestBacklog(
+            artistId: String,
+            context: Context,
+            store: String,
+            name: String,
+            pending: List<iad1tya.echo.music.utils.AppleMusicArtistPage.Album>,
+        ) {
+            val appContext = context.applicationContext
+            iad1tya.echo.music.ui.screens.artist.ArtistGuestBacklog.offer(
+                artistId,
+                pending,
+                match = { album ->
+                    ArtistListResolver.backgroundSearches.withPermit {
+                        ArtistExtraSources.matchGuest(album, store, name, { query -> searchYouTubeAlbums(query) }, appleMatchMemo)
+                    }
+                },
+                onAnswered = { keepGuestAnswers(appContext, artistId) },
+            )
+        }
+
+        /** Row 1239 (review): [id]'s «Aparece en» answers to keep — the kept ones still fresh and this session's ([guestKeys]). */
+        private fun guestAnswersToKeep(id: String, kept: ArtistCompletedData?, nowMs: Long): Map<String, ArtistCompletedData.GuestAnswer> =
+            ArtistCompletedData.keptGuestAnswers(kept?.guestAnswers.orEmpty(), appleMatchMemo.answersFor(guestKeys[id].orEmpty()), nowMs)
+
+        /** Row 1239 (review): the «Aparece en» answers of [id]'s «Ver todo» written to the copy kept on the phone, nothing else changed. */
+        private fun keepGuestAnswers(context: Context, id: String) {
+            val file = ArtistCompletedData.fileOf(id) ?: return
+            completedScope.launch {
+                val store = iad1tya.echo.music.utils.CompletedDataStore.shared(context.noBackupFilesDir)
+                synchronized(completedLock) {
+                    val kept = store.read(file)?.let { ArtistCompletedData.decode(id, it) }
+                    val next = (kept ?: ArtistCompletedData(artistId = id))
+                        .copy(guestAnswers = guestAnswersToKeep(id, kept, System.currentTimeMillis()))
+                    if (next != kept && !next.isEmpty) store.write(file, ArtistCompletedData.encode(next))
+                }
+            }
+        }
 
         /**
          * Memory pressure (`App.onTrimMemory`): ONLY the two caches that just repaint the next visit sooner (the page kept on disk still

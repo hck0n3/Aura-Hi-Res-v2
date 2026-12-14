@@ -109,6 +109,29 @@ class ArtistCompletedDataTest {
     }
 
     @Test
+    fun `row 1239 review - the Aparece en answers are kept a week, a «none» too, each with the time it was first answered`() {
+        val day = ArtistCompletedData.CHECK_EVERY_MS
+        val kept = mapOf(
+            "mx|appears|old" to ArtistCompletedData.GuestAnswer(album, at = 0L),
+            "mx|appears|none" to ArtistCompletedData.GuestAnswer(null, at = 5 * day),
+        )
+        val now = 8 * day
+        val session = mapOf("mx|appears|none" to null, "mx|appears|new" to album)
+        val next = ArtistCompletedData.keptGuestAnswers(kept, session, now)
+        assertEquals("past a week: dropped", setOf("mx|appears|none", "mx|appears|new"), next.keys)
+        assertEquals("answered the same again: its time stays", 5 * day, next.getValue("mx|appears|none").at)
+        assertEquals(now, next.getValue("mx|appears|new").at)
+        val record = ArtistCompletedData(artistId = "UCa", guestAnswers = next)
+        assertFalse("answers alone are worth writing", record.isEmpty)
+        val read = ArtistCompletedData.decode("UCa", ArtistCompletedData.encode(record))
+        assertEquals(next, read?.guestAnswers)
+        assertEquals(next.keys, read?.freshGuestAnswers(now)?.keys)
+        assertTrue(read?.freshGuestAnswers(5 * day + ArtistCompletedData.GUEST_ANSWER_MS)?.keys == setOf("mx|appears|new"))
+        // A copy kept before them reads none.
+        assertTrue(ArtistCompletedData.decode("UCa", "{\"v\":3,\"artistId\":\"UCa\"}")?.guestAnswers?.isEmpty() == true)
+    }
+
+    @Test
     fun `the matches worth keeping are those of the items shown`() {
         assertEquals(setOf("MPREb_a", "UCb", "aura~ar~us~123"), record().shownIds())
         assertTrue(ArtistCompletedData(artistId = "UCa").isEmpty)

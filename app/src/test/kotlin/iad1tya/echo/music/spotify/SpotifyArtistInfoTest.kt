@@ -7,6 +7,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -182,12 +183,14 @@ class SpotifyArtistInfoTest {
     fun `row 1239 - every page of Spotify's Aparece en is read, 50 at a time, until its totalCount`() = runBlocking {
         // 120 records: three pages (0, 50, 100); the overview's own first records come after them, each once.
         val asked = ArrayList<Int>()
-        val all = SpotifyArtistInfo.allAppearsOn(
+        val read = SpotifyArtistInfo.allAppearsOn(
             preview = SpotifyArtistInfo.appearsOnOf(appearsOnPage(120, listOf("r0", "r1", "extra"))),
         ) { offset ->
             asked += offset
             appearsOnPage(120, (offset until minOf(offset + SpotifyArtistInfo.APPEARS_ON_PAGE, 120)).map { "r$it" })
         }
+        val all = read.items
+        assertTrue("every page answered", read.complete)
         assertEquals(listOf(0, 50, 100), asked)
         assertEquals(121, all.size)
         assertEquals("Spotify's order first", "r0", all.first().release.id)
@@ -200,20 +203,22 @@ class SpotifyArtistInfoTest {
         // No totalCount: pages until an empty one.
         val noTotal = SpotifyArtistInfo.allAppearsOn(emptyList()) { offset ->
             appearsOnPage(null, if (offset < 100) (offset until offset + 50).map { "n$it" } else emptyList())
-        }
+        }.items
         assertEquals(100, noTotal.size)
         // The second page unanswered (a rejected hash, no network): the first page's records and the overview's.
         val preview = SpotifyArtistInfo.appearsOnOf(appearsOnPage(3, listOf("p1")))
         val partial = SpotifyArtistInfo.allAppearsOn(preview) { offset -> if (offset == 0) appearsOnPage(300, (0 until 50).map { "q$it" }) else null }
-        assertEquals(51, partial.size)
-        // Nothing answered: the overview's records, as before row 1239.
-        assertEquals(preview, SpotifyArtistInfo.allAppearsOn(preview) { null })
+        assertEquals(51, partial.items.size)
+        // Review M1: that read is not complete — never kept on the phone as final for a day.
+        assertFalse(partial.complete)
+        // Nothing answered: the overview's records, as before row 1239 (the query Spotify does not serve: final as the overview was).
+        assertEquals(SpotifyArtistInfo.AppearsOnRead(preview, complete = true), SpotifyArtistInfo.allAppearsOn(preview) { null })
         // A huge list stops at the cap (rule 7: each record is one YouTube Music search).
         val asked = ArrayList<Int>()
         val capped = SpotifyArtistInfo.allAppearsOn(emptyList()) { offset ->
             asked += offset
             appearsOnPage(5000, (offset until offset + 50).map { "c$it" })
-        }
+        }.items
         val max = iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.MAX_SPOTIFY_APPEARS_ON
         assertEquals(max, capped.size)
         assertEquals(max / SpotifyArtistInfo.APPEARS_ON_PAGE, asked.size)

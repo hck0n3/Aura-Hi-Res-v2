@@ -54,6 +54,8 @@ import iad1tya.echo.music.ui.menu.YouTubeAlbumMenu
 import iad1tya.echo.music.ui.menu.YouTubeArtistMenu
 import iad1tya.echo.music.ui.menu.YouTubePlaylistMenu
 import iad1tya.echo.music.ui.menu.YouTubeSongMenu
+import iad1tya.echo.music.ui.screens.artist.ArtistExtraSources
+import iad1tya.echo.music.ui.screens.artist.ArtistGuestBacklog
 import iad1tya.echo.music.ui.screens.artist.ArtistLists
 import iad1tya.echo.music.ui.screens.artist.ArtistSectionBuffer
 import iad1tya.echo.music.ui.screens.artist.loadArtistVideoSearchContinuation
@@ -179,6 +181,9 @@ internal class AuraArtistSectionGridState : ViewModel() {
     // Row 1221 (fifth review): the channel ids that go with [artistNameFilter], kept with it — the buffer's are the last list opened's.
     val artistIdsFilter: Set<String> = ArtistSectionBuffer.artistIdsFilter
     val musicVideos: Boolean = ArtistSectionBuffer.musicVideos
+
+    // Row 1239 (review): an artist page's «Aparece en» grid that goes on with the records the page left unmatched ([ArtistGuestBacklog]).
+    val guestArtistId: String? = ArtistSectionBuffer.liveAlbumsArtistId.takeIf { ArtistSectionBuffer.continuation == ArtistGuestBacklog.MORE }
 }
 
 /**
@@ -345,11 +350,27 @@ internal fun AuraArtistSectionGridLoadMore(gridState: LazyGridState, section: Au
             val nearEnd = gridState.layoutInfo.visibleItemsInfo.any { it.key == "loading" }
             Triple(nearEnd, continuation, loadingMore)
         }.collect { (shouldLoadMore, token, busy) ->
-            if (!shouldLoadMore || token == null || busy ||
-                items.size >= ArtistSectionBuffer.MAX_SEARCH_ITEMS
-            ) {
+            if (!shouldLoadMore || token == null || busy) return@collect
+            // Row 1239 (review): the «Aparece en» grid's next records, a page at a time (not bound by the video search's cap).
+            if (token == ArtistGuestBacklog.MORE) {
+                loadingMore = true
+                try {
+                    val page = section.guestArtistId?.let { ArtistGuestBacklog.next(it) }
+                    val found = page?.found.orEmpty().filterNot { hideExplicit && it.explicit }
+                    val merged = ArtistExtraSources.withAdditions(items, found)
+                    val next = ArtistGuestBacklog.MORE.takeIf { page?.more == true }
+                    items = merged
+                    continuation = next
+                    if (ArtistSectionBuffer.continuation == ArtistGuestBacklog.MORE) {
+                        ArtistSectionBuffer.items = merged
+                        ArtistSectionBuffer.continuation = next
+                    }
+                } finally {
+                    loadingMore = false
+                }
                 return@collect
             }
+            if (items.size >= ArtistSectionBuffer.MAX_SEARCH_ITEMS) return@collect
             loadingMore = true
             try {
                 val (merged, next) = loadArtistVideoSearchContinuation(

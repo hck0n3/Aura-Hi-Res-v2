@@ -15,6 +15,7 @@ import com.music.innertube.models.SongItem
 import com.music.innertube.models.YTItem
 import com.music.innertube.models.filterExplicit
 import com.music.innertube.models.filterVideoSongs
+import iad1tya.echo.music.ui.screens.artist.ArtistGuestBacklog
 import iad1tya.echo.music.ui.screens.artist.ArtistSectionBuffer
 import iad1tya.echo.music.utils.ItunesAlbumHit
 import iad1tya.echo.music.utils.iTunesDiscography
@@ -989,9 +990,13 @@ constructor(
         if (artistId != null && ArtistSectionBuffer.liveAlbumsArtistId == artistId) ArtistSectionBuffer.appleAdditions else emptyList()
 
     // Row 1239: this list is YouTube Music's own behind the artist page's «Aparece en» «Ver todo» — other artists' records: never
-    // completed with nor counted as his discography (his own albums were added to it); [appleAdditions] are the stores' guests.
-    private val guestList: Boolean =
-        artistId != null && ArtistSectionBuffer.liveAlbumsArtistId == artistId && ArtistSectionBuffer.guestBrowseId == browseId
+    // completed with nor counted as his discography (his own albums were added to it). Review D1: the stores' guests the page added to
+    // that shelf ([guestAdditions]) are shown in this list only; review M3: known by its browse id AND params, per artist — after the
+    // process was lost, by the page kept on the disk ([guestListFromKeptPage]).
+    private val guestEntry: ArtistSectionBuffer.GuestList? =
+        artistId?.let { ArtistSectionBuffer.guestListOf(it) }?.takeIf { it.isList(browseId, params) }
+    @Volatile private var guestList: Boolean = guestEntry != null
+    private val guestAdditions: List<YTItem> = guestEntry?.additions.orEmpty()
 
     // Row 971: the view counts of the artist-page shelf this list was opened from. Empty for any other list.
     private val shelfViewCounts: Map<String, String> =
@@ -1101,7 +1106,7 @@ constructor(
                         withoutNamesakes(items),
                         liveAlbumsShown,
                     ),
-                    appleAdditions,
+                    if (guestList) guestAdditions else appleAdditions,
                 ),
                 shelfViewCounts,
             ),
@@ -1560,7 +1565,7 @@ constructor(
                         params = params,
                     ),
                 ).onSuccess { artistItemsPage ->
-                    onItemsLoaded(artistItemsPage.title, artistItemsPage.items, artistItemsPage.continuation)
+                    onItemsLoaded(artistItemsPage.title, artistItemsPage.items, artistItemsPage.continuation ?: guestMore())
                 }.onFailure {
                     reportException(it)
                     hasFailed.value = true
@@ -1569,6 +1574,7 @@ constructor(
     }
 
     private suspend fun onItemsLoaded(pageTitle: String?, items: List<YTItem>, continuation: String?) {
+                    if (!guestList) guestList = guestListFromKeptPage()
                     val hideExplicit = context.dataStore.get(HideExplicitKey, false)
                     val hideVideoSongs = context.dataStore.get(HideVideoSongsKey, false)
                     title.value = pageTitle.orEmpty()
@@ -2490,6 +2496,46 @@ constructor(
         super.onCleared()
     }
 
+    /**
+     * Row 1239 (review, rule 7): past YouTube Music's last page, the «Aparece en» list goes on with the stores' records its artist page
+     * left unmatched ([ArtistGuestBacklog]) — null for any other list, or when none is left.
+     */
+    private fun guestMore(): String? =
+        ArtistGuestBacklog.MORE.takeIf { guestEntry?.records == true && artistId?.let(ArtistGuestBacklog::hasMore) == true }
+
+    /** Row 1239 (review): the next records of the backlog ([guestMore]) at the end of the list, never repeating one it shows. */
+    private suspend fun loadGuestMore() {
+        val id = artistId ?: return
+        val page = ArtistGuestBacklog.next(id)
+        val hideExplicit = context.dataStore.get(HideExplicitKey, false)
+        val found = page.found.filterNot { hideExplicit && it.explicit }
+        itemsPage.update { current ->
+            ItemsPage(
+                items = distinctReleases(
+                    iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.withAdditions(current?.items.orEmpty(), found),
+                ),
+                continuation = ArtistGuestBacklog.MORE.takeIf { page.more },
+            )
+        }
+    }
+
+    /**
+     * Review M3: a list opened with no artist page of this process behind it (the player's «Reproduciendo desde» after the app was
+     * closed) is the «Aparece en» one when the artist's page kept on the disk has a guest shelf with this very list ([browseId], [params]).
+     * Unknown (no kept page, or its guest shelf is the app's own, with no list): false, as before.
+     */
+    private suspend fun guestListFromKeptPage(): Boolean {
+        val id = artistId ?: return false
+        if (ArtistSectionBuffer.liveAlbumsArtistId == id || ArtistSectionBuffer.guestListOf(id) != null) return false
+        if (browseId.startsWith(ArtistSectionBuffer.DISCOGRAPHY_BUFFER_BROWSE_ID)) return false
+        val kept = runCatching { iad1tya.echo.music.utils.ArtistPageCache.load(context, id) }.getOrNull() ?: return false
+        return kept.sections.any { section ->
+            val more = section.moreEndpoint
+            more != null && iad1tya.echo.music.ui.newui.isArtistGuestSectionTitle(section.title) &&
+                ArtistSectionBuffer.GuestList(more.browseId, more.params, emptyList()).isList(browseId, params)
+        }
+    }
+
     /** The continuation a [loadMore] request is out for (main thread only). */
     private var loadingContinuation: String? = null
 
@@ -2514,6 +2560,10 @@ constructor(
             if (continuation == loadingContinuation) return@launch
             loadingContinuation = continuation
             try {
+                if (continuation == ArtistGuestBacklog.MORE) {
+                    loadGuestMore()
+                    return@launch
+                }
                 YouTube
                     .artistItemsContinuation(continuation)
                     .onSuccess { artistItemsContinuationPage ->
@@ -2532,7 +2582,7 @@ constructor(
                                 // `current` wins over a duplicate id arriving in the new page; distinctReleases does the
                                 // same for a release the completion found under another id (owner 2026-12-08).
                                 items = distinctReleases(((current?.items ?: emptyList()) + newItems).distinctBy { it.id }),
-                                continuation = artistItemsContinuationPage.continuation,
+                                continuation = artistItemsContinuationPage.continuation ?: guestMore(),
                             )
                         }
                     }.onFailure {

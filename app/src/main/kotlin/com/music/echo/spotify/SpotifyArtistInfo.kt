@@ -68,8 +68,14 @@ object SpotifyArtistInfo {
         val kind: String? = null,
     )
 
-    /** [info] when Spotify has the artist; without it, [failed] tells a request that went unanswered from «Spotify has no such artist». */
-    data class Outcome(val info: Info?, val failed: Boolean)
+    /**
+     * [info] when Spotify has the artist; without it, [failed] tells a request that went unanswered from «Spotify has no such artist».
+     * Row 1239 (review M1): [partial] — its «Aparece en» pages stopped part way (a later page went unanswered): shown, never final.
+     */
+    data class Outcome(val info: Info?, val failed: Boolean, val partial: Boolean = false)
+
+    /** Row 1239 (review M1): the «Aparece en» records read ([items]) and whether every page asked for answered ([complete]). */
+    data class AppearsOnRead(val items: List<AppearsOn>, val complete: Boolean)
 
     private fun JsonElement?.obj(): JsonObject? = this as? JsonObject
     private fun JsonElement?.arr(): JsonArray? = this as? JsonArray
@@ -194,13 +200,20 @@ object SpotifyArtistInfo {
      * ([page]: the `artistUnion` at an offset, null when unanswered), [APPEARS_ON_PAGE] at a time from 0, until its `totalCount`, an
      * empty page or [iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.MAX_SPOTIFY_APPEARS_ON] — then the overview's [preview]
      * (its first records), each record once, in Spotify's order. An unanswered page keeps what came before it; none answered: [preview].
+     * Review M1: a page past the first that went unanswered leaves the read not [AppearsOnRead.complete] (asked again on a later visit);
+     * the first one unanswered is the query Spotify does not serve: the overview's records, as before row 1239.
      */
-    internal suspend fun allAppearsOn(preview: List<AppearsOn>, page: suspend (offset: Int) -> JsonObject?): List<AppearsOn> {
+    internal suspend fun allAppearsOn(preview: List<AppearsOn>, page: suspend (offset: Int) -> JsonObject?): AppearsOnRead {
         val max = iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.MAX_SPOTIFY_APPEARS_ON
         val read = ArrayList<AppearsOn>()
         var offset = 0
+        var complete = true
         while (offset < max) {
-            val union = page(offset) ?: break
+            val union = page(offset)
+            if (union == null) {
+                complete = offset == 0
+                break
+            }
             val section = union["relatedContent"].obj()?.get("appearsOn").obj()
             if (section?.get("items").arr().isNullOrEmpty()) break
             read += appearsOnOf(union)
@@ -208,7 +221,7 @@ object SpotifyArtistInfo {
             val total = section?.get("totalCount").str()?.toIntOrNull()
             if (total != null && offset >= total) break
         }
-        return (read + preview).distinctBy { it.release.id }.take(max)
+        return AppearsOnRead((read + preview).distinctBy { it.release.id }.take(max), complete)
     }
 
     /** The parts of one `artistUnion` (see [Spotify.artistOverview]) the artist page uses; null when it is not an artist. */
@@ -254,7 +267,8 @@ object SpotifyArtistInfo {
         }
         val appearsOn = allAppearsOn(info.appearsOn) { offset -> Spotify.artistAppearsOn(id, APPEARS_ON_PAGE, offset).getOrNull() }
         currentCoroutineContext().ensureActive()
-        return Outcome(if (appearsOn == info.appearsOn) info else info.copy(appearsOn = appearsOn), failed = false)
+        val items = appearsOn.items
+        return Outcome(if (items == info.appearsOn) info else info.copy(appearsOn = items), failed = false, partial = !appearsOn.complete)
     }
 
     /**

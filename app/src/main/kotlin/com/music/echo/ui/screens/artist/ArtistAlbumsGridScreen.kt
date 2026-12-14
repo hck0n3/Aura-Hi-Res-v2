@@ -90,10 +90,30 @@ object ArtistSectionBuffer {
     var appleAdditions: List<YTItem> = emptyList()
 
     /**
-     * Row 1239: the YouTube Music list behind the «Aparece en» «Ver todo» of the artist page [liveAlbumsArtistId] opened last (null for
-     * any other): other artists' records — never completed with, nor counted as, his discography; [appleAdditions] are the stores' guests.
+     * Row 1239: the YouTube Music list behind an artist page's «Aparece en» «Ver todo» ([browseId], [params]): other artists' records —
+     * never completed with, nor counted as, his discography — and the stores' guests that page added to the shelf ([additions], shown
+     * in that list only; review D1: never in his own lists). [records]: the shelf of records the stores' guests join, not YouTube Music's
+     * playlist-only «Featured on» ([ArtistExtraSources.isRecordsGuestShelf]) — only that list goes on with them ([ArtistGuestBacklog]).
      */
-    var guestBrowseId: String? = null
+    class GuestList(val browseId: String, val params: String?, val additions: List<YTItem>, val records: Boolean = true) {
+        /** Whether the list opened with [browseId] and [params] is this one (a missing params may come back as the text "null"). */
+        fun isList(browseId: String, params: String?): Boolean =
+            browseId == this.browseId && params.takeUnless { it == "null" } == this.params.takeUnless { it == "null" }
+    }
+
+    // Review M3: by artist id, so the list is still known when another shelf's «Ver todo» was opened since (or the player's «Reproduciendo
+    // desde» reopens it); bounded. Lost with the process: [iad1tya.echo.music.viewmodels.ArtistItemsViewModel] then asks the page kept on disk.
+    private val guestLists = object : LinkedHashMap<String, GuestList>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, GuestList>?) = size > MAX_GUEST_LISTS
+    }
+
+    private const val MAX_GUEST_LISTS = 32
+
+    fun noteGuestList(artistId: String, list: GuestList) {
+        synchronized(guestLists) { guestLists[artistId] = list }
+    }
+
+    fun guestListOf(artistId: String): GuestList? = synchronized(guestLists) { guestLists[artistId] }
 
     /**
      * Owner 2026-12-08 («hay EP repetidos que están donde están todos los álbumes»): what the Singles & EP shelf of the artist page

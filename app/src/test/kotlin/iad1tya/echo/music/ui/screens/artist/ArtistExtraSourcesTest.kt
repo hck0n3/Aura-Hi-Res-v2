@@ -1541,12 +1541,101 @@ class ArtistExtraSourcesTest {
             ),
             "Marcos Witt",
         )
-        assertEquals(apple.appearsOn, merged.appearsOn.take(4))
+        assertEquals(apple.appearsOn, merged.appearsOn.take(4).map { it.copy(guestYear = null) })
+        // Review: Apple's compilations take the year of Spotify's copy (a «Various Artists» record is matched only with its year).
+        assertEquals(listOf(2021, null, 2004, null), merged.appearsOn.take(4).map { it.guestYear })
         assertEquals(listOf("sp:s4", "sp:s6"), merged.appearsOn.drop(4).map { it.appleId })
+        assertEquals(listOf(2019, 2022), merged.appearsOn.drop(4).map { it.guestYear })
         // Past the old cap of 15: every Spotify-only record joins (each is matched on YouTube Music like Apple's).
         val many = (1..40).map { appears("m$it", "Colaboración $it", 2020, "SINGLE", "Artista $it") }
         assertEquals(40, ArtistExtraSources.withSpotifyAppearsOn(AppleMusicArtistPage.Sections.EMPTY, many, "Marcos Witt").appearsOn.size)
         assertEquals(AppleMusicArtistPage.LOOKUP_CAP, ArtistExtraSources.MAX_SPOTIFY_APPEARS_ON)
+    }
+
+    @Test
+    fun `row 1239 review - one record whatever the credits' order, a concrete artist's record kept beside Apple's compilation`() {
+        // Fixtures shaped as each store sends them; not recorded.
+        fun appears(id: String, name: String, year: Int, vararg artists: String) =
+            SpotifyArtistInfo.AppearsOn(SpotifyArtistInfo.Release(id, name, null, year, null, "ALBUM"), artists.toList())
+        val apple = AppleMusicArtistPage.Sections(
+            liveAlbums = emptyList(),
+            appearsOn = listOf(
+                AppleMusicArtistPage.Album("a1", "Juntos", "Christine D'Clario & Alex Campos"),
+                AppleMusicArtistPage.Album("a2", "Navidad", "Varios artistas"),
+            ),
+            similarArtists = emptyList(),
+        )
+        val merged = ArtistExtraSources.withSpotifyAppearsOn(
+            apple,
+            listOf(
+                appears("s1", "Juntos (Deluxe)", 2020, "Alex Campos", "Christine D'Clario"), // Apple's «A & B» as ["B", "A"]
+                appears("s2", "Navidad", 2016, "Jesús Adrián Romero"), // his own record of a generic title: not Apple's compilation
+                appears("s3", "Navidad", 2019, "Various Artists"), // Apple's compilation: its year joins Apple's copy
+                appears("s4", "Uno", 2021, "Redimi2", "Funky"),
+                appears("s5", "Uno (Deluxe Edition)", 2022, "Funky", "Redimi2"), // the same record, the other order
+                appears("s6", "Juntos", 2018, "Marcos Witt"), // another record of the same title, nobody shared
+            ),
+            "Danilo Montero",
+        )
+        assertEquals(listOf("a1", "a2", "sp:s2", "sp:s4", "sp:s6"), merged.appearsOn.map { it.appleId })
+        assertEquals(2019, merged.appearsOn[1].guestYear)
+    }
+
+    @Test
+    fun `row 1239 review - a Various Artists compilation is matched only of the same year, never without one`() {
+        fun guest(year: Int?) = AppleMusicArtistPage.Album("a1", "Navidad", "Varios artistas", guestYear = year)
+        val label2012 = album("MPREb_2012", "Navidad", 2012, "Various Artists")
+        val label2020 = album("MPREb_2020", "Navidad", 2020, "Various Artists")
+        val undated = album("MPREb_x", "Navidad", null, "Various Artists")
+        assertEquals(label2020, ArtistExtraSources.pickAppearsOnMatch(guest(2019), listOf(label2012, label2020), "Marcos Witt"))
+        assertNull("another label's of another year", ArtistExtraSources.pickAppearsOnMatch(guest(2019), listOf(label2012, undated), "Marcos Witt"))
+        assertNull("Apple's own shelf gives no year", ArtistExtraSources.pickAppearsOnMatch(guest(null), listOf(label2020), "Marcos Witt"))
+        // A concrete artist's record keeps the rule it had: same title and liveness, credited to its primary artist.
+        val juntos = AppleMusicArtistPage.Album("a2", "Juntos", "Alex Campos")
+        val hit = album("MPREb_j", "Juntos", null, "Alex Campos")
+        assertEquals(hit, ArtistExtraSources.pickAppearsOnMatch(juntos, listOf(hit), "Marcos Witt"))
+    }
+
+    @Test
+    fun `row 1239 review - the page searches only the first Aparece en records, last, and leaves the rest to its Ver todo`() = runBlocking {
+        val guests = (1..15).map { AppleMusicArtistPage.Album("g$it", "Colaboración $it", "Artista $it") }
+        val memo = ArtistExtraSources.MatchMemo()
+        val known = album("MPREb_g14", "Colaboración 14", 2020, "Artista 14")
+        memo.put(ArtistExtraSources.appearsMemoKey("mx", "g14"), known) // answered on an earlier visit (kept on the phone)
+        memo.put(ArtistExtraSources.appearsMemoKey("mx", "g15"), null) // «not on YouTube Music», kept too
+        val order = Collections.synchronizedList(ArrayList<String>())
+        val guestsMayGo = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val shelvesMatched = kotlinx.coroutines.CompletableDeferred<Unit>()
+        var backlog: List<String>? = null
+        val resolving = async {
+            ArtistExtraSources.resolve(
+                apple = AppleMusicArtistPage.Sections(
+                    liveAlbums = emptyList(), appearsOn = guests,
+                    similarArtists = listOf(AppleMusicArtistPage.Artist("1", "Danilo Montero")), store = "mx",
+                ),
+                artistName = "Marcos Witt",
+                artistChannelId = "UCwitt",
+                sections = emptyList(),
+                searchAlbums = { q -> order += "album $q"; emptyList() },
+                searchArtists = { q -> order += "artist $q"; listOf(artist("UCdanilo", "Danilo Montero")) },
+                memo = memo,
+                appearsBudget = ArtistExtraSources.APPEARS_PAGE_BUDGET,
+                beforeGuests = { guestsMayGo.await() },
+                onGuestBacklog = { pending -> backlog = pending.map { it.appleId } },
+                onShelvesMatched = { shelvesMatched.complete(Unit) },
+            )
+        }
+        // The other shelves are done without waiting for the guests, and no guest was searched before them.
+        kotlinx.coroutines.withTimeout(5_000) { shelvesMatched.await() }
+        assertEquals(listOf("artist Danilo Montero"), order.toList())
+        guestsMayGo.complete(Unit)
+        val resolved = resolving.await()
+        assertEquals("the first 12 only", ArtistExtraSources.APPEARS_PAGE_BUDGET, order.count { it.startsWith("album ") })
+        assertEquals("Artista 1 Colaboración 1", order[1].removePrefix("album "))
+        assertFalse("past the budget: never searched by the page", order.any { it.endsWith("Colaboración 13") })
+        assertEquals("the one unanswered past the budget goes to its «Ver todo»", listOf("g13"), backlog)
+        assertEquals("a kept answer is shown with no search", listOf(known.id), resolved.extras.appearsOn.map { it.id })
+        assertTrue(resolved.complete)
     }
 
     @Test

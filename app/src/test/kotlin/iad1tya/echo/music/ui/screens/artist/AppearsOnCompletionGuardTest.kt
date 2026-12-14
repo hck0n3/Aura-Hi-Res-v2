@@ -24,6 +24,9 @@ class AppearsOnCompletionGuardTest {
     fun `Spotify's Aparece en is read page by page, not only the overview's first records`() {
         val info = read("spotify/SpotifyArtistInfo.kt")
         assertTrue(info.contains("val appearsOn = allAppearsOn(info.appearsOn) { offset -> Spotify.artistAppearsOn(id, APPEARS_ON_PAGE, offset).getOrNull() }"))
+        // Review M1: a read whose later pages went unanswered is marked partial — never kept on the phone as complete for a day.
+        assertTrue(info.contains("failed = false, partial = !appearsOn.complete)"))
+        assertTrue(info.contains("                complete = offset == 0\n"))
         // The old gate read the query only when the overview carried none (it carries the first records alone).
         assertFalse(info.contains("info.appearsOn.isNotEmpty() || Spotify.accessToken == null"))
         // Never a fresh token for it: only the one already in hand.
@@ -31,14 +34,61 @@ class AppearsOnCompletionGuardTest {
         val spotify = read("spotify/Spotify.kt")
         assertTrue(spotify.contains("suspend fun artistAppearsOn(artistId: String, limit: Int = 50, offset: Int = 0): Result<JsonObject> ="))
         assertTrue(spotify.contains("put(\"offset\", offset)"))
-        assertTrue(read("viewmodels/ArtistViewModel.kt").contains("SpotifyArtistInfo.fetch(context, name, withAppearsOn = true)"))
+        val page = read("viewmodels/ArtistViewModel.kt")
+        assertTrue(page.contains("SpotifyArtistInfo.fetch(context, name, withAppearsOn = true)"))
+        assertTrue(page.contains("val outcome = earlier?.takeUnless { it.partial }"))
+        assertTrue(page.contains("                    if (!it.partial) noteAnswer(PART_SPOTIFY)\n"))
+        assertTrue(page.contains("val spotifyRead = spotifyInfoCache[artistId]?.partial == false"))
     }
 
     @Test
     fun `the stores' guests are capped by Apple's own lookup bound, not 15`() {
         val sources = read("ui/screens/artist/ArtistExtraSources.kt")
         assertTrue(sources.contains("const val MAX_SPOTIFY_APPEARS_ON = AppleMusicArtistPage.LOOKUP_CAP"))
-        assertTrue(sources.contains("}.distinctBy { albumKey(it.title) + \"|\" + primary(it.subtitle) }.take(MAX_SPOTIFY_APPEARS_ON)"))
+        assertTrue(sources.contains("            if (added.size >= MAX_SPOTIFY_APPEARS_ON) break\n"))
+    }
+
+    @Test
+    fun `review D2 - the page searches a few guests, after its other matching, never holding its other shelves back`() {
+        val sources = read("ui/screens/artist/ArtistExtraSources.kt")
+        assertTrue(sources.contains("const val APPEARS_PAGE_BUDGET = 12"))
+        // The shelves' signal (similar artists, music videos, Populares, the lists' preload wait for it) never counts the guests.
+        assertTrue(sources.contains("val mainLeft = AtomicInteger(releaseWanted.size + liveWanted.size + similarWanted.size)"))
+        assertTrue(
+            sources.contains("val appearsLeft = appearsWanted.take(appearsBudget.coerceAtLeast(0)).filterNot { appears.containsKey(it.appleId) }"),
+        )
+        // Launched after the similar artists, each waiting for its turn first.
+        val similar = sources.indexOf("        jobs += similarWanted.map { artist ->")
+        val guests = sources.indexOf("        jobs += appearsLeft.map { album ->")
+        assertTrue(similar in 0 until guests)
+        assertTrue(sources.contains("                guestsTurn?.await()\n"))
+        val page = read("viewmodels/ArtistViewModel.kt")
+        assertTrue(page.contains("appearsBudget = ArtistExtraSources.APPEARS_PAGE_BUDGET,"))
+        assertTrue(page.contains("beforeGuests = { awaitGuestsTurn() },"))
+        assertTrue(
+            page.contains(
+                "        withTimeoutOrNull(GUESTS_WAIT_MS) {\n            appleShelvesDone.join()\n            spotifySimilarFirstPass.join()\n" +
+                    "            popularOrderDone.join()\n        }",
+            ),
+        )
+        assertTrue(page.contains("            val firstComplete = pass()\n            spotifySimilarFirstPass.complete()\n"))
+        // The rest only in «Ver todo», a page at a time, its answers kept a week (restored before any search).
+        assertTrue(page.contains("onGuestBacklog = { pending -> offerGuestBacklog(artistId, context, guestStore, name, pending) },"))
+        assertTrue(page.contains("ArtistListResolver.backgroundSearches.withPermit {"))
+        assertTrue(page.contains("appleMatchMemo.restoreAnswers(guestAnswers.mapValues { it.value.match })"))
+        assertTrue(page.contains("guestAnswers = guestAnswersToKeep(id, kept, System.currentTimeMillis()),"))
+        val items = read("viewmodels/ArtistItemsViewModel.kt")
+        assertTrue(items.contains("onItemsLoaded(artistItemsPage.title, artistItemsPage.items, artistItemsPage.continuation ?: guestMore())"))
+        assertTrue(items.contains("continuation = artistItemsContinuationPage.continuation ?: guestMore(),"))
+        assertTrue(items.contains("                if (continuation == ArtistGuestBacklog.MORE) {\n                    loadGuestMore()\n"))
+        val grid = read("ui/newui/AuraAlbumGridScreens.kt")
+        assertTrue(grid.contains("            if (token == ArtistGuestBacklog.MORE) {"))
+        assertTrue(grid.contains("val page = section.guestArtistId?.let { ArtistGuestBacklog.next(it) }"))
+        assertTrue(
+            read("ui/newui/AuraArtistScreen.kt").contains(
+                "if (ArtistExtraSources.isRecordsGuestShelf(section) && ArtistGuestBacklog.hasMore(artistId)) {",
+            ),
+        )
     }
 
     @Test
@@ -58,15 +108,24 @@ class AppearsOnCompletionGuardTest {
     @Test
     fun `Ver todo of Aparece en shows the stores' guests and is never completed as his discography`() {
         val screen = read("ui/newui/AuraArtistScreen.kt")
-        assertTrue(screen.contains("guestShelf -> sectionItems.filter { it.id in storeGuests }"))
-        assertTrue(screen.contains("ArtistSectionBuffer.guestBrowseId = section.moreEndpoint?.browseId?.takeIf { guestShelf }"))
-        assertTrue(read("ui/screens/artist/ArtistAlbumsGridScreen.kt").contains("var guestBrowseId: String? = null"))
-        val items = read("viewmodels/ArtistItemsViewModel.kt")
+        // Review D1: his own shelves' additions as before row 1239; the guests only with the guest list (YouTube Music's own, and only
+        // for a shelf that has one), never in his Songs / Albums / Singles reopened by «Reproduciendo desde» or the search pane.
         assertTrue(
-            items.contains(
-                "artistId != null && ArtistSectionBuffer.liveAlbumsArtistId == artistId && ArtistSectionBuffer.guestBrowseId == browseId",
+            screen.contains(
+                "ArtistSectionBuffer.appleAdditions = ArtistExtraSources.additionsFor(section.title, artistExtras).takeIf { ownShelf }.orEmpty()",
             ),
         )
+        assertTrue(screen.contains("val guestMore = section.moreEndpoint?.takeIf { guestShelf }"))
+        assertTrue(screen.contains("guestMore.browseId, guestMore.params, sectionItems.filter { it.id in storeGuests },"))
+        assertFalse(screen.contains("guestShelf -> sectionItems.filter { it.id in storeGuests }"))
+        val buffer = read("ui/screens/artist/ArtistAlbumsGridScreen.kt")
+        assertFalse(buffer.contains("var guestBrowseId"))
+        // Review M3: known by browse id AND params, per artist.
+        assertTrue(buffer.contains("browseId == this.browseId && params.takeUnless { it == \"null\" } == this.params.takeUnless { it == \"null\" }"))
+        val items = read("viewmodels/ArtistItemsViewModel.kt")
+        assertTrue(items.contains("artistId?.let { ArtistSectionBuffer.guestListOf(it) }?.takeIf { it.isList(browseId, params) }"))
+        assertTrue(items.contains("                    if (guestList) guestAdditions else appleAdditions,\n"))
+        assertTrue(items.contains("                    if (!guestList) guestList = guestListFromKeptPage()\n"))
         assertTrue(items.contains("        val id = artistId ?: return\n        if (guestList) return\n"))
         assertTrue(items.contains("if (baseItems.any { it is AlbumItem } && !guestList) {\n                        // Key by artist AND browse:"))
     }

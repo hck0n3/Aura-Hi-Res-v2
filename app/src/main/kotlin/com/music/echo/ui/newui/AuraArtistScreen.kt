@@ -121,6 +121,7 @@ import iad1tya.echo.music.ui.menu.YouTubeArtistMenu
 import iad1tya.echo.music.ui.menu.YouTubePlaylistMenu
 import iad1tya.echo.music.ui.menu.YouTubeSongMenu
 import iad1tya.echo.music.ui.screens.artist.ArtistExtraSources
+import iad1tya.echo.music.ui.screens.artist.ArtistGuestBacklog
 import iad1tya.echo.music.ui.screens.artist.ArtistSectionBuffer
 import iad1tya.echo.music.ui.screens.artist.ArtistLists
 import iad1tya.echo.music.ui.screens.artist.ArtistMusicVideos
@@ -2571,16 +2572,22 @@ internal fun auraArtistOpenSectionAll(
     ArtistSectionBuffer.liveAlbums = (artistExtras?.liveAlbums.orEmpty() + artistExtras?.compilations.orEmpty().filterIsInstance<AlbumItem>())
         .takeIf { sectionItems.any { item -> item is AlbumItem } && ownShelf }
         .orEmpty()
+    ArtistSectionBuffer.appleAdditions = ArtistExtraSources.additionsFor(section.title, artistExtras).takeIf { ownShelf }.orEmpty()
     // Row 1239 (owner, beta 19: «"Aparece en"… autocompletes de verdad»): the «Aparece en» «Ver todo» opened on YouTube Music's own list
-    // ([ArtistSectionBuffer.guestBrowseId]) also shows the Apple / Spotify records the page added to the shelf, and is no discography.
+    // also shows the Apple / Spotify records the page added to the shelf, and is no discography. Review D1: those records go with that
+    // list only ([ArtistSectionBuffer.GuestList]) — never into his own lists. The records the page left unmatched come as it is scrolled
+    // ([ArtistGuestBacklog]).
     val guestShelf = isArtistGuestSectionTitle(section.title)
-    val storeGuests = artistExtras?.appearsOn.orEmpty().mapTo(HashSet()) { it.id }
-    ArtistSectionBuffer.appleAdditions = when {
-        ownShelf -> ArtistExtraSources.additionsFor(section.title, artistExtras)
-        guestShelf -> sectionItems.filter { it.id in storeGuests }
-        else -> emptyList()
+    val guestMore = section.moreEndpoint?.takeIf { guestShelf }
+    if (guestMore != null) {
+        val storeGuests = artistExtras?.appearsOn.orEmpty().mapTo(HashSet()) { it.id }
+        ArtistSectionBuffer.noteGuestList(
+            artistId,
+            ArtistSectionBuffer.GuestList(
+                guestMore.browseId, guestMore.params, sectionItems.filter { it.id in storeGuests }, ArtistExtraSources.isRecordsGuestShelf(section),
+            ),
+        )
     }
-    ArtistSectionBuffer.guestBrowseId = section.moreEndpoint?.browseId?.takeIf { guestShelf }
     ArtistSectionBuffer.singlesShelf = pageSections.firstOrNull { ArtistExtraSources.isSinglesShelf(it.title) }
         // Only a shelf with albums of its own: its «Ver todos» is the one that completes the EPs and singles.
         ?.takeIf { singles -> ownShelf && ArtistExtraSources.isAlbumsShelf(section.title) && singles.items.any { it is AlbumItem } }
@@ -2624,6 +2631,10 @@ internal fun auraArtistOpenSectionAll(
             sectionItems.firstOrNull()?.let(onYtItemClick)
         } else {
             ArtistSectionBuffer.open(section.title, gridItems, musicVideos = ArtistMusicVideos.isMusicVideosShelf(section))
+            // Row 1239 (review): an «Aparece en» grid goes on with the records its page left unmatched, as it is scrolled.
+            if (ArtistExtraSources.isRecordsGuestShelf(section) && ArtistGuestBacklog.hasMore(artistId)) {
+                ArtistSectionBuffer.continuation = ArtistGuestBacklog.MORE
+            }
             navController.navigate("artist_section_buffer")
         }
     }
