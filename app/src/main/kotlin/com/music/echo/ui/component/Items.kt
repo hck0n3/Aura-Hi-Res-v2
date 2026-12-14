@@ -119,6 +119,7 @@ import iad1tya.echo.music.ui.newui.AuraShapes
 import iad1tya.echo.music.ui.newui.auraArtworkEdge
 import iad1tya.echo.music.ui.newui.auraListArt
 import iad1tya.echo.music.ui.newui.auraListArtStored
+import iad1tya.echo.music.ui.newui.rememberAuraListArtWhole
 import iad1tya.echo.music.ui.newui.auraSpotifyMosaicFirst
 import iad1tya.echo.music.ui.newui.AuraType
 import iad1tya.echo.music.ui.newui.LocalAuraFloatingChrome
@@ -1205,12 +1206,13 @@ fun ItemThumbnail(
             // Row 1236: Spotify's grid of a list is its first cover, always.
             val shown = thumbnailUrl?.let(::auraSpotifyMosaicFirst)?.let { if (resize) it.resize(544, 544) else it }
             // Row 1236 third review: the list's picture as it is stored once the whole one failed (offline after the update, the
-            // one in the disk cache) — drawn as it is rather than the error logo.
+            // one in the disk cache) — drawn as it is rather than the error logo. Fourth review: the whole one asked once more when
+            // the network is back (row 1003's rule, [rememberAuraListArtWhole]).
             val stored = if (listArt) auraListArtStored(shown) else null
-            var wholeFailed by remember(stored) { mutableStateOf(false) }
+            val whole = rememberAuraListArtWhole(stored)
             AsyncImage(
                 model = ImageRequest.Builder(LocalContext.current)
-                    .apply { if (listArt && shown != null && !wholeFailed) auraListArt(shown, 544) else data(shown) }
+                    .apply { if (listArt && shown != null && !whole.failed) auraListArt(shown, 544) else data(shown) }
                     .memoryCachePolicy(coil3.request.CachePolicy.ENABLED)
                     .diskCachePolicy(coil3.request.CachePolicy.ENABLED)
                     .networkCachePolicy(coil3.request.CachePolicy.ENABLED)
@@ -1227,7 +1229,7 @@ fun ItemThumbnail(
                 placeholder = painterResource(R.drawable.ic_launcher_nobg),
                 error = painterResource(R.drawable.ic_launcher_nobg),
                 fallback = painterResource(R.drawable.ic_launcher_nobg),
-                onError = { if (stored != null) wholeFailed = true },
+                onError = { if (stored != null) whole.markFailed() },
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(frameShape)
@@ -1302,7 +1304,6 @@ fun PlaylistThumbnail(
     // time — so on primary failure fall back to the song-cover mosaic instead of painting the
     // error logo. Keyed on the URL list: a genuinely new cover retries the primary.
     var primaryFailed by remember(thumbnails) { mutableStateOf(false) }
-    var wholeFailed by remember(thumbnails) { mutableStateOf(false) }
     val effectiveThumbnails =
         if (thumbnails.size == 1 && primaryFailed) fallbackThumbnails else thumbnails
 
@@ -1323,11 +1324,13 @@ fun PlaylistThumbnail(
             val shown = auraSpotifyMosaicFirst(effectiveThumbnails[0]).resize(544, 544)
             val own = listArt && effectiveThumbnails === thumbnails
             // Row 1236 third review: when the whole one fails (offline after the update), the list's picture as it is stored — the one
-            // in the disk cache — before the songs' covers stand in.
+            // in the disk cache — before the songs' covers stand in. Fourth review: the whole one asked once more when the network
+            // is back ([rememberAuraListArtWhole]).
             val stored = if (own) auraListArtStored(shown) else null
+            val whole = rememberAuraListArtWhole(stored)
             AsyncImage(
                 model = ImageRequest.Builder(LocalContext.current)
-                    .apply { if (own && !wholeFailed) auraListArt(shown, 544) else data(shown) }
+                    .apply { if (own && !whole.failed) auraListArt(shown, 544) else data(shown) }
                     .memoryCachePolicy(coil3.request.CachePolicy.ENABLED)
                     .diskCachePolicy(coil3.request.CachePolicy.ENABLED)
                     .networkCachePolicy(coil3.request.CachePolicy.ENABLED)
@@ -1336,7 +1339,7 @@ fun PlaylistThumbnail(
                 contentScale = if (cropAlbumArt || effectiveThumbnails.size > 1) ContentScale.Crop else ContentScale.Fit,
                 placeholder = painterResource(R.drawable.ic_launcher_nobg),
                 error = painterResource(R.drawable.ic_launcher_nobg),
-                onError = { if (stored != null && !wholeFailed) wholeFailed = true else primaryFailed = true },
+                onError = { if (stored != null && !whole.failed) whole.markFailed() else primaryFailed = true },
                 modifier = Modifier
                     .size(size)
                     .clip(frameShape)

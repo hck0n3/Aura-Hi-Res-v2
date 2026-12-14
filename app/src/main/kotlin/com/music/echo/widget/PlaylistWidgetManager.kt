@@ -31,6 +31,7 @@ import iad1tya.echo.music.db.MusicDatabase
 import iad1tya.echo.music.di.ApplicationScope
 import iad1tya.echo.music.ui.newui.auraListArt
 import iad1tya.echo.music.ui.newui.auraListArtStored
+import iad1tya.echo.music.ui.newui.auraSpotifyMosaicFirst
 import iad1tya.echo.music.ui.utils.listCoverUrl
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -450,7 +451,8 @@ class PlaylistWidgetManager @Inject constructor(
             views.setImageViewBitmap(
                 slot.artworkId,
                 item.thumbnailUrl
-                    ?.let { loadBitmap(it.listCoverUrl(), 180, listArt = item.listArt) }
+                    // Row 1236 fourth review: Spotify's grid of an imported list is its first cover here too.
+                    ?.let { loadBitmap(auraSpotifyMosaicFirst(it).listCoverUrl(), 180, listArt = item.listArt) }
                     ?.let { getRoundedCornerBitmap(it, 30f) }
                     ?: getFallbackArtwork(item, 30f),
             )
@@ -521,6 +523,9 @@ class PlaylistWidgetManager @Inject constructor(
                             title = item.title,
                             thumbnailUrl = item.thumbnailUrl,
                             fallbackIconRes = R.drawable.playlist_play,
+                            // Row 1236 fourth review: a saved list pinned to Inicio from its menu (`PlaylistMenu.kt`, its
+                            // `thumbnails.firstOrNull()`): cut as the saved list itself is, never its first song's cover.
+                            listArt = snapshot.playlists.firstOrNull { it.id == item.id }?.listArt == true,
                         ),
                     )
                 } else {

@@ -44,7 +44,10 @@ class TvHomeBackdropGuardTest {
         assertTrue(home.contains("var chosen by rememberSaveable { mutableStateOf(false) }"))
         // A card without artwork keeps the one behind it.
         assertTrue(home.contains("LaunchedEffect(heroTile?.artworkUrl) { heroTile?.artworkUrl?.let { lastArt = it } }"))
-        assertTrue(home.contains("TvBackdrop(url = heroTile?.artworkUrl ?: lastArt, modifier = Modifier.tvBleedUnderTopBar(), wash = true)"))
+        assertTrue(home.contains("TvBackdrop(url = heroTile?.artworkUrl ?: lastArt, modifier = Modifier.tvBleedUnderTopBar(), wash = true, listArt = backdropListArt)"))
+        // Row 1236 fourth review: a list card's own picture is its first cover on the backdrop and in the wash, as on the card.
+        assertTrue(home.contains("val backdropListArt = if (heroTile?.artworkUrl != null) heroTile.listArt else lastListArt"))
+        assertTrue(home.contains("LaunchedEffect(heroTile?.artworkUrl, heroTile?.listArt) { if (heroTile?.artworkUrl != null) lastListArt = heroTile.listArt }"))
         // The hero still reads the same focus (the fold, row of TvHomeHeroFoldGuardTest, is untouched).
         assertTrue(home.contains("TvHomeHero(focus, Modifier.tvFoldedHeight(TvHomeHeroHeight) { heroHeight.value })"))
     }
@@ -66,7 +69,7 @@ class TvHomeBackdropGuardTest {
     fun `the wash is the artwork's colours painted once, and the picture dissolves into it`() {
         val components = main("ui/tv/TvComponents.kt")
         val backdrop = components.substringAfter("internal fun TvBackdrop(").substringBefore("internal fun <T> rememberTvDebounced(")
-        assertTrue(backdrop.contains("if (wash) TvCoverWash(url)"))
+        assertTrue(backdrop.contains("if (wash) TvCoverWash(url, listArt)"))
         // The same fades cut the picture's own alpha over the wash (a layer of its own), and cover it elsewhere as before.
         assertTrue(backdrop.contains("Modifier.graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)"))
         assertTrue(backdrop.contains("val fade = if (wash) BlendMode.DstOut else BlendMode.SrcOver"))
@@ -76,7 +79,7 @@ class TvHomeBackdropGuardTest {
         assertTrue(backdrop.contains("endY = size.height * heightFraction"))
         // One extraction per artwork, outside the shared cache (browsing must not push the playing song's colours out).
         val wash = components.substringAfter("private fun TvCoverWash(")
-        assertTrue(wash.contains("extractAuraBloom(context, art.resize(TV_BACKDROP_DECODE_PX, TV_BACKDROP_DECODE_PX))"))
+        assertTrue(wash.contains("extractAuraBloom(context, art.resize(TV_BACKDROP_DECODE_PX, TV_BACKDROP_DECODE_PX), listArt = listArt)"))
         assertFalse(components.contains("AuraBloomCache"))
         // Painted once into a small bitmap per size, drawn as one image; nothing on the ambient clock.
         assertTrue(wash.contains("val raster = tvWashRaster(shown, size)"))

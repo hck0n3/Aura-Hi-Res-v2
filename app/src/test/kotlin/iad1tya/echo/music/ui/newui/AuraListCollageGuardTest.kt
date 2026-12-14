@@ -129,7 +129,9 @@ class AuraListCollageGuardTest {
         assertTrue(src.contains("internal const val AURA_COLLAGE_PARALLELISM = 4") && src.contains("private val AURA_COLLAGE_PERMITS = Semaphore(AURA_COLLAGE_PARALLELISM)"))
         assertTrue("the request's config, cut in software", decoder.contains("val software = if (asked == Bitmap.Config.HARDWARE) Bitmap.Config.ARGB_8888 else asked"))
         assertTrue("RGB_565 where the loader allows it (low-end / light mode)",
-            decoder.contains("val config = if (options.allowRgb565 && software == Bitmap.Config.ARGB_8888 && bounds.outMimeType == \"image/jpeg\") {"))
+            decoder.contains("val config = if (options.allowRgb565 && asked == Bitmap.Config.ARGB_8888 && bounds.outMimeType == \"image/jpeg\") {"))
+        assertFalse("fourth review: never RGB_565 in place of a hardware bitmap (Coil's configureConfig, row 1278)",
+            decoder.contains("software == Bitmap.Config.ARGB_8888 && bounds.outMimeType"))
         assertTrue(decoder.contains("inPreferredConfig = config") && !decoder.contains("inPreferredConfig = Bitmap.Config.ARGB_8888"))
         assertTrue("a hardware bitmap where asked", decoder.contains("val out = if (asked == Bitmap.Config.HARDWARE) image.copy(Bitmap.Config.HARDWARE, false)?.also { image.recycle() } ?: image else image"))
         assertTrue("the region failing: cut from the whole picture",
@@ -251,7 +253,7 @@ class AuraListCollageGuardTest {
         assertEquals("the TV's card and quick tile", 2, components.split("listArt = tile.listArt,").size - 1)
         assertTrue(
             "the TV's backdrop: the same first cover",
-            components.contains(".apply { if (listArt && !wholeFailed) auraListArt(sized, TV_BACKDROP_DECODE_PX) else data(sized) }"),
+            components.contains(".apply { if (shownListArt && !whole.failed) auraListArt(sized, TV_BACKDROP_DECODE_PX) else data(sized) }"),
         )
         assertTrue(main("ui/tv/TvDesign.kt").contains("AuraCoverFocus.keyOf(coverUrl, listArt)"))
         val collection = main("ui/tv/TvCollectionScreens.kt")
@@ -271,10 +273,10 @@ class AuraListCollageGuardTest {
         val items = main("ui/component/Items.kt")
         assertEquals("YouTube's list rows and grid cards", 2, items.split("listArt = item is PlaylistItem,").size - 1)
         assertTrue(items.contains("val shown = thumbnailUrl?.let(::auraSpotifyMosaicFirst)?.let { if (resize) it.resize(544, 544) else it }"))
-        assertTrue(items.contains(".apply { if (listArt && shown != null && !wholeFailed) auraListArt(shown, 544) else data(shown) }"))
+        assertTrue(items.contains(".apply { if (listArt && shown != null && !whole.failed) auraListArt(shown, 544) else data(shown) }"))
         assertTrue("Spotify's grid always; the songs standing in never cut", items.contains("val shown = auraSpotifyMosaicFirst(effectiveThumbnails[0]).resize(544, 544)"))
         assertTrue(items.contains("val own = listArt && effectiveThumbnails === thumbnails"))
-        assertTrue(items.contains(".apply { if (own && !wholeFailed) auraListArt(shown, 544) else data(shown) }"))
+        assertTrue(items.contains(".apply { if (own && !whole.failed) auraListArt(shown, 544) else data(shown) }"))
         assertTrue("a saved list's own picture", items.contains("fallbackThumbnails = playlist.songCovers,\n            listArt = playlist.playlist.thumbnailUrl != null,"))
         assertTrue(main("ui/menu/PlaylistMenu.kt").contains("fallbackThumbnails = playlist.songCovers,\n                listArt = playlist.playlist.thumbnailUrl != null,"))
         assertTrue(main("ui/component/NewMenuComponents.kt").contains("        listArt = listArt,\n        modifier = Modifier.size(MenuHeaderThumbSize),"))
@@ -347,14 +349,16 @@ class AuraListCollageGuardTest {
         val items = main("ui/component/Items.kt")
         val thumb = items.substringAfter("fun ItemThumbnail(").substringBefore("fun PlaylistThumbnail(")
         assertTrue(thumb.contains("val stored = if (listArt) auraListArtStored(shown) else null"))
-        assertTrue(thumb.contains("var wholeFailed by remember(stored) { mutableStateOf(false) }"))
-        assertTrue(thumb.contains("onError = { if (stored != null) wholeFailed = true },"))
+        assertTrue(thumb.contains("val whole = rememberAuraListArtWhole(stored)"))
+        assertTrue(thumb.contains("onError = { if (stored != null) whole.markFailed() },"))
         val playlist = items.substringAfter("fun PlaylistThumbnail(").substringBefore("fun BoxScope.OverlayPlayButton(")
         assertTrue(playlist.contains("val stored = if (own) auraListArtStored(shown) else null"))
         assertTrue("the stored one before the songs' covers stand in",
-            playlist.contains("onError = { if (stored != null && !wholeFailed) wholeFailed = true else primaryFailed = true },"))
+            playlist.contains("onError = { if (stored != null && !whole.failed) whole.markFailed() else primaryFailed = true },"))
+        assertTrue(playlist.contains("val whole = rememberAuraListArtWhole(stored)"))
         val backdrop = main("ui/tv/TvComponents.kt").substringAfter("internal fun TvBackdrop(").substringBefore("internal fun <T> rememberTvDebounced(")
-        assertTrue(backdrop.contains("val stored = if (listArt) auraListArtStored(sized) else null") && backdrop.contains("onError = { if (stored != null) wholeFailed = true },"))
+        assertTrue(backdrop.contains("val stored = if (shownListArt) auraListArtStored(sized) else null") && backdrop.contains("onError = { if (stored != null) whole.markFailed() },"))
+        assertTrue(backdrop.contains("val whole = rememberAuraListArtWhole(stored)"))
     }
 
     @Test
@@ -383,5 +387,34 @@ class AuraListCollageGuardTest {
         val card = main("ui/newui/AuraBitChordHome.kt").substringAfter("private fun AuraHomePortadaTileCard(").substringBefore("\n}\n")
         assertTrue(card.contains("val cover = tile.covers.firstOrNull()"))
         assertFalse("no 2×2", card.contains("chunked(2)") || card.contains("take(4)"))
+    }
+
+    @Test
+    fun `fourth review - the stored step is retried once, row 1003's way, and the widget and the TV's Inicio cut too`() {
+        // M5: the whole picture failing is not for good: ONE more try when the network comes back or after RETRY_AFTER_MS on a
+        // recomposition (row 1003's rule), no timer, no loop; offline the stored one stays.
+        val src = main("ui/newui/AuraListCollage.kt")
+        val remembered = src.substringAfter("internal fun rememberAuraListArtWhole(").substringBefore("\n}\n")
+        assertTrue(remembered.contains("val whole = remember(stored) { AuraListArtWhole() }"))
+        assertTrue("one retry only", remembered.contains("if (stored != null && whole.failed && !whole.retried) {"))
+        assertTrue("the network back", remembered.contains("NetworkState.epoch.first { it != whole.failedEpoch }"))
+        assertTrue("row 1003's own rule", remembered.contains("AuraCoverChain.retryDue(") && remembered.contains("waitMs = PhotoRetryGate.RETRY_AFTER_MS,"))
+        assertFalse("no timer, no polling", remembered.contains("delay(") || remembered.contains("while (") || remembered.contains("Handler"))
+        val state = src.substringAfter("internal class AuraListArtWhole {").substringBefore("\n}\n")
+        assertTrue(state.contains("if (failed) return") && state.contains("failedEpoch = NetworkState.epoch.value"))
+        assertTrue(state.contains("retried = true\n        failed = false"))
+        // D1: a saved list pinned to Inicio from its menu is a LOCAL_PLAYLIST pin: cut as the saved list itself is.
+        val widget = main("widget/PlaylistWidgetManager.kt")
+        assertTrue(widget.contains("listArt = snapshot.playlists.firstOrNull { it.id == item.id }?.listArt == true,"))
+        assertTrue(main("ui/menu/PlaylistMenu.kt").contains("thumbnailUrl = playlist.thumbnails.firstOrNull(),\n                                                type = \"LOCAL_PLAYLIST\""))
+        // D2: Spotify's grid of an imported list is its first cover in the widget too.
+        assertTrue(widget.contains("?.let { loadBitmap(auraSpotifyMosaicFirst(it).listCoverUrl(), 180, listArt = item.listArt) }"))
+        // D3: the TV's Inicio backdrop and its wash follow the focused card's own flag.
+        val components = main("ui/tv/TvComponents.kt")
+        assertTrue(components.contains("if (wash) TvCoverWash(url, listArt)"))
+        assertTrue("the flag travels with its picture", components.contains("targetState = url?.let { it to listArt },"))
+        assertTrue(components.contains("extractAuraBloom(context, art.resize(TV_BACKDROP_DECODE_PX, TV_BACKDROP_DECODE_PX), listArt = listArt)"))
+        assertTrue(main("ui/tv/TvHomeScreen.kt").contains("wash = true, listArt = backdropListArt)"))
+        assertTrue(main("ui/tv/TvTiles.kt").contains("generated = auraGeneratedCoverFor(this),\n        listArt = true,"))
     }
 }

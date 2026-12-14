@@ -683,7 +683,12 @@ private fun TvHomeBackdrop(focus: State<TvTile?>) {
     // never empties by itself (owner 2026-12-05: «los fondos del Inicio de la nada desaparecen»).
     var lastArt by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(heroTile?.artworkUrl) { heroTile?.artworkUrl?.let { lastArt = it } }
-    TvBackdrop(url = heroTile?.artworkUrl ?: lastArt, modifier = Modifier.tvBleedUnderTopBar(), wash = true)
+    // Row 1236 fourth review: a list card's own picture ([TvTile.listArt]) is its first cover here too, as on the card; the artwork
+    // kept behind a card without one keeps its own flag.
+    var lastListArt by remember { mutableStateOf(false) }
+    LaunchedEffect(heroTile?.artworkUrl, heroTile?.listArt) { if (heroTile?.artworkUrl != null) lastListArt = heroTile.listArt }
+    val backdropListArt = if (heroTile?.artworkUrl != null) heroTile.listArt else lastListArt
+    TvBackdrop(url = heroTile?.artworkUrl ?: lastArt, modifier = Modifier.tvBleedUnderTopBar(), wash = true, listArt = backdropListArt)
 }
 
 /** The hero text of Inicio, following the same rested focus; reads the focus HERE. */

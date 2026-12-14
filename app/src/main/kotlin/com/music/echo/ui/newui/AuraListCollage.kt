@@ -4,6 +4,16 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.BitmapRegionDecoder
 import android.graphics.Rect
+import android.os.SystemClock
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import coil3.ImageLoader
 import coil3.asImage
@@ -15,6 +25,9 @@ import coil3.request.Options
 import coil3.request.allowRgb565
 import coil3.request.bitmapConfig
 import coil3.size.pxOrElse
+import iad1tya.echo.music.utils.NetworkState
+import iad1tya.echo.music.utils.PhotoRetryGate
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -89,8 +102,9 @@ private val SPOTIFY_MOSAIC = Regex("""^https://mosaic\.scdn\.co/\d+/([0-9a-f]{40
  * cover's measured size when larger — and brought down to that size; a whole picture the same way. One decode per request on the
  * image loader's thread; the memory cache keeps the result: nothing per frame.
  * Third review (rule 7, memory): what Coil's own decoder does too — at most [AURA_COLLAGE_PARALLELISM] decodes at once, the
- * request's bitmap config honoured (RGB_565 for a JPEG where the loader allows it — low-end / light mode, App.kt — and a hardware
- * bitmap where the request allows one, made from the cut picture), and a quarter the region decoder cannot give is cut from the
+ * request's bitmap config honoured (RGB_565 for a JPEG where the loader allows it and ARGB_8888 was asked — low-end / light mode,
+ * App.kt; never instead of a hardware bitmap — and a hardware bitmap where the request allows one, made from the cut picture), and
+ * a quarter the region decoder cannot give is cut from the
  * whole picture (subsampled the same way) instead of losing the cover.
  */
 internal class AuraCollageDecoder(
@@ -111,10 +125,11 @@ internal class AuraCollageDecoder(
         val regionHeight = if (collage) height / 2 else height
         val drawn = maxOf(options.size.width.pxOrElse { 0 }, options.size.height.pxOrElse { 0 })
         val want = maxOf(targetPx, drawn)
-        // The picture is cut and scaled in software; a hardware one, where asked, is made from the result (below).
+        // The picture is cut and scaled in software; a hardware one, where asked, is made from the result (below). RGB_565 only
+        // where ARGB_8888 was asked, as Coil's own decoder (`configureConfig`): never in place of a hardware bitmap (App.kt, row 1278).
         val asked = options.bitmapConfig
         val software = if (asked == Bitmap.Config.HARDWARE) Bitmap.Config.ARGB_8888 else asked
-        val config = if (options.allowRgb565 && software == Bitmap.Config.ARGB_8888 && bounds.outMimeType == "image/jpeg") {
+        val config = if (options.allowRgb565 && asked == Bitmap.Config.ARGB_8888 && bounds.outMimeType == "image/jpeg") {
             Bitmap.Config.RGB_565
         } else {
             software
@@ -212,6 +227,61 @@ private const val AURA_LIST_ART_CACHE_EXTRA = "auraListArt:v3"
  */
 internal fun auraListArtStored(picture: String?): String? =
     picture?.takeIf { AuraCollage.requestUrl(it).let { whole -> whole != null && whole != it } }
+
+/**
+ * Row 1236 fourth review: whether a cover outside [AuraStableCoverImage] (the classic rows and cards, a list menu's header, the
+ * TV's backdrop) asks its list's [auraListArtStored] picture instead of the whole one. [failed] after the whole one failed; then
+ * ONE more try at the whole one, by row 1003's own rule ([AuraCoverChain.retryDue]): when the network comes back, or when the
+ * cover is recomposed after [PhotoRetryGate.RETRY_AFTER_MS] — no timer, no loop. Offline the stored one stays.
+ */
+@Stable
+internal class AuraListArtWhole {
+    /** The whole picture failed: the stored one is asked. */
+    var failed by mutableStateOf(false)
+        private set
+    internal var failedAtMs by mutableLongStateOf(0L)
+        private set
+    internal var failedEpoch = 0L
+        private set
+    internal var retried = false
+        private set
+
+    /** The whole picture's request failed (its `onError`). */
+    fun markFailed() {
+        if (failed) return
+        failed = true
+        failedAtMs = SystemClock.elapsedRealtime()
+        failedEpoch = NetworkState.epoch.value
+    }
+
+    internal fun retry() {
+        retried = true
+        failed = false
+    }
+}
+
+/** [AuraListArtWhole] for a cover whose list picture as stored is [stored] (null: nothing to fall back to, nothing retried). */
+@Composable
+internal fun rememberAuraListArtWhole(stored: String?): AuraListArtWhole {
+    val whole = remember(stored) { AuraListArtWhole() }
+    if (stored != null && whole.failed && !whole.retried) {
+        LaunchedEffect(whole, whole.failedAtMs) {
+            NetworkState.epoch.first { it != whole.failedEpoch }
+            whole.retry()
+        }
+        SideEffect {
+            val due = AuraCoverChain.retryDue(
+                failedAtMs = whole.failedAtMs,
+                failedEpoch = whole.failedEpoch,
+                nowMs = SystemClock.elapsedRealtime(),
+                epochNow = NetworkState.epoch.value,
+                waitMs = PhotoRetryGate.RETRY_AFTER_MS,
+            )
+            if (due) whole.retry()
+        }
+    }
+    return whole
+}
 
 /**
  * Row 1236: the covers drawn under it are a list's OWN picture (its YouTube thumbnail), so [AuraCover] asks them through

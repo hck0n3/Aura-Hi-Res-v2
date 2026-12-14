@@ -73,7 +73,7 @@ class CoverOnceGuardTest {
         assertTrue(main("playback/MusicService.kt").contains("artworkUri = song?.thumbnailUrl?.listCoverUrl(),"))
         assertTrue(main("ui/newui/AuraPlayer.kt").contains("model = mediaMetadata?.thumbnailUrl?.listCoverUrl(),"))
         assertTrue(main("ui/newui/AuraLyricsScreen.kt").contains("model = meta.thumbnailUrl?.listCoverUrl(),"))
-        assertTrue(main("widget/PlaylistWidgetManager.kt").contains("?.let { loadBitmap(it.listCoverUrl(), 180, listArt = item.listArt) }"))
+        assertTrue(main("widget/PlaylistWidgetManager.kt").contains("?.let { loadBitmap(auraSpotifyMosaicFirst(it).listCoverUrl(), 180, listArt = item.listArt) }"))
         assertTrue(main("ui/menu/YouTubePlaylistMenu.kt").contains("model = song.thumbnailUrl?.listCoverUrl(),"))
     }
 

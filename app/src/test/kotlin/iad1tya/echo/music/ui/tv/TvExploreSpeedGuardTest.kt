@@ -47,11 +47,13 @@ class TvExploreSpeedGuardTest {
         val components = main("ui/tv/TvComponents.kt")
         val wash = components.substringAfter("private fun TvCoverWash(").substringBefore("private fun tvWashRaster(")
         // Seeded from the memo, so Inicio opened again draws its wash from the first frame.
-        assertTrue(wash.contains("produceState<AuraBloomEntry?>(url?.let { tvWashColours[it] }, url) {"))
+        assertTrue(wash.contains("produceState<AuraBloomEntry?>(memo?.let { tvWashColours[it] }, memo) {"))
+        // Row 1236 fourth review: memoised per artwork AND per cut (a list's own picture gives its first cover's colours).
+        assertTrue(wash.contains("val memo = url?.let { AuraCoverFocus.keyOf(it, listArt) }"))
         // A remembered artwork is never decoded again; a new one is read as before (row 940) and only a real result is kept.
-        assertTrue(wash.contains("tvWashColours[art]?.let { value = it; return@produceState }"))
-        assertTrue(wash.contains("extractAuraBloom(context, art.resize(TV_BACKDROP_DECODE_PX, TV_BACKDROP_DECODE_PX))"))
-        assertTrue(wash.contains(".getOrNull()?.let {\n            tvWashColours.put(art, it)\n            value = it\n        }"))
+        assertTrue(wash.contains("tvWashColours[key]?.let { value = it; return@produceState }"))
+        assertTrue(wash.contains("extractAuraBloom(context, art.resize(TV_BACKDROP_DECODE_PX, TV_BACKDROP_DECODE_PX), listArt = listArt)"))
+        assertTrue(wash.contains(".getOrNull()?.let {\n            tvWashColours.put(key, it)\n            value = it\n        }"))
         // Bounded, its own store (never the shared one the player's colours live in), built on first use only.
         assertTrue(components.contains("private val tvWashColours by lazy { LruCache<String, AuraBloomEntry>(TV_WASH_MEMO_ENTRIES) }"))
         assertTrue(components.contains("private const val TV_WASH_MEMO_ENTRIES = 32"))

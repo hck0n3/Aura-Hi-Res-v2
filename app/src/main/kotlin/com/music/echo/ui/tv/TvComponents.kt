@@ -81,11 +81,13 @@ import iad1tya.echo.music.R
 import iad1tya.echo.music.ui.newui.AuraBloomEntry
 import iad1tya.echo.music.ui.newui.AuraCover
 import iad1tya.echo.music.ui.newui.AuraGeneratedCover
+import iad1tya.echo.music.ui.newui.AuraCoverFocus
 import iad1tya.echo.music.ui.newui.AuraIcons
 import iad1tya.echo.music.ui.newui.AuraPalette
 import iad1tya.echo.music.ui.newui.auraGroundBrush
 import iad1tya.echo.music.ui.newui.auraListArt
 import iad1tya.echo.music.ui.newui.auraListArtStored
+import iad1tya.echo.music.ui.newui.rememberAuraListArtWhole
 import iad1tya.echo.music.ui.newui.bloomLobeColors
 import iad1tya.echo.music.ui.newui.bloomLobeGeometry
 import iad1tya.echo.music.ui.newui.extractAuraBloom
@@ -542,30 +544,34 @@ internal fun TvBackdrop(
                 },
             ),
     ) {
-        if (wash) TvCoverWash(url)
+        if (wash) TvCoverWash(url, listArt)
+        // Row 1236 fourth review: the picture and whether it is a list's own travel together, so the outgoing one of a crossfade
+        // keeps its own cut.
         Crossfade(
-            targetState = url,
+            targetState = url?.let { it to listArt },
             animationSpec = tween(TV_BACKDROP_FADE_MS),
             label = "tvBackdrop",
             modifier = Modifier
                 .align(if (fromStart) Alignment.TopStart else Alignment.TopEnd)
                 .fillMaxWidth(widthFraction)
                 .fillMaxHeight(heightFraction),
-        ) { shown ->
-            if (shown != null) {
+        ) { shownArt ->
+            if (shownArt != null) {
+                val (shown, shownListArt) = shownArt
                 val sized = shown.resize(TV_BACKDROP_DECODE_PX, TV_BACKDROP_DECODE_PX)
-                // Row 1236 third review: the list's picture as it is stored once the whole one failed (offline: the one on the disk).
-                val stored = if (listArt) auraListArtStored(sized) else null
-                var wholeFailed by remember(stored) { mutableStateOf(false) }
+                // Row 1236 third review: the list's picture as it is stored once the whole one failed (offline: the one on the disk);
+                // fourth review: the whole one asked once more when the network is back ([rememberAuraListArtWhole]).
+                val stored = if (shownListArt) auraListArtStored(sized) else null
+                val whole = rememberAuraListArtWhole(stored)
                 AsyncImage(
                     model = ImageRequest.Builder(context)
-                        .apply { if (listArt && !wholeFailed) auraListArt(sized, TV_BACKDROP_DECODE_PX) else data(sized) }
+                        .apply { if (shownListArt && !whole.failed) auraListArt(sized, TV_BACKDROP_DECODE_PX) else data(sized) }
                         .crossfade(false)
                         .build(),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     alpha = 0.85f,
-                    onError = { if (stored != null) wholeFailed = true },
+                    onError = { if (stored != null) whole.markFailed() },
                     modifier = Modifier
                         .fillMaxSize()
                         // Over the wash the fades cut the picture's alpha (DstOut), which needs a layer of its own.
@@ -620,13 +626,16 @@ internal fun <T> rememberTvDebounced(value: T, delayMs: Long = TV_BACKDROP_DEBOU
  * are read, or if they cannot be, the last ones stay: never a flash of the flat ground.
  */
 @Composable
-private fun TvCoverWash(url: String?) {
+private fun TvCoverWash(url: String?, listArt: Boolean = false) {
     val context = LocalContext.current
-    val colours by produceState<AuraBloomEntry?>(url?.let { tvWashColours[it] }, url) {
+    // Row 1236 fourth review: a list's own picture gives its first cover's colours ([extractAuraBloom]'s `listArt`), memoised apart.
+    val memo = url?.let { AuraCoverFocus.keyOf(it, listArt) }
+    val colours by produceState<AuraBloomEntry?>(memo?.let { tvWashColours[it] }, memo) {
         val art = url ?: return@produceState
-        tvWashColours[art]?.let { value = it; return@produceState }
-        runCatching { extractAuraBloom(context, art.resize(TV_BACKDROP_DECODE_PX, TV_BACKDROP_DECODE_PX)) }.getOrNull()?.let {
-            tvWashColours.put(art, it)
+        val key = memo ?: return@produceState
+        tvWashColours[key]?.let { value = it; return@produceState }
+        runCatching { extractAuraBloom(context, art.resize(TV_BACKDROP_DECODE_PX, TV_BACKDROP_DECODE_PX), listArt = listArt) }.getOrNull()?.let {
+            tvWashColours.put(key, it)
             value = it
         }
     }
