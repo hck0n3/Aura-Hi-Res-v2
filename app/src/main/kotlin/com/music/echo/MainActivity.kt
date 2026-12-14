@@ -2864,6 +2864,13 @@ class MainActivity : ComponentActivity() {
                                     .auraShellScreenBackground(
                                         enabled = currentRoute?.startsWith("settings/") == true || currentRoute == "uptime" ||
                                             (currentRoute == "settings" && settingsPageOnScreen) || settingsScreenInPane,
+                                        // Row 1230 (review): while the glass layer is recorded, the NavHost's opaque copy below
+                                        // covers this one but for the camera strip: no lobes here, so no redraw on each ambient tick.
+                                        intensity = if ((glassEffectConfig.interactive &&
+                                                glassEffectConfig.globalEnabled &&
+                                                glassEffectConfig.anyComponentEnabled) ||
+                                            (navGlassBar && currentRoute != "login" && currentRoute != "spotify_login")
+                                        ) 0f else 0.32f,
                                     )
                                     // Row 877: in landscape the camera cut-out is beside the content. Every screen,
                                     // its own header included, moves off it here (consumed, so nothing below adds it

@@ -31,6 +31,18 @@ class AuraBarsGlassSettingsGroundGuardTest {
     private val groundGate =
         "enabled = currentRoute?.startsWith(\"settings/\") == true || currentRoute == \"uptime\" ||\n"
     private val groundGateTail = "(currentRoute == \"settings\" && settingsPageOnScreen) || settingsScreenInPane,"
+    // The layer's recording condition (row 1051), as the NavHost writes it and as the shell's copy of the ground reads it.
+    private val recordedInNavHost = "if ((glassEffectConfig.interactive &&\n" +
+        "                                                glassEffectConfig.globalEnabled &&\n" +
+        "                                                glassEffectConfig.anyComponentEnabled) ||\n" +
+        "                                                (navGlassBar && currentRoute != \"login\" && currentRoute != \"spotify_login\")\n" +
+        "                                            ) {\n" +
+        "                                                // Row 1230"
+    private val shellLobesOff = "intensity = if ((glassEffectConfig.interactive &&\n" +
+        "                                                glassEffectConfig.globalEnabled &&\n" +
+        "                                                glassEffectConfig.anyComponentEnabled) ||\n" +
+        "                                            (navGlassBar && currentRoute != \"login\" && currentRoute != \"spotify_login\")\n" +
+        "                                        ) 0f else 0.32f,"
     private val cutoutPad = ".windowInsetsPadding(cutoutInsets.only(WindowInsetsSides.Horizontal))"
 
     @Test
@@ -59,6 +71,10 @@ class AuraBarsGlassSettingsGroundGuardTest {
         // The two gates are the same expression: the copy in the layer never paints a screen the shell does not.
         assertEquals(2, Regex(Regex.escape(groundGate)).findAll(main).count())
         assertEquals(2, Regex(Regex.escape(groundGateTail)).findAll(main).count())
+        // Review (rule 7): while the layer is recorded the NavHost's opaque copy covers the shell's, so the shell's draws no
+        // lobes (no redraw on each ambient tick under it), on the same condition as the layer's recording.
+        assertTrue(box.substring(ground).contains(shellLobesOff))
+        assertTrue(main.substringAfter("NavHost(").substringBefore("navigationBuilder(").contains(recordedInNavHost))
     }
 
     @Test
