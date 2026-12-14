@@ -184,6 +184,9 @@ internal class AuraArtistSectionGridState : ViewModel() {
 
     // Row 1239 (review): an artist page's «Aparece en» grid that goes on with the records the page left unmatched ([ArtistGuestBacklog]).
     val guestArtistId: String? = ArtistSectionBuffer.liveAlbumsArtistId.takeIf { ArtistSectionBuffer.continuation == ArtistGuestBacklog.MORE }
+
+    // Row 1239 (fourth review): what that grid adds is only what the page's guest-shelf rule admits.
+    val guestRule: ArtistExtraSources.GuestShelfRule? = ArtistSectionBuffer.guestRule
 }
 
 /**
@@ -356,7 +359,7 @@ internal fun AuraArtistSectionGridLoadMore(gridState: LazyGridState, section: Au
                 loadingMore = true
                 try {
                     val page = section.guestArtistId?.let { ArtistGuestBacklog.next(it) }
-                    val found = page?.found.orEmpty().filterNot { hideExplicit && it.explicit }
+                    val found = page?.found.orEmpty().filterNot { hideExplicit && it.explicit }.filter { section.guestRule?.admits(it) != false }
                     val merged = ArtistExtraSources.withAdditions(items, found)
                     val next = ArtistGuestBacklog.MORE.takeIf { page?.more == true }
                     items = merged

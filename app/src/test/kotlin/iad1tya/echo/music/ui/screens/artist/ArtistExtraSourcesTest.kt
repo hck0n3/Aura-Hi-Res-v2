@@ -1286,6 +1286,32 @@ class ArtistExtraSourcesTest {
     }
 
     @Test
+    fun `row 1239 fourth review - what Ver todo adds beyond the shelf follows the shelf's rule, his own singles never`() {
+        // Bad Bunny again: the page as drawn has «Te Boté (Remix)» on his Sencillos (Apple's copy, co-lead) and a «feat.» song «Juntos»
+        // on «Aparece en». What his «Aparece en» «Ver todo» finds as it is scrolled, or brings back, passes the same rule as merge.
+        val own = album("MPREb_tb", "Te Boté (Remix)", 2018, "Nio García", "Casper Mágico", "Bad Bunny")
+        val sections = listOf(
+            ArtistSection("Sencillos", listOf(album("MPREb_x", "Otra", 2019, "Bad Bunny")), null),
+            ArtistSection("Aparece en", listOf(SongItem(id = "vid_j", title = "Juntos", artists = listOf(Artist("Otro", null)), thumbnail = "")), null),
+        )
+        val drawn = ArtistExtraSources.merge(sections, ArtistExtraSources.Extras.EMPTY.copy(singles = listOf(own)), "L", "Aparece en", "F", singlesTitle = "Sencillos")
+        val coLead = album("MPREb_tb2", "Te Boté (Remix)", 2018, "Nio García", "Bad Bunny") // another id of his own single
+        val sameId = album("MPREb_tb", "Te Boté", 2018, "Nio García")
+        val songShown = album("MPREb_j", "Juntos", 2020, "Otro") // the album of a collaboration the shelf shows as a song
+        val guest = album("MPREb_g", "Colaboración", 2021, "Marcos Witt")
+        val rule = ArtistExtraSources.GuestShelfRule(drawn)
+        assertEquals(listOf(guest), listOf(coLead, sameId, songShown, guest).filter(rule::admits))
+        // The very rule merge applies to the stores' guests on the page.
+        val merged = ArtistExtraSources.merge(
+            drawn, ArtistExtraSources.Extras.EMPTY.copy(appearsOn = listOf(coLead, sameId, songShown, guest)), "L", "Aparece en", "F",
+            singlesTitle = "Sencillos",
+        )
+        assertEquals(listOf("vid_j", "MPREb_g"), merged.single { it.title == "Aparece en" }.items.map { it.id })
+        // The backlog's finds through the rule, as the list and the grid take them: an own single found while scrolled is never added.
+        assertEquals(listOf(guest), ArtistExtraSources.withAdditions(emptyList(), listOf(coLead, guest).filter(rule::admits)))
+    }
+
+    @Test
     fun `a playlist read that got no answer (429, 5xx, network) builds nothing and is asked again`() = runBlocking {
         val vida = playlistCases().first { it.appleTitle == "VIDA" }
         val memo = ArtistExtraSources.MatchMemo()

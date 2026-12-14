@@ -1013,8 +1013,9 @@ constructor(
         artistId?.let { ArtistSectionBuffer.guestListOf(it) }?.takeIf { it.isList(browseId, params) }
     @Volatile private var guestList: Boolean = guestEntry != null
     // Third review: with what its «Ver todo» found as it was scrolled ([ArtistViewModel.guestFindsOf]), until the page's next pass shows it.
+    // Fourth review: only what the page's guest-shelf rule admits ([ArtistSectionBuffer.GuestList.rule]).
     private val guestAdditions: List<YTItem> =
-        (guestEntry?.additions.orEmpty() + guestEntry?.takeIf { it.records }?.let { artistId?.let(ArtistViewModel::guestFindsOf) }.orEmpty())
+        (guestEntry?.additions.orEmpty() + guestEntry?.takeIf { it.records }?.rule?.let { rule -> artistId?.let { ArtistViewModel.guestFindsOf(it, rule) } }.orEmpty())
             .distinctBy { it.id }
 
     // Row 971: the view counts of the artist-page shelf this list was opened from. Empty for any other list.
@@ -2570,7 +2571,8 @@ constructor(
         while (batches < ArtistGuestBacklog.MAX_EMPTY_BATCHES) {
             val page = ArtistGuestBacklog.next(id, ArtistGuestBacklog.MAX_EMPTY_BATCHES - batches)
             batches += page.batches
-            val found = page.found.filterNot { hideExplicit && it.explicit }
+            // Fourth review: never one the page keeps off its guest shelf (one of his own, a collaboration it shows by title).
+            val found = page.found.filterNot { hideExplicit && it.explicit }.filter { guestEntry?.rule?.admits(it) != false }
             var added = false
             itemsPage.update { current ->
                 val before = current?.items.orEmpty()

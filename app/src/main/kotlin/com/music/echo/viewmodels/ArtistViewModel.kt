@@ -1803,10 +1803,13 @@ class ArtistViewModel @Inject constructor(
          * Row 1239 (third review): the albums found on YouTube Music for [artistId]'s kept «Aparece en» records ([guestRecordsByArtist])
          * — what its «Ver todo» found as it was scrolled, shown again when it is reopened before the page's next pass. Those a pass
          * already placed ([artistExtrasCache]: on the shelf, or left out of it on purpose, e.g. one of his own) are not his list's to add.
+         * Fourth review: nor what the page's guest-shelf [rule] keeps off it (his own shelves' items, a collaboration a guest shelf shows
+         * by title) — that cache is written only when a pass ends.
          */
-        internal fun guestFindsOf(artistId: String): List<com.music.innertube.models.AlbumItem> {
+        internal fun guestFindsOf(artistId: String, rule: ArtistExtraSources.GuestShelfRule): List<com.music.innertube.models.AlbumItem> {
             val placed = artistExtrasCache[artistId]?.appearsOn.orEmpty().mapTo(HashSet()) { it.id }
             return guestRecordsByArtist[artistId]?.foundIn(appleMatchMemo).orEmpty().filterNot { it.id in placed }
+                .filter(rule::admits)
         }
 
         private fun noteGuestKeys(artistId: String, keys: Collection<String>) {

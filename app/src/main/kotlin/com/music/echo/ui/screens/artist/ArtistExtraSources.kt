@@ -291,6 +291,45 @@ object ArtistExtraSources {
         return records.filter { albumKey(it.title) !in shown }
     }
 
+    private fun creditsOf(item: YTItem): Set<String> = when (item) {
+        is AlbumItem -> item.artists.orEmpty().flatMapTo(HashSet()) { creditNames(it.name) }
+        is SongItem -> item.artists.flatMapTo(HashSet()) { creditNames(it.name) }
+        is PlaylistItem -> creditNames(item.author?.name.orEmpty())
+        else -> emptySet()
+    }
+
+    private fun leadOf(item: YTItem): String? = when (item) {
+        is AlbumItem -> item.artists?.firstOrNull()?.name
+        is SongItem -> item.artists.firstOrNull()?.name
+        else -> null
+    }?.let(ArtistDiscography::fold)?.takeIf { it.isNotEmpty() }
+
+    private fun ownCopiesByTitle(sections: List<ArtistSection>): Map<String, List<YTItem>> =
+        sections.filterNot { isArtistGuestSectionTitle(it.title) }.flatMap { it.items }
+            .filter { it is AlbumItem || (it is PlaylistItem && ArtistLists.isListTile(it)) }
+            .groupBy { albumKey(displayTitle(it.title)) }
+
+    private fun isOnOwnShelf(item: YTItem, ownByKey: Map<String, List<YTItem>>): Boolean {
+        if (item !is AlbumItem && item !is SongItem) return false
+        val lead = leadOf(item) ?: return false
+        return ownByKey[albumKey(displayTitle(item.title))].orEmpty().any { lead in creditsOf(it) }
+    }
+
+    /**
+     * Row 1239: whether a store's guest may join the guest shelves of [sections] — not a collaboration a guest shelf shows by title
+     * (an album or a song: studio vs live edition, album vs song), not one of the artist's own shelves' items (row 319: by id, or the
+     * same title with its lead among the own copy's credits — a co-lead single Apple files as «Appears On»). [merge]'s rule; fourth
+     * review: also for what «Aparece en» «Ver todo» adds outside the page (found as it is scrolled, or brought back), against the page's
+     * shelves as drawn. Pure.
+     */
+    class GuestShelfRule(sections: List<ArtistSection>) {
+        private val shownGuests = guestKeysOf(sections)
+        private val ownIds = sections.filterNot { isArtistGuestSectionTitle(it.title) }.flatMapTo(HashSet()) { section -> section.items.map { it.id } }
+        private val ownByKey = ownCopiesByTitle(sections)
+
+        fun admits(item: YTItem): Boolean = albumKey(item.title) !in shownGuests && item.id !in ownIds && !isOnOwnShelf(item, ownByKey)
+    }
+
     /**
      * Row 1221 (fifth review, owner 2026-12-14: «cosas que nada que ver»): [artists] (a YouTube Music release's or song's credit) are
      * this artist's — by his channel ([channelIds]) when the credit carries ids (the electronic Mora's «La Culpa» shares the urban Mora's
@@ -1551,39 +1590,18 @@ object ArtistExtraSources {
         // Review fix: a release the artist's own shelves show (a co-primary single Apple files as his: «Te Boté (Remix)») leaves the
         // guest shelves — YouTube Music's «Aparece en» and its «feat.» songs — and Apple's «Aparece en»: the own copy stays.
         // The same release: the same title and its lead artist among the own copy's (Kygo's «Say Say Say» is not Michael Jackson's own).
-        fun creditsOf(item: YTItem): Set<String> = when (item) {
-            is AlbumItem -> item.artists.orEmpty().flatMapTo(HashSet()) { creditNames(it.name) }
-            is SongItem -> item.artists.flatMapTo(HashSet()) { creditNames(it.name) }
-            is PlaylistItem -> creditNames(item.author?.name.orEmpty())
-            else -> emptySet()
-        }
-        fun leadOf(item: YTItem): String? = when (item) {
-            is AlbumItem -> item.artists?.firstOrNull()?.name
-            is SongItem -> item.artists.firstOrNull()?.name
-            else -> null
-        }?.let(ArtistDiscography::fold)?.takeIf { it.isNotEmpty() }
-        val ownByKey = out.filterNot { isArtistGuestSectionTitle(it.title) }.flatMap { it.items }
-            .filter { it is AlbumItem || (it is PlaylistItem && ArtistLists.isListTile(it)) }
-            .groupBy { albumKey(displayTitle(it.title)) }
-        fun onOwnShelf(item: YTItem): Boolean {
-            if (item !is AlbumItem && item !is SongItem) return false
-            val lead = leadOf(item) ?: return false
-            return ownByKey[albumKey(displayTitle(item.title))].orEmpty().any { lead in creditsOf(it) }
-        }
+        val ownByKey = ownCopiesByTitle(out)
+        fun onOwnShelf(item: YTItem): Boolean = isOnOwnShelf(item, ownByKey)
         if (out.any { section -> isArtistGuestSectionTitle(section.title) && section.items.any(::onOwnShelf) }) {
             out = out.mapNotNull { section ->
                 if (!isArtistGuestSectionTitle(section.title)) return@mapNotNull section
                 section.items.filterNot(::onOwnShelf).takeIf { it.isNotEmpty() }?.let { section.copy(items = it) }
             }
         }
-        // A collaboration the page's guest shelf already shows (under another id: studio vs live edition, album vs song) is not added again.
-        val shownGuests = guestKeysOf(out)
-        // Nor one of the artist's OWN releases (row 319, the other way round): a guest record is never on his own shelves too.
-        val ownIds = out.filterNot { isArtistGuestSectionTitle(it.title) }.flatMapTo(HashSet()) { section -> section.items.map { it.id } }
+        // A collaboration the page's guest shelf already shows (under another id: studio vs live edition, album vs song) is not added
+        // again, nor one of the artist's OWN releases (row 319, the other way round): [GuestShelfRule], also what «Ver todo» adds.
         // «Aparece en» = album/song collaborations only (Spotify / Apple Music). Playlists go to Listas elsewhere.
-        val appearsOn = extras.appearsOn.filter {
-            albumKey(it.title) !in shownGuests && it.id !in ownIds && !onOwnShelf(it)
-        }
+        val appearsOn = extras.appearsOn.filter(GuestShelfRule(out)::admits)
         if (appearsOn.isNotEmpty()) {
             // Prefer a guest shelf that is not playlist-only (YTM «Featured on»). When every guest shelf is
             // playlist-only, [unionInto] creates [appearsOnTitle] so collaborations still land in Aparece en.

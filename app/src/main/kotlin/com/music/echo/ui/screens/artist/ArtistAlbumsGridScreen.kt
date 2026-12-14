@@ -94,8 +94,15 @@ object ArtistSectionBuffer {
      * never completed with, nor counted as, his discography — and the stores' guests that page added to the shelf ([additions], shown
      * in that list only; review D1: never in his own lists). [records]: the shelf of records the stores' guests join, not YouTube Music's
      * playlist-only «Featured on» ([ArtistExtraSources.isRecordsGuestShelf]) — only that list goes on with them ([ArtistGuestBacklog]).
+     * Fourth review: [rule], the page's guest-shelf rule, for what the list adds beyond that shelf.
      */
-    class GuestList(val browseId: String, val params: String?, val additions: List<YTItem>, val records: Boolean = true) {
+    class GuestList(
+        val browseId: String,
+        val params: String?,
+        val additions: List<YTItem>,
+        val records: Boolean = true,
+        val rule: ArtistExtraSources.GuestShelfRule? = null,
+    ) {
         /**
          * Whether the list opened with [browseId] and [params] is this one (a missing params may come back as the text "null"). Second
          * review (B1): compared percent-decoded — YouTube Music sends «ggMCCAI%3D», the route hands back «ggMCCAI=».
@@ -171,10 +178,14 @@ object ArtistSectionBuffer {
     /** Owner-approved «Videos musicales»: the grid shows the artist page's music videos shelf — a tap plays in video mode. */
     var musicVideos: Boolean = false
 
-    fun open(title: String, items: List<YTItem>, musicVideos: Boolean = false) {
+    /** Row 1239 (fourth review): the page's guest-shelf rule for what an «Aparece en» grid adds beyond its shelf; null for any other. */
+    var guestRule: ArtistExtraSources.GuestShelfRule? = null
+
+    fun open(title: String, items: List<YTItem>, musicVideos: Boolean = false, guestRule: ArtistExtraSources.GuestShelfRule? = null) {
         this.title = title
         this.items = items
         this.musicVideos = musicVideos
+        this.guestRule = guestRule
         val officialVideos = title.equals("Videos oficiales", ignoreCase = true)
         if (officialVideos) {
             continuation = videoSearchContinuation
