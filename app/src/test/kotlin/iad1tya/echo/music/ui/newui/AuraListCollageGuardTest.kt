@@ -115,9 +115,19 @@ class AuraListCollageGuardTest {
     @Test
     fun `every frame's three copies and a list's plain cover ask for the same cut request`() {
         val art = main("ui/newui/AuraFramedCover.kt").substringAfter("internal fun AuraFramedArt(").substringBefore("\n}\n")
-        assertTrue(art.contains("val collage = if (auraCollageCropApplies(artUrl)) AuraCollageTopLeft else null"))
+        // Row 1236 review: only the list's own picture is cut — a song's cover standing in (a 2×2 artwork such as «Let It Be») never.
+        assertTrue(art.contains("val collage = if (cover.ownArt && auraCollageCropApplies(artUrl)) AuraCollageTopLeft else null"))
+        assertTrue("row 1003's fallback for a song's cover", art.contains("val fallbackUrl = if (cover.ownArt) null else youtubeCoverOrFallback(seed, null)"))
         val stack = art.substringAfter("for (turn in listOf(-1f, 1f, 0f)) {")
         assertTrue("one image, the same request for the three copies", stack.split("AuraStableCoverImage(").size == 2 && stack.contains("transformation = collage,"))
+        assertTrue(stack.contains("fallbackUrl = fallbackUrl,"))
+        val generated = main("ui/newui/AuraGeneratedCover.kt")
+        assertTrue("a list's own picture by default", generated.contains("    val ownArt: Boolean = true,\n)"))
+        assertTrue("a library list without one draws its first song's", generated.contains(")?.copy(ownArt = playlist.thumbnailUrl != null)"))
+        assertTrue(
+            "«Tu año en Aura» draws a song's cover",
+            main("ui/newui/AuraWrappedScreen.kt").contains("auraListCover(AuraCoverOrigin.Aura, title, title).copy(ownArt = false)"),
+        )
 
         val content = main("ui/newui/AuraContent.kt")
         val cover = content.substringAfter("fun AuraCover(").substringBefore("\n}\n")

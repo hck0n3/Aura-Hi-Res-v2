@@ -70,6 +70,12 @@ data class AuraGeneratedCover(
     val buttonBottomEnd: Boolean = false,
     /** The list the frame's colour comes from (its YouTube id when it has one, else its own). */
     val frameKey: String? = null,
+    /**
+     * Row 1236 review: the picture drawn in the frame is the list's OWN (its YouTube thumbnail), so a YouTube 2×2 collage is cut to its
+     * first cover ([AuraCollageTopLeft], row 1236). False: a song's cover standing in for a list with none (a library list without
+     * a picture of its own, «Tu año en Aura»'s lists) — drawn as it comes, never cut (a song's artwork can be a real 2×2).
+     */
+    val ownArt: Boolean = true,
 )
 
 /** A YouTube list by its id (or browse id): YouTube Music made the `RD…` ones. Pure, for test. */
@@ -128,12 +134,15 @@ internal fun auraGeneratedCoverFor(playlist: PlaylistItem, marks: AuraListMarks 
 }
 
 internal fun auraGeneratedCoverFor(playlist: PlaylistEntity, imported: Set<String> = AuraSavedLists.marks.imported): AuraGeneratedCover? =
-    auraLocalListOrigin(playlist.id, playlist.browseId, playlist.thumbnailUrl)
-        ?.let { auraListCover(it, playlist.name, playlist.browseId ?: playlist.id) }
-        ?: auraFramedCover(playlist.name, playlist.browseId ?: playlist.id).takeIf {
-            playlist.id !in imported && playlist.browseId?.removePrefix("VL") !in imported &&
-                auraOwnListFramed(playlist.id, playlist.isEditable, playlist.browseId, playlist.thumbnailUrl)
-        }
+    (
+        auraLocalListOrigin(playlist.id, playlist.browseId, playlist.thumbnailUrl)
+            ?.let { auraListCover(it, playlist.name, playlist.browseId ?: playlist.id) }
+            ?: auraFramedCover(playlist.name, playlist.browseId ?: playlist.id).takeIf {
+                playlist.id !in imported && playlist.browseId?.removePrefix("VL") !in imported &&
+                    auraOwnListFramed(playlist.id, playlist.isEditable, playlist.browseId, playlist.thumbnailUrl)
+            }
+        // Row 1236 review: without a picture of its own the frame draws its first song's cover ([Playlist.thumbnails]): never cut.
+        )?.copy(ownArt = playlist.thumbnailUrl != null)
 
 /** Biblioteca ▸ Fijados: the library list the pin is, or a YouTube Music list pinned from its own menu without saving it. */
 internal fun auraGeneratedCoverFor(resolved: AuraResolvedPin): AuraGeneratedCover? = when {

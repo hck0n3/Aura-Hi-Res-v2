@@ -64,7 +64,8 @@ class AuraWrappedSharedStyleGuardTest {
         val card = screen.substringAfter("private fun AuraWrappedListCard(").substringBefore("\n}\n")
         assertTrue(card.contains("AuraCoverCard("))
         // Row 1237 («En tu año en aura las playlist no se ven con el nuevo diseño»): the frame every list Aura makes wears, ONE cover.
-        assertTrue(card.contains("thumbnailUrl = cover,"))
+        assertTrue(card.contains("thumbnailUrl = cover.url,"))
+        assertTrue("row 1003's fallback: the song's id", card.contains("seed = cover.seed(title),"))
         assertTrue(card.contains("generated = auraWrappedListFrame(title),"))
         assertFalse("no square of four covers over the card", card.contains("badge ="))
         assertTrue(card.contains("fullTitle = true,") && card.contains("subtitleLines = 2,"))
@@ -73,13 +74,18 @@ class AuraWrappedSharedStyleGuardTest {
         assertTrue(card.contains("modifier = Modifier.tvFocusable(isTvOrCar, AuraShapes.Highlight, scaleFocused = 1f),"))
         // The list page and the TV keep their cover: the same frame with the same one cover, nothing written on it (row 1232).
         val cover = screen.substringAfter("internal fun AuraWrappedListCover(").substringBefore("\n}\n")
-        assertTrue(cover.contains("AuraCover(thumbnailUrl = cover, size = size, seed = title, generated = auraWrappedListFrame(title))"))
+        // Row 1237 review: the new design's header is the clean cover, as a saved list's (rows 1049/1080); TV and the old design, the frame.
+        assertTrue(cover.contains("val frame = if (auraBitChordChrome()) null else auraWrappedListFrame(title)"))
+        assertTrue(cover.contains("AuraCover(thumbnailUrl = cover.url, size = size, seed = cover.seed(title), decodeTo = 512, generated = frame)"))
         assertFalse("no label over the cover", cover.contains("Text("))
         assertTrue(
             "Aura's origin, as every list Aura makes",
-            screen.contains("internal fun auraWrappedListFrame(title: String): AuraGeneratedCover = auraListCover(AuraCoverOrigin.Aura, title, title)"),
+            screen.contains("internal fun auraWrappedListFrame(title: String): AuraGeneratedCover = auraListCover(AuraCoverOrigin.Aura, title, title).copy(ownArt = false)"),
         )
         assertFalse("no 2×2 left on the page", screen.contains("AuraWrappedListArt(") || screen.contains("AuraWrappedGenreListArt("))
+        // Row 1237 review: the full-bleed cover of «A · Foto del Nº 1», the window's width wide, at the album hero's sharpness.
+        val bleed = main("ui/newui/AuraWrappedTopSongs.kt").substringAfter("private fun AuraWrappedListBleed(").substringBefore("\n}\n")
+        assertTrue(bleed.contains("val lean = rememberLeanMode()") && bleed.contains("decodeTo = if (lean) 640 else 1200,"))
 
         val coverCard = main("ui/newui/AuraContent.kt").substringAfter("fun AuraCoverCard(").substringBefore("\n}\n")
         assertTrue("every other card keeps one line", coverCard.contains("subtitleLines: Int = 1,"))

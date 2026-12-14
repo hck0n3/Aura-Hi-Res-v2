@@ -255,7 +255,7 @@ fun AuraWrappedScreen(
                                 ActionLog.tap(ActionId.WRAPPED_LIST_CLOSE)
                                 openGenre = null
                             },
-                            cover = auraWrappedListCoverUrl(genreList.songs, summary.genreCovers[genreList.genre.key]),
+                            cover = auraWrappedListPicture(genreList.songs, summary.genreCovers[genreList.genre.key]),
                             portada = portada,
                         )
                     } else if (storyStart < 0) {
@@ -575,7 +575,7 @@ private fun AuraWrappedHub(
                         AuraWrappedListCard(
                             title = listTitle,
                             subtitle = stringResource(R.string.wrapped_hub_top_songs_list_body),
-                            cover = auraWrappedListCoverUrl(summary.topSongs),
+                            cover = auraWrappedListPicture(summary.topSongs),
                             width = cardWidth(AuraContentKind.Playlist),
                             onClick = onOpenList,
                         )
@@ -613,7 +613,7 @@ private fun AuraWrappedHub(
                         AuraWrappedListCard(
                             title = stringResource(R.string.wrapped_genre_list, list.genre.name, periodLabel),
                             subtitle = pluralStringResource(R.plurals.n_song, list.songs.size, list.songs.size),
-                            cover = auraWrappedListCoverUrl(list.songs, summary.genreCovers[list.genre.key]),
+                            cover = auraWrappedListPicture(list.songs, summary.genreCovers[list.genre.key]),
                             width = cardWidth(AuraContentKind.Playlist),
                             onClick = { onOpenGenreList(list.genre.key) },
                         )
@@ -1767,21 +1767,36 @@ private fun AuraWrappedAlbumsTile(summary: ListeningStats.Summary, onClick: () -
 /**
  * Row 1237 (owner 2026-12-14: «En tu año en aura las playlist no se ven con el nuevo diseño»): the ONE cover of a list of «Tu año
  * en Aura» — a genre's list takes its genre's own first cover ([ListeningStats.Summary.genreCovers]), any list its first song's;
- * nothing is fetched. Pure, for test.
+ * nothing is fetched. Row 1237 review: [songId] is that song's id when the cover is a song's (row 1003's fallback: its own YouTube picture
+ * when the stored one fails, or when it has none).
  */
-internal fun auraWrappedListCoverUrl(entries: List<ListeningStats.Entry>, genreCovers: List<String>? = null): String? =
-    genreCovers.orEmpty().firstOrNull { it.isNotBlank() } ?: entries.firstNotNullOfOrNull { e -> e.thumbnailUrl?.takeIf { it.isNotBlank() } }
+internal data class AuraWrappedListPicture(val url: String?, val songId: String?) {
+    /** The cover's seed: the song's id (so its YouTube picture is the fallback), else the list's [title]. */
+    fun seed(title: String): String = songId ?: title
+}
 
-/** Row 1237: the frame every list Aura makes wears (row 1002, «A · Pila», Aura's mark), its colour from the list's [title]. Pure. */
-internal fun auraWrappedListFrame(title: String): AuraGeneratedCover = auraListCover(AuraCoverOrigin.Aura, title, title)
+/** Row 1237: the list's one picture. Pure, for test. */
+internal fun auraWrappedListPicture(entries: List<ListeningStats.Entry>, genreCovers: List<String>? = null): AuraWrappedListPicture {
+    genreCovers.orEmpty().firstOrNull { it.isNotBlank() }?.let { return AuraWrappedListPicture(it, null) }
+    val first = entries.firstOrNull { !it.thumbnailUrl.isNullOrBlank() } ?: entries.firstOrNull()
+    return AuraWrappedListPicture(first?.thumbnailUrl?.takeIf { it.isNotBlank() }, first?.id)
+}
 
 /**
- * Row 1237: the cover of a list's page (the phone header and the TV page): the list's frame with its one [cover], nothing written on
- * it (row 1232: the name and its period are the page's title, under it).
+ * Row 1237: the frame every list Aura makes wears (row 1002, «A · Pila», Aura's mark), its colour from the list's [title]. Row 1237 review:
+ * its picture is a song's, never the list's own, so it is never cut as a YouTube collage ([AuraGeneratedCover.ownArt]). Pure.
+ */
+internal fun auraWrappedListFrame(title: String): AuraGeneratedCover = auraListCover(AuraCoverOrigin.Aura, title, title).copy(ownArt = false)
+
+/**
+ * Row 1237: the cover of a list's page (the phone header and the TV page), nothing written on it (row 1232: the name and its period
+ * are the page's title, under it). Row 1237 review: the frame only where every list page's header wears it — with the new design
+ * ([auraBitChordChrome]) the clean cover, as a saved list's header (rows 1049/1080); at 512 px, as that header.
  */
 @Composable
-internal fun AuraWrappedListCover(title: String, cover: String?, size: Dp) {
-    AuraCover(thumbnailUrl = cover, size = size, seed = title, generated = auraWrappedListFrame(title))
+internal fun AuraWrappedListCover(title: String, cover: AuraWrappedListPicture, size: Dp) {
+    val frame = if (auraBitChordChrome()) null else auraWrappedListFrame(title)
+    AuraCover(thumbnailUrl = cover.url, size = size, seed = cover.seed(title), decodeTo = 512, generated = frame)
 }
 
 /**
@@ -1793,7 +1808,7 @@ internal fun AuraWrappedListCover(title: String, cover: String?, size: Dp) {
 private fun AuraWrappedListCard(
     title: String,
     subtitle: String,
-    cover: String?,
+    cover: AuraWrappedListPicture,
     width: Dp,
     onClick: () -> Unit,
 ) {
@@ -1803,8 +1818,8 @@ private fun AuraWrappedListCard(
         title = title,
         modifier = Modifier.tvFocusable(isTvOrCar, AuraShapes.Highlight, scaleFocused = 1f),
         subtitle = subtitle,
-        thumbnailUrl = cover,
-        seed = title,
+        thumbnailUrl = cover.url,
+        seed = cover.seed(title),
         width = width,
         onClick = onClick,
         generated = auraWrappedListFrame(title),

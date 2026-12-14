@@ -60,6 +60,10 @@ class AuraFramedCoverGuardTest {
         assertEquals("PLabc", auraGeneratedCoverFor(ytList("VLPLabc", editable = true))?.frameKey)
         assertEquals("LPabcdefgh", auraGeneratedCoverFor(list("LPabcdefgh"))?.frameKey)
         assertEquals(AuraCoverOrigin.Frame, auraGeneratedCoverFor(ytList("PLmine", editable = true))?.origin)
+        // Row 1236 review: only a picture of the list's own may be cut as a YouTube collage; without one, its first song's never.
+        assertEquals(false, auraGeneratedCoverFor(list("LPabcdefgh"))?.ownArt)
+        assertEquals(true, auraGeneratedCoverFor(list("LPabcdefgh", thumb = "https://lh3.googleusercontent.com/abc=w544-h544"))?.ownArt)
+        assertEquals(true, auraGeneratedCoverFor(ytList("PLmine", editable = true))?.ownArt)
     }
 
     @Test

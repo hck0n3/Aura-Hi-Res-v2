@@ -69,7 +69,8 @@ import iad1tya.echo.music.ui.newui.AuraGenreArt
 import iad1tya.echo.music.ui.newui.AuraIcons
 import iad1tya.echo.music.ui.newui.AuraPalette
 import iad1tya.echo.music.ui.newui.AuraWrappedFaces
-import iad1tya.echo.music.ui.newui.auraWrappedListCoverUrl
+import iad1tya.echo.music.ui.newui.AuraWrappedListPicture
+import iad1tya.echo.music.ui.newui.auraWrappedListPicture
 import iad1tya.echo.music.ui.newui.auraWrappedListFrame
 import iad1tya.echo.music.ui.newui.AuraWrappedListCover
 import iad1tya.echo.music.ui.newui.AuraWrappedStories
@@ -163,7 +164,7 @@ internal fun TvWrappedScreen(
                             saved = key in savedGenrePlaylists,
                             onSave = { name -> viewModel.saveGenreSongs(key, name) },
                             onOpenSaved = { savedGenrePlaylists[key]?.let { navController.navigateOnce("local_playlist/$it") } },
-                            cover = auraWrappedListCoverUrl(genreList.songs, summary.genreCovers[genreList.genre.key]),
+                            cover = auraWrappedListPicture(genreList.songs, summary.genreCovers[genreList.genre.key]),
                         )
                     } else if (storyStart < 0) {
                         // Not composed under the stories: nothing behind them can take the remote's focus.
@@ -406,7 +407,7 @@ private fun TvWrappedHub(
                                         key = "genre_list_" + list.genre.key,
                                         title = list.genre.name,
                                         subtitle = pluralStringResource(R.plurals.n_song, list.songs.size, list.songs.size),
-                                        artworkUrl = auraWrappedListCoverUrl(list.songs, summary.genreCovers[list.genre.key]),
+                                        artworkUrl = auraWrappedListPicture(list.songs, summary.genreCovers[list.genre.key]).url,
                                         // Row 1237: the frame every list Aura makes wears, as the list's page and the phone's card.
                                         generated = auraWrappedListFrame(stringResource(R.string.wrapped_genre_list, list.genre.name, periodLabel)),
                                     ),
@@ -688,7 +689,7 @@ private fun TvWrappedTopSongs(
     onSave: (String) -> Unit,
     onOpenSaved: () -> Unit,
     /** Row 1237: the list's one cover (a genre's list: its genre's first cover); null = its first song's. */
-    cover: String? = null,
+    cover: AuraWrappedListPicture? = null,
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
     val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
@@ -697,10 +698,10 @@ private fun TvWrappedTopSongs(
     val memory = rememberTvFocusMemory()
     val playable = entries.count { it.id in songs }
     memory.RestoreFocus(ready = true)
-    val listCover = cover ?: auraWrappedListCoverUrl(entries)
+    val listCover = cover ?: auraWrappedListPicture(entries)
 
     TvCollectionLayout(
-        coverUrl = listCover,
+        coverUrl = listCover.url,
         seed = title,
         title = title,
         artistName = null,

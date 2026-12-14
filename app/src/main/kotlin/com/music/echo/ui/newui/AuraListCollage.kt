@@ -128,6 +128,6 @@ internal fun auraCollageCropApplies(url: String?): Boolean = !url.isNullOrBlank(
 /**
  * Row 1236: the covers drawn under it are a list's OWN picture (its YouTube thumbnail), so [AuraCover] passes them through
  * [AuraCollageTopLeft]. Provided by a list's page header and Biblioteca's list cells only where the picture is the list's own (never
- * a song's cover standing in for it); everywhere else false.
+ * a song's cover standing in for it); everywhere else false. The frame («A · Pila») reads [AuraGeneratedCover.ownArt] instead (row 1236 review).
  */
 internal val LocalAuraListArt = staticCompositionLocalOf { false }
