@@ -51,6 +51,64 @@ class RadarIdentityTest {
     }
 
     @Test
+    fun `a name in two scripts keeps its old key, so its stored rows and Spotify's spelling still match`() {
+        for (name in listOf("林俊傑 JJ Lin", "G.E.M. 鄧紫棋", "Amr Diab | عمرو دياب")) {
+            assertEquals(name, oldNorm(name), ReleaseRadarMatching.artistKey(name))
+            assertEquals(name, ReleaseRadarRetention.matchTitle(name), ReleaseRadarRetention.matchArtist(name))
+        }
+        // resolveOnSpotify compares the subscription with Spotify's artist by matchArtist (normalizeForMatch).
+        assertEquals(ReleaseRadarRetention.matchArtist("JJ Lin"), ReleaseRadarRetention.matchArtist("林俊傑 JJ Lin"))
+        assertEquals(ReleaseRadarRetention.matchArtist("Amr Diab"), ReleaseRadarRetention.matchArtist("Amr Diab | عمرو دياب"))
+        assertEquals("jjlin|" + oldNorm("Like You Do"), ReleaseRadarMatching.dedupeKey("林俊傑 JJ Lin", "Like You Do"))
+        // Its YouTube Music album is found whether YouTube credits the Latin or the other name.
+        val latin = AlbumItem(browseId = "MPREb_l", playlistId = "OLAK_l", title = "Like You Do", artists = listOf(Artist(name = "JJ Lin", id = "UCjj")), year = 2024, thumbnail = "")
+        val han = latin.copy(browseId = "MPREb_h", id = "MPREb_h", artists = listOf(Artist(name = "林俊傑", id = "UCjj")))
+        assertEquals(listOf(latin, han), ReleaseRadarRetention.strictMatches(listOf(latin, han), "Like You Do", "林俊傑 JJ Lin"))
+    }
+
+    @Test
+    fun `a release titled in another script is found by its own title, never by an empty one`() {
+        val own = AlbumItem(browseId = "MPREb_s", playlistId = "OLAK_s", title = "봄날", artists = listOf(Artist(name = "방탄소년단", id = "UCbts")), year = 2017, thumbnail = "")
+        val other = own.copy(browseId = "MPREb_o", id = "MPREb_o", title = "피 땀 눈물")
+        val latin = own.copy(browseId = "MPREb_w", id = "MPREb_w", title = "Wings")
+        assertEquals(listOf(own), ReleaseRadarRetention.strictMatches(listOf(other, latin, own), "봄날", "방탄소년단"))
+        assertTrue(ReleaseRadarRetention.strictMatches(listOf(own), "!!", "방탄소년단").isEmpty())
+        // The stored key's title half is unchanged (row 1215).
+        assertEquals(ReleaseRadarMatching.artistKey("방탄소년단") + "|", ReleaseRadarMatching.dedupeKey("방탄소년단", "봄날"))
+    }
+
+    @Test
+    fun `rows stored before the proof by a store artist known not to be him leave, nothing else`() {
+        val before = today.atStartOfDay()
+        fun row(id: String, source: String, channel: String = "UCa", fetched: java.time.LocalDateTime = before.minusDays(3)) =
+            iad1tya.echo.music.db.entities.ReleaseRadarItem(
+                id = id, artistId = channel, title = id, artist = "A", type = "Album", releaseDate = before.minusDays(5),
+                source = source, playId = "MPREb_$id", fetchedAt = fetched,
+            )
+        val verdicts = mapOf(
+            RadarIdentity.key(RadarIdentity.SPOTIFY, "sp1", "UCa") to RadarIdentity.Verdict(false, 1),
+            RadarIdentity.key(RadarIdentity.APPLE, "ap1", "UCa") to RadarIdentity.Verdict(false, 1),
+            RadarIdentity.key(RadarIdentity.APPLE, "ap2", "UCa") to RadarIdentity.Verdict(true, 1),
+            RadarIdentity.key(RadarIdentity.SPOTIFY, "sp9", "UCb") to RadarIdentity.Verdict(true, 1),
+        )
+        val rows = listOf(
+            row("spotifyNamesake", "spotify"),
+            row("appleWithAProvenOne", "apple"),
+            row("itunesWithAProvenOne", "itunes"),
+            row("youtube", "yt"),
+            row("afterTheProof", "spotify", fetched = before.plusHours(1)),
+            row("unknownChannel", "spotify", channel = "UCc"),
+            row("provenChannel", "spotify", channel = "UCb"),
+            row("savedInLibrary", "spotify"),
+            row("presaved", "spotify"),
+        )
+        assertEquals(
+            listOf("spotifyNamesake"),
+            RadarIdentity.unprovenRows(rows, verdicts, before, setOf("MPREb_savedInLibrary", "presaved")),
+        )
+    }
+
+    @Test
     fun `a YouTube Music album of an artist named in another script is found by the strict search`() {
         val album = AlbumItem(
             browseId = "MPREb_iu", playlistId = "OLAK_iu", title = "Love wins all",
@@ -100,10 +158,19 @@ class RadarIdentityTest {
     @Test
     fun `every store found by name goes through the proof, the verdict is kept and nothing personal is logged`() {
         val check = body("private suspend fun sameArtist(", "private suspend fun saveIdentity(")
-        assertTrue(check.contains("RadarIdentity.known(identity[key], today) ?: run {"))
         assertTrue("one page a channel and pass", check.contains("channelTitles[artist.id] ?: YouTube.artist(artist.id).getOrNull()"))
         assertTrue(check.contains("ArtistExtraSources.ownTitlesOf(it.sections)"))
         assertTrue("a failed read is not kept", check.contains("?.also { identity[key] = RadarIdentity.Verdict(it, today.toEpochDay()) }"))
+        assertTrue("nothing to compare decides nothing", check.contains("RadarIdentity.known(identity[key], today) ?: if (storeTitles.isEmpty()) null else run {"))
+        assertTrue("a failed page is not read again this pass", check.contains(".orEmpty()\n                    .also {\n                        channelTitles[artist.id] = it"))
+        assertTrue("the subscription's own name, not Spotify's spelling", worker.contains("match?.let { SpotifyArtist(id = it.id, name = name) }"))
+        assertTrue("a cancelled pass keeps its verdicts", worker.contains(
+            "catch (e: kotlin.coroutines.cancellation.CancellationException) {\n            // Review of row 1266: the verdicts this pass obtained are kept (WorkManager cancels passes often: battery saver).\n            withContext(kotlinx.coroutines.NonCancellable) { runCatching { saveIdentity(database) } }"))
+        val prune = body("private suspend fun pruneUnproven(", "/** Row 1266: the verdicts kept")
+        assertTrue(prune.contains("RadarIdentity.unprovenRows(rows, identity, before, kept)"))
+        assertTrue("never a saved album", prune.contains("database.albumsLikedByCreateDateAsc().first().mapTo(HashSet()) { it.album.id }"))
+        assertTrue("never a presaved release", prune.contains("filter { it.presaved }"))
+        assertTrue(worker.contains("private const val IDENTITY_SINCE_KEY = \"release_radar_identity_since\""))
 
         val spotify = body("private suspend fun gatherSpotify(", "private suspend fun resolveOnSpotify(")
         assertTrue(spotify.contains("val byName = auraOnSpotify.filter { it.id !in followedSpotifyIds }"))
@@ -116,12 +183,15 @@ class RadarIdentityTest {
 
         val apple = body("private suspend fun gatherApple(", "private suspend fun fetchFollowedSpotifyArtists(")
         assertTrue(apple.contains("val split = AppleReleases.split(releases, provenIds, today, windowStart)"))
+        assertTrue("checked in parallel, bounded (rule 7)", apple.contains("identityPermits.withPermit {\n                            sameArtist(RadarIdentity.APPLE"))
         assertTrue("a namesake answered with nothing; one not provable did not answer",
             apple.contains("val answeredArtists = sameArtists.filterValues { it != null }.keys.mapNotNullTo(HashSet()) { byAppleId[it]?.id }"))
 
         val pass = body("private suspend fun runLocked(", "// ── Spotify path")
         assertTrue(pass.indexOf("saveIdentity(database)") in 0 until pass.indexOf("val upgrade = ReleaseRadarRetention.upgradeYtRows(known.values, items)"))
         assertTrue(pass.contains("\"RADAR_IDENTITY proven=%d notProven=%d unknown=%d pages=%d\""))
+        assertTrue("the cutoff is read before any row is written", pass.indexOf("val identitySince = identitySince()") in 0 until pass.indexOf("val known = database.releasesByDateDesc()"))
+        assertTrue(pass.contains("pruneUnproven(database, identitySince)"))
         assertTrue(worker.contains("private const val IDENTITY_KEY = \"release_radar_identity\""))
     }
 }

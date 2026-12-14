@@ -253,10 +253,21 @@ object ReleaseRadarRetention {
     /**
      * Row 1266 (owner 2026-12-14): [matchTitle] for an artist's NAME. [matchTitle] keeps only a-z and 0-9, so a name in another script
      * («아이유», «米津玄師», «عمرو دياب») was "": it matched no YouTube Music album and every such artist was one in the pass. A name with a
-     * letter of another script ([ReleaseRadarMatching.hasNonLatinLetter]) keeps its letters ([foldTitle]); a Latin name is [matchTitle]
-     * as before (its stored Spotify id is still found).
+     * letter of another script ([ReleaseRadarMatching.hasNonLatinLetter]) and nothing in a-z/0-9 keeps its letters ([foldTitle]); every
+     * other name is [matchTitle] as before — review: also a name in two scripts («林俊傑 JJ Lin» is «jj lin»), so its stored Spotify id
+     * is still found and Spotify's «JJ Lin» is still him.
      */
-    fun matchArtist(raw: String): String = if (ReleaseRadarMatching.hasNonLatinLetter(raw)) foldTitle(raw) else matchTitle(raw)
+    fun matchArtist(raw: String): String =
+        matchTitle(raw).ifEmpty { if (ReleaseRadarMatching.hasNonLatinLetter(raw)) foldTitle(raw) else "" }
+
+    /**
+     * Review of row 1266: the forms a name is compared in by [strictMatches] — [matchArtist], and for a name with letters of another
+     * script also every letter kept ([foldTitle]): «林俊傑 JJ Lin» is both «jj lin» and «林俊傑 jj lin», so a YouTube Music album
+     * credited to «JJ Lin» or to «林俊傑» is his.
+     */
+    fun artistForms(raw: String): Set<String> =
+        setOfNotNull(matchArtist(raw), foldTitle(raw).takeIf { ReleaseRadarMatching.hasNonLatinLetter(raw) })
+            .filterTo(LinkedHashSet()) { it.isNotBlank() }
 
     /**
      * The strict title/artist filter of the radar's YouTube Music album search (`ReleaseRadarWorker.matchSpotifyToYoutubeAlbum`), in
@@ -266,23 +277,27 @@ object ReleaseRadarRetention {
      *    release's own title by [exactTitle] — row 1215 (seventh review): Apple's «Instagram (feat. Blessd & Wisin)» is searched as
      *    «instagram blessd wisin», which YouTube Music's «Instagram» does not contain, so [exactTitle]'s credit-free branch was never
      *    reached. [pickYouTubeAlbum] then keeps only the release's own title.
-     * Empty without a usable title AND artist: nothing can be verified, so nothing is guessed.
+     * Empty without a usable title AND artist: nothing can be verified, so nothing is guessed. Review of row 1266: a title in another
+     * script («봄날», [matchTitle] "") is usable by [exactTitle] alone (its own title, every letter kept); the artist in each of its
+     * [artistForms].
      */
     fun strictMatches(items: List<AlbumItem>, albumName: String, artistName: String): List<AlbumItem> {
         val wantedTitle = matchTitle(albumName)
-        val wantedArtist = matchArtist(artistName)
-        if (wantedTitle.isBlank() || wantedArtist.isBlank()) return emptyList()
+        val wantedArtists = artistForms(artistName)
+        if ((wantedTitle.isBlank() && foldTitle(albumName).isBlank()) || wantedArtists.isEmpty()) return emptyList()
         return items.filter { item ->
             val candidateTitle = matchTitle(item.title)
-            val titleOk = (candidateTitle.isNotBlank() && (candidateTitle == wantedTitle || candidateTitle.contains(wantedTitle))) ||
+            val titleOk = (wantedTitle.isNotBlank() && candidateTitle.isNotBlank() &&
+                (candidateTitle == wantedTitle || candidateTitle.contains(wantedTitle))) ||
                 exactTitle(albumName, item.title)
             titleOk && item.artists.orEmpty().any { a ->
-                val candidateArtist = matchArtist(a.name)
-                candidateArtist.isNotBlank() && (
-                    candidateArtist == wantedArtist ||
-                        candidateArtist.contains(wantedArtist) ||
-                        wantedArtist.contains(candidateArtist)
-                    )
+                artistForms(a.name).any { candidateArtist ->
+                    wantedArtists.any { wantedArtist ->
+                        candidateArtist == wantedArtist ||
+                            candidateArtist.contains(wantedArtist) ||
+                            wantedArtist.contains(candidateArtist)
+                    }
+                }
             }
         }
     }

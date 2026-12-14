@@ -124,7 +124,10 @@ class ReleaseRadarWorker(
         )
     }
 
-    /** Row 1266: each channel's own titles, read at most once a pass (only for a store artist with no verdict kept). */
+    /**
+     * Row 1266: each channel's own titles, read at most once a pass (only for a store artist with no verdict kept). Review: a read that
+     * failed or listed nothing is kept too, as an empty list, for this pass only (the next step does not read it again; no verdict).
+     */
     private val channelTitles = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
 
     /** Row 1266: this pass's identity checks — proven, not proven, could not be told, channel pages read (counts only, rule 4). */
@@ -148,20 +151,50 @@ class ReleaseRadarWorker(
             null
         } else {
             val key = RadarIdentity.key(store, storeArtistId, artist.id)
-            RadarIdentity.known(identity[key], today) ?: run {
-                val own = channelTitles[artist.id] ?: YouTube.artist(artist.id).getOrNull()
+            // Review: with no store title to compare, nothing is decided (a proof of nothing is no «not him»).
+            RadarIdentity.known(identity[key], today) ?: if (storeTitles.isEmpty()) null else run {
+                val own = (channelTitles[artist.id] ?: YouTube.artist(artist.id).getOrNull()
                     ?.let { iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.ownTitlesOf(it.sections) }
-                    ?.takeIf { it.isNotEmpty() }
-                    ?.also {
+                    .orEmpty()
+                    .also {
                         channelTitles[artist.id] = it
                         identityCounts.incrementAndGet(3)
-                    }
+                    })
+                    .takeIf { it.isNotEmpty() }
                 own?.let { RadarIdentity.proves(storeTitles, it, artist.name) }
                     ?.also { identity[key] = RadarIdentity.Verdict(it, today.toEpochDay()) }
             }
         }
         identityCounts.incrementAndGet(if (verdict == null) 2 else if (verdict) 0 else 1)
         return verdict
+    }
+
+    /** Review of row 1266: when the first pass with the store proof began ([IDENTITY_SINCE_KEY], stamped once). */
+    private fun identitySince(): LocalDateTime {
+        val prefs = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
+        val ms = prefs.getLong(IDENTITY_SINCE_KEY, 0L).takeIf { it > 0L }
+            ?: System.currentTimeMillis().also { prefs.edit().putLong(IDENTITY_SINCE_KEY, it).apply() }
+        return LocalDateTime.ofInstant(Instant.ofEpochMilli(ms), ZoneId.systemDefault())
+    }
+
+    /**
+     * Review of row 1266: the rows stored before the store proof by a store artist now known not to be the subscription leave
+     * «Estrenos» ([RadarIdentity.unprovenRows]); never an album saved in the library nor a «Guardar al estrenarse» release. Each pass
+     * (only those rows; their store artists are checked over the passes), until they have all expired.
+     */
+    private suspend fun pruneUnproven(database: MusicDatabase, before: LocalDateTime) {
+        val rows = database.releasesByDateDesc().first().filter { it.fetchedAt.isBefore(before) }
+        if (rows.isEmpty()) return
+        val kept = database.albumsLikedByCreateDateAsc().first().mapTo(HashSet()) { it.album.id }
+        database.upcomingReleases().first().filter { it.presaved }.forEach { card ->
+            kept += ReleaseRadarMatching.dedupeKey(card.artistName, card.title)
+            card.youtubeBrowseId?.let { kept += it }
+        }
+        val gone = RadarIdentity.unprovenRows(rows, identity, before, kept)
+        if (gone.isEmpty()) return
+        database.deleteReleasesByIds(gone)
+        // Counts only (rule 4).
+        Timber.tag(TAG).i("RADAR_IDENTITY_PRUNE rows=%d", gone.size)
     }
 
     /** Row 1266: the verdicts kept, only those of channels still subscribed. */
@@ -194,6 +227,8 @@ class ReleaseRadarWorker(
         try {
             val today = LocalDate.now()
             val windowStart = today.minusDays(WINDOW_DAYS)
+            // Review of row 1266: when the store proof began (stamped once, by the first pass with it), read before any row is written.
+            val identitySince = identitySince()
 
             // Snapshot BEFORE writing: the notification counts only releases the table did not hold, and a known
             // release is not searched on YouTube again (its row already has the playable browseId).
@@ -389,6 +424,7 @@ class ReleaseRadarWorker(
                 "RADAR_IDENTITY proven=%d notProven=%d unknown=%d pages=%d",
                 identityCounts.get(0), identityCounts.get(1), identityCounts.get(2), identityCounts.get(3),
             )
+            pruneUnproven(database, identitySince)
             // Row 968: Apple alone answered — the pass counts too.
             if (!answeredBeforeLastStep && sourceAnswered) prefs.edit().putLong(LAST_RUN_KEY, System.currentTimeMillis()).apply()
 
@@ -419,6 +455,8 @@ class ReleaseRadarWorker(
             // Row 968: the worker retries a pass no source answered.
             sourceAnswered
         } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+            // Review of row 1266: the verdicts this pass obtained are kept (WorkManager cancels passes often: battery saver).
+            withContext(kotlinx.coroutines.NonCancellable) { runCatching { saveIdentity(database) } }
             // Second review of row 1215: WorkManager cancels the pass (battery saver: 6 of 6 in a shared log) and [run]'s `also` never
             // runs: the check asked meanwhile is handed to the app's scope, which waits for the cancelled caller to end (its lock let go).
             runPendingDueCheck(context, after = coroutineContext[PassCaller]?.job)
@@ -644,7 +682,9 @@ class ReleaseRadarWorker(
                         val result = Spotify.search(name, types = listOf("artist"), limit = 5).getOrNull() ?: return@withPermit null
                         val match = result.artists?.items.orEmpty().firstOrNull { normalizeForMatch(it.name) == key && it.id.isNotBlank() }
                         cache[key] = match?.id.orEmpty()
-                        match
+                        // Review of row 1266: under the subscription's own name, as a cached answer is (Spotify writes «Beyoncé» or
+                        // «AURORA» for «Beyonce» or «Aurora»): gatherSpotify's byName finds the subscription by it.
+                        match?.let { SpotifyArtist(id = it.id, name = name) }
                     }
                 }
             }.awaitAll().filterNotNull()
@@ -819,10 +859,18 @@ class ReleaseRadarWorker(
         sourceAnswered = true
         // Row 1266: Apple's artist was found by the subscription's NAME — only one proven his ([sameArtist]) gives releases and cards. A
         // namesake answered with nothing (his cards go below); one not provable this pass did not answer (his cards stay as they are).
-        val sameArtists = answered.associateWith { appleId ->
-            byAppleId[appleId]?.let { artist ->
-                sameArtist(RadarIdentity.APPLE, appleId, artist, releases.filter { it.artistId == appleId }.map { it.title }, today)
-            }
+        // Review: checked in parallel, bounded like the other steps (rule 7), not one channel page after another.
+        val identityPermits = Semaphore(MAX_CONCURRENCY)
+        val sameArtists = coroutineScope {
+            answered.map { appleId ->
+                async {
+                    appleId to byAppleId[appleId]?.let { artist ->
+                        identityPermits.withPermit {
+                            sameArtist(RadarIdentity.APPLE, appleId, artist, releases.filter { it.artistId == appleId }.map { it.title }, today)
+                        }
+                    }
+                }
+            }.awaitAll().toMap()
         }
         val provenIds = sameArtists.filterValues { it == true }.keys
         val split = AppleReleases.split(releases, provenIds, today, windowStart)
@@ -1553,6 +1601,9 @@ class ReleaseRadarWorker(
 
         /** Row 1266: the store-artist verdicts of [RadarIdentity] ("store\tstoreArtistId\tchannelId\t1|0\tepochDay"). */
         private const val IDENTITY_KEY = "release_radar_identity"
+
+        /** Review of row 1266: when the first pass with the store proof began (epoch ms); the rows before it are [pruneUnproven]'s. */
+        private const val IDENTITY_SINCE_KEY = "release_radar_identity_since"
 
         /** Row 1268: the albums «Guardar en mi Biblioteca los estrenos…» already saved (playIds), so one taken out stays out. */
         private const val AUTO_SAVED_KEY = "release_radar_auto_saved"

@@ -1,7 +1,9 @@
 package iad1tya.echo.music.releaseradar
 
+import iad1tya.echo.music.db.entities.ReleaseRadarItem
 import iad1tya.echo.music.ui.screens.artist.ArtistExtraSources
 import java.time.LocalDate
+import java.time.LocalDateTime
 
 /**
  * Row 1266 (owner 2026-12-14: the releases of Apple Music, Spotify and YouTube Music «sin cosas que nada que ver con el artista»): the
@@ -47,6 +49,34 @@ object RadarIdentity {
         val day = parts[4].toLongOrNull() ?: return@mapNotNull null
         key(parts[0], parts[1], parts[2]) to Verdict(parts[3] == "1", day)
     }.toMap()
+
+    /**
+     * Review of row 1266: the rows stored BEFORE the proof existed ([before], the first pass with it) by a store found by the name alone
+     * — a namesake's releases stayed in «Estrenos» up to 60 days. A row goes only when its store artist is known not to be the
+     * subscription: every verdict of that store for that channel ([Verdict.proven] false; at least one). Unknown, it stays; never a
+     * YouTube row (no store), nor one in [kept] (an album saved in the library, a «Guardar al estrenarse» release; id or playId).
+     */
+    fun unprovenRows(
+        rows: Collection<ReleaseRadarItem>,
+        verdicts: Map<String, Verdict>,
+        before: LocalDateTime,
+        kept: Set<String>,
+    ): List<String> {
+        val proven = HashMap<Pair<String, String>, Boolean>()
+        verdicts.forEach { (key, verdict) ->
+            val parts = key.split('\t')
+            if (parts.size == 3) proven.merge(parts[0] to parts[2], verdict.proven, Boolean::or)
+        }
+        return rows.filter { row ->
+            val store = when (row.source) {
+                "spotify" -> SPOTIFY
+                "itunes", AppleReleases.SOURCE_APPLE -> APPLE
+                else -> null
+            }
+            store != null && row.artistId.isNotBlank() && row.fetchedAt.isBefore(before) &&
+                proven[store to row.artistId] == false && row.id !in kept && row.playId !in kept
+        }.map { it.id }
+    }
 
     /** [verdicts] as stored, only those of a channel still subscribed ([channels]). */
     fun write(verdicts: Map<String, Verdict>, channels: Set<String>): Set<String> =
