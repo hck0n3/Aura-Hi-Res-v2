@@ -133,6 +133,7 @@ class CloudSignInStepsTest {
         .put("Error", "Failed to query root for drive \"drive-x\": HTTP error ${status.substringBefore(' ')} ($status) returned body: \"{}\"")
 
     private val busy = stepError("503 Service Unavailable")
+    private val forbidden = stepError("403 Forbidden")
     private val unauthorized = stepError("401 Unauthorized")
 
     private data class Outcome(val calls: Int, val ended: Boolean, val offered: List<String>, val failure: CloudFailure? = null)
@@ -147,6 +148,7 @@ class CloudSignInStepsTest {
         var asked = 0
         var failure = CloudFailure.OTHER
         var stepFailures = 0
+        var otherFailures = 0
         val refused = mutableSetOf<String>()
         var offeredDrive: String? = null
         val offered = mutableListOf<String>()
@@ -155,9 +157,17 @@ class CloudSignInStepsTest {
             if (out.error.isNotEmpty()) {
                 if (failure != CloudFailure.RECONNECT) failure = CloudLoginPolicy.classifyStep(out.error)
                 val drive = offeredDrive
-                if (drive != null && CloudLoginPolicy.isDriveRefusal(CloudLoginPolicy.httpStatusOf(out.error))) refused += drive
+                var refusal = false
+                if (drive != null && CloudLoginPolicy.isDriveRefusal(CloudLoginPolicy.httpStatusOf(out.error))) {
+                    refused += drive
+                    refusal = true
+                }
                 offeredDrive = null
-                if (++stepFailures >= CloudLoginPolicy.stepErrorLimit(driveCount)) return Outcome(i, false, offered, failure)
+                if (++stepFailures >= CloudLoginPolicy.stepErrorLimit(driveCount) ||
+                    (!refusal && ++otherFailures >= CloudLoginPolicy.MAX_STEP_ERRORS)
+                ) {
+                    return Outcome(i, false, offered, failure)
+                }
             }
             val question = out.question
             val answer = CloudLoginPolicy.reply(ONEDRIVE, out, refused)
@@ -258,6 +268,29 @@ class CloudSignInStepsTest {
         )
     }
 
+    @Test
+    fun `errors that are not a drive's refusal stop at the second, even with three candidates`() {
+        assertFalse(CloudLoginPolicy.isDriveRefusal(403))
+        assertEquals(
+            "403 on the same drive twice: no third root read",
+            Outcome(3, false, listOf("drive-archive", "drive-archive"), CloudFailure.OTHER),
+            run(List(20) { if (it % 2 == 0) noOneDrive else forbidden }),
+        )
+        assertEquals(
+            Outcome(3, false, listOf("drive-archive", "drive-archive"), CloudFailure.RECONNECT),
+            run(List(20) { if (it % 2 == 0) noOneDrive else unauthorized }),
+        )
+        assertEquals(
+            Outcome(3, false, listOf("drive-archive", "drive-archive"), CloudFailure.OTHER),
+            run(List(20) { if (it % 2 == 0) noOneDrive else busy }),
+        )
+        assertEquals(
+            "refusals keep one try per candidate",
+            Outcome(5, false, listOf("drive-archive", "drive-other", "drive-more"), CloudFailure.OTHER),
+            run(List(20) { if (it % 2 == 0) noOneDrive else rootRefused }),
+        )
+    }
+
     private val root: File = generateSequence(File("").absoluteFile) { it.parentFile }
         .firstOrNull { File(it, "settings.gradle.kts").isFile } ?: error("repo root not found")
 
@@ -271,9 +304,17 @@ class CloudSignInStepsTest {
             "var stepFailures = 0",
             "val refusedDrives = mutableSetOf<String>()",
             "if (failure != CloudFailure.RECONNECT) failure = CloudLoginPolicy.classifyStep(out.error)",
-            "if (drive != null && CloudLoginPolicy.isDriveRefusal(status)) refusedDrives += drive",
+            "val drive = offeredDrive",
+            "if (drive != null && CloudLoginPolicy.isDriveRefusal(status)) {\n" +
+                "                    refusedDrives += drive\n" +
+                "                    refusal = true\n" +
+                "                }\n" +
+                "                offeredDrive = null\n",
+            "var otherFailures = 0",
             "val status = CloudLoginPolicy.httpStatusOf(out.error)",
-            "if (++stepFailures >= CloudLoginPolicy.stepErrorLimit(driveCount)) {\n" +
+            "if (++stepFailures >= CloudLoginPolicy.stepErrorLimit(driveCount) ||\n" +
+                "                    (!refusal && ++otherFailures >= CloudLoginPolicy.MAX_STEP_ERRORS)\n" +
+                "                ) {\n" +
                 "                    Timber.tag(TAG).w(\"cloud: %s sign-in step failed %d times (%s, http=%d)\", provider.label, stepFailures, failure, status)\n" +
                 "                    return on(CloudLoginEvent.Fail(failure))",
             "Timber.tag(TAG).w(\"cloud: %s sign-in step reported a problem (%s, http=%d)\", provider.label, failure, status)",

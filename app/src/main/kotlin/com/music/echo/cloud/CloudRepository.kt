@@ -141,6 +141,7 @@ class CloudRepository @Inject constructor(
         var asked = 0
         var failure = CloudFailure.OTHER
         var stepFailures = 0
+        var otherFailures = 0
         // Row 1235: drives the provider refused (ids stay in memory, never in the log), the one just offered, and how many
         // candidates there are.
         val refusedDrives = mutableSetOf<String>()
@@ -153,9 +154,16 @@ class CloudRepository @Inject constructor(
                 if (failure != CloudFailure.RECONNECT) failure = CloudLoginPolicy.classifyStep(out.error)
                 val status = CloudLoginPolicy.httpStatusOf(out.error)
                 val drive = offeredDrive
-                if (drive != null && CloudLoginPolicy.isDriveRefusal(status)) refusedDrives += drive
+                var refusal = false
+                if (drive != null && CloudLoginPolicy.isDriveRefusal(status)) {
+                    refusedDrives += drive
+                    refusal = true
+                }
                 offeredDrive = null
-                if (++stepFailures >= CloudLoginPolicy.stepErrorLimit(driveCount)) {
+                // Refusals get one try per candidate; any other step error (403, 401, 5xx, network) at most MAX_STEP_ERRORS.
+                if (++stepFailures >= CloudLoginPolicy.stepErrorLimit(driveCount) ||
+                    (!refusal && ++otherFailures >= CloudLoginPolicy.MAX_STEP_ERRORS)
+                ) {
                     Timber.tag(TAG).w("cloud: %s sign-in step failed %d times (%s, http=%d)", provider.label, stepFailures, failure, status)
                     return on(CloudLoginEvent.Fail(failure))
                 }

@@ -216,7 +216,8 @@ object CloudLoginPolicy {
 
     /**
      * Row 1235: step errors allowed before the sign-in ends: one try per drive candidate ([driveCount], up to
-     * [MAX_DRIVE_CANDIDATES]), and never less than [MAX_STEP_ERRORS].
+     * [MAX_DRIVE_CANDIDATES]), and never less than [MAX_STEP_ERRORS]. Errors that are not a drive's refusal
+     * ([isDriveRefusal]) are also capped at [MAX_STEP_ERRORS] on their own (review).
      */
     fun stepErrorLimit(driveCount: Int): Int = maxOf(MAX_STEP_ERRORS, driveCount.coerceAtMost(MAX_DRIVE_CANDIDATES))
 
