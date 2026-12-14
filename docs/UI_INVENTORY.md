@@ -7434,8 +7434,10 @@ interfaz clásica (`R.drawable.cached`, `Items.kt`). No se quitó nada.
 > su artista (también la víspera: los estrenos latinos salen el jueves por la noche); si ya está allí con el mismo título y las
 > mismas canciones que en Apple Music, sale de «Próximamente» y aparece como estreno normal en «Estrenos» con la fecha de Apple
 > (con «Guardar al estrenarse» marcado, además se guarda en la biblioteca). Una edición «Deluxe», una «Pt. 2» o un disco anterior
-> con el mismo nombre no cuentan. Si no hay prueba, sigue diciendo «No disponible aún» hasta 7 días, como antes.
-> Mismos botones, mismo aspecto, nada se quita ni se oculta.
+> con el mismo nombre no cuentan, ni un disco con canciones en gris (aún no sale en tu país). Si no hay prueba, sigue diciendo
+> «No disponible aún» hasta 7 días, como antes. Único cambio en «Estrenos»: si ya había un sencillo anterior con el MISMO nombre que el
+> álbum que acaba de salir, la tarjeta de ese sencillo pasa a ser la del álbum (el radar guarda un disco por artista y título; antes el
+> álbum no llegaba nunca). Mismos botones, mismo aspecto.
 
 > **Fila 1216 (2026-12-14), Novedades ▸ «Próximamente» (tarjetas de Spotify):** si Spotify adelanta la fecha de un disco o sale
 > antes, la tarjeta toma la fecha nueva y se va el día real en lugar de seguir con la vieja; cada actualización del radar la

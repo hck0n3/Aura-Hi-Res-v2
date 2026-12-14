@@ -1,0 +1,16 @@
+{
+ "resultCount": 1,
+ "results": [
+  {
+   "wrapperType": "collection",
+   "collectionType": "Album",
+   "artistId": 159260351,
+   "collectionId": 6821937445,
+   "artistName": "Taylor Swift",
+   "collectionName": "Patient Zero - Single",
+   "trackCount": 3,
+   "releaseDate": "2026-10-16T07:00:00Z",
+   "country": "USA"
+  }
+ ]
+}

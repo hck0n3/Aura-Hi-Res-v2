@@ -102,19 +102,26 @@ object AppleReleases {
         }
     }.getOrNull()
 
+    /** Second review of row 1215: one collection's songs (ms, 0 when Apple gave none) and how many music videos its count holds. */
+    data class Tracks(val songsMs: List<Int>, val videos: Int)
+
     /**
-     * Review of row 1215: each collection's song durations (ms; 0 when Apple gave none) of a `lookup?id=…&entity=song` answer — the
-     * proof [UpcomingDueCheck.sameSongs] needs; null when it is not an iTunes answer.
+     * Review of row 1215: each collection's songs and music videos of a `lookup?id=…&entity=song` answer — the proof
+     * [UpcomingDueCheck.proves] needs. Only `kind` song is a song: «the eternal sunshine tour live» counts 24 = 23 songs + 1 video,
+     * «HABIBTI (FOMO)» 24 with 9 videos (2026-12-14). A collection with no track row is absent. Null when it is not an iTunes answer.
      */
-    internal fun parseSongDurations(body: String): Map<String, List<Int>>? = runCatching {
+    internal fun parseTracks(body: String): Map<String, Tracks>? = runCatching {
         val results = json.parseToJsonElement(body.trim()).obj()?.get("results").arr() ?: return@runCatching null
         results.mapNotNull { it.obj() }
             .filter { it["wrapperType"].str() == "track" }
-            .mapNotNull { o ->
-                val collection = o["collectionId"].str() ?: return@mapNotNull null
-                collection to ((o["trackTimeMillis"] as? JsonPrimitive)?.intOrNull ?: 0)
-            }
+            .mapNotNull { o -> o["collectionId"].str()?.let { it to o } }
             .groupBy({ it.first }, { it.second })
+            .mapValues { (_, tracks) ->
+                Tracks(
+                    songsMs = tracks.filter { it["kind"].str() == "song" }.map { (it["trackTimeMillis"] as? JsonPrimitive)?.intOrNull ?: 0 },
+                    videos = tracks.count { it["kind"].str() == "music-video" },
+                )
+            }
     }.getOrNull()
 
     /** What one pass learns, split: released inside [windowStart]..[today] and announced for after [today]; only the artists' OWN albums. */

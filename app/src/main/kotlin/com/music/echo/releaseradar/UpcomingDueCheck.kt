@@ -14,7 +14,7 @@ import java.time.LocalDate
  * search — and a pass runs on entry only every 6 h, covers 80 artists, and its search keeps Apple's «(feat. X)» in the title. Meanwhile
  * the artist's own YouTube Music page («Ir al artista») already lists it. Here, on opening Novedades, each such card is looked for on
  * that same page; it leaves «Próximamente» only when an album there has the card's title (a store suffix, an explicit mark or a guest
- * credit apart) AND the same songs as Apple's release ([sameSongs]): then it becomes a normal radar row (it is out and playable: the page
+ * credit apart) AND the same songs as Apple's release ([proves]): then it becomes a normal radar row (it is out and playable: the page
  * only lists a release with its play button). Without that proof the card stays (a card a little longer beats a wrong album). Pure
  * rules (JVM-tested); the requests are [ReleaseRadarWorker.checkDueUpcoming].
  */
@@ -29,7 +29,7 @@ object UpcomingDueCheck {
     /**
      * The Apple cards to look for: their day came in the user's own time zone ([today]) — or comes tomorrow: Apple dates a Friday
      * release by its day, while a Latin release goes out on Thursday evening in the Americas (review of row 1215); such a card leaves
-     * only on the same proof ([sameSongs]) and keeps Apple's date — still inside the days the radar keeps searching
+     * only on the same proof ([proves]) and keeps Apple's date — still inside the days the radar keeps searching
      * ([AppleReleases.unavailableKeptSince]), with a subscribed YouTube Music artist, a title the radar's key can hold (a title with no
      * Latin letters folds to nothing there and would collide), and not looked for within [RECHECK_MS] ([checkedAt], card id → ms; a
      * clock set back does not hold a card longer) unless [force]. Newest first.
@@ -100,17 +100,102 @@ object UpcomingDueCheck {
     const val SONG_TOLERANCE_S = 2
 
     /**
-     * The proof (review of row 1215): the same number of songs as Apple's release ([appleTrackCount], all of whose durations came,
-     * [appleMs]) and, sorted, every song as long as its pair within [SONG_TOLERANCE_S]. An older album of that name, a deluxe edition,
-     * a part 2, a remix or the title-track single of an album all fail it. No songs on either side, or one without a duration: no proof.
+     * The proof (review of row 1215, second review measured on 80 real releases): Apple's songs ([appleMs], `kind` song only — its
+     * [appleTrackCount] counts [appleVideos] music videos too) against the YouTube Music album's ([ytSeconds]). Every song needs its
+     * length, and every Apple song a YouTube Music song within [SONG_TOLERANCE_S] (sorted; each used once). Apple's list complete (as
+     * many songs as its count without the videos): YouTube Music has exactly that many. Apple's list short (iTunes left a song out:
+     * «Pisteando Con La Regida, Vol. 4», 18 tracks, 17 songs): YouTube Music has between Apple's songs and that count. An older album
+     * of that name, a deluxe edition, a part 2, a remix or the title-track single of an album all fail it. No Apple song: not this
+     * proof ([sameWithoutSongs]).
      */
-    fun sameSongs(appleTrackCount: Int, appleMs: List<Int>, ytSeconds: List<Int?>): Boolean {
-        if (appleTrackCount <= 0 || appleMs.size != appleTrackCount || ytSeconds.size != appleTrackCount) return false
+    fun sameSongs(appleTrackCount: Int, appleMs: List<Int>, appleVideos: Int, ytSeconds: List<Int?>): Boolean {
+        val songCount = appleTrackCount - appleVideos.coerceAtLeast(0)
+        if (songCount <= 0 || appleMs.isEmpty() || appleMs.size > songCount) return false
         if (appleMs.any { it <= 0 } || ytSeconds.any { it == null || it <= 0 }) return false
+        if (ytSeconds.size !in appleMs.size..songCount) return false
         val apple = appleMs.map { (it + 500) / 1000 }.sorted()
         val yt = ytSeconds.map { it!! }.sorted()
-        return apple.indices.all { kotlin.math.abs(apple[it] - yt[it]) <= SONG_TOLERANCE_S }
+        // Sorted on both sides, the first YouTube Music song still free that fits is the right pair (intervals of one width).
+        var j = 0
+        for (a in apple) {
+            while (j < yt.size && yt[j] < a - SONG_TOLERANCE_S) j++
+            if (j == yt.size || yt[j] > a + SONG_TOLERANCE_S) return false
+            j++
+        }
+        return true
     }
+
+    /**
+     * Second review of row 1215: Apple sometimes gives a release with NO song at all («Maluma - Hits Pa' Siempre», 28 tracks;
+     * «Patient Zero - Single», 3; iTunes `lookup … entity=song`, us, 2026-12-14). Then the weaker proof: the exact title (only a store
+     * suffix or an explicit mark apart, never the guest credit), the card's year given by the page, the same type (Apple's count and
+     * «- Single» / «- EP», against the YouTube Music page header's «Single» / «EP»; an album on both sides) and as many songs as Apple's
+     * count. Residual risk, written in row 1215: an older release of the same artist, title, year, type and count the radar never held.
+     */
+    fun sameWithoutSongs(
+        cardTitle: String,
+        cardDay: LocalDate,
+        appleTrackCount: Int,
+        appleRawTitle: String,
+        yt: AlbumItem,
+        ytSongCount: Int,
+        ytTypeText: String?,
+    ): Boolean {
+        val exact = exactTitleKey(cardTitle)
+        if (exact.isEmpty() || exact != exactTitleKey(yt.title)) return false
+        if (yt.year != cardDay.year) return false
+        if (appleTrackCount <= 0 || ytSongCount != appleTrackCount) return false
+        return kindOf(ReleaseRadarMatching.releaseType(null, appleTrackCount, appleRawTitle)) ==
+            kindOf(ReleaseRadarMatching.youTubeHeaderType(ytTypeText) ?: if (appleTrackCount == 1) ReleaseRadarMatching.TYPE_SINGLE else null)
+    }
+
+    /** Single or EP; anything else (an album, Apple's «unknown», a header in another language) is the album kind. */
+    private fun kindOf(type: String?): String? = type?.takeIf { it == ReleaseRadarMatching.TYPE_SINGLE || it == ReleaseRadarMatching.TYPE_EP }
+
+    /**
+     * Second review of row 1215: whether one YouTube Music album proves the card. A song greyed out on its page (not out yet in the
+     * user's country — the eve counts too) is no proof: the release would not play. Apple's songs when it gave any ([sameSongs]),
+     * else [sameWithoutSongs].
+     */
+    fun proves(
+        cardTitle: String,
+        cardDay: LocalDate,
+        release: AppleReleases.Release,
+        apple: AppleReleases.Tracks?,
+        yt: AlbumItem,
+        ytSongs: List<Pair<Int?, Boolean>>,
+        ytTypeText: String?,
+    ): Boolean {
+        if (ytSongs.isEmpty() || ytSongs.any { (_, unavailable) -> unavailable }) return false
+        val seconds = ytSongs.map { it.first }
+        return if (apple != null && apple.songsMs.isNotEmpty()) {
+            sameSongs(release.trackCount, apple.songsMs, apple.videos, seconds)
+        } else {
+            (apple == null || apple.videos == 0) &&
+                sameWithoutSongs(cardTitle, cardDay, release.trackCount, release.rawTitle, yt, seconds.size, ytTypeText)
+        }
+    }
+
+    /**
+     * Second review of row 1215: what a proven release does with the radar row its key ([ReleaseRadarMatching.dedupeKey]) may hold.
+     * [Slot.FREE] / [Slot.SAME]: inserted (or already there) and the card goes. [Slot.REPLACE]: the key holds an OLDER album of that
+     * name ([earlier], e.g. the single «Real Hasta La Muerte II» weeks before the album) — the album takes its row, or the album
+     * would never reach «Estrenos». [Slot.TAKEN]: another album of the same days — the card stays.
+     */
+    enum class Slot { FREE, SAME, REPLACE, TAKEN }
+
+    fun slotFor(occupant: ReleaseRadarItem?, playId: String, earlier: Set<String>): Slot = when {
+        occupant == null -> Slot.FREE
+        occupant.playId == playId -> Slot.SAME
+        occupant.playId in earlier -> Slot.REPLACE
+        else -> Slot.TAKEN
+    }
+
+    /** Second review of row 1215: a card with no answer (artist page or Apple failed, or Apple's cool-down) is asked again this soon. */
+    const val NO_ANSWER_RECHECK_MS = 5 * 60 * 1000L
+
+    /** The mark that makes [due] wait only [NO_ANSWER_RECHECK_MS] instead of [RECHECK_MS]. */
+    fun shortMark(nowMs: Long): Long = nowMs - RECHECK_MS + NO_ANSWER_RECHECK_MS
 
     /** The candidates for the card's release on the artist page's own shelves (never «Aparece en»), each album once. */
     fun candidatesOnArtistPage(card: UpcomingReleaseEntity, sections: List<ArtistSection>, earlier: Set<String>): List<AlbumItem> {

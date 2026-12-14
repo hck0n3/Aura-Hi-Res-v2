@@ -1,0 +1,16 @@
+{
+ "resultCount": 1,
+ "results": [
+  {
+   "wrapperType": "collection",
+   "collectionType": "Album",
+   "artistId": 448916501,
+   "collectionId": 6810306053,
+   "artistName": "Maluma",
+   "collectionName": "Maluma - Hits Pa' Siempre",
+   "trackCount": 28,
+   "releaseDate": "2026-09-11T07:00:00Z",
+   "country": "USA"
+  }
+ ]
+}
