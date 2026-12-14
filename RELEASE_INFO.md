@@ -1,8 +1,17 @@
-# Aura Hi-Res v2.0.72-beta17 — Transición DJ, letra bajo la portada, nube y copias que funcionan de verdad
+# Aura Hi-Res v2.0.72-beta18 — Recuperar agudos, barra con forma de onda y recomendaciones que sí tienen que ver
 
 Sobre la 2.0.71. Se instala encima de las betas anteriores, sin desinstalar nada, y conserva tus datos y tu sesión. Beta privada. Arriba lo nuevo de esta beta; debajo, lo que trajo cada beta anterior.
 
-## Beta 17 — lo nuevo
+## Beta 18 — lo nuevo
+
+- 1. **Recuperar agudos (como el DSEE de Sony):** opción nueva en Ajustes ▸ Sonido ▸ Calidad de salida, apagada por defecto. Rehace los agudos que la compresión le quitó a una canción de baja calidad. Nunca toca los archivos sin pérdida (FLAC, WAV, ALAC).
+- 2. **Barra con la forma de onda:** nuevo estilo «Forma de onda» en Ajustes ▸ Apariencia ▸ Estilo de la barra; ves la forma de la canción y lo ya sonado en color.
+- 3. **«Quizá te interese» con sentido:** debajo de listas, álbumes, EP y canciones ya solo salen recomendaciones relacionadas con lo que estás viendo.
+- 4. **Álbumes sin texto genérico:** si no hay información real del álbum, no se inventa una descripción.
+- 5. **Recomendaciones de la radio e Inicio arregladas:** las canciones relacionadas volvían siempre vacías; ahora llegan, y lo que marcaste con «No me gusta» no aparece.
+- 6. **Reproducción más fiable:** el sistema que repara Aura cuando YouTube cambia su reproductor es más rápido y seguro, y se actualizó el descifrador para que vuelva a funcionar en móviles Huawei y similares.
+
+## Beta 17
 
 - 1. **Transición DJ:** al pasar de una canción a otra, la que se va pierde los agudos y la que entra recupera los graves poco a poco, como en una mezcla de DJ. Va junto al fundido y se puede apagar.
 - 2. **Letra letra por letra:** estilo nuevo «SimpMusic» en Ajustes ▸ Apariencia ▸ Letra; cada letra se ilumina justo cuando se canta.
