@@ -1,21 +1,6 @@
 package iad1tya.echo.music.ui.screens.equalizer.axion
 
-import androidx.datastore.preferences.core.mutablePreferencesOf
-import iad1tya.echo.music.constants.AutoHeadroomEnabledKey
-import iad1tya.echo.music.constants.DeEsserEnabledKey
-import iad1tya.echo.music.constants.FidelityModeKey
-import iad1tya.echo.music.constants.Float32ProcessingEnabledKey
-import iad1tya.echo.music.constants.GlueCompressorEnabledKey
-import iad1tya.echo.music.constants.HighFrequencyRestorationKey
-import iad1tya.echo.music.constants.LoudnessCompensationEnabledKey
-import iad1tya.echo.music.constants.LoudnessCompensationIntensityKey
-import iad1tya.echo.music.constants.OutputDitherEnabledKey
-import iad1tya.echo.music.constants.SafeVolumeEnabledKey
-import iad1tya.echo.music.constants.SpeakerBassProtectEnabledKey
-import iad1tya.echo.music.constants.StereoWidthKey
-import iad1tya.echo.music.constants.TidalSimulationEnabledKey
 import iad1tya.echo.music.constants.VirtualBassDefault
-import iad1tya.echo.music.constants.VirtualBassEnabledKey
 import iad1tya.echo.music.eq.data.EqConstants
 import iad1tya.echo.music.eq.data.FactoryPreset
 import iad1tya.echo.music.eq.data.FilterType
@@ -77,24 +62,40 @@ class AuraUniversalProV2GuardTest {
     }
 
     @Test
-    fun `the Sound settings are the owner's values, and only those`() {
-        val p = mutablePreferencesOf()
-        AuraUniversalProV2.applySoundSettings(p)
-        assertEquals(false, p[SafeVolumeEnabledKey])
-        assertEquals(false, p[AutoHeadroomEnabledKey])
-        assertEquals(true, p[SpeakerBassProtectEnabledKey])
-        assertEquals(true, p[LoudnessCompensationEnabledKey])
-        assertEquals(1f, p[LoudnessCompensationIntensityKey])
-        assertEquals(true, p[VirtualBassEnabledKey])
-        assertEquals(1f, p[StereoWidthKey])
-        assertEquals(false, p[GlueCompressorEnabledKey])
-        assertEquals(false, p[FidelityModeKey])
-        assertEquals(true, p[HighFrequencyRestorationKey])
-        assertEquals(false, p[Float32ProcessingEnabledKey])
-        assertEquals(true, p[OutputDitherEnabledKey])
-        assertEquals(true, p[TidalSimulationEnabledKey])
-        assertEquals(true, p[DeEsserEnabledKey])
-        assertEquals(14, p.asMap().size)
+    fun `the Sound settings are the owner's values, carried by the profile, and all 14 are applied`() {
+        val v2 = AuraUniversalProV2
+        // Off: Volumen seguro, Headroom automático, Compresor suave, Modo Fidelidad, 32 bits. On: Proteger el altavoz, Graves y
+        // agudos a volumen bajo (100 %), Graves para altavoces pequeños, Dither, Firma Tidal, De-esser. Ancho estéreo 100 %.
+        val expected = mapOf(
+            "safeVolume" to 0f, "autoHeadroom" to 0f, "speakerProtect" to 1f, "lowVolumeLoudness" to 1f,
+            "lowVolumeLoudnessIntensity" to 1f, "smallSpeakerBass" to 1f, "soundStereoWidth" to 1f, "glueCompressor" to 0f,
+            "fidelityMode" to 0f, "float32" to 0f, "outputDither" to 1f, "tidalSignature" to 1f, "deEsser" to 1f,
+        )
+        assertEquals(expected, v2.effects)
+        // The profile carries them, so «EQ por dispositivo» and an exported/imported copy bring them too.
+        assertEquals(expected, v2.profile().effects)
+        // Each name is the one the app's own appliers write to the right key (read only: eq/ stays closed).
+        val snapshot = main("eq/data/SoundEffectsSnapshot.kt").substringAfter("suspend fun apply(context: Context, e: Map<String, Float>) {")
+        for (line in listOf(
+            "b(\"safeVolume\", SafeVolumeEnabledKey)", "b(\"autoHeadroom\", AutoHeadroomEnabledKey)",
+            "b(\"speakerProtect\", SpeakerBassProtectEnabledKey)", "b(\"lowVolumeLoudness\", LoudnessCompensationEnabledKey)",
+            "f(\"lowVolumeLoudnessIntensity\", LoudnessCompensationIntensityKey)", "b(\"smallSpeakerBass\", VirtualBassEnabledKey)",
+            "f(\"soundStereoWidth\", StereoWidthKey)", "b(\"glueCompressor\", GlueCompressorEnabledKey)",
+            "b(\"float32\", Float32ProcessingEnabledKey)", "b(\"outputDither\", OutputDitherEnabledKey)",
+            "b(\"tidalSignature\", TidalSimulationEnabledKey)", "b(\"deEsser\", DeEsserEnabledKey)",
+        )) assertTrue(line, snapshot.contains(line))
+        val fidelity = main("playback/audio/ProfileFidelityField.kt")
+        assertTrue(fidelity.contains("private const val NAME = \"fidelityMode\""))
+        assertTrue(fidelity.contains("context.dataStore.edit { it[FidelityModeKey] = value > 0.5f }"))
+        // The 14th, «Recuperar agudos», has no snapshot entry: written on its own.
+        assertTrue("snapshot has no entry for it", !main("eq/data/SoundEffectsSnapshot.kt").contains("HighFrequencyRestorationKey"))
+        val src = main("ui/screens/equalizer/axion/AuraUniversalProV2.kt")
+        val apply = src.substringAfter("suspend fun applySoundSettings(context: Context) {").substringBefore("\n    }\n")
+        assertTrue(apply.contains("SoundEffectsSnapshot.apply(context, effects)"))
+        assertTrue(apply.contains("ProfileFidelityField.apply(context, effects)"))
+        assertTrue(apply.contains("applyHighFrequencyRestoration(context)"))
+        val hfr = src.substringAfter("suspend fun applyHighFrequencyRestoration(context: Context) {").substringBefore("\n    }\n")
+        assertTrue(hfr.contains("context.dataStore.edit { it[HighFrequencyRestorationKey] = true }"))
     }
 
     @Test
@@ -122,10 +123,9 @@ class AuraUniversalProV2GuardTest {
         assertTrue(m.contains("qs.forEachIndexed { i, q -> putFloat(\"gq_\$i\", q) }"))
         assertTrue(m.contains("types.forEachIndexed { i, t -> putInt(\"gtype_\$i\", t) }"))
         assertTrue(m.contains("}.commit()"))
-        // The Sound settings and the flag in one edit, after the EQ writes; the flag only on success.
-        val edit = m.substringAfter("dataStore.edit { p ->")
-        assertTrue(edit.contains("v2.applySoundSettings(p)\n                p[iad1tya.echo.music.constants.UniversalProV2Defaults20261214AppliedKey] = true"))
-        assertTrue(m.indexOf("eqRepo.setActiveProfile(v2.ID)") < m.indexOf("dataStore.edit { p ->"))
+        // The Sound settings after the EQ writes, then the flag: only when everything before it succeeded.
+        assertTrue(m.contains("v2.applySoundSettings(applicationContext)\n            dataStore.edit { it[iad1tya.echo.music.constants.UniversalProV2Defaults20261214AppliedKey] = true }"))
+        assertTrue(m.indexOf("eqRepo.setActiveProfile(v2.ID)") < m.indexOf("v2.applySoundSettings(applicationContext)"))
         assertTrue(m.contains("}.onFailure { reportException(it) }.getOrDefault(false)"))
         assertTrue(m.contains("Timber.i(\"UNIVERSAL_PRO_V2_DEFAULTS applied\")"))
     }
@@ -160,7 +160,9 @@ class AuraUniversalProV2GuardTest {
     fun `picking the profile writes the same Sound settings, and only this profile does`() {
         val vm = main("ui/screens/equalizer/axion/AxionEqViewModel.kt")
         val apply = vm.substringAfter("fun applySavedProfile(profile: SavedEQProfile) {").substringBefore("\n    }\n")
-        assertTrue(apply.contains("if (profile.id == AuraUniversalProV2.ID) context.dataStore.edit { AuraUniversalProV2.applySoundSettings(it) }"))
+        assertTrue(apply.contains("if (profile.id == AuraUniversalProV2.ID) AuraUniversalProV2.applySoundSettings(context)"))
+        // Its own snapshot (13 settings) goes through the general path, like any saved profile's.
+        assertTrue(apply.contains("SoundEffectsSnapshot.apply(context, profile.effects)"))
         // After the profile's own snapshot, so its values are the last word.
         assertTrue(apply.indexOf("ProfileFidelityField.apply(context, profile.effects)") < apply.indexOf("AuraUniversalProV2.applySoundSettings"))
         // The chip of «Míos» is what calls it.
@@ -168,7 +170,7 @@ class AuraUniversalProV2GuardTest {
         // Two callers in the whole app: the migration and the profile pick.
         val callers = java.io.File(root, "app/src/main/kotlin").walkTopDown()
             .filter { it.isFile && it.extension == "kt" }
-            .flatMap { f -> Regex("""applySoundSettings\((p|it)\)""").findAll(f.readText()).map { f.name }.toList() }
+            .flatMap { f -> Regex("""applySoundSettings\((applicationContext|context)\)""").findAll(f.readText()).map { f.name }.toList() }
             .toList()
         assertEquals(listOf("App.kt", "AxionEqViewModel.kt"), callers.sorted())
     }
@@ -180,6 +182,12 @@ class AuraUniversalProV2GuardTest {
         val en = res("values/sound_texts_strings.xml")
         assertTrue(es.contains("con un limitador suave.</string>"))
         assertTrue(en.contains("with a soft limiter.</string>"))
+        // Acerca de (row 713, honest texts) said the same, twice.
+        val about = main("ui/screens/settings/AboutScreen.kt")
+        assertTrue(about.contains("\"Volumen Seguro\", \"Iguala el volumen entre canciones:"))
+        assertTrue(about.contains("Se enciende y se apaga en Ajustes ▸ Sonido."))
+        assertTrue(about.contains("de fábrica vienen encendidos el ecualizador (perfil «Aura Universal Pro v2») y varios ajustes de Sonido"))
+        assertTrue(!about.contains("Volumen Seguro viene encendido"))
         // «Graves para altavoces pequeños» now ships ON, and its one default constant says so.
         assertTrue(VirtualBassDefault)
         assertTrue(res("values-es/strings.xml").contains("ni en Modo Fidelidad. Activado por defecto.</string>"))

@@ -77,14 +77,8 @@ class GlueCompressorDefaultParityTest {
         }
         // Owner 2026-12-01 («compresor suave activado sí o sí, por default, para todos»): a second one-shot, ON, behind its own
         // flag (App.migrateUniversalProDefaults20261201). Still only one-shot migrations write it.
-        // Row 1228 (owner 2026-12-14): «Aura Universal Pro v2» carries his Sound settings (compressor OFF), written once by
-        // App.migrateUniversalProV2Defaults20261214 and again only when he picks that profile — both through
-        // AuraUniversalProV2.applySoundSettings. Still no other writer.
-        assertEquals("se esperaban tres escrituras (App.kt ×2, AuraUniversalProV2.kt), encontradas: $writes", 3, writes.size)
-        assertEquals(2, writes.count { it.startsWith("App.kt:") })
-        assertEquals(1, writes.count { it.startsWith("AuraUniversalProV2.kt:") })
-        val v2 = source("app/src/main/kotlin/com/music/echo/ui/screens/equalizer/axion/AuraUniversalProV2.kt")
-        assertTrue(v2.substringAfter("fun applySoundSettings(p: MutablePreferences) {").contains("p[GlueCompressorEnabledKey] = false"))
+        assertEquals("se esperaban dos escrituras (App.kt), encontradas: $writes", 2, writes.size)
+        assertTrue(writes.all { it.startsWith("App.kt:") })
 
         val app = source("app/src/main/kotlin/com/music/echo/App.kt")
         val migration = app.substringAfter("private suspend fun migrateGlueCompressorOff20261124(")

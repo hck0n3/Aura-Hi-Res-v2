@@ -1768,7 +1768,7 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
      *  - «Aura Universal Pro v2» ([AuraUniversalProV2]) saved in «Míos» (a profile with the same id is overwritten) and made the
      *    active profile; the live EQ (`echo_tuning`, as the EQ screen writes it after picking the chip) gets its curve, Q, «Auto»
      *    filter types and preamp 0.0 dB, and the `echo_eq_prefs` mirror the same, EQ on, graphic mode;
-     *  - his Sound settings ([AuraUniversalProV2.applySoundSettings]).
+     *  - his Sound settings ([AuraUniversalProV2.applySoundSettings]; the profile also carries them as its snapshot).
      * An Auto-EQ correction stage is left as it is (it stacks on top). Stamped only on success, so a failure retries.
      */
     private suspend fun migrateUniversalProV2Defaults20261214(settings: androidx.datastore.preferences.core.Preferences) {
@@ -1803,10 +1803,8 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
                 qs.forEachIndexed { i, q -> putFloat("gq_$i", q) }
                 types.forEachIndexed { i, t -> putInt("gtype_$i", t) }
             }.commit()
-            dataStore.edit { p ->
-                v2.applySoundSettings(p)
-                p[iad1tya.echo.music.constants.UniversalProV2Defaults20261214AppliedKey] = true
-            }
+            v2.applySoundSettings(applicationContext)
+            dataStore.edit { it[iad1tya.echo.music.constants.UniversalProV2Defaults20261214AppliedKey] = true }
             Timber.i("UNIVERSAL_PRO_V2_DEFAULTS applied")
             true
         }.onFailure { reportException(it) }.getOrDefault(false)

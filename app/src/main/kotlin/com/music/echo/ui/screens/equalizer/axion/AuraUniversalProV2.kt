@@ -1,27 +1,19 @@
 package iad1tya.echo.music.ui.screens.equalizer.axion
 
-import androidx.datastore.preferences.core.MutablePreferences
-import iad1tya.echo.music.constants.AutoHeadroomEnabledKey
-import iad1tya.echo.music.constants.DeEsserEnabledKey
-import iad1tya.echo.music.constants.FidelityModeKey
-import iad1tya.echo.music.constants.Float32ProcessingEnabledKey
-import iad1tya.echo.music.constants.GlueCompressorEnabledKey
+import android.content.Context
+import androidx.datastore.preferences.core.edit
 import iad1tya.echo.music.constants.HighFrequencyRestorationKey
-import iad1tya.echo.music.constants.LoudnessCompensationEnabledKey
-import iad1tya.echo.music.constants.LoudnessCompensationIntensityKey
-import iad1tya.echo.music.constants.OutputDitherEnabledKey
-import iad1tya.echo.music.constants.SafeVolumeEnabledKey
-import iad1tya.echo.music.constants.SpeakerBassProtectEnabledKey
-import iad1tya.echo.music.constants.StereoWidthKey
-import iad1tya.echo.music.constants.TidalSimulationEnabledKey
-import iad1tya.echo.music.constants.VirtualBassEnabledKey
 import iad1tya.echo.music.eq.data.ParametricEQBand
 import iad1tya.echo.music.eq.data.SavedEQProfile
+import iad1tya.echo.music.eq.data.SoundEffectsSnapshot
+import iad1tya.echo.music.playback.audio.ProfileFidelityField
+import iad1tya.echo.music.utils.dataStore
 
 /**
  * Row 1228 (owner 2026-12-14): «Aura Universal Pro v2», his profile in «Míos» — the 10-band curve of his screenshot (every band
  * «Auto», preamp 0.0 dB) and the Sound settings that go with it. The ONE source of both: App.migrateUniversalProV2Defaults20261214
  * applies them to everyone once, and AxionEqViewModel.applySavedProfile writes [applySoundSettings] when this profile is picked.
+ * The settings also travel inside the profile ([effects]), so «EQ por dispositivo» and an exported/imported copy bring them too.
  */
 object AuraUniversalProV2 {
     const val ID = "aura_universal_pro_v2"
@@ -43,23 +35,39 @@ object AuraUniversalProV2 {
         preamp = PREAMP_DB.toDouble(),
         isCustom = true,
         isActive = true,
+        effects = effects,
     )
 
-    /** Ajustes ▸ Sonido as in his screenshot, plus Firma Tidal and De-esser on (his answer). */
-    fun applySoundSettings(p: MutablePreferences) {
-        p[SafeVolumeEnabledKey] = false
-        p[AutoHeadroomEnabledKey] = false
-        p[SpeakerBassProtectEnabledKey] = true
-        p[LoudnessCompensationEnabledKey] = true
-        p[LoudnessCompensationIntensityKey] = 1f
-        p[VirtualBassEnabledKey] = true
-        p[StereoWidthKey] = 1f
-        p[GlueCompressorEnabledKey] = false
-        p[FidelityModeKey] = false
-        p[HighFrequencyRestorationKey] = true
-        p[Float32ProcessingEnabledKey] = false
-        p[OutputDitherEnabledKey] = true
-        p[TidalSimulationEnabledKey] = true
-        p[DeEsserEnabledKey] = true
+    /**
+     * Ajustes ▸ Sonido as in his screenshot, plus Firma Tidal and De-esser on (his answer), as the profile's own snapshot: the
+     * names [SoundEffectsSnapshot] and [ProfileFidelityField] read, 1f = on. 13 of his 14 settings: the snapshot has no entry for
+     * «Recuperar agudos» (and eq/ stays closed), so that one is [applyHighFrequencyRestoration].
+     */
+    val effects: Map<String, Float> = mapOf(
+        "safeVolume" to 0f,
+        "autoHeadroom" to 0f,
+        "speakerProtect" to 1f,
+        "lowVolumeLoudness" to 1f,
+        "lowVolumeLoudnessIntensity" to 1f,
+        "smallSpeakerBass" to 1f,
+        "soundStereoWidth" to 1f,
+        "glueCompressor" to 0f,
+        "fidelityMode" to 0f,
+        "float32" to 0f,
+        "outputDither" to 1f,
+        "tidalSignature" to 1f,
+        "deEsser" to 1f,
+    )
+
+    /** All 14 of his Sound settings: the profile's snapshot through the app's own appliers, then «Recuperar agudos». */
+    suspend fun applySoundSettings(context: Context) {
+        SoundEffectsSnapshot.apply(context, effects)
+        ProfileFidelityField.apply(context, effects)
+        applyHighFrequencyRestoration(context)
+    }
+
+    /** «Recuperar agudos» ON: the one setting of his that the profile's snapshot cannot carry. */
+    suspend fun applyHighFrequencyRestoration(context: Context) {
+        context.dataStore.edit { it[HighFrequencyRestorationKey] = true }
     }
 }
