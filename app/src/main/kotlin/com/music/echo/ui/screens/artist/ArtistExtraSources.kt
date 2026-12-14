@@ -1481,44 +1481,59 @@ object ArtistExtraSources {
     private val LAST_LIST_JOINER = Regex("""\s+&\s+(?!.*\s&\s)""")
 
     /**
-     * Row 1239 (seventh review): who LEADS a store's «Aparece en» credit (folded) — the line cut where its guests start
-     * ([AppleMusicArtistPage.GUEST_CREDIT]: «… feat. 21 Savage & Rvssian» is no record of Rvssian's), split only at the stores' list
-     * separators (Spotify's «, », Apple's «A, B & C»), each lead whole or as the leading names of a joint credit — as [creditsOwn] takes
-     * an unlinked one (row 1221): «Wisin & Yandel, Daddy Yankee» is Wisin & Yandel's, «Mau y Ricky & Camilo» Mau y Ricky's, but «Jesse &
-     * Joy» is never Joy's (nor «Ozuna & Bad Bunny» Bad Bunny's: a line without a comma cannot be told from one name). After a comma
-     * Apple's last «&» joins two leads, so «Daddy Yankee, Wisin & Yandel» counts for Wisin & Yandel, Wisin and Yandel alike. Pure.
+     * Row 1239 (seventh review): whether [artistName] LEADS a store's «Aparece en» credit — the line cut where its guests start
+     * ([AppleMusicArtistPage.GUEST_CREDIT]: «… feat. 21 Savage & Rvssian» is no record of Rvssian's), split only at the store's list
+     * separators (Spotify's «, » between its artists; Apple's «A, B & C» when [appleList]), each lead whole or as the leading names of
+     * a joint credit — as [creditsOwn] takes an unlinked one (row 1221): «Wisin & Yandel, Daddy Yankee» is Wisin & Yandel's, «Mau y
+     * Ricky & Camilo» Mau y Ricky's, but «Jesse & Joy» is never Joy's (a line without a comma cannot be told from one name). After a comma
+     * Apple's last «&» joins two leads, so Apple's «Daddy Yankee, Wisin & Yandel» counts for Wisin and Yandel too (Spotify's, two artists,
+     * does not). Eighth review: a name with a comma of its own («Tyler, The Creator», «Earth, Wind & Fire») counts as a run of whole
+     * words of the leads. Pure.
      */
-    private fun storeLeads(credit: String): Set<String> {
+    private fun leadsCredit(credit: String, artistName: String, appleList: Boolean): Boolean {
+        val me = ArtistDiscography.fold(artistName).takeIf { it.isNotEmpty() } ?: return false
         val head = credit.split(AppleMusicArtistPage.GUEST_CREDIT, limit = 2).first()
+        if (',' in artistName && " ${ArtistDiscography.fold(head)} ".contains(" $me ")) return true
         val entries = head.split(',').map { it.trim() }.filter { it.isNotEmpty() }
-        val listed = if (entries.size > 1) entries.dropLast(1) + entries.last().split(LAST_LIST_JOINER, limit = 2) else entries
-        return (listed + entries.takeLast(1)).flatMapTo(HashSet()) { entry ->
-            CREDIT_SPLIT.findAll(entry).map { ArtistDiscography.fold(entry.substring(0, it.range.first)) } + ArtistDiscography.fold(entry)
-        }.apply { remove("") }
+        val listed = if (appleList && entries.size > 1) entries.dropLast(1) + entries.last().split(LAST_LIST_JOINER, limit = 2) else entries
+        return (listed + entries.takeLast(1)).any { entry ->
+            ArtistDiscography.fold(entry) == me || CREDIT_SPLIT.findAll(entry).any { ArtistDiscography.fold(entry.substring(0, it.range.first)) == me }
+        }
+    }
+
+    /** The store an [AppleMusicArtistPage.Album] id stands for: Spotify's, Deezer's or Apple's (plain). */
+    private fun storeOf(id: String): String = when {
+        id.startsWith(SPOTIFY_ID_PREFIX) -> SPOTIFY_ID_PREFIX
+        id.startsWith(DEEZER_ID_PREFIX) -> DEEZER_ID_PREFIX
+        else -> ""
     }
 
     /**
      * Row 1239 (sixth review, row 319): [stores] without the «Aparece en» records that are his own releases in those very stores — a
-     * co-lead single Apple also files under «Appears On» («Te Boté (Remix)»). Seventh review: only the very release — the same title
-     * ([albumKey] of [displayTitle]), version ([storeVersion]: «Krippy Kush (Remix)» is not «Krippy Kush»), liveness ([isLive]) and year
-     * (±1, when both say it) as one of his albums, singles, compilations, live albums or latest release — and only with his WHOLE name
-     * among its leads ([storeLeads]), never a guest nor a piece of another name: a generic title («Grandes Éxitos», «Frente a Frente») or
-     * another band's «Ven (En Vivo)» stays a guest. Known before any YouTube Music match, so neither the page nor its «Ver todo» (its
-     * queue, its answers kept on the phone) ever searches or shows it as a guest. Pure.
+     * co-lead single Apple files under «Appears On» too (Drake's «act ii: date @ 8 (remix)», «4batz & Drake»). Eighth review: first by
+     * id — the store's own record on both shelves (Apple's, Spotify's) is his, whoever its credit names. A title only ties records of
+     * two different stores (ids never match across them), and only when both sides are dated — Apple's own shelf never dates its
+     * «Appears On», so its records leave by id alone (a 1992 «Frente a Frente» is not his 2010 one) — and then only the very release:
+     * the same title ([albumKey] of [displayTitle]), version ([storeVersion]: «Krippy Kush (Remix)» is not «Krippy Kush»), liveness
+     * ([isLive]) and year (±1), with him among its leads ([leadsCredit]), never as a guest nor as a piece of another name. Known before
+     * any YouTube Music match, so neither the page nor its «Ver todo» (its queue, its answers kept on the phone) ever searches or shows
+     * it as a guest. Pure.
      */
     fun withoutOwnStoreGuests(stores: AppleMusicArtistPage.Sections, artistName: String): AppleMusicArtistPage.Sections {
-        val me = ArtistDiscography.fold(artistName).takeIf { it.isNotEmpty() } ?: return stores
-        val own = (stores.studioAlbums + stores.singles + stores.compilations + stores.liveAlbums + listOfNotNull(stores.latestRelease))
-            .groupBy { albumKey(displayTitle(it.title)) }.filterKeys { it.isNotEmpty() }
-        if (own.isEmpty()) return stores
+        val releases = stores.studioAlbums + stores.singles + stores.compilations + stores.liveAlbums + listOfNotNull(stores.latestRelease)
+        if (releases.isEmpty() || stores.appearsOn.isEmpty()) return stores
+        val ownIds = releases.mapTo(HashSet()) { it.appleId }.apply { remove("") }
+        val own = releases.groupBy { albumKey(displayTitle(it.title)) }.filterKeys { it.isNotEmpty() }
         fun isHis(record: AppleMusicArtistPage.Album): Boolean {
+            if (record.appleId in ownIds) return true
+            val year = record.guestYear ?: return false // its subtitle is its credit, never its year
             val copies = own[albumKey(displayTitle(record.title))] ?: return false
-            if (me !in storeLeads(record.subtitle.orEmpty())) return false
-            val year = record.guestYear // its subtitle is its credit, never its year
+            val store = storeOf(record.appleId)
+            if (!leadsCredit(record.subtitle.orEmpty(), artistName, appleList = store != SPOTIFY_ID_PREFIX)) return false
             return copies.any { copy ->
                 val copyYear = copy.year
-                isLive(copy.title) == isLive(record.title) && storeVersion(copy.title) == storeVersion(record.title) &&
-                    (year == null || copyYear == null || abs(year - copyYear) <= 1)
+                copyYear != null && abs(year - copyYear) <= 1 && storeOf(copy.appleId) != store &&
+                    isLive(copy.title) == isLive(record.title) && storeVersion(copy.title) == storeVersion(record.title)
             }
         }
         val kept = stores.appearsOn.filterNot(::isHis)

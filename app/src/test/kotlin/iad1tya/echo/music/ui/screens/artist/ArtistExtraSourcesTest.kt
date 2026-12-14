@@ -1335,13 +1335,14 @@ class ArtistExtraSourcesTest {
         // records filtered, then the pass, then the queue); that ArtistViewModel runs them in this order is pinned by
         // AppearsOnCompletionGuardTest, not by this test.
         val guests = (1..12).map { AppleMusicArtistPage.Album("g$it", "Colaboración $it", "Artista $it") }
-        val coLead = AppleMusicArtistPage.Album("tb_appears", "Te Boté (Remix) - Single", "Nio García, Casper Mágico & Bad Bunny")
+        // Apple's own shelf gives the record the same id on both shelves (the Drake fixture: «act ii: date @ 8 (remix)»), never a year.
+        val coLead = AppleMusicArtistPage.Album("tb", "Te Boté (Remix) - Single", "Nio García, Casper Mágico & Bad Bunny")
         val last = AppleMusicArtistPage.Album("g13", "Colaboración 13", "Artista 13")
         val apple = AppleMusicArtistPage.Sections(
             liveAlbums = emptyList(),
             appearsOn = guests + coLead + last,
             similarArtists = emptyList(),
-            singles = listOf(AppleMusicArtistPage.Album("tb_single", "Te Boté (Remix) - Single", "Nio García, Casper Mágico & Bad Bunny")),
+            singles = listOf(AppleMusicArtistPage.Album("tb", "Te Boté (Remix) - Single", "2018")),
             store = "us",
         )
         val stores = ArtistExtraSources.withoutOwnStoreGuests(apple, "Bad Bunny")
@@ -1382,8 +1383,34 @@ class ArtistExtraSourcesTest {
     }
 
     @Test
-    fun `row 1239 seventh review - only the very release with him among its leads leaves the stores' guests`() {
-        fun record(id: String, title: String, credit: String, year: Int? = null) = AppleMusicArtistPage.Album(id, title, credit, guestYear = year)
+    fun `row 1239 eighth review - Apple's own record on both shelves leaves Drake's guests by its id, whatever its credit`() {
+        // Apple's artist page writes a two-lead single «4batz & Drake» — no comma, so no credit rule can tell it from one name.
+        val page = requireNotNull(AppleMusicArtistPage.parse(appleFixture("artist_drake_us.html")))
+        val actII = page.appearsOn.single { it.appleId == "1734677925" }
+        assertEquals("4batz & Drake", actII.subtitle)
+        assertNull("Apple's own shelf never dates its «Appears On»", actII.guestYear)
+        assertTrue(page.singles.any { it.appleId == "1734677925" })
+        val pageOwn = (page.studioAlbums + page.singles + page.compilations + page.liveAlbums + listOfNotNull(page.latestRelease)).map { it.appleId }
+        val onPage = ArtistExtraSources.withoutOwnStoreGuests(page, "Drake").appearsOn
+        assertTrue(onPage.none { it.appleId == "1734677925" })
+        assertEquals(page.appearsOn.filterNot { it.appleId in pageOwn }, onPage)
+        // With «See All» read, «We Caa Done» («Popcaan & Drake») is on his singles too, and leaves by its id the same way.
+        val singles = AppleMusicArtistPage.withSeeAll(
+            page.singles, AppleMusicArtistPage.parseSeeAll(appleFixture("see_all_singles_drake_us.html"))!!.albums,
+        ) { it.appleId }
+        assertEquals("Popcaan & Drake", page.appearsOn.single { it.appleId == "1661424383" }.subtitle)
+        val read = ArtistExtraSources.withoutOwnStoreGuests(page.copy(singles = singles), "Drake").appearsOn
+        assertTrue(read.none { it.appleId == "1734677925" || it.appleId == "1661424383" })
+        // His guest spots stay («MELTDOWN (feat. Drake)» is Travis Scott's).
+        val ownIds = (page.studioAlbums + singles + page.compilations + page.liveAlbums + listOfNotNull(page.latestRelease)).map { it.appleId }
+        assertEquals(page.appearsOn.filterNot { it.appleId in ownIds }, read)
+        assertTrue(read.any { it.title.startsWith("MELTDOWN") })
+    }
+
+    @Test
+    fun `row 1239 seventh review - across stores, only the very dated release with him among its leads leaves the guests`() {
+        // Records with a year: Spotify's «Se incluye en» (sp: ids, its year) and iTunes' lookup (plain ids, its date) — never Apple's shelf.
+        fun record(id: String, title: String, credit: String, year: Int?) = AppleMusicArtistPage.Album(id, title, credit, guestYear = year)
         fun kept(artist: String, own: AppleMusicArtistPage.Sections, vararg guests: AppleMusicArtistPage.Album): List<String> =
             ArtistExtraSources.withoutOwnStoreGuests(own.copy(appearsOn = guests.toList()), artist).appearsOn.map { it.appleId }
         fun sections(
@@ -1394,50 +1421,68 @@ class ArtistExtraSourcesTest {
             liveAlbums = liveAlbums, appearsOn = emptyList(), similarArtists = emptyList(), singles = singles, compilations = compilations,
             store = "us",
         )
-        // A remix of his single by another lead, where he is only featured: a guest (another version, and he is no lead).
-        val rvssian = sections(singles = listOf(AppleMusicArtistPage.Album("kk", "Krippy Kush - Single", "2017")))
-        val remix = record("kkr", "Krippy Kush (Remix) - Single", "Farruko, Nicki Minaj & Bad Bunny feat. 21 Savage & Rvssian", 2017)
-        assertEquals(listOf("kkr"), kept("Rvssian", rvssian, remix))
-        // Another version is another release even with him leading it; the very single, with him leading, is his.
-        val hisRemix = record("kkr2", "Krippy Kush (Remix) - Single", "Rvssian, Farruko", 2017)
-        val same = record("kk2", "Krippy Kush - Single", "Rvssian, Farruko", 2017)
-        assertEquals(listOf("kkr2"), kept("Rvssian", rvssian, hisRemix, same))
-        // His studio «Ven» is not a live «Ven (En Vivo)», not even with him leading; another band's live one is theirs whatever his.
+        // A remix of his single where he is only featured (iTunes' line): a guest — another version, and he is no lead.
+        val rvssian = sections(singles = listOf(AppleMusicArtistPage.Album("sp:kk", "Krippy Kush (Remix)", "2017")))
+        val featured = record("1300", "Krippy Kush (Remix) - Single", "Farruko, Nicki Minaj & Bad Bunny feat. 21 Savage & Rvssian", 2017)
+        assertEquals(listOf("1300"), kept("Rvssian", rvssian, featured))
+        // Another version is another release even with him among its leads; the very one, dated alike, is his.
+        val plain = sections(singles = listOf(AppleMusicArtistPage.Album("kk", "Krippy Kush - Single", "2017")))
+        val remix = record("sp:kkr", "Krippy Kush (Remix)", "Farruko, Nicki Minaj, Bad Bunny, Rvssian", 2017)
+        val same = record("sp:kk2", "Krippy Kush", "Farruko, Rvssian", 2017)
+        assertEquals(listOf("sp:kkr"), kept("Rvssian", plain, remix, same))
+        // His studio «Ven» is not a live «Ven (En Vivo)»; another band's live one «con» him is theirs.
         val ven = sections(singles = listOf(AppleMusicArtistPage.Album("ven", "Ven - Single", "2012")))
-        val live = record("vl", "Ven (En Vivo)", "Marco Antonio Solís, Los Bukis", 2012)
-        assertEquals(listOf("vl"), kept("Marco Antonio Solís", ven, live))
-        val venLive = sections(liveAlbums = listOf(AppleMusicArtistPage.Album("venl", "Ven (En Vivo)", "2012")))
+        assertEquals(listOf("sp:vl"), kept("Marco Antonio Solís", ven, record("sp:vl", "Ven (En Vivo)", "Los Bukis, Marco Antonio Solís", 2012)))
+        val venLive = sections(liveAlbums = listOf(AppleMusicArtistPage.Album("sp:venl", "Ven (En Vivo)", "2012")))
         assertEquals(listOf("ob"), kept("Marco Antonio Solís", venLive, record("ob", "Ven (En Vivo)", "Otra Banda con Marco Antonio Solís", 2012)))
-        // A generic title: another band's «Grandes Éxitos» is theirs; his «Frente a Frente» of another year is another record.
+        // A generic title: another band's «Grandes Éxitos» is theirs; his «Frente a Frente» of another year is another record; Apple's
+        // own undated shelf record of that title (another id) is never taken for his.
         val hits = sections(compilations = listOf(
             AppleMusicArtistPage.Album("ge", "Grandes Éxitos", "2005"), AppleMusicArtistPage.Album("ff", "Frente a Frente", "2010"),
         ))
-        val theirHits = record("ge2", "Grandes Éxitos", "Los Temerarios y Marco Antonio Solís", 2005)
-        val oldDuet = record("ff2", "Frente a Frente", "Marco Antonio Solís, Los Temerarios", 1992)
-        val thisDuet = record("ff3", "Frente a Frente", "Marco Antonio Solís, Los Temerarios", 2010)
-        assertEquals(listOf("ge2", "ff2"), kept("Marco Antonio Solís", hits, theirHits, oldDuet, thisDuet))
+        val theirHits = record("sp:ge2", "Grandes Éxitos", "Los Temerarios y Marco Antonio Solís", 2005)
+        val oldDuet = record("sp:ff2", "Frente a Frente", "Marco Antonio Solís, Los Temerarios", 1992)
+        val appleShelf = record("ff4", "Frente a Frente", "Marco Antonio Solís, Los Temerarios", null)
+        val thisDuet = record("sp:ff3", "Frente a Frente", "Marco Antonio Solís, Los Temerarios", 2010)
+        assertEquals(listOf("sp:ge2", "sp:ff2", "ff4"), kept("Marco Antonio Solís", hits, theirHits, oldDuet, appleShelf, thisDuet))
+        // Two records of one store tie only by id: iTunes' dated record of that title with another id is another release.
+        assertEquals(listOf("1992"), kept("Marco Antonio Solís", hits, record("1992", "Frente a Frente", "Marco Antonio Solís, Los Temerarios", 2010)))
     }
 
     @Test
     fun `row 1239 seventh review - an artist named with a separator is credited whole, and a piece of another name never is`() {
-        fun record(id: String, title: String, credit: String) = AppleMusicArtistPage.Album(id, title, credit)
-        fun kept(artist: String, single: String, vararg guests: AppleMusicArtistPage.Album): List<String> {
+        // Apple's own single (dated by its shelf) against Spotify's dated records («, » between its artists) or iTunes' («A, B & C»).
+        fun kept(artist: String, single: String, guest: AppleMusicArtistPage.Album): List<String> {
             val own = AppleMusicArtistPage.Sections(
-                liveAlbums = emptyList(), appearsOn = guests.toList(), similarArtists = emptyList(),
-                singles = listOf(AppleMusicArtistPage.Album("own", "$single - Single", null)), store = "us",
+                liveAlbums = emptyList(), appearsOn = listOf(guest), similarArtists = emptyList(),
+                singles = listOf(AppleMusicArtistPage.Album("own", "$single - Single", "2008")), store = "us",
             )
             return ArtistExtraSources.withoutOwnStoreGuests(own, artist).appearsOn.map { it.appleId }
         }
-        // His co-lead single leaves the guests although his name holds «&» / «y».
-        assertEquals(emptyList<String>(), kept("Wisin & Yandel", "Algo Me Gusta de Ti", record("a", "Algo Me Gusta de Ti", "Wisin & Yandel, Chris Brown & T-Pain")))
-        assertEquals(emptyList<String>(), kept("Mau y Ricky", "Desconocidos", record("d", "Desconocidos", "Mau y Ricky & Camilo")))
-        assertEquals(emptyList<String>(), kept("Jesse & Joy", "Ojalá", record("o", "Ojalá", "Jesse & Joy")))
-        // Apple's «A, B & C»: the last lead is a lead.
-        assertEquals(emptyList<String>(), kept("Bad Bunny", "Te Boté (Remix)", record("t", "Te Boté (Remix)", "Nio García, Casper Mágico & Bad Bunny")))
+        fun spotify(title: String, credit: String) = AppleMusicArtistPage.Album("sp:x", title, credit, guestYear = 2008)
+        fun spotifyOwn(artist: String, single: String, guest: AppleMusicArtistPage.Album): List<String> {
+            val own = AppleMusicArtistPage.Sections(
+                liveAlbums = emptyList(), appearsOn = listOf(guest), similarArtists = emptyList(),
+                singles = listOf(AppleMusicArtistPage.Album("sp:own", single, "2008")), store = "us",
+            )
+            return ArtistExtraSources.withoutOwnStoreGuests(own, artist).appearsOn.map { it.appleId }
+        }
+        fun itunes(title: String, credit: String) = AppleMusicArtistPage.Album("1", title, credit, guestYear = 2008)
+        val none = emptyList<String>()
+        // His co-lead single leaves the guests although his name holds «&» / «y» / «,».
+        assertEquals(none, kept("Wisin & Yandel", "Algo Me Gusta de Ti", spotify("Algo Me Gusta de Ti", "Wisin & Yandel, Chris Brown, T-Pain")))
+        assertEquals(none, spotifyOwn("Mau y Ricky", "Desconocidos", itunes("Desconocidos", "Mau y Ricky & Camilo")))
+        assertEquals(none, kept("Jesse & Joy", "Ojalá", spotify("Ojalá", "Jesse & Joy")))
+        assertEquals(none, kept("Tyler, The Creator", "See You Again", spotify("See You Again", "Kali Uchis, Tyler, The Creator")))
+        assertEquals(none, spotifyOwn("Earth, Wind & Fire", "Fantasy", itunes("Fantasy", "The Emotions & Earth, Wind & Fire")))
+        // iTunes' «A, B & C»: the last lead is a lead.
+        assertEquals(none, spotifyOwn("Bad Bunny", "Te Boté (Remix)", itunes("Te Boté (Remix)", "Nio García, Casper Mágico & Bad Bunny")))
         // A piece of another artist's name is no credit of his (row 1221: «Jesse & Joy» is not Joy's, «Wisin & Yandel» not Yandel's).
-        assertEquals(listOf("o"), kept("Joy", "Ojalá", record("o", "Ojalá", "Jesse & Joy")))
-        assertEquals(listOf("a"), kept("Yandel", "Algo Me Gusta de Ti", record("a", "Algo Me Gusta de Ti", "Wisin & Yandel, Chris Brown & T-Pain")))
-        assertEquals(listOf("d"), kept("Ricky", "Desconocidos", record("d", "Desconocidos", "Mau y Ricky & Camilo")))
+        assertEquals(listOf("sp:x"), kept("Joy", "Ojalá", spotify("Ojalá", "Jesse & Joy")))
+        assertEquals(listOf("sp:x"), kept("Yandel", "Algo Me Gusta de Ti", spotify("Algo Me Gusta de Ti", "Wisin & Yandel, Chris Brown, T-Pain")))
+        assertEquals(listOf("sp:x"), kept("Yandel", "Algo Me Gusta de Ti", spotify("Algo Me Gusta de Ti", "Daddy Yankee, Wisin & Yandel")))
+        assertEquals(listOf("1"), spotifyOwn("Ricky", "Desconocidos", itunes("Desconocidos", "Mau y Ricky & Camilo")))
+        assertEquals(listOf("sp:x"), kept("Fire", "Fantasy", spotify("Fantasy", "Earth, Wind & Fire")))
     }
 
     @Test
