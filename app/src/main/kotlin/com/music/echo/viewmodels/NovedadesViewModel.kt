@@ -229,7 +229,7 @@ constructor(
     private suspend fun scanUpcoming() {
         // Row 968: a Spotify card whose day passed goes also without Spotify (logged out, dead cookie); it used to wait for a
         // scan that never ran. A card presaved by the user waits for the radar pass that saves its album (DAO query).
-        // Row 1208: by the user's date, not the instant — a card's epoch is its day's start in UTC, so west of UTC the instant passed it
+        // Row 1217: by the user's date, not the instant — a card's epoch is its day's start in UTC, so west of UTC the instant passed it
         // the evening BEFORE its release and the card went while still upcoming.
         database.prunePastUpcoming(AppleReleases.pruneBefore(LocalDate.now()))
         // Row 968: the token is loaded, or refreshed from the stored session, as the radar pass does; after a cold start the
