@@ -142,8 +142,28 @@ El actualizador de la app consulta `releases/latest` de GitHub, que **excluye la
 >   fase 5) sin pedir permiso fase a fase.
 >
 > Siguen necesitando su orden en ese momento: las **versiones estables** (tag `vX.Y.Z` sin `-beta`), el push o merge
-> a `main`, `player_configs.json` en `main` y los pull requests. Y el candado de `.claude/hooks/protect-zones.sh`
+> a `main`, `player_configs.json` en `main` (salvo lo que publica el robot con la autorización de abajo) y los pull requests. Y el candado de `.claude/hooks/protect-zones.sh`
 > solo lo abre él a mano: un agente nunca lo desactiva ni lo rodea (tampoco editando esas zonas por la API de GitHub).
+>
+> **AUTORIZACIÓN PERMANENTE DEL DUEÑO (2026-12-14), literal: «AUTORIZO TODO ESTO»**, sobre esta lista que se le
+> presentó para que Aura se auto-repare cuando YouTube rota su reproductor:
+> 1. que el **robot** (`player-autoheal.yml`) publique él solo `player_configs.json` en `main`, **solo si** pasa la
+>    comprobación, con un **interruptor** para apagarlo, **vuelta atrás automática** si la entrada publicada falla, y
+>    **aviso por Telegram**;
+> 2. comprobación de verdad: publica solo si **suenan 2 canciones reales** (petición con rango, respuesta 206) y si
+>    **coincide con lo que da yt-dlp** (EJS);
+> 3. que el robot **arranque cada 30 minutos desde el Worker de Cloudflare**, sin depender del cron de GitHub;
+> 4. en la app: aceptar de las listas ajenas (SimpMusic, Faraday) **solo lo que tenga la forma esperada**, y **firmar**
+>    el archivo de configuración para que no se pueda falsificar (sale en una beta);
+> 5. un robot que **actualice el resolvedor de yt-dlp (EJS)** cuando publiquen versión nueva y **prepare una beta
+>    privada** para el dueño;
+> 6. un **segundo motor de JavaScript** para móviles con WebView viejo (caso Huawei).
+>
+> Esto **solo** cubre `player_configs.json` publicado por ese robot con esas condiciones, y las betas privadas del punto 5.
+> Un agente sigue sin escribir a mano en `main`; los cambios al propio flujo del robot llegan a `main` con la orden del
+> dueño como cualquier otro push a `main`. Sigue prohibido: resolver canciones en un servidor propio y mandar código
+> nuevo a los móviles a distancia (regla del Worker `docs/worker/edge`). La regla absoluta de abajo no cambia: **jamás
+> valores adivinados**.
 
 Antes de una versión estable, comprueba:
 
