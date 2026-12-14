@@ -43,13 +43,28 @@ sí deja **arrancar cualquier workflow** del repositorio, también `gradle.yml` 
 | | GitHub App (recomendada) | Token personal `GH_DISPATCH_TOKEN` (solo si no hay App) |
 |---|---|---|
 | Quién aparece como autor de la ejecución | `<nombre-de-la-app>[bot]` | **tú** |
-| ¿Puede sacar una beta o una estable con `gradle.yml`, o «Publicar»? | **No**: esos workflows exigen que quien los lanza seas tú (`github.triggering_actor == github.repository_owner`) | **Sí**: actúa como tú y esa comprobación no lo distingue |
+| ¿Puede «Publicar» `player_configs.json` a mano? | **No**: `scripts/player_publish.py` de `main` (el que ejecutan **todas** las copias del workflow, también las de ramas viejas) rechaza a quien no seas tú, y exige el yt-dlp de referencia fijado | **Sí**: actúa como tú |
+| ¿Puede sacar una versión **estable** nueva? | **No**: una estable solo sale desde `main`, y el `gradle.yml` de `main` exige que la lances tú | **Sí** |
+| ¿Puede sacar una **beta**? | Desde `main`, **no**. Desde una rama o etiqueta **vieja**, **sí** (ver «Riesgo que queda» abajo) | **Sí** |
 | Duración del acceso | una hora; el Worker pide uno nuevo en cada ejecución | lo que le pongas de caducidad |
 | Si se filtrara | borras la clave en la página de la App (o desinstalas la App) | lo borras en la página de tokens |
 
-> La comprobación «solo el dueño» de `gradle.yml` y `player-publish.yml` llega a `main` **solo cuando el dueño lo ordene**
+> La comprobación «solo el dueño» de `gradle.yml`, `player-publish.yml` y `scripts/player_publish.py` llega a `main` **solo cuando el dueño lo ordene**
 > (como cualquier cambio a `main`). Hasta entonces no está activa, así que **no pongas ninguna credencial al Worker antes de
 > ese merge**.
+
+**Riesgo que queda con la App (no se puede cerrar desde aquí).** GitHub ejecuta la copia de `gradle.yml` **de la rama o
+etiqueta que se nombra** al lanzarlo, y las ramas y etiquetas viejas tienen la copia antigua, sin la comprobación «solo el
+dueño». Quien robara la clave de la App podría lanzar `gradle.yml` en una de ellas: con `beta_tag` sale una **prerelease**
+(que la app ofrece a quien tenga activado el canal beta), y lanzándolo sobre una etiqueta vieja `v*` se vuelve a ejecutar la
+release de **esa misma versión**. En los dos casos solo puede **recompilar código que ya está en el repositorio**, firmado con
+nuestra clave y con su número de versión viejo (Android no deja instalar una versión más vieja encima de una más nueva); **no**
+puede meter código nuevo, ni crear una estable nueva (eso exige `main`, y `main` tiene la comprobación), ni publicar
+`player_configs.json` (lo impide el script). Cómo reducirlo:
+- **Borrar las ramas remotas viejas que ya no se usan** (hay decenas con copias antiguas de los workflows). Es decisión tuya:
+  ningún agente borra ramas sin tu permiso. Las etiquetas `v*` no se borran (son las releases publicadas).
+- Si la clave se filtrara: *Generate a private key* nueva y **borrar la vieja** en la página de la App (o desinstalarla). Con
+  eso se corta todo al instante.
 
 ### Con una GitHub App (recomendado)
 1. **Crear la App**: tu foto ▸ *Settings* ▸ *Developer settings* ▸ *GitHub Apps* ▸ *New GitHub App*.
