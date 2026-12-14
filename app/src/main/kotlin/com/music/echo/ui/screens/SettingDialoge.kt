@@ -144,7 +144,7 @@ fun SettingDialoge(
     // Dialog window, byte-identical to before.
     val overlayHazeState = iad1tya.echo.music.ui.newui.LocalOverlayHazeState.current
     // Row 1112 (owner 2026-12-12, «C · Dial»): the new design's phone only (never TV, car, a wide window or the old design).
-    // Row 1207 (owner 2026-12-14, «en modo plegable siento que no se parecen los menús flotantes al estilo que ya tenemos en el
+    // Row 1214 (owner 2026-12-14, «en modo plegable siento que no se parecen los menús flotantes al estilo que ya tenemos en el
     // móvil»): and an unfolded foldable or a tablet with the new design, so its account sheet is the phone's (never TV or car).
     // Every gate read first, never behind a short-circuit.
     val uprightDialPhone = rememberAuraSearchDialPhone()

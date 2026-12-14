@@ -193,7 +193,7 @@ fun BottomSheetMenu(
                 // Cerrar arrastrando la barrita (dueño, 2026-10-18). Estado propio de ESTA apertura.
                 val drag = iad1tya.echo.music.ui.newui.rememberAuraSheetDragState()
                 androidx.compose.runtime.LaunchedEffect(visible) { if (visible) drag.offsetPx = 0f }
-                // Row 1207 (owner 2026-12-14, «en modo plegable siento que no se parecen los menús flotantes al estilo que ya
+                // Row 1214 (owner 2026-12-14, «en modo plegable siento que no se parecen los menús flotantes al estilo que ya
                 // tenemos en el móvil»): every window is the phone's sheet — from the bottom edge, top corners, drag handle,
                 // hairline — in a wide window too, where only its width is the wide menu's (the card of row 469 is gone).
                 val wide = iad1tya.echo.music.ui.newui.rememberAuraWideWindows()

@@ -165,7 +165,7 @@ private fun AuraInWindowDialogPanel(
 
     // WIDE WINDOWS (owner 2026-10-19): in an unfolded foldable EVERY floating window is a card — centred, four large
     // corners, a soft shadow and a lit edge, no drag handle (see AuraWindowRecipe.kt). A phone keeps what it had.
-    // Row 1207 (owner 2026-12-14, «en modo plegable siento que no se parecen los menús flotantes al estilo que ya tenemos en el
+    // Row 1214 (owner 2026-12-14, «en modo plegable siento que no se parecen los menús flotantes al estilo que ya tenemos en el
     // móvil»): an unfolded foldable or a tablet now shows the phone's windows (the sheet from the bottom edge with its drag
     // handle, or the centred card) at the wide widths; the card stays only on the TV form (D-pad, no bottom edge to rise from).
     val wideWidths = rememberAuraWideWindows()
@@ -247,7 +247,7 @@ private fun AuraInWindowDialogPanel(
                     Modifier
                         .align(Alignment.BottomCenter)
                         .auraSheetDragOffset(drag)
-                        // widthIn VA ANTES de fillMaxWidth: así fillMaxWidth llena el tope, no la ventana. Row 1207: a wide window,
+                        // widthIn VA ANTES de fillMaxWidth: así fillMaxWidth llena el tope, no la ventana. Row 1214: a wide window,
                         // the wide widths (a compact sheet — audio output, downloads, the account — narrower than a full page).
                         .widthIn(max = (if (!wideWidths) AuraSheetMaxWidthDp else if (fullHeight) AuraWidePageWidthDp else AuraWideCompactWidthDp).dp)
                         .fillMaxWidth()

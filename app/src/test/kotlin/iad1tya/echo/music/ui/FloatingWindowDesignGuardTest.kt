@@ -60,7 +60,7 @@ class FloatingWindowDesignGuardTest {
 
     @Test
     fun `the three hosts share the one recipe and a wide card has no drag handle`() {
-        // Row 1207 (owner 2026-12-14, «en modo plegable siento que no se parecen los menús flotantes al estilo que ya tenemos en el
+        // Row 1214 (owner 2026-12-14, «en modo plegable siento que no se parecen los menús flotantes al estilo que ya tenemos en el
         // móvil»): the menus and pages are the phone's sheet in a wide window too; the card stays only for the TV form's
         // in-window dialogs (the TV's menus and pages are its own panel, TvMenuPanel).
         for (name in listOf("BottomSheetMenu", "BottomSheetPage")) {
@@ -73,7 +73,7 @@ class FloatingWindowDesignGuardTest {
             assertTrue("$name sale del borde de abajo", src.contains(".align(Alignment.BottomCenter)"))
         }
         assertTrue(hosts.getValue("AuraInWindowDialog").contains("val wide = wideWidths && tvShell"))
-        // Row 1207: the account sheet («C · Dial», row 1112) is the phone's in a wide window with the new design too (never TV/car).
+        // Row 1214: the account sheet («C · Dial», row 1112) is the phone's in a wide window with the new design too (never TV/car).
         assertTrue(main("ui/screens/SettingDialoge.kt").contains("val dialPhone = (uprightDialPhone || (wideWindow && newDesign && !tvOrCar)) && premium"))
         for ((name, src) in hosts.filterKeys { it == "AuraInWindowDialog" }) {
             assertTrue("$name usa la receta ancha", src.contains("rememberAuraWideWindows()"))
@@ -96,7 +96,7 @@ class FloatingWindowDesignGuardTest {
         assertTrue(r.contains("const val AuraWidePageWidthDp = 560"))
         assertTrue(r.contains("const val AuraWideCompactWidthDp = 460"))
         assertTrue(r.contains("const val AuraWideWindowMaxHeightFraction = 0.80f"))
-        // Row 1207: the phone's sheets keep the wide widths (the page's cap, AuraSheetMaxWidthDp, is the wide page's 560 dp).
+        // Row 1214: the phone's sheets keep the wide widths (the page's cap, AuraSheetMaxWidthDp, is the wide page's 560 dp).
         assertTrue(main("ui/component/BottomSheetMenu.kt").contains("if (wide) iad1tya.echo.music.ui.newui.AuraWideMenuWidthDp"))
         assertTrue(main("ui/component/BottomSheetPage.kt").contains("else iad1tya.echo.music.ui.newui.AuraSheetMaxWidthDp"))
         assertTrue(main("ui/newui/AuraFloatingChrome.kt").contains("const val AuraSheetMaxWidthDp = 560"))

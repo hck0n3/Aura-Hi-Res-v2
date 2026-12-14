@@ -7380,7 +7380,7 @@ Los estantes que cada página ya tenía siguen en su sitio y en su orden.
 > esa ventana y esas losas), las hojas de Material que son ventanas aparte (Comentarios, Actividad, región de sugerencias,
 > escaneo local, importar de Spotify), TV, coche y diseño anterior. Nada se mueve de sitio, nada se quita ni se oculta.
 >
-> **Fila 1207 (dueño 2026-12-14), las ventanas flotantes del plegable abierto y la tableta, como en el móvil:** los menús (⋯ de
+> **Fila 1214 (dueño 2026-12-14), las ventanas flotantes del plegable abierto y la tableta, como en el móvil:** los menús (⋯ de
 > una canción, álbum, lista…), las páginas flotantes («Añadir a lista», selectores) y las ventanas propias (salida de audio,
 > descargas…) dejan de ser una tarjeta centrada con cuatro esquinas, sombra y borde iluminado: salen desde abajo con la barrita
 > de arrastre (se cierran arrastrándola, tocando fuera o con Atrás), esquinas arriba y la línea fina del móvil, con el ancho
