@@ -20,6 +20,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.music.innertube.YouTube
 import com.music.innertube.models.AlbumItem
+import com.music.innertube.pages.AlbumPage
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
@@ -1486,7 +1487,9 @@ class ReleaseRadarWorker(
      * [FollowedReleaseSave.due] gives are saved through «Guardar al estrenarse»'s own save ([saveAlbumToLibrary], without its
      * download-on-like: the owner asked to save, not to download; an album already in the library is left as it is; nothing is ever
      * removed). Called by this pass only, no work of its own; with «Ahorro de datos» on, it waits for an unmetered network (row 994, as
-     * [RadarPlaylist]). An album that could not be read is tried again next pass. One at a time ([AUTO_SAVE_LOCK]).
+     * [RadarPlaylist]). An album that could not be read is tried again next pass — fifth review: up to
+     * [FollowedReleaseSave.MAX_TRIES] passes, then left unsaved (when in doubt, not saved: it stays in Novedades to save by hand). One at a
+     * time ([AUTO_SAVE_LOCK]).
      */
     private suspend fun saveFollowedReleases(database: MusicDatabase, disliked: (ReleaseRadarItem) -> Boolean): Unit = try {
         AUTO_SAVE_LOCK.withLock { saveFollowedReleasesLocked(database, disliked) }
@@ -1513,51 +1516,96 @@ class ReleaseRadarWorker(
         val provenSince = LocalDateTime.ofInstant(Instant.ofEpochMilli(provenSinceMs), ZoneId.systemDefault())
         // Fourth review: a row row 1266 set aside keeps its «handled» mark while it lasts (put back, it is not saved again).
         val parked = RadarIdentity.unpark(prefs.getStringSet(PARKED_KEY, null).orEmpty()).mapTo(HashSet()) { it.playId }
-        val library = FollowedReleaseSave.libraryByTitle(
-            database.albumsLikedByCreateDateAsc().first().map { a ->
-                FollowedReleaseSave.LibraryAlbum(
-                    a.album.id,
-                    a.album.title,
-                    FollowedReleaseSave.AlbumFacts(a.artists.map { it.name }, a.artists.map { it.id }, a.album.year, a.album.songCount),
-                )
-            },
-        )
-        val due = FollowedReleaseSave.due(rows, since, followedOn, handled, provenSince, disliked)
-        // Fourth review: a library album of the same title is compared by YouTube's own page of both albums (read once a pass, only
-        // for such a row: rule 7); a copy the library stores without artists, year or song count (a Spotify import) is read too.
-        val pages = HashMap<String, FollowedReleaseSave.AlbumFacts?>()
-        suspend fun facts(albumId: String): FollowedReleaseSave.AlbumFacts? {
-            if (pages.containsKey(albumId)) return pages[albumId]
-            return YouTube.album(albumId).getOrNull()?.let { page ->
-                val artists = page.album.artists.orEmpty()
-                FollowedReleaseSave.AlbumFacts(artists.map { it.name }, artists.mapNotNull { it.id }, page.album.year, page.songs.size)
-            }.also { pages[albumId] = it }
+        val libraryAlbums = database.albumsLikedByCreateDateAsc().first().mapTo(ArrayList()) { a ->
+            FollowedReleaseSave.LibraryAlbum(
+                a.album.id,
+                a.album.title,
+                FollowedReleaseSave.AlbumFacts(a.artists.map { it.name }, a.artists.map { it.id }, a.album.year, a.album.songCount),
+                a.album.isLocal,
+            )
         }
+        var library = FollowedReleaseSave.libraryByTitle(libraryAlbums)
+        val due = FollowedReleaseSave.due(rows, since, followedOn, handled, provenSince, disliked)
+        // Fifth review: YouTube's page of each due album (its title, artists, year, songs; read once, passed on to the save) and of a
+        // library copy whose stored facts do not say it all — at most MAX_PAGE_READS a pass (rule 7); the rest wait for the next pass.
+        val pages = HashMap<String, AlbumPage?>()
+        var reads = 0
+        var outOfReads = false
+        suspend fun page(albumId: String): AlbumPage? {
+            if (pages.containsKey(albumId)) return pages[albumId]
+            if (reads >= FollowedReleaseSave.MAX_PAGE_READS) {
+                outOfReads = true
+                return null
+            }
+            reads++
+            return YouTube.album(albumId).getOrNull().also { pages[albumId] = it }
+        }
+        fun factsOf(page: AlbumPage): FollowedReleaseSave.AlbumFacts {
+            val artists = page.album.artists.orEmpty()
+            return FollowedReleaseSave.AlbumFacts(artists.map { it.name }, artists.mapNotNull { it.id }, page.album.year, page.songs.size)
+        }
+        val tries = FollowedReleaseSave.readTries(prefs.getStringSet(AUTO_SAVE_TRIES_KEY, null).orEmpty()).toMutableMap()
         val saved = ArrayList<String>()
         val setAside = ArrayList<String>()
         var undecided = 0
         for (row in due) {
-            val copies = FollowedReleaseSave.copiesOf(row, library)
-            val same: Boolean? = if (copies.isEmpty()) false else facts(row.playId)?.let { rowAlbum ->
-                val copyFacts = copies.map { copy -> copy.facts.takeIf { it.complete } ?: facts(copy.id) }
-                when {
-                    copyFacts.any { it != null && FollowedReleaseSave.sameRelease(row, rowAlbum, it) } -> true
-                    copyFacts.any { it == null } -> null
-                    else -> false
+            if (outOfReads) {
+                undecided++
+                continue
+            }
+            // Fifth review (owner's order: an album taken out of the library is never put back): an album stored in the database is
+            // one the user had in hand — saved (it is in the library), or opened, played or saved and taken out (Aura keeps no record
+            // of which; the radar never stores one it does not save). When in doubt, not saved: it stays in Novedades to save by hand.
+            if (database.album(row.playId).first() != null) {
+                setAside += row.playId
+                continue
+            }
+            val rowPage = page(row.playId)
+            val have: Boolean? = rowPage?.let { found ->
+                val rowAlbum = factsOf(found)
+                val songs = if (FollowedReleaseSave.isSingle(rowAlbum)) found.songs.map { it.id } else emptyList()
+                if (songs.isNotEmpty() && database.getSongsByIds(songs).any { it.song.liked || it.song.inLibrary != null }) {
+                    true
+                } else {
+                    FollowedReleaseSave.haveCopy(row, rowAlbum, FollowedReleaseSave.copiesOf(row, found.album.title, library)) { id ->
+                        page(id)?.let(::factsOf)
+                    }
                 }
             }
-            when (same) {
+            when {
                 // A release already in the library as another copy is remembered too — taken out later, it is not saved again.
-                true -> setAside += row.playId
-                false -> if (runCatching { saveAlbumToLibrary(database, row.playId, download = false) }.getOrDefault(false)) saved += row.playId
-                // A page that did not answer: asked again next pass, nothing remembered.
-                null -> undecided++
+                have == true -> setAside += row.playId
+                have == false -> if (runCatching { saveAlbumToLibrary(database, row.playId, download = false, known = rowPage) }.getOrDefault(false)) {
+                    saved += row.playId
+                    tries -= row.playId
+                    // Fifth review: what this pass saved is in the library for the next rows (one album, two rows).
+                    rowPage?.let { libraryAlbums += FollowedReleaseSave.LibraryAlbum(row.playId, it.album.title, factsOf(it)) }
+                    library = FollowedReleaseSave.libraryByTitle(libraryAlbums)
+                }
+                // Read budget spent: asked again next pass, not counted.
+                outOfReads -> undecided++
+                // A page that did not answer: asked again next pass; after MAX_TRIES passes, left unsaved for good.
+                else -> {
+                    val count = (tries[row.playId] ?: 0) + 1
+                    if (count >= FollowedReleaseSave.MAX_TRIES) {
+                        tries -= row.playId
+                        setAside += row.playId
+                    } else {
+                        tries[row.playId] = count
+                        undecided++
+                    }
+                }
             }
         }
-        prefs.edit().putStringSet(AUTO_SAVED_KEY, FollowedReleaseSave.keep(handled + saved + setAside, rows, parked)).apply()
+        prefs.edit()
+            .putStringSet(AUTO_SAVED_KEY, FollowedReleaseSave.keep(handled + saved + setAside, rows, parked))
+            .putStringSet(AUTO_SAVE_TRIES_KEY, FollowedReleaseSave.writeTries(tries, due))
+            .apply()
         // Counts only (rule 4).
         if (due.isNotEmpty()) {
-            Timber.tag(TAG).i("RADAR_AUTOSAVE due=%d saved=%d had=%d undecided=%d", due.size, saved.size, setAside.size, undecided)
+            Timber.tag(TAG).i(
+                "RADAR_AUTOSAVE due=%d saved=%d had=%d undecided=%d reads=%d", due.size, saved.size, setAside.size, undecided, reads,
+            )
         }
     }
 
@@ -1567,10 +1615,15 @@ class ReleaseRadarWorker(
      * saved is left as it is (the toggle would remove it). False when the album could not be read. Row 1268: [download] false saves
      * it (library bookmark and account save, [iad1tya.echo.music.db.entities.AlbumEntity.toggleLike]) without download-on-like.
      */
-    private suspend fun saveAlbumToLibrary(database: MusicDatabase, albumId: String, download: Boolean = true): Boolean {
+    private suspend fun saveAlbumToLibrary(
+        database: MusicDatabase,
+        albumId: String,
+        download: Boolean = true,
+        known: AlbumPage? = null,
+    ): Boolean {
         var album = database.albumWithSongs(albumId).first()
         if (album == null || album.songs.isEmpty()) {
-            val page = YouTube.album(albumId).getOrNull() ?: return false
+            val page = known ?: YouTube.album(albumId).getOrNull() ?: return false
             val stored = album
             database.withTransaction { if (stored == null) insert(page) else update(stored.album, page, stored.artists) }
             album = database.albumWithSongs(albumId).first() ?: return false
@@ -1674,6 +1727,7 @@ class ReleaseRadarWorker(
 
         /** Row 1268: the albums «Guardar en mi Biblioteca los estrenos…» already saved (playIds), so one taken out stays out. */
         private const val AUTO_SAVED_KEY = "release_radar_auto_saved"
+        private const val AUTO_SAVE_TRIES_KEY = "release_radar_auto_save_tries"
 
         /** When the Apple step last met the iTunes rate limit ([AppleReleases.coolingDown]). */
         private const val APPLE_LIMITED_AT_KEY = "release_radar_apple_limited_at"
