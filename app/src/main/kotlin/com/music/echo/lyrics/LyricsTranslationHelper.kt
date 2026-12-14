@@ -251,6 +251,17 @@ object LyricsTranslationHelper {
     val translationSaved: SharedFlow<Unit> = _translationSaved.asSharedFlow()
 
     private var translationJob: Job? = null
+
+    /**
+     * Row 1196 (review 2): which translation is the current one ([translateLyrics] bumps it), the song it is for and the scope
+     * it runs in. A job only clears these, or the status, while it is still the current one.
+     */
+    @Volatile
+    private var translationGeneration = 0
+    @Volatile
+    private var inFlightSongId: String? = null
+    @Volatile
+    private var translationJobScope: CoroutineScope? = null
     @Volatile
     private var isCompositionActive = true
 
@@ -363,6 +374,35 @@ object LyricsTranslationHelper {
         _status.value = TranslationStatus.Idle
     }
 
+    /**
+     * Row 1196 (review 2): a translation for [songId] is running now, whichever lyrics view started it — another view opening
+     * on the same song (the card → full screen → card) waits for it instead of starting it again.
+     */
+    fun isTranslating(songId: String?): Boolean =
+        songId != null && inFlightSongId == songId && translationJob?.isActive == true
+
+    /**
+     * Row 1196 (review 2): a lyrics view composed in [viewScope] is leaving. It stops the translation only if it started it (or
+     * none is running): one the player's lyrics card started runs in the player's scope and is left to land in the database.
+     */
+    fun leaveView(viewScope: CoroutineScope) {
+        if (translationJob?.isActive == true && translationJobScope !== viewScope) return
+        cancelTranslation()
+    }
+
+    /**
+     * Row 1196 (review 2): the song changed. A translation still running for another song is stopped, so its result can never
+     * mark the new song as translated (the «traducida» pill, `hasActiveTranslations`).
+     */
+    fun cancelForOtherSong(songId: String?) {
+        val running = inFlightSongId ?: return
+        if (running != songId && translationJob?.isActive == true) {
+            translationJob?.cancel()
+            translationJob = null
+            _status.value = TranslationStatus.Idle
+        }
+    }
+
     
     fun loadTranslationsFromDatabase(
         lyrics: List<LyricsEntry>,
@@ -433,6 +473,9 @@ object LyricsTranslationHelper {
     ) {
         translationJob?.cancel()
         _status.value = TranslationStatus.Translating
+        val generation = ++translationGeneration
+        inFlightSongId = songId.ifEmpty { null }
+        translationJobScope = scope
 
         
         lyrics.forEach { it.translatedTextFlow.value = null }
@@ -745,7 +788,8 @@ object LyricsTranslationHelper {
                         _status.value = TranslationStatus.Idle
                     }
                 }.onFailure { error ->
-                    if (!isCompositionActive) {
+                    // A cancellation is not a failure to show (row 1196, review 2): the `finally` below settles the status.
+                    if (!isCompositionActive || error is kotlinx.coroutines.CancellationException) {
                         return@onFailure
                     }
 
@@ -756,6 +800,14 @@ object LyricsTranslationHelper {
                 if (e !is kotlinx.coroutines.CancellationException && isCompositionActive) {
                     val errorMessage = e.message ?: context.getString(iad1tya.echo.music.R.string.ai_error_translation_failed)
                     _status.value = TranslationStatus.Error(errorMessage)
+                }
+            } finally {
+                // Row 1196 (review 2): however this job ends — cancelled with the view or the song included — it never leaves
+                // «Traduciendo…» behind (a cancellation writes no status above), unless a newer translation took over.
+                if (translationGeneration == generation) {
+                    inFlightSongId = null
+                    translationJobScope = null
+                    if (_status.value is TranslationStatus.Translating) _status.value = TranslationStatus.Idle
                 }
             }
         }

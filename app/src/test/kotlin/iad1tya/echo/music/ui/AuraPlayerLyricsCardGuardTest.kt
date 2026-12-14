@@ -56,7 +56,7 @@ class AuraPlayerLyricsCardGuardTest {
         assertTrue(tidalBranch.contains("live = lyricsCardLive,"))
         val body = card.substringAfter("internal fun AuraPlayerLyricsCard(").substringBefore("internal fun Modifier.auraLyricsCardHeaderScrim(")
         assertTrue(body.contains("            if (live) {\n                CompositionLocalProvider(LocalLyricsPeek provides peek) {\n                    AuraLyricsInk(playerFace = true) {\n                        InlineLyricsView("))
-        assertFalse("no clock of its own", card.contains("withFrame") || card.contains("LaunchedEffect") || card.contains("delay("))
+        assertFalse("no clock of its own", body.contains("withFrame") || body.contains("LaunchedEffect") || body.contains("delay("))
         // Review 1: a gesture the card's list carries is never cut by the queue leaving rest or the card leaving the reveal line.
         assertTrue(tidalBranch.contains("lyricsCardScrollConnection.pressed || lyricsCardScroll.isScrollInProgress ||\n                                    lyricsCardScrollConnection.queueFollows"))
         assertTrue(tidalBranch.contains("lyricsCardHeld = lyricsCardBusy && (lyricsCardSeen || lyricsCardHeld)"))
@@ -73,13 +73,31 @@ class AuraPlayerLyricsCardGuardTest {
         val lyrics = main("ui/component/Lyrics.kt")
         assertTrue(lyrics.contains("if (showLyrics && peek == null) {\n            activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)"))
         assertTrue(lyrics.contains("if (peek == null) activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)"))
-        assertTrue(lyrics.contains("            if (peek == null) {\n                LyricsTranslationHelper.setCompositionActive(false)\n                LyricsTranslationHelper.cancelTranslation()"))
+        assertTrue(lyrics.contains("            if (peek == null) LyricsTranslationHelper.leaveView(scope)\n"))
         val auto = lyrics.substringAfter("// Default path: auto-translate").substringBefore("// A failed auto-translate must not poison")
         assertEquals(2, Regex("""scope = translationScope,""").findAll(auto).count())
-        assertEquals(2, Regex("""peek\?\.autoTranslateSong = songId""").findAll(auto).count())
-        assertTrue(auto.contains("(peek != null && peek.autoTranslateSong == songId &&"))
+        // Review 2: the «Traducir» path too runs in the player's scope for the card.
+        val manual = lyrics.substringAfter("LyricsTranslationHelper.manualTrigger.collect {").substringBefore("LyricsTranslationHelper.clearTranslationsTrigger.collect {")
+        assertEquals(2, Regex("""scope = translationScope,""").findAll(manual).count())
+        assertFalse(manual.contains("scope = scope,"))
+        // Review 2: no view starts again a translation already running for the song (card → full screen → card).
+        assertTrue(auto.contains("            LyricsTranslationHelper.isTranslating(songId) ||\n"))
         assertTrue(player.contains("iad1tya.echo.music.ui.component.LyricsPeek(coroutineScope)"))
         assertTrue(tidalBranch.contains("peek = lyricsCardPeek,"))
+    }
+
+    @Test
+    fun `a translation never leaves the spinner behind, nor outlives its song, nor is cut by a view that did not start it`() {
+        val helper = main("lyrics/LyricsTranslationHelper.kt")
+        val translate = helper.substringAfter("    fun translateLyrics(").substringBefore("    private fun isOnline(")
+        assertTrue(translate.contains("val generation = ++translationGeneration\n        inFlightSongId = songId.ifEmpty { null }\n        translationJobScope = scope"))
+        assertTrue(translate.contains("} finally {"))
+        assertTrue(translate.contains("if (translationGeneration == generation) {\n                    inFlightSongId = null\n                    translationJobScope = null\n                    if (_status.value is TranslationStatus.Translating) _status.value = TranslationStatus.Idle"))
+        assertTrue(translate.contains("if (!isCompositionActive || error is kotlinx.coroutines.CancellationException) {"))
+        assertTrue(helper.contains("songId != null && inFlightSongId == songId && translationJob?.isActive == true"))
+        assertTrue(helper.contains("if (translationJob?.isActive == true && translationJobScope !== viewScope) return\n        cancelTranslation()"))
+        assertTrue(helper.contains("if (running != songId && translationJob?.isActive == true) {"))
+        assertTrue(player.contains("playerConnection.lyricsMediaMetadata\n            .map { it?.id }\n            .distinctUntilChanged()\n            .collect { iad1tya.echo.music.lyrics.LyricsTranslationHelper.cancelForOtherSong(it) }"))
     }
 
     @Test
@@ -90,16 +108,28 @@ class AuraPlayerLyricsCardGuardTest {
 
     @Test
     fun `the sheet still folds and still dismisses from the top, and the queue still opens from the bottom`() {
-        assertTrue(tidalBranch.contains("AuraPlayerScrollConnection(state, queueSheetState, onDismiss = { dismissPlayerSheet() }) {\n                                state.isExpanded && !queueSheetState.isExpanded"))
+        // Review 2: the hand-over lives in the player, outside the sheet's content (which leaves at the collapsed rest).
+        val beforeSheet = player.substringBefore("    BottomSheet(\n        state = state,")
+        assertTrue(beforeSheet.contains("    val lyricsCardScrollConnection = remember(state, queueSheetState) {\n        AuraPlayerScrollConnection(state, queueSheetState, coroutineScope, onDismiss = { dismissPlayerSheet() }) {\n            state.isExpanded && !queueSheetState.isExpanded"))
+        assertTrue(beforeSheet.contains("onDispose { lyricsCardScrollConnection.letGo() }"))
+        assertFalse(tidalBranch.contains("AuraPlayerScrollConnection("))
+        // Review 2: while the sheet follows a handed-over drag its content stays, so the drag ends through the sheet's fling.
+        val sheet = main("ui/component/BottomSheet.kt")
+        assertTrue(sheet.contains("if (!state.isCollapsed || state.contentWarm || state.contentHeld) {"))
+        assertTrue(sheet.contains("    var contentHeld by mutableStateOf(false)\n        internal set"))
         val connection = card.substringAfter("internal class AuraPlayerScrollConnection(")
+        assertEquals("both sheet branches hold the content", 2, Regex("""holdSheet\(\)\n            sheet\.dispatchRawDelta\(available\.y\)""").findAll(connection).count())
         assertTrue(connection.contains("if (available.y < 0f && !sheetFollows && queueMayOpen()) {"))
         assertTrue(connection.contains("queue.performFling(-available.y, null)"))
-        // Review 5: the same destructive dismiss as the sheet's own drag (BottomSheet.kt passes its onDismiss too).
-        assertTrue(connection.contains("sheet.performFling(-available.y, onDismiss)"))
+        // The same destructive dismiss as the sheet's own drag end (BottomSheet.kt: `state.performFling(velocity, onDismiss)`).
+        assertTrue(connection.contains("sheet.performFling(-available.y, onDismiss)\n            releaseSheet()"))
         assertTrue(player.contains("        onDismiss = dismissPlayerSheet,\n"))
-        // Review 1: a queue drag that lost its fling is settled by the next touch instead of following it.
-        assertTrue(connection.contains("fun onPress() {\n        pressed = true\n        if (queueFollows) {\n            queueFollows = false\n            queue.performFling(0f, null)"))
+        // Cut short (no fling: the page left, the touch went up without one): the sheet's own onDragCancel, the queue settled.
+        assertTrue(connection.contains("if (!sheet.holdRestWhileFollowing) {\n                sheet.snapTo(sheet.collapsedBound)\n            } else if (sheetStartedExpanded) {\n                sheet.expandSoft()\n            } else {\n                sheet.snapToCollapsed()\n            }"))
+        assertTrue(connection.contains("repeat(3) { withFrameNanos { } }\n            if (!pressed) settleCutShort()"))
+        assertTrue(connection.contains("fun onPress() {\n        pressed = true\n        settleCutShort()"))
         assertTrue(card.contains("awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)"))
+        assertTrue("the page leaving composition ends the gesture too", card.contains("} finally {\n            connection.onRelease()"))
         // The swipe-up gesture itself is untouched (it still answers wherever the page does not scroll).
         assertTrue(player.contains("val openQueueOnSwipeUp = Modifier.pointerInput(queueSheetState, state) {"))
     }

@@ -204,7 +204,10 @@ fun BottomSheet(
         // the spring starts, while the sheet is still collapsed and its alpha is 0 — so the frames of the flip that the
         // user sees are not the ones that pay for composing the whole player (owner 2026-10-19, foldable: «las
         // animaciones … se ven muy feas, no son fluidas»). A drag still composes it on its first movement, as before.
-        if (!state.isCollapsed || state.contentWarm) {
+        // [BottomSheetState.contentHeld] (row 1196, review 2): a drag a scrolling child of the content handed to this sheet
+        // keeps the content — and so that drag's own gesture — alive down to and past the collapsed rest, so it still ends
+        // through the sheet's fling (dismiss included) instead of being cut off when the content would leave.
+        if (!state.isCollapsed || state.contentWarm || state.contentHeld) {
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()
@@ -303,6 +306,15 @@ class BottomSheetState(
      */
     var contentWarm by mutableStateOf(false)
         private set
+
+    /**
+     * Row 1196 (review 2): true while a drag that a scrolling child of the content (the new design's lyrics-card page) handed to
+     * this sheet is still under way. The content stays composed meanwhile even at or below the collapsed rest, so that child's
+     * gesture is not torn down mid-drag and still ends through [performFling] (expand, collapse or dismiss, with the anchor
+     * saved). Set and cleared only by that hand-over; it changes twice per such drag.
+     */
+    var contentHeld by mutableStateOf(false)
+        internal set
 
     val dismissedBound: Dp
         get() = animatable.lowerBound!!

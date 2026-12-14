@@ -243,7 +243,9 @@ import iad1tya.echo.music.utils.resolveOnlineAlbumBrowseId
 import iad1tya.echo.music.utils.resolveOnlineArtistBrowseId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -953,6 +955,14 @@ private fun AuraPlayerShape(
     // The card's lyrics only peek in: their automatic translation runs here, in the player's scope, so it is not cancelled
     // when the card scrolls away (Lyrics.kt, LyricsPeek).
     val lyricsCardPeek = remember(coroutineScope) { iad1tya.echo.music.ui.component.LyricsPeek(coroutineScope) }
+    // Review 2: a translation left running for one song never outlives it (its result would mark the next one as translated).
+    // Keyed on the AUDIBLE song (the lyrics' song during a crossfade), collected here: no recomposition.
+    LaunchedEffect(playerConnection) {
+        playerConnection.lyricsMediaMetadata
+            .map { it?.id }
+            .distinctUntilChanged()
+            .collect { iad1tya.echo.music.lyrics.LyricsTranslationHelper.cancelForOtherSong(it) }
+    }
 
     val keepScreenOnView = LocalView.current
     DisposableEffect(videoMode, isPlaying) {
@@ -1399,6 +1409,17 @@ private fun AuraPlayerShape(
         playerConnection.service.clearAutomix()
         playerConnection.player.stop()
         playerConnection.player.clearMediaItems()
+    }
+    // Row 1196: the lyrics card's scrolling page hands the drags it cannot use to the player sheet and the queue. Review 2: it
+    // lives HERE, outside the sheet's content (which leaves composition at the collapsed rest), so a drag it handed over always
+    // ends through the sheet — fling and dismiss included — and nothing is left half way when the page or the card goes.
+    val lyricsCardScrollConnection = remember(state, queueSheetState) {
+        AuraPlayerScrollConnection(state, queueSheetState, coroutineScope, onDismiss = { dismissPlayerSheet() }) {
+            state.isExpanded && !queueSheetState.isExpanded
+        }
+    }
+    DisposableEffect(lyricsCardScrollConnection) {
+        onDispose { lyricsCardScrollConnection.letGo() }
     }
 
     BottomSheet(
@@ -3786,11 +3807,6 @@ private fun AuraPlayerShape(
                     if (tidalLayout != null) {
                         val lyricsCardPageHeight = maxHeight
                         val lyricsCardRevealPx = with(LocalDensity.current) { AURA_LYRICS_CARD_REVEAL.roundToPx() }
-                        val lyricsCardScrollConnection = remember(state, queueSheetState) {
-                            AuraPlayerScrollConnection(state, queueSheetState, onDismiss = { dismissPlayerSheet() }) {
-                                state.isExpanded && !queueSheetState.isExpanded
-                            }
-                        }
                         // The card's lyrics (and their clock) only once a good part of the card is on screen, the player is fully
                         // open (not during its opening slide) and the queue is at rest — so the queue's LETRA tab does not run
                         // beside them. Review: a gesture they carry is never cut — while a finger is on the page, the page is

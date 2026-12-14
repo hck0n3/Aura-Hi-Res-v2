@@ -10,13 +10,12 @@ import kotlinx.coroutines.CoroutineScope
  *  · it never keeps the screen on (FLAG_KEEP_SCREEN_ON stays the deliberate lyrics view's), nor clears that flag when it leaves;
  *  · leaving does not cancel an automatic translation it started: the translation runs in [translationScope], which outlives
  *    the card, and lands in the database like any other, so the card shows it the next time it comes in;
- *  · coming back while that translation is still running does not start it again.
+ *  · coming back while that translation is still running does not start it again
+ *    (`LyricsTranslationHelper.isTranslating`, for every view);
+ *  · a translation it leaves running stops when the song changes (`LyricsTranslationHelper.cancelForOtherSong`, AuraPlayer.kt).
  */
 @Stable
-class LyricsPeek(val translationScope: CoroutineScope) {
-    /** The song whose automatic translation this peek started last (read and written in effects only). */
-    internal var autoTranslateSong: String? = null
-}
+class LyricsPeek(val translationScope: CoroutineScope)
 
 /** null everywhere but in a peeking lyrics view. */
 val LocalLyricsPeek = staticCompositionLocalOf<LyricsPeek?> { null }

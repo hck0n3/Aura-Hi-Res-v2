@@ -12,6 +12,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -42,6 +43,8 @@ import iad1tya.echo.music.ui.component.LyricsPeek
 import iad1tya.echo.music.ui.player.InlineLyricsView
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 
 /*
  * «Letra bajo la portada» — owner 2026-12-13 (registry row 1196): «que actúe como actúa SimpMusic cuando pone las letras
@@ -146,15 +149,23 @@ internal fun Modifier.auraLyricsCardHeaderScrim(scrollPx: () -> Int): Modifier =
 
 /**
  * The drags the scrolling player cannot use itself, kept exactly as the body had them before it scrolled. At the top, a pull
- * DOWN still drags the player down — and past the bottom threshold still DISMISSES it with [onDismiss], the sheet's own
- * destructive gesture (the sheet's [BottomSheetState.preUpPostDownNestedScrollConnection] logic, with that dismiss); at the
- * bottom, a push UP still opens the queue (`openQueueOnSwipeUp` in AuraPlayer.kt, which a scrolling child no longer lets
- * through). [pressed] and [queueFollows] are state, so the card stays composed while a gesture it carries is still running.
+ * DOWN still drags the player down and ends exactly as the sheet's own drag does: released, through
+ * [BottomSheetState.performFling] with [onDismiss] (so past the bottom threshold it still DISMISSES: stop + clear the queue);
+ * cut short, as the sheet's `onDragCancel`. At the bottom, a push UP still opens the queue (`openQueueOnSwipeUp` in AuraPlayer.kt, which a scrolling
+ * child no longer lets through). [pressed] and [queueFollows] are state, so the card stays composed while a gesture it carries
+ * is still running.
+ *
+ * Review 2 (row 1196): this object lives in the player, OUTSIDE the sheet's content, because that content leaves composition
+ * when the sheet reaches its collapsed rest (BottomSheet.kt: `if (!state.isCollapsed || …)`) — and with it the gesture carrying
+ * a drag down, whose fling then never comes (a detached drag node reports no stop). So while the sheet follows such a drag it
+ * holds its content ([BottomSheetState.contentHeld]); and whatever ends the gesture — a fling, a touch that goes up without one,
+ * the page leaving composition, a new touch — the sheet and the queue are settled here, never left half way.
  */
 @Stable
 internal class AuraPlayerScrollConnection(
     private val sheet: BottomSheetState,
     private val queue: BottomSheetState,
+    private val scope: CoroutineScope,
     private val onDismiss: () -> Unit,
     private val queueMayOpen: () -> Boolean,
 ) : NestedScrollConnection {
@@ -168,17 +179,65 @@ internal class AuraPlayerScrollConnection(
 
     private var sheetFollows = false
 
-    /** A new touch: a queue drag that never got its fling (its carrier left) is settled now instead of following this one. */
+    /** The sheet is following this gesture and holds its content for it; [sheetStartedExpanded] is where it started. */
+    private var sheetHeld = false
+    private var sheetStartedExpanded = false
+
+    /** A new touch: whatever the last gesture left following (its fling never came) is settled first. */
     fun onPress() {
         pressed = true
+        settleCutShort()
+    }
+
+    /**
+     * The finger went up, or the page left composition. A fling normally ends the gesture within a frame or two
+     * ([onPreFling]); if none came, the gesture was cut short and is settled here.
+     */
+    fun onRelease() {
+        pressed = false
+        scope.launch {
+            repeat(3) { withFrameNanos { } }
+            if (!pressed) settleCutShort()
+        }
+    }
+
+    /** The player itself is leaving: nothing may stay held. */
+    fun letGo() {
+        queueFollows = false
+        sheetFollows = false
+        releaseSheet()
+    }
+
+    private fun holdSheet() {
+        if (sheetHeld) return
+        sheetHeld = true
+        sheetStartedExpanded = sheet.isExpanded
+        sheet.contentHeld = true
+    }
+
+    private fun releaseSheet() {
+        if (!sheetHeld) return
+        sheetHeld = false
+        sheet.contentHeld = false
+    }
+
+    /** A gesture that ended without its fling: the queue settles where it is; the sheet as its own `onDragCancel` does. */
+    private fun settleCutShort() {
         if (queueFollows) {
             queueFollows = false
             queue.performFling(0f, null)
         }
-    }
-
-    fun onRelease() {
-        pressed = false
+        if (sheetHeld) {
+            sheetFollows = false
+            if (!sheet.holdRestWhileFollowing) {
+                sheet.snapTo(sheet.collapsedBound)
+            } else if (sheetStartedExpanded) {
+                sheet.expandSoft()
+            } else {
+                sheet.snapToCollapsed()
+            }
+            releaseSheet()
+        }
     }
 
     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
@@ -189,6 +248,7 @@ internal class AuraPlayerScrollConnection(
         }
         if (sheet.isExpanded && available.y < 0) sheetFollows = false
         return if (sheetFollows && available.y < 0) {
+            holdSheet()
             sheet.dispatchRawDelta(available.y)
             available
         } else {
@@ -205,6 +265,7 @@ internal class AuraPlayerScrollConnection(
         }
         if (!sheetFollows) sheetFollows = consumed.y == 0f && available.y > 0
         return if (sheetFollows) {
+            holdSheet()
             sheet.dispatchRawDelta(available.y)
             available
         } else {
@@ -219,7 +280,9 @@ internal class AuraPlayerScrollConnection(
             return available
         }
         if (sheetFollows) {
+            // The sheet's own `onDragEnd`: the same fling, the same dismiss, the anchor saved (collapse/expand/dismiss).
             sheet.performFling(-available.y, onDismiss)
+            releaseSheet()
             return available
         }
         return Velocity.Zero
