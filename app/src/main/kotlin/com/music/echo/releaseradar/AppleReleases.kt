@@ -102,6 +102,21 @@ object AppleReleases {
         }
     }.getOrNull()
 
+    /**
+     * Review of row 1215: each collection's song durations (ms; 0 when Apple gave none) of a `lookup?id=…&entity=song` answer — the
+     * proof [UpcomingDueCheck.sameSongs] needs; null when it is not an iTunes answer.
+     */
+    internal fun parseSongDurations(body: String): Map<String, List<Int>>? = runCatching {
+        val results = json.parseToJsonElement(body.trim()).obj()?.get("results").arr() ?: return@runCatching null
+        results.mapNotNull { it.obj() }
+            .filter { it["wrapperType"].str() == "track" }
+            .mapNotNull { o ->
+                val collection = o["collectionId"].str() ?: return@mapNotNull null
+                collection to ((o["trackTimeMillis"] as? JsonPrimitive)?.intOrNull ?: 0)
+            }
+            .groupBy({ it.first }, { it.second })
+    }.getOrNull()
+
     /** What one pass learns, split: released inside [windowStart]..[today] and announced for after [today]; only the artists' OWN albums. */
     data class Split(val released: List<Release>, val upcoming: List<Release>)
 

@@ -46,6 +46,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
@@ -120,6 +121,8 @@ class ReleaseRadarWorker(
         // Registry 998: «Radar de novedades» is rebuilt after the first pass of a Friday week. The worker waits for it; a pass
         // the user is watching ([notify] false) does not keep its spinner on for it.
         if (notify) RadarPlaylist.refreshIfDue(context) else RadarPlaylist.launchIfDue(context)
+        // Review of row 1215: a «Próximamente» check asked while this pass ran (it held back for it) runs now.
+        runPendingDueCheck(context)
     }
 
     private suspend fun runLocked(): Boolean = withContext(Dispatchers.IO) {
@@ -902,10 +905,12 @@ class ReleaseRadarWorker(
     }
 
     /**
-     * Row 1215 ([UpcomingDueCheck], owner 2026-12-14): the Apple cards whose day came are looked for on their artist's own YouTube
-     * Music page; found, each becomes a radar row (Apple's date, the album that page lists, its type from Apple when Apple answers)
-     * and leaves «Próximamente» (a presaved one through [savePresaved]). At most [UpcomingDueCheck.MAX_ARTISTS] pages and one iTunes
-     * lookup per ten found; a card at most once per [UpcomingDueCheck.RECHECK_MS] unless [force]. No notification. Never throws.
+     * Row 1215 ([UpcomingDueCheck], owner 2026-12-14): the Apple cards whose day came (or comes tomorrow) are looked for on their
+     * artist's own YouTube Music page. Review fix: a card leaves only with proof — an album there with its title ([UpcomingDueCheck
+     * .titleMatches]) AND Apple's songs ([UpcomingDueCheck.sameSongs]: one iTunes `entity=song` lookup per ten candidates, one album page
+     * per candidate). Then it becomes a radar row (Apple's date, that album, Apple's type) and leaves «Próximamente» (a presaved one
+     * through [savePresaved]); a radar row of the same key with ANOTHER album keeps the card (no insert, no delete). At most
+     * [UpcomingDueCheck.MAX_ARTISTS] pages; a card at most once per [UpcomingDueCheck.RECHECK_MS] unless [force]. No notification.
      */
     internal suspend fun checkDue(force: Boolean): Int = withContext(Dispatchers.IO) {
         try {
@@ -915,6 +920,8 @@ class ReleaseRadarWorker(
             val today = LocalDate.now()
             val nowMs = System.currentTimeMillis()
             val prefs = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
+            // «Ir al artista» while this check runs wins over the mark it would write ([forgetDueCheck]).
+            val startGeneration = dueForgetGeneration.get()
             val checkedAt = AppleReleases.readAnsweredAt(prefs.getStringSet(DUE_CHECKED_AT_KEY, null).orEmpty())
             val cards = database.upcomingReleases().first()
             val byArtist = UpcomingDueCheck.due(cards, today, checkedAt, nowMs, force)
@@ -923,40 +930,64 @@ class ReleaseRadarWorker(
             val radar = database.releasesByDateDesc().first()
             val semaphore = Semaphore(MAX_CONCURRENCY)
             val checked = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
-            val found = coroutineScope {
+            // 1. Candidates by title on the artist's own page.
+            val candidates = coroutineScope {
                 byArtist.map { (channelId, artistCards) ->
                     async {
                         semaphore.withPermit {
-                            val page = YouTube.artist(channelId).getOrNull() ?: return@withPermit emptyList<Pair<UpcomingReleaseEntity, AlbumItem>>()
+                            val page = YouTube.artist(channelId).getOrNull()
+                                ?: return@withPermit emptyList<Pair<UpcomingReleaseEntity, List<AlbumItem>>>()
                             checked += artistCards.map { it.id }
                             artistCards.mapNotNull { card ->
-                                UpcomingDueCheck.findOnArtistPage(card, page.sections, UpcomingDueCheck.earlierPlayIds(card, radar))
-                                    ?.let { card to it }
+                                UpcomingDueCheck.candidatesOnArtistPage(card, page.sections, UpcomingDueCheck.earlierPlayIds(card, radar))
+                                    .takeIf { it.isNotEmpty() }?.let { card to it }
                             }
                         }
                     }
                 }.awaitAll().flatten()
             }
-            val keep = cards.mapTo(HashSet()) { it.id }
-            prefs.edit().putStringSet(DUE_CHECKED_AT_KEY, AppleReleases.writeAnsweredAt(checkedAt, checked, nowMs, keep)).apply()
-            if (found.isEmpty()) {
-                Timber.tag(TAG).i("RADAR_DUE checked=%d found=0", checked.size)
-                return@withContext 0
-            }
-            // The type, as the Apple step gives it (row 653): Apple's song count and «- Single» / «- EP», when Apple answers.
-            val apple = if (AppleReleases.coolingDown(prefs.getLong(APPLE_LIMITED_AT_KEY, 0L), nowMs)) {
-                emptyMap<String, AppleReleases.Release>()
-            } else {
+            // 2. Apple's songs of each candidate card (and its type). Without Apple's answer there is no proof: the card waits.
+            val limited = AppleReleases.coolingDown(prefs.getLong(APPLE_LIMITED_AT_KEY, 0L), nowMs)
+            val appleIdOf = { card: UpcomingReleaseEntity -> card.id.removePrefix(AppleReleases.UPCOMING_ID_PREFIX) }
+            val releases = HashMap<String, AppleReleases.Release>()
+            val songs = HashMap<String, List<Int>>()
+            if (candidates.isNotEmpty() && !limited) {
                 val session = AppleReleases.ItunesSession(iad1tya.echo.music.utils.systemRegionCode())
-                val ids = found.map { it.first.id.removePrefix(AppleReleases.UPCOMING_ID_PREFIX) }
-                val releases = ids.chunked(AppleReleases.LOOKUP_BATCH).flatMap { batch ->
-                    session.get("lookup", mapOf("id" to batch.joinToString(",")))?.let(AppleReleases::parseLookup).orEmpty()
+                for (batch in candidates.map { appleIdOf(it.first) }.distinct().chunked(AppleReleases.LOOKUP_BATCH)) {
+                    val body = session.get("lookup", mapOf("id" to batch.joinToString(","), "entity" to "song", "limit" to "200")) ?: continue
+                    AppleReleases.parseLookup(body)?.forEach { releases[it.appleId] = it }
+                    AppleReleases.parseSongDurations(body)?.let { songs.putAll(it) }
                 }
                 if (session.limited) prefs.edit().putLong(APPLE_LIMITED_AT_KEY, System.currentTimeMillis()).apply()
-                releases.associateBy { it.appleId }
             }
-            val rows = found.map { (card, yt) ->
-                val release = apple[card.id.removePrefix(AppleReleases.UPCOMING_ID_PREFIX)]
+            // 3. The proof: the same songs on the YouTube Music album (one album page per candidate).
+            val found = coroutineScope {
+                candidates.map { (card, albums) ->
+                    async {
+                        val release = releases[appleIdOf(card)] ?: return@async null
+                        val appleMs = songs[appleIdOf(card)].orEmpty()
+                        semaphore.withPermit {
+                            albums.firstOrNull { yt ->
+                                val ytSongs = YouTube.album(yt.browseId).getOrNull()?.songs ?: return@firstOrNull false
+                                UpcomingDueCheck.sameSongs(release.trackCount, appleMs, ytSongs.map { it.duration })
+                            }
+                        }?.let { Triple(card, it, release) }
+                    }
+                }.awaitAll().filterNotNull()
+            }
+            // A card whose candidates Apple could not prove (limit, no answer) is asked again on the next entry, not 30 min later.
+            val unproven = candidates.filter { releases[appleIdOf(it.first)] == null }.mapTo(HashSet()) { it.first.id }
+            synchronized(DUE_MARKS_LOCK) {
+                val forgotten = dueForgottenAt.filterValues { it > startGeneration }.keys + unproven
+                val current = AppleReleases.readAnsweredAt(prefs.getStringSet(DUE_CHECKED_AT_KEY, null).orEmpty())
+                val keep = cards.mapTo(HashSet()) { it.id }
+                prefs.edit()
+                    .putStringSet(DUE_CHECKED_AT_KEY, AppleReleases.writeAnsweredAt(current, checked - forgotten, nowMs, keep))
+                    .apply()
+            }
+            // A radar row of the same key that holds ANOTHER album (insert-IGNORE would keep it and the card would vanish): the card stays.
+            val held = radar.associateBy { it.id }
+            val rows = found.mapNotNull { (card, yt, release) ->
                 ReleaseCandidate(
                     title = card.title,
                     artist = card.artistName,
@@ -965,20 +996,23 @@ class ReleaseRadarWorker(
                     artworkUri = card.artworkUri ?: yt.thumbnail,
                     playId = yt.id,
                     followed = true,
-                    type = release?.let { ReleaseRadarMatching.releaseType(null, it.trackCount, it.rawTitle) }
-                        ?: ReleaseRadarMatching.TYPE_UNKNOWN,
-                ).toEntity(card.artistId)
+                    type = ReleaseRadarMatching.releaseType(null, release.trackCount, release.rawTitle),
+                ).toEntity(card.artistId).takeIf { row -> held[row.id].let { it == null || it.playId == row.playId } }?.let { card to it }
+            }
+            if (rows.isEmpty()) {
+                Timber.tag(TAG).i("RADAR_DUE checked=%d candidates=%d found=0", checked.size, candidates.size)
+                return@withContext 0
             }
             database.withTransaction {
-                insertNewReleasesIgnore(rows)
-                val done = found.map { it.first }.filterNot { it.presaved }.map { it.id }
+                insertNewReleasesIgnore(rows.map { it.second })
+                val done = rows.map { it.first }.filterNot { it.presaved }.map { it.id }
                 if (done.isNotEmpty()) deleteUpcomingByIds(done)
             }
             prefs.edit().putBoolean(HAD_RELEASES_KEY, true).apply()
-            savePresaved(database, found.map { it.first }.filter { it.presaved }, rows, today)
+            savePresaved(database, rows.map { it.first }.filter { it.presaved }, rows.map { it.second }, today)
             // Counts only (rule 4).
-            Timber.tag(TAG).i("RADAR_DUE checked=%d found=%d", checked.size, found.size)
-            found.size
+            Timber.tag(TAG).i("RADAR_DUE checked=%d candidates=%d found=%d", checked.size, candidates.size, rows.size)
+            rows.size
         } catch (e: kotlin.coroutines.cancellation.CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -1137,28 +1171,75 @@ class ReleaseRadarWorker(
         private const val DUE_CHECKED_AT_KEY = "release_radar_due_checked_at"
 
         /**
+         * Review of row 1215: a check asked while another one runs, or while a pass runs, is not lost — it is left pending (a pull's
+         * [force] kept) and the running check, or the pass when it ends, runs it once more. Guarded by [DUE_STATE].
+         */
+        private val DUE_STATE = Any()
+        private var duePending = false
+        private var duePendingForce = false
+
+        /** Review of row 1215: «Ir al artista» during a check wins over the mark that check would write ([Pass.checkDue]). */
+        private val DUE_MARKS_LOCK = Any()
+        private val dueForgetGeneration = java.util.concurrent.atomic.AtomicLong(0L)
+        private val dueForgottenAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+        /**
          * Row 1215 (owner 2026-12-14): the «Próximamente» cards whose day came are looked for on their artist's YouTube Music page
-         * ([Pass.checkDue]); in the app's scope, so leaving Novedades does not stop it half-way. Nothing while offline, while a pass
-         * runs (the caller after a pass asks once it ended) or while another check runs. How many cards left.
+         * ([Pass.checkDue]); in the app's scope, so leaving Novedades does not stop it half-way. Nothing while offline. While a pass
+         * runs, the request waits for its end ([Pass.run] asks once it has let go of its lock); while another check runs, that one runs
+         * again afterwards. How many cards left in the checks this call ran.
          */
         suspend fun checkDueUpcoming(context: Context, force: Boolean = false): Int {
-            if (!iad1tya.echo.music.utils.NetworkState.online.value || passRunning()) return 0
-            return context.applicationScope.async {
-                if (!DUE_LOCK.tryLock()) return@async 0
+            if (!iad1tya.echo.music.utils.NetworkState.online.value) return 0
+            synchronized(DUE_STATE) {
+                duePending = true
+                duePendingForce = duePendingForce || force
+            }
+            if (passRunning()) return 0
+            return context.applicationScope.async { drainDueChecks(context.applicationContext) }.await()
+        }
+
+        /**
+         * Runs the pending check(s) under [DUE_LOCK]. The request is written BEFORE trying the lock and re-read AFTER letting it go,
+         * so a request that met a running check is always picked up by one side. No loop without a request: never a poll.
+         */
+        private suspend fun drainDueChecks(context: Context): Int {
+            var total = 0
+            while (true) {
+                if (!iad1tya.echo.music.utils.NetworkState.online.value || passRunning()) return total
+                if (!DUE_LOCK.tryLock()) return total
                 try {
-                    Pass(context.applicationContext, notify = false).checkDue(force)
+                    while (true) {
+                        if (passRunning()) break
+                        val force = synchronized(DUE_STATE) {
+                            if (!duePending) return@synchronized null
+                            duePending = false
+                            duePendingForce.also { duePendingForce = false }
+                        } ?: break
+                        total += Pass(context, notify = false).checkDue(force)
+                    }
                 } finally {
                     DUE_LOCK.unlock()
                 }
-            }.await()
+                if (!synchronized(DUE_STATE) { duePending }) return total
+            }
+        }
+
+        /** Review of row 1215: the end of a pass — a check asked while it ran is run now. */
+        internal fun runPendingDueCheck(context: Context) {
+            if (!synchronized(DUE_STATE) { duePending }) return
+            context.applicationScope.launch { drainDueChecks(context.applicationContext) }
         }
 
         /** Row 1215: «Ir al artista» on a card — back on Novedades, that card is looked for again whatever [UpcomingDueCheck.RECHECK_MS] says. */
         fun forgetDueCheck(context: Context, cardId: String) {
-            val prefs = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
-            val stored = prefs.getStringSet(DUE_CHECKED_AT_KEY, null).orEmpty()
-            val left = stored.filterNot { it.substringBefore('\t') == cardId }.toSet()
-            if (left.size != stored.size) prefs.edit().putStringSet(DUE_CHECKED_AT_KEY, left).apply()
+            synchronized(DUE_MARKS_LOCK) {
+                dueForgottenAt[cardId] = dueForgetGeneration.incrementAndGet()
+                val prefs = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
+                val stored = prefs.getStringSet(DUE_CHECKED_AT_KEY, null).orEmpty()
+                val left = stored.filterNot { it.substringBefore('\t') == cardId }.toSet()
+                if (left.size != stored.size) prefs.edit().putStringSet(DUE_CHECKED_AT_KEY, left).apply()
+            }
         }
 
         /**

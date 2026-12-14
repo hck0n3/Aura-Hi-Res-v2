@@ -7431,8 +7431,10 @@ interfaz clásica (`R.drawable.cached`, `Items.kt`). No se quitó nada.
 
 > **Fila 1215 (2026-12-14), Novedades ▸ «Próximamente» ▸ «No disponible aún»:** al abrir Novedades (y al volver de «Ir al
 > artista», y al deslizar para actualizar), una tarjeta de Apple Music cuyo día ya llegó se busca en la página de YouTube Music de
-> su artista; si ya está allí, sale de «Próximamente» y aparece como estreno normal en «Estrenos» (con «Guardar al estrenarse»
-> marcado, además se guarda en la biblioteca). Si todavía no está, sigue diciendo «No disponible aún» hasta 7 días, como antes.
+> su artista (también la víspera: los estrenos latinos salen el jueves por la noche); si ya está allí con el mismo título y las
+> mismas canciones que en Apple Music, sale de «Próximamente» y aparece como estreno normal en «Estrenos» con la fecha de Apple
+> (con «Guardar al estrenarse» marcado, además se guarda en la biblioteca). Una edición «Deluxe», una «Pt. 2» o un disco anterior
+> con el mismo nombre no cuentan. Si no hay prueba, sigue diciendo «No disponible aún» hasta 7 días, como antes.
 > Mismos botones, mismo aspecto, nada se quita ni se oculta.
 
 > **Fila 1216 (2026-12-14), Novedades ▸ «Próximamente» (tarjetas de Spotify):** si Spotify adelanta la fecha de un disco o sale

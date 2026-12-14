@@ -5,7 +5,7 @@ import com.music.innertube.pages.ArtistSection
 import iad1tya.echo.music.db.entities.ReleaseRadarItem
 import iad1tya.echo.music.db.entities.UpcomingReleaseEntity
 import iad1tya.echo.music.ui.newui.isArtistGuestSectionTitle
-import iad1tya.echo.music.ui.screens.artist.ArtistExtraSources
+import iad1tya.echo.music.ui.screens.artist.ArtistDiscography
 import java.time.LocalDate
 
 /**
@@ -13,9 +13,10 @@ import java.time.LocalDate
  * estrenar»). An Apple card whose day came says «No disponible aún» until a radar pass finds its album with the strict YouTube Music
  * search — and a pass runs on entry only every 6 h, covers 80 artists, and its search keeps Apple's «(feat. X)» in the title. Meanwhile
  * the artist's own YouTube Music page («Ir al artista») already lists it. Here, on opening Novedades, each such card is looked for on
- * that same page, matched as the artist page matches Apple's releases ([ArtistExtraSources.albumKey]); found, it becomes a normal radar
- * row (it is out and playable: the page only lists a release with its play button) and leaves «Próximamente». Pure rules (JVM-tested);
- * the requests are [ReleaseRadarWorker.checkDueUpcoming].
+ * that same page; it leaves «Próximamente» only when an album there has the card's title (a store suffix, an explicit mark or a guest
+ * credit apart) AND the same songs as Apple's release ([sameSongs]): then it becomes a normal radar row (it is out and playable: the page
+ * only lists a release with its play button). Without that proof the card stays (a card a little longer beats a wrong album). Pure
+ * rules (JVM-tested); the requests are [ReleaseRadarWorker.checkDueUpcoming].
  */
 object UpcomingDueCheck {
 
@@ -26,9 +27,12 @@ object UpcomingDueCheck {
     const val MAX_ARTISTS = 10
 
     /**
-     * The Apple cards to look for: their day came in the user's own time zone ([today]), still inside the days the radar keeps
-     * searching ([AppleReleases.unavailableKeptSince]), with a subscribed YouTube Music artist, and not looked for within [RECHECK_MS]
-     * ([checkedAt], card id → ms; a clock set back does not hold a card longer) unless [force]. Newest first.
+     * The Apple cards to look for: their day came in the user's own time zone ([today]) — or comes tomorrow: Apple dates a Friday
+     * release by its day, while a Latin release goes out on Thursday evening in the Americas (review of row 1215); such a card leaves
+     * only on the same proof ([sameSongs]) and keeps Apple's date — still inside the days the radar keeps searching
+     * ([AppleReleases.unavailableKeptSince]), with a subscribed YouTube Music artist, a title the radar's key can hold (a title with no
+     * Latin letters folds to nothing there and would collide), and not looked for within [RECHECK_MS] ([checkedAt], card id → ms; a
+     * clock set back does not hold a card longer) unless [force]. Newest first.
      */
     fun due(
         rows: List<UpcomingReleaseEntity>,
@@ -40,8 +44,10 @@ object UpcomingDueCheck {
         val oldest = AppleReleases.unavailableKeptSince(today)
         return rows.filter { row ->
             val day = AppleReleases.dayOf(row)
+            val key = ReleaseRadarMatching.dedupeKey(row.artistName, row.title)
             AppleReleases.isAppleUpcoming(row) && row.artistId.startsWith("UC") &&
-                !day.isAfter(today) && !day.isBefore(oldest) &&
+                !day.isAfter(today.plusDays(1)) && !day.isBefore(oldest) &&
+                !key.startsWith("|") && !key.endsWith("|") &&
                 (force || checkedAt[row.id]?.let { nowMs - it in 0L until RECHECK_MS } != true)
         }.sortedByDescending { it.releaseEpochMs }
     }
@@ -55,27 +61,64 @@ object UpcomingDueCheck {
         return radar.filter { it.playId.isNotBlank() && it.releaseDate.toLocalDate().isBefore(from) }.mapTo(HashSet()) { it.playId }
     }
 
+    private val STORE_SUFFIX = Regex("""\s+-\s+(?:single|ep)\s*$""", RegexOption.IGNORE_CASE)
+    private val EXPLICIT_MARK = Regex("""[(\[]\s*(?:explicit|clean)(?:\s+version)?\s*[)\]]""", RegexOption.IGNORE_CASE)
+    private val CREDIT_PART = Regex("""[(\[]\s*(?:feat|ft|featuring)\b[^)\]]*[)\]]""", RegexOption.IGNORE_CASE)
+    private val CREDIT_TAIL = Regex("""\s+(?:feat|ft|featuring)\b.*$""", RegexOption.IGNORE_CASE)
+
+    /** The title with only what never names another record folded away: a store's «- Single» / «- EP», «(Explicit)» / «(Clean)». */
+    fun exactTitleKey(raw: String): String =
+        ArtistDiscography.fold(raw.replace(STORE_SUFFIX, "").replace(EXPLICIT_MARK, " "))
+
+    /** [exactTitleKey] without a guest credit «(feat. X)» / «[ft. X]» / «feat. X» — counted only with the songs' proof. */
+    fun creditlessTitleKey(raw: String): String =
+        ArtistDiscography.fold(raw.replace(STORE_SUFFIX, "").replace(EXPLICIT_MARK, " ").replace(CREDIT_PART, " ").replace(CREDIT_TAIL, ""))
+
     /**
-     * [yt], from the artist's own page, is the card's release: the same title once Apple's «- Single», «(feat. X)» and edition words
-     * are folded away ([ArtistExtraSources.albumKey]), live only with live, the same version («Versión Salsa», «Remix»: what the
-     * brackets say besides a credit), the card's year when the page gives one, and not an album the radar already had before the card's
-     * day ([earlier]).
+     * Review of row 1215: the title may differ only by a store suffix, an explicit/clean mark or a guest credit — never by an edition,
+     * a subtitle, a part, a version or «Live» («X (Deluxe Edition)», «X (Bichota Season)», «X (Pt. 2)», «X (Versión Salsa)» are other
+     * records than «X»). Folding the credit away is safe only because [sameSongs] must also hold.
      */
-    fun sameRelease(cardTitle: String, cardDay: LocalDate, yt: AlbumItem, earlier: Set<String>): Boolean {
-        val key = ArtistExtraSources.albumKey(cardTitle)
-        if (key.isEmpty() || key != ArtistExtraSources.albumKey(yt.title)) return false
-        if (yt.id in earlier) return false
-        if (ArtistExtraSources.isLive(cardTitle) != ArtistExtraSources.isLive(yt.title)) return false
-        if (yt.year != null && yt.year != cardDay.year) return false
-        return ArtistExtraSources.versionMarkers(cardTitle) - "feat" == ArtistExtraSources.versionMarkers(yt.title) - "feat"
+    fun titleMatches(cardTitle: String, ytTitle: String): Boolean {
+        val exact = exactTitleKey(cardTitle)
+        if (exact.isNotEmpty() && exact == exactTitleKey(ytTitle)) return true
+        val bare = creditlessTitleKey(cardTitle)
+        return bare.isNotEmpty() && bare == creditlessTitleKey(ytTitle)
     }
 
-    /** The card's release on the artist page's own shelves (never «Aparece en»), or null. */
-    fun findOnArtistPage(card: UpcomingReleaseEntity, sections: List<ArtistSection>, earlier: Set<String>): AlbumItem? {
+    /**
+     * A candidate on the artist's own page: [titleMatches], the card's year when the page gives one, and not an album the radar
+     * already had before the card's day ([earlier]). Not yet proof: [sameSongs] decides.
+     */
+    fun sameRelease(cardTitle: String, cardDay: LocalDate, yt: AlbumItem, earlier: Set<String>): Boolean {
+        if (yt.id in earlier) return false
+        if (yt.year != null && yt.year != cardDay.year) return false
+        return titleMatches(cardTitle, yt.title)
+    }
+
+    /** Apple's and YouTube Music's durations of one song may differ by this much (each rounded to the second, and a fade). */
+    const val SONG_TOLERANCE_S = 2
+
+    /**
+     * The proof (review of row 1215): the same number of songs as Apple's release ([appleTrackCount], all of whose durations came,
+     * [appleMs]) and, sorted, every song as long as its pair within [SONG_TOLERANCE_S]. An older album of that name, a deluxe edition,
+     * a part 2, a remix or the title-track single of an album all fail it. No songs on either side, or one without a duration: no proof.
+     */
+    fun sameSongs(appleTrackCount: Int, appleMs: List<Int>, ytSeconds: List<Int?>): Boolean {
+        if (appleTrackCount <= 0 || appleMs.size != appleTrackCount || ytSeconds.size != appleTrackCount) return false
+        if (appleMs.any { it <= 0 } || ytSeconds.any { it == null || it <= 0 }) return false
+        val apple = appleMs.map { (it + 500) / 1000 }.sorted()
+        val yt = ytSeconds.map { it!! }.sorted()
+        return apple.indices.all { kotlin.math.abs(apple[it] - yt[it]) <= SONG_TOLERANCE_S }
+    }
+
+    /** The candidates for the card's release on the artist page's own shelves (never «Aparece en»), each album once. */
+    fun candidatesOnArtistPage(card: UpcomingReleaseEntity, sections: List<ArtistSection>, earlier: Set<String>): List<AlbumItem> {
         val day = AppleReleases.dayOf(card)
         return sections.filterNot { isArtistGuestSectionTitle(it.title) }
             .flatMap { it.items }
             .filterIsInstance<AlbumItem>()
-            .firstOrNull { sameRelease(card.title, day, it, earlier) }
+            .filter { sameRelease(card.title, day, it, earlier) }
+            .distinctBy { it.id }
     }
 }
