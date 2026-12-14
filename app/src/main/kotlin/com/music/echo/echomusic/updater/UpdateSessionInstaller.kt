@@ -61,6 +61,14 @@ object UpdateSessionInstaller {
         private set
 
     /**
+     * Tenth review of row 1244: the card is on screen and Aura is in front ([UpdateBannerRules.cardInFront]), set by the
+     * card. [UpdateInstallReceiver] opens Android's confirmation only then; otherwise it holds it, and the card offers
+     * «Instalar» again through «La instalación no terminó» once the user is back.
+     */
+    @Volatile
+    var cardInFront: Boolean = false
+
+    /**
      * Whether [old] may be abandoned ([UpdateBannerRules.mayAbandon]). [waitingForUser]: the session the card knows is
      * waiting for the user's confirmation (-1: none). Whether it is stale comes from the mark [install] writes before
      * committing (seventh review: build, boot count and monotonic clock, never the wall clock); the bound is the system's
@@ -272,6 +280,14 @@ class UpdateInstallReceiver : BroadcastReceiver() {
         )
         when (status) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                // Tenth review of row 1244: never over another screen or app. With the card not in front the confirmation is
+                // held: the session waits, the card sees «Android asked» and, back in front, says «La instalación no
+                // terminó» with «Instalar».
+                if (!UpdateSessionInstaller.cardInFront) {
+                    Timber.tag(UpdateSessionInstaller.TAG).i("confirmation held: the card is not in front (session %d)", session)
+                    UpdateSessionInstaller.report(UpdateSessionInstaller.Result.PendingUser(session))
+                    return
+                }
                 val confirm = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_INTENT, Intent::class.java)
                 val opened = confirm != null && runCatching {
                     context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

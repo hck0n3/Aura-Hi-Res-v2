@@ -193,7 +193,20 @@ object UpdateBannerRules {
      * while the card is on screen (sixth review) and Aura is in front (seventh review: on Android 8–9 a failure in the
      * background would put the installer over another app); otherwise the card just goes back to «Instalar».
      */
-    fun openInstallerOnFailure(cardVisible: Boolean, resumed: Boolean): Boolean = cardVisible && resumed
+    fun openInstallerOnFailure(cardVisible: Boolean, resumed: Boolean): Boolean = cardInFront(cardVisible, resumed)
+
+    /**
+     * Tenth review of row 1244: the card is on screen and Aura is in front. Nothing of the install's own system UI — the
+     * session commit (Android may ask to confirm, or close Aura to install), its confirmation screen, the installer
+     * fallback — starts otherwise: never over the player, another screen or another app.
+     */
+    fun cardInFront(cardVisible: Boolean, resumed: Boolean): Boolean = cardVisible && resumed
+
+    /**
+     * Tenth review: the next «Instalar» of [version] reuses the verified copy already written for it in this run of the app
+     * ([backupDoneFor]) instead of writing another whole ZIP (rule 7).
+     */
+    fun reuseBackup(backupDoneFor: String?, version: String): Boolean = backupDoneFor != null && backupDoneFor == version
 
     /** Row 1244 (third review): an answer counts only for the session the card is waiting for. */
     fun resultApplies(resultSessionId: Int, currentSessionId: Int): Boolean = currentSessionId > 0 && resultSessionId == currentSessionId
@@ -250,14 +263,6 @@ object UpdateBannerRules {
     fun isPartialBackup(name: String): Boolean =
         name.endsWith(PARTIAL_SUFFIX) && isPreUpdateBackup(name.removeSuffix(PARTIAL_SUFFIX))
 
-    /**
-     * Only the newest pre-update copy is kept: every OTHER file of that name pattern goes, and the temporary ones
-     * ([isPartialBackup]) too — never a file of any other name, never [keep]. [shrunk] (row 1176): the library is under half
-     * its last copied size, so NOTHING is deleted, whatever a file's name or content looks like (eighth review: a «looks
-     * cut» guess deleted good copies; ninth review: a `.part` can be the newest COMPLETE copy — the ZIP was finished and
-     * Android closed Aura while it was being renamed or copied to its final name, or its removal failed). A file kept by
-     * mistake is harmless; a good copy deleted is not.
-     */
     /** Ninth review: the byte copy of a finished `.part` to its final name, judged by what was written and the source's size. */
     enum class CopyCheck {
         /** Nothing or the wrong amount written: the target goes, the complete `.part` stays. */
@@ -275,8 +280,30 @@ object UpdateBannerRules {
         else -> CopyCheck.FAILED
     }
 
-    fun backupsToDelete(names: List<String>, keep: String, shrunk: Boolean = false): List<String> =
-        if (shrunk) emptyList() else names.filter { it != keep && (isPartialBackup(it) || isPreUpdateBackup(it)) }
+    /**
+     * Which of Aura's pre-update files go after a copy was written ([keep]; [alsoKeep]: files that must stay with it), never
+     * a file of any other name. Tenth review of row 1244:
+     * - only after a [verified] copy do older finished copies go (and every `.part`, cut copies included); after an
+     *   unverified one (a provider that reports no size) or a failed one, only older `.part` files may go — the copy just
+     *   made may be bad, so no finished copy is touched (a `.part` may be a complete copy: ninth review);
+     * - [shrunk] (row 1176): the library is under half its last full copy's size. Like the automatic copies
+     *   ([iad1tya.echo.music.backup.AutoBackupPolicy.protecting]), the last full copy ([anchor]) is never deleted and the
+     *   rest rotates, so a library trimmed on purpose does not pile up one copy per update; with no [anchor] known (a copy
+     *   from before this rule), or one this folder does not hold (another folder chosen since, or deleted by the user),
+     *   nothing at all is deleted.
+     */
+    fun backupsToDelete(
+        names: List<String>,
+        keep: String,
+        shrunk: Boolean = false,
+        verified: Boolean = true,
+        anchor: String? = null,
+        alsoKeep: Set<String> = emptySet(),
+    ): List<String> {
+        if (shrunk && (anchor == null || anchor !in names)) return emptyList()
+        val kept = alsoKeep + keep + listOfNotNull(anchor.takeIf { shrunk })
+        return names.filter { n -> n !in kept && (isPartialBackup(n) || (verified && isPreUpdateBackup(n))) }
+    }
 
     /** Row 1176's rule, the same as the automatic copies' ([iad1tya.echo.music.backup.AutoBackupPolicy.isShrunk]). */
     fun libraryShrunk(librarySize: Int, lastFullSize: Int): Boolean =

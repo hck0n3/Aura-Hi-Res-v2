@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.documentfile.provider.DocumentFile
 import iad1tya.echo.music.backup.AutoBackupEnabledKey
 import iad1tya.echo.music.backup.AutoBackupFolderKey
+import iad1tya.echo.music.constants.UpdateBackupAnchorKey
 import iad1tya.echo.music.constants.UpdateBackupLastSizeKey
 import iad1tya.echo.music.db.MusicDatabaseEntryPoint
 import iad1tya.echo.music.utils.CrashHandler
@@ -34,8 +35,13 @@ import timber.log.Timber
  */
 object UpdateBackup {
 
-    /** [RESTORING]: a restore is copying song.db; installing now would kill the process in the middle of it. */
-    enum class Outcome { WRITTEN, SKIPPED, FAILED, RESTORING }
+    /**
+     * [RESTORING]: a restore is copying song.db; installing now would kill the process in the middle of it.
+     * [WRITTEN]: a verified copy (tenth review: the card may reuse it for the next «Instalar» of the same version).
+     * [WRITTEN_UNVERIFIED]: a copy exists but its provider reports no size to check it — installing goes on, nothing older
+     * was deleted, and it is not reused.
+     */
+    enum class Outcome { WRITTEN, WRITTEN_UNVERIFIED, SKIPPED, FAILED, RESTORING }
 
     private const val TAG = "UpdateBackup"
     private val STAMP = DateTimeFormatter.ofPattern("yyyyMMddHHmmss")
@@ -85,69 +91,118 @@ object UpdateBackup {
         } else {
             null
         }
-        val outcome = if (folder != null) writeToFolder(ctx, folder, name, shrunk) else writePublic(ctx, name, shrunk)
-        // Row 1176: a shrunk library never becomes the new reference, so the last full copy keeps being protected.
-        if (outcome == Outcome.WRITTEN && !shrunk) ctx.dataStore.edit { it[UpdateBackupLastSizeKey] = size }
+        val anchor = prefs[UpdateBackupAnchorKey]?.takeIf { it.isNotBlank() }
+        val result = if (folder != null) {
+            UpdateBackupFlow.write(SafFolder(ctx, folder), name, shrunk, anchor)
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            writeMediaStore(ctx, name, shrunk, anchor)
+        } else {
+            writeLegacyPublic(ctx, name, shrunk, anchor)
+        }
+        // Row 1176: only a VERIFIED copy of a library that did not shrink becomes the new reference (size and name), so the
+        // last full copy keeps being protected while the library is shrunk.
+        if (result.verified && !shrunk && result.copy != null) {
+            ctx.dataStore.edit {
+                it[UpdateBackupLastSizeKey] = size
+                it[UpdateBackupAnchorKey] = result.copy
+            }
+        }
+        val outcome = when {
+            result.copy == null -> Outcome.FAILED
+            result.verified -> Outcome.WRITTEN
+            else -> Outcome.WRITTEN_UNVERIFIED
+        }
         Timber.tag(TAG).i("copy before the update: %s (chosen folder=%b, shrunk=%b)", outcome, folder != null, shrunk)
         outcome
     }
 
     /**
-     * Sixth review of row 1244: written under a temporary name ([UpdateBannerRules.partialBackupName]) and renamed once the
-     * ZIP is complete — Android may close Aura in the middle of it, and a cut copy must never be the newest one.
-     * Seventh review: a provider that cannot rename gets the finished bytes copied to the final name (no second export of
-     * the library, rule 7), checked by size before the temporary file goes. Earlier copies go only after a good one, and
-     * never with a shrunk library (row 1176) — not even one that might be cut (eighth review: no guess about a file's
-     * content ever deletes it).
+     * Sixth review of row 1244: written under a temporary name and renamed once the ZIP is complete — Android may close Aura
+     * in the middle of it, and a cut copy must never be the newest one. Seventh review: a provider that cannot rename gets
+     * the finished bytes copied (no second export, rule 7). Tenth review: the whole write-and-rotate is
+     * [UpdateBackupFlow.write], run by tests; this only adapts the «Copia automática» folder to it.
      */
-    private fun writeToFolder(ctx: Context, dir: DocumentFile, name: String, shrunk: Boolean): Outcome {
-        val part = runCatching { dir.createFile(MIME, UpdateBannerRules.partialBackupName(name)) }.getOrNull() ?: return Outcome.FAILED
-        if (runCatching { BackupRestoreViewModel.LibraryBackupZip.write(ctx, MusicDatabaseEntryPoint.get(ctx), part.uri) }.isFailure) {
-            runCatching { part.delete() }
-            return Outcome.FAILED
-        }
-        val file = if (runCatching { part.renameTo(name) }.getOrDefault(false)) part else copyFinished(ctx, dir, part, name)
-        if (file == null) return Outcome.FAILED
-        val keep = runCatching { file.name }.getOrNull() ?: name
-        runCatching {
-            val files = dir.listFiles().filter { it.isFile }
-            val gone = UpdateBannerRules.backupsToDelete(files.mapNotNull { it.name }, keep, shrunk).toSet()
-            files.filter { f -> f.name?.let { it in gone } == true }.forEach { it.delete() }
-        }
-        return Outcome.WRITTEN
-    }
+    private class SafFolder(private val ctx: Context, private val dir: DocumentFile) : UpdateBackupFlow.Folder {
+        private val files = HashMap<String, DocumentFile>()
 
-    /**
-     * The finished [part] copied byte for byte to [name]; null when the copy failed or is not the same size — then the
-     * target goes and the COMPLETE [part] stays (ninth review: it may be the newest good copy). The [part] goes only once
-     * the copy is verified by size against what the provider reports for it; a provider that reports no size keeps it
-     * until a later good copy without a shrunk library removes it ([UpdateBannerRules.backupsToDelete]). A copy cut short
-     * by Android closing Aura keeps the final name, next to its complete [part], until such a later copy.
-     */
-    private fun copyFinished(ctx: Context, dir: DocumentFile, part: DocumentFile, name: String): DocumentFile? {
-        val target = runCatching { dir.createFile(MIME, name) }.getOrNull() ?: return null
-        val written = runCatching {
-            val resolver = ctx.contentResolver
-            (resolver.openInputStream(part.uri) ?: throw java.io.IOException("no source")).use { input ->
-                (resolver.openOutputStream(target.uri) ?: throw java.io.IOException("no target")).use { input.copyTo(it) }
-            }
-        }.getOrDefault(-1L)
+        private fun file(name: String): DocumentFile? = files[name] ?: runCatching { dir.findFile(name) }.getOrNull()
+
+        override fun names(): List<String> = runCatching {
+            dir.listFiles().filter { it.isFile }.mapNotNull { f -> f.name?.also { files[it] = f } }
+        }.getOrDefault(emptyList())
+
+        override fun create(name: String): String? {
+            val f = runCatching { dir.createFile(MIME, name) }.getOrNull() ?: return null
+            val real = runCatching { f.name }.getOrNull() ?: name
+            files[real] = f
+            return real
+        }
+
+        override fun export(name: String): Boolean {
+            val f = file(name) ?: return false
+            return runCatching { BackupRestoreViewModel.LibraryBackupZip.write(ctx, MusicDatabaseEntryPoint.get(ctx), f.uri) }.isSuccess
+        }
+
+        override fun rename(from: String, to: String): String? {
+            val f = file(from) ?: return null
+            if (!runCatching { f.renameTo(to) }.getOrDefault(false)) return null
+            val real = runCatching { f.name }.getOrNull() ?: to
+            files.remove(from)
+            files[real] = f
+            return real
+        }
+
+        override fun copy(from: String, to: String): Long {
+            val source = file(from) ?: return -1L
+            val target = file(to) ?: return -1L
+            return runCatching {
+                val resolver = ctx.contentResolver
+                (resolver.openInputStream(source.uri) ?: throw java.io.IOException("no source")).use { input ->
+                    (resolver.openOutputStream(target.uri) ?: throw java.io.IOException("no target")).use { input.copyTo(it) }
+                }
+            }.getOrDefault(-1L)
+        }
+
         // The size the provider reports for the finished file, when it reports one (some report 0).
-        val source = runCatching { part.length() }.getOrDefault(0L)
-        val copy = UpdateBannerRules.copyCheck(written, source)
-        if (copy == UpdateBannerRules.CopyCheck.FAILED) {
-            runCatching { target.delete() }
-            return null
+        override fun size(name: String): Long = runCatching { file(name)?.length() ?: 0L }.getOrDefault(0L)
+
+        override fun delete(name: String) {
+            file(name)?.let { f -> runCatching { f.delete() } }
+            files.remove(name)
         }
-        if (copy == UpdateBannerRules.CopyCheck.VERIFIED) runCatching { part.delete() }
-        return target
     }
 
-    /** Downloads/Aura: MediaStore on Android 10+ (no permission); before it the public folder, or Aura's own one ([usesAppFolder]). */
-    private fun writePublic(ctx: Context, name: String, shrunk: Boolean): Outcome =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) writeMediaStore(ctx, name, shrunk) else writeLegacyPublic(ctx, name, shrunk)
+    /** Android 8–9's Downloads/Aura (or Aura's own Downloads folder, [usesAppFolder]) as plain files. */
+    private class FileFolder(private val ctx: Context, private val dir: File) : UpdateBackupFlow.Folder {
+        override fun names(): List<String> = dir.listFiles()?.filter { it.isFile }?.map { it.name }.orEmpty()
 
-    private fun writeMediaStore(ctx: Context, name: String, shrunk: Boolean): Outcome {
+        override fun create(name: String): String? = runCatching {
+            if (!dir.isDirectory && !dir.mkdirs()) throw java.io.IOException("no folder")
+            val f = File(dir, name)
+            if (!f.createNewFile()) throw java.io.IOException("exists")
+            name
+        }.getOrNull()
+
+        override fun export(name: String): Boolean =
+            runCatching { BackupRestoreViewModel.LibraryBackupZip.write(ctx, MusicDatabaseEntryPoint.get(ctx), Uri.fromFile(File(dir, name))) }.isSuccess
+
+        // Same folder: an atomic rename.
+        override fun rename(from: String, to: String): String? =
+            if (runCatching { File(dir, from).renameTo(File(dir, to)) }.getOrDefault(false)) to else null
+
+        override fun copy(from: String, to: String): Long = runCatching {
+            File(dir, from).inputStream().use { input -> File(dir, to).outputStream().use { input.copyTo(it) } }
+        }.getOrDefault(-1L)
+
+        override fun size(name: String): Long = File(dir, name).length()
+
+        override fun delete(name: String) {
+            runCatching { File(dir, name).delete() }
+        }
+    }
+
+    /** Downloads/Aura on Android 10+ (MediaStore, no permission): IS_PENDING until the ZIP is complete, so always verified. */
+    private fun writeMediaStore(ctx: Context, name: String, shrunk: Boolean, anchor: String?): UpdateBackupFlow.Result {
         val resolver = ctx.contentResolver
         val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
         val relativePath = Environment.DIRECTORY_DOWNLOADS + "/" + PUBLIC_SUBDIR + "/"
@@ -157,14 +212,14 @@ object UpdateBackup {
             put(MediaStore.Downloads.RELATIVE_PATH, relativePath)
             put(MediaStore.Downloads.IS_PENDING, 1)
         }
-        val uri = runCatching { resolver.insert(collection, values) }.getOrNull() ?: return Outcome.FAILED
+        val uri = runCatching { resolver.insert(collection, values) }.getOrNull() ?: return UpdateBackupFlow.Result(null, false)
         val written = runCatching {
             BackupRestoreViewModel.LibraryBackupZip.write(ctx, MusicDatabaseEntryPoint.get(ctx), uri)
             resolver.update(uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
         }
         if (written.isFailure) {
             runCatching { resolver.delete(uri, null, null) }
-            return Outcome.FAILED
+            return UpdateBackupFlow.Result(null, false)
         }
         val keep = runCatching {
             resolver.query(uri, arrayOf(MediaStore.Downloads.DISPLAY_NAME), null, null, null)?.use { c ->
@@ -181,37 +236,22 @@ object UpdateBackup {
                 arrayOf(relativePath, "Aura_antes_de_actualizar_%"),
                 null,
             )?.use { c -> while (c.moveToNext()) rows.add(c.getLong(0) to c.getString(1)) }
-            val gone = UpdateBannerRules.backupsToDelete(rows.map { it.second }, keep, shrunk).toSet()
+            val gone = UpdateBannerRules.backupsToDelete(rows.map { it.second }, keep, shrunk, verified = true, anchor = anchor).toSet()
             rows.filter { it.second in gone }.forEach { (id, _) ->
                 runCatching { resolver.delete(android.content.ContentUris.withAppendedId(collection, id), null, null) }
             }
         }
-        return Outcome.WRITTEN
+        return UpdateBackupFlow.Result(keep, verified = true)
     }
 
     @Suppress("DEPRECATION")
-    private fun writeLegacyPublic(ctx: Context, name: String, shrunk: Boolean): Outcome {
+    private fun writeLegacyPublic(ctx: Context, name: String, shrunk: Boolean, anchor: String?): UpdateBackupFlow.Result {
         val base = if (usesAppFolder(ctx)) {
-            ctx.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: return Outcome.FAILED
+            ctx.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: return UpdateBackupFlow.Result(null, false)
         } else {
             Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
         }
         val dir = File(base, PUBLIC_SUBDIR)
-        val target = File(dir, name)
-        // Sixth review: a temporary name, renamed once complete (same folder: an atomic rename), as in [writeToFolder].
-        val partial = File(dir, UpdateBannerRules.partialBackupName(name))
-        val written = runCatching {
-            if (!dir.isDirectory && !dir.mkdirs()) throw java.io.IOException("no folder")
-            BackupRestoreViewModel.LibraryBackupZip.write(ctx, MusicDatabaseEntryPoint.get(ctx), Uri.fromFile(partial))
-        }
-        if (written.isFailure) {
-            runCatching { partial.delete() }
-            return Outcome.FAILED
-        }
-        // Ninth review: the ZIP is complete; if the rename fails the temporary file is kept, it may be the newest good copy.
-        if (!runCatching { partial.renameTo(target) }.getOrDefault(false)) return Outcome.FAILED
-        val names = dir.listFiles()?.filter { it.isFile }?.map { it.name }.orEmpty()
-        UpdateBannerRules.backupsToDelete(names, keep = name, shrunk = shrunk).forEach { runCatching { File(dir, it).delete() } }
-        return Outcome.WRITTEN
+        return UpdateBackupFlow.write(FileFolder(ctx, dir), name, shrunk, anchor)
     }
 }

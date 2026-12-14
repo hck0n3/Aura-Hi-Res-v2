@@ -191,6 +191,36 @@ class UpdateBannerRulesTest {
     }
 
     @Test
+    fun `rotation after a copy - verified, unverified, shrunk with and without the last full copy`() {
+        val b = (1..4).map { UpdateBannerRules.backupFileName("2026120${it}120000") }
+        val p = b.map(UpdateBannerRules::partialBackupName)
+        val folder = listOf(b[0], b[1], p[1], b[2], p[3], "mine.zip")
+        // Verified, not shrunk: every older copy and part goes.
+        assertEquals(listOf(b[0], b[1], p[1], p[3]), UpdateBannerRules.backupsToDelete(folder, keep = b[2]))
+        // Unverified (or failed): only older parts; never a finished copy, never what must stay with it.
+        assertEquals(listOf(p[1]), UpdateBannerRules.backupsToDelete(folder, keep = b[2], verified = false, alsoKeep = setOf(p[3])))
+        // Shrunk with the last full copy known: it stays, the rest rotates (row 1176, like the automatic copies).
+        assertEquals(listOf(b[1], p[1], p[3]), UpdateBannerRules.backupsToDelete(folder, keep = b[2], shrunk = true, anchor = b[0]))
+        assertEquals(listOf(p[1]), UpdateBannerRules.backupsToDelete(folder, keep = b[2], shrunk = true, verified = false, anchor = b[0], alsoKeep = setOf(p[3])))
+        // Shrunk with none known: nothing at all.
+        assertEquals(emptyList<String>(), UpdateBannerRules.backupsToDelete(folder, keep = b[2], shrunk = true))
+        // Shrunk with a last full copy this folder does not hold (another folder chosen since, or deleted): nothing either.
+        assertEquals(emptyList<String>(), UpdateBannerRules.backupsToDelete(folder - b[0], keep = b[2], shrunk = true, anchor = b[0]))
+        // Not shrunk: the anchor is no reason to keep anything.
+        assertTrue(b[0] in UpdateBannerRules.backupsToDelete(folder, keep = b[2], anchor = b[0]))
+    }
+
+    @Test
+    fun `the install's own system UI starts only with the card in front, and a verified copy is reused for the same release`() {
+        assertTrue(UpdateBannerRules.cardInFront(cardVisible = true, resumed = true))
+        assertFalse("the player or another screen over the card", UpdateBannerRules.cardInFront(cardVisible = false, resumed = true))
+        assertFalse("another app in front", UpdateBannerRules.cardInFront(cardVisible = true, resumed = false))
+        assertTrue(UpdateBannerRules.reuseBackup(backupDoneFor = "v2.0.70", version = "v2.0.70"))
+        assertFalse(UpdateBannerRules.reuseBackup("v2.0.69", "v2.0.70"))
+        assertFalse(UpdateBannerRules.reuseBackup(null, "v2.0.70"))
+    }
+
+    @Test
     fun `a finished part goes only once its byte copy is verified by size`() {
         assertEquals(UpdateBannerRules.CopyCheck.VERIFIED, UpdateBannerRules.copyCheck(written = 4096L, sourceSize = 4096L))
         assertEquals("cut or wrong size: the target goes, the part stays", UpdateBannerRules.CopyCheck.FAILED, UpdateBannerRules.copyCheck(1000L, 4096L))

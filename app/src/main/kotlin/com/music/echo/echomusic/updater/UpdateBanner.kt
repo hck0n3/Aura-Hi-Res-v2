@@ -126,6 +126,12 @@ fun UpdateBannerHost(offer: UpdateOffer?, shown: Boolean, modifier: Modifier = M
     var sessionMoved by remember { mutableStateOf(false) }
     // Seventh review of row 1244: what Android reported about the current session (main thread only).
     val watch = remember { SessionWatch() }
+    // Tenth review: Aura in front (resumed), kept by the lifecycle observer below; the release whose verified copy was
+    // already written in this run of the app (the next «Instalar» of it does not write another); a failure to tell when
+    // the card is back on screen.
+    var resumedNow by remember { mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
+    var backupDoneFor by remember { mutableStateOf<String?>(null) }
+    var failureNoticeOwed by remember { mutableStateOf(false) }
     val tag = offer?.tag
 
     // A confirmed session moves on: «Instalando…» stays, or comes back after «La instalación no terminó» (fourth review:
@@ -187,6 +193,15 @@ fun UpdateBannerHost(offer: UpdateOffer?, shown: Boolean, modifier: Modifier = M
     }
     // Sixth review of row 1244: read by the long-lived collector below, so it sees the card as it is now.
     val cardVisible by androidx.compose.runtime.rememberUpdatedState(offer != null && shown && !postponed)
+    // Tenth review: what UpdateInstallReceiver reads before opening Android's confirmation (never over another screen/app).
+    LaunchedEffect(cardVisible, resumedNow) {
+        UpdateSessionInstaller.cardInFront = UpdateBannerRules.cardInFront(cardVisible, resumedNow)
+        if (failureNoticeOwed && UpdateBannerRules.cardInFront(cardVisible, resumedNow)) {
+            failureNoticeOwed = false
+            android.widget.Toast.makeText(context, R.string.update_failed, android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+    DisposableEffect(Unit) { onDispose { UpdateSessionInstaller.cardInFront = false } }
 
     // The session's answer (UpdateInstallReceiver). A failure other than «closed» or «blocked» falls back to the system
     // installer screen with the same, already verified file — only while the card is on screen (sixth review: postponed or
@@ -260,7 +275,9 @@ fun UpdateBannerHost(offer: UpdateOffer?, shown: Boolean, modifier: Modifier = M
     DisposableEffect(lifecycleOwner) {
         var stallCheck: kotlinx.coroutines.Job? = null
         val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) resumedNow = true
             if (event == Lifecycle.Event.ON_PAUSE) {
+                resumedNow = false
                 stallCheck?.cancel()
                 stallCheck = null
             }
@@ -290,6 +307,18 @@ fun UpdateBannerHost(offer: UpdateOffer?, shown: Boolean, modifier: Modifier = M
         }
     }
 
+    // Tenth review of row 1244: a confirmation held while the card was hidden (the player open over Aura, Aura still in
+    // front) gets the same single check when the card shows again — there is no ON_RESUME then. Decides only in front.
+    LaunchedEffect(cardVisible) {
+        if (!cardVisible || step != UpdateBannerRules.Step.INSTALLING || !awaitingUser) return@LaunchedEffect
+        val attempt = installAttempt
+        kotlinx.coroutines.delay(UpdateBannerRules.INSTALL_STALL_MS)
+        if (!lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) || !cardVisible) return@LaunchedEffect
+        if (step != UpdateBannerRules.Step.INSTALLING || installAttempt != attempt) return@LaunchedEffect
+        val progress = withContext(Dispatchers.IO) { UpdateSessionInstaller.sessionProgress(context, UpdateSessionInstaller.currentSessionId) }
+        if (UpdateBannerRules.installStalled(awaitingUser, sessionMoved, progress)) step = UpdateBannerRules.Step.STALLED
+    }
+
     val phase = UpdateBannerRules.phaseOf(download, fileCheck, step)
 
     fun install(file: File, version: String, skipBackup: Boolean) {
@@ -314,7 +343,9 @@ fun UpdateBannerHost(offer: UpdateOffer?, shown: Boolean, modifier: Modifier = M
                 step = UpdateBannerRules.Step.NONE
                 return@launch
             }
-            if (!skipBackup) {
+            // Tenth review: a verified copy of this same release written in this run (the last «Instalar» stopped before the
+            // session: Aura left the front, or the session could not be opened) is not written again (rule 7).
+            if (!skipBackup && !UpdateBannerRules.reuseBackup(backupDoneFor, version)) {
                 step = UpdateBannerRules.Step.BACKING_UP
                 when (UpdateBackup.beforeInstall(context)) {
                     UpdateBackup.Outcome.FAILED -> {
@@ -327,7 +358,8 @@ fun UpdateBannerHost(offer: UpdateOffer?, shown: Boolean, modifier: Modifier = M
                         android.widget.Toast.makeText(context, R.string.update_card_restore_running, android.widget.Toast.LENGTH_LONG).show()
                         return@launch
                     }
-                    UpdateBackup.Outcome.WRITTEN, UpdateBackup.Outcome.SKIPPED -> Unit
+                    UpdateBackup.Outcome.WRITTEN -> backupDoneFor = version
+                    UpdateBackup.Outcome.WRITTEN_UNVERIFIED, UpdateBackup.Outcome.SKIPPED -> Unit
                 }
             }
             step = UpdateBannerRules.Step.INSTALLING
@@ -346,13 +378,27 @@ fun UpdateBannerHost(offer: UpdateOffer?, shown: Boolean, modifier: Modifier = M
                     return@launch
                 }
             }
+            // Tenth review of row 1244: the copy can take seconds and the user may have opened the player or another app
+            // meanwhile. Committing then would put Android's confirmation (Android 8–11 always ask; 12+ when they want) over
+            // it, or close Aura to install from behind it: back to «Instalar» instead — the copy stays and the next tap reuses it.
+            val frontNow = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+            if (!UpdateBannerRules.cardInFront(cardVisible, frontNow)) {
+                step = UpdateBannerRules.Step.NONE
+                Timber.tag(UpdateSessionInstaller.TAG).i("install not started: the card is not in front")
+                return@launch
+            }
             val sessionId = withContext(Dispatchers.IO) { UpdateSessionInstaller.install(context, file, version, waiting) }
             if (sessionId == -1) {
                 step = UpdateBannerRules.Step.NONE
                 // Ninth review of row 1244: the same rule as a failed session's answer — the copy can take seconds, and the
                 // user may have opened the player or another app meanwhile; the card then just offers «Instalar» again.
                 val resumed = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
-                if (UpdateBannerRules.openInstallerOnFailure(cardVisible, resumed)) openSystemInstaller(context, file)
+                if (UpdateBannerRules.openInstallerOnFailure(cardVisible, resumed)) {
+                    openSystemInstaller(context, file)
+                } else {
+                    // Tenth review: not silently — «Falló la actualización» once the card is in front again.
+                    failureNoticeOwed = true
+                }
             } else if (sessionId == UpdateSessionInstaller.ALREADY_INSTALLING) {
                 // Fifth review of row 1244: a session of Aura's may still be installing (or waiting for the user); the card
                 // never stays on «Instalando…» without a way out — back to «Instalar», and that session's answer still arrives.
