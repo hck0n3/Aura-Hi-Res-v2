@@ -296,78 +296,92 @@ internal fun AuraMusicRequestPortadaPage(
 
                 // The suggestions: the two personal ones first, then six at random (musicRequestSuggestions); one already in
                 // «Pedir de nuevo» is not shown twice.
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = AURA_BITCHORD_GUTTER),
-                ) {
-                    suggestions.forEach { suggestion ->
-                        val text = if (suggestion.arg != null) {
-                            stringResource(suggestion.res, suggestion.arg)
-                        } else {
-                            stringResource(suggestion.res)
-                        }
-                        if (recentPrompts.none { it.equals(text, ignoreCase = true) }) {
-                            AuraRequestIdeaCard(
-                                text = text,
-                                // «Algo parecido a …» carries the cover of the song it names; the others their own colour.
-                                cover = if (suggestion.arg != null) playing else null,
-                                onClick = {
-                                    ActionLog.tap(ActionId.REQ_SUGGESTION)
-                                    // While it searches the title is what was asked: a tap then asks nothing and changes nothing.
-                                    if (!working) prompt = text
-                                    send(text)
-                                },
-                            )
+                val ideas: @Composable () -> Unit = {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = AURA_BITCHORD_GUTTER),
+                    ) {
+                        suggestions.forEach { suggestion ->
+                            val text = if (suggestion.arg != null) {
+                                stringResource(suggestion.res, suggestion.arg)
+                            } else {
+                                stringResource(suggestion.res)
+                            }
+                            if (recentPrompts.none { it.equals(text, ignoreCase = true) }) {
+                                AuraRequestIdeaCard(
+                                    text = text,
+                                    // «Algo parecido a …» carries the cover of the song it names; the others their own colour.
+                                    cover = if (suggestion.arg != null) playing else null,
+                                    onClick = {
+                                        ActionLog.tap(ActionId.REQ_SUGGESTION)
+                                        // While it searches the title is what was asked: a tap then asks nothing and changes nothing.
+                                        if (!working) prompt = text
+                                        send(text)
+                                    },
+                                )
+                            }
                         }
                     }
                 }
 
                 // «Pedir de nuevo»: a row per finished request on the ground — a tap asks it again, its ✕ removes only it.
-                if (recentPrompts.isNotEmpty()) {
-                    Column(Modifier.padding(horizontal = AURA_BITCHORD_GUTTER)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                            Text(
-                                text = stringResource(R.string.music_request_recent_label),
-                                style = auraPortadaSectionTitle(),
-                                color = AuraPalette.OnGround,
-                                maxLines = 1,
-                                overflow = AuraDefaultOverflow,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .semantics { heading() },
-                            )
-                            Text(
-                                text = stringResource(R.string.music_request_clear_history),
-                                style = AuraType.Chip.copy(fontWeight = FontWeight.SemiBold),
-                                color = AuraPalette.Teal,
-                                maxLines = 1,
-                                overflow = AuraDefaultOverflow,
-                                modifier = Modifier
-                                    .heightIn(min = AuraSpacing.MinTouchTarget)
-                                    .clip(AuraShapes.Pill)
-                                    .auraClickableInternal(
-                                        onClick = { ActionLog.tap(ActionId.REQ_HISTORY_CLEAR); MusicRequestHistory.clear() },
-                                        contentDescription = stringResource(R.string.music_request_clear_history),
-                                    )
-                                    .padding(horizontal = 10.dp, vertical = 14.dp),
-                            )
-                        }
-                        recentPrompts.forEach { text ->
-                            AuraDivider()
-                            AuraRequestHistoryRow(
-                                text = text,
-                                onClick = {
-                                    ActionLog.tap(ActionId.REQ_HISTORY)
-                                    if (!working) prompt = text
-                                    send(text)
-                                },
-                                onRemove = { ActionLog.tap(ActionId.REQ_HISTORY_REMOVE); MusicRequestHistory.remove(text) },
-                            )
+                val history: @Composable () -> Unit = {
+                    if (recentPrompts.isNotEmpty()) {
+                        Column(Modifier.padding(horizontal = AURA_BITCHORD_GUTTER)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                                Text(
+                                    text = stringResource(R.string.music_request_recent_label),
+                                    style = auraPortadaSectionTitle(),
+                                    color = AuraPalette.OnGround,
+                                    maxLines = 1,
+                                    overflow = AuraDefaultOverflow,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .semantics { heading() },
+                                )
+                                Text(
+                                    text = stringResource(R.string.music_request_clear_history),
+                                    style = AuraType.Chip.copy(fontWeight = FontWeight.SemiBold),
+                                    color = AuraPalette.Teal,
+                                    maxLines = 1,
+                                    overflow = AuraDefaultOverflow,
+                                    modifier = Modifier
+                                        .heightIn(min = AuraSpacing.MinTouchTarget)
+                                        .clip(AuraShapes.Pill)
+                                        .auraClickableInternal(
+                                            onClick = { ActionLog.tap(ActionId.REQ_HISTORY_CLEAR); MusicRequestHistory.clear() },
+                                            contentDescription = stringResource(R.string.music_request_clear_history),
+                                        )
+                                        .padding(horizontal = 10.dp, vertical = 14.dp),
+                                )
+                            }
+                            recentPrompts.forEach { text ->
+                                AuraDivider()
+                                AuraRequestHistoryRow(
+                                    text = text,
+                                    onClick = {
+                                        ActionLog.tap(ActionId.REQ_HISTORY)
+                                        if (!working) prompt = text
+                                        send(text)
+                                    },
+                                    onRemove = { ActionLog.tap(ActionId.REQ_HISTORY_REMOVE); MusicRequestHistory.remove(text) },
+                                )
+                            }
                         }
                     }
+                }
+
+                // Row 1294 (approved text): under a result, going down, «las píldoras, el historial y las ideas»; on the opening
+                // screen, as the mockup, the ideas first and the history under them.
+                if (docked) {
+                    history()
+                    ideas()
+                } else {
+                    ideas()
+                    history()
                 }
 
                 // The navigation bar's room goes under the docked field when there is one, never twice.

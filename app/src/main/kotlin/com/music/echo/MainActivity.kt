@@ -122,6 +122,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
@@ -2448,6 +2449,19 @@ class MainActivity : ComponentActivity() {
                         },
                     ) {
 
+                    // Row 1294 (review): a full-screen page (the request page, the stories) is not a window of its own, so the
+                    // ModalBottomSheet's TalkBack trap went with it: swiping past its last element reached Inicio, the mini
+                    // player and the tabs underneath. While one is open everything drawn under its outlet leaves the
+                    // accessibility tree; the outlet itself and the floating windows above it never do. clearAndSetSemantics,
+                    // not hideFromAccessibility: in Compose 1.13 the latter only marks its own node not visible to the user,
+                    // and the children under it would still be read. Empty host → the plain Modifier, which then() drops: the
+                    // same tree as before.
+                    val underFullScreenPage = if (auraFullScreenHost.entries.isNotEmpty()) {
+                        Modifier.clearAndSetSemantics {}
+                    } else {
+                        Modifier
+                    }
+
                     Scaffold(
                         snackbarHost = { SnackbarHost(snackbarHostState) },
                         topBar = {
@@ -2813,6 +2827,7 @@ class MainActivity : ComponentActivity() {
                             .fillMaxSize()
                             .nestedScroll(topAppBarScrollBehavior.nestedScrollConnection)
                             .nestedScroll(refreshFlingHold)
+                            .then(underFullScreenPage)
                     ) {
                         Row(Modifier.fillMaxSize()) {
                             // TV shell (owner 2026-12-03): the top bar's tabs. The old rail's contract: the open player closes,
@@ -3137,19 +3152,19 @@ class MainActivity : ComponentActivity() {
                             !playerBottomSheetState.isExpanded && currentRoute != "update" &&
                             currentRoute != "ambient_mode" && currentRoute != "login" && currentRoute != "spotify_login" &&
                             currentRoute?.startsWith("wrapped/") != true,
-                        modifier = Modifier.align(Alignment.BottomCenter),
+                        modifier = Modifier.align(Alignment.BottomCenter).then(underFullScreenPage),
                     )
 
                     // Row 1024: a menu or page opened from the expanded player, or from Buscar, keeps today's type.
                     iad1tya.echo.music.ui.newui.AuraKeepTodayFace(keep = playerBottomSheetState.isExpanded || inAuraSearchRoute) {
                     BottomSheetPage(
                         state = LocalBottomSheetPageState.current,
-                        modifier = Modifier.align(Alignment.BottomCenter)
+                        modifier = Modifier.align(Alignment.BottomCenter).then(underFullScreenPage)
                     )
 
                     BottomSheetMenu(
                         state = LocalMenuState.current,
-                        modifier = Modifier.align(Alignment.BottomCenter)
+                        modifier = Modifier.align(Alignment.BottomCenter).then(underFullScreenPage)
                     )
                     }
 
@@ -3158,7 +3173,8 @@ class MainActivity : ComponentActivity() {
                         hostState = softDislikeOverlayHostState,
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
-                            .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)),
+                            .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+                            .then(underFullScreenPage),
                     )
 
                     // Row 1225: the full-screen pages, edge to edge over the page, the bars, the mini player, the player

@@ -58,7 +58,7 @@ class UpdateBannerGuardTest {
         assertTrue(host.contains("shown = !welcomeWillShow && !showWelcomeDialog && !inPipMode && !inOnboarding &&\n                            !playerBottomSheetState.isExpanded && currentRoute != \"update\" &&"))
         // Row 1244 review (D3): the screens that own the whole window, the same list as navBarShown (ambient mode: rule 7).
         assertTrue(host.contains("currentRoute != \"ambient_mode\" && currentRoute != \"login\" && currentRoute != \"spotify_login\" &&\n                            currentRoute?.startsWith(\"wrapped/\") != true,"))
-        assertTrue(host.contains("modifier = Modifier.align(Alignment.BottomCenter),"))
+        assertTrue(host.contains("modifier = Modifier.align(Alignment.BottomCenter).then(underFullScreenPage),"))
         assertTrue("menus compose after it (on top)", mainActivity.indexOf("UpdateBannerHost(") < mainActivity.indexOf("BottomSheetMenu(\n                        state = LocalMenuState.current"))
         // Clear of the mini player and the bar: the same inset the pages' last row uses.
         assertTrue(banner.contains(".windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))"))

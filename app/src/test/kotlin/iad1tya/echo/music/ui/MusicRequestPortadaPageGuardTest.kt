@@ -114,11 +114,24 @@ class MusicRequestPortadaPageGuardTest {
         )) {
             assertTrue(part, page.contains(part))
         }
-        // Under the result, going down: the pills, the ideas, the history.
+        // Source order: the result, the pills, then the ideas and the history (each its own block).
         val body = page.substringAfter("internal fun AuraMusicRequestPortadaPage(").substringBefore("\n}\n")
         val order = listOf("last != null -> AuraRequestPortadaResult(", "AuraHomeMoodChip(text = stringResource(label)", "AuraRequestIdeaCard(", "recentPrompts.forEach { text ->")
             .map { body.indexOf(it) }
         assertTrue("$order", order.all { it >= 0 } && order == order.sorted())
+        // Row 1294 review, the approved text: under a result, going down, «las píldoras, el historial y las ideas»; the opening
+        // screen keeps the mockup's ideas-then-history.
+        val ideas = body.substringAfter("val ideas: @Composable () -> Unit = {").substringBefore("val history: @Composable () -> Unit = {")
+        assertTrue(ideas.contains("AuraRequestIdeaCard(") && !ideas.contains("recentPrompts.forEach { text ->"))
+        val history = body.substringAfter("val history: @Composable () -> Unit = {").substringBefore("if (docked) {\n                    history()")
+        assertTrue(history.contains("recentPrompts.forEach { text ->") && !history.contains("AuraRequestIdeaCard("))
+        val placed = body.indexOf(
+            "if (docked) {\n                    history()\n                    ideas()\n                } else {\n                    ideas()\n                    history()\n                }",
+        )
+        assertTrue("history before the ideas under a result", placed > body.indexOf("AuraHomeMoodChip(text = stringResource(label)"))
+        assertEquals("each block placed once per branch", 2, Regex(Regex.escape("history()")).findAll(body).count())
+        assertEquals(2, Regex(Regex.escape("ideas()")).findAll(body).count())
+        assertTrue("docked means a result on screen", body.contains("val docked = last != null && !working"))
     }
 
     @Test
@@ -142,5 +155,40 @@ class MusicRequestPortadaPageGuardTest {
         for (log in listOf("Timber.", "AppLogger", "Log.d(", "Log.i(", "Log.w(")) {
             assertFalse(log, page.contains(log))
         }
+    }
+
+    @Test
+    fun `while a full-screen page is open TalkBack cannot leave it for what is drawn underneath`() {
+        // Row 1294 review: the page is not a window, so the sheet's TalkBack trap must be rebuilt in the activity.
+        val activity = main("MainActivity.kt")
+        assertTrue(activity.contains("import androidx.compose.ui.semantics.clearAndSetSemantics\n"))
+        assertTrue("only while the host holds a page; empty → the plain Modifier", activity.contains(
+            "val underFullScreenPage = if (auraFullScreenHost.entries.isNotEmpty()) {\n" +
+                "                        Modifier.clearAndSetSemantics {}\n" +
+                "                    } else {\n" +
+                "                        Modifier\n" +
+                "                    }",
+        ))
+        // hideFromAccessibility() only hides its own node in Compose 1.13; the children under it would still be read.
+        assertFalse(activity.contains("hideFromAccessibility()"))
+        val outlet = activity.indexOf("iad1tya.echo.music.ui.newui.AuraOverlayOutlet(auraFullScreenHost)")
+        val defined = activity.indexOf("val underFullScreenPage = ")
+        val scaffold = activity.indexOf("Scaffold(\n                        snackbarHost = { SnackbarHost(snackbarHostState) },")
+        assertTrue(defined in 0 until scaffold && scaffold < outlet)
+        // Everything under the outlet: the Scaffold (pages, bars, mini player, player sheet), the update card, the sheet
+        // pages, the menus and the «Deshacer» notice.
+        for (under in listOf(
+            "                            .nestedScroll(refreshFlingHold)\n                            .then(underFullScreenPage)\n                    ) {",
+            "modifier = Modifier.align(Alignment.BottomCenter).then(underFullScreenPage),\n                    )\n\n                    // Row 1024",
+            "state = LocalBottomSheetPageState.current,\n                        modifier = Modifier.align(Alignment.BottomCenter).then(underFullScreenPage)\n",
+            "state = LocalMenuState.current,\n                        modifier = Modifier.align(Alignment.BottomCenter).then(underFullScreenPage)\n",
+            "WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))\n                            .then(underFullScreenPage),",
+        )) {
+            val at = activity.indexOf(under)
+            assertTrue(under, at in (scaffold + 1) until outlet)
+        }
+        assertEquals("never the host itself, nor the floating windows above it", 5,
+            Regex(Regex.escape(".then(underFullScreenPage)")).findAll(activity).count())
+        assertTrue(activity.indexOf(".then(underFullScreenPage)", outlet) < 0)
     }
 }
