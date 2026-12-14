@@ -1,17 +1,26 @@
 package iad1tya.echo.music.ui.newui
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,6 +39,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -126,6 +137,67 @@ internal fun AuraPlayerLyricsCard(
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * Row 1206 (owner 2026-12-14, tablet / open foldable: «NO ME SALEN LAS LETRAS DEBAJO DE LA PORTADA»): the large-screen player —
+ * the split pane and the wide shape with the cover on top of the controls — gets the phone's page (row 1196): it keeps the height
+ * of this box, so the cover and the controls sit exactly where they did, and scrolls on into the lyrics card. The header stays
+ * above this box (its scroll clips the page). The same rules as the phone's page: the card's lyrics (and their clock) only with a
+ * good part of it on screen, the player fully open and the queue at rest; a gesture they carry is never cut; the drags the page
+ * cannot use go to the sheet and the queue through [connection].
+ */
+@Composable
+internal fun AuraLyricsCardPage(
+    sheet: BottomSheetState,
+    queue: BottomSheetState,
+    scroll: ScrollState,
+    connection: AuraPlayerScrollConnection,
+    mediaMetadata: MediaMetadata?,
+    positionProvider: () -> Long?,
+    peek: LyricsPeek,
+    onOpenFullScreen: () -> Unit,
+    cardPadding: PaddingValues,
+    modifier: Modifier = Modifier,
+    page: @Composable ColumnScope.() -> Unit,
+) {
+    BoxWithConstraints(modifier = modifier) {
+        val pageHeight = maxHeight
+        val revealPx = with(LocalDensity.current) { AURA_LYRICS_CARD_REVEAL.roundToPx() }
+        val seen by remember(sheet, queue, scroll, revealPx) {
+            derivedStateOf {
+                auraLyricsCardSeen(scroll.value, revealPx) && sheet.isExpanded &&
+                    queue.isCollapsed && !queue.contentWarm
+            }
+        }
+        val busy by remember(connection, scroll) {
+            derivedStateOf { connection.pressed || scroll.isScrollInProgress || connection.queueFollows }
+        }
+        var held by remember { mutableStateOf(false) }
+        LaunchedEffect(seen, busy) {
+            held = busy && (seen || held)
+        }
+        Column(
+            modifier = Modifier.fillMaxSize()
+                .auraTrackPagePress(connection)
+                .nestedScroll(connection)
+                .verticalScroll(scroll),
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.fillMaxWidth().height(pageHeight),
+                content = page,
+            )
+            AuraPlayerLyricsCard(
+                live = seen || held,
+                mediaMetadata = mediaMetadata,
+                positionProvider = positionProvider,
+                peek = peek,
+                onOpenFullScreen = onOpenFullScreen,
+                modifier = Modifier.padding(cardPadding),
+            )
         }
     }
 }

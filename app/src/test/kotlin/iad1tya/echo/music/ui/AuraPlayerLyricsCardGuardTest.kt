@@ -29,7 +29,9 @@ class AuraPlayerLyricsCardGuardTest {
     }
 
     @Test
-    fun `only the portrait phone page of the new design carries the card`() {
+    fun `the portrait phone page of the new design carries the card`() {
+        // Row 1206 changed this contract by the owner's order: the large-screen player carries it too, through
+        // AuraLyricsCardPage (see the test below); the phone's page keeps its own, unchanged.
         assertEquals("one card", 1, Regex("""AuraPlayerLyricsCard\(""").findAll(player).count())
         assertTrue(tidalBranch.contains("AuraPlayerLyricsCard("))
         // tidalLayout exists only for newDesignPlayer: never the wide, split, TV/car, immersive or full-screen shapes.
@@ -63,6 +65,44 @@ class AuraPlayerLyricsCardGuardTest {
         assertTrue(tidalBranch.contains("val lyricsCardLive = lyricsCardSeen || lyricsCardHeld"))
         // Review 4: the player opens on its cover again.
         assertTrue(player.contains("LaunchedEffect(state.isCollapsed) {\n        if (state.isCollapsed) lyricsCardScroll.scrollTo(0)\n    }"))
+    }
+
+    /**
+     * Row 1206 (owner 2026-12-14, tablet / open foldable: «NO ME SALEN LAS LETRAS DEBAJO DE LA PORTADA»): the card was only wired
+     * into the phone's portrait page (`tidalLayout`, which never exists in the split pane nor in the wide shape). Now the split
+     * pane and the wide shape with the cover on top of the controls scroll on into the same card, with the phone's rules.
+     */
+    @Test
+    fun `the large-screen player - split pane and wide shape - scrolls on into the same card`() {
+        assertTrue(player.contains("val largeLyricsCardWanted = newDesignOn && lyricsUnderCover && !isTvOrCar && !showInlineLyrics && !showVideoSurface"))
+        assertTrue(player.contains("val splitLyricsCardShown = largeLyricsCardWanted && inSplitPane"))
+        // Only with the cover on top of the controls: a tablet or an open foldable, never a rotated phone (too short).
+        assertTrue(player.contains("val wideLyricsCardShown = largeLyricsCardWanted && showQueuePane"))
+        assertEquals("split pane and wide shape", 2, Regex("""AuraLyricsCardPage\(""").findAll(player).count())
+        // Split pane: the same artwork and controls as its page always had, before the pinned path without the card.
+        val split = player.substringAfter("} else if (splitLyricsCardShown && tidalLayout == null) {").substringBefore("} else if (tidalLayout == null) {")
+        assertTrue(split.contains("AuraLyricsCardPage("))
+        assertTrue(split.contains("modifier = Modifier.weight(1f).fillMaxWidth(),\n                            ) {\n                                artworkContent(Modifier.weight(1f).fillMaxWidth())\n                                controlsContent(denseControls)"))
+        // Wide shape: the controls are composed once — inside the page with the card, or where they always were without it.
+        val wide = player.substringAfter("} else if (wideLyricsCardShown) {").substringBefore("} else if (showQueuePane) {")
+        assertTrue(wide.contains("AuraLyricsCardPage("))
+        assertTrue(wide.contains("controlsContent(true)\n                                        Spacer(Modifier.height(6.dp))\n                                        AuraEngineStatusBar()"))
+        assertTrue(player.contains("if (!wideLyricsCardShown) Column(\n                                horizontalAlignment = Alignment.CenterHorizontally,\n                                modifier = Modifier.fillMaxWidth().verticalScroll(wideControlsScroll),"))
+        // Both open the same full screen and come back to the card.
+        assertTrue(player.contains("val openLyricsFullFromCard: () -> Unit = {\n        lyricsFullFromCard = true\n        showInlineLyrics = true\n        isFullScreen = true\n    }"))
+        assertEquals(2, Regex("""onOpenFullScreen = openLyricsFullFromCard,""").findAll(player).count())
+        assertEquals("the player's one connection", 2, Regex("""connection = lyricsCardScrollConnection,""").findAll(player).count())
+        assertEquals("the player's one peek (phone, split, wide)", 3, Regex("""peek = lyricsCardPeek,""").findAll(player).count())
+        // The page: the box's height, then the card; the phone's rules for when its lyrics live (rule 7) and for the gestures.
+        val page = card.substringAfter("internal fun AuraLyricsCardPage(").substringBefore("internal fun Modifier.auraLyricsCardHeaderScrim(")
+        assertTrue(page.contains("val pageHeight = maxHeight"))
+        assertTrue(page.contains("Modifier.fillMaxWidth().height(pageHeight)"))
+        assertTrue(page.contains("Modifier.fillMaxSize()\n                .auraTrackPagePress(connection)\n                .nestedScroll(connection)\n                .verticalScroll(scroll)"))
+        assertTrue(page.contains("auraLyricsCardSeen(scroll.value, revealPx) && sheet.isExpanded &&\n                    queue.isCollapsed && !queue.contentWarm"))
+        assertTrue(page.contains("derivedStateOf { connection.pressed || scroll.isScrollInProgress || connection.queueFollows }"))
+        assertTrue(page.contains("held = busy && (seen || held)"))
+        assertTrue(page.contains("live = seen || held,"))
+        assertFalse("no clock of its own", page.contains("withFrame") || page.contains("delay("))
     }
 
     private fun auraLyricsCardSeenProbe(scrollPx: Int) =
