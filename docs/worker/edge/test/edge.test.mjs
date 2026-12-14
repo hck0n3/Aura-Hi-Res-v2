@@ -5,7 +5,7 @@ import { Miniflare } from "miniflare";
 import { webcrypto as c } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import worker, { triggerAutoheal, extractPlayerId, sanitizeConfig, watchYoutube, sendAlert, artistTags, normalizeArtist, sanitizeCanvas, canvasGet, canvasPut, validCanvasKey, askGet, askPut, sanitizeAsk, validAskKey, backupPut, backupGet, backupList, backupDelete, sanitizeJudge, judgeMessages, parseJudge, judgeRun, aiText, FLAGS } from "../src/index.js";
+import worker, { triggerAutoheal, reportAutoheal, appJwt, appKeyPkcs8, extractPlayerId, sanitizeConfig, watchYoutube, sendAlert, artistTags, normalizeArtist, sanitizeCanvas, canvasGet, canvasPut, validCanvasKey, askGet, askPut, sanitizeAsk, validAskKey, backupPut, backupGet, backupList, backupDelete, sanitizeJudge, judgeMessages, parseJudge, judgeRun, aiText, FLAGS } from "../src/index.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const b64 = (buf) => Buffer.from(buf).toString("base64");
@@ -127,6 +127,98 @@ test("autoheal trigger: a refusal or a dead network is reported, never thrown", 
   assert.equal(await triggerAutoheal({ GH_DISPATCH_TOKEN: "t" }, async () => { throw new Error("down"); }), "failed:network");
 });
 
+// A throwaway RSA key made for the test only, in both PEM shapes GitHub and openssl produce.
+const { generateKeyPairSync, createVerify } = await import("node:crypto");
+const rsa = generateKeyPairSync("rsa", { modulusLength: 2048 });
+const PKCS1 = rsa.privateKey.export({ type: "pkcs1", format: "pem" });
+const PKCS8 = rsa.privateKey.export({ type: "pkcs8", format: "pem" });
+
+function verifyJwt(jwt) {
+  const [h, p, s] = jwt.split(".");
+  const v = createVerify("RSA-SHA256");
+  v.update(`${h}.${p}`);
+  const fromUrl = (x) => Buffer.from(x.replace(/-/g, "+").replace(/_/g, "/"), "base64");
+  return { ok: v.verify(rsa.publicKey, fromUrl(s)), header: JSON.parse(fromUrl(h)), payload: JSON.parse(fromUrl(p)) };
+}
+
+test("GitHub App: the JWT is RS256, verifies with the App's public key, lives under 10 minutes, PKCS#1 or PKCS#8", async () => {
+  assert.deepEqual(Buffer.from(appKeyPkcs8(PKCS1)), rsa.privateKey.export({ type: "pkcs8", format: "der" }), "PKCS#1 wrapped exactly");
+  for (const pem of [PKCS1, PKCS8, PKCS1.replace(/\n/g, "\\n"), `  ${PKCS8}\r\n`]) {
+    const { ok, header, payload } = verifyJwt(await appJwt(" 123456 \n", pem, 1_800_000_000));
+    assert.ok(ok, "signature verifies");
+    assert.deepEqual(header, { alg: "RS256", typ: "JWT" });
+    assert.deepEqual(payload, { iat: 1_800_000_000 - 60, exp: 1_800_000_000 + 540, iss: "123456" });
+  }
+  assert.throws(() => appKeyPkcs8("not a key"));
+});
+
+function githubApp({ installationStatus = 200, tokenStatus = 201, dispatchStatus = 204 } = {}) {
+  const calls = [];
+  const doFetch = async (url, init = {}) => {
+    calls.push({ url, init });
+    if (url.endsWith("/installation")) return { status: installationStatus, json: async () => ({ id: 777 }) };
+    if (url.endsWith("/access_tokens")) return { status: tokenStatus, json: async () => ({ token: "ghs_minted" }) };
+    return { status: dispatchStatus };
+  };
+  return { calls, doFetch };
+}
+
+test("GitHub App: mints a one-repo Actions-only token for this run, then dispatches with it (preferred over the PAT)", async () => {
+  const { calls, doFetch } = githubApp();
+  const env = { GH_APP_ID: "123456", GH_APP_PRIVATE_KEY: PKCS1, GH_DISPATCH_TOKEN: "github_pat_never_used" };
+  assert.equal(await triggerAutoheal(env, doFetch), "dispatched");
+  assert.deepEqual(calls.map((c) => c.url), [
+    "https://api.github.com/repos/hck0n3/Aura-Hi-Res-v2/installation",
+    "https://api.github.com/app/installations/777/access_tokens",
+    "https://api.github.com/repos/hck0n3/Aura-Hi-Res-v2/actions/workflows/player-autoheal.yml/dispatches",
+  ]);
+  assert.ok(verifyJwt(calls[0].init.headers.authorization.slice(7)).ok, "the App authenticates with its JWT");
+  assert.equal(calls[1].init.method, "POST");
+  assert.deepEqual(JSON.parse(calls[1].init.body), { repositories: ["Aura-Hi-Res-v2"], permissions: { actions: "write" } });
+  assert.equal(calls[2].init.headers.authorization, "Bearer ghs_minted");
+  assert.deepEqual(JSON.parse(calls[2].init.body), { ref: "main", inputs: { source: "cloudflare" } });
+  for (const c of calls) assert.ok(c.init.headers["user-agent"]);
+
+  const known = githubApp();
+  assert.equal(await triggerAutoheal({ ...env, GH_APP_INSTALLATION_ID: "42" }, known.doFetch), "dispatched");
+  assert.equal(known.calls[0].url, "https://api.github.com/app/installations/42/access_tokens", "no lookup when the id is given");
+});
+
+test("GitHub App: every way it can fail is a result, never a throw", async () => {
+  const env = { GH_APP_ID: "1", GH_APP_PRIVATE_KEY: PKCS8 };
+  assert.equal(await triggerAutoheal({ ...env, GH_APP_PRIVATE_KEY: "garbage" }, githubApp().doFetch), "failed:app-key");
+  assert.equal(await triggerAutoheal(env, githubApp({ installationStatus: 404 }).doFetch), "failed:app-404");
+  assert.equal(await triggerAutoheal(env, githubApp({ tokenStatus: 401 }).doFetch), "failed:app-401");
+  assert.equal(await triggerAutoheal(env, githubApp({ dispatchStatus: 403 }).doFetch), "failed:403");
+  assert.equal(await triggerAutoheal(env, async () => { throw new Error("down"); }), "failed:network");
+});
+
+test("autoheal report: a failure is kept in KV, the owner hears once a day and only about what needs him", async () => {
+  const env = memEnv();
+  const sent = [];
+  const notify = async (_env, subject, text) => { sent.push({ subject, text }); return true; };
+  const day1 = Date.parse("2026-12-14T10:00:00Z");
+  assert.equal(await reportAutoheal(env, "dispatched", notify, day1), "ok");
+  assert.equal(await reportAutoheal(env, "skipped", notify, day1), "ok");
+  assert.equal(env.EDGE.m.size, 0, "nothing written while all is well");
+  assert.equal(await reportAutoheal(env, "failed:network", notify, day1), "recorded", "a network blip is not the owner's problem");
+  assert.equal(await reportAutoheal(env, "failed:502", notify, day1), "recorded");
+  assert.equal(sent.length, 0);
+  assert.deepEqual(JSON.parse(env.EDGE.m.get("autoheal:last-failure")), { result: "failed:502", at: "2026-12-14T10:00:00.000Z" });
+  assert.equal(await reportAutoheal(env, "failed:401", notify, day1), "alerted");
+  assert.equal(await reportAutoheal(env, "failed:403", notify, day1 + 1800e3), "recorded", "once a day");
+  assert.equal(await reportAutoheal(env, "failed:app-key", notify, day1 + 86400e3), "alerted", "next day again");
+  assert.equal(sent.length, 2);
+  assert.match(sent[0].text, /failed:401/);
+  assert.doesNotMatch(sent.map((x) => x.text).join(" "), /ghs_|github_pat_|BEGIN/, "never a secret in the alert");
+
+  const failing = memEnv();
+  assert.equal(await reportAutoheal(failing, "failed:404", async () => false, day1), "recorded");
+  assert.equal(failing.EDGE.m.get("autoheal:alerted:2026-12-14"), undefined, "a lost alert is retried by the next run");
+  const broken = { EDGE: { async get() { throw new Error("kv"); }, async put() { throw new Error("kv"); } } };
+  assert.equal(await reportAutoheal(broken, "failed:401", notify, day1), "recorded", "never throws");
+});
+
 test("autoheal trigger: the workflow it starts accepts exactly that dispatch (GitHub answers 422 to an unknown input)", async () => {
   const { readFileSync } = await import("node:fs");
   const wf = readFileSync(path.join(here, "../../../../.github/workflows/player-autoheal.yml"), "utf8");
@@ -143,7 +235,7 @@ test("cron: the YouTube watcher still runs, and the trigger runs next to it", as
     return new Response("x https://www.youtube.com/s/player/aaaaaaaa/player_ias.vflset/en_US/base.js y", { status: 200 });
   };
   try {
-    for (const [extra, github] of [[{}, 0], [{ GH_DISPATCH_TOKEN: "t" }, 1]]) {
+    for (const [extra, github] of [[{}, 0], [{ GH_DISPATCH_TOKEN: "t" }, 1], [{ GH_APP_ID: "1", GH_APP_PRIVATE_KEY: "garbage" }, 0]]) {
       urls.length = 0;
       const env = memEnv(extra);
       const pending = [];
@@ -153,6 +245,20 @@ test("cron: the YouTube watcher still runs, and the trigger runs next to it", as
       assert.equal(urls.filter((u) => u.startsWith("https://api.github.com/")).length, github);
       assert.ok(urls.includes("https://www.youtube.com/iframe_api"));
     }
+    // A refused dispatch is reported through the watcher's channel (Telegram here), and the cron still never throws.
+    globalThis.fetch = async (url) => {
+      urls.push(String(url));
+      if (String(url).startsWith("https://api.github.com/")) return new Response(null, { status: 401 });
+      if (String(url).startsWith("https://api.telegram.org/")) return new Response("{}", { status: 200 });
+      return new Response("x https://www.youtube.com/s/player/aaaaaaaa/player_ias.vflset/en_US/base.js y", { status: 200 });
+    };
+    urls.length = 0;
+    const env = memEnv({ GH_DISPATCH_TOKEN: "t", TELEGRAM_TOKEN: "1:a", TELEGRAM_CHAT: "2" });
+    const pending = [];
+    await worker.scheduled({ cron: "*/30 * * * *" }, env, { waitUntil: (p) => pending.push(p) });
+    await Promise.all(pending);
+    assert.equal(urls.filter((u) => u.startsWith("https://api.telegram.org/")).length, 1);
+    assert.ok(env.EDGE.m.get("autoheal:last-failure"));
   } finally {
     globalThis.fetch = realFetch;
   }

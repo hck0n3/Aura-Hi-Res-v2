@@ -23,7 +23,7 @@ La clave **pública** va a la app (`EDGE_PUBLIC_KEY` en `edge/EdgeConfig.kt`; pa
 | `PUT /v1/admin/config` | tú (`Authorization: Bearer ADMIN_TOKEN`) | `{flags:{letras:false}, notice:{id,titulo,texto,hasta}, minVersion}`. Solo se guardan los flags de la lista cerrada. |
 | `POST /v1/diag` | la app, **solo si el usuario pulsa «Enviar registro»** | cuerpo ≤ 1 MB, 7 días, 6 por IP y hora → `{code}` |
 | `GET /v1/diag/<code>` | tú | el registro |
-| cron `*/30` | — | mira si YouTube cambió el id del reproductor y avisa **una vez** por correo; con `GH_DISPATCH_TOKEN`, además arranca el robot «Player autoheal» de GitHub |
+| cron `*/30` | — | mira si YouTube cambió el id del reproductor y avisa **una vez** por correo; con una GitHub App (o `GH_DISPATCH_TOKEN`), además arranca el robot «Player autoheal» de GitHub |
 
 Ejemplo para apagar una función sin publicar versión:
 ```
@@ -34,32 +34,68 @@ Flags válidos: `cola_inteligente, portadas_animadas, pedir_musica, letras, sync
 
 ## Arrancar el robot de auto-reparación cada 30 minutos (fila 1202)
 El cron de GitHub ejecuta «Player autoheal» muy de vez en cuando (5 veces en 3 días); este Worker lo arranca cada 30 minutos
-con `workflow_dispatch`. El cron de GitHub se queda de respaldo. Sin el secreto, el Worker no hace nada nuevo.
+con `workflow_dispatch`. El cron de GitHub se queda de respaldo. Sin credenciales, el Worker no hace nada nuevo.
 
-1. **El token** (en GitHub): tu foto ▸ *Settings* ▸ *Developer settings* ▸ *Personal access tokens* ▸ *Fine-grained tokens* ▸
-   *Generate new token*. *Resource owner*: `hck0n3`. *Repository access*: *Only select repositories* ▸ `Aura-Hi-Res-v2`.
-   *Permissions* ▸ *Repository permissions* ▸ **Actions: Read and write** y nada más (GitHub añade solo *Metadata: Read-only*).
-   Ponle caducidad (p. ej. 1 año) y apúntala.
-   Por qué este permiso y no otro: con él solo se pueden arrancar, cancelar o borrar ejecuciones de workflows; **no** se puede
-   cambiar código ni crear etiquetas. (`repository_dispatch` necesitaría *Contents: write*, que sí deja subir código a `main`.)
-   Si alguna vez se filtrara: bórralo en esa misma página y crea otro.
-2. **El despliegue**, desde tu copia local (la que tiene el id real de KV en `wrangler.toml`; no lo cambies por el del repo):
+**Qué puede hacer de verdad la credencial del Worker.** El permiso «Actions: escribir» no sube código ni crea etiquetas, pero
+sí deja **arrancar cualquier workflow** del repositorio, también `gradle.yml` (que publica betas y versiones estables) y
+`player-publish.yml` (el «Publicar» manual de `player_configs.json`). Por eso hay dos formas de darle acceso, y no valen lo mismo:
+
+| | GitHub App (recomendada) | Token personal `GH_DISPATCH_TOKEN` (solo si no hay App) |
+|---|---|---|
+| Quién aparece como autor de la ejecución | `<nombre-de-la-app>[bot]` | **tú** |
+| ¿Puede sacar una beta o una estable con `gradle.yml`, o «Publicar»? | **No**: esos workflows exigen que quien los lanza seas tú (`github.triggering_actor == github.repository_owner`) | **Sí**: actúa como tú y esa comprobación no lo distingue |
+| Duración del acceso | una hora; el Worker pide uno nuevo en cada ejecución | lo que le pongas de caducidad |
+| Si se filtrara | borras la clave en la página de la App (o desinstalas la App) | lo borras en la página de tokens |
+
+> La comprobación «solo el dueño» de `gradle.yml` y `player-publish.yml` llega a `main` **solo cuando el dueño lo ordene**
+> (como cualquier cambio a `main`). Hasta entonces no está activa, así que **no pongas ninguna credencial al Worker antes de
+> ese merge**.
+
+### Con una GitHub App (recomendado)
+1. **Crear la App**: tu foto ▸ *Settings* ▸ *Developer settings* ▸ *GitHub Apps* ▸ *New GitHub App*.
+   - *GitHub App name*: el que quieras (p. ej. `aura-autoheal-hck0n3`). *Homepage URL*: la del repositorio.
+   - *Webhook*: **desmarca** *Active* (no hace falta).
+   - *Repository permissions* ▸ **Actions: Read and write**. Nada más (GitHub añade solo *Metadata: Read-only*).
+   - *Where can this GitHub App be installed?*: **Only on this account**. ▸ *Create GitHub App*.
+   - Apunta el **App ID** que aparece arriba.
+2. **La clave**: en la misma página, *Private keys* ▸ *Generate a private key*. Se descarga un `.pem`. Sirve tal cual (el Worker
+   entiende el formato `BEGIN RSA PRIVATE KEY` que da GitHub). Guárdalo fuera del repositorio.
+3. **Instalarla solo aquí**: menú de la App ▸ *Install App* ▸ tu cuenta ▸ **Only select repositories** ▸ `Aura-Hi-Res-v2` ▸
+   *Install*. El número del final de la URL de esa página (`…/installations/<número>`) es el *installation id* (opcional:
+   sin él, el Worker lo pregunta a GitHub en cada ejecución).
+4. **Guardar los secretos y desplegar**, desde tu copia local (la que tiene el id real de KV en `wrangler.toml`; no lo
+   cambies por el del repo), **después** de que estos cambios estén en `main`:
    ```
    cd docs/worker/edge
    # trae solo el código nuevo, sin tocar tu wrangler.toml:
-   git fetch origin && git checkout origin/<rama> -- src/index.js
-   npm test                                     # debe terminar con «fail 0»
-   npx wrangler secret put GH_DISPATCH_TOKEN    # pega el token del paso 1
+   git fetch origin && git checkout origin/main -- src/index.js test/edge.test.mjs
+   npm test                                                        # debe terminar con «fail 0»
+   npx wrangler secret put GH_APP_ID                               # el App ID del paso 1
+   Get-Content ruta\a\la-clave.pem -Raw | npx wrangler secret put GH_APP_PRIVATE_KEY   # PowerShell (en Linux: < la-clave.pem)
+   npx wrangler secret put GH_APP_INSTALLATION_ID                  # opcional, el número del paso 3
    npx wrangler deploy
    ```
-3. **Comprobarlo**: en GitHub ▸ *Actions* ▸ *Player autoheal* debe aparecer una ejecución nueva en la siguiente media hora
-   (lanzada por ti, con `source = cloudflare`). El workflow tiene que estar ya en `main` (GitHub solo arranca workflows de la
-   rama principal); hasta entonces GitHub contesta que no existe y no pasa nada.
-4. **Volver atrás**: `npx wrangler rollback` (vuelve a la versión anterior del Worker), o `npx wrangler secret delete GH_DISPATCH_TOKEN`
-   (el Worker sigue igual y deja de arrancar el robot).
+   La clave va **por tubería** desde el archivo (no pegada a mano: son muchas líneas). Si antes tenías `GH_DISPATCH_TOKEN`,
+   bórralo: `npx wrangler secret delete GH_DISPATCH_TOKEN` (con la App puesta ya no se usa).
+
+### Con un token personal (solo si no puedes usar la App)
+Tu foto ▸ *Settings* ▸ *Developer settings* ▸ *Personal access tokens* ▸ *Fine-grained tokens* ▸ *Generate new token*.
+*Resource owner*: `hck0n3`. *Repository access*: *Only select repositories* ▸ `Aura-Hi-Res-v2`. *Permissions* ▸
+**Actions: Read and write** y nada más. Ponle caducidad. Después `npx wrangler secret put GH_DISPATCH_TOKEN` y
+`npx wrangler deploy`. **Recuerda lo de la tabla:** quien tenga ese token puede lanzar una versión estable en tu nombre.
+
+### Comprobarlo y volver atrás
+- En GitHub ▸ *Actions* ▸ *Player autoheal* debe aparecer una ejecución nueva en la siguiente media hora, con
+  `source = cloudflare` (lanzada por `<app>[bot]` con la App, o por ti con el token). El workflow tiene que estar ya en `main`
+  (GitHub solo arranca workflows de la rama principal).
+- Si GitHub rechaza la credencial (caducada, borrada, App sin instalar), el Worker lo guarda en KV (`autoheal:last-failure`) y
+  te avisa por el mismo canal que el vigilante (Telegram, correo o ntfy) **como mucho una vez al día**.
+- **Volver atrás**: `npx wrangler rollback` (vuelve a la versión anterior del Worker), o borrar los secretos
+  (`npx wrangler secret delete GH_APP_PRIVATE_KEY` / `GH_DISPATCH_TOKEN`): el Worker sigue igual y deja de arrancar el robot.
 
 El Worker sigue sin resolver canciones y sin mandar código a los móviles: solo pide a GitHub que ejecute un workflow que ya
-existe. Para apagar el robot sin tocar el Worker: variable `AUTOHEAL_ENABLED` = `false` en GitHub (ver la fila 1202).
+existe. Para apagar el robot sin tocar el Worker: variable `AUTOHEAL_ENABLED` = `false` (también `off`, `0`, `no`, `falso`) en
+GitHub ▸ *Settings* ▸ *Secrets and variables* ▸ *Actions* ▸ *Variables* (ver la fila 1202).
 
 ## Aviso del vigilante por Telegram (recomendado)
 Crea un bot con `@BotFather` (`/newbot`), escríbele un mensaje, y guarda `TELEGRAM_TOKEN` y `TELEGRAM_CHAT` (tu id de chat) con `npx wrangler secret put`. `POST /v1/admin/test-alert` debe responder `"sent":true` y llegarte el mensaje al móvil.
