@@ -440,7 +440,7 @@ fun AuraAlbumScreen(
                             thumbnailUrl = album.album.thumbnailUrl,
                             seed = album.album.thumbnailUrl,
                             lean = lean,
-                            coverModifier = Modifier.auraSharedHeaderElement(AuraHeroKind.Album, album.album.id),
+                            coverModifier = Modifier.auraSharedHeaderElement(AuraSharedHeroKind.Album, album.album.id),
                             coverOverlay = if (albumCanvasEnabled &&
                                 (canvasArtwork?.animated != null || canvasArtwork?.videoUrl != null)
                             ) {
@@ -1057,7 +1057,7 @@ internal fun AuraAlbumHero(
                         size = heroWidth,
                         // Ronda 5: destino de la transición hero — ver AuraSharedTransition.kt.
                         modifier = if (albumId != null) {
-                            Modifier.auraSharedHeaderElement(AuraHeroKind.Album, albumId)
+                            Modifier.auraSharedHeaderElement(AuraSharedHeroKind.Album, albumId)
                         } else Modifier,
                         seed = seed,
                         shape = androidx.compose.ui.graphics.RectangleShape,
@@ -1786,7 +1786,7 @@ private fun AuraAlbumReleaseHeader(
             creditWraps = album.artists.size > 1,
             meta = meta,
             topPadding = auraReleaseHeaderTop(),
-            sleeveModifier = Modifier.auraSharedHeaderElement(AuraHeroKind.Album, album.album.id),
+            sleeveModifier = Modifier.auraSharedHeaderElement(AuraSharedHeroKind.Album, album.album.id),
             sleeve = { side ->
                 AuraReleaseSleeveCover(
                     thumbnailUrl = album.album.thumbnailUrl,
@@ -2047,7 +2047,7 @@ private fun AuraAlbumPreviewHeader(album: com.music.innertube.models.AlbumItem, 
         topPadding = auraReleaseHeaderTop(),
         sleeve = { side -> AuraReleaseSleeveCover(thumbnailUrl = album.thumbnail, side = side, seed = album.thumbnail) },
         // Row 1298: the cover also lands here while the songs are read (with the rich motion only: Ronda 5 never had it).
-        sleeveModifier = if (LocalAuraRichMotion.current) Modifier.auraSharedHeaderElement(AuraHeroKind.Album, album.id) else Modifier,
+        sleeveModifier = if (LocalAuraRichMotion.current) Modifier.auraSharedHeaderElement(AuraSharedHeroKind.Album, album.id) else Modifier,
         // Review: without a year the meta line is skipped; its room (the 4 dp and one labelMedium line) is kept, so the
         // buttons do not move when the real header's «Álbum · 2019 · 12 canciones · 48:31» arrives.
         extras = if (album.year == null) {

@@ -108,7 +108,7 @@ fun Modifier.auraSharedAlbumCoverElement(albumId: String): Modifier {
     val animatedVisibilityScope = LocalNavAnimatedVisibilityScope.current ?: return this
     // Row 1298: with the rich motion on, Inicio's album cards are origins like every other cover (only the tapped one).
     if (LocalAuraRichMotion.current) {
-        return auraSharedOrigin(sharedTransitionScope, animatedVisibilityScope, AuraHeroKind.Album.key(albumId))
+        return auraSharedOrigin(sharedTransitionScope, animatedVisibilityScope, AuraSharedHeroKind.Album.key(albumId))
     }
     return with(sharedTransitionScope) {
         this@auraSharedAlbumCoverElement.sharedBounds(
@@ -119,7 +119,7 @@ fun Modifier.auraSharedAlbumCoverElement(albumId: String): Modifier {
 }
 
 /** Row 1298: what a cover opens — its key names the page whose header it grows into. */
-enum class AuraHeroKind {
+enum class AuraSharedHeroKind {
     Album,
     Playlist,
     Artist;
@@ -160,7 +160,7 @@ private val AuraHeroBounds = object : BoundsTransform {
  * transition (Buscar never does: row 1024).
  */
 @Composable
-fun Modifier.auraSharedCoverElement(kind: AuraHeroKind, id: String): Modifier {
+fun Modifier.auraSharedCoverElement(kind: AuraSharedHeroKind, id: String): Modifier {
     if (!LocalAuraRichMotion.current) return this
     val sharedTransitionScope = LocalSharedTransitionScope.current ?: return this
     val animatedVisibilityScope = LocalNavAnimatedVisibilityScope.current ?: return this
@@ -172,8 +172,8 @@ fun Modifier.auraSharedCoverElement(kind: AuraHeroKind, id: String): Modifier {
  * rich motion is off; the other pages have none then.
  */
 @Composable
-fun Modifier.auraSharedHeaderElement(kind: AuraHeroKind, id: String): Modifier {
-    if (!LocalAuraRichMotion.current) return if (kind == AuraHeroKind.Album) auraSharedAlbumCoverElement(id) else this
+fun Modifier.auraSharedHeaderElement(kind: AuraSharedHeroKind, id: String): Modifier {
+    if (!LocalAuraRichMotion.current) return if (kind == AuraSharedHeroKind.Album) auraSharedAlbumCoverElement(id) else this
     val sharedTransitionScope = LocalSharedTransitionScope.current ?: return this
     val animatedVisibilityScope = LocalNavAnimatedVisibilityScope.current ?: return this
     return with(sharedTransitionScope) {
@@ -188,9 +188,9 @@ fun Modifier.auraSharedHeaderElement(kind: AuraHeroKind, id: String): Modifier {
 /** Row 1298: the YouTube item's cover as an origin, for the three kinds that open a page with a header. */
 @Composable
 internal fun Modifier.auraSharedYtItemCover(item: com.music.innertube.models.YTItem): Modifier = when (item) {
-    is com.music.innertube.models.AlbumItem -> auraSharedCoverElement(AuraHeroKind.Album, item.id)
-    is com.music.innertube.models.PlaylistItem -> auraSharedCoverElement(AuraHeroKind.Playlist, item.id)
-    is com.music.innertube.models.ArtistItem -> auraSharedCoverElement(AuraHeroKind.Artist, item.id)
+    is com.music.innertube.models.AlbumItem -> auraSharedCoverElement(AuraSharedHeroKind.Album, item.id)
+    is com.music.innertube.models.PlaylistItem -> auraSharedCoverElement(AuraSharedHeroKind.Playlist, item.id)
+    is com.music.innertube.models.ArtistItem -> auraSharedCoverElement(AuraSharedHeroKind.Artist, item.id)
     else -> this
 }
 

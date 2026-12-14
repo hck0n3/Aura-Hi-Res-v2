@@ -114,7 +114,7 @@ internal fun AuraLocalPlaylistReleaseHeader(
             topPadding = auraReleaseHeaderTop(),
             sleeve = { side -> cover(side) },
             // Row 1298: the list's cover grows here from the one tapped (a synced list answers to its YouTube id).
-            sleeveModifier = Modifier.auraSharedHeaderElement(AuraHeroKind.Playlist, playlist.playlist.browseId ?: playlist.playlist.id),
+            sleeveModifier = Modifier.auraSharedHeaderElement(AuraSharedHeroKind.Playlist, playlist.playlist.browseId ?: playlist.playlist.id),
             actions = {
                 AuraReleasePill(
                     icon = AuraIcons.Play,

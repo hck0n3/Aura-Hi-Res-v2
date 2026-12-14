@@ -1,6 +1,6 @@
 package iad1tya.echo.music.ui
 
-import iad1tya.echo.music.ui.newui.AuraHeroKind
+import iad1tya.echo.music.ui.newui.AuraSharedHeroKind
 import iad1tya.echo.music.ui.newui.AuraHeroOrigin
 import iad1tya.echo.music.ui.newui.auraRichMotion
 import java.io.File
@@ -32,10 +32,10 @@ class AuraHeroTransitionGuardTest {
 
     @Test
     fun `each kind has its own key and the album keeps Ronda 5's`() {
-        assertEquals("aura-album-cover-MPREb1", AuraHeroKind.Album.key("MPREb1"))
-        assertEquals("aura-playlist-cover-PL1", AuraHeroKind.Playlist.key("VLPL1"))
-        assertEquals(AuraHeroKind.Playlist.key("PL1"), AuraHeroKind.Playlist.key("VLPL1"))
-        assertEquals("aura-artist-cover-UC1", AuraHeroKind.Artist.key("UC1"))
+        assertEquals("aura-album-cover-MPREb1", AuraSharedHeroKind.Album.key("MPREb1"))
+        assertEquals("aura-playlist-cover-PL1", AuraSharedHeroKind.Playlist.key("VLPL1"))
+        assertEquals(AuraSharedHeroKind.Playlist.key("PL1"), AuraSharedHeroKind.Playlist.key("VLPL1"))
+        assertEquals("aura-artist-cover-UC1", AuraSharedHeroKind.Artist.key("UC1"))
     }
 
     @Test
@@ -57,7 +57,7 @@ class AuraHeroTransitionGuardTest {
         val origin = hero.substringAfter("fun Modifier.auraSharedCoverElement(").substringBefore("\n}\n")
         assertTrue(origin.contains("if (!LocalAuraRichMotion.current) return this"))
         val header = hero.substringAfter("fun Modifier.auraSharedHeaderElement(").substringBefore("\n}\n")
-        assertTrue(header.contains("if (!LocalAuraRichMotion.current) return if (kind == AuraHeroKind.Album) auraSharedAlbumCoverElement(id) else this"))
+        assertTrue(header.contains("if (!LocalAuraRichMotion.current) return if (kind == AuraSharedHeroKind.Album) auraSharedAlbumCoverElement(id) else this"))
         // The pressed cover is noted on the way down without consuming anything.
         assertTrue(hero.contains("awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)"))
         assertTrue(hero.contains("LocalSharedTransitionScope provides sharedTransitionScope.takeIf { enabled },"))
@@ -84,18 +84,18 @@ class AuraHeroTransitionGuardTest {
         val card = main("ui/newui/AuraHomeScreen.kt").substringAfter("internal fun AuraTypedYtCoverCard(")
         assertTrue(card.contains("imageModifier = if (heroCover && imageModifier === Modifier) Modifier.auraSharedYtItemCover(item) else imageModifier,"))
         val tabs = main("ui/newui/AuraLibraryTabs.kt")
-        assertTrue(tabs.contains("coverModifier = Modifier.auraSharedCoverElement(AuraHeroKind.Album, album.id),"))
-        assertTrue(tabs.contains("coverModifier = Modifier.auraSharedCoverElement(AuraHeroKind.Artist, artist.id),"))
-        assertTrue(tabs.contains("coverModifier = Modifier.auraSharedCoverElement(AuraHeroKind.Playlist, playlist.playlist.browseId ?: playlist.id),"))
+        assertTrue(tabs.contains("coverModifier = Modifier.auraSharedCoverElement(AuraSharedHeroKind.Album, album.id),"))
+        assertTrue(tabs.contains("coverModifier = Modifier.auraSharedCoverElement(AuraSharedHeroKind.Artist, artist.id),"))
+        assertTrue(tabs.contains("coverModifier = Modifier.auraSharedCoverElement(AuraSharedHeroKind.Playlist, playlist.playlist.browseId ?: playlist.id),"))
         val album = main("ui/newui/AuraAlbumScreen.kt")
-        assertEquals(2, album.split("Modifier.auraSharedHeaderElement(AuraHeroKind.Album, album.album.id)").size - 1)
+        assertEquals(2, album.split("Modifier.auraSharedHeaderElement(AuraSharedHeroKind.Album, album.album.id)").size - 1)
         assertFalse("the album page is never an origin of itself", album.contains("auraSharedAlbumCoverElement("))
-        assertTrue(main("ui/newui/AuraOnlinePlaylistScreen.kt").split("Modifier.auraSharedHeaderElement(AuraHeroKind.Playlist, playlist.id)").size - 1 == 2)
-        assertTrue(main("ui/newui/AuraBitChordReleaseLocalList.kt").contains("sleeveModifier = Modifier.auraSharedHeaderElement(AuraHeroKind.Playlist, playlist.playlist.browseId ?: playlist.playlist.id),"))
-        assertTrue(main("ui/newui/AuraLocalPlaylistScreen.kt").contains("coverModifier = Modifier.auraSharedHeaderElement(AuraHeroKind.Playlist, playlist.playlist.browseId ?: playlist.playlist.id),"))
+        assertTrue(main("ui/newui/AuraOnlinePlaylistScreen.kt").split("Modifier.auraSharedHeaderElement(AuraSharedHeroKind.Playlist, playlist.id)").size - 1 == 2)
+        assertTrue(main("ui/newui/AuraBitChordReleaseLocalList.kt").contains("sleeveModifier = Modifier.auraSharedHeaderElement(AuraSharedHeroKind.Playlist, playlist.playlist.browseId ?: playlist.playlist.id),"))
+        assertTrue(main("ui/newui/AuraLocalPlaylistScreen.kt").contains("coverModifier = Modifier.auraSharedHeaderElement(AuraSharedHeroKind.Playlist, playlist.playlist.browseId ?: playlist.playlist.id),"))
         val artist = main("ui/newui/AuraArtistScreen.kt")
-        assertTrue(artist.contains("photoModifier = Modifier.auraSharedHeaderElement(AuraHeroKind.Artist, viewModel.artistId),"))
-        assertTrue(artist.contains("coverModifier = Modifier.auraSharedHeaderElement(AuraHeroKind.Artist, viewModel.artistId),"))
+        assertTrue(artist.contains("photoModifier = Modifier.auraSharedHeaderElement(AuraSharedHeroKind.Artist, viewModel.artistId),"))
+        assertTrue(artist.contains("coverModifier = Modifier.auraSharedHeaderElement(AuraSharedHeroKind.Artist, viewModel.artistId),"))
         // The artist's photo flies with its scrim and its dissolve: the modifier sits before them on the photo's box.
         val header = main("ui/newui/AuraBitChordArtist.kt").substringAfter("internal fun AuraBitChordArtistHeader(").substringBefore("\n}\n")
         assertTrue(header.indexOf(".then(photoModifier)") in 0 until header.indexOf(".auraHeroDissolve("))
