@@ -180,10 +180,23 @@ class UpdateBannerRulesTest {
         val good = "Aura_antes_de_actualizar_20261201000000.backup"
         val partial = UpdateBannerRules.partialBackupName("Aura_antes_de_actualizar_20261212000000.backup")
         val folder = listOf(keep, maybeCut, good, partial, "mine.zip")
-        assertEquals("shrunk: only the unfinished temporary file goes", listOf(partial), UpdateBannerRules.backupsToDelete(folder, keep = keep, shrunk = true))
+        // Ninth review: shrunk deletes NOTHING, not even a `.part` — it may be the newest complete copy (Android closed Aura
+        // while it was being renamed or copied to its final name, next to a cut file with the final name).
+        assertEquals("shrunk: nothing goes", emptyList<String>(), UpdateBannerRules.backupsToDelete(folder, keep = keep, shrunk = true))
+        val killedMidCopy = listOf("Aura_antes_de_actualizar_20261210000000.backup", "Aura_antes_de_actualizar_20261210000000.backup.part")
+        assertEquals(emptyList<String>(), UpdateBannerRules.backupsToDelete(killedMidCopy, keep = "Aura_antes_de_actualizar_20261214000000.backup", shrunk = true))
         assertEquals("not shrunk: every earlier copy goes after a good one", listOf(maybeCut, good, partial), UpdateBannerRules.backupsToDelete(folder, keep = keep))
         assertFalse("never the new copy", keep in UpdateBannerRules.backupsToDelete(folder, keep = keep))
         assertFalse("never another file", "mine.zip" in UpdateBannerRules.backupsToDelete(folder, keep = keep))
+    }
+
+    @Test
+    fun `a finished part goes only once its byte copy is verified by size`() {
+        assertEquals(UpdateBannerRules.CopyCheck.VERIFIED, UpdateBannerRules.copyCheck(written = 4096L, sourceSize = 4096L))
+        assertEquals("cut or wrong size: the target goes, the part stays", UpdateBannerRules.CopyCheck.FAILED, UpdateBannerRules.copyCheck(1000L, 4096L))
+        assertEquals("nothing written (or the copy threw)", UpdateBannerRules.CopyCheck.FAILED, UpdateBannerRules.copyCheck(-1L, 4096L))
+        assertEquals(UpdateBannerRules.CopyCheck.FAILED, UpdateBannerRules.copyCheck(0L, 0L))
+        assertEquals("no size to compare: the part stays", UpdateBannerRules.CopyCheck.UNVERIFIED, UpdateBannerRules.copyCheck(4096L, 0L))
     }
 
     @Test
@@ -234,14 +247,15 @@ class UpdateBannerRulesTest {
         assertEquals(listOf("Aura_antes_de_actualizar_20261201000000.backup"), UpdateBannerRules.backupsToDelete(folder, keep = name))
         // Row 1176: a library under half its last copied size deletes no earlier copy.
         assertEquals(emptyList<String>(), UpdateBannerRules.backupsToDelete(folder, keep = name, shrunk = true))
-        // Sixth review: a copy is written under a temporary name; one left by a write that never finished always goes, even
-        // with a shrunk library, and never anything else ending in .part.
+        // Sixth review: a copy is written under a temporary name, and nothing else ending in .part is ever ours. Ninth review:
+        // a `.part` left behind may be complete, so it goes only after a good copy with a library that did not shrink.
         val partial = UpdateBannerRules.partialBackupName("Aura_antes_de_actualizar_20261210000000.backup")
         assertEquals("Aura_antes_de_actualizar_20261210000000.backup.part", partial)
         assertTrue(UpdateBannerRules.isPartialBackup(partial))
         assertFalse("a finished copy is not partial", UpdateBannerRules.isPreUpdateBackup(partial))
         assertFalse(UpdateBannerRules.isPartialBackup("mine.part"))
-        assertEquals(listOf(partial), UpdateBannerRules.backupsToDelete(folder + partial + "mine.part", keep = name, shrunk = true))
+        assertEquals(emptyList<String>(), UpdateBannerRules.backupsToDelete(folder + partial + "mine.part", keep = name, shrunk = true))
+        assertEquals(listOf("Aura_antes_de_actualizar_20261201000000.backup", partial), UpdateBannerRules.backupsToDelete(folder + partial + "mine.part", keep = name))
         assertTrue(UpdateBannerRules.libraryShrunk(librarySize = 40, lastFullSize = 100))
         assertFalse(UpdateBannerRules.libraryShrunk(60, 100))
         assertFalse("no reference yet", UpdateBannerRules.libraryShrunk(1, 0))

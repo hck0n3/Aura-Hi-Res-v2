@@ -118,25 +118,28 @@ object UpdateBackup {
     }
 
     /**
-     * The finished [part] copied byte for byte to [name]; null (both removed) when the copy failed or is not the same size.
-     * A copy cut short by Android closing Aura keeps the final name until the next copy that may delete earlier ones.
+     * The finished [part] copied byte for byte to [name]; null when the copy failed or is not the same size — then the
+     * target goes and the COMPLETE [part] stays (ninth review: it may be the newest good copy). The [part] goes only once
+     * the copy is verified by size against what the provider reports for it; a provider that reports no size keeps it
+     * until a later good copy without a shrunk library removes it ([UpdateBannerRules.backupsToDelete]). A copy cut short
+     * by Android closing Aura keeps the final name, next to its complete [part], until such a later copy.
      */
     private fun copyFinished(ctx: Context, dir: DocumentFile, part: DocumentFile, name: String): DocumentFile? {
-        val target = runCatching { dir.createFile(MIME, name) }.getOrNull()
-        val copied = target != null && runCatching {
+        val target = runCatching { dir.createFile(MIME, name) }.getOrNull() ?: return null
+        val written = runCatching {
             val resolver = ctx.contentResolver
-            val written = (resolver.openInputStream(part.uri) ?: throw java.io.IOException("no source")).use { input ->
+            (resolver.openInputStream(part.uri) ?: throw java.io.IOException("no source")).use { input ->
                 (resolver.openOutputStream(target.uri) ?: throw java.io.IOException("no target")).use { input.copyTo(it) }
             }
-            // The size the provider reports for the finished file, when it reports one (some report 0).
-            val source = part.length()
-            written > 0L && (source <= 0L || written == source)
-        }.getOrDefault(false)
-        runCatching { part.delete() }
-        if (!copied) {
-            target?.let { runCatching { it.delete() } }
+        }.getOrDefault(-1L)
+        // The size the provider reports for the finished file, when it reports one (some report 0).
+        val source = runCatching { part.length() }.getOrDefault(0L)
+        val copy = UpdateBannerRules.copyCheck(written, source)
+        if (copy == UpdateBannerRules.CopyCheck.FAILED) {
+            runCatching { target.delete() }
             return null
         }
+        if (copy == UpdateBannerRules.CopyCheck.VERIFIED) runCatching { part.delete() }
         return target
     }
 
@@ -200,12 +203,13 @@ object UpdateBackup {
         val written = runCatching {
             if (!dir.isDirectory && !dir.mkdirs()) throw java.io.IOException("no folder")
             BackupRestoreViewModel.LibraryBackupZip.write(ctx, MusicDatabaseEntryPoint.get(ctx), Uri.fromFile(partial))
-            if (!partial.renameTo(target)) throw java.io.IOException("rename failed")
         }
         if (written.isFailure) {
             runCatching { partial.delete() }
             return Outcome.FAILED
         }
+        // Ninth review: the ZIP is complete; if the rename fails the temporary file is kept, it may be the newest good copy.
+        if (!runCatching { partial.renameTo(target) }.getOrDefault(false)) return Outcome.FAILED
         val names = dir.listFiles()?.filter { it.isFile }?.map { it.name }.orEmpty()
         UpdateBannerRules.backupsToDelete(names, keep = name, shrunk = shrunk).forEach { runCatching { File(dir, it).delete() } }
         return Outcome.WRITTEN

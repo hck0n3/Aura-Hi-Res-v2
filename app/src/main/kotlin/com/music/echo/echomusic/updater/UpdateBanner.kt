@@ -349,7 +349,10 @@ fun UpdateBannerHost(offer: UpdateOffer?, shown: Boolean, modifier: Modifier = M
             val sessionId = withContext(Dispatchers.IO) { UpdateSessionInstaller.install(context, file, version, waiting) }
             if (sessionId == -1) {
                 step = UpdateBannerRules.Step.NONE
-                openSystemInstaller(context, file)
+                // Ninth review of row 1244: the same rule as a failed session's answer — the copy can take seconds, and the
+                // user may have opened the player or another app meanwhile; the card then just offers «Instalar» again.
+                val resumed = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+                if (UpdateBannerRules.openInstallerOnFailure(cardVisible, resumed)) openSystemInstaller(context, file)
             } else if (sessionId == UpdateSessionInstaller.ALREADY_INSTALLING) {
                 // Fifth review of row 1244: a session of Aura's may still be installing (or waiting for the user); the card
                 // never stays on «Instalando…» without a way out — back to «Instalar», and that session's answer still arrives.

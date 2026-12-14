@@ -126,6 +126,12 @@ class UpdateBannerGuardTest {
         assertTrue(banner.contains("is UpdateSessionInstaller.Result.Failed -> {"))
         assertTrue(banner.contains("openSystemInstaller(context, File(it.filePath))"))
         // Sixth review of row 1244: only while the card is on screen — postponed or hidden, the installer never pops up.
+        // Ninth review: a session that could not even be opened (-1) falls back under the same rule.
+        val noSession = banner.after("if (sessionId == -1) {").before("} else if (sessionId == UpdateSessionInstaller.ALREADY_INSTALLING) {")
+        assertTrue(noSession.contains("val resumed = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)"))
+        assertTrue(noSession.contains("if (UpdateBannerRules.openInstallerOnFailure(cardVisible, resumed)) openSystemInstaller(context, file)"))
+        assertEquals("every system-installer fallback goes through the rule", 2, Regex("openInstallerOnFailure\\(cardVisible, resumed\\)").findAll(banner).count())
+        assertEquals(3, Regex("openSystemInstaller\\(").findAll(banner).count())
         assertTrue(banner.after("is UpdateSessionInstaller.Result.Failed -> {").before("openSystemInstaller(context, File(it.filePath))")
             .contains("if (UpdateBannerRules.openInstallerOnFailure(cardVisible, resumed)) {"))
         // Seventh review: and with Aura in front, read at the moment of the failure.
@@ -240,14 +246,20 @@ class UpdateBannerGuardTest {
         assertTrue(backup.contains("val file = if (runCatching { part.renameTo(name) }.getOrDefault(false)) part else copyFinished(ctx, dir, part, name)"))
         val copy = backup.after("private fun copyFinished(").before("private fun writePublic(")
         assertFalse(copy.contains("LibraryBackupZip"))
-        assertTrue(copy.contains("written > 0L && (source <= 0L || written == source)"))
+        // Ninth review: the complete `.part` goes only after a size-verified copy; never on the failed path.
+        assertTrue(copy.contains("val copy = UpdateBannerRules.copyCheck(written, source)"))
+        assertTrue(copy.contains("if (copy == UpdateBannerRules.CopyCheck.VERIFIED) runCatching { part.delete() }"))
+        assertEquals(1, Regex("part\\.delete\\(\\)").findAll(copy).count())
+        assertFalse(copy.after("if (copy == UpdateBannerRules.CopyCheck.FAILED) {").before("return null").contains("part.delete()"))
         // Eighth review (row 1176): no file is judged by reading it (size or tail) before deciding what to delete; only names
         // and the library's size decide, in the SAF folder, MediaStore and Android 8–9's folder.
         assertFalse(backup.contains("FileChannel"))
         assertFalse(backup.contains("readTail"))
         assertFalse(backup.contains("incomplete"))
         assertEquals(3, Regex("UpdateBannerRules\\.backupsToDelete\\([^\\n]*shrunk").findAll(backup).count())
-        assertTrue(backup.contains("LibraryBackupZip.write(ctx, MusicDatabaseEntryPoint.get(ctx), Uri.fromFile(partial))\n            if (!partial.renameTo(target)) throw java.io.IOException(\"rename failed\")"))
+        assertTrue(backup.contains("LibraryBackupZip.write(ctx, MusicDatabaseEntryPoint.get(ctx), Uri.fromFile(partial))"))
+        // Ninth review: Android 8–9 — a failed rename after a finished ZIP keeps the temporary file (no delete on that path).
+        assertTrue(backup.contains("if (!runCatching { partial.renameTo(target) }.getOrDefault(false)) return Outcome.FAILED"))
         assertTrue(backup.contains("put(MediaStore.Downloads.IS_PENDING, 1)"))
         assertTrue(backup.contains("if (size == 0) {"))
         // Row 19: never while a restore copies song.db; the card then does not install.

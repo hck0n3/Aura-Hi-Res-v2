@@ -251,14 +251,32 @@ object UpdateBannerRules {
         name.endsWith(PARTIAL_SUFFIX) && isPreUpdateBackup(name.removeSuffix(PARTIAL_SUFFIX))
 
     /**
-     * Only the newest pre-update copy is kept: every OTHER file of that name pattern goes, never a file of any other name.
-     * [shrunk] (row 1176): the library is under half its last copied size, so NO earlier copy is deleted — whatever its
-     * content looks like (eighth review: a «looks cut» guess read through a cloud provider that reports size 0 deleted good
-     * copies; a cut copy kept is harmless, a good one deleted is not). Temporary copies left by an unfinished write
-     * ([isPartialBackup]) always go: by their name, they never were a finished copy.
+     * Only the newest pre-update copy is kept: every OTHER file of that name pattern goes, and the temporary ones
+     * ([isPartialBackup]) too — never a file of any other name, never [keep]. [shrunk] (row 1176): the library is under half
+     * its last copied size, so NOTHING is deleted, whatever a file's name or content looks like (eighth review: a «looks
+     * cut» guess deleted good copies; ninth review: a `.part` can be the newest COMPLETE copy — the ZIP was finished and
+     * Android closed Aura while it was being renamed or copied to its final name, or its removal failed). A file kept by
+     * mistake is harmless; a good copy deleted is not.
      */
+    /** Ninth review: the byte copy of a finished `.part` to its final name, judged by what was written and the source's size. */
+    enum class CopyCheck {
+        /** Nothing or the wrong amount written: the target goes, the complete `.part` stays. */
+        FAILED,
+        /** Same size as the source reports: the `.part` may go. */
+        VERIFIED,
+        /** Written, but the provider reports no size to compare with: kept as the copy, and the `.part` stays too. */
+        UNVERIFIED,
+    }
+
+    fun copyCheck(written: Long, sourceSize: Long): CopyCheck = when {
+        written <= 0L -> CopyCheck.FAILED
+        sourceSize <= 0L -> CopyCheck.UNVERIFIED
+        written == sourceSize -> CopyCheck.VERIFIED
+        else -> CopyCheck.FAILED
+    }
+
     fun backupsToDelete(names: List<String>, keep: String, shrunk: Boolean = false): List<String> =
-        names.filter { it != keep && (isPartialBackup(it) || (!shrunk && isPreUpdateBackup(it))) }
+        if (shrunk) emptyList() else names.filter { it != keep && (isPartialBackup(it) || isPreUpdateBackup(it)) }
 
     /** Row 1176's rule, the same as the automatic copies' ([iad1tya.echo.music.backup.AutoBackupPolicy.isShrunk]). */
     fun libraryShrunk(librarySize: Int, lastFullSize: Int): Boolean =
