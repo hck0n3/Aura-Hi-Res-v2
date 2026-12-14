@@ -90,6 +90,12 @@ object ArtistSectionBuffer {
     var appleAdditions: List<YTItem> = emptyList()
 
     /**
+     * Row 1239: the YouTube Music list behind the «Aparece en» «Ver todo» of the artist page [liveAlbumsArtistId] opened last (null for
+     * any other): other artists' records — never completed with, nor counted as, his discography; [appleAdditions] are the stores' guests.
+     */
+    var guestBrowseId: String? = null
+
+    /**
      * Owner 2026-12-08 («hay EP repetidos que están donde están todos los álbumes»): what the Singles & EP shelf of the artist page
      * [liveAlbumsArtistId] shows (its items and Apple's additions to it), set when that page's Albums «Ver todos» opens; empty for any
      * other list, and when the page has no such shelf (then the Albums list keeps completing EPs and singles, row 16).

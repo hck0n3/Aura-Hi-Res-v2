@@ -961,6 +961,11 @@ constructor(
     private val appleAdditions: List<YTItem> =
         if (artistId != null && ArtistSectionBuffer.liveAlbumsArtistId == artistId) ArtistSectionBuffer.appleAdditions else emptyList()
 
+    // Row 1239: this list is YouTube Music's own behind the artist page's «Aparece en» «Ver todo» — other artists' records: never
+    // completed with nor counted as his discography (his own albums were added to it); [appleAdditions] are the stores' guests.
+    private val guestList: Boolean =
+        artistId != null && ArtistSectionBuffer.liveAlbumsArtistId == artistId && ArtistSectionBuffer.guestBrowseId == browseId
+
     // Row 971: the view counts of the artist-page shelf this list was opened from. Empty for any other list.
     private val shelfViewCounts: Map<String, String> =
         if (artistId != null && ArtistSectionBuffer.liveAlbumsArtistId == artistId) ArtistSectionBuffer.shelfViewCounts else emptyMap()
@@ -1013,6 +1018,7 @@ constructor(
      */
     private fun holdNamesakes(baseItems: List<YTItem>, singles: Boolean) {
         val id = artistId ?: return
+        if (guestList) return
         val albums = baseItems.filterIsInstance<AlbumItem>()
         if (singles) {
             ArtistHomonyms.note(id, emptyList(), albums.map { it.title }, page = false)
@@ -1543,7 +1549,7 @@ constructor(
                             }
                         }
                     }
-                    if (baseItems.any { it is AlbumItem }) {
+                    if (baseItems.any { it is AlbumItem } && !guestList) {
                         // Key by artist AND browse: the same artist's Albums and Singles/EP see-all screens
                         // share artistId but differ by browseId. Keying by artistId alone made opening one
                         // section serve the OTHER's cached list (albums showing under Singles).

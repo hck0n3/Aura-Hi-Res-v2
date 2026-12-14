@@ -7520,3 +7520,8 @@ Orden del dueño: «En tu año en aura las playlist no se ven con el nuevo dise�
 | TV ▸ «Tus listas por género» (estante) | Cada tarjeta lleva el marco de las listas de Aura con la primera portada del género; su nombre, «N canciones», el toque y el foco del mando, igual. |
 
 Sin cambios: los accesos de arriba de la página (la ficha «Canciones» con sus cuatro portadas, artistas, álbumes, géneros), las cifras, las historias y las imágenes para compartir, la tarjeta de Inicio y la «Ver todo» de la TV.
+> **Fila 1239 (2026-12-14), Artista ▸ «Aparece en»:** se suman todos los discos de «Aparece en» de Spotify (antes solo los primeros
+> que da su resumen y como mucho 15), sin repetir los que ya da Apple Music aunque cambie la edición, el año o el crédito de un
+> recopilatorio («Various Artists» / «Varios artistas»). Siguen saliendo solo los que existen en YouTube Music. Su «Ver todo»,
+> cuando abre la lista de YouTube Music, también muestra al final los discos que la página añadió de Apple Music y Spotify, y ya no
+> añade álbumes propios del artista que no son colaboraciones. Nada se quita ni se oculta.

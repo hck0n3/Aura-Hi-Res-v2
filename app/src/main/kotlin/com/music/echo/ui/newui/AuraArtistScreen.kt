@@ -2571,7 +2571,16 @@ internal fun auraArtistOpenSectionAll(
     ArtistSectionBuffer.liveAlbums = (artistExtras?.liveAlbums.orEmpty() + artistExtras?.compilations.orEmpty().filterIsInstance<AlbumItem>())
         .takeIf { sectionItems.any { item -> item is AlbumItem } && ownShelf }
         .orEmpty()
-    ArtistSectionBuffer.appleAdditions = ArtistExtraSources.additionsFor(section.title, artistExtras).takeIf { ownShelf }.orEmpty()
+    // Row 1239 (owner, beta 19: «"Aparece en"… autocompletes de verdad»): the «Aparece en» «Ver todo» opened on YouTube Music's own list
+    // ([ArtistSectionBuffer.guestBrowseId]) also shows the Apple / Spotify records the page added to the shelf, and is no discography.
+    val guestShelf = isArtistGuestSectionTitle(section.title)
+    val storeGuests = artistExtras?.appearsOn.orEmpty().mapTo(HashSet()) { it.id }
+    ArtistSectionBuffer.appleAdditions = when {
+        ownShelf -> ArtistExtraSources.additionsFor(section.title, artistExtras)
+        guestShelf -> sectionItems.filter { it.id in storeGuests }
+        else -> emptyList()
+    }
+    ArtistSectionBuffer.guestBrowseId = section.moreEndpoint?.browseId?.takeIf { guestShelf }
     ArtistSectionBuffer.singlesShelf = pageSections.firstOrNull { ArtistExtraSources.isSinglesShelf(it.title) }
         // Only a shelf with albums of its own: its «Ver todos» is the one that completes the EPs and singles.
         ?.takeIf { singles -> ownShelf && ArtistExtraSources.isAlbumsShelf(section.title) && singles.items.any { it is AlbumItem } }

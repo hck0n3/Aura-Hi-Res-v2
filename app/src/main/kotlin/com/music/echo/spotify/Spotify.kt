@@ -1689,14 +1689,14 @@ object Spotify {
     /**
      * Owner 2026-12-08: the records of other artists [artistId] appears on (Spotify's «Aparece en»), one page of [limit]: the raw
      * `artistUnion` of `queryArtistAppearsOn` (its `relatedContent.appearsOn`), read by [iad1tya.echo.music.spotify.SpotifyArtistInfo].
-     * No `order` variable: the query refuses one.
+     * No `order` variable: the query refuses one. Row 1239: the page at [offset] (psst pages it so, 50 a time, up to `totalCount`).
      */
-    suspend fun artistAppearsOn(artistId: String, limit: Int = 50): Result<JsonObject> =
+    suspend fun artistAppearsOn(artistId: String, limit: Int = 50, offset: Int = 0): Result<JsonObject> =
         runCatching {
             val vars =
                 buildJsonObject {
                     put("uri", "spotify:artist:$artistId")
-                    put("offset", 0)
+                    put("offset", offset)
                     put("limit", limit)
                 }
             graphqlPost(operationName = "queryArtistAppearsOn", variables = vars)

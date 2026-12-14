@@ -1156,8 +1156,15 @@ object ArtistExtraSources {
     /** The id prefix of a Spotify release among the Apple ones ([withSpotifyReleases]): `sp:<Spotify album id>`. */
     const val SPOTIFY_ID_PREFIX = "sp:"
 
-    /** Rule 7: each Spotify «Aparece en» record is one YouTube Music search; at most this many join Apple's, in Spotify's order. */
-    const val MAX_SPOTIFY_APPEARS_ON = 15
+    /**
+     * Rule 7: each Spotify «Aparece en» record is one YouTube Music search; at most this many are read and join Apple's, in Spotify's
+     * order. Row 1239 (owner, beta 19: «autocompleta de verdad»): the 200 that bound Apple's own lookup of them
+     * ([AppleMusicArtistPage.LOOKUP_CAP]), no longer 15.
+     */
+    const val MAX_SPOTIFY_APPEARS_ON = AppleMusicArtistPage.LOOKUP_CAP
+
+    /** Row 1239: a compilation's credit in place of its artists («Various Artists», Apple's «Varios artistas»): one record by title. */
+    private val VARIOUS_ARTISTS = setOf("various artists", "varios artistas", "varios interpretes")
 
     /** The guests a title credits in brackets: «(feat. A & B)», «[ft. A]» — never a «with» / «con» of the title itself. */
     private val GUEST_PART = Regex("""[(\[]\s*(?:feat\.?|ft\.?|featuring)\s+([^)\]]+)[)\]]""", RegexOption.IGNORE_CASE)
@@ -1301,6 +1308,8 @@ object ArtistExtraSources {
         fun primary(credit: String?) = ArtistDiscography.fold(credit?.split(CREDIT_SPLIT)?.firstOrNull()?.trim().orEmpty())
         val appleKeys = apple.appearsOn.mapTo(HashSet()) { albumKey(it.title) + "|" + primary(it.subtitle) }
         val appleTitles = apple.appearsOn.mapTo(HashSet()) { albumKey(it.title) }
+        // Row 1239: Apple's compilations credit «Various Artists» (or its translation), Spotify's may name the lead: one record by title.
+        val appleVarious = apple.appearsOn.filter { primary(it.subtitle) in VARIOUS_ARTISTS }.mapTo(HashSet()) { albumKey(it.title) }
         val added = spotify.mapNotNull { entry ->
             val key = albumKey(entry.release.name)
             val credit = entry.artists.joinToString(", ")
@@ -1309,6 +1318,7 @@ object ArtistExtraSources {
                 key.isEmpty() -> null
                 artist.isNotEmpty() && ArtistDiscography.fold(entry.artists.firstOrNull().orEmpty()) == artist -> null
                 "$key|$lead" in appleKeys || (lead.isEmpty() && key in appleTitles) -> null
+                key in appleVarious || (lead in VARIOUS_ARTISTS && key in appleTitles) -> null
                 else -> AppleMusicArtistPage.Album(SPOTIFY_ID_PREFIX + entry.release.id, entry.release.name, credit.ifEmpty { null }, entry.release.artwork)
             }
         }.distinctBy { albumKey(it.title) + "|" + primary(it.subtitle) }.take(MAX_SPOTIFY_APPEARS_ON)

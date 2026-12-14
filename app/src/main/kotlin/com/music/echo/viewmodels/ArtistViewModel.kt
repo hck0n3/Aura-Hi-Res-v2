@@ -837,16 +837,17 @@ class ArtistViewModel @Inject constructor(
                 // Second review: what the proof took away from that copy stays away on the phone, even when nothing is left
                 // ([extrasProofReplaces]: an empty answer otherwise never replaces a kept one).
                 if (base != previous) extrasProofReplaces.add(artistId)
-                val resolved = ArtistExtraSources.resolve(
-                    apple = ArtistExtraSources.withSpotifyAppearsOn(
-                        ArtistExtraSources.withDeezerReleases(
-                            ArtistExtraSources.withSpotifyReleases(appleOwn, spotifyOwn?.discography.orEmpty(), name),
-                            deezerOwn,
-                            name,
-                        ),
-                        spotifyOwn?.appearsOn.orEmpty(),
+                val stores = ArtistExtraSources.withSpotifyAppearsOn(
+                    ArtistExtraSources.withDeezerReleases(
+                        ArtistExtraSources.withSpotifyReleases(appleOwn, spotifyOwn?.discography.orEmpty(), name),
+                        deezerOwn,
                         name,
                     ),
+                    spotifyOwn?.appearsOn.orEmpty(),
+                    name,
+                )
+                val resolved = ArtistExtraSources.resolve(
+                    apple = stores,
                     artistName = name,
                     artistChannelId = page.artist.id,
                     artistChannelIds = channelIds(page),
@@ -930,6 +931,12 @@ class ArtistViewModel @Inject constructor(
                         }
                     },
                     albumSongs = { id -> YouTube.album(id).getOrNull()?.songs },
+                )
+                // Row 1239: counts only (AGENTS rule 4) — Apple's and Spotify's «Aparece en» records, the two joined without repeats, and
+                // those found on YouTube Music (only those are shown).
+                timber.log.Timber.tag("ArtistExtras").i(
+                    "APPEARS_ON apple=%d spotify=%d merged=%d matched=%d",
+                    appleOwn.appearsOn.size, spotifyOwn?.appearsOn?.size ?: 0, stores.appearsOn.size, resolved.extras.appearsOn.size,
                 )
                 // A partial run keeps what an earlier one found. Owner 2026-12-04: a complete run that checks the copy kept on the phone
                 // replaces it — what Apple no longer lists goes — never with nothing.

@@ -186,6 +186,31 @@ object SpotifyArtistInfo {
         }.distinctBy { it.release.id }
     }
 
+    /** Row 1239: the records `queryArtistAppearsOn` is asked for a page at a time (psst's page). */
+    const val APPEARS_ON_PAGE = 50
+
+    /**
+     * Row 1239 (owner, beta 19: «"Aparece en"… lo comparo con Apple Music y Spotify y nada que ver»): every page of Spotify's «Aparece en»
+     * ([page]: the `artistUnion` at an offset, null when unanswered), [APPEARS_ON_PAGE] at a time from 0, until its `totalCount`, an
+     * empty page or [iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.MAX_SPOTIFY_APPEARS_ON] — then the overview's [preview]
+     * (its first records), each record once, in Spotify's order. An unanswered page keeps what came before it; none answered: [preview].
+     */
+    internal suspend fun allAppearsOn(preview: List<AppearsOn>, page: suspend (offset: Int) -> JsonObject?): List<AppearsOn> {
+        val max = iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.MAX_SPOTIFY_APPEARS_ON
+        val read = ArrayList<AppearsOn>()
+        var offset = 0
+        while (offset < max) {
+            val union = page(offset) ?: break
+            val section = union["relatedContent"].obj()?.get("appearsOn").obj()
+            if (section?.get("items").arr().isNullOrEmpty()) break
+            read += appearsOnOf(union)
+            offset += APPEARS_ON_PAGE
+            val total = section?.get("totalCount").str()?.toIntOrNull()
+            if (total != null && offset >= total) break
+        }
+        return (read + preview).distinctBy { it.release.id }.take(max)
+    }
+
     /** The parts of one `artistUnion` (see [Spotify.artistOverview]) the artist page uses; null when it is not an artist. */
     fun parseOverview(artistUnion: JsonObject, spotifyId: String, artistName: String): Info? = runCatching {
         if (artistUnion["profile"].obj() == null) return@runCatching null
@@ -221,15 +246,15 @@ object SpotifyArtistInfo {
         val id = pickArtistId(found.artists?.items.orEmpty(), name) ?: return Outcome(null, failed = false)
         val overview = withReadToken(context) { Spotify.artistOverview(id) } ?: return Outcome(null, failed = true)
         val info = parseOverview(overview, id, name)
-        // Owner 2026-12-08: the overview may not carry «Aparece en»; then, for the artist page only ([withAppearsOn]), one page of its own
-        // query with the token already in hand — never a new token for it (a rejected hash would mint one per artist). Unanswered: the
-        // page goes on without it.
-        if (!withAppearsOn || info == null || info.appearsOn.isNotEmpty() || Spotify.accessToken == null) {
+        // Owner 2026-12-08: for the artist page only ([withAppearsOn]), its own query with the token already in hand — never a new token
+        // for it (a rejected hash would mint one per artist). Row 1239: every page of it ([allAppearsOn]), not only when the overview
+        // carries none (the overview carries its first records alone). Unanswered: the overview's records.
+        if (!withAppearsOn || info == null || Spotify.accessToken == null) {
             return Outcome(info, failed = false)
         }
-        val appearsOn = Spotify.artistAppearsOn(id).getOrNull()?.let(::appearsOnOf).orEmpty()
+        val appearsOn = allAppearsOn(info.appearsOn) { offset -> Spotify.artistAppearsOn(id, APPEARS_ON_PAGE, offset).getOrNull() }
         currentCoroutineContext().ensureActive()
-        return Outcome(if (appearsOn.isEmpty()) info else info.copy(appearsOn = appearsOn), failed = false)
+        return Outcome(if (appearsOn == info.appearsOn) info else info.copy(appearsOn = appearsOn), failed = false)
     }
 
     /**

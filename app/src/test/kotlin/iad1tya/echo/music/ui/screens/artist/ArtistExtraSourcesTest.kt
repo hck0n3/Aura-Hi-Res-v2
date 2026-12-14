@@ -1514,6 +1514,56 @@ class ArtistExtraSourcesTest {
     }
 
     @Test
+    fun `row 1239 - Apple's and Spotify's Aparece en join without repeats - editions, years, compilations, a soundtrack`() {
+        // Fixtures shaped as each store sends them (Apple's es-store credit «Varios artistas», Spotify's «Various Artists»); not recorded.
+        fun appears(id: String, name: String, year: Int, kind: String, vararg artists: String) =
+            SpotifyArtistInfo.AppearsOn(SpotifyArtistInfo.Release(id, name, null, year, "https://i.scdn.co/$id", kind), artists.toList())
+        val apple = AppleMusicArtistPage.Sections(
+            liveAlbums = emptyList(),
+            appearsOn = listOf(
+                AppleMusicArtistPage.Album("a1", "Sonidos de Navidad", "Varios artistas"),
+                AppleMusicArtistPage.Album("a2", "Tu Fidelidad", "Danilo Montero & Marcos Witt"),
+                AppleMusicArtistPage.Album("a3", "La Pasión (Original Motion Picture Soundtrack)", "Varios artistas"),
+                AppleMusicArtistPage.Album("a4", "Alabanzas Eternas", "Danilo Montero"),
+            ),
+            similarArtists = emptyList(),
+        )
+        val merged = ArtistExtraSources.withSpotifyAppearsOn(
+            apple,
+            listOf(
+                appears("s1", "Sonidos de Navidad (Edición Deluxe)", 2021, "COMPILATION", "Various Artists"), // Apple's, another edition and year
+                appears("s2", "Tu Fidelidad (Deluxe Edition)", 2020, "ALBUM", "Danilo Montero", "Marcos Witt"), // the deluxe of Apple's standard
+                appears("s3", "La Pasión (Banda Sonora Original)", 2004, "COMPILATION", "Various Artists"), // the soundtrack, Spotify's title
+                appears("s7", "Alabanzas Eternas", 2018, "COMPILATION", "Various Artists"), // Apple names its lead, Spotify the compilation
+                appears("s4", "Gloria", 2019, "ALBUM", "Jesús Adrián Romero"), // only on Spotify
+                appears("s5", "Gloria", 2023, "ALBUM", "Jesús Adrián Romero"), // the same record, re-dated
+                appears("s6", "Navidad Juntos", 2022, "COMPILATION", "Various Artists"), // a compilation Apple does not list
+            ),
+            "Marcos Witt",
+        )
+        assertEquals(apple.appearsOn, merged.appearsOn.take(4))
+        assertEquals(listOf("sp:s4", "sp:s6"), merged.appearsOn.drop(4).map { it.appleId })
+        // Past the old cap of 15: every Spotify-only record joins (each is matched on YouTube Music like Apple's).
+        val many = (1..40).map { appears("m$it", "Colaboración $it", 2020, "SINGLE", "Artista $it") }
+        assertEquals(40, ArtistExtraSources.withSpotifyAppearsOn(AppleMusicArtistPage.Sections.EMPTY, many, "Marcos Witt").appearsOn.size)
+        assertEquals(AppleMusicArtistPage.LOOKUP_CAP, ArtistExtraSources.MAX_SPOTIFY_APPEARS_ON)
+    }
+
+    @Test
+    fun `row 1239 - a namesake's Spotify profile adds no Aparece en, his own does`() {
+        // The identity proof the artist page applies to Spotify before its «Aparece en» is used (row 1221's provenSameArtist).
+        fun profile(vararg titles: String) = SpotifyArtistInfo.Info(
+            spotifyId = "x", monthlyListeners = null, biography = null, topTracks = emptyList(), thisIs = null, includedIn = emptyList(),
+            discography = titles.map { SpotifyArtistInfo.Release(it, it, null, 2020, null, "ALBUM") },
+        )
+        val own = listOf("Poderoso", "Tu Fidelidad", "Alabanzas a Dios")
+        val his = ArtistExtraSources.catalogTitles(profile("Poderoso", "Alabanzas a Dios", "Sana Nuestra Tierra"))
+        val namesake = ArtistExtraSources.catalogTitles(profile("Poderoso", "Night Drive", "Neon"))
+        assertTrue(ArtistExtraSources.provenSameArtist(his, own, "Marcos Witt"))
+        assertFalse("one title in common is chance", ArtistExtraSources.provenSameArtist(namesake, own, "Marcos Witt"))
+    }
+
+    @Test
     fun `a Spotify-only release goes to the shelf its type says`() {
         fun release(id: String, name: String, year: Int, kind: String?) = SpotifyArtistInfo.Release(id, name, null, year, null, kind)
         val apple = AppleMusicArtistPage.Sections(
