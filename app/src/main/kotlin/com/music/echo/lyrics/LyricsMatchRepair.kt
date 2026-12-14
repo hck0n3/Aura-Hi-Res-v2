@@ -34,7 +34,8 @@ import kotlin.coroutines.cancellation.CancellationException
  *     put it back.
  * A failed or offline re-check changes NOTHING. The stored lyric is only ever replaced when the
  * fixed matcher positively returned different lyrics for this song. Row 1233: a row whose own provider
- * answers with only other songs is also hidden (parked, as above) when the search then finds nothing.
+ * (KuGou, Netease or QQ Music) answers with only other songs is also hidden (parked, as above) when the
+ * search then finds nothing.
  */
 object LyricsMatchRepair {
     /**
@@ -121,29 +122,24 @@ object LyricsMatchRepair {
             database.query { markLyricsMatchVerified(stored.id, CURRENT_MATCH_RULES) }
             return
         }
-        // Review of row 1233: with no free slot to park the stored text in, hiding or replacing it would destroy it. It
-        // stays on screen and is settled, so it costs no request either.
-        if (!canMoveAside(stored)) {
-            database.query { markLyricsMatchVerified(stored.id, CURRENT_MATCH_RULES) }
-            return
-        }
-
         if (attemptedThisSession.size >= MAX_TRACKED_ATTEMPTS) attemptedThisSession.clear()
         if (!attemptedThisSession.add(stored.id)) return
 
+        if (!legacySuspect && ownProvider != null) {
+            try {
+                recheckAgainstOwnProvider(database, lyricsHelper, mediaMetadata, stored, ownProvider)
+            } catch (e: CancellationException) {
+                // The user skipped songs. Not a verdict - let a later play try again.
+                attemptedThisSession.remove(stored.id)
+                throw e
+            } catch (e: Exception) {
+                Timber.w(e, "Lyrics re-verification failed for %s", stored.id)
+            }
+            return
+        }
+
         val refetched =
             try {
-                if (!legacySuspect && ownProvider != null) {
-                    // Review of row 1233: its own provider first, once per session (attemptedThisSession).
-                    when (ownVerdict(lyricsHelper.askProvider(ownProvider, mediaMetadata))) {
-                        OwnVerdict.ASK_LATER -> return
-                        OwnVerdict.KEEP -> {
-                            database.query { markLyricsMatchVerified(stored.id, CURRENT_MATCH_RULES) }
-                            return
-                        }
-                        OwnVerdict.WRONG_SONG -> Unit
-                    }
-                }
                 lyricsHelper.getLyrics(mediaMetadata)
             } catch (e: CancellationException) {
                 // The user skipped songs. Not a verdict - let a later play try again.
@@ -154,22 +150,11 @@ object LyricsMatchRepair {
                 return
             }
 
-        if (refetched.lyrics == LYRICS_NOT_FOUND || refetched.lyrics.isBlank()) {
-            // Review of row 1233: its own provider found only other songs, so the stored text is another song's, and no
-            // provider has this one: the row stops showing it (the same as «no lyrics»), parks it for ⋮ ▸ «Restaurar
-            // anteriores» (the slot was checked free above), and is settled so it is not searched again.
-            if (!legacySuspect) {
-                database.query {
-                    val updated = repairMismatchedLyrics(stored.id, LYRICS_NOT_FOUND, refetched.provider, CURRENT_MATCH_RULES, stored.lyrics)
-                    if (updated > 0) Timber.i("Hid mismatched lyrics for %s (was %s)", stored.id, stored.provider)
-                }
-            }
-            // Legacy row - INCONCLUSIVE, NOT A VERDICT. Offline, every provider timed out, or the song genuinely has
-            // no lyrics under the stricter rules - these are indistinguishable from here, and a stored
-            // lyric that happens to be correct must not be thrown away because the network was down.
-            // Leave the row untouched and unverified so a future play re-checks it.
-            return
-        }
+        // INCONCLUSIVE, NOT A VERDICT. Offline, every provider timed out, or the song genuinely has
+        // no lyrics under the stricter rules - these are indistinguishable from here, and a stored
+        // lyric that happens to be correct must not be thrown away because the network was down.
+        // Leave the row untouched and unverified so a future play re-checks it.
+        if (refetched.lyrics == LYRICS_NOT_FOUND || refetched.lyrics.isBlank()) return
 
         // The fixed rules reproduce what is stored: the row was right all along. Settle it.
         // Compared trimmed so that a difference of nothing but surrounding whitespace does not stage
@@ -198,13 +183,80 @@ object LyricsMatchRepair {
         }
     }
 
+    /**
+     * Review of row 1233: a rules-2 row, checked against the provider it came from (one request).
+     *  · Its provider is switched off or muted: the others are asked; a matching lyric replaces a different text, the
+     *    same text settles the row; nothing found leaves it as it is, unmarked. Never hidden on this path.
+     *  · Its provider returns the song: that lyric (already the same song, [LyricsSongMatch]) replaces a different
+     *    stored text; the same text, or an empty one, settles the row.
+     *  · Only other songs: the others are asked; a matching lyric replaces or settles as above. With none, the row is
+     *    hidden («no lyrics», text parked) only if its provider reports network failures as such ([HIDES_ON_NO_MATCH]);
+     *    otherwise it is left as it is, unmarked.
+     *  · Anything else (no answer, a plain «no lyrics»): left as it is, unmarked.
+     * Unmarked rows are asked again on a later session, once per session ([attemptedThisSession]).
+     */
+    private suspend fun recheckAgainstOwnProvider(
+        database: MusicDatabase,
+        lyricsHelper: LyricsHelper,
+        mediaMetadata: MediaMetadata,
+        stored: LyricsEntity,
+        ownProvider: LyricsProvider,
+    ) {
+        if (!lyricsHelper.canAsk(ownProvider)) {
+            val found = lyricsHelper.getLyrics(mediaMetadata)
+            if (found.lyrics != LYRICS_NOT_FOUND) replaceOrSettle(database, stored, found.lyrics, found.provider)
+            return
+        }
+        val own = lyricsHelper.askProvider(ownProvider, mediaMetadata)
+        when (ownVerdict(own)) {
+            OwnVerdict.ASK_LATER -> return
+            OwnVerdict.KEEP -> {
+                replaceOrSettle(database, stored, own?.getOrNull().orEmpty(), ownProvider.name)
+                return
+            }
+            OwnVerdict.WRONG_SONG -> Unit
+        }
+        val found = lyricsHelper.getLyrics(mediaMetadata)
+        if (found.lyrics != LYRICS_NOT_FOUND && found.lyrics.isNotBlank()) {
+            replaceOrSettle(database, stored, found.lyrics, found.provider)
+            return
+        }
+        if (stored.provider !in HIDES_ON_NO_MATCH) return
+        database.query {
+            val updated = repairMismatchedLyrics(stored.id, LYRICS_NOT_FOUND, found.provider, CURRENT_MATCH_RULES, stored.lyrics)
+            if (updated > 0) Timber.i("Hid mismatched lyrics for %s (was %s)", stored.id, stored.provider)
+        }
+    }
+
+    /**
+     * [lyrics] are this song's: a different stored text is replaced (parked; a text parked before stays, the DAO keeps
+     * the oldest), only while the row still holds it; the same text, compared trimmed, or an empty one settles the row.
+     */
+    private fun replaceOrSettle(database: MusicDatabase, stored: LyricsEntity, lyrics: String, provider: String) {
+        if (lyrics.isBlank() || lyrics.trim() == stored.lyrics.trim()) {
+            database.query { markLyricsMatchVerified(stored.id, CURRENT_MATCH_RULES) }
+            return
+        }
+        database.query {
+            val updated = repairMismatchedLyrics(stored.id, lyrics, provider, CURRENT_MATCH_RULES, expectedLyrics = stored.lyrics)
+            if (updated > 0) Timber.i("Replaced mismatched lyrics for %s (was %s)", stored.id, stored.provider)
+        }
+    }
+
+    /**
+     * Review of row 1233: providers whose «only other songs» can be trusted to mean it: KuGou keeps the I/O error itself
+     * and Netease and QQ Music keep it as the cause ([LyricsSourceSupport.fetch]), so [LyricsSongCheck.verdict] never
+     * turns their network failure into [LyricsSongMismatch]. The YouLyPlus, Paxsenix and Unison modules turn network
+     * failures into an empty answer, so an earlier failed query followed by other songs could look the same.
+     */
+    private val HIDES_ON_NO_MATCH = setOf("Kugou", "Netease", "QQMusic")
+
     /** Review of row 1233: what a stored row's own provider said about it ([LyricsHelper.askProvider]). */
     internal enum class OwnVerdict { ASK_LATER, KEEP, WRONG_SONG }
 
     /**
-     * Found the song (lyrics, even an empty text): keep it. Only other songs ([LyricsSongMismatch]): the stored text is
-     * another song's. Anything else (not asked, a plain «no lyrics», which some modules also return for a network
-     * failure): decide nothing, ask again next session.
+     * Returned the song (lyrics, even an empty text): KEEP. Only other songs ([LyricsSongMismatch]): WRONG_SONG.
+     * Anything else (not asked, a plain «no lyrics», which some modules also return for a network failure): ASK_LATER.
      */
     internal fun ownVerdict(own: Result<String>?): OwnVerdict = when {
         own == null -> OwnVerdict.ASK_LATER
@@ -212,7 +264,4 @@ object LyricsMatchRepair {
         own.exceptionOrNull() is LyricsSongMismatch -> OwnVerdict.WRONG_SONG
         else -> OwnVerdict.ASK_LATER
     }
-
-    /** Review of row 1233: the stored text can be hidden or replaced only into an empty `supersededLyrics`, never a user's row. */
-    internal fun canMoveAside(stored: LyricsEntity): Boolean = !stored.userEdited && stored.supersededLyrics.isEmpty()
 }

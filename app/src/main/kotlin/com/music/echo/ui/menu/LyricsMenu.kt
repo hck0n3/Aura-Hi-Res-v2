@@ -145,6 +145,8 @@ fun LyricsMenu(
                             // makes the automatic wrong-song repair skip the row - and it is
                             // enforced again in SQL, so nothing can overwrite what a human wrote.
                             userEdited = true,
+                            // Row 1233 (review): the text a repair parked stays restorable.
+                            supersededLyrics = lyricsProvider()?.takeIf { entity -> entity.id == mediaMetadataProvider().id }?.supersededLyrics.orEmpty(),
                         ),
                     )
                 }
@@ -304,6 +306,8 @@ fun LyricsMenu(
                                         // they read this result and chose it over the others. The
                                         // automatic repair must never second-guess that pick.
                                         userEdited = true,
+                                        // Row 1233 (review): the text a repair parked stays restorable.
+                                        supersededLyrics = lyricsProvider()?.takeIf { it.id == searchMediaMetadata.id }?.supersededLyrics.orEmpty(),
                                     ),
                                 )
                             }

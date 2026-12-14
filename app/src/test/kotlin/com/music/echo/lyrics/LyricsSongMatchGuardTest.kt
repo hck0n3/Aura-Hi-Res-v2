@@ -213,11 +213,11 @@ class LyricsSongMatchGuardTest {
         assertEquals(LyricsMatchRepair.OwnVerdict.ASK_LATER, LyricsMatchRepair.ownVerdict(null))
         // 3b: only other songs: the stored text is evidence of a wrong match.
         assertEquals(LyricsMatchRepair.OwnVerdict.WRONG_SONG, LyricsMatchRepair.ownVerdict(Result.failure(LyricsSongMismatch())))
-        // 3c: text is moved aside only into a free slot, and never on a user's row.
+        // A row with text already parked is checked like any other; only a user's row is never touched.
         val row = LyricsEntity("id", "text", "Kugou", matchRulesVersion = 1)
-        assertTrue(LyricsMatchRepair.canMoveAside(row))
-        assertFalse(LyricsMatchRepair.canMoveAside(row.copy(supersededLyrics = "older")))
-        assertFalse(LyricsMatchRepair.canMoveAside(row.copy(userEdited = true)))
+        assertTrue(LyricsMatchRepair.needsVerification(row))
+        assertTrue(LyricsMatchRepair.needsVerification(row.copy(supersededLyrics = "older")))
+        assertFalse(LyricsMatchRepair.needsVerification(row.copy(userEdited = true)))
     }
 
     @Test
@@ -232,30 +232,59 @@ class LyricsSongMatchGuardTest {
             "\"Paxsenix\" to PaxSenixLyricsProvider,",
             "\"Unison\" to UnisonLyricsProvider,",
         ).forEach { assertTrue(it, repair.contains(it)) }
-        val verify = repair.substringAfter("suspend fun verifyAndRepair(")
-        // 3c before any request: no free slot, nothing is hidden or replaced, the row is settled.
+        val verify = repair.substringAfter("suspend fun verifyAndRepair(").substringBefore("private suspend fun recheckAgainstOwnProvider(")
+        assertFalse("parked text no longer skips the check", repair.contains("canMoveAside") || verify.contains("stored.supersededLyrics"))
+        // Once per session, then a rules-2 row goes to its own provider; the legacy path never hides.
         assertTrue(
             verify.contains(
-                "if (!canMoveAside(stored)) {\n" +
-                    "            database.query { markLyricsMatchVerified(stored.id, CURRENT_MATCH_RULES) }\n" +
-                    "            return\n",
+                "if (!attemptedThisSession.add(stored.id)) return\n\n" +
+                    "        if (!legacySuspect && ownProvider != null) {\n" +
+                    "            try {\n" +
+                    "                recheckAgainstOwnProvider(database, lyricsHelper, mediaMetadata, stored, ownProvider)\n",
             ),
         )
-        assertTrue(verify.indexOf("if (!canMoveAside(stored)) {") in 0 until verify.indexOf("lyricsHelper.askProvider("))
-        // Once per session, then its own provider.
-        assertTrue(verify.indexOf("if (!attemptedThisSession.add(stored.id)) return") in 0 until verify.indexOf("lyricsHelper.askProvider("))
-        assertTrue(
-            verify.contains(
-                "when (ownVerdict(lyricsHelper.askProvider(ownProvider, mediaMetadata))) {\n" +
-                    "                        OwnVerdict.ASK_LATER -> return\n" +
-                    "                        OwnVerdict.KEEP -> {\n" +
-                    "                            database.query { markLyricsMatchVerified(stored.id, CURRENT_MATCH_RULES) }\n" +
-                    "                            return\n",
-            ),
-        )
-        // 3b: nothing found for it: hidden, parked, settled.
-        assertTrue(verify.contains("val updated = repairMismatchedLyrics(stored.id, LYRICS_NOT_FOUND, refetched.provider, CURRENT_MATCH_RULES, stored.lyrics)"))
+        assertFalse(verify.contains("LYRICS_NOT_FOUND, refetched.provider"))
         assertTrue(verify.contains("rulesVersion = CURRENT_MATCH_RULES,\n                    expectedLyrics = stored.lyrics,\n"))
+        val recheck = repair.substringAfter("private suspend fun recheckAgainstOwnProvider(").substringBefore("internal enum class OwnVerdict")
+        // Its provider switched off or muted: the others are asked, never hidden.
+        assertTrue(
+            recheck.contains(
+                "if (!lyricsHelper.canAsk(ownProvider)) {\n" +
+                    "            val found = lyricsHelper.getLyrics(mediaMetadata)\n" +
+                    "            if (found.lyrics != LYRICS_NOT_FOUND) replaceOrSettle(database, stored, found.lyrics, found.provider)\n" +
+                    "            return\n" +
+                    "        }\n",
+            ),
+        )
+        // Its provider returns the song: a different text is replaced, not just settled.
+        assertTrue(
+            recheck.contains(
+                "OwnVerdict.ASK_LATER -> return\n" +
+                    "            OwnVerdict.KEEP -> {\n" +
+                    "                replaceOrSettle(database, stored, own?.getOrNull().orEmpty(), ownProvider.name)\n" +
+                    "                return\n",
+            ),
+        )
+        // Only other songs and nothing elsewhere: hidden only for providers that keep network failures as such.
+        assertTrue(
+            recheck.contains(
+                "if (stored.provider !in HIDES_ON_NO_MATCH) return\n" +
+                    "        database.query {\n" +
+                    "            val updated = repairMismatchedLyrics(stored.id, LYRICS_NOT_FOUND, found.provider, CURRENT_MATCH_RULES, stored.lyrics)\n",
+            ),
+        )
+        assertTrue(repair.contains("private val HIDES_ON_NO_MATCH = setOf(\"Kugou\", \"Netease\", \"QQMusic\")"))
+        assertTrue(
+            repair.contains(
+                "if (lyrics.isBlank() || lyrics.trim() == stored.lyrics.trim()) {\n" +
+                    "            database.query { markLyricsMatchVerified(stored.id, CURRENT_MATCH_RULES) }\n" +
+                    "            return\n" +
+                    "        }\n" +
+                    "        database.query {\n" +
+                    "            val updated = repairMismatchedLyrics(stored.id, lyrics, provider, CURRENT_MATCH_RULES, expectedLyrics = stored.lyrics)\n",
+            ),
+        )
+        assertTrue(app("lyrics/LyricsHelper.kt").contains("provider.isEnabled(context) && !LyricsProviderCircuitBreaker.isBlocked(provider.name)"))
         // The repair UPDATE parks the old text and never touches a row the user wrote.
         val dao = app("db/DatabaseDao.kt")
         assertTrue(dao.contains("\"supersededLyrics = CASE WHEN supersededLyrics = '' THEN lyrics ELSE supersededLyrics END, \" +"))
@@ -266,6 +295,9 @@ class LyricsSongMatchGuardTest {
         val vm = app("viewmodels/LyricsMenuViewModel.kt")
         assertTrue(vm.contains("val parked = database.lyrics(mediaMetadata.id).first()?.supersededLyrics.orEmpty()"))
         assertTrue(vm.contains("LyricsEntity(mediaMetadata.id, lyricsWithProvider.lyrics, lyricsWithProvider.provider, supersededLyrics = parked),"))
+        val menu = app("ui/menu/LyricsMenu.kt")
+        assertTrue(menu.contains("supersededLyrics = lyricsProvider()?.takeIf { entity -> entity.id == mediaMetadataProvider().id }?.supersededLyrics.orEmpty(),"))
+        assertTrue(menu.contains("supersededLyrics = lyricsProvider()?.takeIf { it.id == searchMediaMetadata.id }?.supersededLyrics.orEmpty(),"))
         val inline = app("ui/player/InlineLyricsView.kt")
         assertTrue(
             inline.contains(

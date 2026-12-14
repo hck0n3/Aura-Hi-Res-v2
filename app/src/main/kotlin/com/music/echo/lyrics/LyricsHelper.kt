@@ -234,7 +234,7 @@ constructor(
      * [IllegalStateException] with no I/O or HTTP error among its causes). A [LyricsSongMismatch] means it found only other songs.
      */
     internal suspend fun askProvider(provider: LyricsProvider, mediaMetadata: MediaMetadata): Result<String>? {
-        if (!provider.isEnabled(context) || LyricsProviderCircuitBreaker.isBlocked(provider.name)) return null
+        if (!canAsk(provider)) return null
         val online = try {
             networkConnectivity.isCurrentlyConnected()
         } catch (e: Exception) {
@@ -263,6 +263,10 @@ constructor(
         LyricsProviderCircuitBreaker.recordFailure(provider.name, error)
         return if (error is IllegalStateException && !isNetworkTrouble(error)) answer else null
     }
+
+    /** Review of row 1233: the provider is switched on and not muted by the circuit breaker. */
+    internal fun canAsk(provider: LyricsProvider): Boolean =
+        provider.isEnabled(context) && !LyricsProviderCircuitBreaker.isBlocked(provider.name)
 
     suspend fun getAllLyrics(
         mediaId: String,
