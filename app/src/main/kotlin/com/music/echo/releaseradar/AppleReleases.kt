@@ -133,6 +133,9 @@ object AppleReleases {
 
     fun epochOf(date: LocalDate): Long = date.atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli()
 
+    /** Row 1208: `prunePastUpcoming`'s bound — the cards whose day is before the user's [today] (never one still to come). */
+    fun pruneBefore(today: LocalDate): Long = epochOf(today)
+
     /** The «Próximamente» row of an Apple release; [previous] keeps the user's «Guardar al salir». */
     fun upcomingRow(release: Release, auraArtistId: String, previous: UpcomingReleaseEntity?): UpcomingReleaseEntity =
         UpcomingReleaseEntity(

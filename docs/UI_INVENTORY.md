@@ -7431,3 +7431,6 @@ siendo solo lo del móvil (fila 855). Los nueve atajos de siempre siguen en su s
 
 > **Fila 1216 (2026-12-14), Novedades ▸ «Próximamente» (tarjetas de Spotify):** si Spotify adelanta la fecha de un disco o sale
 > antes, la tarjeta toma la fecha nueva y se va el día real en lugar de seguir con la vieja. Nada se quita ni se oculta.
+
+> **Fila 1208 (2026-12-14), Novedades ▸ «Próximamente»:** al oeste de UTC (América) una tarjeta ya no desaparece la tarde
+> anterior a su estreno; se va el día que le toca, por la fecha del teléfono. Nada se quita ni se oculta.

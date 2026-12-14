@@ -115,6 +115,17 @@ class UpcomingDueCheckTest {
         assertEquals("n", UpcomingDueCheck.findOnArtistPage(c, listOf(guest, singles), emptySet())?.id)
     }
 
+    @Test
+    fun `a card still to come west of UTC is not pruned the evening before`() {
+        val release = LocalDate.of(2026, 12, 12)
+        val c = card("4abc", "Spotify", release)
+        val evening = ZonedDateTime.of(2026, 12, 11, 20, 0, 0, 0, ZoneId.of("America/Bogota"))
+        assertTrue("the instant was already past the card's UTC epoch", evening.toInstant().toEpochMilli() > c.releaseEpochMs)
+        assertFalse(c.releaseEpochMs < AppleReleases.pruneBefore(evening.toLocalDate()))
+        assertTrue("the day after it, it goes", c.releaseEpochMs < AppleReleases.pruneBefore(release.plusDays(1)))
+        assertFalse("on its day it stays for the presave step", c.releaseEpochMs < AppleReleases.pruneBefore(release))
+    }
+
     // ── Wiring, read from the source ─────────────────────────────────────────────────────────────────
 
     private val root: File = generateSequence(File("").absoluteFile) { it.parentFile }

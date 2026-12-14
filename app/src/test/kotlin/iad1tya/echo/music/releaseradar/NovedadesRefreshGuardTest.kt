@@ -149,7 +149,8 @@ class NovedadesRefreshGuardTest {
         assertTrue(screen.contains("onClick = { ActionLog.tap(ActionId.NOV_RETRY); viewModel.refreshByUser() },"))
         val vm = kt("viewmodels/NovedadesViewModel.kt")
         val scan = vm.substringAfter("private suspend fun scanUpcoming()")
-        val prune = scan.indexOf("database.prunePastUpcoming(System.currentTimeMillis())")
+        // Row 1208: by the user's date (AppleReleases.pruneBefore), no longer the instant — still before (and without) the token.
+        val prune = scan.indexOf("database.prunePastUpcoming(AppleReleases.pruneBefore(LocalDate.now()))")
         val token = scan.indexOf("if (!ReleaseRadarWorker.spotifyTokenReady(context)) return")
         assertTrue("pruned before (and without) the token", prune in 0 until token)
         assertEquals("pruned once", 1, Regex("""prunePastUpcoming\(""").findAll(vm).count())
