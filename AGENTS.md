@@ -224,6 +224,8 @@ Cuando YouTube rota su player, `sig`/`n` dejan de deobfuscarse y algunos streams
 es publicar la config del player nuevo en `player_configs.json` de la rama `main`: la app la lee en vivo y se
 auto-repara para todos, sin actualización. **Regla absoluta: jamás publicar valores adivinados** —solo
 verificados ejecutando el `base.js` real—, porque romperían más de lo que arreglan.
+Una edición a mano de `player_configs.json` debe volver a firmarlo o borrar `player_configs.json.sig` en el mismo
+commit (`scripts/update_youtube_cipher.py` ya lo hace; fila 1203).
 
 ---
 

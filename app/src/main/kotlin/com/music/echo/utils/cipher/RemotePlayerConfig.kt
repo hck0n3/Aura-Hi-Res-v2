@@ -1,7 +1,11 @@
 package iad1tya.echo.music.utils.cipher
 
 import android.content.Context
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -81,9 +85,10 @@ object RemotePlayerConfig {
         "https://raw.githubusercontent.com/hck0n3/Aura-Hi-Res-v2/main/player_configs.json"
 
     /**
-     * Row 1203: detached signature of [REMOTE_CONFIG_URL] — base64 DER ECDSA P-256 / SHA-256 over the exact bytes of
-     * the json (format in [PlayerConfigSignature]). Valid → accepted; present but invalid → the remote file is rejected
-     * and the last good set kept; absent → accepted while [PlayerConfigSignature.REQUIRE_SIGNATURE] is false.
+     * Row 1203: detached signature of [REMOTE_CONFIG_URL] — one line `<sha256 hex of the json> <base64 DER ECDSA P-256 /
+     * SHA-256 signature>` (format in [PlayerConfigSignature]). Valid → accepted; for these bytes but invalid → the remote
+     * file is rejected and the last good set kept; absent or for another version of the json (stale) → accepted while
+     * [PlayerConfigSignature.REQUIRE_SIGNATURE] is false, otherwise kept out and a stale pair retried once.
      */
     const val REMOTE_CONFIG_SIG_URL = "$REMOTE_CONFIG_URL.sig"
 
@@ -131,6 +136,14 @@ object RemotePlayerConfig {
     // Row 1203: the transition-mode INFO line is written once per process, not on every refresh.
     @Volatile
     private var loggedUnsigned = false
+
+    // Row 1203: a json/.sig pair from two versions (the CDN caches the two URLs separately, up to 5 min) is retried ONCE
+    // per json version, shortly after, outside the forceRefresh cooldown. Only reachable with REQUIRE_SIGNATURE = true.
+    private const val STALE_RETRY_DELAY_MS = 75_000L
+    private val staleRetryScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    @Volatile
+    private var staleRetriedForSha: String? = null
 
     /**
      * Monotonic version of the APPLIED config set: bumped every time the in-memory map actually
@@ -288,12 +301,21 @@ object RemotePlayerConfig {
                     val body = if (verdict != null && PlayerConfigSignature.accepts(verdict)) result.body else null
                     if (verdict == null) {
                         Timber.tag(TAG).d("refresh: primary empty body")
+                    } else if (body == null && verdict == PlayerConfigSignature.Verdict.STALE) {
+                        // A mismatched pair, not a forgery: the server WAS reached (manualRefresh must not report a
+                        // connection failure); keep the last good set and look again once the CDN has caught up.
+                        reachedPrimary = true
+                        Timber.tag(TAG).i("remote player config signature is for another version of the file: kept the last good config, retrying once")
+                        bytes?.let { scheduleStaleRetry(context, PlayerConfigSignature.sha256Hex(it)) }
                     } else if (body == null) {
                         Timber.tag(TAG).w("remote player config signature %s: rejected, keeping the last good config", verdict)
                     } else {
                         if (verdict == PlayerConfigSignature.Verdict.ABSENT && !loggedUnsigned) {
                             loggedUnsigned = true
                             Timber.tag(TAG).i("remote player config has no signature yet: accepted (transition mode)")
+                        }
+                        if (verdict == PlayerConfigSignature.Verdict.STALE) {
+                            Timber.tag(TAG).i("remote player config signature is for another version of the file: accepted (transition mode)")
                         }
                         val parsed = parseConfigs(body)
                         if (parsed.isEmpty()) {
@@ -332,6 +354,20 @@ object RemotePlayerConfig {
         } catch (e: Exception) {
             // Best-effort: any network/parse error leaves the app exactly as-is.
             Timber.tag(TAG).w(e, "refresh failed (ignored)")
+        }
+    }
+
+    /**
+     * Row 1203: one delayed refetch for the json version [jsonSha] whose `.sig` named another version. Never twice for the
+     * same json (an unsigned hand edit that stays would otherwise refetch forever); does not touch the forceRefresh cooldown.
+     */
+    private fun scheduleStaleRetry(context: Context, jsonSha: String) {
+        if (staleRetriedForSha == jsonSha) return
+        staleRetriedForSha = jsonSha
+        val appContext = context.applicationContext
+        staleRetryScope.launch {
+            delay(STALE_RETRY_DELAY_MS)
+            refreshMutex.withLock { fetchAndApply(appContext) }
         }
     }
 
@@ -536,7 +572,7 @@ object RemotePlayerConfig {
             }
         }
         for ((field, count) in rejected) {
-            Timber.tag(TAG).w("third-party player config rejected: source=%s field=%s count=%d", source, field, count)
+            Timber.tag(TAG).w("player config entries rejected: source=%s field=%s count=%d", source, field, count)
         }
         return out
     }
