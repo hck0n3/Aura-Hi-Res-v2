@@ -3,6 +3,7 @@ package iad1tya.echo.music.releaseradar
 import com.music.innertube.models.AlbumItem
 import iad1tya.echo.music.db.entities.ReleaseRadarItem
 import java.time.LocalDate
+import java.time.LocalDateTime
 
 /**
  * Cumulative Release Radar (owner 2026-11-23, registry row 674): a release stays in Novedades until the user has
@@ -122,7 +123,8 @@ object ReleaseRadarRetention {
             val merged = replaced + listOfNotNull(byId[item.id]?.takeIf { it.source != SOURCE_YT })
             val sameAlbum = merged.filter { it.playId == item.playId }
             if (sameAlbum.isEmpty()) changed += item.id
-            upserts += item.copy(seen = sameAlbum.any { it.seen }, fetchedAt = merged.minOf { it.fetchedAt })
+            // Eighth review: a hidden row's placeholder date is not the release's first sighting.
+            upserts += item.copy(seen = sameAlbum.any { it.seen }, fetchedAt = merged.filterNot(::isHiddenYt).minOfOrNull { it.fetchedAt } ?: item.fetchedAt)
             replaced.forEach { consumed += it.id }
             deletes += replaced.map { it.id }.filter { it != item.id }
         }
@@ -130,24 +132,67 @@ object ReleaseRadarRetention {
     }
 
     /**
-     * Rows 674/968, row 1215 (seventh review): the year-only YouTube-fallback rows ([SOURCE_YT], pinned to 1 January) of the artists
-     * iTunes answered for this pass ([answeredArtistIds], or [answeredNames] in [matchTitle] form for a row with no artist id) that
-     * this pass does not replace ([kept]: the ids it upserts or writes). iTunes gave those artists' releases with their exact day, so
-     * the year-only row is not one of them (a pass where iTunes failed for everyone wrote one per artist; e9d7ffc9 removed them once
-     * iTunes answered). Only the answered artists' — an artist this pass did not scan (row 968's window) or iTunes did not answer
-     * for keeps its rows; never a row of another source.
+     * Row 1215 (eighth review): the `fetchedAt` of a HIDDEN year-only row — [isExpired], so no screen draws it ([visible], the radar
+     * playlist), and still in the table until its year is over ([ytPruneThreshold]): with its id, album and seen flag kept, the YouTube
+     * fallback giving it again is a release the table knows (insert-IGNORE, never counted as new, never notified again).
+     */
+    val YT_HIDDEN_AT: LocalDateTime = LocalDateTime.of(2000, 1, 1, 0, 0)
+
+    fun isHiddenYt(row: ReleaseRadarItem): Boolean = row.source == SOURCE_YT && row.fetchedAt == YT_HIDDEN_AT
+
+    /**
+     * Rows 674/968, row 1215 (seventh and eighth reviews): the year-only YouTube-fallback rows ([SOURCE_YT], pinned to 1 January) to
+     * HIDE ([YT_HIDDEN_AT]; never deleted) — those of an artist iTunes settled this pass ([settledArtistIds], or [settledNames] in
+     * [matchTitle] form for a row with no artist id: iTunes answered and its newest release of the window is in this pass's rows, or it
+     * has none in the window), that this pass does not replace ([kept]). Never one whose album backs a «Próximamente» card a check found
+     * listed under another key ([heldAlbums]: hidden, the card would be gone and its album too); an artist whose newest release was not
+     * resolved (not on YouTube Music yet, or searched already and not searched again) keeps its rows — the year-only row may be that
+     * release's only one. Another source's row never.
      */
     fun staleYtRows(
         known: Collection<ReleaseRadarItem>,
-        answeredArtistIds: Set<String>,
-        answeredNames: Set<String>,
+        settledArtistIds: Set<String>,
+        settledNames: Set<String>,
         kept: Set<String>,
+        heldAlbums: Set<String>,
     ): List<String> = known.filter { row ->
-        row.source == SOURCE_YT && row.id !in kept && (
-            (row.artistId.isNotBlank() && row.artistId in answeredArtistIds) ||
-                matchTitle(row.artist).let { it.isNotEmpty() && it in answeredNames }
+        row.source == SOURCE_YT && !isHiddenYt(row) && row.id !in kept && row.playId !in heldAlbums && (
+            (row.artistId.isNotBlank() && row.artistId in settledArtistIds) ||
+                matchTitle(row.artist).let { it.isNotEmpty() && it in settledNames }
             )
     }.map { it.id }
+
+    /**
+     * Row 1215 (eighth review): [staleYtRows] as the table is inside the write's transaction ([rows], read there by id) — only rows still
+     * year-only YouTube-fallback rows (a «Próximamente» check may have replaced one with a proven row meanwhile), hidden with their seen
+     * flag and album kept.
+     */
+    fun hiddenYtRows(rows: Collection<ReleaseRadarItem>): List<ReleaseRadarItem> = rows.filter { row ->
+        row.source == SOURCE_YT && !isHiddenYt(row) && row.releaseDate.toLocalDate().let { it.dayOfMonth == 1 && it.monthValue == 1 }
+    }.map { it.copy(fetchedAt = YT_HIDDEN_AT) }
+
+    /**
+     * Row 1215 (eighth review): a hidden row ([held], read in the transaction) comes back when the YouTube fallback is the pass's only source
+     * and gives it again ([items]) while the table has no exact-date row of its artist ([known]: by artist id or name, not expired on
+     * [today]) — iTunes then has nothing of that artist in the radar, and the fallback row is all there is. It comes back as it was (seen
+     * kept, its age from [now]): a release the table knew, never counted as new.
+     */
+    fun revivedYtRows(
+        held: Collection<ReleaseRadarItem>,
+        items: List<ReleaseRadarItem>,
+        known: Collection<ReleaseRadarItem>,
+        today: LocalDate,
+        now: LocalDateTime,
+    ): List<ReleaseRadarItem> {
+        val given = items.mapTo(HashSet()) { it.id }
+        val exact = known.filter { it.source != SOURCE_YT && !isExpired(it, today) }
+        val exactIds = exact.mapNotNullTo(HashSet()) { it.artistId.takeIf(String::isNotBlank) }
+        val exactNames = exact.mapNotNullTo(HashSet()) { matchTitle(it.artist).takeIf(String::isNotEmpty) }
+        return held.filter { row ->
+            isHiddenYt(row) && row.id in given &&
+                !(row.artistId.isNotBlank() && row.artistId in exactIds) && matchTitle(row.artist) !in exactNames
+        }.map { it.copy(fetchedAt = now) }
+    }
 
     /**
      * Row 1215 (fifth review): what a stored row of a release's key says about THAT release. [SAME]: the same days (a store a day ahead,

@@ -154,8 +154,10 @@ class ReleaseRadarWorker(
             val emptyIsTrusted: Boolean
             // Apple ids of followed artists the iTunes path's album searches already gave (the Apple step does not search them again).
             var itunesAppleIds: Map<String, String> = emptyMap()
-            // Row 1215 (seventh review): the artists iTunes answered for this pass (their year-only rows go, below).
-            var itunesAnswered: Pair<Set<String>, Set<String>> = emptySet<String>() to emptySet()
+            // Row 1215 (seventh/eighth reviews): the artists iTunes settled this pass (their year-only rows are hidden, below).
+            var itunesSettled: Pair<Set<String>, Set<String>> = emptySet<String>() to emptySet()
+            // Eighth review: the YouTube fallback is this pass's only source (a hidden row it gives again may come back).
+            var fallbackOnly = false
             // Review of row 1216: every Spotify album id → its date, from the discographies this pass downloads anyway.
             var spotifyDates: Map<String, LocalDate> = emptyMap()
             val prefs = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
@@ -184,31 +186,40 @@ class ReleaseRadarWorker(
                 } else {
                     items = gatherYouTubeFallback(database, today)
                     emptyIsTrusted = items.isNotEmpty()
+                    fallbackOnly = true
                 }
             } else {
                 // FALLBACK: Spotify not connected → exact dates from iTunes (owner 2026-12-02: «la tarjeta de novedades nunca
                 // cambia, ya lleva más de un mes con el mismo álbum»). The YouTube-only path pinned every release of the year to
                 // 1 January, so they all tied and the same one stayed first for months; it is used only if iTunes answered for
                 // nobody (no network). Row 1215 (sixth review): the year-only rows it left are replaced by the exact-date rows of their
-                // releases ([ReleaseRadarRetention.upgradeYtRows]). Seventh review: the others of an artist iTunes answered for go
-                // ([ReleaseRadarRetention.staleYtRows]: iTunes gave that artist's releases with their day) — a pass where iTunes failed
-                // for everyone no longer leaves up to 80 rows dated 1 January for 60 days; an artist not answered keeps its rows.
+                // releases ([ReleaseRadarRetention.upgradeYtRows]). Seventh/eighth reviews: the others of an artist iTunes settled are
+                // HIDDEN, never deleted ([ReleaseRadarRetention.staleYtRows]) — a pass where iTunes failed for everyone no longer leaves up
+                // to 80 rows dated 1 January in «Estrenos», and the kept row (seen flag included) stops the fallback from bringing them
+                // back as new and notifying them again (row 674); an artist not settled keeps its rows.
                 val itunes = gatherItunes(database, today, windowStart, known)
                 itunesAppleIds = itunes.appleIds
                 if (itunes.feedOk) {
                     items = itunes.items
                     emptyIsTrusted = true
-                    itunesAnswered = itunes.answeredArtistIds to itunes.answeredNames
+                    itunesSettled = itunes.settledArtistIds to itunes.settledNames
                 } else {
                     items = gatherYouTubeFallback(database, today)
                     emptyIsTrusted = items.isNotEmpty()
+                    fallbackOnly = true
                 }
             }
 
             val upgrade = ReleaseRadarRetention.upgradeYtRows(known.values, items)
+            // Eighth review: never the album of a card a «Próximamente» check found listed under another key (it would vanish with it).
+            val heldCardAlbums = synchronized(DUE_MARKS_LOCK) {
+                AppleReleases.readHeldCards(prefs.getStringSet(DUE_HELD_KEY, null).orEmpty()).values.toSet()
+            }
             val staleYtIds = ReleaseRadarRetention.staleYtRows(
-                known.values, itunesAnswered.first, itunesAnswered.second, upgrade.upserts.mapTo(HashSet()) { it.id } + items.map { it.id },
+                known.values, itunesSettled.first, itunesSettled.second, upgrade.upserts.mapTo(HashSet()) { it.id } + items.map { it.id },
+                heldCardAlbums,
             )
+            var hiddenCount = 0
             // Row 1215 (fourth review): a release whose key («artist|title») holds an OLDER one of that name (the single weeks before
             // the album) takes that row; insert-IGNORE alone kept the single and the album never reached «Estrenos». Fifth review: decided
             // on the table as it is inside the transaction, and counted as news (its album changed).
@@ -230,7 +241,16 @@ class ReleaseRadarWorker(
                     // A Spotify row replaces the fallback row of the same release (exact date + real type, row 653).
                     if (upgrade.deleteIds.isNotEmpty()) deleteReleasesByIds(upgrade.deleteIds)
                     if (upgrade.upserts.isNotEmpty()) upsertReleases(upgrade.upserts)
-                    if (staleYtIds.isNotEmpty()) deleteReleasesByIds(staleYtIds)
+                    // Eighth review: hidden, not deleted — and only rows still year-only fallback rows as the table is now.
+                    val hidden = if (staleYtIds.isEmpty()) emptyList() else ReleaseRadarRetention.hiddenYtRows(releasesByIds(staleYtIds))
+                    if (hidden.isNotEmpty()) upsertReleases(hidden)
+                    hiddenCount = hidden.size
+                    if (fallbackOnly) {
+                        val revived = ReleaseRadarRetention.revivedYtRows(
+                            releasesByIds(items.map { it.id }.distinct()), items, known.values, today, LocalDateTime.now(),
+                        )
+                        if (revived.isNotEmpty()) upsertReleases(revived)
+                    }
                     newerOfKey = ReleaseRadarRetention.newerOfHeldKeys(releasesByIds(items.map { it.id }.distinct()), items)
                     if (newerOfKey.isNotEmpty()) upsertReleases(newerOfKey)
                     val toInsert = ReleaseRadarRetention.withoutDuplicateAlbums(known.values, items)
@@ -256,7 +276,7 @@ class ReleaseRadarWorker(
                 (it.id !in existingIds || it.id in replacedIds) && it.playId !in heldAlbums && !DislikeMatch.isDisliked(disliked, it, dislikedNames) }
             if (newCount > 0 && notify) postNotification(newCount)
             // Counts only (rule 4): which source answered and what the pass changed.
-            Timber.tag(TAG).i("RADAR_PASS items=%d new=%d yearOnlyReplaced=%d yearOnlyDropped=%d", items.size, newCount, upgrade.upserts.size, staleYtIds.size)
+            Timber.tag(TAG).i("RADAR_PASS items=%d new=%d yearOnlyReplaced=%d yearOnlyHidden=%d", items.size, newCount, upgrade.upserts.size, hiddenCount)
 
             // Record a successful completion so the on-entry opportunistic refresh (refreshIfStale) can
             // gate itself: a run that finished — even with no new drop — resets the 6h staleness clock.
@@ -358,9 +378,12 @@ class ReleaseRadarWorker(
         val appleIds: Map<String, String> = emptyMap(),
         /** Review of row 1216: Spotify album id → its exact date, every album the pass read (not only the window's). */
         val spotifyDates: Map<String, LocalDate> = emptyMap(),
-        /** Row 1215 (seventh review): the iTunes path's artists iTunes answered for — their ids, and their names in matchTitle form. */
-        val answeredArtistIds: Set<String> = emptySet(),
-        val answeredNames: Set<String> = emptySet(),
+        /**
+         * Row 1215 (seventh/eighth reviews): the iTunes path's settled artists — iTunes answered and its newest release of the window is
+         * in [items], or it has none there — by id, and by name in matchTitle form ([ReleaseRadarRetention.staleYtRows]).
+         */
+        val settledArtistIds: Set<String> = emptySet(),
+        val settledNames: Set<String> = emptySet(),
     )
 
     private data class SpotifyReleaseHit(
@@ -585,22 +608,23 @@ class ReleaseRadarWorker(
             ReleaseRadarRetention.readLookups(prefs.getStringSet(LOOKED_UP_KEY, null).orEmpty(), today),
         )
         val appleIds = java.util.concurrent.ConcurrentHashMap<String, String>()
-        val answeredArtists = java.util.concurrent.ConcurrentHashMap.newKeySet<iad1tya.echo.music.db.entities.ArtistEntity>()
+        // Row 1215 (eighth review): the artists iTunes answered with nothing inside the window (their year-only rows are not this window's).
+        val noneInWindow = java.util.concurrent.ConcurrentHashMap.newKeySet<iad1tya.echo.music.db.entities.ArtistEntity>()
         val candidates = coroutineScope {
             artists.map { artist ->
                 async {
                     semaphore.withPermit {
                         val hits = iad1tya.echo.music.utils.iTunesDiscography.fetchAlbumMeta(artist.name)
-                        if (hits.isNotEmpty()) {
-                            answered.incrementAndGet()
-                            answeredArtists += artist
-                        }
+                        if (hits.isNotEmpty()) answered.incrementAndGet()
                         AppleReleases.artistIdFromAlbums(artist.name, hits.map { it.artistName to it.artistId })
                             ?.let { appleIds[AppleReleases.nameKey(artist.name)] = it }
                         val newest = hits.mapNotNull { hit -> parseExactDate(hit.releaseDate)?.let { hit to it } }
                             .filter { (_, date) -> !date.isBefore(windowStart) && !date.isAfter(today) }
                             .maxByOrNull { (_, date) -> date }
-                            ?: return@withPermit null
+                            ?: run {
+                                if (hits.isNotEmpty()) noneInWindow += artist
+                                return@withPermit null
+                            }
                         val (hit, date) = newest
                         val title = iad1tya.echo.music.utils.ExternalCatalog.itunesCollectionTitle(hit.title)
                         val type = ReleaseRadarMatching.releaseType(null, hit.trackCount, hit.title)
@@ -632,12 +656,16 @@ class ReleaseRadarWorker(
             ReleaseRadarMatching.onePerArtist(ReleaseRadarMatching.dedupe(candidates)),
             cap = MAX_ITEMS,
         )
+        val rows = ranked.map { it.toEntity(artistIdFor(it, artists)) }
+        // Eighth review: settled — iTunes gave the artist's newest release of the window and it is in this pass's rows, or it has none.
         return SpotifyGather(
-            items = ranked.map { it.toEntity(artistIdFor(it, artists)) },
+            items = rows,
             feedOk = answered.get() > 0,
             appleIds = appleIds,
-            answeredArtistIds = answeredArtists.mapNotNullTo(HashSet()) { it.id.takeIf(String::isNotBlank) },
-            answeredNames = answeredArtists.mapNotNullTo(HashSet()) { normalizeForMatch(it.name).takeIf(String::isNotEmpty) },
+            settledArtistIds = (rows.map { it.artistId } + noneInWindow.map { it.id }).filterTo(HashSet()) { it.isNotBlank() },
+            settledNames = (rows.map { it.artist } + noneInWindow.map { it.name }).mapNotNullTo(HashSet()) {
+                normalizeForMatch(it).takeIf(String::isNotEmpty)
+            },
         )
     }
 

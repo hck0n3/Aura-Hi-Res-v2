@@ -517,17 +517,63 @@ class UpcomingDueCheckTest {
     // ── Seventh review of row 1215 ───────────────────────────────────────────────────────────────────
 
     @Test
-    fun `R7 D1 - the year-only rows of an artist iTunes answered for go, the others and the replaced ones stay`() {
+    fun `R7 D1 R8 - the year-only rows of an artist iTunes settled are hidden, never deleted, and come back only with the fallback alone`() {
         val jan1 = LocalDate.of(today.year, 1, 1)
-        val answeredYt = keyRow("ytA", jan1, "yt", title = "Old Single").copy(artistId = "UCa")
+        val answeredYt = keyRow("ytA", jan1, "yt", title = "Old Single").copy(artistId = "UCa", seen = true)
         val byName = keyRow("ytB", jan1, "yt", title = "Other").copy(id = "anuelaa|other")
         val replaced = keyRow("ytC", jan1, "yt", title = "Replaced").copy(artistId = "UCa")
+        val heldAlbum = keyRow("ytH", jan1, "yt", title = "Held").copy(artistId = "UCa")
         val notAnswered = keyRow("ytD", jan1, "yt", title = "Kept").copy(artistId = "UCz", artist = "Someone Else", id = "someoneelse|kept")
         val spotify = keyRow("S", today, title = "Real").copy(artistId = "UCa")
-        val known = listOf(answeredYt, byName, replaced, notAnswered, spotify)
-        val stale = ReleaseRadarRetention.staleYtRows(known, setOf("UCa"), setOf("anuel aa"), setOf(replaced.id))
-        assertEquals(listOf(answeredYt.id, byName.id), stale)
-        assertTrue("nobody answered: nothing goes", ReleaseRadarRetention.staleYtRows(known, emptySet(), emptySet(), emptySet()).isEmpty())
+        val known = listOf(answeredYt, byName, replaced, heldAlbum, notAnswered, spotify)
+        val stale = ReleaseRadarRetention.staleYtRows(known, setOf("UCa"), setOf("anuel aa"), setOf(replaced.id), setOf("ytH"))
+        assertEquals("never the album of a held «Próximamente» card", listOf(answeredYt.id, byName.id), stale)
+        assertTrue("nobody settled: nothing", ReleaseRadarRetention.staleYtRows(known, emptySet(), emptySet(), emptySet(), emptySet()).isEmpty())
+        // Hidden, not deleted: the row stays (seen kept) and no screen draws it; a row a check replaced meanwhile is left alone.
+        val proven = spotify.copy(id = answeredYt.id, source = AppleReleases.SOURCE_APPLE)
+        val hidden = ReleaseRadarRetention.hiddenYtRows(listOf(answeredYt, byName, proven))
+        assertEquals(listOf(answeredYt.id, byName.id), hidden.map { it.id })
+        assertTrue(hidden.first().seen)
+        assertTrue(hidden.all { ReleaseRadarRetention.isHiddenYt(it) })
+        assertTrue(ReleaseRadarRetention.visible(hidden, emptySet(), emptySet(), today).isEmpty())
+        assertTrue("already hidden: nothing to write", ReleaseRadarRetention.staleYtRows(hidden, setOf("UCa"), setOf("anuel aa"), emptySet(), emptySet()).isEmpty())
+        // The fallback gives it again: a release the table knows (insert-IGNORE keeps the hidden row, it is not new).
+        val again = byName.copy(fetchedAt = java.time.LocalDateTime.now())
+        val now = java.time.LocalDateTime.of(today, java.time.LocalTime.NOON)
+        assertTrue("an exact-date row of the artist is there: it stays hidden",
+            ReleaseRadarRetention.revivedYtRows(hidden, listOf(again), known, today, now).isEmpty())
+        val revived = ReleaseRadarRetention.revivedYtRows(hidden, listOf(again, answeredYt), listOf(notAnswered), today, now)
+        assertEquals("the fallback alone and nothing exact of the artist: it comes back as it was", hidden.map { it.copy(fetchedAt = now) }, revived)
+        assertTrue(ReleaseRadarRetention.visible(revived, emptySet(), emptySet(), today).size == 2)
+        // A row a source replaces does not take the hidden placeholder date.
+        val up = ReleaseRadarRetention.upgradeYtRows(hidden, listOf(spotify.copy(id = byName.id, playId = "ytB")))
+        assertFalse(up.upserts.single().fetchedAt == ReleaseRadarRetention.YT_HIDDEN_AT)
+    }
+
+    @Test
+    fun `R8 M4 M5 - a with or con credit is a guest, and keys keep every letter`() {
+        // Spotify «X (with Y)» and «X (con Y)»: the guest credit, as «(feat. Y)»; a bare «with» in a title is the title.
+        assertEquals("se le ve", UpcomingDueCheck.creditlessTitleKey("Se Le Ve (with Arcangel)"))
+        assertEquals("hasta el fin", UpcomingDueCheck.creditlessTitleKey("Hasta El Fin [con Carín León]"))
+        assertEquals("dancing with myself", UpcomingDueCheck.creditlessTitleKey("Dancing with Myself"))
+        assertEquals("the album «Se Le Ve» finds YouTube Music's «Se Le Ve (with Arcangel)»", "w",
+            pick(listOf(album("w", "Se Le Ve (with Arcangel)", typeText = "Single")), ReleaseRadarMatching.TYPE_SINGLE, title = "Se Le Ve", tracks = 1))
+        // One way: an album card «X» is not out because the single «X (with Y)» of its eve is.
+        val albumCard = card("apple:7", "X", today)
+        assertEquals(listOf(albumCard), AppleReleases.withoutReleased(listOf(albumCard), listOf(keyRow("w", today, title = "X (with Y)"))))
+        assertTrue(AppleReleases.withoutReleased(listOf(card("apple:8", "X (with Y)", today)), listOf(keyRow("s", today, title = "X"))).isEmpty())
+        // «LOVE 사랑» and «LOVE 이별» are two releases: one never hides the other's card or skips its search.
+        val love = card("apple:9", "LOVE 사랑", today)
+        assertEquals(listOf(love), AppleReleases.withoutReleased(listOf(love), listOf(keyRow("b", today, title = "LOVE 이별"))))
+        assertTrue(AppleReleases.withoutReleased(listOf(love), listOf(keyRow("c", today, title = "Love 사랑"))).isEmpty())
+        assertNull(AppleReleases.releasedOn("Anuel AA", "LOVE 사랑", AppleReleases.releasedDays(listOf(keyRow("b", today, title = "LOVE 이별")))))
+        assertEquals("Latin titles keep the radar key", ReleaseRadarMatching.dedupeKey("Bad Bunny", "Debí Tirar"), AppleReleases.letterKey("Bad Bunny", "Debí Tirar"))
+        assertEquals(listOf(card("apple:10", "LOVE 이별", today.plusDays(3))),
+            AppleReleases.visibleUpcoming(listOf(card("apple:10", "LOVE 이별", today.plusDays(3)), card("4abc", "LOVE 사랑", today.plusDays(3))), today)
+                .filter { AppleReleases.isAppleUpcoming(it) })
+        // A hidden row does not stand for a release either.
+        val hiddenRow = keyRow("h", LocalDate.of(today.year, 1, 1), "yt", title = "X").copy(fetchedAt = ReleaseRadarRetention.YT_HIDDEN_AT)
+        assertTrue(AppleReleases.releasedDays(listOf(hiddenRow)).isEmpty())
     }
 
     @Test
@@ -755,14 +801,22 @@ class UpcomingDueCheckTest {
         assertTrue(check.contains("val held = AppleReleases.readHeldCards(prefs.getStringSet(DUE_HELD_KEY, null).orEmpty()) + heldCards"))
         // Sixth review (D3): only a NEWER release of the pass stands for the artist.
         assertTrue(apple.contains("if (passNewest != null && passNewest.isAfter(release.date)) return@async null"))
-        // Sixth review (M5): one replaced by another album is news. Seventh review (D1): the year-only rows of an artist iTunes answered
-        // for go (not all of them, not only the replaced ones), after the upgrade's own writes, inside the main transaction.
+        // Sixth review (M5): one replaced by another album is news. Seventh review (D1): the year-only rows of an artist iTunes settled.
+        // Eighth review: HIDDEN, never deleted (row 674: the kept row stops a release from coming back as new), re-read inside the main
+        // transaction after the upgrade's own writes; never a held card's album; back only with the fallback alone.
         assertFalse(pass.contains("dropYtIds"))
-        assertTrue(pass.contains("itunesAnswered = itunes.answeredArtistIds to itunes.answeredNames"))
-        assertTrue(pass.contains("known.values, itunesAnswered.first, itunesAnswered.second, upgrade.upserts.mapTo(HashSet()) { it.id } + items.map { it.id },"))
-        assertTrue(mainTx.indexOf("if (upgrade.upserts.isNotEmpty()) upsertReleases(upgrade.upserts)\n                    if (staleYtIds.isNotEmpty()) deleteReleasesByIds(staleYtIds)") in 0 until
+        assertFalse(pass.contains("deleteReleasesByIds(staleYtIds)"))
+        assertTrue(pass.contains("itunesSettled = itunes.settledArtistIds to itunes.settledNames"))
+        assertTrue(pass.contains("known.values, itunesSettled.first, itunesSettled.second, upgrade.upserts.mapTo(HashSet()) { it.id } + items.map { it.id },\n                heldCardAlbums,"))
+        assertTrue(pass.contains("AppleReleases.readHeldCards(prefs.getStringSet(DUE_HELD_KEY, null).orEmpty()).values.toSet()"))
+        assertTrue(mainTx.indexOf("if (upgrade.upserts.isNotEmpty()) upsertReleases(upgrade.upserts)\n                    // Eighth review: hidden, not deleted") in 0 until
             mainTx.indexOf("val toInsert = ReleaseRadarRetention.withoutDuplicateAlbums(known.values, items)"))
-        assertTrue(worker.contains("if (hits.isNotEmpty()) {\n                            answered.incrementAndGet()\n                            answeredArtists += artist\n                        }"))
+        assertTrue(mainTx.contains("val hidden = if (staleYtIds.isEmpty()) emptyList() else ReleaseRadarRetention.hiddenYtRows(releasesByIds(staleYtIds))\n                    if (hidden.isNotEmpty()) upsertReleases(hidden)"))
+        assertTrue(mainTx.indexOf("if (fallbackOnly) {") in 0 until mainTx.indexOf("val toInsert = ReleaseRadarRetention.withoutDuplicateAlbums(known.values, items)"))
+        assertTrue(mainTx.contains("releasesByIds(items.map { it.id }.distinct()), items, known.values, today, LocalDateTime.now(),"))
+        assertEquals("both fallback calls mark the pass", 2, Regex("""emptyIsTrusted = items\.isNotEmpty\(\)\n                    fallbackOnly = true""").findAll(pass).count())
+        assertTrue(worker.contains("?: run {\n                                if (hits.isNotEmpty()) noneInWindow += artist\n                                return@withPermit null\n                            }"))
+        assertTrue(worker.contains("settledArtistIds = (rows.map { it.artistId } + noneInWindow.map { it.id }).filterTo(HashSet()) { it.isNotBlank() },"))
         // Seventh review (M8, rule 7): a held card's release, or one the pass holds under another key the same days, is not searched.
         assertTrue(apple.indexOf("if (AppleReleases.UPCOMING_ID_PREFIX + release.appleId in heldBefore) return@async null") in 0 until
             apple.indexOf("runCatching { matchSpotifyToYoutubeAlbum(release.title, artist.name)"))

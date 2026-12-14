@@ -66,26 +66,27 @@ object UpcomingDueCheck {
 
     private val STORE_SUFFIX = Regex("""\s+-\s+(?:single|ep)\s*$""", RegexOption.IGNORE_CASE)
     private val EXPLICIT_MARK = Regex("""[(\[]\s*(?:explicit|clean)(?:\s+version)?\s*[)\]]""", RegexOption.IGNORE_CASE)
-    private val CREDIT_PART = Regex("""[(\[]\s*(?:feat|ft|featuring)\b[^)\]]*[)\]]""", RegexOption.IGNORE_CASE)
+    // Row 1215 (eighth review): «(with Y)» / «(con Y)» in brackets is the same guest notation (Spotify's «X (with Y)»); bare «with»
+    // stays — «Dancing with Myself» is a title, not a credit.
+    private val CREDIT_PART = Regex("""[(\[]\s*(?:feat|ft|featuring|with|con)\b[^)\]]*[)\]]""", RegexOption.IGNORE_CASE)
     private val CREDIT_TAIL = Regex("""\s+(?:feat|ft|featuring)\b.*$""", RegexOption.IGNORE_CASE)
 
     /** The title with only what never names another record folded away: a store's «- Single» / «- EP», «(Explicit)» / «(Clean)». */
     fun exactTitleKey(raw: String): String =
         ArtistDiscography.fold(raw.replace(STORE_SUFFIX, "").replace(EXPLICIT_MARK, " "))
 
-    /** [exactTitleKey] without a guest credit «(feat. X)» / «[ft. X]» / «feat. X» — counted only with the songs' proof. */
-    fun creditlessTitleKey(raw: String): String =
-        ArtistDiscography.fold(raw.replace(STORE_SUFFIX, "").replace(EXPLICIT_MARK, " ").replace(CREDIT_PART, " ").replace(CREDIT_TAIL, ""))
+    /** [exactTitleKey] without a guest credit «(feat. X)» / «[ft. X]» / «feat. X» / «(with X)» / «(con X)» — counted only with the songs' proof. */
+    fun creditlessTitleKey(raw: String): String = ArtistDiscography.fold(creditlessTitle(raw))
+
+    /** Row 1215 (eighth review): the title itself without a store suffix, an explicit mark or a guest credit (not folded). */
+    fun creditlessTitle(raw: String): String =
+        raw.replace(STORE_SUFFIX, "").replace(EXPLICIT_MARK, " ").replace(CREDIT_PART, " ").replace(CREDIT_TAIL, "")
 
     /**
      * Fifth review of row 1215: the radar key ([ReleaseRadarMatching.dedupeKey]) of the title without a store suffix, an explicit mark or
      * a guest credit — Apple's «Instagram (feat. Blessd & Wisin)» and Spotify's «Instagram» are one release ([AppleReleases.releaseKeys]).
      */
-    fun creditlessKey(artist: String, title: String): String =
-        ReleaseRadarMatching.dedupeKey(
-            artist,
-            title.replace(STORE_SUFFIX, "").replace(EXPLICIT_MARK, " ").replace(CREDIT_PART, " ").replace(CREDIT_TAIL, ""),
-        )
+    fun creditlessKey(artist: String, title: String): String = ReleaseRadarMatching.dedupeKey(artist, creditlessTitle(title))
 
     /**
      * Review of row 1215: the title may differ only by a store suffix, an explicit/clean mark or a guest credit — never by an edition,

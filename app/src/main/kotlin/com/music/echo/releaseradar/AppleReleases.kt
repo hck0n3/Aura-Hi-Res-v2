@@ -188,7 +188,7 @@ object AppleReleases {
      * Owner 2026-12-12 («los estrenos si ya estrenaron no los mantengas allí»): a card whose release is already in the radar goes —
      * [released] is the radar's latest day per `ReleaseRadarMatching.dedupeKey`, matched only from the card's day (a day early for
      * the stores' time zones; a title-track single out weeks before its album does not take the album's card) and only when both
-     * artist and title keep letters after the key's folding (a non-Latin title folds to nothing) — and another source's card goes
+     * artist and title keep letters after the key's folding ([letterKey], eighth review: a non-Latin title by its own letters) — and another source's card goes
      * on its day, presaved or not (the radar pass still saves a presaved album from the stored row). Fifth/sixth reviews of row 1215:
      * [released] as [releasedDays] builds it — Apple's «Instagram (feat. Blessd & Wisin)» card is out with Spotify's single «Instagram»
      * ([releasedOn]); and an Apple card goes beside another source's card of the same release, a guest credit apart, of the same days.
@@ -199,14 +199,16 @@ object AppleReleases {
         released: Map<String, LocalDate> = emptyMap(),
     ): List<UpcomingReleaseEntity> {
         val othersRows = rows.filterNot(::isAppleUpcoming)
-        val others = othersRows.mapTo(HashSet()) { ReleaseRadarMatching.dedupeKey(it.artistName, it.title) }
+        // Eighth review: by [letterKey] (every letter kept: «LOVE 사랑» is not «LOVE 이별»).
+        val others = othersRows.mapNotNullTo(HashSet()) { letterKey(it.artistName, it.title) }
         // Sixth review (M7): another source's card by its own key (a title without a guest credit) → its days.
-        val othersDays = othersRows.groupBy({ ReleaseRadarMatching.dedupeKey(it.artistName, it.title) }, { dayOf(it) })
+        val othersDays = othersRows.mapNotNull { card -> letterKey(card.artistName, card.title)?.let { it to dayOf(card) } }
+            .groupBy({ it.first }, { it.second })
         val oldest = unavailableKeptSince(today)
         return rows.filter { row ->
-            val key = ReleaseRadarMatching.dedupeKey(row.artistName, row.title)
+            val key = letterKey(row.artistName, row.title)
             val out = releasedOn(row.artistName, row.title, released)?.let { !it.isBefore(dayOf(row).minusDays(1)) } == true
-            val announcedElsewhere = key in others || creditFreeKey(row.artistName, row.title)?.let { bare ->
+            val announcedElsewhere = (key != null && key in others) || letterCreditFreeKey(row.artistName, row.title)?.let { bare ->
                 othersDays[bare].orEmpty().any { kotlin.math.abs(it.toEpochDay() - dayOf(row).toEpochDay()) <= 1 }
             } == true
             when {
@@ -252,6 +254,27 @@ object AppleReleases {
         return bare.takeIf { it != ReleaseRadarMatching.dedupeKey(artist, title) }
     }
 
+    private val ASCII_FOLD = Regex("[a-z0-9 ]*")
+
+    /**
+     * Row 1215 (eighth review): the key [releasedDays], [releasedOn] and [visibleUpcoming] compare by — the radar key
+     * ([ReleaseRadarMatching.dedupeKey]) when the artist and the title fold to Latin letters and digits only (unchanged for them), else
+     * both folded with every letter kept ([ArtistDiscography.fold]: the radar key keeps only a-z and 0-9, so «LOVE 사랑» and «LOVE 이별»
+     * were both «love» and one hid or skipped the other). Null when either folds to nothing.
+     */
+    fun letterKey(artist: String, title: String): String? {
+        val a = ArtistDiscography.fold(artist)
+        val t = ArtistDiscography.fold(title)
+        if (a.isEmpty() || t.isEmpty()) return null
+        return if (ASCII_FOLD.matches(a) && ASCII_FOLD.matches(t)) validKey(ReleaseRadarMatching.dedupeKey(artist, title)) else "$a|$t"
+    }
+
+    /** [creditFreeKey] in [letterKey] form. */
+    private fun letterCreditFreeKey(artist: String, title: String): String? {
+        val bare = letterKey(artist, UpcomingDueCheck.creditlessTitle(title)) ?: return null
+        return bare.takeIf { it != letterKey(artist, title) }
+    }
+
     /** [releasedDays]' entries for a single or an EP, by its own key: what a card with a guest credit may match ([releasedOn]). */
     private const val SINGLE_KEY_PREFIX = "single:"
 
@@ -262,8 +285,10 @@ object AppleReleases {
     fun releasedDays(rows: Collection<ReleaseRadarItem>): Map<String, LocalDate> {
         val released = HashMap<String, LocalDate>()
         for (row in rows) {
+            // Eighth review: a hidden year-only row is not drawn anywhere; it does not stand for a release either.
+            if (ReleaseRadarRetention.isHiddenYt(row)) continue
             val day = row.releaseDate.toLocalDate()
-            val key = validKey(ReleaseRadarMatching.dedupeKey(row.artist, row.title)) ?: continue
+            val key = letterKey(row.artist, row.title) ?: continue
             released.merge(key, day) { a, b -> maxOf(a, b) }
             if (row.type == ReleaseRadarMatching.TYPE_SINGLE || row.type == ReleaseRadarMatching.TYPE_EP) {
                 released.merge(SINGLE_KEY_PREFIX + key, day) { a, b -> maxOf(a, b) }
@@ -279,8 +304,8 @@ object AppleReleases {
      * eve is, and a single does not take an album card's credit-free name.
      */
     fun releasedOn(artist: String, title: String, released: Map<String, LocalDate>): LocalDate? {
-        val own = validKey(ReleaseRadarMatching.dedupeKey(artist, title))?.let { released[it] }
-        val single = creditFreeKey(artist, title)?.let { released[SINGLE_KEY_PREFIX + it] }
+        val own = letterKey(artist, title)?.let { released[it] }
+        val single = letterCreditFreeKey(artist, title)?.let { released[SINGLE_KEY_PREFIX + it] }
         return listOfNotNull(own, single).maxOrNull()
     }
 

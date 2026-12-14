@@ -7476,7 +7476,9 @@ interfaz clásica (`R.drawable.cached`, `Items.kt`). No se quitó nada.
 > responde por él (ya no se quedan 60 días tras un corte de iTunes); un sencillo nunca abre un disco distinto cuyo título solo contiene
 > el suyo; «Guardar al estrenarse» de una tarjeta sin tipo (Spotify) ya no guarda el sencillo de meses antes con el mismo nombre: espera
 > al estreno, y si no se puede comprobar, la tarjeta se va sin guardar; la marca del álbum «X» no pasa al sencillo «X (feat. Y)».
-> Mismos botones, mismo aspecto.
+> Octava revisión: esos estrenos «de solo año» se ocultan, no se borran — si iTunes vuelve a fallar no reaparecen como nuevos ni
+> avisan otra vez, y vuelven a verse solo si YouTube es lo único que responde y no hay otro estreno de ese artista; «Se Le Ve (with
+> Arcangel)» cuenta como «Se Le Ve»; «LOVE 사랑» y «LOVE 이별» son dos estrenos distintos. Mismos botones, mismo aspecto.
 
 > **Fila 1216 (2026-12-14), Novedades ▸ «Próximamente» (tarjetas de Spotify):** si Spotify adelanta la fecha de un disco o sale
 > antes, la tarjeta toma la fecha nueva y se va el día real en lugar de seguir con la vieja; cada actualización del radar la
