@@ -785,6 +785,7 @@ class MusicService :
             val deviceInfo = devices.find { it.id == deviceId }
             player.setPreferredAudioDevice(deviceInfo)
             preferredDeviceId = deviceId
+            speakerVolumeCap.onOutputChanged() // row 1229
         }
     }
 
@@ -988,11 +989,13 @@ class MusicService :
         }
     }
     private val lowVolumeLoudness by lowVolumeLoudnessDelegate
-    // Row 1229: the phone-speaker cap at the 80 % volume level. Written on Main by the controller, read per block by
-    // every player's SpeakerVolumeCapAudioProcessor.
+    // Row 1229: the phone-speaker cap at the 80 % volume level. Written on Main by the controller, read on the playback
+    // thread by every player's audio sink, which multiplies it into its AudioTrack volume.
     @Volatile private var speakerVolumeCapGain: Float = 1f
     private val speakerVolumeCap by lazy {
-        iad1tya.echo.music.playback.audio.SpeakerVolumeCapController(this) { gain -> speakerVolumeCapGain = gain }
+        iad1tya.echo.music.playback.audio.SpeakerVolumeCapController(this, { routedOutputDeviceType() }) { gain ->
+            speakerVolumeCapGain = gain
+        }
     }
     // Row 920: «Graves para altavoces pequeños», the user's switch (the route and Fidelidad are applied on top).
     @Volatile private var virtualBassHint: Boolean = iad1tya.echo.music.constants.VirtualBassDefault
@@ -12304,10 +12307,6 @@ class MusicService :
                 val hiResTempoAllowed: () -> Boolean = {
                     !fidelityModeHint && !runCatching { listenTogetherManager.isInRoom }.getOrDefault(true)
                 }
-                // Row 1229: the phone-speaker cap, LAST on both routes (after the EQ and its -1 dBTP limiter), so the cut is
-                // exactly the dB measured on the platform's volume curve; at gain 1 it hands buffers on uncopied.
-                val speakerVolumeCapProcessor =
-                    iad1tya.echo.music.playback.audio.SpeakerVolumeCapAudioProcessor { speakerVolumeCapGain }
                 val delegateSink = DefaultAudioSink
                     .Builder(this@MusicService)
                     .setEnableFloatOutput(!lowEnd)
@@ -12319,8 +12318,7 @@ class MusicService :
                             djFilter, // row 1180: before the EQ, whose -1 dBFS limiter must follow the filter
                             eqProcessor,
                             normProcessor,
-                            limiterProcessor,
-                            speakerVolumeCapProcessor, // row 1229: last, after every stage that sets the level
+                            limiterProcessor
                         )
                     ).build()
                 // SINK-LEVEL silence tap: DefaultAudioSink routes the hi-res FLOAT pipeline AROUND the
@@ -12353,6 +12351,14 @@ class MusicService :
                     private var tapMeasuredEnd = -1
                     /** Row 1201: «Forma de onda» bar. Reads this sink's input; a no-op unless that style is selected. */
                     private val waveTap = iad1tya.echo.music.playback.waveseek.WaveSeekRuntime.tapFor(silenceProcessor)
+                    /** Row 1229: player.volume × the phone-speaker cap, set on the AudioTrack (after its buffer). */
+                    private val speakerCapVolume = iad1tya.echo.music.playback.audio.SpeakerVolumeCap.SinkVolume()
+
+                    /** Row 1229: called by this thread's own sink calls (every render loop while playing); no timer. */
+                    private fun followSpeakerCap() {
+                        speakerCapVolume.onTick(speakerVolumeCapGain, android.os.SystemClock.elapsedRealtime())
+                            ?.let { super.setVolume(it) }
+                    }
 
                     /** Non-null only while the delegate would take its float branch: the custom chain,
                      *  driven from here because the sink refuses to. Null = the sink's own int16 pipeline
@@ -12480,7 +12486,6 @@ class MusicService :
                                     androidx.media3.exoplayer.audio.ToFloatPcmAudioProcessor(),
                                     djFilter, // row 1180: the same filter on the float route, before the EQ's limiter
                                     eqProcessor,
-                                    speakerVolumeCapProcessor, // row 1229: last here too
                                 ),
                             )
                             val outFormat = try {
@@ -12596,6 +12601,7 @@ class MusicService :
                         presentationTimeUs: Long,
                         encodedAccessUnitCount: Int,
                     ): Boolean {
+                        followSpeakerCap() // row 1229
                         // PLAN A3 revert runs BEFORE the tap: once it hands back to the int16 chain the
                         // detector is fed in-chain, and measuring this buffer here as well would count it twice.
                         // Only on a FRESH renderer buffer: one with nothing left was already queued into the
@@ -12692,6 +12698,7 @@ class MusicService :
                     }
 
                     override fun playToEndOfStream() {
+                        followSpeakerCap() // row 1229
                         // FLOAT pipeline never calls the processor's queueEndOfStream (it isn't in the
                         // chain) — mirror the EOS trailing-silence snapshot from here. Idempotent.
                         runCatching { silenceProcessor.markEndOfStreamExternal() }
@@ -12760,6 +12767,17 @@ class MusicService :
                         tapMeasuredEnd = -1
                         waveTap.onFlush() // row 1201
                         super.reset()
+                    }
+
+                    // Row 1229: every player.volume write (slider, mute, fades, crossfade, sleep timer) arrives here through the
+                    // renderer; the cap multiplies in, so no writer has to know about it.
+                    override fun setVolume(volume: Float) {
+                        super.setVolume(speakerCapVolume.onRequested(volume))
+                    }
+
+                    override fun play() {
+                        speakerCapVolume.onStart(speakerVolumeCapGain)?.let { super.setVolume(it) } // row 1229
+                        super.play()
                     }
 
                     /** Row 1201: media time = pts − this offset (media3 1.11.1 DefaultAudioSink does the same). */

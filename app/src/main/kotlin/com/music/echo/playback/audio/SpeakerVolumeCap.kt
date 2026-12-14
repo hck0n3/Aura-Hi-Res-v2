@@ -1,5 +1,6 @@
 package iad1tya.echo.music.playback.audio
 
+import android.media.AudioDeviceInfo
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -9,8 +10,10 @@ import kotlin.math.roundToInt
 /**
  * Row 1229 — owner (2026-12-14): on the device's own speaker, with nothing connected, the music never gets louder than
  * the system volume bar at 80 % sounds on that device, while the bar keeps showing whatever the user set (up to 100 %).
- * Always on, no switch. Pure maths here (JVM-tested); [SpeakerVolumeCapController] reads the platform and
- * [SpeakerVolumeCapAudioProcessor] applies the gain.
+ * Always on, no switch. Pure maths here (JVM-tested); [SpeakerVolumeCapController] reads the platform and the audio
+ * sink of every player (MusicService.createRenderersFactory) multiplies the gain into the volume it sets on its
+ * AudioTrack ([SinkVolume]): applied at the mixer, AFTER the AudioTrack's buffer, so it lands with the system volume step
+ * instead of 250-750 ms later (review of row 1229), on every route the sink has, offload included.
  *
  * The level of a volume index is the platform's own figure for the phone speaker
  * (`AudioManager.getStreamVolumeDb(STREAM_MUSIC, index, TYPE_BUILTIN_SPEAKER)`, Android 9+): the cut is exactly the dB
@@ -43,6 +46,10 @@ object SpeakerVolumeCap {
         return (indexDb - capDb).coerceAtLeast(0.0)
     }
 
+    /** The phone's own speaker as a routed media device (the safe variant included). */
+    fun isPhoneSpeaker(deviceType: Int): Boolean =
+        deviceType == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER || deviceType == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER_SAFE
+
     /** Linear gain for a cut of [attenuationDb] dB: 1 at 0 dB, never above 1, never negative or NaN. */
     fun gainFor(attenuationDb: Double): Float {
         if (!attenuationDb.isFinite() || attenuationDb <= 0.0) return 1f
@@ -54,6 +61,48 @@ object SpeakerVolumeCap {
 
     /** The cut rounded to 0.1 dB, for the log line (no user data: a number). */
     fun roundedDb(attenuationDb: Double): Double = (attenuationDb * 10.0).roundToInt() / 10.0
+
+    /** A gain change reaches full scale (1 → 0) in this time; a 3 dB step (1 → 0.71) in about 15 ms. */
+    const val RAMP_MS = 50L
+
+    /**
+     * One sink's AudioTrack volume: what the player asked for ([onRequested], `player.volume` — the user's slider, mute,
+     * fades, crossfade ramps, sleep timer: every writer reaches the sink through the renderer) times the cap. Playback
+     * thread only. The cap moves toward its target at most 1 / [RAMP_MS] of full scale per millisecond of the calls'
+     * own clock ([onTick]); [onStart] (before the track plays) and the very first call jump straight to it.
+     */
+    class SinkVolume {
+        private var requested = 1f
+        private var applied = 1f
+        private var lastTickMs = Long.MIN_VALUE
+
+        /** The player's volume reached the sink: the volume to hand to the AudioTrack (the cap rides on it). */
+        fun onRequested(volume: Float): Float {
+            requested = volume
+            return requested * applied
+        }
+
+        /** The track is about to play: nothing is sounding, so the cap goes straight to [capGain]. Null = unchanged. */
+        fun onStart(capGain: Float): Float? {
+            val target = sanitize(capGain)
+            if (target == applied) return null
+            applied = target
+            return requested * applied
+        }
+
+        /** A call of the playback thread at [nowMs]: the volume to re-apply while the cap moves, null when it does not. */
+        fun onTick(capGain: Float, nowMs: Long): Float? {
+            val target = sanitize(capGain)
+            val elapsed = if (lastTickMs == Long.MIN_VALUE) RAMP_MS else (nowMs - lastTickMs).coerceIn(0L, RAMP_MS)
+            lastTickMs = nowMs
+            if (target == applied) return null
+            val step = elapsed.toFloat() / RAMP_MS
+            val next = if (target < applied) maxOf(target, applied - step) else minOf(target, applied + step)
+            if (next == applied) return null
+            applied = next
+            return requested * applied
+        }
+    }
 
     private val attenuatingState = MutableStateFlow(false)
 

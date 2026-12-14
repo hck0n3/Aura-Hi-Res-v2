@@ -103,7 +103,9 @@ object AudioOffloadGate {
         val highFrequencyRestorationActive: Boolean = false,
         /**
          * Row 1229: the phone-speaker volume cap is turning the level down (the phone's own speaker, the system volume
-         * above its 80 % index). It works on the decoded PCM, so an offloaded stream would play uncapped.
+         * above its 80 % index). The cap rides on the AudioTrack volume, which media3 also sets on an offloaded track, but
+         * there the vendor's DSP applies it and that is not verified on any device: a veto only while it is cutting keeps
+         * the speaker protected without betting on it.
          */
         val speakerVolumeCapActive: Boolean = false,
     )

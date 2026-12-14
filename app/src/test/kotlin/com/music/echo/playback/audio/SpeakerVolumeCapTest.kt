@@ -1,6 +1,9 @@
 package iad1tya.echo.music.playback.audio
 
+import android.media.AudioDeviceInfo
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.log10
@@ -79,5 +82,77 @@ class SpeakerVolumeCapTest {
         assertEquals(0f, SpeakerVolumeCap.sanitize(-0.2f), 0f)
         assertEquals(0.5f, SpeakerVolumeCap.sanitize(0.5f), 0f)
         assertEquals(5.5, SpeakerVolumeCap.roundedDb(5.4987), 0.0)
+    }
+
+    @Test
+    fun `only the phone's own speaker counts as a speaker route`() {
+        assertTrue(SpeakerVolumeCap.isPhoneSpeaker(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER))
+        assertTrue(SpeakerVolumeCap.isPhoneSpeaker(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER_SAFE))
+        for (type in listOf(
+            AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLUETOOTH_SCO, AudioDeviceInfo.TYPE_BLE_SPEAKER,
+            AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_USB_DEVICE, AudioDeviceInfo.TYPE_HDMI,
+            AudioDeviceInfo.TYPE_BUILTIN_EARPIECE, AudioDeviceInfo.TYPE_HEARING_AID,
+        )) {
+            assertFalse("$type", SpeakerVolumeCap.isPhoneSpeaker(type))
+        }
+    }
+
+    @Test
+    fun `the sink volume is the player's volume times the cap, every writer included`() {
+        val v = SpeakerVolumeCap.SinkVolume()
+        assertEquals(1f, v.onRequested(1f), 0f)
+        // Not cutting: the player's own volume passes exactly (fades, mute, slider unchanged).
+        assertNull(v.onTick(1f, 1_000))
+        assertEquals(0.37f, v.onRequested(0.37f), 0f)
+        assertEquals(0f, v.onRequested(0f), 0f)
+        // The track about to play: straight to the cap.
+        v.onRequested(0.8f)
+        assertEquals(0.4f, v.onStart(0.5f)!!, 1e-6f)
+        assertNull("unchanged cap: nothing to re-apply", v.onStart(0.5f))
+        // A crossfade step or a fade writes player.volume: the cap rides on it.
+        assertEquals(0.15f, v.onRequested(0.3f), 1e-6f)
+        assertNull(v.onTick(0.5f, 2_000))
+        // NaN or above 1 never makes it louder than the player asked for.
+        val w = SpeakerVolumeCap.SinkVolume()
+        w.onRequested(0.6f)
+        assertNull(w.onStart(Float.NaN))
+        assertNull(w.onStart(2f))
+    }
+
+    @Test
+    fun `while playing the cap moves at most full scale per ramp time, then holds`() {
+        val v = SpeakerVolumeCap.SinkVolume()
+        v.onRequested(1f)
+        assertNull(v.onTick(1f, 0)) // first call: clock starts, nothing to change
+        // A volume step above 80 %: the cap goes from 1 to 0.71 (3 dB) on 10 ms ticks.
+        var now = 0L
+        var last = 1f
+        val seen = ArrayList<Float>()
+        repeat(20) {
+            now += 10
+            v.onTick(0.71f, now)?.let { seen += it }
+        }
+        for (x in seen) {
+            assertTrue("never a jump: $last → $x", last - x <= 10f / SpeakerVolumeCap.RAMP_MS + 1e-6f)
+            last = x
+        }
+        assertEquals(0.71f, seen.last(), 1e-6f)
+        // 0.29 of full scale at 0.2 per 10 ms: there in two ticks, ~15 ms of ramp.
+        assertEquals(2, seen.size)
+        // Back up the same way, never above the player's own volume.
+        seen.clear()
+        repeat(20) {
+            now += 10
+            v.onTick(1f, now)?.let { seen += it }
+        }
+        assertTrue(seen.all { it <= 1f })
+        assertEquals(1f, seen.last(), 0f)
+        // Many calls in the same millisecond (the renderer re-offering a buffer) do not speed the ramp up.
+        val f = SpeakerVolumeCap.SinkVolume()
+        f.onTick(1f, 0)
+        assertEquals(0.8f, f.onTick(0.25f, 10)!!, 1e-6f)
+        repeat(100) { assertNull(f.onTick(0.25f, 10)) }
+        // A long gap (paused, no calls) is at most one ramp's worth.
+        assertEquals(0.25f, f.onTick(0.25f, 60_000)!!, 1e-6f)
     }
 }

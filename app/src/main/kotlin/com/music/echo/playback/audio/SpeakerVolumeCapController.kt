@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.media.AudioPlaybackConfiguration
 import android.os.Build
 import androidx.core.content.ContextCompat
 import iad1tya.echo.music.eq.audio.OutputCategory
@@ -18,22 +19,28 @@ import timber.log.Timber
  * pause it (the speaker is not a bit-perfect target).
  *
  * Event-driven only (AGENTS.md rule 7): the volume broadcast (the same one [LowVolumeLoudness] and the volume sheet
- * listen to) and the service's audio-device callback ([onOutputChanged]). Nothing polls, nothing runs per buffer.
- * Main thread only.
+ * listen to), the service's audio-device callback and in-app output picker ([onOutputChanged]) and, on Android 13+, the
+ * platform's playback-configuration callback (a player starting, stopping or changing device). Nothing polls, nothing
+ * runs per buffer. Main thread only.
  *
- * «Speaker» is the route [OutputClassifier.detect] calls [OutputCategory.PHONE_SPEAKER] — the same test the speaker
- * bass protection and the psychoacoustic bass use (row 919): any connected wired, USB, Bluetooth, LE Audio, hearing-aid,
- * HDMI, line or dock output wins over the speaker, so with anything connected the gain is 1.
+ * «Speaker» is where media really goes, not what is connected (review of row 1229): [routedDeviceType] is the service's
+ * own answer — the output picked in the app's device sheet while it is connected, else the platform's media route
+ * (`getAudioDevicesForAttributes(USAGE_MEDIA)`, Android 13+, the same call row 918 makes), so «Este teléfono» picked in
+ * the system output switcher with Bluetooth headphones or a car still connected counts as the speaker. Only when that is
+ * unknown (Android 12 and older, nothing picked in the app) the connected outputs decide, by the row 919 priority
+ * ([OutputClassifier.route]) minus Bluetooth SCO: an HFP-only watch or headset carries calls, never media.
  *
  * Below Android 9 there is no per-index dB figure (`getStreamVolumeDb`), so there is no honest way to know the cut: the
  * gain stays 1 and one INFO line says so.
  */
 class SpeakerVolumeCapController(
     private val context: Context,
+    private val routedDeviceType: () -> Int?,
     private val onGain: (Float) -> Unit,
 ) {
     private val audioManager = context.getSystemService(AudioManager::class.java)
     private var registered = false
+    private var playbackCallbackRegistered = false
     private var lastGain = Float.NaN
     private var lastLog: String? = null
 
@@ -44,7 +51,14 @@ class SpeakerVolumeCapController(
         }
     }
 
-    /** Registers the volume broadcast (once) and publishes the first gain. */
+    /** The output switcher moves media without adding or removing a device: a player's configuration changes then. */
+    private val playbackCallback = object : AudioManager.AudioPlaybackCallback() {
+        override fun onPlaybackConfigChanged(configs: MutableList<AudioPlaybackConfiguration>?) {
+            recompute()
+        }
+    }
+
+    /** Registers the volume broadcast and the playback callback (once) and publishes the first gain. */
     fun start() {
         if (!registered && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             registered = runCatching {
@@ -56,10 +70,14 @@ class SpeakerVolumeCapController(
                 )
             }.isSuccess
         }
+        if (!playbackCallbackRegistered && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            playbackCallbackRegistered = runCatching { audioManager?.registerAudioPlaybackCallback(playbackCallback, null) }
+                .isSuccess && audioManager != null
+        }
         recompute()
     }
 
-    /** The output changed (headphones in or out, Bluetooth connected): each output has its own volume index. */
+    /** The output changed (headphones in or out, Bluetooth connected, a device picked in the app): each output has its own volume index. */
     fun onOutputChanged() {
         recompute()
     }
@@ -67,11 +85,13 @@ class SpeakerVolumeCapController(
     fun release() {
         if (registered) runCatching { context.unregisterReceiver(volumeReceiver) }
         registered = false
+        if (playbackCallbackRegistered) runCatching { audioManager?.unregisterAudioPlaybackCallback(playbackCallback) }
+        playbackCallbackRegistered = false
         SpeakerVolumeCap.publishAttenuating(false)
     }
 
     private fun recompute() {
-        val onSpeaker = OutputClassifier.detect(context) == OutputCategory.PHONE_SPEAKER
+        val onSpeaker = onPhoneSpeaker()
         val cutDb = if (onSpeaker) speakerCutDb() else 0.0
         val gain = SpeakerVolumeCap.gainFor(cutDb)
         log(onSpeaker, if (gain < 1f) cutDb else 0.0)
@@ -79,6 +99,15 @@ class SpeakerVolumeCapController(
         if (gain == lastGain) return
         lastGain = gain
         onGain(gain)
+    }
+
+    private fun onPhoneSpeaker(): Boolean {
+        runCatching { routedDeviceType() }.getOrNull()?.let { return SpeakerVolumeCap.isPhoneSpeaker(it) }
+        val am = audioManager ?: return true
+        val outputs = runCatching { am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).toList() }.getOrDefault(emptyList())
+        val candidates = outputs.filter { it.type != AudioDeviceInfo.TYPE_BLUETOOTH_SCO }
+            .mapNotNull { d -> OutputClassifier.categoryOf(context, d)?.let { OutputClassifier.Candidate(d.type, it) } }
+        return OutputClassifier.route(candidates) == OutputCategory.PHONE_SPEAKER
     }
 
     private fun speakerCutDb(): Double {
