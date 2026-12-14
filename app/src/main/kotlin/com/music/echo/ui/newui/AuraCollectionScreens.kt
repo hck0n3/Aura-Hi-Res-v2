@@ -761,7 +761,7 @@ internal fun auraStartSongCollectionShuffle(
  *
  * The cover is the OWN LISTS' and the albums' design (owner 2026-10-19: *«las portadas de las canciones que me gustan, mp3
  * exportados, mi top, descargados, en caché sean como las de las listas, plegado y desplegado»*): on a phone the full-bleed
- * [AuraAlbumHero] that dissolves into the page, with the 2×2 mosaic of the first covers of the collection's songs; on a wide
+ * [AuraAlbumHero] that dissolves into the page, with the cover of the collection's first song (row 1236: one cover, no mosaic); on a wide
  * pane ([AURA_WIDE_HERO_MIN_WIDTH]) [AuraWideTop], the cover on the left and the title and buttons on its right. Both are the
  * composables the local playlist screen uses, not copies.
  *
@@ -791,14 +791,14 @@ internal fun AuraCollectionHeader(
     val countPlural = if (useVideoCount) R.plurals.n_video else R.plurals.n_song
     val seed = contextId ?: name
 
-    // The first four DISTINCT covers of the collection (a song's thumbnail may repeat across an album); the caller's
-    // [coverUrl] leads when it is set. Fewer than two → a single cover; none → the brand placeholder gradient (AuraCover
+    // Row 1236 (owner 2026-12-14: «No quiero cuadrícula en las listas solo quiero una sola portada» → «Sí, en todas»): ONE cover,
+    // the caller's [coverUrl] when it is set, else the collection's first song's; none → the brand placeholder gradient (AuraCover
     // draws it from the seed), never an empty square.
     val covers = remember(songs, coverUrl) {
         buildList {
             coverUrl?.let { add(it) }
             songs.forEach { song -> song.song.thumbnailUrl?.let { add(it) } }
-        }.distinct().take(4)
+        }.take(1)
     }
 
     val cover: @Composable BoxScope.(Dp) -> Unit = { coverSize -> AuraCollectionCover(covers, coverSize, seed) }
@@ -1017,7 +1017,7 @@ internal fun AuraCollectionHeader(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 AuraAlbumHero(
-                    thumbnailUrl = covers.firstOrNull().takeIf { covers.size == 1 },
+                    thumbnailUrl = covers.firstOrNull(),
                     albumId = null,
                     canvasPrimaryUrl = null,
                     canvasFallbackUrl = null,
@@ -1025,8 +1025,8 @@ internal fun AuraCollectionHeader(
                     isPlaying = false,
                     listState = listState,
                     seed = seed,
-                    // Cycled to four so 2–3 covers never leave an empty cell in the 2×2.
-                    mosaic = if (covers.size >= 2) List(4) { covers[it % covers.size] } else null,
+                    // Row 1236: one cover, never the 2×2 mosaic (row 458's, superseded).
+                    mosaic = null,
                 )
 
                 info(false)
@@ -1036,8 +1036,9 @@ internal fun AuraCollectionHeader(
 }
 
 /**
- * The collection's cover from its first distinct [covers]: fewer than two → a single cover; none → the brand placeholder gradient
- * (AuraCover draws it from the seed), never an empty square. Shared by [AuraCollectionHeader] and the TV artist list page (ui/tv).
+ * The collection's cover: the first of [covers] alone (row 1236: one cover, never a 2×2 mosaic); none → the brand placeholder
+ * gradient (AuraCover draws it from the seed), never an empty square. Shared by [AuraCollectionHeader] and the TV artist list page
+ * (ui/tv).
  */
 @Composable
 internal fun AuraCollectionCover(covers: List<String>, coverSize: Dp, seed: String) {
@@ -1046,30 +1047,13 @@ internal fun AuraCollectionCover(covers: List<String>, coverSize: Dp, seed: Stri
     val decode = if (sleeve) auraReleaseSleeveDecode() else 512
     when (covers.size) {
         0 -> AuraCover(thumbnailUrl = null, size = coverSize, seed = seed, shape = if (sleeve) RectangleShape else AuraShapes.Artwork)
-        1 -> AuraCover(
+        else -> AuraCover(
             thumbnailUrl = covers[0],
             size = coverSize,
             seed = seed,
             shape = if (sleeve) RectangleShape else AuraShapes.Artwork,
             decodeTo = decode,
         )
-        // The 2×2 mosaic of the first covers, as in the own lists.
-        else -> Column(Modifier.fillMaxSize()) {
-            repeat(2) { rowIndex ->
-                Row(Modifier.weight(1f)) {
-                    repeat(2) { columnIndex ->
-                        val index = rowIndex * 2 + columnIndex
-                        AuraCover(
-                            thumbnailUrl = covers.getOrNull(index) ?: covers[index % covers.size],
-                            size = coverSize / 2,
-                            seed = "$seed#$index",
-                            shape = RectangleShape,
-                            decodeTo = decode / 2,
-                        )
-                    }
-                }
-            }
-        }
     }
 }
 

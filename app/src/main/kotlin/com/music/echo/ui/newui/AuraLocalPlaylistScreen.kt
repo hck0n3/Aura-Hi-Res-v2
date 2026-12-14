@@ -1512,6 +1512,9 @@ private fun AuraLocalPlaylistHeader(
     val generated = auraGeneratedCoverFor(playlist.playlist)?.takeUnless { coverEditor.isCustomThumbnail }
     // Row 1049 (review): with the new design no list header draws the frame, the wide one included — its plain cover or mosaic.
     val headerFrame = if (auraBitChordChrome()) null else generated
+    // Row 1236: the list's own picture (a saved YouTube list's 2×2 collage is cut to its first cover); a song's cover standing in
+    // for a list with none is drawn as it comes.
+    val ownArt = playlist.playlist.thumbnailUrl != null
     val cover: @Composable BoxScope.(Dp) -> Unit = { coverSize ->
                 // Row 1080: inside the album's sleeve, the sleeve's square corners (it clips at 12 dp) and its sharpness.
                 val sleeve = LocalAuraBitChordRelease.current
@@ -1542,6 +1545,7 @@ private fun AuraLocalPlaylistHeader(
                         seed = contextId,
                         shape = if (sleeve) RectangleShape else AuraShapes.Artwork,
                         decodeTo = if (sleeve) auraReleaseSleeveDecode() else 512,
+                        listArt = ownArt,
                     )
                 }
                 if (editable) {
@@ -1838,6 +1842,7 @@ private fun AuraLocalPlaylistHeader(
                 modifier = Modifier.padding(bottom = 8.dp),
                 coverContent = { cover(AURA_WIDE_TOP_COVER) },
                 info = { info(true) },
+                listArt = ownArt,
             )
         } else {
             // The album page's phone design (owner 2026-10-18: «las portadas de las listas en la parte de arriba cuando el
@@ -1872,6 +1877,7 @@ private fun AuraLocalPlaylistHeader(
                     listState = listState,
                     seed = contextId,
                     mosaic = null,
+                    listArt = ownArt,
                     overlay = if (editable) {
                         {
                             OverlayEditButton(

@@ -735,10 +735,11 @@ private fun AuraExternalListHeader(
     val totalDuration = remember(songs) { songs.sumOf { it.duration ?: 0 } }
     val hasExplicitContent = remember(songs) { songs.any { it.explicit } }
 
-    // The image the list was opened from, or — with none — the first covers of its songs as the library lists' 2×2 mosaic.
+    // The image the list was opened from, or — with none — the cover of its first song. Row 1236 (owner 2026-12-14: «No quiero
+    // cuadrícula en las listas solo quiero una sola portada»): one cover, never the 2×2 mosaic of its first songs.
     val covers = remember(coverUrl, songs) {
         if (!coverUrl.isNullOrBlank()) listOf(coverUrl)
-        else songs.map { it.thumbnail }.filter { it.isNotBlank() }.distinct().take(4)
+        else songs.map { it.thumbnail }.filter { it.isNotBlank() }.take(1)
     }
 
     val cover: @Composable BoxScope.(Dp) -> Unit = { coverSize ->
@@ -747,29 +748,13 @@ private fun AuraExternalListHeader(
         val decode = if (sleeve) auraReleaseSleeveDecode() else 512
         when (covers.size) {
             0 -> AuraCover(thumbnailUrl = null, size = coverSize, seed = title, shape = if (sleeve) RectangleShape else AuraShapes.Artwork)
-            1 -> AuraCover(
+            else -> AuraCover(
                 thumbnailUrl = covers[0],
                 size = coverSize,
                 seed = title,
                 shape = if (sleeve) RectangleShape else AuraShapes.Artwork,
                 decodeTo = decode,
             )
-            else -> Column(Modifier.fillMaxSize()) {
-                repeat(2) { rowIndex ->
-                    Row(Modifier.weight(1f)) {
-                        repeat(2) { columnIndex ->
-                            val index = rowIndex * 2 + columnIndex
-                            AuraCover(
-                                thumbnailUrl = covers.getOrNull(index) ?: covers[index % covers.size],
-                                size = coverSize / 2,
-                                seed = "$title#$index",
-                                shape = RectangleShape,
-                                decodeTo = decode / 2,
-                            )
-                        }
-                    }
-                }
-            }
         }
     }
 
@@ -991,7 +976,7 @@ private fun AuraExternalListHeader(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 AuraAlbumHero(
-                    thumbnailUrl = covers.firstOrNull().takeIf { covers.size == 1 },
+                    thumbnailUrl = covers.firstOrNull(),
                     albumId = null,
                     canvasPrimaryUrl = null,
                     canvasFallbackUrl = null,
@@ -999,8 +984,8 @@ private fun AuraExternalListHeader(
                     isPlaying = false,
                     listState = listState,
                     seed = title,
-                    // Cycled to four so 2–3 covers never leave an empty cell in the 2×2.
-                    mosaic = if (covers.size >= 2) List(4) { covers[it % covers.size] } else null,
+                    // Row 1236: one cover, never the 2×2 mosaic.
+                    mosaic = null,
                 )
 
                 info(false)

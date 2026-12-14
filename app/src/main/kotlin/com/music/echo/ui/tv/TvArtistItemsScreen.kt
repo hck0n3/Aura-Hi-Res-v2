@@ -189,10 +189,10 @@ internal fun TvArtistItemsScreen(
         val rows = remember(pageItems, searching, query.text) {
             if (searching) auraExternalListRows(pageItems.filterIsInstance<SongItem>(), query.text) else pageItems
         }
-        // The image a list of another platform was opened from (its Aura page's cover); else the first four distinct covers, as the
-        // TV's other lists draw theirs (one cover when they are all the same).
+        // The image a list of another platform was opened from (its Aura page's cover); else the first song's cover. Row 1236 (owner
+        // 2026-12-14: «No quiero cuadrícula en las listas solo quiero una sola portada»): one cover, never a 2×2 mosaic.
         val covers = remember(pageSongs) {
-            viewModel.listCover?.takeIf { it.isNotBlank() }?.let { listOf(it) } ?: pageSongs.mapNotNull { it.thumbnail }.distinct().take(4)
+            viewModel.listCover?.takeIf { it.isNotBlank() }?.let { listOf(it) } ?: pageSongs.mapNotNull { it.thumbnail }.take(1)
         }
         // X1: the foot of its Aura page (AuraExternalListScreen.kt) with the TV's cards.
         val footer = viewModel.footer

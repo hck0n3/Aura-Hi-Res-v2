@@ -81,6 +81,8 @@ import androidx.media3.exoplayer.offline.Download
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import coil3.request.transformations
+import coil3.transform.Transformation
 import iad1tya.echo.music.LocalDownloadUtil
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
@@ -474,6 +476,8 @@ fun AuraCover(
     fillBleed: Boolean = true,
     /** Registry 961: a list YouTube Music or Aura made draws the shared generated cover ([AuraGeneratedArt]) in this frame. */
     generated: AuraGeneratedCover? = null,
+    /** Row 1236: [thumbnailUrl] is a list's own picture: a YouTube 2×2 collage is cut to its first cover ([AuraCollageTopLeft]). */
+    listArt: Boolean = LocalAuraListArt.current,
     overlay: (@Composable BoxScope.() -> Unit)? = null,
 ) {
     val effectiveUrl = youtubeCoverOrFallback(seed, thumbnailUrl)
@@ -507,6 +511,7 @@ fun AuraCover(
                 seed = effectiveSeed,
                 modifier = Modifier.fillMaxSize(),
                 fallbackUrl = youtubeCoverOrFallback(seed, null),
+                transformation = if (listArt && auraCollageCropApplies(effectiveUrl)) AuraCollageTopLeft else null,
             )
         }
         overlay?.invoke(this)
@@ -530,6 +535,8 @@ fun AuraStableCoverImage(
     seed: String? = null,
     /** Row 1003: another picture of the same item (the song's own YouTube thumbnail), tried once when [url] fails. */
     fallbackUrl: String? = null,
+    /** Row 1236: applied to every request of the chain (a list's YouTube collage cut to its first cover, [AuraCollageTopLeft]). */
+    transformation: Transformation? = null,
 ) {
     val context = LocalContext.current
     val identity = seed?.takeIf { it.isNotBlank() } ?: url
@@ -595,6 +602,7 @@ fun AuraStableCoverImage(
                 model = ImageRequest.Builder(context)
                     .data(shown)
                     .crossfade(false)
+                    .apply { transformation?.let { transformations(it) } }
                     .build(),
                 contentDescription = null,
                 contentScale = contentScale,
@@ -615,6 +623,7 @@ fun AuraStableCoverImage(
                 model = ImageRequest.Builder(context)
                     .data(current)
                     .crossfade(false)
+                    .apply { transformation?.let { transformations(it) } }
                     .build(),
                 contentDescription = null,
                 contentScale = contentScale,

@@ -5976,7 +5976,7 @@ porque se ven muy básico».
 
 | Pantalla | Qué cambia |
 |---|---|
-| Lista traída de otra plataforma (Spotify / Apple Music / un lanzamiento que solo tiene Deezer): se abre desde la página del artista, desde las tarjetas de listas de Spotify y desde los lanzamientos de Inicio y Novedades | Deja de ser la lista plana de «ver todos» y pasa a la página de playlist (`AuraExternalListScreen.kt`): portada (la de la tarjeta desde la que se abrió; si no hay, mosaico 2×2 de las primeras carátulas encontradas), título, «Fuente: Spotify» / «Fuente: Apple Music» / «Fuente: Deezer», línea «N canciones • duración • Explícito» (solo las encontradas), botones «Aleatorio» y «Reproducir», y fila «Descargar o exportar» · «Buscar» · «Más opciones». Filas con el estilo de las playlists: carátula, corazón, marca de descarga, duración y ⋯ (columna de género en pantalla ancha). |
+| Lista traída de otra plataforma (Spotify / Apple Music / un lanzamiento que solo tiene Deezer): se abre desde la página del artista, desde las tarjetas de listas de Spotify y desde los lanzamientos de Inicio y Novedades | Deja de ser la lista plana de «ver todos» y pasa a la página de playlist (`AuraExternalListScreen.kt`): portada (la de la tarjeta desde la que se abrió; si no hay, la carátula de la primera canción encontrada — fila 1236: ya no el mosaico 2×2), título, «Fuente: Spotify» / «Fuente: Apple Music» / «Fuente: Deezer», línea «N canciones • duración • Explícito» (solo las encontradas), botones «Aleatorio» y «Reproducir», y fila «Descargar o exportar» · «Buscar» · «Más opciones». Filas con el estilo de las playlists: carátula, corazón, marca de descarga, duración y ⋯ (columna de género en pantalla ancha). |
 | Ídem — lo nuevo | «Aleatorio» y «Reproducir» sobre las canciones encontradas; «Descargar o exportar» (hoja de descarga); «Buscar» dentro de la lista (campo en línea, «No se han encontrado resultados» si no hay coincidencias); «Más opciones» (menú de selección sobre las canciones encontradas, donde está «añadir a una lista»). |
 | Ídem — lo que se conserva | Abrir no reproduce. Orden de la plataforma de origen; las filas se van rellenando; fila atenuada e inerte «No se encontró…» mientras se busca; al terminar, «N canciones no disponibles» + «Reintentar»; carga «Por favor, espera»; fallo → «Reintentar». Tocar = reproducir desde esa canción (o pausar si es la que suena); pulsación larga y ⋯ = menú de la canción; deslizar = me gusta / añadir a una lista; foco de mando en TV. Las no encontradas no se reproducen, mezclan, descargan ni cuentan. |
 | Ídem — lo que NO tiene (decisión) | Sin «Compartir» (una lista externa no tiene enlace propio). Sin modo selección: la pulsación larga sigue abriendo el menú de la canción. «Guardar» llegó con la fila 1006 (2026-12-07, ver abajo). |
@@ -6349,7 +6349,7 @@ color de la pantalla, el menú y el ✎ «Cambiar portada» siguen igual.
 | Biblioteca ▸ Listas (cuadrícula, y la vista de lista del diseño anterior; en la vista de lista del diseño nuevo, la portada propia de la lista: fila 1079), sus fijados y los accesos fijados de Inicio ▸ una lista de Aura (recomendaciones con IA, «Descubrimiento semanal», «Tu año en Aura», las que guarda el generador de listas o «Pedir música») o la copia guardada de una lista de YouTube Music | La portada nueva (también en la vista en lista de Fijados y en una lista de YouTube Music fijada sin guardarla); la de una lista de Aura lleva «AURA» arriba, y si la tarjeta lleva el pin de «Fijado», justo debajo del pin. |
 | Esa lista ▸ cabecera | Igual que la cabecera de arriba; en la cabecera ancha de una lista editable el nombre termina antes del ✎. |
 | Modo TV ▸ tarjetas y accesos de Inicio, Buscar, Biblioteca y artista, y la página de esas listas | La portada nueva con el nombre en las tarjetas grandes. |
-| Listas del usuario, copias de Spotify y Apple, Me gusta, Descargado, Mi top, En caché, Exportados; una lista con portada elegida con el ✎ | Sin cambios (mosaico 2×2 de la fila 458 o la portada elegida). |
+| Listas del usuario, copias de Spotify y Apple, Me gusta, Descargado, Mi top, En caché, Exportados; una lista con portada elegida con el ✎ | Sin cambios (la portada elegida; Me gusta, Descargado, Mi top, En caché y Exportados: desde la fila 1236 una sola portada, la de su primera canción, en lugar del mosaico 2×2 de la fila 458). |
 | Interfaz clásica ▸ «Añadir a lista» y cabecera del menú de lista; pósteres de «Ver todo» del artista | Sin cambios. |
 | Modo ligero | La portada nueva sin colores extraídos ni sombra (sobre el color de reserva de la tarjeta, como hasta ahora). |
 
@@ -7490,3 +7490,21 @@ interfaz clásica (`R.drawable.cached`, `Items.kt`). No se quitó nada.
 
 > **Fila 1217 (2026-12-14), Novedades ▸ «Próximamente»:** al oeste de UTC (América) una tarjeta ya no desaparece la tarde
 > anterior a su estreno; se va el día que le toca, por la fecha del teléfono. Nada se quita ni se oculta.
+
+## Anexo 2026-12-14 (fila 1236): una sola portada en las listas, sin cuadrícula — orden del dueño (solo se quita la cuadrícula, por su orden)
+
+Orden del dueño: «No quiero cuadrícula en las listas solo quiero una sola portada»; para el collage 2×2 que manda YouTube, «Recortar
+la 1.ª»; para las cuadrículas que arma Aura, «Sí, en todas»; y «Las playlist que ya solo vienen con una portada de YouTube las dejas
+tal cual con la misma portada».
+
+| Pantalla | Qué cambia |
+|---|---|
+| Toda portada de lista con marco («A · Pila»: Inicio, Buscar, artista, Biblioteca en cuadrícula, fijados, cabeceras con marco, TV) | Si la imagen de la lista que da YouTube es un collage 2×2, se ve solo su primera portada (arriba a la izquierda). Una lista que ya trae una sola portada se ve igual que antes. |
+| Lista de YouTube ▸ cabecera (funda del diseño nuevo, cabecera ancha, portada grande) | Igual: la portada propia de la lista; un collage 2×2 se recorta a su primera portada. |
+| Biblioteca ▸ Listas (filas, grupos de cristal, «La que más escuchas») y la página de una lista guardada | Igual: la portada propia de la lista; un collage 2×2 se recorta a su primera portada. Una lista sin portada propia sigue mostrando la de su primera canción, como antes. |
+| Me gusta, Descargado, Mi top, En caché, Exportados y Biblioteca ▸ «Nube» (cabecera del teléfono, cabecera ancha y funda) | Una sola portada: la de la primera canción (o la de la colección si la tiene), en lugar del mosaico 2×2 de cuatro. Sin canciones, el degradado de siempre. |
+| Lista de otra plataforma (Spotify, Apple Music, Deezer) sin portada propia, en el teléfono y en la TV | Una sola portada: la de la primera canción encontrada, en lugar del mosaico 2×2. |
+| Portada elegida con el ✎, portada subida a YouTube, portadas de Spotify/Apple | Sin cambios: nunca se recortan. |
+
+Nada más se quita ni se oculta: títulos, botones, el ✎, el marco y sus colores siguen igual. Fuera de esta orden (no son listas): la
+tarjeta «Top» de Inicio, las portadas de géneros, «Tu año en Aura», la bienvenida y la cabecera 3×2 de Biblioteca.

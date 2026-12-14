@@ -2153,6 +2153,8 @@ fun AuraLibraryPlaylistsTab(
                     playlist.songCount,
                 ),
                 thumbnailUrl = playlist.thumbnails.firstOrNull(),
+                // Row 1236: a saved YouTube list's own picture (a 2×2 collage cut to its first cover); a song's cover standing in is not.
+                listArt = playlist.playlist.thumbnailUrl != null,
                 seed = playlist.id,
                 // Owner 2026-12-12 («Portada limpia solo en la lista»): rows show the list's own cover; the grid keeps row 979's frame.
                 generated = if (appleList && viewType == LibraryViewType.LIST) null else auraGeneratedCoverFor(playlist.playlist)?.copy(badgeTopStart = pinned),
@@ -2395,6 +2397,8 @@ private fun AuraFeaturedPlaylistCard(
                 size = 116.dp,
                 seed = playlist.id,
                 generated = auraGeneratedCoverFor(playlist.playlist),
+                // Row 1236: the list's own picture goes through the collage cut; a song's cover standing in does not.
+                listArt = playlist.playlist.thumbnailUrl != null,
             )
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {

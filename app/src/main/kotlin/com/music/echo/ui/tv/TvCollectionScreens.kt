@@ -147,7 +147,7 @@ internal fun TvCollectionLayout(
     onNearEnd: (() -> Unit)? = null,
     /** Lines under [meta] (the album's Apple Music ℗ line and audio label), at most two. */
     metaNote: String? = null,
-    /** Drawn instead of the [coverUrl] cover, at the size the column gives it (the artist lists' 2×2 mosaic). */
+    /** Drawn instead of the [coverUrl] cover, at the size the column gives it (the artist lists' one cover, row 1236). */
     cover: (@Composable (Dp) -> Unit)? = null,
     /** A list YouTube Music or Aura made: the [coverUrl] cover is its generated one (registry 961). */
     generated: AuraGeneratedCover? = null,

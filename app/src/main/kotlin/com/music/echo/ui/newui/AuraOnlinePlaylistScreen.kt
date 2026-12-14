@@ -412,21 +412,25 @@ fun AuraOnlinePlaylistScreen(
             } else {
                 if (!isSearching || bitChordRelease) {
                     item(key = "aura_op_header", contentType = "aura_op_header") {
-                        AuraOnlinePlaylistHeader(
-                            playlist = currentPlaylist,
-                            songs = songs,
-                            dbPlaylist = dbPlaylist,
-                            downloadState = downloadState,
-                            coroutineScope = coroutineScope,
-                            continuation = viewModel.continuation,
-                            onSearch = { isSearching = true },
-                            videoPlaylist = videoPlaylist,
-                            shuffleContextId = onlineShuffleContextId,
-                            shufflePlayedSet = shufflePlayedSet,
-                            heardIds = heardIds,
-                            listState = if (headerWidth != null) headerListState else lazyListState,
-                            modifier = Modifier.animateItem(),
-                        )
+                        // Row 1236: the header's covers are the list's own YouTube picture: a 2×2 collage is cut to its first
+                        // cover, a single picture is drawn as it comes.
+                        androidx.compose.runtime.CompositionLocalProvider(LocalAuraListArt provides true) {
+                            AuraOnlinePlaylistHeader(
+                                playlist = currentPlaylist,
+                                songs = songs,
+                                dbPlaylist = dbPlaylist,
+                                downloadState = downloadState,
+                                coroutineScope = coroutineScope,
+                                continuation = viewModel.continuation,
+                                onSearch = { isSearching = true },
+                                videoPlaylist = videoPlaylist,
+                                shuffleContextId = onlineShuffleContextId,
+                                shufflePlayedSet = shufflePlayedSet,
+                                heardIds = heardIds,
+                                listState = if (headerWidth != null) headerListState else lazyListState,
+                                modifier = Modifier.animateItem(),
+                            )
+                        }
                     }
                 }
             }

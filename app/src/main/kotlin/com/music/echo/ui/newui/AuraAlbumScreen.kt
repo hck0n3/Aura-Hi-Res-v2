@@ -944,6 +944,8 @@ internal fun AuraAlbumHero(
      * the status bar), so the status-bar icons stay the app's light ones even over a light frame.
      */
     frameTopBarOpaque: Boolean = false,
+    /** Row 1236: [thumbnailUrl] is a list's own picture ([AuraCover]'s `listArt`). */
+    listArt: Boolean = LocalAuraListArt.current,
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         // Hoisted: inside the inner Box the closest implicit receiver is BoxScope, not
@@ -1031,6 +1033,7 @@ internal fun AuraAlbumHero(
                         shape = androidx.compose.ui.graphics.RectangleShape,
                         decodeTo = if (lean) 640 else 1200,
                         ratio = 1f,
+                        listArt = listArt,
                     )
                 }
 

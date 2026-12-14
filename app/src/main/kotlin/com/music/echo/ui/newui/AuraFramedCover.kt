@@ -231,6 +231,8 @@ internal fun AuraFramedArt(
     val shape = RoundedCornerShape(frame * AuraFrameGeometry.STACK_CORNER)
     // One decode: the copies ask for the same image at the same size, so they share the cached bitmap.
     val decodeSide = (decodeTo * AuraFrameGeometry.STACK).roundToInt().coerceAtLeast(64)
+    // Row 1236: YouTube's 2×2 collage of a list cut to its first cover — the same transformation on all three, so still one decode.
+    val collage = if (auraCollageCropApplies(artUrl)) AuraCollageTopLeft else null
     Box(modifier = modifier.fillMaxSize().background(shade)) {
         for (turn in listOf(-1f, 1f, 0f)) {
             val ghost = turn != 0f
@@ -260,6 +262,7 @@ internal fun AuraFramedArt(
                         decodeTo = decodeSide,
                         seed = seed,
                         modifier = Modifier.fillMaxSize(),
+                        transformation = collage,
                     )
                 }
                 if (ghost) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)))

@@ -166,52 +166,57 @@ internal fun AuraLibraryCell(
     generated: AuraGeneratedCover? = null,
     /** List only, row 1090: this row's place in Listas' glass group («B · Grupos de cristal»); null = the plain row. */
     group: AuraShortcutGroup? = null,
+    /** Row 1236: [thumbnailUrl] is a list's own picture (not a song's cover standing in for it). */
+    listArt: Boolean = false,
 ) {
-    if (viewType == LibraryViewType.LIST && group != null) {
-        AuraPlaylistGroupRow(
-            title = title,
-            subtitle = subtitle.orEmpty(),
-            thumbnailUrl = thumbnailUrl,
-            seed = seed.orEmpty(),
-            first = group.first,
-            last = group.last,
-            onClick = onClick,
-            onLongClick = onLongClick,
-            modifier = modifier,
-        )
-    } else if (viewType == LibraryViewType.LIST) {
-        AuraSongRow(
-            title = title,
-            subtitle = subtitle,
-            thumbnailUrl = thumbnailUrl,
-            seed = seed,
-            isActive = isActive,
-            isPlaying = isPlaying,
-            artworkShape = shape,
-            showQualityBadge = false,
-            fullTitle = fullTitle,
-            onClick = onClick,
-            onLongClick = onLongClick,
-            modifier = if (bleed) modifier.auraBleedHorizontal(AuraSpacing.Gutter) else modifier,
-            generated = generated,
-        )
-    } else {
-        AuraCoverCard(
-            title = title,
-            subtitle = subtitle,
-            thumbnailUrl = thumbnailUrl,
-            seed = seed,
-            width = width,
-            shape = shape,
-            isActive = isActive,
-            isPlaying = isPlaying,
-            modifier = modifier,
-            onClick = onClick,
-            onLongClick = onLongClick,
-            onPlay = onPlay,
-            fullTitle = fullTitle,
-            badge = badge,
-            generated = generated,
-        )
+    // Row 1236: [thumbnailUrl] is the list's own picture — a YouTube 2×2 collage is cut to its first cover (AuraCollageTopLeft).
+    androidx.compose.runtime.CompositionLocalProvider(LocalAuraListArt provides listArt) {
+        if (viewType == LibraryViewType.LIST && group != null) {
+            AuraPlaylistGroupRow(
+                title = title,
+                subtitle = subtitle.orEmpty(),
+                thumbnailUrl = thumbnailUrl,
+                seed = seed.orEmpty(),
+                first = group.first,
+                last = group.last,
+                onClick = onClick,
+                onLongClick = onLongClick,
+                modifier = modifier,
+            )
+        } else if (viewType == LibraryViewType.LIST) {
+            AuraSongRow(
+                title = title,
+                subtitle = subtitle,
+                thumbnailUrl = thumbnailUrl,
+                seed = seed,
+                isActive = isActive,
+                isPlaying = isPlaying,
+                artworkShape = shape,
+                showQualityBadge = false,
+                fullTitle = fullTitle,
+                onClick = onClick,
+                onLongClick = onLongClick,
+                modifier = if (bleed) modifier.auraBleedHorizontal(AuraSpacing.Gutter) else modifier,
+                generated = generated,
+            )
+        } else {
+            AuraCoverCard(
+                title = title,
+                subtitle = subtitle,
+                thumbnailUrl = thumbnailUrl,
+                seed = seed,
+                width = width,
+                shape = shape,
+                isActive = isActive,
+                isPlaying = isPlaying,
+                modifier = modifier,
+                onClick = onClick,
+                onLongClick = onLongClick,
+                onPlay = onPlay,
+                fullTitle = fullTitle,
+                badge = badge,
+                generated = generated,
+            )
+        }
     }
 }
