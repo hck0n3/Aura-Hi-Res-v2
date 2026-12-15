@@ -12340,10 +12340,12 @@ class MusicService :
             StreamLoadErrorPolicy { key ->
                 // Audio only: a video load keeps the fatal path it has today.
                 if (key.startsWith("yt-video-")) return@StreamLoadErrorPolicy false
-                val dead = songUrlCache.remove(key) ?: return@StreamLoadErrorPolicy false
-                runCatching { android.net.Uri.parse(dead.url).getQueryParameter("itag") }.getOrNull()?.let {
-                    deadLinkItags[key] = it to android.os.SystemClock.elapsedRealtime()
-                }
+                // No itag to compare the fresh link with = no in-place retry (the fatal path re-reads the header).
+                val itag = songUrlCache[key]?.url
+                    ?.let { runCatching { android.net.Uri.parse(it).getQueryParameter("itag") }.getOrNull() }
+                    ?: return@StreamLoadErrorPolicy false
+                songUrlCache.remove(key)
+                deadLinkItags[key] = itag to android.os.SystemClock.elapsedRealtime()
                 Timber.tag(TAG).i("DEAD_URL_REFRESH id=%s", key)
                 true
             },
