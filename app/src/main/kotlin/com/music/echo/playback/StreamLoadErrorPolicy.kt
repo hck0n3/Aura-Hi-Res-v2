@@ -10,14 +10,13 @@ import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
  * growing delay capped at 5 s, and a progressive source only surfaces the error once its buffer runs
  * dry — so a googlevideo URL that answers 403 was re-requested ~55 times over 4+ minutes (app.log
  * 2026-09-13 17:49–17:53) before MusicService's expired-URL recovery could re-resolve it. A 403/410
- * never heals by retrying the same URL, so it is made fatal at once; onPlayerError then refreshes the
- * URL (bounded by MAX_RETRY_PER_SONG). Every other error keeps the default behaviour.
- */
-/**
+ * never heals by retrying the same URL, so the same link is never asked twice.
+ *
  * Owner 2026-12-14 («necesito que arregles esos cortes»; his log: FETCH 403 on a link resolved moments before, then
- * ERR_BR=expired_403 and ~2 s of silence, sometimes 38 s after the refusal, when the preloaded buffer ran dry): the dead
- * link is still never asked twice, but when [dropDeadUrl] forgets it the same load is retried ONCE, at once, so the
- * resolver hands it a fresh link while the buffered audio keeps playing. A second refusal is fatal as before.
+ * ERR_BR=expired_403 and ~2 s of silence, once 38 s after the refusal, when the preloaded buffer ran dry): when
+ * [dropDeadUrl] forgets the link, that load is retried ONCE, at once, so the resolver hands it a fresh link while the
+ * buffered audio keeps playing. Any other refusal is fatal at once and onPlayerError refreshes the URL (bounded by
+ * MAX_RETRY_PER_SONG). Every other error keeps the default behaviour.
  */
 internal class StreamLoadErrorPolicy(
     private val dropDeadUrl: (key: String) -> Boolean = { false },

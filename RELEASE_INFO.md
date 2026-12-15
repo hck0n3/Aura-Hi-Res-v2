@@ -7,6 +7,7 @@ Sobre la 2.0.71. Se instala encima de las betas anteriores, sin desinstalar nada
 - 1. **La cola no se va a otro género:** al acabar un álbum o una lista, sigue con los artistas más parecidos al que pusiste y no con todo el género en general.
 - 2. **Los parecidos se miran desde donde empezaste:** se calculan con el artista con el que arrancó la cola, no con el que suena en cada momento, para que no se vaya alejando canción a canción.
 - 3. **Lo aprendido ya no empuja de más:** lo que la cola aprende de ti no puede adelantar canciones de otro género.
+- 4. **Menos cortes de sonido:** cuando YouTube rechaza la descarga de una canción, Aura pide un enlace nuevo al momento y lo ya cargado sigue sonando, en vez de quedarse en silencio un par de segundos.
 
 ## Beta 21
 

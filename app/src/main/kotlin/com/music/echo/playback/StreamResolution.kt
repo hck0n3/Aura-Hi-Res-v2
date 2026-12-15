@@ -920,6 +920,17 @@ internal fun MusicService.createDataSourceFactory(): DataSource.Factory {
         val nonNullPlayback = requireNotNull(playbackData) {
             getString(R.string.error_unknown)
         }
+        // A load retried in place after a refused link (StreamLoadErrorPolicy) goes on from the middle of the file with the
+        // extractor it already has: another itag there would splice two files, so that retry fails like the refusal it
+        // came from and the usual recovery (new period, from the header) takes over.
+        deadLinkItags.remove(mediaId)?.let { (deadItag, at) ->
+            val fresh = android.os.SystemClock.elapsedRealtime() - at < 60_000L
+            if (fresh && dataSpec.position > 0 && nonNullPlayback.streamUrl.toUri().getQueryParameter("itag") != deadItag) {
+                throw androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException(
+                    403, null, null, emptyMap(), dataSpec, ByteArray(0),
+                )
+            }
+        }
         run {
             val format = nonNullPlayback.format
 

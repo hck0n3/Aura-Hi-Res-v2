@@ -1782,6 +1782,10 @@ class MusicService :
 
     internal val songUrlCache = java.util.concurrent.ConcurrentHashMap<String, CachedStream>()
 
+    // The itag (and when) of a link the load policy just dropped as refused: the load retried in place keeps its
+    // extractor, so the resolver must hand it the same file or fail the retry (see StreamLoadErrorPolicy).
+    internal val deadLinkItags = java.util.concurrent.ConcurrentHashMap<String, Pair<String, Long>>()
+
     // REFRESH-AHEAD guard: at most ONE background URL renewal per mediaId at a time (see
     // refreshUrlIfNearExpiry). ConcurrentHashMap-backed so the loader thread and the IO coroutine
     // can race on it safely.
@@ -12335,9 +12339,13 @@ class MusicService :
         ).setLoadErrorHandlingPolicy(
             StreamLoadErrorPolicy { key ->
                 // Audio only: a video load keeps the fatal path it has today.
-                (!key.startsWith("yt-video-") && songUrlCache.remove(key) != null).also {
-                    if (it) Timber.tag(TAG).i("DEAD_URL_REFRESH id=%s", key)
+                if (key.startsWith("yt-video-")) return@StreamLoadErrorPolicy false
+                val dead = songUrlCache.remove(key) ?: return@StreamLoadErrorPolicy false
+                runCatching { android.net.Uri.parse(dead.url).getQueryParameter("itag") }.getOrNull()?.let {
+                    deadLinkItags[key] = it to android.os.SystemClock.elapsedRealtime()
                 }
+                Timber.tag(TAG).i("DEAD_URL_REFRESH id=%s", key)
+                true
             },
         )
         val videoFactory = androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory(videoDataSourceFactory)
