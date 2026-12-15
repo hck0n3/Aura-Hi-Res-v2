@@ -2192,7 +2192,9 @@ object YTPlayerUtils {
                 return StreamUrlResult(newPipeUrl, nAlreadyDeobfuscated = true)
             }
         } else {
-            Timber.tag(logTag).d("Skipping NewPipe methods for age-restricted content")
+            // Not wanted here (age-restricted, or refused twice for this id): end the early extraction so it frees its slot.
+            earlyNewPipe?.drop()
+            Timber.tag(logTag).d("Skipping NewPipe methods (age-restricted or refused twice)")
         }
 
 

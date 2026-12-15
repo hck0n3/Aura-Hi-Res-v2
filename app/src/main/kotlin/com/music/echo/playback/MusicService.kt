@@ -10978,8 +10978,13 @@ class MusicService :
         // (Pure classification in VideoModePlanning.isVideoFailure, characterization-locked.)
         // A refused link of the merged AUDIO half is an audio failure: it takes the normal refresh (and, past the
         // retry limit, the normal give-up) instead of walking video formats that were never the problem.
+        // The refused link names its half (`mime`); only a refusal without a link (the resolver's own) falls back to
+        // whether the audio client was refused moments ago.
         val audioHalfRefused = PlaybackErrorClassifier.isExpiredUrlError(error) &&
-            android.os.SystemClock.elapsedRealtime() - lastAudioRefusalAtMs < 3_000L
+            PlaybackErrorClassifier.failedStreamMime(error).let { mime ->
+                if (mime != null) mime.startsWith("audio", ignoreCase = true)
+                else android.os.SystemClock.elapsedRealtime() - lastAudioRefusalAtMs < 3_000L
+            }
         val isVideoFailure = !audioHalfRefused && (VideoModePlanning.isVideoFailure(
             mediaId = mediaId,
             videoModeOn = _videoMode.value,

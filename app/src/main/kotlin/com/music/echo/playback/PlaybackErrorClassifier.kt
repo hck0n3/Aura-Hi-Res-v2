@@ -46,6 +46,22 @@ object PlaybackErrorClassifier {
         return null
     }
 
+    /**
+     * The `mime` of the googlevideo link whose answer failed (`audio/webm`, `video/mp4`…), read from the failed request in
+     * the cause chain; null when the failure carries no such link (e.g. the resolver's own refusal). Owner 2026-12-15: in
+     * video mode it says which half of the merged source was refused.
+     */
+    fun failedStreamMime(error: PlaybackException): String? {
+        var cause: Throwable? = error.cause
+        while (cause != null) {
+            if (cause is HttpDataSource.InvalidResponseCodeException) {
+                return runCatching { cause.dataSpec.uri.getQueryParameter("mime") }.getOrNull()
+            }
+            cause = cause.cause
+        }
+        return null
+    }
+
     /** Expired / forbidden stream URL (403). Recovery: drop songUrlCache + decryption cache, KEEP the bytes. */
     fun isExpiredUrlError(error: PlaybackException): Boolean = httpResponseCode(error) == 403
 
