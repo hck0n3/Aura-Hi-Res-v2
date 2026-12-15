@@ -46,14 +46,16 @@ internal object MusicRequestIdeaArt {
      */
     suspend fun covers(context: Context, ideas: List<Pair<Int, String>>): Map<Int, String> = withContext(Dispatchers.IO) {
         if (ideas.isEmpty()) return@withContext emptyMap()
-        val apple = runCatching {
-            DiscoveryRepository.appleCategoryArt(context, DiscoveryRepository.contentCountry(context)).art
-        }.getOrDefault(emptyMap())
-        val online = runCatching { GenreCache.mayUseNetwork(context) }.getOrDefault(false)
+        val reading = runCatching {
+            DiscoveryRepository.appleCategoryArt(context, DiscoveryRepository.contentCountry(context))
+        }.getOrNull()
+        val apple = reading?.art.orEmpty()
+        // Like the genre tiles: YouTube is asked only once every Apple room was read today (Apple not answering = no search per card).
+        val online = reading?.complete == true && runCatching { GenreCache.mayUseNetwork(context) }.getOrDefault(false)
         val used = HashSet<String>()
         val out = HashMap<Int, String>()
         for ((res, words) in ideas) {
-            val url = pick(MOODS[res].orEmpty(), apple, used)
+            val url = pick(MOODS[res].orEmpty(), apple, used)?.let(::auraGenreArtLarge)
                 ?: if (online) playlistCover(words, used) else null
             if (url != null) {
                 used += url
@@ -65,7 +67,7 @@ internal object MusicRequestIdeaArt {
 
     /** The first of [moods] Apple has artwork for that no other card took. Pure. */
     internal fun pick(moods: List<String>, apple: Map<String, String>, used: Set<String>): String? =
-        moods.firstNotNullOfOrNull { apple[GenreTileArt.normalize(it)]?.takeIf { url -> url !in used } }
+        moods.firstNotNullOfOrNull { apple[GenreTileArt.normalize(it)]?.takeIf { url -> auraGenreArtLarge(url) !in used } }
 
     private suspend fun playlistCover(words: String, used: Set<String>): String? {
         searched[words]?.takeIf { it !in used }?.let { return it }

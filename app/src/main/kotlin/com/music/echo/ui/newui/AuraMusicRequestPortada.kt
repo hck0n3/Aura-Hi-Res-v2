@@ -588,7 +588,8 @@ private fun AuraRequestIdeaCard(text: String, cover: MediaMetadata?, artUrl: Str
                 seed = artUrl,
                 shape = RectangleShape,
                 ratio = AURA_REQUEST_IDEA_WIDTH / AURA_REQUEST_IDEA_HEIGHT,
-                decodeTo = 256,
+                decodeTo = 512,
+                listArt = true,
             )
         }
         Box(
