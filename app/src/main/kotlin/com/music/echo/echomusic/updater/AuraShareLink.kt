@@ -32,6 +32,16 @@ object AuraShareLink {
             ?.takeIf { it.startsWith("https://github.com/") }
     }.getOrNull()
 
+    /** The arm64 APK's download URL (every phone of the last years; half the universal's size), or null. */
+    fun arm64ApkUrl(releaseJson: String): String? = runCatching {
+        val assets = JSONObject(releaseJson).optJSONArray("assets") ?: return null
+        (0 until assets.length())
+            .map { assets.getJSONObject(it) }
+            .firstOrNull { it.optString("name").endsWith("-arm64.apk") }
+            ?.optString("browser_download_url")
+            ?.takeIf { it.startsWith("https://github.com/") }
+    }.getOrNull()
+
     private fun fetchLatestRelease(): String? = runCatching {
         val connection = URL(RELEASES_LATEST_API).openConnection() as HttpURLConnection
         connection.connectTimeout = TIMEOUT_MS
@@ -47,11 +57,18 @@ object AuraShareLink {
     /** Resolves the link off the main thread, then opens the share sheet with [text] built around it. */
     fun share(context: Context, chooserTitle: String, subject: String? = null, text: (link: String) -> String) {
         CoroutineScope(SupervisorJob() + Dispatchers.Main).launch {
-            val link = withContext(Dispatchers.IO) { fetchLatestRelease()?.let(::universalApkUrl) } ?: RELEASES_LATEST_PAGE
+            // Owner 2026-12-15: the shared universal APK (~120 MB) did not install on other phones until he picked another
+            // architecture. The arm64 APK goes first; the page with every APK follows for an older (32-bit) phone.
+            val link = withContext(Dispatchers.IO) {
+                fetchLatestRelease()?.let { json -> arm64ApkUrl(json) ?: universalApkUrl(json) }
+            } ?: RELEASES_LATEST_PAGE
             val send = Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
                 if (subject != null) putExtra(Intent.EXTRA_SUBJECT, subject)
-                putExtra(Intent.EXTRA_TEXT, text(link))
+                putExtra(
+                    Intent.EXTRA_TEXT,
+                    if (link == RELEASES_LATEST_PAGE) text(link) else "${text(link)}\nMóviles antiguos: $RELEASES_LATEST_PAGE",
+                )
             }
             runCatching { context.startActivity(Intent.createChooser(send, chooserTitle)) }
         }
