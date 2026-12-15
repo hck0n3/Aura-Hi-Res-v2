@@ -1785,6 +1785,9 @@ class MusicService :
     // The itag (and when) of a link the load policy just dropped as refused: the load retried in place keeps its
     // extractor, so the resolver must hand it the same file or fail the retry (see StreamLoadErrorPolicy).
     internal val deadLinkItags = java.util.concurrent.ConcurrentHashMap<String, Pair<String, Long>>()
+    // Owner 2026-12-15 (his log: a video's merged AUDIO link was refused again and again while the video ladder walked
+    // seven video formats): when the audio client last saw a refused link, so that refusal is not taken for a video one.
+    @Volatile internal var lastAudioRefusalAtMs = 0L
 
     // REFRESH-AHEAD guard: at most ONE background URL renewal per mediaId at a time (see
     // refreshUrlIfNearExpiry). ConcurrentHashMap-backed so the loader thread and the IO coroutine
@@ -10973,7 +10976,11 @@ class MusicService :
         // drop the stale cached URL and fall back to AUDIO (exitVideoMode restores the normal source), so the
         // song keeps playing. Do not let video failures hit retry-limit/stopOnError.
         // (Pure classification in VideoModePlanning.isVideoFailure, characterization-locked.)
-        val isVideoFailure = VideoModePlanning.isVideoFailure(
+        // A refused link of the merged AUDIO half is an audio failure: it takes the normal refresh (and, past the
+        // retry limit, the normal give-up) instead of walking video formats that were never the problem.
+        val audioHalfRefused = PlaybackErrorClassifier.isExpiredUrlError(error) &&
+            android.os.SystemClock.elapsedRealtime() - lastAudioRefusalAtMs < 3_000L
+        val isVideoFailure = !audioHalfRefused && (VideoModePlanning.isVideoFailure(
             mediaId = mediaId,
             videoModeOn = _videoMode.value,
             videoModeMediaId = videoModeMediaId,
@@ -10985,7 +10992,7 @@ class MusicService :
                 lastVideoFailureId = lastVideoFailureId,
                 lastVideoFailureAtMs = lastVideoFailureAtMs,
                 nowMs = System.currentTimeMillis(),
-            )
+            ))
         if (isVideoFailure) {
             if (mediaId != null) {
                 lastVideoFailureId = mediaId
@@ -11155,6 +11162,7 @@ class MusicService :
             PlaybackErrorClassifier.isExpiredUrlError(error) -> {
                 Timber.tag(TAG).d("Expired URL (403) detected, refreshing stream URL")
                 logErrorBranch("expired_403", mediaId, error)
+                mediaId?.let { iad1tya.echo.music.utils.YTPlayerUtils.NewPipeRefusals.note(it) }
                 handleExpiredUrlError(mediaId)
                 return
             }
@@ -11406,6 +11414,7 @@ class MusicService :
                 val newReq = req.newBuilder().header("User-Agent", agent).build()
                 val response = chain.proceed(newReq)
                 if (!response.isSuccessful) {
+                    if (response.code == 403) lastAudioRefusalAtMs = android.os.SystemClock.elapsedRealtime()
                     Timber.tag("AudioFetch").w(
                         "FETCH ${response.code} host=$host c=$c range=${newReq.header("Range")} ua=${agent.takeLast(28)}"
                     )
@@ -12346,6 +12355,7 @@ class MusicService :
                     ?: return@StreamLoadErrorPolicy false
                 songUrlCache.remove(key)
                 deadLinkItags[key] = itag to android.os.SystemClock.elapsedRealtime()
+                iad1tya.echo.music.utils.YTPlayerUtils.NewPipeRefusals.note(key)
                 Timber.tag(TAG).i("DEAD_URL_REFRESH id=%s", key)
                 true
             },

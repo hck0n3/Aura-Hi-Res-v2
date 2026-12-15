@@ -2124,6 +2124,30 @@ object YTPlayerUtils {
      * extractor, so the caller must NOT run the n-transform on it again (re-running it scrambles a
      * good value — that turns a perfectly fetchable URL into a 403).
      */
+    /**
+     * Owner 2026-12-15 («el vídeo existe en YouTube y mi app no lo reproduce»): for some videos every extractor link is
+     * refused (403) while YouTube's own link for the same format plays. A second refusal of the same video within
+     * [REFUSAL_WINDOW_MS] makes [findUrlOrNull] use the player response's link for it during [SKIP_MS]; a single refusal
+     * (the usual transient one) changes nothing.
+     */
+    internal object NewPipeRefusals {
+        private const val REFUSAL_WINDOW_MS = 10 * 60_000L
+        private const val SKIP_MS = 30 * 60_000L
+        private val lastRefusalAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+        private val skipUntil = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+        fun note(videoId: String, nowMs: Long = SystemClock.elapsedRealtime()) {
+            val previous = lastRefusalAt.put(videoId, nowMs)
+            if (previous != null && nowMs - previous < REFUSAL_WINDOW_MS && !skip(videoId, nowMs)) {
+                skipUntil[videoId] = nowMs + SKIP_MS
+                Timber.tag("YTPlayerUtils").i("NEWPIPE_SKIP id=%s (refused twice)", videoId)
+            }
+        }
+
+        fun skip(videoId: String, nowMs: Long = SystemClock.elapsedRealtime()): Boolean =
+            (skipUntil[videoId] ?: return false) > nowMs
+    }
+
     data class StreamUrlResult(
         val url: String,
         val nAlreadyDeobfuscated: Boolean,
@@ -2147,7 +2171,7 @@ object YTPlayerUtils {
         // (SimpMusic's OkHttpDataSource has NO User-Agent override at all), which is exactly the
         // class of URL our fetch needs. So NewPipe is the PRIMARY provider here — the InnerTube
         // direct URL and the cipher paths remain only as fallbacks if the extractor has no match.
-        if (!skipNewPipe) {
+        if (!skipNewPipe && !NewPipeRefusals.skip(videoId)) {
             val npStartMs = SystemClock.elapsedRealtime()
             val newPipeStreams = earlyNewPipe?.take() ?: extractNewPipe(videoId)
             // Log the RETURNED itags only (never the URLs — their query strings carry credentials).
