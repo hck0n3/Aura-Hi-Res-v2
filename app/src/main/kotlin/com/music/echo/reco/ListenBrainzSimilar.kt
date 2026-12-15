@@ -74,6 +74,18 @@ object ListenBrainzSimilar {
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
+    /**
+     * Owner 2026-12-15 («pedí merengue… luego me salió bachata, cumbia… regional»): the artist's style by the genre tags MusicBrainz's
+     * listeners gave it, read from the same artist search (no extra request). Key → style id, "" = the tags name none or tie.
+     */
+    private const val STYLE_PREFS = "musicbrainz_artist_style"
+
+    private fun stylePrefs(context: Context) = context.getSharedPreferences(STYLE_PREFS, Context.MODE_PRIVATE)
+
+    /** artist key → style id, from what is already stored. No network; off the main thread. */
+    fun styleSnapshot(context: Context): Map<String, String> =
+        stylePrefs(context).all.mapNotNull { (k, v) -> (v as? String)?.takeIf { it.isNotBlank() }?.let { k to it } }.toMap()
+
     /** Lowercased names ListenBrainz relates to any of [artistNames], from what is already stored. No network. */
     fun relatedOf(context: Context, artistNames: Collection<String>): Set<String> {
         val p = prefs(context)
@@ -87,21 +99,26 @@ object ListenBrainzSimilar {
     /** «Borrar historial de escucha»: the stored answers are keyed by the artists that were played. */
     fun clear(context: Context) {
         prefs(context).edit().clear().apply()
+        stylePrefs(context).edit().clear().apply()
         failedThisSession.clear()
     }
 
     /** Asks about the [artistNames] not stored yet. Safe to call often; honours the mobile-data switch. */
     suspend fun ensure(context: Context, artistNames: Collection<String>) = withContext(Dispatchers.IO) {
         val p = prefs(context)
+        val styles = stylePrefs(context)
         val pending = artistNames.map { it.trim() }
-            .filter { it.isNotBlank() && !p.contains(DeezerRelated.key(it)) && DeezerRelated.key(it) !in failedThisSession }
+            .filter {
+                it.isNotBlank() && (!p.contains(DeezerRelated.key(it)) || !styles.contains(DeezerRelated.key(it))) &&
+                    DeezerRelated.key(it) !in failedThisSession
+            }
             .distinctBy { DeezerRelated.key(it) }
             .take(MAX_BATCH)
         if (pending.isEmpty() || !GenreCache.mayUseNetwork(context)) return@withContext
         val mine = pending.filter { inFlight.add(DeezerRelated.key(it)) }
         try {
             for (name in mine) {
-                val related = fetch(name)
+                val related = fetch(name) { style -> styles.edit().putString(DeezerRelated.key(name), style).apply() }
                 if (related == null) {
                     failedThisSession.add(DeezerRelated.key(name))
                     return@withContext
@@ -114,7 +131,7 @@ object ListenBrainzSimilar {
     }
 
     /** Null = a request failed (store nothing); empty = both answered and know no such artist or no similar ones. */
-    private suspend fun fetch(artistName: String): List<String>? = runCatching {
+    private suspend fun fetch(artistName: String, onStyle: (String) -> Unit): List<String>? = runCatching {
         // One caller at a time and never two requests within the gap, whoever asks; a «busy» answer gets one more try.
         val found = musicBrainzTurn.withLock {
             var parsed: List<String>? = null
@@ -128,8 +145,12 @@ object ListenBrainzSimilar {
                     parameter("fmt", "json")
                 }
                 lastMusicBrainzAt = System.currentTimeMillis()
-                parsed = if (search.status.isSuccess()) parseSearch(search.bodyAsText(), artistName) else null
-                if (parsed != null) break
+                val body = if (search.status.isSuccess()) search.bodyAsText() else null
+                parsed = body?.let { parseSearch(it, artistName) }
+                if (parsed != null && body != null) {
+                    onStyle(parseStyle(body, artistName).orEmpty())
+                    break
+                }
             }
             parsed
         } ?: return@runCatching null
@@ -157,6 +178,30 @@ object ListenBrainzSimilar {
             if (DeezerRelated.key(name) == wanted) return listOf(id)
         }
         return emptyList()
+    }
+
+    /**
+     * The style of [artistName] by its tags in an artist-search body (the same hit [parseSearch] picks): each tag a known style names
+     * adds its vote count; the style with the most, null when none or two share the most. Pure.
+     */
+    internal fun parseStyle(body: String, artistName: String): String? {
+        val artists = runCatching { json.parseToJsonElement(body).jsonObject["artists"]?.jsonArray }.getOrNull() ?: return null
+        val wanted = DeezerRelated.key(artistName)
+        val hit = artists.firstOrNull { h ->
+            runCatching { h.jsonObject["name"]?.jsonPrimitive?.contentOrNull }.getOrNull()?.let(DeezerRelated::key) == wanted &&
+                runCatching { h.jsonObject["id"]?.jsonPrimitive?.contentOrNull }.getOrNull()?.isNotBlank() == true
+        } ?: return null
+        val votes = HashMap<String, Int>()
+        val tags = runCatching { hit.jsonObject["tags"]?.jsonArray }.getOrNull() ?: return null
+        for (tag in tags) {
+            val o = runCatching { tag.jsonObject }.getOrNull() ?: continue
+            val count = o["count"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: continue
+            if (count <= 0) continue
+            val style = MusicStyle.fromText(o["name"]?.jsonPrimitive?.contentOrNull) ?: continue
+            votes.merge(style, count, Int::plus)
+        }
+        val best = votes.maxOfOrNull { it.value } ?: return null
+        return votes.filterValues { it == best }.keys.singleOrNull()
     }
 
     /** Lowercased names of the first [SIMILAR_LIMIT] artists of a similar-artists body (most similar first); null when it is not a list. */

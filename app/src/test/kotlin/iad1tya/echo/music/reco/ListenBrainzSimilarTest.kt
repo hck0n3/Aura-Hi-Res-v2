@@ -25,4 +25,18 @@ class ListenBrainzSimilarTest {
         assertEquals(listOf("queen", "fleetwood mac"), ListenBrainzSimilar.parseSimilar(body))
         assertEquals(emptyList<String>(), ListenBrainzSimilar.parseSimilar("[]"))
     }
+    // Tags as MusicBrainz answered them on 2026-12-15.
+    @Test
+    fun `the artist's style is the one its tags vote for most, and a tie names none`() {
+        val merengue = """{"artists":[{"id":"e1","name":"Elvis Crespo","tags":[{"count":-1,"name":"american"},{"count":1,"name":"latin"},{"count":2,"name":"merengue"}]}]}"""
+        assertEquals("merengue", ListenBrainzSimilar.parseStyle(merengue, "elvis crespo"))
+        val bachata = """{"artists":[{"id":"r1","name":"Romeo Santos","tags":[{"count":2,"name":"latin"},{"count":3,"name":"bachata"},{"count":1,"name":"bookmark"}]}]}"""
+        assertEquals("bachata", ListenBrainzSimilar.parseStyle(bachata, "Romeo Santos"))
+        val mixed = """{"artists":[{"id":"j1","name":"Juan Luis Guerra","tags":[{"count":2,"name":"merengue"},{"count":2,"name":"salsa"},{"count":3,"name":"bachata"},{"count":3,"name":"bachata"}]},{"id":"j2","name":"Juan Luis Guerra","tags":[{"count":9,"name":"salsa"},{"count":9,"name":"merengue"}]}]}"""
+        assertEquals("bachata", ListenBrainzSimilar.parseStyle(mixed, "Juan Luis Guerra"))
+        val tie = """{"artists":[{"id":"j2","name":"Juan Luis Guerra","tags":[{"count":2,"name":"salsa"},{"count":2,"name":"merengue"}]}]}"""
+        assertNull(ListenBrainzSimilar.parseStyle(tie, "Juan Luis Guerra"))
+        assertNull(ListenBrainzSimilar.parseStyle("""{"artists":[{"id":"x","name":"X"}]}""", "X"))
+        assertNull(ListenBrainzSimilar.parseStyle(merengue, "Nobody"))
+    }
 }

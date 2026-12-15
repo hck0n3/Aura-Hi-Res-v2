@@ -426,6 +426,7 @@ internal suspend fun MusicService.exactStyleFilter(
 
     val tags = runCatching { ArtistTagStyles.snapshot(service) }.getOrDefault(emptyMap())
     val memory = runCatching { ArtistStyleMemory.snapshot(service) }.getOrDefault(emptyMap())
+    val tagStyles = runCatching { iad1tya.echo.music.reco.ListenBrainzSimilar.styleSnapshot(service) }.getOrDefault(emptyMap())
     // Row 459 — what else is known about the artists: the language they sing in (learned), the family / language
     // hint of their Last.fm tags, and whether those tags call them Christian.
     val langMemory = runCatching { ArtistLanguageMemory.snapshot(service) }.getOrDefault(emptyMap())
@@ -433,7 +434,7 @@ internal suspend fun MusicService.exactStyleFilter(
     val christianTags = runCatching { ArtistTagStyles.christianSnapshot(service) }.getOrDefault(emptyMap())
 
     fun artistStyle(artist: String?): String? =
-        ArtistStyleMemory.key(artist)?.let { tags[it] } ?: ArtistStyleMemory.styleOf(memory, artist)
+        ArtistStyleMemory.key(artist)?.let { tags[it] ?: tagStyles[it] } ?: ArtistStyleMemory.styleOf(memory, artist)
 
     fun styleOf(t: TrackText): String? =
         StyleContinuity.trackStyle(t.text, artistStyle(t.primary), GenreLane.lookupGenre(genres, t.primary))
