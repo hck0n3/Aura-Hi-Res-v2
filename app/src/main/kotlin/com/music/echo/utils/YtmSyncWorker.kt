@@ -74,7 +74,7 @@ class YtmSyncWorker(
             }
         }
         val notification = NotificationCompat.Builder(ctx, SYNC_CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_launcher_nobg)
+            .setSmallIcon(R.drawable.ic_stat_aura)
             .setContentTitle(ctx.getString(R.string.sync_notification_title))
             .setContentText(ctx.getString(R.string.sync_notification_text))
             .setProgress(0, 0, true)

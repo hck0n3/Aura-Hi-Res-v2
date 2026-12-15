@@ -99,7 +99,7 @@ class SubscriptionCleanupWorker(
             }
         }
         val notification = NotificationCompat.Builder(ctx, YtmSyncWorker.SYNC_CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_launcher_nobg)
+            .setSmallIcon(R.drawable.ic_stat_aura)
             .setContentTitle(ctx.getString(R.string.sub_cleanup_title))
             .setContentText(
                 if (stopping) {

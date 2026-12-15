@@ -361,7 +361,7 @@ class UpdateReplacedReceiver : BroadcastReceiver() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
             val notification = NotificationCompat.Builder(context, UpdateSessionInstaller.UPDATES_CHANNEL)
-                .setSmallIcon(R.drawable.ic_launcher_nobg)
+                .setSmallIcon(R.drawable.ic_stat_aura)
                 .setContentTitle(context.getString(R.string.update_done_title))
                 .setContentText(context.getString(R.string.update_done_body, BuildConfig.VERSION_NAME))
                 .setContentIntent(open)

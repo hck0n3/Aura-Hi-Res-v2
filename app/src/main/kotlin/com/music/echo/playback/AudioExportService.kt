@@ -950,7 +950,7 @@ class AudioExportService : Service() {
             getString(R.string.exporting)
         }
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_launcher_nobg)
+            .setSmallIcon(R.drawable.ic_stat_aura)
             .setContentTitle(title)
             .setContentText(text)
             // Tapping opens the Biblioteca, which is where the exported copy shows up. The

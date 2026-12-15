@@ -2961,7 +2961,7 @@ class MusicService :
                 R.string.music_player
             )
                 .apply {
-                    setSmallIcon(R.drawable.ic_launcher_nobg)
+                    setSmallIcon(R.drawable.ic_stat_aura)
                 },
         )
         player = createExoPlayer()
@@ -13766,7 +13766,7 @@ class MusicService :
             val shown = getSystemService(NotificationManager::class.java)?.activeNotifications
                 ?.firstOrNull { it.id == NOTIFICATION_ID }?.notification
             val notification = shown ?: NotificationCompat.Builder(this, CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_launcher_nobg)
+                .setSmallIcon(R.drawable.ic_stat_aura)
                 .setContentTitle(getString(R.string.music_player))
                 .build()
             androidx.core.app.ServiceCompat.startForeground(

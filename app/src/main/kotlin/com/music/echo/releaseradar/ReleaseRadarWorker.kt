@@ -1745,7 +1745,7 @@ class ReleaseRadarWorker(
         )
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_launcher_nobg)
+            .setSmallIcon(R.drawable.ic_stat_aura)
             .setContentTitle(context.getString(R.string.release_radar_title))
             .setContentText(context.getString(R.string.release_radar_notification))
             .setContentIntent(pending)

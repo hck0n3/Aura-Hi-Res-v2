@@ -108,7 +108,7 @@ class UpdateCheckWorker(
         val pending = PendingIntent.getActivity(context, NOTIFICATION_ID, launchIntent, flags)
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_launcher_nobg)
+            .setSmallIcon(R.drawable.ic_stat_aura)
             .setContentTitle("Actualización disponible")
             .setContentText("Aura Hi-Res Player $tag ya está disponible. Toca para actualizar.")
             .setContentIntent(pending)

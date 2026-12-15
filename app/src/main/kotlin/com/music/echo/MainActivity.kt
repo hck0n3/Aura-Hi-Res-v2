@@ -2171,7 +2171,7 @@ class MainActivity : ComponentActivity() {
                                 this@MainActivity,
                                 "app_updates",
                             )
-                                .setSmallIcon(R.drawable.ic_launcher_nobg)
+                                .setSmallIcon(R.drawable.ic_stat_aura)
                                 .setContentTitle("Actualización disponible")
                                 .setContentText("Aura Hi-Res Player $tag ya está disponible. Toca para actualizar.")
                                 .setContentIntent(pending)

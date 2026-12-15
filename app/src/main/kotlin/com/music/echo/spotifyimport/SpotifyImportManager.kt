@@ -113,7 +113,7 @@ class SpotifyImportManager @Inject constructor(
      */
     private fun base(): NotificationCompat.Builder =
         NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_launcher_nobg)
+            .setSmallIcon(R.drawable.ic_stat_aura)
             .setOnlyAlertOnce(true)
             .setContentIntent(
                 iad1tya.echo.music.utils.NotificationTapIntents.open(
