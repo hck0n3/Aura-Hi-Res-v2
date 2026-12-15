@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import iad1tya.echo.music.models.toMediaMetadata
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
@@ -296,6 +297,9 @@ constructor(
 
     companion object {
         private val albumPageCache = java.util.concurrent.ConcurrentHashMap<String, AlbumPage>()
+        /** A video row's official-audio twin found this session (upgradeVideoTracksToAudio). */
+        private val albumAudioTwins = java.util.concurrent.ConcurrentHashMap<String, com.music.innertube.models.SongItem>()
+        private const val MAX_TWIN_LOOKUPS = 30
         private val relatedArtistCache = java.util.concurrent.ConcurrentHashMap<String, RelatedArtistData>()
         /** The album artist's page read LIVE from YouTube by an album visit this session, by artist id: another album of theirs asks for nothing. */
         private val artistPageCache = java.util.concurrent.ConcurrentHashMap<String, com.music.innertube.pages.ArtistPage>()
@@ -457,6 +461,7 @@ constructor(
                         }
                     }
                     albumPageCache[albumId] = it
+                    upgradeVideoTracksToAudio()
                     val apple = appleAlbumAsync(it, album)
 
                     val albumArtists = it.album.artists
@@ -761,4 +766,42 @@ constructor(
             t.contains("you might") ||
             t.contains("quizá")
     }
+
+    /**
+     * Owner 2026-12-15 («que jale las canciones originales de los álbumes… con la mejor calidad posible»): a row of this album
+     * that is a music video or a user upload (not the album's own audio) is swapped, in the stored album, for the SAME song's
+     * official audio (SameSongTwin, official audio only) — so the whole album plays from the label's audio, not a mix of
+     * masters. Only that row changes; a row without an official twin stays as it is. Found twins are remembered for the session.
+     */
+    private fun upgradeVideoTracksToAudio() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val songs = database.albumWithSongs(albumId).first()?.songs.orEmpty()
+            val videoRows = songs.withIndex().filter { (_, s) -> s.song.isVideo }.take(MAX_TWIN_LOOKUPS)
+            var swapped = 0
+            for ((index, s) in videoRows) {
+                val twin = albumAudioTwins[s.id] ?: run {
+                    val wanted = iad1tya.echo.music.playback.SameSongTwin.Wanted(s.id, s.song.title, s.artists.firstOrNull()?.name, s.song.duration)
+                    val found = runCatching {
+                        YouTube.search("${wanted.title} ${wanted.artist.orEmpty()}".trim(), YouTube.SearchFilter.FILTER_SONG)
+                            .getOrNull()?.items?.filterIsInstance<com.music.innertube.models.SongItem>().orEmpty()
+                    }.getOrDefault(emptyList())
+                    iad1tya.echo.music.playback.SameSongTwin.pick(wanted, found)
+                        ?.takeIf { it.musicVideoType == com.music.innertube.models.WatchEndpoint.WatchEndpointMusicSupportedConfigs.WatchEndpointMusicConfig.MUSIC_VIDEO_TYPE_ATV }
+                        ?.also { albumAudioTwins[s.id] = it }
+                } ?: continue
+                if (songs.any { it.id == twin.id }) continue
+                runCatching {
+                    database.transaction {
+                        insert(twin.toMediaMetadata())
+                        deleteSongAlbumMap(s.id, albumId)
+                        insert(iad1tya.echo.music.db.entities.SongAlbumMap(songId = twin.id, albumId = albumId, index = index))
+                    }
+                    swapped++
+                }
+            }
+            // Ids only (AGENTS.md rule 4).
+            if (swapped > 0) timber.log.Timber.i("ALBUM_AUDIO_TWINS album=%s swapped=%d of %d", albumId, swapped, videoRows.size)
+        }
+    }
+
 }

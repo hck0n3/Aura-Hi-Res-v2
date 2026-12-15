@@ -2859,6 +2859,9 @@ interface DatabaseDao {
     @Query("DELETE FROM song_album_map WHERE songId = :songId")
     fun deleteSongAlbumMaps(songId: String)
 
+    @Query("DELETE FROM song_album_map WHERE songId = :songId AND albumId = :albumId")
+    fun deleteSongAlbumMap(songId: String, albumId: String)
+
     @Query("DELETE FROM format WHERE id NOT IN (SELECT id FROM song)")
     fun pruneFormats()
 
