@@ -474,6 +474,18 @@ internal fun MusicService.fullyCachedListenUri(
     return null
 }
 
+/**
+ * Owner 2026-12-15: the audio half of video mode carries the "yt-video-<id>" key. Bytes that live under the song's own id (a
+ * download, an exported file) are read under that id; the key alone missed them and the request fell through to the song's
+ * watch page (HTML → «none of the extractors could read the stream», 3003, on every video rung). What that HTML left in the
+ * listen cache under the bare "yt-video-<id>" key is dropped so it is never read again.
+ */
+private fun MusicService.audioKeyed(dataSpec: androidx.media3.datasource.DataSpec, mediaId: String): androidx.media3.datasource.DataSpec {
+    if (dataSpec.key == mediaId) return dataSpec
+    dataSpec.key?.let { stale -> runCatching { playerCache.removeResource(stale) } }
+    return dataSpec.buildUpon().setKey(mediaId).build()
+}
+
 internal fun MusicService.createDataSourceFactory(): DataSource.Factory {
     return ResolvingDataSource.Factory(
         // Row 892: a cloud song takes its own cache chain (same two caches, loopback stream); every other song is untouched.
@@ -590,7 +602,9 @@ internal fun MusicService.createDataSourceFactory(): DataSource.Factory {
                 // Download-served: no background network (duration / related prefetch) — the user
                 // downloaded this exactly to avoid data use.
                 scope.launch(Dispatchers.IO) { recoverSong(mediaId, isOfflinePlayback = true) }
-                return@Factory dataSpec
+                // Owner 2026-12-15 (S10: a downloaded song never played as video): the audio half of video mode arrives
+                // under the "yt-video-<id>" key, but the download sits under the song's own id — read it from there.
+                return@Factory audioKeyed(dataSpec, mediaId)
             }
         }
 
@@ -601,7 +615,7 @@ internal fun MusicService.createDataSourceFactory(): DataSource.Factory {
         }
         if (!exportedUri.isNullOrBlank() && exportedFileUriExists(this, exportedUri)) {
             scope.launch(Dispatchers.IO) { recoverSong(mediaId, isOfflinePlayback = true) }
-            return@Factory dataSpec.withUri(exportedUri.toUri())
+            return@Factory audioKeyed(dataSpec, mediaId).withUri(exportedUri.toUri())
         }
 
         // Ronda 9 (dueño): "detecta cuando las canciones dejen de cargar por [falta de] red y pon
@@ -774,7 +788,7 @@ internal fun MusicService.createDataSourceFactory(): DataSource.Factory {
             ) {
                 // Partial download served from downloadCache: same offline intent as the full hit above.
                 scope.launch(Dispatchers.IO) { recoverSong(mediaId, isOfflinePlayback = true) }
-                return@Factory dataSpec
+                return@Factory audioKeyed(dataSpec, mediaId)
             }
 
             // HONEST AUDIO CACHE HIT (adversarial audit FASE 2-A #1): the old isCached(mediaId)
