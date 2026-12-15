@@ -350,7 +350,7 @@ class AutoRecoPlaylistWorker(
             }.getOrNull().orEmpty()
             for (item in related) {
                 if (item.id in excludeIds) continue
-                if (item.id in disliked.songs || item.artists.any { it.id != null && it.id in disliked.artists }) continue
+                if (disliked.songDisliked(item.id, item.title, item.artists.firstOrNull()?.name) || item.artists.any { it.id != null && it.id in disliked.artists }) continue
                 out.putIfAbsent(item.id, item.toMediaMetadata())
                 if (out.size >= target) return out.values.toList()
             }
@@ -364,7 +364,7 @@ class AutoRecoPlaylistWorker(
 
     /** Same check for an already-resolved [MediaMetadata] candidate. */
     private fun MediaMetadata.isDisliked(d: DislikeStore.Disliked): Boolean =
-        id in d.songs ||
+        d.songDisliked(id, title, artists.firstOrNull()?.name) ||
             artists.any { it.id != null && it.id in d.artists } ||
             album?.id?.let { it in d.albums } == true
 

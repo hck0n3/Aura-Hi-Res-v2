@@ -646,7 +646,7 @@ constructor(
         val disliked = runCatching { dislikeStore.snapshot() }.getOrDefault(iad1tya.echo.music.dislike.DislikeStore.Disliked())
         fun isDisliked(song: Song) = iad1tya.echo.music.dislike.DislikeMatch.isDisliked(disliked, song)
         fun isDisliked(item: SongItem) =
-            iad1tya.echo.music.dislike.DislikeMatch.isDisliked(disliked, item.id, item.artists.map { it.id }, item.album?.id)
+            iad1tya.echo.music.dislike.DislikeMatch.isDisliked(disliked, item.id, item.artists.map { it.id }, item.album?.id, item.title, item.artists.firstOrNull()?.name)
 
         // 1. Stride-sampled seeds, rotated by the refresh nonce.
         val seedCount = minOf(8, songIds.size)
@@ -1104,7 +1104,7 @@ constructor(
                 excludedIds = taken + picked.map { it.mediaId },
                 isOwned = { item -> database.getSongByIdBlocking(item.id)?.song?.let { it.liked || it.inLibrary != null } == true },
                 isDisliked = { item ->
-                    iad1tya.echo.music.dislike.DislikeMatch.isDisliked(disliked, item.id, item.artists.map { it.id }, item.album?.id)
+                    iad1tya.echo.music.dislike.DislikeMatch.isDisliked(disliked, item.id, item.artists.map { it.id }, item.album?.id, item.title, item.artists.firstOrNull()?.name)
                 },
                 isUnavailable = unavailable,
                 isHidden = { item -> hideVideos && item.toMediaMetadata().isVideoSong },

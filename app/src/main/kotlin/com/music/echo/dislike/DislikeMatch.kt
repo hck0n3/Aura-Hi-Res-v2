@@ -5,8 +5,15 @@ package iad1tya.echo.music.dislike
  * check as `AutoRecoPlaylistWorker.isDisliked`. Pure, so every suggestion surface can share it and a test can pin it.
  */
 object DislikeMatch {
-    fun isDisliked(d: DislikeStore.Disliked, songId: String, artistIds: List<String?>, albumId: String?): Boolean =
-        songId in d.songs ||
+    fun isDisliked(
+        d: DislikeStore.Disliked,
+        songId: String,
+        artistIds: List<String?>,
+        albumId: String?,
+        title: String? = null,
+        artist: String? = null,
+    ): Boolean =
+        d.songDisliked(songId, title, artist) ||
             artistIds.any { it != null && it in d.artists } ||
             (albumId != null && albumId in d.albums)
 
@@ -15,7 +22,7 @@ object DislikeMatch {
      * `song_album_map` entry, so reading only the relation let a disliked album through.
      */
     fun isDisliked(d: DislikeStore.Disliked, song: iad1tya.echo.music.db.entities.Song): Boolean =
-        isDisliked(d, song.id, song.artists.map { it.id }, song.album?.id ?: song.song.albumId)
+        isDisliked(d, song.id, song.artists.map { it.id }, song.album?.id ?: song.song.albumId, song.song.title, song.artists.firstOrNull()?.name)
 
     /**
      * Row 966: a Release Radar row (Novedades, the classic radar screen, Inicio's «Novedades de tus artistas»). «No recomendar»

@@ -162,7 +162,7 @@ class PlayerConnection(
     val currentSongDisliked: kotlinx.coroutines.flow.StateFlow<Boolean> =
         combine(mediaMetadata, service.dislikeStore.disliked) { meta, disliked ->
             val id = meta?.id
-            id != null && id in disliked.songs
+            id != null && disliked.songDisliked(id, meta.title, meta.artists.firstOrNull()?.name)
         }.stateIn(scope, SharingStarted.Lazily, false)
 
     /** Autoplay suggestion chips for the queue footer (YT Music parity); see MusicService.autoplayChips. */

@@ -5093,7 +5093,7 @@ class MusicService :
             .filterVideoSongs(
                 dataStore.get(HideVideoSongsKey, false) || dataStore.get(iad1tya.echo.music.constants.DataSaverEnabledKey, false),
             )
-            .filter { song -> song.id !in disliked.songs && song.artists.none { it.id in disliked.artists } }
+            .filter { song -> !disliked.songDisliked(song.id, song.song.title, song.artists.firstOrNull()?.name) && song.artists.none { it.id in disliked.artists } }
         val context = current.metadata
         val ordered = OfflineQueuePlan.contextOrder(
             candidates = allowed.map { song ->
@@ -7217,7 +7217,7 @@ class MusicService :
             }
             val m = mi.metadata ?: return@filter true
             if (karaokeClosed && iad1tya.echo.music.reco.VersionNoise.isDerivative(m.title, m.album?.title)) return@filter false
-            m.id !in disliked.songs && m.artists.none { it.id != null && it.id in disliked.artists }
+            !disliked.songDisliked(m.id, m.title, m.artists.firstOrNull()?.name) && m.artists.none { it.id != null && it.id in disliked.artists }
         }
         val p = tasteProfile() // may be null (no taste yet) → pure relatedness order, still recency/dislike-filtered
         // Row 1219: «Conocidas · Descubrir» only orders the smart queue's own batches (strict), never a page already ordered by
@@ -8185,6 +8185,13 @@ class MusicService :
             dislikeStore.disliked.map { it.songs }.distinctUntilChanged().collect { now ->
                 val before = known
                 known = now
+                // Owner 2026-12-15: a dislike stored without its same-song key (older, or synced) gets it from the song's row.
+                runCatching {
+                    dislikeStore.fillMissingKeys { ids ->
+                        ids.chunked(900).flatMap { database.getSongsByIds(it) }
+                            .associate { it.id to (it.song.title to it.artists.firstOrNull()?.name) }
+                    }
+                }.onFailure { if (it is CancellationException) throw it }
                 if (before == null) return@collect
                 val added = (now - before).filterNot { dislikeHandledHere.remove(it) }.toSet()
                 if (added.isEmpty()) return@collect
@@ -8225,7 +8232,8 @@ class MusicService :
             // See the matching comment on SongEntity.toggleLike: timestamp only, for correlating
             // against a possible subscribeChannel call if the owner's report reproduces.
             Timber.i("SONG_DISLIKE_TOGGLE admitted=%s", styleAdmissionOf(mediaId))
-            runCatching { dislikeStore.dislikeSong(mediaId) }.onFailure {
+            val meta = player.currentMediaItem?.takeIf { it.mediaId == mediaId }?.metadata
+            runCatching { dislikeStore.dislikeSong(mediaId, meta?.title, meta?.artists?.firstOrNull()?.name) }.onFailure {
                 // C3 — the song is still skipped and purged below, but it would NOT be remembered (row 285).
                 if (it is CancellationException) throw it
                 Timber.tag(TAG).w("SONG_DISLIKE persist failed: %s", privacySafeSummary(it))
@@ -8245,11 +8253,16 @@ class MusicService :
                 iad1tya.echo.music.utils.AccountPushPolicy.Op.SONG_DISLIKE,
                 mediaId,
             )
-            // Purge any other copies of this track still queued ahead, then advance.
+            // Purge any other copies of this track still queued ahead (the same song under another link too), then advance.
+            val dislikedKey = iad1tya.echo.music.dislike.DislikeStore.sameSongKey(meta?.title, meta?.artists?.firstOrNull()?.name)
             withContext(Dispatchers.Main) {
                 for (i in player.mediaItemCount - 1 downTo 0) {
+                    val item = player.getMediaItemAt(i)
                     if (i != player.currentMediaItemIndex &&
-                        player.getMediaItemAt(i).mediaId == mediaId
+                        (item.mediaId == mediaId || dislikedKey != null && iad1tya.echo.music.dislike.DislikeStore.sameSongKey(
+                            item.metadata?.title,
+                            item.metadata?.artists?.firstOrNull()?.name,
+                        ) == dislikedKey)
                     ) {
                         player.removeMediaItem(i)
                     }
@@ -8270,10 +8283,12 @@ class MusicService :
     fun toggleDislikeCurrentSong() {
         val mediaId = player.currentMediaItem?.mediaId ?: return
         scope.launch {
-            val alreadyDisliked = runCatching { dislikeStore.snapshot().songs.contains(mediaId) }
-                .getOrDefault(false)
+            val meta = player.currentMediaItem?.takeIf { it.mediaId == mediaId }?.metadata
+            val alreadyDisliked = runCatching {
+                dislikeStore.snapshot().songDisliked(mediaId, meta?.title, meta?.artists?.firstOrNull()?.name)
+            }.getOrDefault(false)
             if (alreadyDisliked) {
-                runCatching { dislikeStore.undislikeSong(mediaId) }.onFailure {
+                runCatching { dislikeStore.undislikeSameSong(mediaId, meta?.title, meta?.artists?.firstOrNull()?.name) }.onFailure {
                     if (it is CancellationException) throw it
                     Timber.tag(TAG).w("SONG_UNDISLIKE persist failed: %s", privacySafeSummary(it))
                 }
@@ -9362,7 +9377,7 @@ class MusicService :
                     // Never auto-play something the user disliked (the song or a disliked artist).
                     if (!disliked.isEmpty) {
                         next = next.filterNot { mi ->
-                            mi.mediaId in disliked.songs ||
+                            disliked.songDisliked(mi.mediaId, mi.metadata?.title, mi.metadata?.artists?.firstOrNull()?.name) ||
                                 (mi.metadata?.artists?.any { it.id != null && it.id in disliked.artists } == true)
                         }
                     }

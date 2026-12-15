@@ -183,7 +183,7 @@ class WeeklyDiscoveryWorker(
             knownIds,
             knownKeys,
             isKnownArtist,
-            isDisliked = { c -> DislikeMatch.isDisliked(disliked, c.id, c.artistIds, c.albumId) },
+            isDisliked = { c -> DislikeMatch.isDisliked(disliked, c.id, c.artistIds, c.albumId, c.title, c.artistNames.firstOrNull()) },
         )
 
         // 3a. YouTube: next + related of the taste seeds, round-robin so no seed owns the head of the list.

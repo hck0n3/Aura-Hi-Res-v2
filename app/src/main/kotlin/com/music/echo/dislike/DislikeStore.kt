@@ -31,7 +31,17 @@ class DislikeStore @Inject constructor(
         // hard-dislike sets above so the algorithm can nudge these later without ever removing them.
         val softSongs: Set<String> = emptySet(),
         val softArtists: Set<String> = emptySet(),
+        // Owner 2026-12-15 («No me gusta» blocks the SONG): disliked song id → its same-song key (NoRepeatKey.versionOf), so the
+        // same song under another link (its video, a remaster, a re-upload) is blocked too; a live or remix version is not.
+        val songKeys: Map<String, String> = emptyMap(),
     ) {
+        private val keySet: Set<String> by lazy { songKeys.values.toHashSet() }
+
+        /** The song [id] is disliked, or — when its [title] and [artist] are known — the same song under another id is. */
+        fun songDisliked(id: String?, title: String?, artist: String?): Boolean =
+            (id != null && id in songs) ||
+                (keySet.isNotEmpty() && sameSongKey(title, artist)?.let { it in keySet } == true)
+
         val isEmpty: Boolean get() = songs.isEmpty() && artists.isEmpty() && albums.isEmpty() && playlists.isEmpty() &&
             softSongs.isEmpty() && softArtists.isEmpty()
     }
@@ -41,8 +51,27 @@ class DislikeStore @Inject constructor(
 
     suspend fun snapshot(): Disliked = parse(context.dataStore.get(DislikedItemsKey, ""))
 
-    suspend fun dislikeSong(id: String) = mutate { it.copy(songs = it.songs + id) }
-    suspend fun undislikeSong(id: String) = mutate { it.copy(songs = it.songs - id) }
+    suspend fun dislikeSong(id: String, title: String? = null, artist: String? = null) = mutate {
+        val key = sameSongKey(title, artist)
+        it.copy(songs = it.songs + id, songKeys = if (key == null) it.songKeys else it.songKeys + (id to key))
+    }
+    suspend fun undislikeSong(id: String) = mutate { it.copy(songs = it.songs - id, songKeys = it.songKeys - id) }
+
+    /** Undo from a song blocked as the same song under another id: every disliked id with that key is lifted too. */
+    suspend fun undislikeSameSong(id: String, title: String?, artist: String?) = mutate { d ->
+        val key = sameSongKey(title, artist)
+        val ids = setOf(id) + d.songKeys.filterValues { key != null && it == key }.keys
+        d.copy(songs = d.songs - ids, songKeys = d.songKeys - ids)
+    }
+
+    /** Keys for dislikes stored without one (before 2026-12-15, or from another device): [lookup] gives title and artist. */
+    suspend fun fillMissingKeys(lookup: suspend (List<String>) -> Map<String, Pair<String, String?>>) {
+        val missing = snapshot().let { d -> d.songs.filter { it !in d.songKeys } }
+        if (missing.isEmpty()) return
+        val found = lookup(missing).mapNotNull { (id, ta) -> sameSongKey(ta.first, ta.second)?.let { id to it } }.toMap()
+        if (found.isEmpty()) return
+        mutate { d -> d.copy(songKeys = d.songKeys + found.filterKeys { it in d.songs && it !in d.songKeys }) }
+    }
     suspend fun dislikeArtist(id: String) = mutate { it.copy(artists = it.artists + id) }
     suspend fun undislikeArtist(id: String) = mutate { it.copy(artists = it.artists - id) }
     suspend fun dislikeAlbum(id: String) = mutate { it.copy(albums = it.albums + id) }
@@ -79,6 +108,9 @@ class DislikeStore @Inject constructor(
                 // Backward-compatible: old blobs without these keys → optJSONArray returns null → empty set.
                 softSongs = o.optJSONArray("softSongs").toStringSet(),
                 softArtists = o.optJSONArray("softArtists").toStringSet(),
+                songKeys = o.optJSONObject("songKeys")?.let { keys ->
+                    keys.keys().asSequence().mapNotNull { id -> keys.optString(id).takeIf { it.isNotBlank() }?.let { id to it } }.toMap()
+                }.orEmpty(),
             )
         }.getOrDefault(Disliked())
     }
@@ -90,7 +122,14 @@ class DislikeStore @Inject constructor(
         .put("playlists", JSONArray(d.playlists.toList()))
         .put("softSongs", JSONArray(d.softSongs.toList()))
         .put("softArtists", JSONArray(d.softArtists.toList()))
+        .put("songKeys", JSONObject(d.songKeys))
         .toString()
+
+    companion object {
+        /** The same-song key, only with a title AND an artist (a bare title would match other artists' songs). */
+        fun sameSongKey(title: String?, artist: String?): String? =
+            if (title.isNullOrBlank() || artist.isNullOrBlank()) null else iad1tya.echo.music.playback.NoRepeatKey.versionOf(title, artist)
+    }
 
     private fun JSONArray?.toStringSet(): Set<String> {
         if (this == null) return emptySet()

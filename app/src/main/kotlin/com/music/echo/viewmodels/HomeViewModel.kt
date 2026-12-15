@@ -332,7 +332,7 @@ class HomeViewModel @Inject constructor(
     private suspend fun List<Song>.withoutDisliked(): List<Song> {
         val disliked = runCatching { dislikeStore.snapshot() }.getOrDefault(iad1tya.echo.music.dislike.DislikeStore.Disliked())
         return filter { s ->
-            s.id !in disliked.songs &&
+            !disliked.songDisliked(s.id, s.song.title, s.artists.firstOrNull()?.name) &&
                 (s.song.albumId == null || s.song.albumId !in disliked.albums) &&
                 s.artists.none { it.id in disliked.artists }
         }
@@ -564,7 +564,7 @@ class HomeViewModel @Inject constructor(
                     (library + mostPlayed).distinctBy { it.id }.filter { s ->
                         s.id != currentSongId &&
                             !(hideVideos && s.song.isVideo) &&
-                            s.id !in disliked.songs &&
+                            !disliked.songDisliked(s.id, s.song.title, s.artists.firstOrNull()?.name) &&
                             (s.song.albumId == null || s.song.albumId !in disliked.albums) &&
                             s.artists.none { it.id in disliked.artists }
                     },
@@ -1216,7 +1216,7 @@ class HomeViewModel @Inject constructor(
                 .filterNot { rec ->
                     // Drop a whole "Similar a X" row if its seed is something the user disliked.
                     when (val t = rec.title) {
-                        is iad1tya.echo.music.db.entities.Song -> t.id in dislikedNow.songs
+                        is iad1tya.echo.music.db.entities.Song -> dislikedNow.songDisliked(t.id, t.song.title, t.artists.firstOrNull()?.name)
                         is iad1tya.echo.music.db.entities.Album -> t.id in dislikedNow.albums
                         is iad1tya.echo.music.db.entities.Artist -> t.id in dislikedNow.artists
                         else -> false
@@ -1239,7 +1239,7 @@ class HomeViewModel @Inject constructor(
         return filterNot { item ->
             when (item) {
                 is com.music.innertube.models.SongItem ->
-                    item.id in d.songs || item.artists.any { it.id != null && it.id in d.artists }
+                    d.songDisliked(item.id, item.title, item.artists.firstOrNull()?.name) || item.artists.any { it.id != null && it.id in d.artists }
                 is com.music.innertube.models.AlbumItem ->
                     item.id in d.albums || (item.artists?.any { it.id != null && it.id in d.artists } == true)
                 is com.music.innertube.models.ArtistItem -> item.id in d.artists
