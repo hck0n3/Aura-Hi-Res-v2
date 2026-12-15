@@ -7369,8 +7369,11 @@ class MusicService :
                 .let { if (focus == SmartQueueFocus.DISCOVER || offGenre) it.coerceAtMost(0.0) else it }
             val focusTerm = if (focus == SmartQueueFocus.BALANCED || m == null || p == null) 0.0
             else SmartQueueFocus.term(focus, SmartQueueFocus.isKnown(m.artists.map { it.name }, p::isKnownArtist))
+            // What these two bring forward shares the pull's cap: together they never move a song further than before.
+            val lift = (learned.coerceAtLeast(0.0) * iad1tya.echo.music.reco.QueueOutcomes.OUTCOME_RANKS +
+                deezerVote * TailRerank.CO_REL_WEIGHT).coerceAtMost((TailRerank.PULL_CAP - pull).coerceAtLeast(0.0))
             val key = index.toDouble() - pull + soft + jitter + ctx + sunk + skipDemotion + versionDemotion + focusTerm -
-                learned * iad1tya.echo.music.reco.QueueOutcomes.OUTCOME_RANKS - deezerVote * TailRerank.CO_REL_WEIGHT
+                lift - learned.coerceAtMost(0.0) * iad1tya.echo.music.reco.QueueOutcomes.OUTCOME_RANKS
             // NO-REPEAT: "heard" is now SESSION-WIDE ([sessionPlayedIds] — everything played OR appended this
             // session), broadened beyond the last-~120 [recentSnapshot] and the ~5-min DB [playedHistory].
             // Ronda 10: also caught by TITLE+artist ([sessionPlayedDedupKeys]) so a different upload of a
