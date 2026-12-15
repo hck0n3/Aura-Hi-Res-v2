@@ -191,19 +191,20 @@ class AuraFramedCoverGuardTest {
             val dy = y - 0.5
             return abs(dx * cos(angle) + dy * sin(angle)) <= half && abs(-dx * sin(angle) + dy * cos(angle)) <= half
         }
-        val dots = Regex("""M([\d.]+),([\d.]+) a([\d.]+),""")
-            .findAll(File(root, "app/src/main/res/drawable/ic_launcher_aura_mono.xml").readText())
-            .map { Triple(it.groupValues[1].toDouble(), it.groupValues[2].toDouble(), it.groupValues[3].toDouble()) }.toList()
-        assertEquals("the mark's seven samples", 7, dots.size)
+        // Owner 2026-12-15 («reemplázalo en todos los lados»): the mark is the new icon's three wavy rings (two contours each).
+        val mark = File(root, "app/src/main/res/drawable/ic_launcher_aura_mono.xml").readText()
+        assertEquals("the mark's three rings", 6, Regex("""[ "]M[\d.]""").findAll(mark).count())
+        val points = Regex("""([\d.]+),([\d.]+)""").findAll(mark.substringAfter("pathData="))
+            .map { it.groupValues[1].toDouble() to it.groupValues[2].toDouble() }.toList()
         val box = AuraFrameGeometry.MARK_BOX.toDouble()
-        val left = 1 - box + box * dots.minOf { it.first } / 108
-        val right = 1 - box + box * dots.maxOf { it.first + 2 * it.third } / 108
-        val top = box * dots.minOf { it.second - it.third } / 108
-        val foot = box * dots.maxOf { it.second + it.third } / 108
+        val left = 1 - box + box * points.minOf { it.first } / 108
+        val right = 1 - box + box * points.maxOf { it.first } / 108
+        val top = box * points.minOf { it.second } / 108
+        val foot = box * points.maxOf { it.second } / 108
         for (i in 0..20) for (j in 0..20) {
             val x = left + (right - left) * i / 20
             val y = top + (foot - top) * j / 20
-            assertFalse("the mark's dots stay on the frame's colour ($x, $y)", squares.any { inside(x, y, it) })
+            assertFalse("the mark stays on the frame's colour ($x, $y)", squares.any { inside(x, y, it) })
         }
         // The copies stay inside the frame: every corner of each turned square.
         for ((angle, half, shift) in squares) {
