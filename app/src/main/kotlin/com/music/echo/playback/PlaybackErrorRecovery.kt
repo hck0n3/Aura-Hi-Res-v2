@@ -474,7 +474,8 @@ internal fun MusicService.handleGenericIOError(mediaId: String?) {
 }
 
 internal fun MusicService.handleFinalFailure() {
-    if (dataStore.get(AutoSkipNextOnErrorKey, false)) {
+    // Owner 2026-12-15: every attempt spent → the next song (on unless the user turned it off).
+    if (dataStore.get(AutoSkipNextOnErrorKey, true)) {
         Timber.tag(TAG).d("All recovery attempts exhausted, auto-skipping to next track")
         skipOnError()
     } else {

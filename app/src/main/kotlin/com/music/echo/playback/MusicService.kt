@@ -11252,7 +11252,8 @@ class MusicService :
         }
 
         
-        if (dataStore.get(AutoSkipNextOnErrorKey, false)) {
+        // Owner 2026-12-15: «si no hay manera, Aura salta a la siguiente» — on unless the user turned it off.
+        if (dataStore.get(AutoSkipNextOnErrorKey, true)) {
             Timber.tag(TAG).d("Auto-skipping to next track due to unrecoverable error")
             logErrorBranch("auto_skip", mediaId, error)
             skipOnError(wasPlayWhenReady)
