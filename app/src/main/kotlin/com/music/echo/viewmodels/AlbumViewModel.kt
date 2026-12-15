@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import iad1tya.echo.music.models.toMediaMetadata
+import com.music.innertube.models.WatchEndpoint.WatchEndpointMusicSupportedConfigs.WatchEndpointMusicConfig.Companion.MUSIC_VIDEO_TYPE_ATV
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
@@ -299,6 +300,8 @@ constructor(
         private val albumPageCache = java.util.concurrent.ConcurrentHashMap<String, AlbumPage>()
         /** A video row's official-audio twin found this session (upgradeVideoTracksToAudio). */
         private val albumAudioTwins = java.util.concurrent.ConcurrentHashMap<String, com.music.innertube.models.SongItem>()
+        /** Video rows already searched this session without an official twin: not searched again on the next visit. */
+        private val albumTwinMisses: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
         private const val MAX_TWIN_LOOKUPS = 30
         private val relatedArtistCache = java.util.concurrent.ConcurrentHashMap<String, RelatedArtistData>()
         /** The album artist's page read LIVE from YouTube by an album visit this session, by artist id: another album of theirs asks for nothing. */
@@ -461,7 +464,7 @@ constructor(
                         }
                     }
                     albumPageCache[albumId] = it
-                    upgradeVideoTracksToAudio()
+                    upgradeVideoTracksToAudio(it)
                     val apple = appleAlbumAsync(it, album)
 
                     val albumArtists = it.album.artists
@@ -773,34 +776,44 @@ constructor(
      * official audio (SameSongTwin, official audio only) — so the whole album plays from the label's audio, not a mix of
      * masters. Only that row changes; a row without an official twin stays as it is. Found twins are remembered for the session.
      */
-    private fun upgradeVideoTracksToAudio() {
+    private fun upgradeVideoTracksToAudio(page: AlbumPage) {
+        // The page's own order is the stored map index (DatabaseDao.insert/update(albumPage)).
+        val videoRows = page.songs.withIndex()
+            .filter { (_, s) -> s.musicVideoType != null && s.musicVideoType != MUSIC_VIDEO_TYPE_ATV && s.id !in albumTwinMisses }
+            .take(MAX_TWIN_LOOKUPS)
+        if (videoRows.isEmpty()) return
         viewModelScope.launch(Dispatchers.IO) {
-            val songs = database.albumWithSongs(albumId).first()?.songs.orEmpty()
-            val videoRows = songs.withIndex().filter { (_, s) -> s.song.isVideo }.take(MAX_TWIN_LOOKUPS)
-            var swapped = 0
-            for ((index, s) in videoRows) {
+            val found = videoRows.mapNotNull { (index, s) ->
                 val twin = albumAudioTwins[s.id] ?: run {
-                    val wanted = iad1tya.echo.music.playback.SameSongTwin.Wanted(s.id, s.song.title, s.artists.firstOrNull()?.name, s.song.duration)
-                    val found = runCatching {
+                    val wanted = iad1tya.echo.music.playback.SameSongTwin.Wanted(s.id, s.title, s.artists.firstOrNull()?.name, s.duration)
+                    val results = runCatching {
                         YouTube.search("${wanted.title} ${wanted.artist.orEmpty()}".trim(), YouTube.SearchFilter.FILTER_SONG)
                             .getOrNull()?.items?.filterIsInstance<com.music.innertube.models.SongItem>().orEmpty()
                     }.getOrDefault(emptyList())
-                    iad1tya.echo.music.playback.SameSongTwin.pick(wanted, found)
-                        ?.takeIf { it.musicVideoType == com.music.innertube.models.WatchEndpoint.WatchEndpointMusicSupportedConfigs.WatchEndpointMusicConfig.MUSIC_VIDEO_TYPE_ATV }
+                    iad1tya.echo.music.playback.SameSongTwin.pick(wanted, results.filter { it.musicVideoType == MUSIC_VIDEO_TYPE_ATV })
                         ?.also { albumAudioTwins[s.id] = it }
-                } ?: continue
-                if (songs.any { it.id == twin.id }) continue
-                runCatching {
-                    database.transaction {
-                        insert(twin.toMediaMetadata())
-                        deleteSongAlbumMap(s.id, albumId)
-                        insert(iad1tya.echo.music.db.entities.SongAlbumMap(songId = twin.id, albumId = albumId, index = index))
-                    }
+                        ?: run { albumTwinMisses.add(s.id); null }
+                } ?: return@mapNotNull null
+                Triple(index, s.id, twin)
+            }
+            if (found.isEmpty()) return@launch
+            database.transaction {
+                val used = HashSet<String>()
+                var swapped = 0
+                for ((index, videoId, twin) in found) {
+                    // A row the listener keeps (downloaded, liked, in the library) is never taken out of the album.
+                    val stored = getSongByIdBlocking(videoId)?.song
+                    if (stored != null && (stored.isDownloaded || stored.dateDownload != null || stored.liked || stored.inLibrary != null)) continue
+                    if (!used.add(twin.id)) continue
+                    insert(twin.toMediaMetadata())
+                    deleteSongAlbumMap(videoId, albumId)
+                    // A re-fetch put the video row back next to its twin: removing the video row above is all it takes.
+                    insert(iad1tya.echo.music.db.entities.SongAlbumMap(songId = twin.id, albumId = albumId, index = index))
                     swapped++
                 }
+                // Ids only (AGENTS.md rule 4).
+                if (swapped > 0) Timber.i("ALBUM_AUDIO_TWINS album=%s swapped=%d of %d", albumId, swapped, videoRows.size)
             }
-            // Ids only (AGENTS.md rule 4).
-            if (swapped > 0) timber.log.Timber.i("ALBUM_AUDIO_TWINS album=%s swapped=%d of %d", albumId, swapped, videoRows.size)
         }
     }
 
