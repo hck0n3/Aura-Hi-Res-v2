@@ -28,4 +28,16 @@ class StreamLoadErrorPolicyTest {
         assertNull(StreamLoadErrorPolicy.deadResponseCodeIn(HttpStatus(503), codeOf))
         assertNull(StreamLoadErrorPolicy.deadResponseCodeIn(IOException("timeout"), codeOf))
     }
+
+    @Test
+    fun aDeadLinkIsRefreshedOnceAndOnlyWhenItWasForgotten() {
+        val forgotten = mutableListOf<String>()
+        val drop: (String) -> Boolean = { forgotten += it; true }
+        assertEquals(true, StreamLoadErrorPolicy.refreshesDeadUrl(1, "abc", drop))
+        assertEquals(listOf("abc"), forgotten)
+        assertEquals(false, StreamLoadErrorPolicy.refreshesDeadUrl(2, "abc", drop))
+        assertEquals(false, StreamLoadErrorPolicy.refreshesDeadUrl(1, null, drop))
+        assertEquals(false, StreamLoadErrorPolicy.refreshesDeadUrl(1, "abc") { false })
+        assertEquals(listOf("abc"), forgotten)
+    }
 }

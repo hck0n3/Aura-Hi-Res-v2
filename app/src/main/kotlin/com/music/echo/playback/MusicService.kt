@@ -12332,7 +12332,14 @@ class MusicService :
         val default = DefaultMediaSourceFactory(
             createDataSourceFactory(),
             androidx.media3.extractor.DefaultExtractorsFactory()
-        ).setLoadErrorHandlingPolicy(StreamLoadErrorPolicy())
+        ).setLoadErrorHandlingPolicy(
+            StreamLoadErrorPolicy { key ->
+                // Audio only: a video load keeps the fatal path it has today.
+                (!key.startsWith("yt-video-") && songUrlCache.remove(key) != null).also {
+                    if (it) Timber.tag(TAG).i("DEAD_URL_REFRESH id=%s", key)
+                }
+            },
+        )
         val videoFactory = androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory(videoDataSourceFactory)
         return object : androidx.media3.exoplayer.source.MediaSource.Factory {
             override fun getSupportedTypes(): IntArray = default.supportedTypes

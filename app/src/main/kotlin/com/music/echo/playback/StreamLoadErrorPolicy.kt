@@ -13,17 +13,30 @@ import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
  * never heals by retrying the same URL, so it is made fatal at once; onPlayerError then refreshes the
  * URL (bounded by MAX_RETRY_PER_SONG). Every other error keeps the default behaviour.
  */
-internal class StreamLoadErrorPolicy : DefaultLoadErrorHandlingPolicy() {
+/**
+ * Owner 2026-12-14 («necesito que arregles esos cortes»; his log: FETCH 403 on a link resolved moments before, then
+ * ERR_BR=expired_403 and ~2 s of silence, sometimes 38 s after the refusal, when the preloaded buffer ran dry): the dead
+ * link is still never asked twice, but when [dropDeadUrl] forgets it the same load is retried ONCE, at once, so the
+ * resolver hands it a fresh link while the buffered audio keeps playing. A second refusal is fatal as before.
+ */
+internal class StreamLoadErrorPolicy(
+    private val dropDeadUrl: (key: String) -> Boolean = { false },
+) : DefaultLoadErrorHandlingPolicy() {
     override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
         val code = deadResponseCodeIn(loadErrorInfo.exception) {
             (it as? HttpDataSource.InvalidResponseCodeException)?.responseCode
         }
-        return if (code != null) C.TIME_UNSET else super.getRetryDelayMsFor(loadErrorInfo)
+        if (code == null) return super.getRetryDelayMsFor(loadErrorInfo)
+        return if (refreshesDeadUrl(loadErrorInfo.errorCount, loadErrorInfo.loadEventInfo.dataSpec.key, dropDeadUrl)) 0L else C.TIME_UNSET
     }
 
     internal companion object {
         private val DEAD_URL_CODES = setOf(403, 410)
         private const val MAX_CAUSE_DEPTH = 8
+
+        /** True only for the FIRST refusal of a load whose link [dropDeadUrl] actually forgot. */
+        fun refreshesDeadUrl(errorCount: Int, key: String?, dropDeadUrl: (String) -> Boolean): Boolean =
+            errorCount == 1 && key != null && dropDeadUrl(key)
 
         /** The first dead-URL HTTP status found in [error]'s cause chain, or null. */
         fun deadResponseCodeIn(error: Throwable, responseCodeOf: (Throwable) -> Int?): Int? {
