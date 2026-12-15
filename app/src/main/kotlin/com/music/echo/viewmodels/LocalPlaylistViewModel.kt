@@ -833,6 +833,7 @@ constructor(
             iad1tya.echo.music.reco.SuggestionFit.profileOf(
                 playlistEntries,
                 iad1tya.echo.music.reco.GenreCache.snapshot(context),
+                name = (playlist.value ?: database.playlist(playlistId).first())?.playlist?.name,
             )
         }.getOrNull()
         val fitted = if (fitProfile == null) ordered else iad1tya.echo.music.reco.SuggestionFit.order(fitProfile, ordered) { id ->
@@ -859,7 +860,22 @@ constructor(
         // filler; Christian lists never fall back to secular). An inactive/unread profile is not judged.
         val profileActive = fitProfile != null && fitProfile.active
         fun songEntry(song: Song) = iad1tya.echo.music.reco.SuggestionFit.Entry(song.song.title, song.artists.map { it.name }, song.album?.title)
-        fun fitsPlaylist(song: Song): Boolean = !profileActive || iad1tya.echo.music.reco.SuggestionFit.fits(fitProfile!!, songEntry(song))
+        // Owner 2026-12-15 («nada de mejoras a lo loco»): a list Aura cannot read is not padded with whatever was played
+        // lately or added last — the two backfills then offer only the list's own artists.
+        fun fitsPlaylist(song: Song): Boolean = when {
+            fitProfile == null -> true
+            profileActive -> iad1tya.echo.music.reco.SuggestionFit.fits(fitProfile, songEntry(song))
+            else -> song.artists.any { it.name.trim().lowercase() in fitProfile.ownArtists }
+        }
+        // Owner 2026-12-15: a song already in the list under another link (its video, a remaster, a re-upload) is never offered.
+        // Read unfiltered («Ocultar vídeos» hides the list's videos from the screen, not from this check).
+        val inListKeys = runCatching {
+            database.playlistSongs(playlistId).first()
+                .mapTo(HashSet()) { iad1tya.echo.music.playback.NoRepeatKey.queueOf(it.song.song.title, it.song.artists.firstOrNull()?.name) }
+        }.getOrDefault(HashSet())
+        fun keyOf(id: String): String? = localById[id]?.let { iad1tya.echo.music.playback.NoRepeatKey.queueOf(it.song.title, it.artists.firstOrNull()?.name) }
+            ?: onlineById[id]?.let { iad1tya.echo.music.playback.NoRepeatKey.queueOf(it.title, it.artists.firstOrNull()?.name) }
+        fun alreadyInList(song: Song) = iad1tya.echo.music.playback.NoRepeatKey.queueOf(song.song.title, song.artists.firstOrNull()?.name) in inListKeys
         val fittingOnly = if (profileActive) {
             fitted.filter { id ->
                 val entry = localById[id]?.let(::songEntry)
@@ -881,7 +897,9 @@ constructor(
         val perArtist = HashMap<String, Int>()
         val head = ArrayList<String>()
         val overflow = ArrayList<String>()
+        val seenSongKeys = HashSet(inListKeys)
         for (id in fittedForPicking) {
+            if (keyOf(id)?.let(seenSongKeys::add) == false) continue
             val key = primaryArtist(id)
             val n = perArtist[key] ?: 0
             if (n < 2) {
@@ -902,7 +920,7 @@ constructor(
             val chosenSet = chosen.toHashSet()
             database.quickPicks().first()
                 .asSequence()
-                .filter { it.id !in excluded && it.id !in chosenSet && !isDisliked(it) && fitsPlaylist(it) }
+                .filter { it.id !in excluded && it.id !in chosenSet && !isDisliked(it) && fitsPlaylist(it) && !alreadyInList(it) }
                 .take(limit - chosen.size)
                 .forEach { qp ->
                     localById.putIfAbsent(qp.id, qp)
@@ -923,7 +941,7 @@ constructor(
             val chosenSet = chosen.toHashSet()
             database.songsByCreateDateDesc(limit = 50).first()
                 .asSequence()
-                .filter { it.id !in excluded && it.id !in chosenSet && !isDisliked(it) && fitsPlaylist(it) }
+                .filter { it.id !in excluded && it.id !in chosenSet && !isDisliked(it) && fitsPlaylist(it) && !alreadyInList(it) }
                 .take(limit - chosen.size)
                 .forEach { lib ->
                     localById.putIfAbsent(lib.id, lib)

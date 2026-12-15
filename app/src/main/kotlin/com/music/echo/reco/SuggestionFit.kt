@@ -28,10 +28,14 @@ object SuggestionFit {
     private const val CHRISTIAN_SHARE = 0.6
 
     /** The playlist's dominant style(s), language and faith; inactive (judges nothing) when it is too small or too mixed. Pure. */
-    fun profileOf(playlist: List<Entry>, genres: Map<String, String>): Profile {
+    fun profileOf(playlist: List<Entry>, genres: Map<String, String>, name: String? = null): Profile {
         val own = playlist.flatMap { it.artists }.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
+        // Owner 2026-12-15 («debe saber de qué trata la lista»): a style the list's NAME states («Salsa romántica») counts
+        // when the songs alone do not say one — unless the name is one of its own artists («Kid Rock», «Iggy Pop»).
+        val nameLower = name?.trim()?.lowercase()
+        val nameStyle = if (nameLower.isNullOrEmpty() || own.any { it.length >= 3 && nameLower.contains(it) }) null else MusicStyle.fromText(name)
         if (playlist.size < MIN_SONGS) {
-            return Profile(StyleContinuity.Target(null, null, christian = false), own, genres)
+            return Profile(StyleContinuity.Target(nameStyle?.let { setOf(it) }, null, christian = false), own, genres)
         }
         val styleCounts = HashMap<String, Int>()
         val languageCounts = HashMap<String, Int>()
@@ -52,7 +56,8 @@ object SuggestionFit {
         val language = languageCounts.maxByOrNull { it.value }
             ?.takeIf { knownLanguages >= MIN_SONGS && it.value.toDouble() / knownLanguages >= LANGUAGE_SHARE }?.key
         val isChristian = christian.toDouble() / playlist.size >= CHRISTIAN_SHARE
-        return Profile(StyleContinuity.Target(styles.ifEmpty { null }, language, isChristian), own, genres)
+        val chosenStyles = styles.ifEmpty { nameStyle?.let { setOf(it) } ?: emptySet() }
+        return Profile(StyleContinuity.Target(chosenStyles.ifEmpty { null }, language, isChristian), own, genres)
     }
 
     /** True unless [candidate] plainly does not belong to what [profile] reads. Pure. */
