@@ -1,8 +1,16 @@
-# Aura Hi-Res v2.0.74 — Arreglo: vídeos y canciones que se cortaban
+# Aura Hi-Res v2.0.75 — Listas más listas, «No me gusta» inteligente y ecualizador más cómodo
 
-Parche sobre la 2.0.73. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
+Sobre la 2.0.74. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Reproducción
+## Listas
 
-- 1. **Vídeos que entraban en bucle:** al pasar una canción a vídeo, si YouTube rechazaba el sonido, Aura se quedaba probando formatos de vídeo sin parar. Ahora renueva el enlace del sonido y sigue sonando.
-- 2. **Canciones que salían como «no disponibles» sin serlo:** si una fuente de YouTube rechaza dos veces la misma canción, Aura deja de usarla para esa canción y la pide por otro camino.
+- 1. **«Mejorar lista» entiende tu lista:** tiene en cuenta su nombre y sus artistas, no sugiere canciones que ya están en ella y no rellena con cosas al azar.
+- 2. **«Mezcla inteligente» se explica:** al tocarla te dice en qué se diferencia del aleatorio normal.
+
+## Música
+
+- 3. **«No me gusta» bloquea la canción de verdad:** también su vídeo, la versión remasterizada o la misma canción subida por otro canal, y la quita de la cola.
+
+## Ecualizador
+
+- 4. **Preajustes a la vista:** botón «Ver todos / Compacta» para ver todos los preajustes de golpe; se queda como lo dejes.
