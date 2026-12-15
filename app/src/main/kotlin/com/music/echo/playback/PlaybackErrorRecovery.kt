@@ -492,7 +492,10 @@ internal fun MusicService.handleUnresolvableSong(mediaId: String?, reason: Strin
     // Owner 2026-12-15 («todo tiene que ser reproducible»): before giving the song up, look once for the SAME song under
     // another link (SameSongTwin) and play that in its place; only without one is it skipped as before.
     val meta = player.currentMediaItem?.takeIf { it.mediaId == mediaId }?.metadata
-    if (mediaId != null && meta != null && sameSongTwinTried.add(mediaId)) {
+    if (mediaId != null && meta != null &&
+        !iad1tya.echo.music.utils.YTPlayerUtils.identityRejections.isIdentityShaped &&
+        sameSongTwinTried.add(mediaId)
+    ) {
         val index = player.currentMediaItemIndex
         val wanted = SameSongTwin.Wanted(mediaId, meta.title, meta.artists.firstOrNull()?.name, meta.duration)
         scope.launch {
@@ -500,7 +503,7 @@ internal fun MusicService.handleUnresolvableSong(mediaId: String?, reason: Strin
                 runCatching {
                     YouTube.search("${wanted.title} ${wanted.artist.orEmpty()}".trim(), YouTube.SearchFilter.FILTER_SONG)
                         .getOrNull()?.items?.filterIsInstance<com.music.innertube.models.SongItem>().orEmpty()
-                }.getOrDefault(emptyList()).let { SameSongTwin.pick(wanted, it) }
+                }.getOrDefault(emptyList()).let { SameSongTwin.pick(wanted, it, exclude = sameSongTwinTried) }
             }
             val stillHere = index < player.mediaItemCount && player.getMediaItemAt(index).mediaId == mediaId
             if (twin != null && stillHere) {
@@ -508,8 +511,11 @@ internal fun MusicService.handleUnresolvableSong(mediaId: String?, reason: Strin
                 Timber.tag(TAG).i("SAME_SONG_TWIN id=%s -> %s", mediaId, twin.id)
                 player.replaceMediaItem(index, twin.toMediaItem())
                 player.prepare()
-            } else {
+            } else if (player.currentMediaItem?.mediaId == mediaId) {
                 giveUpUnresolvableSong(mediaId, reason)
+            } else {
+                // The listener moved on while the search ran: record the dead id, never skip the song they chose.
+                markSongAsFailed(mediaId)
             }
         }
         return

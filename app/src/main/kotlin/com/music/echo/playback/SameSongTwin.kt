@@ -8,23 +8,28 @@ import com.music.innertube.models.WatchEndpoint.WatchEndpointMusicSupportedConfi
  * no se encuentra disponible» from every client), the SAME song is very often still on YouTube Music under another link —
  * its official audio, the album track, another upload. This picks that twin from a song search: same song (title and lead
  * artist, the queue's own identity [NoRepeatKey.versionOf], so a live or remix version is never taken for the studio one),
- * a length within [DURATION_SLACK_S] when both are known, the official audio first. Pure.
+ * an acoustic / unplugged take only for an acoustic one (the queue key folds those), both lengths known and within
+ * [DURATION_SLACK_S], never an id in [exclude], the official audio first. Pure.
  */
 object SameSongTwin {
     const val DURATION_SLACK_S = 8
 
     data class Wanted(val id: String, val title: String, val artist: String?, val durationS: Int?)
 
-    fun pick(wanted: Wanted, candidates: List<SongItem>): SongItem? {
+    private val acoustic = Regex("""\b(acoustic|ac[uú]stic[oa]?|unplugged)\b""", RegexOption.IGNORE_CASE)
+
+    fun pick(wanted: Wanted, candidates: List<SongItem>, exclude: Set<String> = emptySet()): SongItem? {
         if (wanted.title.isBlank() || wanted.artist.isNullOrBlank()) return null
+        val wantedS = wanted.durationS?.takeIf { it > 0 } ?: return null
         val key = NoRepeatKey.versionOf(wanted.title, wanted.artist)
+        val wantedAcoustic = acoustic.containsMatchIn(wanted.title)
         return candidates
-            .filter { it.id != wanted.id && it.id.isNotBlank() }
+            .filter { it.id != wanted.id && it.id.isNotBlank() && it.id !in exclude }
             .filter { NoRepeatKey.versionOf(it.title, it.artists.firstOrNull()?.name) == key }
+            .filter { acoustic.containsMatchIn(it.title) == wantedAcoustic }
             .filter { c ->
-                val a = wanted.durationS?.takeIf { it > 0 }
                 val b = c.duration?.takeIf { it > 0 }
-                a == null || b == null || kotlin.math.abs(a - b) <= DURATION_SLACK_S
+                b != null && kotlin.math.abs(wantedS - b) <= DURATION_SLACK_S
             }
             .sortedBy { if (it.musicVideoType == MUSIC_VIDEO_TYPE_ATV) 0 else 1 }
             .firstOrNull()
