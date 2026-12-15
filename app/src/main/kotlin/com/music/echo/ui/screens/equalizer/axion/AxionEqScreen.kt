@@ -2042,6 +2042,7 @@ private fun EqFadersFold(skin: AuraPanelSkin, content: @Composable () -> Unit) {
  * description and the saved ones with ✎ — and the factory presets as one sliding row of chips (Gráfico only; row 1270: «Aura
  * Universal Pro v2» in both modes, so the row always shows).
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun EqPresetsRow(
     skin: AuraPanelSkin,
@@ -2054,6 +2055,8 @@ private fun EqPresetsRow(
     onOpenAll: () -> Unit,
 ) {
     val tv = iad1tya.echo.music.ui.utils.rememberAuraTvFocus()
+    // Owner 2026-12-15: compact (one sliding row) or every preset in view; stays as the user leaves it.
+    val (expanded, onExpandedChange) = rememberPreference(iad1tya.echo.music.constants.EqPresetsExpandedKey, false)
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -2066,6 +2069,26 @@ private fun EqPresetsRow(
                     .weight(1f)
                     .padding(start = 4.dp),
             )
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .heightIn(min = iad1tya.echo.music.ui.newui.AuraSpacing.MinTouchTarget)
+                    .tvFocusable(enabled = tv, shape = AuraShapes.Pill)
+                    .clip(AuraShapes.Pill)
+                    .auraClickableInternal(
+                        onClick = { onExpandedChange(!expanded) },
+                        contentDescription = if (expanded) "Vista compacta de preajustes" else "Ver todos los preajustes a la vista",
+                    )
+                    .padding(horizontal = 8.dp),
+            ) {
+                Text(
+                    text = if (expanded) "Compacta" else "Ver todos",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = skin.accent,
+                    maxLines = 1,
+                )
+            }
             Box(
                 contentAlignment = Alignment.CenterEnd,
                 modifier = Modifier
@@ -2087,13 +2110,7 @@ private fun EqPresetsRow(
         }
         // The match rule is the same as the sheet's grid (eqFactoryPresetMatch, registry #181), on the frozen gains.
         val selectedPreset = if (graphic) eqFactoryPresetMatch(selectionGains) else null
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
+        val chips: @Composable () -> Unit = {
             // Row 1234 (owner 2026-12-14): «Aura Universal Pro v2» first; no factory preset is within 1 dB of it in every
             // band, so it never shows selected together with one.
             EqPresetChip(
@@ -2117,6 +2134,23 @@ private fun EqPresetsRow(
                     )
                 }
             }
+        }
+        if (expanded) {
+            FlowRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) { chips() }
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) { chips() }
         }
     }
 }

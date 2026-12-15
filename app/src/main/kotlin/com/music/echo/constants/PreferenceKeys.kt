@@ -1278,6 +1278,9 @@ val SuggestionRegionSlugToName =
 // devices; default OFF under High-Performance Mode or on LOW-tier hardware. User can override either way.
 val EqFftMeterEnabledKey = booleanPreferencesKey("eq_fft_meter_enabled")
 
+/** Owner 2026-12-15: the equalizer's presets row — false = one sliding row (compact), true = every preset in view. Kept as left. */
+val EqPresetsExpandedKey = booleanPreferencesKey("eq_presets_expanded")
+
 // High-Performance Mode: master toggle for low-end devices (Android car head units, cheap tablets, <=4GB RAM,
 // Android TV). When ON, all heavy VISUALS + video decode + memory are cut (canvas/visualizer/artist-video off,
 // video decode capped to 1280p, next-song preload off, video mode disabled, smaller buffers/image cache) while
