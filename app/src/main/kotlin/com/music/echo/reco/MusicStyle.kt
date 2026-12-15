@@ -86,7 +86,7 @@ object MusicStyle {
     const val WORSHIP = "worship"
 
     /** Generic styles that give way to a concrete one named in the same text ("Pop Latino Cumbia" = cumbia). */
-    private val YIELDING = setOf(WORSHIP, "pop")
+    internal val YIELDING = setOf(WORSHIP, "pop")
 
     private val BASE: List<Style> = listOf(
         // ── Tropical ────────────────────────────────────────────────────────────────────────────────

@@ -182,7 +182,8 @@ object ListenBrainzSimilar {
 
     /**
      * The style of [artistName] by its tags in an artist-search body (the same hit [parseSearch] picks): each tag a known style names
-     * adds its vote count; the style with the most, null when none or two share the most. Pure.
+     * adds its vote count; the concrete style with the most (a generic one, «pop», never decides — it gives way as in
+     * [MusicStyle.fromText]), null when none or two share the most. Pure.
      */
     internal fun parseStyle(body: String, artistName: String): String? {
         val artists = runCatching { json.parseToJsonElement(body).jsonObject["artists"]?.jsonArray }.getOrNull() ?: return null
@@ -200,8 +201,9 @@ object ListenBrainzSimilar {
             val style = MusicStyle.fromText(o["name"]?.jsonPrimitive?.contentOrNull) ?: continue
             votes.merge(style, count, Int::plus)
         }
-        val best = votes.maxOfOrNull { it.value } ?: return null
-        return votes.filterValues { it == best }.keys.singleOrNull()
+        val concrete = votes.filterKeys { it !in MusicStyle.YIELDING }
+        val best = concrete.maxOfOrNull { it.value } ?: return null
+        return concrete.filterValues { it == best }.keys.singleOrNull()
     }
 
     /** Lowercased names of the first [SIMILAR_LIMIT] artists of a similar-artists body (most similar first); null when it is not a list. */

@@ -38,5 +38,9 @@ class ListenBrainzSimilarTest {
         assertNull(ListenBrainzSimilar.parseStyle(tie, "Juan Luis Guerra"))
         assertNull(ListenBrainzSimilar.parseStyle("""{"artists":[{"id":"x","name":"X"}]}""", "X"))
         assertNull(ListenBrainzSimilar.parseStyle(merengue, "Nobody"))
+        // Marc Anthony's tags: «pop» and «latin pop» outvote salsa, but a generic style never decides.
+        val salsa = """{"artists":[{"id":"m1","name":"Marc Anthony","tags":[{"count":2,"name":"pop"},{"count":3,"name":"latin pop"},{"count":3,"name":"salsa"}]}]}"""
+        assertEquals("salsa", ListenBrainzSimilar.parseStyle(salsa, "Marc Anthony"))
+        assertNull(ListenBrainzSimilar.parseStyle("""{"artists":[{"id":"p","name":"P","tags":[{"count":5,"name":"pop"}]}]}""", "P"))
     }
 }
