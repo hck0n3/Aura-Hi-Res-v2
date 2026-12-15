@@ -16,12 +16,13 @@ Sobre la 2.0.70. Se instala encima, sin desinstalar nada, y conserva tus datos y
 
 ## Diseño
 
-- 7. **Diseño nuevo en toda la app:** cristal, colores de la portada y animaciones en Inicio, Biblioteca, Buscar, Novedades, Radio y Ajustes.
-- 8. **Radio en la barra de abajo:** emisoras de internet de todo el mundo, con favoritas y recientes.
-- 9. **Tablet y plegable:** portadas más grandes y Ajustes en dos columnas.
-- 10. **Artistas y álbumes completos:** discografías sin discos ajenos, álbumes que abren completos y tus cifras en «Tu año en Aura» y el Historial.
+- 7. **Icono nuevo de Aura:** en el escritorio, en las notificaciones y dentro de la app.
+- 8. **Diseño nuevo en toda la app:** cristal, colores de la portada y animaciones en Inicio, Biblioteca, Buscar, Novedades, Radio y Ajustes.
+- 9. **Radio en la barra de abajo:** emisoras de internet de todo el mundo, con favoritas y recientes.
+- 10. **Tablet y plegable:** portadas más grandes y Ajustes en dos columnas.
+- 11. **Artistas y álbumes completos:** discografías sin discos ajenos, álbumes que abren completos y tus cifras en «Tu año en Aura» y el Historial.
 
 ## Más
 
-- 11. **Actualizar e instalar desde la app,** copias de seguridad más seguras y nube (OneDrive y Dropbox) que ya conecta.
-- 12. **Menos batería, calor y cierres inesperados.**
+- 12. **Actualizar e instalar desde la app,** copias de seguridad más seguras y nube (OneDrive y Dropbox) que ya conecta.
+- 13. **Menos batería, calor y cierres inesperados.**
