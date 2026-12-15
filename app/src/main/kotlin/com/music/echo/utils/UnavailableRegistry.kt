@@ -131,8 +131,14 @@ class UnavailableRegistry(private val now: () -> Long = System::currentTimeMilli
 
     /** [id] sonó por otro enlace de la misma canción (SameSongTwin): su fallo pendiente no se confirma. */
     @Synchronized
-    fun forgetPending(id: String) {
+    fun forgetPending(id: String): Boolean {
         pending.remove(id)
+        // A resolve of another song during the twin search may already have confirmed it: undo that, it plays.
+        if (entries[id]?.source == Source.FAILED) {
+            entries.remove(id)
+            return true
+        }
+        return false
     }
 
     /** `id,epochMillis,g|f` por línea. Lo caducado no se escribe. */

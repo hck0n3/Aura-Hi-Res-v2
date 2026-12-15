@@ -464,6 +464,8 @@ constructor(
                         }
                     }
                     albumPageCache[albumId] = it
+                    // Owner 2026-12-15: the tracks YouTube Music greys out for this country are hidden from the first visit.
+                    iad1tya.echo.music.utils.UnavailableSongs.learnFrom(it.songs)
                     upgradeVideoTracksToAudio(it)
                     val apple = appleAlbumAsync(it, album)
 

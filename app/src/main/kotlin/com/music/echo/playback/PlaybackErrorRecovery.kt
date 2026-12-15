@@ -515,17 +515,20 @@ internal fun MusicService.handleUnresolvableSong(mediaId: String?, reason: Strin
                 }.getOrDefault(emptyList()).let { SameSongTwin.pick(wanted, it, exclude = sameSongTwinTried) }
             }
             val stillHere = index < player.mediaItemCount && player.getMediaItemAt(index).mediaId == mediaId
+            if (twin != null) {
+                // Owner 2026-12-15: only a song that plays from NOWHERE is hidden; this one plays from its twin, even if the
+                // listener has moved on (a later tap then plays the twin at once).
+                sameSongTwins[mediaId] = twin
+                iad1tya.echo.music.utils.UnavailableSongs.forgetFailure(mediaId)
+            }
             if (twin != null && stillHere) {
                 // Video and list ids are allowed in the shared log (AGENTS.md rule 4).
                 Timber.tag(TAG).i("SAME_SONG_TWIN id=%s -> %s", mediaId, twin.id)
-                // Owner 2026-12-15: only a song that plays from NOWHERE is hidden; this one plays from its twin.
-                sameSongTwins[mediaId] = twin
-                iad1tya.echo.music.utils.UnavailableSongs.forgetFailure(mediaId)
                 player.replaceMediaItem(index, twin.toMediaItem())
                 player.prepare()
             } else if (player.currentMediaItem?.mediaId == mediaId) {
                 giveUpUnresolvableSong(mediaId, reason)
-            } else {
+            } else if (twin == null) {
                 // The listener moved on while the search ran: record the dead id, never skip the song they chose.
                 markSongAsFailed(mediaId)
             }

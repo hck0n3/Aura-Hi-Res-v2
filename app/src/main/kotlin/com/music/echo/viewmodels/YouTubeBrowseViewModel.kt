@@ -49,7 +49,7 @@ constructor(
                         .filterVideoSongs(hideVideoSongs)
                         .filterYoutubeShorts(hideYoutubeShorts)
                         // Owner 2026-12-15: a song known to be unavailable (or greyed out by YouTube Music) is not shown.
-                        .let { r -> r.copy(items = r.items.map { section -> section.copy(items = iad1tya.echo.music.utils.UnavailableSongs.playableOnly(section.items)) }) }
+                        .let { r -> r.copy(items = r.items.mapNotNull { section -> if (section.items.isEmpty()) section else section.copy(items = iad1tya.echo.music.utils.UnavailableSongs.playableOnly(section.items)).takeIf { it.items.isNotEmpty() } }) }
                 }.onFailure {
                     reportException(it)
                     failed.value = true

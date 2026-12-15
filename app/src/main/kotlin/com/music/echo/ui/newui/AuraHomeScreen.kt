@@ -198,15 +198,20 @@ fun AuraHomeScreen(
     val forgottenFavoritesAll by viewModel.forgottenFavorites.collectAsState()
     val forgottenFavorites = remember(forgottenFavoritesAll, hiddenSongIds) { forgottenFavoritesAll?.let { iad1tya.echo.music.utils.UnavailableSongs.hideUnavailable(it, hiddenSongIds) } }
     val keepListening by viewModel.keepListening.collectAsState()
-    val similarRecommendations by viewModel.similarRecommendations.collectAsState()
+    val similarRecommendationsAll by viewModel.similarRecommendations.collectAsState()
+    val similarRecommendations = remember(similarRecommendationsAll, hiddenSongIds) { similarRecommendationsAll?.map { it.copy(items = iad1tya.echo.music.utils.UnavailableSongs.visibleSongs(it.items, hiddenSongIds)) } }
     val accountPlaylists by viewModel.accountPlaylists.collectAsState()
     val homePageAll by viewModel.homePage.collectAsState()
     val homePage = remember(homePageAll, hiddenSongIds) { iad1tya.echo.music.utils.UnavailableSongs.visibleSongs(homePageAll, hiddenSongIds) }
     val explorePage by viewModel.explorePage.collectAsState()
-    val dailyMixes by viewModel.dailyMixes.collectAsState()
+    val dailyMixesAll by viewModel.dailyMixes.collectAsState()
+    val dailyMixes = remember(dailyMixesAll, hiddenSongIds) {
+        dailyMixesAll?.map { mix -> mix.copy(items = mix.items.filterNot { (it.recommendation as? com.music.innertube.models.SongItem)?.id in hiddenSongIds }) }
+    }
     val recentlyPlayedAll by viewModel.recentlyPlayed.collectAsState()
     val recentlyPlayed = remember(recentlyPlayedAll, hiddenSongIds) { recentlyPlayedAll?.let { iad1tya.echo.music.utils.UnavailableSongs.hideUnavailable(it, hiddenSongIds) } }
-    val monthTop by viewModel.monthTop.collectAsState()
+    val monthTopAll by viewModel.monthTop.collectAsState()
+    val monthTop = remember(monthTopAll, hiddenSongIds) { iad1tya.echo.music.utils.UnavailableSongs.hideUnavailable(monthTopAll, hiddenSongIds) }
     val ytmShelvesAll by viewModel.ytmShelves.collectAsState()
     val ytmShelves = remember(ytmShelvesAll, hiddenSongIds) {
         ytmShelvesAll?.let { y ->
@@ -218,14 +223,16 @@ fun AuraHomeScreen(
             )
         }
     }
-    val timeOfDayMix by viewModel.timeOfDayMix.collectAsState()
+    val timeOfDayMixAll by viewModel.timeOfDayMix.collectAsState()
+    val timeOfDayMix = remember(timeOfDayMixAll, hiddenSongIds) { timeOfDayMixAll?.let { it.copy(songs = iad1tya.echo.music.utils.UnavailableSongs.hideUnavailable(it.songs, hiddenSongIds)) } }
     val aiRecommendedSongsAll by viewModel.aiRecommendedSongs.collectAsState()
     val aiRecommendedSongs = remember(aiRecommendedSongsAll, hiddenSongIds) { aiRecommendedSongsAll?.let { iad1tya.echo.music.utils.UnavailableSongs.hideUnavailable(it, hiddenSongIds) } }
     val weeklyDiscoverySongsAll by viewModel.weeklyDiscoverySongs.collectAsState()
     val weeklyDiscoverySongs = remember(weeklyDiscoverySongsAll, hiddenSongIds) { weeklyDiscoverySongsAll?.let { iad1tya.echo.music.utils.UnavailableSongs.hideUnavailable(it, hiddenSongIds) } }
     val communityPlaylists by viewModel.communityPlaylists.collectAsState()
     val newFromArtists by viewModel.newFromArtists.collectAsState()
-    val genreMix by viewModel.genreMix.collectAsState()
+    val genreMixAll by viewModel.genreMix.collectAsState()
+    val genreMix = remember(genreMixAll, hiddenSongIds) { genreMixAll?.let { it.copy(songs = iad1tya.echo.music.utils.UnavailableSongs.hideUnavailable(it.songs, hiddenSongIds)) } }
     val pinnedPodcasts by viewModel.pinnedPodcasts.collectAsState()
     val speedDialItems by viewModel.speedDialItems.collectAsState()
     val selectedChip by viewModel.selectedChip.collectAsState()

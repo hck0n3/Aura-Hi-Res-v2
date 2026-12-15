@@ -60,19 +60,22 @@ constructor(
     val remoteHistorySettled = MutableStateFlow(false)
 
     /** Every listen Historial shows (videos hidden when the user hides them), newest first; read once for both views. */
-    private val shownEvents =
+    private val listenedEvents =
         context.dataStore.data
             .map { it[HideVideoSongsKey] ?: false }
             .distinctUntilChanged()
             .flatMapLatest { hideVideoSongs ->
-                // Owner 2026-12-15: a song known to be unavailable is not shown (a download still plays, so it stays).
-                combine(database.events(), iad1tya.echo.music.utils.UnavailableSongs.ids) { events, hidden ->
-                    iad1tya.echo.music.utils.UnavailableSongs.hideUnavailableBy(
-                        events.filter { !hideVideoSongs || !it.song.song.isVideo },
-                        hidden,
-                    ) { it.song }
-                }
+                database
+                    .events()
+                    .map { events -> events.filter { !hideVideoSongs || !it.song.song.isVideo } }
             }.shareIn(viewModelScope, SharingStarted.Lazily, replay = 1)
+
+    // Owner 2026-12-15: a song known to be unavailable is not listed (a download still plays, so it stays); the period's
+    // figures still count its listens ([listenedEvents]), they happened.
+    private val shownEvents =
+        combine(listenedEvents, iad1tya.echo.music.utils.UnavailableSongs.ids) { events, hidden ->
+            iad1tya.echo.music.utils.UnavailableSongs.hideUnavailableBy(events, hidden) { it.song }
+        }.shareIn(viewModelScope, SharingStarted.Lazily, replay = 1)
 
     val events =
         shownEvents
@@ -131,7 +134,7 @@ constructor(
             periodActive,
             database.statsEventCount(),
             // The songs Historial lists (videos left out when the user hides them), so the figures count what the list shows.
-            shownEvents.map { events -> events.mapTo(HashSet()) { it.song.id } }.distinctUntilChanged(),
+            listenedEvents.map { events -> events.mapTo(HashSet()) { it.song.id } }.distinctUntilChanged(),
         ) { p, offset, active, _, shownIds -> Triple(p, offset, shownIds.takeIf { active }) }
             .mapLatest { (p, offset, shownIds) ->
                 if (shownIds == null) return@mapLatest null

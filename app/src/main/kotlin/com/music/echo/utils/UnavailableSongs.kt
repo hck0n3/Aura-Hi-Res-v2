@@ -95,7 +95,7 @@ object UnavailableSongs {
     /** [id] failed but the same song plays from another link (SameSongTwin): it is not hidden. */
     fun forgetFailure(id: String?) {
         if (id.isNullOrBlank()) return
-        registry.forgetPending(id)
+        if (registry.forgetPending(id)) persist()
     }
 
     /** [id] resolved and played: confirms earlier content failures of other songs, and clears [id]. */
