@@ -1789,6 +1789,9 @@ class MusicService :
     // seven video formats): when the audio client last saw a refused link, so that refusal is not taken for a video one.
     @Volatile internal var lastAudioRefusalAtMs = 0L
 
+    /** Ids already given one look for the same song under another link (SameSongTwin), so it is tried once per id. */
+    internal val sameSongTwinTried: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
     // REFRESH-AHEAD guard: at most ONE background URL renewal per mediaId at a time (see
     // refreshUrlIfNearExpiry). ConcurrentHashMap-backed so the loader thread and the IO coroutine
     // can race on it safely.

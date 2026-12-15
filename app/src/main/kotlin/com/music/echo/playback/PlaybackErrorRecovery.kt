@@ -489,6 +489,35 @@ internal fun MusicService.handleFinalFailure() {
 // never silently pause forever or loop in a fake "no internet" state. Runs on the player callback
 // thread (main looper), so Toast is safe here.
 internal fun MusicService.handleUnresolvableSong(mediaId: String?, reason: String?) {
+    // Owner 2026-12-15 («todo tiene que ser reproducible»): before giving the song up, look once for the SAME song under
+    // another link (SameSongTwin) and play that in its place; only without one is it skipped as before.
+    val meta = player.currentMediaItem?.takeIf { it.mediaId == mediaId }?.metadata
+    if (mediaId != null && meta != null && sameSongTwinTried.add(mediaId)) {
+        val index = player.currentMediaItemIndex
+        val wanted = SameSongTwin.Wanted(mediaId, meta.title, meta.artists.firstOrNull()?.name, meta.duration)
+        scope.launch {
+            val twin = withContext(Dispatchers.IO) {
+                runCatching {
+                    YouTube.search("${wanted.title} ${wanted.artist.orEmpty()}".trim(), YouTube.SearchFilter.FILTER_SONG)
+                        .getOrNull()?.items?.filterIsInstance<com.music.innertube.models.SongItem>().orEmpty()
+                }.getOrDefault(emptyList()).let { SameSongTwin.pick(wanted, it) }
+            }
+            val stillHere = index < player.mediaItemCount && player.getMediaItemAt(index).mediaId == mediaId
+            if (twin != null && stillHere) {
+                // Video and list ids are allowed in the shared log (AGENTS.md rule 4).
+                Timber.tag(TAG).i("SAME_SONG_TWIN id=%s -> %s", mediaId, twin.id)
+                player.replaceMediaItem(index, twin.toMediaItem())
+                player.prepare()
+            } else {
+                giveUpUnresolvableSong(mediaId, reason)
+            }
+        }
+        return
+    }
+    giveUpUnresolvableSong(mediaId, reason)
+}
+
+private fun MusicService.giveUpUnresolvableSong(mediaId: String?, reason: String?) {
     val base = getString(R.string.song_unavailable_notice)
     val clean = reason?.trim()?.takeIf {
         it.isNotEmpty() &&
