@@ -794,11 +794,16 @@ fun AuraLocalPlaylistScreen(
                                         // The build can take a few seconds (online top-up): a queue the user started in the
                                         // meantime wins, and the late mix is dropped.
                                         val generationAtTap = playerConnection.service.queueGeneration
+                                        // Owner 2026-12-15 («cuando lo toco no dice cuál es la diferencia»): says what it does at
+                                        // the tap — the build can take seconds and its own notice only came once it was ready.
+                                        val tapNotice = context.getString(R.string.smart_mix_desc)
+                                        coroutineScope.launch { snackbarHostState.showSnackbar(tapNotice) }
                                         viewModel.buildSmartMix(songs, heardIds, playerConnection.service::isSongFullyCached) { items, suggestions ->
                                             if (playerConnection.service.queueGeneration != generationAtTap) return@buildSmartMix
                                             if (iad1tya.echo.music.devicesync.RemotePlayback.active) return@buildSmartMix
                                             if (items.isEmpty()) {
                                                 // Every song of the list was heard in this lap: the ordinary shuffle decides.
+                                                Toast.makeText(context, R.string.smart_mix_too_few, Toast.LENGTH_SHORT).show()
                                                 fallback()
                                             } else if (suggestions == 0) {
                                                 // Then items = the unheard own songs: too few of them for one slot (K = 0, no
@@ -821,6 +826,7 @@ fun AuraLocalPlaylistScreen(
                                                 // snackbar, not a toast: Android 12+ cuts a toast to two lines and this text is longer.
                                                 val notice = context.getString(R.string.smart_mix_started)
                                                 coroutineScope.launch {
+                                                    snackbarHostState.currentSnackbarData?.dismiss()
                                                     snackbarHostState.showSnackbar(notice, duration = SnackbarDuration.Long)
                                                 }
                                             }
