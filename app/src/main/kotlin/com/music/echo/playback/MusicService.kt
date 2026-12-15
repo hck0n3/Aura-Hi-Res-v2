@@ -7236,10 +7236,12 @@ class MusicService :
         val queueOutcomes = queueOutcomes()
         // Deezer's second opinion ([iad1tya.echo.music.reco.DeezerRelated]), for the infinite queue only: what is
         // stored is read once per batch; what is missing is asked for in the background and counts from the next batch.
+        // The artist the queue STARTED from, not whoever plays now: seeding from each new song walked the votes
+        // from related artist to related artist, away from where the queue began.
         val deezerSeeds = if (!strictNoRepeat || !queueExternalSourcesHint) emptyList() else listOfNotNull(
-            radioAnchorMetadata?.artists?.firstOrNull()?.name,
-            currentMediaMetadata.value?.artists?.firstOrNull()?.name,
-        ).distinct()
+            radioAnchorMetadata?.artists?.firstOrNull()?.name
+                ?: currentMediaMetadata.value?.artists?.firstOrNull()?.name,
+        )
         val deezerRelated = if (deezerSeeds.isEmpty()) emptySet() else runCatching {
             withContext(Dispatchers.IO) { iad1tya.echo.music.reco.DeezerRelated.relatedOf(this@MusicService, deezerSeeds) }
         }.getOrDefault(emptySet())
@@ -7345,7 +7347,9 @@ class MusicService :
             // raw YouTube relatedness, still capped so a favorite cannot scramble a short page.
             val jitter = if (p == null) 0.0 else rnd.nextDouble() * 1.0
             // One vote per outside source that also names the candidate's artist.
-            val deezerVote = if (m == null) 0 else listOf(deezerRelated, listenBrainzRelated).count { related ->
+            // Never for a candidate the genre steer just pushed back for a known off-context genre.
+            val offGenre = iad1tya.echo.music.reco.ContextProfile.blocksExploration(ctx, ctxLane)
+            val deezerVote = if (m == null || offGenre) 0 else listOf(deezerRelated, listenBrainzRelated).count { related ->
                 related.isNotEmpty() && m.artists.any { iad1tya.echo.music.reco.DeezerRelated.key(it.name) in related }
             }
             val pull = TailRerank.pull(taste, coRel)
@@ -7362,7 +7366,7 @@ class MusicService :
             // back against it (row 1219), a badly received one still sinks.
             val learned = if (!strictNoRepeat || keepOrder) 0.0
             else (m?.artists?.firstOrNull()?.name?.trim()?.lowercase()?.let { queueOutcomes[it] } ?: 0.0)
-                .let { if (focus == SmartQueueFocus.DISCOVER) it.coerceAtMost(0.0) else it }
+                .let { if (focus == SmartQueueFocus.DISCOVER || offGenre) it.coerceAtMost(0.0) else it }
             val focusTerm = if (focus == SmartQueueFocus.BALANCED || m == null || p == null) 0.0
             else SmartQueueFocus.term(focus, SmartQueueFocus.isKnown(m.artists.map { it.name }, p::isKnownArtist))
             val key = index.toDouble() - pull + soft + jitter + ctx + sunk + skipDemotion + versionDemotion + focusTerm -
