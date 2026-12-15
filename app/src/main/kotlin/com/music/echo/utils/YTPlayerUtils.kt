@@ -650,7 +650,25 @@ object YTPlayerUtils {
                 videoId, playlistId, audioQuality, connectivityManager, context,
                 knownArtist, knownTitle, knownDurationMs, isDownload, preferSmallestAudio, timing, saverAudio,
             )
-            val result = if (inner.isFailure) newPipeAudioRescue(videoId, inner, preferSmallestAudio, timing) ?: inner else inner
+            var result = if (inner.isFailure) newPipeAudioRescue(videoId, inner, preferSmallestAudio, timing) ?: inner else inner
+            // Owner 2026-12-14 («necesito que arregles esos cortes»; his log: FETCH 403 c=VISIONOS right after a resolve that
+            // had validated, then ERR_BR=expired_403 and ~2 s of silence): a link YouTube stamps with another client is
+            // downloaded with that client's User-Agent (row 401) but was validated with the asking client's. Listening
+            // resolves probe it the way the player will fetch it and ask again BEFORE the player gets it, instead of after.
+            if (networkAwareQuality) {
+                var asked = 0
+                while (asked < STAMPED_LINK_RETRIES) {
+                    val code = result.getOrNull()?.streamUrl?.let { stampedLinkRejection(it) } ?: break
+                    asked++
+                    Timber.tag(TAG).i("RESOLVE_PROBE id=%s rejected=%d retry=%d", videoId, code, asked)
+                    val again = playerResponseForPlaybackImpl(
+                        videoId, playlistId, audioQuality, connectivityManager, context,
+                        knownArtist, knownTitle, knownDurationMs, isDownload, preferSmallestAudio, timing, saverAudio,
+                    )
+                    if (again.isFailure) break
+                    result = again
+                }
+            }
             timing.success = result.isSuccess
             return result.map { it.copy(networkSaver = saverAudio) }
         } finally {
@@ -678,6 +696,26 @@ object YTPlayerUtils {
     }
 
     private const val VISITOR_DATA_WAIT_MS = 3_000L
+
+    private const val STAMPED_LINK_RETRIES = 2
+
+    /**
+     * The HTTP status googlevideo gives a 1-byte ranged GET of [url] sent with the User-Agent the player's fetch will use,
+     * when the link is stamped `c=VISIONOS` and that status is a refusal; null otherwise (not stamped, served, or the probe
+     * itself could not run), so nothing changes for every other link.
+     */
+    private suspend fun stampedLinkRejection(url: String): Int? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val stamp = runCatching { android.net.Uri.parse(url).getQueryParameter("c") }.getOrNull()
+        if (stamp?.startsWith("VISIONOS", ignoreCase = true) != true) return@withContext null
+        runCatching {
+            val request = okhttp3.Request.Builder()
+                .url(url)
+                .header("User-Agent", YouTubeClient.VISIONOS.userAgent)
+                .header("Range", "bytes=0-0")
+                .build()
+            (playerValidateClient ?: validateHttpClient).newCall(request).execute().use { it.code }
+        }.getOrNull()?.takeIf { it == 403 }
+    }
 
     private suspend fun playerResponseForPlaybackImpl(
         videoId: String,
