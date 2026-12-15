@@ -11,15 +11,4 @@ object NearArtists {
         val near = kept.filter(isNear)
         return if (near.size >= minSurvivors) near else kept
     }
-
-    /**
-     * [kept] with each style-unproven song ([isFiller]) that is not near replaced, in order, by a near one from [spare] while
-     * there are any: the same number of songs, nearer ones.
-     */
-    fun <T> preferNearFiller(kept: List<T>, spare: List<T>, isFiller: (T) -> Boolean, isNear: (T) -> Boolean): List<T> {
-        val replacements = spare.iterator()
-        return kept.map { item ->
-            if (isFiller(item) && !isNear(item) && replacements.hasNext()) replacements.next() else item
-        }
-    }
 }

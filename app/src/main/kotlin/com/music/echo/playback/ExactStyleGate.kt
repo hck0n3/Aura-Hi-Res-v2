@@ -890,6 +890,38 @@ internal suspend fun MusicService.exactStyleFilter(
             fetched += admit(laneFillPage(seedArtists) { relatedOk(it) }, fromSearch = false, impliedStyle = null)
         }
     }
+    // Owner 2026-12-14 («después de casi 10 canciones cambia a otro género»): see [iad1tya.echo.music.reco.NearArtists]. Only
+    // for a queue that follows its seed on its own, and only with the outside sources switched on.
+    val nearSeeds = if (!queueExternalSourcesHint || styleFree || languageOnly || requested != null || override != null) {
+        emptyList()
+    } else {
+        seedArtists.map { it.first }
+    }
+    val nearArtists: Set<String> = if (nearSeeds.isEmpty()) emptySet() else {
+        fun stored() = runCatching {
+            iad1tya.echo.music.reco.DeezerRelated.relatedOf(service, nearSeeds) +
+                iad1tya.echo.music.reco.ListenBrainzSimilar.relatedOf(service, nearSeeds)
+        }.getOrDefault(emptySet())
+        scope.launch(Dispatchers.IO + SilentHandler) {
+            runCatching { iad1tya.echo.music.reco.ListenBrainzSimilar.ensure(service, nearSeeds) }
+        }
+        stored().ifEmpty {
+            // Asked in the service's own scope, so a slow answer is never cut short; this batch waits for it, bounded, only
+            // when nothing is waiting to play (same rule as the seed artist study above).
+            val asking = scope.launch(Dispatchers.IO + SilentHandler) {
+                runCatching { iad1tya.echo.music.reco.DeezerRelated.ensure(service, nearSeeds) }
+            }
+            if (site == "playQueue" || resumeAfterSeed || advanceIntoRadioRequested) {
+                emptySet()
+            } else {
+                kotlinx.coroutines.withTimeoutOrNull(MusicService.ENRICH_BEFORE_SCORE_MS) { asking.join() }
+                stored()
+            }
+        }
+    }
+    fun isNear(mi: MediaItem): Boolean = mi.trackText().artists.any {
+        it.trim().lowercase() in ownArtists || iad1tya.echo.music.reco.DeezerRelated.key(it) in nearArtists
+    }
     // Row 606 (owner 2026-10-31: «la cola inteligente falla con cualquier estilo, nunca lo mantiene»): the filter judges by LABELS, and what no
     // label can place used to be admitted «just in case». Those doubtful songs (steps 1-3: the style or the language is not proven) get a second
     // opinion from the AI of the Aura server; the ones it does not keep leave. Titles and artists only. Any failure (switch off, no network, slow,
@@ -923,7 +955,8 @@ internal suspend fun MusicService.exactStyleFilter(
                 val t = all[i].trackText()
                 val ownContext = t.artists.any { it.trim().lowercase() in ownArtists }
                 val knownFit = artistStyle(t.primary) != null && relatedOk(t.primary.orEmpty())
-                !ownContext && !knownFit
+                // A neighbour of the seed is not «nothing known»: it stays before a total stranger.
+                !ownContext && !knownFit && !isNear(all[i])
             }
             // Owner 2026-12-05 («… sin IA, quiero que actúe como si estuviera activa la IA»): graded, no longer all or nothing —
             // see [ContextLane.weakestToDrop]. A candidate whose known genre family is the lane's stays before a total unknown.
@@ -975,56 +1008,18 @@ internal suspend fun MusicService.exactStyleFilter(
         { tierById[it.mediaId] },
         enough,
     )
-    // Owner 2026-12-14 («después de casi 10 canciones cambia a otro género»): see [iad1tya.echo.music.reco.NearArtists]. Only
-    // for a queue that follows its seed on its own, and only with the outside sources switched on.
-    val nearSeeds = if (!queueExternalSourcesHint || styleFree || languageOnly || requested != null || override != null) {
-        emptyList()
+    // With no style named, the family alone let every style of it in: the seed's neighbours stand in for the style. Not on a
+    // shaped artist-radio page, the automix nor an override (they keep what they are given); a heard song never counts.
+    val kept = if (nearArtists.isEmpty() || !gateTarget.styles.isNullOrEmpty() || lane.families.isEmpty() ||
+        !(allowSearch || site == "playQueue")
+    ) {
+        chosen
     } else {
-        seedArtists.map { it.first }.ifEmpty { ownArtists.take(LANE_FILL_SEED_ARTISTS) }
-    }
-    val nearArtists: Set<String> = if (nearSeeds.isEmpty()) emptySet() else {
-        fun stored() = runCatching {
-            iad1tya.echo.music.reco.DeezerRelated.relatedOf(service, nearSeeds) +
-                iad1tya.echo.music.reco.ListenBrainzSimilar.relatedOf(service, nearSeeds)
-        }.getOrDefault(emptySet())
-        scope.launch(Dispatchers.IO + SilentHandler) {
-            runCatching { iad1tya.echo.music.reco.ListenBrainzSimilar.ensure(service, nearSeeds) }
-        }
-        stored().ifEmpty {
-            // A tapped song's first batch never waits (it is starting to play); the answer is there for its next page.
-            if (site == "playQueue") {
-                scope.launch(Dispatchers.IO + SilentHandler) {
-                    runCatching { iad1tya.echo.music.reco.DeezerRelated.ensure(service, nearSeeds) }
-                }
-                emptySet()
-            } else {
-                kotlinx.coroutines.withTimeoutOrNull(MusicService.ENRICH_BEFORE_SCORE_MS) {
-                    runCatching { iad1tya.echo.music.reco.DeezerRelated.ensure(service, nearSeeds) }
-                }
-                stored()
-            }
-        }
-    }
-    fun isNear(mi: MediaItem): Boolean = mi.trackText().artists.any {
-        it.trim().lowercase() in ownArtists || iad1tya.echo.music.reco.DeezerRelated.key(it) in nearArtists
-    }
-    val kept = if (nearArtists.isEmpty()) chosen else {
-        val chosenIds = chosen.mapTo(HashSet()) { it.mediaId }
-        val spare = all.filter { mi ->
-            mi.mediaId !in chosenIds && mi.mediaId !in heardInBatch && (tierById[mi.mediaId] ?: -1) >= 2 && isNear(mi)
-        }
-        val nearer = iad1tya.echo.music.reco.NearArtists.preferNearFiller(chosen, spare, { (tierById[it.mediaId] ?: -1) >= 2 }, ::isNear)
-        // With no style named, the family alone let every style of it in: the seed's neighbours stand in for the style.
-        val narrowed = if (gateTarget.styles.isNullOrEmpty() && lane.families.isNotEmpty()) {
-            iad1tya.echo.music.reco.NearArtists.narrow(nearer, MusicService.CONTEXT_DROP_MIN_SURVIVORS, ::isNear)
-        } else {
-            nearer
+        val narrowed = iad1tya.echo.music.reco.NearArtists.narrow(chosen, MusicService.CONTEXT_DROP_MIN_SURVIVORS) {
+            isNear(it) && !it.isHeardForSmartQueue(null)
         }
         // Counts only (AGENTS.md rule 4).
-        Timber.tag(TAG).i(
-            "STYLE_GATE %s: near artists=%d swapped=%d narrowed=%d->%d",
-            site, nearArtists.size, nearer.count { it.mediaId !in chosenIds }, nearer.size, narrowed.size,
-        )
+        Timber.tag(TAG).i("STYLE_GATE %s: near artists=%d narrowed=%d->%d", site, nearArtists.size, chosen.size, narrowed.size)
         narrowed
     }
     st.writeFor(generation) {
