@@ -92,6 +92,12 @@ object UnavailableSongs {
         Timber.i("UNAVAILABLE content failure pending (confirmed only if another song plays next)")
     }
 
+    /** [id] failed but the same song plays from another link (SameSongTwin): it is not hidden. */
+    fun forgetFailure(id: String?) {
+        if (id.isNullOrBlank()) return
+        registry.forgetPending(id)
+    }
+
     /** [id] resolved and played: confirms earlier content failures of other songs, and clears [id]. */
     fun recordSuccess(id: String?) {
         if (id.isNullOrBlank()) return
@@ -145,6 +151,16 @@ object UnavailableSongs {
         if (hidden.isEmpty() || items.isEmpty()) return items
         val out = items.filterNot { item -> idOf(item)?.let { it in hidden } == true }
         return if (out.size == items.size) items else out
+    }
+
+    /** Owner 2026-12-15 («que no aparezca… en general»): a shelf of mixed items without the songs known to be unavailable. */
+    fun <T : YTItem> visibleSongs(items: List<T>, hidden: Set<String> = ids.value): List<T> =
+        visible(items, hidden) { (it as? SongItem)?.id }
+
+    /** [visibleSongs] for every section of a YouTube Music home page; the sections themselves (and their order) stay. */
+    fun visibleSongs(page: com.music.innertube.pages.HomePage?, hidden: Set<String> = ids.value): com.music.innertube.pages.HomePage? {
+        if (page == null || hidden.isEmpty()) return page
+        return page.copy(sections = page.sections.map { it.copy(items = visibleSongs(it.items, hidden)) })
     }
 
     private fun persist() {

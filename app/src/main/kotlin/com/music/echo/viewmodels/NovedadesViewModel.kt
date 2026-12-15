@@ -91,8 +91,10 @@ constructor(
     val radarPlaylist: StateFlow<Playlist?> =
         database.playlist(RadarPlaylist.PLAYLIST_ID).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     val radarPlaylistSongs: StateFlow<List<Song>> =
-        database.playlistSongs(RadarPlaylist.PLAYLIST_ID)
-            .map { rows -> rows.map { it.song } }
+        // Owner 2026-12-15: a song known to be unavailable is not shown (a download still plays, so it stays).
+        combine(database.playlistSongs(RadarPlaylist.PLAYLIST_ID), iad1tya.echo.music.utils.UnavailableSongs.ids) { rows, hidden ->
+            iad1tya.echo.music.utils.UnavailableSongs.hideUnavailable(rows.map { it.song }, hidden)
+        }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** A release's card is on screen (by its playId): this, not opening the tab, marks it seen. */

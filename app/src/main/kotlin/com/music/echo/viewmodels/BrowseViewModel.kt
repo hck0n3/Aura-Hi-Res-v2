@@ -31,7 +31,8 @@ class BrowseViewModel @Inject constructor(
  
                     
                     val allItems = result.items.flatMap { it.items }
-                    items.value = allItems
+                    // Owner 2026-12-15: a song known to be unavailable (or greyed out by YouTube Music) is not shown.
+                    items.value = iad1tya.echo.music.utils.UnavailableSongs.playableOnly(allItems)
                 }.onFailure {
                     reportException(it)
                 }

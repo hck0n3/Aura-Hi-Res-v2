@@ -492,6 +492,15 @@ internal fun MusicService.handleUnresolvableSong(mediaId: String?, reason: Strin
     // Owner 2026-12-15 («todo tiene que ser reproducible»): before giving the song up, look once for the SAME song under
     // another link (SameSongTwin) and play that in its place; only without one is it skipped as before.
     val meta = player.currentMediaItem?.takeIf { it.mediaId == mediaId }?.metadata
+    // Already found this session: the song stays visible (owner 2026-12-15) and plays from its twin at once.
+    val knownTwin = mediaId?.let { sameSongTwins[it] }
+    if (knownTwin != null && meta != null) {
+        iad1tya.echo.music.utils.UnavailableSongs.forgetFailure(mediaId)
+        Timber.tag(TAG).i("SAME_SONG_TWIN id=%s -> %s (known)", mediaId, knownTwin.id)
+        player.replaceMediaItem(player.currentMediaItemIndex, knownTwin.toMediaItem())
+        player.prepare()
+        return
+    }
     if (mediaId != null && meta != null &&
         !iad1tya.echo.music.utils.YTPlayerUtils.identityRejections.isIdentityShaped &&
         sameSongTwinTried.add(mediaId)
@@ -509,6 +518,9 @@ internal fun MusicService.handleUnresolvableSong(mediaId: String?, reason: Strin
             if (twin != null && stillHere) {
                 // Video and list ids are allowed in the shared log (AGENTS.md rule 4).
                 Timber.tag(TAG).i("SAME_SONG_TWIN id=%s -> %s", mediaId, twin.id)
+                // Owner 2026-12-15: only a song that plays from NOWHERE is hidden; this one plays from its twin.
+                sameSongTwins[mediaId] = twin
+                iad1tya.echo.music.utils.UnavailableSongs.forgetFailure(mediaId)
                 player.replaceMediaItem(index, twin.toMediaItem())
                 player.prepare()
             } else if (player.currentMediaItem?.mediaId == mediaId) {

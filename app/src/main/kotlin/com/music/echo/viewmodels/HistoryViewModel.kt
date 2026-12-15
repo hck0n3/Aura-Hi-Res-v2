@@ -65,9 +65,13 @@ constructor(
             .map { it[HideVideoSongsKey] ?: false }
             .distinctUntilChanged()
             .flatMapLatest { hideVideoSongs ->
-                database
-                    .events()
-                    .map { events -> events.filter { !hideVideoSongs || !it.song.song.isVideo } }
+                // Owner 2026-12-15: a song known to be unavailable is not shown (a download still plays, so it stays).
+                combine(database.events(), iad1tya.echo.music.utils.UnavailableSongs.ids) { events, hidden ->
+                    iad1tya.echo.music.utils.UnavailableSongs.hideUnavailableBy(
+                        events.filter { !hideVideoSongs || !it.song.song.isVideo },
+                        hidden,
+                    ) { it.song }
+                }
             }.shareIn(viewModelScope, SharingStarted.Lazily, replay = 1)
 
     val events =

@@ -1791,6 +1791,8 @@ class MusicService :
 
     /** Ids already given one look for the same song under another link (SameSongTwin), so it is tried once per id. */
     internal val sameSongTwinTried: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+    /** The twin found for a dead id this session: a later tap on that id plays it at once, with no new search. */
+    internal val sameSongTwins = java.util.concurrent.ConcurrentHashMap<String, com.music.innertube.models.SongItem>()
 
     // REFRESH-AHEAD guard: at most ONE background URL renewal per mediaId at a time (see
     // refreshUrlIfNearExpiry). ConcurrentHashMap-backed so the loader thread and the IO coroutine

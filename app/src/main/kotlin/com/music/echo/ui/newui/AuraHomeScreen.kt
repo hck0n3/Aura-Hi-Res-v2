@@ -191,20 +191,38 @@ fun AuraHomeScreen(
     val isPlaying by playerConnection.isEffectivelyPlaying.collectAsState()
     val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
 
-    val quickPicks by viewModel.quickPicks.collectAsState()
-    val forgottenFavorites by viewModel.forgottenFavorites.collectAsState()
+    // Owner 2026-12-15: a song known to be unavailable is shown nowhere on Inicio (a download still plays, so it stays).
+    val hiddenSongIds by iad1tya.echo.music.utils.UnavailableSongs.ids.collectAsState()
+    val quickPicksAll by viewModel.quickPicks.collectAsState()
+    val quickPicks = remember(quickPicksAll, hiddenSongIds) { quickPicksAll?.let { iad1tya.echo.music.utils.UnavailableSongs.hideUnavailable(it, hiddenSongIds) } }
+    val forgottenFavoritesAll by viewModel.forgottenFavorites.collectAsState()
+    val forgottenFavorites = remember(forgottenFavoritesAll, hiddenSongIds) { forgottenFavoritesAll?.let { iad1tya.echo.music.utils.UnavailableSongs.hideUnavailable(it, hiddenSongIds) } }
     val keepListening by viewModel.keepListening.collectAsState()
     val similarRecommendations by viewModel.similarRecommendations.collectAsState()
     val accountPlaylists by viewModel.accountPlaylists.collectAsState()
-    val homePage by viewModel.homePage.collectAsState()
+    val homePageAll by viewModel.homePage.collectAsState()
+    val homePage = remember(homePageAll, hiddenSongIds) { iad1tya.echo.music.utils.UnavailableSongs.visibleSongs(homePageAll, hiddenSongIds) }
     val explorePage by viewModel.explorePage.collectAsState()
     val dailyMixes by viewModel.dailyMixes.collectAsState()
-    val recentlyPlayed by viewModel.recentlyPlayed.collectAsState()
+    val recentlyPlayedAll by viewModel.recentlyPlayed.collectAsState()
+    val recentlyPlayed = remember(recentlyPlayedAll, hiddenSongIds) { recentlyPlayedAll?.let { iad1tya.echo.music.utils.UnavailableSongs.hideUnavailable(it, hiddenSongIds) } }
     val monthTop by viewModel.monthTop.collectAsState()
-    val ytmShelves by viewModel.ytmShelves.collectAsState()
+    val ytmShelvesAll by viewModel.ytmShelves.collectAsState()
+    val ytmShelves = remember(ytmShelvesAll, hiddenSongIds) {
+        ytmShelvesAll?.let { y ->
+            if (hiddenSongIds.isEmpty()) y else y.copy(
+                forYou = iad1tya.echo.music.utils.UnavailableSongs.hideUnavailable(y.forYou, hiddenSongIds),
+                listenAgain = iad1tya.echo.music.utils.UnavailableSongs.visibleSongs(y.listenAgain, hiddenSongIds),
+                mixes = iad1tya.echo.music.utils.UnavailableSongs.visibleSongs(y.mixes, hiddenSongIds),
+                discover = y.discover.map { iad1tya.echo.music.utils.UnavailableSongs.visibleSongs(it, hiddenSongIds) },
+            )
+        }
+    }
     val timeOfDayMix by viewModel.timeOfDayMix.collectAsState()
-    val aiRecommendedSongs by viewModel.aiRecommendedSongs.collectAsState()
-    val weeklyDiscoverySongs by viewModel.weeklyDiscoverySongs.collectAsState()
+    val aiRecommendedSongsAll by viewModel.aiRecommendedSongs.collectAsState()
+    val aiRecommendedSongs = remember(aiRecommendedSongsAll, hiddenSongIds) { aiRecommendedSongsAll?.let { iad1tya.echo.music.utils.UnavailableSongs.hideUnavailable(it, hiddenSongIds) } }
+    val weeklyDiscoverySongsAll by viewModel.weeklyDiscoverySongs.collectAsState()
+    val weeklyDiscoverySongs = remember(weeklyDiscoverySongsAll, hiddenSongIds) { weeklyDiscoverySongsAll?.let { iad1tya.echo.music.utils.UnavailableSongs.hideUnavailable(it, hiddenSongIds) } }
     val communityPlaylists by viewModel.communityPlaylists.collectAsState()
     val newFromArtists by viewModel.newFromArtists.collectAsState()
     val genreMix by viewModel.genreMix.collectAsState()
@@ -283,7 +301,8 @@ fun AuraHomeScreen(
         referenceScale * (if (homeRichLayout) 1.35f else 1f / 1.25f) *
             (if (gridItemSize == GridItemSize.BIG) 1.15f else 104f / 128f)
     }
-    val musicVideos by viewModel.musicVideos.collectAsState()
+    val musicVideosAll by viewModel.musicVideos.collectAsState()
+    val musicVideos = remember(musicVideosAll, hiddenSongIds) { musicVideosAll?.let { iad1tya.echo.music.utils.UnavailableSongs.visibleSongs(it, hiddenSongIds) } }
     // «Ocultar vídeos» turned on after the videos loaded hides the shelf at once (nothing reloads).
     val hideVideoSongs by rememberPreference(iad1tya.echo.music.constants.HideVideoSongsKey, false)
     // The shelf is asked for only while this Inicio draws it — the TV's Inicio shares the view model and never does.

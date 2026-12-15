@@ -129,6 +129,12 @@ class UnavailableRegistry(private val now: () -> Long = System::currentTimeMilli
         return changed
     }
 
+    /** [id] sonó por otro enlace de la misma canción (SameSongTwin): su fallo pendiente no se confirma. */
+    @Synchronized
+    fun forgetPending(id: String) {
+        pending.remove(id)
+    }
+
     /** `id,epochMillis,g|f` por línea. Lo caducado no se escribe. */
     @Synchronized
     fun serialize(): String {

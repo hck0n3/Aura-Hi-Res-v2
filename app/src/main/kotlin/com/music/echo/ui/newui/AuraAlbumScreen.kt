@@ -271,10 +271,13 @@ fun AuraAlbumScreen(
     // The distinct is not cosmetic — every row of this list is keyed by its song id, and a repeated key
     // is the crash that shipped in 0.6.148-beta1. The classic screen keys by the same id without the
     // guard, so this is strictly safer and identical whenever the ids were already unique.
-    val filteredSongs = remember(albumWithSongs, hideExplicit, hideVideoSongs) {
+    // Owner 2026-12-15: a song known to be unavailable is not shown (a download still plays, so it stays).
+    val hiddenSongIds by iad1tya.echo.music.utils.UnavailableSongs.ids.collectAsState()
+    val filteredSongs = remember(albumWithSongs, hideExplicit, hideVideoSongs, hiddenSongIds) {
         var songs = albumWithSongs?.songs ?: emptyList()
         if (hideExplicit) songs = songs.filter { !it.song.explicit }
         if (hideVideoSongs) songs = songs.filter { !it.song.isVideo }
+        songs = iad1tya.echo.music.utils.UnavailableSongs.hideUnavailable(songs, hiddenSongIds)
         // Album / EP / single lists stay in disc order (Apple). liked-first is a playlist habit
         // and would reprint the same cover-list with shuffled numbers.
         songs.distinctBy { it.id }
