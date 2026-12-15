@@ -161,6 +161,13 @@ internal fun AuraMusicRequestPortadaPage(
     val playing = remember { playerConnection?.mediaMetadata?.value }
     val currentArtist = remember { playing?.artists?.firstOrNull()?.name?.takeIf { it.isNotBlank() } }
     val suggestions = remember(currentArtist) { musicRequestSuggestions(currentArtist) }
+    val ideaContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    val ideaArt by androidx.compose.runtime.produceState(emptyMap<Int, String>(), suggestions) {
+        value = MusicRequestIdeaArt.covers(
+            ideaContext,
+            suggestions.filter { it.arg == null }.map { it.res to ideaContext.getString(it.res) },
+        )
+    }
 
     val scroll = rememberScrollState()
     // A search that starts or a result that arrives is at the top of the page: back up to it if the page was scrolled down.
@@ -315,6 +322,7 @@ internal fun AuraMusicRequestPortadaPage(
                                     text = text,
                                     // «Algo parecido a …» carries the cover of the song it names; the others their own colour.
                                     cover = if (suggestion.arg != null) playing else null,
+                                    artUrl = if (suggestion.arg == null) ideaArt[suggestion.res] else null,
                                     onClick = {
                                         ActionLog.tap(ActionId.REQ_SUGGESTION)
                                         // While it searches the title is what was asked: a tap then asks nothing and changes nothing.
@@ -554,7 +562,7 @@ private fun AuraRequestPortadaField(
 
 /** A suggestion as a card: the cover of the song it names, or its own colour; the words at its foot over a dark fade. */
 @Composable
-private fun AuraRequestIdeaCard(text: String, cover: MediaMetadata?, onClick: () -> Unit) {
+private fun AuraRequestIdeaCard(text: String, cover: MediaMetadata?, artUrl: String?, onClick: () -> Unit) {
     val shape = RoundedCornerShape(16.dp)
     val ground = remember(text) { AuraPalette.coverPlaceholder(text) }
     Box(
@@ -569,6 +577,15 @@ private fun AuraRequestIdeaCard(text: String, cover: MediaMetadata?, onClick: ()
                 thumbnailUrl = cover.thumbnailUrl,
                 size = AURA_REQUEST_IDEA_WIDTH,
                 seed = cover.id,
+                shape = RectangleShape,
+                ratio = AURA_REQUEST_IDEA_WIDTH / AURA_REQUEST_IDEA_HEIGHT,
+                decodeTo = 256,
+            )
+        } else if (artUrl != null) {
+            AuraCover(
+                thumbnailUrl = artUrl,
+                size = AURA_REQUEST_IDEA_WIDTH,
+                seed = artUrl,
                 shape = RectangleShape,
                 ratio = AURA_REQUEST_IDEA_WIDTH / AURA_REQUEST_IDEA_HEIGHT,
                 decodeTo = 256,
