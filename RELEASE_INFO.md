@@ -1,8 +1,14 @@
-# Aura Hi-Res v2.0.73-beta21 — La cola infinita aprende de lo que escuchas
+# Aura Hi-Res v2.0.73-beta22 — La cola infinita se queda más cerca de lo que pusiste
 
 Sobre la 2.0.71. Se instala encima de las betas anteriores, sin desinstalar nada, y conserva tus datos y tu sesión. Beta privada. Arriba lo nuevo de esta beta; debajo, lo que trajo cada beta anterior.
 
-## Beta 21 — lo nuevo
+## Beta 22 — lo nuevo
+
+- 1. **La cola no se va a otro género:** al acabar un álbum o una lista, sigue con los artistas más parecidos al que pusiste y no con todo el género en general.
+- 2. **Los parecidos se miran desde donde empezaste:** se calculan con el artista con el que arrancó la cola, no con el que suena en cada momento, para que no se vaya alejando canción a canción.
+- 3. **Lo aprendido ya no empuja de más:** lo que la cola aprende de ti no puede adelantar canciones de otro género.
+
+## Beta 21
 
 - 1. **La cola infinita aprende de ti:** recuerda qué canciones de las que ella eligió dejaste sonar y cuáles saltaste, y con eso acerca o aleja a cada artista.
 - 2. **Artistas parecidos con Deezer y ListenBrainz:** la cola los consulta desde tu móvil, sin iniciar sesión, para acertar más. Viene activado y se apaga en Ajustes ▸ Contenido.

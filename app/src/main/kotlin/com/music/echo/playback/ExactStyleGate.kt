@@ -1015,9 +1015,11 @@ internal suspend fun MusicService.exactStyleFilter(
     ) {
         chosen
     } else {
-        val narrowed = iad1tya.echo.music.reco.NearArtists.narrow(chosen, MusicService.CONTEXT_DROP_MIN_SURVIVORS) {
-            isNear(it) && !it.isHeardForSmartQueue(null)
-        }
+        val narrowed = iad1tya.echo.music.reco.NearArtists.narrow(
+            chosen,
+            MusicService.CONTEXT_DROP_MIN_SURVIVORS,
+            proof = { mi -> mi.trackText().artists.any { iad1tya.echo.music.reco.DeezerRelated.key(it) in nearArtists } },
+        ) { isNear(it) && !it.isHeardForSmartQueue(null) }
         // Counts only (AGENTS.md rule 4).
         Timber.tag(TAG).i("STYLE_GATE %s: near artists=%d narrowed=%d->%d", site, nearArtists.size, chosen.size, narrowed.size)
         narrowed
