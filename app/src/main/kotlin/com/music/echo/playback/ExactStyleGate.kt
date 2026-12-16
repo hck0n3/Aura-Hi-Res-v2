@@ -1254,9 +1254,15 @@ private suspend fun MusicService.studySeedArtist(name: String, browseId: String,
     runCatching { ArtistLanguageMemory.learn(this, titles.mapNotNull { t -> ContextLane.languageOfText(t)?.let { name to it } }) }
     val christian = iad1tya.echo.music.reco.SeedArtistStudy.christianBio(page.description) ||
         iad1tya.echo.music.reco.SeedArtistStudy.christianCatalogue(titles)
-    runCatching { iad1tya.echo.music.reco.SeedArtistStudy.record(this, browseId, name, christian) }
+    // Review 2026-12-16 (rows 999/554): secular only when the page SAYS so, never because nothing Christian was read.
+    val faith = when {
+        christian -> true
+        iad1tya.echo.music.reco.SeedArtistStudy.secularBio(page.description, titles) -> false
+        else -> null
+    }
+    runCatching { iad1tya.echo.music.reco.SeedArtistStudy.record(this, browseId, name, faith) }
     // Counts only (AGENTS.md rule 4).
-    Timber.tag(TAG).i("STYLE_GATE seed artist studied: titles=%d christian=%b", titles.size, christian)
+    Timber.tag(TAG).i("STYLE_GATE seed artist studied: titles=%d faith=%s", titles.size, faith)
 }
 
 private val GUEST_SHELVES = listOf("Aparece en", "Appears on", "Featured on")

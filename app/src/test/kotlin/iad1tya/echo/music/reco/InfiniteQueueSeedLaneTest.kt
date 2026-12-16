@@ -128,6 +128,23 @@ class InfiniteQueueSeedLaneTest {
         )
     }
 
+    /** Review 2026-12-16 (rows 999/554): a page that says nothing is unknown; secular only when the page defines a secular musician. */
+    @Test
+    fun `the seed artist's page proves it secular only by what it says, never by absence`() {
+        assertTrue(SeedArtistStudy.secularBio("Elvis Crespo es un cantante y compositor puertorriqueño de merengue.", listOf("Suavemente")))
+        assertTrue("a name is not a faith", SeedArtistStudy.secularBio("Christian Nodal es un cantante mexicano de regional.", listOf("Adiós amor")))
+        assertFalse("no description", SeedArtistStudy.secularBio(null, listOf("Suavemente", "Tu sonrisa")))
+        assertFalse("no titles and no description", SeedArtistStudy.secularBio("", emptyList()))
+        assertFalse("nothing says what the artist is", SeedArtistStudy.secularBio("Nacido en Santo Domingo en 1979.", listOf("Flow")))
+        assertFalse("not defined as a musician", SeedArtistStudy.secularBio("Es un empresario dominicano.", listOf("Flow")))
+        assertFalse("a Christian page", SeedArtistStudy.secularBio("Es un rapero dominicano de música urbana cristiana.", listOf("Flow")))
+        assertFalse("a church's group", SeedArtistStudy.secularBio("Es un ministerio de Guatemala.", listOf("Flow")))
+        assertFalse("one of its own titles is Christian", SeedArtistStudy.secularBio("Es un rapero dominicano.", listOf("Gloria a Dios", "Flow")))
+        val gate = main("playback/ExactStyleGate.kt")
+        assertTrue(gate.contains("iad1tya.echo.music.reco.SeedArtistStudy.secularBio(page.description, titles) -> false"))
+        assertTrue(main("reco/SeedArtistStudy.kt").contains("if (christian != null) ArtistStyleMemory.key(artist)?.let { key ->"))
+    }
+
     @Test
     fun `the artist's own titles prove the faith with half of them, never by a name`() {
         assertTrue(SeedArtistStudy.christianCatalogue(listOf("Gloria a Dios", "Cristo vive", "Flow")))
