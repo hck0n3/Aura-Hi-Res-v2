@@ -1,6 +1,18 @@
-# Aura Hi-Res v2.0.76-beta1 — Modo invitado, animación de inicio y transición DJ en cada cambio
+# Aura Hi-Res v2.0.76-beta2 — Transición DJ al tocar cualquier canción y una app más fluida
 
 Sobre la 2.0.75. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
+
+## Beta 2 — lo nuevo
+
+- 1. **Transición DJ al tocar cualquier canción:** también al poner una canción desde Buscar, Inicio o una lista; la que suena se oscurece y se apaga, y la nueva entra suave.
+- 2. **Transición DJ que se oye:** el oscurecimiento ahora se escucha de verdad antes del cambio, también con la música en pausa o cargando.
+- 3. **Transición DJ siempre disponible:** su interruptor está siempre visible en Ajustes y ya no lo apagan el ahorro de datos ni el modo de alto rendimiento.
+- 4. **Animación de inicio limpia:** solo se ve el vídeo, sin la pantalla con el icono antes.
+- 5. **Animación con el sonido a la par:** la imagen ya no se queda atrás del sonido mientras la app carga.
+- 6. **App más fluida en pantallas rápidas:** Aura usa la frecuencia más alta de tu pantalla mientras la tienes abierta (con el interruptor de alta tasa de refresco activado).
+- 7. **Mejor rendimiento en móviles de hace unos años:** los efectos de cristal y los fondos animados se dibujan de forma más ligera en esos móviles; no desaparece nada.
+- 8. **Menos trabajo durante las descargas:** el reproductor deja de redibujarse sin necesidad mientras se descarga música.
+- 9. **Modo invitado en tu idioma:** sus textos ya salen en inglés o en español según tu app.
 
 ## Beta 1 — lo nuevo
 
