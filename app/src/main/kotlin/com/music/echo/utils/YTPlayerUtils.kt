@@ -38,6 +38,7 @@ import iad1tya.echo.music.utils.PlaybackLogManager
 import com.music.innertube.models.IpVersion
 import okhttp3.Dns
 import okhttp3.OkHttpClient
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import timber.log.Timber
 import java.net.Inet4Address
 import java.net.Inet6Address
@@ -484,6 +485,11 @@ object YTPlayerUtils {
     // ANDROID_VR_1_65_10 (MAIN_CLIENT) and IOS (19.45.4 until 2026-12-02, now 21.03.3) are SimpMusic's own fingerprints, copied
     // verbatim from its APK dex; both return direct stream URLs (no cipher, no web poToken), which
     // removes the whole cipher/poToken attack surface from the audio path.
+    // 2026-12-16, owner exception («Sí, como último recurso»): TVHTML5_SAMSUNG and an up-to-date VISIONOS may be asked
+    // after both SimpMusic clients are refused. Row 1491 did NOT add them: a /player VISIONOS 1.02 link carries the same
+    // `c`/`cver` as the extractor's (PipePipe) links but would need another User-Agent, so the fetch could not dress it,
+    // and the extractor already gives VISIONOS links first; TVHTML5_SAMSUNG media stays forbidden until the pre-roll ads
+    // would end, 6–30 s after /player (InnerTubeX marks it manual-only), which this resolve cannot wait for.
     private val STREAM_FALLBACK_CLIENTS: Array<YouTubeClient> = arrayOf(
         IOS
     )
@@ -1495,13 +1501,10 @@ object YTPlayerUtils {
                 
                 val isPrivatelyOwned = streamPlayerResponse.videoDetails?.musicVideoType == "MUSIC_VIDEO_TYPE_PRIVATELY_OWNED_TRACK"
 
-                if (clientIndex == STREAM_FALLBACK_CLIENTS.size - 1 || isPrivatelyOwned) {
-                    
-                    if (isPrivatelyOwned) {
-                        Timber.tag(logTag).d("Skipping validation for privately owned track: ${currentClient.clientName}")
-                    } else {
-                        Timber.tag(logTag).d("Using last fallback client without validation: ${STREAM_FALLBACK_CLIENTS[clientIndex].clientName}")
-                    }
+                // Row 1491: the last client (IOS) is checked too — the owner's M0JFu58_G4I got an unchecked last link that 403d.
+                // Only YouTube's refusal drops it; a check the network left inconclusive still plays it, as before.
+                if (isPrivatelyOwned) {
+                    Timber.tag(logTag).d("Skipping validation for privately owned track: ${currentClient.clientName}")
                     // WHICH CLIENT ACTUALLY SERVED THE STREAM — the single most useful playback
                     // diagnostic in the app, and it used to go through android.util.Log, which reaches
                     // logcat and NOTHING else. A customer cannot send logcat. Timber routes it into
@@ -1513,12 +1516,13 @@ object YTPlayerUtils {
                 }
 
                 val headStartMs = SystemClock.elapsedRealtime()
-                val headOk = validateStatus(streamUrl!!, currentClient.userAgent)
+                val linkCheck = validateStatus(streamUrl!!, currentClient.userAgent)
                 timing?.let {
                     it.headMs += SystemClock.elapsedRealtime() - headStartMs
                     it.headCount++
                 }
-                if (headOk) {
+                val lastClient = clientIndex == STREAM_FALLBACK_CLIENTS.size - 1
+                if (linkCheck == LinkCheck.OK || (lastClient && linkCheck == LinkCheck.UNKNOWN)) {
                     // FIX B3 (#28.1): SHORT-CIRCUIT — the moment ANY client (including the MAIN client at
                     // clientIndex == -1, tried FIRST) yields a validated, directly-usable URL we break out of
                     // the loop and return it immediately, WITHOUT probing the remaining fallback clients. The
@@ -1547,7 +1551,7 @@ object YTPlayerUtils {
                             if (nTransformed != streamUrl) {
                                 Timber.tag(logTag).d("CipherDeobfuscator n-transform applied, re-validating...")
                                 val retryHeadStartMs = SystemClock.elapsedRealtime()
-                                val retryHeadOk = validateStatus(nTransformed, currentClient.userAgent)
+                                val retryHeadOk = validateStatus(nTransformed, currentClient.userAgent) == LinkCheck.OK
                                 timing?.let {
                                     it.headMs += SystemClock.elapsedRealtime() - retryHeadStartMs
                                     it.headCount++
@@ -1568,6 +1572,14 @@ object YTPlayerUtils {
                             break
                         }
                     }
+                    // Row 1491: YouTube refused this link — the next resolves skip its source for this id (the extractor's
+                    // link for 60 s, then 30 min on a second refusal; the client for 30 min), and it is never returned.
+                    if (linkCheck == LinkCheck.REFUSED) {
+                        Timber.tag(TAG).i("LINK_REFUSED id=%s c=%s src=%s", videoId, currentClient.clientName, if (nAlreadyDecoded) "newpipe" else "player")
+                        if (nAlreadyDecoded) NewPipeRefusals.refusedInPlace(videoId)
+                        else if (!preferVideo) ClientRefusals.note(videoId, currentClient.clientName)
+                    }
+                    streamUrl = null
                 }
             } else {
                 val status = streamPlayerResponse?.playabilityStatus?.status ?: "Unknown"
@@ -2032,57 +2044,99 @@ object YTPlayerUtils {
         return format
     }
     
-    // 2026-08-23: the HEAD probe MUST replay the User-Agent of the client that resolved the URL.
+    /** Row 1491: what the link check learnt. Only [REFUSED] is YouTube's answer; [UNKNOWN] is the network's. */
+    internal enum class LinkCheck { OK, REFUSED, UNKNOWN }
+
+    /** Row 1491: the range and the reply the link check ([validateStatus]) asks for. */
+    internal object LinkProbe {
+        /** Past the first MiB, where InnerTubeX saw ANDROID_VR 1.65.10 links start to 403 after a good first range. */
+        const val OFFSET = 1L shl 20
+        const val BYTES = 16L * 1024
+
+        /**
+         * Past [OFFSET] when the file is known (the link's `clen`) to be longer than that window, so a link YouTube serves
+         * only for its first few hundred KiB — the owner's npskyndTMVc, 403 at byte 196608 after a good start — fails here
+         * instead of mid-song. Otherwise the first bytes.
+         */
+        fun range(clen: Long?): LongRange {
+            val start = if (clen != null && clen > OFFSET + BYTES) OFFSET else 0L
+            val last = start + BYTES - 1
+            return start..(if (clen != null && clen > 0) minOf(last, clen - 1) else last)
+        }
+
+        /** The media itself (googlevideo answers audio/… or video/…); no type at all is not taken as a refusal. */
+        fun isMedia(contentType: String?): Boolean =
+            contentType.isNullOrBlank() || contentType.startsWith("audio/", true) || contentType.startsWith("video/", true) ||
+                contentType.startsWith("application/octet-stream", true)
+    }
+
+    // 2026-08-23: the link check MUST replay the User-Agent of the client that resolved the URL.
     // googlevideo rejects requests whose UA does not match the persona that asked for the stream:
     // with the SimpMusic fingerprint (ANDROID_VR 1.65.10) /player finally returned direct URLs again,
     // but this probe went out with a Firefox web UA and every candidate died as 403 before ExoPlayer
     // (which DOES replay the resolving client's UA) ever fetched a byte. The old web-UA default was
     // one of the reasons the burned Echo Music cascade looked identical to a hard block.
-    private fun validateStatus(url: String, userAgent: String): Boolean {
+    /**
+     * Row 1491 (owner 2026-12-16): the link check asks what the player will ask, the way BitChord and SimpMusic check a
+     * link. One ranged GET of [LinkProbe.BYTES] at [LinkProbe.range], dressed by [com.music.innertube.pages.StreamFetchUserAgent]
+     * exactly like the player's byte fetch (MusicService's audio interceptor), read to the end so the player's first fetch
+     * reuses the connection. It replaces a HEAD sent with the resolving client's agent (ANDROID_VR's, even for an
+     * extractor `c=VISIONOS` link the player then fetched with another agent): it let through every link of the owner's
+     * M0JFu58_G4I and npskyndTMVc (beta2 log, `ok=true`) while the player's own fetch of each got 403.
+     */
+    private fun validateStatus(url: String, userAgent: String): LinkCheck {
         Timber.tag(logTag).d("Validating stream URL status")
         try {
+            val httpUrl = url.toHttpUrlOrNull() ?: return LinkCheck.UNKNOWN
+            val c = httpUrl.queryParameter("c")?.trim().orEmpty()
+            // The fetch's own agent for that `c=`; none of Aura's for an extractor link of an unknown version (null).
+            val agent = if (c.isEmpty()) userAgent
+                else com.music.innertube.pages.StreamFetchUserAgent.forAudio(c, httpUrl.queryParameter("cver"))
+            val range = LinkProbe.range(httpUrl.queryParameter("clen")?.toLongOrNull())
             val requestBuilder = okhttp3.Request.Builder()
-                .head()
-                .url(url)
-                .header("User-Agent", userAgent)
+                .url(httpUrl)
+                .header("Range", "bytes=${range.first}-${range.last}")
+            if (agent != null) requestBuilder.header("User-Agent", agent)
 
             // Do NOT attach YouTube.cookie here. The main resolver client (ANDROID_VR) is loginSupported=false
-            // and the real ExoPlayer byte fetch (OkHttpDataSource) sends NO cookie, so this validation HEAD
+            // and the real ExoPlayer byte fetch (OkHttpDataSource) sends NO cookie, so this validation GET
             // must mirror it. Attaching a stale/foreign cookie (e.g. one reinstalled by a backup restore, or an
-            // expired session) makes googlevideo answer 401/403 on the HEAD → a perfectly playable URL is
+            // expired session) makes googlevideo answer 401/403 → a perfectly playable URL is
             // discarded → all clients exhausted → NO_STREAM → "no reproduce". An invalid cookie here is
-            // strictly worse than none, and the cookie adds nothing to a HEAD on a session-less googlevideo URL.
+            // strictly worse than none.
 
-            // Close the Response on every path (.use) — a HEAD still carries a body/connection that
-            // otherwise leaks into the pool on each stream validation.
             // FIX B2: use the SHORT-timeout validation client so a dead/slow candidate fails fast.
             // T21 (row 983, part 4): the player's connections when the playback service shared them.
             val client = playerValidateClient ?: validateHttpClient
             client.newCall(requestBuilder.build()).execute().use { response ->
-                val isSuccessful = response.isSuccessful
-                Timber.tag(logTag).d("Stream URL validation result: ${if (isSuccessful) "Success" else "Failed"} (${response.code})")
-                if (isSuccessful) return true
-                // Some googlevideo edge nodes answer 403/405 to a bare HEAD even for URLs a real
-                // ranged GET serves fine. One GET with a 1-byte Range decides it: 200/206 = playable.
-                if (response.code == 403 || response.code == 405) {
-                    val ranged = okhttp3.Request.Builder()
-                        .url(url)
-                        .header("User-Agent", userAgent)
-                        .header("Range", "bytes=0-0")
-                        .build()
-                    client.newCall(ranged).execute().use { getResponse ->
-                        val ok = getResponse.isSuccessful
-                        Timber.tag(logTag).d("Stream URL ranged-GET validation: ${if (ok) "Success" else "Failed"} (${getResponse.code})")
-                        return ok
-                    }
+                val code = response.code
+                if (code == 401 || code == 403 || code == 404 || code == 410) {
+                    Timber.tag(logTag).d("Stream URL validation: refused ($code)")
+                    return LinkCheck.REFUSED
                 }
-                return false
+                if (!response.isSuccessful) {
+                    Timber.tag(logTag).d("Stream URL validation: failed ($code)")
+                    return LinkCheck.UNKNOWN
+                }
+                if (!LinkProbe.isMedia(response.header("Content-Type"))) {
+                    Timber.tag(logTag).d("Stream URL validation: not media ($code)")
+                    return LinkCheck.REFUSED
+                }
+                val wanted = range.last - range.first + 1
+                val read = response.body?.source()?.let { source ->
+                    source.request(wanted)
+                    minOf(source.buffer.size, wanted)
+                } ?: 0L
+                Timber.tag(logTag).d("Stream URL validation: $code, $read of $wanted bytes")
+                return if (read >= wanted || (code == 200 && read > 0)) LinkCheck.OK else LinkCheck.UNKNOWN
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Timber.tag(logTag).e(e, "Stream URL validation failed with exception")
             reportException(e)
         }
-        return false
+        return LinkCheck.UNKNOWN
     }
     data class SignatureTimestampResult(
         val timestamp: Int?,
