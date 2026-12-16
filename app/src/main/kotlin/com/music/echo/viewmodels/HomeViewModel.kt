@@ -699,6 +699,9 @@ class HomeViewModel @Inject constructor(
         val dislikedNow = runCatching { dislikeStore.snapshot() }.getOrDefault(iad1tya.echo.music.dislike.DislikeStore.Disliked())
 
         val mixes = java.util.Collections.synchronizedList(mutableListOf<DailyMix>())
+        // Row 1412: each mix keeps its seed's sub-genre, language and faith (SuggestionFit.seedProfile, stored knowledge only).
+        val fitGenres = kotlinx.coroutines.withContext(Dispatchers.IO) { runCatching { iad1tya.echo.music.reco.GenreCache.snapshot(context) }.getOrDefault(emptyMap()) }
+        val fitKnowledge = kotlinx.coroutines.withContext(Dispatchers.IO) { iad1tya.echo.music.reco.SuggestionFit.storedKnowledge(context) }
 
         kotlinx.coroutines.coroutineScope {
             seeds.map { seed ->
@@ -708,10 +711,18 @@ class HomeViewModel @Inject constructor(
                     val endpoint = answer?.endpoint
                     if (endpoint != null) {
                         answer?.page?.let { page ->
+                            val seedFit = iad1tya.echo.music.reco.SuggestionFit.seedProfile(
+                                iad1tya.echo.music.reco.SuggestionFit.Entry(seed.song.title, seed.artists.map { it.name }, seed.album?.title),
+                                fitGenres,
+                                fitKnowledge,
+                            )
                             val recommendations = page.songs.filterDisliked(dislikedNow).filterIsInstance<SongItem>()
                                 .filter { item ->
                                     if (hideVideoSongs && item.isVideoSong) return@filter false
-                                    true
+                                    iad1tya.echo.music.reco.SuggestionFit.fits(
+                                        seedFit,
+                                        iad1tya.echo.music.reco.SuggestionFit.Entry(item.title, item.artists.map { it.name }, item.album?.name),
+                                    )
                                 }
 
                             // Keep the related songs that best fit your taste (with a little jitter for
@@ -795,11 +806,26 @@ class HomeViewModel @Inject constructor(
                         val seeds = seedCandidates.shuffled(Random(daySeed)).take(3)
                         val ytSimilarSongs = ArrayList<Song>(24)
                         val seen = HashSet<String>()
+                        // Row 1412 (owner 2026-12-16: «todas las funciones que tengan que ver con música actúen inteligente así
+                        // mismo»): a seed's related songs keep that seed's sub-genre, language and faith (SuggestionFit.seedProfile,
+                        // stored knowledge only, no network); a seed nothing is known about judges nothing.
+                        val fitGenres = runCatching { iad1tya.echo.music.reco.GenreCache.snapshot(context) }.getOrDefault(emptyMap())
+                        val fitKnowledge = iad1tya.echo.music.reco.SuggestionFit.storedKnowledge(context)
                         for (seed in seeds) {
                             // Row 1205 (review 1): one read per seed and session, under the shared cap of RelatedPageCache.
                             val page = RelatedPageCache.related(seed.id)?.page ?: continue
+                            val seedFit = iad1tya.echo.music.reco.SuggestionFit.seedProfile(
+                                iad1tya.echo.music.reco.SuggestionFit.Entry(seed.song.title, seed.artists.map { it.name }, seed.album?.title),
+                                fitGenres,
+                                fitKnowledge,
+                            )
                             for (ytSong in page.songs.take(10)) {
                                 if (!seen.add(ytSong.id)) continue
+                                if (!iad1tya.echo.music.reco.SuggestionFit.fits(
+                                        seedFit,
+                                        iad1tya.echo.music.reco.SuggestionFit.Entry(ytSong.title, ytSong.artists.map { it.name }, ytSong.album?.name),
+                                    )
+                                ) continue
                                 if (hideExplicit && ytSong.explicit) continue
                                 if (hideVideoSongs && ytSong.isVideoSong) continue
                                 // IGNORE-on-conflict insert: never clobbers liked/library flags.

@@ -92,6 +92,45 @@ class SuggestionFitTest {
         assertEquals(null, SuggestionFit.artistStyle(order, "Z"))
     }
 
+    // Row 1412 (owner 2026-12-16: «todas las funciones que tengan que ver con música actúen inteligente así mismo»): «Para ti», the daily
+    // mixes, the weekly discovery and the AI list judge what a seed brings by that seed's own profile, and the rest by the clusters of
+    // the user's recent listening.
+    @Test
+    fun `one seed's profile keeps its sub-genre and judges nothing when nothing is known`() {
+        val k = SuggestionFit.Knowledge(musicBrainzStyles = mapOf("elvis" to "merengue", "s" to "salsa", "k" to "bachata", "u" to "cumbia", "m" to "merengue"))
+        val seed = SuggestionFit.seedProfile(n("Suavemente", "Elvis"), emptyMap(), k)
+        assertEquals(setOf("merengue"), seed.target.styles)
+        assertTrue(SuggestionFit.fits(seed, n("Mm", "M")))
+        assertFalse(SuggestionFit.fits(seed, n("Ss", "S")))
+        assertFalse(SuggestionFit.fits(seed, n("Kk", "K")))
+        assertFalse(SuggestionFit.fits(seed, n("Uu", "U")))
+        assertTrue("its own artist", SuggestionFit.fits(seed, n("Otra", "Elvis")))
+        assertTrue("unknown: neutral", SuggestionFit.fits(seed, n("Ww", "W")))
+        val unknown = SuggestionFit.seedProfile(n("Xq", "Nobody"), emptyMap(), k)
+        assertFalse(unknown.judges)
+        assertTrue(SuggestionFit.fits(unknown, n("Ss", "S")))
+        // A seed whose artist iTunes files as Christian: a song known secular does not fit it.
+        val genres = mapOf("church" to "Christian & Gospel", "rocker" to "Rock")
+        val faith = SuggestionFit.seedProfile(n("Xq", "Church"), genres, k)
+        assertTrue(faith.target.christian)
+        assertFalse(SuggestionFit.fits(faith, n("Yy", "Rocker")))
+    }
+
+    @Test
+    fun `a taste context keeps every style the user really plays and nothing in between`() {
+        // 7 merengue, 2 bachata, 1 salsa: the playlist share (25 %) keeps only merengue; the taste share (15 %) keeps both.
+        val artists = listOf("a", "b", "c", "d", "e", "f", "g", "h", "i", "j")
+        val styles = listOf("merengue", "merengue", "merengue", "merengue", "merengue", "merengue", "merengue", "bachata", "bachata", "salsa")
+        val k = SuggestionFit.Knowledge(musicBrainzStyles = artists.zip(styles).toMap() + mapOf("u" to "cumbia", "k" to "bachata", "s" to "salsa"))
+        val entries = artists.map { n("Xq$it", it.uppercase()) }
+        assertEquals(setOf("merengue"), SuggestionFit.profileOf(entries, emptyMap(), knowledge = k).target.styles)
+        val taste = SuggestionFit.profileOf(entries, emptyMap(), knowledge = k, styleShare = SuggestionFit.TASTE_STYLE_SHARE)
+        assertEquals(setOf("merengue", "bachata"), taste.target.styles)
+        assertTrue(SuggestionFit.fits(taste, n("Kk", "K")))
+        assertFalse("one salsa among ten is not a cluster", SuggestionFit.fits(taste, n("Ss", "S")))
+        assertFalse(SuggestionFit.fits(taste, n("Uu", "U")))
+    }
+
     @Test
     fun `what is learned of the artists reads the list and judges a song whose title says nothing`() {
         val salsa = MusicStyle.fromText("salsa")!!
