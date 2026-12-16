@@ -48,15 +48,17 @@ import kotlinx.coroutines.launch
  * greys were taken down to black and its edges feathered into it), so nothing marks where the square video ends.
  */
 private val IntroGround = Color.Black
-private const val INTRO_MAX_MS = 2_200L
+private const val INTRO_MAX_MS = 1_400L
 private const val INTRO_START_MS = 6_000L
-private const val INTRO_FADE_MS = 700
+private const val INTRO_FADE_MS = 400
 
 /**
  * Owner 2026-12-16: the Aura animation he chose (res/raw/aura_intro.mp4) when the app opens from fully closed. Later the same day:
  * «solo la parte donde palpita dos veces con el sonido y luego entra la app» — the clip is now only his video's 2.15–3.50 s
  * (1.35 s: the logo's two beats with their two sound hits, then it settles), with a 0.12 s fade-in from black; the app enters after it.
  * The opening animation that came before the beats is gone on purpose.
+ * Row 1580 (owner, same day: «acelera la animación y quítale el audio … la percepción de iniciar rápido»): the clip plays at
+ * 1.5× (0.97 s) with no sound track, so it asks for no audio focus and never ducks the user's music.
  * [content] is the app, drawn underneath from the start; the intro covers it, then fades away when the
  * video ends (or at [INTRO_MAX_MS], or on a tap, or at once if the video cannot play). The square video keeps its proportions in
  * portrait and landscape (the shorter side), its edges blend into [IntroGround] around it. A SurfaceView, so the frames reach the screen in step with
@@ -146,7 +148,6 @@ private fun IntroOverlay(onDone: () -> Unit) {
                                 player.setAudioAttributes(attributes)
                                 player.setDisplay(holder)
                                 player.setOnPreparedListener {
-                                    runCatching { audio?.requestAudioFocus(focus) }
                                     it.start()
                                     playing = true
                                 }

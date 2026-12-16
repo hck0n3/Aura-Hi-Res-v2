@@ -69,4 +69,15 @@ class ColdStartIntroGuardTest {
         val cap = Regex("INTRO_MAX_MS = ([0-9_]+)L").find(intro)!!.groupValues[1].replace("_", "").toLong()
         assertTrue("cap $cap ms keeps the app waiting after the two beats", cap <= 2_500L)
     }
+
+    @Test
+    fun intro_is_fast_and_silent() {
+        // Row 1580 (owner 2026-12-16): «acelera la animación y quítale el audio» — 1.5× clip with no sound, no audio focus asked.
+        val intro = File(root, "app/src/main/kotlin/com/music/echo/ui/screens/AuraColdStartIntro.kt").readText()
+        assertTrue(!intro.contains("requestAudioFocus"))
+        val cap = Regex("INTRO_MAX_MS = ([0-9_]+)L").find(intro)!!.groupValues[1].replace("_", "").toLong()
+        assertTrue(cap <= 1_400L)
+        val clip = File(root, "app/src/main/res/raw/aura_intro.mp4").readBytes()
+        assertTrue("the clip carries a sound track", String(clip, Charsets.ISO_8859_1).indexOf("soun") < 0)
+    }
 }
