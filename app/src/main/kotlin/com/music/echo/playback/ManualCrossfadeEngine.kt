@@ -36,7 +36,7 @@ import timber.log.Timber
  *     runs once, as without the transition; the old song's own listen ends once, when its player is released;
  *  4. the new song loads (its own error recovery included: a refused link is refreshed, a dead song skipped) while the old
  *     one keeps playing; once the new one SOUNDS, the crossfade runs between them with the DJ filters, at the user's
- *     crossfade length. Nothing sounds silent unless the new song cannot start within [ManualDjTransition.MAX_LOAD_WAIT_MS].
+ *     crossfade length. Row 1591: the old song plays on as long as the new one needs; a new song that fails undoes the change (row 1592).
  *
  * Rows 1501-1506: a list without its song at once loads behind the old song too (an empty one leaves it playing), the
  * DJ mix is planned once the new song sounds, so is the old song's fade length, a new song that never sounded fades in when
@@ -300,7 +300,8 @@ internal fun MusicService.previousDuringManualHold(restartsPastThreshold: Boolea
  */
 internal fun MusicService.revertsHeldManualChangeOnFailure(): Boolean {
     val hold = manualHold ?: return false
-    if (hold.incoming !== player) return false
+    // Review: only while the old song is still held (it plays as it was); once they blend, the old one is fading out.
+    if (hold.incoming !== player || hold.blending) return false
     return revertManualCrossfade("incoming-failed")
 }
 

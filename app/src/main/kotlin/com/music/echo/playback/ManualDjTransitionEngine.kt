@@ -55,7 +55,7 @@ internal fun MusicService.tryManualDjChange(
         // a manual change still loads its song is not this: it loads on the new player and the old song keeps playing.
         val running = crossfadeJob
         val hold = manualHold
-        if (isCrossfading && running?.isActive == true && (hold == null || hold.blending) &&
+        if (isCrossfading && running?.isActive == true && (hold == null || hold.blending) && player.isPlaying &&
             ManualDjTransition.shouldTransition(
                 changesSong = changesSong(),
                 djOn = crossfadeDjHint,
@@ -69,7 +69,7 @@ internal fun MusicService.tryManualDjChange(
             )
         ) {
             traceCrossfade("manual-ends-mix", "held=${if (hold == null) 0 else 1}")
-            running.cancel()
+            crossfadeHurry = true // the blend finishes in ~320 ms (review of row 1593: never a cut)
             scope.launch {
                 running.join()
                 manualSongChange(changesSong, newQueue, landed, action)

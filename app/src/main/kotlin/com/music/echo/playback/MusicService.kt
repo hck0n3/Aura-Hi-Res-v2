@@ -957,6 +957,8 @@ class MusicService :
     val crossfadeOutgoingMetadata: kotlinx.coroutines.flow.StateFlow<iad1tya.echo.music.models.MediaMetadata?> =
         _crossfadeOutgoingMetadata.asStateFlow()
     internal var crossfadeJob: Job? = null
+    /** Review of row 1593: a manual change waits for the running blend to finish fast (CrossfadeEngine). */
+    internal var crossfadeHurry = false
 
     /**
      * Live playback position of the OUTGOING (fading) player, or null whenever there is no readable fade in
@@ -4642,6 +4644,8 @@ class MusicService :
             // had already paused during the retry storm, playWhenReady is false here and stopOnError()'s pause()
             // is a no-op (so the onPlayWhenReadyChanged handshake never fires) — in that case we must NOT re-arm
             // an auto-resume, or a reconnect would wrongly resume over the user's manual pause.
+            // Row 1592: a new song of a manual change that cannot load gives the old one back; no network wait.
+            if (revertsHeldManualChangeOnFailure()) { retryCount = 0; return }
             val wasPlaying = player.playWhenReady
             stopOnError()
             retryCount = 0
@@ -4743,10 +4747,10 @@ class MusicService :
 
         // Owner 2026-10-20: the chain used to end in a SILENT pause (his log: five unplayable videos in a row, then
         // nothing). One clear notice instead; the counter resets so a deliberate next tap works normally.
+        if (revertsHeldManualChangeOnFailure()) { consecutivePlaybackErr = 0; return } // row 1592
         if (SongModePlanning.skipChainExhausted(consecutivePlaybackErr, MAX_CONSECUTIVE_ERR)) {
             runCatching { Toast.makeText(this, R.string.skip_chain_stopped, Toast.LENGTH_LONG).show() }
         }
-        if (revertsHeldManualChangeOnFailure()) { consecutivePlaybackErr = 0; return } // row 1592
         Timber.tag(TAG).i("START_CAUSE=error_skip_chain_pause")
         if (player.playWhenReady) pausedByPlaybackFailure = true
         player.pause()

@@ -51,7 +51,7 @@ class ManualCrossfadeGuardTest {
         val overlap = entry.indexOf("if (fadesOut && tryManualCrossfade(newQueue = newQueue, action = action)) return true")
         assertTrue(overlap > entry.indexOf("val fadesOut = ManualDjTransition.fadesOut("))
         assertTrue(overlap < entry.indexOf("manualDjJob?.cancel()"))
-        assertTrue("after every gate of row 1307", overlap > entry.indexOf("if (!allowed) return false"))
+        assertTrue("after every gate of row 1307", overlap > entry.indexOf("if (!allowed) {") && entry.indexOf("if (!allowed) {") >= 0)
         // Row 1501: every list overlaps, with its song at once or not.
         assertFalse(engine.contains("songAtOnce"))
         // The copy has the same order but other window uids: a queue row falls back to its index only there.
@@ -316,13 +316,18 @@ class ManualCrossfadeGuardTest {
         val service = main("playback/MusicService.kt")
         val stop = service.substringAfter("internal fun stopOnError() {").substringBefore("player.pause()")
         assertTrue(stop.contains("if (revertsHeldManualChangeOnFailure()) return"))
-        val chain = service.substringBefore("Timber.tag(TAG).i(\"START_CAUSE=error_skip_chain_pause\")").takeLast(200)
-        assertTrue(chain.contains("revertsHeldManualChangeOnFailure()"))
+        assertTrue(service.contains("if (revertsHeldManualChangeOnFailure()) { consecutivePlaybackErr = 0; return } // row 1592\n        if (SongModePlanning.skipChainExhausted("))
+        assertTrue(service.contains("if (revertsHeldManualChangeOnFailure()) { retryCount = 0; return }"))
         val revert = main("playback/ManualCrossfadeEngine.kt").substringAfter("internal fun MusicService.revertsHeldManualChangeOnFailure(): Boolean {").substringBefore("\n}\n")
         assertTrue(revert.contains("revertManualCrossfade(\"incoming-failed\")"))
         // Row 1593: a change during a running blend ends it, then gets its own mix (never a bare change at the ramp's level).
         val door = main("playback/ManualDjTransitionEngine.kt").substringAfter("internal fun MusicService.tryManualDjChange(").substringBefore("val filter = playerDjFilters[p]")
-        assertTrue(door.contains("running.cancel()"))
+        assertTrue(door.contains("crossfadeHurry = true"))
+        assertFalse("never a cut of the old song", door.contains("running.cancel()"))
+        assertTrue("only a new song that already sounds", door.contains("(hold == null || hold.blending) && player.isPlaying &&"))
+        val loop = main("playback/CrossfadeEngine.kt")
+        assertTrue(loop.contains("if (crossfadeHurry && !outHeld) { outElapsed += durOut / 8; inElapsed += durIn / 8 }"))
+        assertTrue(loop.contains("crossfadeHurry = false\n            djOut?.stop()"))
         assertTrue(door.contains("running.join()\n                manualSongChange(changesSong, newQueue, landed, action)"))
         assertTrue("a held load still loads on the new player", door.contains("(hold == null || hold.blending)"))
     }

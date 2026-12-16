@@ -1477,6 +1477,9 @@ internal fun MusicService.performCrossfadeSwap() {
                 // back loud over the new one.
                 if (!outHeld && (if (manualSwap) fp?.playWhenReady == true && player.isPlaying else fp?.isPlaying == true)) outElapsed += dt
                 if (player.isPlaying) inElapsed += dt
+                // Review of row 1593: a manual change asked during this blend finishes it in about 320 ms (both fades run
+                // to their end) instead of cutting the old song or jumping the new one to full.
+                if (crossfadeHurry && !outHeld) { outElapsed += durOut / 8; inElapsed += durIn / 8 }
                 if (inElapsed > 0L) inSounded = true
                 // Outgoing counts as fully faded when it's gone (null/ended) — never stalls the loop. Row 1507: or parked at
                 // its end by pauseAtEndOfMediaItems (READY and paused there, never ENDED), e.g. an old song that ended during
@@ -1567,12 +1570,14 @@ internal fun MusicService.performCrossfadeSwap() {
                 if (manualSwap && !outHeld && outP >= 1f && !inSounded) break
                 // Row 1591: never while the old song is held: it plays on until the new one sounds (or fails: row 1592).
                 if (!outHeld && safety - heldMs > durIn + durOut + 30_000L) break // pathological stall — bail to cleanup
-                delay(40)
+                // Review of row 1591: a hold where nothing sounds (paused while the new song loads) ticks slowly.
+                delay(if (outHeld && fp?.isPlaying != true && !player.isPlaying) 500L else 40L)
             }
         } finally {
             // ALWAYS end the crossfade cleanly — even if it's cancelled (skip/stop) mid-fade, which
             // throws from delay() and would otherwise skip the restore and leave the surviving player
             // silent for the rest of the session. Restore it to the user's real volume + tear down.
+            crossfadeHurry = false
             djOut?.stop()
             djIn?.stop()
             runCatching { djInPlayer.removeListener(djReleaseListener) }
