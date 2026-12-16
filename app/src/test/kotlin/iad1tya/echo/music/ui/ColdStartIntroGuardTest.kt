@@ -39,7 +39,22 @@ class ColdStartIntroGuardTest {
         assertTrue(intro.contains("delay(INTRO_MAX_MS)"))
         assertTrue(intro.contains("runCatching { player.release() }"))
         assertTrue(intro.contains("abandonAudioFocusRequest(focus)"))
-        // A TextureView (the fade applies to it), never a SurfaceView or a VideoView.
-        assertFalse(intro.contains("SurfaceView(") || intro.contains("VideoView("))
+        // Row 1356: a SurfaceView, never a TextureView (its frames wait for the busy main thread at cold start and fall behind
+        // the sound); the poster (the video's own last frame) covers it before the first frame and during the fade.
+        assertTrue(intro.contains("SurfaceView(ctx)"))
+        assertFalse(intro.contains("TextureView") || intro.contains("VideoView("))
+        assertTrue(intro.contains("MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START"))
+        assertTrue(intro.contains("if (!rendering || ending)"))
+        assertTrue(intro.contains("it.visibility = if (ending) View.INVISIBLE else View.VISIBLE"))
+        assertTrue(File(root, "app/src/main/res/drawable-nodpi/aura_intro_poster.webp").isFile)
+    }
+
+    @Test
+    fun `Android 12 launch splash is black with no icon, so only the video shows`() {
+        val styles = File(root, "app/src/main/res/values/styles.xml").readText()
+        val theme = styles.substringAfter("<style name=\"Theme.echomusic\"").substringBefore("</style>")
+        assertTrue(theme.contains("android:windowSplashScreenBackground\" tools:ignore=\"NewApi\">#000000"))
+        assertTrue(theme.contains("android:windowSplashScreenAnimatedIcon\" tools:ignore=\"NewApi\">@drawable/aura_splash_blank"))
+        assertTrue(theme.contains("android:windowBackground\">#000000"))
     }
 }
