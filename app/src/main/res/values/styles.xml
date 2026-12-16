@@ -6,7 +6,9 @@
         <item name="android:windowMinWidthMinor">100%</item>
         <item name="android:windowMinWidthMajor">100%</item>
         <item name="android:windowNoTitle">true</item>
-        <item name="android:windowBackground">#ffffff</item>
+        <!-- Owner 2026-12-16: black, so the launch (Android's own splash and the first frame) leads straight into the black
+             cold-start intro, never a white flash before it. -->
+        <item name="android:windowBackground">#000000</item>
         <item name="android:enforceNavigationBarContrast" tools:ignore="NewApi">false</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
