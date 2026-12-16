@@ -37,8 +37,11 @@ import iad1tya.echo.music.R
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** The intro's own background (its corners), so the area around the square video is the same colour: no bars, no seam. */
-private val IntroGround = Color(0xFF08090E)
+/**
+ * Pure black, like the video's own background (owner 2026-12-16: «la mejor adaptación» to a black background — the asset's dark
+ * greys were taken down to black and its edges feathered into it), so nothing marks where the square video ends.
+ */
+private val IntroGround = Color.Black
 private const val INTRO_MAX_MS = 3_600L
 private const val INTRO_FADE_MS = 280
 
