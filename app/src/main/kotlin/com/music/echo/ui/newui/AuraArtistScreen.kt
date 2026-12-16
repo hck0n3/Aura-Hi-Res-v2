@@ -2001,7 +2001,9 @@ private fun AuraArtistHero(
             val heroHaze = remember { HazeState() }
             // Lean mode (registry 395): no blur sampling, a smaller decode — the hero keeps its scrim and its dissolve.
             val lean = rememberLeanMode()
-            Box(modifier = Modifier.fillMaxSize().then(if (lean) Modifier else Modifier.hazeSource(heroHaze))) {
+            // Row 1383: the «light effects» tier drops the hero band's blur too (the scrim and the dissolve stay).
+            val heroBlurOff = lean || iad1tya.echo.music.utils.rememberAuraLightTier()
+            Box(modifier = Modifier.fillMaxSize().then(if (heroBlurOff) Modifier else Modifier.hazeSource(heroHaze))) {
                 // Row 1298 third review: once the photo's own picture is on screen, the press's picture leaves for good.
                 var photoShown by remember { mutableStateOf(false) }
                 AuraCover(
@@ -2049,7 +2051,7 @@ private fun AuraArtistHero(
                         alpha = (scrolled / topBlurStripPx.coerceAtLeast(1f)).coerceIn(0f, 1f)
                     }
                     .then(
-                        if (lean) {
+                        if (heroBlurOff) {
                             Modifier
                         } else if (!blurMovingMedia && backgroundVideoUrl != null && showBackgroundVideo) {
                             // Row 876: a hero that never scrolls away must not re-blur every video frame (rule 7).

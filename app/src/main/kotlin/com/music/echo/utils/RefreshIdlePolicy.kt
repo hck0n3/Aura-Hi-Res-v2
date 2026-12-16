@@ -77,8 +77,15 @@ class RefreshIdlePolicy {
          * Rest only where the switch can be proven seamless ([seamless] needs `getAlternativeRefreshRates()`, API 31).
          * Below that a 60 Hz rest mode may sit in another config group and blink on every switch, so the window keeps
          * the request it always had.
+         *
+         * Row 1381 (owner 2026-12-16: «tiene que sincronizar con la tasa de refresco… cuando sea posible»): the window no
+         * longer drops to [REST_HZ] while it is on screen, on any API level. It keeps the panel's top mode within the
+         * device's own ceiling (battery saver, heat: [RefreshRatePlanning.ceilingHz]) and leaves idling to the panel and
+         * the system (an LTPO panel lowers its rate by itself when nothing draws). The «alta tasa de refresco» switch off
+         * still means 60 Hz. The state machine above stays wired, so a rest can be brought back here alone.
          */
-        fun restAllowed(sdkInt: Int): Boolean = sdkInt >= 31
+        @Suppress("UNUSED_PARAMETER")
+        fun restAllowed(sdkInt: Int): Boolean = false
 
         /** The ceiling to ask for: the device's own (heat, battery saver) while active, at most [REST_HZ] at rest. */
         fun ceilingHz(active: Boolean, systemCeilingHz: Float): Float =

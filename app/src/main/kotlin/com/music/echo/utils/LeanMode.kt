@@ -2,6 +2,8 @@ package iad1tya.echo.music.utils
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import iad1tya.echo.music.constants.HighPerformanceModeKey
 
 /**
@@ -34,4 +36,16 @@ object LeanMode {
 fun rememberLeanMode(): Boolean {
     val on by rememberPreference(HighPerformanceModeKey, false)
     return on
+}
+
+/**
+ * Row 1383: the «light effects» tier ([DeviceCapabilities.lightEffects]) for composables. The effects it drops — the blur
+ * outside the mini player and the bottom bar, animated artwork and backgrounds, the ground's light and grain — test it
+ * NEXT TO [rememberLeanMode], never instead of it: what only the Modo alto rendimiento changes (image sizes, transitions)
+ * keeps reading [rememberLeanMode] alone.
+ */
+@Composable
+fun rememberAuraLightTier(): Boolean {
+    val context = LocalContext.current
+    return remember(context) { DeviceCapabilities.lightEffects(context) }
 }

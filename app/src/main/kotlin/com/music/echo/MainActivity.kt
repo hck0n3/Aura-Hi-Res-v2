@@ -811,6 +811,25 @@ class MainActivity : ComponentActivity() {
                 }
         }
 
+        // Row 1383: the «light effects» tier, read once before the first ground is drawn (its draw code has no Context).
+        iad1tya.echo.music.utils.DeviceCapabilities.lightEffects(this)
+
+        // Row 1382: the refresh request from the first screen, also the terms, welcome and licence gates in front of the app
+        // (the composition below only asserts it once echomusicApp is reached). Read off the main thread, once; the same rule
+        // as echomusicApp (switch, and 60 Hz on TV / car with the Modo alto rendimiento), which takes over when it composes.
+        lifecycleScope.launch {
+            val prefs = withContext(Dispatchers.IO) { dataStore.data.first() }
+            if (refreshEnabled != null) return@launch
+            val highPerfTvOrCar = prefs[iad1tya.echo.music.constants.HighPerformanceModeKey] == true &&
+                iad1tya.echo.music.utils.DeviceForm.isTvOrCar(this@MainActivity)
+            refreshEnabled = (prefs[EnableHighRefreshRateKey] ?: true) && !highPerfTvOrCar
+            refreshSystemCeiling = iad1tya.echo.music.utils.RefreshRatePlanning.ceilingHz(
+                (getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager)?.isPowerSaveMode == true,
+                iad1tya.echo.music.utils.ThermalManager.thermalStatus.value,
+            )
+            reapplyRefreshRate()
+        }
+
         // Owner 2026-12-16: his Aura animation (3 s, with sound) when the app opens from fully closed: the first activity of the
         // process, opened from the launcher icon — never on a rotation, a return from the background, a notification, a widget
         // or a shared link (those open the app with something else to do, or music already playing).
@@ -2230,7 +2249,7 @@ class MainActivity : ComponentActivity() {
 
 
                 val pauseListenHistory by rememberPreference(PauseListenHistoryKey, defaultValue = false)
-                val eventCount by database.eventCount().collectAsState(initial = 0)
+                val eventCount by remember(database) { database.eventCount() }.collectAsState(initial = 0)
                 val showHistoryButton = remember(pauseListenHistory, eventCount) {
                     !(pauseListenHistory && eventCount == 0)
                 }

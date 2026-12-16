@@ -486,14 +486,15 @@ private fun AuraPlayerShape(
     // (Player.kt:2006) — one source of truth, so the surfaced button and the menu row can never disagree.
     val disliked by playerConnection.currentSongDisliked.collectAsState()
     val automix by playerConnection.service.automixItems.collectAsState()
-    val currentFormatEntity by database.format(mediaMetadata?.id).collectAsState(initial = null)
+    val currentFormatEntity by remember(database, mediaMetadata?.id) { database.format(mediaMetadata?.id) }.collectAsState(initial = null)
     val downloadUtil = LocalDownloadUtil.current
-    val download by downloadUtil.getDownload(mediaMetadata?.id ?: "")
+    val download by remember(downloadUtil, mediaMetadata?.id) { downloadUtil.getDownload(mediaMetadata?.id ?: "") }
         .collectAsState(initial = null)
-    val videoCompanionDownload by downloadUtil
-        .getDownload(mediaMetadata?.id?.let { videoDownloadMediaId(it) } ?: "")
-        .collectAsState(initial = null)
-    val liveDownloadProgress by downloadUtil.liveProgress.collectAsState()
+    val videoCompanionDownload by remember(downloadUtil, mediaMetadata?.id) {
+        downloadUtil.getDownload(mediaMetadata?.id?.let { videoDownloadMediaId(it) } ?: "")
+    }.collectAsState(initial = null)
+    val liveDownloadProgressState = downloadUtil.liveProgress.collectAsState()
+    val liveDownloadProgress by liveDownloadProgressState
     val downloadsPaused by downloadUtil.downloadsPaused.collectAsState()
     val pendingDownloadIds by PendingDeferredDownloads.pendingIds.collectAsState()
     val liveExportProgress by AudioExportService.liveProgress.collectAsState()
@@ -2129,9 +2130,12 @@ private fun AuraPlayerShape(
                         download?.state == Download.STATE_QUEUED ||
                             download?.state == Download.STATE_DOWNLOADING
                         )
+                    val heartLivePercent by remember(liveDownloadProgressState, heartSongId) {
+                        derivedStateOf { heartSongId?.let { liveDownloadProgressState.value[it] } }
+                    }
                     val heartDownloadFill = auraLikeDownloadFill(
                         transferring = heartTransferring,
-                        livePercent = heartSongId?.let { liveDownloadProgress[it] },
+                        livePercent = heartLivePercent,
                         downloadPercent = download?.percentDownloaded,
                     )
                     // Owner 2026-12-09 (registry 1035): «todo lo que marqué lo quiero a la misma altura, para que el nombre de la
@@ -2975,12 +2979,18 @@ private fun AuraPlayerShape(
                         val downloadBusy = downloadActive || downloadDeferred
                         val downloadDone = isPhoneTrack ||
                             audioDl?.state == Download.STATE_COMPLETED
+                        val liveAudioPct by remember(liveDownloadProgressState, songId) {
+                            derivedStateOf { liveDownloadProgressState.value[songId] }
+                        }
+                        val liveVideoPct by remember(liveDownloadProgressState, songId) {
+                            derivedStateOf { liveDownloadProgressState.value[videoDownloadMediaId(songId)] }
+                        }
                         val downloadProgressFraction = run {
-                            val audioPct = liveDownloadProgress[songId]
+                            val audioPct = liveAudioPct
                                 ?: audioDl?.percentDownloaded
                                 ?: -1f
                             val videoPct = if (isVideo) {
-                                liveDownloadProgress[videoDownloadMediaId(songId)]
+                                liveVideoPct
                                     ?: videoDl?.percentDownloaded
                                     ?: -1f
                             } else {

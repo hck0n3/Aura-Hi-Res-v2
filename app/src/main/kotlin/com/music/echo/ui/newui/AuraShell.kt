@@ -1084,8 +1084,11 @@ fun AuraMiniPlayer(
     val songLiked = currentSongForLike?.song?.liked == true
     val downloadUtil = LocalDownloadUtil.current
     val miniSongId = mediaMetadata?.id
-    val miniDownload by downloadUtil.getDownload(miniSongId ?: "").collectAsState(initial = null)
-    val liveDownloadProgress by downloadUtil.liveProgress.collectAsState()
+    val miniDownload by remember(downloadUtil, miniSongId) { downloadUtil.getDownload(miniSongId ?: "") }.collectAsState(initial = null)
+    val liveDownloadProgress = downloadUtil.liveProgress.collectAsState()
+    val miniLivePercent by remember(liveDownloadProgress, miniSongId) {
+        derivedStateOf { miniSongId?.let { liveDownloadProgress.value[it] } }
+    }
     val downloadsPaused by downloadUtil.downloadsPaused.collectAsState()
     val miniOnPhone = miniSongId != null &&
         !miniSongId.isCloudMediaId() &&
@@ -1096,7 +1099,7 @@ fun AuraMiniPlayer(
         )
     val miniHeartDownloadFill = auraLikeDownloadFill(
         transferring = miniHeartTransferring,
-        livePercent = miniSongId?.let { liveDownloadProgress[it] },
+        livePercent = miniLivePercent,
         downloadPercent = miniDownload?.percentDownloaded,
     )
     // Row 795: «SIN CONEXIÓN» in the artist line while the player goes on with offline music only (from the service's flow).

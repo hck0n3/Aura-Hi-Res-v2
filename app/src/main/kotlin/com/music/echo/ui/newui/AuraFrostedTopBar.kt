@@ -441,7 +441,8 @@ private const val SCRIM_STOPS = 16
  */
 @Composable
 private fun auraTopFadeGlassOn(phoneDetail: Boolean = false): Boolean =
-    (LocalShellHazeState.current != null || phoneDetail) && isGlassSupported() && !rememberLeanMode()
+    (LocalShellHazeState.current != null || phoneDetail) && isGlassSupported() && !rememberLeanMode() &&
+        !iad1tya.echo.music.utils.rememberAuraLightTier()
 
 /**
  * Row 1064 (owner 2026-12-10, beta9: «la parte de arriba tiene un blur y cuando me desplazo hacia abajo se quita, y no debería

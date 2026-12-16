@@ -130,7 +130,9 @@ class AuraTopPicksExtrasGuardTest {
         val art = main("ui/newui/AuraTopPickMoodArt.kt")
         assertTrue(art.contains("private const val AURA_MOOD_FRAME_GAP_MS = 25L"))
         assertEquals("one loop", 1, Regex(Regex.escape("LaunchedEffect(")).findAll(art).count())
-        assertTrue("stops when not animating", art.contains("LaunchedEffect(key, animate) {\n        if (!animate) return@LaunchedEffect"))
+        // Row 1383: also still on a «light effects» phone.
+        assertTrue(art.contains("val moving = animate && !iad1tya.echo.music.utils.rememberAuraLightTier()"))
+        assertTrue("stops when not animating", art.contains("LaunchedEffect(key, moving) {\n        if (!moving) return@LaunchedEffect"))
         assertTrue(art.contains("delay(AURA_MOOD_FRAME_GAP_MS)"))
         assertFalse(art.contains("rememberInfiniteTransition"))
         val picks = main("ui/newui/AuraTopPicks.kt")
