@@ -56,11 +56,16 @@ class SessionStyleWiringTest {
         assertTrue(gate.contains("iad1tya.echo.music.reco.ListenBrainzSimilar.ensureStyles(this@startSeedArtistStudy, listOf(seed.name)) {\n                                    queueGeneration == generation"))
         assertTrue(gate.contains("iad1tya.echo.music.reco.ListenBrainzSimilar.unansweredStyles(\n                service,"))
         val drop = gate.substringAfter("private suspend fun MusicService.dropQueuedOffStyle(").substringBefore("\n}\n")
-        // Only songs the gate added, never the next one (preload / crossfade), only for this queue, counts in the log.
+        // Only songs the gate added, never the next one while preloaded or in a crossfade, only for this queue, counts in the log.
         assertTrue(drop.contains("filter { it.mediaId in st.gatedIds }"))
-        // Row 1423 (replaces row 1416's index walk): the songs after the next one in PLAY order (shuffle-aware), the next one spared.
-        assertTrue(drop.contains("indicesInPlayOrder(forward = true).orEmpty().drop(1)"))
-        assertTrue(drop.contains("val removed = removeQueuedAfterCurrent(drop, spareNext = true)"))
+        // Row 1423 (replaces row 1416's index walk): the songs in PLAY order (shuffle-aware). Row 1460 (replaces row 1423's «always
+        // spared»): the next one is spared only while the crossfade has it preloaded or is fading into it, as the user's correction.
+        assertTrue(drop.contains("val spareNext = isCrossfading || fadingPlayer != null || secondaryPlayer != null"))
+        assertTrue(drop.contains("indicesInPlayOrder(forward = true).orEmpty().drop(if (spareNext) 1 else 0)"))
+        assertTrue(drop.contains("val removed = removeQueuedAfterCurrent(drop, spareNext = isCrossfading || fadingPlayer != null || secondaryPlayer != null)"))
+        assertFalse(drop.contains("spareNext = true"))
+        assertTrue(drop.contains("if (removed > 0 && nextAfter != nextBefore) scheduleCrossfade()"))
+        assertTrue("the queue never ends", drop.contains("if (removed > 0 && !player.hasNextMediaItem()) startRadioSeamlessly()"))
         assertFalse(drop.contains("player.currentMediaItemIndex + 2"))
         // Row 1424 (replaces row 1416's guard): the session's styles are read when the answer lands, and an exact correction of the
         // user judges even when the queue locked no style yet.
@@ -90,10 +95,13 @@ class SessionStyleWiringTest {
         assertTrue(gate.contains("st.writeFor(generation) { st.keptSeeds = seeds }"))
         val engine = main("playback/RadioContinuationEngine.kt")
         assertTrue(engine.contains("current = if (inCollection()) seedVideoId else iad1tya.echo.music.reco.SessionStyle.driftProofSeed("))
-        assertTrue(engine.contains("if (inCollection() || seed in exactStyle.keptSeeds) contextSeedHistory.add(seed)"))
+        // Row 1462: a seed spent again moves to the end of the history, which keeps the order spent.
+        assertTrue(engine.contains("if (inCollection() || seed in exactStyle.keptSeeds) contextSeedHistory.apply { remove(seed); add(seed) }"))
+        assertTrue(main("playback/MusicService.kt").contains("internal val contextSeedHistory = LinkedHashSet<String>()"))
         // Row 1415: never a kept seed already spent (the anchor among them); the history starts afresh with every queue.
-        assertTrue(engine.contains("val radioSeed = iad1tya.echo.music.reco.SessionStyle.driftProofSeed(\n            seedVideoId, exactStyle.keptSeeds, contextSeedHistory + listOfNotNull(radioAnchorId),"))
-        assertTrue(engine.contains("                    seedVideoId, exactStyle.keptSeeds, contextSeedHistory + listOfNotNull(radioAnchorId),"))
+        // Row 1462: the anchor first, then the seeds in the order spent (oldest first).
+        assertTrue(engine.contains("var radioSeed = iad1tya.echo.music.reco.SessionStyle.driftProofSeed(\n            seedVideoId, exactStyle.keptSeeds, listOfNotNull(radioAnchorId) + contextSeedHistory,"))
+        assertTrue(engine.contains("                    seedVideoId, exactStyle.keptSeeds, listOfNotNull(radioAnchorId) + contextSeedHistory,"))
         assertTrue(engine.split("if (contextSeedHistoryPool !== radioSeedPool || contextSeedHistoryGeneration != queueGeneration) {").size == 3)
         assertFalse(engine.contains("if (contextSeedHistoryPool !== radioSeedPool) {"))
     }
@@ -129,12 +137,14 @@ class SessionStyleWiringTest {
         assertTrue(service.contains("queueAddedIds.addAll(build.fill.mapNotNull { it.mediaId })"))
         assertTrue(service.contains("queueAddedIds.addAll(items.mapNotNull { it.mediaId }) // Row 1425: the queue's pick, not the user's"))
         assertTrue(service.contains("(queue.automaticRadio || queue.isSongRadio || mixFromSong)"))
-        assertTrue(service.contains("(queue as? YouTubeQueue)?.metricsPlaylistId?.startsWith(\"RD\") == true"))
+        // Row 1429 (narrows row 1425): only a mix started from a song the user tapped, never a curated list or a mix he opened.
+        assertTrue(service.contains("                queue.preloadItem != null &&\n                (queue as? YouTubeQueue)?.metricsPlaylistId?.let { it.startsWith(\"RD\") && !it.startsWith(\"RDCLAK\") && !it.startsWith(\"RDTMAK\") } == true"))
+        assertFalse(service.contains("(queue as? YouTubeQueue)?.metricsPlaylistId?.startsWith(\"RD\") == true"))
         val swap = service.substringAfter("private fun applyOfflineSwap(").substringBefore("\n    }\n")
         assertTrue(swap.contains("val historyKept = contextSeedHistoryGeneration == queueGeneration"))
         assertTrue(swap.contains("if (historyKept) contextSeedHistoryGeneration = queueGeneration"))
         val engine = main("playback/RadioContinuationEngine.kt")
-        assertTrue(engine.contains("radioSeed?.let { contextSeedHistory.add(it) }"))
+        assertTrue(engine.contains("radioSeed?.let { contextSeedHistory.apply { remove(it); add(it) } }"))
     }
 
     @Test
@@ -266,5 +276,54 @@ class SessionStyleWiringTest {
         assertTrue(service.contains("(radioAnchorId != null && q.metricsPlaylistId.let { it == null || it.startsWith(\"RD\") })"))
         // Its first list: only a playlist that is not a radio («RD…») is left unjudged.
         assertTrue(service.contains("val playlistTap = (queue as? YouTubeQueue)?.metricsPlaylistId?.let { !it.startsWith(\"RD\") } == true"))
+    }
+
+    // Row 1428: the crossfade's preloaded incoming player copies the whole queue and becomes the live one at the swap, so the songs
+    // the gate removes leave that copy too (else they came back after the swap), and the preload stays reusable (row 1260).
+    @Test
+    fun `songs the gate removes also leave the crossfade's preloaded copy of the queue`() {
+        val gate = main("playback/ExactStyleGate.kt")
+        val remove = gate.substringAfter("private fun MusicService.removeQueuedAfterCurrent(").substringBefore("\n}\n")
+        assertTrue(remove.contains("val sec = secondaryPlayer?.takeIf { s ->"))
+        assertTrue(remove.contains("!isCrossfading && secondaryTimelineVersion == timelineVersion && s.mediaItemCount == player.mediaItemCount &&"))
+        assertTrue(remove.contains("s.currentMediaItemIndex !in targets && targets.all { s.getMediaItemAt(it).mediaId == player.getMediaItemAt(it).mediaId }"))
+        assertTrue(remove.contains("targets.forEach { sec.removeMediaItem(it) }"))
+        assertTrue(remove.contains("secondaryTimelineVersion = timelineVersion"))
+        assertTrue("the live queue first, then the copy", remove.indexOf("targets.forEach { player.removeMediaItem(it) }") < remove.indexOf("targets.forEach { sec.removeMediaItem(it) }"))
+        // The reuse check it keeps passing, and the swap that makes the copy the live queue.
+        val engine = main("playback/CrossfadeEngine.kt")
+        assertTrue(engine.contains("timelineVersionUnchanged = secondaryTimelineVersion == timelineVersion,"))
+        assertTrue(engine.contains("    secondaryTimelineVersion = timelineVersion\n"))
+        assertTrue(engine.contains("    player = nextPlayer\n"))
+    }
+
+    // Row 1461: the gate's removals keep the shuffle order, as TASTE_REACT (row 1218) does: only the removal's own mark goes.
+    @Test
+    fun `the gate's removals do not re-draw the shuffle order at the next song`() {
+        val gate = main("playback/ExactStyleGate.kt")
+        val remove = gate.substringAfter("private fun MusicService.removeQueuedAfterCurrent(").substringBefore("\n}\n")
+        assertTrue(remove.contains("val shuffleStaleBefore = shuffleOrderStale\n    targets.forEach { player.removeMediaItem(it) }\n    if (targets.isNotEmpty()) shuffleOrderStale = shuffleStaleBefore"))
+        val service = main("playback/MusicService.kt")
+        assertTrue(service.contains("if (keepShuffleOrderAfterDrops(shuffleOrderBefore, plan.target)) shuffleOrderStale = shuffleStaleBefore"))
+        assertTrue(service.contains("@Volatile internal var shuffleOrderStale = true"))
+    }
+
+    // Row 1463: with the session's style unknown, the anchor (the one song the user chose) is looked up first, so its style can lock.
+    @Test
+    fun `with the session's style unknown the anchor's artist is asked first`() {
+        val gate = main("playback/ExactStyleGate.kt")
+        val first = gate.indexOf("if (queueExternalSourcesHint && !dataSaver && !styleFree && requested == null && sessionTarget.isNullOrEmpty() &&\n        anchorText != null && anchorArtist != null && styleOf(anchorText) == null\n    ) {")
+        val fillers = gate.indexOf("if (queueExternalSourcesHint && !dataSaver && !styleFree && requested == null && !sessionTarget.isNullOrEmpty()) {")
+        assertTrue(first > 0 && first < fillers)
+        assertTrue(gate.contains("val anchorText = if (collection) null else anchor?.trackText()"))
+        val block = gate.substring(first, fillers)
+        assertTrue(block.contains("iad1tya.echo.music.reco.ListenBrainzSimilar.unansweredStyles(service, listOf(anchorArtist))"))
+        assertTrue(block.contains("iad1tya.echo.music.reco.SessionStyle.styleLookups(unanswered, st.styleLookupsAsked, 1)"))
+        assertTrue(block.contains("st.styleLookupsAsked.add(iad1tya.echo.music.reco.DeezerRelated.key(it))"))
+        assertTrue(block.contains("iad1tya.echo.music.reco.ListenBrainzSimilar.ensureStyles(service, ask) { queueGeneration == generation }"))
+        assertFalse("no log of a name", block.contains("Timber"))
+        // The learned style is read back through the artist's style, and the first styles known lock the queue (row 599).
+        assertTrue(gate.contains("?: ArtistStyleMemory.key(artist)?.let { tagStyles[it] }"))
+        assertTrue(gate.contains("styles = styleOf(t)?.let { setOf(it) },"))
     }
 }

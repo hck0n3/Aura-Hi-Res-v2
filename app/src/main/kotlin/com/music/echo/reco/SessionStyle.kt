@@ -97,12 +97,16 @@ object SessionStyle {
 
     /**
      * The song a re-seed of a one-song queue grows from once its anchor is spent: a kept, fitting song not used yet ([used]: the seeds
-     * already spent, the anchor among them) — row 1415: a spent one only when every kept song is spent. Row 1422: then [current] only
-     * when it is one of [kept], else the newest kept song: [current] may be a filler the gate let in, and its radio is the drift.
-     * [current] only when nothing was kept yet (the song the re-seed used before row 1410).
+     * already spent, the anchor among them, the one spent longest ago first) — row 1415: a spent one only when every kept song is spent.
+     * Row 1462 (replaces row 1422's «the playing kept song, else the newest kept»): then the kept song spent longest ago, so the
+     * re-seeds rotate through every kept song instead of repeating the one just spent; never a filler the gate let in, whose radio is
+     * the drift. [current] only when nothing was kept yet (the song the re-seed used before row 1410).
      */
-    fun driftProofSeed(current: String?, kept: List<String>, used: Set<String>): String? =
-        kept.firstOrNull { it !in used } ?: current?.takeIf { it in kept } ?: kept.firstOrNull() ?: current
+    fun driftProofSeed(current: String?, kept: List<String>, used: Collection<String>): String? {
+        kept.firstOrNull { it !in used }?.let { return it }
+        val order = used.toList()
+        return kept.minByOrNull { order.lastIndexOf(it) } ?: current
+    }
 
     /** A song already queued by the gate, as the tail check sees it. */
     data class Queued(val id: String, val style: String?, val ownArtist: Boolean)

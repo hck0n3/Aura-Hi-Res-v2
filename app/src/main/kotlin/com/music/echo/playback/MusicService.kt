@@ -1306,7 +1306,8 @@ class MusicService :
     // re-seed of the same collection opens new YouTube mixes instead of re-fetching the ones whose songs
     // the no-repeat memory already burned. Tied to the identity of [radioSeedPool]: a new collection (any
     // site that reassigns the pool) starts a fresh history without needing its own reset line.
-    internal val contextSeedHistory = HashSet<String>()
+    // Row 1462: in the order spent (a seed spent again moves to the end), so a re-seed can rotate to the one spent longest ago.
+    internal val contextSeedHistory = LinkedHashSet<String>()
     // The queue being restored at boot, until the player-STATE restore has applied its saved index and
     // shuffle to it (see the wait in onCreate). Main-thread only.
     private var pendingRestoreQueue: iad1tya.echo.music.playback.queues.Queue? = null
@@ -6468,9 +6469,12 @@ class MusicService :
             radioSeedTitle = if (queue is iad1tya.echo.music.playback.queues.YouTubeQueue) null else initialStatus.title
             // A tapped song's radio is the infinite queue's first batch (row 311): its songs are queue picks too.
             // Row 1425: and the first batch of a YouTube mix («RD…») started from a song, whose next pages already count as the queue's.
+            // Row 1429: only a mix started from a song the user tapped (its preload item), never a curated list (RDCLAK/RDTMAK) or a
+            // mix the user opened himself (an artist's radio/shuffle, a new-release mix): those songs are the user's choice.
             val started = player.currentMediaItem?.mediaId
             val mixFromSong = started != null && !started.isLocalMediaId() && !started.startsWith("http", ignoreCase = true) &&
-                (queue as? YouTubeQueue)?.metricsPlaylistId?.startsWith("RD") == true
+                queue.preloadItem != null &&
+                (queue as? YouTubeQueue)?.metricsPlaylistId?.let { it.startsWith("RD") && !it.startsWith("RDCLAK") && !it.startsWith("RDTMAK") } == true
             if (!isRestore && queue is YouTubeQueue && initialStatus.items.size > 1 &&
                 (queue.automaticRadio || queue.isSongRadio || mixFromSong)
             ) {
