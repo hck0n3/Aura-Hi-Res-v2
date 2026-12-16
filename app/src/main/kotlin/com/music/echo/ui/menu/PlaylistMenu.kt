@@ -583,10 +583,14 @@ fun PlaylistMenu(
                     // songs), so wiping the map would bring the playlist back EMPTY.
                     update(playlist.playlist.copy(bookmarkedAt = null))
                 } else {
-                    if (playlist.playlist.bookmarkedAt != null) {
+                    // Row 1443: only a saved list someone else owns is un-saved; the user's own list is deleted on the account
+                    // (YouTube.deletePlaylist below), and un-saving it as well raced that delete.
+                    if (playlist.playlist.bookmarkedAt != null && !playlist.playlist.isEditable) {
                         update(playlist.playlist.toggleLike())
                     }
                     delete(playlist.playlist)
+                    // Row 1441: the songs it kept out of the sync need no remembering.
+                    iad1tya.echo.music.utils.PlaylistLocalRemovals.forgetList(context, playlist.playlist.id)
                 }
             }
         }
@@ -607,6 +611,16 @@ fun PlaylistMenu(
                     Spacer(Modifier.height(8.dp))
                     Text(
                         text = stringResource(R.string.delete_playlist_only_local_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 18.dp)
+                    )
+                }
+                // Row 1443: a synced list while signed out (or in guest mode) says why there is no account option.
+                if (listBrowseId != null && ytBrowseId == null) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = stringResource(R.string.delete_playlist_sign_in_note),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 18.dp)

@@ -1998,9 +1998,15 @@ class SyncUtils @Inject constructor(
                         .sortedBy { it.map.position }
                     val localIds = localRows.map { it.song.id }
                     // Row 1440 (owner 2026-12-16): songs removed «Solo de Aura» stay out of the local list while the account
-                    // copy keeps them; one the local list has again is no longer hidden.
-                    val hiddenLocally = PlaylistLocalRemovals.hidden(context, playlistId, localIds)
-                    val songs = if (hiddenLocally.isEmpty()) fetched else fetched.filter { it.id !in hiddenLocally }
+                    // copy keeps them; one the local list has again is no longer hidden. Row 1441: matched by entry id when
+                    // known (one of two copies), and forgotten here once the account copy (read in full above) no longer has it.
+                    val hiddenLocally = PlaylistLocalRemovals.reconcile(
+                        context,
+                        playlistId,
+                        localRows.map { it.song.id to it.map.setVideoId },
+                        fetched.map { it.id to it.setVideoId },
+                    )
+                    val songs = if (hiddenLocally.isEmpty()) fetched else fetched.filterNot { PlaylistLocalRemovals.isHidden(hiddenLocally, it.id, it.setVideoId) }
                     val remoteIds = songs.map { it.id }
 
                     if (remoteIds == localIds) {
@@ -2060,7 +2066,6 @@ class SyncUtils @Inject constructor(
                     // reads inside the transaction). This whole playlist rebuild is already one transaction,
                     // so Room still emits a single time — the win here is dropping the N+1 reads.
                     val existing = loadExistingSongs(remoteIds)
-                    PlaylistLocalRemovals.keepOnly(context, playlistId, hiddenLocally)
                     database.withTransaction {
                         database.clearPlaylist(playlistId)
                         songs.forEachIndexed { idx, song ->
