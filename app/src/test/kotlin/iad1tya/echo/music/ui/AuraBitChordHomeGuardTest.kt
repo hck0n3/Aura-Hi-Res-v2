@@ -120,7 +120,7 @@ class AuraBitChordHomeGuardTest {
         }
         assertEquals("one frame loop", 1, Regex(Regex.escape("withFrameNanos {")).findAll(art).count())
         val loopFn = art.substringAfter("private fun auraArtLoopPhase(").substringBefore("\n}\n")
-        assertTrue(loopFn.contains("withFrameNanos {") && loopFn.contains("if (!animate) return@LaunchedEffect"))
+        assertTrue(loopFn.contains("withFrameNanos {") && loopFn.contains("val moving = animate && !iad1tya.echo.music.utils.rememberAuraLightTier()") && loopFn.contains("if (!moving) return@LaunchedEffect"))
         assertEquals("both drawings hold still under the blur", 2,
             Regex(Regex.escape("animate && !quiet.underTopFade)")).findAll(art).count())
         assertEquals("both drawings carry the watch", 2,

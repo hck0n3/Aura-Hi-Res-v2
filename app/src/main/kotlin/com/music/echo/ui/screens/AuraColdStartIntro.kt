@@ -57,7 +57,7 @@ private const val INTRO_FADE_MS = 700
  * opens from fully closed. [content] is the app, drawn underneath from the start; the intro covers it, then fades away when the
  * video ends (or at [INTRO_MAX_MS], or on a tap, or at once if the video cannot play). The square video keeps its proportions in
  * portrait and landscape (the shorter side), its edges blend into [IntroGround] around it. A SurfaceView, so the frames reach the screen in step with
- * the sound even while the app underneath is still starting (a TextureView waits for the busy main thread and falls behind the audio).
+ * the sound even while the app underneath is still starting (a texture view waits for the busy main thread and falls behind the audio).
  * One-off, 3 s: nothing per frame once it is gone (rule 7).
  */
 @Composable
