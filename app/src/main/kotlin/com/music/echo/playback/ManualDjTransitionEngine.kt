@@ -223,7 +223,8 @@ internal fun MusicService.seekToItemManually(index: Int) {
         val timeline = player.currentTimeline
         val target = (0 until timeline.windowCount).firstOrNull { tapped != null && timeline.getWindow(it, window).uid == tapped }
             // Row 1500: the manual crossfade's new player holds a copy of this queue made at the tap (same order, other uids).
-            ?: index.takeIf { player !== tappedOn && isCrossfading && it in 0 until timeline.windowCount }
+            // Row 1515: only that copy (a natural swap's player may hold another order, so its raw index is another song).
+            ?: index.takeIf { player !== tappedOn && isCrossfading && player === manualHold?.incoming && it in 0 until timeline.windowCount }
         if (target != null) player.seekToDefaultPosition(target)
     }
 }

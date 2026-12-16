@@ -1,6 +1,7 @@
 package iad1tya.echo.music.playback
 
 import java.io.File
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -60,7 +61,7 @@ class ManualCrossfadeGuardTest {
         assertFalse(engine.contains("songAtOnce"))
         // The copy has the same order but other window uids: a queue row falls back to its index only there.
         val row = engine.substringAfter("internal fun MusicService.seekToItemManually(index: Int) {").substringBefore("/**")
-        assertTrue(row.contains("?: index.takeIf { player !== tappedOn && isCrossfading && it in 0 until timeline.windowCount }"))
+        assertTrue(row.contains("?: index.takeIf { player !== tappedOn && isCrossfading && player === manualHold?.incoming && it in 0 until timeline.windowCount }"))
     }
 
     @Test
@@ -95,7 +96,7 @@ class ManualCrossfadeGuardTest {
         val swap = engine.substringAfter("internal fun MusicService.performCrossfadeSwap() {")
         assertTrue(swap.contains("var outHeld = manualCrossfadeHold\n    manualCrossfadeHold = false"))
         assertTrue(swap.contains("if (fp?.isPlaying == true && !outHeld) outElapsed += dt"))
-        assertTrue(swap.contains("if (outHeld && ManualDjTransition.releasesHeldOutgoing(incomingPlayedMs = inElapsed, heldMs = safety)) {"))
+        assertTrue(swap.contains("if (outHeld && (outDone || ManualDjTransition.releasesHeldOutgoing(incomingPlayedMs = inElapsed, heldMs = safety))) {"))
         assertTrue(swap.contains(") && !ManualDjTransition.holdsThroughIncomingIdle(outHeld, player.playWhenReady, player.playbackState) // row 1500"))
         assertTrue("the change's own transition does not end the incoming sweep", swap.contains("if (djInReleased || outHeld) return"))
         // The natural crossfade never sets the flag.
@@ -116,7 +117,7 @@ class ManualCrossfadeGuardTest {
         val held = xf.substringAfter("internal fun MusicService.manualQueueLoadHeld(): Boolean {").substringBefore("\n}\n")
         assertTrue(held.contains("initialLoadPendingGeneration == queueGeneration"))
         val settled = xf.substringAfter("internal fun MusicService.manualCrossfadeQueueSettled(generation: Int) {").substringBefore("\n}\n")
-        assertTrue(settled.contains("if (!hold.newQueue || hold.copyReplaced || queueGeneration != generation) return"))
+        assertTrue(settled.contains("if (!hold.newQueue || hold.copyReplaced || hold.blending || queueGeneration != generation) return"))
         assertTrue(settled.contains("revertManualCrossfade(\"queue-empty\")"))
         val service = main("playback/MusicService.kt")
         val completion = service.substringAfter("initialLoadJob.invokeOnCompletion {").substringBefore("\n        }\n")
@@ -133,7 +134,7 @@ class ManualCrossfadeGuardTest {
     fun `row 1502 - the manual mix is planned when the new song sounds, with an echo only at the old song's end`() {
         val swap = main("playback/CrossfadeEngine.kt").substringAfter("internal fun MusicService.performCrossfadeSwap() {")
         assertTrue(swap.contains("var djFade = if (outHeld) DjFadePlan() else djMixOnFadeStart(djOn)"))
-        val release = swap.substringAfter("if (outHeld && ManualDjTransition.releasesHeldOutgoing(").substringBefore("traceCrossfade(\"manual-blend\"")
+        val release = swap.substringAfter("if (outHeld && (outDone || ManualDjTransition.releasesHeldOutgoing(").substringBefore("traceCrossfade(\"manual-blend\"")
         assertTrue(release.contains("djFade = djMixManualFadePlan(djOn, tailReached = ManualDjTransition.reachesTail(leftNow, configured))"))
         val plan = main("playback/DjMixEngine.kt")
             .substringAfter("internal fun MusicService.djMixManualFadePlan(djOn: Boolean, tailReached: Boolean): DjFadePlan {")
@@ -168,7 +169,7 @@ class ManualCrossfadeGuardTest {
     fun `row 1504 - the old song's fade length is planned when the hold ends, on what is left of it then`() {
         val swap = main("playback/CrossfadeEngine.kt").substringAfter("internal fun MusicService.performCrossfadeSwap() {")
         assertTrue(swap.contains("var durOut = CrossfadePlanning.outgoingFadeDurationMs(configured, fpRemaining)"))
-        val release = swap.substringAfter("if (outHeld && ManualDjTransition.releasesHeldOutgoing(").substringBefore("traceCrossfade(\"manual-blend\"")
+        val release = swap.substringAfter("if (outHeld && (outDone || ManualDjTransition.releasesHeldOutgoing(").substringBefore("traceCrossfade(\"manual-blend\"")
         assertTrue(release.contains("durOut = CrossfadePlanning.outgoingFadeDurationMs(configured, leftNow)"))
         assertTrue(release.indexOf("val leftNow") < release.indexOf("durOut = "))
     }
@@ -180,7 +181,7 @@ class ManualCrossfadeGuardTest {
         assertFalse("a new list: row 988 once it lands", ManualDjTransition.previousRevertsHeldSkip(true, true))
         val service = main("playback/MusicService.kt")
         val door = service.substringAfter("fun seekToSongBeforeQueue(restartsPastThreshold: Boolean): Boolean {").substringBefore("val candidates")
-        val revert = door.indexOf("if (previousDuringManualHold()) return true")
+        val revert = door.indexOf("if (previousDuringManualHold(restartsPastThreshold)) return true")
         assertTrue("after the pending skip, before every gate", revert in door.indexOf("commitPendingManualChange()") until door.indexOf("RemotePlayback.active"))
         val xf = main("playback/ManualCrossfadeEngine.kt")
         val back = xf.substringAfter("internal fun MusicService.revertManualCrossfade(why: String): Boolean {").substringBefore("\n}\n")
@@ -202,5 +203,86 @@ class ManualCrossfadeGuardTest {
         // Still refused where a second player or the blend is not this player's own (row 1307 gates).
         val gate = main("playback/ManualDjTransition.kt").substringAfter("fun shouldTransition(").substringBefore("fun fadesOut(")
         for (g in listOf("!fidelity", "!video", "!casting", "!listenTogether", "!remote", "!crossfading")) assertTrue(g, gate.contains(g))
+    }
+
+    @Test
+    fun `row 1507 - an old song parked at its end counts as gone, so the new one finishes its fade-in alone`() {
+        assertTrue(ManualDjTransition.outgoingParkedAtEnd(playWhenReady = false, positionMs = 179_800L, durationMs = 180_000L))
+        assertFalse("a pause mid-song is not the end", ManualDjTransition.outgoingParkedAtEnd(false, 90_000L, 180_000L))
+        assertFalse("still playing", ManualDjTransition.outgoingParkedAtEnd(true, 179_900L, 180_000L))
+        assertFalse("unknown length", ManualDjTransition.outgoingParkedAtEnd(false, 179_900L, null))
+        val swap = main("playback/CrossfadeEngine.kt").substringAfter("internal fun MusicService.performCrossfadeSwap() {")
+        val loop = swap.substringAfter("while (isActive) {")
+        val done = loop.indexOf("ManualDjTransition.outgoingParkedAtEnd(fp.playWhenReady, fp.currentPosition, fp.duration.takeIf { it != C.TIME_UNSET })")
+        assertTrue(done > 0)
+        assertTrue("computed before the hold is judged", done < loop.indexOf("if (outHeld && (outDone ||"))
+        assertTrue("and before the progress uses it", done < loop.indexOf("val outP = if (outDone) 1f"))
+    }
+
+    @Test
+    fun `row 1508 - previous during the blend undoes the skip, and row 988 works while a new list is held or blending`() {
+        assertTrue(ManualDjTransition.undoableOutgoing(parkedAtEnd = false))
+        assertFalse(ManualDjTransition.undoableOutgoing(parkedAtEnd = true))
+        val xf = main("playback/ManualCrossfadeEngine.kt")
+        val prev = xf.substringAfter("internal fun MusicService.previousDuringManualHold(restartsPastThreshold: Boolean): Boolean {").substringBefore("\n}\n")
+        assertTrue(prev.contains("if (restartsPastThreshold && copy.currentPosition > copy.maxSeekToPreviousPosition) return false"))
+        assertTrue(prev.contains("return revertManualCrossfade(if (hold.blending) \"previous-blend\" else \"previous\")"))
+        val swap = main("playback/CrossfadeEngine.kt").substringAfter("internal fun MusicService.performCrossfadeSwap() {")
+        assertTrue("the hold stays known while it blends",
+            swap.contains("manualHold?.takeIf { it.incoming === djInPlayer }?.blending = true"))
+        val service = main("playback/MusicService.kt")
+        val door = service.substringAfter("fun seekToSongBeforeQueue(restartsPastThreshold: Boolean): Boolean {").substringBefore("val candidates")
+        assertTrue(door.indexOf("if (seekToSongBeforeHeldList(restartsPastThreshold)) return true") in
+            door.indexOf("if (previousDuringManualHold(") until door.indexOf("RemotePlayback.active"))
+        val held = service.substringAfter("private fun seekToSongBeforeHeldList(restartsPastThreshold: Boolean): Boolean {")
+            .substringBefore("private fun putSongBeforeQueueFirst(")
+        assertTrue(held.contains("if (!isCrossfading || player !== list || !hold.newQueue || !hold.copyReplaced) return false"))
+        assertTrue(held.contains("PreviousSongRecall.pick("))
+        assertTrue("the old song still sounding is kept, not played twice", held.contains("if (!revertManualCrossfade(\"song-before-queue\")) return false"))
+        assertTrue(held.contains("kept.addMediaItems(1, after)"))
+        assertTrue(held.contains("putSongBeforeQueueFirst(item)"))
+        // The empty-list undo never runs once the two blend.
+        assertTrue(xf.contains("if (!hold.newQueue || hold.copyReplaced || hold.blending || queueGeneration != generation) return"))
+    }
+
+    @Test
+    fun `row 1509 - the held old song follows the user's volume and the focus duck`() {
+        assertEquals(0.5f, ManualDjTransition.heldOutgoingVolume(userVolume = 0.5f, muted = false, duckGain = 1f), 0.0001f)
+        assertEquals(0.1f, ManualDjTransition.heldOutgoingVolume(0.5f, false, AudioFocusPolicy.DUCK_VOLUME_FACTOR), 0.0001f)
+        assertEquals(0f, ManualDjTransition.heldOutgoingVolume(0.5f, true, 1f), 0.0001f)
+        assertEquals(AudioFocusPolicy.DUCK_VOLUME_FACTOR, AudioFocusPolicy.duckGain(AudioFocusPolicy.FOCUS_LOSS_TRANSIENT_CAN_DUCK, 1f), 0.0001f)
+        assertEquals(1f, AudioFocusPolicy.duckGain(AudioFocusPolicy.FOCUS_GAIN, 0.2f), 0.0001f)
+        assertEquals("a pause-type loss keeps it", 0.2f, AudioFocusPolicy.duckGain(AudioFocusPolicy.FOCUS_LOSS_TRANSIENT, 0.2f), 0.0001f)
+        val swap = main("playback/CrossfadeEngine.kt").substringAfter("internal fun MusicService.performCrossfadeSwap() {")
+        assertTrue(swap.contains("duckGain = focusDuckGain,"))
+        assertTrue(main("playback/MusicService.kt").contains("focusDuckGain = AudioFocusPolicy.duckGain(focusChange, focusDuckGain) // row 1509"))
+    }
+
+    @Test
+    fun `row 1513 - a late loudness read never writes over the song that plays now`() {
+        val service = main("playback/MusicService.kt")
+        val setup = service.substringAfter("internal fun setupLoudnessEnhancer() {").substringBefore("lastNormalizedId = currentMediaId")
+        val guard = setup.indexOf("if (player.currentMediaItem?.mediaId != currentMediaId) return@withContext")
+        assertTrue(guard > 0)
+        assertTrue(guard < setup.indexOf("NormalizationGainAudioProcessor.gain = targetGain"))
+    }
+
+    @Test
+    fun `row 1514 - undoing a skip keeps the queue edits made meanwhile`() {
+        assertEquals(2, ManualDjTransition.carriedIndex(listOf("a", "b", "c"), "c", heldIndex = 2))
+        assertEquals("moved: found again", 0, ManualDjTransition.carriedIndex(listOf("c", "a", "b"), "c", heldIndex = 2))
+        assertEquals("removed: nothing carried", -1, ManualDjTransition.carriedIndex(listOf("a", "b"), "c", heldIndex = 2))
+        val back = main("playback/ManualCrossfadeEngine.kt")
+            .substringAfter("internal fun MusicService.revertManualCrossfade(why: String): Boolean {").substringBefore("\n}\n")
+        assertTrue(back.contains("val carry = if (hold.newQueue) null else {"))
+        assertTrue("read before the swap back", back.indexOf("val carry") < back.indexOf("player = back"))
+        assertTrue("only around the song that plays", back.contains("if (cur + 1 < back.mediaItemCount) back.removeMediaItems(cur + 1, back.mediaItemCount)"))
+    }
+
+    @Test
+    fun `row 1515 - a queue row falls back to its raw index only on the manual copy`() {
+        val row = main("playback/ManualDjTransitionEngine.kt")
+            .substringAfter("internal fun MusicService.seekToItemManually(index: Int) {").substringBefore("/**")
+        assertTrue(row.contains("?: index.takeIf { player !== tappedOn && isCrossfading && player === manualHold?.incoming && it in 0 until timeline.windowCount }"))
     }
 }

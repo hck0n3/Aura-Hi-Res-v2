@@ -315,6 +315,8 @@ class MusicService :
     private var lastAudioFocusState = AudioManager.AUDIOFOCUS_NONE
     private var wasPlayingBeforeAudioFocusLoss = false
     internal var hasAudioFocus = false
+    // Row 1509: the focus duck in force (1 = none), for the old song a manual crossfade keeps sounding. Main thread.
+    internal var focusDuckGain = 1f
     private var reentrantFocusGain = false
     private var wasPlayingBeforeVolumeMute = false
     private var isPausedByVolumeMute = false
@@ -718,7 +720,8 @@ class MusicService :
      */
     fun seekToSongBeforeQueue(restartsPastThreshold: Boolean): Boolean {
         commitPendingManualChange() // row 1341: every «previous» door decides after this, with the song a pending skip goes to
-        if (previousDuringManualHold()) return true // row 1505: «Anterior» while a manual change waits for its new song
+        if (previousDuringManualHold(restartsPastThreshold)) return true // row 1505: «Anterior» while a manual change waits for its new song
+        if (seekToSongBeforeHeldList(restartsPastThreshold)) return true // row 1508: a new list held or blending
         if (iad1tya.echo.music.devicesync.RemotePlayback.active || inListenRoom ||
             castConnectionHandler?.isCasting?.value == true || isCrossfading ||
             initialLoadPendingGeneration == queueGeneration ||
@@ -733,7 +736,76 @@ class MusicService :
             currentId = player.currentMediaItem?.mediaId,
             candidateIds = candidates.map { it.mediaId },
         ) ?: return false
+        putSongBeforeQueueFirst(candidates[pick])
+        return true
+    }
+
+    /**
+     * Row 1508 — row 988 while a manual crossfade still holds or blends the song from before a new list ([manualHold]: the
+     * list has landed on the new player, the old song is on the outgoing one). [seekToSongBeforeQueue] stands down while
+     * crossfading, so «Anterior» there was dead. Same gates and choice ([PreviousSongRecall.pick]) on the list's player:
+     *  - the song to go back to is the one still sounding: the change is undone ([revertManualCrossfade]) and that player
+     *    keeps it, where it is, with the new list after it (as row 988 puts it: the song first, «Siguiente» goes to the
+     *    list), shuffle order kept; nothing is heard to change;
+     *  - otherwise (it already reached its end, or a song from the history): row 988 as always, on the list's player
+     *    (the outgoing one is silent or fading another song: nothing plays twice).
+     */
+    private fun seekToSongBeforeHeldList(restartsPastThreshold: Boolean): Boolean {
+        val hold = manualHold ?: return false
+        val list = hold.incoming
+        val back = fadingPlayer ?: return false
+        if (!isCrossfading || player !== list || !hold.newQueue || !hold.copyReplaced) return false
+        if (iad1tya.echo.music.devicesync.RemotePlayback.active || inListenRoom ||
+            castConnectionHandler?.isCasting?.value == true ||
+            initialLoadPendingGeneration == queueGeneration ||
+            songBeforeQueueAnchorId == null || list.currentMediaItem?.mediaId != songBeforeQueueAnchorId
+        ) return false
+        val candidates = songBeforeQueue?.let { listOf(it) } ?: songsBeforeFromHistory
+        val pick = PreviousSongRecall.pick(
+            restartsPastThreshold = restartsPastThreshold,
+            positionMs = list.currentPosition,
+            maxSeekToPreviousMs = list.maxSeekToPreviousPosition,
+            hasPreviousItem = list.hasPreviousMediaItem(),
+            currentId = list.currentMediaItem?.mediaId,
+            candidateIds = candidates.map { it.mediaId },
+        ) ?: return false
         val item = candidates[pick]
+        val parked = ManualDjTransition.outgoingParkedAtEnd(
+            back.playWhenReady, back.currentPosition, back.duration.takeIf { it != C.TIME_UNSET },
+        )
+        if (item.mediaId != back.currentMediaItem?.mediaId || !ManualDjTransition.undoableOutgoing(parkedAtEnd = parked)) {
+            putSongBeforeQueueFirst(item)
+            return true
+        }
+        val listItems = (0 until list.mediaItemCount).map { list.getMediaItemAt(it) }
+        val dedupe = dataStore.get(PreventDuplicateTracksInQueueKey, true)
+        val after = if (dedupe) listItems.filter { it.mediaId != item.mediaId } else listItems
+        val removedInList = if (dedupe) listItems.withIndex().count { it.value.mediaId == item.mediaId && it.index < originalQueueSize } else 0
+        val shuffle = list.shuffleModeEnabled
+        val order = if (shuffle && after.size == listItems.size) fullPlayOrder()?.takeIf { it.size == listItems.size } else null
+        if (!revertManualCrossfade("song-before-queue")) return false
+        dropSongBeforeQueue()
+        val kept = player
+        val cur = kept.currentMediaItemIndex
+        if (cur + 1 < kept.mediaItemCount) kept.removeMediaItems(cur + 1, kept.mediaItemCount)
+        if (cur > 0) kept.removeMediaItems(0, cur)
+        if (after.isNotEmpty()) kept.addMediaItems(1, after)
+        originalQueueSize -= removedInList
+        if (originalQueueSize > 0) originalQueueSize++
+        if (kept.shuffleModeEnabled != shuffle) {
+            suppressShuffleModePersist = true
+            try {
+                kept.shuffleModeEnabled = shuffle
+            } finally {
+                suppressShuffleModePersist = false
+            }
+        }
+        if (order != null) setShuffleOrderAsItWas(IntArray(order.size + 1) { if (it == 0) 0 else order[it - 1] + 1 })
+        return true
+    }
+
+    /** Row 988: [item] goes first in the queue and becomes current (the body of [seekToSongBeforeQueue], also row 1508). */
+    private fun putSongBeforeQueueFirst(item: MediaItem) {
         dropSongBeforeQueue()
         // Same rule as playNext / addToQueue. The list/radio boundary ([originalQueueSize]) follows the removals and the insert.
         if (dataStore.get(PreventDuplicateTracksInQueueKey, true)) {
@@ -752,7 +824,6 @@ class MusicService :
         if (originalQueueSize > 0) originalQueueSize++
         if (order != null) setShuffleOrderAsItWas(IntArray(order.size + 1) { if (it == 0) 0 else order[it - 1] + 1 })
         manualSongChange({ true }) { player.seekToDefaultPosition(0) } // row 1307
-        return true
     }
 
     val currentMediaMetadata = MutableStateFlow<iad1tya.echo.music.models.MediaMetadata?>(null)
@@ -4473,6 +4544,7 @@ class MusicService :
 
         hasAudioFocus = decision.hasAudioFocus
         wasPlayingBeforeAudioFocusLoss = decision.wasPlayingBeforeLoss
+        focusDuckGain = AudioFocusPolicy.duckGain(focusChange, focusDuckGain) // row 1509
         if (decision.pause) {
             Timber.tag(TAG).i("START_CAUSE=focus_loss_pause change=%d", focusChange)
             expectingOwnFocusPause = true
@@ -8520,6 +8592,9 @@ class MusicService :
                     val targetMakeup = dbToLinear(loudnessMakeupDb(loudnessDb, enabled = true))
 
                     withContext(Dispatchers.Main) {
+                        // Row 1513: the song this read was for is no longer the one playing (an undone manual change, a
+                        // skip during the read): its gain must not land on the song that plays now.
+                        if (player.currentMediaItem?.mediaId != currentMediaId) return@withContext
                         if (isPlayingLoudnessFrozen(currentMediaId, lastNormalizedId)) {
                             NormalizationGainAudioProcessor.gain = lastAppliedGain
                             TruePeakLimiterAudioProcessor.loudnessMakeup = lastAppliedMakeup
