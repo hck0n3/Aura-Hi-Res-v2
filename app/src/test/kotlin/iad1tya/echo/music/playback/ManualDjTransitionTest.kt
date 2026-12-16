@@ -103,6 +103,42 @@ class ManualDjTransitionTest {
     }
 
     @Test
+    fun `rows 1340-1344 - silent until the new song loads, decisions after the pending skip, no crossfade on top, queue row by identity`() {
+        // 1340: the fade-in waits far longer than ManualFadeIn's 1.2 s, silent, so an unbuffered song never starts at 100 %.
+        assertTrue(ManualDjTransition.MAX_LOAD_WAIT_MS > ManualFadeIn.MAX_SILENT_WAIT_MS)
+        assertTrue(ManualDjTransition.keepsWaitingForSong(waitedMs = ManualFadeIn.MAX_SILENT_WAIT_MS, audible = false))
+        assertFalse(ManualDjTransition.keepsWaitingForSong(waitedMs = 0L, audible = true))
+        assertFalse(ManualDjTransition.keepsWaitingForSong(waitedMs = ManualDjTransition.MAX_LOAD_WAIT_MS, audible = false))
+        val engine = main("playback/ManualDjTransitionEngine.kt")
+        assertTrue(engine.contains("ManualDjTransition.keepsWaitingForSong("))
+        assertFalse(engine.contains("ManualFadeIn.shouldKeepWaiting("))
+        // 1341: next / previous decide after a pending skip ran.
+        assertTrue(engine.contains("internal fun MusicService.commitPendingManualChange(): Boolean"))
+        val next = main("playback/PlayerConnection.kt").substringAfter("fun seekToNextOrStartRadio() {")
+        assertTrue(next.indexOf("service.commitPendingManualChange()") in 0 until next.indexOf("if (player.hasNextMediaItem())"))
+        val service = main("playback/MusicService.kt")
+        assertTrue(service.substringAfter("fun seekToSongBeforeQueue(restartsPastThreshold: Boolean): Boolean {").trimStart()
+            .startsWith("commitPendingManualChange()"))
+        val sync = main("devicesync/DeviceSyncEngine.kt").substringAfter("\"next\" -> onMain {")
+        assertTrue(sync.indexOf("service.commitPendingManualChange()") in 0 until sync.indexOf("p.hasNextMediaItem()"))
+        // 1342: no crossfade starts while a manual skip is fading the song out.
+        val crossfade = main("playback/CrossfadeEngine.kt")
+        assertTrue(crossfade.substringAfter("internal fun MusicService.startCrossfade() {").contains("if (manualDjPending != null) return"))
+        assertTrue(crossfade.substringAfter("internal fun MusicService.beginCrossfadeSwap(").substringBefore("performCrossfadeSwap()")
+            .contains("if (manualDjPending != null) return"))
+        // 1343: the queue row is found again by its window uid when the skip runs.
+        val row = engine.substringAfter("internal fun MusicService.seekToItemManually(index: Int) {").substringBefore("/**")
+        assertTrue(row.contains(".uid == tapped"))
+        assertFalse(row.contains("player.seekToDefaultPosition(index)"))
+        // 1344: «No me gusta» (here and synced) skips through the same entry.
+        val dislike = service.substringAfter("fun dislikeCurrentSong() {").substringBefore("fun toggleDislikeCurrentSong()")
+        assertTrue(dislike.contains("seekToNextSongManually()"))
+        assertFalse(dislike.contains("player.seekToNext()"))
+        val synced = service.substringAfter("private fun watchSyncedDislikes() {").substringBefore("fun toggleStartRadio()")
+        assertTrue(synced.contains("if (skipCurrent) seekToNextSongManually()"))
+    }
+
+    @Test
     fun `every manual door goes through the entry point`() {
         val connection = main("playback/PlayerConnection.kt")
         assertTrue(connection.contains("service.seekToNextSongManually() // row 1307"))

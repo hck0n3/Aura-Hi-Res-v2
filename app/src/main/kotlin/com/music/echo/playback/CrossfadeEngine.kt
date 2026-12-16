@@ -768,6 +768,7 @@ internal fun MusicService.onTailSilenceDetected() {
 
 internal fun MusicService.startCrossfade() {
     if (isCrossfading) return
+    if (manualDjPending != null) return // row 1342: a manual skip is fading this song out; the skip, not a crossfade, ends it
     // Tail detection's job is done the moment any fade actually starts (either path) — disarm.
     playerSilenceProcessors[player]?.tailDetectEnabled = false
 
@@ -850,6 +851,7 @@ internal fun MusicService.beginCrossfadeSwap(
     waitedMs: Long = 0L,
 ) {
     if (isCrossfading) return
+    if (manualDjPending != null) return // row 1342: same as startCrossfade, for a fade that was waiting for its player
     secPlayer.playWhenReady = true
 
     performCrossfadeSwap()

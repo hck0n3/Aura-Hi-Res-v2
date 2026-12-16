@@ -9,6 +9,7 @@ import iad1tya.echo.music.db.entities.EnhancedShuffleContextEntity
 import iad1tya.echo.music.db.entities.EnhancedShufflePlayedEntity
 import iad1tya.echo.music.extensions.metadata
 import iad1tya.echo.music.extensions.toMediaItem
+import iad1tya.echo.music.playback.commitPendingManualChange
 import iad1tya.echo.music.playback.seekToNextSongManually
 import iad1tya.echo.music.playback.seekToPreviousSongManually
 import iad1tya.echo.music.models.MediaMetadata
@@ -628,6 +629,7 @@ class DeviceSyncEngine(private val service: MusicService) : DeviceSyncHub.Contro
             "pause" -> onMain { service.player.pause() }
             "next" -> onMain {
                 val p = service.player
+                service.commitPendingManualChange() // row 1341
                 if (p.hasNextMediaItem()) service.seekToNextSongManually() else armPendingNext(p) // row 1307
             }
             "prev" -> onMain { if (!service.seekToSongBeforeQueue(restartsPastThreshold = true)) service.seekToPreviousSongManually() } // Rows 988, 1307

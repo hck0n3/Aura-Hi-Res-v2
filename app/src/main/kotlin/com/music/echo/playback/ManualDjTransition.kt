@@ -24,6 +24,16 @@ object ManualDjTransition {
     const val STEP_MS = 25L
 
     /**
+     * Row 1340: how long the fade-in waits, at volume 0, for the new song to sound. Nothing sounds before it is READY, so
+     * waiting loses nothing; giving up after [ManualFadeIn.MAX_SILENT_WAIT_MS] put the volume back to 100 % while a song
+     * that was not buffered was still loading, and it came in at once. The cap only ends a wait nobody will finish.
+     */
+    const val MAX_LOAD_WAIT_MS = 30_000L
+
+    /** Keep the new song silent while it does not sound yet, within [MAX_LOAD_WAIT_MS]. */
+    fun keepsWaitingForSong(waitedMs: Long, audible: Boolean): Boolean = !audible && waitedMs < MAX_LOAD_WAIT_MS
+
+    /**
      * Whether a manual change gets the DJ transition. Everything else keeps today's behaviour (instant seek, then the
      * plain [ManualFadeIn] ramp where that applies).
      *  - [changesSong]: only a change to ANOTHER song (a restart at 0:00 of the same song is not a transition).

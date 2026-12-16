@@ -711,6 +711,7 @@ class MusicService :
      * mirror included), in a Listen Together room, while casting or crossfading, or while the new queue is still loading.
      */
     fun seekToSongBeforeQueue(restartsPastThreshold: Boolean): Boolean {
+        commitPendingManualChange() // row 1341: every «previous» door decides after this, with the song a pending skip goes to
         if (iad1tya.echo.music.devicesync.RemotePlayback.active || inListenRoom ||
             castConnectionHandler?.isCasting?.value == true || isCrossfading ||
             initialLoadPendingGeneration == queueGeneration ||
@@ -8230,8 +8231,9 @@ class MusicService :
                             dropped++
                         }
                     }
-                    val skipCurrent = player.currentMediaItem?.mediaId in added && player.hasNextMediaItem()
-                    if (skipCurrent) player.seekToNext()
+                    // Row 1344: with the DJ transition; a manual skip already fading this song out is the skip.
+                    val skipCurrent = player.currentMediaItem?.mediaId in added && player.hasNextMediaItem() && manualDjPending == null
+                    if (skipCurrent) seekToNextSongManually()
                     Timber.tag(TAG).i("SYNCED_DISLIKE new=%d dropped=%d skippedCurrent=%b", added.size, dropped, skipCurrent)
                 }
             }
@@ -8294,8 +8296,9 @@ class MusicService :
                         player.removeMediaItem(i)
                     }
                 }
-                if (player.hasNextMediaItem()) {
-                    player.seekToNext()
+                // Row 1344: «No me gusta» skips with the DJ transition too; a manual skip already fading this song out is the skip.
+                if (player.hasNextMediaItem() && manualDjPending == null) {
+                    seekToNextSongManually()
                 }
             }
         }

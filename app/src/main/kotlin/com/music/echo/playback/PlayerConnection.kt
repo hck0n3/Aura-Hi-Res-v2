@@ -660,6 +660,7 @@ class PlayerConnection(
                 castHandler.skipToNext()
                 return
             }
+            service.commitPendingManualChange() // row 1341: decide with the song the user is already skipping to
             if (player.hasNextMediaItem()) {
                 if (!player.playWhenReady) iad1tya.echo.music.devicesync.RemotePlayback.noteUserStart("next")
                 service.seekToNextSongManually() // row 1307
