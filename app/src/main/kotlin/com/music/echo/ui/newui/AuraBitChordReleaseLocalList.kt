@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.media3.exoplayer.offline.Download
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
+import iad1tya.echo.music.constants.SmartMixIntroShownKey
 import iad1tya.echo.music.db.entities.Playlist
 import iad1tya.echo.music.db.entities.PlaylistSong
 import iad1tya.echo.music.extensions.toMediaItem
@@ -34,6 +35,8 @@ import iad1tya.echo.music.ui.component.rememberShuffleMemoryPrompt
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
 import iad1tya.echo.music.utils.makeTimeString
+import iad1tya.echo.music.utils.rememberPreference
+import iad1tya.echo.music.ui.utils.rememberIsTvShell
 
 /*
  * Registry row 1030: the own / library list page's header as BitChord's release header (the new design only).
@@ -83,20 +86,28 @@ internal fun AuraLocalPlaylistReleaseHeader(
         totalCount = songs.size,
         onShuffle = startShuffle,
     )
+    // Row 1390: the mix's lap is the list's own `PL:` one (see AuraLocalPlaylistHeader).
+    val mixContextId = ShuffleContexts.playlist(playlist.id)
+    val playedForMixOnly = rememberPlayedShuffleSet(mixContextId.takeIf { it != contextId })
+    val playedForMix = if (mixContextId == contextId) playedForStart else playedForMixOnly
     val onSmartMixClick = rememberShuffleMemoryPrompt(
-        contextId = contextId,
-        playedCount = songs.count { it.song.id in playedForStart },
+        contextId = mixContextId,
+        playedCount = songs.count { it.song.id in playedForMix },
         totalCount = songs.size,
     ) { resetMemory ->
         val heard = ShuffleContexts.seedPlayedIds(
             resetMemory = resetMemory,
             songIds = songs.map { it.song.id },
-            shufflePlayed = playedForStart,
+            shufflePlayed = playedForMix,
             playTimeMs = { id -> songs.firstOrNull { it.song.id == id }?.song?.song?.totalPlayTime ?: 0L },
         )
         onSmartMix?.invoke(heard) { startShuffle(resetMemory) }
     }
     var smartMixMenu by remember { mutableStateOf(false) }
+    // Owner 2026-12-16, design B (row 1391): the first tap shows the comparison sheet once; after that, the short menu.
+    var smartMixIntro by remember { mutableStateOf(false) }
+    val (smartMixIntroShown, setSmartMixIntroShown) = rememberPreference(SmartMixIntroShownKey, false)
+    val tvShell = rememberIsTvShell()
 
     Column(modifier.fillMaxWidth()) {
         AuraBitChordReleaseHeader(
@@ -133,7 +144,12 @@ internal fun AuraLocalPlaylistReleaseHeader(
                         onClick = {
                             if (!smartMixBuilding) {
                                 if (onSmartMix != null) {
-                                    ActionLog.tap(ActionId.LPL_SMART_MIX_MENU); smartMixMenu = true
+                                    ActionLog.tap(ActionId.LPL_SMART_MIX_MENU)
+                                    if (!smartMixIntroShown && !tvShell) {
+                                        setSmartMixIntroShown(true); smartMixIntro = true
+                                    } else {
+                                        smartMixMenu = true
+                                    }
                                 } else {
                                     ActionLog.tap(ActionId.LPL_SHUFFLE)
                                     onShuffleClick()
@@ -143,6 +159,24 @@ internal fun AuraLocalPlaylistReleaseHeader(
                         busy = smartMixBuilding,
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    if (smartMixIntro) {
+                        AuraSmartMixIntroSheet(
+                            total = songs.size,
+                            unheard = songs.count { it.song.id !in playedForMix },
+                            onPickShuffle = {
+                                smartMixIntro = false
+                                ActionLog.tap(ActionId.LPL_SHUFFLE)
+                                onShuffleClick()
+                            },
+                            onPickSmartMix = {
+                                smartMixIntro = false
+                                ActionLog.tap(ActionId.LPL_SMART_MIX)
+                                onSmartMixClick()
+                            },
+                            onUnderstood = { smartMixIntro = false; smartMixMenu = true },
+                            onDismiss = { smartMixIntro = false },
+                        )
+                    }
                     AuraGlassMenu(expanded = smartMixMenu, onDismissRequest = { smartMixMenu = false }) {
                         listOf(
                             Triple(R.string.shuffle, R.string.shuffle_plain_desc) {

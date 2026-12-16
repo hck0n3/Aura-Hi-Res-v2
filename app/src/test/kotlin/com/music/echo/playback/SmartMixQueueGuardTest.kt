@@ -57,7 +57,7 @@ class SmartMixQueueGuardTest {
         val screen = main("ui/newui/AuraLocalPlaylistScreen.kt")
         val call = callAt(screen, "SmartMix.queue(")
         assertTrue(call, call.contains("current.id"))
-        val onSmartMix = screen.substring(screen.indexOf("onSmartMix = if (editable)"), screen.indexOf("onMenu = {", screen.indexOf("onSmartMix = if (editable)")))
+        val onSmartMix = screen.substring(screen.indexOf("onSmartMix = smartMix@{"), screen.indexOf("onMenu = {", screen.indexOf("onSmartMix = smartMix@{")))
         assertFalse("the mix must not turn shuffle on: $onSmartMix", onSmartMix.contains("startShuffled = true"))
         assertTrue(onSmartMix.contains("playerConnection.playQueue("))
     }
@@ -115,7 +115,7 @@ class SmartMixQueueGuardTest {
     @Test
     fun `no smart mix while controlling another device`() {
         val screen = main("ui/newui/AuraLocalPlaylistScreen.kt")
-        val onSmartMix = screen.substring(screen.indexOf("onSmartMix = if (editable)"), screen.indexOf("val generationAtTap"))
+        val onSmartMix = screen.substring(screen.indexOf("onSmartMix = smartMix@{"), screen.indexOf("val generationAtTap"))
         assertTrue(onSmartMix, onSmartMix.contains("if (iad1tya.echo.music.devicesync.RemotePlayback.active) {\n"))
         assertTrue(onSmartMix, onSmartMix.contains("fallback()\n"))
         assertTrue(onSmartMix, onSmartMix.contains("return@smartMix"))
@@ -181,7 +181,9 @@ class SmartMixQueueGuardTest {
         assertFalse("the separate smart-mix circle is gone", screen.contains("icon = AuraIcons.SmartMix,"))
         assertFalse(screen.contains("label = stringResource(R.string.smart_mix),"))
         val button = screen.substringAfter("icon = AuraIcons.Shuffle,").substringBefore("busy = smartMixBuilding,")
-        assertTrue(button, button.contains("if (onSmartMix != null) {\n                                ActionLog.tap(ActionId.LPL_SMART_MIX_MENU); smartMixMenu = true"))
+        // Row 1391 (owner's design B): the first tap shows the comparison sheet once; every later tap, the short menu.
+        assertTrue(button, button.contains("if (onSmartMix != null) {\n                                ActionLog.tap(ActionId.LPL_SMART_MIX_MENU)"))
+        assertTrue(button, button.contains("if (!smartMixIntroShown && !tvShell) {\n                                    setSmartMixIntroShown(true); smartMixIntro = true\n                                } else {\n                                    smartMixMenu = true"))
         assertTrue(button, button.contains("ActionLog.tap(ActionId.LPL_SHUFFLE)\n                                onShuffleClick()"))
         val menu = screen.substringAfter("} else AuraGlassMenu(expanded = smartMixMenu, onDismissRequest = { smartMixMenu = false }) {")
             .substringBefore("AuraHeaderButton(\n                icon = AuraIcons.Play,")
@@ -200,6 +202,54 @@ class SmartMixQueueGuardTest {
         assertTrue(release.contains("Triple(R.string.smart_mix, R.string.smart_mix_desc) {"))
     }
 
+    /**
+     * Registry 1391 (owner 2026-12-16, design B «Comparación la primera vez»): the first tap on «Aleatorio» shows, once, the
+     * sheet with «Aleatorio» and «Mezcla inteligente» side by side (real numbers when there are); a card picks that mode and
+     * its lap question follows, «Entendido» opens the short menu, and the preference keeps it from coming back. Not on the TV
+     * shell (its menu panel stays).
+     */
+    @Test
+    fun `the first tap shows the comparison sheet once, then the short menu`() {
+        assertTrue(main("constants/PreferenceKeys.kt").contains("val SmartMixIntroShownKey = booleanPreferencesKey(\"smart_mix_intro_shown\")"))
+        for (file in listOf("ui/newui/AuraLocalPlaylistScreen.kt", "ui/newui/AuraBitChordReleaseLocalList.kt")) {
+            val src = main(file)
+            assertTrue(file, src.contains("val (smartMixIntroShown, setSmartMixIntroShown) = rememberPreference(SmartMixIntroShownKey, false)"))
+            assertTrue(file, src.contains("setSmartMixIntroShown(true); smartMixIntro = true"))
+            assertTrue(file, src.contains("if (!smartMixIntroShown && !tvShell) {"))
+            val sheet = src.substringAfter("AuraSmartMixIntroSheet(").substringBefore("onDismiss = { smartMixIntro = false },")
+            assertTrue(sheet, sheet.contains("total = songs.size,"))
+            assertTrue(sheet, sheet.contains("unheard = songs.count { it.song.id !in playedForMix },"))
+            assertTrue(sheet, sheet.contains("onUnderstood = { smartMixIntro = false; smartMixMenu = true },"))
+        }
+        val screen = main("ui/newui/AuraLocalPlaylistScreen.kt")
+        assertTrue(screen.contains("onPickShuffle = { smartMixIntro = false; pickShuffle() },"))
+        assertTrue(screen.contains("onPickSmartMix = { smartMixIntro = false; pickSmartMix() },"))
+        val release = main("ui/newui/AuraBitChordReleaseLocalList.kt").substringAfter("AuraSmartMixIntroSheet(")
+        assertTrue(release.substringAfter("onPickShuffle = {").substringBefore("},").contains("onShuffleClick()"))
+        assertTrue(release.substringAfter("onPickSmartMix = {").substringBefore("},").contains("onSmartMixClick()"))
+
+        val intro = main("ui/newui/AuraSmartMixIntroSheet.kt")
+        assertTrue(intro.contains("R.string.smart_mix_intro_title"))
+        assertTrue(intro.contains("val newSongs = SmartMixWeave.suggestionCount(unheard)"))
+        assertTrue(intro.contains("pluralStringResource(R.plurals.smart_mix_intro_mix, newSongs, unheard, newSongs)"))
+        assertTrue(intro.contains("stringResource(R.string.smart_mix_intro_mix_plain)"))
+        assertTrue(intro.contains("pluralStringResource(R.plurals.smart_mix_intro_shuffle, total, total)"))
+        assertTrue(intro.contains("ActionLog.tap(ActionId.LPL_SMART_MIX_INTRO_OK)"))
+        assertTrue(intro.contains("R.string.smart_mix_intro_note"))
+        // The app's own sheet hosts: the in-window glass, else the Aura Material sheet.
+        assertTrue(intro.contains("AuraInWindowDialog("))
+        assertTrue(intro.contains("AuraModalBottomSheet("))
+        for (dir in listOf("values", "values-es")) {
+            val strings = File(root, "app/src/main/res/$dir/strings.xml").readText()
+            for (name in listOf("smart_mix_intro_title", "smart_mix_intro_shuffle_plain", "smart_mix_intro_mix_plain", "smart_mix_intro_ok", "smart_mix_intro_note")) {
+                assertTrue("$dir lacks $name", strings.contains("<string name=\"$name\">"))
+            }
+            for (name in listOf("smart_mix_intro_shuffle", "smart_mix_intro_mix")) {
+                assertTrue("$dir lacks $name", strings.contains("<plurals name=\"$name\">"))
+            }
+        }
+    }
+
     @Test
     fun `every in-app shuffle switch takes the suggestions out first`() {
         listOf("ui/newui/AuraPlayer.kt", "ui/newui/AuraQueue.kt", "ui/newui/AuraPlayerMenu.kt", "ui/tv/TvNowPlaying.kt").forEach {
@@ -216,6 +266,34 @@ class SmartMixQueueGuardTest {
         assertTrue(main("ui/tv/TvNowPlaying.kt").contains("onBeforeLeave = { tvRequestFocus(playerFocus) },"))
         val row = main("ui/newui/AuraSmartMix.kt")
         assertEquals(2, Regex("""onBeforeLeave\(\)""").findAll(row).count())
+    }
+
+    /**
+     * Registry 1390 (owner 2026-12-16, «cuando toco el aleatorio no me salen esas dos opciones»): every list of the list page
+     * offers the mix — a saved YouTube list or an Aura list too, not only the editable ones. Such a list takes no «+»: the
+     * suggestion row, the queue's «+» and the player menu hide it, and the add itself refuses a list the user cannot edit.
+     */
+    @Test
+    fun `every list of the page offers the smart mix, and only an editable one takes the suggestion's plus`() {
+        val screen = main("ui/newui/AuraLocalPlaylistScreen.kt")
+        assertFalse(screen.contains("onSmartMix = if (editable)"))
+        assertTrue(screen.contains("onSmartMix = smartMix@{ heardIds, fallback ->"))
+        // A followed YouTube list shuffles in `OL:`, but the mix plays in `PL:` (all the player knows): its lap is read there.
+        for (file in listOf("ui/newui/AuraLocalPlaylistScreen.kt", "ui/newui/AuraBitChordReleaseLocalList.kt")) {
+            val src = main(file)
+            assertTrue(file, src.contains("val mixContextId = ShuffleContexts.playlist(playlist.id)"))
+            assertTrue(file, src.contains("contextId = mixContextId,"))
+            assertTrue(file, src.contains("shufflePlayed = playedForMix,"))
+        }
+        val source = main("ui/newui/AuraSmartMix.kt")
+        assertTrue(source.contains("val canAdd = entity.isEditable || entity.id == iad1tya.echo.music.releaseradar.RadarPlaylist.PLAYLIST_ID"))
+        assertTrue(source.contains("if (source.canAdd) TvPillButton(text = addLabel"))
+        assertTrue(source.contains("if (source.canAdd) AuraChip(text = addLabel"))
+        assertTrue(main("ui/newui/AuraQueue.kt").contains("smartMixPending && source != null && source.canAdd && suggestion != null"))
+        val player = main("ui/newui/AuraPlayer.kt")
+        assertTrue(player.contains("if (mixSource.canAdd) {\n                    song += AuraPlayerMenuRow(AuraIcons.Plus, stringResource(R.string.smart_mix_add"))
+        val add = main("playback/SmartMix.kt").substringAfter("private suspend fun addToSourcePlaylistLocked(")
+        assertTrue(add.contains("if (!playlist.playlist.isEditable && playlist.id != iad1tya.echo.music.releaseradar.RadarPlaylist.PLAYLIST_ID) return@withContext false"))
     }
 
     /** A double tap on «+» must not add the song twice (to the list and to its YouTube copy). */

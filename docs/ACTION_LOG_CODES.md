@@ -2526,6 +2526,7 @@ aparece un botón nuevo sin código o si una exención ya no hace falta.
 |---|---|
 | `UI.LPL.SMART_MIX_MENU` | Lista propia: toque en «Aleatorio» (abre el menú con «Aleatorio» y «Mezcla inteligente»; antes de 2026-12-16, pulsación larga) |
 | `UI.LPL.SMART_MIX` | Lista propia ▸ menú de «Aleatorio» ▸ «Mezcla inteligente» |
+| `UI.LPL.SMART_MIX_INTRO_OK` | Lista ▸ primer toque en «Aleatorio» ▸ hoja «¿Qué cambia frente al aleatorio?» ▸ «Entendido» (abre la ventana corta) |
 | `UI.QUEUE.SMART_MIX_ADD` | Cola: «+» de una sugerencia (la añade a la lista de la que salió la mezcla) |
 | `UI.QUEUE.SMART_MIX_REMOVE_ALL` | Cola: «Quitar todas las sugerencias» |
 | `UI.PLR.SMART_MIX_ADD` | Reproductor (teléfono y TV): «Añadir a <lista>» de la sugerencia que suena |

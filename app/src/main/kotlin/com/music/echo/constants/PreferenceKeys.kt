@@ -1451,6 +1451,9 @@ val ShareUseSongLinkKey = booleanPreferencesKey("share_use_song_link")
 // One-shot first-run prompt asking to make Aura the default app for YouTube Music / music links.
 val OpenLinksPromptShownKey = booleanPreferencesKey("open_links_default_prompt_shown")
 
+// Registry 1391 (owner 2026-12-16, design B): the first tap on a list's «Aleatorio» showed the sheet comparing it with «Mezcla inteligente».
+val SmartMixIntroShownKey = booleanPreferencesKey("smart_mix_intro_shown")
+
 // One-shot (registry 765): Listen Together durations stored in milliseconds were repaired (RoomDurationRepair).
 val RoomDurationRepairDoneKey = booleanPreferencesKey("room_duration_repair_done")
 

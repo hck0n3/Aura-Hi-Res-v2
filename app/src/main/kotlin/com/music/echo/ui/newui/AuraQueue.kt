@@ -1059,7 +1059,7 @@ fun AuraQueue(
                                                                 if (isActive) AuraPlayingBars(isPlaying = isPlaying)
                                                                 val source = smartMixSource
                                                                 val suggestion = window.mediaItem.metadata
-                                                                if (smartMixPending && source != null && suggestion != null && !isListenTogetherGuest) {
+                                                                if (smartMixPending && source != null && source.canAdd && suggestion != null && !isListenTogetherGuest) {
                                                                     AuraIconButton(
                                                                         icon = AuraIcons.Plus,
                                                                         contentDescription = stringResource(R.string.smart_mix_add, source.name),
