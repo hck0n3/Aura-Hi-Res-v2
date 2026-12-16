@@ -32,6 +32,7 @@ internal fun MusicService.tryManualDjChange(
     changesSong: () -> Boolean,
     newQueue: Boolean = false,
     landed: () -> Boolean = { true },
+    songAtOnce: Boolean = true,
     action: () -> Unit,
 ): Boolean {
     if (commitPendingManualChange()) return false
@@ -56,6 +57,8 @@ internal fun MusicService.tryManualDjChange(
     val fadesOut = ManualDjTransition.fadesOut(
         audible = ManualFadeIn.audible(ready = p.playbackState == Player.STATE_READY, playWhenReady = p.playWhenReady),
     )
+    // Row 1500: a song that sounds keeps sounding while the new one loads on a second player, then they crossfade.
+    if (fadesOut && tryManualCrossfade(newQueue = newQueue, songAtOnce = songAtOnce, action = action)) return true
     manualDjJob?.cancel()
     if (fadesOut) {
         manualDjPending = action
@@ -164,9 +167,10 @@ internal fun MusicService.manualSongChange(
     changesSong: () -> Boolean,
     newQueue: Boolean = false,
     landed: () -> Boolean = { true },
+    songAtOnce: Boolean = true,
     action: () -> Unit,
 ) {
-    if (!tryManualDjChange(changesSong, newQueue, landed, action)) action()
+    if (!tryManualDjChange(changesSong, newQueue, landed, songAtOnce, action)) action()
 }
 
 /**
@@ -183,6 +187,7 @@ internal fun MusicService.playQueueManually(queue: Queue) {
         changesSong = { player.mediaItemCount > 0 },
         newQueue = true,
         landed = { queue.preloadItem != null || initialLoadPendingGeneration != generation },
+        songAtOnce = queue.preloadItem != null, // row 1500: a list without its song at once loads first, on one player
     ) {
         playQueue(queue, playWhenReady = !(playingAtTap && !player.playWhenReady))
         generation = queueGeneration
@@ -210,10 +215,13 @@ internal fun MusicService.seekToPreviousItemManually() =
  */
 internal fun MusicService.seekToItemManually(index: Int) {
     val window = Timeline.Window()
+    val tappedOn = player
     val tapped = player.currentTimeline.takeIf { index in 0 until it.windowCount }?.getWindow(index, window)?.uid
     manualSongChange({ index != player.currentMediaItemIndex && index in 0 until player.mediaItemCount }) {
         val timeline = player.currentTimeline
         val target = (0 until timeline.windowCount).firstOrNull { tapped != null && timeline.getWindow(it, window).uid == tapped }
+            // Row 1500: the manual crossfade's new player holds a copy of this queue made at the tap (same order, other uids).
+            ?: index.takeIf { player !== tappedOn && isCrossfading && it in 0 until timeline.windowCount }
         if (target != null) player.seekToDefaultPosition(target)
     }
 }

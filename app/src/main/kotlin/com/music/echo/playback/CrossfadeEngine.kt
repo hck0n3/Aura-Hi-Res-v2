@@ -1202,6 +1202,9 @@ internal fun MusicService.markCrossfadeOutPaused() {
 internal fun MusicService.performCrossfadeSwap() {
     isCrossfading = true
     val nextPlayer = secondaryPlayer ?: return
+    // Row 1500: a manual change (ManualCrossfadeEngine.kt) keeps the old song as it is until the new one sounds.
+    var outHeld = manualCrossfadeHold
+    manualCrossfadeHold = false
     // Observation-only mirror for the UI (set AFTER the null-guard so it can't strand true); does not
     // alter the swap. Also drop any per-track Opus force from a refetch on the OUTGOING track: the swap
     // moves us to the next track via a path that skips onMediaItemTransition, so it must be cleared here.
@@ -1307,7 +1310,7 @@ internal fun MusicService.performCrossfadeSwap() {
                     playWhenReady = player.playWhenReady,
                     playbackState = player.playbackState,
                     suppressed = player.playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE,
-                )
+                ) && !ManualDjTransition.holdsThroughIncomingIdle(outHeld, player.playWhenReady, player.playbackState) // row 1500
             ) {
                 // A real pause (user, focus loss, noisy route, error, end) pauses both. A rebuffer of the incoming
                 // (a SponsorBlock seek past its intro mid-fade) no longer freezes the outgoing: each ramp runs on its
@@ -1349,7 +1352,7 @@ internal fun MusicService.performCrossfadeSwap() {
     var djInReleased = !djOn
     val djReleaseListener = object : Player.Listener {
         private fun release() {
-            if (djInReleased) return
+            if (djInReleased || outHeld) return // row 1500: the manual change's own song change, before it sounds, is the incoming
             djInReleased = true
             djIn?.stop()
         }
@@ -1440,8 +1443,13 @@ internal fun MusicService.performCrossfadeSwap() {
                 lastT = now
                 safety += dt
                 val fp = fadingPlayer
-                if (fp?.isPlaying == true) outElapsed += dt
+                if (fp?.isPlaying == true && !outHeld) outElapsed += dt
                 if (player.isPlaying) inElapsed += dt
+                // Row 1500: a manual change starts its blend once the new song sounds; until then the old one plays as it was.
+                if (outHeld && ManualDjTransition.releasesHeldOutgoing(incomingPlayedMs = inElapsed, heldMs = safety)) {
+                    outHeld = false
+                    traceCrossfade("manual-blend", "heldMs=$safety inSounds=${if (inElapsed > 0L) 1 else 0}")
+                }
                 // Outgoing counts as fully faded when it's gone (null/ended) — never stalls the loop.
                 val outDone = fp == null || fp.playbackState == Player.STATE_ENDED
                 val outP = if (outDone) 1f else (outElapsed / durOut.toFloat()).coerceAtMost(1f)
