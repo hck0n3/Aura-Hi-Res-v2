@@ -30,8 +30,35 @@ class SongChangeCauseLogGuardTest {
     fun `a ready song logs what can keep it silent`() {
         val service = main("playback/MusicService.kt")
         val ready = service.substringAfter("startReadyPending?.let { (id, atMs) ->").substringBefore("\n        }\n")
-        assertTrue(ready.contains("\"START_STATE id=%s vol=%d user=%d muted=%b dj=%b xf=%b supp=%d\""))
-        assertTrue(ready.contains("player.playbackSuppressionReason,"))
+        assertTrue(ready.contains("logStartState(id, \"start\")"))
+        // Row 1455: one formatter, which also counts a manual DJ fade-in that outlived its change.
+        val line = service.substringAfter("private fun logStartState(id: String, via: String) {").substringBefore("\n    }\n")
+        assertTrue(line.contains("\"START_STATE id=%s via=%s vol=%d user=%d muted=%b dj=%b xf=%b supp=%d\""))
+        assertTrue(line.contains("manualDjJob?.isActive == true || manualFadeInJob?.isActive == true,"))
+        assertTrue(line.contains("player.playbackSuppressionReason,"))
+        assertTrue(line.contains("iad1tya.echo.music.utils.LogRedaction.forLog(id)"))
+    }
+
+    @Test
+    fun `a song reached by itself logs what can keep it silent too`() {
+        val service = main("playback/MusicService.kt")
+        val transition = service.substringAfter("override fun onMediaItemTransition(").substringBefore("\n    }\n")
+        assertTrue(transition.contains("?.takeIf { reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO && !onlyShowingMirror && player.playWhenReady }"))
+        assertTrue("already READY (preloaded): at once", transition.contains("if (autoArrival != null && currentSongWasReady) logStartState(autoArrival, \"auto\")"))
+        assertTrue("not READY yet: at its first READY", transition.contains("autoStartStatePending = autoArrival?.takeIf { !currentSongWasReady }"))
+        val ready = service.substringAfter("autoStartStatePending?.let { id ->").substringBefore("\n            }\n")
+        assertTrue(ready.indexOf("autoStartStatePending = null") in 0 until ready.indexOf("logStartState(id, \"auto\")"))
+        // START_READY stays one line per song the user started (StartLatencyGuardTest part 6).
+        assertTrue(Regex("\"START_READY id=%s ms=%d\"").findAll(service).count() == 1)
+    }
+
+    @Test
+    fun `a failed crossfade song says which and why`() {
+        val service = main("playback/MusicService.kt")
+        val listener = service.substringAfter("internal val secondaryPlayerListener = object : Player.Listener {").substringBefore("secondaryPlayer?.stop()")
+        assertTrue(listener.contains("\"XF_SECONDARY_ERROR id=%s code=%d\", iad1tya.echo.music.utils.LogRedaction.forLog(failedId), error.errorCode"))
+        assertTrue(listener.contains("PlaybackErrorClassifier.isExpiredUrlError(error) && songUrlCache[failedId]?.fromNewPipe != false"))
+        assertTrue(listener.contains("iad1tya.echo.music.utils.YTPlayerUtils.NewPipeRefusals.note(failedId)"))
     }
 
     @Test

@@ -348,6 +348,13 @@ class MusicService :
     internal val secondaryPlayerListener = object : Player.Listener {
         override fun onPlayerError(error: PlaybackException) {
             Timber.tag(TAG).e(error, "Secondary player error")
+            // Row 1455: the crossfade's incoming song failed and was dropped without a word in the shared log. Ids and codes only.
+            val failedId = secondaryPlayer?.currentMediaItem?.mediaId
+            Timber.tag(TAG).i("XF_SECONDARY_ERROR id=%s code=%d", iad1tya.echo.music.utils.LogRedaction.forLog(failedId), error.errorCode)
+            // Its refused extractor link counts like one of the main player (onPlayerError's 403 branch).
+            if (failedId != null && PlaybackErrorClassifier.isExpiredUrlError(error) && songUrlCache[failedId]?.fromNewPipe != false) {
+                iad1tya.echo.music.utils.YTPlayerUtils.NewPipeRefusals.note(failedId)
+            }
             secondaryPlayer?.stop()
             // NO clearMediaItems before release(): redundant (release frees everything) and it is a live
             // timeline MUTATION racing the dying player's own transition machinery — media3's
@@ -5761,6 +5768,28 @@ class MusicService :
     /** T21 (registry row 983, part 6): main thread. A song the user just started and when, until its first READY. */
     private var startReadyPending: Pair<String, Long>? = null
 
+    /** Row 1455: main thread. A song reached by itself (AUTO) that is not READY yet: its START_STATE waits for its first READY. */
+    private var autoStartStatePending: String? = null
+
+    /**
+     * Row 1451: what can keep a READY song silent (volume, mute, a manual DJ change or its fade-in still owning the volume, a
+     * crossfade, audio focus suppression). Numbers only. Row 1455: also for a song reached by itself (`via=auto`), not only one
+     * the user started (`via=start`).
+     */
+    private fun logStartState(id: String, via: String) {
+        Timber.tag(TAG).i(
+            "START_STATE id=%s via=%s vol=%d user=%d muted=%b dj=%b xf=%b supp=%d",
+            iad1tya.echo.music.utils.LogRedaction.forLog(id),
+            via,
+            (player.volume * 100).toInt(),
+            if (playerVolumeInitialized) (playerVolume.value * 100).toInt() else -1,
+            isMuted.value,
+            manualDjJob?.isActive == true || manualFadeInJob?.isActive == true,
+            isCrossfading,
+            player.playbackSuppressionReason,
+        )
+    }
+
     /**
      * Main thread, on STATE_READY. A NETWORK item that plays (a probe, a cached URL, a song resolved before the session)
      * proves the internet works: the session ends, and failures still counting toward one are cleared even with no session.
@@ -8896,8 +8925,9 @@ class MusicService :
             startReadyPending = mediaItem?.mediaId
                 ?.takeIf { userStarted && !onlyShowingMirror && !currentSongWasReady }
                 ?.let { it to android.os.SystemClock.elapsedRealtime() }
-            // Row 1451: why the song changed (AUTO = it ended / crossfade, SEEK = a skip by a button, a door of the app or an
-            // error skip, PLAYLIST_CHANGED = a new list or the current item removed). Ids only (rule 4).
+            // Row 1451: why the song changed (AUTO = it ended into the next, SEEK = a skip by a button, a door of the app or an
+            // error skip, PLAYLIST_CHANGED = a new list or the current item removed). Ids only (rule 4). A crossfade swaps
+            // players and fires no transition at all (row 1455).
             Timber.tag(TAG).i(
                 "TRANSITION id=%s reason=%s pwr=%b",
                 iad1tya.echo.music.utils.LogRedaction.forLog(mediaItem?.mediaId),
@@ -8910,6 +8940,11 @@ class MusicService :
                 },
                 player.playWhenReady,
             )
+            // Row 1455: a song reached by itself (often preloaded, so already READY here) says what can keep it silent too.
+            val autoArrival = mediaItem?.mediaId
+                ?.takeIf { reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO && !onlyShowingMirror && player.playWhenReady }
+            autoStartStatePending = autoArrival?.takeIf { !currentSongWasReady }
+            if (autoArrival != null && currentSongWasReady) logStartState(autoArrival, "auto")
         }
         // Review C4 (rule 7): a song change of an unprepared device-sync mirror is another device's, nothing was heard here. None of
         // what follows (style learning, preload, SponsorBlock, video prefetch, no-repeat and shuffle memory, radio pre-seed,
@@ -10071,19 +10106,13 @@ class MusicService :
                         iad1tya.echo.music.utils.LogRedaction.forLog(id),
                         android.os.SystemClock.elapsedRealtime() - atMs,
                     )
-                    // Row 1451: what can keep a READY song silent (volume, mute, a manual DJ fade still owning it, a crossfade,
-                    // audio focus suppression). Numbers only.
-                    Timber.tag(TAG).i(
-                        "START_STATE id=%s vol=%d user=%d muted=%b dj=%b xf=%b supp=%d",
-                        iad1tya.echo.music.utils.LogRedaction.forLog(id),
-                        (player.volume * 100).toInt(),
-                        if (playerVolumeInitialized) (playerVolume.value * 100).toInt() else -1,
-                        isMuted.value,
-                        manualDjJob?.isActive == true,
-                        isCrossfading,
-                        player.playbackSuppressionReason,
-                    )
+                    logStartState(id, "start") // row 1451
                 }
+            }
+            // Row 1455: the same line for a song reached by itself that was not READY when it became the current one.
+            autoStartStatePending?.let { id ->
+                autoStartStatePending = null
+                if (player.playWhenReady && player.currentMediaItem?.mediaId == id) logStartState(id, "auto")
             }
         }
 
