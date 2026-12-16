@@ -179,6 +179,7 @@ import iad1tya.echo.music.playback.MusicService.Companion.TAG
 import iad1tya.echo.music.playback.audio.AudioOffloadGate
 import iad1tya.echo.music.playback.audio.CrossfadeDjFilterAudioProcessor
 import iad1tya.echo.music.playback.audio.CrossfadeDjSweep
+import iad1tya.echo.music.playback.audio.DjMixCurves
 import iad1tya.echo.music.playback.audio.SilenceDetectorAudioProcessor
 import iad1tya.echo.music.playback.queues.EmptyQueue
 import iad1tya.echo.music.playback.queues.ListQueue
@@ -474,7 +475,7 @@ internal fun MusicService.scheduleCrossfade() {
     // Already INSIDE the fade window (near-end seek; radio items landing during the last seconds and
     // re-arming this schedule): fire the fade NOW instead of bailing. The old `return` here is why a
     // late re-arm could still end in a hard cut — every guard re-runs inside startCrossfade anyway.
-    val delayMs = CrossfadePlanning.triggerDelayMs(triggerTime, player.currentPosition)
+    val delayMs = djMixAlignedDelayMs(CrossfadePlanning.triggerDelayMs(triggerTime, player.currentPosition)) // row 1474
     if (tailHint > 0) {
         traceCrossfade("hint-anchor", "learnedTail=${tailHint}ms — fade covers the last music, not the silence")
     }
@@ -544,6 +545,7 @@ internal fun MusicService.scheduleCrossfade() {
             startCrossfade()
         }
     }
+    djMixOnSchedule(targetMediaId, delayMs) // row 1470
 }
 
 /**
@@ -1031,6 +1033,7 @@ internal fun MusicService.prepareSecondaryPlayer(targetIndex: Int) {
     // first sample — the audio media3 queues ahead of the swap included.
     if (crossfadeDjHint && !fidelityModeHint) {
         playerDjFilters[sec]?.sweep(CrossfadeDjFilterAudioProcessor.FilterType.HIGH_PASS, CrossfadeDjSweep.highPassCutoffHz(0f))
+        playerDjFilters[sec]?.bassShelf(DjMixCurves.incomingBassShelfDb(0f)) // row 1471: its bass held back from the first sample
     }
 
     // QUEUE COPY — the secondary BECOMES the live player at the swap (performCrossfadeSwap does
@@ -1071,7 +1074,11 @@ internal fun MusicService.prepareSecondaryPlayer(targetIndex: Int) {
     // once — too high a cost for a background polish feature. leadSilenceHintMs is still LEARNED below
     // (harmless, unread) so this can be re-enabled behind a toggle later without rebuilding the
     // detector; only the seek that SPENT the hint is removed. Always start incoming audio at 0.
-    sec.seekTo(targetIndex, 0L)
+    // Row 1470 (owner, 2026-12-16, «empezar la mezcla donde … empieza de verdad»): the one exception is a leading
+    // DIGITAL silence (under -72 dBFS, inaudible at any volume) measured on an earlier play — never a quiet intro.
+    val djStartMs = djMixIncomingStartMs(incomingId)
+    sec.seekTo(targetIndex, djStartMs)
+    djMixOnPrepareSecondary(sec, incomingId, djStartMs)
     sec.volume = 0f
     sec.repeatMode = player.repeatMode
     sec.shuffleModeEnabled = player.shuffleModeEnabled
@@ -1106,7 +1113,7 @@ internal fun MusicService.prepareSecondaryPlayer(targetIndex: Int) {
     // Carry the USER's playback settings across the swap. Speed/pitch and the chosen audio output are
     // set on the player object, not on a preference — so with crossfade ON (the default) every
     // auto-advance silently reset 1.25x/+2 semitones back to normal and dropped the selected output.
-    sec.playbackParameters = player.playbackParameters
+    sec.playbackParameters = djMixIncomingParameters(incomingId, djStartMs, player.playbackParameters) // row 1474
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
         preferredDeviceId?.let { id ->
             runCatching {
@@ -1330,6 +1337,7 @@ internal fun MusicService.performCrossfadeSwap() {
         djOut?.stop()
         djIn?.stop()
     }
+    val djFade = djMixOnFadeStart(djOn) // rows 1471-1472
     // Row 1180 (reviews 2 and 3): nothing cancels the fade job on a skip mid-fade (only onDestroy does). A song change,
     // or a user seek/skip, on the incoming player releases ITS filter (dry ramp) and ends its sweep; the outgoing keeps
     // its low-pass to the end of its own fade (snapping it back to full band would put it on top of the chosen song).
@@ -1443,14 +1451,17 @@ internal fun MusicService.performCrossfadeSwap() {
 
                 try {
                     // Both players smoothly fade without needing to dynamically duck their headroom
-                    player.volume = startVolume * fadeIn * xfHeadroom * sleepFadeGain
+                    player.volume = startVolume * fadeIn * xfHeadroom * sleepFadeGain * djFade.incomingGain(inP) // row 1472
                     fp?.volume = startVolume * fadeOut * xfHeadroom * sleepFadeGain
                 } catch (e: Exception) { break }
                 if (djOn) {
                     djOut?.sweep(CrossfadeDjFilterAudioProcessor.FilterType.LOW_PASS, CrossfadeDjSweep.lowPassCutoffHz(CrossfadeMath.djOutgoingSweepProgress(curve, outP)))
+                    djOut?.bassShelf(DjMixCurves.outgoingBassShelfDb(outP)) // row 1471: bass swap
+                    if (djFade.echoDelayMs > 0) djOut?.echo(DjMixCurves.echoOutAmount(outP), djFade.echoDelayMs) // row 1473: echo-out
                 }
                 if (!djInReleased) {
                     djIn?.sweep(CrossfadeDjFilterAudioProcessor.FilterType.HIGH_PASS, CrossfadeDjSweep.highPassCutoffHz(inP))
+                    djIn?.bassShelf(DjMixCurves.incomingBassShelfDb(inP)) // row 1471: bass swap
                 }
 
                 // Release the lyrics pin on AUDIBILITY, not on ramp progress. Without this the pin
@@ -1523,7 +1534,7 @@ internal fun MusicService.cleanupCrossfade() {
     // reached EOS (it runs ahead of the playback clock, so this is usually available even though the
     // silent tail itself never audibly played). Read BEFORE stop() — duration/item may reset after.
     fadingPlayer?.let { fp ->
-        val trailingUs = playerSilenceProcessors[fp]?.trailingSilenceUsOrNegative() ?: -1L
+        val trailingUs = djMixOnRetire(fp, playerSilenceProcessors[fp]?.trailingSilenceUsOrNegative() ?: -1L) // row 1470
         if (trailingUs >= 0) {
             runCatching { storeTailHint(fp.currentMediaItem?.mediaId, trailingUs / 1_000L, fp.duration) }
         }

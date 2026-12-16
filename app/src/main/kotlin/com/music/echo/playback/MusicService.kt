@@ -920,6 +920,8 @@ class MusicService :
     internal val playerDjFilters = java.util.WeakHashMap<Player, iad1tya.echo.music.playback.audio.CrossfadeDjFilterAudioProcessor>()
     // Row 1180: the «Transición DJ» switch (default ON), read where a fade arms the filters (main thread).
     @Volatile internal var crossfadeDjHint: Boolean = true
+    // Row 1470: the professional «Transición DJ» (DjMixEngine.kt). Main thread only.
+    internal val djMix = DjMixState()
     // Row 1200: the «Recuperar agudos» switch, read by each player's processor on the audio thread (per block).
     @Volatile internal var highFrequencyRestorationHint: Boolean = iad1tya.echo.music.constants.HighFrequencyRestorationDefault
     // Row 1180 (reviews 3 and 4): > 0 while an app-initiated seek's events can still arrive (SponsorBlock, silence skip,

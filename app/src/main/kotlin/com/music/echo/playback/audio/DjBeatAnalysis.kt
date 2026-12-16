@@ -1,0 +1,162 @@
+package iad1tya.echo.music.playback.audio
+
+import kotlin.math.abs
+import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.pow
+
+/**
+ * Row 1474 («Transición DJ» profesional, punto 4, beat matching): the tempo and the beat grid of a stretch of a song,
+ * from its bass level every hop ([DjAudioProbe], time order, dBFS). Run ONCE per song, off the audio and main threads.
+ *
+ *  1. Onsets: how much the bass level rises from one hop to the next (kicks and bass notes).
+ *  2. Tempo: the autocorrelation of the onsets over [MIN_BPM]..[MAX_BPM], then a comb (a pulse every period, at every
+ *     phase) refines the period to a hundredth of a hop over the whole stretch, and its phase to a tenth.
+ *  3. Only a steady, clear beat counts ([analyse] returns null otherwise): the comb's best phase must stand
+ *     [MIN_PEAK_RATIO] times above its average over all phases, and the two halves of the stretch must agree on the
+ *     tempo within [MAX_HALF_DRIFT] (a live, rubato or beatless passage is never stretched).
+ *  4. Downbeat: of the four beats of a bar, the one with the most bass (the kick on «one»); [Beat.bar] only when it
+ *     stands out by [BAR_MARGIN].
+ * Bounded: at most a few hundred thousand interpolations for a minute of audio.
+ */
+object DjBeatAnalysis {
+    const val MIN_BPM = 70.0
+    const val MAX_BPM = 180.0
+    const val MIN_PEAK_RATIO = 2.0
+    const val MAX_HALF_DRIFT = 0.004
+    const val BAR_MARGIN = 1.15
+
+    /** Each half searches its own period within this share of the whole one (wider than any drift it must catch). */
+    const val HALF_SEARCH = 0.03
+    private const val FLOOR_DB = -90.0
+
+    /** Fewer hops than this (12 s at 10 ms) are not enough to trust a tempo. */
+    const val MIN_HOPS = 1_200
+
+    /**
+     * [bpm] the tempo; [firstBeatMs] the first beat at or after the stretch's start (ms from it), a downbeat when [bar];
+     * [confidence] the comb's peak ratio.
+     */
+    class Beat(val bpm: Double, val firstBeatMs: Double, val bar: Boolean, val confidence: Double)
+
+    fun analyse(bassDb: FloatArray, n: Int = bassDb.size, hopMs: Double): Beat? {
+        if (n < MIN_HOPS || hopMs <= 0.0) return null
+        val onset = DoubleArray(n)
+        for (i in 1 until n) {
+            onset[i] = max(0.0, max(bassDb[i].toDouble(), FLOOR_DB) - max(bassDb[i - 1].toDouble(), FLOOR_DB))
+        }
+        val lagMin = floor(60_000.0 / MAX_BPM / hopMs).toInt().coerceAtLeast(2)
+        val lagMax = (60_000.0 / MIN_BPM / hopMs).toInt() + 1
+        if (lagMax * 8 > n) return null
+        val mean = onset.average()
+        var bestLag = -1
+        var bestAcf = 0.0
+        for (lag in lagMin..lagMax) {
+            var acc = 0.0
+            for (i in 0 until n - lag) acc += (onset[i] - mean) * (onset[i + lag] - mean)
+            acc /= (n - lag)
+            if (acc > bestAcf) {
+                bestAcf = acc
+                bestLag = lag
+            }
+        }
+        if (bestLag < 0) return null
+        val whole = refine(onset, 0, n, bestLag - 1.0, bestLag + 1.0) ?: return null
+        if (whole.peakRatio < MIN_PEAK_RATIO) return null
+        // Steady: each half on its own finds the same period.
+        val span = whole.period * HALF_SEARCH
+        val a = refine(onset, 0, n / 2, whole.period - span, whole.period + span) ?: return null
+        val b = refine(onset, n / 2, n, whole.period - span, whole.period + span) ?: return null
+        if (abs(a.period - b.period) / whole.period > MAX_HALF_DRIFT) return null
+        // Downbeat: the beat of the bar with the most bass.
+        val energy = DoubleArray(4)
+        var k = 0
+        while (true) {
+            val x = whole.phase + k * whole.period
+            if (x >= n - 1) break
+            val i = x.toInt()
+            energy[k % 4] += 10.0.pow(max(bassDb[i].toDouble(), bassDb[i + 1].toDouble()) / 10.0)
+            k++
+        }
+        var top = 0
+        for (m in 1 until 4) if (energy[m] > energy[top]) top = m
+        var second = 0.0
+        for (m in 0 until 4) if (m != top) second = max(second, energy[m])
+        val bar = energy[top] >= BAR_MARGIN * second
+        val first = whole.phase + (if (bar) top else 0) * whole.period
+        return Beat(
+            bpm = 60_000.0 / (whole.period * hopMs),
+            firstBeatMs = first * hopMs,
+            bar = bar,
+            confidence = whole.peakRatio,
+        )
+    }
+
+    private class Fit(val period: Double, val phase: Double, val peakRatio: Double)
+
+    /** The comb's best period in [lo]..[hi] hops and phase over onsets [from, to): coarse, then fine. */
+    private fun refine(onset: DoubleArray, from: Int, to: Int, lo: Double, hi: Double): Fit? {
+        var best: Fit? = null
+        var bestScore = -1.0
+        var p = lo
+        while (p <= hi) {
+            var sum = 0.0
+            var count = 0
+            var phi = 0.0
+            var top = -1.0
+            var topPhi = 0.0
+            while (phi < p) {
+                val s = comb(onset, from, to, p, phi)
+                sum += s
+                count++
+                if (s > top) {
+                    top = s
+                    topPhi = phi
+                }
+                phi += 1.0
+            }
+            if (top > bestScore && count > 0) {
+                bestScore = top
+                best = Fit(p, topPhi, if (sum > 0.0) top / (sum / count) else 0.0)
+            }
+            p += 0.05
+        }
+        val coarse = best ?: return null
+        var fineScore = -1.0
+        var fineP = coarse.period
+        var finePhi = coarse.phase
+        var dp = -0.05
+        while (dp <= 0.05 + 1e-9) {
+            var dphi = -1.0
+            while (dphi <= 1.0 + 1e-9) {
+                val s = comb(onset, from, to, coarse.period + dp, coarse.phase + dphi)
+                if (s > fineScore) {
+                    fineScore = s
+                    fineP = coarse.period + dp
+                    finePhi = coarse.phase + dphi
+                }
+                dphi += 0.1
+            }
+            dp += 0.005
+        }
+        while (finePhi < 0.0) finePhi += fineP
+        while (finePhi >= fineP) finePhi -= fineP
+        return Fit(fineP, finePhi, coarse.peakRatio)
+    }
+
+    /** Mean onset strength on a pulse every [period] hops from [phase] (relative to [from]), linearly interpolated. */
+    private fun comb(onset: DoubleArray, from: Int, to: Int, period: Double, phase: Double): Double {
+        var x = from + phase
+        while (x < from) x += period
+        var sum = 0.0
+        var count = 0
+        while (x < to - 1) {
+            val i = x.toInt()
+            val f = x - i
+            sum += onset[i] * (1.0 - f) + onset[i + 1] * f
+            count++
+            x += period
+        }
+        return if (count > 0) sum / count else 0.0
+    }
+}

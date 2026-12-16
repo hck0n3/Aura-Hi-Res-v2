@@ -1,0 +1,77 @@
+package iad1tya.echo.music.playback
+
+import iad1tya.echo.music.playback.audio.DjAudioProbe
+import iad1tya.echo.music.playback.audio.DjMixCurves
+import kotlin.math.pow
+
+/** Row 1470: the pure decisions of DjMixEngine.kt, kept apart for unit tests. */
+internal object DjMixPlanning {
+    /** A lead silence shorter than this is not worth a seek. */
+    const val MIN_LEAD_SKIP_MS = 300L
+
+    /** The seek stops this much before the first sound, so the song's first transient is never touched. */
+    const val LEAD_SAFETY_MS = 100L
+
+    /** The tail measure starts this long before the fade, so it sees enough of the song to know its level. */
+    const val TAIL_ARM_LEAD_MS = 40_000L
+
+    /**
+     * Row 1474: the processors run at most about this far ahead of what is heard, so a real end-of-stream has seen at
+     * least (what was left to hear when armed) − this. Less is media3 draining the chain for a speed change mid-song.
+     */
+    const val TAIL_AHEAD_SLACK_MS = 5_000L
+
+    /** Where the incoming song starts for a measured lead silence ([leadMs] -1 = not measured). */
+    fun incomingStartMs(leadMs: Long): Long =
+        if (leadMs >= MIN_LEAD_SKIP_MS) (leadMs - LEAD_SAFETY_MS).coerceAtMost(DjAudioProbe.MAX_LEAD_SECONDS * 1_000L) else 0L
+
+    /** The tail the crossfade anchors to: the exact silent tail, or the measured music end when that is longer. */
+    fun anchoredTailUs(trailingUs: Long, relTailMs: Long): Long =
+        if (relTailMs >= 0L) maxOf(trailingUs, relTailMs * 1_000L) else trailingUs
+
+    /** Row 1472: a louder incoming song is trimmed by at most this much during the blend. */
+    const val MAX_TRIM_DB = 6f
+
+    /** Row 1472: a difference smaller than this is left alone (loudness values are not that exact). */
+    const val MIN_TRIM_DB = 1f
+
+    /**
+     * Row 1472 (punto 3): how much quieter the incoming song enters so it matches the outgoing one — only when nothing
+     * else levels them ([levelled]: Volumen seguro, which brings every song to the same reference, row 912) and both
+     * loudness values are real ([unknownDb] is the app's guess for a song without one). Attenuate-only: never louder than
+     * the song itself, so never a clip. YouTube convention: a higher value is a louder song.
+     */
+    fun incomingTrimDb(outLoudnessDb: Double?, inLoudnessDb: Double?, levelled: Boolean, unknownDb: Double): Float {
+        if (levelled || outLoudnessDb == null || inLoudnessDb == null) return 0f
+        if (outLoudnessDb == unknownDb || inLoudnessDb == unknownDb) return 0f
+        val louder = (inLoudnessDb - outLoudnessDb).toFloat()
+        return if (louder < MIN_TRIM_DB) 0f else -louder.coerceAtMost(MAX_TRIM_DB)
+    }
+
+    /**
+     * Row 1472: the incoming song's extra gain at its own fade progress [p]: the full trim while the two songs share the
+     * blend, then eased back to 0 dB by its end, so the song settles at its own level without a step.
+     */
+    fun trimGain(trimDb: Float, p: Float): Float {
+        if (trimDb >= 0f) return 1f
+        val ease = DjMixCurves.smoothstep((p - 0.5f) / 0.5f)
+        return 10f.pow(trimDb * (1f - ease) / 20f)
+    }
+
+    /** Row 1473: the echo-out delay without a known tempo (an eighth-note-ish slap that suits most tempos). */
+    const val ECHO_FIXED_MS = 375
+
+    /**
+     * Row 1473 (punto 5): the echo-out delay — three quarters of a beat for a confident tempo [bpm] (a dotted eighth,
+     * the classic DJ echo, so the repeats fall on the groove), else [ECHO_FIXED_MS]. Always within the echo's delay line.
+     */
+    fun echoDelayMs(bpm: Float): Int {
+        if (bpm < 60f || bpm > 200f) return ECHO_FIXED_MS
+        return (45_000f / bpm).toInt().coerceIn(DjMixCurves.ECHO_MIN_MS, DjMixCurves.ECHO_MAX_MS)
+    }
+}
+
+/** Row 1471/1472/1473: what one natural crossfade does on top of the DJ sweep (decided once, at the swap). */
+internal class DjFadePlan(val incomingTrimDb: Float = 0f, val echoDelayMs: Int = 0) {
+    fun incomingGain(p: Float): Float = DjMixPlanning.trimGain(incomingTrimDb, p)
+}

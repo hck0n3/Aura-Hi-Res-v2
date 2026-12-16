@@ -1,0 +1,147 @@
+package iad1tya.echo.music.playback
+
+import java.io.File
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Row 1470 — the professional «Transición DJ» (owner, 2026-12-16): wiring, as a source guard. What makes each part
+ * reach the speaker, and the limits it keeps (only with «Transición DJ» on, measured once per song, not under
+ * battery saver / heat / low-end).
+ */
+class DjMixWiringGuardTest {
+
+    private val root: File by lazy {
+        generateSequence(File("").absoluteFile) { it.parentFile }
+            .firstOrNull { File(it, "settings.gradle.kts").isFile } ?: error("repo root not found")
+    }
+
+    private fun source(path: String): String =
+        File(root, path).also { assertTrue("$path moved: update this test", it.isFile) }.readText()
+
+    private val engine by lazy { source("app/src/main/kotlin/com/music/echo/playback/CrossfadeEngine.kt") }
+    private val dj by lazy { source("app/src/main/kotlin/com/music/echo/playback/DjMixEngine.kt") }
+    private val service by lazy { source("app/src/main/kotlin/com/music/echo/playback/MusicService.kt") }
+    private val processor by lazy { source("app/src/main/kotlin/com/music/echo/playback/audio/CrossfadeDjFilterAudioProcessor.kt") }
+
+    private fun fn(text: String, signature: String): String = text.substringAfter(signature).substringBefore("\n}\n")
+
+    @Test
+    fun `punto 1 - the incoming starts past a measured digital lead silence, measured once, before it decodes`() {
+        assertTrue(service.contains("internal val djMix = DjMixState()"))
+        val prepare = fn(engine, "internal fun MusicService.prepareSecondaryPlayer(targetIndex: Int) {")
+        val start = prepare.indexOf("val djStartMs = djMixIncomingStartMs(incomingId)")
+        val seek = prepare.indexOf("sec.seekTo(targetIndex, djStartMs)")
+        val arm = prepare.indexOf("djMixOnPrepareSecondary(sec, incomingId, djStartMs)")
+        assertTrue(start in 0 until seek && seek < arm && arm < prepare.indexOf("sec.prepare()"))
+        val startFn = fn(dj, "internal fun MusicService.djMixIncomingStartMs(incomingId: String?): Long {")
+        assertTrue("only with «Transición DJ» on", startFn.contains("if (incomingId == null || !djMixActive()) return 0L"))
+        val armFn = fn(dj, "internal fun MusicService.djMixOnPrepareSecondary(sec: Player, incomingId: String?, startMs: Long) {")
+        assertTrue("measured once", armFn.contains("val needLead = startMs == 0L && (known?.leadMs ?: -1L) < 0L"))
+        assertTrue("measured once (row 1474)", armFn.contains("val needBeats = (known?.bpmA ?: -1.0) < 0.0"))
+        assertTrue(armFn.contains("if (!needLead && !needBeats) return"))
+        assertTrue(armFn.contains("if (!djAnalysisAllowed()) return"))
+        assertTrue(armFn.contains("probe.arm(DjAudioProbe.Mode.INTRO, withBeats = needBeats)"))
+        assertTrue(dj.contains("internal fun MusicService.djMixActive(): Boolean = crossfadeDjHint && !fidelityModeHint"))
+    }
+
+    @Test
+    fun `punto 1 - the music end is measured before the fade and joins the tail memory at the end of the fade`() {
+        val schedule = fn(engine, "internal fun MusicService.scheduleCrossfade() {")
+        assertTrue(schedule.contains("    djMixOnSchedule(targetMediaId, delayMs) // row 1470"))
+        val armFn = fn(dj, "internal fun MusicService.djMixOnSchedule(currentId: String?, triggerDelayMs: Long) {")
+        assertTrue("never on each play", armFn.contains("TailSilenceHintStore.durationMatches(known.durationMs, p.duration)) return"))
+        assertTrue(armFn.contains("if (!djAnalysisAllowed()) return@launch"))
+        assertTrue(armFn.contains("probe.arm(DjAudioProbe.Mode.TAIL, withBeats = !beatsKnown)"))
+        val cleanup = fn(engine, "internal fun MusicService.cleanupCrossfade() {")
+        assertTrue(cleanup.contains("val trailingUs = djMixOnRetire(fp, playerSilenceProcessors[fp]?.trailingSilenceUsOrNegative() ?: -1L) // row 1470"))
+        assertTrue(cleanup.indexOf("djMixOnRetire(") < cleanup.indexOf("storeTailHint(fp.currentMediaItem?.mediaId"))
+        // The probe reads the input in place in both routes, ends with the stream and forgets a seeked song.
+        assertTrue(processor.contains("if (probe.wants()) probe.feed(inputBuffer, isFloat, channels, format.sampleRate)"))
+        assertTrue(processor.contains("override fun onQueueEndOfStream() {\n        probe.onEndOfStream()"))
+        assertTrue(processor.contains("probe.onFlush()"))
+        val allowed = fn(dj, "internal fun MusicService.djAnalysisAllowed(): Boolean {")
+        for (gate in listOf("highPerformanceModeHint", "isPowerSaveMode", "THERMAL_STATUS_SEVERE", "DeviceTier.LOW")) {
+            assertTrue(gate, allowed.contains(gate))
+        }
+    }
+
+    @Test
+    fun `punto 2 - the bass swap runs with the DJ sweep on both sides, the incoming held back from its first sample`() {
+        val prepare = fn(engine, "internal fun MusicService.prepareSecondaryPlayer(targetIndex: Int) {")
+        val arm = prepare.indexOf("playerDjFilters[sec]?.bassShelf(DjMixCurves.incomingBassShelfDb(0f))")
+        assertTrue(arm > prepare.indexOf("playerDjFilters[sec]?.sweep(CrossfadeDjFilterAudioProcessor.FilterType.HIGH_PASS"))
+        assertTrue("before it decodes", arm < prepare.indexOf("sec.setMediaItems("))
+        val outSide = engine.substringAfter("if (djOn) {\n                    djOut?.sweep(").substringBefore("}")
+        assertTrue(outSide.contains("djOut?.bassShelf(DjMixCurves.outgoingBassShelfDb(outP)) // row 1471: bass swap"))
+        val inSide = engine.substringAfter("if (!djInReleased) {").substringBefore("}")
+        assertTrue(inSide.contains("djIn?.bassShelf(DjMixCurves.incomingBassShelfDb(inP)) // row 1471: bass swap"))
+        assertTrue(engine.contains("    val djFade = djMixOnFadeStart(djOn) // rows 1471-1472"))
+        // A sweep that starts from off (a manual DJ change, row 1307) never inherits a crossfade's bass cut.
+        val fromOff = processor.substringAfter("fun sweep(type: FilterType, cutoff: Float) {").substringBefore("cutoffHz = cutoff")
+        assertTrue(fromOff.contains("if (filterType == FilterType.OFF) {"))
+        assertTrue(fromOff.contains("bassShelfDb = 0f // row 1471"))
+        assertTrue(processor.contains("private const val STATE_PER_CHANNEL = 12"))
+    }
+
+    @Test
+    fun `punto 3 - a louder incoming song is trimmed in the fade loop only when Volumen seguro does not level them`() {
+        assertTrue(engine.contains("player.volume = startVolume * fadeIn * xfHeadroom * sleepFadeGain * djFade.incomingGain(inP) // row 1472"))
+        assertTrue("the outgoing side is untouched", engine.contains("fp?.volume = startVolume * fadeOut * xfHeadroom * sleepFadeGain\n"))
+        val start = fn(dj, "internal fun MusicService.djMixOnFadeStart(djOn: Boolean): DjFadePlan {")
+        assertTrue("DJ off: a plain fade", start.substringBefore("val outId").contains("return DjFadePlan()"))
+        assertTrue(start.contains("levelled = safeVolumeEnabledHint,"))
+        assertTrue(start.contains("unknownDb = iad1tya.echo.music.eq.audio.DEFAULT_UNKNOWN_LOUDNESS_DB,"))
+    }
+
+    @Test
+    fun `punto 5 - an outgoing song measured to end abruptly leaves on an echo, only with the DJ sweep`() {
+        val outSide = engine.substringAfter("if (djOn) {\n                    djOut?.sweep(").substringBefore("}")
+        assertTrue(outSide.contains("if (djFade.echoDelayMs > 0) djOut?.echo(DjMixCurves.echoOutAmount(outP), djFade.echoDelayMs) // row 1473: echo-out"))
+        val inSide = engine.substringAfter("if (!djInReleased) {").substringBefore("}")
+        assertTrue("never on the incoming song", !inSide.contains("echo("))
+        val start = fn(dj, "internal fun MusicService.djMixOnFadeStart(djOn: Boolean): DjFadePlan {")
+        assertTrue(start.contains("outFacts.hard == 1"))
+        assertTrue(start.contains("TailSilenceHintStore.durationMatches(outFacts.durationMs, fadingPlayer?.duration ?: 0L)"))
+        assertTrue(start.contains("return DjFadePlan(incomingTrimDb = trimDb, echoDelayMs = echoMs)"))
+        // Learned with the music end, once per song.
+        assertTrue(dj.contains("old.copy(relTailMs = r.relativeTailMs, hard = r.hardEnding)"))
+        // A sweep that starts from off (the incoming player, a manual DJ change) never inherits an echo; a flush never
+        // repeats the audio from before it.
+        val fromOff = processor.substringAfter("fun sweep(type: FilterType, cutoff: Float) {").substringBefore("cutoffHz = cutoff")
+        assertTrue(fromOff.contains("echoAmount = 0f // row 1473"))
+        assertTrue(fn(processor, "override fun onFlush(streamMetadata: AudioProcessor.StreamMetadata) {").contains("echoMix = 0.0"))
+    }
+
+    @Test
+    fun `punto 4 - beat matching plans the trigger, stretches the incoming before it is prepared, never in the fade loop`() {
+        assertTrue(engine.contains("    val delayMs = djMixAlignedDelayMs(CrossfadePlanning.triggerDelayMs(triggerTime, player.currentPosition)) // row 1474"))
+        val prepare = fn(engine, "internal fun MusicService.prepareSecondaryPlayer(targetIndex: Int) {")
+        val params = prepare.indexOf("sec.playbackParameters = djMixIncomingParameters(incomingId, djStartMs, player.playbackParameters) // row 1474")
+        assertTrue("set before the player is prepared", params > 0 && params < prepare.indexOf("sec.prepare()"))
+        // Only on top of the user's own 1.0 tempo, never in a Listen Together room, never under «Modo Fidelidad»,
+        // never under battery saver / heat / low-end, only within ±8 %, and never with a changed pitch.
+        val plan = fn(dj, "internal fun MusicService.djMixAlignedDelayMs(delayMs: Long): Long {")
+        for (gate in listOf(
+            "if (!djMixActive() || delayMs < MIN_ALIGN_DELAY_MS) return delayMs",
+            "if (p.playbackParameters != PlaybackParameters.DEFAULT || inListenRoom) return delayMs",
+            "val ratio = DjBeatPlanning.stretchRatio(out.bpmZ, inc.bpmA) ?: return delayMs",
+            "if (!djAnalysisAllowed()) return delayMs",
+        )) {
+            assertTrue(gate, plan.contains(gate))
+        }
+        val incoming = fn(dj, "internal fun MusicService.djMixIncomingParameters(")
+        assertTrue(incoming.contains("PlaybackParameters(plan.ratio.toFloat(), 1f)"))
+        assertTrue("a stretch it set is never carried as the user's", incoming.contains("if (djMix.tempoOwned != null && user == djMix.tempoOwned) PlaybackParameters.DEFAULT else user"))
+        val tempo = fn(dj, "private fun MusicService.djMixStartTempo(outId: String?, inId: String?) {")
+        assertTrue(tempo.contains("val params = PlaybackParameters(speed.toFloat(), 1f)"))
+        assertTrue("back to 1.0 on a song change", tempo.contains("override fun onMediaItemTransition("))
+        assertTrue(tempo.contains("val next = DjBeatPlanning.easeStep(inP.playbackParameters.speed)"))
+        assertTrue(fn(dj, "internal fun MusicService.djMixOnFadeStart(djOn: Boolean): DjFadePlan {").contains("djMixStartTempo(outId, inId) // row 1474"))
+        // Measured once per song: a drain mid-song (any speed change) is not the song's end.
+        assertTrue(dj.contains("if (armed.mode == DjAudioProbe.Mode.TAIL && r.measuredMs < armed.expectMinMs) return"))
+        // The DJ filter goes on through the drain media3 makes for each speed change.
+        val flush = fn(processor, "override fun onFlush(streamMetadata: AudioProcessor.StreamMetadata) {")
+        assertTrue(flush.contains("if (continues) return"))
+    }
+}
