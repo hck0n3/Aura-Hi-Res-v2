@@ -389,11 +389,7 @@ class AuraListCollageGuardTest {
         assertEquals("the solid tile and the plain one", 2, tile.split("val tileArt = art is GenreArt.Art.Single && art.url == imageUrl").size - 1)
         assertEquals(3, tile.split("listArt = tileArt").size - 1)
         assertTrue(main("ui/tv/TvBrowseScreens.kt").contains("decodeTo = 256, listArt = true)"))
-        // M5: the playlist widget — a list's own picture cut once per update; Android Auto's tree is loaded by the car (not here).
-        val widget = main("widget/PlaylistWidgetManager.kt")
-        assertTrue(widget.contains("listArt = playlist.playlist.thumbnailUrl != null,"))
-        assertTrue(widget.contains(".apply { if (cut) auraListArt(uri, size) else data(uri) }"))
-        assertTrue(widget.contains("?: if (listArt && auraListArtStored(uri) != null) imageLoader.execute(request(cut = false)).image else null"))
+        // M5: the playlist widget was removed at the owner's request (row 1510); Android Auto's tree is loaded by the car (not here).
         // M6: Inicio's «Top» card: one cover, the first.
         val home = main("ui/newui/AuraHomeScreen.kt")
         assertTrue(home.contains("monthTop.mapNotNull { song -> song.thumbnailUrl?.takeIf { it.isNotBlank() } }.take(1)"))
@@ -429,12 +425,9 @@ class AuraListCollageGuardTest {
         val whole = src.substringAfter("internal class AuraListArtWhole internal constructor(").substringBefore("\n}\n")
         assertTrue(whole.contains("val caps = NetworkState.capsEpoch.value"))
         assertFalse("never a copy of the formula", whole.contains("lackedInternetEpoch.value == ") || whole.contains("!= NetworkState.epoch.value"))
-        // D1: a saved list pinned to Inicio from its menu is a LOCAL_PLAYLIST pin: cut as the saved list itself is.
-        val widget = main("widget/PlaylistWidgetManager.kt")
-        assertTrue(widget.contains("listArt = snapshot.playlists.firstOrNull { it.id == item.id }?.listArt == true,"))
+        // D1: a saved list pinned to Inicio from its menu is a LOCAL_PLAYLIST pin: cut as the saved list itself is
+        // (the playlist widget that also read it was removed, row 1510).
         assertTrue(main("ui/menu/PlaylistMenu.kt").contains("thumbnailUrl = playlist.thumbnails.firstOrNull(),\n                                                type = \"LOCAL_PLAYLIST\""))
-        // D2: Spotify's grid of an imported list is its first cover in the widget too.
-        assertTrue(widget.contains("?.let { loadBitmap(auraSpotifyMosaicFirst(it).listCoverUrl(), 180, listArt = item.listArt) }"))
         // D3: the TV's Inicio backdrop and its wash follow the focused card's own flag.
         val components = main("ui/tv/TvComponents.kt")
         assertTrue(components.contains("if (wash) TvCoverWash(url, listArt, washAgain)"))

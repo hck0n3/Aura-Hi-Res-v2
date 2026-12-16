@@ -1137,8 +1137,6 @@
     <string name="widget_recognizer_channel_desc">Muestra una notificación mientras identifica una canción desde el widget</string>
     <string name="widget_recognizer_notification_text">Grabando audio para identificar la canción…</string>
     <string name="widget_playlists">Listas de reproducción</string>
-    <string name="widget_playlists_description">Accesos directos a listas con controles del minirreproductor</string>
-    <string name="choose_something_below">Elige algo de abajo</string>
     <string name="download_quality_title">Calidad de descarga</string>
     <string name="enable_lossless_audio">Activar audio sin pérdida</string>
     <string name="lossless_audio_warning">El audio sin pérdida requiere una conexión rápida. Puede consumir más datos y batería. ¿Continuar?</string>

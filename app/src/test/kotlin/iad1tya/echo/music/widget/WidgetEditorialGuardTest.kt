@@ -78,13 +78,13 @@ class WidgetEditorialGuardTest {
         val track = main("res/drawable/aura_widget_ring_track.xml")
         assertTrue(track.contains("android:shape=\"ring\""))
         assertTrue(track.contains("android:useLevel=\"false\""))
-        for (layout in listOf("widget_music_player", "widget_compact_square", "widget_compact_wide", "widget_turntable", "widget_playlist")) {
+        for (layout in listOf("widget_music_player", "widget_compact_square", "widget_compact_wide", "widget_turntable")) {
             val xml = main("res/layout/$layout.xml")
             val ring = xml.substringAfter("android:src=\"@drawable/aura_widget_ring_track\"")
             assertTrue("$layout has a ring", ring.length < xml.length)
             val fillView = xml.substringBefore("android:src=\"@drawable/aura_widget_ring_fill\"").substringAfterLast("<ImageView")
             assertTrue("$layout: the ring starts at the top", fillView.contains("android:rotation=\"-90\""))
-            val id = if (layout == "widget_music_player") "widget_progress_fill" else if (layout == "widget_playlist") "widget_playlist_progress_fill" else "widget_ring_fill"
+            val id = if (layout == "widget_music_player") "widget_progress_fill" else "widget_ring_fill"
             assertTrue("$layout: the ring is $id", fillView.contains("android:id=\"@+id/$id\""))
         }
     }
@@ -169,19 +169,6 @@ class WidgetEditorialGuardTest {
             "views.setOnClickPendingIntent(R.id.widget_turntable_prev_button, getTurntablePreviousIntent())",
             "views.setOnClickPendingIntent(R.id.widget_turntable_next_button, getTurntableNextIntent())",
         )) assertTrue(wiring, src.contains(wiring))
-        // The playlists widget: the mini player's four buttons and, per list, open (the row) and play (its cover).
-        val playlist = main("kotlin/com/music/echo/widget/PlaylistWidgetManager.kt")
-        for (id in listOf("widget_playlist_album_art", "widget_playlist_prev_container", "widget_playlist_play_pause_container",
-            "widget_playlist_next_container", "widget_playlist_like_button")) {
-            assertTrue(id, playlist.contains("R.id.$id,"))
-        }
-        assertTrue(playlist.contains("views.setOnClickPendingIntent(slot.containerId, getOpenTargetIntent(item))"))
-        assertTrue(playlist.contains("views.setOnClickPendingIntent(slot.playContainerId, getPlayTargetIntent(item))"))
-        val layout = main("res/layout/widget_playlist.xml")
-        for (n in 1..8) {
-            val row = layout.substringAfter("android:id=\"@+id/widget_playlist_card_$n\"").substringBefore("</LinearLayout>")
-            assertTrue("card $n is numbered", row.contains("android:text=\"0$n\""))
-            assertTrue("card $n plays from its cover", row.contains("@+id/widget_playlist_card_${n}_play_container"))
-        }
+        // Row 1510: the playlists widget was removed at the owner's request (2.0.76-beta2), its buttons with it.
     }
 }
