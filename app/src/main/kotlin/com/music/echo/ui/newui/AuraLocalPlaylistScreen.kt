@@ -112,6 +112,7 @@ import iad1tya.echo.music.constants.SmartMixIntroShownKey
 import iad1tya.echo.music.constants.SwipeToRemoveSongKey
 import iad1tya.echo.music.db.entities.Playlist
 import iad1tya.echo.music.db.entities.PlaylistSong
+import iad1tya.echo.music.db.entities.PlaylistSongMap
 import iad1tya.echo.music.extensions.move
 import iad1tya.echo.music.extensions.toMediaItem
 import iad1tya.echo.music.playback.ExoDownloadService
@@ -470,14 +471,15 @@ fun AuraLocalPlaylistScreen(
     }
 
     // Row 1440: the swipe's answer goes back to the swiped row (null = «Cancelar»); the question lives here so it outlives it.
-    var swipeRemoval by remember { mutableStateOf<((Boolean?) -> Unit)?>(null) }
+    // Row 1442: with the row as it is now (a sync may have re-inserted it while the question was open).
+    var swipeRemoval by remember { mutableStateOf<((PlaylistSongMap?, Boolean?) -> Unit)?>(null) }
     val removeSwipedSong = iad1tya.echo.music.ui.component.rememberPlaylistSongRemover(
-        onRemove = { _, alsoOnAccount ->
-            swipeRemoval?.invoke(alsoOnAccount)
+        onRemove = { maps, alsoOnAccount ->
+            swipeRemoval?.invoke(maps.firstOrNull(), alsoOnAccount)
             swipeRemoval = null
         },
         onCancel = {
-            swipeRemoval?.invoke(null)
+            swipeRemoval?.invoke(null, null)
             swipeRemoval = null
         },
     )
@@ -505,6 +507,8 @@ fun AuraLocalPlaylistScreen(
                         // Row 1440: a saved list someone else owns leaves the account by being un-saved (as in PlaylistMenu).
                         if (alsoDeletedRemotely && !it.playlist.isEditable && it.playlist.bookmarkedAt != null) update(it.playlist.toggleLike())
                         delete(it.playlist)
+                        // Row 1441: the songs it kept out of the sync need no remembering.
+                        iad1tya.echo.music.utils.PlaylistLocalRemovals.forgetList(context, it.playlist.id)
                     }
                 }
             }
@@ -528,6 +532,16 @@ fun AuraLocalPlaylistScreen(
                     Spacer(Modifier.height(8.dp))
                     Text(
                         text = stringResource(R.string.delete_playlist_only_local_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 18.dp),
+                    )
+                }
+                // Row 1443: a synced list while signed out (or in guest mode) says why there is no account option.
+                if (listBrowseId != null && ytBrowseId == null) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = stringResource(R.string.delete_playlist_sign_in_note),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 18.dp),
@@ -942,17 +956,17 @@ fun AuraLocalPlaylistScreen(
                 ReorderableItem(state = reorderableState, key = song.map.id) {
                     val currentItem by rememberUpdatedState(song)
 
-                    fun deleteFromPlaylist(alsoOnAccount: Boolean) {
+                    fun deleteFromPlaylist(alsoOnAccount: Boolean, target: PlaylistSongMap) {
                         // Captured BEFORE the delete below mutates/removes the row, so Undo can
                         // re-insert the same songId at the same local position. Since row 345 the Undo also
                         // puts the song back in the YouTube copy (RemotePlaylistEdits.restoreInBackground).
-                        val removedMap = currentItem.map
+                        val removedMap = target
                         database.transaction {
                             // Row 343: remove on YouTube too (setVideoId from the row, or resolved remotely) and
                             // stamp the edit so an in-flight sync does not put the song back. Row 1440: only when chosen.
                             iad1tya.echo.music.utils.RemotePlaylistEdits.removeInBackground(this, listOf(removedMap), alsoOnAccount, context)
-                            move(currentItem.map.playlistId, currentItem.map.position, Int.MAX_VALUE)
-                            delete(currentItem.map.copy(position = Int.MAX_VALUE))
+                            move(target.playlistId, target.position, Int.MAX_VALUE)
+                            delete(target.copy(position = Int.MAX_VALUE))
                             playlist?.playlist?.let { update(it.copy(lastUpdateTime = LocalDateTime.now())) }
                         }
                         coroutineScope.launch {
@@ -1013,11 +1027,11 @@ fun AuraLocalPlaylistScreen(
                         ) {
                             processedDismiss = true
                             // Row 1440: asked first on the user's own list on his account; «Cancelar» puts the row back.
-                            swipeRemoval = { choice ->
-                                if (choice == null) {
+                            swipeRemoval = { target, choice ->
+                                if (choice == null || target == null) {
                                     coroutineScope.launch { dismissBoxState.reset() }
                                 } else {
-                                    deleteFromPlaylist(choice)
+                                    deleteFromPlaylist(choice, target)
                                 }
                             }
                             removeSwipedSong(listOf(currentItem.map))

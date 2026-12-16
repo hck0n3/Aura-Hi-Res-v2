@@ -27,8 +27,11 @@ import iad1tya.echo.music.utils.ActionLog
 import iad1tya.echo.music.utils.GuestProfile
 import iad1tya.echo.music.utils.RemotePlaylistEdits
 import iad1tya.echo.music.utils.rememberPreference
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.time.LocalDateTime
 
 /** Signed into the account (the same SAPISID gate as the playlist menu) and not the guest profile, which never writes to it. */
 @Composable
@@ -47,6 +50,10 @@ fun rememberAccountWritesAllowed(): Boolean {
  * Returns the function to call with the rows to remove (rows of ONE list). [onRemove] runs once the answer is known, with
  * whether the account copy goes too; [onCancel] when the question is cancelled. Same dialog on the phone and the TV
  * ([DefaultDialog] takes the TV window there).
+ *
+ * Row 1442: while the question is open the list is marked as just edited, so a sync does not rebuild it underneath; if one
+ * did anyway (a long wait), [onRemove] gets the rows as they are now ([RemotePlaylistEdits.currentRows]), and [onCancel]
+ * when none of them is left.
  */
 @Composable
 fun rememberPlaylistSongRemover(
@@ -60,17 +67,25 @@ fun rememberPlaylistSongRemover(
     val latestOnCancel by rememberUpdatedState(onCancel)
     var pending by remember { mutableStateOf<List<PlaylistSongMap>?>(null) }
 
+    val answer: (List<PlaylistSongMap>, Boolean) -> Unit = { maps, alsoOnAccount ->
+        scope.launch {
+            val current = database.playlistSongs(maps.first().playlistId).first().map { it.map }
+            val rows = RemotePlaylistEdits.currentRows(maps, current)
+            if (rows.isEmpty()) latestOnCancel() else latestOnRemove(rows, alsoOnAccount)
+        }
+    }
+
     pending?.let { maps ->
         RemoveFromAccountDialog(
             onAppOnly = {
                 ActionLog.tap(ActionId.PLSONG_REMOVE_APP_ONLY)
                 pending = null
-                latestOnRemove(maps, false)
+                answer(maps, false)
             },
             onAppAndAccount = {
                 ActionLog.tap(ActionId.PLSONG_REMOVE_ALSO_ACCOUNT)
                 pending = null
-                latestOnRemove(maps, true)
+                answer(maps, true)
             },
             onDismiss = {
                 ActionLog.tap(ActionId.PLSONG_REMOVE_CANCEL)
@@ -86,7 +101,11 @@ fun rememberPlaylistSongRemover(
             scope.launch {
                 val playlist = database.playlist(playlistId).first()?.playlist
                 when (RemotePlaylistEdits.songRemoval(playlist, latestAllowed)) {
-                    RemotePlaylistEdits.SongRemoval.ASK -> pending = maps
+                    RemotePlaylistEdits.SongRemoval.ASK -> {
+                        // Row 1442: a sync that lands while the question is open stands down (PlaylistSyncGuard.standDown).
+                        playlist?.let { withContext(Dispatchers.IO) { database.update(it.copy(lastUpdateTime = LocalDateTime.now())) } }
+                        pending = maps
+                    }
                     RemotePlaylistEdits.SongRemoval.ACCOUNT -> latestOnRemove(maps, true)
                     RemotePlaylistEdits.SongRemoval.APP_ONLY -> latestOnRemove(maps, false)
                 }

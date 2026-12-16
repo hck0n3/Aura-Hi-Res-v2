@@ -119,6 +119,7 @@
     <string name="remove_app_only">Solo de Aura</string>
     <string name="remove_app_and_account">De Aura y de tu cuenta de Google</string>
     <string name="remove_from_account_failed">Se quitó de Aura, pero tu cuenta de Google no lo quitó.</string>
+    <string name="delete_playlist_sign_in_note">Para eliminarla también de tu cuenta de Google, inicia sesión en Aura con esa cuenta (fuera del modo invitado).</string>
     <string name="retry">Reintentar</string>
     <string name="radio">Radio</string>
     <string name="shuffle">Aleatorio</string>
