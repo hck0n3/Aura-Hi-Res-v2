@@ -703,6 +703,9 @@ private fun AuraWrappedHub(
                                         modifier = Modifier.weight(1f),
                                         minHeight = auraExploreTileHeight(genreDial, genreWide),
                                         covers = summary.genreCovers[genre.key].orEmpty(),
+                                        // Row 1403 (owner 2026-12-16, «muy descoloridos»): a vivid colour per tile, like Buscar's tiles
+                                        // (YouTube's own stripe colours), not the muted placeholder; one per rank, so no two match.
+                                        color = AuraWrappedGenreTileColors[genres.indexOf(genre).coerceAtLeast(0) % AuraWrappedGenreTileColors.size],
                                         showInitial = true,
                                         solid = newHomeScale != null,
                                         compact = genreDial,
@@ -788,6 +791,12 @@ private val AuraWrappedWarm = listOf(Color(0xFF8A3B12), Color(0xFFD9480F), Color
 private val AuraWrappedYearInk = arrayOf(0.55f to Color(0xFFFFB347), 0.8f to Color(0xFFFF3D7F), 1f to Color(0xFF9B5CFF))
 private val AuraWrappedMinutesFill = listOf(Color(0xFF3A2BD9), Color(0xFF7B2FF7), Color(0xFFD946EF))
 private val AuraWrappedPeak = Color(0xFFFFD166)
+
+/** Row 1403: the top genres' tiles, saturated like the genre tiles of Buscar (YouTube Music's stripe colours). */
+internal val AuraWrappedGenreTileColors = listOf(
+    Color(0xFFE5245E), Color(0xFF8E2DE2), Color(0xFF1E88E5), Color(0xFF00A88F), Color(0xFFF57C00),
+    Color(0xFF43A047), Color(0xFFD81B60), Color(0xFF3949AB), Color(0xFF00ACC1), Color(0xFFE53935),
+)
 private val AuraWrappedNight = listOf(Color(0xFF1E1B4B), Color(0xFF3B2A7A))
 private val AuraWrappedEmblemInk = Color(0xFFFFE066)
 private val AuraWrappedStartInk = Color(0xFF2A0D10)

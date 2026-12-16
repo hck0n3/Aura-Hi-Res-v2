@@ -18,4 +18,11 @@ class AuraWrappedGroundGuardTest {
         assertTrue(src.contains(".then(if (dialPhone && storyStart < 0) hubGround else Modifier.background(AuraPalette.Ground).background(background)),"))
         assertFalse("no flat black under the hub", src.contains("            .background(AuraPalette.Ground)\n            // The stories keep today's ground"))
     }
+
+    @Test
+    fun `the top genres' tiles are vivid, one colour per rank, like Buscar's`() {
+        val src = File(root, "app/src/main/kotlin/com/music/echo/ui/newui/AuraWrappedScreen.kt").readText()
+        assertTrue(src.contains("color = AuraWrappedGenreTileColors[genres.indexOf(genre).coerceAtLeast(0) % AuraWrappedGenreTileColors.size],"))
+        assertTrue("five top genres, five different colours", AuraWrappedGenreTileColors.distinct().size >= 5)
+    }
 }
