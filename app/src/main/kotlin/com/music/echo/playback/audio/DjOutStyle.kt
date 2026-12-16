@@ -1,0 +1,59 @@
+package iad1tya.echo.music.playback.audio
+
+/**
+ * Row 1587 (owner, 2.0.76-beta5: «el estilo DJ, el efecto es muy repetitivo… efectos diferentes en cada canción»): how the
+ * outgoing song leaves in a DJ transition. Every style keeps the bass swap (row 1471) and the volume matching (row 1472);
+ * [log] is what the shareable log prints (`style=`). [echo]: the outgoing song leaves on the row-1473 echo.
+ * [incomingHighPass]: the incoming song opens its row-1180 high-pass; without it, it comes in full band (its bass still
+ * held back by the bass swap until the middle), so the two songs are never thin at the same time.
+ */
+enum class DjOutStyle(val log: String, val echo: Boolean, val incomingHighPass: Boolean) {
+    /** Today's sweep: the leaving song darkens (low-pass) and the new one opens from its bass up. */
+    LOW_PASS("lowpass", echo = false, incomingHighPass = true),
+
+    /** «Filtro brillante»: the leaving song loses its bass and thins out; the new one comes in full. */
+    HIGH_PASS("highpass", echo = false, incomingHighPass = false),
+
+    /** The leaving song stays full and leaves on repeats of itself. */
+    ECHO("echo", echo = true, incomingHighPass = true),
+
+    /** No filter and no echo: only the bass swap and the gains. */
+    CLEAN("clean", echo = false, incomingHighPass = false),
+
+    /** Darkening and echo together. */
+    LOW_PASS_ECHO("lowpass-echo", echo = true, incomingHighPass = true),
+}
+
+/** Row 1587: the outgoing and incoming filter settings of each [DjOutStyle] at a fade progress (pure, unit-tested). */
+object DjOutStyles {
+    /**
+     * Where the outgoing high-pass of [DjOutStyle.HIGH_PASS] ends. Design choice: 1 kHz leaves a thin, radio-like song
+     * (no bass, no low mids) without the harshness the owner heard on the incoming side at 2 kHz (row 1206).
+     */
+    const val HIGH_PASS_OUT_END_HZ = 1_000f
+
+    /** The filter type on the outgoing song. The open styles use a fully open low-pass (transparent), as the sweep starts. */
+    fun outgoingFilter(style: DjOutStyle): CrossfadeDjFilterAudioProcessor.FilterType =
+        if (style == DjOutStyle.HIGH_PASS) CrossfadeDjFilterAudioProcessor.FilterType.HIGH_PASS
+        else CrossfadeDjFilterAudioProcessor.FilterType.LOW_PASS
+
+    /** The outgoing cutoff at its sweep progress [p] (the row-1256 mapped progress). */
+    fun outgoingCutoffHz(style: DjOutStyle, p: Float): Float = when (style) {
+        DjOutStyle.LOW_PASS, DjOutStyle.LOW_PASS_ECHO -> CrossfadeDjSweep.lowPassCutoffHz(p)
+        DjOutStyle.HIGH_PASS -> highPassOutCutoffHz(p)
+        DjOutStyle.ECHO, DjOutStyle.CLEAN -> CrossfadeDjSweep.LOW_PASS_START_HZ
+    }
+
+    /**
+     * The outgoing high-pass of [DjOutStyle.HIGH_PASS]: from 20 Hz to [HIGH_PASS_OUT_END_HZ], exponential in frequency and
+     * eased in (p²), so the leaving song keeps its bass until the bass swap and thins out after it.
+     */
+    fun highPassOutCutoffHz(p: Float): Float {
+        val t = p.coerceIn(0f, 1f)
+        return CrossfadeDjSweep.exponentialInterpolate(CrossfadeDjSweep.HIGH_PASS_END_HZ, HIGH_PASS_OUT_END_HZ, t * t)
+    }
+
+    /** The incoming high-pass cutoff at its progress [inP]: the row-1180 opening, or open (20 Hz) for a full-band entry. */
+    fun incomingCutoffHz(style: DjOutStyle, inP: Float): Float =
+        if (style.incomingHighPass) CrossfadeDjSweep.highPassCutoffHz(inP) else CrossfadeDjSweep.HIGH_PASS_END_HZ
+}

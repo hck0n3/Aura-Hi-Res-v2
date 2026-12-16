@@ -78,6 +78,9 @@ internal class DjMixState {
     /** Row 1474: the tempo the beat match last set on a player (null = it owns none): never taken for the user's. */
     var tempoOwned: PlaybackParameters? = null
 
+    /** Row 1587: the outgoing style of each DJ transition, rotated (memory only). */
+    val styles = DjStyleRotation()
+
     /** Row 1481: how the swap about to run got its incoming player («preloaded» = ready on time); read once. */
     var swapVia: String? = null
 
@@ -304,10 +307,12 @@ internal fun MusicService.djMixOnFadeStart(djOn: Boolean): DjFadePlan {
     val outFacts = outId?.let { djMix.facts[it] }
     val hard = outFacts != null && outFacts.hard == 1 &&
         TailSilenceHintStore.durationMatches(outFacts.durationMs, fadingPlayer?.duration ?: 0L)
-    val echoMs = if (hard) DjMixPlanning.echoDelayMs(bpm = outFacts.bpmZ.toFloat()) else 0 // row 1474: on its tempo
-    traceCrossfade("dj-mix", "in=$inId bassSwap=1 trimDb=$trimDb echoOut=${if (hard) 1 else 0} echoMs=$echoMs", id = outId ?: "?")
+    // Row 1587: this transition's outgoing style (never the last one; an abrupt ending always leaves on an echo).
+    val style = djMix.styles.next(hardEnding = hard, energetic = (outFacts?.bpmZ ?: 0.0) >= DjStyleRotation.ENERGETIC_BPM)
+    val echoMs = if (style.echo) DjMixPlanning.echoDelayMs(bpm = (outFacts?.bpmZ ?: 0.0).toFloat()) else 0 // row 1474: on its tempo
+    traceCrossfade("dj-mix", "in=$inId bassSwap=1 trimDb=$trimDb echoOut=${if (hard) 1 else 0} echoMs=$echoMs style=${style.log}", id = outId ?: "?")
     djMixStartTempo(outId, inId) // row 1474
-    return DjFadePlan(incomingTrimDb = trimDb, echoDelayMs = echoMs)
+    return DjFadePlan(incomingTrimDb = trimDb, echoDelayMs = echoMs, style = style)
 }
 
 /**
@@ -332,13 +337,15 @@ internal fun MusicService.djMixManualFadePlan(djOn: Boolean, tailReached: Boolea
     val outFacts = outId?.let { djMix.facts[it] }
     val hard = tailReached && outFacts != null && outFacts.hard == 1 &&
         TailSilenceHintStore.durationMatches(outFacts.durationMs, fadingPlayer?.duration ?: 0L)
-    val echoMs = if (hard) DjMixPlanning.echoDelayMs(bpm = outFacts.bpmZ.toFloat()) else 0
+    // Row 1587: the same rotation as a natural crossfade; the echo of an abrupt ending only when the fade reaches it.
+    val style = djMix.styles.next(hardEnding = hard, energetic = (outFacts?.bpmZ ?: 0.0) >= DjStyleRotation.ENERGETIC_BPM)
+    val echoMs = if (style.echo) DjMixPlanning.echoDelayMs(bpm = (outFacts?.bpmZ ?: 0.0).toFloat()) else 0
     traceCrossfade(
         "manual-dj-mix",
-        "in=$inId bassSwap=1 trimDb=$trimDb echoOut=${if (hard) 1 else 0} echoMs=$echoMs tail=${if (tailReached) 1 else 0}",
+        "in=$inId bassSwap=1 trimDb=$trimDb echoOut=${if (hard) 1 else 0} echoMs=$echoMs tail=${if (tailReached) 1 else 0} style=${style.log}",
         id = outId ?: "?",
     )
-    return DjFadePlan(incomingTrimDb = trimDb, echoDelayMs = echoMs)
+    return DjFadePlan(incomingTrimDb = trimDb, echoDelayMs = echoMs, style = style)
 }
 
 /**

@@ -2,6 +2,7 @@ package iad1tya.echo.music.playback
 
 import iad1tya.echo.music.playback.audio.DjAudioProbe
 import iad1tya.echo.music.playback.audio.DjMixCurves
+import iad1tya.echo.music.playback.audio.DjOutStyle
 import kotlin.math.pow
 
 /** Row 1470: the pure decisions of DjMixEngine.kt, kept apart for unit tests. */
@@ -109,7 +110,36 @@ internal object DjMixPlanning {
     }
 }
 
-/** Row 1471/1472/1473: what one natural crossfade does on top of the DJ sweep (decided once, at the swap). */
-internal class DjFadePlan(val incomingTrimDb: Float = 0f, val echoDelayMs: Int = 0) {
+/**
+ * Row 1587: the outgoing style of each DJ transition, in memory only. A shuffled cycle of every [DjOutStyle], never the
+ * one of the transition before; an abrupt ending always leaves on an echo (row 1473); on an energetic song (a measured
+ * tempo of at least [ENERGETIC_BPM]) the clean mix waits for a calmer one. [random] is injected for the tests.
+ */
+internal class DjStyleRotation(private val random: kotlin.random.Random = kotlin.random.Random.Default) {
+    private val bag = ArrayList<DjOutStyle>()
+    var last: DjOutStyle? = null
+        private set
+
+    fun next(hardEnding: Boolean, energetic: Boolean): DjOutStyle {
+        fun ok(s: DjOutStyle) = s != last && (!hardEnding || s.echo) && !(energetic && s == DjOutStyle.CLEAN)
+        var pick = bag.firstOrNull { ok(it) }
+        if (pick == null) {
+            bag.clear()
+            bag.addAll(DjOutStyle.values().toList().shuffled(random))
+            pick = bag.first { ok(it) }
+        }
+        bag.remove(pick)
+        last = pick
+        return pick
+    }
+
+    companion object {
+        /** Design choice: from about this tempo a song reads as energetic (dance, urban, up-tempo pop). */
+        const val ENERGETIC_BPM = 110.0
+    }
+}
+
+/** Row 1471/1472/1473: what one natural crossfade does on top of the DJ sweep (decided once, at the swap). Row 1587: [style]. */
+internal class DjFadePlan(val incomingTrimDb: Float = 0f, val echoDelayMs: Int = 0, val style: DjOutStyle = DjOutStyle.LOW_PASS) {
     fun incomingGain(p: Float): Float = DjMixPlanning.trimGain(incomingTrimDb, p)
 }

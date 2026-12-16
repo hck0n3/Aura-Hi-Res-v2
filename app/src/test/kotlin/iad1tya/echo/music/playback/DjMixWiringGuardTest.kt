@@ -106,7 +106,10 @@ class DjMixWiringGuardTest {
         val start = fn(dj, "internal fun MusicService.djMixOnFadeStart(djOn: Boolean): DjFadePlan {")
         assertTrue(start.contains("outFacts.hard == 1"))
         assertTrue(start.contains("TailSilenceHintStore.durationMatches(outFacts.durationMs, fadingPlayer?.duration ?: 0L)"))
-        assertTrue(start.contains("return DjFadePlan(incomingTrimDb = trimDb, echoDelayMs = echoMs)"))
+        // Row 1587: the echo now comes with the rotated style; an abrupt ending (hard) always gets an echo style.
+        assertTrue(start.contains("val style = djMix.styles.next(hardEnding = hard,"))
+        assertTrue(start.contains("val echoMs = if (style.echo) DjMixPlanning.echoDelayMs("))
+        assertTrue(start.contains("return DjFadePlan(incomingTrimDb = trimDb, echoDelayMs = echoMs, style = style)"))
         // Learned with the music end, once per song.
         assertTrue(dj.contains("old.copy(relTailMs = r.relativeTailMs, hard = r.hardEnding)"))
         // A sweep that starts from off (the incoming player, a manual DJ change) never inherits an echo; a flush never
