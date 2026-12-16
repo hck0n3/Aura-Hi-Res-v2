@@ -65,7 +65,8 @@ class SessionStyleWiringTest {
         assertTrue(drop.contains("val removed = removeQueuedAfterCurrent(drop, spareNext = isCrossfading || fadingPlayer != null || secondaryPlayer != null)"))
         assertFalse(drop.contains("spareNext = true"))
         assertTrue(drop.contains("if (removed > 0 && nextAfter != nextBefore) scheduleCrossfade()"))
-        assertTrue("the queue never ends", drop.contains("if (removed > 0 && !player.hasNextMediaItem()) startRadioSeamlessly()"))
+        // Row 1468 (narrows row 1460): the queue never ends, but not while one song repeats nor past a radio with pages left.
+        assertTrue("the queue never ends", drop.contains("if (removed > 0 && !player.hasNextMediaItem() && player.repeatMode != Player.REPEAT_MODE_ONE && !currentQueue.hasNextPage()) {\n            startRadioSeamlessly()\n        }"))
         assertFalse(drop.contains("player.currentMediaItemIndex + 2"))
         // Row 1424 (replaces row 1416's guard): the session's styles are read when the answer lands, and an exact correction of the
         // user judges even when the queue locked no style yet.
@@ -312,18 +313,56 @@ class SessionStyleWiringTest {
     @Test
     fun `with the session's style unknown the anchor's artist is asked first`() {
         val gate = main("playback/ExactStyleGate.kt")
-        val first = gate.indexOf("if (queueExternalSourcesHint && !dataSaver && !styleFree && requested == null && sessionTarget.isNullOrEmpty() &&\n        anchorText != null && anchorArtist != null && styleOf(anchorText) == null\n    ) {")
+        val first = gate.indexOf("if (queueExternalSourcesHint && !dataSaver && !styleFree && requested == null && sessionTarget.isNullOrEmpty() &&\n        anchorText != null && anchorArtist != null && styleOf(anchorText) == null && anchorRoom > 0\n    ) {")
         val fillers = gate.indexOf("if (queueExternalSourcesHint && !dataSaver && !styleFree && requested == null && !sessionTarget.isNullOrEmpty()) {")
         assertTrue(first > 0 && first < fillers)
-        assertTrue(gate.contains("val anchorText = if (collection) null else anchor?.trackText()"))
+        // Row 1465 (narrows row 1463): only the song the user started from, never the filler playing now, within the queue's budget.
+        assertTrue(gate.contains("val anchorText = if (collection) null else radioAnchorMetadata?.trackText()"))
+        assertFalse(gate.contains("val anchorText = if (collection) null else anchor?.trackText()"))
+        assertTrue(gate.contains("val anchorRoom = (STYLE_LOOKUPS_PER_QUEUE - st.styleLookupsAsked.size).coerceIn(0, 1)"))
         val block = gate.substring(first, fillers)
         assertTrue(block.contains("iad1tya.echo.music.reco.ListenBrainzSimilar.unansweredStyles(service, listOf(anchorArtist))"))
-        assertTrue(block.contains("iad1tya.echo.music.reco.SessionStyle.styleLookups(unanswered, st.styleLookupsAsked, 1)"))
+        assertTrue(block.contains("iad1tya.echo.music.reco.SessionStyle.styleLookups(unanswered, st.styleLookupsAsked, anchorRoom)"))
         assertTrue(block.contains("st.styleLookupsAsked.add(iad1tya.echo.music.reco.DeezerRelated.key(it))"))
         assertTrue(block.contains("iad1tya.echo.music.reco.ListenBrainzSimilar.ensureStyles(service, ask) { queueGeneration == generation }"))
         assertFalse("no log of a name", block.contains("Timber"))
         // The learned style is read back through the artist's style, and the first styles known lock the queue (row 599).
         assertTrue(gate.contains("?: ArtistStyleMemory.key(artist)?.let { tagStyles[it] }"))
         assertTrue(gate.contains("styles = styleOf(t)?.let { setOf(it) },"))
+    }
+
+    // Row 1464: the songs admitted while the queue's styles were unknown are judged once, the moment they become known.
+    @Test
+    fun `the queue re-judges what it admitted while its styles were unknown once they lock`() {
+        val gate = main("playback/ExactStyleGate.kt")
+        val before = gate.indexOf("val stylesUnknownBefore = st.lockedStyles == null")
+        val lock = gate.indexOf("st.writeFor(generation) { if (stable != null && st.lockedStyles == null) st.lockedStyles = stable }")
+        val joined = gate.indexOf("st.writeFor(generation) { st.lockedStyles = sessionStyles }")
+        val launch = gate.indexOf("if (stylesUnknownBefore && st.lockedStyles != null && !styleFree && requested == null) scope.launch(Dispatchers.IO + SilentHandler) { dropQueuedOffStyle(generation, ownArtists) }")
+        assertTrue(before > 0 && before < lock && lock < joined && joined < launch)
+        // The drop itself still leaves unknown styles and the user's own songs alone (stored data only).
+        assertTrue(gate.contains("val drop = iad1tya.echo.music.reco.SessionStyle.offStyleQueued(queued, styles)"))
+    }
+
+    // Row 1466: a preloaded crossfade copy that no longer mirrors the queue is dropped at once, never during a fade.
+    @Test
+    fun `a stale preloaded copy is re-scheduled away after the gate's removals`() {
+        val gate = main("playback/ExactStyleGate.kt")
+        val remove = gate.substringAfter("private fun MusicService.removeQueuedAfterCurrent(").substringBefore("\n}\n")
+        val line = remove.indexOf("if (sec == null && targets.isNotEmpty() && secondaryPlayer != null && !isCrossfading) scheduleCrossfade()")
+        assertTrue(line > remove.indexOf("targets.forEach { player.removeMediaItem(it) }"))
+        assertTrue(line < remove.indexOf("return targets.size"))
+    }
+
+    // Row 1469: a seed counts as spent once its radio was fetched, landed or not, so re-seeds rotate.
+    @Test
+    fun `a seed moves to the end of the history when it is tried, not only when it lands`() {
+        val engine = main("playback/RadioContinuationEngine.kt")
+        val radio = engine.substringAfter("suspend fun tryRadio(): Boolean = runCatching {").substringBefore("radioSourceFailed(\"radio\"")
+        val spent = radio.indexOf("if (inCollection() || seed in exactStyle.keptSeeds) contextSeedHistory.apply { remove(seed); add(seed) }")
+        assertTrue(spent > 0 && spent < radio.indexOf("if (appendSeed(items)) {"))
+        val yt = engine.substringAfter("suspend fun tryYouTubeAutoplay(level: Int): Boolean = runCatching {").substringBefore("radioSourceFailed(\"youtube autoplay\"")
+        val ytSpent = yt.indexOf("radioSeed?.let { contextSeedHistory.apply { remove(it); add(it) } }")
+        assertTrue(ytSpent > yt.indexOf("val items = radioPage(n) ?: break") && ytSpent < yt.indexOf("if (items.isNotEmpty() && appendSeed(items)) {"))
     }
 }

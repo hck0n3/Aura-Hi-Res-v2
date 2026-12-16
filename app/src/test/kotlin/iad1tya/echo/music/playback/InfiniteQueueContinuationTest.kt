@@ -76,9 +76,10 @@ class InfiniteQueueContinuationTest {
         assertTrue("then ours without the exact style, then YouTube at that level", yt1 < relax2 && relax2 < yt2)
         assertTrue(yt2 < engine.indexOf("R.string.smart_queue_no_new_songs"))
         // Row 1462: the queue never ends — one last try from the song playing, with every style filter, before the end notice.
-        val last = engine.indexOf("if (!appended && !artistLockExhausted && lastSourcesApply() && seedVideoId != null && seedVideoId != radioSeed &&\n            queueGeneration == seedGeneration\n        ) {")
+        // Row 1467: only from a song the user chose or a kept seed (never a filler, never inside a collection), one batch only.
+        val last = engine.indexOf("if (!appended && !artistLockExhausted && lastSourcesApply() && seedVideoId != null && seedVideoId != radioSeed &&\n            queueGeneration == seedGeneration && !inCollection() &&\n            ((seedVideoId !in queueAddedIds && seedVideoId !in exactStyle.gatedIds) || seedVideoId in exactStyle.keptSeeds)\n        ) {")
         assertTrue(yt2 < last && last < engine.indexOf("R.string.smart_queue_no_new_songs"))
-        assertTrue(engine.contains("            radioPages.clear()\n            appended = tryYouTubeAutoplay(level = 1)\n        }"))
+        assertTrue(engine.contains("            radioPages.clear()\n            appended = tryYouTubeAutoplay(level = 1)\n            if (appended) currentQueue = EmptyQueue\n        }"))
         assertFalse("no level past 2: the family, language and faith always hold", engine.contains("relaxLevel = 3"))
         assertFalse("YouTube's picks never skip the gate", engine.contains("gateOff"))
         val body = engine.substringAfter("suspend fun tryYouTubeAutoplay(level: Int): Boolean = runCatching {")
