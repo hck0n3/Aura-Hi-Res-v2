@@ -875,7 +875,6 @@ constructor(
         }.getOrDefault(HashSet())
         fun keyOf(id: String): String? = localById[id]?.let { iad1tya.echo.music.playback.NoRepeatKey.queueOf(it.song.title, it.artists.firstOrNull()?.name) }
             ?: onlineById[id]?.let { iad1tya.echo.music.playback.NoRepeatKey.queueOf(it.title, it.artists.firstOrNull()?.name) }
-        fun alreadyInList(song: Song) = iad1tya.echo.music.playback.NoRepeatKey.queueOf(song.song.title, song.artists.firstOrNull()?.name) in inListKeys
         val fittingOnly = if (profileActive) {
             fitted.filter { id ->
                 val entry = localById[id]?.let(::songEntry)
@@ -914,13 +913,16 @@ constructor(
         // uses this to decide whether the instant cache-only batch needs a network top-up.
         lastComputeRelatednessCount = chosen.size
         lastComputeFittingCount = if (profileActive && fittingOnly.isEmpty()) 0 else chosen.size
+        // Owner 2026-12-16: the two backfills never offer a second version of a song already in the list or already picked.
+        val chosenKeys = HashSet(inListKeys).apply { chosen.forEach { id -> keyOf(id)?.let(::add) } }
+        fun newSong(song: Song) = chosenKeys.add(iad1tya.echo.music.playback.NoRepeatKey.queueOf(song.song.title, song.artists.firstOrNull()?.name))
 
         // 7. Recently-played backfill (quickPicks) if relatedness alone couldn't fill the batch.
         if (chosen.size < limit) {
             val chosenSet = chosen.toHashSet()
             database.quickPicks().first()
                 .asSequence()
-                .filter { it.id !in excluded && it.id !in chosenSet && !isDisliked(it) && fitsPlaylist(it) && !alreadyInList(it) }
+                .filter { it.id !in excluded && it.id !in chosenSet && !isDisliked(it) && fitsPlaylist(it) && newSong(it) }
                 .take(limit - chosen.size)
                 .forEach { qp ->
                     localById.putIfAbsent(qp.id, qp)
@@ -941,7 +943,7 @@ constructor(
             val chosenSet = chosen.toHashSet()
             database.songsByCreateDateDesc(limit = 50).first()
                 .asSequence()
-                .filter { it.id !in excluded && it.id !in chosenSet && !isDisliked(it) && fitsPlaylist(it) && !alreadyInList(it) }
+                .filter { it.id !in excluded && it.id !in chosenSet && !isDisliked(it) && fitsPlaylist(it) && newSong(it) }
                 .take(limit - chosen.size)
                 .forEach { lib ->
                     localById.putIfAbsent(lib.id, lib)
@@ -1079,10 +1081,20 @@ constructor(
             iad1tya.echo.music.reco.SuggestionFit.profileOf(
                 playlistEntriesForFit(playlistIds.toList()),
                 iad1tya.echo.music.reco.GenreCache.snapshot(context),
+                name = (playlist.value ?: database.playlist(playlistId).first())?.playlist?.name,
             )
         }.getOrNull()
         val profileActive = fitProfile != null && fitProfile.active
-        fun pickOnline(items: List<SongItem>) {
+        // Owner 2026-12-16: a song already in the list, or already woven in, is not offered again under another link.
+        fun itemKey(item: SongItem) = iad1tya.echo.music.playback.NoRepeatKey.queueOf(item.title, item.artists.firstOrNull()?.name)
+        val mixKeys = runCatching {
+            database.playlistSongs(playlistId).first()
+                .mapTo(HashSet()) { iad1tya.echo.music.playback.NoRepeatKey.queueOf(it.song.song.title, it.song.artists.firstOrNull()?.name) }
+        }.getOrDefault(HashSet()).apply {
+            local.forEach { add(iad1tya.echo.music.playback.NoRepeatKey.queueOf(it.song.title, it.artists.firstOrNull()?.name)) }
+        }
+        fun pickOnline(found: List<SongItem>) {
+            val items = found.filter { itemKey(it) !in mixKeys }.distinctBy(::itemKey)
             val candidates = if (!profileActive) {
                 items
             } else {
@@ -1109,7 +1121,10 @@ constructor(
                 isUnavailable = unavailable,
                 isHidden = { item -> hideVideos && item.toMediaMetadata().isVideoSong },
             )
-            more.forEach { picked += it.toMediaMetadata().copy(smartMixSuggestion = true).toMediaItem() }
+            more.forEach {
+                mixKeys += itemKey(it)
+                picked += it.toMediaMetadata().copy(smartMixSuggestion = true).toMediaItem()
+            }
         }
 
         pickOnline(synchronized(onlineRelatedCache) { onlineRelatedCache.values.flatten() })
