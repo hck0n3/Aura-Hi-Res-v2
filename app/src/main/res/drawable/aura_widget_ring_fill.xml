@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Option C progress ring, the played part: android:useLevel sweeps it by the level (0..10000) that the existing 1 Hz partial
+  update sets with setImageLevel (row 1274). The view is turned -90 degrees so it starts at the top. White, so the
+  cover's accent tints it (setColorFilter, full render only). Static: no animation of its own.
+-->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="ring"
+    android:innerRadiusRatio="2.2857"
+    android:thicknessRatio="16"
+    android:useLevel="true">
+    <solid android:color="#FFFFFFFF" />
+    <size
+        android:width="48dp"
+        android:height="48dp" />
+</shape>

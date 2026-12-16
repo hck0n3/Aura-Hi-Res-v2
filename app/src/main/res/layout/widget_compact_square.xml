@@ -1,81 +1,135 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Cover widget, 2x2 (mockup «Carátula 2×2», 2026-12-16): the cover fills the card, a bottom shade carries the title,
-  the artist and a glass play/pause button. View ids read by EchoMusicWidgetManager (guard: WidgetLayoutIdsGuardTest).
+  Cover widget, 2x2, Option C «Editorial» (owner 2026-12-16): the card in the cover's dark colour, the small accent label
+  with the cover (opens the app), a very large title, the artist and play/pause inside the progress ring.
+  View ids read by EchoMusicWidgetManager (guard: WidgetLayoutIdsGuardTest).
 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@android:id/background"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/aura_widget_glass"
-    android:clipToOutline="true"
     android:theme="@style/Theme.Widget.echomusic">
 
     <ImageView
-        android:id="@+id/widget_compact_album_art"
+        android:id="@+id/widget_card_bg"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:scaleType="centerCrop"
-        android:src="@mipmap/ic_launcher"
-        android:contentDescription="@string/album_art" />
+        android:scaleType="fitXY"
+        android:src="@drawable/aura_widget_card"
+        android:contentDescription="@null" />
 
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_gravity="bottom"
-        android:orientation="horizontal"
-        android:baselineAligned="false"
-        android:gravity="bottom"
-        android:background="@drawable/aura_widget_cover_scrim"
-        android:paddingStart="14dp"
-        android:paddingEnd="12dp"
-        android:paddingTop="22dp"
-        android:paddingBottom="12dp">
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:padding="12dp">
 
         <LinearLayout
-            android:layout_width="0dp"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:layout_marginEnd="8dp"
-            android:orientation="vertical">
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
 
             <TextView
-                android:id="@+id/widget_compact_song_title"
-                android:layout_width="match_parent"
+                android:id="@+id/widget_compact_now_label"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:text="@string/not_playing"
-                android:textSize="13sp"
+                android:layout_weight="1"
+                android:text="@string/now_playing"
+                android:textAllCaps="true"
+                android:letterSpacing="0.14"
+                android:fontFamily="monospace"
                 android:textStyle="bold"
-                android:textColor="@color/aura_widget_on_ground"
+                android:textSize="9sp"
+                android:textColor="@color/aura_widget_teal"
                 android:maxLines="1"
                 android:ellipsize="end" />
+
+            <!-- The cover (opens the app) -->
+            <ImageView
+                android:id="@+id/widget_compact_album_art"
+                android:layout_width="30dp"
+                android:layout_height="30dp"
+                android:layout_marginStart="6dp"
+                android:scaleType="centerCrop"
+                android:src="@mipmap/ic_launcher"
+                android:contentDescription="@string/album_art" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/widget_compact_song_title"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:layout_marginTop="2dp"
+            android:text="@string/not_playing"
+            android:fontFamily="sans-serif-black"
+            android:letterSpacing="-0.02"
+            android:lineSpacingMultiplier="0.9"
+            android:textSize="18sp"
+            android:textColor="@color/aura_widget_ink"
+            android:maxLines="2"
+            android:ellipsize="end" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:baselineAligned="false"
+            android:gravity="bottom">
 
             <TextView
                 android:id="@+id/widget_compact_artist_name"
-                android:layout_width="match_parent"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="1dp"
+                android:layout_weight="1"
+                android:layout_marginEnd="6dp"
                 android:text="@string/tap_to_play"
                 android:textSize="11sp"
-                android:textColor="@color/aura_widget_text_secondary"
+                android:textStyle="bold"
+                android:textColor="@color/aura_widget_ink_secondary"
                 android:maxLines="1"
                 android:ellipsize="end" />
+
+            <!-- Play/pause inside the progress ring -->
+            <FrameLayout
+                android:id="@+id/widget_compact_play_container"
+                android:layout_width="44dp"
+                android:layout_height="44dp">
+
+                <ImageView
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/aura_widget_ring_track"
+                    android:contentDescription="@null" />
+
+                <ImageView
+                    android:id="@+id/widget_ring_fill"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:rotation="-90"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/aura_widget_ring_fill"
+                    android:contentDescription="@null" />
+
+                <FrameLayout
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
+                    android:layout_gravity="center"
+                    android:background="@drawable/aura_widget_ghost_circle">
+
+                    <ImageView
+                        android:id="@+id/widget_compact_play_pause"
+                        android:layout_width="14dp"
+                        android:layout_height="14dp"
+                        android:layout_gravity="center"
+                        android:src="@drawable/ic_widget_play"
+                        android:contentDescription="@string/play_pause" />
+                </FrameLayout>
+            </FrameLayout>
         </LinearLayout>
-
-        <FrameLayout
-            android:id="@+id/widget_compact_play_container"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
-            android:background="@drawable/aura_widget_ghost_circle">
-
-            <ImageView
-                android:id="@+id/widget_compact_play_pause"
-                android:layout_width="18dp"
-                android:layout_height="18dp"
-                android:layout_gravity="center"
-                android:src="@drawable/ic_widget_play"
-                android:contentDescription="@string/play_pause" />
-        </FrameLayout>
     </LinearLayout>
 
 </FrameLayout>

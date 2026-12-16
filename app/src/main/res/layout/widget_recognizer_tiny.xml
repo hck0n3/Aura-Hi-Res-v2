@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Music Recognizer Widget – Tiny (1×1): only the mic with its rings, in the new Aura style (mockup 2026-12-16).
+  Music Recognizer Widget – Tiny (1×1): only the mic with its rings, on the Option C «Editorial» dark card (owner 2026-12-16).
   View ids read by MusicRecognizerWidgetReceiver (guard: WidgetLayoutIdsGuardTest).
 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
@@ -9,6 +9,13 @@
     android:layout_height="match_parent"
     android:background="@drawable/aura_widget_glass"
     android:theme="@style/Theme.Widget.echomusic">
+
+    <ImageView
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="fitXY"
+        android:src="@drawable/aura_widget_card"
+        android:contentDescription="@null" />
 
     <!-- Pulse ring (behind the button) -->
     <ImageView
