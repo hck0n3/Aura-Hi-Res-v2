@@ -234,10 +234,10 @@ class InfiniteQueueSeedLaneTest {
         assertTrue(lane.contains("exact && languageProven -> if (!matched && !lane.familyFromSeed) 1 else 0"))
         // review M8: that lower step adds no searches or rounds
         assertTrue(gate.contains("val countLane = lane.copy(familyFromSeed = true)"))
-        // Owner 2026-12-16 (row 309): a song proven only by its language is unproven when the seed's family is known; it still counts
-        // toward the searches as before, and the context's own artists and trusted searches keep their match
+        // Owner 2026-12-16 (row 309): a song proven only by its language is unproven when the seed's family is known, and (review
+        // 2026-12-16) it no longer counts toward the seed's fill then; the context's own artists and trusted searches keep their match
         assertTrue(gate.contains("languageOnly = !languageOnly && gateTarget.styles.isNullOrEmpty() && !ownArtist && !trustSearch(fromSearch),"))
-        assertTrue(gate.contains("ContextLane.tier(countLane, judged[i].candidate.copy(languageOnly = false))"))
+        assertTrue(gate.contains("ContextLane.tier(countLane, judged[i].candidate.copy(languageOnly = judged[i].candidate.languageOnly && lane.familyFromSeed))"))
         // review D2: a list is secular only by the songs whose faith is KNOWN, with a few of them
         assertTrue(gate.contains("knownFaith >= SEED_FAITH_MIN_KNOWN && secular * 2 > knownFaith"))
         assertTrue(gate.contains("return !GenreLane.isChristianGenre(genre) && GenreLane.styleFamily(genre) != GenreLane.STYLE_WORSHIP"))

@@ -906,8 +906,9 @@ internal suspend fun MusicService.exactStyleFilter(
     fun exactCount(): Int = judged.indices.count { i ->
         all[i].mediaId !in heardInBatch && ContextLane.tier(lane, judged[i].candidate) == 0 ||
             all[i].mediaId !in heardInBatch &&
-                // Owner 2026-12-16: a song proven only by its language ranks lower (row 309) but still counts here: no more searches.
-                ContextLane.tier(countLane, judged[i].candidate.copy(languageOnly = false)).let { if (styleFree) it != null else it == 0 }
+                // Owner 2026-12-16 (row 309): a song proven only by its language does not count when the seed's family is known, so the
+                // seed's own fill runs (within its usual page limits); with a family only the batch voted for it counts as before (M8).
+                ContextLane.tier(countLane, judged[i].candidate.copy(languageOnly = judged[i].candidate.languageOnly && lane.familyFromSeed)).let { if (styleFree) it != null else it == 0 }
     }
     // Row 503: a Christian context may still SEARCH at the relaxed levels (it asks for Christian songs, never for
     // anything else), so the faith gate never starves the queue.
