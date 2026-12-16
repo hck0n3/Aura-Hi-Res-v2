@@ -340,6 +340,9 @@ class MusicService :
 
     internal var tailQuietRecheckJob: Job? = null
 
+    // Row 1586: the song whose fade the fade-out tier fired (its automatic blend stretches); cleared on every reschedule.
+    internal var tailFadeOutFiredId: String? = null
+
     // Row 903 — «no fade inside an album played in order» (CrossfadeEngine.isAlbumInOrderPair): the verdict for
     // the current (current → next) pair, looked up once per pair off the main thread. Main thread only.
     internal var albumInOrderKey: String? = null

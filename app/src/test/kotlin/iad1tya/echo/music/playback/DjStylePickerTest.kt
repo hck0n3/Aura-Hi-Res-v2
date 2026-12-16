@@ -1,0 +1,113 @@
+package iad1tya.echo.music.playback
+
+import iad1tya.echo.music.playback.DjGenreTable.GenreClass
+import iad1tya.echo.music.playback.DjStylePicker.Tier
+import iad1tya.echo.music.playback.audio.DjOutStyle
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.random.Random
+
+/**
+ * Row 1588 (owner, 2.0.76-beta5: «que tenga una buena lógica a la hora de aplicar los efectos de DJ… que nunca cansen» and
+ * «puede identificar en qué tipo de música meter los efectos»): the style picker and the genre table, pure.
+ */
+class DjStylePickerTest {
+
+    private fun run(picker: DjStylePicker, n: Int, eligible: Set<DjOutStyle>, roll: Boolean = true, energetic: Boolean = false) =
+        (0 until n).map {
+            picker.next(eligible, hardEnding = false, manual = false, nowMs = it * 200_000L, loopRollPossible = roll, energetic = energetic)
+        }
+
+    @Test
+    fun `two hundred reggaeton transitions never repeat, keep the cooldowns and stay mostly plain`() {
+        for (seed in listOf(1, 7, 42, 2026)) {
+            val picks = run(DjStylePicker(Random(seed)), 200, DjGenreTable.eligible(GenreClass.ENERGETIC, GenreClass.ENERGETIC), energetic = true)
+            for (i in 1 until picks.size) assertNotEquals("seed $seed at $i", picks[i - 1], picks[i])
+            fun gaps(match: (DjOutStyle) -> Boolean) = picks.indices.filter { match(picks[it]) }.zipWithNext { a, b -> b - a }
+            assertTrue("tape stop ${DjStylePicker.TAPE_STOP_GAP} apart", gaps { it == DjOutStyle.TAPE_STOP }.all { it >= DjStylePicker.TAPE_STOP_GAP })
+            assertTrue("loop roll ${DjStylePicker.LOOP_ROLL_GAP} apart", gaps { it == DjOutStyle.LOOP_ROLL }.all { it >= DjStylePicker.LOOP_ROLL_GAP })
+            assertTrue("any show ${DjStylePicker.SHOW_GAP} apart", gaps { DjStylePicker.tierOf(it) == Tier.SHOW }.all { it >= DjStylePicker.SHOW_GAP })
+            for (i in DjStylePicker.MAX_NON_BASE_RUN until picks.size) {
+                val run = picks.subList(i - DjStylePicker.MAX_NON_BASE_RUN, i + 1)
+                assertTrue("never three non-plain in a row (seed $seed at $i)", run.any { DjStylePicker.tierOf(it) == Tier.BASE })
+            }
+            val show = picks.count { DjStylePicker.tierOf(it) == Tier.SHOW } / 200.0
+            val base = picks.count { DjStylePicker.tierOf(it) == Tier.BASE } / 200.0
+            assertTrue("show share $show (seed $seed)", show in 0.01..0.12)
+            assertTrue("base share $base (seed $seed)", base > 0.55)
+            assertEquals("every style shows up (seed $seed)", DjOutStyle.values().toSet(), picks.toSet())
+        }
+    }
+
+    @Test
+    fun `fifty ballads never get a showy effect nor the thin high-pass`() {
+        val picks = run(DjStylePicker(Random(5)), 50, DjGenreTable.eligible(GenreClass.SOFT, GenreClass.SOFT))
+        assertTrue(picks.none { DjStylePicker.tierOf(it) == Tier.SHOW })
+        assertTrue(picks.none { it == DjOutStyle.HIGH_PASS })
+        for (i in 1 until picks.size) assertNotEquals(picks[i - 1], picks[i])
+    }
+
+    @Test
+    fun `no grid no loop roll, rapid skipping stays plain and an abrupt ending always echoes`() {
+        val all = DjGenreTable.eligible(GenreClass.ENERGETIC, GenreClass.ENERGETIC)
+        assertTrue(run(DjStylePicker(Random(3)), 200, all, roll = false).none { it == DjOutStyle.LOOP_ROLL })
+        val p = DjStylePicker(Random(9))
+        p.next(all, hardEnding = false, manual = true, nowMs = 0L, loopRollPossible = false)
+        for (i in 1..50) {
+            val s = p.next(all, hardEnding = false, manual = true, nowMs = i * 5_000L, loopRollPossible = false)
+            assertEquals("skip $i", Tier.BASE, DjStylePicker.tierOf(s))
+        }
+        val h = DjStylePicker(Random(11))
+        repeat(100) { assertTrue(h.next(all, hardEnding = true, manual = false, nowMs = it * 200_000L, loopRollPossible = true).echo) }
+        // Even where the genres allow no echo style, an abrupt ending gets the plain echo.
+        assertEquals(DjOutStyle.ECHO, DjStylePicker(Random(1)).next(setOf(DjOutStyle.CLEAN), true, false, 0L, false))
+    }
+
+    @Test
+    fun `the clean mix is rarer on energetic songs`() {
+        val all = DjGenreTable.eligible(GenreClass.ENERGETIC, GenreClass.ENERGETIC)
+        val calm = run(DjStylePicker(Random(4)), 2_000, all).count { it == DjOutStyle.CLEAN }
+        val busy = run(DjStylePicker(Random(4)), 2_000, all, energetic = true).count { it == DjOutStyle.CLEAN }
+        assertTrue("$busy < $calm", busy < calm)
+    }
+
+    @Test
+    fun `the genre table sorts the families and keeps the conservative set when they differ`() {
+        assertEquals(GenreClass.ENERGETIC, DjGenreTable.classOf("reggaeton", "urbano"))
+        assertEquals(GenreClass.ENERGETIC, DjGenreTable.classOf(null, "electronica"))
+        assertEquals(GenreClass.ENERGETIC, DjGenreTable.classOf("merengue", "tropical"))
+        assertEquals(GenreClass.SOFT, DjGenreTable.classOf("balada", "pop"))
+        assertEquals(GenreClass.SOFT, DjGenreTable.classOf("bachata", "tropical"))
+        assertEquals(GenreClass.SOFT, DjGenreTable.classOf(null, "worship"))
+        assertEquals(GenreClass.ROCK, DjGenreTable.classOf("metal", "rock"))
+        assertEquals(GenreClass.UNKNOWN, DjGenreTable.classOf(null, null))
+        assertEquals(GenreClass.UNKNOWN, DjGenreTable.classOf("pop", "pop"))
+
+        val showy = setOf(DjOutStyle.TAPE_STOP, DjOutStyle.LOOP_ROLL)
+        assertEquals(DjOutStyle.values().toSet(), DjGenreTable.eligible(GenreClass.ENERGETIC, GenreClass.ENERGETIC))
+        for (c in GenreClass.values()) {
+            if (c != GenreClass.ENERGETIC) assertTrue("$c: no showy effect", DjGenreTable.ELIGIBLE.getValue(c).intersect(showy).isEmpty())
+        }
+        assertEquals(
+            setOf(DjOutStyle.CLEAN, DjOutStyle.LOW_PASS, DjOutStyle.REVERB, DjOutStyle.ECHO),
+            DjGenreTable.eligible(GenreClass.ENERGETIC, GenreClass.SOFT),
+        )
+        assertEquals(setOf(DjOutStyle.LOW_PASS, DjOutStyle.REVERB, DjOutStyle.ECHO), DjGenreTable.eligible(GenreClass.ROCK, GenreClass.SOFT))
+        assertFalse(DjOutStyle.CLEAN in DjGenreTable.eligible(GenreClass.ROCK, GenreClass.ROCK))
+    }
+
+    @Test
+    fun `a loop roll starts on the outgoing grid inside the fade, or not at all`() {
+        // 120 BPM (500 ms), last beat 300 ms before a 200 s end, fade of 8 s starting at 191 s: 0.45 of it is 194.6 s.
+        val b = DjMixPlanning.loopRollStartMs(positionMs = 191_000L, durOutMs = 8_000L, anchorMs = 199_700.0, beatMs = 500.0, durationMs = 200_000L)
+        assertEquals(194_700.0, b!!, 0.001)
+        // No room left for the beat and its repeats before the end.
+        assertEquals(null, DjMixPlanning.loopRollStartMs(198_500L, 2_000L, 199_700.0, 500.0, 200_000L))
+        // A grid too far from the end it was measured at.
+        assertEquals(null, DjMixPlanning.loopRollStartMs(100_000L, 8_000L, 199_700.0, 500.0, 200_000L))
+        assertEquals(null, DjMixPlanning.loopRollStartMs(191_000L, 8_000L, 199_700.0, 0.0, 200_000L))
+    }
+}

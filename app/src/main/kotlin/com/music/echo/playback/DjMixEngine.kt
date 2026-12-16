@@ -9,6 +9,12 @@ import iad1tya.echo.music.extensions.metadata
 import iad1tya.echo.music.playback.MusicService.Companion.TAG
 import iad1tya.echo.music.playback.audio.DjAudioProbe
 import iad1tya.echo.music.playback.audio.DjBeatAnalysis
+import iad1tya.echo.music.reco.ArtistStyleMemory
+import iad1tya.echo.music.reco.ArtistTagStyles
+import iad1tya.echo.music.reco.GenreCache
+import iad1tya.echo.music.reco.GenreLane
+import iad1tya.echo.music.reco.MusicStyle
+import iad1tya.echo.music.reco.StyleContinuity
 import iad1tya.echo.music.utils.DeviceCapabilities
 import iad1tya.echo.music.utils.DeviceTier
 import kotlinx.coroutines.Dispatchers
@@ -69,6 +75,9 @@ internal class DjMixState {
     companion object {
         /** Row 1485: the songs kept (the file holds at most [DjTrackFactsStore.CAP]). */
         const val MAX_FACTS = 400
+
+        /** Row 1588: songs whose genre class is kept (the playing one, the next and some history is all it needs). */
+        const val MAX_GENRES = 64
     }
 
     /** Row 1474: the beat-matched blend planned for the coming transition, or null. */
@@ -77,6 +86,20 @@ internal class DjMixState {
 
     /** Row 1474: the tempo the beat match last set on a player (null = it owns none): never taken for the user's. */
     var tempoOwned: PlaybackParameters? = null
+
+    /** Row 1587/1588: picks the outgoing style of each DJ transition (memory only). */
+    val styles = DjStylePicker()
+
+    /**
+     * Row 1588: each song's genre class ([DjGenreTable]), read once off the main thread from what Aura already keeps of
+     * its artist (no network); least recently used first, at most [MAX_GENRES]. [genrePending]: lookups under way.
+     */
+    val genreClass: LinkedHashMap<String, DjGenreTable.GenreClass> =
+        object : LinkedHashMap<String, DjGenreTable.GenreClass>(16, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, DjGenreTable.GenreClass>?): Boolean =
+                size > MAX_GENRES
+        }
+    val genrePending = HashSet<String>()
 
     /** Row 1481: how the swap about to run got its incoming player («preloaded» = ready on time); read once. */
     var swapVia: String? = null
@@ -203,6 +226,7 @@ internal fun MusicService.djMixOnSchedule(currentId: String?, triggerDelayMs: Lo
     djMixEnsureLoaded()
     val p = player
     djMixCollect(p)
+    if (djMixActive()) djMixLearnGenres(p) // row 1588
     if (currentId == null || !djMixActive() || !djMix.factsLoaded) return
     val known = djMix.facts[currentId]
     val beatsKnown = (known?.bpmZ ?: -1.0) >= 0.0 // row 1474
@@ -225,6 +249,72 @@ internal fun MusicService.djMixOnSchedule(currentId: String?, triggerDelayMs: Lo
             expectMinMs = (left - DjMixPlanning.TAIL_AHEAD_SLACK_MS).coerceAtLeast(0L),
         )
     }
+}
+
+/**
+ * Row 1588: the genre class of the playing song and the next one, once each, from what Aura already stores of their
+ * artist (the iTunes genre cache, Last.fm tags, the learned style; the same sources as ExactStyleGate's `familyFor`).
+ * Read on the IO dispatcher, no network, nothing logged (the track's words only feed the style reading).
+ */
+private fun MusicService.djMixLearnGenres(p: Player) {
+    val next = p.nextMediaItemIndex.takeIf { it != C.INDEX_UNSET }?.let { runCatching { p.getMediaItemAt(it) }.getOrNull() }
+    val wanted = listOfNotNull(p.currentMediaItem, next)
+        .filter { it.mediaId.isNotEmpty() && it.mediaId !in djMix.genreClass && it.mediaId !in djMix.genrePending }
+        .map { item ->
+            val m = item.metadata
+            val artist = m?.artists?.firstOrNull()?.name
+                ?: item.mediaMetadata.artist?.toString()?.split(',', '&')?.firstOrNull()?.trim()
+            val text = listOfNotNull(m?.title ?: item.mediaMetadata.title?.toString(), m?.album?.title ?: item.mediaMetadata.albumTitle?.toString())
+                .joinToString(" ")
+            Triple(item.mediaId, artist, text)
+        }
+    if (wanted.isEmpty()) return
+    wanted.forEach { djMix.genrePending += it.first }
+    scope.launch {
+        val found = withContext(Dispatchers.IO) {
+            runCatching {
+                val ctx = this@djMixLearnGenres
+                val genres = GenreCache.snapshot(ctx)
+                val tags = ArtistTagStyles.snapshot(ctx)
+                val lanes = ArtistTagStyles.laneSnapshot(ctx)
+                val memory = ArtistStyleMemory.snapshot(ctx)
+                wanted.associate { (id, artist, text) ->
+                    val key = ArtistStyleMemory.key(artist)
+                    val genre = GenreLane.lookupGenre(genres, artist)
+                    val learned = key?.let { tags[it] } ?: ArtistStyleMemory.styleOf(memory, artist)
+                    val style = StyleContinuity.trackStyle(text, learned, genre)
+                    val family = MusicStyle.familyOf(style) ?: MusicStyle.fromGenre(genre).family ?: key?.let { lanes[it]?.family }
+                    id to DjGenreTable.classOf(style, family)
+                }
+            }.getOrNull()
+        }
+        wanted.forEach { djMix.genrePending -= it.first }
+        found?.let { djMix.genreClass.putAll(it) }
+    }
+}
+
+/** Row 1588: the genre class learned for [id], or UNKNOWN (never looked up on the spot). */
+private fun MusicService.djMixGenreOf(id: String?): DjGenreTable.GenreClass =
+    id?.let { djMix.genreClass[it] } ?: DjGenreTable.GenreClass.UNKNOWN
+
+/**
+ * Row 1588 (loop roll): the beat of the outgoing song the roll starts on, in its media ms, or -1 — only on its measured
+ * grid (a steady 60–200 BPM, the last beat known, on this very stream), at its natural tempo (the roll is placed by the
+ * processor's media time) and inside the fade ([DjMixPlanning.loopRollStartMs]).
+ */
+private fun MusicService.djMixLoopRollStartMs(f: DjTrackFactsStore.Facts?, fadeMs: Long): Double {
+    val fp = fadingPlayer ?: return -1.0
+    val dur = fp.duration.takeIf { it != C.TIME_UNSET } ?: return -1.0
+    if (f == null || f.bpmZ !in 60.0..200.0 || f.beatZ < 0L || !TailSilenceHintStore.durationMatches(f.durationMs, dur)) return -1.0
+    if (fp.playbackParameters != PlaybackParameters.DEFAULT) return -1.0
+    val left = (dur - fp.currentPosition).coerceAtLeast(0L)
+    return DjMixPlanning.loopRollStartMs(
+        positionMs = fp.currentPosition,
+        durOutMs = CrossfadePlanning.outgoingFadeDurationMs(fadeMs, left),
+        anchorMs = (dur - f.beatZ).toDouble(),
+        beatMs = 60_000.0 / f.bpmZ,
+        durationMs = dur,
+    ) ?: -1.0
 }
 
 /** From [prepareSecondaryPlayer]: where the incoming song starts (past a measured leading digital silence), or 0. */
@@ -304,10 +394,34 @@ internal fun MusicService.djMixOnFadeStart(djOn: Boolean): DjFadePlan {
     val outFacts = outId?.let { djMix.facts[it] }
     val hard = outFacts != null && outFacts.hard == 1 &&
         TailSilenceHintStore.durationMatches(outFacts.durationMs, fadingPlayer?.duration ?: 0L)
-    val echoMs = if (hard) DjMixPlanning.echoDelayMs(bpm = outFacts.bpmZ.toFloat()) else 0 // row 1474: on its tempo
-    traceCrossfade("dj-mix", "in=$inId bassSwap=1 trimDb=$trimDb echoOut=${if (hard) 1 else 0} echoMs=$echoMs", id = outId ?: "?")
+    // Rows 1587/1588: this transition's outgoing style, by the two songs' genres and what the last ones used (an abrupt
+    // ending always leaves on an echo); a loop roll only where the outgoing beat grid places one inside the fade.
+    val outCls = djMixGenreOf(outId)
+    val inCls = djMixGenreOf(inId)
+    val rollMs = djMixLoopRollStartMs(outFacts, crossfadeDuration.toLong())
+    val style = djMix.styles.next(
+        eligible = DjGenreTable.eligible(outCls, inCls),
+        hardEnding = hard,
+        manual = false,
+        nowMs = android.os.SystemClock.elapsedRealtime(),
+        loopRollPossible = rollMs >= 0.0,
+        energetic = outCls == DjGenreTable.GenreClass.ENERGETIC,
+    )
+    val echoMs = if (style.echo) DjMixPlanning.echoDelayMs(bpm = (outFacts?.bpmZ ?: 0.0).toFloat()) else 0 // row 1474: on its tempo
+    traceCrossfade(
+        "dj-mix",
+        "in=$inId bassSwap=1 trimDb=$trimDb echoOut=${if (hard) 1 else 0} echoMs=$echoMs style=${style.log} fam=${outCls.log}+${inCls.log}",
+        id = outId ?: "?",
+    )
     djMixStartTempo(outId, inId) // row 1474
-    return DjFadePlan(incomingTrimDb = trimDb, echoDelayMs = echoMs)
+    val roll = style == iad1tya.echo.music.playback.audio.DjOutStyle.LOOP_ROLL
+    return DjFadePlan(
+        incomingTrimDb = trimDb,
+        echoDelayMs = echoMs,
+        style = style,
+        rollStartMs = if (roll) rollMs else -1.0,
+        rollBeatMs = if (roll) 60_000.0 / (outFacts?.bpmZ ?: 120.0) else 0.0,
+    )
 }
 
 /**
@@ -332,13 +446,26 @@ internal fun MusicService.djMixManualFadePlan(djOn: Boolean, tailReached: Boolea
     val outFacts = outId?.let { djMix.facts[it] }
     val hard = tailReached && outFacts != null && outFacts.hard == 1 &&
         TailSilenceHintStore.durationMatches(outFacts.durationMs, fadingPlayer?.duration ?: 0L)
-    val echoMs = if (hard) DjMixPlanning.echoDelayMs(bpm = outFacts.bpmZ.toFloat()) else 0
+    // Rows 1587/1588: the same picker as a natural crossfade (rapid skipping keeps to the plain styles; no loop roll, a
+    // manual change is rarely on the outgoing grid's last beats); the echo of an abrupt ending only when the fade reaches it.
+    val outCls = djMixGenreOf(outId)
+    val inCls = djMixGenreOf(inId)
+    val style = djMix.styles.next(
+        eligible = DjGenreTable.eligible(outCls, inCls),
+        hardEnding = hard,
+        manual = true,
+        nowMs = android.os.SystemClock.elapsedRealtime(),
+        loopRollPossible = false,
+        energetic = outCls == DjGenreTable.GenreClass.ENERGETIC,
+    )
+    val echoMs = if (style.echo) DjMixPlanning.echoDelayMs(bpm = (outFacts?.bpmZ ?: 0.0).toFloat()) else 0
     traceCrossfade(
         "manual-dj-mix",
-        "in=$inId bassSwap=1 trimDb=$trimDb echoOut=${if (hard) 1 else 0} echoMs=$echoMs tail=${if (tailReached) 1 else 0}",
+        "in=$inId bassSwap=1 trimDb=$trimDb echoOut=${if (hard) 1 else 0} echoMs=$echoMs tail=${if (tailReached) 1 else 0} " +
+            "style=${style.log} fam=${outCls.log}+${inCls.log}",
         id = outId ?: "?",
     )
-    return DjFadePlan(incomingTrimDb = trimDb, echoDelayMs = echoMs)
+    return DjFadePlan(incomingTrimDb = trimDb, echoDelayMs = echoMs, style = style)
 }
 
 /**

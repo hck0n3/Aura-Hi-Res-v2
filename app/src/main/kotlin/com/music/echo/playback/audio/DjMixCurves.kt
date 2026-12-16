@@ -46,4 +46,21 @@ object DjMixCurves {
 
     /** Row 1473: the outgoing song's echo amount at its own fade progress [p]: none in the first part, full from 0.7. */
     fun echoOutAmount(p: Float): Float = smoothstep((p - 0.4f) / 0.3f)
+
+    /**
+     * Row 1588 (reverb wash): the outgoing reverb amount at its own fade progress [p] — none at first, full from 0.6, so
+     * the song is mostly reverb when its own volume ramp takes it away (the tail fades with the volume, never cut).
+     */
+    fun reverbOutAmount(p: Float): Float = smoothstep((p - 0.2f) / 0.4f)
+
+    /** Row 1588: the reverb's level against the song, and how far the song itself steps back under it. */
+    const val REVERB_RETURN = 0.9f
+    const val REVERB_DUCK = 0.7f
+
+    /** Row 1588 (tape stop): it starts at this outgoing progress and lasts [TAPE_STOP_MS] (design: ~1.2 s, a hand brake). */
+    const val TAPE_STOP_AT = 0.6f
+    const val TAPE_STOP_MS = 1_200
+
+    /** Row 1588 (loop roll): it starts on the first beat past this outgoing progress. */
+    const val LOOP_ROLL_AT = 0.45f
 }

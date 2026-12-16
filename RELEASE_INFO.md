@@ -1,8 +1,14 @@
-# Aura Hi-Res v2.0.76-beta4 — Cada cambio de canción mezclado y sin golpes
+# Aura Hi-Res v2.0.76-beta5 — Mezclas más largas y con efectos variados
 
 Sobre la 2.0.75. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Beta 4 — lo nuevo
+## Beta 5 — lo nuevo
+
+- 1. **Mezclas automáticas más largas:** cuando una canción termina bajando poco a poco el volumen, la siguiente entra antes y la mezcla dura más; los finales suaves siguen sonando completos.
+- 2. **Efectos DJ variados:** cada cambio de canción usa un efecto distinto (oscurecer, aclarar, eco, reverb, frenada de disco o repetición del último golpe) en vez de siempre el mismo.
+- 3. **Efectos según la música:** Aura elige el efecto según el tipo de música, y los efectos se van alternando con criterio para que nunca cansen.
+
+## Beta 4
 
 - 1. **Siempre mezclada con la anterior:** al cambiar de canción desde cualquier sitio, mientras otra suena, las dos se mezclan con la transición DJ, también sin internet y aunque toques muy seguido.
 - 2. **«Siguiente» al final de una lista:** entra mezclado en la radio o la lista que sigue.

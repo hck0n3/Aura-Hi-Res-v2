@@ -58,6 +58,34 @@ object CrossfadePlanning {
      * it just can no longer jump the gun on audible endings. */
     const val QUIET_TIER_EXTRA_WINDOW_MS = 0L
 
+    /**
+     * Row 1586 (owner, 2.0.76-beta5, «punto medio»): a MASTERED FADE-OUT of full-energy music (FadeOutTracker — never a
+     * soft ending, which keeps [QUIET_TIER_EXTRA_WINDOW_MS] = 0 under row 208) lets the automatic mix start earlier and
+     * last longer: up to [FADE_OUT_BLEND_MAX_FACTOR] × the configured fade. Design choice: twice the fade is long enough
+     * to be heard as a DJ blend over the fading chorus and short enough that the old song is not still around when the
+     * new one is already in full. The tier aims at (that × fade) from the real end and may fire up to
+     * [FADE_OUT_EXTRA_WINDOW_MS] before it, so a beat-aligned start (row 1474 moves it by at most half a bar, 2 s at
+     * 60 bpm) still lands inside the window instead of rechecking again.
+     */
+    const val FADE_OUT_BLEND_MAX_FACTOR = 2L
+    const val FADE_OUT_EXTRA_WINDOW_MS = 2_000L
+
+    /** Row 1586: where the fade-out tier aims its start, from the real end. */
+    fun fadeOutAimMs(crossfadeDurationMs: Long): Long = crossfadeDurationMs * FADE_OUT_BLEND_MAX_FACTOR
+
+    /** Row 1586: how far from the real end the fade-out tier may fire. */
+    fun fadeOutFireWindowMs(crossfadeDurationMs: Long): Long = fadeOutAimMs(crossfadeDurationMs) + FADE_OUT_EXTRA_WINDOW_MS
+
+    /**
+     * Row 1586: the automatic blend's length (outgoing fade and incoming fade-in). A fade fired by the fade-out tier
+     * stretches to what is left of the outgoing song ([fadingRemainingMs], minus the [DUR_OUT_END_HEADROOM_MS] the ramp
+     * keeps), between the configured fade and [FADE_OUT_BLEND_MAX_FACTOR] × it; any other fade is the configured one.
+     */
+    fun automaticBlendMs(configuredMs: Long, fadingRemainingMs: Long?, fadeOutTier: Boolean): Long {
+        if (!fadeOutTier || fadingRemainingMs == null) return configuredMs
+        return (fadingRemainingMs - DUR_OUT_END_HEADROOM_MS).coerceIn(configuredMs, configuredMs * FADE_OUT_BLEND_MAX_FACTOR)
+    }
+
     /** Floor for any scheduled tail recheck (also the recheck granularity of the READY-wait). */
     const val MIN_RECHECK_DELAY_MS = 250L
 
@@ -199,6 +227,8 @@ object CrossfadePlanning {
      *  • QUIET only fires inside [tailFireWindowMs] of the real end — the blend must land where it
      *    would soon happen anyway, just anchored to the music instead of the file; earlier than
      *    that it defers to a live recheck at the moment the fade would be due.
+     *  • Row 1586: FADE-OUT ([fadeOutNow], a mastered fade of full-energy music) fires inside [fadeOutFireWindowMs]
+     *    and otherwise rechecks at [fadeOutAimMs] from the end; silence keeps its own rules above.
      *  • [TailDecision.Hold] bails WITHOUT disarming: paused (frozen position/counters would
      *    re-arm a recheck forever) or unknown duration. The file-end trigger stays the fallback.
      */
@@ -215,6 +245,7 @@ object CrossfadePlanning {
         currentPositionMs: Long,
         silenceDurationMs: Long,
         crossfadeDurationMs: Long,
+        fadeOutNow: Boolean = false,
     ): TailDecision {
         val fireWindowMs = tailFireWindowMs(crossfadeDurationMs)
         if (silentNow) {
@@ -232,6 +263,12 @@ object CrossfadePlanning {
         if (!isPlaying) return TailDecision.Hold
         if (durationMs == TIME_UNSET) return TailDecision.Hold
         val remaining = durationMs - currentPositionMs
+        if (fadeOutNow) { // row 1586
+            if (remaining > fadeOutFireWindowMs(crossfadeDurationMs)) {
+                return TailDecision.Recheck((remaining - fadeOutAimMs(crossfadeDurationMs)).coerceAtLeast(MIN_RECHECK_DELAY_MS))
+            }
+            return TailDecision.Fire
+        }
         if (remaining > fireWindowMs) {
             return TailDecision.Recheck((remaining - fireWindowMs).coerceAtLeast(MIN_RECHECK_DELAY_MS))
         }

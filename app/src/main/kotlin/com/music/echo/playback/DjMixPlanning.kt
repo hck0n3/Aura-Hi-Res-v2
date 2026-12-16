@@ -2,6 +2,7 @@ package iad1tya.echo.music.playback
 
 import iad1tya.echo.music.playback.audio.DjAudioProbe
 import iad1tya.echo.music.playback.audio.DjMixCurves
+import iad1tya.echo.music.playback.audio.DjOutStyle
 import kotlin.math.pow
 
 /** Row 1470: the pure decisions of DjMixEngine.kt, kept apart for unit tests. */
@@ -107,9 +108,38 @@ internal object DjMixPlanning {
         if (bpm < 60f || bpm > 200f) return ECHO_FIXED_MS
         return (45_000f / bpm).toInt().coerceIn(DjMixCurves.ECHO_MIN_MS, DjMixCurves.ECHO_MAX_MS)
     }
+
+    /** Row 1588: a loop roll only on a grid measured this close to the song's end (a tempo drifts over minutes). */
+    const val ROLL_GRID_REACH_MS = 30_000.0
+
+    /**
+     * Row 1588 (loop roll): the beat it starts on, in the outgoing song's media ms, or null when none fits — the first beat
+     * of the grid ([anchorMs], the last beat before the end, every [beatMs] before it) at or past [DjMixCurves.LOOP_ROLL_AT]
+     * of the outgoing fade ([positionMs] + that share of [durOutMs]), with room for the captured beat and the 2.5-beat roll
+     * before the song ends ([durationMs]) and within [ROLL_GRID_REACH_MS] of it.
+     */
+    fun loopRollStartMs(positionMs: Long, durOutMs: Long, anchorMs: Double, beatMs: Double, durationMs: Long): Double? {
+        if (beatMs <= 0.0 || durationMs <= 0L) return null
+        val desired = positionMs + DjMixCurves.LOOP_ROLL_AT * durOutMs
+        if (anchorMs < desired) return null
+        val b = anchorMs - kotlin.math.floor((anchorMs - desired) / beatMs) * beatMs
+        if (b + ROLL_SPAN_BEATS * beatMs > durationMs) return null
+        if (durationMs - b > ROLL_GRID_REACH_MS) return null
+        return b
+    }
+
+    /** Row 1588: the captured beat plus its 2.5 beats of repeats. */
+    const val ROLL_SPAN_BEATS = 3.5
 }
 
-/** Row 1471/1472/1473: what one natural crossfade does on top of the DJ sweep (decided once, at the swap). */
-internal class DjFadePlan(val incomingTrimDb: Float = 0f, val echoDelayMs: Int = 0) {
+/** Row 1471/1472/1473: what one natural crossfade does on top of the DJ sweep (decided once, at the swap). Row 1587: [style]. */
+internal class DjFadePlan(
+    val incomingTrimDb: Float = 0f,
+    val echoDelayMs: Int = 0,
+    val style: DjOutStyle = DjOutStyle.LOW_PASS,
+    /** Row 1588: a loop roll's beat (media ms of the outgoing song, -1 = none) and the beat's length. */
+    val rollStartMs: Double = -1.0,
+    val rollBeatMs: Double = 0.0,
+) {
     fun incomingGain(p: Float): Float = DjMixPlanning.trimGain(incomingTrimDb, p)
 }
