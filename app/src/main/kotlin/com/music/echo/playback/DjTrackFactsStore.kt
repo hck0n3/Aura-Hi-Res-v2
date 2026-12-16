@@ -20,7 +20,8 @@ object DjTrackFactsStore {
      * -1 = not measured). [hard] (row 1473): the song ends abruptly, 1/0, -1 = not measured.
      * Row 1474 (beat matching), from the song's start (A) and from its end (Z): [bpmA]/[bpmZ] the tempo (-1 = not
      * analysed, 0 = analysed, no steady beat); [beatA] a beat in media ms from the start, [beatZ] one in ms before the
-     * end; [barA]/[barZ] 1 when that beat is a downbeat.
+     * end; [barA]/[barZ] 1 when that beat is a downbeat. [hiResA] (row 1479): 1 when the song plays through a float
+     * route or above 48 kHz (never stretched: that would move it to the 16-bit chain), 0 when not, -1 = not measured.
      */
     data class Facts(
         val durationMs: Long = 0L,
@@ -33,6 +34,7 @@ object DjTrackFactsStore {
         val bpmZ: Double = -1.0,
         val beatZ: Long = -1L,
         val barZ: Int = 0,
+        val hiResA: Int = -1,
     )
 
     private val lock = Any()
@@ -46,7 +48,7 @@ object DjTrackFactsStore {
             .take(CAP)
             .joinToString("\n") { (id, f) ->
                 "$id\tdur=${f.durationMs}\tlead=${f.leadMs}\trel=${f.relTailMs}\thard=${f.hard}" +
-                    "\tbpmA=${bpm(f.bpmA)}\tbeatA=${f.beatA}\tbarA=${f.barA}\tbpmZ=${bpm(f.bpmZ)}\tbeatZ=${f.beatZ}\tbarZ=${f.barZ}"
+                    "\tbpmA=${bpm(f.bpmA)}\tbeatA=${f.beatA}\tbarA=${f.barA}\tbpmZ=${bpm(f.bpmZ)}\tbeatZ=${f.beatZ}\tbarZ=${f.barZ}\thiResA=${f.hiResA}"
             }
 
     fun decode(text: String): Map<String, Facts> {
@@ -71,6 +73,7 @@ object DjTrackFactsStore {
                     "bpmZ" -> value.toDoubleOrNull()?.takeIf { it.isFinite() }?.let { f = f.copy(bpmZ = it.coerceIn(-1.0, 400.0)) }
                     "beatZ" -> value.toLongOrNull()?.let { f = f.copy(beatZ = it.coerceAtLeast(-1L)) }
                     "barZ" -> value.toIntOrNull()?.let { f = f.copy(barZ = it.coerceIn(0, 1)) }
+                    "hiResA" -> value.toIntOrNull()?.let { f = f.copy(hiResA = it.coerceIn(-1, 1)) }
                 }
             }
             out[id] = f

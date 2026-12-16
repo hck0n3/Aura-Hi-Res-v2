@@ -45,6 +45,9 @@ class DjAudioProbe(private val capacityHops: Int = CAPACITY_HOPS) {
         val measuredMs: Long = 0L,
         /** False while an INTRO measure is still recording beats (its lead silence is already final). */
         val final: Boolean = true,
+        /** Row 1479: the measured stream's rate and whether it reached this processor as float (a float route). */
+        val sampleRate: Int = 0,
+        val floatInput: Boolean = false,
     )
 
     // Main thread -> audio thread: a new arm takes effect at the next buffer.
@@ -73,6 +76,7 @@ class DjAudioProbe(private val capacityHops: Int = CAPACITY_HOPS) {
     private var hopEnergy = 0.0
     private var hops = 0 // hops written; the ring holds the last [capacityHops]
     private var sampleRate = 0
+    private var floatInput = false // row 1479
     private val levels = FloatArray(capacityHops)
     private val bassLevels = FloatArray(capacityHops)
     private val ordered = FloatArray(capacityHops)
@@ -90,7 +94,10 @@ class DjAudioProbe(private val capacityHops: Int = CAPACITY_HOPS) {
 
     /** Audio thread: the input block, read in place (its position and limit are left as they are). */
     fun feed(buffer: ByteBuffer, isFloat: Boolean, channels: Int, rate: Int) {
-        if (armGeneration != seenGeneration) start(rate)
+        if (armGeneration != seenGeneration) {
+            start(rate)
+            floatInput = isFloat
+        }
         if (mode == Mode.OFF || channels <= 0 || rate <= 0) return
         if (rate != sampleRate) {
             mode = Mode.OFF // a format change mid-measure: this song stays unmeasured
@@ -230,7 +237,10 @@ class DjAudioProbe(private val capacityHops: Int = CAPACITY_HOPS) {
         final: Boolean = true,
     ) {
         val hopMs = hopSize * 1_000.0 / sampleRate
-        result = Result(seenGeneration, leadSilenceMs, relativeTailMs, hardEnding, bassDb, hopMs, endAfterLastHopMs, measuredMs, final)
+        result = Result(
+            seenGeneration, leadSilenceMs, relativeTailMs, hardEnding, bassDb, hopMs, endAfterLastHopMs, measuredMs, final,
+            sampleRate, floatInput,
+        )
     }
 
     private fun read(buffer: ByteBuffer, index: Int, isFloat: Boolean): Double {

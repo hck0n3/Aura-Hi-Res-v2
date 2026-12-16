@@ -99,4 +99,22 @@ class DjAudioProbeTest {
         probe.arm(DjAudioProbe.Mode.TAIL)
         assertTrue(first.generation != probe.generation)
     }
+
+    @Test
+    fun `row 1479 - the measure says the stream's rate and whether it came as float`() {
+        val probe = DjAudioProbe()
+        probe.arm(DjAudioProbe.Mode.INTRO)
+        feedSeconds(probe, 0.1, sine(0.3))
+        val r = probe.result!!
+        assertEquals(rate, r.sampleRate)
+        assertTrue(!r.floatInput)
+        val f = DjAudioProbe()
+        f.arm(DjAudioProbe.Mode.INTRO)
+        val buf = ByteBuffer.allocateDirect(4800 * 8).order(ByteOrder.nativeOrder())
+        repeat(4800) { i -> val v = (0.3 * sin(2 * PI * 220.0 * i / 96_000)).toFloat(); buf.putFloat(v); buf.putFloat(v) }
+        buf.flip()
+        f.feed(buf, isFloat = true, channels = 2, rate = 96_000)
+        assertEquals(96_000, f.result!!.sampleRate)
+        assertTrue(f.result!!.floatInput)
+    }
 }

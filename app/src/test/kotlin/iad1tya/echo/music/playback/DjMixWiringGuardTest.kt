@@ -39,7 +39,7 @@ class DjMixWiringGuardTest {
         val armFn = fn(dj, "internal fun MusicService.djMixOnPrepareSecondary(sec: Player, incomingId: String?, startMs: Long) {")
         assertTrue("measured once", armFn.contains("val needLead = startMs == 0L && (known?.leadMs ?: -1L) < 0L"))
         assertTrue("measured once (row 1474)", armFn.contains("val needBeats = (known?.bpmA ?: -1.0) < 0.0"))
-        assertTrue(armFn.contains("if (!needLead && !needBeats) return"))
+        assertTrue(armFn.contains("if (!needLead && !needBeats && !needFormat) return"))
         assertTrue(armFn.contains("if (!djAnalysisAllowed()) return"))
         assertTrue(armFn.contains("probe.arm(DjAudioProbe.Mode.INTRO, withBeats = needBeats)"))
         assertTrue(dj.contains("internal fun MusicService.djMixActive(): Boolean = crossfadeDjHint && !fidelityModeHint"))
@@ -173,5 +173,14 @@ class DjMixWiringGuardTest {
         assertTrue(tempo.contains("if (next == 1f) {\n                    eased = true"))
         // The planner still plans nothing while a tempo other than 1.0 plays.
         assertTrue(fn(dj, "internal fun MusicService.djMixAlignedDelayMs(delayMs: Long): Long {").contains("if (p.playbackParameters != PlaybackParameters.DEFAULT || inListenRoom) return delayMs"))
+    }
+
+    @Test
+    fun `row 1479 - a hi-res or float-route song, or 32-bit processing, is never stretched`() {
+        val plan = fn(dj, "internal fun MusicService.djMixAlignedDelayMs(delayMs: Long): Long {")
+        assertTrue(plan.contains("if (!DjMixPlanning.stretchAllowedFormat(inc.hiResA, float32ProcessingOn)) return delayMs // row 1479"))
+        assertTrue(fn(dj, "internal fun MusicService.djMixIncomingParameters(").contains("if (!djMixActive() || inListenRoom || float32ProcessingOn) return base // row 1479"))
+        assertTrue(dj.contains("it.copy(hiResA = if (r.floatInput || r.sampleRate > 48_000) 1 else 0)"))
+        assertTrue(service.contains("internal val float32ProcessingOn: Boolean get() = float32ProcessingHint"))
     }
 }

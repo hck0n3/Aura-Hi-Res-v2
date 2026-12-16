@@ -1016,6 +1016,8 @@ class MusicService :
     // the PLAYBACK thread at every configure (= every new track), never per buffer. Starts at the shared
     // default so a configure that beats the DataStore's first emission gets exactly what the switch shows.
     @Volatile private var float32ProcessingHint: Boolean = iad1tya.echo.music.constants.Float32ProcessingDefault
+    /** Row 1479: «Procesado en 32 bits», for DjMixEngine (a stretch would take such a song off its float route). */
+    internal val float32ProcessingOn: Boolean get() = float32ProcessingHint
     // Row 902: «Modo Fidelidad» (FidelityModeKey). Written on Main by applyFidelityMode, read on the playback
     // thread by the sink's configure. safeVolumePrefHint is the user's own Safe Volume switch, kept apart from
     // safeVolumeEnabledHint, which Fidelidad forces off without touching the stored preference.

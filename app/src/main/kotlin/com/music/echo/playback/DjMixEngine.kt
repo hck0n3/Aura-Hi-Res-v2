@@ -136,7 +136,8 @@ internal fun MusicService.djMixCollect(p: Player) {
         ?: DjTrackFactsStore.Facts()
     val f = when (armed.mode) {
         // A stream started past its lead silence (row 1470) measures only what is left of it: that is not the lead.
-        DjAudioProbe.Mode.INTRO -> if (r.leadSilenceMs >= 0L && armed.startMs == 0L) old.copy(leadMs = r.leadSilenceMs) else old
+        DjAudioProbe.Mode.INTRO -> (if (r.leadSilenceMs >= 0L && armed.startMs == 0L) old.copy(leadMs = r.leadSilenceMs) else old)
+            .let { if (r.sampleRate > 0) it.copy(hiResA = if (r.floatInput || r.sampleRate > 48_000) 1 else 0) else it } // row 1479
         DjAudioProbe.Mode.TAIL -> if (r.relativeTailMs >= 0L) old.copy(relTailMs = r.relativeTailMs, hard = r.hardEnding) else return
         DjAudioProbe.Mode.OFF -> return
     }.let { if (dur > 0L) it.copy(durationMs = dur) else it }
@@ -224,7 +225,8 @@ internal fun MusicService.djMixOnPrepareSecondary(sec: Player, incomingId: Strin
     val known = djMix.facts[incomingId]
     val needLead = startMs == 0L && (known?.leadMs ?: -1L) < 0L
     val needBeats = (known?.bpmA ?: -1.0) < 0.0 // row 1474: its tempo from its first 30 s
-    if (!needLead && !needBeats) return
+    val needFormat = (known?.hiResA ?: -1) < 0 // row 1479: read with the first sound
+    if (!needLead && !needBeats && !needFormat) return
     if (!djAnalysisAllowed()) return
     val probe = playerDjFilters[sec]?.probe ?: return
     probe.arm(DjAudioProbe.Mode.INTRO, withBeats = needBeats)
@@ -305,6 +307,7 @@ internal fun MusicService.djMixAlignedDelayMs(delayMs: Long): Long {
     val dur = p.duration
     if (dur == C.TIME_UNSET || !TailSilenceHintStore.durationMatches(out.durationMs, dur)) return delayMs
     val ratio = DjBeatPlanning.stretchRatio(out.bpmZ, inc.bpmA) ?: return delayMs
+    if (!DjMixPlanning.stretchAllowedFormat(inc.hiResA, float32ProcessingOn)) return delayMs // row 1479
     if (!djAnalysisAllowed()) return delayMs
     val outBeat = 60_000.0 / out.bpmZ
     val inBeatMedia = 60_000.0 / inc.bpmA
@@ -356,7 +359,7 @@ internal fun MusicService.djMixIncomingParameters(incomingId: String?, startMs: 
     val base = if (djMix.tempoOwned != null && user == djMix.tempoOwned) PlaybackParameters.DEFAULT else user
     val plan = djMix.beatPlan ?: return base
     if (plan.inId != incomingId || plan.inStartMs != startMs || base != PlaybackParameters.DEFAULT || plan.ratio == 1.0) return base
-    if (!djMixActive() || inListenRoom) return base
+    if (!djMixActive() || inListenRoom || float32ProcessingOn) return base // row 1479
     val stretched = PlaybackParameters(plan.ratio.toFloat(), 1f)
     djMix.tempoOwned = stretched
     return stretched

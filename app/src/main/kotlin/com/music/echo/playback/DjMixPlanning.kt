@@ -38,6 +38,13 @@ internal object DjMixPlanning {
         else -> -1L
     }
 
+    /**
+     * Row 1479: the incoming song may be stretched only when it is known to play through media3's int16 chain anyway
+     * ([hiResA] 0: 16-bit, at most 48 kHz, not on a float route) and «Procesado en 32 bits» is off ([float32Processing]):
+     * a stretch would move a float or hi-res song to the 16-bit chain for its whole length.
+     */
+    fun stretchAllowedFormat(hiResA: Int, float32Processing: Boolean): Boolean = hiResA == 0 && !float32Processing
+
     /** Row 1475: under this, a trailing silence read on a player whose speed the engine changed is a drain artefact. */
     const val DRAINED_TRAILING_MAX_US = 2_000_000L
 

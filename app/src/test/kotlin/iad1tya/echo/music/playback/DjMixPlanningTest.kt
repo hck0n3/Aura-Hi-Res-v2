@@ -70,4 +70,12 @@ class DjMixPlanningTest {
         assertTrue("a measured music end backs it", !DjMixPlanning.drainedTrailing(true, 0L, 3_000L))
         assertTrue(!DjMixPlanning.drainedTrailing(true, -1L, -1L))
     }
+
+    @Test
+    fun `row 1479 - only a song known to play 16-bit at up to 48 kHz is stretched, and never with 32-bit processing on`() {
+        assertTrue(DjMixPlanning.stretchAllowedFormat(hiResA = 0, float32Processing = false))
+        assertTrue("hi-res or a float route", !DjMixPlanning.stretchAllowedFormat(1, false))
+        assertTrue("not measured", !DjMixPlanning.stretchAllowedFormat(-1, false))
+        assertTrue("«Procesado en 32 bits»", !DjMixPlanning.stretchAllowedFormat(0, true))
+    }
 }
