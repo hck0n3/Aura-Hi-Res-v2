@@ -90,6 +90,18 @@ class SmartQueueEraAndFaithTest {
         assertTrue(service.contains("if (focus == SmartQueueFocus.DISCOVER || offGenre || offFaith) it.coerceAtMost(0.0) else it"))
     }
 
+    /** Owner 2026-12-16 (row 309): a failed lookup of the seed artist's genre is asked once more per queue, never in a loop. */
+    @Test
+    fun theSeedArtistsFailedGenreLookupIsAskedOnceMorePerQueue() {
+        val cache = File("src/main/kotlin/com/music/echo/reco/GenreCache.kt").readText()
+        assertTrue(cache.contains("if (!failedThisSession.remove(name.trim().lowercase())) return"))
+        // the batch that saw it fail only notes it; the next one asks; none after that
+        assertTrue(gate.contains("!st.seedGenreRetry.compareAndSet(0, 1)"))
+        assertTrue(gate.contains("if (st.seedGenreRetry.compareAndSet(1, 2)) {"))
+        assertTrue(gate.contains("GenreCache.retryFailed(service, seedName)"))
+        assertTrue(gate.contains("        seedGenreRetry.set(0)\n"))
+    }
+
     @Test
     fun theEraIsDecidedOnceFromDistinctAlbumsAndOnlyRanks() {
         assertTrue(gate.contains("st.lockedEra = contextEraOf(years, minKnown)"))

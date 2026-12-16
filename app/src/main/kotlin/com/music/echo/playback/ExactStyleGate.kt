@@ -127,6 +127,9 @@ internal class ExactStyleState(private val currentGeneration: () -> Int = { 0 })
     /** Row 999 (second review M-a) — a batch already waited for that reading in this queue: no other batch waits for it. */
     val seedStudyAwaited = java.util.concurrent.atomic.AtomicBoolean(false)
 
+    /** Owner 2026-12-16 (row 309) — the seed artist's failed genre lookup: 0 not seen, 1 seen by a batch, 2 asked again. */
+    val seedGenreRetry = java.util.concurrent.atomic.AtomicInteger(0)
+
     /** Row 999 (review D1) — the words of the chip the user chose, for the faith-keeping rescue search. */
     @Volatile var chipTitle: String? = null
 
@@ -169,6 +172,7 @@ internal class ExactStyleState(private val currentGeneration: () -> Int = { 0 })
         seedStudied.set(false)
         seedStudy = null
         seedStudyAwaited.set(false)
+        seedGenreRetry.set(0)
         seedArtistPage = null
         chipTitle = null
         chipKind = null
@@ -562,6 +566,20 @@ internal suspend fun MusicService.exactStyleFilter(
         seedArtists = anchor.artists.filter { !it.id.isNullOrBlank() }.take(LANE_FILL_SEED_ARTISTS).map { it.name to it.id }
     } else {
         return@withContext null
+    }
+    // Owner 2026-12-16 (Elvis Crespo → música cristiana, row 309): the seed artist's genre lookup that failed earlier in this session was
+    // never asked again, so the queue's faith and family stayed unknown. A later batch of this queue (not the one that saw it fail) asks
+    // ONCE more, in the background; the answer counts from the next batch. One request per queue (rule 7).
+    val seedName = if (collection) seedArtists.firstOrNull()?.first else anchor?.trackText()?.primary
+    if (seedName != null && GenreLane.lookupGenre(genres, seedName) == null && GenreCache.failedNow(seedName) &&
+        !st.seedGenreRetry.compareAndSet(0, 1)
+    ) {
+        st.writeFor(generation) {
+            if (st.seedGenreRetry.compareAndSet(1, 2)) {
+                scope.launch(Dispatchers.IO + SilentHandler) { runCatching { GenreCache.retryFailed(service, seedName) } }
+                Timber.tag(TAG).i("STYLE_GATE seed genre asked again")
+            }
+        }
     }
     // Fila 361: a "Pedir música" queue continues what was ASKED (styles, language, faith), not a guess.
     val requestTarget = iad1tya.echo.music.reco.RequestStyleTargets.get(radioOriginContextId)
