@@ -94,7 +94,9 @@ class ManualDjTransitionTest {
     @Test
     fun `one player, filters released, volume always given back`() {
         val engine = main("playback/ManualDjTransitionEngine.kt")
-        assertFalse("no second player per skip (rule 7)", engine.contains("createExoPlayer"))
+        // Row 1500 (owner order, 2.0.76-beta2): the two-player overlap lives in ManualCrossfadeEngine.kt; this one-player
+        // engine still builds none (ManualCrossfadeGuardTest pins the overlap).
+        assertFalse("the one-player DJ change builds no player", engine.contains("createExoPlayer"))
         // Row 1360: only the user's DJ switch, not «Transición suave» / «Alto rendimiento» / «Ahorro de datos».
         assertFalse(engine.contains("crossfadeEnabled"))
         assertFalse(engine.contains("highPerformanceModeHint"))
