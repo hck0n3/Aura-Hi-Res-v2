@@ -821,6 +821,30 @@ class ArtistViewModel @Inject constructor(
             val sections = artistPage?.sections ?: page.sections
             // Round 4 («lo más rápido posible»): the artist's own YouTube Music releases are compared before any search.
             val ownCatalog = ownCatalogOnce(page.sections)
+            // Owner 2026-12-16 («el orden de su discografía de Apple Music… sí o sí»): the first iTunes hit with his exact name may be a
+            // namesake's page, which the proof (rows 1039/1221: two titles in common) drops whole; the next exact hits are tried — at most
+            // [APPLE_NAMESAKE_TRIES] more, only while none is proven — and the first proven one is his.
+            apple.pageUrl?.let { firstUrl ->
+                val ownTitles = proofTitles(page.sections)
+                var tried = setOf(iad1tya.echo.music.utils.AppleMusicArtistPage.artistIdOf(firstUrl))
+                // Fewer than two own titles can prove no page: nothing more is asked (rule 7).
+                while (tried.size <= APPLE_NAMESAKE_TRIES && ownTitles.size >= 2 &&
+                    !ArtistExtraSources.provenSameArtist(ArtistExtraSources.catalogTitles(apple), ownTitles, name)
+                ) {
+                    awaitOnScreen()
+                    val next = iad1tya.echo.music.utils.AppleMusicArtistPage.fetch(
+                        name, iad1tya.echo.music.utils.systemRegionCode(), language, excluding = tried,
+                    ) ?: break
+                    val nextUrl = next.pageUrl ?: break
+                    tried = tried + iad1tya.echo.music.utils.AppleMusicArtistPage.artistIdOf(nextUrl)
+                    val nextCompleted = iad1tya.echo.music.utils.AppleMusicArtistPage.complete(next)
+                    if (ArtistExtraSources.provenSameArtist(ArtistExtraSources.catalogTitles(nextCompleted.sections), ownTitles, name)) {
+                        completed = nextCompleted
+                        apple = completed.sections
+                        showPlaylists()
+                    }
+                }
+            }
             // Owner 2026-12-03, round 7 («la combinación de los resultados de Spotify, Apple Music y YouTube Music… su discografía
             // completa»): Spotify's releases Apple lacks go through the same completion. Review fix: never waited for — Apple's shelves
             // show at once; a pass run before Spotify answered is not final ([pass]), so the next one takes them.
@@ -1739,6 +1763,9 @@ class ArtistViewModel @Inject constructor(
 
         // Round 4: the pauses before an unanswered Apple page or search is asked again while the artist page is open.
         private val APPLE_RESUME_DELAYS_MS = listOf(10_000L, 30_000L, 90_000L, 240_000L)
+
+        // Owner 2026-12-16: how many more iTunes hits with the artist's exact name are tried when the first is not proven his (limit 5).
+        private const val APPLE_NAMESAKE_TRIES = 2
 
         // Round 4: pages of each own album / single shelf's «Ver todos» read to match Apple's releases without a search.
         private const val OWN_CATALOG_PAGES = 4
