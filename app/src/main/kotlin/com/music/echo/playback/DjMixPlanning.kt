@@ -25,9 +25,18 @@ internal object DjMixPlanning {
     fun incomingStartMs(leadMs: Long): Long =
         if (leadMs >= MIN_LEAD_SKIP_MS) (leadMs - LEAD_SAFETY_MS).coerceAtMost(DjAudioProbe.MAX_LEAD_SECONDS * 1_000L) else 0L
 
-    /** The tail the crossfade anchors to: the exact silent tail, or the measured music end when that is longer. */
-    fun anchoredTailUs(trailingUs: Long, relTailMs: Long): Long =
-        if (relTailMs >= 0L) maxOf(trailingUs, relTailMs * 1_000L) else trailingUs
+    /**
+     * The tail the crossfade anchors to: the exact silent tail, or the measured music end when that is longer. Row 1476:
+     * without an exact reading ([trailingUs] -1) the music end alone is kept only when it is not shorter than the tail
+     * already learned for this song ([storedHintMs], 0 = none) — otherwise the memory would flip between the two on
+     * every play; -1 then leaves the memory as it is.
+     */
+    fun anchoredTailUs(trailingUs: Long, relTailMs: Long, storedHintMs: Long): Long = when {
+        relTailMs < 0L -> trailingUs
+        trailingUs >= 0L -> maxOf(trailingUs, relTailMs * 1_000L)
+        relTailMs >= storedHintMs -> relTailMs * 1_000L
+        else -> -1L
+    }
 
     /** Row 1475: under this, a trailing silence read on a player whose speed the engine changed is a drain artefact. */
     const val DRAINED_TRAILING_MAX_US = 2_000_000L

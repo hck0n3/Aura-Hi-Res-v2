@@ -243,8 +243,11 @@ internal fun MusicService.djMixOnRetire(fp: Player, trailingUs: Long): Long {
     // Row 1475: a near-zero reading left by one of this engine's speed changes says nothing about the song's end.
     val speedDrained = id != null && djMix.speedChanged.remove(fp) == id
     val trailing = if (DjMixPlanning.drainedTrailing(speedDrained, trailingUs, f?.relTailMs ?: -1L)) -1L else trailingUs
-    if (!djMixActive() || f == null) return trailing
-    return DjMixPlanning.anchoredTailUs(trailing, f.relTailMs)
+    if (!djMixActive() || f == null || id == null) return trailing
+    // Row 1476: the tail already learned for this song (on this duration), so a shorter measure never replaces it.
+    val storedHintMs = tailSilenceHintMs[id]
+        ?.takeIf { TailSilenceHintStore.durationMatches(tailSilenceHintDurationMs[id], fp.duration) } ?: 0L
+    return DjMixPlanning.anchoredTailUs(trailing, f.relTailMs, storedHintMs)
 }
 
 /**

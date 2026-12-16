@@ -20,11 +20,14 @@ class DjMixPlanningTest {
 
     @Test
     fun `the anchored tail is the longer of the silent tail and the measured music end`() {
-        assertEquals(-1L, DjMixPlanning.anchoredTailUs(-1L, -1L))
-        assertEquals(2_500_000L, DjMixPlanning.anchoredTailUs(2_500_000L, -1L))
-        assertEquals(4_000_000L, DjMixPlanning.anchoredTailUs(2_500_000L, 4_000L))
-        assertEquals(4_000_000L, DjMixPlanning.anchoredTailUs(-1L, 4_000L))
-        assertEquals(6_000_000L, DjMixPlanning.anchoredTailUs(6_000_000L, 4_000L))
+        assertEquals(-1L, DjMixPlanning.anchoredTailUs(-1L, -1L, 0L))
+        assertEquals(2_500_000L, DjMixPlanning.anchoredTailUs(2_500_000L, -1L, 0L))
+        assertEquals(4_000_000L, DjMixPlanning.anchoredTailUs(2_500_000L, 4_000L, 0L))
+        assertEquals(4_000_000L, DjMixPlanning.anchoredTailUs(-1L, 4_000L, 0L))
+        assertEquals(6_000_000L, DjMixPlanning.anchoredTailUs(6_000_000L, 4_000L, 9_000L))
+        // Row 1476: no exact reading and a measure shorter than the learned tail: the memory stays as it is.
+        assertEquals(-1L, DjMixPlanning.anchoredTailUs(-1L, 4_000L, 5_000L))
+        assertEquals(4_000_000L, DjMixPlanning.anchoredTailUs(-1L, 4_000L, 4_000L))
     }
 
     @Test
