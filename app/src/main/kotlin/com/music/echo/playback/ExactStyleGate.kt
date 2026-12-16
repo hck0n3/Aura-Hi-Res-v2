@@ -1312,7 +1312,11 @@ private fun MusicService.removeQueuedAfterCurrent(ids: Set<String>, spareNext: B
         !isCrossfading && secondaryTimelineVersion == timelineVersion && s.mediaItemCount == player.mediaItemCount &&
             s.currentMediaItemIndex !in targets && targets.all { s.getMediaItemAt(it).mediaId == player.getMediaItemAt(it).mediaId }
     }
+    // Row 1461: a removal keeps the shuffle order (media3 takes the song out of it), so only the removal's own «stale» mark goes,
+    // as TASTE_REACT does: the next song boundary does not re-draw the order.
+    val shuffleStaleBefore = shuffleOrderStale
     targets.forEach { player.removeMediaItem(it) }
+    if (targets.isNotEmpty()) shuffleOrderStale = shuffleStaleBefore
     if (sec != null && targets.isNotEmpty()) {
         targets.forEach { sec.removeMediaItem(it) }
         secondaryTimelineVersion = timelineVersion

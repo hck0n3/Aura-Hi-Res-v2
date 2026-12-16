@@ -251,4 +251,15 @@ class SessionStyleWiringTest {
         assertTrue(engine.contains("    secondaryTimelineVersion = timelineVersion\n"))
         assertTrue(engine.contains("    player = nextPlayer\n"))
     }
+
+    // Row 1461: the gate's removals keep the shuffle order, as TASTE_REACT (row 1218) does: only the removal's own mark goes.
+    @Test
+    fun `the gate's removals do not re-draw the shuffle order at the next song`() {
+        val gate = main("playback/ExactStyleGate.kt")
+        val remove = gate.substringAfter("private fun MusicService.removeQueuedAfterCurrent(").substringBefore("\n}\n")
+        assertTrue(remove.contains("val shuffleStaleBefore = shuffleOrderStale\n    targets.forEach { player.removeMediaItem(it) }\n    if (targets.isNotEmpty()) shuffleOrderStale = shuffleStaleBefore"))
+        val service = main("playback/MusicService.kt")
+        assertTrue(service.contains("if (keepShuffleOrderAfterDrops(shuffleOrderBefore, plan.target)) shuffleOrderStale = shuffleStaleBefore"))
+        assertTrue(service.contains("@Volatile internal var shuffleOrderStale = true"))
+    }
 }
