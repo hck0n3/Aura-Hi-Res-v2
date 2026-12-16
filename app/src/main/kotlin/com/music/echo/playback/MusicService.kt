@@ -4743,6 +4743,7 @@ class MusicService :
         if (SongModePlanning.skipChainExhausted(consecutivePlaybackErr, MAX_CONSECUTIVE_ERR)) {
             runCatching { Toast.makeText(this, R.string.skip_chain_stopped, Toast.LENGTH_LONG).show() }
         }
+        if (revertsHeldManualChangeOnFailure()) { consecutivePlaybackErr = 0; return } // row 1592
         Timber.tag(TAG).i("START_CAUSE=error_skip_chain_pause")
         if (player.playWhenReady) pausedByPlaybackFailure = true
         player.pause()
@@ -5991,6 +5992,7 @@ class MusicService :
     }
 
     internal fun stopOnError() {
+        if (revertsHeldManualChangeOnFailure()) return // row 1592
         // Mark that the imminent pause is OURS, so onPlayWhenReadyChanged keeps pausedByNetwork (whereas a
         // genuine user/external pause clears it and is therefore never auto-resumed).
         expectingOwnStopPause = true

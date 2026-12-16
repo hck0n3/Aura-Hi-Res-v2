@@ -295,6 +295,16 @@ internal fun MusicService.previousDuringManualHold(restartsPastThreshold: Boolea
 }
 
 /**
+ * Row 1592 (owner: the song that plays never stops or goes silent because the new one cannot load): when the new song of a
+ * manual change fails for good while the old one still plays, the change is undone and the old song goes on.
+ */
+internal fun MusicService.revertsHeldManualChangeOnFailure(): Boolean {
+    val hold = manualHold ?: return false
+    if (hold.incoming !== player) return false
+    return revertManualCrossfade("incoming-failed")
+}
+
+/**
  * Rows 1501/1505: undoes a held manual change. The old player, still playing as it was (held, unfiltered, at its volume),
  * is the live one again (session, notification, controls, the service's listener, its level); the new one, which never
  * sounded, becomes the outgoing player and the crossfade job's own ending releases it. Nothing is heard to change.

@@ -132,10 +132,10 @@ object ManualDjTransition {
 
     /**
      * Row 1500: the song that was playing keeps playing, untouched, until the new one sounds ([incomingPlayedMs] > 0),
-     * then the crossfade runs. [MAX_LOAD_WAIT_MS] ends a wait nobody will finish (the old song then fades anyway).
+     * then the crossfade runs. Row 1591 (owner 2026-12-16: «la anterior no se para o se queda en silencio, y la
+     * transición comienza hasta que cargue la siguiente»): no time limit; a new song that fails undoes the change (row 1592).
      */
-    fun releasesHeldOutgoing(incomingPlayedMs: Long, heldMs: Long): Boolean =
-        incomingPlayedMs > 0L || heldMs >= MAX_LOAD_WAIT_MS
+    fun releasesHeldOutgoing(incomingPlayedMs: Long): Boolean = incomingPlayedMs > 0L
 
     /**
      * Row 1500: while the old song is held, a new song that is IDLE and still meant to play (not prepared yet, or its link

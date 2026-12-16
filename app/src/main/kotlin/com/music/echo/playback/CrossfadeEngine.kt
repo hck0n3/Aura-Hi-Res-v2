@@ -1451,7 +1451,10 @@ internal fun MusicService.performCrossfadeSwap() {
                 lastT = now
                 safety += dt
                 val fp = fadingPlayer
-                if (fp?.isPlaying == true && !outHeld) outElapsed += dt
+                // Row 1590: on a manual change the old song's fade runs while the new one sounds, so a new song that
+                // rebuffers never leaves the old one faded to silence, and an old song starved by the network cannot come
+                // back loud over the new one.
+                if (!outHeld && (if (manualSwap) fp?.playWhenReady == true && player.isPlaying else fp?.isPlaying == true)) outElapsed += dt
                 if (player.isPlaying) inElapsed += dt
                 if (inElapsed > 0L) inSounded = true
                 // Outgoing counts as fully faded when it's gone (null/ended) — never stalls the loop. Row 1507: or parked at
@@ -1469,7 +1472,7 @@ internal fun MusicService.performCrossfadeSwap() {
                     )
                 }
                 // Row 1500: a manual change starts its blend once the new song sounds; until then the old one plays as it was.
-                if (outHeld && (outDone || ManualDjTransition.releasesHeldOutgoing(incomingPlayedMs = inElapsed, heldMs = safety))) {
+                if (outHeld && (outDone || ManualDjTransition.releasesHeldOutgoing(incomingPlayedMs = inElapsed))) {
                     outHeld = false
                     heldMs = safety
                     // Row 1509: the blend runs at the user's volume (a duck still in force ends with its focus gain).
@@ -1531,7 +1534,8 @@ internal fun MusicService.performCrossfadeSwap() {
                 if (inP >= 1f && outP >= 1f) break
                 // Row 1503: the old song is gone and the new one never sounded: it fades in when it does (finally below).
                 if (manualSwap && !outHeld && outP >= 1f && !inSounded) break
-                if (safety - heldMs > durIn + durOut + 30_000L) break // pathological stall — bail to cleanup
+                // Row 1591: never while the old song is held: it plays on until the new one sounds (or fails: row 1592).
+                if (!outHeld && safety - heldMs > durIn + durOut + 30_000L) break // pathological stall — bail to cleanup
                 delay(40)
             }
         } finally {

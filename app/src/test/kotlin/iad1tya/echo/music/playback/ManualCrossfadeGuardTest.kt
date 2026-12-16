@@ -36,9 +36,8 @@ class ManualCrossfadeGuardTest {
 
     @Test
     fun `the old song is held until the new one sounds, an idle new song still meant to play does not pause it`() {
-        assertFalse(ManualDjTransition.releasesHeldOutgoing(incomingPlayedMs = 0L, heldMs = 5_000L))
-        assertTrue(ManualDjTransition.releasesHeldOutgoing(incomingPlayedMs = 40L, heldMs = 200L))
-        assertTrue("a wait nobody will finish ends", ManualDjTransition.releasesHeldOutgoing(0L, ManualDjTransition.MAX_LOAD_WAIT_MS))
+        assertFalse(ManualDjTransition.releasesHeldOutgoing(incomingPlayedMs = 0L))
+        assertTrue(ManualDjTransition.releasesHeldOutgoing(incomingPlayedMs = 40L))
         assertTrue(ManualDjTransition.holdsThroughIncomingIdle(held = true, playWhenReady = true, playbackState = ManualDjTransition.STATE_IDLE))
         assertFalse("a real pause pauses both", ManualDjTransition.holdsThroughIncomingIdle(true, false, ManualDjTransition.STATE_IDLE))
         assertFalse("not held: the natural crossfade as before", ManualDjTransition.holdsThroughIncomingIdle(false, true, ManualDjTransition.STATE_IDLE))
@@ -91,8 +90,8 @@ class ManualCrossfadeGuardTest {
         val engine = main("playback/CrossfadeEngine.kt")
         val swap = engine.substringAfter("internal fun MusicService.performCrossfadeSwap() {")
         assertTrue(swap.contains("var outHeld = manualCrossfadeHold\n    manualCrossfadeHold = false"))
-        assertTrue(swap.contains("if (fp?.isPlaying == true && !outHeld) outElapsed += dt"))
-        assertTrue(swap.contains("if (outHeld && (outDone || ManualDjTransition.releasesHeldOutgoing(incomingPlayedMs = inElapsed, heldMs = safety))) {"))
+        assertTrue(swap.contains("if (!outHeld && (if (manualSwap) fp?.playWhenReady == true && player.isPlaying else fp?.isPlaying == true)) outElapsed += dt"))
+        assertTrue(swap.contains("if (outHeld && (outDone || ManualDjTransition.releasesHeldOutgoing(incomingPlayedMs = inElapsed))) {"))
         assertTrue(swap.contains(") && !ManualDjTransition.holdsThroughIncomingIdle(outHeld, player.playWhenReady, player.playbackState) // row 1500"))
         assertTrue("the change's own transition does not end the incoming sweep", swap.contains("if (djInReleased || outHeld) return"))
         // The natural crossfade never sets the flag.
@@ -154,7 +153,7 @@ class ManualCrossfadeGuardTest {
         assertTrue(fin.contains("fadeInManualIncomingWhenItSounds(player) // row 1503"))
         assertTrue(fin.indexOf("fadeInManualIncomingWhenItSounds(player)") < fin.indexOf("player.volume = sleepFadeGain * when {"))
         assertTrue(swap.contains("if (manualSwap && !outHeld && outP >= 1f && !inSounded) break"))
-        assertTrue("the bail counts from the end of the hold", swap.contains("if (safety - heldMs > durIn + durOut + 30_000L) break"))
+        assertTrue("the bail counts from the end of the hold", swap.contains("if (!outHeld && safety - heldMs > durIn + durOut + 30_000L) break"))
         val late = main("playback/ManualCrossfadeEngine.kt")
             .substringAfter("internal fun MusicService.fadeInManualIncomingWhenItSounds(p: ExoPlayer) {")
         assertTrue(late.contains("p.volume = 0f"))
@@ -305,5 +304,26 @@ class ManualCrossfadeGuardTest {
         val asItWas = service.substringAfter("private fun setShuffleOrderAsItWas(order: IntArray) {").substringBefore("\n    }\n")
         assertTrue(asItWas.contains("applyingShuffleOrder = true"))
         assertTrue(asItWas.contains("shuffleOrderStale = false"))
+    }
+
+    @Test
+    fun `owner 2026-12-16 - a manual change never leaves silence while the new song loads or fails`() {
+        // Row 1591: no time limit on the hold; row 1590: the old song fades while the new one sounds.
+        assertFalse("held as long as it takes", ManualDjTransition.releasesHeldOutgoing(incomingPlayedMs = 0L))
+        val swap = main("playback/CrossfadeEngine.kt").substringAfter("internal fun MusicService.performCrossfadeSwap() {")
+        assertTrue(swap.contains("if (manualSwap) fp?.playWhenReady == true && player.isPlaying"))
+        // Row 1592: a new song that fails for good gives the old one back instead of pausing it.
+        val service = main("playback/MusicService.kt")
+        val stop = service.substringAfter("internal fun stopOnError() {").substringBefore("player.pause()")
+        assertTrue(stop.contains("if (revertsHeldManualChangeOnFailure()) return"))
+        val chain = service.substringBefore("Timber.tag(TAG).i(\"START_CAUSE=error_skip_chain_pause\")").takeLast(200)
+        assertTrue(chain.contains("revertsHeldManualChangeOnFailure()"))
+        val revert = main("playback/ManualCrossfadeEngine.kt").substringAfter("internal fun MusicService.revertsHeldManualChangeOnFailure(): Boolean {").substringBefore("\n}\n")
+        assertTrue(revert.contains("revertManualCrossfade(\"incoming-failed\")"))
+        // Row 1593: a change during a running blend ends it, then gets its own mix (never a bare change at the ramp's level).
+        val door = main("playback/ManualDjTransitionEngine.kt").substringAfter("internal fun MusicService.tryManualDjChange(").substringBefore("val filter = playerDjFilters[p]")
+        assertTrue(door.contains("running.cancel()"))
+        assertTrue(door.contains("running.join()\n                manualSongChange(changesSong, newQueue, landed, action)"))
+        assertTrue("a held load still loads on the new player", door.contains("(hold == null || hold.blending)"))
     }
 }

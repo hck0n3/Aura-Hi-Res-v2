@@ -49,7 +49,35 @@ internal fun MusicService.tryManualDjChange(
         crossfading = isCrossfading,
         worthFading = playerVolumeInitialized && ManualFadeIn.worthFading(isMuted.value, playerVolume.value),
     )
-    if (!allowed) return false
+    if (!allowed) {
+        // Row 1593 (owner's log: a song tapped while the last mix still ran came in at 82 % with no mix): a change
+        // during a running blend ends that crossfade first (its own cleanup), then gets its DJ mix. A change while
+        // a manual change still loads its song is not this: it loads on the new player and the old song keeps playing.
+        val running = crossfadeJob
+        val hold = manualHold
+        if (isCrossfading && running?.isActive == true && (hold == null || hold.blending) &&
+            ManualDjTransition.shouldTransition(
+                changesSong = changesSong(),
+                djOn = crossfadeDjHint,
+                fidelity = fidelityModeHint,
+                video = _videoMode.value,
+                casting = castConnectionHandler?.isCasting?.value == true,
+                listenTogether = inListenRoom,
+                remote = iad1tya.echo.music.devicesync.RemotePlayback.active,
+                crossfading = false,
+                worthFading = playerVolumeInitialized && ManualFadeIn.worthFading(isMuted.value, playerVolume.value),
+            )
+        ) {
+            traceCrossfade("manual-ends-mix", "held=${if (hold == null) 0 else 1}")
+            running.cancel()
+            scope.launch {
+                running.join()
+                manualSongChange(changesSong, newQueue, landed, action)
+            }
+            return true
+        }
+        return false
+    }
 
     val filter = playerDjFilters[p]
     val fromId = p.currentMediaItem?.mediaId

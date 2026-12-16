@@ -382,6 +382,10 @@ class PlayerConnection(
         }
         try {
             if (!player.playWhenReady) iad1tya.echo.music.devicesync.RemotePlayback.noteUserStart("queue")
+            // Row 1594: every list start is logged with the code that asked for it (the owner's log showed the queue
+            // bouncing between two songs with no line naming who started them). Class/method names only, no user data.
+            val caller = Throwable().stackTrace.getOrNull(1)?.let { "${it.className.substringAfterLast('.')}.${it.methodName}" }
+            Timber.tag(TAG).i("PLAY_QUEUE src=%s playing=%b", caller ?: "?", player.playWhenReady)
             service.playQueueManually(queue) // row 1361
         } catch (e: Exception) {
             Timber.tag(TAG).e(e, "Error in playQueue")
