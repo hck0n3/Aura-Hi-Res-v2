@@ -63,4 +63,20 @@ class DjMixWiringGuardTest {
             assertTrue(gate, allowed.contains(gate))
         }
     }
+
+    @Test
+    fun `punto 2 - the bass swap runs with the DJ sweep on both sides, the incoming held back from its first sample`() {
+        val prepare = fn(engine, "internal fun MusicService.prepareSecondaryPlayer(targetIndex: Int) {")
+        val arm = prepare.indexOf("playerDjFilters[sec]?.bassShelf(DjMixCurves.incomingBassShelfDb(0f))")
+        assertTrue(arm > prepare.indexOf("playerDjFilters[sec]?.sweep(CrossfadeDjFilterAudioProcessor.FilterType.HIGH_PASS"))
+        assertTrue("before it decodes", arm < prepare.indexOf("sec.setMediaItems("))
+        val outSide = engine.substringAfter("if (djOn) {\n                    djOut?.sweep(").substringBefore("}")
+        assertTrue(outSide.contains("djOut?.bassShelf(DjMixCurves.outgoingBassShelfDb(outP)) // row 1471: bass swap"))
+        val inSide = engine.substringAfter("if (!djInReleased) {").substringBefore("}")
+        assertTrue(inSide.contains("djIn?.bassShelf(DjMixCurves.incomingBassShelfDb(inP)) // row 1471: bass swap"))
+        assertTrue(engine.contains("    djMixOnFadeStart(djOn) // row 1471"))
+        // A sweep that starts from off (a manual DJ change, row 1307) never inherits a crossfade's bass cut.
+        assertTrue(processor.contains("if (filterType == FilterType.OFF) bassShelfDb = 0f"))
+        assertTrue(processor.contains("private const val STATE_PER_CHANNEL = 12"))
+    }
 }

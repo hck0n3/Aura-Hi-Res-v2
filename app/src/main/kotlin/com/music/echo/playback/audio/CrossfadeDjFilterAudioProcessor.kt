@@ -11,8 +11,10 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
+import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
  * Row 1180 («Transición DJ»): one per player. During a crossfade the fade loop sweeps a low-pass on the outgoing
@@ -51,9 +53,20 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
      * from dry; a stream that starts (or restarts after a flush) while it is set is filtered from its first sample.
      */
     fun sweep(type: FilterType, cutoff: Float) {
+        if (filterType == FilterType.OFF) bassShelfDb = 0f // row 1471: a new sweep never inherits an old bass cut
         cutoffHz = cutoff
         filterType = type
     }
+
+    /**
+     * Row 1471 (bass swap): the filtered side's low shelf at [DjMixCurves.BASS_SHELF_HZ], [db] from 0 (transparent) to
+     * [DjMixCurves.BASS_CUT_DB]. Set after [sweep] (a sweep that starts from off resets it to 0); kept while ramping out.
+     */
+    fun bassShelf(db: Float) {
+        bassShelfDb = db.coerceIn(DjMixCurves.BASS_CUT_DB, 0f)
+    }
+
+    @Volatile private var bassShelfDb = 0f
 
     /** Fade loop (main thread): ramp back to dry, then to the zero-copy bypass. */
     fun stop() {
@@ -69,7 +82,7 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
     private var wet = 0.0 // share of the filtered signal in the output, 0..1
     private var appliedType = FilterType.OFF
     private var appliedCutoff = -1f
-    private var state = DoubleArray(0) // per channel: s1 x1 x2 y1 y2, s2 x1 x2 y1 y2
+    private var state = DoubleArray(0) // per channel: s1 x1 x2 y1 y2, s2 x1 x2 y1 y2, shelf x1 x2 y1 y2
     private var dryBlock = DoubleArray(0) // one block, interleaved, grown on demand (only while filtering)
     private var wetBlock = DoubleArray(0)
     private var gainBlock = DoubleArray(0) // per frame
@@ -83,6 +96,12 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
     private var b2 = 0.0
     private var a1 = 0.0
     private var a2 = 0.0
+    private var appliedShelfDb = 0f // row 1471: the low shelf after the sweep filter (identity at 0 dB)
+    private var sb0 = 1.0
+    private var sb1 = 0.0
+    private var sb2 = 0.0
+    private var sa1 = 0.0
+    private var sa2 = 0.0
 
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT && inputAudioFormat.encoding != C.ENCODING_PCM_FLOAT) {
@@ -121,6 +140,11 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
             design(type, cutoff, format.sampleRate)
             appliedType = type
             appliedCutoff = cutoff
+        }
+        val shelf = if (requested == FilterType.OFF) appliedShelfDb else bassShelfDb
+        if (!running || shelf != appliedShelfDb) {
+            designShelf(shelf, format.sampleRate)
+            appliedShelfDb = shelf
         }
         inputBuffer.order(ByteOrder.nativeOrder())
         val start = inputBuffer.position()
@@ -350,12 +374,31 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
         a2 = (1.0 - alpha) / a0
     }
 
+    /**
+     * Row 1471: RBJ cookbook low shelf (slope 1) at [DjMixCurves.BASS_SHELF_HZ]; [db] 0 gives the identity (b = a).
+     */
+    private fun designShelf(db: Float, sampleRate: Int) {
+        val a = 10.0.pow(db / 40.0)
+        val omega = 2.0 * PI * DjMixCurves.BASS_SHELF_HZ / sampleRate
+        val cosW = cos(omega)
+        val twoSqrtAAlpha = 2.0 * sqrt(a) * sin(omega) / 2.0 * sqrt(2.0)
+        val a0 = (a + 1) + (a - 1) * cosW + twoSqrtAAlpha
+        sb0 = a * ((a + 1) - (a - 1) * cosW + twoSqrtAAlpha) / a0
+        sb1 = 2 * a * ((a - 1) - (a + 1) * cosW) / a0
+        sb2 = a * ((a + 1) - (a - 1) * cosW - twoSqrtAAlpha) / a0
+        sa1 = -2 * ((a - 1) + (a + 1) * cosW) / a0
+        sa2 = ((a + 1) + (a - 1) * cosW - twoSqrtAAlpha) / a0
+    }
+
     /** Start in steady state for a constant [x] (the filtered side begins where a held sample would settle). */
     private fun prime(channel: Int, x: Double, type: FilterType) {
         val i = channel * STATE_PER_CHANNEL
         val y = if (type == FilterType.LOW_PASS) x else 0.0
         state[i] = x; state[i + 1] = x; state[i + 2] = y; state[i + 3] = y
         state[i + 4] = y; state[i + 5] = y; state[i + 6] = y; state[i + 7] = y
+        // Row 1471: the shelf's steady state for that constant: its DC gain is the shelf gain itself.
+        val z = y * 10.0.pow(appliedShelfDb / 20.0)
+        state[i + 8] = y; state[i + 9] = y; state[i + 10] = z; state[i + 11] = z
     }
 
     private fun process(channel: Int, x: Double): Double {
@@ -367,13 +410,16 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
         val out = b0 * mid + b1 * s[i + 4] + b2 * s[i + 5] - a1 * s[i + 6] - a2 * s[i + 7]
         s[i + 5] = s[i + 4]; s[i + 4] = mid
         s[i + 7] = s[i + 6]; s[i + 6] = out
-        return out
+        val shelved = sb0 * out + sb1 * s[i + 8] + sb2 * s[i + 9] - sa1 * s[i + 10] - sa2 * s[i + 11]
+        s[i + 9] = s[i + 8]; s[i + 8] = out
+        s[i + 11] = s[i + 10]; s[i + 10] = shelved
+        return shelved
     }
 
     companion object {
         /** Dry↔filtered crossfade when the filter is switched on or off (review of row 1180: 50-100 ms). */
         const val RAMP_SECONDS = 0.1
-        private const val STATE_PER_CHANNEL = 8
+        private const val STATE_PER_CHANNEL = 12 // two sweep stages + the row-1471 bass shelf
         private const val BUTTERWORTH_Q = 0.7071067811865476
         private const val PCM16_SCALE = 32768.0
 

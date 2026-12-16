@@ -161,3 +161,13 @@ internal fun MusicService.djMixOnRetire(fp: Player, trailingUs: Long): Long {
     if (!TailSilenceHintStore.durationMatches(f.durationMs, fp.duration)) return trailingUs
     return DjMixPlanning.anchoredTailUs(trailingUs, f.relTailMs)
 }
+
+/**
+ * Row 1471 — from [performCrossfadeSwap], once per natural crossfade: one log line with what this blend does (ids and
+ * numbers only). Punto 2, the bass swap, runs in the fade loop whenever the DJ filters do ([djOn]).
+ */
+internal fun MusicService.djMixOnFadeStart(djOn: Boolean) {
+    if (!djOn) return
+    val outId = fadingPlayer?.currentMediaItem?.mediaId ?: "?"
+    traceCrossfade("dj-mix", "in=${player.currentMediaItem?.mediaId} bassSwap=1", id = outId)
+}

@@ -179,6 +179,7 @@ import iad1tya.echo.music.playback.MusicService.Companion.TAG
 import iad1tya.echo.music.playback.audio.AudioOffloadGate
 import iad1tya.echo.music.playback.audio.CrossfadeDjFilterAudioProcessor
 import iad1tya.echo.music.playback.audio.CrossfadeDjSweep
+import iad1tya.echo.music.playback.audio.DjMixCurves
 import iad1tya.echo.music.playback.audio.SilenceDetectorAudioProcessor
 import iad1tya.echo.music.playback.queues.EmptyQueue
 import iad1tya.echo.music.playback.queues.ListQueue
@@ -1032,6 +1033,7 @@ internal fun MusicService.prepareSecondaryPlayer(targetIndex: Int) {
     // first sample — the audio media3 queues ahead of the swap included.
     if (crossfadeDjHint && !fidelityModeHint) {
         playerDjFilters[sec]?.sweep(CrossfadeDjFilterAudioProcessor.FilterType.HIGH_PASS, CrossfadeDjSweep.highPassCutoffHz(0f))
+        playerDjFilters[sec]?.bassShelf(DjMixCurves.incomingBassShelfDb(0f)) // row 1471: its bass held back from the first sample
     }
 
     // QUEUE COPY — the secondary BECOMES the live player at the swap (performCrossfadeSwap does
@@ -1335,6 +1337,7 @@ internal fun MusicService.performCrossfadeSwap() {
         djOut?.stop()
         djIn?.stop()
     }
+    djMixOnFadeStart(djOn) // row 1471
     // Row 1180 (reviews 2 and 3): nothing cancels the fade job on a skip mid-fade (only onDestroy does). A song change,
     // or a user seek/skip, on the incoming player releases ITS filter (dry ramp) and ends its sweep; the outgoing keeps
     // its low-pass to the end of its own fade (snapping it back to full band would put it on top of the chosen song).
@@ -1453,9 +1456,11 @@ internal fun MusicService.performCrossfadeSwap() {
                 } catch (e: Exception) { break }
                 if (djOn) {
                     djOut?.sweep(CrossfadeDjFilterAudioProcessor.FilterType.LOW_PASS, CrossfadeDjSweep.lowPassCutoffHz(CrossfadeMath.djOutgoingSweepProgress(curve, outP)))
+                    djOut?.bassShelf(DjMixCurves.outgoingBassShelfDb(outP)) // row 1471: bass swap
                 }
                 if (!djInReleased) {
                     djIn?.sweep(CrossfadeDjFilterAudioProcessor.FilterType.HIGH_PASS, CrossfadeDjSweep.highPassCutoffHz(inP))
+                    djIn?.bassShelf(DjMixCurves.incomingBassShelfDb(inP)) // row 1471: bass swap
                 }
 
                 // Release the lyrics pin on AUDIBILITY, not on ramp progress. Without this the pin
