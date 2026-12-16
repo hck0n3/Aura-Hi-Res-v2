@@ -40,6 +40,9 @@ class GenrePageOptionCGuardTest {
     fun `the featured card is the page's first playlist`() {
         assertEquals("p2", auraGenreFeatured(listOf(listOf(song("s", "a")), listOf(artist("a"), playlist("p2"), playlist("p3"))))?.id)
         assertNull(auraGenreFeatured(listOf(listOf(song("s", "a")))))
+        // Review of row 1400 (row 1401): not the list whose picture is already the header's, unless it is the only one.
+        assertEquals("p3", auraGenreFeatured(listOf(listOf(playlist("p2"), playlist("p3"))), headerImage = "picp2")?.id)
+        assertEquals("p2", auraGenreFeatured(listOf(listOf(playlist("p2"))), headerImage = "picp2")?.id)
     }
 
     @Test

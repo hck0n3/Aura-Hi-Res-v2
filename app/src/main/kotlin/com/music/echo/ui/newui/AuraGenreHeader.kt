@@ -78,8 +78,11 @@ internal fun auraGenreFaces(sections: List<List<YTItem>>): List<AuraHomeHeroFace
 }
 
 /** The featured card's list: the page's first playlist, or null when the page has none. */
-internal fun auraGenreFeatured(sections: List<List<YTItem>>): PlaylistItem? =
-    sections.asSequence().flatten().filterIsInstance<PlaylistItem>().firstOrNull()
+internal fun auraGenreFeatured(sections: List<List<YTItem>>, headerImage: String? = null): PlaylistItem? {
+    val lists = sections.asSequence().flatten().filterIsInstance<PlaylistItem>()
+    // Review of row 1400: not the list whose picture is already the header's (the same cover twice, one under the other).
+    return lists.firstOrNull { headerImage == null || it.thumbnail != headerImage } ?: lists.firstOrNull()
+}
 
 /**
  * The page's header (row 1400): [imageUrl] across the whole width, starting under the status bar and dissolving into the page
@@ -103,7 +106,8 @@ internal fun AuraGenrePageHeader(
                     AuraCover(
                         thumbnailUrl = imageUrl,
                         size = maxWidth,
-                        seed = imageUrl ?: title,
+                        // Never the bare title: an 11-letter word would be taken for a video id and fetch a bogus thumbnail.
+                        seed = imageUrl ?: "genre:$title",
                         shape = RectangleShape,
                         decodeTo = if (lean) 640 else 1200,
                         ratio = maxWidth / maxHeight,

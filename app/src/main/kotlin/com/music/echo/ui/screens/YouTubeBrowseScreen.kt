@@ -164,7 +164,7 @@ fun YouTubeBrowseScreen(
     // Row 1400 (owner 2026-12-16, «Opción C — Mezcla», the dial phone): a few of the page's artists over the cover, its first
     // playlist as a featured card, and chips that filter the page to one of its sections («Todo»: the whole page).
     val genreFaces = remember(sections) { auraGenreFaces(sections.map { it.second }) }
-    val featured = remember(sections) { auraGenreFeatured(sections.map { it.second }) }
+    val featured = remember(sections, heroUrl) { auraGenreFeatured(sections.map { it.second }, heroUrl) }
     var genreChip by rememberSaveable { mutableStateOf<String?>(null) }
     val spotifyChip = stringResource(R.string.discovery_genre_spotify)
     val appleChip = stringResource(R.string.discovery_genre_apple)
