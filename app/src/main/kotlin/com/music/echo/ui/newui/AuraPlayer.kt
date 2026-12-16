@@ -1052,10 +1052,13 @@ private fun AuraPlayerShape(
                             channelIds[key] = found.channelId
                             database.toggleFollowIfStillShown(found.channelId, artist.name, shownFollowed)
                         }
-                        // Already followed: just show it. Otherwise nothing is subscribed until the user confirms.
+                        // Already followed: just show it. Otherwise nothing is subscribed until the user confirms. A channel that
+                        // is only the first search result (not the exact name) is never taken as this artist's silently: the
+                        // chip would read «Suscrito» and its next tap would unsubscribe that other channel.
                         is PlayerArtistFollow.Resolution.ByName ->
                             if (database.isPlayerArtistFollowed(found.channel.id)) {
-                                channelIds[key] = found.channel.id
+                                if (found.exact) channelIds[key] = found.channel.id
+                                else Toast.makeText(appContext, notFound, Toast.LENGTH_SHORT).show()
                             } else {
                                 pendingFollow = PendingPlayerFollow(songId, key, found.channel)
                             }

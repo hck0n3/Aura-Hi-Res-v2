@@ -65,7 +65,7 @@ internal object PlayerArtistFollow {
         data class Known(val channelId: String) : Resolution
 
         /** Found by name: the user confirms that channel before anything is subscribed (row 646). */
-        data class ByName(val channel: Candidate) : Resolution
+        data class ByName(val channel: Candidate, val exact: Boolean = true) : Resolution
 
         /** No channel carries this exact name, or the name is too short to search by. */
         data object NotFound : Resolution
@@ -89,9 +89,9 @@ internal object PlayerArtistFollow {
      */
     fun fromSearch(name: String, results: Result<List<Candidate>>): Resolution = results.fold(
         onSuccess = { found ->
-            val channel = pickExactChannel(name, found)
-                ?: found.firstOrNull { isChannelId(it.id) }?.takeIf { canResolveByName(name) }
-            channel?.let { Resolution.ByName(it) } ?: Resolution.NotFound
+            pickExactChannel(name, found)?.let { Resolution.ByName(it) }
+                ?: found.firstOrNull { isChannelId(it.id) }?.takeIf { canResolveByName(name) }?.let { Resolution.ByName(it, exact = false) }
+                ?: Resolution.NotFound
         },
         onFailure = { Resolution.SearchFailed },
     )
