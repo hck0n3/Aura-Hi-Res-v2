@@ -56,7 +56,18 @@ internal fun MusicService.tryManualCrossfade(newQueue: Boolean, action: () -> Un
         online = isNetworkConnected.value && !PlaybackOfflineSession.isActive,
         manualFadeRunning = manualDjJob?.isActive == true || manualFadeInJob?.isActive == true,
     )
-    if (!overlap) return false
+    if (!overlap) {
+        // Row 1571: why this manual change stays on one player (flags only).
+        traceCrossfade(
+            "manual-one-player",
+            "audible=${if (out.playbackState == Player.STATE_READY && out.playWhenReady) 1 else 0} " +
+                "hp=${if (highPerformanceModeHint) 1 else 0} online=${if (isNetworkConnected.value) 1 else 0} " +
+                "offline=${if (PlaybackOfflineSession.isActive) 1 else 0} dj=${if (manualDjJob?.isActive == true) 1 else 0} " +
+                "fade=${if (manualFadeInJob?.isActive == true) 1 else 0}",
+            id = fromId,
+        )
+        return false
+    }
     // Row 948: same heap backstop as prepareSecondaryPlayer; a second player is the one allocation this can avoid.
     val runtime = Runtime.getRuntime()
     val heapPercent = iad1tya.echo.music.utils.MemoryReport.percent(runtime.totalMemory() - runtime.freeMemory(), runtime.maxMemory())

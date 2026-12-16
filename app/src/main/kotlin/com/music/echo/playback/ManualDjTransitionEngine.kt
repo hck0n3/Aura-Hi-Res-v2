@@ -121,6 +121,16 @@ internal fun MusicService.tryManualDjChange(
             if (!ManualFadeIn.audible(ready = p.playbackState == Player.STATE_READY, playWhenReady = p.playWhenReady)) return@launch
             var into = 0L
             while (isActive && player === p && !isCrossfading && into < ManualDjTransition.FADE_IN_MS) {
+                // Row 1570: the new song stopped sounding mid fade-in (a refused link is being replaced): back to silence and
+                // wait again, within the same cap, so it never comes back at full volume at once.
+                if (!ManualFadeIn.audible(ready = p.playbackState == Player.STATE_READY, playWhenReady = p.playWhenReady)) {
+                    p.volume = 0f
+                    into = 0L
+                    if (!ManualDjTransition.keepsWaitingForSong(waitedMs = waited, audible = false)) return@launch
+                    delay(ManualFadeIn.WAIT_POLL_MS)
+                    waited += ManualFadeIn.WAIT_POLL_MS
+                    continue
+                }
                 into += ManualDjTransition.STEP_MS
                 val target = if (isMuted.value) 0f else playerVolume.value
                 p.volume = target * ManualDjTransition.fadeInGain(into) * sleepFadeGain

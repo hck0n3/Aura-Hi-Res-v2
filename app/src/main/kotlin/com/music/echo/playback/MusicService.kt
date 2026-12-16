@@ -1884,6 +1884,9 @@ class MusicService :
 
     internal val songUrlCache = java.util.concurrent.ConcurrentHashMap<String, CachedStream>()
 
+    /** Row 1572: per song, the client whose fresh link was last refused and when (elapsedRealtime). */
+    private val freshLinkRefusals = java.util.concurrent.ConcurrentHashMap<String, Pair<String, Long>>()
+
     // The itag (and when) of a link the load policy just dropped as refused: the load retried in place keeps its
     // extractor, so the resolver must hand it the same file or fail the retry (see StreamLoadErrorPolicy).
     internal val deadLinkItags = java.util.concurrent.ConcurrentHashMap<String, Pair<String, Long>>()
@@ -12650,10 +12653,17 @@ class MusicService :
                 val refusedFromNewPipe = songUrlCache[key]?.fromNewPipe != false
                 // Row 1490: a refused, unexpired /player link takes its client out of this id's audio cascade, so the retry
                 // below asks the next client instead of the one that was just refused.
-                if (!refusedFromNewPipe && refusedClient != null &&
+                // Row 1572 (owner's log, 2.0.76-beta3: one song's ANDROID_VR link refused 5 times in a row, never rotated): the same
+                // client's fresh link refused again within a minute is that client's refusal, whatever the epoch or expiry said.
+                val nowMs = android.os.SystemClock.elapsedRealtime()
+                val refusedAgain = !refusedFromNewPipe && refusedClient != null &&
+                    freshLinkRefusals.put(key, refusedClient to nowMs)
+                        ?.let { (client, at) -> client == refusedClient && nowMs - at < 60_000L } == true
+                if (freshLinkRefusals.size > 256) freshLinkRefusals.clear()
+                if (!refusedFromNewPipe && refusedClient != null && (refusedAgain ||
                     (songUrlCache[key]?.expiresAt ?: 0L) > System.currentTimeMillis() &&
                     // Row 1541: asked on this network; a link from before a network change is refused for its IP, not its client.
-                    songUrlCache[key]?.networkEpoch == iad1tya.echo.music.utils.NetworkState.epoch.value
+                    songUrlCache[key]?.networkEpoch == iad1tya.echo.music.utils.NetworkState.epoch.value)
                 ) iad1tya.echo.music.utils.YTPlayerUtils.ClientRefusals.note(key, refusedClient)
                 songUrlCache.remove(key)
                 deadLinkItags[key] = itag to android.os.SystemClock.elapsedRealtime()

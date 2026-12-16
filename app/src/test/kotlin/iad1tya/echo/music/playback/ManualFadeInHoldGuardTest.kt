@@ -1,0 +1,43 @@
+package iad1tya.echo.music.playback
+
+import java.io.File
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Registry rows 1570-1572 (owner, 2.0.76-beta3: «no en todas las canciones me cambia así … no quiero nada de golpe»).
+ * A new song that stops sounding mid fade-in goes back to silence and waits; a client whose fresh link is refused twice in a
+ * row is taken out of that song's cascade; a manual change kept on one player says why in the log.
+ */
+class ManualFadeInHoldGuardTest {
+    private val root: File by lazy {
+        generateSequence(File("").absoluteFile) { it.parentFile }
+            .firstOrNull { File(it, "settings.gradle.kts").isFile } ?: error("repo root not found")
+    }
+
+    private fun main(path: String) =
+        File(root, "app/src/main/kotlin/com/music/echo/$path").also { assertTrue("$path moved: update this test", it.isFile) }.readText()
+
+    @Test
+    fun `the fade-in holds at silence while the new song does not sound`() {
+        val engine = main("playback/ManualDjTransitionEngine.kt")
+        val loop = engine.substring(engine.indexOf("while (isActive && player === p && !isCrossfading && into < ManualDjTransition.FADE_IN_MS)"))
+        val hold = loop.indexOf("p.volume = 0f")
+        assertTrue(hold in 0 until loop.indexOf("into += ManualDjTransition.STEP_MS"))
+        assertTrue(loop.contains("into = 0L"))
+        assertTrue(loop.contains("if (!ManualDjTransition.keepsWaitingForSong(waitedMs = waited, audible = false)) return@launch"))
+    }
+
+    @Test
+    fun `a client refused twice in a row on fresh links is noted`() {
+        val service = main("playback/MusicService.kt")
+        assertTrue(service.contains("freshLinkRefusals.put(key, refusedClient to nowMs)"))
+        assertTrue(service.contains("client == refusedClient && nowMs - at < 60_000L"))
+        assertTrue(service.contains("if (!refusedFromNewPipe && refusedClient != null && (refusedAgain ||"))
+    }
+
+    @Test
+    fun `a manual change kept on one player is traced`() {
+        assertTrue(main("playback/ManualCrossfadeEngine.kt").contains("\"manual-one-player\""))
+    }
+}
