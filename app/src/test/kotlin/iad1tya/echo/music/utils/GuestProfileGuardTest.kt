@@ -67,6 +67,7 @@ class GuestProfileGuardTest {
         assertEquals("artist_style_memory__guest", GuestProfile.prefsNameFor("artist_style_memory", guest = true))
         for (path in listOf(
             "reco/ArtistStyleMemory.kt", "reco/ArtistLanguageMemory.kt", "reco/SeedArtistStudy.kt", "playback/PendingLikeDownloads.kt",
+            "reco/SongGraphCache.kt",
         )) {
             assertTrue(path, main(path).contains("getSharedPreferences(iad1tya.echo.music.utils.GuestProfile.prefsName(PREFS), Context.MODE_PRIVATE)"))
         }
