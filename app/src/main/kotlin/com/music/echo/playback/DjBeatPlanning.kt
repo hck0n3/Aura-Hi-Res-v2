@@ -28,9 +28,18 @@ internal object DjBeatPlanning {
     const val NUDGE_SHARE = 0.03
     const val NUDGE_MAX_MS = 2_000L
 
-    /** After the blend the tempo goes back to 1.0 in steps of at most this share, one every [EASE_STEP_MS]. */
-    const val EASE_STEP = 0.01f
-    const val EASE_STEP_MS = 500L
+    /**
+     * After the blend the tempo goes back to 1.0 in steps of at most this share, one every [EASE_STEP_MS]. Row 1483:
+     * few, larger steps — each speed change is a drain of media3's chain, which can tick.
+     */
+    const val EASE_STEP = 0.02f
+    const val EASE_STEP_MS = 1_000L
+
+    /**
+     * Row 1483: the way back starts once the outgoing song is this quiet (player volume) or gone — its beat no longer
+     * heard against the incoming one, while the blend may still be finishing.
+     */
+    const val EASE_START_OUT_VOLUME = 0.1f
 
     /**
      * The stretch that brings [bpmIn] to [bpmOut] (the incoming read at its own tempo, half or double — a beat grid

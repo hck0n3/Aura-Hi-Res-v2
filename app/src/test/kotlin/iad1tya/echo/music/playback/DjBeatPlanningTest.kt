@@ -72,7 +72,7 @@ class DjBeatPlanningTest {
     }
 
     @Test
-    fun `the tempo goes back to 1 in steps of at most 1 percent`() {
+    fun `the tempo goes back to 1 in steps of at most 2 percent`() {
         var s = 1.072f
         var steps = 0
         while (s != 1f) {
@@ -81,8 +81,9 @@ class DjBeatPlanningTest {
             s = next
             steps++
         }
-        assertEquals(8, steps)
-        assertEquals(1f, DjBeatPlanning.easeStep(0.995f), 0f)
-        assertEquals(0.94f, DjBeatPlanning.easeStep(0.93f), 1e-6f)
+        assertEquals("row 1483: few steps, each a drain", 4, steps)
+        assertEquals(1f, DjBeatPlanning.easeStep(0.985f), 0f)
+        assertEquals(0.95f, DjBeatPlanning.easeStep(0.93f), 1e-6f)
+        assertEquals(1_000L, DjBeatPlanning.EASE_STEP_MS)
     }
 }

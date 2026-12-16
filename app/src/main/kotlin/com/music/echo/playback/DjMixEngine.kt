@@ -391,7 +391,7 @@ internal fun MusicService.djMixIncomingParameters(incomingId: String?, startMs: 
 
 /**
  * Row 1474 — from [djMixOnFadeStart]: the planned blend's phase check (one small, short tempo nudge if the incoming
- * beat is a little off), then, once the blend is over, the incoming song's tempo back to 1.0 in steps of at most 1 %.
+ * beat is a little off), then, once the outgoing song is quiet or gone, the incoming song's tempo back to 1.0 in steps of at most 2 %.
  * Stops (and gives the song back its 1.0 at once) on a song change; stops without touching anything once the tempo is
  * no longer the one it set (the user's dialog, Listen Together, «Modo Fidelidad»). Never inside the fade loop.
  */
@@ -469,7 +469,8 @@ private fun MusicService.djMixStartTempo(outId: String?, inId: String?) {
                 }
             }
             traceCrossfade("dj-beat-phase", "errMs=${if (errMs.isNaN()) "na" else fmt(errMs, 0)} aligned=$aligned", id = plan.inId)
-            while (isCrossfading) delay(250L) // bounded by the fade itself
+            // Row 1483: from the moment the outgoing beat is no longer heard (bounded by the fade itself).
+            while (isCrossfading && fadingPlayer === outP && outP.volume >= DjBeatPlanning.EASE_START_OUT_VOLUME) delay(250L)
             var eased = false
             while (owns() && djMix.tempoOwned != null) {
                 val next = DjBeatPlanning.easeStep(inP.playbackParameters.speed)

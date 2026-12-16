@@ -216,4 +216,12 @@ class DjMixWiringGuardTest {
         val menu = source("app/src/main/kotlin/com/music/echo/ui/menu/PlayerMenu.kt")
         assertTrue(menu.contains("mutableFloatStateOf(playerConnection.service.djUserPlaybackParameters(playerConnection.player.playbackParameters).speed)"))
     }
+
+    @Test
+    fun `row 1483 - the way back to 1 starts once the outgoing beat is no longer heard`() {
+        val tempo = fn(dj, "private fun MusicService.djMixStartTempo(outId: String?, inId: String?) {")
+        val wait = tempo.indexOf("while (isCrossfading && fadingPlayer === outP && outP.volume >= DjBeatPlanning.EASE_START_OUT_VOLUME) delay(250L)")
+        assertTrue(wait > 0 && wait < tempo.indexOf("val next = DjBeatPlanning.easeStep(inP.playbackParameters.speed)"))
+        assertTrue(tempo.contains("delay(DjBeatPlanning.EASE_STEP_MS)"))
+    }
 }
