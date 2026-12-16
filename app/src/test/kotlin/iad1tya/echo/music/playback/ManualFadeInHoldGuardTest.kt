@@ -25,7 +25,7 @@ class ManualFadeInHoldGuardTest {
         val hold = loop.indexOf("p.volume = 0f")
         assertTrue(hold in 0 until loop.indexOf("into += ManualDjTransition.STEP_MS"))
         assertTrue(loop.contains("into = 0L"))
-        assertTrue(loop.contains("if (!ManualDjTransition.keepsWaitingForSong(waitedMs = waited, audible = false)) return@launch"))
+        assertTrue(loop.contains("if (!ManualDjTransition.keepsWaitingForSong(waitedMs = stalled, audible = false)) return@launch"))
     }
 
     @Test
@@ -34,6 +34,7 @@ class ManualFadeInHoldGuardTest {
         assertTrue(service.contains("freshLinkRefusals.put(key, refusedClient to nowMs)"))
         assertTrue(service.contains("client == refusedClient && nowMs - at < 60_000L"))
         assertTrue(service.contains("if (!refusedFromNewPipe && refusedClient != null && (refusedAgain ||"))
+        assertTrue(service.contains("freshLinkRefusals.clear() // row 1572"))
     }
 
     @Test
