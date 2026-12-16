@@ -57,6 +57,17 @@ object AudioFocusPolicy {
         val abandonFocus: Boolean,
     )
 
+    /**
+     * Row 1509: the duck still in force after [focusChange], as a factor of the user volume, for a player the
+     * [decide] volume does not reach (the old song of a manual crossfade that keeps sounding while the session's player,
+     * the new one, is silent). A duck starts on CAN_DUCK and ends on any gain; a pause-type loss leaves it as it was.
+     */
+    fun duckGain(focusChange: Int, current: Float): Float = when (focusChange) {
+        FOCUS_LOSS_TRANSIENT_CAN_DUCK -> DUCK_VOLUME_FACTOR
+        FOCUS_GAIN, FOCUS_GAIN_TRANSIENT, FOCUS_GAIN_TRANSIENT_MAY_DUCK -> 1f
+        else -> current
+    }
+
     fun decide(focusChange: Int, snapshot: Snapshot): Decision = when (focusChange) {
         FOCUS_GAIN,
         FOCUS_GAIN_TRANSIENT -> Decision(

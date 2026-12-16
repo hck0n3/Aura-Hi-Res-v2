@@ -95,6 +95,7 @@ internal fun MusicService.tryManualCrossfade(newQueue: Boolean, action: () -> Un
     val hold = ManualHold(
         incoming = incoming,
         newQueue = newQueue,
+        heldIndex = out.currentMediaItemIndex,
         gain = NormalizationGainAudioProcessor.gain,
         makeup = TruePeakLimiterAudioProcessor.loudnessMakeup,
         appliedGain = lastAppliedGain,
@@ -180,6 +181,7 @@ private fun MusicService.buildManualIncomingPlayer(out: ExoPlayer): ExoPlayer {
 internal class ManualHold(
     val incoming: ExoPlayer,
     val newQueue: Boolean,
+    val heldIndex: Int,
     val gain: Float,
     val makeup: Float,
     val appliedGain: Float,
@@ -187,6 +189,9 @@ internal class ManualHold(
     val normalizedId: String?,
 ) {
     var copyReplaced = false
+
+    /** Row 1508: the new song sounds and the two are blending (until the crossfade job ends). */
+    var blending = false
 }
 
 /**
@@ -233,17 +238,18 @@ private fun MusicService.manualCopyGuard(hold: ManualHold): Player.Listener = ob
  */
 internal fun MusicService.manualCrossfadeQueueSettled(generation: Int) {
     val hold = manualHold ?: return
-    if (!hold.newQueue || hold.copyReplaced || queueGeneration != generation) return
+    if (!hold.newQueue || hold.copyReplaced || hold.blending || queueGeneration != generation) return
     revertManualCrossfade("queue-empty")
 }
 
 /**
- * Row 1505 — every «Anterior» door ([MusicService.seekToSongBeforeQueue]) while a manual change waits for its new song:
+ * Row 1505 — every «Anterior» door ([MusicService.seekToSongBeforeQueue]) while a manual change waits for its new song
+ * (row 1508: or blends with it):
  *  - a new list still loading: nothing runs (the list is about to land; «Anterior» on it then goes back as row 988 says);
  *  - a skip whose previous song is the one still playing: the change is undone and that song goes on where it is;
  *  - anything else: false, «Anterior» runs on the new player as always.
  */
-internal fun MusicService.previousDuringManualHold(): Boolean {
+internal fun MusicService.previousDuringManualHold(restartsPastThreshold: Boolean): Boolean {
     val hold = manualHold ?: return false
     val back = fadingPlayer ?: return false
     if (!isCrossfading || player !== hold.incoming) return false
@@ -253,10 +259,16 @@ internal fun MusicService.previousDuringManualHold(): Boolean {
     }
     val copy = hold.incoming
     val prev = copy.previousMediaItemIndex
+    // A «previous» that restarts a song past its threshold restarts the new one, as always (it may already sound, row 1508).
+    if (restartsPastThreshold && copy.currentPosition > copy.maxSeekToPreviousPosition) return false
     val previousIsPlaying = prev != C.INDEX_UNSET && prev < copy.mediaItemCount &&
         copy.getMediaItemAt(prev).mediaId == back.currentMediaItem?.mediaId
     if (!ManualDjTransition.previousRevertsHeldSkip(newQueue = hold.newQueue, previousIsPlaying = previousIsPlaying)) return false
-    return revertManualCrossfade("previous")
+    // Row 1508: also while they blend (the new one already sounds): «Anterior» on the new player would play the old song
+    // a second time from its start, on top of itself. Not once the old one reached its end (nothing to go back to there).
+    val parked = ManualDjTransition.outgoingParkedAtEnd(back.playWhenReady, back.currentPosition, back.duration.takeIf { it != C.TIME_UNSET })
+    if (!ManualDjTransition.undoableOutgoing(parkedAtEnd = parked)) return false
+    return revertManualCrossfade(if (hold.blending) "previous-blend" else "previous")
 }
 
 /**
@@ -273,6 +285,14 @@ internal fun MusicService.revertManualCrossfade(why: String): Boolean {
     if (back.playbackState == Player.STATE_IDLE || back.playbackState == Player.STATE_ENDED) return false
     manualHold = null
     val job = crossfadeJob
+    // Row 1514: queue edits made on the new player meanwhile (add, remove, move) are carried over, when the old song is
+    // still in that queue; read before the swap back.
+    val carry = if (hold.newQueue) null else {
+        val ids = (0 until copy.mediaItemCount).map { copy.getMediaItemAt(it).mediaId }
+        val backIds = (0 until back.mediaItemCount).map { back.getMediaItemAt(it).mediaId }
+        val at = ManualDjTransition.carriedIndex(ids, back.currentMediaItem?.mediaId, hold.heldIndex)
+        if (ids == backIds || at < 0) null else Triple((0 until copy.mediaItemCount).map { copy.getMediaItemAt(it) }, at, manualPlayOrder(copy))
+    }
     copy.volume = 0f
     copy.removeListener(this)
     player = back
@@ -298,7 +318,19 @@ internal fun MusicService.revertManualCrossfade(why: String): Boolean {
     lastAppliedMakeup = hold.appliedMakeup
     lastNormalizedId = hold.normalizedId
     syncAudioEffectSessions() // row 723
-    traceCrossfade("manual-revert", "why=$why", id = back.currentMediaItem?.mediaId ?: "?")
+    carry?.let { (items, at, order) ->
+        runCatching {
+            val cur = back.currentMediaItemIndex
+            if (cur + 1 < back.mediaItemCount) back.removeMediaItems(cur + 1, back.mediaItemCount)
+            if (cur > 0) back.removeMediaItems(0, cur)
+            if (at + 1 < items.size) back.addMediaItems(1, items.subList(at + 1, items.size))
+            if (at > 0) back.addMediaItems(0, items.subList(0, at))
+            if (order != null && back.shuffleModeEnabled && order.size == back.mediaItemCount) {
+                back.setShuffleOrder(DefaultShuffleOrder(order, System.currentTimeMillis()))
+            }
+        }.onFailure { Timber.tag(TAG).e(it, "Manual crossfade: queue edits not carried over") }
+    }
+    traceCrossfade("manual-revert", "why=$why edits=${if (carry != null) 1 else 0}", id = back.currentMediaItem?.mediaId ?: "?")
     job?.cancel()
     scope.launch {
         job?.join()
@@ -334,3 +366,16 @@ internal fun MusicService.fadeInManualIncomingWhenItSounds(p: ExoPlayer) {
         }
     })
 }
+
+/** Row 1514: [p]'s play order (shuffle-aware), every index once, or null when it cannot be read whole. */
+private fun manualPlayOrder(p: ExoPlayer): IntArray? = runCatching {
+    val timeline = p.currentTimeline
+    val order = IntArray(timeline.windowCount)
+    var oi = 0
+    var w = timeline.getFirstWindowIndex(p.shuffleModeEnabled)
+    while (w != C.INDEX_UNSET && oi < order.size) {
+        order[oi++] = w
+        w = timeline.getNextWindowIndex(w, Player.REPEAT_MODE_OFF, p.shuffleModeEnabled)
+    }
+    order.takeIf { oi == it.size }
+}.getOrNull()

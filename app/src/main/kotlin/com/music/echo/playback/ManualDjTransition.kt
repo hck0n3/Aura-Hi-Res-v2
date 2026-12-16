@@ -167,6 +167,37 @@ object ManualDjTransition {
      */
     fun previousRevertsHeldSkip(newQueue: Boolean, previousIsPlaying: Boolean): Boolean = !newQueue && previousIsPlaying
 
+    /** Row 1509: the held old song's level: the user's volume (0 when muted) times the focus duck in force. */
+    fun heldOutgoingVolume(userVolume: Float, muted: Boolean, duckGain: Float): Float = if (muted) 0f else userVolume * duckGain
+
+    /** Row 1507: how close to its end a paused outgoing player counts as parked there (`pauseAtEndOfMediaItems`). */
+    const val PARKED_AT_END_MS = 500L
+
+    /**
+     * Row 1507: the outgoing player of a crossfade is parked at `pauseAtEndOfMediaItems`: it stays READY and paused at
+     * its end, never ENDED, so it counts as gone (its fade is over: nothing is left to play). A pause elsewhere in the song
+     * (the user, focus loss) is not. Unknown length: not parked.
+     */
+    fun outgoingParkedAtEnd(playWhenReady: Boolean, positionMs: Long, durationMs: Long?): Boolean =
+        !playWhenReady && durationMs != null && durationMs > 0L && positionMs >= durationMs - PARKED_AT_END_MS
+
+    /**
+     * Row 1508: a manual change that is held or blending can be undone by «Anterior» while its old song has not reached
+     * its end (a pause of both, by the user, keeps it undoable: the undo keeps that pause).
+     */
+    fun undoableOutgoing(parkedAtEnd: Boolean): Boolean = !parkedAtEnd
+
+    /**
+     * Row 1514: after undoing a manual change, the queue edits made on the new player meanwhile are carried over when the
+     * old song is still in it ([indexOfPlaying] >= 0); its index in the copy is the one it had ([heldIndex]) if that
+     * still holds it, else the first one.
+     */
+    fun carriedIndex(copyIds: List<String?>, playingId: String?, heldIndex: Int): Int = when {
+        playingId == null -> -1
+        copyIds.getOrNull(heldIndex) == playingId -> heldIndex
+        else -> copyIds.indexOf(playingId)
+    }
+
     private fun progress(elapsedMs: Long, totalMs: Long): Float =
         (elapsedMs.coerceAtLeast(0L).toFloat() / totalMs).coerceIn(0f, 1f)
 }
