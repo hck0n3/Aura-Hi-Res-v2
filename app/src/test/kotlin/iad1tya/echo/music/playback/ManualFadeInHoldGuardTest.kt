@@ -67,7 +67,7 @@ class ManualFadeInHoldGuardTest {
         r.note("aaaaaaaaaaa", nowMs = 1_000_000L)
         r.note("bbbbbbbbbbb", nowMs = 1_060_000L)
         assertTrue(r.demoted(1_060_001L))
-        assertTrue(r.skip("ccccccccccc", nowMs = 1_060_001L))
+        assertTrue(main("utils/YTPlayerUtils.kt").contains("val skipNewPipe = skipNewPipe || NewPipeRefusals.demoted()"))
         assertTrue(!r.demoted(1_060_000L + 10 * 60_000L + 1L))
         r.forgetDemotion()
     }

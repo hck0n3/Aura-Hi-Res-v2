@@ -2397,7 +2397,7 @@ object YTPlayerUtils {
 
         /** The extractor is not asked for [videoId]'s link: refused twice, or inside the in-place retry window. */
         fun skip(videoId: String, nowMs: Long = SystemClock.elapsedRealtime()): Boolean =
-            refusedTwice(videoId, nowMs) || (retrySkipUntil[videoId] ?: 0L) > nowMs || demoted(nowMs)
+            refusedTwice(videoId, nowMs) || (retrySkipUntil[videoId] ?: 0L) > nowMs
 
         /** Row 1457: only the 30-min "refused twice" state; one transient refusal still leaves the rescue its try. */
         fun refusedTwice(videoId: String, nowMs: Long = SystemClock.elapsedRealtime()): Boolean =
@@ -2526,6 +2526,8 @@ object YTPlayerUtils {
         // (SimpMusic's OkHttpDataSource has NO User-Agent override at all), which is exactly the
         // class of URL our fetch needs. So NewPipe is the PRIMARY provider here — the InnerTube
         // direct URL and the cipher paths remain only as fallbacks if the extractor has no match.
+        // Row 1584: the extractor demoted for every song (refused on two songs): the /player link goes first.
+        @Suppress("NAME_SHADOWING") val skipNewPipe = skipNewPipe || NewPipeRefusals.demoted()
         if (!skipNewPipe && !NewPipeRefusals.skip(videoId)) {
             val npStartMs = SystemClock.elapsedRealtime()
             val newPipeStreams = earlyNewPipe?.take() ?: extractNewPipe(videoId)
