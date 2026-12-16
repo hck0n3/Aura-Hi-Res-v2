@@ -53,7 +53,10 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
      * from dry; a stream that starts (or restarts after a flush) while it is set is filtered from its first sample.
      */
     fun sweep(type: FilterType, cutoff: Float) {
-        if (filterType == FilterType.OFF) bassShelfDb = 0f // row 1471: a new sweep never inherits an old bass cut
+        if (filterType == FilterType.OFF) {
+            bassShelfDb = 0f // row 1471: a new sweep never inherits an old bass cut
+            echoAmount = 0f // row 1473: nor an old echo
+        }
         cutoffHz = cutoff
         filterType = type
     }
@@ -67,6 +70,20 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
     }
 
     @Volatile private var bassShelfDb = 0f
+
+    /**
+     * Row 1473 (echo-out): a feedback echo on the filtered side, [amount] from 0 (none) to 1 (full repeats, the song
+     * itself stepped back by [DjMixCurves.ECHO_DUCK]), [delayMs] between the repeats. Set after [sweep] (a sweep that
+     * starts from off resets it to 0). The delay is taken when the echo starts and kept until it has died out, so the
+     * repeats never change pitch; the amount glides over [RAMP_SECONDS].
+     */
+    fun echo(amount: Float, delayMs: Int) {
+        echoDelayMs = delayMs.coerceIn(DjMixCurves.ECHO_MIN_MS, DjMixCurves.ECHO_MAX_MS)
+        echoAmount = amount.coerceIn(0f, 1f)
+    }
+
+    @Volatile private var echoAmount = 0f
+    @Volatile private var echoDelayMs = DjMixCurves.ECHO_MIN_MS
 
     /** Fade loop (main thread): ramp back to dry, then to the zero-copy bypass. */
     fun stop() {
@@ -102,6 +119,11 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
     private var sb2 = 0.0
     private var sa1 = 0.0
     private var sa2 = 0.0
+    private var echoLine = FloatArray(0) // row 1473: interleaved delay line, allocated once per format on first echo
+    private var echoDamp = DoubleArray(0) // per channel: the repeats' one-pole low-pass
+    private var echoMix = 0.0 // the applied echo amount, 0..1
+    private var echoFrames = 0 // the applied delay, frames
+    private var echoIndex = 0 // write position, frames
 
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT && inputAudioFormat.encoding != C.ENCODING_PCM_FLOAT) {
@@ -166,6 +188,10 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
             gainBlock = DoubleArray(frames)
             thresholdBlock = DoubleArray(frames)
         }
+        val echoTarget = echoAmount.toDouble()
+        val echoOn = echoTarget > 0.0 || echoMix > 0.0
+        if (echoOn && echoMix <= 0.0) startEcho(channels, format.sampleRate)
+        val echoDampK = 1.0 - exp(-2.0 * PI * DjMixCurves.ECHO_DAMP_HZ / format.sampleRate)
         val hold = holdFrames(format.sampleRate)
         val release = releaseCoefficient(format.sampleRate)
         var pos = start
@@ -173,9 +199,10 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
         for (f in 0 until frames) {
             var peakDry = 0.0
             var peakWet = 0.0
+            if (echoOn) echoMix = if (echoMix < echoTarget) minOf(echoTarget, echoMix + step) else maxOf(echoTarget, echoMix - step)
             for (c in 0 until channels) {
                 val x = read(inputBuffer, pos, isFloat)
-                val w = process(c, x)
+                val w = if (echoOn) echo(c, process(c, x), channels, echoDampK) else process(c, x)
                 dryBlock[i] = x
                 wetBlock[i] = w
                 peakDry = maxOf(peakDry, abs(x))
@@ -184,6 +211,7 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
                 pos += bytesPerSample
             }
             val threshold = limitThreshold(peakDry, hold, release)
+            if (echoOn && ++echoIndex >= echoFrames) echoIndex = 0
             thresholdBlock[f] = threshold
             gainBlock[f] = if (peakWet > threshold) threshold / peakWet else 1.0
         }
@@ -211,7 +239,10 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
             }
         }
         wet = mix
-        if (requested == FilterType.OFF && mix <= 0.0) running = false
+        if (requested == FilterType.OFF && mix <= 0.0) {
+            running = false
+            echoMix = 0.0 // row 1473: the next echo starts from a clean line
+        }
         inputBuffer.position(start + size)
         out.flip()
     }
@@ -241,6 +272,7 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
         // releases the filter first (CrossfadeEngine), so that flush finds it OFF. The biquads restart from the
         // signal level (prime) on the next block.
         wet = if (filterType != FilterType.OFF) 1.0 else 0.0
+        echoMix = 0.0 // row 1473: no repeat of the audio before the flush
         resetLimiter()
         val size = inputAudioFormat.channelCount.coerceAtLeast(0) * STATE_PER_CHANNEL
         if (state.size != size) state = DoubleArray(size) else state.fill(0.0)
@@ -257,7 +289,37 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
         wetBlock = DoubleArray(0)
         gainBlock = DoubleArray(0)
         thresholdBlock = DoubleArray(0)
+        echoLine = FloatArray(0)
+        echoDamp = DoubleArray(0)
+        echoMix = 0.0
         resetLimiter()
+    }
+
+    /**
+     * Row 1473: a fresh echo — the line (sized once per format for [DjMixCurves.ECHO_MAX_MS]) cleared and the delay
+     * taken from [echoDelayMs]. Once per echo, never per frame.
+     */
+    private fun startEcho(channels: Int, sampleRate: Int) {
+        val maxFrames = (DjMixCurves.ECHO_MAX_MS.toLong() * sampleRate / 1_000L).toInt() + 1
+        if (echoLine.size != maxFrames * channels) echoLine = FloatArray(maxFrames * channels) else echoLine.fill(0f)
+        if (echoDamp.size != channels) echoDamp = DoubleArray(channels) else echoDamp.fill(0.0)
+        echoFrames = (echoDelayMs.toLong() * sampleRate / 1_000L).toInt().coerceIn(1, maxFrames)
+        echoIndex = 0
+    }
+
+    /**
+     * Row 1473: one sample of the echo on channel [c]: the repeat [echoFrames] ago comes back at [DjMixCurves.ECHO_RETURN]
+     * (both scaled by the applied amount, so nothing steps when it glides) over the song stepped back by up to [DjMixCurves.ECHO_DUCK]; the line takes the song plus the darkened repeat
+     * times [DjMixCurves.ECHO_FEEDBACK], so each repeat is quieter than the one before. The limiter after it keeps the
+     * sum within the song's own peak.
+     */
+    private fun echo(c: Int, w: Double, channels: Int, dampK: Double): Double {
+        val at = echoIndex * channels + c
+        val repeat = echoLine[at].toDouble()
+        val damped = echoDamp[c] + dampK * (repeat - echoDamp[c])
+        echoDamp[c] = damped
+        echoLine[at] = (echoMix * w + DjMixCurves.ECHO_FEEDBACK * damped).toFloat()
+        return w * (1.0 - DjMixCurves.ECHO_DUCK * echoMix) + DjMixCurves.ECHO_RETURN * echoMix * repeat
     }
 
     /** A NaN or infinite float sample reads as 0, so it can never latch into the biquad memory. */

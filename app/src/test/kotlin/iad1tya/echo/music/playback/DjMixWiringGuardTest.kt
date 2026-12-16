@@ -76,7 +76,9 @@ class DjMixWiringGuardTest {
         assertTrue(inSide.contains("djIn?.bassShelf(DjMixCurves.incomingBassShelfDb(inP)) // row 1471: bass swap"))
         assertTrue(engine.contains("    val djFade = djMixOnFadeStart(djOn) // rows 1471-1472"))
         // A sweep that starts from off (a manual DJ change, row 1307) never inherits a crossfade's bass cut.
-        assertTrue(processor.contains("if (filterType == FilterType.OFF) bassShelfDb = 0f"))
+        val fromOff = processor.substringAfter("fun sweep(type: FilterType, cutoff: Float) {").substringBefore("cutoffHz = cutoff")
+        assertTrue(fromOff.contains("if (filterType == FilterType.OFF) {"))
+        assertTrue(fromOff.contains("bassShelfDb = 0f // row 1471"))
         assertTrue(processor.contains("private const val STATE_PER_CHANNEL = 12"))
     }
 
@@ -88,5 +90,24 @@ class DjMixWiringGuardTest {
         assertTrue(start.contains("if (!djOn) return DjFadePlan()"))
         assertTrue(start.contains("levelled = safeVolumeEnabledHint,"))
         assertTrue(start.contains("unknownDb = iad1tya.echo.music.eq.audio.DEFAULT_UNKNOWN_LOUDNESS_DB,"))
+    }
+
+    @Test
+    fun `punto 5 - an outgoing song measured to end abruptly leaves on an echo, only with the DJ sweep`() {
+        val outSide = engine.substringAfter("if (djOn) {\n                    djOut?.sweep(").substringBefore("}")
+        assertTrue(outSide.contains("if (djFade.echoDelayMs > 0) djOut?.echo(DjMixCurves.echoOutAmount(outP), djFade.echoDelayMs) // row 1473: echo-out"))
+        val inSide = engine.substringAfter("if (!djInReleased) {").substringBefore("}")
+        assertTrue("never on the incoming song", !inSide.contains("echo("))
+        val start = fn(dj, "internal fun MusicService.djMixOnFadeStart(djOn: Boolean): DjFadePlan {")
+        assertTrue(start.contains("outFacts.hard == 1"))
+        assertTrue(start.contains("TailSilenceHintStore.durationMatches(outFacts.durationMs, fadingPlayer?.duration ?: 0L)"))
+        assertTrue(start.contains("return DjFadePlan(incomingTrimDb = trimDb, echoDelayMs = echoMs)"))
+        // Learned with the music end, once per song.
+        assertTrue(dj.contains("old.copy(relTailMs = r.relativeTailMs, hard = r.hardEnding)"))
+        // A sweep that starts from off (the incoming player, a manual DJ change) never inherits an echo; a flush never
+        // repeats the audio from before it.
+        val fromOff = processor.substringAfter("fun sweep(type: FilterType, cutoff: Float) {").substringBefore("cutoffHz = cutoff")
+        assertTrue(fromOff.contains("echoAmount = 0f // row 1473"))
+        assertTrue(fn(processor, "override fun onFlush(streamMetadata: AudioProcessor.StreamMetadata) {").contains("echoMix = 0.0"))
     }
 }

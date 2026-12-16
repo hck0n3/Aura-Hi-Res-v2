@@ -17,12 +17,13 @@ object DjTrackFactsStore {
     /**
      * [durationMs]: the duration the song was measured on (0 = unknown). [leadMs]: leading digital silence (-1 = not
      * measured). [relTailMs]: music end measured from the end of the stream ([iad1tya.echo.music.playback.audio.DjEdgeAnalysis],
-     * -1 = not measured).
+     * -1 = not measured). [hard] (row 1473): the song ends abruptly, 1/0, -1 = not measured.
      */
     data class Facts(
         val durationMs: Long = 0L,
         val leadMs: Long = -1L,
         val relTailMs: Long = -1L,
+        val hard: Int = -1,
     )
 
     private val lock = Any()
@@ -32,7 +33,7 @@ object DjTrackFactsStore {
             .filter { it.key.isNotBlank() && '\t' !in it.key && '\n' !in it.key && '=' !in it.key }
             .take(CAP)
             .joinToString("\n") { (id, f) ->
-                "$id\tdur=${f.durationMs}\tlead=${f.leadMs}\trel=${f.relTailMs}"
+                "$id\tdur=${f.durationMs}\tlead=${f.leadMs}\trel=${f.relTailMs}\thard=${f.hard}"
             }
 
     fun decode(text: String): Map<String, Facts> {
@@ -50,6 +51,7 @@ object DjTrackFactsStore {
                     "dur" -> value.toLongOrNull()?.let { f = f.copy(durationMs = it.coerceAtLeast(0L)) }
                     "lead" -> value.toLongOrNull()?.let { f = f.copy(leadMs = it.coerceAtLeast(-1L)) }
                     "rel" -> value.toLongOrNull()?.let { f = f.copy(relTailMs = it.coerceAtLeast(-1L)) }
+                    "hard" -> value.toIntOrNull()?.let { f = f.copy(hard = it.coerceIn(-1, 1)) }
                 }
             }
             out[id] = f

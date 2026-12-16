@@ -51,9 +51,21 @@ internal object DjMixPlanning {
         val ease = DjMixCurves.smoothstep((p - 0.5f) / 0.5f)
         return 10f.pow(trimDb * (1f - ease) / 20f)
     }
+
+    /** Row 1473: the echo-out delay without a known tempo (an eighth-note-ish slap that suits most tempos). */
+    const val ECHO_FIXED_MS = 375
+
+    /**
+     * Row 1473 (punto 5): the echo-out delay — three quarters of a beat for a confident tempo [bpm] (a dotted eighth,
+     * the classic DJ echo, so the repeats fall on the groove), else [ECHO_FIXED_MS]. Always within the echo's delay line.
+     */
+    fun echoDelayMs(bpm: Float): Int {
+        if (bpm < 60f || bpm > 200f) return ECHO_FIXED_MS
+        return (45_000f / bpm).toInt().coerceIn(DjMixCurves.ECHO_MIN_MS, DjMixCurves.ECHO_MAX_MS)
+    }
 }
 
-/** Row 1471/1472: what one natural crossfade does on top of the DJ sweep (decided once, at the swap). */
-internal class DjFadePlan(val incomingTrimDb: Float = 0f) {
+/** Row 1471/1472/1473: what one natural crossfade does on top of the DJ sweep (decided once, at the swap). */
+internal class DjFadePlan(val incomingTrimDb: Float = 0f, val echoDelayMs: Int = 0) {
     fun incomingGain(p: Float): Float = DjMixPlanning.trimGain(incomingTrimDb, p)
 }

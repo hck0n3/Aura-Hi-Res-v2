@@ -1457,6 +1457,7 @@ internal fun MusicService.performCrossfadeSwap() {
                 if (djOn) {
                     djOut?.sweep(CrossfadeDjFilterAudioProcessor.FilterType.LOW_PASS, CrossfadeDjSweep.lowPassCutoffHz(CrossfadeMath.djOutgoingSweepProgress(curve, outP)))
                     djOut?.bassShelf(DjMixCurves.outgoingBassShelfDb(outP)) // row 1471: bass swap
+                    if (djFade.echoDelayMs > 0) djOut?.echo(DjMixCurves.echoOutAmount(outP), djFade.echoDelayMs) // row 1473: echo-out
                 }
                 if (!djInReleased) {
                     djIn?.sweep(CrossfadeDjFilterAudioProcessor.FilterType.HIGH_PASS, CrossfadeDjSweep.highPassCutoffHz(inP))

@@ -97,11 +97,11 @@ internal fun MusicService.djMixCollect(p: Player) {
         ?: DjTrackFactsStore.Facts()
     val f = when (armed.mode) {
         DjAudioProbe.Mode.INTRO -> if (r.leadSilenceMs >= 0L) old.copy(leadMs = r.leadSilenceMs) else return
-        DjAudioProbe.Mode.TAIL -> if (r.relativeTailMs >= 0L) old.copy(relTailMs = r.relativeTailMs) else return
+        DjAudioProbe.Mode.TAIL -> if (r.relativeTailMs >= 0L) old.copy(relTailMs = r.relativeTailMs, hard = r.hardEnding) else return
         DjAudioProbe.Mode.OFF -> return
     }.let { if (dur > 0L) it.copy(durationMs = dur) else it }
     djMixPut(armed.id, f)
-    traceCrossfade("dj-learn", "leadMs=${f.leadMs} relTailMs=${f.relTailMs} durMs=${f.durationMs}", id = armed.id)
+    traceCrossfade("dj-learn", "leadMs=${f.leadMs} relTailMs=${f.relTailMs} hard=${f.hard} durMs=${f.durationMs}", id = armed.id)
 }
 
 /**
@@ -165,7 +165,8 @@ internal fun MusicService.djMixOnRetire(fp: Player, trailingUs: Long): Long {
 /**
  * Row 1471 — from [performCrossfadeSwap], once per natural crossfade: what this blend does, and one log line with it
  * (ids and numbers only). Punto 2, the bass swap, runs in the fade loop whenever the DJ filters do ([djOn]); punto 3
- * (row 1472) trims a louder incoming song to the outgoing one's level while nothing else levels them.
+ * (row 1472) trims a louder incoming song to the outgoing one's level while nothing else levels them; punto 5 (row 1473)
+ * puts an echo on an outgoing song that ends abruptly.
  */
 internal fun MusicService.djMixOnFadeStart(djOn: Boolean): DjFadePlan {
     if (!djOn) return DjFadePlan()
@@ -177,6 +178,11 @@ internal fun MusicService.djMixOnFadeStart(djOn: Boolean): DjFadePlan {
         levelled = safeVolumeEnabledHint,
         unknownDb = iad1tya.echo.music.eq.audio.DEFAULT_UNKNOWN_LOUDNESS_DB,
     )
-    traceCrossfade("dj-mix", "in=$inId bassSwap=1 trimDb=$trimDb", id = outId ?: "?")
-    return DjFadePlan(incomingTrimDb = trimDb)
+    // Row 1473 (punto 5): a song measured to end abruptly leaves on an echo instead of just stopping.
+    val outFacts = outId?.let { djMix.facts[it] }
+    val hard = outFacts != null && outFacts.hard == 1 &&
+        TailSilenceHintStore.durationMatches(outFacts.durationMs, fadingPlayer?.duration ?: 0L)
+    val echoMs = if (hard) DjMixPlanning.echoDelayMs(bpm = 0f) else 0
+    traceCrossfade("dj-mix", "in=$inId bassSwap=1 trimDb=$trimDb echoOut=${if (hard) 1 else 0} echoMs=$echoMs", id = outId ?: "?")
+    return DjFadePlan(incomingTrimDb = trimDb, echoDelayMs = echoMs)
 }

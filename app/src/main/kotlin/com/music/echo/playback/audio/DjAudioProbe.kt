@@ -25,7 +25,7 @@ class DjAudioProbe(private val capacityHops: Int = CAPACITY_HOPS) {
     enum class Mode { OFF, INTRO, TAIL }
 
     /** One measured song: [generation] is the arm it belongs to, so a late result of an older arm is never taken. */
-    class Result(val generation: Int, val leadSilenceMs: Long, val relativeTailMs: Long)
+    class Result(val generation: Int, val leadSilenceMs: Long, val relativeTailMs: Long, val hardEnding: Int = -1)
 
     // Main thread -> audio thread: a new arm takes effect at the next buffer.
     @Volatile private var requestedMode = Mode.OFF
@@ -115,7 +115,8 @@ class DjAudioProbe(private val capacityHops: Int = CAPACITY_HOPS) {
         val first = hops - n
         for (i in 0 until n) ordered[i] = levels[(first + i) % capacityHops]
         val tailHops = DjEdgeAnalysis.relativeTailHops(ordered, n, histogram)
-        if (tailHops >= 0) publish(leadSilenceMs = -1L, relativeTailMs = tailHops * HOP_MS + hopFrames * 1_000L / sampleRate)
+        val hard = DjEdgeAnalysis.hardEnding(ordered, n, histogram) // row 1473
+        if (tailHops >= 0) publish(leadSilenceMs = -1L, relativeTailMs = tailHops * HOP_MS + hopFrames * 1_000L / sampleRate, hardEnding = hard)
     }
 
     /** Audio thread: the processor was reset (player released or rebuilt). */
@@ -143,8 +144,8 @@ class DjAudioProbe(private val capacityHops: Int = CAPACITY_HOPS) {
         hopEnergy = 0.0
     }
 
-    private fun publish(leadSilenceMs: Long, relativeTailMs: Long) {
-        result = Result(seenGeneration, leadSilenceMs, relativeTailMs)
+    private fun publish(leadSilenceMs: Long, relativeTailMs: Long, hardEnding: Int = -1) {
+        result = Result(seenGeneration, leadSilenceMs, relativeTailMs, hardEnding)
     }
 
     private fun read(buffer: ByteBuffer, index: Int, isFloat: Boolean): Double {

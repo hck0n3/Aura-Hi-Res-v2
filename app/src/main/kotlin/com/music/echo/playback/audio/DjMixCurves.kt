@@ -31,4 +31,19 @@ object DjMixCurves {
 
     /** The incoming song's bass shelf at its own fade progress [p]: held back, then full bass after the swap. */
     fun incomingBassShelfDb(p: Float): Float = BASS_CUT_DB * (1f - bassSwapShare(p))
+
+    /** Row 1473 (punto 5, echo-out): the echo's delay is kept between these (the delay line holds [ECHO_MAX_MS]). */
+    const val ECHO_MIN_MS = 150
+    const val ECHO_MAX_MS = 750
+
+    /** Row 1473: each repeat is this much of the one before (about -7 dB), darkened by [ECHO_DAMP_HZ]. */
+    const val ECHO_FEEDBACK = 0.45f
+    const val ECHO_DAMP_HZ = 2_500f
+
+    /** Row 1473: the repeats' level against the song, and how far the song itself steps back under them. */
+    const val ECHO_RETURN = 0.5f
+    const val ECHO_DUCK = 0.6f
+
+    /** Row 1473: the outgoing song's echo amount at its own fade progress [p]: none in the first part, full from 0.7. */
+    fun echoOutAmount(p: Float): Float = smoothstep((p - 0.4f) / 0.3f)
 }

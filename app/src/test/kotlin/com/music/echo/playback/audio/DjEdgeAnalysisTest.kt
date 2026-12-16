@@ -37,4 +37,28 @@ class DjEdgeAnalysisTest {
         assertNull(DjEdgeAnalysis.bodyDb(short, short.size))
         assertEquals(-1, DjEdgeAnalysis.relativeTailHops(short, short.size))
     }
+
+    @Test
+    fun `row 1473 - a song that stops dead at full strength is a hard ending`() {
+        // 30 s around -12 dB (a little movement), then straight to digital silence.
+        val l = levels(3000 to { i -> if (i % 7 == 0) -16f else -12f }, 150 to { -100f })
+        assertEquals(1, DjEdgeAnalysis.hardEnding(l, l.size))
+        // A final hit: 300 ms of decay to -45 dB is still a cut, not a fade.
+        val hit = levels(3000 to { -12f }, 30 to { i -> -12f - i * 1.1f }, 100 to { -100f })
+        assertEquals(1, DjEdgeAnalysis.hardEnding(hit, hit.size))
+    }
+
+    @Test
+    fun `row 1473 - a fade-out, a ringing last chord or a quiet outro are not hard endings`() {
+        val fade = levels(3000 to { -12f }, 1000 to { i -> -12f - i * 0.05f }, 200 to { -100f })
+        assertEquals(0, DjEdgeAnalysis.hardEnding(fade, fade.size))
+        // A last chord ringing out over 2 s (15 dB/s).
+        val ring = levels(3000 to { -12f }, 200 to { i -> -12f - i * 0.15f }, 100 to { -100f })
+        assertEquals(0, DjEdgeAnalysis.hardEnding(ring, ring.size))
+        // A soft outro (-24 dB) before the cut: the last second at full strength is not the end of the song.
+        val outro = levels(3000 to { -12f }, 300 to { -24f }, 100 to { -100f })
+        assertEquals(0, DjEdgeAnalysis.hardEnding(outro, outro.size))
+        val short = levels(400 to { -10f }, 100 to { -100f })
+        assertEquals(-1, DjEdgeAnalysis.hardEnding(short, short.size))
+    }
 }

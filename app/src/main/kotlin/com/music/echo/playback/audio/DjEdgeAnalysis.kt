@@ -57,5 +57,48 @@ object DjEdgeAnalysis {
         return -1
     }
 
+    /** Row 1473: «loud» for a hard ending is within this of the body. */
+    const val HARD_LOUD_BELOW_BODY_DB = 6f
+
+    /** Row 1473: a hard ending goes from loud to under body − [TAIL_BELOW_BODY_DB] within this many hops (600 ms). */
+    const val HARD_DROP_HOPS = 60
+
+    /** Row 1473: the stretch (1 s) before the last loud hop that must still be music at full strength. */
+    const val HARD_WINDOW_HOPS = 100
+
+    /** Row 1473: in that stretch, the share of hops within [HARD_BODY_BAND_DB] of the body. */
+    const val HARD_WINDOW_SHARE = 0.8f
+    const val HARD_BODY_BAND_DB = 12f
+
+    /**
+     * Row 1473 (punto 5): 1 when the song ends ABRUPTLY — still at full strength in its last second of music and then
+     * under body − [TAIL_BELOW_BODY_DB] within [HARD_DROP_HOPS] (a cut or a final hit, not a fade-out or a ringing
+     * chord) — 0 when it does not, -1 when the body cannot be told.
+     */
+    fun hardEnding(levelsDb: FloatArray, n: Int, histogram: IntArray = IntArray(BINS)): Int {
+        val body = bodyDb(levelsDb, n, histogram) ?: return -1
+        var lastLoud = -1
+        for (i in n - 1 downTo 0) {
+            if (levelsDb[i] >= body - HARD_LOUD_BELOW_BODY_DB) {
+                lastLoud = i
+                break
+            }
+        }
+        if (lastLoud < HARD_WINDOW_HOPS) return 0
+        var lastAudible = lastLoud
+        for (i in n - 1 downTo lastLoud) {
+            if (levelsDb[i] > body - TAIL_BELOW_BODY_DB) {
+                lastAudible = i
+                break
+            }
+        }
+        if (lastAudible - lastLoud > HARD_DROP_HOPS) return 0
+        var full = 0
+        for (i in lastLoud - HARD_WINDOW_HOPS + 1..lastLoud) {
+            if (levelsDb[i] >= body - HARD_BODY_BAND_DB) full++
+        }
+        return if (full >= HARD_WINDOW_HOPS * HARD_WINDOW_SHARE) 1 else 0
+    }
+
     private fun bin(db: Float): Int = (db - FLOOR_DB).toInt().coerceIn(0, BINS - 1)
 }

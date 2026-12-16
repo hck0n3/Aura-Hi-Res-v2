@@ -11,6 +11,7 @@ class DjTrackFactsStoreTest {
     fun `round trip, unknown keys ignored, broken lines dropped`() {
         val facts = mapOf(
             "abc" to DjTrackFactsStore.Facts(durationMs = 200_000L, leadMs = 640L, relTailMs = 3_500L),
+            "hit" to DjTrackFactsStore.Facts(durationMs = 180_000L, relTailMs = 0L, hard = 1),
             "def" to DjTrackFactsStore.Facts(),
         )
         assertEquals(facts, DjTrackFactsStore.decode(DjTrackFactsStore.encode(facts)))
