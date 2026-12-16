@@ -45,6 +45,9 @@ internal class DjMixState {
         val mode: DjAudioProbe.Mode,
         val startMs: Long = 0L,
         val expectMinMs: Long = 0L,
+        // Row 1486: a song measured at a tempo other than 1.0 reaches the probe through Sonic on the int16 chain
+        // (row 903), so its real format (hi-res or not) cannot be read from that measure.
+        val learnFormat: Boolean = true,
     ) {
         var leadTaken = false
     }
@@ -150,7 +153,7 @@ internal fun MusicService.djMixCollect(p: Player) {
     val f = when (armed.mode) {
         // A stream started past its lead silence (row 1470) measures only what is left of it: that is not the lead.
         DjAudioProbe.Mode.INTRO -> (if (r.leadSilenceMs >= 0L && armed.startMs == 0L) old.copy(leadMs = r.leadSilenceMs) else old)
-            .let { if (r.sampleRate > 0) it.copy(hiResA = if (r.floatInput || r.sampleRate > 48_000) 1 else 0) else it } // row 1479
+            .let { if (r.sampleRate > 0 && armed.learnFormat) it.copy(hiResA = if (r.floatInput || r.sampleRate > 48_000) 1 else 0) else it } // rows 1479, 1486
         DjAudioProbe.Mode.TAIL -> if (r.relativeTailMs >= 0L) old.copy(relTailMs = r.relativeTailMs, hard = r.hardEnding) else return
         DjAudioProbe.Mode.OFF -> return
     }.let { if (dur > 0L) it.copy(durationMs = dur) else it }
@@ -253,7 +256,10 @@ internal fun MusicService.djMixOnPrepareSecondary(sec: Player, incomingId: Strin
     if (!djAnalysisAllowed()) return
     val probe = playerDjFilters[sec]?.probe ?: return
     probe.arm(DjAudioProbe.Mode.INTRO, withBeats = needBeats)
-    djMix.armed[sec] = DjMixState.Armed(incomingId, probe.generation, DjAudioProbe.Mode.INTRO, startMs = startMs)
+    djMix.armed[sec] = DjMixState.Armed(
+        incomingId, probe.generation, DjAudioProbe.Mode.INTRO, startMs = startMs,
+        learnFormat = sec.playbackParameters == PlaybackParameters.DEFAULT, // row 1486
+    )
 }
 
 /**
@@ -409,6 +415,9 @@ private fun MusicService.djMixStartTempo(outId: String?, inId: String?) {
     djMix.tempoJob = null
     val inP = player
     val outP = fadingPlayer
+    // Row 1487: the outgoing volume at the fade's start (it already carries the in-app volume and a sleep-timer fade),
+    // so "no longer heard" below is relative to it, not an absolute 0.1.
+    val outStartVolume = outP?.volume ?: 1f
     val plan = djMix.beatPlan?.takeIf { it.outId == outId && it.inId == inId }
     val owned = djMix.tempoOwned
     val stretched = owned != null && inP.playbackParameters == owned
@@ -479,7 +488,7 @@ private fun MusicService.djMixStartTempo(outId: String?, inId: String?) {
             }
             traceCrossfade("dj-beat-phase", "errMs=${if (errMs.isNaN()) "na" else fmt(errMs, 0)} aligned=$aligned", id = plan.inId)
             // Row 1483: from the moment the outgoing beat is no longer heard (bounded by the fade itself).
-            while (isCrossfading && fadingPlayer === outP && outP.volume >= DjBeatPlanning.EASE_START_OUT_VOLUME) delay(250L)
+            while (isCrossfading && fadingPlayer === outP && outP.volume >= DjBeatPlanning.EASE_START_OUT_VOLUME * outStartVolume) delay(250L)
             var eased = false
             while (owns() && djMix.tempoOwned != null) {
                 val next = DjBeatPlanning.easeStep(inP.playbackParameters.speed)
