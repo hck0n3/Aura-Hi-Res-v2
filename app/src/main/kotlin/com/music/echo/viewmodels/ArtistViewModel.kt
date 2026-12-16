@@ -148,6 +148,32 @@ class ArtistViewModel @Inject constructor(
         return bio
     }
 
+    /**
+     * Row 1333: a namesake's first page gave way to [chosen], his: its bio and address replace the namesake's, and «Acerca de», when it
+     * shows the namesake's Apple bio, is asked again.
+     */
+    private fun replaceAppleBio(page: ArtistPage, chosen: iad1tya.echo.music.utils.AppleMusicArtistPage.Sections) {
+        val before = appleBioAnswers[artistId]?.bio
+        appleBioCache.remove(artistId)
+        recordAppleBio(chosen)
+        if (before == null || _fallbackBio.value != before) return
+        fallbackBioCache.remove(artistId)
+        viewModelScope.launch(Dispatchers.IO) {
+            settleFallbackBio(
+                iad1tya.echo.music.utils.ArtistBioFallback.resolve(
+                    page.artist.title.trim(),
+                    iad1tya.echo.music.utils.resolveAppLanguageTag(context),
+                    evidence = iad1tya.echo.music.utils.ArtistBioFallback.evidenceOf(page),
+                    apple = { appleKnown() },
+                    spotify = {
+                        spotifyJob?.join()
+                        spotifyInfoCache[artistId]
+                    },
+                ),
+            )
+        }
+    }
+
     /** What is known of the Apple page now: this session's answer first (a late retry's included), null while it is not known. */
     private fun appleKnown(): iad1tya.echo.music.utils.ArtistBioFallback.AppleKnown? =
         appleBioAnswers[artistId]?.let { iad1tya.echo.music.utils.ArtistBioFallback.AppleKnown(it.bio, it.pageUrl) }
@@ -211,6 +237,7 @@ class ArtistViewModel @Inject constructor(
         completedRestored = true
         val kept = read ?: return
         val now = System.currentTimeMillis()
+        kept.applePage?.let { applePageChoices.putIfAbsent(id, it) }
         appleMatchMemo.restore(kept.memo)
         // Row 1239 (review, rule 7): the «Aparece en» answers kept a week, «not on YouTube Music» ones too: a revisit searches nothing.
         val guestAnswers = kept.freshGuestAnswers(now)
@@ -357,6 +384,7 @@ class ArtistViewModel @Inject constructor(
                     builtAnswers = ArtistCompletedData.keptGuestAnswers(
                         kept?.builtAnswers.orEmpty(), ArtistReleaseBuilds.answersOf(id), System.currentTimeMillis(),
                     ),
+                    applePage = applePageChoices[id] ?: kept?.applePage,
                 )
                 if (merged.isEmpty) return@launch
                 val shown = merged.shownIds()
@@ -622,6 +650,9 @@ class ArtistViewModel @Inject constructor(
     private val appleLatestReady = Job()
     private val popularOrderDone = Job()
 
+    // Row 1333: the Apple page is known to be his or a namesake's (its namesakes tried, after the first pass): Apple's videos wait for it.
+    private val applePageSettled = Job()
+
     // Row 1239 (review): Spotify's similar artists had their first pass (or the page has none to match).
     private val spotifySimilarFirstPass = Job()
 
@@ -712,6 +743,7 @@ class ArtistViewModel @Inject constructor(
         musicVideosStarted = true
         viewModelScope.launch(Dispatchers.IO) {
             appleShelvesDone.join()
+            applePageSettled.join()
             context.dataStore.data.first { it[HideVideoSongsKey] != true }
             iad1tya.echo.music.ui.screens.artist.ArtistMusicVideos.load(
                 artistId, page.artist.title.trim(), page.artist.id, artistPage?.sections ?: page.sections,
@@ -743,6 +775,7 @@ class ArtistViewModel @Inject constructor(
             page.artist.title.trim().takeIf { it.isNotEmpty() }?.let(::offerKeptGuestBacklog)
             appleShelvesDone.complete()
             appleLatestReady.complete()
+            applePageSettled.complete()
             loadMusicVideos(page)
             completeAppleBio(null)
             return
@@ -751,6 +784,7 @@ class ArtistViewModel @Inject constructor(
         if (name.isEmpty()) {
             appleShelvesDone.complete()
             appleLatestReady.complete()
+            applePageSettled.complete()
             completeAppleBio(null)
             return
         }
@@ -761,7 +795,14 @@ class ArtistViewModel @Inject constructor(
             // Round 4 («a toda costa»): an unanswered Apple page is asked again after growing pauses while the page is open.
             // Owner 2026-12-03: the page is asked in the app's language — its bio is the web bio's Apple step ([completeAppleBio]).
             val language = iad1tya.echo.music.utils.resolveAppLanguageTag(context)
-            var firstPage = iad1tya.echo.music.utils.AppleMusicArtistPage.fetch(name, iad1tya.echo.music.utils.systemRegionCode(), language)
+            // Row 1332: the page proven his on an earlier visit (a namesake of the first iTunes hit) is read directly, with no search.
+            val chosenUrl = applePageChoices[artistId]?.chosenUrl
+            suspend fun readApplePage() = if (chosenUrl != null) {
+                iad1tya.echo.music.utils.AppleMusicArtistPage.fetchPage(chosenUrl, name, language)
+            } else {
+                iad1tya.echo.music.utils.AppleMusicArtistPage.fetch(name, iad1tya.echo.music.utils.systemRegionCode(), language)
+            }
+            var firstPage = readApplePage()
             completeAppleBio(firstPage)
             for (pause in APPLE_RESUME_DELAYS_MS) {
                 if (firstPage != null) break
@@ -769,10 +810,12 @@ class ArtistViewModel @Inject constructor(
                 appleLatestReady.complete()
                 kotlinx.coroutines.delay(pause)
                 awaitOnScreen()
-                firstPage = iad1tya.echo.music.utils.AppleMusicArtistPage.fetch(name, iad1tya.echo.music.utils.systemRegionCode(), language)
+                firstPage = readApplePage()
                 // Review fix: an answer on a retry is recorded too (else the next day asks Apple again for the bio alone).
                 firstPage?.let(::recordAppleBio)
             }
+            // Row 1332: the other hits with his exact name from the same search, tried after the first pass when this page is not his.
+            val namesakeUrls = firstPage?.namesakeUrls.orEmpty()
             // No Apple page: Spotify/Deezer «Aparece en» still resolve on YouTube Music ([AppleMusicArtistPage.Sections.EMPTY]).
             var apple = firstPage ?: iad1tya.echo.music.utils.AppleMusicArtistPage.Sections.EMPTY
             // Owner 2026-12-08 («compara todas las fuentes… y ahora Deezer»): Deezer's releases, read at most once per page open and
@@ -822,29 +865,16 @@ class ArtistViewModel @Inject constructor(
             // Round 4 («lo más rápido posible»): the artist's own YouTube Music releases are compared before any search.
             val ownCatalog = ownCatalogOnce(page.sections)
             // Owner 2026-12-16 («el orden de su discografía de Apple Music… sí o sí»): the first iTunes hit with his exact name may be a
-            // namesake's page, which the proof (rows 1039/1221: two titles in common) drops whole; the next exact hits are tried — at most
-            // [APPLE_NAMESAKE_TRIES] more, only while none is proven — and the first proven one is his.
-            apple.pageUrl?.let { firstUrl ->
-                val ownTitles = proofTitles(page.sections)
-                var tried = setOf(iad1tya.echo.music.utils.AppleMusicArtistPage.artistIdOf(firstUrl))
-                // Fewer than two own titles can prove no page: nothing more is asked (rule 7).
-                while (tried.size <= APPLE_NAMESAKE_TRIES && ownTitles.size >= 2 &&
-                    !ArtistExtraSources.provenSameArtist(ArtistExtraSources.catalogTitles(apple), ownTitles, name)
-                ) {
-                    awaitOnScreen()
-                    val next = iad1tya.echo.music.utils.AppleMusicArtistPage.fetch(
-                        name, iad1tya.echo.music.utils.systemRegionCode(), language, excluding = tried,
-                    ) ?: break
-                    val nextUrl = next.pageUrl ?: break
-                    tried = tried + iad1tya.echo.music.utils.AppleMusicArtistPage.artistIdOf(nextUrl)
-                    val nextCompleted = iad1tya.echo.music.utils.AppleMusicArtistPage.complete(next)
-                    if (ArtistExtraSources.provenSameArtist(ArtistExtraSources.catalogTitles(nextCompleted.sections), ownTitles, name)) {
-                        completed = nextCompleted
-                        apple = completed.sections
-                        showPlaylists()
-                    }
-                }
-            }
+            // namesake's page, which the proof (rows 1039/1221: two titles in common) drops whole; the other exact hits of the same search
+            // are tried — at most [APPLE_NAMESAKE_TRIES] — and the first proven one is his. Row 1332: after the first pass (never delaying
+            // it), and remembered on the phone ([ArtistCompletedData.ApplePageChoice]): a later visit reads that page directly or tries none.
+            val firstAppleId = apple.pageUrl?.let(iad1tya.echo.music.utils.AppleMusicArtistPage::artistIdOf)
+            val namesakeTitles = proofTitles(page.sections)
+            // Fewer than two own titles can prove no page: nothing more is asked (rule 7).
+            val namesakesDue = chosenUrl == null && firstAppleId != null && namesakeUrls.isNotEmpty() && completed.complete &&
+                applePageChoices[artistId]?.firstId != firstAppleId && namesakeTitles.size >= 2 &&
+                !ArtistExtraSources.provenSameArtist(ArtistExtraSources.catalogTitles(apple), namesakeTitles, name)
+            if (!namesakesDue) applePageSettled.complete()
             // Owner 2026-12-03, round 7 («la combinación de los resultados de Spotify, Apple Music y YouTube Music… su discografía
             // completa»): Spotify's releases Apple lacks go through the same completion. Review fix: never waited for — Apple's shelves
             // show at once; a pass run before Spotify answered is not final ([pass]), so the next one takes them.
@@ -874,6 +904,10 @@ class ArtistViewModel @Inject constructor(
                 val appleTitles = ArtistExtraSources.catalogTitles(apple)
                 val appleMine = ArtistExtraSources.provenSameArtist(appleTitles, ownTitles, name)
                 if (appleMine) appleProven = true
+                // Row 1332: the page chosen on an earlier visit is no longer proven his: the next visit searches again.
+                if (chosenUrl != null && !appleMine && appleTitles.isNotEmpty() && ownTitles.size >= 2 && completed.complete) {
+                    applePageChoices[artistId] = ArtistCompletedData.ApplePageChoice(firstId = "")
+                }
                 val appleOwn = if (appleMine) apple else ArtistExtraSources.withoutReleases(apple)
                 val spotifyInfo = spotifyInfoCache[artistId]?.info
                 val spotifyOwn = spotifyInfo
@@ -1021,6 +1055,43 @@ class ArtistViewModel @Inject constructor(
             // The next background stages (the popular songs' order, the lists' preload) go on after the first pass.
             appleShelvesDone.complete()
             appleLatestReady.complete()
+            if (namesakesDue) {
+                // Row 1332: page reads only (no iTunes search again); a read that went unanswered leaves the choice to the next visit.
+                var proven: Triple<String, iad1tya.echo.music.utils.AppleMusicArtistPage.Sections,
+                    iad1tya.echo.music.utils.AppleMusicArtistPage.Completed>? = null
+                var answered = true
+                for (url in namesakeUrls.take(APPLE_NAMESAKE_TRIES)) {
+                    awaitOnScreen()
+                    val next = iad1tya.echo.music.utils.AppleMusicArtistPage.fetchPage(url, name, language)
+                    if (next == null) {
+                        answered = false
+                        break
+                    }
+                    val nextCompleted = iad1tya.echo.music.utils.AppleMusicArtistPage.complete(next)
+                    if (ArtistExtraSources.provenSameArtist(ArtistExtraSources.catalogTitles(nextCompleted.sections), namesakeTitles, name)) {
+                        proven = Triple(url, next, nextCompleted)
+                        break
+                    }
+                    if (!nextCompleted.complete) answered = false
+                }
+                if (proven != null || answered) {
+                    applePageChoices[artistId] = ArtistCompletedData.ApplePageChoice(firstAppleId.orEmpty(), proven?.first)
+                    keepCompleted()
+                }
+                proven?.let { (_, chosenPage, chosenCompleted) ->
+                    completed = chosenCompleted
+                    apple = completed.sections
+                    // Row 1333: his page's videos, bio and address, not the namesake's.
+                    iad1tya.echo.music.ui.screens.artist.ArtistMusicVideos.keep(artistId, chosenPage.musicVideos)
+                    replaceAppleBio(page, chosenPage)
+                }
+                applePageSettled.complete()
+                if (proven != null) {
+                    showPlaylists()
+                    complete = pass()
+                    if (!complete) artistExtrasRetryOwed.add(artistId)
+                }
+            }
             // Round 4 («nunca te rindas»): what went unanswered (a 429, no network) is asked again after growing pauses while the page
             // is open — only that: [appleMatchMemo] keeps every answer. Still unanswered after the last one: asked again on the next visit.
             for (pause in APPLE_RESUME_DELAYS_MS) {
@@ -1043,6 +1114,7 @@ class ArtistViewModel @Inject constructor(
         }.invokeOnCompletion {
             appleShelvesDone.complete()
             appleLatestReady.complete()
+            applePageSettled.complete()
         }
     }
 
@@ -1766,6 +1838,9 @@ class ArtistViewModel @Inject constructor(
 
         // Owner 2026-12-16: how many more iTunes hits with the artist's exact name are tried when the first is not proven his (limit 5).
         private const val APPLE_NAMESAKE_TRIES = 2
+
+        // Row 1332: by artist id, the Apple page chosen among the hits with his exact name ([ArtistCompletedData.applePage]).
+        private val applePageChoices = java.util.concurrent.ConcurrentHashMap<String, ArtistCompletedData.ApplePageChoice>()
 
         // Round 4: pages of each own album / single shelf's «Ver todos» read to match Apple's releases without a search.
         private const val OWN_CATALOG_PAGES = 4
