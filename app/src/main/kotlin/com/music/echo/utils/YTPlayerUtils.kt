@@ -1330,8 +1330,16 @@ object YTPlayerUtils {
             repeat(1 + gateRetrySlots) { if (startIndex == -1) add(-1) }
             for (i in maxOf(startIndex, 0) until fallbackClients.size) add(i)
         }
+        // Row 1585: a main client refused on several songs just now goes after the other SimpMusic client (never removed).
+        val orderedSlots = if (!preferVideo && gateRetrySlots == 0 && clientSlots.firstOrNull() == -1 && ClientRefusals.demoted(MAIN_CLIENT.clientName)) {
+            val healthy = clientSlots.drop(1).filter { it < STREAM_FALLBACK_CLIENTS.size && !ClientRefusals.demoted(fallbackClients[it].clientName) }
+            if (healthy.isEmpty()) clientSlots else {
+                Timber.tag(TAG).i("CLIENT_ORDER id=%s c=%s last (demoted)", videoId, MAIN_CLIENT.clientName)
+                healthy + -1 + (clientSlots.drop(1) - healthy.toSet())
+            }
+        } else clientSlots
 
-        for ((slot, clientIndex) in clientSlots.withIndex()) {
+        for ((slot, clientIndex) in orderedSlots.withIndex()) {
             
             format = null
             streamUrl = null
@@ -1343,7 +1351,7 @@ object YTPlayerUtils {
             
             val client: YouTubeClient
             if (clientIndex == -1) {
-                if (slot > 0) {
+                if (slot > 0 && gateRetrySlots > 0) {
                     val next = tryNextGateStep(poToken) ?: continue
                     mainPlayerResponse = next.response
                     retryMainPlayerResponse = next.response
@@ -2449,7 +2457,28 @@ object YTPlayerUtils {
             if (refusedUntil.size > NewPipeRefusals.PRUNE_ABOVE) refusedUntil.values.removeAll { it <= nowMs }
             refusedUntil[key(videoId, clientName)] = nowMs + SKIP_MS
             Timber.tag("YTPlayerUtils").i("CLIENT_REFUSED id=%s c=%s", videoId, clientName)
+            // Row 1585: refused on DEMOTE_SONGS different songs within DEMOTE_MS → asked after the other SimpMusic client for every song.
+            val songs = refusedSongs.getOrPut(clientName.uppercase()) { java.util.concurrent.ConcurrentHashMap() }
+            songs.values.removeAll { nowMs - it >= DEMOTE_MS }
+            songs[videoId] = nowMs
+            if (songs.size >= DEMOTE_SONGS) {
+                demotedUntil[clientName.uppercase()] = nowMs + DEMOTE_MS
+                Timber.tag("YTPlayerUtils").i("CLIENT_DEMOTED c=%s songs=%d", clientName, songs.size)
+            }
         }
+
+        /**
+         * Row 1585 (Metrolist ClientHealthTracker idea, owner 2026-12-16): a client whose links were refused on two different songs
+         * within 10 min is asked AFTER the other SimpMusic client, for every song, for 10 min. Never skipped and never counted as
+         * refused ([allAudioClientsRefused] reads [isRefused] only). Forgotten on a network change ([clearAll]).
+         */
+        internal const val DEMOTE_MS = 10 * 60_000L
+        internal const val DEMOTE_SONGS = 2
+        private val refusedSongs = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.ConcurrentHashMap<String, Long>>()
+        private val demotedUntil = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+        fun demoted(clientName: String, nowMs: Long = SystemClock.elapsedRealtime()): Boolean =
+            (demotedUntil[clientName.uppercase()] ?: return false) > nowMs
 
         fun isRefused(videoId: String, clientName: String, nowMs: Long = SystemClock.elapsedRealtime()): Boolean =
             (refusedUntil[key(videoId, clientName)] ?: return false) > nowMs
@@ -2461,6 +2490,8 @@ object YTPlayerUtils {
         fun clearAll() {
             webTokensRejectedUntil = 0L
             webRefusedSongs.clear()
+            refusedSongs.clear()
+            demotedUntil.clear()
             if (refusedUntil.isEmpty()) return
             refusedUntil.clear()
             Timber.tag("YTPlayerUtils").i("CLIENT_REFUSALS cleared (network changed)")

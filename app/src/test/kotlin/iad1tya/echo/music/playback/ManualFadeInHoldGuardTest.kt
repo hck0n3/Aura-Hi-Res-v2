@@ -73,6 +73,25 @@ class ManualFadeInHoldGuardTest {
     }
 
     @Test
+    fun `a client refused on two songs is asked last but never counted as refused`() {
+        // Row 1585 (owner: «no dejes nada pendiente», the Metrolist ClientHealthTracker idea for every route).
+        val c = iad1tya.echo.music.utils.YTPlayerUtils.ClientRefusals
+        c.clearAll()
+        c.note("aaaaaaaaaaa", "ANDROID_VR", nowMs = 1_000_000L)
+        assertTrue(!c.demoted("ANDROID_VR", 1_000_001L))
+        c.note("bbbbbbbbbbb", "ANDROID_VR", nowMs = 1_060_000L)
+        assertTrue(c.demoted("ANDROID_VR", 1_060_001L))
+        assertTrue(!c.isRefused("ccccccccccc", "ANDROID_VR", 1_060_001L))
+        assertTrue(!c.demoted("ANDROID_VR", 1_060_000L + 10 * 60_000L + 1L))
+        c.clearAll()
+        assertTrue(!c.demoted("ANDROID_VR", 1_060_001L))
+        val u = main("utils/YTPlayerUtils.kt")
+        assertTrue(u.contains("for ((slot, clientIndex) in orderedSlots.withIndex()) {"))
+        assertTrue(u.contains("if (slot > 0 && gateRetrySlots > 0) {"))
+        assertTrue(u.contains("healthy + -1 + (clientSlots.drop(1) - healthy.toSet())"))
+    }
+
+    @Test
     fun `a manual change kept on one player is traced`() {
         assertTrue(main("playback/ManualCrossfadeEngine.kt").contains("\"manual-one-player\""))
     }
