@@ -362,6 +362,39 @@ internal fun MusicService.handleAudioRendererError(mediaId: String?) {
     }
 }
 
+/**
+ * Row 1456: media3's stall detector gave up on a load that stopped feeding the player (PlaybackErrorClassifier.isStuckBuffering).
+ * Nothing is wrong with the sink, so no pause and no wait (the sink recovery did both, and counted it as a sink error): the item
+ * is prepared again at the same position at once. A stall is free unless the previous stall was of the same song; then it counts toward
+ * its retry budget (reset on READY), so a load that never recovers still ends in the usual give-up.
+ */
+internal fun MusicService.handleStuckBuffering(mediaId: String?) {
+    if (mediaId == null) {
+        handleFinalFailure()
+        return
+    }
+    val free = stuckFreeRetryId != mediaId
+    if (free) stuckFreeRetryId = mediaId else incrementRetryCount(mediaId)
+    Timber.tag(TAG).i("STUCK id=%s free=%b", iad1tya.echo.music.utils.LogRedaction.forLog(mediaId), free)
+
+    retryJob?.cancel()
+    retryJob = scope.launch {
+        try {
+            val currentIndex = player.currentMediaItemIndex
+            if (currentIndex == C.INDEX_UNSET) {
+                handleFinalFailure()
+                return@launch
+            }
+            val currentPosition = player.currentPosition
+            internalSeek { player.seekTo(currentIndex, currentPosition) } // row 1180: not a user seek
+            player.prepare()
+        } catch (e: Exception) {
+            Timber.tag(TAG).e(e, "handleStuckBuffering retry failed")
+            reportException(e)
+        }
+    }
+}
+
 internal fun MusicService.handleRangeNotSatisfiableError(mediaId: String?) {
     if (mediaId == null) {
         handleFinalFailure()

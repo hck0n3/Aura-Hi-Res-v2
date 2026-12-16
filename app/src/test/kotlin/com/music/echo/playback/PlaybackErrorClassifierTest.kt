@@ -484,6 +484,26 @@ class PlaybackErrorClassifierTest {
         )
     }
 
+    // Row 1456: media3 1.11's stall detector throws StuckPlayerException (an IllegalStateException), which reaches the
+    // listener as FAILED_RUNTIME_CHECK — it is a stall, not a sink failure.
+    @Test
+    fun stuckBufferingIsAStallNotASinkError() {
+        val stuck = playbackError(
+            PlaybackException.ERROR_CODE_FAILED_RUNTIME_CHECK,
+            cause = androidx.media3.common.util.StuckPlayerException(
+                androidx.media3.common.util.StuckPlayerException.STUCK_BUFFERING_NOT_LOADING,
+                4_000,
+            ),
+        )
+        assertTrue(PlaybackErrorClassifier.isStuckBuffering(stuck))
+        assertFalse(PlaybackErrorClassifier.isAudioRendererError(stuck))
+        // Any other runtime check stays a sink error, as before.
+        val other = playbackError(PlaybackException.ERROR_CODE_FAILED_RUNTIME_CHECK, cause = IllegalStateException("x"))
+        assertFalse(PlaybackErrorClassifier.isStuckBuffering(other))
+        assertTrue(PlaybackErrorClassifier.isAudioRendererError(other))
+        assertFalse(PlaybackErrorClassifier.isStuckBuffering(playbackError(PlaybackException.ERROR_CODE_FAILED_RUNTIME_CHECK)))
+    }
+
     @Test
     fun sourceErrorsAreNotAudioRendererErrors() {
         assertFalse(
