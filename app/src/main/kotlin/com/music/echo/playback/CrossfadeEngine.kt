@@ -475,7 +475,7 @@ internal fun MusicService.scheduleCrossfade() {
     // Already INSIDE the fade window (near-end seek; radio items landing during the last seconds and
     // re-arming this schedule): fire the fade NOW instead of bailing. The old `return` here is why a
     // late re-arm could still end in a hard cut — every guard re-runs inside startCrossfade anyway.
-    val delayMs = CrossfadePlanning.triggerDelayMs(triggerTime, player.currentPosition)
+    val delayMs = djMixAlignedDelayMs(CrossfadePlanning.triggerDelayMs(triggerTime, player.currentPosition)) // row 1474
     if (tailHint > 0) {
         traceCrossfade("hint-anchor", "learnedTail=${tailHint}ms — fade covers the last music, not the silence")
     }
@@ -1113,7 +1113,7 @@ internal fun MusicService.prepareSecondaryPlayer(targetIndex: Int) {
     // Carry the USER's playback settings across the swap. Speed/pitch and the chosen audio output are
     // set on the player object, not on a preference — so with crossfade ON (the default) every
     // auto-advance silently reset 1.25x/+2 semitones back to normal and dropped the selected output.
-    sec.playbackParameters = player.playbackParameters
+    sec.playbackParameters = djMixIncomingParameters(incomingId, djStartMs, player.playbackParameters) // row 1474
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
         preferredDeviceId?.let { id ->
             runCatching {

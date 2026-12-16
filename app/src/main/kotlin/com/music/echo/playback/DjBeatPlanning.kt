@@ -1,0 +1,152 @@
+package iad1tya.echo.music.playback
+
+import iad1tya.echo.music.playback.audio.DjBeatAnalysis
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
+
+/**
+ * Row 1474 («Transición DJ» profesional, punto 4, beat matching): the pure decisions, kept apart for unit tests.
+ * All times in ms. «Media» times are positions inside a song; «real» times are wall-clock. The outgoing song plays at
+ * 1.0 (its media time is real time); the incoming one plays at the stretch [BeatPlan.ratio], so [BeatPlan.ratio] media
+ * ms of it pass per real ms. The pitch is never changed (media3's Sonic keeps it).
+ */
+internal object DjBeatPlanning {
+    /** The incoming song is stretched by at most this share (owner's list: ±8 %). */
+    const val MAX_STRETCH = 0.08
+
+    /** Closer than this to 1.0 is played at 1.0: no stretch to hear, nothing to ease back. */
+    const val MIN_STRETCH = 0.002
+
+    /** The phase check runs this long after the incoming song starts (both players settled). */
+    const val PHASE_CHECK_MS = 1_500L
+
+    /** Under this phase error nothing is corrected (inaudible as a flam). */
+    const val PHASE_OK_MS = 8.0
+
+    /** The correction speeds the incoming up or down by at most this share for [NUDGE_MAX_MS] at most. */
+    const val NUDGE_SHARE = 0.03
+    const val NUDGE_MAX_MS = 2_000L
+
+    /** After the blend the tempo goes back to 1.0 in steps of at most this share, one every [EASE_STEP_MS]. */
+    const val EASE_STEP = 0.01f
+    const val EASE_STEP_MS = 500L
+
+    /**
+     * The stretch that brings [bpmIn] to [bpmOut] (the incoming read at its own tempo, half or double — a beat grid
+     * read at half tempo is the same grid every other beat), or null when none is within [MAX_STRETCH] or either tempo
+     * is unknown. 1.0 when the two already match.
+     */
+    fun stretchRatio(bpmOut: Double, bpmIn: Double): Double? {
+        if (bpmOut <= 0.0 || bpmIn <= 0.0) return null
+        var best: Double? = null
+        for (m in doubleArrayOf(1.0, 2.0, 0.5)) {
+            val r = bpmOut / (bpmIn * m)
+            if (abs(r - 1.0) <= MAX_STRETCH && (best == null || abs(r - 1.0) < abs(best - 1.0))) best = r
+        }
+        return best?.let { if (abs(it - 1.0) < MIN_STRETCH) 1.0 else it }
+    }
+
+    /**
+     * How far (ms, ± half an [alignPeriodMs]) to move the moment the incoming song starts, planned at outgoing media
+     * time [t0Ms], so that its grid point [inAnchorMs] (or the first one after its start [inStartMs], every
+     * [inPeriodMs] media ms) lands on an outgoing one ([outAnchorMs] + k · [alignPeriodMs]).
+     */
+    fun triggerShiftMs(
+        t0Ms: Double,
+        outAnchorMs: Double,
+        alignPeriodMs: Double,
+        inStartMs: Double,
+        inAnchorMs: Double,
+        inPeriodMs: Double,
+        ratio: Double,
+    ): Double {
+        if (alignPeriodMs <= 0.0 || inPeriodMs <= 0.0 || ratio <= 0.0) return 0.0
+        val k = ceil((inStartMs - inAnchorMs) / inPeriodMs)
+        val firstIn = inAnchorMs + k * inPeriodMs
+        val landsAt = t0Ms + (firstIn - inStartMs) / ratio
+        return wrap(outAnchorMs - landsAt, alignPeriodMs)
+    }
+
+    /**
+     * The incoming song's beat ahead (+) or behind (−) the outgoing one's, in real ms, from both positions read at the
+     * same instant. Both grids are compared on the finer of their two beat periods ([outBeatMs] real, [inBeatMediaMs]
+     * media / [ratio] real).
+     */
+    fun phaseErrorMs(
+        outPosMs: Double,
+        outAnchorMs: Double,
+        outBeatMs: Double,
+        inPosMs: Double,
+        inAnchorMs: Double,
+        inBeatMediaMs: Double,
+        ratio: Double,
+    ): Double {
+        val fine = minOf(outBeatMs, inBeatMediaMs / ratio)
+        if (fine <= 0.0) return 0.0
+        val outPhase = mod(outPosMs - outAnchorMs, fine)
+        val inPhase = mod((inPosMs - inAnchorMs) / ratio, fine)
+        return wrap(inPhase - outPhase, fine)
+    }
+
+    /**
+     * The correction for a phase error [errorMs]: the speed factor on top of the stretch and how long it lasts, or null
+     * when none is needed. An incoming song ahead slows down a little, one behind speeds up: (factor − 1) · duration
+     * = −error.
+     */
+    fun nudge(errorMs: Double): Pair<Double, Long>? {
+        if (abs(errorMs) < PHASE_OK_MS) return null
+        val durationMs = (abs(errorMs) / NUDGE_SHARE).coerceAtMost(NUDGE_MAX_MS.toDouble())
+        val share = -errorMs / durationMs
+        if (abs(share) > NUDGE_SHARE + 1e-9) return null // too far off to pull in during the blend
+        return Pair(1.0 + share, durationMs.toLong())
+    }
+
+    /** The next tempo on the way back from [speed] to 1.0 (1.0 itself once within one step). */
+    fun easeStep(speed: Float): Float =
+        when {
+            abs(speed - 1f) <= EASE_STEP -> 1f
+            speed > 1f -> speed - EASE_STEP
+            else -> speed + EASE_STEP
+        }
+
+    /**
+     * A tail measure's last grid point (a downbeat when [beat] has its bar), in ms before the end of the stream: the
+     * measure's [hops] hops of [hopMs] end [endAfterLastHopMs] before it.
+     */
+    fun lastBeatBeforeEndMs(beat: DjBeatAnalysis.Beat, hops: Int, hopMs: Double, endAfterLastHopMs: Double): Double {
+        val hopsMs = hops * hopMs
+        val step = 60_000.0 / beat.bpm * (if (beat.bar) 4 else 1)
+        val last = beat.firstBeatMs + floor((hopsMs - beat.firstBeatMs) / step) * step
+        return hopsMs + endAfterLastHopMs - last
+    }
+
+    /** [x] into (−[period]/2, [period]/2]. */
+    fun wrap(x: Double, period: Double): Double {
+        var y = mod(x, period)
+        if (y > period / 2) y -= period
+        return y
+    }
+
+    private fun mod(x: Double, period: Double): Double = x - floor(x / period) * period
+}
+
+/**
+ * Row 1474: one planned beat-matched blend (decided at [scheduleCrossfade], applied when the incoming player is prepared
+ * and checked when it starts). Outgoing grid: a beat at media [outAnchorMs], one every [outBeatMs]; incoming grid: a beat
+ * at media [inAnchorMs], one every [inBeatMediaMs]; they are aligned on [alignPeriodMs] (a bar when both know theirs).
+ */
+internal class BeatPlan(
+    val outId: String,
+    val inId: String,
+    val ratio: Double,
+    val bpmOut: Double,
+    val bpmIn: Double,
+    val outAnchorMs: Double,
+    val outBeatMs: Double,
+    val inStartMs: Long,
+    val inAnchorMs: Double,
+    val inBeatMediaMs: Double,
+    val alignPeriodMs: Double,
+    val shiftMs: Long,
+)

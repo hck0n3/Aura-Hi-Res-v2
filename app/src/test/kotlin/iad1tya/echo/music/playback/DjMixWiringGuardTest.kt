@@ -37,9 +37,11 @@ class DjMixWiringGuardTest {
         val startFn = fn(dj, "internal fun MusicService.djMixIncomingStartMs(incomingId: String?): Long {")
         assertTrue("only with «Transición DJ» on", startFn.contains("if (incomingId == null || !djMixActive()) return 0L"))
         val armFn = fn(dj, "internal fun MusicService.djMixOnPrepareSecondary(sec: Player, incomingId: String?, startMs: Long) {")
-        assertTrue("measured once", armFn.contains("if ((djMix.facts[incomingId]?.leadMs ?: -1L) >= 0L) return"))
+        assertTrue("measured once", armFn.contains("val needLead = startMs == 0L && (known?.leadMs ?: -1L) < 0L"))
+        assertTrue("measured once (row 1474)", armFn.contains("val needBeats = (known?.bpmA ?: -1.0) < 0.0"))
+        assertTrue(armFn.contains("if (!needLead && !needBeats) return"))
         assertTrue(armFn.contains("if (!djAnalysisAllowed()) return"))
-        assertTrue(armFn.contains("probe.arm(DjAudioProbe.Mode.INTRO)"))
+        assertTrue(armFn.contains("probe.arm(DjAudioProbe.Mode.INTRO, withBeats = needBeats)"))
         assertTrue(dj.contains("internal fun MusicService.djMixActive(): Boolean = crossfadeDjHint && !fidelityModeHint"))
     }
 
@@ -50,7 +52,7 @@ class DjMixWiringGuardTest {
         val armFn = fn(dj, "internal fun MusicService.djMixOnSchedule(currentId: String?, triggerDelayMs: Long) {")
         assertTrue("never on each play", armFn.contains("TailSilenceHintStore.durationMatches(known.durationMs, p.duration)) return"))
         assertTrue(armFn.contains("if (!djAnalysisAllowed()) return@launch"))
-        assertTrue(armFn.contains("probe.arm(DjAudioProbe.Mode.TAIL)"))
+        assertTrue(armFn.contains("probe.arm(DjAudioProbe.Mode.TAIL, withBeats = !beatsKnown)"))
         val cleanup = fn(engine, "internal fun MusicService.cleanupCrossfade() {")
         assertTrue(cleanup.contains("val trailingUs = djMixOnRetire(fp, playerSilenceProcessors[fp]?.trailingSilenceUsOrNegative() ?: -1L) // row 1470"))
         assertTrue(cleanup.indexOf("djMixOnRetire(") < cleanup.indexOf("storeTailHint(fp.currentMediaItem?.mediaId"))
@@ -87,7 +89,7 @@ class DjMixWiringGuardTest {
         assertTrue(engine.contains("player.volume = startVolume * fadeIn * xfHeadroom * sleepFadeGain * djFade.incomingGain(inP) // row 1472"))
         assertTrue("the outgoing side is untouched", engine.contains("fp?.volume = startVolume * fadeOut * xfHeadroom * sleepFadeGain\n"))
         val start = fn(dj, "internal fun MusicService.djMixOnFadeStart(djOn: Boolean): DjFadePlan {")
-        assertTrue(start.contains("if (!djOn) return DjFadePlan()"))
+        assertTrue("DJ off: a plain fade", start.substringBefore("val outId").contains("return DjFadePlan()"))
         assertTrue(start.contains("levelled = safeVolumeEnabledHint,"))
         assertTrue(start.contains("unknownDb = iad1tya.echo.music.eq.audio.DEFAULT_UNKNOWN_LOUDNESS_DB,"))
     }
@@ -109,5 +111,37 @@ class DjMixWiringGuardTest {
         val fromOff = processor.substringAfter("fun sweep(type: FilterType, cutoff: Float) {").substringBefore("cutoffHz = cutoff")
         assertTrue(fromOff.contains("echoAmount = 0f // row 1473"))
         assertTrue(fn(processor, "override fun onFlush(streamMetadata: AudioProcessor.StreamMetadata) {").contains("echoMix = 0.0"))
+    }
+
+    @Test
+    fun `punto 4 - beat matching plans the trigger, stretches the incoming before it is prepared, never in the fade loop`() {
+        assertTrue(engine.contains("    val delayMs = djMixAlignedDelayMs(CrossfadePlanning.triggerDelayMs(triggerTime, player.currentPosition)) // row 1474"))
+        val prepare = fn(engine, "internal fun MusicService.prepareSecondaryPlayer(targetIndex: Int) {")
+        val params = prepare.indexOf("sec.playbackParameters = djMixIncomingParameters(incomingId, djStartMs, player.playbackParameters) // row 1474")
+        assertTrue("set before the player is prepared", params > 0 && params < prepare.indexOf("sec.prepare()"))
+        // Only on top of the user's own 1.0 tempo, never in a Listen Together room, never under «Modo Fidelidad»,
+        // never under battery saver / heat / low-end, only within ±8 %, and never with a changed pitch.
+        val plan = fn(dj, "internal fun MusicService.djMixAlignedDelayMs(delayMs: Long): Long {")
+        for (gate in listOf(
+            "if (!djMixActive() || delayMs < MIN_ALIGN_DELAY_MS) return delayMs",
+            "if (p.playbackParameters != PlaybackParameters.DEFAULT || inListenRoom) return delayMs",
+            "val ratio = DjBeatPlanning.stretchRatio(out.bpmZ, inc.bpmA) ?: return delayMs",
+            "if (!djAnalysisAllowed()) return delayMs",
+        )) {
+            assertTrue(gate, plan.contains(gate))
+        }
+        val incoming = fn(dj, "internal fun MusicService.djMixIncomingParameters(")
+        assertTrue(incoming.contains("PlaybackParameters(plan.ratio.toFloat(), 1f)"))
+        assertTrue("a stretch it set is never carried as the user's", incoming.contains("if (djMix.tempoOwned != null && user == djMix.tempoOwned) PlaybackParameters.DEFAULT else user"))
+        val tempo = fn(dj, "private fun MusicService.djMixStartTempo(outId: String?, inId: String?) {")
+        assertTrue(tempo.contains("val params = PlaybackParameters(speed.toFloat(), 1f)"))
+        assertTrue("back to 1.0 on a song change", tempo.contains("override fun onMediaItemTransition("))
+        assertTrue(tempo.contains("val next = DjBeatPlanning.easeStep(inP.playbackParameters.speed)"))
+        assertTrue(fn(dj, "internal fun MusicService.djMixOnFadeStart(djOn: Boolean): DjFadePlan {").contains("djMixStartTempo(outId, inId) // row 1474"))
+        // Measured once per song: a drain mid-song (any speed change) is not the song's end.
+        assertTrue(dj.contains("if (armed.mode == DjAudioProbe.Mode.TAIL && r.measuredMs < armed.expectMinMs) return"))
+        // The DJ filter goes on through the drain media3 makes for each speed change.
+        val flush = fn(processor, "override fun onFlush(streamMetadata: AudioProcessor.StreamMetadata) {")
+        assertTrue(flush.contains("if (continues) return"))
     }
 }

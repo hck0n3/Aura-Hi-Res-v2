@@ -15,6 +15,12 @@ internal object DjMixPlanning {
     /** The tail measure starts this long before the fade, so it sees enough of the song to know its level. */
     const val TAIL_ARM_LEAD_MS = 40_000L
 
+    /**
+     * Row 1474: the processors run at most about this far ahead of what is heard, so a real end-of-stream has seen at
+     * least (what was left to hear when armed) − this. Less is media3 draining the chain for a speed change mid-song.
+     */
+    const val TAIL_AHEAD_SLACK_MS = 5_000L
+
     /** Where the incoming song starts for a measured lead silence ([leadMs] -1 = not measured). */
     fun incomingStartMs(leadMs: Long): Long =
         if (leadMs >= MIN_LEAD_SKIP_MS) (leadMs - LEAD_SAFETY_MS).coerceAtMost(DjAudioProbe.MAX_LEAD_SECONDS * 1_000L) else 0L

@@ -174,6 +174,8 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
             for (c in 0 until channels) prime(c, read(inputBuffer, start + c * bytesPerSample, isFloat), type)
             resetLimiter()
             running = true
+            runningRate = format.sampleRate
+            runningEncoding = format.encoding
         }
         val target = if (requested == FilterType.OFF) 0.0 else 1.0
         val step = 1.0 / (RAMP_SECONDS * format.sampleRate)
@@ -260,11 +262,25 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
 
     override fun onQueueEndOfStream() {
         probe.onEndOfStream()
+        drained = true
     }
+
+    private var drained = false // row 1474: an end of stream was queued since the last flush
+    private var runningRate = 0
+    private var runningEncoding = C.ENCODING_INVALID
 
     override fun onFlush(streamMetadata: AudioProcessor.StreamMetadata) {
         probe.onFlush()
         passThrough = null
+        // Row 1474: a flush right after a drain is media3 applying a new speed (DefaultAudioSink drains the chain to
+        // the end of the stream, then flushes it): the audio goes on from the very next sample, so a running filter
+        // keeps its memory, ramp, limiter and echo instead of restarting (a restart mid-sweep is a click).
+        val format = inputAudioFormat
+        val continues = drained && running && filterType != FilterType.OFF &&
+            format.sampleRate == runningRate && format.encoding == runningEncoding &&
+            state.size == format.channelCount.coerceAtLeast(0) * STATE_PER_CHANNEL
+        drained = false
+        if (continues) return
         running = false
         // A flush while the filter is set keeps it filtered: the incoming stream armed before it starts, and a flush
         // mid-sweep that is not a song change (a speed change drains the sink, an output-device switch) would
@@ -280,6 +296,7 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
 
     override fun onReset() {
         probe.reset()
+        drained = false
         passThrough = null
         running = false
         wet = 0.0

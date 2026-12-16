@@ -12,6 +12,7 @@ class DjTrackFactsStoreTest {
         val facts = mapOf(
             "abc" to DjTrackFactsStore.Facts(durationMs = 200_000L, leadMs = 640L, relTailMs = 3_500L),
             "hit" to DjTrackFactsStore.Facts(durationMs = 180_000L, relTailMs = 0L, hard = 1),
+            "beat" to DjTrackFactsStore.Facts(bpmA = 123.4567, beatA = 412L, barA = 1, bpmZ = 0.0, beatZ = 1_234L),
             "def" to DjTrackFactsStore.Facts(),
         )
         assertEquals(facts, DjTrackFactsStore.decode(DjTrackFactsStore.encode(facts)))
