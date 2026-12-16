@@ -29,6 +29,7 @@ import iad1tya.echo.music.reco.StyleContinuity
 import iad1tya.echo.music.reco.TitleLanguage
 import iad1tya.echo.music.utils.dataStore
 import iad1tya.echo.music.utils.get
+import iad1tya.echo.music.utils.isLocalMediaId
 import iad1tya.echo.music.utils.privacySafeSummary
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -141,6 +142,19 @@ internal class ExactStyleState(private val currentGeneration: () -> Int = { 0 })
     val skippedArtists: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap())
     val skippedStyles: ConcurrentHashMap<String, Int> = ConcurrentHashMap()
     val confirmedStyles: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap())
+
+    /**
+     * Row 1410 — the songs that played in this queue outside its own context, oldest first, with whether each played to its natural
+     * end (kept) or was skipped: the session's clusters and its re-seeds come from them ([iad1tya.echo.music.reco.SessionStyle]).
+     * In memory only, at most [iad1tya.echo.music.reco.SessionStyle.RECENT_PLAYS]; never logged.
+     */
+    val recentPlays = ConcurrentLinkedQueue<Pair<iad1tya.echo.music.models.MediaMetadata, Boolean>>()
+
+    /** Row 1410 — the ids of the kept songs that fit the session, newest first: what a re-seed of a one-song queue grows from. */
+    @Volatile var keptSeeds: List<String> = emptyList()
+
+    /** Row 1410 — the artists (keys) whose sub-genre this queue already asked MusicBrainz for ([STYLE_LOOKUPS_PER_QUEUE] at most). */
+    val styleLookupsAsked: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap())
     @Volatile var currentItem: iad1tya.echo.music.models.MediaMetadata? = null
     @Volatile var currentItemStartedAt = 0L
 
@@ -180,6 +194,9 @@ internal class ExactStyleState(private val currentGeneration: () -> Int = { 0 })
         skippedArtists.clear()
         skippedStyles.clear()
         confirmedStyles.clear()
+        recentPlays.clear()
+        keptSeeds = emptyList()
+        styleLookupsAsked.clear()
         quickSkips.clear()
         laneFillPool.clear()
         laneFillFetched.clear()
@@ -190,6 +207,9 @@ internal class ExactStyleState(private val currentGeneration: () -> Int = { 0 })
 private const val LEARNED_IDS_CAP = 20_000
 private const val GATED_IDS_CAP = 5_000
 private const val FILL_PAGES_PER_CALL = 2
+
+// Row 1410: the sub-genre lookups of a queue's candidates (MusicBrainz, one request per second, cached per artist).
+private const val STYLE_LOOKUPS_PER_QUEUE = iad1tya.echo.music.reco.SessionStyle.STYLE_LOOKUPS_PER_QUEUE
 
 /**
  * Row 459 — the artist-page budget of the lane fill (the context's own artists and the artists YouTube lists next
@@ -625,8 +645,28 @@ internal suspend fun MusicService.exactStyleFilter(
         heardToTheEnd = st.confirmedStyles.toSet(),
     )
     st.writeFor(generation) { if (stable != null && st.lockedStyles == null) st.lockedStyles = stable }
+    // Row 1410 (owner 2026-12-16: «escuchando merengue se me desvía por ratos a salsa, bachata y cumbia», in general for every genre,
+    // «y si hay varios géneros también»): the session's clusters are the seed's styles plus every style the user KEPT playing often
+    // enough ([iad1tya.echo.music.reco.SessionStyle.joined]); a candidate must fit one of them, never an in-between genre. Not under a
+    // request, an override, a chip or a mood: those choose the styles. What is known of each song is read with this batch's snapshots.
+    val sessionPlays = st.recentPlays.map { (m, kept) ->
+        val t = m.trackText()
+        val style = styleOf(t)
+        iad1tya.echo.music.reco.SessionStyle.Play(m.id, ArtistStyleMemory.key(t.primary), style, familyFor(t, style), kept)
+    }
+    val joinedStyles = if (requested != null || st.override != null || styleFree) {
+        emptySet<String>()
+    } else {
+        iad1tya.echo.music.reco.SessionStyle.joined(sessionPlays, stable)
+    }
+    val sessionStyles = if (joinedStyles.isEmpty()) stable else stable.orEmpty() + joinedStyles
+    if (joinedStyles.isNotEmpty()) {
+        st.writeFor(generation) { st.lockedStyles = sessionStyles }
+        // Style ids only (AGENTS.md rule 4).
+        Timber.tag(TAG).i("STYLE_GATE session follows the listener: styles=%s", sessionStyles.orEmpty().sorted().joinToString("+"))
+    }
     val base = requested
-        ?: (if (stable != null) detected.copy(styles = stable) else detected).copy(excluded = requestTarget?.excluded.orEmpty())
+        ?: (if (sessionStyles != null) detected.copy(styles = sessionStyles) else detected).copy(excluded = requestTarget?.excluded.orEmpty())
     val override = st.override
     val target = StyleContinuity.applyOverride(base, override)
     // Row 999: under a chip or a mood the queue does not «follow» the seed's style, so it does not say it does.
@@ -1131,6 +1171,34 @@ internal suspend fun MusicService.exactStyleFilter(
         Timber.tag(TAG).i("STYLE_GATE %s: near artists=%d narrowed=%d->%d", site, nearArtists.size, chosen.size, narrowed.size)
         narrowed
     }
+    // Row 1410: the kept songs that fit the session seed its next batches once the anchor is spent (never the filler playing now,
+    // see RadioContinuationEngine's collectionFallbackSeed).
+    if (!styleFree && requested == null) {
+        val seeds = iad1tya.echo.music.reco.SessionStyle.keptSeeds(
+            sessionPlays.filter { !it.id.isLocalMediaId() && !it.id.startsWith("http", ignoreCase = true) },
+            target.styles, lane.families, ownArtists,
+        )
+        st.writeFor(generation) { st.keptSeeds = seeds }
+    }
+    // Row 1410: the candidates whose sub-genre nothing knows yet (no style in their words, no learned or tagged style, no concrete
+    // iTunes genre: «Tropical», «Latin», «Salsa y Tropical»…) are asked to MusicBrainz in the background, a few per batch and per queue
+    // (cached per artist, one request per second, mobile-data switch honoured). The answers judge the next batches, and the songs this
+    // gate already queued that turn out to be another sub-genre leave the queue ([dropQueuedOffStyle]).
+    val sessionTarget = target.styles
+    if (queueExternalSourcesHint && !dataSaver && !styleFree && requested == null && !sessionTarget.isNullOrEmpty()) {
+        val unknownArtists = (kept + all).map { it.trackText() }.filter { t ->
+            !t.artists.any { it.trim().lowercase() in ownArtists } && MusicStyle.fromText(t.text) == null &&
+                artistStyle(t.primary) == null && MusicStyle.fromGenre(GenreLane.lookupGenre(genres, t.primary)).style == null
+        }.mapNotNull { it.primary }
+        val room = (STYLE_LOOKUPS_PER_QUEUE - st.styleLookupsAsked.size).coerceAtMost(iad1tya.echo.music.reco.SessionStyle.STYLE_LOOKUPS_PER_BATCH)
+        val ask = iad1tya.echo.music.reco.SessionStyle.styleLookups(unknownArtists, st.styleLookupsAsked, room)
+        if (ask.isNotEmpty() && st.writeFor(generation) { ask.forEach { st.styleLookupsAsked.add(iad1tya.echo.music.reco.DeezerRelated.key(it)) } } != null) {
+            scope.launch(Dispatchers.IO + SilentHandler) {
+                val learned = runCatching { iad1tya.echo.music.reco.ListenBrainzSimilar.ensureStyles(service, ask) }.getOrDefault(0)
+                if (learned > 0) dropQueuedOffStyle(generation, sessionTarget, ownArtists)
+            }
+        }
+    }
     st.writeFor(generation) {
         if (st.gatedIds.size > GATED_IDS_CAP) st.gatedIds.clear()
         kept.forEach { st.gatedIds.add(it.mediaId) }
@@ -1160,6 +1228,50 @@ internal suspend fun MusicService.exactStyleFilter(
         languageOnly,
     )
     kept
+}
+
+/**
+ * Row 1410 — the songs this gate already queued (two or more places after the one playing, so the next one, maybe preloaded or in a
+ * crossfade, is never pulled) whose sub-genre is now KNOWN to be another than every one of the session's [styles] leave the queue
+ * ([iad1tya.echo.music.reco.SessionStyle.offStyleQueued]: a parent/related style, an unknown one or the context's own artists stay).
+ * The user's own songs are never touched: only ids the gate let in. Runs after a style lookup learned something; stored data only.
+ */
+private suspend fun MusicService.dropQueuedOffStyle(generation: Int, styles: Set<String>, ownArtists: Set<String>) {
+    val st = exactStyle
+    val tail = withContext(Dispatchers.Main) {
+        if (queueGeneration != generation) return@withContext null
+        (player.currentMediaItemIndex + 2 until player.mediaItemCount).map { player.getMediaItemAt(it) }.filter { it.mediaId in st.gatedIds }
+    } ?: return
+    if (tail.isEmpty()) return
+    val service = this
+    val genres = runCatching { GenreCache.snapshot(service) }.getOrDefault(emptyMap())
+    val tags = runCatching { ArtistTagStyles.snapshot(service) }.getOrDefault(emptyMap())
+    val memory = runCatching { ArtistStyleMemory.snapshot(service) }.getOrDefault(emptyMap())
+    val tagStyles = runCatching { iad1tya.echo.music.reco.ListenBrainzSimilar.styleSnapshot(service) }.getOrDefault(emptyMap())
+    val queued = tail.map { mi ->
+        val t = mi.trackText()
+        val key = ArtistStyleMemory.key(t.primary)
+        val learned = key?.let { tags[it] } ?: ArtistStyleMemory.styleOf(memory, t.primary) ?: key?.let { tagStyles[it] }
+        iad1tya.echo.music.reco.SessionStyle.Queued(
+            mi.mediaId,
+            StyleContinuity.trackStyle(t.text, learned, GenreLane.lookupGenre(genres, t.primary)),
+            t.artists.any { it.trim().lowercase() in ownArtists },
+        )
+    }
+    val drop = iad1tya.echo.music.reco.SessionStyle.offStyleQueued(queued, styles)
+    if (drop.isEmpty()) return
+    withContext(Dispatchers.Main) {
+        if (queueGeneration != generation) return@withContext
+        var removed = 0
+        for (i in player.mediaItemCount - 1 downTo player.currentMediaItemIndex + 2) {
+            if (player.getMediaItemAt(i).mediaId in drop) {
+                player.removeMediaItem(i)
+                removed++
+            }
+        }
+        // Counts only (AGENTS.md rule 4).
+        Timber.tag(TAG).i("STYLE_GATE off-style queued songs left the queue: removed=%d of %d", removed, tail.size)
+    }
 }
 
 /**
@@ -1233,7 +1345,14 @@ internal fun MusicService.startSeedArtistStudy(
             }
             val seedId = seed?.id
             if (seed != null && seedId != null) {
-                st.seedStudy = scope.launch(Dispatchers.IO + SilentHandler) { studySeedArtist(seed.name, seedId, generation) }
+                // Row 1410: next to the page, the seed artist's SUB-GENRE by its MusicBrainz tags (iTunes files many only as «Tropical»,
+                // «Latin»: a family, no style), in the same job so every bounded wait on the study waits for it too. Cached per artist.
+                st.seedStudy = scope.launch(Dispatchers.IO + SilentHandler) {
+                    if (queueExternalSourcesHint && !dataStore.get(iad1tya.echo.music.constants.DataSaverEnabledKey, false)) {
+                        launch { runCatching { iad1tya.echo.music.reco.ListenBrainzSimilar.ensureStyles(this@startSeedArtistStudy, listOf(seed.name)) } }
+                    }
+                    studySeedArtist(seed.name, seedId, generation)
+                }
             }
         }
         st.seedStudy?.takeIf { it.isActive }
@@ -1503,6 +1622,15 @@ internal fun MusicService.exactStyleOnTransition(newItem: MediaItem?, reason: In
             }
             Player.MEDIA_ITEM_TRANSITION_REASON_AUTO -> st.quickSkips.forgive(previous.artists.firstOrNull()?.name)
         }
+    }
+    // Row 1410: what the user lets play to its end (kept) or skips, outside the context's own songs (a list's songs are its context
+    // already), for the session's clusters and its re-seeds. Main thread, no I/O: the styles are read later, by the gate.
+    if (previous != null && previous.id != newItem?.mediaId &&
+        (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK) &&
+        radioSeedPool.none { it.id == previous.id }
+    ) {
+        st.recentPlays.add(previous to (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO))
+        while (st.recentPlays.size > iad1tya.echo.music.reco.SessionStyle.RECENT_PLAYS) st.recentPlays.poll()
     }
     if (previous == null || previous.id == newItem?.mediaId || previous.id !in st.gatedIds) return
     val t = previous.trackText()

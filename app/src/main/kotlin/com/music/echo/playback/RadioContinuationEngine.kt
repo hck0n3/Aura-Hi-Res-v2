@@ -880,7 +880,11 @@ fun MusicService.startRadioSeamlessly(
                 contextSeedHistoryPool = radioSeedPool
             }
             return iad1tya.echo.music.reco.CollectionContinuation.fallbackSeed(
-                current = seedVideoId,
+                // Row 1410 (owner 2026-12-16: «se me desvía por ratos»): outside a collection the fallback seed is a song the user KEPT
+                // that fits the session, not the song playing now, which may be a filler the gate let in (its radio is the drift).
+                current = if (inCollection()) seedVideoId else iad1tya.echo.music.reco.SessionStyle.driftProofSeed(
+                    seedVideoId, exactStyle.keptSeeds, contextSeedHistory,
+                ),
                 collection = radioSeedPool.map { it.id }
                     .filter { !it.isLocalMediaId() && !it.startsWith("http", ignoreCase = true) },
                 used = contextSeedHistory,
@@ -917,7 +921,7 @@ fun MusicService.startRadioSeamlessly(
                 if (appendSeed(items)) {
                     // Row 344: a collection never paginates a single-song radio — next round re-seeds from it.
                     currentQueue = if (inCollection()) EmptyQueue else radioQueue
-                    if (inCollection()) contextSeedHistory.add(seed)
+                    if (inCollection() || seed in exactStyle.keptSeeds) contextSeedHistory.add(seed)
                     return@runCatching true
                 }
             }
@@ -1314,7 +1318,8 @@ fun MusicService.startRadioSeamlessly(
         // No-repeat, dislikes and the explicit/video/non-music filters stay on. It stays the current queue, so its next pages
         // come from YouTube (judged by the queue's usual gate while they load).
         // YouTube's radio of the song playing, fetched once per end of queue and judged at each level it is offered at.
-        val radioSeed = seedVideoId
+        // Row 1410: a song the user kept that fits the session, when there is one, rather than a filler that may be playing now.
+        val radioSeed = iad1tya.echo.music.reco.SessionStyle.driftProofSeed(seedVideoId, exactStyle.keptSeeds, emptySet())
         val radioQueue = radioSeed?.let { YouTubeQueue(endpoint = WatchEndpoint(videoId = it), automaticRadio = true) }
         val radioPages = ArrayList<List<MediaItem>>()
         suspend fun radioPage(n: Int): List<MediaItem>? {

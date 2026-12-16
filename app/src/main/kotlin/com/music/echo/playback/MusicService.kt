@@ -7712,10 +7712,12 @@ class MusicService :
             fun entry(m: iad1tya.echo.music.models.MediaMetadata) =
                 iad1tya.echo.music.reco.SuggestionFit.Entry(m.title, m.artists.map { it.name }, m.album?.title)
             val genres = iad1tya.echo.music.reco.GenreCache.snapshot(this)
+            // Row 1410: what is stored about the artists (learned styles and languages, faith and sub-genre tags), as «Mejorar lista» reads it.
+            val knowledge = iad1tya.echo.music.reco.SuggestionFit.storedKnowledge(this)
             // Owner 2026-12-16 (rows 309/587): judged against what the queue STARTED from (its list, or the song it continues), not the
             // live queue, which may already have drifted; the live queue only when the seed alone is too small to say anything.
             val seed = radioSeedPool.ifEmpty { listOfNotNull(radioAnchorMetadata) }.take(60).map { entry(it) }
-            val seedProfile = iad1tya.echo.music.reco.SuggestionFit.profileOf(seed, genres)
+            val seedProfile = iad1tya.echo.music.reco.SuggestionFit.profileOf(seed, genres, knowledge = knowledge)
             val profile = if (seedProfile.active) seedProfile else {
                 val anchor = radioAnchorMetadata
                 if (radioSeedPool.isEmpty() && anchor != null) {
@@ -7732,12 +7734,13 @@ class MusicService :
                         ),
                         anchor.artists.map { it.name.trim().lowercase() }.toSet(),
                         genres,
+                        knowledge = knowledge,
                     )
                 } else {
                     val queued = (0 until player.mediaItemCount).take(60).mapNotNull { i ->
                         player.getMediaItemAt(i).metadata?.let { entry(it) }
                     }
-                    iad1tya.echo.music.reco.SuggestionFit.profileOf(queued, genres)
+                    iad1tya.echo.music.reco.SuggestionFit.profileOf(queued, genres, knowledge = knowledge)
                 }
             }
             if (!profile.active) return@runCatching pool

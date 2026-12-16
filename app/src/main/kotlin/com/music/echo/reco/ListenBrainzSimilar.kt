@@ -130,11 +130,43 @@ object ListenBrainzSimilar {
         }
     }
 
-    /** Null = a request failed (store nothing); empty = both answered and know no such artist or no similar ones. */
-    private suspend fun fetch(artistName: String, onStyle: (String) -> Unit): List<String>? = runCatching {
-        // One caller at a time and never two requests within the gap, whoever asks; a «busy» answer gets one more try.
-        val found = musicBrainzTurn.withLock {
-            var parsed: List<String>? = null
+    /**
+     * Row 1410 (owner 2026-12-16: «estoy escuchando merengue y se me desvía por ratos a salsa, bachata y cumbia», in general for every
+     * genre): only the STYLE of [artistNames] by their MusicBrainz tags — one artist search each, no similar-artists request — for the
+     * candidates of a smart queue whose sub-genre nothing else knows (iTunes files them as «Tropical», «Latin», «Salsa y Tropical»).
+     * At most [MAX_BATCH] per call, one request per second (the shared turn), never an artist already stored or failed this session;
+     * honours the mobile-data switch. Returns how many artists got a style. Nothing is logged.
+     */
+    suspend fun ensureStyles(context: Context, artistNames: Collection<String>): Int = withContext(Dispatchers.IO) {
+        val styles = stylePrefs(context)
+        val pending = artistNames.map { it.trim() }
+            .filter { it.isNotBlank() && !styles.contains(DeezerRelated.key(it)) && DeezerRelated.key(it) !in failedThisSession }
+            .distinctBy { DeezerRelated.key(it) }
+            .take(MAX_BATCH)
+        if (pending.isEmpty() || !GenreCache.mayUseNetwork(context)) return@withContext 0
+        val mine = pending.filter { inFlight.add(DeezerRelated.key(it)) }
+        var learned = 0
+        try {
+            for (name in mine) {
+                val body = runCatching { searchBody(name) }.getOrNull()
+                if (body == null) {
+                    failedThisSession.add(DeezerRelated.key(name))
+                    return@withContext learned
+                }
+                val style = parseStyle(body, name).orEmpty()
+                styles.edit().putString(DeezerRelated.key(name), style).apply()
+                if (style.isNotEmpty()) learned++
+            }
+        } finally {
+            mine.forEach { inFlight.remove(DeezerRelated.key(it)) }
+        }
+        learned
+    }
+
+    /** One artist search on MusicBrainz, its body when it is a result page; null when it failed. A «busy» answer gets one more try. */
+    private suspend fun searchBody(artistName: String): String? =
+        // One caller at a time and never two requests within the gap, whoever asks.
+        musicBrainzTurn.withLock {
             for (attempt in 0 until 2) {
                 val wait = lastMusicBrainzAt + MUSICBRAINZ_GAP_MS - System.currentTimeMillis()
                 if (wait > 0) delay(wait)
@@ -146,14 +178,16 @@ object ListenBrainzSimilar {
                 }
                 lastMusicBrainzAt = System.currentTimeMillis()
                 val body = if (search.status.isSuccess()) search.bodyAsText() else null
-                parsed = body?.let { parseSearch(it, artistName) }
-                if (parsed != null && body != null) {
-                    onStyle(parseStyle(body, artistName).orEmpty())
-                    break
-                }
+                if (body != null && parseSearch(body, artistName) != null) return@withLock body
             }
-            parsed
-        } ?: return@runCatching null
+            null
+        }
+
+    /** Null = a request failed (store nothing); empty = both answered and know no such artist or no similar ones. */
+    private suspend fun fetch(artistName: String, onStyle: (String) -> Unit): List<String>? = runCatching {
+        val body = searchBody(artistName) ?: return@runCatching null
+        onStyle(parseStyle(body, artistName).orEmpty())
+        val found = parseSearch(body, artistName) ?: return@runCatching null
         val mbid = found.ifEmpty { return@runCatching emptyList() }.first()
         val similar = client.get("https://labs.api.listenbrainz.org/similar-artists/json") {
             parameter("artist_mbids", mbid)

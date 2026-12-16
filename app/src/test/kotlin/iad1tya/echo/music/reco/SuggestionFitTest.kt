@@ -58,6 +58,40 @@ class SuggestionFitTest {
         SuggestionFit.Entry(title, listOf(artist), album, year)
     private val neutral = listOf("A", "B", "C", "D", "E").map { n("Xq$it", it) }
 
+    // Row 1410 (owner 2026-12-16: «merengue… se me desvía a salsa, bachata y cumbia», for every genre, «también la Mezcla inteligente»):
+    // the artists' sub-genre tags (MusicBrainz, stored Last.fm) read the list and judge the candidates, as in the smart queue; a list of
+    // two sub-genres keeps both and nothing in between.
+    @Test
+    fun `the artists' sub-genre tags read the list, single or mixed, and judge the candidates`() {
+        val one = SuggestionFit.Knowledge(
+            musicBrainzStyles = mapOf("a" to "merengue", "b" to "merengue", "c" to "merengue", "d" to "merengue",
+                "s" to "salsa", "k" to "bachata", "u" to "cumbia", "m" to "merengue"),
+        )
+        val merengue = SuggestionFit.profileOf(neutral, emptyMap(), knowledge = one)
+        assertEquals(setOf("merengue"), merengue.target.styles)
+        assertTrue(SuggestionFit.fits(merengue, n("Mm", "M")))
+        assertFalse(SuggestionFit.fits(merengue, n("Ss", "S")))
+        assertFalse(SuggestionFit.fits(merengue, n("Kk", "K")))
+        assertFalse(SuggestionFit.fits(merengue, n("Uu", "U")))
+        assertTrue("unknown sub-genre: neutral", SuggestionFit.fits(merengue, n("Ww", "W")))
+
+        val two = one.copy(musicBrainzStyles = one.musicBrainzStyles + mapOf("c" to "bachata", "d" to "bachata"))
+        val mixed = SuggestionFit.profileOf(neutral, emptyMap(), knowledge = two)
+        assertEquals(setOf("merengue", "bachata"), mixed.target.styles)
+        assertTrue(SuggestionFit.fits(mixed, n("Mm", "M")))
+        assertTrue(SuggestionFit.fits(mixed, n("Kk", "K")))
+        assertFalse(SuggestionFit.fits(mixed, n("Ss", "S")))
+        assertFalse(SuggestionFit.fits(mixed, n("Uu", "U")))
+
+        // Same order as the queue's gate: stored Last.fm tags, then the titles' memory, then MusicBrainz.
+        val order = SuggestionFit.Knowledge(
+            styles = mapOf("x" to mapOf("rock" to 3)), lastFmStyles = mapOf("x" to "metal"), musicBrainzStyles = mapOf("x" to "pop", "y" to "trap"),
+        )
+        assertEquals("metal", SuggestionFit.artistStyle(order, "X"))
+        assertEquals("trap", SuggestionFit.artistStyle(order, " Y "))
+        assertEquals(null, SuggestionFit.artistStyle(order, "Z"))
+    }
+
     @Test
     fun `what is learned of the artists reads the list and judges a song whose title says nothing`() {
         val salsa = MusicStyle.fromText("salsa")!!
@@ -153,8 +187,13 @@ class SuggestionFitTest {
         val s = File(root, "app/src/main/kotlin/com/music/echo/viewmodels/LocalPlaylistViewModel.kt").readText()
         // Both the footer/«Mejorar» path and the smart mix read the learned style, language and faith, and the years.
         assertEquals(2, Regex(Regex.escape("knowledge = fitKnowledge(),")).findAll(s).count())
-        assertTrue(s.contains("iad1tya.echo.music.reco.ArtistStyleMemory.snapshot(context)"))
-        assertTrue(s.contains("iad1tya.echo.music.reco.ArtistLanguageMemory.snapshot(context)"))
+        // Row 1410: the stored knowledge is read in one shared place (also by the queue's RELACIONADOS), sub-genre tags included.
+        assertTrue(s.contains("iad1tya.echo.music.reco.SuggestionFit.storedKnowledge(context)"))
+        val stored = File(root, "app/src/main/kotlin/com/music/echo/reco/SuggestionFit.kt").readText()
+            .substringAfter("fun storedKnowledge(context: android.content.Context): Knowledge = Knowledge(").substringBefore("\n    )\n")
+        assertTrue(stored.contains("ArtistStyleMemory.snapshot(context)"))
+        assertTrue(stored.contains("ArtistLanguageMemory.snapshot(context)"))
+        assertTrue(stored.contains("musicBrainzStyles = runCatching { ListenBrainzSimilar.styleSnapshot(context) }"))
         assertTrue(s.contains("year = iad1tya.echo.music.reco.SuggestionFit.trustedYear("))
         assertTrue(s.contains("group = { id -> if (freshGroup?.contains(id) == false) 1 else 0 },"))
         // A list only known to be secular is judged in the picks; its backfills keep the own-artists rule.

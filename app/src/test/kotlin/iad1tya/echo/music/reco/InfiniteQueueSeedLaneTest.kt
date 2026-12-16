@@ -260,7 +260,9 @@ class InfiniteQueueSeedLaneTest {
         assertTrue(gate.contains("return !GenreLane.isChristianGenre(genre) && GenreLane.styleFamily(genre) != GenreLane.STYLE_WORSHIP"))
         // the seed artist's own page, once per queue, a week of cache, nothing new offline or with Data Saver, in the background
         assertTrue(gate.contains("if (st.seedStudied.compareAndSet(false, true)) {"))
-        assertTrue(gate.contains("st.seedStudy = scope.launch(Dispatchers.IO + SilentHandler) { studySeedArtist(seed.name, seedId, generation) }"))
+        // row 1410: the same job also asks the seed artist's sub-genre (MusicBrainz tags), so every bounded wait on the study covers it
+        assertTrue(gate.contains("st.seedStudy = scope.launch(Dispatchers.IO + SilentHandler) {"))
+        assertTrue(gate.contains("listOf(seed.name)) } }\n                    }\n                    studySeedArtist(seed.name, seedId, generation)\n                }"))
         assertTrue(gate.contains("if (runCatching { iad1tya.echo.music.reco.SeedArtistStudy.isFresh(this, browseId) }.getOrDefault(true)) return"))
         assertTrue(gate.contains("iad1tya.echo.music.utils.ArtistPageCache.load(this, browseId)"))
         assertTrue(gate.contains("if (!isNetworkConnected.value || dataStore.get(iad1tya.echo.music.constants.DataSaverEnabledKey, false)) return"))
