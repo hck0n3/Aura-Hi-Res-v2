@@ -73,7 +73,7 @@ class ExoDownloadService : DownloadService(
             DownloadService.ACTION_REMOVE_ALL_DOWNLOADS -> GuestProfile.guestDownloadIds(this).forEach { downloadManager.removeDownload(it) }
             else -> return intent
         }
-        Toast.makeText(this, "No disponible en modo invitado", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, getString(R.string.guest_not_available), Toast.LENGTH_SHORT).show()
         return Intent(intent).setAction(DownloadService.ACTION_INIT)
     }
 

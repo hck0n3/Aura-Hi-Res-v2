@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="guest_mode">Modo invitado</string>
+    <string name="guest_mode_exit">Salir del modo invitado</string>
+    <string name="guest_mode_enter_desc">Un perfil nuevo que no toca tu cuenta ni tus recomendaciones</string>
+    <string name="guest_mode_exit_desc">Volver a tu perfil y a tu cuenta</string>
+    <string name="guest_badge">Invitado</string>
+    <string name="guest_not_available">No disponible en modo invitado</string>
+    <string name="guest_dialog_exit_body">Vuelves a tu perfil y a tu cuenta tal como los dejaste. Todo lo del invitado (historial, me gusta, listas y recomendaciones) se borrará. La música se detendrá y la app se reiniciará.</string>
+    <string name="guest_dialog_enter_body">Aura se abrirá como un perfil nuevo, sin tu cuenta, tu historial, tus me gusta ni tus recomendaciones. Nada de lo que se escuche como invitado llega a tu perfil ni a tu cuenta, y se borra al salir. La música se detendrá y la app se reiniciará.</string>
+    <string name="guest_dialog_exit_confirm">Salir</string>
+    <string name="guest_dialog_enter_confirm">Entrar</string>
+</resources>

@@ -301,7 +301,7 @@ private fun SettingDialogeBody(
         }
         if (guest) {
             Text(
-                text = "Modo invitado",
+                text = stringResource(R.string.guest_mode),
                 style = AuraType.RowSubtitle,
                 color = mutedColor,
                 modifier = Modifier.padding(horizontal = 8.dp),
@@ -500,10 +500,10 @@ private fun SettingDialogeBody(
             glass = true,
             items = listOf(
                 Material3SettingsItem(
-                    title = { Text(if (guest) "Salir del modo invitado" else "Modo invitado") },
+                    title = { Text(stringResource(if (guest) R.string.guest_mode_exit else R.string.guest_mode)) },
                     description = {
                         Text(
-                            if (guest) "Volver a tu perfil y a tu cuenta" else "Un perfil nuevo que no toca tu cuenta ni tus recomendaciones",
+                            stringResource(if (guest) R.string.guest_mode_exit_desc else R.string.guest_mode_enter_desc),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -716,8 +716,8 @@ private fun SettingDialogeDialBody(
                 fill = AuraDialIndigo,
                 first = true,
                 last = false,
-                title = { Text(if (guest) "Salir del modo invitado" else "Modo invitado") },
-                description = { Text(if (guest) "Volver a tu perfil y a tu cuenta" else "Un perfil nuevo que no toca tu cuenta ni tus recomendaciones") },
+                title = { Text(stringResource(if (guest) R.string.guest_mode_exit else R.string.guest_mode)) },
+                description = { Text(stringResource(if (guest) R.string.guest_mode_exit_desc else R.string.guest_mode_enter_desc)) },
                 onClick = onGuestMode,
             )
             SettingDialogeDialRow(
@@ -845,7 +845,7 @@ private fun SettingDialogeDialHeader(
                     maxLines = 2,
                     overflow = AuraDefaultOverflow,
                 )
-                val line = if (guest) "Modo invitado" else if (isLoggedIn) accountEmail else stringResource(R.string.account)
+                val line = if (guest) stringResource(R.string.guest_mode) else if (isLoggedIn) accountEmail else stringResource(R.string.account)
                 if (line.isNotBlank()) {
                     Text(
                         text = line,
