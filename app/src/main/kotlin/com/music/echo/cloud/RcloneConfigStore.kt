@@ -56,7 +56,7 @@ object RcloneConfigFiles {
         return false
     }
 
-    fun dir(context: Context): File = File(context.noBackupFilesDir, DIR)
+    fun dir(context: Context): File = File(context.noBackupFilesDir, DIR).let(iad1tya.echo.music.utils.GuestProfile::dir)
 }
 
 /** Pure: the password wrapped by a keystore key, stored as `version | ivLength | iv | ciphertext+tag`. */

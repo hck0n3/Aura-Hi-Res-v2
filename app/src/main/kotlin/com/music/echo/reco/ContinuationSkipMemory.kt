@@ -62,11 +62,11 @@ object ContinuationSkipMemory {
     }
 
     private fun read(context: Context): Map<String, String> =
-        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).all
+        context.applicationContext.getSharedPreferences(iad1tya.echo.music.utils.GuestProfile.prefsName(PREFS), Context.MODE_PRIVATE).all
             .mapNotNull { (k, v) -> (v as? String)?.let { k to it } }.toMap()
 
     private fun write(context: Context, entries: Map<String, String>) {
-        val editor = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear()
+        val editor = context.applicationContext.getSharedPreferences(iad1tya.echo.music.utils.GuestProfile.prefsName(PREFS), Context.MODE_PRIVATE).edit().clear()
         entries.forEach { (k, v) -> editor.putString(k, v) }
         editor.apply()
     }

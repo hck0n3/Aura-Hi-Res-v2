@@ -1,0 +1,200 @@
+package iad1tya.echo.music.utils
+
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.preferencesOf
+import iad1tya.echo.music.constants.AccountChannelHandleKey
+import iad1tya.echo.music.constants.AccountEmailKey
+import iad1tya.echo.music.constants.AccountNameKey
+import iad1tya.echo.music.constants.AudioQualityKey
+import iad1tya.echo.music.constants.DarkModeKey
+import iad1tya.echo.music.constants.DataSyncIdKey
+import iad1tya.echo.music.constants.DislikedItemsKey
+import iad1tya.echo.music.constants.ImportedPlaylistIdsKey
+import iad1tya.echo.music.constants.InnerTubeCookieKey
+import iad1tya.echo.music.constants.LastFMSessionKey
+import iad1tya.echo.music.constants.ListenBrainzTokenKey
+import iad1tya.echo.music.constants.ListenTogetherSessionTokenKey
+import iad1tya.echo.music.constants.OnboardingArtistsDoneKey
+import iad1tya.echo.music.constants.OnboardingGenresKey
+import iad1tya.echo.music.constants.PinnedPodcastsKey
+import iad1tya.echo.music.constants.ProxyPasswordKey
+import iad1tya.echo.music.constants.SpotifyLinkedPlaylistIdsKey
+import iad1tya.echo.music.constants.UseLoginForBrowse
+import iad1tya.echo.music.constants.VisitorDataKey
+import iad1tya.echo.music.constants.WeeklyDiscoveryHistoryKey
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Registry row 1305 (owner 2026-12-16: «que la aplicación me permita tener un modo invitado… como tener un perfil nuevo de Aura, para
+ * no dañar mi algoritmo ni nada de mi cuenta, totalmente independiente y separado… se pueda cambiar desde el menú flotante que sale
+ * al tocar el avatar»).
+ */
+class GuestProfileGuardTest {
+    private val root: File = generateSequence(File("").absoluteFile) { it.parentFile }
+        .firstOrNull { File(it, "settings.gradle.kts").isFile } ?: error("repo root not found")
+
+    private fun main(path: String): String {
+        val f = File(root, "app/src/main/kotlin/com/music/echo/$path")
+        assertTrue("$path moved: update this test", f.isFile)
+        return f.readText()
+    }
+
+    // ── The database ──────────────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun `the guest has its own database file and the owner keeps song db`() {
+        assertEquals("song.db", GuestProfile.dbNameFor(guest = false))
+        assertEquals("song_guest.db", GuestProfile.dbNameFor(guest = true))
+        val module = main("di/AppModule.kt")
+        assertTrue(module.contains(".databaseBuilder(context, InternalDatabase::class.java, iad1tya.echo.music.utils.GuestProfile.dbName())"))
+        assertFalse("no other builder Hilt injects", module.contains("InternalDatabase.DB_NAME)"))
+        // The profile is read before anything is opened, and fixed for the process.
+        val app = main("App.kt")
+        val attach = app.substringAfter("override fun attachBaseContext(base: Context) {").substringBefore("\n    }\n")
+        assertTrue(attach.indexOf("iad1tya.echo.music.utils.GuestProfile.init(base)") in 0 until attach.indexOf("super.attachBaseContext("))
+        val profile = main("utils/GuestProfile.kt")
+        assertTrue(profile.contains("var active: Boolean = false\n        private set"))
+    }
+
+    @Test
+    fun `the learning stores are the profile's own`() {
+        assertEquals("artist_style_memory", GuestProfile.prefsNameFor("artist_style_memory", guest = false))
+        assertEquals("artist_style_memory__guest", GuestProfile.prefsNameFor("artist_style_memory", guest = true))
+        for (path in listOf(
+            "reco/ArtistStyleMemory.kt", "reco/ArtistLanguageMemory.kt", "reco/SeedArtistStudy.kt", "playback/PendingLikeDownloads.kt",
+        )) {
+            assertTrue(path, main(path).contains("getSharedPreferences(iad1tya.echo.music.utils.GuestProfile.prefsName(PREFS), Context.MODE_PRIVATE)"))
+        }
+        assertEquals(2, Regex("""GuestProfile\.prefsName\(PREFS\)""").findAll(main("reco/ContinuationSkipMemory.kt")).count())
+        assertTrue(main("feature/radio/RadioStore.kt").contains("GuestProfile.prefsName(PREFERENCES)"))
+        assertTrue(main("reco/QuickSkipLog.kt").contains("File(iad1tya.echo.music.utils.GuestProfile.dir(context.applicationContext.filesDir), FILE_NAME)"))
+        assertTrue(main("utils/AccountPush.kt").contains("File(GuestProfile.dir(it.noBackupFilesDir), FILE_NAME)"))
+        // The saved queue, player state and no-repeat memory: every one of the service's files goes through the profile's folder.
+        val service = main("playback/MusicService.kt")
+        assertTrue(service.contains("private val profileFilesDir: java.io.File get() = iad1tya.echo.music.utils.GuestProfile.dir(filesDir)"))
+        assertFalse("no saved file left in the owner's folder", Regex("""(?<!profile)[fF]ilesDir\.resolve\(""").containsMatchIn(service))
+        assertTrue(main("cloud/RcloneConfigStore.kt").contains("File(context.noBackupFilesDir, DIR).let(iad1tya.echo.music.utils.GuestProfile::dir)"))
+    }
+
+    // ── Settings and the account ─────────────────────────────────────────────────────────────────
+
+    @Test
+    fun `the guest settings are their own file and start without the account, credentials or taste`() {
+        val store = main("utils/DataStore.kt")
+        assertTrue("the owner's file keeps its name", Regex("preferencesDataStore\\(\\s*name\\s*=\\s*\"settings\"").containsMatchIn(store))
+        assertTrue(store.contains("preferencesDataStore(name = GuestProfile.GUEST_SETTINGS)"))
+        assertTrue(store.contains("if (GuestProfile.active) applicationContext.rawGuestSettingsDataStore else applicationContext.rawSettingsDataStore"))
+
+        // The names in NOT_COPIED are the real keys' names.
+        val dropped = listOf<Preferences.Key<*>>(
+            InnerTubeCookieKey, VisitorDataKey, DataSyncIdKey, AccountNameKey, AccountEmailKey, AccountChannelHandleKey, UseLoginForBrowse,
+            LastFMSessionKey, ListenBrainzTokenKey, ListenTogetherSessionTokenKey, SpotifyLinkedPlaylistIdsKey, ImportedPlaylistIdsKey,
+            DislikedItemsKey, OnboardingGenresKey, OnboardingArtistsDoneKey, WeeklyDiscoveryHistoryKey, PinnedPodcastsKey,
+            iad1tya.echo.music.constants.LibraryPinsKey, iad1tya.echo.music.utils.SavedExternalListsKey,
+            iad1tya.echo.music.backup.AutoBackupEnabledKey, iad1tya.echo.music.devicesync.DeviceSyncCodeKey,
+            iad1tya.echo.music.utils.ImportFollowsAccounts.OwnerKey,
+        )
+        dropped.forEach { assertTrue(it.name, it.name in GuestProfile.NOT_COPIED) }
+        // Every encrypted credential but the proxy's password (a network setting the guest still needs to play).
+        (sensitiveKeyNamesForTest() - ProxyPasswordKey.name).forEach { assertTrue(it, it in GuestProfile.NOT_COPIED) }
+
+        val owner = preferencesOf(
+            InnerTubeCookieKey to "SAPISID=abc; SID=def",
+            VisitorDataKey to "v",
+            AccountEmailKey to "owner@example.com",
+            LastFMSessionKey to "s",
+            DislikedItemsKey to "x",
+            DarkModeKey to "ON",
+            AudioQualityKey to "HIGH",
+        )
+        val guest = GuestProfile.guestCopyOf(owner)
+        assertNull("no account cookie in the guest", guest[InnerTubeCookieKey])
+        assertNull(guest[VisitorDataKey])
+        assertNull(guest[AccountEmailKey])
+        assertNull(guest[LastFMSessionKey])
+        assertNull(guest[DislikedItemsKey])
+        assertEquals("the sound and the look stay as the owner has them", "ON", guest[DarkModeKey])
+        assertEquals("HIGH", guest[AudioQualityKey])
+        assertEquals("the owner's copy is not changed", "SAPISID=abc; SID=def", owner[InnerTubeCookieKey])
+    }
+
+    @Test
+    fun `no account cookie is applied in the guest profile, whoever sets one`() {
+        val youTube = File(root, "innertube/src/main/kotlin/com/music/innertube/YouTube.kt").readText()
+        assertTrue(youTube.contains("var signedOutOnly: Boolean = false"))
+        val cookie = youTube.substringAfter("    var cookie: String?").substringBefore("    var proxy: Proxy?")
+        assertTrue(cookie.contains("val applied = if (signedOutOnly) null else value"))
+        assertTrue(cookie.contains("innerTube.cookie = applied"))
+        assertTrue(cookie.contains("NewPipeExtractor.setTokens(applied)"))
+        assertFalse(cookie.contains("innerTube.cookie = value"))
+        assertTrue(youTube.contains("innerTube.dataSyncId = if (signedOutOnly) null else value"))
+        val app = main("App.kt")
+        val onCreate = app.substringAfter("override fun onCreate() {")
+        assertTrue(onCreate.indexOf("YouTube.signedOutOnly = true") in 0 until onCreate.indexOf("dataStore.data"))
+        assertTrue(onCreate.contains("if (iad1tya.echo.music.utils.GuestProfile.active) {\n            YouTube.signedOutOnly = true"))
+    }
+
+    @Test
+    fun `scrobbling, device sync, automatic backup, restore and the release radar do nothing for the guest`() {
+        val scrobble = main("utils/ScrobbleManager.kt")
+        assertTrue(scrobble.contains("private fun lastFmActive() = !GuestProfile.active && "))
+        assertTrue(scrobble.contains("private fun listenBrainzActive() = !GuestProfile.active && "))
+        val sync = main("devicesync/DeviceSyncEngine.kt").substringAfter("val (groupId, by) = when {").substringBefore("normalized != null ->")
+        assertTrue("never paired as the guest", sync.contains("iad1tya.echo.music.utils.GuestProfile.active -> null to DeviceSyncHub.PairedBy.None"))
+        val backup = main("backup/AutoBackupWorker.kt").substringAfter("override suspend fun doWork()").substringBefore("runLock.withLock")
+        assertTrue(backup.contains("if (iad1tya.echo.music.utils.GuestProfile.active) return@withContext Result.success()"))
+        val restore = main("viewmodels/BackupRestoreViewModel.kt").substringAfter("fun restore(context: Context, uri: Uri) {").substringBefore("viewModelScope.launch")
+        assertTrue(restore.contains("if (iad1tya.echo.music.utils.GuestProfile.active) {"))
+        assertTrue(restore.contains("return"))
+        val radar = main("releaseradar/ReleaseRadarWorker.kt").substringAfter("private suspend fun runLocked()").substringBefore("val database")
+        assertTrue(radar.contains("if (iad1tya.echo.music.utils.GuestProfile.active) return@withContext true"))
+        val list = main("releaseradar/RadarPlaylist.kt").substringAfter("private suspend fun build(context: Context) {").substringBefore("val database")
+        assertTrue(list.contains("if (iad1tya.echo.music.utils.GuestProfile.active) return"))
+    }
+
+    // ── Switching ─────────────────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun `switching stops playback, starts a fresh guest, saves the choice and restarts, and never touches the licence`() {
+        val profile = main("utils/GuestProfile.kt")
+        val switch = profile.substringAfter("fun switchTo(context: Context, guest: Boolean) {")
+        val stop = switch.indexOf("app.stopService(Intent(app, MusicService::class.java))")
+        val discard = switch.indexOf("discardGuestData(app)")
+        val seed = switch.indexOf("app.seedGuestSettings()")
+        val save = switch.indexOf("putBoolean(KEY_ACTIVE, guest).commit()")
+        val restart = switch.indexOf("exitProcess(0)")
+        assertTrue(stop in 0 until discard && discard < seed && seed < save && save < restart)
+        // Leftovers go only in the owner's profile, where the guest's files are not open.
+        assertTrue(profile.substringAfter("fun discardGuestData(context: Context) {").contains("if (active) return"))
+        val app = main("App.kt").substringAfter("override fun onCreate() {")
+        assertTrue(app.contains("} else {\n            applicationScope.launch(Dispatchers.IO) { iad1tya.echo.music.utils.GuestProfile.discardGuestData(this@App) }"))
+        // The licence has its own preferences and is never gated, reset or read here.
+        assertFalse(profile.lowercase().contains("license."))
+        assertFalse(profile.contains("LicenseManager"))
+        assertFalse("jr_license" in GuestProfile.NOT_COPIED)
+    }
+
+    @Test
+    fun `the avatar menu offers the guest mode and its exit, with a confirmation, and the top bar shows it`() {
+        val sheet = main("ui/screens/SettingDialoge.kt")
+        assertTrue(sheet.contains("if (askGuestSwitch) iad1tya.echo.music.ui.component.GuestModeConfirmDialog(onDismiss = { askGuestSwitch = false })"))
+        assertTrue(sheet.contains("val onGuestMode: () -> Unit = { ActionLog.tap(ActionId.SETDLG_GUEST_MODE); askGuestSwitch = true }"))
+        // Both bodies (the classic list, also on the TV, and the phone's «C · Dial»).
+        assertEquals(2, Regex("""title = \{ Text\(if \(guest\) "Salir del modo invitado" else "Modo invitado"\) \}""").findAll(sheet).count())
+        assertEquals(2, Regex("""onClick = onGuestMode,""").findAll(sheet).count())
+        assertTrue("never signed in as the guest", sheet.contains("!guest && innerTubeCookie.isNotEmpty()"))
+        assertTrue("no «Iniciar sesión» for the guest", sheet.contains("} else if (!guest) {") && sheet.contains("if (!isLoggedIn && !guest) {"))
+        assertTrue("the header says it", sheet.contains("val line = if (guest) \"Modo invitado\""))
+        val dialog = main("ui/component/GuestModeDialog.kt")
+        assertTrue(dialog.contains("AuraAlertDialog("))
+        assertTrue(dialog.contains("GuestProfile.switchTo(context, guest = !leaving)"))
+        assertTrue("the confirmation says the guest's data goes on exit", dialog.contains("se borra al salir") && dialog.contains("se borrará"))
+        val bar = main("ui/newui/AuraShell.kt").substringAfter("if (showAccount) {")
+        assertTrue(bar.indexOf("if (iad1tya.echo.music.utils.GuestProfile.active) {") in 0 until bar.indexOf("text = \"Invitado\","))
+    }
+}

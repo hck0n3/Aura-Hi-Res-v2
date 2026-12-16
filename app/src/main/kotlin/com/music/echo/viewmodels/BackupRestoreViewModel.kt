@@ -189,6 +189,11 @@ class BackupRestoreViewModel @Inject constructor(
     }
 
     fun restore(context: Context, uri: Uri) {
+        // Guest mode: a restore writes shared preferences and the saved queue; the guest never does it.
+        if (iad1tya.echo.music.utils.GuestProfile.active) {
+            Toast.makeText(context, "No disponible en modo invitado", Toast.LENGTH_SHORT).show()
+            return
+        }
         // Runs entirely off the main thread (zip decompress + validation + full-DB copy + restart) so a
         // large restore never ANRs. Strategy that "never corrupts / never silently fails":
         //   1. EXTRACT every entry to a private TEMP file — nothing live is touched yet.

@@ -73,7 +73,8 @@ object AppModule {
     fun provideInternalDatabase(
         @ApplicationContext context: Context,
     ): InternalDatabase = Room
-        .databaseBuilder(context, InternalDatabase::class.java, InternalDatabase.DB_NAME)
+        // Guest mode: song_guest.db while the guest profile is active, song.db otherwise (GuestProfile.dbName).
+        .databaseBuilder(context, InternalDatabase::class.java, iad1tya.echo.music.utils.GuestProfile.dbName())
         .addMigrations(
             iad1tya.echo.music.db.MIGRATION_1_2,
             iad1tya.echo.music.db.MIGRATION_21_24,

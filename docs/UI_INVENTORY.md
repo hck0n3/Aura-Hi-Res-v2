@@ -307,6 +307,15 @@ pantalla y resetea la barra superior (`MainActivity.kt:1358-1362`, `:1503-1507`)
 >   en su página (Desactivada / Cada día / Cada 3 días / Cada semana). La flecha de desplegar desaparece (ya no hace falta).
 > - **APP**: las mismas 7 filas, en el mismo orden y con el mismo destino, con cuadrado de color; «Acerca de» con la versión.
 
+> **Modo invitado (fila 1305, dueño 2026-12-16)** — en las dos versiones de la hoja (la clásica, que es también la de la TV
+> desde «Cuenta», y la «C · Dial»), primera fila de **«App»**: **«Modo invitado»** *(hardcoded)* — desc. «Un perfil nuevo que
+> no toca tu cuenta ni tus recomendaciones» → confirmación (`GuestModeConfirmDialog`, la ventana `AuraAlertDialog` de siempre:
+> «Cancelar» / «Entrar») → la app se reinicia como invitado. Con el invitado activo la misma fila dice **«Salir del modo
+> invitado»** — desc. «Volver a tu perfil y a tu cuenta» → confirmación («Cancelar» / «Salir»; avisa de que lo del invitado se
+> borra) → la app se reinicia en el perfil del dueño. Mientras dura: la cabecera dice **«Modo invitado»**, la barra de arriba del
+> diseño nuevo muestra la etiqueta **«Invitado»** junto al botón de cuenta, y no se ofrecen «Iniciar sesión» ni las filas de
+> cuenta (el invitado nunca tiene sesión). Nada se quita para el dueño: las 7 filas de «App» siguen iguales debajo de la nueva.
+
 ## 1.9 Diálogos del esqueleto (arranque)
 
 ### `WelcomeDialog` — el recorrido («tour») de la bienvenida

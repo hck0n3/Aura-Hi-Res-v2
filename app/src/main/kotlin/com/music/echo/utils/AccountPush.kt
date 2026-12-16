@@ -563,7 +563,7 @@ object AccountPush {
         }
     }
 
-    private fun file(): File? = appContext?.let { File(it.noBackupFilesDir, FILE_NAME) }
+    private fun file(): File? = appContext?.let { File(GuestProfile.dir(it.noBackupFilesDir), FILE_NAME) }
 
     /** Call inside [lock]. */
     private fun ensureLoaded() {

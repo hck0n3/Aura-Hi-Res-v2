@@ -22,7 +22,7 @@ import org.json.JSONObject
  */
 internal class RadioStore(private val preferences: SharedPreferences) {
     constructor(context: Context) : this(
-        context.applicationContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE),
+        context.applicationContext.getSharedPreferences(iad1tya.echo.music.utils.GuestProfile.prefsName(PREFERENCES), Context.MODE_PRIVATE),
     )
 
     fun observeFavorites() = observeStations(KEY_FAVORITES)

@@ -116,9 +116,14 @@ fun SettingDialoge(
     homeViewModel: HomeViewModel,
 ) {
     val (innerTubeCookie, _) = rememberPreference(InnerTubeCookieKey, "")
+    // Guest mode: never signed in, whatever the guest's settings hold (requests run signed out, YouTube.signedOutOnly).
+    val guest = iad1tya.echo.music.utils.GuestProfile.active
     val isLoggedIn = remember(innerTubeCookie) {
-        innerTubeCookie.isNotEmpty() && "SAPISID" in parseCookieString(innerTubeCookie)
+        !guest && innerTubeCookie.isNotEmpty() && "SAPISID" in parseCookieString(innerTubeCookie)
     }
+    var askGuestSwitch by remember { mutableStateOf(false) }
+    if (askGuestSwitch) iad1tya.echo.music.ui.component.GuestModeConfirmDialog(onDismiss = { askGuestSwitch = false })
+    val onGuestMode: () -> Unit = { ActionLog.tap(ActionId.SETDLG_GUEST_MODE); askGuestSwitch = true }
 
     val (accountEmail, _) = rememberPreference(AccountEmailKey, "")
     val accountName by homeViewModel.accountName.collectAsState()
@@ -173,6 +178,8 @@ fun SettingDialoge(
                     onYtmSyncChange = onYtmSyncChange,
                     onDismissRequest = onDismissRequest,
                     onNavigate = onNavigate,
+                    guest = guest,
+                    onGuestMode = onGuestMode,
                 )
             } else BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val tight = maxHeight < 720.dp
@@ -192,6 +199,8 @@ fun SettingDialoge(
                     tight = tight,
                     allowScroll = maxHeight < 560.dp,
                     panelStyle = true,
+                    guest = guest,
+                    onGuestMode = onGuestMode,
                 )
             }
         }
@@ -221,6 +230,8 @@ fun SettingDialoge(
                     onNavigate = onNavigate,
                     tight = tight,
                     allowScroll = maxHeight < 560.dp,
+                    guest = guest,
+                    onGuestMode = onGuestMode,
                 )
             }
             if (premium) {
@@ -265,6 +276,8 @@ private fun SettingDialogeBody(
     allowScroll: Boolean,
     // Bottom glass panel (like the "…" menu): no centred title + close button, the handle closes it.
     panelStyle: Boolean = false,
+    guest: Boolean = false,
+    onGuestMode: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val vPad = if (tight) 8.dp else 16.dp
@@ -284,6 +297,14 @@ private fun SettingDialogeBody(
                 style = AuraType.RowTitle,
                 color = primaryColor,
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            )
+        }
+        if (guest) {
+            Text(
+                text = "Modo invitado",
+                style = AuraType.RowSubtitle,
+                color = mutedColor,
+                modifier = Modifier.padding(horizontal = 8.dp),
             )
         }
         if (!panelStyle) Row(
@@ -458,7 +479,7 @@ private fun SettingDialogeBody(
                 glass = true,
                 items = prefItems,
             )
-        } else {
+        } else if (!guest) {
             Material3SettingsGroup(
                 title = "Cuenta",
                 compact = true,
@@ -478,6 +499,18 @@ private fun SettingDialogeBody(
             compact = true,
             glass = true,
             items = listOf(
+                Material3SettingsItem(
+                    title = { Text(if (guest) "Salir del modo invitado" else "Modo invitado") },
+                    description = {
+                        Text(
+                            if (guest) "Volver a tu perfil y a tu cuenta" else "Un perfil nuevo que no toca tu cuenta ni tus recomendaciones",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    icon = painterResource(R.drawable.person),
+                    onClick = onGuestMode,
+                ),
                 Material3SettingsItem(
                     title = { Text("Actualizaciones") },
                     description = {
@@ -572,6 +605,8 @@ private fun SettingDialogeDialBody(
     onYtmSyncChange: (Boolean) -> Unit,
     onDismissRequest: () -> Unit,
     onNavigate: (String) -> Unit,
+    guest: Boolean,
+    onGuestMode: () -> Unit,
 ) {
     val context = LocalContext.current
     // The frequency the sync page stores and shows as chosen (YtmSyncScreen), worded as that page's options.
@@ -593,6 +628,7 @@ private fun SettingDialogeDialBody(
             accountName = accountName,
             accountEmail = accountEmail,
             accountImageUrl = accountImageUrl,
+            guest = guest,
             onClose = { ActionLog.tap(ActionId.SETDLG_CLOSE); onDismissRequest() },
             onLogin = { ActionLog.tap(ActionId.SETDLG_LOGIN); onNavigate("login") },
         )
@@ -676,9 +712,18 @@ private fun SettingDialogeDialBody(
         AuraSettingsDialLabel("App")
         Column(Modifier.padding(horizontal = AURA_BITCHORD_GUTTER)) {
             SettingDialogeDialRow(
+                icon = R.drawable.person,
+                fill = AuraDialIndigo,
+                first = true,
+                last = false,
+                title = { Text(if (guest) "Salir del modo invitado" else "Modo invitado") },
+                description = { Text(if (guest) "Volver a tu perfil y a tu cuenta" else "Un perfil nuevo que no toca tu cuenta ni tus recomendaciones") },
+                onClick = onGuestMode,
+            )
+            SettingDialogeDialRow(
                 icon = R.drawable.update,
                 fill = AuraDialBlue,
-                first = true,
+                first = false,
                 last = false,
                 title = { Text("Actualizaciones") },
                 description = { Text("Cambios de esta versión y nuevas actualizaciones") },
@@ -751,6 +796,7 @@ private fun SettingDialogeDialHeader(
     accountName: String,
     accountEmail: String,
     accountImageUrl: String?,
+    guest: Boolean,
     onClose: () -> Unit,
     onLogin: () -> Unit,
 ) {
@@ -799,7 +845,7 @@ private fun SettingDialogeDialHeader(
                     maxLines = 2,
                     overflow = AuraDefaultOverflow,
                 )
-                val line = if (isLoggedIn) accountEmail else stringResource(R.string.account)
+                val line = if (guest) "Modo invitado" else if (isLoggedIn) accountEmail else stringResource(R.string.account)
                 if (line.isNotBlank()) {
                     Text(
                         text = line,
@@ -836,7 +882,7 @@ private fun SettingDialogeDialHeader(
                 }
             }
         }
-        if (!isLoggedIn) {
+        if (!isLoggedIn && !guest) {
             Spacer(Modifier.height(10.dp))
             Row(
                 verticalAlignment = Alignment.CenterVertically,

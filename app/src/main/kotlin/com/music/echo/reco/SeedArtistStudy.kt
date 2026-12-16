@@ -23,7 +23,7 @@ object SeedArtistStudy {
     /** A Christian mark is forgotten after this long unless a newer reading of the page renews it (review: never «forever»). */
     const val CHRISTIAN_TTL_MS = 30L * 24 * 60 * 60 * 1000
 
-    private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private fun prefs(context: Context) = context.getSharedPreferences(iad1tya.echo.music.utils.GuestProfile.prefsName(PREFS), Context.MODE_PRIVATE)
 
     /** Pure: whether something stored at [at] is still younger than [ttl] at [now]. */
     fun fresh(at: Long?, now: Long, ttl: Long = TTL_MS): Boolean = at != null && now - at in 0 until ttl

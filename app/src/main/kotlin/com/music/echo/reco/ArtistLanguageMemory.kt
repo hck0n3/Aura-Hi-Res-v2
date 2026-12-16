@@ -40,7 +40,7 @@ object ArtistLanguageMemory {
     fun merged(memory: Memory, observations: List<Pair<String, String>>, maxArtists: Int = MAX_ARTISTS): Memory =
         ArtistStyleMemory.merged(memory, observations, maxArtists)
 
-    private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private fun prefs(context: Context) = context.getSharedPreferences(iad1tya.echo.music.utils.GuestProfile.prefsName(PREFS), Context.MODE_PRIVATE)
 
     /** One disk read; call off the main thread, once per batch. */
     fun snapshot(context: Context): Memory =

@@ -76,6 +76,8 @@ val Context.applicationScope: CoroutineScope
 class App : Application(), SingletonImageLoader.Factory, androidx.work.Configuration.Provider {
 
     override fun attachBaseContext(base: Context) {
+        // Guest mode: the profile is chosen before any database, DataStore or preference is opened.
+        iad1tya.echo.music.utils.GuestProfile.init(base)
         super.attachBaseContext(localeAwareContext(base))
     }
 
@@ -127,6 +129,14 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
 
     override fun onCreate() {
         super.onCreate()
+
+        // Guest mode: every request runs signed out (the owner's cookie stays stored, untouched); back in the owner's
+        // profile, the last guest's files are deleted.
+        if (iad1tya.echo.music.utils.GuestProfile.active) {
+            YouTube.signedOutOnly = true
+        } else {
+            applicationScope.launch(Dispatchers.IO) { iad1tya.echo.music.utils.GuestProfile.discardGuestData(this@App) }
+        }
 
         // Durable push of the user's own taps (unlike, "No me gusta", un-save, library removal) to their
         // account: remember the context and, off the main thread, re-arm the retry if something is pending.

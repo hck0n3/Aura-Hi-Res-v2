@@ -247,6 +247,8 @@ class DeviceSyncEngine(private val service: MusicService) : DeviceSyncHub.Contro
                 // A typed code wins; otherwise the license pairs the buyer's devices on its own.
                 val normalized = SyncCode.normalize(code)
                 val (groupId, by) = when {
+                    // Guest mode: never paired, so nothing the guest does reaches the owner's other devices.
+                    iad1tya.echo.music.utils.GuestProfile.active -> null to DeviceSyncHub.PairedBy.None
                     normalized != null -> SyncCode.groupId(normalized) to DeviceSyncHub.PairedBy.Code
                     auto.toBoolean() && autoGroup.isNotEmpty() -> autoGroup to DeviceSyncHub.PairedBy.License
                     else -> null to DeviceSyncHub.PairedBy.None
