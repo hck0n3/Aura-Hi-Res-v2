@@ -1671,7 +1671,7 @@ fun AuraHomeScreen(
                                         val songRows = visibleFavorites
                                         val songRow: @Composable (Int) -> Unit = { index ->
                                             val originalSong = songRows[index]
-                                            val song by database.song(originalSong.id)
+                                            val song by remember(originalSong.id) { database.song(originalSong.id) }
                                                 .collectAsState(initial = originalSong)
                                             val current = song ?: originalSong
                                             AuraSongRow(
