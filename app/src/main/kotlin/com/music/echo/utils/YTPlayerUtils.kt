@@ -587,6 +587,9 @@ object YTPlayerUtils {
         var ntrMs: Long = 0        // n-transform wall time (EJS solver + cipher retry)
         var attempts: Int = 0      // resolvePlaybackData attempts (1 + guest/anonymous retries)
         var winner: String? = null // source that served: "qobuz" / "saavn" / a YouTube client name
+        // Row 1450: who gave the winning link — "newpipe" (the extractor, whose link names ITS client in `c=`, e.g. VISIONOS)
+        // or "player" (the /player answer of [winner]). Without it «winner=ANDROID_VR» read as if the link were ANDROID_VR's.
+        var urlSource: String? = null
         var success: Boolean = false
         // T21 (row 983, part 1): not telemetry — this resolve's early NewPipe extraction, riding the per-resolve object
         // that already reaches every step (findUrlOrNull via resolvePlaybackData, and the rescue). See [EarlyNewPipe].
@@ -602,7 +605,7 @@ object YTPlayerUtils {
             val line = "id=$videoId total=${total}ms ok=$success db=${ms(dbMs)} sts=${ms(stsMs)} " +
                 "pot=${potMs}ms qobuz=${ms(qobuzMs)} saavn=${ms(saavnMs)} " +
                 "clients=$playerCalls player=${playerMs}ms url=${urlMs}ms " +
-                "head=${headCount}x/${headMs}ms ntr=${ntrMs}ms attempts=$attempts winner=${winner ?: "-"}"
+                "head=${headCount}x/${headMs}ms ntr=${ntrMs}ms attempts=$attempts winner=${winner ?: "-"} src=${urlSource ?: "-"}"
             Timber.tag(TAG).i("RESOLVE_TIMING %s", line)
             PlaybackLogManager.log(PlaybackLogLevel.INFO, "RESOLVE_TIMING", line)
         }
@@ -1426,6 +1429,7 @@ object YTPlayerUtils {
                 // NewPipe-sourced URLs carry an ALREADY-deobfuscated "n" — re-running the transform
                 // on them scrambles a good value and the fetch 403s. Only transform InnerTube-sourced URLs.
                 val nAlreadyDecoded = urlResult?.nAlreadyDeobfuscated == true
+                timing?.urlSource = if (nAlreadyDecoded) "newpipe" else "player" // row 1450
                 val needsNTransform = !nAlreadyDecoded && (currentClient.useWebPoTokens || streamUrl?.let { Regex("[?&]n=").containsMatchIn(it) } == true)
                 if (needsNTransform) {
                     try {
@@ -2146,6 +2150,23 @@ object YTPlayerUtils {
 
         fun skip(videoId: String, nowMs: Long = SystemClock.elapsedRealtime()): Boolean =
             (skipUntil[videoId] ?: return false) > nowMs
+
+        /**
+         * Row 1450 (owner 2026-12-16, beta1 log: FETCH 403 `c=VISIONOS`, DEAD_URL_REFRESH, the refresh resolved and the
+         * retried load got 403 `c=VISIONOS` again 1.4 s later): the load retried in place after a refused link
+         * (StreamLoadErrorPolicy) re-resolved through the extractor again, because one refusal alone changes nothing
+         * ([note]) — so it got another extractor link of the same kind and was refused again, and the song failed when the
+         * player reached it. That one retry, and any refresh of [videoId] within [RETRY_SKIP_MS] (the window in which the
+         * resolver treats a resolve as that retry, `deadLinkItags`), takes the player response's link instead. Still counts
+         * as a refusal for [note].
+         */
+        fun refusedInPlace(videoId: String, nowMs: Long = SystemClock.elapsedRealtime()) {
+            note(videoId, nowMs)
+            skipUntil.merge(videoId, nowMs + RETRY_SKIP_MS) { a, b -> maxOf(a, b) }
+        }
+
+        /** Row 1450: same as the resolver's `deadLinkItags` freshness (StreamResolution.kt, 60 s). */
+        internal const val RETRY_SKIP_MS = 60_000L
     }
 
     data class StreamUrlResult(

@@ -4617,6 +4617,13 @@ class MusicService :
         val nextWindowIndex = player.nextMediaItemIndex
 
         if (consecutivePlaybackErr <= MAX_CONSECUTIVE_ERR && nextWindowIndex != C.INDEX_UNSET) {
+            // Row 1451: every skip after an error, also the ones that stay paused (START_CAUSE below only logs a resume).
+            Timber.tag(TAG).i(
+                "AUTO_SKIP cause=error id=%s errors=%d resume=%b",
+                iad1tya.echo.music.utils.LogRedaction.forLog(player.currentMediaItem?.mediaId),
+                consecutivePlaybackErr,
+                wasPlayWhenReady,
+            )
             player.seekTo(nextWindowIndex, C.TIME_UNSET)
             player.prepare()
 
@@ -6653,6 +6660,8 @@ class MusicService :
         if (player.hasNextMediaItem()) {
             // Manual Next / a song that ended while the list was still loading: step into the list now.
             if (advanceIntoRadioRequested || (resumeAfterSeed && !player.isPlaying)) {
+                // Row 1451: this advance was silent in the shared log.
+                Timber.tag(TAG).i("AUTO_SKIP cause=seed_after_load manualNext=%b state=%d", advanceIntoRadioRequested, player.playbackState)
                 resumeAfterSeed = false
                 advanceIntoRadioRequested = false
                 player.seekToNextMediaItem()
@@ -8880,6 +8889,20 @@ class MusicService :
             startReadyPending = mediaItem?.mediaId
                 ?.takeIf { userStarted && !onlyShowingMirror && !currentSongWasReady }
                 ?.let { it to android.os.SystemClock.elapsedRealtime() }
+            // Row 1451: why the song changed (AUTO = it ended / crossfade, SEEK = a skip by a button, a door of the app or an
+            // error skip, PLAYLIST_CHANGED = a new list or the current item removed). Ids only (rule 4).
+            Timber.tag(TAG).i(
+                "TRANSITION id=%s reason=%s pwr=%b",
+                iad1tya.echo.music.utils.LogRedaction.forLog(mediaItem?.mediaId),
+                when (reason) {
+                    Player.MEDIA_ITEM_TRANSITION_REASON_AUTO -> "AUTO"
+                    Player.MEDIA_ITEM_TRANSITION_REASON_SEEK -> "SEEK"
+                    Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED -> "PLAYLIST_CHANGED"
+                    Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT -> "REPEAT"
+                    else -> reason.toString()
+                },
+                player.playWhenReady,
+            )
         }
         // Review C4 (rule 7): a song change of an unprepared device-sync mirror is another device's, nothing was heard here. None of
         // what follows (style learning, preload, SponsorBlock, video prefetch, no-repeat and shuffle memory, radio pre-seed,
@@ -10040,6 +10063,18 @@ class MusicService :
                         "START_READY id=%s ms=%d",
                         iad1tya.echo.music.utils.LogRedaction.forLog(id),
                         android.os.SystemClock.elapsedRealtime() - atMs,
+                    )
+                    // Row 1451: what can keep a READY song silent (volume, mute, a manual DJ fade still owning it, a crossfade,
+                    // audio focus suppression). Numbers only.
+                    Timber.tag(TAG).i(
+                        "START_STATE id=%s vol=%d user=%d muted=%b dj=%b xf=%b supp=%d",
+                        iad1tya.echo.music.utils.LogRedaction.forLog(id),
+                        (player.volume * 100).toInt(),
+                        if (playerVolumeInitialized) (playerVolume.value * 100).toInt() else -1,
+                        isMuted.value,
+                        manualDjJob?.isActive == true,
+                        isCrossfading,
+                        player.playbackSuppressionReason,
                     )
                 }
             }
@@ -12438,10 +12473,14 @@ class MusicService :
                 val itag = songUrlCache[key]?.url
                     ?.let { runCatching { android.net.Uri.parse(it).getQueryParameter("itag") }.getOrNull() }
                     ?: return@StreamLoadErrorPolicy false
+                // Row 1450: the client the refused link names (`c=`, e.g. VISIONOS from the extractor); never the query itself.
+                val refusedClient = songUrlCache[key]?.url
+                    ?.let { runCatching { android.net.Uri.parse(it).getQueryParameter("c") }.getOrNull() }
                 songUrlCache.remove(key)
                 deadLinkItags[key] = itag to android.os.SystemClock.elapsedRealtime()
-                iad1tya.echo.music.utils.YTPlayerUtils.NewPipeRefusals.note(key)
-                Timber.tag(TAG).i("DEAD_URL_REFRESH id=%s", key)
+                // Row 1450: the retry below takes YouTube's own link, not another extractor link of the kind just refused.
+                iad1tya.echo.music.utils.YTPlayerUtils.NewPipeRefusals.refusedInPlace(key)
+                Timber.tag(TAG).i("DEAD_URL_REFRESH id=%s c=%s itag=%s retry=player_link", key, refusedClient ?: "-", itag)
                 true
             },
         )

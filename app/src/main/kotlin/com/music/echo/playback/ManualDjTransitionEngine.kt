@@ -140,6 +140,15 @@ internal fun MusicService.tryManualDjChange(
                         userVolume = playerVolume.value,
                     )?.let { p.volume = it * sleepFadeGain }
                 }
+                // Row 1451: how each manual DJ change ended (the volume it left, and whether the new song was sounding).
+                timber.log.Timber.tag(TAG).i(
+                    "MANUAL_DJ end id=%s vol=%d current=%b audible=%b samePlayer=%b",
+                    iad1tya.echo.music.utils.LogRedaction.forLog(p.currentMediaItem?.mediaId),
+                    (p.volume * 100).toInt(),
+                    current,
+                    ManualFadeIn.audible(ready = p.playbackState == Player.STATE_READY, playWhenReady = p.playWhenReady),
+                    player === p,
+                )
             }
         }
     }

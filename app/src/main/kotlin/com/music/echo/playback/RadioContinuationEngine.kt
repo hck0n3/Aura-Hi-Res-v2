@@ -846,6 +846,8 @@ fun MusicService.startRadioSeamlessly(
             // advanceIntoRadioRequested so we SEEK into the radio while the last finite track is
             // still audibly playing — otherwise Next appears to do nothing until the song ends.
             if ((resumeAfterSeed && !player.isPlaying) || advanceIntoRadioRequested) {
+                // Row 1451: this advance was silent in the shared log.
+                Timber.tag(TAG).i("AUTO_SKIP cause=seed_append manualNext=%b state=%d", advanceIntoRadioRequested, player.playbackState)
                 resumeAfterSeed = false
                 advanceIntoRadioRequested = false
                 player.seekTo(liveIndex + 1, 0)
