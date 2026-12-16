@@ -109,23 +109,24 @@ object ManualDjTransition {
 
     /**
      * Row 1500 (owner, 2.0.76-beta2: «solo la cambie si ya tiene algo precargado, para que la transición se cumpla como
-     * algo que nunca se acaba»): a manual change that passed [shouldTransition] overlaps two players (the crossfade's)
+     * algo que nunca se acaba»): a manual change that passed [shouldTransition] (so «Transición DJ» is on, and neither
+     * «Modo Fidelidad», video, casting, Listen Together nor remote control is) overlaps two players (the crossfade's)
      * instead of fading out, changing and fading in on one, when:
      *  - [audible]: the song now playing really sounds (a paused or loading song has nothing to keep playing);
-     *  - [crossfadeOn]: «Transición suave» is on and usable (off under «Alto rendimiento» and «Ahorro de datos»);
      *  - [highPerformance]: «Alto rendimiento» keeps one decoder (weak devices), as for the natural crossfade;
      *  - [online]: with no network or in the offline session the change stays on one player, as before;
-     *  - [manualFadeRunning]: a one-player DJ change or fade-in still owns the volume;
-     *  - [songAtOnce]: the change names its song at once (a new list without a song to show loads first, row 1361).
+     *  - [manualFadeRunning]: a one-player DJ change or fade-in still owns the volume.
+     * Row 1506 (owner: the DJ transition on every change): «Transición suave» no longer decides it (its length is still
+     * the one of its slider, default 6 s, which is kept with the switch off), nor does «Ahorro de datos» (nothing is
+     * preloaded: only the song the user asked for loads). Row 1501: a new list without its song at once
+     * ([Queue.preloadItem] null) overlaps too: the old song keeps playing while the list loads.
      */
     fun overlapsPlayers(
         audible: Boolean,
-        crossfadeOn: Boolean,
         highPerformance: Boolean,
         online: Boolean,
         manualFadeRunning: Boolean,
-        songAtOnce: Boolean,
-    ): Boolean = audible && crossfadeOn && !highPerformance && online && !manualFadeRunning && songAtOnce
+    ): Boolean = audible && !highPerformance && online && !manualFadeRunning
 
     /** media3's `Player.STATE_IDLE`, kept here so this object stays pure. */
     const val STATE_IDLE = 1
@@ -144,6 +145,27 @@ object ManualDjTransition {
      */
     fun holdsThroughIncomingIdle(held: Boolean, playWhenReady: Boolean, playbackState: Int): Boolean =
         held && playWhenReady && playbackState == STATE_IDLE
+
+    /**
+     * Row 1502: the echo-out of row 1473 is for a song that ENDS during the fade. A manual change leaves a song mid-song:
+     * it echoes only when the fade, planned when the new song sounds, really reaches its end ([remainingMs] of it left
+     * then, no longer than [fadeMs]). Unknown length: no echo.
+     */
+    fun reachesTail(remainingMs: Long?, fadeMs: Long): Boolean = remainingMs != null && remainingMs <= fadeMs
+
+    /**
+     * Row 1503: a new song that never sounded while the crossfade ran (the old one faded out after the 30 s cap) keeps
+     * volume 0 when the crossfade ends, and fades in once it sounds: never a start at full volume.
+     */
+    fun keepsIncomingSilent(manual: Boolean, incomingSounded: Boolean, stillIncoming: Boolean): Boolean =
+        manual && !incomingSounded && stillIncoming
+
+    /**
+     * Row 1505 — «Anterior» while a skip is held (the new song does not sound yet): when the song «Anterior» goes to
+     * from the new one ([previousIsPlaying]) is the one still playing, the change is undone and that song simply goes
+     * on, where it is, without a cut. Otherwise «Anterior» runs on the new player as always.
+     */
+    fun previousRevertsHeldSkip(newQueue: Boolean, previousIsPlaying: Boolean): Boolean = !newQueue && previousIsPlaying
 
     private fun progress(elapsedMs: Long, totalMs: Long): Float =
         (elapsedMs.coerceAtLeast(0L).toFloat() / totalMs).coerceIn(0f, 1f)

@@ -76,7 +76,8 @@ class DjMixWiringGuardTest {
         assertTrue(outSide.contains("djOut?.bassShelf(DjMixCurves.outgoingBassShelfDb(outP)) // row 1471: bass swap"))
         val inSide = engine.substringAfter("if (!djInReleased) {").substringBefore("}")
         assertTrue(inSide.contains("djIn?.bassShelf(DjMixCurves.incomingBassShelfDb(inP)) // row 1471: bass swap"))
-        assertTrue(engine.contains("    val djFade = djMixOnFadeStart(djOn) // rows 1471-1472"))
+        // Row 1502: a held manual change plans its mix when the new song sounds (djMixManualFadePlan); a natural one at the swap.
+        assertTrue(engine.contains("    var djFade = if (outHeld) DjFadePlan() else djMixOnFadeStart(djOn)"))
         // A sweep that starts from off (a manual DJ change, row 1307) never inherits a crossfade's bass cut.
         val fromOff = processor.substringAfter("fun sweep(type: FilterType, cutoff: Float) {").substringBefore("cutoffHz = cutoff")
         assertTrue(fromOff.contains("if (filterType == FilterType.OFF) {"))

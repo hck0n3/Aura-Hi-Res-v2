@@ -1204,6 +1204,7 @@ internal fun MusicService.performCrossfadeSwap() {
     // Row 1500: a manual change (ManualCrossfadeEngine.kt) keeps the old song as it is until the new one sounds.
     var outHeld = manualCrossfadeHold
     manualCrossfadeHold = false
+    val manualSwap = outHeld // rows 1501-1505
     // Observation-only mirror for the UI (set AFTER the null-guard so it can't strand true); does not
     // alter the swap. Also drop any per-track Opus force from a refetch on the OUTGOING track: the swap
     // moves us to the next track via a path that skips onMediaItemTransition, so it must be cleared here.
@@ -1296,7 +1297,9 @@ internal fun MusicService.performCrossfadeSwap() {
                 player.removeListener(this)
                 return
             }
-            if (player.isPlaying) {
+            // Row 1501: while a manual change holds the old song, the new one meaning to play (a play after a pause during
+            // its load) is enough: the old song is what sounds until the new one does.
+            if (player.isPlaying || (outHeld && player.playWhenReady)) {
                 // Only what was paused for the crossfade ([crossfadeOutPausedAtMs]): an outgoing that kept playing
                 // through a rebuffer may already be parked at the end of its item (pauseAtEndOfMediaItems), and
                 // play() would start the next one.
@@ -1340,7 +1343,9 @@ internal fun MusicService.performCrossfadeSwap() {
         djOut?.stop()
         djIn?.stop()
     }
-    val djFade = djMixOnFadeStart(djOn) // rows 1471-1472
+    // Rows 1471-1472. Row 1502: a held manual change plans its mix once the new song sounds (both players hold the old
+    // song at the swap): no plan, no tempo work and no «dj-mix» line for the old song against its own copy here.
+    var djFade = if (outHeld) DjFadePlan() else djMixOnFadeStart(djOn)
     // Row 1180 (reviews 2 and 3): nothing cancels the fade job on a skip mid-fade (only onDestroy does). A song change,
     // or a user seek/skip, on the incoming player releases ITS filter (dry ramp) and ends its sweep; the outgoing keeps
     // its low-pass to the end of its own fade (snapping it back to full band would put it on top of the chosen song).
@@ -1399,7 +1404,7 @@ internal fun MusicService.performCrossfadeSwap() {
             val d = fp.duration
             if (d == C.TIME_UNSET) null else (d - fp.currentPosition).coerceAtLeast(0L)
         }
-        val durOut = CrossfadePlanning.outgoingFadeDurationMs(configured, fpRemaining)
+        var durOut = CrossfadePlanning.outgoingFadeDurationMs(configured, fpRemaining)
         val durIn = configured
         val curve = try { dataStore.get(CrossfadeCurveKey, 4) } catch (e: Exception) { 4 }
         // NIVEL BASE DEL BLEND = el volumen DEL USUARIO, no el que tuviera el reproductor saliente.
@@ -1421,6 +1426,8 @@ internal fun MusicService.performCrossfadeSwap() {
         // (CrossfadeMath.overlapHeadroom) keeps the sum under 0 dBFS; it is 1 at both ends of the fade, so nothing steps.
         // Each player is behind its true-peak limiter while Safe Volume runs its chain; otherwise assume full scale.
         val xfPeak = if (safeVolumeEnabledHint) CrossfadeMath.LIMITED_PEAK_LINEAR else 1f
+        // Row 1503: whether the new song of a manual change sounded at all before this job ends.
+        var inSounded = false
 
         try {
             // DUAL-CLOCK blend. The old single stepped loop had a `while (!player.isPlaying) delay`
@@ -1436,6 +1443,7 @@ internal fun MusicService.performCrossfadeSwap() {
             var inElapsed = 0L
             var lastT = android.os.SystemClock.elapsedRealtime()
             var safety = 0L
+            var heldMs = 0L // row 1503: the bail below counts from the end of a manual hold
             while (isActive) {
                 val now = android.os.SystemClock.elapsedRealtime()
                 val dt = (now - lastT).coerceAtLeast(0L)
@@ -1444,10 +1452,21 @@ internal fun MusicService.performCrossfadeSwap() {
                 val fp = fadingPlayer
                 if (fp?.isPlaying == true && !outHeld) outElapsed += dt
                 if (player.isPlaying) inElapsed += dt
+                if (inElapsed > 0L) inSounded = true
                 // Row 1500: a manual change starts its blend once the new song sounds; until then the old one plays as it was.
                 if (outHeld && ManualDjTransition.releasesHeldOutgoing(incomingPlayedMs = inElapsed, heldMs = safety)) {
                     outHeld = false
-                    traceCrossfade("manual-blend", "heldMs=$safety inSounds=${if (inElapsed > 0L) 1 else 0}")
+                    heldMs = safety
+                    if (manualHold?.incoming === djInPlayer) manualHold = null
+                    // Row 1504: the old song's fade is planned now, on what is left of it now (it played on while held).
+                    val leftNow = fp?.let { f ->
+                        val d = f.duration
+                        if (d == C.TIME_UNSET) null else (d - f.currentPosition).coerceAtLeast(0L)
+                    }
+                    durOut = CrossfadePlanning.outgoingFadeDurationMs(configured, leftNow)
+                    // Row 1502: the mix of the two songs really in it, an echo only if the fade reaches the old song's end.
+                    djFade = djMixManualFadePlan(djOn, tailReached = ManualDjTransition.reachesTail(leftNow, configured))
+                    traceCrossfade("manual-blend", "heldMs=$safety inSounds=${if (inElapsed > 0L) 1 else 0} durOutMs=$durOut leftMs=${leftNow ?: -1}")
                 }
                 // Outgoing counts as fully faded when it's gone (null/ended) — never stalls the loop.
                 val outDone = fp == null || fp.playbackState == Player.STATE_ENDED
@@ -1492,7 +1511,9 @@ internal fun MusicService.performCrossfadeSwap() {
                 }
 
                 if (inP >= 1f && outP >= 1f) break
-                if (safety > durIn + durOut + 30_000L) break // pathological stall — bail to cleanup
+                // Row 1503: the old song is gone and the new one never sounded: it fades in when it does (finally below).
+                if (manualSwap && !outHeld && outP >= 1f && !inSounded) break
+                if (safety - heldMs > durIn + durOut + 30_000L) break // pathological stall — bail to cleanup
                 delay(40)
             }
         } finally {
@@ -1502,11 +1523,16 @@ internal fun MusicService.performCrossfadeSwap() {
             djOut?.stop()
             djIn?.stop()
             runCatching { djInPlayer.removeListener(djReleaseListener) }
+            if (manualHold?.incoming === djInPlayer) manualHold = null
             runCatching {
-                player.volume = sleepFadeGain * when {
-                    !playerVolumeInitialized -> startVolume
-                    isMuted.value -> 0f
-                    else -> playerVolume.value
+                if (ManualDjTransition.keepsIncomingSilent(manual = manualSwap, incomingSounded = inSounded, stillIncoming = player === djInPlayer)) {
+                    fadeInManualIncomingWhenItSounds(player) // row 1503: never at full volume before it has sounded
+                } else {
+                    player.volume = sleepFadeGain * when {
+                        !playerVolumeInitialized -> startVolume
+                        isMuted.value -> 0f
+                        else -> playerVolume.value
+                    }
                 }
             }
             runCatching { cleanupCrossfade() }
