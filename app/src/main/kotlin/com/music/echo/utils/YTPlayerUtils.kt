@@ -1331,13 +1331,14 @@ object YTPlayerUtils {
             for (i in maxOf(startIndex, 0) until fallbackClients.size) add(i)
         }
         // Row 1585: a main client refused on several songs just now goes after the other SimpMusic client (never removed).
-        val orderedSlots = if (!preferVideo && gateRetrySlots == 0 && clientSlots.firstOrNull() == -1 && ClientRefusals.demoted(MAIN_CLIENT.clientName)) {
+        val orderedSlots = if (!preferVideo && gateRetrySlots == 0 && usedAgeRestrictedClient == null && clientSlots.firstOrNull() == -1 && ClientRefusals.demoted(MAIN_CLIENT.clientName)) {
             val healthy = clientSlots.drop(1).filter { it < STREAM_FALLBACK_CLIENTS.size && !ClientRefusals.demoted(fallbackClients[it].clientName) }
             if (healthy.isEmpty()) clientSlots else {
                 Timber.tag(TAG).i("CLIENT_ORDER id=%s c=%s last (demoted)", videoId, MAIN_CLIENT.clientName)
                 healthy + -1 + (clientSlots.drop(1) - healthy.toSet())
             }
         } else clientSlots
+        val mainMovedLast = orderedSlots !== clientSlots
 
         for ((slot, clientIndex) in orderedSlots.withIndex()) {
             
@@ -1456,7 +1457,10 @@ object YTPlayerUtils {
             }
 
             // Row 1544: what the SimpMusic clients answered; a last resort's answer never becomes the song's verdict.
+            // Row 1585: a main slot moved last keeps the verdict the other SimpMusic client gave, as when it ran first.
+            val verdictBeforeMain = simpMusicPlayerResponse
             if (!lastResortSlot) simpMusicPlayerResponse = streamPlayerResponse
+            if (mainMovedLast && clientIndex == -1 && verdictBeforeMain != null) simpMusicPlayerResponse = verdictBeforeMain
             
             if (streamPlayerResponse?.playabilityStatus?.status == "OK") {
                 val resolvedClientName = if (clientIndex == -1) (if (preferVideo) VIDEO_CLIENT else (usedAgeRestrictedClient ?: MAIN_CLIENT)).clientName else fallbackClients[clientIndex].clientName
