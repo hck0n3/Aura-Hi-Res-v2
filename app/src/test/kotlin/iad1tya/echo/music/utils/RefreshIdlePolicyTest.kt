@@ -147,6 +147,16 @@ class RefreshIdlePolicyTest {
         assertTrue(src("MainActivity.kt").contains("val active = refreshIdle.active || !iad1tya.echo.music.utils.RefreshIdlePolicy.restAllowed(Build.VERSION.SDK_INT)"))
     }
 
+    @Test
+    fun `row 1382 - the request is made before the terms, welcome and licence gates`() {
+        val main = src("MainActivity.kt")
+        val create = main.substringAfter("override fun onCreate(savedInstanceState: Bundle?) {").substringBefore("setContent {")
+        assertTrue("read off the main thread", create.contains("withContext(Dispatchers.IO) { dataStore.data.first() }"))
+        assertTrue("the composition wins once it asserts", create.contains("if (refreshEnabled != null) return@launch"))
+        assertTrue(create.contains("refreshEnabled = (prefs[EnableHighRefreshRateKey] ?: true) && !highPerfTvOrCar"))
+        assertTrue(create.contains("reapplyRefreshRate()"))
+    }
+
     // ── The wiring ──
 
     @Test
