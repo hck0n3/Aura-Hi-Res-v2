@@ -80,4 +80,13 @@ class ColdStartIntroGuardTest {
         val clip = File(root, "app/src/main/res/raw/aura_intro.mp4").readBytes()
         assertTrue("the clip carries a sound track", String(clip, Charsets.ISO_8859_1).indexOf("soun") < 0)
     }
+
+    @Test
+    fun intro_opens_onto_the_app() {
+        // Row 1581: the clip ends at the second beat's peak and the logo grows past the screen while it fades.
+        val intro = File(root, "app/src/main/kotlin/com/music/echo/ui/screens/AuraColdStartIntro.kt").readText()
+        assertTrue(intro.contains("grow.animateTo(INTRO_REVEAL_SCALE"))
+        assertTrue(intro.contains("scaleX = grow.value"))
+        assertTrue(File(root, "app/src/main/res/raw/aura_intro.mp4").length() < 120_000L)
+    }
 }
