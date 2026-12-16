@@ -485,7 +485,8 @@ object RingtoneHelper {
         return when {
             c.startsWith("WEB", true) -> YouTubeClient.USER_AGENT_WEB
             c.startsWith("IOS", true) -> YouTubeClient.IOS.userAgent
-            c.startsWith("VISIONOS", true) -> YouTubeClient.VISIONOS.userAgent
+            // Row 1491: the extractor's own agent for its `c=VISIONOS` links, or none (StreamFetchUserAgent).
+            c.startsWith("VISIONOS", true) -> com.music.innertube.pages.StreamFetchUserAgent.visionOs(url.queryParameter("cver"))
             c.startsWith("ANDROID_VR", true) -> YouTubeClient.ANDROID_VR_NO_AUTH.userAgent
             c.startsWith("ANDROID", true) -> YouTubeClient.MOBILE.userAgent
             else -> YouTubeClient.USER_AGENT_WEB

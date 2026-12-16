@@ -149,7 +149,8 @@ class StartLatencyGuardTest {
         assertTrue(share.contains("connectTimeout(4, java.util.concurrent.TimeUnit.SECONDS)"))
         assertTrue(share.contains("readTimeout(4, java.util.concurrent.TimeUnit.SECONDS)"))
         assertTrue(share.contains("callTimeout(5, java.util.concurrent.TimeUnit.SECONDS)"))
-        val validate = body(src, "private fun validateStatus(url: String, userAgent: String): Boolean {")
+        // Row 1491: it answers a LinkCheck (OK / REFUSED / UNKNOWN) now; still one client, the player's.
+        val validate = body(src, "private fun validateStatus(url: String, userAgent: String): LinkCheck {")
         assertTrue(validate.contains("val client = playerValidateClient ?: validateHttpClient"))
         assertFalse("HEAD and ranged GET both on that client", validate.contains("validateHttpClient.newCall("))
 

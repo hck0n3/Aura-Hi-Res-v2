@@ -11575,24 +11575,18 @@ class MusicService :
                     host.endsWith("ytimg.com")
                 if (!isYt) return@addInterceptor chain.proceed(req)
                 val c = req.url.queryParameter("c")?.trim().orEmpty()
-                val agent = when {
-                    c.startsWith("WEB", true) -> com.music.innertube.models.YouTubeClient.USER_AGENT_WEB
-                    c.startsWith("TV", true) -> com.music.innertube.models.YouTubeClient.TVHTML5.userAgent
-                    c.startsWith("IOS", true) -> com.music.innertube.models.YouTubeClient.IOS.userAgent
-                    c.startsWith("VISIONOS", true) -> com.music.innertube.models.YouTubeClient.VISIONOS.userAgent
-                    c.startsWith("ANDROID_VR", true) -> com.music.innertube.models.YouTubeClient.ANDROID_VR_NO_AUTH.userAgent
-                    c.startsWith("ANDROID", true) -> com.music.innertube.models.YouTubeClient.MOBILE.userAgent
-                    else -> com.music.innertube.models.YouTubeClient.ANDROID_VR_NO_AUTH.userAgent
-                }
+                // Row 1491: a `c=VISIONOS` link gets the agent of the extractor that minted it (or none of Aura's own);
+                // every other client keeps its agent. Shared with the link check (YTPlayerUtils.validateStatus).
+                val agent = com.music.innertube.pages.StreamFetchUserAgent.forAudio(c, req.url.queryParameter("cver"))
                 // DIAGNOSTIC (2026-08-23): fresh-resolved+validated URLs still
                 // 403 here in the byte fetch. Log host/client-param/Range/UA/status —
                 // NEVER the query string or body contents (owner data rule).
-                val newReq = req.newBuilder().header("User-Agent", agent).build()
+                val newReq = if (agent != null) req.newBuilder().header("User-Agent", agent).build() else req
                 val response = chain.proceed(newReq)
                 if (!response.isSuccessful) {
                     if (response.code == 403) lastAudioRefusalAtMs = android.os.SystemClock.elapsedRealtime()
                     Timber.tag("AudioFetch").w(
-                        "FETCH ${response.code} host=$host c=$c range=${newReq.header("Range")} ua=${agent.takeLast(28)}"
+                        "FETCH ${response.code} host=$host c=$c range=${newReq.header("Range")} ua=${agent?.takeLast(28) ?: "-"}"
                     )
                 } else {
                     Timber.tag("AudioFetch").d(
@@ -11807,12 +11801,13 @@ class MusicService :
                     c.startsWith("WEB", true) -> com.music.innertube.models.YouTubeClient.USER_AGENT_WEB
                     c.startsWith("TV", true) -> com.music.innertube.models.YouTubeClient.TVHTML5.userAgent
                     c.startsWith("IOS", true) -> com.music.innertube.models.YouTubeClient.IOS.userAgent
-                    c.startsWith("VISIONOS", true) -> com.music.innertube.models.YouTubeClient.VISIONOS.userAgent
+                    // Row 1491: the extractor's own agent for its `c=VISIONOS` links, or none of Aura's (StreamFetchUserAgent).
+                    c.startsWith("VISIONOS", true) -> com.music.innertube.pages.StreamFetchUserAgent.visionOs(req.url.queryParameter("cver"))
                     c.startsWith("ANDROID_VR", true) -> com.music.innertube.models.YouTubeClient.ANDROID_VR_NO_AUTH.userAgent
                     c.startsWith("ANDROID", true) -> com.music.innertube.models.YouTubeClient.MOBILE.userAgent
                     else -> com.music.innertube.models.YouTubeClient.USER_AGENT_WEB
                 }
-                chain.proceed(req.newBuilder().header("User-Agent", agent).build())
+                chain.proceed(if (agent != null) req.newBuilder().header("User-Agent", agent).build() else req)
             }
             // HALLAZGO-019 (FASE 22): per-phase timeouts, no callTimeout (video stream call lives
             // for the whole playback session).
