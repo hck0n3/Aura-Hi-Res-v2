@@ -63,6 +63,13 @@ internal class DjMixState {
 
     /** Row 1474: the tempo the beat match last set on a player (null = it owns none): never taken for the user's. */
     var tempoOwned: PlaybackParameters? = null
+
+    /**
+     * Row 1475: the song whose speed this engine changed on each player. Every speed change drains media3's chain to a
+     * mid-song end of stream, where the silence detector reads a trailing silence of about 0: that reading is not the
+     * song's end and must never clear its learned silent tail (rows 208/1260).
+     */
+    val speedChanged = java.util.WeakHashMap<Player, String>()
 }
 
 internal fun MusicService.djMixActive(): Boolean = crossfadeDjHint && !fidelityModeHint
@@ -231,10 +238,13 @@ internal fun MusicService.djMixOnPrepareSecondary(sec: Player, incomingId: Strin
 internal fun MusicService.djMixOnRetire(fp: Player, trailingUs: Long): Long {
     djMixCollect(fp)
     djMixCollect(player)
-    if (!djMixActive()) return trailingUs
-    val f = fp.currentMediaItem?.mediaId?.let { djMix.facts[it] } ?: return trailingUs
-    if (!TailSilenceHintStore.durationMatches(f.durationMs, fp.duration)) return trailingUs
-    return DjMixPlanning.anchoredTailUs(trailingUs, f.relTailMs)
+    val id = fp.currentMediaItem?.mediaId
+    val f = id?.let { djMix.facts[it] }?.takeIf { TailSilenceHintStore.durationMatches(it.durationMs, fp.duration) }
+    // Row 1475: a near-zero reading left by one of this engine's speed changes says nothing about the song's end.
+    val speedDrained = id != null && djMix.speedChanged.remove(fp) == id
+    val trailing = if (DjMixPlanning.drainedTrailing(speedDrained, trailingUs, f?.relTailMs ?: -1L)) -1L else trailingUs
+    if (!djMixActive() || f == null) return trailing
+    return DjMixPlanning.anchoredTailUs(trailing, f.relTailMs)
 }
 
 /**
@@ -379,6 +389,7 @@ private fun MusicService.djMixStartTempo(outId: String?, inId: String?) {
             (if (o == null) inP.playbackParameters == PlaybackParameters.DEFAULT else inP.playbackParameters == o)
     }
     fun set(speed: Double) {
+        djMix.speedChanged[inP] = plan.inId // row 1475
         val params = PlaybackParameters(speed.toFloat(), 1f)
         djMix.tempoOwned = if (params == PlaybackParameters.DEFAULT) null else params
         inP.playbackParameters = params

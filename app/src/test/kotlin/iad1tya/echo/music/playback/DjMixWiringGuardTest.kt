@@ -144,4 +144,16 @@ class DjMixWiringGuardTest {
         val flush = fn(processor, "override fun onFlush(streamMetadata: AudioProcessor.StreamMetadata) {")
         assertTrue(flush.contains("if (continues) return"))
     }
+
+    @Test
+    fun `row 1475 - the engine's speed changes never clear a learned silent tail`() {
+        val retire = fn(dj, "internal fun MusicService.djMixOnRetire(fp: Player, trailingUs: Long): Long {")
+        assertTrue(retire.contains("val speedDrained = id != null && djMix.speedChanged.remove(fp) == id"))
+        assertTrue(retire.contains("if (DjMixPlanning.drainedTrailing(speedDrained, trailingUs, f?.relTailMs ?: -1L)) -1L else trailingUs"))
+        // Checked before the DJ switch: a stretch from before it was turned off still drained the chain.
+        assertTrue(retire.indexOf("drainedTrailing(") < retire.indexOf("if (!djMixActive() || f == null) return trailing"))
+        assertTrue(fn(dj, "private fun MusicService.djMixStartTempo(outId: String?, inId: String?) {").contains("djMix.speedChanged[inP] = plan.inId // row 1475"))
+        // Only a non-negative reading reaches the tail memory (-1 = nothing to store).
+        assertTrue(fn(engine, "internal fun MusicService.cleanupCrossfade() {").contains("if (trailingUs >= 0) {"))
+    }
 }

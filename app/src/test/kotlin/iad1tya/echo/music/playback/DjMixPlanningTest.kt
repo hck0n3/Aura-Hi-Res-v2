@@ -57,4 +57,14 @@ class DjMixPlanningTest {
         }
         assertEquals(1f, DjFadePlan().incomingGain(0.2f), 0f)
     }
+
+    @Test
+    fun `row 1475 - a near-zero trailing silence left by the engine's own speed change is ignored`() {
+        assertTrue(DjMixPlanning.drainedTrailing(speedChanged = true, trailingUs = 0L, relTailMs = -1L))
+        assertTrue(DjMixPlanning.drainedTrailing(speedChanged = true, trailingUs = 1_900_000L, relTailMs = -1L))
+        assertTrue("a real long silent tail still counts", !DjMixPlanning.drainedTrailing(true, 2_000_000L, -1L))
+        assertTrue("no speed change: the reading is the song's end", !DjMixPlanning.drainedTrailing(false, 0L, -1L))
+        assertTrue("a measured music end backs it", !DjMixPlanning.drainedTrailing(true, 0L, 3_000L))
+        assertTrue(!DjMixPlanning.drainedTrailing(true, -1L, -1L))
+    }
 }

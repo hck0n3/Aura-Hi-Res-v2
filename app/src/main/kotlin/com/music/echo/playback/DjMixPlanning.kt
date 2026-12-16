@@ -29,6 +29,17 @@ internal object DjMixPlanning {
     fun anchoredTailUs(trailingUs: Long, relTailMs: Long): Long =
         if (relTailMs >= 0L) maxOf(trailingUs, relTailMs * 1_000L) else trailingUs
 
+    /** Row 1475: under this, a trailing silence read on a player whose speed the engine changed is a drain artefact. */
+    const val DRAINED_TRAILING_MAX_US = 2_000_000L
+
+    /**
+     * Row 1475: true when the exact trailing silence [trailingUs] must be ignored — the engine changed this song's speed
+     * ([speedChanged]: each change drains media3's chain to a mid-song end of stream, where the detector reads about 0),
+     * the reading is short, and no measured music end ([relTailMs], -1 = none) backs it.
+     */
+    fun drainedTrailing(speedChanged: Boolean, trailingUs: Long, relTailMs: Long): Boolean =
+        speedChanged && trailingUs in 0L until DRAINED_TRAILING_MAX_US && relTailMs < 0L
+
     /** Row 1472: a louder incoming song is trimmed by at most this much during the blend. */
     const val MAX_TRIM_DB = 6f
 
