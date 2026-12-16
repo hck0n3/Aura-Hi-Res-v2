@@ -7349,6 +7349,12 @@ Los estantes que cada página ya tenía siguen en su sitio y en su orden.
 > país y número (con Mundial, un solo grupo), cada fila con las etiquetas bajo el nombre, la calidad a la derecha, la que suena en
 > acento con barras y ♥. No se quita nada: búsqueda, cargando, error con «Reintentar», sin resultados, más emisoras al final, hoja de
 > país, píldora de cuenta. Tableta, ventana ancha, plegable abierto, TV, coche y diseño anterior siguen como en la fila 1105.
+> **Fila 1420 (2026-12-16), las baldosas de categorías de Radio con el estilo de la maqueta del dueño:** las mismas seis
+> (Popular, Música, Rock, Jazz, Noticias, Mundial), cada una con su color (violeta, verde azulado, rojo, verde, índigo, ámbar):
+> relleno translúcido, brillo suave arriba a la izquierda, borde fino más claro, esquinas de 18 dp, icono de su color arriba a la
+> derecha y el nombre en blanco más grande abajo; la elegida con borde más vivo y ✓ en una insignia de su color arriba a la
+> izquierda. Nada se quita: «Mundial» con el país debajo, Mundial abre «Elige un país», la fila «País: …», mismos toques. Solo el
+> teléfono con el diseño nuevo; tableta, TV, coche y diseño anterior sin cambios.
 > **Fila 1103 (2026-12-12), «Tu año en Aura» / «Tu mes», página en el teléfono («B · Panel de cifras»):** arriba, el título
 > grande «Tu año en Aura AAAA» (o «Tu mes en Aura …») con el **✕** a su lado; la tarjeta grande es ahora una tarjeta cálida con
 > «Descubre la banda sonora de tu año/mes.», las caras de tus artistas, **«▶ ¡Vamos allá!»** (abre las historias desde la primera)

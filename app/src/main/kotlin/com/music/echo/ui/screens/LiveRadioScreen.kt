@@ -61,6 +61,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -889,7 +891,7 @@ private fun LiveRadioCoverCard(
     }
 }
 
-/** Beta5's station grounds, also the colours of the new design's category tiles (owner 2026-12-12: never the playing cover's). */
+/** Beta5's station grounds (owner 2026-12-12: never the playing cover's); the category tiles have their own, [radioCategoryAccent]. */
 private val RadioCoverBases = listOf(
     Color(0xFF5B2A86),
     Color(0xFF0E4D6C),
@@ -1882,9 +1884,9 @@ private fun AuraLiveRadioRevistaHeading(text: String, sub: String? = null) {
 }
 
 /**
- * Row 1120 («D · Revista»): the six categories as a 3×2 grid of colour tiles in place of the dial — beta5's [RadioCoverBases]
- * (fixed, never the playing cover's: row 1078), the glyph at the top end, the name at the bottom; the chosen one with a white
- * edge and ✓, and «Mundial» with the chosen country under its name. The same choice as the dial: tabs of one group.
+ * Row 1120 («D · Revista»): the six categories as a 3×2 grid of colour tiles in place of the dial — each in its fixed
+ * [radioCategoryAccent] (never the playing cover's: row 1078), the glyph at the top end, the name at the bottom; the chosen one
+ * with a brighter edge and ✓, and «Mundial» with the chosen country under its name. The same choice as the dial: tabs of one group.
  */
 @Composable
 private fun AuraLiveRadioCategoryTiles(
@@ -1894,8 +1896,8 @@ private fun AuraLiveRadioCategoryTiles(
     modifier: Modifier = Modifier,
 ) {
     // Every tile is as tall as the name plus the country line need at the system's font size, so a row stays even.
-    val textBlock = with(LocalDensity.current) { 18.sp.toDp() + 14.sp.toDp() }
-    val tileMin = maxOf(72.dp, 18.dp + 22.dp + textBlock)
+    val textBlock = with(LocalDensity.current) { 24.sp.toDp() + 14.sp.toDp() }
+    val tileMin = maxOf(84.dp, 24.dp + 22.dp + textBlock)
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier
@@ -1919,6 +1921,13 @@ private fun AuraLiveRadioCategoryTiles(
     }
 }
 
+/**
+ * Owner 2026-12-16 («¿Puedes cambiar los estilos de los botones de la radio a estos?», with a mock): each category in its own
+ * colour ([radioCategoryAccent]) — a translucent tint that deepens toward the bottom end, a soft glow of the colour at the top
+ * start drawn as a radial gradient (no blur: static, cached per size, the same in lean mode and every light tier), a 1 dp edge
+ * in a lighter tint, the glyph in that tint at the top end and the name in white at the bottom start. The chosen one has a
+ * brighter edge and a ✓ badge in its colour at the top start.
+ */
 @Composable
 private fun AuraLiveRadioCategoryTile(
     category: RadioCategory,
@@ -1928,23 +1937,38 @@ private fun AuraLiveRadioCategoryTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val base = RadioCoverBases[category.ordinal % RadioCoverBases.size]
-    val ground = remember(base) { Brush.linearGradient(listOf(base, lerp(base, AURA_RADIO_TILE_DEEP, 0.55f))) }
-    val shape = RoundedCornerShape(14.dp)
+    val accent = radioCategoryAccent(category)
+    val light = remember(accent) { lerp(accent, Color.White, 0.35f) }
+    val ground = remember(accent) {
+        Brush.linearGradient(
+            listOf(accent.copy(alpha = 0.34f), lerp(accent, AURA_RADIO_TILE_DEEP, 0.72f).copy(alpha = 0.62f)),
+        )
+    }
+    val shape = RoundedCornerShape(18.dp)
     Box(
         modifier = modifier
             .heightIn(min = minHeight)
             .clip(shape)
-            .background(ground)
-            .then(if (on) Modifier.border(2.dp, Color.White, shape) else Modifier)
+            .drawWithCache {
+                val glow = Brush.radialGradient(
+                    colors = listOf(accent.copy(alpha = 0.55f), accent.copy(alpha = 0.18f), Color.Transparent),
+                    center = Offset(size.width * 0.2f, size.height * 0.25f),
+                    radius = maxOf(size.width, size.height) * 0.62f,
+                )
+                onDrawBehind {
+                    drawRect(ground)
+                    drawRect(glow)
+                }
+            }
+            .border(if (on) 1.5.dp else 1.dp, light.copy(alpha = if (on) 0.95f else 0.5f), shape)
             // `selectable` carries Role.Tab itself (row 1105: an outer clickable's Role.Button overrode the semantics' role).
             .selectable(selected = on, role = Role.Tab, onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 9.dp),
+            .padding(horizontal = 12.dp, vertical = 12.dp),
     ) {
         Icon(
             painter = painterResource(radioCategoryGlyph(category)),
             contentDescription = null,
-            tint = Color.White.copy(alpha = 0.9f),
+            tint = light,
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .size(22.dp),
@@ -1954,15 +1978,15 @@ private fun AuraLiveRadioCategoryTile(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .size(18.dp)
+                    .size(20.dp)
                     .clip(CircleShape)
-                    .background(Color.White),
+                    .background(light),
             ) {
                 Icon(
                     imageVector = AuraIcons.Check,
                     contentDescription = null,
-                    tint = AURA_RADIO_PILL_INK,
-                    modifier = Modifier.size(12.dp),
+                    tint = lerp(accent, AURA_RADIO_TILE_DEEP, 0.8f),
+                    modifier = Modifier.size(13.dp),
                 )
             }
         }
@@ -1973,11 +1997,11 @@ private fun AuraLiveRadioCategoryTile(
         ) {
             Text(
                 text = categoryLabel(category),
-                style = AuraType.RowTitle.copy(fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.ExtraBold),
+                style = AuraType.RowTitle.copy(fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold),
                 color = Color.White,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 14.sp),
+                autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 20.sp),
             )
             if (country != null) {
                 Text(
@@ -1991,6 +2015,16 @@ private fun AuraLiveRadioCategoryTile(
             }
         }
     }
+}
+
+/** Owner 2026-12-16 (the mock): one fixed colour per category — never the playing cover's (row 1078). */
+private fun radioCategoryAccent(category: RadioCategory): Color = when (category) {
+    RadioCategory.Popular -> Color(0xFFB04FE0)
+    RadioCategory.Music -> Color(0xFF22B5BD)
+    RadioCategory.Rock -> Color(0xFFE0483F)
+    RadioCategory.Jazz -> Color(0xFF3FB866)
+    RadioCategory.News -> Color(0xFF5D5CE6)
+    RadioCategory.Worldwide -> Color(0xFFE89A2A)
 }
 
 /** Row 1120 («D · Revista»): a country's heading in the list — its flag, its name and how many of its stations are listed. */
