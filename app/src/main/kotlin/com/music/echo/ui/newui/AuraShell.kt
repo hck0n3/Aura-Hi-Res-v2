@@ -1436,8 +1436,7 @@ fun AuraMiniPlayer(
                             shape = pillShape,
                             pressedScale = 1.04f,
                             backgroundLuminance = rememberShellBackdropLuminance(),
-                            // Row 1560: with no ground under it, the bar's tint at the user's «Opacidad» keeps the title legible.
-                            minScrim = if (pillGlassOnly) pillGlassConfig.surfaceOpacity else 0.12f,
+                            minScrim = if (pillGlassOnly) pillGlassConfig.surfaceOpacity else 0.12f, // row 1560
                             // Its `pointerInput` is a hit-test target, so it lives only while the pill shows: the
                             // invisible strip of the expanded sheet takes the tint branch above (row 372). Through
                             // the sheet drag it keeps the press under the finger instead of dropping it in one frame.
