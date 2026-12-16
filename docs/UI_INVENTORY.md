@@ -4980,21 +4980,30 @@ esquinas de 28 dp (`drawable/aura_widget_glass.xml`, igual en modo claro, oscuro
 reproducir claro con el icono oscuro y los colores de Aura (`values/aura_widget_colors.xml`). Los 4 proveedores, sus
 clases, sus acciones y sus ids siguen iguales: los widgets ya puestos se repintan solos con el estilo nuevo.
 
+**Diseño «Opción C — Editorial» desde la fila 1395** (dueño, 2026-12-16: «muy sencillos, muy básicos»): encima del
+cristal, una **tarjeta de color oscuro sacado de la carátula** (`drawable/aura_widget_card.xml`, teñida una vez por
+canción; sin carátula, el morado oscuro de la maqueta), una etiqueta pequeña en el color de acento («Reproduciendo»,
+«Cola», «Listas de reproducción», «Reconocer música»), el título en letra muy grande del sistema y un **anillo de
+progreso** (`aura_widget_ring_*.xml`) que avanza con el mismo tic de 1 s de siempre. Las listas y el reconocedor usan la
+tarjeta fija (sin color de carátula).
+
 | Widget (tamaño) | Controles | Layout |
 |---|---|---|
-| **Reproductor de música** (4×2 y más) | Carátula (abre la app), título, artista, **barra de progreso con forma de onda** (la parte escuchada toma el color de la carátula), anterior, reproducir/pausar, siguiente, me gusta | `res/layout/widget_music_player.xml` · `widget/MusicWidgetReceiver.kt:16` |
-| **Reproductor grande** (el mismo widget con 4 filas de alto o más) | Todo lo anterior + sección **«Cola»** con las 4 canciones siguientes (título y artista; tocar una abre la app) | `res/layout/widget_music_player.xml` (`widget_queue_section`) · `EchoMusicWidgetManager.showsQueue` |
-| **Carátula** (2×2; también el reproductor estrecho de cualquier alto) | Carátula a sangre (abre la app), título, artista, reproducir/pausar de cristal | `res/layout/widget_compact_square.xml` |
-| **Reproductor compacto (ancho)** (4×1) | Carátula, título, artista, me gusta, reproducir/pausar | `res/layout/widget_compact_wide.xml` |
-| **Tocadiscos** (2×2) | Disco con surcos y la carátula como etiqueta (abre la app), anterior, siguiente, reproducir/pausar. El disco **no gira**: un widget no se redibuja por fotograma (regla 7 de batería) | `res/layout/widget_turntable.xml` · `widget/TurntableWidgetReceiver.kt:15` |
-| **Listas de reproducción** | Mini reproductor (5 controles) + rejilla de tarjetas con portada redondeada y botón de reproducir que navegan a `auto_playlist/liked`, `auto_playlist/downloaded`, `top_playlist/{id}`, `local_playlist/{id}`, `online_playlist/{id}` | `res/layout/widget_playlist.xml` · `widget/PlaylistWidgetReceiver.kt:22` · rutas `MainActivity.kt:1818-1838` |
-| **Reconocer música «¿Qué suena?»** (3 tamaños) | Botón de micrófono turquesa→violeta con anillos al escuchar (a la izquierda), carátula, título, artista | `res/layout/widget_recognizer_{tiny,compact,wide}.xml` · `widget/MusicRecognizerWidgetReceiver.kt:51` |
+| **Reproductor de música** (4×2 y más) | Etiqueta «Reproduciendo», carátula **redonda** (abre la app) dentro del **anillo de progreso** (la parte escuchada toma el color de la carátula), título grande, artista, **tiempo «1:41 / 4:12»**, anterior, reproducir/pausar, siguiente, me gusta (fila 1395; antes, barra con forma de onda) | `res/layout/widget_music_player.xml` · `widget/MusicWidgetReceiver.kt:16` |
+| **Reproductor grande** (el mismo widget con 4 filas de alto o más) | Todo lo anterior con el título más grande en dos líneas y «Reproduciendo · 01» + sección **«Cola»** con las 4 canciones siguientes **numeradas 02–05** (título y artista; tocar una abre la app) | `res/layout/widget_music_player.xml` (`widget_queue_section`) · `EchoMusicWidgetManager.showsQueue` |
+| **Carátula** (2×2; también el reproductor estrecho de cualquier alto) | Etiqueta «Reproduciendo», carátula pequeña (abre la app), título grande en dos líneas, artista, reproducir/pausar dentro del **anillo de progreso** (fila 1395; antes, carátula a sangre) | `res/layout/widget_compact_square.xml` |
+| **Reproductor compacto (ancho)** (4×1) | Carátula (abre la app), título grande, artista, me gusta, reproducir/pausar dentro del **anillo de progreso**, **siguiente** (nuevo, fila 1395) | `res/layout/widget_compact_wide.xml` |
+| **Tocadiscos** (2×2) | Disco con surcos y la carátula como etiqueta (abre la app) dentro del **anillo de progreso** (fila 1395), anterior, siguiente, reproducir/pausar. El disco **no gira**: un widget no se redibuja por fotograma (regla 7 de batería) | `res/layout/widget_turntable.xml` · `widget/TurntableWidgetReceiver.kt:15` |
+| **Listas de reproducción** | Mini reproductor (5 controles; reproducir/pausar dentro del anillo de progreso) + «Listas de reproducción» como **filas numeradas 01–08** (dos columnas) con un cuadradito de portada: tocar la fila abre la lista, tocar la portada (insignia ▶) la reproduce (fila 1396; antes, rejilla de tarjetas). Navegan a `auto_playlist/liked`, `auto_playlist/downloaded`, `top_playlist/{id}`, `local_playlist/{id}`, `online_playlist/{id}` | `res/layout/widget_playlist.xml` · `widget/PlaylistWidgetReceiver.kt:22` · rutas `MainActivity.kt:1818-1838` |
+| **Reconocer música «¿Qué suena?»** (3 tamaños) | Cartel: etiqueta «Reconocer música» y el texto del estado en letra grande a la izquierda, botón de micrófono turquesa→violeta con anillos al escuchar a la derecha, carátula, título, artista (fila 1397) | `res/layout/widget_recognizer_{tiny,compact,wide}.xml` · `widget/MusicRecognizerWidgetReceiver.kt:51` |
 
 ⚠️ El widget **Tocadiscos** menciona «me gusta» en su descripción pero **su layout no cablea ese botón**.
 ⚠️ De la maqueta no se añadieron (harían falta textos nuevos en 59 idiomas o acciones nuevas): los botones con texto
 «Me gusta»/«Pausa» del reproductor grande (son iconos), y en el widget de listas la cabecera «nombre · N canciones» y los
 botones «Reproducir»/«Aleatorio» de una sola lista (el widget sigue mostrando varias listas, cada una con su botón).
 El título del reconocedor sigue siendo el texto de siempre («Toca para identificar una canción»).
+⚠️ Fila 1395: las etiquetas de la maqueta «AHORA SUENA» y «TUS LISTAS» salen con los textos que ya existen en todos los
+idiomas («Reproduciendo», «Listas de reproducción»); el «¿Qué suena?» del cartel es el texto de siempre del reconocedor.
 
 ## 25.2 Mosaico de Ajustes rápidos
 
