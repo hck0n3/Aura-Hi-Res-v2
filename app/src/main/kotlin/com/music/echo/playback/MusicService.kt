@@ -1074,6 +1074,8 @@ class MusicService :
     // Row 1307: the manual «Transición DJ» (ManualDjTransitionEngine.kt) and the skip waiting for its fade-out. Main thread.
     internal var manualDjJob: Job? = null
     internal var manualDjPending: (() -> Unit)? = null
+    // Row 1500: the next performCrossfadeSwap is a manual change (ManualCrossfadeEngine.kt): the old song is held until the new sounds.
+    internal var manualCrossfadeHold = false
 
     /**
      * `elapsedRealtime` of the last IN-PLACE source swap of the current track (song↔video, see

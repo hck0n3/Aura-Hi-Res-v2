@@ -107,6 +107,44 @@ object ManualDjTransition {
     fun runsPendingChange(samePlayer: Boolean, sameSong: Boolean, newQueue: Boolean = false): Boolean =
         newQueue || (samePlayer && sameSong)
 
+    /**
+     * Row 1500 (owner, 2.0.76-beta2: «solo la cambie si ya tiene algo precargado, para que la transición se cumpla como
+     * algo que nunca se acaba»): a manual change that passed [shouldTransition] overlaps two players (the crossfade's)
+     * instead of fading out, changing and fading in on one, when:
+     *  - [audible]: the song now playing really sounds (a paused or loading song has nothing to keep playing);
+     *  - [crossfadeOn]: «Transición suave» is on and usable (off under «Alto rendimiento» and «Ahorro de datos»);
+     *  - [highPerformance]: «Alto rendimiento» keeps one decoder (weak devices), as for the natural crossfade;
+     *  - [online]: with no network or in the offline session the change stays on one player, as before;
+     *  - [manualFadeRunning]: a one-player DJ change or fade-in still owns the volume;
+     *  - [songAtOnce]: the change names its song at once (a new list without a song to show loads first, row 1361).
+     */
+    fun overlapsPlayers(
+        audible: Boolean,
+        crossfadeOn: Boolean,
+        highPerformance: Boolean,
+        online: Boolean,
+        manualFadeRunning: Boolean,
+        songAtOnce: Boolean,
+    ): Boolean = audible && crossfadeOn && !highPerformance && online && !manualFadeRunning && songAtOnce
+
+    /** media3's `Player.STATE_IDLE`, kept here so this object stays pure. */
+    const val STATE_IDLE = 1
+
+    /**
+     * Row 1500: the song that was playing keeps playing, untouched, until the new one sounds ([incomingPlayedMs] > 0),
+     * then the crossfade runs. [MAX_LOAD_WAIT_MS] ends a wait nobody will finish (the old song then fades anyway).
+     */
+    fun releasesHeldOutgoing(incomingPlayedMs: Long, heldMs: Long): Boolean =
+        incomingPlayedMs > 0L || heldMs >= MAX_LOAD_WAIT_MS
+
+    /**
+     * Row 1500: while the old song is held, a new song that is IDLE and still meant to play (not prepared yet, or its link
+     * failing and the player's own recovery retrying it or moving to the next one) is not a pause: the old song keeps
+     * playing. A real pause (play-when-ready off) still pauses both.
+     */
+    fun holdsThroughIncomingIdle(held: Boolean, playWhenReady: Boolean, playbackState: Int): Boolean =
+        held && playWhenReady && playbackState == STATE_IDLE
+
     private fun progress(elapsedMs: Long, totalMs: Long): Float =
         (elapsedMs.coerceAtLeast(0L).toFloat() / totalMs).coerceIn(0f, 1f)
 }
