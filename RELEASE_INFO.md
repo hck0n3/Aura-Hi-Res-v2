@@ -16,7 +16,7 @@ Se instala encima de la 2.0.75, sin desinstalar nada, y conserva tus datos y tu 
 
 ## Diseño y novedades
 
-- 7. **Animación de inicio:** al abrir Aura, el logo late dos veces con su sonido y aparece la app.
+- 7. **Animación de inicio:** al abrir Aura, el logo late dos veces, rápido y en silencio, y aparece la app.
 - 8. **Modo invitado:** desde el menú de tu foto, un perfil aparte que no toca tu cuenta ni tus gustos.
 - 9. **Widgets nuevos:** vinilo, «Reproduciendo» con la cola y reconocer música, que al tocarlo abre lo que reconoció.
 - 10. **Artistas completos:** discografía en el orden de Apple Music, fotos que siempre cargan y suscripción a todos los artistas de una canción.
