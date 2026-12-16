@@ -4548,7 +4548,7 @@ class MusicService :
 
         hasAudioFocus = decision.hasAudioFocus
         wasPlayingBeforeAudioFocusLoss = decision.wasPlayingBeforeLoss
-        focusDuckGain = AudioFocusPolicy.duckGain(focusChange, focusDuckGain) // row 1509
+        focusDuckGain = AudioFocusPolicy.duckGain(focusChange, focusDuckGain, player.playWhenReady) // rows 1509, 1516
         if (decision.pause) {
             Timber.tag(TAG).i("START_CAUSE=focus_loss_pause change=%d", focusChange)
             expectingOwnFocusPause = true
@@ -4588,6 +4588,7 @@ class MusicService :
         audioFocusRequest?.let { request ->
             val result = audioManager.requestAudioFocus(request)
             hasAudioFocus = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+            focusDuckGain = AudioFocusPolicy.duckGainAfterRequest(hasAudioFocus, focusDuckGain) // row 1516
             // Registry row 864: with targetSdk 37, Android 17 refuses focus AND silences playback started in the background
             // without a while-in-use foreground service (mode 0 = not in a call). Logged so a silent «playing» shows in app.log.
             if (result == AudioManager.AUDIOFOCUS_REQUEST_FAILED && Build.VERSION.SDK_INT >= 37) {
@@ -5153,6 +5154,9 @@ class MusicService :
      * Owner 2026-12-06: the shuffle order the queue had before it went offline, set back as it is (never re-drawn), and not
      * re-drawn at the next song boundary either ([shuffleOrderStale]) — the same guarded call as [applyShuffleOrder].
      */
+    /** Row 1517: [setShuffleOrderAsItWas] for an undone manual crossfade (ManualCrossfadeEngine.kt), which carries its order. */
+    internal fun setCarriedShuffleOrder(order: IntArray) = setShuffleOrderAsItWas(order)
+
     private fun setShuffleOrderAsItWas(order: IntArray) {
         applyingShuffleOrder = true
         try {

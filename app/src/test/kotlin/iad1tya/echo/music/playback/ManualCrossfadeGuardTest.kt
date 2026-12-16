@@ -250,12 +250,11 @@ class ManualCrossfadeGuardTest {
         assertEquals(0.5f, ManualDjTransition.heldOutgoingVolume(userVolume = 0.5f, muted = false, duckGain = 1f), 0.0001f)
         assertEquals(0.1f, ManualDjTransition.heldOutgoingVolume(0.5f, false, AudioFocusPolicy.DUCK_VOLUME_FACTOR), 0.0001f)
         assertEquals(0f, ManualDjTransition.heldOutgoingVolume(0.5f, true, 1f), 0.0001f)
-        assertEquals(AudioFocusPolicy.DUCK_VOLUME_FACTOR, AudioFocusPolicy.duckGain(AudioFocusPolicy.FOCUS_LOSS_TRANSIENT_CAN_DUCK, 1f), 0.0001f)
-        assertEquals(1f, AudioFocusPolicy.duckGain(AudioFocusPolicy.FOCUS_GAIN, 0.2f), 0.0001f)
-        assertEquals("a pause-type loss keeps it", 0.2f, AudioFocusPolicy.duckGain(AudioFocusPolicy.FOCUS_LOSS_TRANSIENT, 0.2f), 0.0001f)
+        assertEquals(AudioFocusPolicy.DUCK_VOLUME_FACTOR, AudioFocusPolicy.duckGain(AudioFocusPolicy.FOCUS_LOSS_TRANSIENT_CAN_DUCK, 1f, playWhenReady = true), 0.0001f)
+        assertEquals(1f, AudioFocusPolicy.duckGain(AudioFocusPolicy.FOCUS_GAIN, 0.2f, playWhenReady = true), 0.0001f)
         val swap = main("playback/CrossfadeEngine.kt").substringAfter("internal fun MusicService.performCrossfadeSwap() {")
         assertTrue(swap.contains("duckGain = focusDuckGain,"))
-        assertTrue(main("playback/MusicService.kt").contains("focusDuckGain = AudioFocusPolicy.duckGain(focusChange, focusDuckGain) // row 1509"))
+        assertTrue(main("playback/MusicService.kt").contains("focusDuckGain = AudioFocusPolicy.duckGain(focusChange, focusDuckGain, player.playWhenReady) // rows 1509, 1516"))
     }
 
     @Test
@@ -284,5 +283,31 @@ class ManualCrossfadeGuardTest {
         val row = main("playback/ManualDjTransitionEngine.kt")
             .substringAfter("internal fun MusicService.seekToItemManually(index: Int) {").substringBefore("/**")
         assertTrue(row.contains("?: index.takeIf { player !== tappedOn && isCrossfading && player === manualHold?.incoming && it in 0 until timeline.windowCount }"))
+    }
+
+    @Test
+    fun `row 1516 - the duck never outlives its focus, so a later hold never plays the old song at 20 percent`() {
+        val duck = AudioFocusPolicy.DUCK_VOLUME_FACTOR
+        assertEquals("a duck while paused is ignored", 1f, AudioFocusPolicy.duckGain(AudioFocusPolicy.FOCUS_LOSS_TRANSIENT_CAN_DUCK, 1f, playWhenReady = false), 0.0001f)
+        assertEquals("a permanent loss ends it", 1f, AudioFocusPolicy.duckGain(AudioFocusPolicy.FOCUS_LOSS, duck, playWhenReady = true), 0.0001f)
+        assertEquals("a pause-type loss ends it", 1f, AudioFocusPolicy.duckGain(AudioFocusPolicy.FOCUS_LOSS_TRANSIENT, duck, playWhenReady = true), 0.0001f)
+        assertEquals("our own granted request ends it", 1f, AudioFocusPolicy.duckGainAfterRequest(granted = true, current = duck), 0.0001f)
+        assertEquals(duck, AudioFocusPolicy.duckGainAfterRequest(granted = false, current = duck), 0.0001f)
+        val request = main("playback/MusicService.kt").substringAfter("private fun requestAudioFocus(): Boolean {").substringBefore("\n    }\n")
+        val granted = request.indexOf("hasAudioFocus = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED")
+        assertTrue(granted in 0 until request.indexOf("focusDuckGain = AudioFocusPolicy.duckGainAfterRequest(hasAudioFocus, focusDuckGain) // row 1516"))
+    }
+
+    @Test
+    fun `row 1517 - the shuffle order carried by an undo is set with the guard, so it is not redrawn`() {
+        val back = main("playback/ManualCrossfadeEngine.kt")
+            .substringAfter("internal fun MusicService.revertManualCrossfade(why: String): Boolean {").substringBefore("\n}\n")
+        assertTrue(back.contains("setCarriedShuffleOrder(order)"))
+        assertFalse("never the unguarded call", back.contains("back.setShuffleOrder("))
+        val service = main("playback/MusicService.kt")
+        assertTrue(service.contains("internal fun setCarriedShuffleOrder(order: IntArray) = setShuffleOrderAsItWas(order)"))
+        val asItWas = service.substringAfter("private fun setShuffleOrderAsItWas(order: IntArray) {").substringBefore("\n    }\n")
+        assertTrue(asItWas.contains("applyingShuffleOrder = true"))
+        assertTrue(asItWas.contains("shuffleOrderStale = false"))
     }
 }

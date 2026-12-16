@@ -60,13 +60,20 @@ object AudioFocusPolicy {
     /**
      * Row 1509: the duck still in force after [focusChange], as a factor of the user volume, for a player the
      * [decide] volume does not reach (the old song of a manual crossfade that keeps sounding while the session's player,
-     * the new one, is silent). A duck starts on CAN_DUCK and ends on any gain; a pause-type loss leaves it as it was.
+     * the new one, is silent). A duck starts on CAN_DUCK and ends on any gain.
+     * Row 1516: a duck while nothing means to play ([playWhenReady] false) is ignored, and a loss that pauses ends it
+     * (playback comes back through our own request, whose grant Android never reports here: [MusicService] resets it
+     * then). Otherwise a duck could outlive its focus and leave every later held song at 20 %.
      */
-    fun duckGain(focusChange: Int, current: Float): Float = when (focusChange) {
-        FOCUS_LOSS_TRANSIENT_CAN_DUCK -> DUCK_VOLUME_FACTOR
+    fun duckGain(focusChange: Int, current: Float, playWhenReady: Boolean): Float = when (focusChange) {
+        FOCUS_LOSS_TRANSIENT_CAN_DUCK -> if (playWhenReady) DUCK_VOLUME_FACTOR else current
         FOCUS_GAIN, FOCUS_GAIN_TRANSIENT, FOCUS_GAIN_TRANSIENT_MAY_DUCK -> 1f
+        FOCUS_LOSS, FOCUS_LOSS_TRANSIENT -> 1f
         else -> current
     }
+
+    /** Row 1516: the duck after our own focus request: none once it is granted. */
+    fun duckGainAfterRequest(granted: Boolean, current: Float): Float = if (granted) 1f else current
 
     fun decide(focusChange: Int, snapshot: Snapshot): Decision = when (focusChange) {
         FOCUS_GAIN,

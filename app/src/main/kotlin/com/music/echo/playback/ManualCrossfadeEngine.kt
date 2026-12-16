@@ -325,8 +325,10 @@ internal fun MusicService.revertManualCrossfade(why: String): Boolean {
             if (cur > 0) back.removeMediaItems(0, cur)
             if (at + 1 < items.size) back.addMediaItems(1, items.subList(at + 1, items.size))
             if (at > 0) back.addMediaItems(0, items.subList(0, at))
-            if (order != null && back.shuffleModeEnabled && order.size == back.mediaItemCount) {
-                back.setShuffleOrder(DefaultShuffleOrder(order, System.currentTimeMillis()))
+            // Row 1517: the guarded call (`player` is [back] again here), so the carried order is not re-drawn at the next
+            // song as if the timeline change were the user's.
+            if (order != null && back.shuffleModeEnabled && order.size == back.mediaItemCount && player === back) {
+                setCarriedShuffleOrder(order)
             }
         }.onFailure { Timber.tag(TAG).e(it, "Manual crossfade: queue edits not carried over") }
     }
