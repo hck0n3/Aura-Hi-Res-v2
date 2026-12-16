@@ -2977,7 +2977,9 @@ internal fun AuraTypedYtCoverCard(
         // Row 997: under an artist, its monthly listeners (none: no line).
         subtitle = if (item is ArtistItem) iad1tya.echo.music.utils.rememberArtistMonthlyListeners(item) else auraYtSubtitle(item),
         explicit = item.explicit,
-        thumbnailUrl = item.thumbnail,
+        // Owner 2026-12-16 («que en todo lado cargue las miniaturas»): an artist card YouTube sent without a photo asks its
+        // channel, as the search results do (row 1241); every other card shows YouTube's artwork as before.
+        thumbnailUrl = if (item is ArtistItem) iad1tya.echo.music.utils.rememberSearchArtistPhoto(item) else item.thumbnail,
         seed = item.id,
         width = width,
         ratio = visual.ratio,
