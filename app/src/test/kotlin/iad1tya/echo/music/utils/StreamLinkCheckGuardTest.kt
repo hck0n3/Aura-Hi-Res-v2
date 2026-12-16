@@ -95,7 +95,7 @@ class StreamLinkCheckGuardTest {
         assertFalse("no last-client special case any more", resolve.contains("val lastClient = clientIndex =="))
         // The client is marked only on REFUSED.
         val failed = resolve.substringAfter("Timber.tag(logTag).d(\"Stream validation failed for client: \${currentClient.clientName}\")")
-        assertTrue(failed.indexOf("ClientRefusals.note(videoId, currentClient.clientName)") > failed.indexOf("if (linkCheck == LinkCheck.REFUSED) {"))
+        assertTrue(failed.indexOf("else noteRefusal(currentClient.clientName)") > failed.indexOf("if (linkCheck == LinkCheck.REFUSED) {"))
     }
 
     @Test
@@ -108,7 +108,8 @@ class StreamLinkCheckGuardTest {
         val failed = resolve.substringAfter("Timber.tag(logTag).d(\"Stream validation failed for client: \${currentClient.clientName}\")")
         val refused = failed.indexOf("if (linkCheck == LinkCheck.REFUSED) {")
         assertTrue("after the n-transform retry had its chance", refused > failed.indexOf("if (nTransformWorked) {"))
-        assertTrue(failed.contains("if (nAlreadyDecoded) NewPipeRefusals.refusedInPlace(videoId)\n                        else if (!preferVideo) ClientRefusals.note(videoId, currentClient.clientName)"))
+        // Row 1544: through noteRefusal, which keeps the old `!preferVideo` gate and adds this resolve's network.
+        assertTrue(failed.contains("if (nAlreadyDecoded) NewPipeRefusals.refusedInPlace(videoId)\n                        else noteRefusal(currentClient.clientName)"))
         assertTrue("a failed link is dropped", failed.indexOf("streamUrl = null") > refused)
     }
 }

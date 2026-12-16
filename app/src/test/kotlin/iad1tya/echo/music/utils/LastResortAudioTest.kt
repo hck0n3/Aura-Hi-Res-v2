@@ -77,7 +77,8 @@ class LastResortAudioTest {
         assertTrue(src.contains("private val LAST_RESORT_AUDIO_CLIENTS: Array<YouTubeClient> = arrayOf(\n        VISIONOS_0_1,\n        WEB_REMIX,\n    )"))
         assertFalse("TVHTML5_SAMSUNG stays out of audio", src.substringAfter("LAST_RESORT_AUDIO_CLIENTS: Array").substringBefore(")").contains("SAMSUNG"))
         val r = resolve()
-        assertTrue(r.contains("val fallbackClients = if (preferVideo) STREAM_FALLBACK_CLIENTS else STREAM_FALLBACK_CLIENTS + LAST_RESORT_AUDIO_CLIENTS"))
+        // Row 1544: private uploads keep their old slots (no last resort).
+        assertTrue(r.contains("val fallbackClients = if (preferVideo || isPrivateTrack) STREAM_FALLBACK_CLIENTS else STREAM_FALLBACK_CLIENTS + LAST_RESORT_AUDIO_CLIENTS"))
         // The main slot (-1) runs before every fallback slot; a slot breaks out on the first usable link.
         assertTrue(r.contains("repeat(1 + gateRetrySlots) { if (startIndex == -1) add(-1) }\n            for (i in maxOf(startIndex, 0) until fallbackClients.size) add(i)"))
         // A last resort is still skipped while refused, like every client, before any token or /player request.
@@ -114,17 +115,27 @@ class LastResortAudioTest {
         assertEquals("one mint", 1, Regex("""getWebClientPoToken\(""").findAll(remint).count())
         assertEquals("one re-check", 1, Regex("""validateStatus\(""").findAll(remint).count())
         assertFalse("no loop", remint.contains("while (") || remint.contains("repeat("))
-        assertTrue(remint.contains("if (linkCheck == LinkCheck.REFUSED && fresh != null) ClientRefusals.noteWebTokensRejected()"))
+        assertTrue(remint.contains("if (linkCheck == LinkCheck.REFUSED && fresh != null && NetworkState.epoch.value == resolveNetworkEpoch) {"))
+        assertTrue(remint.contains("ClientRefusals.noteWebTokensRejected(videoId)"))
         assertTrue("the old n-transform retry is not run on it", r.contains("val needsNTransformFallback = !nAlreadyDecoded && !lastResort && "))
 
         val refusals = YTPlayerUtils.ClientRefusals
         val t0 = 300_000_000L
         refusals.clearAll()
         assertFalse(refusals.webTokensRejected(t0))
-        refusals.noteWebTokensRejected(t0)
-        assertTrue(refusals.webTokensRejected(t0 + YTPlayerUtils.ClientRefusals.WEB_TOKENS_SKIP_MS - 1))
-        assertFalse(refusals.webTokensRejected(t0 + YTPlayerUtils.ClientRefusals.WEB_TOKENS_SKIP_MS))
-        refusals.noteWebTokensRejected(t0)
+        // Row 1544: one song's refusal (even twice) stays that song's; a second song within the window rests the route.
+        refusals.noteWebTokensRejected("webA", t0)
+        refusals.noteWebTokensRejected("webA", t0 + 1)
+        assertFalse("one song only", refusals.webTokensRejected(t0 + 2))
+        refusals.noteWebTokensRejected("webB", t0 + 2)
+        assertTrue(refusals.webTokensRejected(t0 + 2 + YTPlayerUtils.ClientRefusals.WEB_TOKENS_SKIP_MS - 1))
+        assertFalse(refusals.webTokensRejected(t0 + 2 + YTPlayerUtils.ClientRefusals.WEB_TOKENS_SKIP_MS))
+        refusals.clearAll()
+        refusals.noteWebTokensRejected("webC", t0)
+        refusals.noteWebTokensRejected("webD", t0 + YTPlayerUtils.ClientRefusals.WEB_TOKENS_SKIP_MS)
+        assertFalse("outside the window they do not add up", refusals.webTokensRejected(t0 + YTPlayerUtils.ClientRefusals.WEB_TOKENS_SKIP_MS + 1))
+        refusals.noteWebTokensRejected("webE", t0 + YTPlayerUtils.ClientRefusals.WEB_TOKENS_SKIP_MS + 2)
+        assertTrue(refusals.webTokensRejected(t0 + YTPlayerUtils.ClientRefusals.WEB_TOKENS_SKIP_MS + 3))
         refusals.clearAll()
         assertFalse("a network change forgets it", refusals.webTokensRejected(t0 + 1))
     }

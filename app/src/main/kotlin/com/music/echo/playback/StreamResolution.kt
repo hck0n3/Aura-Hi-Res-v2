@@ -430,6 +430,11 @@ internal fun MusicService.refreshUrlIfNearExpiry(mediaId: String, cached: Cached
                     Timber.tag(TAG).d("Refresh-ahead discarded: itag changed on renewal")
                     return@launch
                 }
+                // Row 1544: renewed on a network that is gone already: the link would be refused for its IP alone.
+                if (playback.networkEpoch != null && playback.networkEpoch != iad1tya.echo.music.utils.NetworkState.epoch.value) {
+                    Timber.tag(TAG).d("Refresh-ahead discarded: network changed")
+                    return@launch
+                }
                 songUrlCache[mediaId] = CachedStream(
                     url = freshUrl,
                     expiresAt = System.currentTimeMillis() + (playback.streamExpiresInSeconds * 1000L),

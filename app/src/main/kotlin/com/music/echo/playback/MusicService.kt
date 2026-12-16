@@ -3333,6 +3333,8 @@ class MusicService :
             }
         }
         scope.launch {
+            // Row 1544: the network the cached links belong to, read before the first callback, which is not a change.
+            linksNetwork = runCatching { connectivityManager.activeNetwork }.getOrNull()
             // drop(1): the counter's current value at collection (a cold start with no network) is not a network change.
             iad1tya.echo.music.utils.NetworkState.epoch.drop(1).collect {
                 forgetLinksOfOldNetwork()
@@ -5497,6 +5499,9 @@ class MusicService :
         }
     }
 
+    /** Row 1544: the default network the cached links were asked on (main thread). null = none seen yet. */
+    private var linksNetwork: android.net.Network? = null
+
     /**
      * Main thread. Row 1541 (coordinator review of rows 1490/1491): googlevideo links name the IP that asked for them, so after a
      * new default network (Wi-Fi ↔ mobile, a VPN) every link resolved before is refused for that reason alone. What the client
@@ -5505,6 +5510,12 @@ class MusicService :
      * [CachedStream.networkEpoch]). The next songs resolve on the new network. Once per network change, no request of its own.
      */
     private fun forgetLinksOfOldNetwork() {
+        // Row 1544: only a real change of default network. The first callback after a cold start, an unblock on the same network
+        // or a callback with no network at all keeps the links (the persisted ones are what makes the first play fast, #28).
+        val now = runCatching { connectivityManager.activeNetwork }.getOrNull() ?: return
+        val before = linksNetwork
+        linksNetwork = now
+        if (before == null || before == now) return
         iad1tya.echo.music.utils.YTPlayerUtils.ClientRefusals.clearAll()
         val keep = player.currentMediaItem?.mediaId
         val before = songUrlCache.size
@@ -14722,7 +14733,8 @@ class MusicService :
                             networkAwareQuality = true,
                         )
 
-                        playbackData.getOrNull()?.let { data ->
+                        // Row 1544: a link asked on a network that is gone already is not kept for later.
+                        playbackData.getOrNull()?.takeIf { it.networkEpoch == null || it.networkEpoch == iad1tya.echo.music.utils.NetworkState.epoch.value }?.let { data ->
                             // Mirror the main resolver's TTL: honour the real stream expiry instead of a
                             // hardcoded 1h (a googlevideo URL can expire sooner and would then 403).
                             // Prefetch always REQUESTS the global quality, but stamp what was DELIVERED (same
