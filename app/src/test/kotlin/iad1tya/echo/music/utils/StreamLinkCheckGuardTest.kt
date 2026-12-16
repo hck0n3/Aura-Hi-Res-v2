@@ -84,11 +84,27 @@ class StreamLinkCheckGuardTest {
     }
 
     @Test
+    fun `only a YouTube refusal drops a link, a doubtful check or a non-media page plays it`() {
+        // Row 1540: a 5 s timeout on a slow link, or a captive portal / proxy page answering 2xx, is the network's doing.
+        val validate = utils().substringAfter("private fun validateStatus(url: String, userAgent: String): LinkCheck {")
+            .substringBefore("\n    }\n")
+        val notMedia = validate.substringAfter("if (!LinkProbe.isMedia(response.header(\"Content-Type\"))) {").substringBefore("}")
+        assertTrue(notMedia.contains("return LinkCheck.UNKNOWN"))
+        assertFalse(notMedia.contains("REFUSED"))
+        val resolve = utils().substringAfter("private suspend fun resolvePlaybackData(").substringBefore("\n    }.onFailure")
+        assertFalse("no last-client special case any more", resolve.contains("val lastClient = clientIndex =="))
+        // The client is marked only on REFUSED.
+        val failed = resolve.substringAfter("Timber.tag(logTag).d(\"Stream validation failed for client: \${currentClient.clientName}\")")
+        assertTrue(failed.indexOf("ClientRefusals.note(videoId, currentClient.clientName)") > failed.indexOf("if (linkCheck == LinkCheck.REFUSED) {"))
+    }
+
+    @Test
     fun `the last client is checked and a refused link is never returned`() {
         val resolve = utils().substringAfter("private suspend fun resolvePlaybackData(").substringBefore("\n    }.onFailure")
         assertFalse(resolve.contains("Using last fallback client without validation"))
         assertFalse(resolve.contains("if (clientIndex == STREAM_FALLBACK_CLIENTS.size - 1 || isPrivatelyOwned) {"))
-        assertTrue(resolve.contains("if (linkCheck == LinkCheck.OK || (lastClient && linkCheck == LinkCheck.UNKNOWN)) {"))
+        // Row 1540 (coordinator review of row 1491): every client's link plays unless YouTube refused it.
+        assertTrue(resolve.contains("if (linkCheck != LinkCheck.REFUSED) {"))
         val failed = resolve.substringAfter("Timber.tag(logTag).d(\"Stream validation failed for client: \${currentClient.clientName}\")")
         val refused = failed.indexOf("if (linkCheck == LinkCheck.REFUSED) {")
         assertTrue("after the n-transform retry had its chance", refused > failed.indexOf("if (nTransformWorked) {"))

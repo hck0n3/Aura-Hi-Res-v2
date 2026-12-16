@@ -1502,7 +1502,7 @@ object YTPlayerUtils {
                 val isPrivatelyOwned = streamPlayerResponse.videoDetails?.musicVideoType == "MUSIC_VIDEO_TYPE_PRIVATELY_OWNED_TRACK"
 
                 // Row 1491: the last client (IOS) is checked too — the owner's M0JFu58_G4I got an unchecked last link that 403d.
-                // Only YouTube's refusal drops it; a check the network left inconclusive still plays it, as before.
+                // Only YouTube's refusal drops it; a check the network left inconclusive still plays it, as before (row 1540: every client).
                 if (isPrivatelyOwned) {
                     Timber.tag(logTag).d("Skipping validation for privately owned track: ${currentClient.clientName}")
                     // WHICH CLIENT ACTUALLY SERVED THE STREAM — the single most useful playback
@@ -1521,8 +1521,8 @@ object YTPlayerUtils {
                     it.headMs += SystemClock.elapsedRealtime() - headStartMs
                     it.headCount++
                 }
-                val lastClient = clientIndex == STREAM_FALLBACK_CLIENTS.size - 1
-                if (linkCheck == LinkCheck.OK || (lastClient && linkCheck == LinkCheck.UNKNOWN)) {
+                // Row 1540: only YouTube's refusal drops a link; a check the network left in doubt (slow link, timeout) plays it.
+                if (linkCheck != LinkCheck.REFUSED) {
                     // FIX B3 (#28.1): SHORT-CIRCUIT — the moment ANY client (including the MAIN client at
                     // clientIndex == -1, tried FIRST) yields a validated, directly-usable URL we break out of
                     // the loop and return it immediately, WITHOUT probing the remaining fallback clients. The
@@ -2118,9 +2118,10 @@ object YTPlayerUtils {
                     Timber.tag(logTag).d("Stream URL validation: failed ($code)")
                     return LinkCheck.UNKNOWN
                 }
+                // Row 1540: a 2xx page that is not media is the network's (captive portal, proxy), not YouTube's refusal.
                 if (!LinkProbe.isMedia(response.header("Content-Type"))) {
                     Timber.tag(logTag).d("Stream URL validation: not media ($code)")
-                    return LinkCheck.REFUSED
+                    return LinkCheck.UNKNOWN
                 }
                 val wanted = range.last - range.first + 1
                 val read = response.body?.source()?.let { source ->
