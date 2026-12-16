@@ -72,6 +72,11 @@ class YouTubeLoginActivity : ComponentActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Guest mode: the WebView's Google session is the owner's; the guest never signs in with it.
+        if (iad1tya.echo.music.utils.GuestProfile.active) {
+            finish()
+            return
+        }
         val background = Color.rgb(15, 15, 15)
         window.statusBarColor = background
         window.navigationBarColor = background

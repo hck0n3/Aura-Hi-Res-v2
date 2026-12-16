@@ -185,6 +185,18 @@ class GuestProfileGuardTest {
         assertTrue(update.contains("if (iad1tya.echo.music.utils.GuestProfile.active) return@withContext Outcome.SKIPPED"))
     }
 
+    @Test
+    fun `the guest never signs in with the WebView's Google session`() {
+        // Row 1353: every «Iniciar sesión» (avatar, Cuentas, sincronización, suscripciones, migración, enlace con la TV) opens
+        // the "login" route; as the guest it only says so and goes back.
+        val route = main("ui/screens/NavigationBuilder.kt").substringAfter("composable(\"login\") {").substringBefore("composable(\"spotify_login\")")
+        assertTrue(route.indexOf("if (iad1tya.echo.music.utils.GuestProfile.active) {") in 0 until route.indexOf("YouTubeLoginActivity::class.java"))
+        val activity = main("ui/screens/YouTubeLoginActivity.kt").substringAfter("override fun onCreate(savedInstanceState: Bundle?) {")
+        assertTrue(activity.indexOf("if (iad1tya.echo.music.utils.GuestProfile.active) {") in 0 until activity.indexOf("val background"))
+        val complete = main("ui/screens/LoginScreen.kt").substringAfter("internal fun completeLogin(")
+        assertTrue(complete.indexOf("if (iad1tya.echo.music.utils.GuestProfile.active) {") in 0 until complete.indexOf("prefs[InnerTubeCookieKey] = cookie"))
+    }
+
     // ── Switching ─────────────────────────────────────────────────────────────────────────────────
 
     @Test
