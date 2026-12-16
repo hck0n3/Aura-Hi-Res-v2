@@ -30,12 +30,12 @@ class DjMixWiringGuardTest {
     fun `punto 1 - the incoming starts past a measured digital lead silence, measured once, before it decodes`() {
         assertTrue(service.contains("internal val djMix = DjMixState()"))
         val prepare = fn(engine, "internal fun MusicService.prepareSecondaryPlayer(targetIndex: Int) {")
-        val start = prepare.indexOf("val djStartMs = djMixIncomingStartMs(incomingId)")
+        val start = prepare.indexOf("val djStartMs = djMixIncomingStartMs(incomingId, items.getOrNull(targetIndex)?.metadata?.duration) // row 1480")
         val seek = prepare.indexOf("sec.seekTo(targetIndex, djStartMs)")
         val arm = prepare.indexOf("djMixOnPrepareSecondary(sec, incomingId, djStartMs)")
         assertTrue(start in 0 until seek && seek < arm && arm < prepare.indexOf("sec.prepare()"))
-        val startFn = fn(dj, "internal fun MusicService.djMixIncomingStartMs(incomingId: String?): Long {")
-        assertTrue("only with «Transición DJ» on", startFn.contains("if (incomingId == null || !djMixActive()) return 0L"))
+        val startFn = fn(dj, "private fun MusicService.djMixLeadSkipMs(incomingId: String?, itemSeconds: Int?): Long {")
+        assertTrue("only with «Transición DJ» on", startFn.contains("if (incomingId == null || !djMixActive() || inListenRoom) return 0L"))
         val armFn = fn(dj, "internal fun MusicService.djMixOnPrepareSecondary(sec: Player, incomingId: String?, startMs: Long) {")
         assertTrue("measured once", armFn.contains("val needLead = startMs == 0L && (known?.leadMs ?: -1L) < 0L"))
         assertTrue("measured once (row 1474)", armFn.contains("val needBeats = (known?.bpmA ?: -1.0) < 0.0"))
@@ -182,5 +182,15 @@ class DjMixWiringGuardTest {
         assertTrue(fn(dj, "internal fun MusicService.djMixIncomingParameters(").contains("if (!djMixActive() || inListenRoom || float32ProcessingOn) return base // row 1479"))
         assertTrue(dj.contains("it.copy(hiResA = if (r.floatInput || r.sampleRate > 48_000) 1 else 0)"))
         assertTrue(service.contains("internal val float32ProcessingOn: Boolean get() = float32ProcessingHint"))
+    }
+
+    @Test
+    fun `row 1480 - the lead skip applies only to the stream it was measured on, never in a Listen Together room`() {
+        val skip = fn(dj, "private fun MusicService.djMixLeadSkipMs(incomingId: String?, itemSeconds: Int?): Long {")
+        assertTrue(skip.contains("if (!DjMixPlanning.sameStream(f.durationMs, itemSeconds)) return 0L"))
+        assertTrue(skip.contains("inListenRoom"))
+        assertTrue(fn(dj, "internal fun MusicService.djMixIncomingStartMs(incomingId: String?, itemSeconds: Int?): Long {").contains("djMixLeadSkipMs(incomingId, itemSeconds)"))
+        // The beat planner starts the song at the same point the preparation will.
+        assertTrue(fn(dj, "internal fun MusicService.djMixAlignedDelayMs(delayMs: Long): Long {").contains("val inStart = djMixLeadSkipMs(inId, p.getMediaItemAt(index).metadata?.duration) // row 1480"))
     }
 }

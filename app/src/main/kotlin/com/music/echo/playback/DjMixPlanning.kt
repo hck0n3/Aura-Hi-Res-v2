@@ -45,6 +45,17 @@ internal object DjMixPlanning {
      */
     fun stretchAllowedFormat(hiResA: Int, float32Processing: Boolean): Boolean = hiResA == 0 && !float32Processing
 
+    /** Row 1480: a queue item's duration is in whole seconds; this covers its rounding. */
+    const val ITEM_DURATION_TOLERANCE_MS = 1_500L
+
+    /**
+     * Row 1480: the lead silence measured for a song applies only to the same stream — its measured duration
+     * [learntMs] against the queue item's [itemSeconds] (whole seconds); either unknown never matches.
+     */
+    fun sameStream(learntMs: Long, itemSeconds: Int?): Boolean =
+        learntMs > 0L && itemSeconds != null && itemSeconds > 0 &&
+            kotlin.math.abs(learntMs - itemSeconds * 1_000L) <= ITEM_DURATION_TOLERANCE_MS
+
     /** Row 1475: under this, a trailing silence read on a player whose speed the engine changed is a drain artefact. */
     const val DRAINED_TRAILING_MAX_US = 2_000_000L
 

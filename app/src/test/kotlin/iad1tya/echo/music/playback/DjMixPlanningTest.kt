@@ -78,4 +78,14 @@ class DjMixPlanningTest {
         assertTrue("not measured", !DjMixPlanning.stretchAllowedFormat(-1, false))
         assertTrue("«Procesado en 32 bits»", !DjMixPlanning.stretchAllowedFormat(0, true))
     }
+
+    @Test
+    fun `row 1480 - a measured lead silence belongs to the stream of that duration`() {
+        assertTrue(DjMixPlanning.sameStream(213_600L, 214))
+        assertTrue(DjMixPlanning.sameStream(213_400L, 214))
+        assertTrue("another version of the same id", !DjMixPlanning.sameStream(213_600L, 230))
+        assertTrue("unknown duration", !DjMixPlanning.sameStream(213_600L, null))
+        assertTrue(!DjMixPlanning.sameStream(213_600L, 0))
+        assertTrue("not measured", !DjMixPlanning.sameStream(0L, 214))
+    }
 }

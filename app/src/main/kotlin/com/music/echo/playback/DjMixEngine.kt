@@ -5,6 +5,7 @@ import android.os.PowerManager
 import androidx.media3.common.C
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
+import iad1tya.echo.music.extensions.metadata
 import iad1tya.echo.music.playback.MusicService.Companion.TAG
 import iad1tya.echo.music.playback.audio.DjAudioProbe
 import iad1tya.echo.music.playback.audio.DjBeatAnalysis
@@ -212,11 +213,21 @@ internal fun MusicService.djMixOnSchedule(currentId: String?, triggerDelayMs: Lo
 }
 
 /** From [prepareSecondaryPlayer]: where the incoming song starts (past a measured leading digital silence), or 0. */
-internal fun MusicService.djMixIncomingStartMs(incomingId: String?): Long {
-    if (incomingId == null || !djMixActive()) return 0L
-    val start = DjMixPlanning.incomingStartMs(djMix.facts[incomingId]?.leadMs ?: -1L)
-    if (start > 0L) traceCrossfade("dj-lead", "startMs=$start", id = incomingId)
+internal fun MusicService.djMixIncomingStartMs(incomingId: String?, itemSeconds: Int?): Long {
+    val start = djMixLeadSkipMs(incomingId, itemSeconds)
+    if (start > 0L) traceCrossfade("dj-lead", "startMs=$start", id = incomingId ?: "?")
     return start
+}
+
+/**
+ * Row 1480: the lead skip itself, shared with the beat planner so both start the song at the same point — only on the
+ * stream it was measured on ([DjMixPlanning.sameStream]) and never in a Listen Together room (everyone starts at 0).
+ */
+private fun MusicService.djMixLeadSkipMs(incomingId: String?, itemSeconds: Int?): Long {
+    if (incomingId == null || !djMixActive() || inListenRoom) return 0L
+    val f = djMix.facts[incomingId] ?: return 0L
+    if (!DjMixPlanning.sameStream(f.durationMs, itemSeconds)) return 0L
+    return DjMixPlanning.incomingStartMs(f.leadMs)
 }
 
 /** From [prepareSecondaryPlayer], before it decodes: measure the incoming song's lead silence if it never was. */
@@ -314,7 +325,7 @@ internal fun MusicService.djMixAlignedDelayMs(delayMs: Long): Long {
     val sameOctave = abs(out.bpmZ / (inc.bpmA * ratio) - 1.0) < 0.01
     val bars = sameOctave && out.barZ == 1 && inc.barA == 1
     val align = if (bars) 4 * outBeat else minOf(outBeat, inBeatMedia / ratio)
-    val inStart = DjMixPlanning.incomingStartMs(inc.leadMs)
+    val inStart = djMixLeadSkipMs(inId, p.getMediaItemAt(index).metadata?.duration) // row 1480
     val t0 = (p.currentPosition + delayMs).toDouble()
     val outAnchor = (dur - out.beatZ).toDouble()
     var shift = DjBeatPlanning.triggerShiftMs(

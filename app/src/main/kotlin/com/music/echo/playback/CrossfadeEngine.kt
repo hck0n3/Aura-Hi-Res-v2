@@ -1076,7 +1076,7 @@ internal fun MusicService.prepareSecondaryPlayer(targetIndex: Int) {
     // detector; only the seek that SPENT the hint is removed. Always start incoming audio at 0.
     // Row 1470 (owner, 2026-12-16, «empezar la mezcla donde … empieza de verdad»): the one exception is a leading
     // DIGITAL silence (under -72 dBFS, inaudible at any volume) measured on an earlier play — never a quiet intro.
-    val djStartMs = djMixIncomingStartMs(incomingId)
+    val djStartMs = djMixIncomingStartMs(incomingId, items.getOrNull(targetIndex)?.metadata?.duration) // row 1480
     sec.seekTo(targetIndex, djStartMs)
     djMixOnPrepareSecondary(sec, incomingId, djStartMs)
     sec.volume = 0f
