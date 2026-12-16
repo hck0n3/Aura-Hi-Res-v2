@@ -195,7 +195,7 @@ private const val LANE_FILL_TAKE = 14
 private const val ERA_PREFETCH_MS = 3_500L
 
 // Owner 2026-12-02 («también debe evaluar … año»): the years of the context's albums, read once and cached, set the queue's era.
-private const val CONTEXT_ERA_MIN_KNOWN = 3
+internal const val CONTEXT_ERA_MIN_KNOWN = 3
 private const val CONTEXT_ERA_MAX_SPREAD = 20
 private const val CONTEXT_ERA_MARGIN = 8
 private const val CONTEXT_ERA_ALBUMS = 16
@@ -249,6 +249,24 @@ private const val STYLE_SKIPS_TO_REJECT = 2
 
 /** Review D2: a list is secular only when at least this many of its songs have a KNOWN faith (and most of those are secular). */
 private const val SEED_FAITH_MIN_KNOWN = 3
+
+/**
+ * Row 999 (owner 2026-12-06): what SAYS a track is secular — its artist's iTunes [genre] is known and is not a Christian one, or
+ * the stored Last.fm [christianTag] said not Christian — and nothing says it is Christian ([christianEvidence]). Nothing known is
+ * unknown, not secular. Pure; shared by the smart queue and the playlist suggestions ([iad1tya.echo.music.reco.SuggestionFit]).
+ */
+internal fun knownSecularFaith(christianEvidence: Boolean, christianTag: Boolean?, genre: String?): Boolean {
+    if (christianEvidence) return false
+    if (christianTag == false) return true
+    if (genre == null) return false
+    return !GenreLane.isChristianGenre(genre) && GenreLane.styleFamily(genre) != GenreLane.STYLE_WORSHIP
+}
+
+/** Review D2: a list of songs is secular only by the songs whose faith is KNOWN, with at least a few of them, most secular. Pure. */
+internal fun faithKnownSecular(secular: Int, christian: Int): Boolean {
+    val knownFaith = secular + christian
+    return knownFaith >= SEED_FAITH_MIN_KNOWN && secular * 2 > knownFaith
+}
 
 // Row 527: how much of the batch's head is read for a family when the context names none, and how clear the lead must be.
 private const val CONSENSUS_WINDOW = 15
@@ -468,10 +486,11 @@ internal suspend fun MusicService.exactStyleFilter(
     // Row 999 (owner 2026-12-06): what SAYS a track is secular — its artist's iTunes genre is known and is not a Christian one, or
     // the Last.fm tags stored before 2026-12-04 said not Christian — and nothing says it is Christian. Nothing known is unknown, not secular.
     fun knownSecular(t: TrackText): Boolean {
-        if (christianEvidence(t)) return false
-        if (ArtistStyleMemory.key(t.primary)?.let { christianTags[it] } == false) return true
-        val genre = GenreLane.lookupGenre(genres, t.primary) ?: return false
-        return !GenreLane.isChristianGenre(genre) && GenreLane.styleFamily(genre) != GenreLane.STYLE_WORSHIP
+        return knownSecularFaith(
+            christianEvidence(t),
+            ArtistStyleMemory.key(t.primary)?.let { christianTags[it] },
+            GenreLane.lookupGenre(genres, t.primary),
+        )
     }
 
     val detected: StyleContinuity.Target
@@ -659,9 +678,7 @@ internal suspend fun MusicService.exactStyleFilter(
     // a seed nothing is known about is unknown — before, it was secular, and the proven-Christian songs were the ones turned away.
     // Review D2: counted among the songs whose faith is KNOWN (only some artists are ever looked up), with at least a few of them.
     val seedSecular = if (collection) {
-        val secular = poolTexts.count { knownSecular(it) }
-        val knownFaith = secular + poolTexts.count { christianEvidence(it) }
-        knownFaith >= SEED_FAITH_MIN_KNOWN && secular * 2 > knownFaith
+        faithKnownSecular(poolTexts.count { knownSecular(it) }, poolTexts.count { christianEvidence(it) })
     } else {
         anchor != null && knownSecular(anchor.trackText())
     }

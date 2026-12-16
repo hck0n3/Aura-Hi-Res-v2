@@ -52,6 +52,112 @@ class SuggestionFitTest {
         assertEquals(listOf("1", "2", "3", "4"), SuggestionFit.order(none, listOf("1", "2", "3", "4")) { entries[it] })
     }
 
+    // Owner 2026-12-16: «Mejorar lista … tiene que ser inteligente: ofrece de acuerdo al contenido de la lista: género, años, artistas,
+    // idioma, religión».
+    private fun n(title: String, artist: String, album: String? = null, year: Int? = null) =
+        SuggestionFit.Entry(title, listOf(artist), album, year)
+    private val neutral = listOf("A", "B", "C", "D", "E").map { n("Xq$it", it) }
+
+    @Test
+    fun `what is learned of the artists reads the list and judges a song whose title says nothing`() {
+        val salsa = MusicStyle.fromText("salsa")!!
+        val reggaeton = MusicStyle.fromText("reggaeton")!!
+        val styles = SuggestionFit.Knowledge(
+            styles = mapOf("a" to mapOf(salsa to 3), "b" to mapOf(salsa to 3), "c" to mapOf(salsa to 3), "d" to mapOf(salsa to 3), "z" to mapOf(reggaeton to 3)),
+        )
+        assertFalse("without what is learned, nothing is read", SuggestionFit.profileOf(neutral, emptyMap()).active)
+        val profile = SuggestionFit.profileOf(neutral, emptyMap(), knowledge = styles)
+        assertEquals(setOf(salsa), profile.target.styles)
+        assertFalse(SuggestionFit.fits(profile, n("Zz", "Z")))
+        assertTrue("nothing known: never held against it", SuggestionFit.fits(profile, n("Ww", "W")))
+
+        val languages = SuggestionFit.Knowledge(
+            languages = mapOf("a" to mapOf("es" to 3), "b" to mapOf("es" to 3), "c" to mapOf("es" to 3), "d" to mapOf("es" to 3), "z" to mapOf("en" to 3)),
+        )
+        val spanish = SuggestionFit.profileOf(neutral, emptyMap(), knowledge = languages)
+        assertEquals(TitleLanguage.ES, spanish.target.language)
+        assertFalse(SuggestionFit.fits(spanish, n("Zz", "Z")))
+        assertTrue(SuggestionFit.fits(spanish, n("Ww", "W")))
+    }
+
+    @Test
+    fun `a secular list keeps out songs proven Christian, never by a name`() {
+        val genres = mapOf("a" to "Pop", "b" to "Pop", "c" to "Pop", "d" to "Pop", "e" to "Pop", "h" to "Christian & Gospel")
+        val profile = SuggestionFit.profileOf(neutral, genres)
+        assertTrue(profile.secular)
+        assertFalse("iTunes says Christian", SuggestionFit.fits(profile, n("Xq", "H")))
+        assertFalse("stored tags say Christian", SuggestionFit.fits(SuggestionFit.profileOf(neutral, genres, knowledge = SuggestionFit.Knowledge(christianTags = mapOf("t" to true))), n("Xq", "T")))
+        assertFalse("the seed study says Christian", SuggestionFit.fits(SuggestionFit.profileOf(neutral, genres, knowledge = SuggestionFit.Knowledge(seedChristian = mapOf("t" to true))), n("Xq", "T")))
+        // Row 41: a name is no proof.
+        assertTrue(SuggestionFit.fits(profile, n("Xq", "Christian Nodal")))
+        // One of the list's own artists always fits.
+        assertTrue(SuggestionFit.fits(SuggestionFit.profileOf(neutral + n("Xq", "H"), genres), n("Yq", "H")))
+        // Unknown faith is unknown: too few songs with a known faith is not a secular list.
+        val unknown = SuggestionFit.profileOf(neutral, mapOf("a" to "Pop", "b" to "Pop"))
+        assertFalse(unknown.secular)
+        assertTrue(SuggestionFit.fits(unknown, n("Xq", "H")))
+    }
+
+    @Test
+    fun `the list's years keep out a song known to be from another era, an unknown year is never judged`() {
+        val list = listOf(
+            n("Salsa uno", "A", "Al1", 1984), n("Salsa dos", "B", "Al2", 1986), n("Salsa tres", "C", "Al3", 1987),
+            n("Salsa cuatro", "D", "Al4", 1990), n("Salsa cinco", "E", "Al4", 1990),
+        )
+        val profile = SuggestionFit.profileOf(list, emptyMap())
+        assertTrue(profile.target.era != null)
+        assertFalse(SuggestionFit.fits(profile, n("Otra salsa", "Z", year = 2020)))
+        assertTrue(SuggestionFit.fits(profile, n("Otra salsa", "Z", year = 1988)))
+        assertTrue(SuggestionFit.fits(profile, n("Otra salsa", "Z")))
+        // Years alone do not make a list readable (nothing else would be judged).
+        assertFalse(SuggestionFit.profileOf(list.map { it.copy(title = "Xq") }, emptyMap()).judges)
+        // A reissue's year is the reissue's.
+        assertEquals(null, SuggestionFit.trustedYear("Thriller 25 Super Deluxe Edition", 2008))
+        assertEquals(1982, SuggestionFit.trustedYear("Thriller", 1982))
+    }
+
+    @Test
+    fun `songs that clearly fit go first, then unknown ones, misfits last, each in relatedness order`() {
+        val profile = SuggestionFit.profileOf(salsa, emptyMap())
+        val entries = mapOf(
+            "1" to e("Tema uno", "Z1"), "2" to e("Reggaeton dos", "Z2"), "3" to e("Salsa tres", "Z3"), "4" to e("Tema cuatro", "Z4"),
+        )
+        assertEquals(listOf("3", "1", "4", "2"), SuggestionFit.order(profile, listOf("1", "2", "3", "4")) { entries[it] })
+        // A refresh's never-shown songs stay ahead of the ones already shown.
+        assertEquals(
+            listOf("1", "4", "2", "3"),
+            SuggestionFit.order(profile, listOf("1", "2", "3", "4"), group = { if (it == "3") 1 else 0 }) { entries[it] },
+        )
+    }
+
+    @Test
+    fun `the list is read with what is learned of its artists, and no song already in it is offered again`() {
+        val root = generateSequence(File("").absoluteFile) { it.parentFile }
+            .firstOrNull { File(it, "settings.gradle.kts").isFile } ?: error("repo root not found")
+        val s = File(root, "app/src/main/kotlin/com/music/echo/viewmodels/LocalPlaylistViewModel.kt").readText()
+        // Both the footer/«Mejorar» path and the smart mix read the learned style, language and faith, and the years.
+        assertEquals(2, Regex(Regex.escape("knowledge = fitKnowledge(),")).findAll(s).count())
+        assertTrue(s.contains("iad1tya.echo.music.reco.ArtistStyleMemory.snapshot(context)"))
+        assertTrue(s.contains("iad1tya.echo.music.reco.ArtistLanguageMemory.snapshot(context)"))
+        assertTrue(s.contains("year = iad1tya.echo.music.reco.SuggestionFit.trustedYear("))
+        assertTrue(s.contains("group = { id -> if (freshGroup?.contains(id) == false) 1 else 0 },"))
+        // A list only known to be secular is judged in the picks; its backfills keep the own-artists rule.
+        assertTrue(s.contains("val profileActive = fitProfile != null && fitProfile.judges"))
+        assertTrue(s.contains("fitProfile.active -> iad1tya.echo.music.reco.SuggestionFit.fits(fitProfile, fitEntry(song))"))
+        // Owner 2026-12-15/16: never a song already in the list (title + artist), in the picks, both backfills and the smart mix.
+        assertTrue(s.contains("val seenSongKeys = HashSet(inListKeys)"))
+        assertTrue(s.contains("if (keyOf(id)?.let(seenSongKeys::add) == false) continue"))
+        assertTrue(s.contains("val chosenKeys = HashSet(inListKeys)"))
+        assertEquals(2, Regex(Regex.escape("fitsPlaylist(it) && newSong(it)")).findAll(s).count())
+        assertTrue(s.contains("val items = found.filter { itemKey(it) !in mixKeys }.distinctBy(::itemKey)"))
+        // The smart queue and the suggestions share one secular rule.
+        val gate = File(root, "app/src/main/kotlin/com/music/echo/playback/ExactStyleGate.kt").readText()
+        assertTrue(gate.contains("faithKnownSecular(poolTexts.count { knownSecular(it) }, poolTexts.count { christianEvidence(it) })"))
+        val fit = File(root, "app/src/main/kotlin/com/music/echo/reco/SuggestionFit.kt").readText()
+        assertTrue(fit.contains("iad1tya.echo.music.playback.faithKnownSecular(knownSecular, christian)"))
+        assertTrue(fit.contains("iad1tya.echo.music.playback.knownSecularFaith("))
+    }
+
     @Test
     fun `the footer applies the fit before its artist-diversity pass and logs counts only`() {
         val root = generateSequence(File("").absoluteFile) { it.parentFile }
