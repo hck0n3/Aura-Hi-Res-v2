@@ -209,7 +209,8 @@ class InfiniteQueueSeedLaneTest {
         val gate = main("playback/ExactStyleGate.kt")
         // unknown faith is unknown: only a seed known to be secular turns proven-Christian songs away
         assertTrue(gate.contains("fun knownSecular(t: TrackText): Boolean {"))
-        assertTrue(gate.contains("val secularContext = requested == null && !st.faithSeen && !batchFaith && items.isNotEmpty() && seedSecular"))
+        // Owner 2026-12-16: a seed known secular from its own page keeps the rule even when the batch is mostly Christian.
+        assertTrue(gate.contains("val secularContext = requested == null && !st.faithSeen && (!batchFaith || seedPageSecular) && items.isNotEmpty() &&\n        (seedSecular || seedPageSecular)"))
         // a family-only candidate is a match only when the family came from the seed
         assertTrue(gate.contains("familyFromSeed = seedFamilies.isNotEmpty(),"))
         val lane = main("reco/ContextLane.kt")

@@ -16,6 +16,7 @@ object SeedArtistStudy {
     private const val PREFS = "seed_artist_study"
     private const val READ_AT = "t:"
     private const val CHRISTIAN = "c:"
+    private const val SECULAR = "s:"
 
     /** A seed artist's page is read again after this long (owner's brief: about a week). */
     const val TTL_MS = 7L * 24 * 60 * 60 * 1000
@@ -38,17 +39,28 @@ object SeedArtistStudy {
             if (k.startsWith(CHRISTIAN) && fresh(v as? Long, now, CHRISTIAN_TTL_MS)) k.removePrefix(CHRISTIAN) to true else null
         }.toMap()
 
+    /**
+     * artist key → true for the seed artists whose page was read less than [CHRISTIAN_TTL_MS] ago and said NOTHING Christian
+     * (owner 2026-12-16, Elvis Crespo → música cristiana): a secular seed known from its own page, not only from iTunes.
+     */
+    fun secularSnapshot(context: Context, now: Long = System.currentTimeMillis()): Map<String, Boolean> =
+        prefs(context).all.mapNotNull { (k, v) ->
+            if (k.startsWith(SECULAR) && fresh(v as? Long, now, CHRISTIAN_TTL_MS)) k.removePrefix(SECULAR) to true else null
+        }.toMap()
+
     /** Remembers that [browseId]'s page was read now and what it said of [artist]'s faith; expired entries are dropped. */
     @Synchronized
     fun record(context: Context, browseId: String, artist: String, christian: Boolean, now: Long = System.currentTimeMillis()) {
         val p = prefs(context)
         val edit = p.edit()
         p.all.forEach { (k, v) ->
-            val ttl = if (k.startsWith(CHRISTIAN)) CHRISTIAN_TTL_MS else TTL_MS
+            val ttl = if (k.startsWith(CHRISTIAN) || k.startsWith(SECULAR)) CHRISTIAN_TTL_MS else TTL_MS
             if (!fresh(v as? Long, now, ttl)) edit.remove(k)
         }
         edit.putLong(READ_AT + browseId, now)
-        ArtistStyleMemory.key(artist)?.let { key -> if (christian) edit.putLong(CHRISTIAN + key, now) else edit.remove(CHRISTIAN + key) }
+        ArtistStyleMemory.key(artist)?.let { key ->
+            if (christian) edit.putLong(CHRISTIAN + key, now).remove(SECULAR + key) else edit.remove(CHRISTIAN + key).putLong(SECULAR + key, now)
+        }
         edit.apply()
     }
 

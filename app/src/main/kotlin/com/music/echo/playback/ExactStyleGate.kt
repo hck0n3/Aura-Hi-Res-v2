@@ -423,6 +423,7 @@ internal suspend fun MusicService.exactStyleFilter(
             ?.let { job -> kotlinx.coroutines.withTimeoutOrNull(MusicService.ENRICH_BEFORE_SCORE_MS) { job.join() } }
     }
     val seedChristian = runCatching { iad1tya.echo.music.reco.SeedArtistStudy.christianSnapshot(service) }.getOrDefault(emptyMap())
+    val seedStudiedSecular = runCatching { iad1tya.echo.music.reco.SeedArtistStudy.secularSnapshot(service) }.getOrDefault(emptyMap())
 
     val tags = runCatching { ArtistTagStyles.snapshot(service) }.getOrDefault(emptyMap())
     val memory = runCatching { ArtistStyleMemory.snapshot(service) }.getOrDefault(emptyMap())
@@ -664,7 +665,19 @@ internal suspend fun MusicService.exactStyleFilter(
     } else {
         anchor != null && knownSecular(anchor.trackText())
     }
-    val secularContext = requested == null && !st.faithSeen && !batchFaith && items.isNotEmpty() && seedSecular
+    // Owner 2026-12-16 (Elvis Crespo → música cristiana, as in row 309): a seed whose OWN page was read and says nothing Christian
+    // is secular even before iTunes answers, and a batch that is mostly Christian no longer stands the rule down for it — that
+    // batch is the drift itself (YouTube's radio following the account). With the seed's faith known from iTunes alone the batch
+    // still stands it down: iTunes files some Christian artists as «Pop».
+    val seedPageSecular = !collection && anchor != null && !christianEvidence(anchor.trackText()) &&
+        ArtistStyleMemory.key(anchor.trackText().primary)?.let { seedStudiedSecular[it] } == true
+    val secularContext = requested == null && !st.faithSeen && (!batchFaith || seedPageSecular) && items.isNotEmpty() &&
+        (seedSecular || seedPageSecular)
+    // Flags and counts only (AGENTS.md rule 4): why the secular rule did or did not act on this batch.
+    Timber.tag(TAG).i(
+        "STYLE_GATE faith seedSecular=%b seedPage=%b faithSeen=%b batchFaith=%b secular=%b",
+        seedSecular, seedPageSecular, st.faithSeen, batchFaith, secularContext,
+    )
     // Owner 2026-12-02 («también debe evaluar … año»): the era of the context (see [contextEraOf]). Album years are asked once,
     // bounded, and cached; a song whose year is unknown is never judged by it.
     // Decided ONCE per queue from the context it started from (rows 580/599: what leads a queue is not re-voted batch after
