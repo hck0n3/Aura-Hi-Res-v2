@@ -76,8 +76,21 @@ object SuggestionFit {
     private const val LANGUAGE_SHARE = 0.7
     private const val CHRISTIAN_SHARE = 0.6
 
+    /**
+     * Row 1412: the share a style needs to be one of the clusters of a TASTE context (what the user played lately: «Para ti», the
+     * weekly discovery, the AI list) — the same as a mixed playlist ([StyleContinuity.COLLECTION_STYLE_FLOOR]): every style the user
+     * really plays is kept, nothing in between is.
+     */
+    const val TASTE_STYLE_SHARE = StyleContinuity.COLLECTION_STYLE_FLOOR
+
     /** The playlist's dominant style(s), language and faith; inactive (judges nothing) when it is too small or too mixed. Pure. */
-    fun profileOf(playlist: List<Entry>, genres: Map<String, String>, name: String? = null, knowledge: Knowledge = Knowledge()): Profile {
+    fun profileOf(
+        playlist: List<Entry>,
+        genres: Map<String, String>,
+        name: String? = null,
+        knowledge: Knowledge = Knowledge(),
+        styleShare: Double = STYLE_SHARE,
+    ): Profile {
         val own = playlist.flatMap { it.artists }.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
         // Owner 2026-12-15 («debe saber de qué trata la lista»): a style the list's NAME states («Salsa romántica») counts
         // when the songs alone do not say one — unless the name is one of its own artists («Kid Rock», «Iggy Pop»).
@@ -108,7 +121,7 @@ object SuggestionFit {
         }
         val knownStyles = styleCounts.values.sum()
         val styles = if (knownStyles >= MIN_SONGS) {
-            styleCounts.filter { (_, n) -> n >= 2 && n.toDouble() / knownStyles >= STYLE_SHARE }.keys
+            styleCounts.filter { (_, n) -> n >= 2 && n.toDouble() / knownStyles >= styleShare }.keys
         } else {
             emptySet()
         }
@@ -129,6 +142,28 @@ object SuggestionFit {
             own,
             genres,
             secular = secular,
+            knowledge = knowledge,
+        )
+    }
+
+    /**
+     * Row 1412 (owner 2026-12-16: «todas las funciones que tengan que ver con música actúen inteligente así mismo»): the profile of ONE
+     * seed song — a «Para ti» seed, a weekly-discovery seed, the AI list's fallback seed — so the songs found from it keep its
+     * sub-genre, language and faith: its known style ([StyleContinuity.trackStyle] with [artistStyle]), the language of its words or
+     * its artist, its PROVEN faith (never a name, row 41) and its own artists. Nothing known = it judges nothing. Pure.
+     */
+    fun seedProfile(seed: Entry, genres: Map<String, String>, knowledge: Knowledge = Knowledge()): Profile {
+        val genre = GenreLane.lookupGenre(genres, seed.primary)
+        val style = StyleContinuity.trackStyle(seed.text, artistStyle(knowledge, seed.primary), genre)
+        val christian = SeedArtistStudy.ownWordsChristian(seed.text) ||
+            genre?.let { GenreLane.isChristianGenre(it) } == true ||
+            ArtistStyleMemory.key(seed.primary)?.let { knowledge.christianTags[it] == true || knowledge.seedChristian[it] == true } == true
+        val tag = ArtistStyleMemory.key(seed.primary)?.let { knowledge.christianTags[it] }
+        return Profile(
+            StyleContinuity.Target(style?.let { setOf(it) }, languageOf(knowledge, seed), christian),
+            seed.artists.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet(),
+            genres,
+            secular = !christian && iad1tya.echo.music.playback.knownSecularFaith(false, tag, genre),
             knowledge = knowledge,
         )
     }
