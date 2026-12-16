@@ -1451,7 +1451,7 @@ internal fun MusicService.performCrossfadeSwap() {
 
                 try {
                     // Both players smoothly fade without needing to dynamically duck their headroom
-                    player.volume = startVolume * fadeIn * xfHeadroom * sleepFadeGain * djFade.incomingGain(inP) // row 1472
+                    player.volume = startVolume * fadeIn * xfHeadroom * sleepFadeGain * (if (djInReleased) 1f else djFade.incomingGain(inP)) // rows 1472, 1478
                     fp?.volume = startVolume * fadeOut * xfHeadroom * sleepFadeGain
                 } catch (e: Exception) { break }
                 if (djOn) {

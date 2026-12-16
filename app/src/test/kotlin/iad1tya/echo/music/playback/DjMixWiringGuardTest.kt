@@ -86,7 +86,8 @@ class DjMixWiringGuardTest {
 
     @Test
     fun `punto 3 - a louder incoming song is trimmed in the fade loop only when Volumen seguro does not level them`() {
-        assertTrue(engine.contains("player.volume = startVolume * fadeIn * xfHeadroom * sleepFadeGain * djFade.incomingGain(inP) // row 1472"))
+        // Row 1478: only while the incoming song is the one the blend planned (a skip or seek on it releases the trim).
+        assertTrue(engine.contains("player.volume = startVolume * fadeIn * xfHeadroom * sleepFadeGain * (if (djInReleased) 1f else djFade.incomingGain(inP)) // rows 1472, 1478"))
         assertTrue("the outgoing side is untouched", engine.contains("fp?.volume = startVolume * fadeOut * xfHeadroom * sleepFadeGain\n"))
         val start = fn(dj, "internal fun MusicService.djMixOnFadeStart(djOn: Boolean): DjFadePlan {")
         assertTrue("DJ off: a plain fade", start.substringBefore("val outId").contains("return DjFadePlan()"))
