@@ -227,4 +227,23 @@ class SessionStyleWiringTest {
         // Its first list: only a playlist that is not a radio («RD…») is left unjudged.
         assertTrue(service.contains("val playlistTap = (queue as? YouTubeQueue)?.metricsPlaylistId?.let { !it.startsWith(\"RD\") } == true"))
     }
+
+    // Row 1428: the crossfade's preloaded incoming player copies the whole queue and becomes the live one at the swap, so the songs
+    // the gate removes leave that copy too (else they came back after the swap), and the preload stays reusable (row 1260).
+    @Test
+    fun `songs the gate removes also leave the crossfade's preloaded copy of the queue`() {
+        val gate = main("playback/ExactStyleGate.kt")
+        val remove = gate.substringAfter("private fun MusicService.removeQueuedAfterCurrent(").substringBefore("\n}\n")
+        assertTrue(remove.contains("val sec = secondaryPlayer?.takeIf { s ->"))
+        assertTrue(remove.contains("!isCrossfading && secondaryTimelineVersion == timelineVersion && s.mediaItemCount == player.mediaItemCount &&"))
+        assertTrue(remove.contains("s.currentMediaItemIndex !in targets && targets.all { s.getMediaItemAt(it).mediaId == player.getMediaItemAt(it).mediaId }"))
+        assertTrue(remove.contains("targets.forEach { sec.removeMediaItem(it) }"))
+        assertTrue(remove.contains("secondaryTimelineVersion = timelineVersion"))
+        assertTrue("the live queue first, then the copy", remove.indexOf("targets.forEach { player.removeMediaItem(it) }") < remove.indexOf("targets.forEach { sec.removeMediaItem(it) }"))
+        // The reuse check it keeps passing, and the swap that makes the copy the live queue.
+        val engine = main("playback/CrossfadeEngine.kt")
+        assertTrue(engine.contains("timelineVersionUnchanged = secondaryTimelineVersion == timelineVersion,"))
+        assertTrue(engine.contains("    secondaryTimelineVersion = timelineVersion\n"))
+        assertTrue(engine.contains("    player = nextPlayer\n"))
+    }
 }

@@ -1299,7 +1299,18 @@ private fun MusicService.removeQueuedAfterCurrent(ids: Set<String>, spareNext: B
     val upcoming = indicesInPlayOrder(forward = true) ?: return 0
     val next = upcoming.firstOrNull()
     val targets = upcoming.filter { !(spareNext && it == next) && player.getMediaItemAt(it).mediaId in ids }.sortedDescending()
+    // Row 1428: a preloaded incoming crossfade player holds a COPY of this queue that becomes the live one at the swap; while it
+    // still mirrors it, the same songs leave the copy too (so they do not come back after the swap) and the preload stays
+    // reusable (no late rebuild, row 1260). Never its current (the next) song.
+    val sec = secondaryPlayer?.takeIf { s ->
+        !isCrossfading && secondaryTimelineVersion == timelineVersion && s.mediaItemCount == player.mediaItemCount &&
+            s.currentMediaItemIndex !in targets && targets.all { s.getMediaItemAt(it).mediaId == player.getMediaItemAt(it).mediaId }
+    }
     targets.forEach { player.removeMediaItem(it) }
+    if (sec != null && targets.isNotEmpty()) {
+        targets.forEach { sec.removeMediaItem(it) }
+        secondaryTimelineVersion = timelineVersion
+    }
     return targets.size
 }
 
