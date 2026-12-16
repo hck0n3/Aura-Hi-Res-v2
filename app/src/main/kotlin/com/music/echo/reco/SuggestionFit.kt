@@ -188,7 +188,7 @@ object SuggestionFit {
      * songs ahead of the ones already shown). Pure.
      */
     fun order(profile: Profile, ids: List<String>, group: (String) -> Int = { 0 }, entryOf: (String) -> Entry?): List<String> {
-        if (!profile.judges) return ids
+        if (!profile.judges && profile.target.era == null) return ids
         val ranks = ids.associateWith { id ->
             when (entryOf(id)?.let { verdictOf(profile, it) }) {
                 StyleContinuity.Verdict.MATCH -> 0

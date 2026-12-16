@@ -48,10 +48,15 @@ class CrossfadeDjFilterAudioProcessorTest {
     }
 
     /** Level (dB) of a steady sine at [hz] after the filter, relative to the same sine unfiltered. */
-    private fun gainDb(encoding: Int, type: CrossfadeDjFilterAudioProcessor.FilterType, cutoff: Float, hz: Double): Double {
+    private fun gainDb(
+        encoding: Int,
+        type: CrossfadeDjFilterAudioProcessor.FilterType,
+        cutoff: Float,
+        hz: Double,
+        amp: Double = 0.5,
+    ): Double {
         val dj = processor(encoding)
         dj.sweep(type, cutoff)
-        val amp = 0.5
         val frames = rate // one second, in 1024-frame blocks; the second half is measured
         var sumIn = 0.0
         var sumOut = 0.0
@@ -85,7 +90,8 @@ class CrossfadeDjFilterAudioProcessorTest {
         for (enc in listOf(C.ENCODING_PCM_FLOAT, C.ENCODING_PCM_16BIT)) {
             val lp = CrossfadeDjFilterAudioProcessor.FilterType.LOW_PASS
             // Row 1355: two stages at Q 1.6 below 2 kHz, 20·log10(1.6²) = +8.16 dB at the cutoff (Butterworth: -6.02).
-            assertEquals("enc $enc at cutoff", 8.16, gainDb(enc, lp, 1_000f, 1_000.0), 0.3)
+            // At 0.25 the resonant peak (0.64) stays under the limiter's -1 dBTP floor, so the filter alone is measured.
+            assertEquals("enc $enc at cutoff", 8.16, gainDb(enc, lp, 1_000f, 1_000.0, amp = 0.25), 0.3)
             assertEquals("enc $enc passband", 0.0, gainDb(enc, lp, 1_000f, 100.0), 0.3)
             assertTrue("enc $enc stopband", gainDb(enc, lp, 1_000f, 8_000.0) < -60.0)
         }
@@ -471,7 +477,7 @@ class CrossfadeDjFilterAudioProcessorTest {
         }
         assertTrue("mid-fade the outgoing is already muffled", CrossfadeDjSweep.lowPassCutoffHz(0.5f) < 2_500f)
         assertEquals(632.5f, CrossfadeDjSweep.lowPassCutoffHz(0.5f), 1f) // row 1355: ease-out, 20 kHz·0.01^0.75
-        assertEquals(0.7071, CrossfadeDjSweep.lowPassQ(16_000f), 1e-6) // near-open cutoffs stay transparent
+        assertEquals(CrossfadeDjSweep.BUTTERWORTH_Q, CrossfadeDjSweep.lowPassQ(16_000f), 1e-9) // near-open cutoffs stay transparent
         assertEquals(1.6, CrossfadeDjSweep.lowPassQ(500f), 1e-6)
         assertEquals(63.25f, CrossfadeDjSweep.highPassCutoffHz(0.5f), 0.1f) // row 1206: 200 Hz -> 20 Hz, sqrt(200 * 20)
     }
