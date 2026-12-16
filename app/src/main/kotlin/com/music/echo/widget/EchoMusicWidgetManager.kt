@@ -249,7 +249,7 @@ class EchoMusicWidgetManager @Inject constructor(
 
     /** Owner 2026-12-16 (mockup «Reproductor grande · 4×4 con la cola»): a full-layout widget this tall also lists the queue. */
     private fun showsQueue(options: Bundle): Boolean =
-        options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT) >= QUEUE_MIN_HEIGHT_DP
+        options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT) >= QUEUE_MIN_HEIGHT_DP
 
     /**
      * The playing cover's colour for the waveform, as the app's theme takes it ([extractThemeColor]), kept readable on the
