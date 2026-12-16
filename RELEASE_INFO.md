@@ -20,6 +20,8 @@ Sobre la 2.0.75. Se instala encima, sin desinstalar nada, y conserva tus datos y
 - 14. **Mezclas que respetan lo que oyes:** «Mejorar lista», «Mezcla inteligente» y las demás sugerencias de Aura siguen esa misma regla.
 - 15. **«Tu año en Aura» con el fondo de Aura:** el mismo degradado del resto de la app, y tus géneros más escuchados con colores vivos como en Buscar.
 - 16. **Radio con botones nuevos:** Popular, Música, Rock, Jazz, Noticias y Mundial en tarjetas de color con brillo.
+- 17. **Borrar también de tu cuenta de Google:** al quitar una canción de una de tus listas, Aura pregunta si la quitas solo de Aura o también de tu cuenta, y si dices que sí, se quita de verdad.
+- 18. **«Para ti» y los mixes diarios fieles a tus gustos:** respetan tus géneros, tus idiomas y tu fe sin dejar la sección vacía.
 
 ## Beta 1 — lo nuevo
 
