@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Option C progress ring, the unplayed track. Ratios keep it hugging the view's edge at any size (outer radius = w / 2);
+  the size gives it a square intrinsic shape, so fitCenter keeps it round in a non-square view.
+-->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="ring"
+    android:innerRadiusRatio="2.2857"
+    android:thicknessRatio="16"
+    android:useLevel="false">
+    <solid android:color="@color/aura_widget_ring_track" />
+    <size
+        android:width="48dp"
+        android:height="48dp" />
+</shape>

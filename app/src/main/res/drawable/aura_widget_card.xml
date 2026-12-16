@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Option C «Editorial» card (owner 2026-12-16): a solid dark colour with the glass's 28 dp corners. The music widgets tint
+  it with the cover's colour (WidgetCardColor, once per song: ImageView.setColorFilter keeps the rounded shape).
+-->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@color/aura_widget_card" />
+    <corners android:radius="28dp" />
+</shape>

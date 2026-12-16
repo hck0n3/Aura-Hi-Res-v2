@@ -25,4 +25,11 @@
     <color name="aura_widget_ring_blue">#802FA6F0</color>
     <color name="aura_widget_ring_teal_low">#4D3FE7CE</color>
     <color name="aura_widget_ring_blue_low">#262FA6F0</color>
+    <!-- Option C «Editorial» (owner 2026-12-16): the card before the cover's colour arrives, its cream ink and the ring. -->
+    <color name="aura_widget_card">#170A1F</color>
+    <color name="aura_widget_ink">#FFE7D1</color>
+    <color name="aura_widget_ink_secondary">#BFFFE7D1</color>
+    <color name="aura_widget_ink_muted">#8CFFE7D1</color>
+    <color name="aura_widget_ink_ghost">#1AFFE7D1</color>
+    <color name="aura_widget_ring_track">#26FFE7D1</color>
 </resources>

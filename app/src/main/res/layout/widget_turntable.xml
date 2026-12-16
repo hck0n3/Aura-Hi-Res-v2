@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Turntable widget, 2x2 (mockup «Tocadiscos 2×2», 2026-12-16): a grooved record on dark glass with the playing cover
-  as its label. The record is static: widgets are never redrawn per frame (battery rule 7).
+  Turntable widget, 2x2, Option C «Editorial» (owner 2026-12-16): a grooved record on the card in the cover's dark colour,
+  the playing cover as its label and the progress ring around the record. The record is static: widgets are never redrawn
+  per frame (battery rule 7); the ring moves with the existing 1 Hz partial update only.
   View ids read by EchoMusicWidgetManager (guard: WidgetLayoutIdsGuardTest).
 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
@@ -12,9 +13,36 @@
     android:theme="@style/Theme.Widget.echomusic">
 
     <ImageView
+        android:id="@+id/widget_card_bg"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:layout_margin="12dp"
+        android:scaleType="fitXY"
+        android:src="@drawable/aura_widget_card"
+        android:contentDescription="@null" />
+
+    <!-- Progress ring around the record -->
+    <ImageView
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_margin="6dp"
+        android:scaleType="fitCenter"
+        android:src="@drawable/aura_widget_ring_track"
+        android:contentDescription="@null" />
+
+    <ImageView
+        android:id="@+id/widget_ring_fill"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_margin="6dp"
+        android:rotation="-90"
+        android:scaleType="fitCenter"
+        android:src="@drawable/aura_widget_ring_fill"
+        android:contentDescription="@null" />
+
+    <ImageView
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_margin="17dp"
         android:scaleType="fitCenter"
         android:src="@drawable/aura_widget_vinyl"
         android:contentDescription="@null" />
@@ -22,8 +50,8 @@
     <!-- Record label: the playing cover as a circle (opens the app) -->
     <ImageView
         android:id="@+id/widget_turntable_album_art"
-        android:layout_width="50dp"
-        android:layout_height="50dp"
+        android:layout_width="46dp"
+        android:layout_height="46dp"
         android:layout_gravity="center"
         android:scaleType="centerCrop"
         android:src="@drawable/aura_widget_vinyl_label"
@@ -31,17 +59,17 @@
 
     <LinearLayout
         android:layout_width="wrap_content"
-        android:layout_height="32dp"
+        android:layout_height="30dp"
         android:layout_gravity="top|end"
-        android:layout_marginTop="8dp"
-        android:layout_marginEnd="8dp"
+        android:layout_marginTop="6dp"
+        android:layout_marginEnd="6dp"
         android:orientation="horizontal"
         android:background="@drawable/aura_widget_ghost_pill"
         android:gravity="center_vertical">
 
         <ImageButton
             android:id="@+id/widget_turntable_prev_button"
-            android:layout_width="32dp"
+            android:layout_width="30dp"
             android:layout_height="match_parent"
             android:padding="8dp"
             android:scaleType="fitCenter"
@@ -51,7 +79,7 @@
 
         <ImageButton
             android:id="@+id/widget_turntable_next_button"
-            android:layout_width="32dp"
+            android:layout_width="30dp"
             android:layout_height="match_parent"
             android:padding="8dp"
             android:scaleType="fitCenter"
@@ -62,17 +90,17 @@
 
     <FrameLayout
         android:id="@+id/widget_turntable_play_container"
-        android:layout_width="40dp"
-        android:layout_height="40dp"
+        android:layout_width="38dp"
+        android:layout_height="38dp"
         android:layout_gravity="bottom|start"
-        android:layout_marginBottom="8dp"
-        android:layout_marginStart="8dp"
+        android:layout_marginBottom="6dp"
+        android:layout_marginStart="6dp"
         android:background="@drawable/aura_widget_play_circle">
 
         <ImageView
             android:id="@+id/widget_turntable_play_pause"
-            android:layout_width="18dp"
-            android:layout_height="18dp"
+            android:layout_width="16dp"
+            android:layout_height="16dp"
             android:layout_gravity="center"
             android:src="@drawable/aura_widget_ic_play"
             android:contentDescription="@string/play_pause" />

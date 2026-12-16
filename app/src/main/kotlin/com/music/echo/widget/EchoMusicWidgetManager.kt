@@ -17,6 +17,7 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Shader
 import android.os.Bundle
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import androidx.compose.ui.graphics.Color
@@ -32,6 +33,7 @@ import iad1tya.echo.music.R
 import iad1tya.echo.music.db.MusicDatabase
 import iad1tya.echo.music.ui.theme.ensureLegibleOn
 import iad1tya.echo.music.ui.theme.extractThemeColor
+import iad1tya.echo.music.utils.makeTimeString
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -56,8 +58,8 @@ class EchoMusicWidgetManager @Inject constructor(
     private var cachedArtworkUri: String? = null
     private var cachedAlbumArt: Bitmap? = null
     private var cachedCircularAlbumArt: Bitmap? = null
-    /** The playing cover's colour (the app's own [extractThemeColor]) for the waveform; worked out once per cover. */
-    private var cachedAccent: Int? = null
+    /** The playing cover's colours (accent and dark card, [coverColors]); worked out once per cover. */
+    private var cachedColors: CoverColors? = null
 
     /**
      * True when the user has AT LEAST ONE of our widgets on a home screen. Lets the 1 Hz updater skip its
@@ -111,9 +113,13 @@ class EchoMusicWidgetManager @Inject constructor(
     private var lastRenderedContent: RenderedContent? = null
     private var ticksSinceFullRender = 0
 
-    /** Music widgets drawn with the full layout at the last full render: the only ones with a progress bar. */
+    /** Music widgets drawn with the full layout at the last full render: their ring and their time «1:41 / 4:12». */
     @Volatile
     private var progressWidgetIds: List<Int> = emptyList()
+
+    /** Row 1395: the other music widgets (2x2 cover, 4x1 bar) and the turntables at the last full render: their ring only. */
+    @Volatile
+    private var ringWidgetIds: List<Int> = emptyList()
 
     suspend fun updateWidgets(
         title: String,
@@ -152,12 +158,21 @@ class EchoMusicWidgetManager @Inject constructor(
             ticksSinceFullRender < PlaylistWidgetManager.FULL_RENDER_MAX_TICKS
         ) {
             ticksSinceFullRender++
+            val level = if (duration > 0) ((currentPosition.toDouble() / duration.toDouble()) * 10000).toInt() else 0
             val progressIds = progressWidgetIds
             if (progressIds.isNotEmpty()) {
                 val partialViews = RemoteViews(context.packageName, R.layout.widget_music_player)
-                val level = if (duration > 0) ((currentPosition.toDouble() / duration.toDouble()) * 10000).toInt() else 0
                 partialViews.setInt(R.id.widget_progress_fill, "setImageLevel", level)
+                partialViews.setTextViewText(R.id.widget_time, timeText(duration, currentPosition))
                 progressIds.forEach { widgetId -> appWidgetManager.partiallyUpdateAppWidget(widgetId, partialViews) }
+            }
+            // Row 1395: the same tick moves the ring of the compact sizes and the turntable (one action, same view id in
+            // their three layouts; a partial update's actions are merged by view id into the widget's last full views).
+            val ringIds = ringWidgetIds
+            if (ringIds.isNotEmpty()) {
+                val ringViews = RemoteViews(context.packageName, R.layout.widget_compact_square)
+                ringViews.setInt(R.id.widget_ring_fill, "setImageLevel", level)
+                ringIds.forEach { widgetId -> appWidgetManager.partiallyUpdateAppWidget(widgetId, ringViews) }
             }
             playlistWidgetManager.updateWidgets(
                 title = title,
@@ -174,7 +189,7 @@ class EchoMusicWidgetManager @Inject constructor(
         // Use cached album art if URI hasn't changed, otherwise load new one
         val albumArt: Bitmap?
         val circularAlbumArt: Bitmap?
-        val accent: Int
+        val colors: CoverColors
         
         // `cachedAlbumArt != null` must NOT be part of the hit test: when a load fails we still cache the
         // URI with a null bitmap, so requiring non-null re-issued a full Coil execute() EVERY SECOND for
@@ -184,37 +199,46 @@ class EchoMusicWidgetManager @Inject constructor(
         if (artworkUri != null && artworkUri == cachedArtworkUri && !retryArtwork) {
             albumArt = cachedAlbumArt
             circularAlbumArt = cachedCircularAlbumArt
-            accent = cachedAccent ?: accentFor(albumArt).also { cachedAccent = it }
+            colors = cachedColors ?: coverColors(albumArt).also { cachedColors = it }
         } else {
             albumArt = artworkUri?.let { loadAlbumArt(it, 300) }
             circularAlbumArt = albumArt?.let { getCircularBitmap(it) }
-            accent = withContext(Dispatchers.Default) { accentFor(albumArt) }
+            colors = withContext(Dispatchers.Default) { coverColors(albumArt) }
             // Update cache
             cachedArtworkUri = artworkUri
             cachedAlbumArt = albumArt
             cachedCircularAlbumArt = circularAlbumArt
-            cachedAccent = accent
+            cachedColors = colors
         }
+        val level = if (duration > 0) ((currentPosition.toDouble() / duration.toDouble()) * 10000).toInt() else 0
 
         // Update main music player widgets
         val fullLayoutIds = mutableListOf<Int>()
+        val ringIds = mutableListOf<Int>()
         var anyQueue = false
         if (widgetIds.isNotEmpty()) {
             widgetIds.forEach { widgetId ->
                 val options = appWidgetManager.getAppWidgetOptions(widgetId)
-                if (usesFullLayout(options)) fullLayoutIds += widgetId
+                if (usesFullLayout(options)) fullLayoutIds += widgetId else ringIds += widgetId
                 if (usesFullLayout(options) && showsQueue(options)) anyQueue = true
                 val views = createRemoteViewsForSize(
                     options,
                     title,
                     artist,
                     albumArt,
+                    circularAlbumArt,
                     isPlaying,
                     isLiked,
                     duration,
                     currentPosition,
-                    accent,
+                    colors.accent,
                     upNext,
+                )
+                paintCard(
+                    views,
+                    colors,
+                    ringLevel = if (usesFullLayout(options)) null else level,
+                    labelId = if (isCompactSquare(options)) R.id.widget_compact_now_label else null,
                 )
                 appWidgetManager.updateAppWidget(widgetId, views)
             }
@@ -227,12 +251,15 @@ class EchoMusicWidgetManager @Inject constructor(
                 isPlaying,
                 isLiked
             )
+            paintCard(turntableViews, colors, ringLevel = level, labelId = null)
+            ringIds += turntableWidgetIds.toList()
             turntableWidgetIds.forEach { widgetId ->
                 appWidgetManager.updateAppWidget(widgetId, turntableViews)
             }
         }
 
         queueWidgetShown = anyQueue
+        ringWidgetIds = ringIds
         progressWidgetIds = fullLayoutIds
         lastRenderedContent = content
         ticksSinceFullRender = 0
@@ -250,7 +277,7 @@ class EchoMusicWidgetManager @Inject constructor(
 
     /**
      * The `else` branch of [createRemoteViewsForSize] (both compact branches are `minHeight < 100`, and a narrow widget of
-     * any height is the 2x2 cover): the only layout with a progress bar.
+     * any height is the 2x2 cover): the only layout with the time, its ring under the id `widget_progress_fill`.
      */
     private fun usesFullLayout(options: Bundle): Boolean =
         options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH) >= 180 &&
@@ -260,23 +287,57 @@ class EchoMusicWidgetManager @Inject constructor(
     private fun showsQueue(options: Bundle): Boolean =
         options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT) >= QUEUE_MIN_HEIGHT_DP
 
+    /** The 2x2 cover branches of [createRemoteViewsForSize]: the only layout with the «now playing» label of its own. */
+    private fun isCompactSquare(options: Bundle): Boolean =
+        options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH) < 180
+
+    /** Row 1395 (Option C «Editorial»): the cover's accent for the ring and labels, and the card's dark colour. */
+    private data class CoverColors(val accent: Int, val card: Int)
+
     /**
-     * The playing cover's colour for the waveform, as the app's theme takes it ([extractThemeColor]), kept readable on the
-     * dark glass; Aura's teal without a cover. Once per cover (full render only), never on the 1 Hz tick.
+     * The playing cover's colour as the app's theme takes it ([extractThemeColor]), read from a small copy of the cover:
+     * the card is a deep shade of it ([WidgetCardColor], readable under white text) and the accent is the colour itself,
+     * kept readable on that card. Aura's teal on the default card without a cover. Once per cover (full render only),
+     * never on the 1 Hz tick.
      */
-    private fun accentFor(albumArt: Bitmap?): Int {
-        val teal = ContextCompat.getColor(context, R.color.aura_widget_teal)
-        if (albumArt == null) return teal
+    private fun coverColors(albumArt: Bitmap?): CoverColors {
+        val fallback = CoverColors(
+            accent = ContextCompat.getColor(context, R.color.aura_widget_teal),
+            card = ContextCompat.getColor(context, R.color.aura_widget_card),
+        )
+        if (albumArt == null) return fallback
         return runCatching {
-            ensureLegibleOn(albumArt.extractThemeColor(), Color(ContextCompat.getColor(context, R.color.aura_widget_glass)).copy(alpha = 1f)).toArgb()
-        }.getOrDefault(teal)
+            val small = Bitmap.createScaledBitmap(albumArt, COLOR_SAMPLE_PX, COLOR_SAMPLE_PX, true)
+            val seed = small.extractThemeColor()
+            if (small !== albumArt) small.recycle()
+            val card = WidgetCardColor.fromSeed(seed.toArgb())
+            CoverColors(accent = ensureLegibleOn(seed, Color(card)).toArgb(), card = card)
+        }.getOrDefault(fallback)
     }
+
+    /**
+     * Row 1395: the card in the cover's dark colour (ImageView.setColorFilter keeps its rounded shape) and, on the sizes
+     * with a ring of their own id (2x2 cover, 4x1 bar, turntable), the ring's accent and position. Full render only.
+     */
+    private fun paintCard(views: RemoteViews, colors: CoverColors, ringLevel: Int?, labelId: Int?) {
+        views.setInt(R.id.widget_card_bg, "setColorFilter", colors.card)
+        if (ringLevel != null) {
+            views.setInt(R.id.widget_ring_fill, "setColorFilter", colors.accent)
+            views.setInt(R.id.widget_ring_fill, "setImageLevel", ringLevel)
+        }
+        if (labelId != null) views.setTextColor(labelId, colors.accent)
+    }
+
+    /** «1:41 / 4:12» under the title of the 4x2 and 4x4; empty while the length is unknown. */
+    private fun timeText(duration: Long, currentPosition: Long): String =
+        if (duration > 0) "${makeTimeString(currentPosition.coerceIn(0, duration))} / ${makeTimeString(duration)}" else ""
 
     private fun createRemoteViewsForSize(
         options: Bundle,
         title: String,
         artist: String,
         albumArt: Bitmap?,
+        circularAlbumArt: Bitmap?,
         isPlaying: Boolean,
         isLiked: Boolean,
         duration: Long,
@@ -307,7 +368,7 @@ class EchoMusicWidgetManager @Inject constructor(
             else -> {
                 // Full layout
                 createRemoteViews(
-                    title, artist, albumArt, isPlaying, isLiked, duration, currentPosition,
+                    title, artist, circularAlbumArt, isPlaying, isLiked, duration, currentPosition,
                     accent, if (showsQueue(options)) upNext else emptyList(), showsQueue(options),
                 )
             }
@@ -317,7 +378,7 @@ class EchoMusicWidgetManager @Inject constructor(
     private fun createRemoteViews(
         title: String,
         artist: String,
-        albumArt: Bitmap?,
+        circularAlbumArt: Bitmap?,
         isPlaying: Boolean,
         isLiked: Boolean,
         duration: Long = 0,
@@ -332,12 +393,19 @@ class EchoMusicWidgetManager @Inject constructor(
         views.setTextViewText(R.id.widget_song_title, title)
         views.setTextViewText(R.id.widget_artist_name, artist)
 
-        // Set album art with rounded corners
-        if (albumArt != null) {
-            val roundedAlbumArt = getRoundedCornerBitmap(albumArt, 48f)
-            views.setImageViewBitmap(R.id.widget_album_art, roundedAlbumArt)
+        // Option C «Editorial»: a very large title (two lines at 4x4), the accent label «NOW PLAYING · 01» (the « · 01» only
+        // at 4x4, above the rows 02-05)
+        views.setTextViewTextSize(R.id.widget_song_title, TypedValue.COMPLEX_UNIT_SP, if (showQueue) 30f else 22f)
+        views.setInt(R.id.widget_song_title, "setMaxLines", if (showQueue) 2 else 1)
+        views.setViewVisibility(R.id.widget_now_index, if (showQueue) View.VISIBLE else View.GONE)
+        views.setTextColor(R.id.widget_now_label, accent)
+        views.setTextColor(R.id.widget_now_index, accent)
+
+        // The round cover inside the ring (the same circle the turntable uses); Aura's gradient label without one
+        if (circularAlbumArt != null) {
+            views.setImageViewBitmap(R.id.widget_album_art, circularAlbumArt)
         } else {
-            views.setImageViewBitmap(R.id.widget_album_art, getRoundedDefaultIcon(48f))
+            views.setImageViewResource(R.id.widget_album_art, R.drawable.aura_widget_vinyl_label)
         }
 
         // Set play/pause icon (dark, on the light circle)
@@ -348,7 +416,7 @@ class EchoMusicWidgetManager @Inject constructor(
         val likeIcon = if (isLiked) R.drawable.aura_widget_ic_heart else R.drawable.aura_widget_ic_heart_outline
         views.setImageViewResource(R.id.widget_like_button, likeIcon)
 
-        // The waveform's played part takes the cover's colour (the partial tick then only moves its level)
+        // The ring's played part takes the cover's colour (the partial tick then only moves its level and the time)
         views.setInt(R.id.widget_progress_fill, "setColorFilter", accent)
 
         // 4x4: what plays next
@@ -356,6 +424,7 @@ class EchoMusicWidgetManager @Inject constructor(
         queueRows.forEachIndexed { index, row ->
             val item = upNext.getOrNull(index)
             views.setViewVisibility(row.rowId, if (item != null) View.VISIBLE else View.GONE)
+            views.setTextColor(row.numberId, accent)
             if (item != null) {
                 views.setTextViewText(row.titleId, item.first)
                 views.setTextViewText(row.artistId, item.second)
@@ -370,6 +439,7 @@ class EchoMusicWidgetManager @Inject constructor(
         } else {
             views.setInt(R.id.widget_progress_fill, "setImageLevel", 0)
         }
+        views.setTextViewText(R.id.widget_time, timeText(duration, currentPosition))
 
         // Set click intents
         views.setOnClickPendingIntent(R.id.widget_album_art, getOpenAppIntent())
@@ -532,6 +602,8 @@ class EchoMusicWidgetManager @Inject constructor(
         views.setOnClickPendingIntent(R.id.widget_wide_album_art, getOpenAppIntent())
         views.setOnClickPendingIntent(R.id.widget_wide_play_container, getPlayPauseIntent())
         views.setOnClickPendingIntent(R.id.widget_wide_like_button, getLikeIntent())
+        // Option C «Editorial» 4x1 bar (owner 2026-12-16): next beside the ring button
+        views.setOnClickPendingIntent(R.id.widget_wide_next_button, getNextIntent())
 
         return views
     }
@@ -579,15 +651,18 @@ class EchoMusicWidgetManager @Inject constructor(
 
         /** About four launcher rows (the legacy 70 n - 30 dp rule gives 250 dp); three rows (~180 dp) stay without it. */
         const val QUEUE_MIN_HEIGHT_DP = 240
+
+        /** Row 1395: the cover is read at this size for its colours (once per song). */
+        const val COLOR_SAMPLE_PX = 64
     }
 
-    private data class QueueRow(val rowId: Int, val titleId: Int, val artistId: Int)
+    private data class QueueRow(val rowId: Int, val numberId: Int, val titleId: Int, val artistId: Int)
 
     private val queueRows = listOf(
-        QueueRow(R.id.widget_queue_row_1, R.id.widget_queue_row_1_title, R.id.widget_queue_row_1_artist),
-        QueueRow(R.id.widget_queue_row_2, R.id.widget_queue_row_2_title, R.id.widget_queue_row_2_artist),
-        QueueRow(R.id.widget_queue_row_3, R.id.widget_queue_row_3_title, R.id.widget_queue_row_3_artist),
-        QueueRow(R.id.widget_queue_row_4, R.id.widget_queue_row_4_title, R.id.widget_queue_row_4_artist),
+        QueueRow(R.id.widget_queue_row_1, R.id.widget_queue_row_1_number, R.id.widget_queue_row_1_title, R.id.widget_queue_row_1_artist),
+        QueueRow(R.id.widget_queue_row_2, R.id.widget_queue_row_2_number, R.id.widget_queue_row_2_title, R.id.widget_queue_row_2_artist),
+        QueueRow(R.id.widget_queue_row_3, R.id.widget_queue_row_3_number, R.id.widget_queue_row_3_title, R.id.widget_queue_row_3_artist),
+        QueueRow(R.id.widget_queue_row_4, R.id.widget_queue_row_4_number, R.id.widget_queue_row_4_title, R.id.widget_queue_row_4_artist),
     )
 
     private fun getRoundedDefaultIcon(cornerRadius: Float): Bitmap {

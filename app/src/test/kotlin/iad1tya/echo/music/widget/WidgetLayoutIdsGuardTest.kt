@@ -59,16 +59,19 @@ class WidgetLayoutIdsGuardTest {
             "widget_like_button", "widget_prev_button", "widget_next_button", "widget_progress_track", "widget_progress_fill",
             "widget_queue_section", "widget_queue_row_1", "widget_queue_row_1_title", "widget_queue_row_1_artist",
             "widget_queue_row_4", "widget_queue_row_4_title", "widget_queue_row_4_artist",
+            // Row 1395 (Option C «Editorial»): the card, the time and the queue numbers
+            "widget_card_bg", "widget_time", "widget_now_label", "widget_now_index", "widget_queue_row_1_number", "widget_queue_row_4_number",
         )) assertTrue("widget_music_player: $id", id in music)
         val square = declaredIds("widget_compact_square")
         for (id in listOf("widget_compact_album_art", "widget_compact_play_container", "widget_compact_play_pause",
-            "widget_compact_song_title", "widget_compact_artist_name")) assertTrue("widget_compact_square: $id", id in square)
+            "widget_compact_song_title", "widget_compact_artist_name", "widget_card_bg", "widget_ring_fill", "widget_compact_now_label")) assertTrue("widget_compact_square: $id", id in square)
         val wide = declaredIds("widget_compact_wide")
         for (id in listOf("widget_wide_album_art", "widget_wide_song_title", "widget_wide_artist_name",
-            "widget_wide_like_button", "widget_wide_play_container", "widget_wide_play_pause")) assertTrue("widget_compact_wide: $id", id in wide)
+            "widget_wide_like_button", "widget_wide_play_container", "widget_wide_play_pause", "widget_card_bg", "widget_ring_fill",
+            "widget_wide_next_button")) assertTrue("widget_compact_wide: $id", id in wide)
         val turntable = declaredIds("widget_turntable")
         for (id in listOf("widget_turntable_album_art", "widget_turntable_play_container", "widget_turntable_play_pause",
-            "widget_turntable_prev_button", "widget_turntable_next_button")) assertTrue("widget_turntable: $id", id in turntable)
+            "widget_turntable_prev_button", "widget_turntable_next_button", "widget_card_bg", "widget_ring_fill")) assertTrue("widget_turntable: $id", id in turntable)
         for (layout in listOf("widget_recognizer_wide", "widget_recognizer_compact")) {
             val ids = declaredIds(layout)
             for (id in listOf("widget_recognizer_pulse", "widget_recognizer_mic_container", "widget_recognizer_album_art",
@@ -114,7 +117,7 @@ class WidgetLayoutIdsGuardTest {
     }
 
     @Test
-    fun `the new style - dark glass everywhere, waveform progress, light text on any theme`() {
+    fun `the new style - dark glass everywhere, ring progress, light text on any theme`() {
         for (layout in listOf("widget_music_player", "widget_compact_square", "widget_compact_wide", "widget_turntable",
             "widget_playlist", "widget_recognizer_wide", "widget_recognizer_compact", "widget_recognizer_tiny")) {
             val xml = main("res/layout/$layout.xml")
@@ -123,10 +126,10 @@ class WidgetLayoutIdsGuardTest {
             assertFalse("$layout keeps no day/night text colour", xml.contains("@color/widget_text_"))
             assertTrue("$layout keeps the widget theme", xml.contains("android:theme=\"@style/Theme.Widget.echomusic\""))
         }
+        // Row 1395 (owner 2026-12-16, Option C «Editorial»): the waveform became a progress ring around the round cover.
         val player = main("res/layout/widget_music_player.xml")
-        assertTrue(player.contains("android:src=\"@drawable/aura_widget_wave_track\""))
-        assertTrue(player.contains("android:src=\"@drawable/aura_widget_wave_clip\""))
-        assertTrue(main("res/drawable/aura_widget_wave_clip.xml").contains("android:drawable=\"@drawable/aura_widget_wave_fill\""))
+        assertTrue(player.contains("android:src=\"@drawable/aura_widget_ring_track\""))
+        assertTrue(player.contains("android:src=\"@drawable/aura_widget_ring_fill\""))
         // The glass is fixed (no night or Android 12 variant repaints it), and so is the recognizer's teal-to-violet mic.
         for (dir in listOf("drawable-night", "drawable-v31", "drawable-night-v31")) {
             val files = File(repoRoot, "app/src/main/res/$dir").list().orEmpty().toSet()
@@ -143,12 +146,12 @@ class WidgetLayoutIdsGuardTest {
         val src = kotlin("EchoMusicWidgetManager.kt")
         val update = src.substringAfter("suspend fun updateWidgets(").substringBefore("private fun usesFullLayout(")
         val partial = update.substringAfter("if (!forced && !retryArtwork && content == lastRenderedContent &&").substringBefore("            return\n")
-        for (heavy in listOf("accentFor(", "setColorFilter", "widget_queue", "extractThemeColor")) {
+        for (heavy in listOf("coverColors(", "paintCard(", "setColorFilter", "widget_queue", "extractThemeColor", "WidgetCardColor")) {
             assertFalse("no $heavy on the tick", partial.contains(heavy))
         }
         // Once per cover: computed where the cover is loaded, cached with it.
-        assertTrue(update.contains("accent = withContext(Dispatchers.Default) { accentFor(albumArt) }"))
-        assertTrue(update.contains("cachedAccent = accent"))
+        assertTrue(update.contains("colors = withContext(Dispatchers.Default) { coverColors(albumArt) }"))
+        assertTrue(update.contains("cachedColors = colors"))
         assertTrue(src.contains("views.setInt(R.id.widget_progress_fill, \"setColorFilter\", accent)"))
         // A queue change is content: it promotes one full render, then the tick is light again.
         assertTrue(src.contains("val upNext: List<Pair<String, String>>,\n        val musicWidgetIds: List<Int>,"))
