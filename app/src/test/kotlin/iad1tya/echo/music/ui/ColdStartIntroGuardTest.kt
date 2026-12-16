@@ -23,12 +23,10 @@ class ColdStartIntroGuardTest {
         assertTrue(activity.contains("val playIntro = savedInstanceState == null && !introPlayedThisProcess &&"))
         assertTrue(activity.contains("intent?.action == Intent.ACTION_MAIN && intent?.hasCategory(Intent.CATEGORY_LAUNCHER) == true"))
         assertTrue(activity.contains("introPlayedThisProcess = true"))
-        val root = activity.substringAfter("setContent {").substringBefore("iad1tya.echo.music.legal.TermsGate {")
-        assertTrue(root.contains("iad1tya.echo.music.ui.screens.AuraColdStartIntro(play = playIntro) {"))
-        assertTrue(File(root(), "app/src/main/res/raw/aura_intro.mp4").isFile)
+        val top = activity.substringAfter("setContent {").substringBefore("iad1tya.echo.music.legal.TermsGate {")
+        assertTrue(top.contains("iad1tya.echo.music.ui.screens.AuraColdStartIntro(play = playIntro) {"))
+        assertTrue(File(root, "app/src/main/res/raw/aura_intro.mp4").isFile)
     }
-
-    private fun root() = root
 
     @Test
     fun `the video keeps its shape, ends by itself and never traps the app`() {
