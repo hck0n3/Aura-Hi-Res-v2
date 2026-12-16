@@ -23,6 +23,11 @@ Sobre la 2.0.75. Se instala encima, sin desinstalar nada, y conserva tus datos y
 - 17. **Borrar también de tu cuenta de Google:** al quitar una canción de una de tus listas, Aura pregunta si la quitas solo de Aura o también de tu cuenta, y si dices que sí, se quita de verdad.
 - 18. **«Para ti» y los mixes diarios fieles a tus gustos:** respetan tus géneros, tus idiomas y tu fe sin dejar la sección vacía.
 - 19. **Canciones que ya no se quedan paradas:** si YouTube rechaza el enlace de la siguiente canción, Aura pide otro al momento en vez de quedarse cargando y saltarla.
+- 20. **Mezcla donde de verdad acaba la canción:** la transición empieza cuando la música termina, sin esperar silencios del final ni del principio.
+- 21. **Cambio de graves, como un DJ:** los bajos de las dos canciones se pasan el relevo a mitad de la mezcla para que no choquen.
+- 22. **Volumen igualado:** con «Volumen seguro» apagado, la canción que entra no suena de golpe más fuerte que la que se va.
+- 23. **Mezcla al ritmo:** cuando las dos canciones tienen un ritmo parecido, Aura las encaja para que los golpes coincidan (sin cambiar el tono).
+- 24. **Salida con eco:** las canciones que terminan de golpe se despiden con un eco en vez de cortarse.
 
 ## Beta 1 — lo nuevo
 
