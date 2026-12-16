@@ -1,4 +1,4 @@
-# Aura Hi-Res v2.0.76-beta2 — Transición DJ al tocar cualquier canción y una app más fluida
+# Aura Hi-Res v2.0.76-beta2 — Transición DJ en cada canción, cola que no se desvía y widgets nuevos
 
 Sobre la 2.0.75. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
@@ -13,6 +13,13 @@ Sobre la 2.0.75. Se instala encima, sin desinstalar nada, y conserva tus datos y
 - 7. **Mejor rendimiento en móviles de hace unos años:** los efectos de cristal y los fondos animados se dibujan de forma más ligera en esos móviles; no desaparece nada.
 - 8. **Menos trabajo durante las descargas:** el reproductor deja de redibujarse sin necesidad mientras se descarga música.
 - 9. **Modo invitado en tu idioma:** sus textos ya salen en inglés o en español según tu app.
+- 10. **Aleatorio con explicación:** la primera vez que lo tocas, una hoja compara «Aleatorio» y «Mezcla inteligente» lado a lado para que elijas; ahora sale en todas tus listas.
+- 11. **Widgets renovados:** fondo del color de la portada, título grande y el progreso en un anillo alrededor del botón de reproducir.
+- 12. **Página de cada género:** portada arriba que se funde con la página, filtros por estilo y una lista destacada con su botón de reproducir.
+- 13. **Cola inteligente fiel a tu música:** si oyes merengue, sigue en merengue (sin colarse salsa, bachata ni cumbia), y lo mismo con cualquier género, los años, el idioma y la fe de lo que escuchas.
+- 14. **Mezclas que respetan lo que oyes:** «Mejorar lista», «Mezcla inteligente» y las demás sugerencias de Aura siguen esa misma regla.
+- 15. **«Tu año en Aura» con el fondo de Aura:** el mismo degradado del resto de la app, y tus géneros más escuchados con colores vivos como en Buscar.
+- 16. **Radio con botones nuevos:** Popular, Música, Rock, Jazz, Noticias y Mundial en tarjetas de color con brillo.
 
 ## Beta 1 — lo nuevo
 
