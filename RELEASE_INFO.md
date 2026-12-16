@@ -1,26 +1,73 @@
-# Aura Hi-Res v2.0.76 — Transición DJ en cada canción, canciones que vuelven a sonar y modo invitado
+# Aura Hi-Res v2.0.76-beta4 — Cada cambio de canción mezclado y sin golpes
 
-Se instala encima de la 2.0.75, sin desinstalar nada, y conserva tus datos y tu sesión.
+Sobre la 2.0.75. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Música sin cortes
+## Beta 4 — lo nuevo
 
-- 1. **Transición DJ en cada cambio:** al pasar de canción, tocar otra o volver atrás, la que suena sigue hasta que la nueva está lista y se mezclan como un DJ (graves, volumen, ritmo y eco al final).
-- 2. **Canciones que vuelven a sonar:** las que YouTube rechazaba ya no se saltan ni se cortan a la mitad; Aura busca otra vía, también al pasar de Wi-Fi a datos.
-- 3. **La música no se apaga sola:** al instalar, Aura te pide quitar el ahorro de batería sin cerrarse.
+- 1. **Siempre mezclada con la anterior:** al cambiar de canción desde cualquier sitio, mientras otra suena, las dos se mezclan con la transición DJ, también sin internet y aunque toques muy seguido.
+- 2. **«Siguiente» al final de una lista:** entra mezclado en la radio o la lista que sigue.
+- 3. **Nada de golpe:** si YouTube corta la canción nueva justo al empezar, su volumen espera y sube suave cuando vuelve a sonar.
+- 4. **Canciones que se quedaban atascadas:** si una vía de YouTube falla dos veces seguidas, Aura prueba otra en vez de insistir.
+- 5. **Mini reproductor de cristal:** ahora se ve de cristal en todas las pantallas, también en Ajustes.
+- 6. **Inicio más rápido:** la animación del logo dura menos de un segundo, en silencio, y se abre hacia la app.
 
-## Fiel a tus gustos
+## Beta 3
 
-- 4. **Cola inteligente que no se desvía:** respeta el género, los años, el idioma y la fe de lo que oyes, y la canción que buscas empieza su propia cola.
-- 5. **Mezclas y «Para ti» más listos:** «Mejorar lista», «Mezcla inteligente» y los mixes diarios siguen tus gustos sin repetir canciones.
-- 6. **Un solo botón de aleatorio:** eliges entre aleatorio normal y «Mezcla inteligente», con una explicación de cada uno.
+- 1. **Cambio de canción sin cortes:** al tocar otra canción (Buscar, Inicio, un álbum, una lista, siguiente o anterior), la que suena sigue sonando hasta que la nueva está lista, y entonces se mezclan con la transición DJ.
+- 2. **Transición DJ aunque tengas apagado el fundido:** usa la duración que tengas elegida (6 segundos de fábrica).
+- 3. **«Anterior» durante la mezcla:** vuelve a la canción que seguía sonando, sin que suene dos veces.
+- 4. **Avisos que bajan la música también durante el cambio:** el navegador y las notificaciones bajan el volumen de la canción que suena.
+- 5. **Canciones que vuelven a sonar:** las que YouTube rechazaba y Aura saltaba ahora prueban otras vías hasta encontrar una que funcione.
+- 6. **Sin cortes a mitad de canción:** si YouTube corta una canción que ya sonaba, sigue en el mismo punto por otra vía en vez de saltarla.
+- 7. **Menos batería con canciones que no se pueden poner:** si ninguna vía sirve, Aura lo dice enseguida en vez de reintentar una y otra vez.
+- 8. **Cambiar de Wi-Fi a datos ya no bloquea canciones:** Aura vuelve a pedirlas desde cero en la red nueva.
+- 9. **Solo tres widgets:** el del vinilo, el grande de «Reproduciendo» con la cola y el de reconocer música; se quitó el de listas.
+- 10. **Widget de reconocer música:** al tocarlo después de reconocer una canción, Aura se abre en ese resultado.
+- 11. **«Tu año en Aura» sin corte:** la foto de arriba se funde suave con el fondo.
+- 12. **Cristal líquido siempre:** el mini reproductor y los botones de abajo ya no se vuelven una píldora opaca al cambiar de canción.
+- 13. **Intro más corta:** solo los dos latidos del logo con su sonido, y entra la app.
 
-## Diseño y novedades
+## Beta 2 — lo nuevo
 
-- 7. **Animación de inicio:** al abrir Aura, el logo late dos veces en silencio y se abre hacia la app en menos de un segundo.
-- 8. **Modo invitado:** desde el menú de tu foto, un perfil aparte que no toca tu cuenta ni tus gustos.
-- 9. **Widgets nuevos:** vinilo, «Reproduciendo» con la cola y reconocer música, que al tocarlo abre lo que reconoció.
-- 10. **Artistas completos:** discografía en el orden de Apple Music, fotos que siempre cargan y suscripción a todos los artistas de una canción.
-- 11. **Pantallas renovadas:** géneros con portada y filtros, radio con botones nuevos, «Tu año en Aura» con colores vivos y sin cortes, y el mini reproductor siempre de cristal.
-- 12. **App más fluida:** aprovecha la frecuencia más alta de tu pantalla y va más ligera en móviles antiguos y durante las descargas.
-- 13. **Borrar también de tu cuenta de Google:** al quitar una canción de tus listas, eliges si se quita solo de Aura o también de tu cuenta.
-- 14. **Más arreglos:** las actualizaciones se instalan desde la ventana flotante y «Compartir como vídeo» ya no se queda cargando.
+- 1. **Transición DJ al tocar cualquier canción:** también al poner una canción desde Buscar, Inicio o una lista; la que suena se oscurece y se apaga, y la nueva entra suave.
+- 2. **Transición DJ que se oye:** el oscurecimiento ahora se escucha de verdad antes del cambio, también con la música en pausa o cargando.
+- 3. **Transición DJ siempre disponible:** su interruptor está siempre visible en Ajustes y ya no lo apagan el ahorro de datos ni el modo de alto rendimiento.
+- 4. **Animación de inicio limpia:** solo se ve el vídeo, sin la pantalla con el icono antes.
+- 5. **Animación con el sonido a la par:** la imagen ya no se queda atrás del sonido mientras la app carga.
+- 6. **App más fluida en pantallas rápidas:** Aura usa la frecuencia más alta de tu pantalla mientras la tienes abierta (con el interruptor de alta tasa de refresco activado).
+- 7. **Mejor rendimiento en móviles de hace unos años:** los efectos de cristal y los fondos animados se dibujan de forma más ligera en esos móviles; no desaparece nada.
+- 8. **Menos trabajo durante las descargas:** el reproductor deja de redibujarse sin necesidad mientras se descarga música.
+- 9. **Modo invitado en tu idioma:** sus textos ya salen en inglés o en español según tu app.
+- 10. **Aleatorio con explicación:** la primera vez que lo tocas, una hoja compara «Aleatorio» y «Mezcla inteligente» lado a lado para que elijas; ahora sale en todas tus listas.
+- 11. **Widgets renovados:** fondo del color de la portada, título grande y el progreso en un anillo alrededor del botón de reproducir.
+- 12. **Página de cada género:** portada arriba que se funde con la página, filtros por estilo y una lista destacada con su botón de reproducir.
+- 13. **Cola inteligente fiel a tu música:** si oyes merengue, sigue en merengue (sin colarse salsa, bachata ni cumbia), y lo mismo con cualquier género, los años, el idioma y la fe de lo que escuchas.
+- 14. **Mezclas que respetan lo que oyes:** «Mejorar lista», «Mezcla inteligente» y las demás sugerencias de Aura siguen esa misma regla.
+- 15. **«Tu año en Aura» con el fondo de Aura:** el mismo degradado del resto de la app, y tus géneros más escuchados con colores vivos como en Buscar.
+- 16. **Radio con botones nuevos:** Popular, Música, Rock, Jazz, Noticias y Mundial en tarjetas de color con brillo.
+- 17. **Borrar también de tu cuenta de Google:** al quitar una canción de una de tus listas, Aura pregunta si la quitas solo de Aura o también de tu cuenta, y si dices que sí, se quita de verdad.
+- 18. **«Para ti» y los mixes diarios fieles a tus gustos:** respetan tus géneros, tus idiomas y tu fe sin dejar la sección vacía.
+- 19. **Canciones que ya no se quedan paradas:** si YouTube rechaza el enlace de la siguiente canción, Aura pide otro al momento en vez de quedarse cargando y saltarla.
+- 20. **Mezcla donde de verdad acaba la canción:** la transición empieza cuando la música termina, sin esperar silencios del final ni del principio.
+- 21. **Cambio de graves, como un DJ:** los bajos de las dos canciones se pasan el relevo a mitad de la mezcla para que no choquen.
+- 22. **Volumen igualado:** con «Volumen seguro» apagado, la canción que entra no suena de golpe más fuerte que la que se va.
+- 23. **Mezcla al ritmo:** cuando las dos canciones tienen un ritmo parecido, Aura las encaja para que los golpes coincidan (sin cambiar el tono).
+- 24. **Salida con eco:** las canciones que terminan de golpe se despiden con un eco en vez de cortarse.
+
+## Beta 1 — lo nuevo
+
+- 1. **Animación de inicio:** al abrir Aura desde el icono con la app cerrada, sale la animación de Aura con su sonido y luego aparece la app.
+- 2. **Modo invitado:** desde el menú de tu foto, un perfil aparte, sin tu cuenta ni tu historial; al salir se borra y vuelve todo lo tuyo.
+- 3. **Transición DJ siempre:** también al cambiar de canción a mano (siguiente, anterior, la cola, el widget o los auriculares).
+- 4. **Transición DJ más clara:** la canción que se va se oscurece antes y con el barrido típico de las mesas de DJ.
+- 5. **Cola inteligente que no se desvía:** si pones un artista que no es cristiano, la cola ya no salta a música cristiana.
+- 6. **Canciones de la búsqueda:** la que tocas en Buscar empieza su propia cola inteligente, sin mezclar los demás resultados.
+- 7. **«Mejorar lista» más inteligente:** sugiere según el género, los años, los artistas, el idioma y la fe de tu lista, sin repetir canciones.
+- 8. **Un solo botón de aleatorio:** al tocarlo eliges entre aleatorio normal y «Mezcla inteligente», con una línea que explica cada uno.
+- 9. **Discografía en el orden de Apple Music:** los álbumes y sencillos de cada artista salen en su orden, completados con Spotify, Deezer y YouTube Music sin repetir.
+- 10. **Widgets con el estilo nuevo:** cristal oscuro, onda del color de la portada y, en el grande, las siguientes canciones de la cola.
+- 11. **Fotos de artistas:** las bolitas del reproductor y las fotos bajo listas y álbumes ya cargan.
+- 12. **Suscribirte a todos los artistas:** en canciones con varios artistas ya puedes suscribirte también al tercero.
+- 13. **Que la música no se corte:** al instalar, Aura te pide quitar el ahorro de batería sin cerrarse.
+- 14. **Avisos de actualización:** tocar el aviso ya no abre la pantalla de opciones; se actualiza desde la ventana flotante.
+- 15. **Compartir como vídeo:** la opción «Vídeo» ya no se queda cargando sin fin.
