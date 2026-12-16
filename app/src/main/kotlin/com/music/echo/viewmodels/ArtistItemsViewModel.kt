@@ -1045,6 +1045,11 @@ constructor(
     @Volatile private var appleAdditions: List<YTItem> =
         if (additionsFromPage) ArtistSectionBuffer.appleAdditions else emptyList()
 
+    /** Owner 2026-12-16 («el orden de su discografía de Apple Music»): Apple's order of this list, which its grid follows. */
+    @Volatile var appleOrder: Map<String, Int> =
+        if (additionsFromPage) ArtistSectionBuffer.appleOrder else emptyMap()
+        private set
+
     // Row 1239: this list is YouTube Music's own behind the artist page's «Aparece en» «Ver todo» — other artists' records: never
     // completed with nor counted as his discography (his own albums were added to it). Review D1: the stores' guests the page added to
     // that shelf ([guestAdditions]) are shown in this list only; review M3: known by its browse id AND params, per artist — after the
@@ -1694,10 +1699,9 @@ constructor(
                     // Apple Music, Spotify and Deezer too — this session's pass, else the copy kept on the phone; no request.
                     val ownId = artistId
                     if (!additionsFromPage && !guestList && ownId != null && baseItems.any { it is AlbumItem }) {
-                        appleAdditions = iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.additionsFor(
-                            pageTitle.orEmpty(),
-                            ArtistViewModel.extrasOf(context, ownId),
-                        )
+                        val pageExtras = ArtistViewModel.extrasOf(context, ownId)
+                        appleAdditions = iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.additionsFor(pageTitle.orEmpty(), pageExtras)
+                        appleOrder = iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.appleOrderFor(pageTitle.orEmpty(), pageExtras)
                     }
                     // For the albums list, build the COMPLETE discography up front (iTunes-driven, in
                     // parallel) and publish it in ONE shot, so the whole discography shows at once instead

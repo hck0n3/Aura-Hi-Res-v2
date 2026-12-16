@@ -2435,4 +2435,88 @@ class ArtistExtraSourcesTest {
         val page = AppleMusicArtistPage.Sections.EMPTY.copy(essentials = essentials)
         assertTrue(ArtistExtraSources.withoutReleases(page).essentials.isEmpty())
     }
+
+    // Owner 2026-12-16: «cuando me meto a algunos artistas no tiene el orden de su discografía de Apple Music y eso es una prioridad para mí
+    // que se cumpla sí o sí, y que lo demás se autocomplete de las otras plataformas Deezer, Spotify, YouTube Music… sin repetir nada».
+
+    @Test
+    fun `the albums shelf follows Apple's order and the other stores' releases fill in by year without repeats`() = runBlocking {
+        val alfa = album("MPREb_a", "Alfa", 2020)
+        val beta = album("MPREb_b", "Beta", 2018)
+        val delta = album("MPREb_d", "Delta", 2010)
+        val gamma = album("MPREb_c", "Gamma", 2015) // YouTube Music's alone
+        // YouTube Music's own order is not Apple's.
+        val sections = listOf(ArtistSection("Álbumes", listOf(beta, alfa, delta, gamma), null))
+        val applePage = AppleMusicArtistPage.Sections(
+            liveAlbums = emptyList(),
+            appearsOn = emptyList(),
+            similarArtists = emptyList(),
+            studioAlbums = listOf(
+                AppleMusicArtistPage.Album("101", "Alfa", "2020"),
+                AppleMusicArtistPage.Album("102", "Beta", "2018"),
+                AppleMusicArtistPage.Album("104", "Delta", "2010"),
+            ),
+        )
+        val spotify = listOf(
+            SpotifyArtistInfo.Release("e", "Épsilon", null, 2012, null, "ALBUM"),
+            SpotifyArtistInfo.Release("b", "Beta", null, 2018, null, "ALBUM"), // Apple's: never added twice
+        )
+        val deezer = listOf(
+            SpotifyArtistInfo.Release("z", "Zeta", null, 2022, null, "ALBUM"),
+            SpotifyArtistInfo.Release("a", "Alfa", null, 2020, null, "ALBUM"), // Apple's
+            SpotifyArtistInfo.Release("e2", "Épsilon", null, 2012, null, "ALBUM"), // Spotify's
+        )
+        val stores = ArtistExtraSources.withDeezerReleases(
+            ArtistExtraSources.withSpotifyReleases(applePage, spotify, "Artista"),
+            deezer,
+            "Artista",
+        )
+        assertEquals(listOf("101", "102", "104", "sp:e", "dz:z"), stores.studioAlbums.map { it.appleId })
+        val epsilon = album("MPREb_e", "Épsilon", 2012)
+        val zeta = album("MPREb_z", "Zeta", 2022)
+        val resolved = ArtistExtraSources.resolve(
+            apple = stores,
+            artistName = "Artista",
+            artistChannelId = "UCartista",
+            sections = sections,
+            searchAlbums = { emptyList() },
+            searchArtists = { emptyList() },
+            ownCatalog = listOf(epsilon, zeta),
+        )
+        assertEquals("Apple's own releases only", mapOf("MPREb_a" to 0, "MPREb_b" to 1, "MPREb_d" to 2), resolved.extras.appleAlbumOrder)
+        val merged = ArtistExtraSources.merge(sections, resolved.extras, "L", "A", "F", albumsTitle = "Álbumes")
+        assertEquals(
+            listOf("MPREb_z", "MPREb_a", "MPREb_b", "MPREb_c", "MPREb_e", "MPREb_d"),
+            merged.single { it.title == "Álbumes" }.items.map { it.id },
+        )
+        // A Namesake's Apple page taken away: no Apple order left.
+        assertTrue(resolved.extras.withoutSources(apple = true, spotify = false, deezer = false).appleAlbumOrder.isEmpty())
+    }
+
+    @Test
+    fun `Apple's order is followed even when no store adds anything, and never with fewer than two of Apple's`() {
+        val a = album("MPREb_a", "Alfa", 2020)
+        val b = album("MPREb_b", "Beta", 2020)
+        val yt = album("MPREb_y", "Solo YouTube", null)
+        val sections = listOf(
+            ArtistSection("Álbumes", listOf(b, yt, a), null),
+            ArtistSection("Sencillos", listOf(album("MPREb_s2", "Dos", 2024), album("MPREb_s1", "Uno", 2024)), null),
+        )
+        val extras = ArtistExtraSources.Extras.EMPTY.copy(
+            appleAlbumOrder = mapOf("MPREb_a" to 0, "MPREb_b" to 1),
+            appleSingleOrder = mapOf("MPREb_s1" to 0, "MPREb_s2" to 1),
+        )
+        val merged = ArtistExtraSources.merge(sections, extras, "L", "A", "F", albumsTitle = "Álbumes", singlesTitle = "Sencillos")
+        val byTitle = merged.associate { it.title to it.items.map { item -> item.id } }
+        assertEquals("one without a year stays right after the item it followed", listOf("MPREb_a", "MPREb_b", "MPREb_y"), byTitle["Álbumes"])
+        assertEquals(listOf("MPREb_s1", "MPREb_s2"), byTitle["Sencillos"])
+        assertEquals(listOf(b, yt, a), ArtistExtraSources.orderByApple(listOf(b, yt, a), mapOf("MPREb_a" to 0)))
+        // Its «Ver todo»: by year, then Apple's order.
+        assertEquals(
+            listOf("MPREb_a", "MPREb_b", "MPREb_y"),
+            ArtistExtraSources.seeAllOrder(listOf(yt, b, a), ArtistExtraSources.appleOrderFor("Álbumes", extras)).map { it.id },
+        )
+        assertEquals(listOf("MPREb_b", "MPREb_a", "MPREb_y"), ArtistExtraSources.seeAllOrder(listOf(yt, b, a), emptyMap()).map { it.id })
+        assertTrue(ArtistExtraSources.appleOrderFor("Aparece en", extras).isEmpty())
+    }
 }

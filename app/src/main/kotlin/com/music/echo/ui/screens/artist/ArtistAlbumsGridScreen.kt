@@ -89,6 +89,9 @@ object ArtistSectionBuffer {
      */
     var appleAdditions: List<YTItem> = emptyList()
 
+    /** Owner 2026-12-16: Apple's order of that shelf ([ArtistExtraSources.appleOrderFor]), which its «Ver todos» follows too. */
+    var appleOrder: Map<String, Int> = emptyMap()
+
     /**
      * Row 1286: whether [appleAdditions] were known when the artist page opened its list ([isShelfList]); false when that list was opened
      * without them (the album page's «Más de…»). Any other list reads them itself.
