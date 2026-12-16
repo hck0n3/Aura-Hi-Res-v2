@@ -57,9 +57,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.RectangleShape
@@ -919,6 +922,32 @@ private val AURA_WRAPPED_FIGURE_CHART = 96.dp
 /** How far the page scrolls before the fade under the status bar is fully there ([AuraWrappedTopScrim]). */
 private val AURA_WRAPPED_SCRIM_FADE = 240.dp
 
+/** Row 1512: the share of the hero's height, at its foot, over which its picture fades into the page's ground. */
+private const val AURA_WRAPPED_PORTADA_FADE = 0.38f
+
+/**
+ * Row 1512: keeps the content opaque down to the last [AURA_WRAPPED_PORTADA_FADE] of its height, then fades it out to nothing
+ * (an eased ramp, no line where it starts), so what shows at the foot is whatever is drawn under it. The mask is built once per
+ * size and drawn in the hero's own layer: nothing per frame (rule 7).
+ */
+private fun Modifier.auraWrappedPortadaFootFade(): Modifier = this
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithCache {
+        val mask = Brush.verticalGradient(
+            0f to Color.Black,
+            0.25f to Color.Black.copy(alpha = 0.84f),
+            0.5f to Color.Black.copy(alpha = 0.5f),
+            0.75f to Color.Black.copy(alpha = 0.16f),
+            1f to Color.Transparent,
+            startY = size.height * (1f - AURA_WRAPPED_PORTADA_FADE),
+            endY = size.height,
+        )
+        onDrawWithContent {
+            drawContent()
+            drawRect(mask, blendMode = BlendMode.DstIn)
+        }
+    }
+
 /**
  * The top of the phone's hub: the nº 1 artist's picture ([photos], the one the hub already draws for that artist: its photo or,
  * without one, the cover of its most listened song) from the top edge, fading into the ground as Inicio's «Tu sonido de hoy»;
@@ -946,44 +975,54 @@ private fun AuraWrappedPortada(
         buildAnnotatedString { withStyle(SpanStyle(brush = Brush.horizontalGradient(*AuraWrappedPortadaYearInk))) { append(label) } }
     }
     Box(Modifier.fillMaxWidth()) {
-        if (top != null && photo != null) {
-            // The artists shelf's own request (same picture, same size): nothing more is fetched.
-            Box(
-                Modifier
-                    .matchParentSize()
-                    .background(AuraPalette.coverPlaceholder(top.id)),
-            ) {
-                AuraStableCoverImage(
-                    url = youtubeCoverOrFallback(top.id, photo),
-                    contentScale = ContentScale.Crop,
-                    decodeTo = 512,
-                    seed = top.id,
-                    modifier = Modifier.fillMaxSize(),
-                    fallbackUrl = youtubeCoverOrFallback(top.id, null),
+        // Row 1512 (owner: «abajo de la portada se ve un corte horrible»): the picture and its fade used to END in a painted
+        // AuraPalette.Ground, but since row 1402 the page under the hero is the app's own ground (tone, depth, bloom), which is
+        // not that colour: a hard edge. Now the whole backdrop is masked out over the hero's foot, so it ends in the very
+        // ground drawn below on any screen height, light or dark.
+        Box(
+            Modifier
+                .matchParentSize()
+                .auraWrappedPortadaFootFade(),
+        ) {
+            if (top != null && photo != null) {
+                // The artists shelf's own request (same picture, same size): nothing more is fetched.
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .background(AuraPalette.coverPlaceholder(top.id)),
+                ) {
+                    AuraStableCoverImage(
+                        url = youtubeCoverOrFallback(top.id, photo),
+                        contentScale = ContentScale.Crop,
+                        decodeTo = 512,
+                        seed = top.id,
+                        modifier = Modifier.fillMaxSize(),
+                        fallbackUrl = youtubeCoverOrFallback(top.id, null),
+                    )
+                }
+                // Inicio's ground fade (AuraHomeHero): darker under the status bar, clear in the middle, the ground at the foot.
+                val fade = remember(ground) {
+                    Brush.verticalGradient(
+                        0f to ground.copy(alpha = 0.5f),
+                        0.18f to Color.Transparent,
+                        0.46f to Color.Transparent,
+                        0.66f to ground.copy(alpha = 0.3f),
+                        0.84f to ground.copy(alpha = 0.68f),
+                        1f to ground,
+                    )
+                }
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .background(fade),
+                )
+            } else {
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .background(Brush.verticalGradient(listOf(AuraPalette.Violet.copy(alpha = 0.55f), ground))),
                 )
             }
-            // Inicio's ground fade (AuraHomeHero): darker under the status bar, clear in the middle, the ground at the foot.
-            val fade = remember(ground) {
-                Brush.verticalGradient(
-                    0f to ground.copy(alpha = 0.5f),
-                    0.18f to Color.Transparent,
-                    0.46f to Color.Transparent,
-                    0.66f to ground.copy(alpha = 0.3f),
-                    0.84f to ground.copy(alpha = 0.68f),
-                    1f to ground,
-                )
-            }
-            Box(
-                Modifier
-                    .matchParentSize()
-                    .background(fade),
-            )
-        } else {
-            Box(
-                Modifier
-                    .matchParentSize()
-                    .background(Brush.verticalGradient(listOf(AuraPalette.Violet.copy(alpha = 0.55f), ground))),
-            )
         }
         Column(
             Modifier

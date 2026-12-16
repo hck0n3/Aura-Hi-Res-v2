@@ -161,6 +161,7 @@ class MusicRecognizerWidgetService : Service() {
                             .putString(PREF_ARTIST_NAME, result.result.artist)
                             .putString(PREF_COVER_ART_PATH, artPath)
                             .putInt(PREF_PULSE_FRAME, 0)
+                            .remove(PREF_HISTORY_ID)
                             .apply()
                         // Save to history so the result is persisted even if the user
                         // never opens the recognition screen after seeing the widget result.
@@ -169,7 +170,7 @@ class MusicRecognizerWidgetService : Service() {
                                 applicationContext,
                                 RecognizerWidgetEntryPoint::class.java
                             ).databaseDao()
-                            dao.insert(
+                            val historyId = dao.insert(
                                 RecognitionHistory(
                                     trackId = result.result.trackId,
                                     title = result.result.title,
@@ -188,6 +189,8 @@ class MusicRecognizerWidgetService : Service() {
                                     recognizedAt = LocalDateTime.now()
                                 )
                             )
+                            // Row 1511: a tap on the widget opens THIS result (MainActivity reads it back by id).
+                            prefs.edit().putLong(PREF_HISTORY_ID, historyId).apply()
                             // Tell RecognitionScreen not to save again (avoid duplicate entry)
                             // MusicRecognitionService.resultSavedExternally = true
                         } catch (_: Exception) {
@@ -343,6 +346,8 @@ class MusicRecognizerWidgetService : Service() {
         const val PREF_ERROR_MESSAGE = "error_message"
         const val PREF_PULSE_FRAME = "pulse_frame"
         const val PREF_COVER_ART_PATH = "cover_art_path"
+        /** Row 1511: the recognition_history row of the result the widget shows. */
+        const val PREF_HISTORY_ID = "history_id"
 
         const val STATE_IDLE = 0
         const val STATE_LISTENING = 1

@@ -209,7 +209,6 @@ import iad1tya.echo.music.utils.privacySafeSummary
 import iad1tya.echo.music.utils.reportException
 import iad1tya.echo.music.widget.EchoMusicWidgetManager
 import iad1tya.echo.music.widget.MusicWidgetReceiver
-import iad1tya.echo.music.widget.PlaylistWidgetReceiver
 import iad1tya.echo.music.widget.TurntableWidgetReceiver
 import java.io.ObjectInputStream
 import java.io.ObjectOutputStream

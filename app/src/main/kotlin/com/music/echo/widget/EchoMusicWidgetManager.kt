@@ -44,13 +44,11 @@ import javax.inject.Singleton
 class EchoMusicWidgetManager @Inject constructor(
     @ApplicationContext private val context: Context,
     private val database: MusicDatabase,
-    private val playlistWidgetManager: PlaylistWidgetManager,
 ) {
     // The APP's singleton loader, not a private one: a private ImageLoader.Builder(context).build()
     // silently inherits Coil's OWN default disk cache (a different directory from the app's
     // filesDir/coil), so every widget user RE-DOWNLOADED and re-stored every cover the app had already
     // fetched — one full-size network hit per song, per widget, forever (battery/thermal audit).
-    // PlaylistWidgetManager already did this correctly.
     private val imageLoader
         get() = context.imageLoader
 
@@ -63,8 +61,8 @@ class EchoMusicWidgetManager @Inject constructor(
 
     /**
      * True when the user has AT LEAST ONE of our widgets on a home screen. Lets the 1 Hz updater skip its
-     * entire body — binder round trips, RemoteViews building, bitmap work and the playlist widget's Room
-     * queries — for the majority of users who have no widget at all (#55 battery/heat). Cheap: a few
+     * entire body — binder round trips, RemoteViews building and bitmap work — for the majority of users who
+     * have no widget at all (#55 battery/heat). Cheap: a few
      * getAppWidgetIds calls. A failed probe answers false (row 1274): the updater re-probes a minute later and the
      * event-driven updates (song, like, play/pause) still reach a real widget.
      */
@@ -74,8 +72,7 @@ class EchoMusicWidgetManager @Inject constructor(
             listOf(
                 MusicWidgetReceiver::class.java,
                 TurntableWidgetReceiver::class.java,
-            ).any { mgr.getAppWidgetIds(ComponentName(context, it)).isNotEmpty() } ||
-                playlistWidgetManager.hasAnyWidget()
+            ).any { mgr.getAppWidgetIds(ComponentName(context, it)).isNotEmpty() }
         }.getOrDefault(false)
     }
 
@@ -97,7 +94,7 @@ class EchoMusicWidgetManager @Inject constructor(
 
     fun wantsUpNext(): Boolean = fullRenderRequested || queueWidgetShown
 
-    /** Row 1274: as [PlaylistWidgetManager]'s fingerprint — everything a full render depends on except the position. */
+    /** Row 1274: the fingerprint — everything a full render depends on except the position. */
     private data class RenderedContent(
         val title: String,
         val artist: String,
@@ -138,8 +135,8 @@ class EchoMusicWidgetManager @Inject constructor(
         val turntableWidgetIds = appWidgetManager.getAppWidgetIds(turntableComponentName)
 
         // Row 1274: the 1 Hz tick only moves the progress bar. While the content matches the last full render, ship one
-        // setImageLevel action to the full-layout widgets (no bitmap, no re-inflation) — PlaylistWidgetManager's pattern,
-        // with its periodic self-heal and the failed-artwork retry below.
+        // setImageLevel action to the full-layout widgets (no bitmap, no re-inflation), with a periodic
+        // self-heal and the failed-artwork retry below.
         val content = RenderedContent(
             title = title,
             artist = artist,
@@ -155,7 +152,7 @@ class EchoMusicWidgetManager @Inject constructor(
         val forced = fullRenderRequested
         fullRenderRequested = false
         if (!forced && !retryArtwork && content == lastRenderedContent &&
-            ticksSinceFullRender < PlaylistWidgetManager.FULL_RENDER_MAX_TICKS
+            ticksSinceFullRender < FULL_RENDER_MAX_TICKS
         ) {
             ticksSinceFullRender++
             val level = if (duration > 0) ((currentPosition.toDouble() / duration.toDouble()) * 10000).toInt() else 0
@@ -176,15 +173,6 @@ class EchoMusicWidgetManager @Inject constructor(
                 ringViews.setInt(R.id.widget_ring_fill, "setImageLevel", level)
                 ringIds.forEach { widgetId -> appWidgetManager.partiallyUpdateAppWidget(widgetId, ringViews) }
             }
-            playlistWidgetManager.updateWidgets(
-                title = title,
-                artist = artist,
-                artworkUri = artworkUri,
-                isPlaying = isPlaying,
-                isLiked = isLiked,
-                duration = duration,
-                currentPosition = currentPosition,
-            )
             return
         }
 
@@ -265,16 +253,6 @@ class EchoMusicWidgetManager @Inject constructor(
         progressWidgetIds = fullLayoutIds
         lastRenderedContent = content
         ticksSinceFullRender = 0
-
-        playlistWidgetManager.updateWidgets(
-            title = title,
-            artist = artist,
-            artworkUri = artworkUri,
-            isPlaying = isPlaying,
-            isLiked = isLiked,
-            duration = duration,
-            currentPosition = currentPosition,
-        )
     }
 
     /**
@@ -473,7 +451,7 @@ class EchoMusicWidgetManager @Inject constructor(
     // Memoized by (source bitmap identity, radius). The widget is redrawn on a 1 Hz ticker, and this
     // function allocated a fresh ~360 KB ARGB_8888 bitmap on EVERY tick (~21 MB/min of churn) even
     // though the artwork only changes once per song — a real contributor to the memory pressure behind
-    // the silent low-memory kills. PlaylistWidgetManager already caches its rounded bitmap this way.
+    // the silent low-memory kills.
     private var cachedRoundedSource: Bitmap? = null
     private var cachedRoundedRadius: Float = -1f
     private var cachedRoundedResult: Bitmap? = null
@@ -661,6 +639,9 @@ class EchoMusicWidgetManager @Inject constructor(
         const val WIDE_ROOMY_DP = 230
 
         const val ARTWORK_RETRY_TICKS = 30
+
+        /** Periodic full-render self-heal: at most one full re-parcel per minute at steady state. */
+        const val FULL_RENDER_MAX_TICKS = 60
 
         /** About four launcher rows (the legacy 70 n - 30 dp rule gives 250 dp); three rows (~180 dp) stay without it. */
         const val QUEUE_MIN_HEIGHT_DP = 240

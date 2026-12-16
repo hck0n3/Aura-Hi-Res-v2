@@ -48,16 +48,16 @@ class WidgetTickGuardTest {
         val echoProbe = echo().substringAfter("fun hasAnyWidget(): Boolean {").substringBefore("\n    }\n")
         assertTrue(echoProbe.contains("}.getOrDefault(false)"))
         assertFalse(echoProbe.contains("getOrDefault(true)"))
-        val playlistProbe = read("widget/PlaylistWidgetManager.kt").substringAfter("fun hasAnyWidget(): Boolean = runCatching {").substringBefore("@Volatile")
-        assertTrue(playlistProbe.contains("}.getOrDefault(false)"))
-        assertFalse(playlistProbe.contains("getOrDefault(true)"))
+        // Row 1510: the playlist widget (the second manager) was removed at the owner's request.
     }
 
     @Test
     fun `the steady tick ships only the progress level, no bitmap and no full re-parcel`() {
         val update = echo().substringAfter("suspend fun updateWidgets(").substringBefore("private fun usesFullLayout(")
         val partial = update.substringAfter("if (!forced && !retryArtwork && content == lastRenderedContent &&").substringBefore("            return\n")
-        assertTrue(partial.contains("ticksSinceFullRender < PlaylistWidgetManager.FULL_RENDER_MAX_TICKS"))
+        // Row 1510: the self-heal limit moved here from the removed PlaylistWidgetManager, same value.
+        assertTrue(partial.contains("ticksSinceFullRender < FULL_RENDER_MAX_TICKS"))
+        assertTrue(echo().contains("const val FULL_RENDER_MAX_TICKS = 60"))
         assertTrue(partial.contains("partialViews.setInt(R.id.widget_progress_fill, \"setImageLevel\", level)"))
         assertTrue(partial.contains("appWidgetManager.partiallyUpdateAppWidget(widgetId, partialViews)"))
         for (heavy in listOf("loadAlbumArt(", "updateAppWidget(widgetId, views)", "getAppWidgetOptions(", "getCircularBitmap(")) {

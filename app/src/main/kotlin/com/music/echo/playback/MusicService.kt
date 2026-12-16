@@ -213,7 +213,6 @@ import iad1tya.echo.music.utils.reportException
 import iad1tya.echo.music.utils.privacySafeSummary
 import iad1tya.echo.music.widget.EchoMusicWidgetManager
 import iad1tya.echo.music.widget.MusicWidgetReceiver
-import iad1tya.echo.music.widget.PlaylistWidgetReceiver
 import iad1tya.echo.music.widget.TurntableWidgetReceiver
 import dagger.hilt.android.AndroidEntryPoint
 import iad1tya.echo.music.utils.exportedFileUriExists
@@ -14029,15 +14028,6 @@ class MusicService :
             ACTION_CLEAR_SONG_CACHE -> {
                 intent.getStringExtra(EXTRA_SONG_ID)?.takeIf { it.isNotBlank() }?.let { clearSongCache(it) }
             }
-            // Playlist widget: the per-card play button. The receiver forwards the tapped card here; without
-            // this branch the intent reached onStartCommand and fell through, so the button did nothing.
-            PlaylistWidgetReceiver.ACTION_PLAY_TARGET -> {
-                playWidgetTarget(
-                    targetType = intent.getStringExtra(PlaylistWidgetReceiver.EXTRA_TARGET_TYPE),
-                    targetId = intent.getStringExtra(PlaylistWidgetReceiver.EXTRA_TARGET_ID),
-                    targetTitle = intent.getStringExtra(PlaylistWidgetReceiver.EXTRA_TARGET_TITLE),
-                )
-            }
             // Turntable widget: sent when a widget is added/resized so it stops showing the default layout.
             TurntableWidgetReceiver.ACTION_UPDATE_TURNTABLE_WIDGET -> {
                 widgetManager.requestFullRender()
@@ -14076,87 +14066,6 @@ class MusicService :
         if (handled) Timber.tag(TAG).i("START_CAUSE=widget_%s_%s", kind.name.lowercase(), route.name.lowercase())
         return handled
     }
-
-    /**
-     * Playlist widget → per-card play button. Builds the same queue the matching in-app screen would build
-     * and hands it to [playQueue] (which clears the #27 restore veto, so a widget tap plays immediately).
-     *
-     * Defensive by design: a missing/unknown type, a deleted playlist, an empty list or a failed YouTube
-     * fetch only logs — a home-screen tap must never crash the service nor disturb what is already playing.
-     */
-    private fun playWidgetTarget(targetType: String?, targetId: String?, targetTitle: String?) {
-        val type = targetType?.takeIf { it.isNotBlank() }
-        val id = targetId?.takeIf { it.isNotBlank() }
-        if (type == null || id == null) {
-            Timber.tag(TAG).w("playWidgetTarget: missing target (type=$targetType, id=$targetId)")
-            return
-        }
-        scope.launch(SilentHandler) {
-            val resolved: Pair<List<MediaItem>, String?>? = withContext(Dispatchers.IO) {
-                runCatching {
-                    when (type) {
-                        PlaylistWidgetReceiver.TARGET_TYPE_LIKED ->
-                            database.likedSongsByCreateDateAsc().first()
-                                .map { it.toMediaItem() } to "AP:liked"
-
-                        PlaylistWidgetReceiver.TARGET_TYPE_DOWNLOADED ->
-                            database.downloadedSongsByCreateDateAsc().first()
-                                .map { it.toMediaItem() } to "AP:downloaded"
-
-                        // The id is the top-N size the widget card was built with ("50").
-                        PlaylistWidgetReceiver.TARGET_TYPE_TOP ->
-                            database.mostPlayedSongs(0L, limit = id.toIntOrNull() ?: 50).first()
-                                .map { it.toMediaItem() } to null
-
-                        PlaylistWidgetReceiver.TARGET_TYPE_LOCAL ->
-                            database.playlistSongs(id).first()
-                                .map { it.song.toMediaItem() } to "PL:$id"
-
-                        // Online cards carry the browseId. A playlist saved in the library keeps its songs
-                        // locally, so resolve that first and only hit the network for a speed-dial entry
-                        // that isn't in the library.
-                        PlaylistWidgetReceiver.TARGET_TYPE_ONLINE -> {
-                            // bookmarkedAt != null: a playlist the user REMOVED from the app keeps its row
-                            // (and its songs) as a tombstone so the sync won't resurrect it. Without this
-                            // check the widget would happily play that stale local snapshot of a playlist
-                            // the user deleted, instead of fetching the current one from YouTube.
-                            val local = database.playlistByBrowseId(id).first()
-                                ?.takeIf { it.playlist.bookmarkedAt != null }
-                            val localSongs =
-                                local?.let { database.playlistSongs(it.playlist.id).first() }.orEmpty()
-                            if (local != null && localSongs.isNotEmpty()) {
-                                localSongs.map { it.song.toMediaItem() } to "PL:${local.playlist.id}"
-                            } else {
-                                YouTube.playlist(id).getOrNull()?.songs.orEmpty()
-                                    .map { it.toMediaItem() } to null
-                            }
-                        }
-
-                        else -> null
-                    }
-                }.onFailure {
-                    Timber.tag(TAG).w(it, "playWidgetTarget: failed to load $type/$id")
-                }.getOrNull()
-            }
-            if (resolved == null) {
-                Timber.tag(TAG).w("playWidgetTarget: nothing to play for $type/$id")
-                return@launch
-            }
-            val (items, contextId) = resolved
-            if (items.isEmpty()) {
-                Timber.tag(TAG).w("playWidgetTarget: empty target $type/$id")
-                return@launch
-            }
-            playQueue(
-                ListQueue(
-                    title = targetTitle,
-                    items = items,
-                    contextId = contextId,
-                )
-            )
-        }
-    }
-
 
     /**
      * #27: the app came to the foreground (user opened it) — genuine engagement, so drop the cold-restore PLAY

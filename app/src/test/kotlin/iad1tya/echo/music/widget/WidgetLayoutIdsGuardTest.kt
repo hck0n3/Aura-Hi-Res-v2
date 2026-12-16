@@ -34,7 +34,6 @@ class WidgetLayoutIdsGuardTest {
 
     private val widgetCode = listOf(
         "EchoMusicWidgetManager.kt",
-        "PlaylistWidgetManager.kt",
         "MusicRecognizerWidgetReceiver.kt",
     )
 
@@ -81,10 +80,6 @@ class WidgetLayoutIdsGuardTest {
         for (id in listOf("widget_recognizer_tiny_root", "widget_recognizer_tiny_pulse", "widget_recognizer_tiny_mic_container")) {
             assertTrue("widget_recognizer_tiny: $id", id in tiny)
         }
-        val playlist = declaredIds("widget_playlist")
-        for (n in 1..8) for (suffix in listOf("", "_art", "_play_container", "_play", "_title")) {
-            assertTrue("widget_playlist: card_$n$suffix", "widget_playlist_card_$n$suffix" in playlist)
-        }
     }
 
     @Test
@@ -98,12 +93,11 @@ class WidgetLayoutIdsGuardTest {
     }
 
     @Test
-    fun `the four providers keep their class, their info file and a layout that exists`() {
+    fun `the three providers keep their class, their info file and a layout that exists`() {
         val manifest = main("AndroidManifest.xml")
         for ((receiver, info) in listOf(
             "MusicWidgetReceiver" to "music_widget_info",
             "TurntableWidgetReceiver" to "turntable_widget_info",
-            "PlaylistWidgetReceiver" to "playlist_widget_info",
             "MusicRecognizerWidgetReceiver" to "recognizer_widget_info",
         )) {
             val block = manifest.substringAfter("android:name=\".widget.$receiver\"").substringBefore("</receiver>")
@@ -117,9 +111,22 @@ class WidgetLayoutIdsGuardTest {
     }
 
     @Test
+    fun `only the turntable, the player and the recognizer are in the widget picker`() {
+        // Row 1510 (owner 2.0.76-beta2): «Solo quiero esos dos widgets más el widget de reconocer música».
+        val manifest = main("AndroidManifest.xml")
+        assertEquals(3, Regex("""android:name="android\.appwidget\.provider"""").findAll(manifest).count())
+        assertFalse(manifest.contains("PlaylistWidgetReceiver"))
+        for (gone in listOf("kotlin/com/music/echo/widget/PlaylistWidgetReceiver.kt", "kotlin/com/music/echo/widget/PlaylistWidgetManager.kt",
+            "res/xml/playlist_widget_info.xml", "res/xml-v31/playlist_widget_info.xml", "res/layout/widget_playlist.xml",
+            "res/layout/widget_playlist_preview.xml")) {
+            assertFalse("$gone was removed", File(repoRoot, "app/src/main/$gone").exists())
+        }
+    }
+
+    @Test
     fun `the new style - dark glass everywhere, ring progress, light text on any theme`() {
         for (layout in listOf("widget_music_player", "widget_compact_square", "widget_compact_wide", "widget_turntable",
-            "widget_playlist", "widget_recognizer_wide", "widget_recognizer_compact", "widget_recognizer_tiny")) {
+            "widget_recognizer_wide", "widget_recognizer_compact", "widget_recognizer_tiny")) {
             val xml = main("res/layout/$layout.xml")
             assertTrue("$layout on the dark glass", xml.contains("@drawable/aura_widget_glass"))
             // The day-mode widget text colours are dark: on the dark glass they would vanish.

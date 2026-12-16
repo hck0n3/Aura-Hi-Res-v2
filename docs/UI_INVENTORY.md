@@ -171,11 +171,11 @@ Todas en `app/src/main/kotlin/com/music/echo/ui/screens/NavigationBuilder.kt`.
 | 20 | `artist/{id}/albums` | `ArtistAlbumsScreen` | `:227` | sí |
 | 21 | `artist/{id}/items?...` | `ArtistItemsScreen` | `:238` | sí |
 | 22 | `artist/section_buffer` | `ArtistAlbumsGridScreen` | `:257` | sí |
-| 23 | `online_playlist/{id}` | `OnlinePlaylistScreen` | `:261` | sí (+ widget, deep links) |
-| 24 | `local_playlist/{id}` | `LocalPlaylistScreen` | `:272` | sí (+ widget) |
+| 23 | `online_playlist/{id}` | `OnlinePlaylistScreen` | `:261` | sí (+ deep links; el widget de listas se quitó, fila 1510) |
+| 24 | `local_playlist/{id}` | `LocalPlaylistScreen` | `:272` | sí (el widget de listas se quitó, fila 1510) |
 | 25 | `auto_playlist/{playlist}` | `AutoPlaylistScreen` | `:283` | sí (`liked`/`downloaded`/`exported`/`uploaded`) |
 | 26 | `cache_playlist/{playlist}` | `CachePlaylistScreen` | `:294` | sí (`cached`) |
-| 27 | `top_playlist/{top}` | `TopPlaylistScreen` | `:305` | sí (+ widget) |
+| 27 | `top_playlist/{top}` | `TopPlaylistScreen` | `:305` | sí (el widget de listas se quitó, fila 1510) |
 | 28 | `youtube_browse/{id}?params=` | `YouTubeBrowseScreen` | `:316` | sí |
 | 29 | `settings` | `SettingsScreen` | `:332` | sí |
 | 30 | `settings/update` | `UpdateSettings` | `:336` | sí |
@@ -4977,7 +4977,13 @@ Este inventario prefiere decir «no lo sé» a inventarse una respuesta. Estas s
 Estas superficies no se rediseñan con Compose, pero **exponen funciones de la app** y forman parte del
 producto. Si el rediseño cambia iconografía, colores o nombres, hay que decidir qué pasa con ellas.
 
-## 25.1 Widgets de pantalla de inicio (4)
+## 25.1 Widgets de pantalla de inicio (3)
+
+**Quitado por orden expresa del dueño (2.0.76-beta2, fila 1510):** *«Solo quiero esos dos widgets más el widget de
+reconocer música»*. En el selector de widgets quedan solo el **Tocadiscos**, el **Reproductor de música** (con todos sus
+tamaños, el grande con la «Cola» incluido) y **Reconocer música**. El widget **«Listas de reproducción»** se quitó entero
+(proveedor, layouts, código y su reproducción de listas desde la pantalla de inicio); un widget de listas que ya estuviera
+puesto deja de funcionar y el lanzador lo retira o lo muestra como no disponible `[NO VERIFICADO en el lanzador del dueño]`.
 
 Estilo nuevo desde la fila 1315 (dueño, 2026-12-16, maqueta «Widgets con el estilo nuevo»): **cristal oscuro** con
 esquinas de 28 dp (`drawable/aura_widget_glass.xml`, igual en modo claro, oscuro y Android 12+), texto claro, botón de
@@ -4998,8 +5004,8 @@ tarjeta fija (sin color de carátula).
 | **Carátula** (2×2; también el reproductor estrecho de cualquier alto) | Etiqueta «Reproduciendo», carátula pequeña (abre la app), título grande en dos líneas, artista, reproducir/pausar dentro del **anillo de progreso** (fila 1395; antes, carátula a sangre) | `res/layout/widget_compact_square.xml` |
 | **Reproductor compacto (ancho)** (4×1) | Carátula (abre la app), título grande, artista, me gusta, reproducir/pausar dentro del **anillo de progreso**, **siguiente** (nuevo, fila 1395) | `res/layout/widget_compact_wide.xml` |
 | **Tocadiscos** (2×2) | Disco con surcos y la carátula como etiqueta (abre la app) dentro del **anillo de progreso** (fila 1395), anterior, siguiente, reproducir/pausar. El disco **no gira**: un widget no se redibuja por fotograma (regla 7 de batería) | `res/layout/widget_turntable.xml` · `widget/TurntableWidgetReceiver.kt:15` |
-| **Listas de reproducción** | Mini reproductor (5 controles; reproducir/pausar dentro del anillo de progreso) + «Listas de reproducción» como **filas numeradas 01–08** (dos columnas) con un cuadradito de portada: tocar la fila abre la lista, tocar la portada (insignia ▶) la reproduce (fila 1396; antes, rejilla de tarjetas). Navegan a `auto_playlist/liked`, `auto_playlist/downloaded`, `top_playlist/{id}`, `local_playlist/{id}`, `online_playlist/{id}` | `res/layout/widget_playlist.xml` · `widget/PlaylistWidgetReceiver.kt:22` · rutas `MainActivity.kt:1818-1838` |
-| **Reconocer música «¿Qué suena?»** (3 tamaños) | Cartel: etiqueta «Reconocer música» y el texto del estado en letra grande a la izquierda, botón de micrófono turquesa→violeta con anillos al escuchar a la derecha, carátula, título, artista (fila 1397) | `res/layout/widget_recognizer_{tiny,compact,wide}.xml` · `widget/MusicRecognizerWidgetReceiver.kt:51` |
+| ~~**Listas de reproducción**~~ | **Quitado por orden del dueño (fila 1510).** Era: mini reproductor + filas 01–08 de listas (tocar la fila abría la lista, la portada la reproducía) | — |
+| **Reconocer música «¿Qué suena?»** (3 tamaños) | Cartel: etiqueta «Reconocer música» y el texto del estado en letra grande a la izquierda, botón de micrófono turquesa→violeta con anillos al escuchar a la derecha, carátula, título, artista (fila 1397). **Toques (fila 1511):** el micrófono empieza (o para) un reconocimiento, también uno nuevo cuando ya hay un resultado; con una canción reconocida, tocar la carátula o la zona del texto (todo el alto de la tarjeta junto al micrófono) abre Aura **en ese resultado**, en la misma ventana del reconocedor de la app (Reproducir, Me gusta, Añadir a lista…), también con la app cerrada del todo; sin resultado abre la ventana vacía como antes. El 1×1 es solo el micrófono | `res/layout/widget_recognizer_{tiny,compact,wide}.xml` · `widget/MusicRecognizerWidgetReceiver.kt:51` |
 
 ⚠️ El widget **Tocadiscos** menciona «me gusta» en su descripción pero **su layout no cablea ese botón**.
 ⚠️ De la maqueta no se añadieron (harían falta textos nuevos en 59 idiomas o acciones nuevas): los botones con texto
@@ -7668,6 +7674,7 @@ abre la fila «Pedir música» de Inicio B (fila 1123).
 
 | **Teléfonos con «efectos ligeros»** (fila 1383) | Automático: teléfonos con ≥ 4 GB cuya GPU no se demuestra moderna (sin clase de rendimiento multimedia ≥ Android 12 declarada y sin Vulkan 1.3), p. ej. un Galaxy S10 | Mismas pantallas y mismos elementos, dibujo más barato: el cristal desenfocado queda **solo en el minirreproductor y la barra de abajo**; la franja superior de las páginas usa el degradado de color en vez del desenfoque; la cabecera de álbum, artista y lista sin desenfoque (queda el oscurecido); los botones flotantes de Biblioteca, Historial y canciones del artista con su placa en vez de cristal; los diálogos sin desenfoque del sistema; las ventanas (hojas, menús) con el desenfoque corto y el tinte más firme del Modo alto rendimiento; el fondo de color de la app quieto (no se mueve con la música); los dibujos de «Tus favoritos» (estados de ánimo, descubrimiento) quietos; el fondo profundo conserva su degradado a negro sin la luz de arriba ni el grano. No cambia nada en móviles con GPU moderna, ni ningún ajuste del usuario. `utils/DeviceCapabilities.kt` `lightEffects`, `utils/LeanMode.kt` `rememberAuraLightTier` |
 | Fondo de **«Tu año en Aura»** (móvil, diseño nuevo) | Centro de «Tu año en Aura» y sus listas | Ahora es el fondo de toda la app (tono, profundidad y resplandor de la canción), no negro liso (fila 1402). Las historias no cambian. |
+| Foto del Nº 1 arriba de **«Tu año en Aura»** (móvil, diseño nuevo) | Centro de «Tu año en Aura» | Su parte de abajo (el último ~38 % de la foto) se funde poco a poco con el fondo de la página, sin el corte horizontal que había antes de la lista (fila 1512). Mismos textos, botón, caras y mosaico. |
 | Tarjetas de **«Tus géneros más escuchados»** | «Tu año en Aura» | Con color vivo como las de Buscar, uno distinto por puesto (fila 1403). |
 
 ## Anexo 2026-12-16 (filas 1390-1391): «Aleatorio» con sus dos opciones en toda lista y la comparación la primera vez — orden del dueño, diseño «B · Comparación la primera vez» (no se quitó ni se ocultó nada)

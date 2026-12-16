@@ -1242,9 +1242,7 @@
     <string name="widget_recognizer_channel_desc">Shows a notification while identifying a song from the widget</string>
     <string name="widget_recognizer_notification_text">Recording audio to identify the song…</string>
     <string name="widget_playlists">Playlists</string>
-    <string name="widget_playlists_description">Playlist shortcuts with mini-player controls</string>
 
-    <string name="choose_something_below">Choose something below</string>
 
     <string name="download_quality_title">Download Quality</string>
     <string name="enable_lossless_audio">Enable Lossless Audio</string>
