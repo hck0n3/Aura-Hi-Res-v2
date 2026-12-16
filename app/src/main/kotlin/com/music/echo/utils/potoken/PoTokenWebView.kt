@@ -63,12 +63,16 @@ class PoTokenWebView private constructor(
     }
     private lateinit var expirationInstant: Instant
 
+    // Row 1542 (coordinator 2026-12-16, read in Metrolist BotGuardPoTokenMinter.kt:64-66): BotGuard fingerprints the real engine,
+    // so the view and its BotGuard requests keep the WebView's own agent instead of claiming a desktop Chrome it is not.
+    // Read once here, on the main thread that builds this view (getNewPoTokenGenerator).
+    private val userAgent: String = webView.settings.userAgentString
+
     //region Initialization
     init {
         val webViewSettings = webView.settings
         //noinspection SetJavaScriptEnabled we want to use JavaScript!
         webViewSettings.javaScriptEnabled = true
-        webViewSettings.userAgentString = USER_AGENT
         webViewSettings.blockNetworkLoads = true // the WebView does not need internet access
 
         // so that we can run async functions and get back the result
@@ -384,7 +388,7 @@ class PoTokenWebView private constructor(
             val requestBuilder = okhttp3.Request.Builder()
                 .post(data.toRequestBody())
                 .headers(mapOf(
-                    "User-Agent" to USER_AGENT,
+                    "User-Agent" to userAgent,
                     "Accept" to "application/json",
                     "Content-Type" to "application/json+protobuf",
                     "x-goog-api-key" to GOOGLE_API_KEY,
@@ -454,8 +458,6 @@ class PoTokenWebView private constructor(
         private const val TAG = "PoTokenWebView"
         private const val GOOGLE_API_KEY = "AIzaSyDyT5W0Jh49F30Pqqtyfdf7pDLFKLJoAnw"
         private const val REQUEST_KEY = "O43z0dpjhgX20SCx4KAo"
-        private const val USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) " +
-                "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.3"
         private const val JS_INTERFACE = "PoTokenWebView"
         private const val GENERATE_TIMEOUT_MS = 10_000L
 
