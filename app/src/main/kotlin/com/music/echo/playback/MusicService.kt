@@ -7313,6 +7313,9 @@ class MusicService :
         val inDerivativeMood = !karaokeClosed && nowMeta != null &&
             iad1tya.echo.music.reco.VersionNoise.isDerivative(nowMeta.title, nowMeta.album?.title)
         val skipMemory = exactStyle.quickSkips
+        // Owner 2026-12-16 (Elvis Crespo → música cristiana, row 309): a song whose faith is proven opposite to the queue's seed gets
+        // no lift from taste, co-relation, outside votes or outcomes (any queue, with or without a context profile); never dropped.
+        val faithOff = if (keepOrder) emptySet<String>() else faithMismatchIds(filtered)
         var skipDemoted = 0
         var versionDemoted = 0
         // Precompute the sort key ONCE per item: calling rnd inside the comparator would make it inconsistent
@@ -7361,10 +7364,11 @@ class MusicService :
             // One vote per outside source that also names the candidate's artist.
             // Never for a candidate the genre steer just pushed back for a known off-context genre.
             val offGenre = iad1tya.echo.music.reco.ContextProfile.blocksExploration(ctx, ctxLane)
-            val deezerVote = if (m == null || offGenre) 0 else listOf(deezerRelated, listenBrainzRelated).count { related ->
+            val offFaith = mi.mediaId in faithOff
+            val deezerVote = if (m == null || offGenre || offFaith) 0 else listOf(deezerRelated, listenBrainzRelated).count { related ->
                 related.isNotEmpty() && m.artists.any { iad1tya.echo.music.reco.DeezerRelated.key(it.name) in related }
             }
-            val pull = TailRerank.pull(taste, coRel)
+            val pull = TailRerank.pull(taste, coRel).let { if (offFaith) it.coerceAtMost(0.0) else it }
             // See [deprioritized]: dominates every other term so a sunk off-context candidate can never be
             // lifted back into the head by the pull cap or the exploration quota.
             val sunk = if (m != null && m.id in deprioritized) 1000.0 else 0.0
@@ -7378,7 +7382,7 @@ class MusicService :
             // back against it (row 1219), a badly received one still sinks.
             val learned = if (!strictNoRepeat || keepOrder) 0.0
             else (m?.artists?.firstOrNull()?.name?.trim()?.lowercase()?.let { queueOutcomes[it] } ?: 0.0)
-                .let { if (focus == SmartQueueFocus.DISCOVER || offGenre) it.coerceAtMost(0.0) else it }
+                .let { if (focus == SmartQueueFocus.DISCOVER || offGenre || offFaith) it.coerceAtMost(0.0) else it }
             val focusTerm = if (focus == SmartQueueFocus.BALANCED || m == null || p == null) 0.0
             else SmartQueueFocus.term(focus, SmartQueueFocus.isKnown(m.artists.map { it.name }, p::isKnownArtist))
             // What these two bring forward shares the pull's cap: together they never move a song further than before.

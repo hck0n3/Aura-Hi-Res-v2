@@ -103,6 +103,12 @@ internal class ExactStyleState(private val currentGeneration: () -> Int = { 0 })
     /** Owner 2026-12-02 — once this queue showed Christian evidence, it is never treated as secular again. */
     @Volatile var faithSeen = false
 
+    /**
+     * Owner 2026-12-16 (Elvis Crespo → música cristiana, row 309) — the faith the gate found for this queue's seed: true Christian,
+     * false known secular, null unknown (row 999: unknown is never secular). The taste order reads it ([faithMismatchIds]).
+     */
+    @Volatile var seedFaith: Boolean? = null
+
     /** Owner 2026-12-02 — a last source (continuation search, YouTube autoplay) fed this queue: its radio sources are spent. */
     @Volatile var fallbackLanded = false
 
@@ -156,6 +162,7 @@ internal class ExactStyleState(private val currentGeneration: () -> Int = { 0 })
         lockedEra = null
         eraDecided = false
         faithSeen = false
+        seedFaith = null
         fallbackLanded = false
         laneFamilies = emptySet()
         continuationLevel = 0
@@ -274,6 +281,38 @@ private fun MediaItem.trackText(): TrackText {
 
 private fun iad1tya.echo.music.models.MediaMetadata.trackText(): TrackText =
     TrackText(id, artists.firstOrNull()?.name, artists.map { it.name }, listOfNotNull(title, album?.title).joinToString(" "))
+
+/**
+ * Owner 2026-12-16 (Elvis Crespo → música cristiana, row 309): the ids of [items] whose faith is PROVEN opposite to this queue's seed
+ * ([ExactStyleState.seedFaith]) — a proven-Christian song (iTunes genre, stored tags, the seed study; never a name or a title word,
+ * row 41) when the seed is known secular, a known-secular one when the seed is Christian. The taste order gives them no lift; nothing
+ * is dropped here. Empty while the seed's faith is unknown (row 999). Three stored snapshots per batch, no network.
+ */
+internal suspend fun MusicService.faithMismatchIds(items: List<MediaItem>): Set<String> {
+    val seedChristian = exactStyle.seedFaith ?: return emptySet()
+    if (items.isEmpty()) return emptySet()
+    val service = this
+    return withContext(Dispatchers.IO) {
+        val genres = runCatching { GenreCache.snapshot(service) }.getOrDefault(emptyMap())
+        val tags = runCatching { ArtistTagStyles.christianSnapshot(service) }.getOrDefault(emptyMap())
+        val studied = runCatching { iad1tya.echo.music.reco.SeedArtistStudy.christianSnapshot(service) }.getOrDefault(emptyMap())
+        items.mapNotNullTo(HashSet<String>()) { mi ->
+            val t = mi.trackText()
+            val key = ArtistStyleMemory.key(t.primary)
+            val genre = GenreLane.lookupGenre(genres, t.primary)
+            val proven = genre?.let { GenreLane.isChristianGenre(it) } == true ||
+                key?.let { tags[it] == true || studied[it] == true } == true
+            // Known secular as the gate's knownSecular: no Christian evidence at all, and the tags or the iTunes genre say secular.
+            val mismatch = if (seedChristian) {
+                !proven && GenreLane.laneOfTrack(genres, t.primary, t.text, null) != GenreLane.CHRISTIAN &&
+                    (key?.let { tags[it] } == false || (genre != null && GenreLane.styleFamily(genre) != GenreLane.STYLE_WORSHIP))
+            } else {
+                proven
+            }
+            mi.mediaId.takeIf { mismatch }
+        }
+    }
+}
 
 /** How far a fill has gone through one query's people-made playlists and then its song search. */
 internal class FillCursor {
@@ -675,6 +714,10 @@ internal suspend fun MusicService.exactStyleFilter(
         ArtistStyleMemory.key(anchor.trackText().primary)?.let { seedStudiedSecular[it] } == true
     val secularContext = requested == null && !st.faithSeen && (!batchFaith || seedPageSecular) && items.isNotEmpty() &&
         (seedSecular || seedPageSecular)
+    // Owner 2026-12-16: what the taste order needs to know of the seed (a request keeps its own rules: nothing is recorded).
+    if (requested == null) {
+        st.writeFor(generation) { st.seedFaith = if (st.faithSeen) true else if (seedSecular || seedPageSecular) false else st.seedFaith }
+    }
     // Flags and counts only (AGENTS.md rule 4): why the secular rule did or did not act on this batch.
     Timber.tag(TAG).i(
         "STYLE_GATE faith seedSecular=%b seedPage=%b faithSeen=%b batchFaith=%b secular=%b",
