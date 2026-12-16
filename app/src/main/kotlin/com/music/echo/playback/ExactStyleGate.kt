@@ -658,6 +658,8 @@ internal suspend fun MusicService.exactStyleFilter(
         detected = detected.styles,
         heardToTheEnd = heardToTheEnd,
     )
+    // Row 1464: the songs admitted while the queue's styles were unknown are judged once, the moment they become known (null → known).
+    val stylesUnknownBefore = st.lockedStyles == null
     st.writeFor(generation) { if (stable != null && st.lockedStyles == null) st.lockedStyles = stable }
     val joinedStyles = if (requested != null || st.override != null || styleFree) {
         emptySet<String>()
@@ -670,6 +672,7 @@ internal suspend fun MusicService.exactStyleFilter(
         // Style ids only (AGENTS.md rule 4).
         Timber.tag(TAG).i("STYLE_GATE session follows the listener: styles=%s", sessionStyles.orEmpty().sorted().joinToString("+"))
     }
+    if (stylesUnknownBefore && st.lockedStyles != null && !styleFree && requested == null) scope.launch(Dispatchers.IO + SilentHandler) { dropQueuedOffStyle(generation, ownArtists) }
     val base = requested
         ?: (if (sessionStyles != null) detected.copy(styles = sessionStyles) else detected).copy(excluded = requestTarget?.excluded.orEmpty())
     val override = st.override
@@ -1193,15 +1196,17 @@ internal suspend fun MusicService.exactStyleFilter(
     // Row 1463: with the session's style still unknown, the one song the user chose (the anchor of a one-song queue) is asked first,
     // before any filler: once its artist's sub-genre is known, the anchor's style locks the session from the next batch (row 599).
     // Same gates (Data Saver, mobile data inside ensureStyles), same per-queue budget, stops when the user leaves the queue.
-    val anchorText = if (collection) null else anchor?.trackText()
+    // Row 1465: only the song the user started from (never the filler playing now), and within the per-queue budget.
+    val anchorText = if (collection) null else radioAnchorMetadata?.trackText()
     val anchorArtist = anchorText?.primary
+    val anchorRoom = (STYLE_LOOKUPS_PER_QUEUE - st.styleLookupsAsked.size).coerceIn(0, 1)
     if (queueExternalSourcesHint && !dataSaver && !styleFree && requested == null && sessionTarget.isNullOrEmpty() &&
-        anchorText != null && anchorArtist != null && styleOf(anchorText) == null
+        anchorText != null && anchorArtist != null && styleOf(anchorText) == null && anchorRoom > 0
     ) {
         val unanswered = runCatching {
             iad1tya.echo.music.reco.ListenBrainzSimilar.unansweredStyles(service, listOf(anchorArtist))
         }.getOrDefault(emptyList())
-        val ask = iad1tya.echo.music.reco.SessionStyle.styleLookups(unanswered, st.styleLookupsAsked, 1)
+        val ask = iad1tya.echo.music.reco.SessionStyle.styleLookups(unanswered, st.styleLookupsAsked, anchorRoom)
         if (ask.isNotEmpty() && st.writeFor(generation) { ask.forEach { st.styleLookupsAsked.add(iad1tya.echo.music.reco.DeezerRelated.key(it)) } } != null) {
             scope.launch(Dispatchers.IO + SilentHandler) {
                 runCatching { iad1tya.echo.music.reco.ListenBrainzSimilar.ensureStyles(service, ask) { queueGeneration == generation } }
@@ -1311,7 +1316,10 @@ private suspend fun MusicService.dropQueuedOffStyle(generation: Int, ownArtists:
         if (removed > 0 && nextAfter != nextBefore) scheduleCrossfade()
         // Counts only (AGENTS.md rule 4).
         Timber.tag(TAG).i("STYLE_GATE off-style queued songs left the queue: removed=%d of %d", removed, tail.size)
-        if (removed > 0 && !player.hasNextMediaItem()) startRadioSeamlessly()
+        // Row 1468: not while one song repeats, and not past a radio that still has pages (its own pagination continues it).
+        if (removed > 0 && !player.hasNextMediaItem() && player.repeatMode != Player.REPEAT_MODE_ONE && !currentQueue.hasNextPage()) {
+            startRadioSeamlessly()
+        }
     }
 }
 
@@ -1339,6 +1347,8 @@ private fun MusicService.removeQueuedAfterCurrent(ids: Set<String>, spareNext: B
         targets.forEach { sec.removeMediaItem(it) }
         secondaryTimelineVersion = timelineVersion
     }
+    // Row 1466: a preloaded copy that no longer mirrors the queue is dropped now (the swap does not check it), never mid-fade.
+    if (sec == null && targets.isNotEmpty() && secondaryPlayer != null && !isCrossfading) scheduleCrossfade()
     return targets.size
 }
 
