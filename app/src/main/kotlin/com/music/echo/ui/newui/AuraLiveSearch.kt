@@ -215,14 +215,8 @@ fun AuraLiveSearchResults(
     }
 
     val playLibrarySong: (Song) -> Unit = { song ->
-        val songs = state.library.filterIsInstance<Song>().map { it.toMediaItem() }
-        val index = songs.indexOfFirst { it.mediaId == song.id }
         playerConnection.playQueue(
-            if (index >= 0) {
-                ListQueue(title = context.getString(R.string.queue_searched_songs), items = songs, startIndex = index)
-            } else {
-                ListQueue(title = context.getString(R.string.queue_searched_songs), items = listOf(song.toMediaItem()))
-            },
+            ListQueue(title = context.getString(R.string.queue_searched_songs), items = listOf(song.toMediaItem())),
         )
     }
 
