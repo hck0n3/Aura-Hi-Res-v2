@@ -1245,6 +1245,7 @@
     <string name="playlist_enhance">Mejorar</string>
     <string name="playlist_enhance_suggested">Sugerida</string>
     <string name="playlist_enhance_hide">Ocultar sugerencia</string>
+    <string name="shuffle_plain_desc">Tu lista en orden aleatorio: suena cada canción una vez antes de repetir</string>
     <string name="smart_mix">Mezcla inteligente</string>
     <string name="smart_mix_desc">Aleatorio con canciones nuevas que encajan con esta lista</string>
     <string name="smart_mix_suggestion">Sugerencia</string>

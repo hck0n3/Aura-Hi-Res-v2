@@ -37,11 +37,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.PlainTooltip
-import androidx.compose.material3.TooltipAnchorPosition
-import androidx.compose.material3.TooltipBox
-import androidx.compose.material3.TooltipDefaults
-import androidx.compose.material3.rememberTooltipState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.darkColorScheme
@@ -1669,6 +1664,9 @@ private fun AuraLocalPlaylistHeader(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.weight(1f)) {
+                // Owner 2026-12-16: one «Aleatorio» button. On an own list a tap opens the choice (Aleatorio / Mezcla
+                // inteligente, each saying what it does); the chosen one then asks the lap question. Lists without the mix
+                // shuffle straight away.
                 AuraHeaderButton(
                     icon = AuraIcons.Shuffle,
                     label = stringResource(R.string.shuffle),
@@ -1676,19 +1674,29 @@ private fun AuraLocalPlaylistHeader(
                     // focus, which comes back here from the menu (row 897).
                     onClick = {
                         if (!smartMixBuilding) {
-                            ActionLog.tap(ActionId.LPL_SHUFFLE)
-                            onShuffleClick()
+                            if (onSmartMix != null) {
+                                ActionLog.tap(ActionId.LPL_SMART_MIX_MENU); smartMixMenu = true
+                            } else {
+                                ActionLog.tap(ActionId.LPL_SHUFFLE)
+                                onShuffleClick()
+                            }
                         }
                     },
-                    onLongClick = if (onSmartMix != null) {
-                        { if (!smartMixBuilding) { ActionLog.tap(ActionId.LPL_SMART_MIX_MENU); smartMixMenu = true } }
-                    } else null,
-                    onLongClickLabel = stringResource(R.string.smart_mix),
                     accent = false,
                     modifier = Modifier.fillMaxWidth().tvFocusable(isTvOrCar, scaleFocused = 1f),
-                    // The TV remote's focus comes back here from the long-press menu, so the wait shows here too.
+                    // The TV remote's focus comes back here from the menu, so the wait shows here too.
                     busy = smartMixBuilding,
                 )
+                val pickShuffle = {
+                    ActionLog.tap(ActionId.LPL_SHUFFLE)
+                    smartMixMenu = false
+                    onShuffleClick()
+                }
+                val pickSmartMix = {
+                    ActionLog.tap(ActionId.LPL_SMART_MIX)
+                    smartMixMenu = false
+                    onSmartMixClick()
+                }
                 if (rememberIsTvShell()) {
                     // T18 (owner 2026-12-06): on the TV, the TV menu panel with the same choice, not the phone's glass dropdown.
                     TvMenuPanel(
@@ -1698,45 +1706,49 @@ private fun AuraLocalPlaylistHeader(
                             Material3MenuGroup(
                                 listOf(
                                     Material3MenuItemData(
+                                        title = { Text(stringResource(R.string.shuffle), maxLines = 1, overflow = AuraDefaultOverflow) },
+                                        description = {
+                                            Text(stringResource(R.string.shuffle_plain_desc), maxLines = 2, overflow = AuraDefaultOverflow)
+                                        },
+                                        onClick = pickShuffle,
+                                    ),
+                                    Material3MenuItemData(
                                         title = { Text(stringResource(R.string.smart_mix), maxLines = 1, overflow = AuraDefaultOverflow) },
                                         description = {
                                             Text(stringResource(R.string.smart_mix_desc), maxLines = 2, overflow = AuraDefaultOverflow)
                                         },
-                                        onClick = {
-                                            ActionLog.tap(ActionId.LPL_SMART_MIX)
-                                            smartMixMenu = false
-                                            onSmartMixClick()
-                                        },
+                                        onClick = pickSmartMix,
                                     ),
                                 ),
                             )
                         },
                     )
                 } else AuraGlassMenu(expanded = smartMixMenu, onDismissRequest = { smartMixMenu = false }) {
-                    DropdownMenuItem(
-                        text = {
-                            Column {
-                                Text(
-                                    text = stringResource(R.string.smart_mix),
-                                    color = AuraPalette.OnGround,
-                                    maxLines = 1,
-                                    overflow = AuraDefaultOverflow,
-                                )
-                                Text(
-                                    text = stringResource(R.string.smart_mix_desc),
-                                    style = AuraType.RowSubtitle,
-                                    color = AuraPalette.OnGroundMuted,
-                                    maxLines = 2,
-                                    overflow = AuraDefaultOverflow,
-                                )
-                            }
-                        },
-                        onClick = {
-                            ActionLog.tap(ActionId.LPL_SMART_MIX)
-                            smartMixMenu = false
-                            onSmartMixClick()
-                        },
-                    )
+                    listOf(
+                        Triple(R.string.shuffle, R.string.shuffle_plain_desc, pickShuffle),
+                        Triple(R.string.smart_mix, R.string.smart_mix_desc, pickSmartMix),
+                    ).forEach { (title, desc, pick) ->
+                        DropdownMenuItem(
+                            text = {
+                                Column {
+                                    Text(
+                                        text = stringResource(title),
+                                        color = AuraPalette.OnGround,
+                                        maxLines = 1,
+                                        overflow = AuraDefaultOverflow,
+                                    )
+                                    Text(
+                                        text = stringResource(desc),
+                                        style = AuraType.RowSubtitle,
+                                        color = AuraPalette.OnGroundMuted,
+                                        maxLines = 2,
+                                        overflow = AuraDefaultOverflow,
+                                    )
+                                }
+                            },
+                            onClick = pick,
+                        )
+                    }
                 }
             }
             AuraHeaderButton(
@@ -1782,32 +1794,6 @@ private fun AuraLocalPlaylistHeader(
                 enabled = songs.isNotEmpty(),
                 modifier = Modifier.tvFocusable(isTvOrCar, scaleFocused = 1f),
             )
-            // «Mezcla inteligente», visible (owner 2026-12-04), as an icon of its own (owner 2026-12-06: «dale un icono diferente
-            // en vez de todo el nombre»): the same action as the long press above. It shows the build and ignores taps
-            // meanwhile, staying enabled for the TV remote (row 897); a long press shows its name.
-            if (onSmartMix != null) {
-                val smartMixLabel = stringResource(R.string.smart_mix)
-                TooltipBox(
-                    positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
-                    tooltip = { PlainTooltip { Text(smartMixLabel) } },
-                    state = rememberTooltipState(),
-                    // On the TV the focus ring already marks it; Material's tooltip would pop up on every focus (T18 style).
-                    enableUserInput = !isTvOrCar,
-                ) {
-                    AuraHeaderCircleButton(
-                        icon = AuraIcons.SmartMix,
-                        contentDescription = smartMixLabel,
-                        onClick = {
-                            if (!smartMixBuilding) {
-                                ActionLog.tap(ActionId.LPL_SMART_MIX)
-                                onSmartMixClick()
-                            }
-                        },
-                        modifier = Modifier.tvFocusable(isTvOrCar, scaleFocused = 1f),
-                        busy = smartMixBuilding,
-                    )
-                }
-            }
             AuraHeaderCircleButton(
                 icon = AuraIcons.More,
                 contentDescription = stringResource(R.string.cd_playlist_more_options),

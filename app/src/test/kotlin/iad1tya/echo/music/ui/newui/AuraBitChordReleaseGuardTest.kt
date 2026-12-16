@@ -196,7 +196,7 @@ class AuraBitChordReleaseGuardTest {
     @Test
     fun `the local list keeps the smart-mix rule - taps ignored while it builds, never disabled`() {
         val src = main("ui/newui/AuraBitChordReleaseLocalList.kt")
-        assertEquals(3, count(src, "if (!smartMixBuilding)"))
+        assertEquals(1, count(src, "if (!smartMixBuilding)"))
         assertFalse(src.contains("enabled = !smartMixBuilding"))
         assertTrue(src.contains("busy = smartMixBuilding,"))
         assertTrue(src.contains("onDownload()"))

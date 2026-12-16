@@ -167,41 +167,37 @@ class SmartMixQueueGuardTest {
         assertTrue(screen.contains("busy = smartMixBuilding,"))
         // Row 897: a disabled «Aleatorio» drops the TV remote's focus when it comes back from the menu; it ignores taps instead.
         assertFalse(screen.contains("enabled = !smartMixBuilding"))
-        assertEquals(3, Regex("""if \(!smartMixBuilding\)""").findAll(screen).count())
+        assertEquals(1, Regex("""if \(!smartMixBuilding\)""").findAll(screen).count())
     }
 
     /**
-     * Owner 2026-12-04: «Mezcla inteligente» is a visible button (own lists), the same action as «Aleatorio»'s long press.
-     * Owner 2026-12-06 (registry 986): «dale un icono diferente en vez de todo el nombre»: an icon-only circle of its own
-     * ([iad1tya.echo.music.ui.newui.AuraIcons.SmartMix]) in the secondary row, before «Más», instead of the labelled row.
+     * Owner 2026-12-16 (replaces the separate circle of 2026-12-06): one «Aleatorio» button. On an own list a tap opens the
+     * choice, «Aleatorio» or «Mezcla inteligente», each with a line saying what it does; the one chosen then asks its lap
+     * question (continue or start from zero). Lists without the mix shuffle straight away.
      */
     @Test
-    fun `the smart mix has its own visible button, and the long press stays`() {
+    fun `one shuffle button opens the choice of both modes, each with its own lap question`() {
         val screen = main("ui/newui/AuraLocalPlaylistScreen.kt")
-        assertFalse("the full-width labelled row is gone", screen.contains("label = stringResource(R.string.smart_mix),"))
-        val button = screen.substringAfter("if (onSmartMix != null) {\n                val smartMixLabel = stringResource(R.string.smart_mix)")
-            .substringBefore("\n            }\n")
-        assertTrue(button, button.contains("AuraHeaderCircleButton("))
-        assertTrue(button, button.contains("icon = AuraIcons.SmartMix,"))
-        assertTrue(button, button.contains("contentDescription = smartMixLabel,"))
-        assertTrue(button, button.contains("tooltip = { PlainTooltip { Text(smartMixLabel) } },"))
-        assertTrue(button, button.contains("onSmartMixClick()"))
-        assertTrue(button, button.contains("if (!smartMixBuilding) {"))
-        assertTrue(button, button.contains("busy = smartMixBuilding,"))
-        assertTrue(button, button.contains(".tvFocusable(isTvOrCar, scaleFocused = 1f)"))
-        assertFalse(button, button.contains("enabled ="))
-        // In the secondary row of circles, between «Descargar» and «Más»; nothing else in the header moved.
-        val download = screen.indexOf("onClick = { ActionLog.tap(ActionId.LPL_DOWNLOAD); showDownloadSheet = true },")
-        val smart = screen.indexOf("icon = AuraIcons.SmartMix,")
-        val more = screen.indexOf("onClick = { ActionLog.tap(ActionId.LPL_MENU); onMenu() },")
-        assertTrue(download in 0 until smart && smart < more)
-        // The circle shows the build: its spinner instead of the icon.
-        val circle = main("ui/newui/AuraCollectionScreens.kt").substringAfter("internal fun AuraHeaderCircleButton(")
-            .substringBefore("/** The in-list search field. */")
-        assertTrue(circle, circle.contains("busy: Boolean = false,"))
-        assertTrue(circle, circle.contains("if (busy) {\n            CircularProgressIndicator("))
+        assertFalse("the separate smart-mix circle is gone", screen.contains("icon = AuraIcons.SmartMix,"))
+        assertFalse(screen.contains("label = stringResource(R.string.smart_mix),"))
+        val button = screen.substringAfter("icon = AuraIcons.Shuffle,").substringBefore("busy = smartMixBuilding,")
+        assertTrue(button, button.contains("if (onSmartMix != null) {\n                                ActionLog.tap(ActionId.LPL_SMART_MIX_MENU); smartMixMenu = true"))
+        assertTrue(button, button.contains("ActionLog.tap(ActionId.LPL_SHUFFLE)\n                                onShuffleClick()"))
+        val menu = screen.substringAfter("} else AuraGlassMenu(expanded = smartMixMenu, onDismissRequest = { smartMixMenu = false }) {")
+            .substringBefore("AuraHeaderButton(\n                icon = AuraIcons.Play,")
+        assertTrue(menu, menu.contains("Triple(R.string.shuffle, R.string.shuffle_plain_desc, pickShuffle),"))
+        assertTrue(menu, menu.contains("Triple(R.string.smart_mix, R.string.smart_mix_desc, pickSmartMix),"))
+        // Both choices go through their own lap prompt.
+        assertTrue(screen.contains("val onShuffleClick = rememberShuffleMemoryPrompt("))
+        assertTrue(screen.contains("val onSmartMixClick = rememberShuffleMemoryPrompt("))
+        assertTrue(screen.contains("smartMixMenu = false\n                    onShuffleClick()"))
+        assertTrue(screen.contains("smartMixMenu = false\n                    onSmartMixClick()"))
         assertTrue(main("ui/newui/AuraIcons.kt").contains("val SmartMix: ImageVector by lazy {"))
-        assertTrue(screen.contains("ActionLog.tap(ActionId.LPL_SMART_MIX_MENU); smartMixMenu = true"))
+        // The BitChord layout of the same list follows the same rule.
+        val release = main("ui/newui/AuraBitChordReleaseLocalList.kt")
+        assertFalse(release.contains("icon = AuraIcons.SmartMix,"))
+        assertTrue(release.contains("Triple(R.string.shuffle, R.string.shuffle_plain_desc) {"))
+        assertTrue(release.contains("Triple(R.string.smart_mix, R.string.smart_mix_desc) {"))
     }
 
     @Test
@@ -214,11 +210,9 @@ class SmartMixQueueGuardTest {
         }
     }
 
-    /** TalkBack names the long press; on TV the remote leaves the suggestion row before it goes away (row 897). */
+    /** On TV the remote leaves the suggestion row before it goes away (row 897). */
     @Test
-    fun `the long press is named and the TV keeps its focus`() {
-        assertTrue(main("ui/newui/AuraCollectionScreens.kt").contains("onLongClickLabel = onLongClickLabel,"))
-        assertTrue(main("ui/newui/AuraLocalPlaylistScreen.kt").contains("onLongClickLabel = stringResource(R.string.smart_mix),"))
+    fun `the TV keeps its focus`() {
         assertTrue(main("ui/tv/TvNowPlaying.kt").contains("onBeforeLeave = { tvRequestFocus(playerFocus) },"))
         val row = main("ui/newui/AuraSmartMix.kt")
         assertEquals(2, Regex("""onBeforeLeave\(\)""").findAll(row).count())
