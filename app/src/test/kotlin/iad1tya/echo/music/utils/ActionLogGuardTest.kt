@@ -179,6 +179,7 @@ class ActionLogGuardTest {
     /** Files of the app's own screens with a user handler and, for the reason given, no tap of their own. */
     private val noTapAllowlist: Map<String, String> = mapOf(
         "ui/component/SortHeader.kt" to noCaller,
+        "ui/screens/AuraColdStartIntro.kt" to "a tap only ends the startup animation early; it is not a user action on content",
         "ui/component/EchoMusicLyrics.kt" to forwarder,
         "ui/component/MetroLyrics.kt" to forwarder,
         "ui/component/SimpMusicLyrics.kt" to forwarder,

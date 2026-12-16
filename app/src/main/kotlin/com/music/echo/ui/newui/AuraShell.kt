@@ -363,6 +363,7 @@ fun AuraGlobalActions(
                 style = AuraType.RowSubtitle,
                 color = AuraPalette.Teal,
                 maxLines = 1,
+                overflow = AuraDefaultOverflow,
                 modifier = Modifier
                     .clip(AuraShapes.Pill)
                     .background(AuraPalette.SurfaceFill)
