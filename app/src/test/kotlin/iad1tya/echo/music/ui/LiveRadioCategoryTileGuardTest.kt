@@ -36,7 +36,9 @@ class LiveRadioCategoryTileGuardTest {
         assertFalse(tile.contains("animate"))
         assertFalse(tile.contains("rememberInfiniteTransition"))
         assertTrue(tile.contains("val shape = RoundedCornerShape(18.dp)"))
-        assertTrue(tile.contains(".border(if (on) 1.5.dp else 1.dp, light.copy(alpha = if (on) 0.95f else 0.5f), shape)"))
+        // Row 1421: an opaque card under the tint, so the cover-coloured page ground never shows through.
+        assertTrue(tile.contains("onDrawBehind {\n                    // Opaque card first (row 1421): the page ground behind takes the playing cover's colour (row 1078).\n                    drawRect(AURA_RADIO_TILE_DEEP)\n                    drawRect(ground)"))
+        assertTrue(tile.contains(".border(if (on) 2.dp else 1.dp, light.copy(alpha = if (on) 0.95f else 0.5f), shape)"))
     }
 
     @Test

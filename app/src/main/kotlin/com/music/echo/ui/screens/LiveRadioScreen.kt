@@ -1956,11 +1956,13 @@ private fun AuraLiveRadioCategoryTile(
                     radius = maxOf(size.width, size.height) * 0.62f,
                 )
                 onDrawBehind {
+                    // Opaque card first (row 1421): the page ground behind takes the playing cover's colour (row 1078).
+                    drawRect(AURA_RADIO_TILE_DEEP)
                     drawRect(ground)
                     drawRect(glow)
                 }
             }
-            .border(if (on) 1.5.dp else 1.dp, light.copy(alpha = if (on) 0.95f else 0.5f), shape)
+            .border(if (on) 2.dp else 1.dp, light.copy(alpha = if (on) 0.95f else 0.5f), shape)
             // `selectable` carries Role.Tab itself (row 1105: an outer clickable's Role.Button overrode the semantics' role).
             .selectable(selected = on, role = Role.Tab, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 12.dp),
