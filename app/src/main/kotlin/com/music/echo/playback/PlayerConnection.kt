@@ -382,7 +382,7 @@ class PlayerConnection(
         }
         try {
             if (!player.playWhenReady) iad1tya.echo.music.devicesync.RemotePlayback.noteUserStart("queue")
-            service.playQueue(queue)
+            service.playQueueManually(queue) // row 1361
         } catch (e: Exception) {
             Timber.tag(TAG).e(e, "Error in playQueue")
             throw e
