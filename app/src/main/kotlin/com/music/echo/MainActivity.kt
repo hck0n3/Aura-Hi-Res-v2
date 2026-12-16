@@ -3465,14 +3465,16 @@ class MainActivity : ComponentActivity() {
         // was already open. navigateToReentryTarget keeps the cold-start case a no-op AND stops the warm
         // one from wiping the user's chain: it used to popUpTo(startDestination), so tapping a shortcut
         // while three screens deep reset you through Home.
-        // Update notification tap (or an in-app redirect): land on Ajustes ▸ Actualizaciones so the
-        // user does not have to hunt for the download screen.
+        // Update notification tap: owner 2026-12-16, the floating update card handles it, so the update screen no longer
+        // opens; only a build that cannot install in place (FOSS, row 1244) still lands on Ajustes ▸ Actualizaciones.
         if (intent.getBooleanExtra(EXTRA_OPEN_UPDATE, false)) {
             intent.removeExtra(EXTRA_OPEN_UPDATE)
             intent.removeExtra(EXTRA_UPDATE_TAG)
-            runCatching {
-                navController.navigate("settings/update") {
-                    launchSingleTop = true
+            if (!iad1tya.echo.music.echomusic.updater.UpdateSessionInstaller.canInstallInPlace(this)) {
+                runCatching {
+                    navController.navigate("settings/update") {
+                        launchSingleTop = true
+                    }
                 }
             }
             return
