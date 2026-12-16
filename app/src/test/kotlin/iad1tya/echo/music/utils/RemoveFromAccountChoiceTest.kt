@@ -156,7 +156,8 @@ class RemoveFromAccountChoiceTest {
     fun `row 1442 - the open question holds the sync off and its answer re-reads the rows`() {
         val dialog = main("ui/component/RemoveFromAccountDialog.kt")
         val ask = dialog.substringAfter("RemotePlaylistEdits.SongRemoval.ASK -> {").substringBefore("pending = maps")
-        assertTrue(ask.contains("database.update(it.copy(lastUpdateTime = LocalDateTime.now()))"))
+        // Row 1444 changed how it is stamped (only the time); the rule of row 1442 is the same.
+        assertTrue(ask.contains("withContext(Dispatchers.IO) { database.setPlaylistLastUpdateTime(it.id, stamp, onlyIf = null) }"))
         assertTrue(dialog.contains("val rows = RemotePlaylistEdits.currentRows(maps, current)"))
         assertTrue(dialog.contains("answer(maps, false)") && dialog.contains("answer(maps, true)"))
         assertFalse(dialog.substringAfter("pending?.let { maps ->").substringBefore("return { maps ->").contains("latestOnRemove("))
@@ -165,6 +166,23 @@ class RemoveFromAccountChoiceTest {
         assertTrue(screen.contains("swipeRemoval?.invoke(maps.firstOrNull(), alsoOnAccount)"))
         val delete = screen.substringAfter("fun deleteFromPlaylist(alsoOnAccount: Boolean, target: PlaylistSongMap) {").substringBefore("coroutineScope.launch {")
         assertFalse(delete.contains("currentItem.map"))
+    }
+
+    @Test
+    fun `row 1444 - the stamp touches only the time, cancel puts it back, and the answer outlives the menu`() {
+        val dao = main("db/DatabaseDao.kt")
+        assertTrue(dao.contains("@Query(\"UPDATE playlist SET lastUpdateTime = :at WHERE id = :id AND (:onlyIf IS NULL OR lastUpdateTime = :onlyIf)\")"))
+        assertTrue(dao.contains("suspend fun setPlaylistLastUpdateTime(id: String, at: java.time.LocalDateTime?, onlyIf: java.time.LocalDateTime?)"))
+        val dialog = main("ui/component/RemoveFromAccountDialog.kt")
+        // The question no longer writes back the whole row it read (a rename or picture landing meanwhile stayed reverted).
+        assertFalse(dialog.contains("database.update("))
+        val cancel = dialog.substringAfter("ActionLog.tap(ActionId.PLSONG_REMOVE_CANCEL)").substringBefore("latestOnCancel()")
+        assertTrue(cancel.contains("stamped?.let { (previous, stamp) ->"))
+        assertTrue(cancel.contains("context.applicationScope.launch(Dispatchers.IO) { database.setPlaylistLastUpdateTime(playlistId, previous, onlyIf = stamp) }"))
+        val answer = dialog.substringAfter("val answer: (List<PlaylistSongMap>, Boolean) -> Unit = { maps, alsoOnAccount ->").substringBefore("pending?.let { maps ->")
+        assertTrue(answer.contains("context.applicationScope.launch(Dispatchers.Main) {"))
+        assertFalse(answer.contains("scope.launch {"))
+        assertTrue(dialog.contains("import iad1tya.echo.music.applicationScope"))
     }
 
     @Test

@@ -3010,6 +3010,13 @@ interface DatabaseDao {
     )
     suspend fun syncLinkPlaylist(id: String, browseId: String)
 
+    /**
+     * Row 1444: only the list's last-edit time, never the whole row (a rename or picture landing meanwhile stays). With
+     * [onlyIf], only while the stored time is still that one (puts back what an unanswered question stamped).
+     */
+    @Query("UPDATE playlist SET lastUpdateTime = :at WHERE id = :id AND (:onlyIf IS NULL OR lastUpdateTime = :onlyIf)")
+    suspend fun setPlaylistLastUpdateTime(id: String, at: java.time.LocalDateTime?, onlyIf: java.time.LocalDateTime?)
+
     @Query("UPDATE playlist SET name = :name, lastUpdateTime = :at WHERE id = :id AND name != :name")
     suspend fun syncRenamePlaylist(id: String, name: String, at: java.time.LocalDateTime)
 

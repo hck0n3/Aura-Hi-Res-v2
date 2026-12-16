@@ -73,6 +73,8 @@ class GuestProfileGuardTest {
         }
         assertEquals(2, Regex("""GuestProfile\.prefsName\(PREFS\)""").findAll(main("reco/ContinuationSkipMemory.kt")).count())
         assertTrue(main("feature/radio/RadioStore.kt").contains("GuestProfile.prefsName(PREFERENCES)"))
+        // Row 1444: the songs taken out of a list «Solo de Aura» (row 1440) are the profile's own too.
+        assertTrue(main("utils/PlaylistLocalRemovals.kt").contains("context.applicationContext.getSharedPreferences(GuestProfile.prefsName(PREFS), Context.MODE_PRIVATE)"))
         assertTrue(main("reco/QuickSkipLog.kt").contains("File(iad1tya.echo.music.utils.GuestProfile.dir(context.applicationContext.filesDir), FILE_NAME)"))
         assertTrue(main("utils/AccountPush.kt").contains("File(GuestProfile.dir(it.noBackupFilesDir), FILE_NAME)"))
         // The saved queue, player state and no-repeat memory: every one of the service's files goes through the profile's folder.

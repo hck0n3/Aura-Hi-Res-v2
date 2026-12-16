@@ -15,11 +15,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.music.innertube.utils.parseCookieString
 import iad1tya.echo.music.LocalDatabase
 import iad1tya.echo.music.R
+import iad1tya.echo.music.applicationScope
 import iad1tya.echo.music.constants.InnerTubeCookieKey
 import iad1tya.echo.music.db.entities.PlaylistSongMap
 import iad1tya.echo.music.utils.ActionId
@@ -61,14 +63,18 @@ fun rememberPlaylistSongRemover(
     onCancel: () -> Unit = {},
 ): (List<PlaylistSongMap>) -> Unit {
     val database = LocalDatabase.current
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val latestAllowed by rememberUpdatedState(rememberAccountWritesAllowed())
     val latestOnRemove by rememberUpdatedState(onRemove)
     val latestOnCancel by rememberUpdatedState(onCancel)
     var pending by remember { mutableStateOf<List<PlaylistSongMap>?>(null) }
+    // Row 1444: the list's last-edit time before the question stamped it, and that stamp («Cancelar» puts it back).
+    var stamped by remember { mutableStateOf<Pair<LocalDateTime?, LocalDateTime>?>(null) }
 
     val answer: (List<PlaylistSongMap>, Boolean) -> Unit = { maps, alsoOnAccount ->
-        scope.launch {
+        // Row 1444: the app's scope, so the chosen removal still happens if the menu that asked closes meanwhile.
+        context.applicationScope.launch(Dispatchers.Main) {
             val current = database.playlistSongs(maps.first().playlistId).first().map { it.map }
             val rows = RemotePlaylistEdits.currentRows(maps, current)
             if (rows.isEmpty()) latestOnCancel() else latestOnRemove(rows, alsoOnAccount)
@@ -90,6 +96,11 @@ fun rememberPlaylistSongRemover(
             onDismiss = {
                 ActionLog.tap(ActionId.PLSONG_REMOVE_CANCEL)
                 pending = null
+                val playlistId = maps.first().playlistId
+                // Row 1444: cancelled, so the list was not edited: put back its time unless something else changed it since.
+                stamped?.let { (previous, stamp) ->
+                    context.applicationScope.launch(Dispatchers.IO) { database.setPlaylistLastUpdateTime(playlistId, previous, onlyIf = stamp) }
+                }
                 latestOnCancel()
             },
         )
@@ -103,7 +114,12 @@ fun rememberPlaylistSongRemover(
                 when (RemotePlaylistEdits.songRemoval(playlist, latestAllowed)) {
                     RemotePlaylistEdits.SongRemoval.ASK -> {
                         // Row 1442: a sync that lands while the question is open stands down (PlaylistSyncGuard.standDown).
-                        playlist?.let { withContext(Dispatchers.IO) { database.update(it.copy(lastUpdateTime = LocalDateTime.now())) } }
+                        // Row 1444: only the time, not the whole row read above.
+                        stamped = playlist?.let {
+                            val stamp = LocalDateTime.now()
+                            withContext(Dispatchers.IO) { database.setPlaylistLastUpdateTime(it.id, stamp, onlyIf = null) }
+                            it.lastUpdateTime to stamp
+                        }
                         pending = maps
                     }
                     RemotePlaylistEdits.SongRemoval.ACCOUNT -> latestOnRemove(maps, true)
