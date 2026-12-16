@@ -93,13 +93,41 @@ object GuestProfile {
         "exportingSongIds", "exportedSongIds", "exportedVideoIds", "exportedFileUris",
     )
 
-    /** Pure: the guest's first settings, [owner] without [NOT_COPIED]. */
+    /**
+     * The download index and its files are shared by both profiles. The ids the guest ADDED to it (absent from it before) are
+     * recorded in [PREFS] (not a guest file, so [discardGuestData] keeps it) and removed from the index at the owner's next start
+     * (`DownloadUtil`); the guest may remove only those (`ExoDownloadService`).
+     */
+    private const val KEY_GUEST_DOWNLOADS = "guest_download_ids"
+
+    fun guestDownloadIds(context: Context): Set<String> =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getStringSet(KEY_GUEST_DOWNLOADS, null).orEmpty().toSet()
+
+    @Synchronized
+    fun recordGuestDownload(context: Context, id: String) {
+        val ids = guestDownloadIds(context)
+        if (id in ids) return
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putStringSet(KEY_GUEST_DOWNLOADS, ids + id).commit()
+    }
+
+    /** Owner profile only: the downloads the last guest added, handed over once and forgotten. */
+    @Synchronized
+    fun takeGuestDownloads(context: Context): Set<String> {
+        if (active) return emptySet()
+        val ids = guestDownloadIds(context)
+        if (ids.isNotEmpty()) context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_GUEST_DOWNLOADS).commit()
+        return ids
+    }
+
+    /** Pure: the guest's first settings, [owner] without [NOT_COPIED] and with auto-download on like off. */
     internal fun guestCopyOf(owner: Preferences): Preferences {
         val copy = owner.toMutablePreferences()
         owner.asMap().keys.filter { it.name in NOT_COPIED }.forEach {
             @Suppress("UNCHECKED_CAST")
             copy.remove(it as Preferences.Key<Any>)
         }
+        // Its default is on: the guest starts with it off, so a like does not fill the shared download cache.
+        copy[iad1tya.echo.music.constants.AutoDownloadOnLikeKey] = false
         return copy.toPreferences()
     }
 
@@ -116,6 +144,9 @@ object GuestProfile {
             File(app.dataDir, "shared_prefs").listFiles()
                 ?.filter { it.name.endsWith("$GUEST_PREFS_SUFFIX.xml") }
                 ?.forEach { app.deleteSharedPreferences(it.name.removeSuffix(".xml")) }
+        }
+        runCatching {
+            app.getSharedPreferences("app_prefs", Context.MODE_PRIVATE).edit().remove(prefsNameFor("app_language", guest = true)).commit()
         }
         listOf(app.filesDir, app.noBackupFilesDir, File(app.noBackupFilesDir, iad1tya.echo.music.cloud.RcloneConfigFiles.DIR))
             .forEach { base -> runCatching { File(base, GUEST_DIR).takeIf { it.exists() }?.deleteRecursively() } }

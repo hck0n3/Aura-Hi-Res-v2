@@ -67,6 +67,7 @@ class GuestProfileGuardTest {
         assertEquals("artist_style_memory__guest", GuestProfile.prefsNameFor("artist_style_memory", guest = true))
         for (path in listOf(
             "reco/ArtistStyleMemory.kt", "reco/ArtistLanguageMemory.kt", "reco/SeedArtistStudy.kt", "playback/PendingLikeDownloads.kt",
+            "reco/SongGraphCache.kt",
         )) {
             assertTrue(path, main(path).contains("getSharedPreferences(iad1tya.echo.music.utils.GuestProfile.prefsName(PREFS), Context.MODE_PRIVATE)"))
         }
@@ -121,6 +122,30 @@ class GuestProfileGuardTest {
         assertEquals("the sound and the look stay as the owner has them", "ON", guest[DarkModeKey])
         assertEquals("HIGH", guest[AudioQualityKey])
         assertEquals("the owner's copy is not changed", "SAPISID=abc; SID=def", owner[InnerTubeCookieKey])
+        // Row 1352: a like as the guest does not fill the shared download cache (the setting is on by default).
+        assertEquals(false, guest[iad1tya.echo.music.constants.AutoDownloadOnLikeKey])
+    }
+
+    @Test
+    fun `the guest never removes the owner's downloads and its own leave at the owner's next start`() {
+        val service = main("playback/ExoDownloadService.kt")
+        assertTrue(service.contains("return super.onStartCommand(guestFiltered(intent), flags, startId)"))
+        assertTrue(service.contains("private fun guestMayRemove(id: String): Boolean = !GuestProfile.active || id in GuestProfile.guestDownloadIds(this)"))
+        val filter = service.substringAfter("private fun guestFiltered(intent: Intent?): Intent? {")
+        assertTrue(filter.contains("if (id == null || guestMayRemove(id)) return intent"))
+        assertTrue(filter.contains("DownloadService.ACTION_REMOVE_ALL_DOWNLOADS -> GuestProfile.guestDownloadIds(this).forEach { downloadManager.removeDownload(it) }"))
+        assertTrue(filter.contains("return Intent(intent).setAction(DownloadService.ACTION_INIT)"))
+        assertTrue(filter.contains("if (id != null) downloadUtil.noteGuestDownload(id)"))
+        val cancel = service.substringAfter("REMOVE_ALL_PENDING_DOWNLOADS) {").substringBefore("return super.onStartCommand")
+        assertTrue(cancel.contains("guestMayRemove(download.request.id)"))
+        val util = main("playback/DownloadUtil.kt")
+        assertTrue(util.contains("if (iad1tya.echo.music.utils.GuestProfile.active && songId !in downloads.value &&"))
+        assertEquals("before both adoptions", 2, Regex("""noteGuestDownload\(songId\)""").findAll(util).count())
+        val init = util.substringAfter("downloads.value = result")
+        assertTrue(init.indexOf("GuestProfile.takeGuestDownloads(context)") in 0 until init.indexOf("OfflineIntegrity.run("))
+        assertTrue(init.indexOf("database.setDownloadedFlag(it, false)") > init.indexOf("OfflineIntegrity.run("))
+        val profile = main("utils/GuestProfile.kt").substringAfter("fun takeGuestDownloads(context: Context): Set<String> {")
+        assertTrue("owner profile only", profile.contains("if (active) return emptySet()"))
     }
 
     @Test
@@ -155,6 +180,31 @@ class GuestProfileGuardTest {
         assertTrue(radar.contains("if (iad1tya.echo.music.utils.GuestProfile.active) return@withContext true"))
         val list = main("releaseradar/RadarPlaylist.kt").substringAfter("private suspend fun build(context: Context) {").substringBefore("val database")
         assertTrue(list.contains("if (iad1tya.echo.music.utils.GuestProfile.active) return"))
+        // Row 1351: no copy before an update as the guest (it would land in, and rotate, the owner's backup folder).
+        val update = main("echomusic/updater/UpdateBackup.kt").substringAfter("suspend fun beforeInstall(context: Context)").substringBefore("MusicDatabaseEntryPoint")
+        assertTrue(update.contains("if (iad1tya.echo.music.utils.GuestProfile.active) return@withContext Outcome.SKIPPED"))
+    }
+
+    @Test
+    fun `the guest never signs in with the WebView's Google session`() {
+        // Row 1353: every «Iniciar sesión» (avatar, Cuentas, sincronización, suscripciones, migración, enlace con la TV) opens
+        // the "login" route; as the guest it only says so and goes back.
+        val route = main("ui/screens/NavigationBuilder.kt").substringAfter("composable(\"login\") {").substringBefore("composable(\"spotify_login\")")
+        assertTrue(route.indexOf("if (iad1tya.echo.music.utils.GuestProfile.active) {") in 0 until route.indexOf("YouTubeLoginActivity::class.java"))
+        val activity = main("ui/screens/YouTubeLoginActivity.kt").substringAfter("override fun onCreate(savedInstanceState: Bundle?) {")
+        assertTrue(activity.indexOf("if (iad1tya.echo.music.utils.GuestProfile.active) {") in 0 until activity.indexOf("val background"))
+        val complete = main("ui/screens/LoginScreen.kt").substringAfter("internal fun completeLogin(")
+        assertTrue(complete.indexOf("if (iad1tya.echo.music.utils.GuestProfile.active) {") in 0 until complete.indexOf("prefs[InnerTubeCookieKey] = cookie"))
+    }
+
+    @Test
+    fun `the language the guest picks never becomes the owner's`() {
+        // Row 1354: the app_prefs mirror read in attachBaseContext has a key per profile.
+        assertTrue(main("utils/Utils.kt").contains("fun appLanguageMirrorKey(): String = GuestProfile.prefsName(\"app_language\")"))
+        assertTrue(main("App.kt").contains(".putString(iad1tya.echo.music.utils.appLanguageMirrorKey(), appLanguage"))
+        assertTrue(main("ui/screens/settings/ContentSettings.kt").contains(".putString(iad1tya.echo.music.utils.appLanguageMirrorKey(), it).commit()"))
+        assertFalse(main("App.kt").contains(".putString(\"app_language\""))
+        assertTrue(main("utils/GuestProfile.kt").contains("remove(prefsNameFor(\"app_language\", guest = true))"))
     }
 
     // ── Switching ─────────────────────────────────────────────────────────────────────────────────

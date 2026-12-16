@@ -603,7 +603,7 @@ fun ContentSettings(
                 // The language is applied when a screen is created (attachBaseContext reads the app_prefs mirror App.kt keeps):
                 // write the mirror now, synchronously, then recreate this screen so it shows at once.
                 context.getSharedPreferences("app_prefs", android.content.Context.MODE_PRIVATE).edit()
-                    .putString("app_language", it).commit()
+                    .putString(iad1tya.echo.music.utils.appLanguageMirrorKey(), it).commit()
                 (context as? android.app.Activity ?: (context as? android.content.ContextWrapper)?.baseContext as? android.app.Activity)
                     ?.recreate()
             },

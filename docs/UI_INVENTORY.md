@@ -315,6 +315,13 @@ pantalla y resetea la barra superior (`MainActivity.kt:1358-1362`, `:1503-1507`)
 > borra) → la app se reinicia en el perfil del dueño. Mientras dura: la cabecera dice **«Modo invitado»**, la barra de arriba del
 > diseño nuevo muestra la etiqueta **«Invitado»** junto al botón de cuenta, y no se ofrecen «Iniciar sesión» ni las filas de
 > cuenta (el invitado nunca tiene sesión). Nada se quita para el dueño: las 7 filas de «App» siguen iguales debajo de la nueva.
+> **Descargas como invitado (fila 1352):** el invitado puede descargar y quitar lo que ÉL descargó; quitar una descarga del dueño
+> (desde cualquier menú, la pantalla de Descargas o Ajustes ▸ Almacenamiento ▸ «Borrar todas las descargas», que solo borra las
+> del invitado) no hace nada y sale el toast **«No disponible en modo invitado»**. «Descargar al dar me gusta» empieza apagado
+> para el invitado. Al volver al dueño, lo que descargó el invitado se borra solo y no aparece en sus Descargas.
+> **Iniciar sesión como invitado (fila 1353):** los botones «Iniciar sesión» que quedan fuera del menú del avatar (Ajustes ▸
+> Cuentas, Sincronización, Limpiar suscripciones, Migración, Enviar sesión a la TV) siguen a la vista; al tocarlos como invitado
+> sale el toast **«No disponible en modo invitado»** y no se abre la página de Google.
 
 ## 1.9 Diálogos del esqueleto (arranque)
 

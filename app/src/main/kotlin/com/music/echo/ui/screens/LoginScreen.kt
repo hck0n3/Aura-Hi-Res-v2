@@ -112,6 +112,11 @@ internal fun completeLogin(
     if (!loginCompletionRunning.compareAndSet(false, true)) return false
     context.applicationScope.launch {
         try {
+            // Guest mode: no account is ever stored in the guest profile (also the TV link, which lands here).
+            if (iad1tya.echo.music.utils.GuestProfile.active) {
+                withContext(Dispatchers.Main) { onFinished?.invoke(false) }
+                return@launch
+            }
             // HALLAZGO-028: right after Google sign-in the session is still propagating on
             // YouTube's side — account_menu answered 500 backendError at 500 ms (owner then had
             // to press "Accede" again and go back). 1500 ms matches SimpMusic's proven delay,

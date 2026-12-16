@@ -146,6 +146,7 @@ constructor(
     fun reuseListenCopyThen(songId: String, then: () -> Unit) {
         scope.launch {
             try {
+                noteGuestDownload(songId)
                 adoptGate.withPermit {
                     val itag = database.format(songId).first()?.itag
                     ListenCacheAdoption.adopt(downloadCache, playerCache, songId, itag)
@@ -160,6 +161,18 @@ constructor(
     }
 
     private val appContext: Context = context
+
+    /**
+     * Guest mode: records a song the guest brings into the shared download cache (not already the owner's: not in the index,
+     * not complete on disk), so the owner's next start removes it again ([iad1tya.echo.music.utils.GuestProfile]).
+     */
+    fun noteGuestDownload(songId: String) {
+        if (iad1tya.echo.music.utils.GuestProfile.active && songId !in downloads.value &&
+            !OfflineIntegrity.isFullyOnDisk(downloadCache, songId)
+        ) {
+            iad1tya.echo.music.utils.GuestProfile.recordGuestDownload(appContext, songId)
+        }
+    }
     private val recentLikeDownloads = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
     /**
@@ -180,6 +193,7 @@ constructor(
         scope.launch {
             try {
                 if (!appContext.dataStore.data.map { it[iad1tya.echo.music.constants.AutoDownloadOnLikeKey] ?: true }.first()) return@launch
+                noteGuestDownload(songId)
                 val itag = database.format(songId).first()?.itag
                 val adopted = adoptGate.withPermit { ListenCacheAdoption.adopt(downloadCache, playerCache, songId, itag) }
                 val metered = connectivityManager.isActiveNetworkMetered
@@ -558,10 +572,20 @@ constructor(
         downloadsPaused.value = downloadManager.downloadsPaused
         syncProgressPolling()
 
+        // Guest mode: what the last guest downloaded into the shared index and cache is not the owner's: removed (on the main
+        // looper, the thread the download manager answers on; this constructor runs off it), and never listed as downloaded
+        // in the owner's library.
+        val guestDownloads = iad1tya.echo.music.utils.GuestProfile.takeGuestDownloads(context)
+        if (guestDownloads.isNotEmpty()) android.os.Handler(android.os.Looper.getMainLooper()).post {
+            guestDownloads.filter { it in result }.forEach { downloadManager.removeDownload(it) }
+        }
+
         // Reconcile the library's "downloaded" flag with the bytes on disk, and record (counts only) what an app update did
         // to the caches. Off the constructing thread: it walks the cache index and writes a few Room rows.
         scope.launch {
+            guestDownloads.filter { it !in result }.forEach { runCatching { downloadCache.removeResource(it) } }
             OfflineIntegrity.run(context, database, downloadCache, playerCache, downloads.value)
+            guestDownloads.forEach { runCatching { database.setDownloadedFlag(it, false) } }
         }
     }
 
