@@ -156,6 +156,9 @@ class GuestProfileGuardTest {
         assertTrue(radar.contains("if (iad1tya.echo.music.utils.GuestProfile.active) return@withContext true"))
         val list = main("releaseradar/RadarPlaylist.kt").substringAfter("private suspend fun build(context: Context) {").substringBefore("val database")
         assertTrue(list.contains("if (iad1tya.echo.music.utils.GuestProfile.active) return"))
+        // Row 1351: no copy before an update as the guest (it would land in, and rotate, the owner's backup folder).
+        val update = main("echomusic/updater/UpdateBackup.kt").substringAfter("suspend fun beforeInstall(context: Context)").substringBefore("MusicDatabaseEntryPoint")
+        assertTrue(update.contains("if (iad1tya.echo.music.utils.GuestProfile.active) return@withContext Outcome.SKIPPED"))
     }
 
     // ── Switching ─────────────────────────────────────────────────────────────────────────────────
