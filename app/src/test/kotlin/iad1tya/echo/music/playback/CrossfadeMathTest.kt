@@ -109,7 +109,7 @@ class CrossfadeMathTest {
             val p = step / 1000f
             if (CrossfadeDjSweep.lowPassCutoffHz(CrossfadeMath.djOutgoingSweepProgress(4, p)) <= 1000f) { first = p; break }
         }
-        assertTrue("cutoff reaches 1 kHz at p=$first", first in 0.3f..0.5f)
+        assertTrue("cutoff reaches 1 kHz at p=$first", first in 0.25f..0.3f) // row 1355: earlier (was 0.3..0.5)
         assertTrue(CrossfadeMath.getGains(4, first).second >= 0.5f)
         // Full sweep done by 2/3 of the window, then held at its end.
         assertEquals(

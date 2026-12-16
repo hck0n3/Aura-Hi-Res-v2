@@ -81,10 +81,11 @@ class CrossfadeDjFilterAudioProcessorTest {
     }
 
     @Test
-    fun `low-pass is -6 dB at its cutoff, flat below and deep above, in float and in 16-bit`() {
+    fun `low-pass resonates at its cutoff, flat below and deep above, in float and in 16-bit`() {
         for (enc in listOf(C.ENCODING_PCM_FLOAT, C.ENCODING_PCM_16BIT)) {
             val lp = CrossfadeDjFilterAudioProcessor.FilterType.LOW_PASS
-            assertEquals("enc $enc at cutoff", -6.02, gainDb(enc, lp, 1_000f, 1_000.0), 0.3)
+            // Row 1355: two stages at Q 1.6 below 2 kHz, 20·log10(1.6²) = +8.16 dB at the cutoff (Butterworth: -6.02).
+            assertEquals("enc $enc at cutoff", 8.16, gainDb(enc, lp, 1_000f, 1_000.0), 0.3)
             assertEquals("enc $enc passband", 0.0, gainDb(enc, lp, 1_000f, 100.0), 0.3)
             assertTrue("enc $enc stopband", gainDb(enc, lp, 1_000f, 8_000.0) < -60.0)
         }
@@ -469,7 +470,9 @@ class CrossfadeDjFilterAudioProcessorTest {
             lastHp = hp
         }
         assertTrue("mid-fade the outgoing is already muffled", CrossfadeDjSweep.lowPassCutoffHz(0.5f) < 2_500f)
-        assertEquals(2_000f, CrossfadeDjSweep.lowPassCutoffHz(0.5f), 1f)
+        assertEquals(632.5f, CrossfadeDjSweep.lowPassCutoffHz(0.5f), 1f) // row 1355: ease-out, 20 kHz·0.01^0.75
+        assertEquals(0.7071, CrossfadeDjSweep.lowPassQ(16_000f), 1e-6) // near-open cutoffs stay transparent
+        assertEquals(1.6, CrossfadeDjSweep.lowPassQ(500f), 1e-6)
         assertEquals(63.25f, CrossfadeDjSweep.highPassCutoffHz(0.5f), 0.1f) // row 1206: 200 Hz -> 20 Hz, sqrt(200 * 20)
     }
 

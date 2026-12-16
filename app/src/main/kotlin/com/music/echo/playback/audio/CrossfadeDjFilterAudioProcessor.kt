@@ -320,12 +320,13 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
         }
     }
 
-    /** RBJ cookbook, Q = Butterworth; both cascaded stages share the coefficients. */
+    /** RBJ cookbook; both cascaded stages share the coefficients. Q: Butterworth, resonant low-pass (row 1355). */
     private fun design(type: FilterType, cutoff: Float, sampleRate: Int) {
         val fc = cutoff.coerceIn(20f, sampleRate / 2f - 1f)
         val omega = 2.0 * PI * fc / sampleRate
         val cosW = cos(omega)
-        val alpha = sin(omega) / (2.0 * BUTTERWORTH_Q)
+        val q = if (type == FilterType.LOW_PASS) CrossfadeDjSweep.lowPassQ(fc) else BUTTERWORTH_Q
+        val alpha = sin(omega) / (2.0 * q)
         val a0 = 1.0 + alpha
         if (type == FilterType.HIGH_PASS) {
             b0 = (1.0 + cosW) / 2.0 / a0
