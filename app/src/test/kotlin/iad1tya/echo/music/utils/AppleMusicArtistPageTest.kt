@@ -588,4 +588,23 @@ class AppleMusicArtistPageTest {
         }
         assertEquals("https://music.apple.com/us/artist/marcos-witt/6557918", served?.url)
     }
+
+    @Test
+    fun `row 1332 - one search gives the other exact-name hits, so the namesakes are tried without searching again`() = kotlinx.coroutines.runBlocking {
+        val body = fixture("itunes_search_marcos_witt_us.json")
+        assertEquals(
+            listOf(
+                "https://music.apple.com/us/artist/marcos-witt/6557918",
+                "https://music.apple.com/us/artist/marcos-witt/1823732922",
+                "https://music.apple.com/us/artist/marcos-witt/1889503841",
+            ),
+            AppleMusicArtistPage.pickArtistPageUrls(body, "Marcos Witt"),
+        )
+        val found = AppleMusicArtistPage.findArtistPage("Marcos Witt", "us", emptySet()) { AppleMusicArtistPage.SearchAnswer(200, body) }
+        assertEquals("https://music.apple.com/us/artist/marcos-witt/6557918", found?.url)
+        assertEquals(
+            listOf("https://music.apple.com/us/artist/marcos-witt/1823732922", "https://music.apple.com/us/artist/marcos-witt/1889503841"),
+            found?.others,
+        )
+    }
 }

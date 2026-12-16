@@ -101,6 +101,8 @@ object AppleMusicArtistPage {
         val bioLanguage: String? = null,
         /** Row 1069: «Essential Albums» («Álbumes imprescindibles»), in Apple's order. */
         val essentials: List<Essential> = emptyList(),
+        /** Row 1332: the other iTunes hits with exactly the artist's name, from the same search ([fetch]), in iTunes' order. */
+        val namesakeUrls: List<String> = emptyList(),
     ) {
         val isEmpty: Boolean
             get() = liveAlbums.isEmpty() && appearsOn.isEmpty() && similarArtists.isEmpty() && singles.isEmpty() &&
@@ -242,6 +244,20 @@ object AppleMusicArtistPage {
             .firstOrNull { url -> url == null || artistIdOf(url) !in excluding }
             ?.takeIf { it.startsWith("https://music.apple.com/") }
     }.getOrNull()
+
+    /** Row 1332: every hit of [itunesBody] with exactly [name] ([pickArtistPageUrl]'s rule), in iTunes' order. */
+    internal fun pickArtistPageUrls(itunesBody: String, name: String): List<String> = runCatching {
+        val wanted = iad1tya.echo.music.ui.screens.artist.ArtistDiscography.fold(name)
+        if (wanted.isEmpty()) return@runCatching emptyList<String>()
+        json.parseToJsonElement(itunesBody.trim()).obj()?.get("results").arr().orEmpty()
+            .mapNotNull { it.obj() }
+            .filter { hit ->
+                hit["wrapperType"].str() == "artist" &&
+                    iad1tya.echo.music.ui.screens.artist.ArtistDiscography.fold(hit["artistName"].str().orEmpty()) == wanted
+            }
+            .mapNotNull { hit -> hit["artistLinkUrl"].str()?.substringBefore('?')?.takeIf { it.startsWith("https://music.apple.com/") } }
+            .distinct()
+    }.getOrDefault(emptyList())
 
     /** Owner 2026-12-16: the Apple artist id an artist page URL ends with (`…/artist/marcos-witt/6557918` → `6557918`). */
     internal fun artistIdOf(url: String): String = url.substringBefore('?').trimEnd('/').substringAfterLast('/')
@@ -684,6 +700,15 @@ object AppleMusicArtistPage {
             }
         } ?: return null
         val url = found.url ?: return Sections.EMPTY
+        return fetchPage(url, name, language)?.copy(namesakeUrls = found.others)
+    }
+
+    /**
+     * Row 1332: the Apple artist page at [url] (one of [fetch]'s), with no iTunes search. Null when the network failed; a page gone (404) or
+     * of another shape is its lookup only ([lookupOnly]).
+     */
+    suspend fun fetchPage(url: String, artistName: String, language: String? = null): Sections? {
+        val name = artistName.trim()
         val page = runCatching { client.get(url) { if (language != null) parameter("l", language) } }.getOrNull() ?: return null
         if (!page.status.isSuccess()) return if (page.status.value == 404) lookupOnly(url, name) else null
         val html = runCatching { page.bodyAsText() }.getOrNull() ?: return null
@@ -693,8 +718,11 @@ object AppleMusicArtistPage {
     /** An iTunes search's HTTP status and body (null: its body could not be read, or the status is no success). */
     internal data class SearchAnswer(val status: Int, val body: String?)
 
-    /** What [findArtistPage] gave: the artist page URL, or null when no store has an artist of exactly that name. */
-    internal data class PageFound(val url: String?)
+    /**
+     * What [findArtistPage] gave: the artist page URL, or null when no store has an artist of exactly that name. Row 1332: [others], the
+     * other hits with that exact name in the same answer (none of [findArtistPage]'s `excluding`).
+     */
+    internal data class PageFound(val url: String?, val others: List<String> = emptyList())
 
     /**
      * The page [fetch] reads: [pickArtistPageUrl] (the hits in [excluding] passed over) in the [country] store, else the `us` one — a
@@ -716,7 +744,10 @@ object AppleMusicArtistPage {
                 return null
             }
             val body = answer.body ?: return null
-            pickArtistPageUrl(body, name, excluding)?.let { return PageFound(it) }
+            pickArtistPageUrl(body, name, excluding)?.let { url ->
+                val others = pickArtistPageUrls(body, name).filter { it != url && artistIdOf(it) !in excluding }
+                return PageFound(url, others)
+            }
         }
         return PageFound(null)
     }

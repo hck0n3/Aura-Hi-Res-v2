@@ -14075,7 +14075,7 @@ class MusicService :
                     isLiked = isLiked,
                     duration = if (player.duration != C.TIME_UNSET) player.duration else 0,
                     currentPosition = player.currentPosition,
-                    upNext = widgetUpNext(),
+                    upNext = if (widgetManager.wantsUpNext()) widgetUpNext() else emptyList(),
                 )
             } catch (e: Exception) {
                 Timber.tag(TAG).e(e, "Failed to update media metadata/notification")
