@@ -1313,12 +1313,18 @@ private suspend fun MusicService.dropQueuedOffStyle(generation: Int, ownArtists:
         val nextBefore = indicesInPlayOrder(forward = true)?.firstOrNull()?.let { player.getMediaItemAt(it).mediaId }
         val removed = removeQueuedAfterCurrent(drop, spareNext = isCrossfading || fadingPlayer != null || secondaryPlayer != null)
         val nextAfter = indicesInPlayOrder(forward = true)?.firstOrNull()?.let { player.getMediaItemAt(it).mediaId }
-        if (removed > 0 && nextAfter != nextBefore) scheduleCrossfade()
         // Counts only (AGENTS.md rule 4).
         Timber.tag(TAG).i("STYLE_GATE off-style queued songs left the queue: removed=%d of %d", removed, tail.size)
-        // Row 1468: not while one song repeats, and not past a radio that still has pages (its own pagination continues it).
-        if (removed > 0 && !player.hasNextMediaItem() && player.repeatMode != Player.REPEAT_MODE_ONE && !currentQueue.hasNextPage()) {
+        // Row 1468: not while one song repeats. Row 1458: a radio that still has pages is continued by loading its next page
+        // HERE — pagination only runs on a song change, which an emptied queue never reaches — and before scheduleCrossfade,
+        // which would otherwise re-seed on its own.
+        val emptied = removed > 0 && !player.hasNextMediaItem() && player.repeatMode != Player.REPEAT_MODE_ONE
+        if (emptied && currentQueue.hasNextPage()) {
+            maybeLoadMoreQueuePages(isRepeatTransition = false)
+        } else if (emptied) {
             startRadioSeamlessly()
+        } else if (removed > 0 && nextAfter != nextBefore) {
+            scheduleCrossfade()
         }
     }
 }

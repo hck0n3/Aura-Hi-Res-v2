@@ -64,9 +64,12 @@ class SessionStyleWiringTest {
         assertTrue(drop.contains("indicesInPlayOrder(forward = true).orEmpty().drop(if (spareNext) 1 else 0)"))
         assertTrue(drop.contains("val removed = removeQueuedAfterCurrent(drop, spareNext = isCrossfading || fadingPlayer != null || secondaryPlayer != null)"))
         assertFalse(drop.contains("spareNext = true"))
-        assertTrue(drop.contains("if (removed > 0 && nextAfter != nextBefore) scheduleCrossfade()"))
+        assertTrue(drop.contains("} else if (removed > 0 && nextAfter != nextBefore) {\n            scheduleCrossfade()\n        }"))
         // Row 1468 (narrows row 1460): the queue never ends, but not while one song repeats nor past a radio with pages left.
-        assertTrue("the queue never ends", drop.contains("if (removed > 0 && !player.hasNextMediaItem() && player.repeatMode != Player.REPEAT_MODE_ONE && !currentQueue.hasNextPage()) {\n            startRadioSeamlessly()\n        }"))
+        assertTrue("the queue never ends", drop.contains("val emptied = removed > 0 && !player.hasNextMediaItem() && player.repeatMode != Player.REPEAT_MODE_ONE\n"))
+        // Row 1458: an emptied queue with pages left loads its next page here, before (instead of) scheduleCrossfade's re-seed.
+        val page = drop.indexOf("if (emptied && currentQueue.hasNextPage()) {\n            maybeLoadMoreQueuePages(isRepeatTransition = false)\n        } else if (emptied) {\n            startRadioSeamlessly()\n        }")
+        assertTrue(page >= 0 && page < drop.indexOf("scheduleCrossfade()"))
         assertFalse(drop.contains("player.currentMediaItemIndex + 2"))
         // Row 1424 (replaces row 1416's guard): the session's styles are read when the answer lands, and an exact correction of the
         // user judges even when the queue locked no style yet.
