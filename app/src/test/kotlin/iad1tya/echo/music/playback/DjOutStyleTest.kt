@@ -5,7 +5,6 @@ import iad1tya.echo.music.playback.audio.CrossfadeDjSweep
 import iad1tya.echo.music.playback.audio.DjOutStyle
 import iad1tya.echo.music.playback.audio.DjOutStyles
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -32,24 +31,15 @@ class DjOutStyleTest {
         assertEquals(CrossfadeDjSweep.highPassCutoffHz(0f), DjOutStyles.incomingCutoffHz(DjOutStyle.LOW_PASS, 0f), 0f)
     }
 
-    @Test
-    fun `the rotation never repeats the last style and uses them all`() {
-        val r = DjStyleRotation(kotlin.random.Random(7))
-        var prev: DjOutStyle? = null
-        val seen = HashSet<DjOutStyle>()
-        repeat(200) {
-            val s = r.next(hardEnding = false, energetic = false)
-            assertNotEquals(prev, s)
-            seen += s
-            prev = s
-        }
-        assertEquals(DjOutStyle.values().toSet(), seen)
-    }
+    // Row 1588: the rotation of row 1587 became DjStylePicker (DjStylePickerTest keeps its two rules: never the last
+    // style, an abrupt ending always on an echo).
 
     @Test
-    fun `an abrupt ending always leaves on an echo, and an energetic song is never mixed clean`() {
-        val r = DjStyleRotation(kotlin.random.Random(3))
-        repeat(100) { assertTrue(r.next(hardEnding = true, energetic = false).echo) }
-        repeat(100) { assertNotEquals(DjOutStyle.CLEAN, r.next(hardEnding = false, energetic = true)) }
+    fun `the effects that do more than filter leave the outgoing filter open`() {
+        for (s in listOf(DjOutStyle.REVERB, DjOutStyle.TAPE_STOP, DjOutStyle.LOOP_ROLL)) {
+            assertEquals(FilterType.LOW_PASS, DjOutStyles.outgoingFilter(s))
+            assertEquals(CrossfadeDjSweep.LOW_PASS_START_HZ, DjOutStyles.outgoingCutoffHz(s, 0.9f), 0f)
+            assertEquals(CrossfadeDjSweep.highPassCutoffHz(0.3f), DjOutStyles.incomingCutoffHz(s, 0.3f), 0f)
+        }
     }
 }

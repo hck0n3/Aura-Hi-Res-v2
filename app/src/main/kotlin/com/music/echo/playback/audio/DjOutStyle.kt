@@ -22,6 +22,15 @@ enum class DjOutStyle(val log: String, val echo: Boolean, val incomingHighPass: 
 
     /** Darkening and echo together. */
     LOW_PASS_ECHO("lowpass-echo", echo = true, incomingHighPass = true),
+
+    /** Row 1588: the leaving song dissolves into a large-room reverb while it fades ([DjReverb]). */
+    REVERB("reverb", echo = false, incomingHighPass = true),
+
+    /** Row 1588: the leaving song slows to a stop, pitch falling with it, like a turntable stopped by hand ([DjVarispeed]). */
+    TAPE_STOP("tapestop", echo = false, incomingHighPass = true),
+
+    /** Row 1588: the leaving song's last beat repeats at 1/2, 1/4 and 1/8 of a beat ([DjVarispeed]); needs its beat grid. */
+    LOOP_ROLL("looproll", echo = false, incomingHighPass = true),
 }
 
 /** Row 1587: the outgoing and incoming filter settings of each [DjOutStyle] at a fade progress (pure, unit-tested). */
@@ -41,7 +50,7 @@ object DjOutStyles {
     fun outgoingCutoffHz(style: DjOutStyle, p: Float): Float = when (style) {
         DjOutStyle.LOW_PASS, DjOutStyle.LOW_PASS_ECHO -> CrossfadeDjSweep.lowPassCutoffHz(p)
         DjOutStyle.HIGH_PASS -> highPassOutCutoffHz(p)
-        DjOutStyle.ECHO, DjOutStyle.CLEAN -> CrossfadeDjSweep.LOW_PASS_START_HZ
+        DjOutStyle.ECHO, DjOutStyle.CLEAN, DjOutStyle.REVERB, DjOutStyle.TAPE_STOP, DjOutStyle.LOOP_ROLL -> CrossfadeDjSweep.LOW_PASS_START_HZ
     }
 
     /**

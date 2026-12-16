@@ -108,38 +108,38 @@ internal object DjMixPlanning {
         if (bpm < 60f || bpm > 200f) return ECHO_FIXED_MS
         return (45_000f / bpm).toInt().coerceIn(DjMixCurves.ECHO_MIN_MS, DjMixCurves.ECHO_MAX_MS)
     }
-}
 
-/**
- * Row 1587: the outgoing style of each DJ transition, in memory only. A shuffled cycle of every [DjOutStyle], never the
- * one of the transition before; an abrupt ending always leaves on an echo (row 1473); on an energetic song (a measured
- * tempo of at least [ENERGETIC_BPM]) the clean mix waits for a calmer one. [random] is injected for the tests.
- */
-internal class DjStyleRotation(private val random: kotlin.random.Random = kotlin.random.Random.Default) {
-    private val bag = ArrayList<DjOutStyle>()
-    var last: DjOutStyle? = null
-        private set
+    /** Row 1588: a loop roll only on a grid measured this close to the song's end (a tempo drifts over minutes). */
+    const val ROLL_GRID_REACH_MS = 30_000.0
 
-    fun next(hardEnding: Boolean, energetic: Boolean): DjOutStyle {
-        fun ok(s: DjOutStyle) = s != last && (!hardEnding || s.echo) && !(energetic && s == DjOutStyle.CLEAN)
-        var pick = bag.firstOrNull { ok(it) }
-        if (pick == null) {
-            bag.clear()
-            bag.addAll(DjOutStyle.values().toList().shuffled(random))
-            pick = bag.first { ok(it) }
-        }
-        bag.remove(pick)
-        last = pick
-        return pick
+    /**
+     * Row 1588 (loop roll): the beat it starts on, in the outgoing song's media ms, or null when none fits — the first beat
+     * of the grid ([anchorMs], the last beat before the end, every [beatMs] before it) at or past [DjMixCurves.LOOP_ROLL_AT]
+     * of the outgoing fade ([positionMs] + that share of [durOutMs]), with room for the captured beat and the 2.5-beat roll
+     * before the song ends ([durationMs]) and within [ROLL_GRID_REACH_MS] of it.
+     */
+    fun loopRollStartMs(positionMs: Long, durOutMs: Long, anchorMs: Double, beatMs: Double, durationMs: Long): Double? {
+        if (beatMs <= 0.0 || durationMs <= 0L) return null
+        val desired = positionMs + DjMixCurves.LOOP_ROLL_AT * durOutMs
+        if (anchorMs < desired) return null
+        val b = anchorMs - kotlin.math.floor((anchorMs - desired) / beatMs) * beatMs
+        if (b + ROLL_SPAN_BEATS * beatMs > durationMs) return null
+        if (durationMs - b > ROLL_GRID_REACH_MS) return null
+        return b
     }
 
-    companion object {
-        /** Design choice: from about this tempo a song reads as energetic (dance, urban, up-tempo pop). */
-        const val ENERGETIC_BPM = 110.0
-    }
+    /** Row 1588: the captured beat plus its 2.5 beats of repeats. */
+    const val ROLL_SPAN_BEATS = 3.5
 }
 
 /** Row 1471/1472/1473: what one natural crossfade does on top of the DJ sweep (decided once, at the swap). Row 1587: [style]. */
-internal class DjFadePlan(val incomingTrimDb: Float = 0f, val echoDelayMs: Int = 0, val style: DjOutStyle = DjOutStyle.LOW_PASS) {
+internal class DjFadePlan(
+    val incomingTrimDb: Float = 0f,
+    val echoDelayMs: Int = 0,
+    val style: DjOutStyle = DjOutStyle.LOW_PASS,
+    /** Row 1588: a loop roll's beat (media ms of the outgoing song, -1 = none) and the beat's length. */
+    val rollStartMs: Double = -1.0,
+    val rollBeatMs: Double = 0.0,
+) {
     fun incomingGain(p: Float): Float = DjMixPlanning.trimGain(incomingTrimDb, p)
 }

@@ -180,6 +180,7 @@ import iad1tya.echo.music.playback.audio.AudioOffloadGate
 import iad1tya.echo.music.playback.audio.CrossfadeDjFilterAudioProcessor
 import iad1tya.echo.music.playback.audio.CrossfadeDjSweep
 import iad1tya.echo.music.playback.audio.DjMixCurves
+import iad1tya.echo.music.playback.audio.DjOutStyle
 import iad1tya.echo.music.playback.audio.DjOutStyles
 import iad1tya.echo.music.playback.audio.SilenceDetectorAudioProcessor
 import iad1tya.echo.music.playback.queues.EmptyQueue
@@ -1447,6 +1448,8 @@ internal fun MusicService.performCrossfadeSwap() {
         val xfPeak = if (safeVolumeEnabledHint) CrossfadeMath.LIMITED_PEAK_LINEAR else 1f
         // Row 1503: whether the new song of a manual change sounded at all before this job ends.
         var inSounded = false
+        // Row 1588: the tape stop or loop roll of this fade was handed to the outgoing filter (once).
+        var djFxFired = false
 
         try {
             // DUAL-CLOCK blend. The old single stepped loop had a `while (!player.isPlaying) delay`
@@ -1521,6 +1524,16 @@ internal fun MusicService.performCrossfadeSwap() {
                     djOut?.sweep(DjOutStyles.outgoingFilter(djFade.style), DjOutStyles.outgoingCutoffHz(djFade.style, CrossfadeMath.djOutgoingSweepProgress(curve, outP))) // row 1587
                     djOut?.bassShelf(DjMixCurves.outgoingBassShelfDb(outP)) // row 1471: bass swap
                     if (djFade.echoDelayMs > 0) djOut?.echo(DjMixCurves.echoOutAmount(outP), djFade.echoDelayMs) // row 1473: echo-out
+                    // Row 1588: the styles that do more than filter (each set after the sweep, which clears them from OFF).
+                    if (djFade.style == DjOutStyle.REVERB) djOut?.reverb(DjMixCurves.reverbOutAmount(outP))
+                    if (!djFxFired && !outHeld && djFade.style == DjOutStyle.TAPE_STOP && outP >= DjMixCurves.TAPE_STOP_AT) {
+                        djFxFired = true
+                        djOut?.brake(DjMixCurves.TAPE_STOP_MS)
+                    }
+                    if (!djFxFired && !outHeld && djFade.style == DjOutStyle.LOOP_ROLL && djFade.rollStartMs >= 0.0) {
+                        djFxFired = true // placed now on the song's own time: the processor waits for that beat
+                        djOut?.roll((djFade.rollStartMs * 1_000.0).toLong(), djFade.rollBeatMs, (fp?.currentPosition ?: 0L) * 1_000L)
+                    }
                 }
                 if (!djInReleased) {
                     djIn?.sweep(CrossfadeDjFilterAudioProcessor.FilterType.HIGH_PASS, DjOutStyles.incomingCutoffHz(djFade.style, inP)) // row 1587

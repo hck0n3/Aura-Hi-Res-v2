@@ -56,6 +56,8 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
         if (filterType == FilterType.OFF) {
             bassShelfDb = 0f // row 1471: a new sweep never inherits an old bass cut
             echoAmount = 0f // row 1473: nor an old echo
+            reverbAmount = 0f // row 1588: nor an old reverb or replay
+            varispeed = null
         }
         cutoffHz = cutoff
         filterType = type
@@ -85,9 +87,45 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
     @Volatile private var echoAmount = 0f
     @Volatile private var echoDelayMs = DjMixCurves.ECHO_MIN_MS
 
-    /** Fade loop (main thread): ramp back to dry, then to the zero-copy bypass. */
+    /**
+     * Row 1588 (reverb wash): a reverb on the filtered side, [amount] from 0 to 1 (the song stepped back by
+     * [DjMixCurves.REVERB_DUCK] under it). The reverb's lines are built here, on the main thread, the first time a fade
+     * asks for it — never on the audio path — and dropped by [stop]. Set after [sweep].
+     */
+    fun reverb(amount: Float) {
+        val f = inputAudioFormat
+        if (amount > 0f && reverbFx?.matches(f.sampleRate, f.channelCount) != true && f.sampleRate > 0 && f.channelCount > 0) {
+            reverbFx = DjReverb(f.sampleRate, f.channelCount)
+        }
+        reverbAmount = amount.coerceIn(0f, 1f)
+    }
+
+    /** Row 1588 (tape stop): the song from now on slows to a stop over [durationMs], then silence ([DjVarispeed.brake]). */
+    fun brake(durationMs: Int) {
+        val f = inputAudioFormat
+        if (f.sampleRate > 0 && f.channelCount > 0) varispeed = DjVarispeed.brake(f.sampleRate, f.channelCount, durationMs)
+    }
+
+    /**
+     * Row 1588 (loop roll): a roll on the beat at [startMediaUs] of the stream, [beatMs] long ([DjVarispeed.roll]);
+     * [heardMediaUs] = the song's position the player reports now (checked against the chain's own clock).
+     */
+    fun roll(startMediaUs: Long, beatMs: Double, heardMediaUs: Long) {
+        val f = inputAudioFormat
+        if (f.sampleRate > 0 && f.channelCount > 0) {
+            varispeed = DjVarispeed.roll(f.sampleRate, f.channelCount, beatMs, startMediaUs, heardMediaUs)
+        }
+    }
+
+    @Volatile private var reverbAmount = 0f
+    @Volatile private var reverbFx: DjReverb? = null
+    @Volatile private var varispeed: DjVarispeed? = null
+
+    /** Fade loop (main thread): ramp back to dry, then to the zero-copy bypass. Row 1588: the reverb and replay go. */
     fun stop() {
         filterType = FilterType.OFF
+        reverbFx = null
+        varispeed = null
     }
 
     /** Row 1470: once-per-song measures of this player's audio (read in place, before any filtering). */
@@ -124,6 +162,10 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
     private var echoMix = 0.0 // the applied echo amount, 0..1
     private var echoFrames = 0 // the applied delay, frames
     private var echoIndex = 0 // write position, frames
+    private var reverbMix = 0.0 // row 1588: the applied reverb amount, 0..1
+    private var streamStartUs = 0L // row 1588: the media time of the first frame after the last flush
+    private var streamTimeKnown = false // row 1588: that flush carried the player's timeline (not the float route's DEFAULT)
+    private var framesSinceFlush = 0L
 
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT && inputAudioFormat.encoding != C.ENCODING_PCM_FLOAT) {
@@ -144,6 +186,8 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
         val frameBytes = bytesPerSample * channels
         val frames = if (frameBytes > 0) inputBuffer.remaining() / frameBytes else 0
         if (probe.wants()) probe.feed(inputBuffer, isFloat, channels, format.sampleRate)
+        val firstFrame = framesSinceFlush
+        framesSinceFlush += frames // row 1588: where the stream is, for a loop roll on the song's beat
         val idle = requested == FilterType.OFF && (!running || wet <= 0.0)
         if (idle) {
             running = false
@@ -194,6 +238,13 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
         // Row 1484: a line the flush did not size for this format means no echo, never an allocation here.
         val echoOn = (echoTarget > 0.0 || echoMix > 0.0) && (echoMix > 0.0 || startEcho(channels, format.sampleRate))
         val echoDampK = 1.0 - exp(-2.0 * PI * DjMixCurves.ECHO_DAMP_HZ / format.sampleRate)
+        // Row 1588: the reverb and the replay built for this format, if a fade asked for them (one read each per block).
+        val rv = reverbFx?.takeIf { it.matches(format.sampleRate, channels) }
+        val reverbTarget = if (rv != null) reverbAmount.toDouble() else 0.0
+        if (rv == null) reverbMix = 0.0
+        val reverbOn = rv != null && (reverbTarget > 0.0 || reverbMix > 0.0)
+        val vs = varispeed?.takeIf { it.matches(format.sampleRate, channels) }
+        if (vs != null && vs.needsPlacing) vs.place(if (streamTimeKnown) streamStartUs + firstFrame * 1_000_000L / format.sampleRate else null)
         val hold = holdFrames(format.sampleRate)
         val release = releaseCoefficient(format.sampleRate)
         var pos = start
@@ -202,9 +253,15 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
             var peakDry = 0.0
             var peakWet = 0.0
             if (echoOn) echoMix = if (echoMix < echoTarget) minOf(echoTarget, echoMix + step) else maxOf(echoTarget, echoMix - step)
+            if (reverbOn) reverbMix = if (reverbMix < reverbTarget) minOf(reverbTarget, reverbMix + step) else maxOf(reverbTarget, reverbMix - step)
             for (c in 0 until channels) {
-                val x = read(inputBuffer, pos, isFloat)
-                val w = if (echoOn) echo(c, process(c, x), channels, echoDampK) else process(c, x)
+                val live = read(inputBuffer, pos, isFloat)
+                val x = if (vs != null) vs.process(c, live.toFloat()).toDouble() else live // row 1588: tape stop / loop roll
+                var w = if (echoOn) echo(c, process(c, x), channels, echoDampK) else process(c, x)
+                if (reverbOn && rv != null) {
+                    val wet = rv.process(c, w.toFloat()).toDouble()
+                    w = w * (1.0 - DjMixCurves.REVERB_DUCK * reverbMix) + wet * DjMixCurves.REVERB_RETURN * reverbMix
+                }
                 dryBlock[i] = x
                 wetBlock[i] = w
                 peakDry = maxOf(peakDry, abs(x))
@@ -272,6 +329,11 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
     override fun onFlush(streamMetadata: AudioProcessor.StreamMetadata) {
         probe.onFlush()
         passThrough = null
+        // Row 1588: the media time the stream restarts at. DefaultAudioSink flushes with the player's timeline; the float
+        // route's own pipeline flushes with StreamMetadata.DEFAULT (empty timeline, offset 0): no clock there, no roll.
+        streamStartUs = streamMetadata.positionOffsetUs
+        streamTimeKnown = !streamMetadata.timeline.isEmpty
+        framesSinceFlush = 0L
         // Row 1474: a flush right after a drain is media3 applying a new speed (DefaultAudioSink drains the chain to
         // the end of the stream, then flushes it): the audio goes on from the very next sample, so a running filter
         // keeps its memory, ramp, limiter and echo instead of restarting (a restart mid-sweep is a click).
@@ -319,6 +381,9 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
         echoLine = FloatArray(0)
         echoDamp = DoubleArray(0)
         echoMix = 0.0
+        reverbFx = null // row 1588
+        varispeed = null
+        reverbMix = 0.0
         resetLimiter()
     }
 
