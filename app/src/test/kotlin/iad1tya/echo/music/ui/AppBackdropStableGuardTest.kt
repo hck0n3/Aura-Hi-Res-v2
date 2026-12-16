@@ -35,7 +35,7 @@ class AppBackdropStableGuardTest {
     }
 
     @Test
-    fun `why: a new backdrop has no position until the next layout`() {
+    fun `why - a new backdrop has no position until the next layout`() {
         val remember = main("ui/component/backdrop/backdrops/LayerBackdrop.kt")
         assertTrue(remember.contains("remember(graphicsLayer, onDraw)"))
         val node = main("ui/component/backdrop/backdrops/LayerBackdropModifier.kt")
