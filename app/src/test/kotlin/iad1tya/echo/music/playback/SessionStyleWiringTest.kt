@@ -81,4 +81,37 @@ class SessionStyleWiringTest {
         assertTrue(fit.contains("SuggestionFit.profileOf(seed, genres, knowledge = knowledge)"))
         assertTrue(fit.contains("SuggestionFit.profileOf(queued, genres, knowledge = knowledge)"))
     }
+
+    // Row 1412 (owner 2026-12-16: «todas las funciones que tengan que ver con música actúen inteligente así mismo»).
+    @Test
+    fun `Para ti, the daily mixes, the weekly discovery and the AI list judge what they pick by its context's profile`() {
+        val home = main("viewmodels/HomeViewModel.kt")
+        val mixes = home.substringAfter("private suspend fun getDailyMixes() {").substringBefore("private suspend fun getQuickPicks() {")
+        assertTrue(mixes.contains("val seedFit = iad1tya.echo.music.reco.SuggestionFit.seedProfile("))
+        assertTrue(mixes.contains("iad1tya.echo.music.reco.SuggestionFit.fits(\n                                        seedFit,"))
+        val picks = home.substringAfter("private suspend fun getQuickPicks() {").substringBefore("private suspend fun communityWanted()")
+        assertTrue(picks.contains("val seedFit = iad1tya.echo.music.reco.SuggestionFit.seedProfile("))
+        assertTrue(picks.contains("if (!iad1tya.echo.music.reco.SuggestionFit.fits(\n                                        seedFit,"))
+        val weekly = main("reco/WeeklyDiscoveryWorker.kt")
+        assertTrue(weekly.contains("styleShare = SuggestionFit.TASTE_STYLE_SHARE"))
+        assertTrue(weekly.contains("if (!SuggestionFit.fits(fit, metaEntry(meta))) return"))
+        assertTrue(weekly.contains("val perSeed = RecoTasteSeeds.fallbackSeeds(seeds).map { seed -> seedFit(seed) to youTubeRelated(seed.id) }"))
+        val ai = main("reco/AutoRecoPlaylistWorker.kt")
+        assertTrue(ai.contains("if (!SuggestionFit.fits(tasteFit, metaEntry(metadata))) continue"))
+        assertTrue(ai.contains("if (!SuggestionFit.fits(fit, SuggestionFit.Entry(item.title, item.artists.map { it.name }, item.album?.name))) continue"))
+        // None of them asks the network for it: stored knowledge only.
+        for (src in listOf(weekly, ai)) assertFalse(src.contains("ensureStyles("))
+        assertFalse(home.contains("ensureStyles("))
+    }
+
+    @Test
+    fun `the artist radio's pages and first list go through the same gate`() {
+        val service = main("playback/MusicService.kt")
+        // Its pages: a shaped page keeps its order and gets no searched songs, every other filter (the exact style) applies.
+        assertTrue(service.contains("val shapedPage = (currentQueue as? YouTubeQueue)?.isShaped == true"))
+        assertTrue(service.contains("allowSearch = !shapedPage,"))
+        assertTrue(service.contains("(radioAnchorId != null && q.metricsPlaylistId.let { it == null || it.startsWith(\"RD\") })"))
+        // Its first list: only a playlist that is not a radio («RD…») is left unjudged.
+        assertTrue(service.contains("val playlistTap = (queue as? YouTubeQueue)?.metricsPlaylistId?.let { !it.startsWith(\"RD\") } == true"))
+    }
 }
