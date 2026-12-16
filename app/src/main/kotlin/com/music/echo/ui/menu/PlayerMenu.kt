@@ -4,6 +4,7 @@ package iad1tya.echo.music.ui.menu
 
 import iad1tya.echo.music.ui.newui.AuraDivider
 import iad1tya.echo.music.utils.ShareLinks
+import iad1tya.echo.music.playback.djUserPlaybackParameters
 
 import android.content.Context
 import android.widget.Toast
@@ -79,7 +80,8 @@ import iad1tya.echo.music.utils.ActionLog
 fun TempoPitchDialog(onDismiss: () -> Unit) {
     val playerConnection = LocalPlayerConnection.current ?: return
     var tempo by remember {
-        mutableFloatStateOf(playerConnection.player.playbackParameters.speed)
+        // Row 1482: a «Transición DJ» stretch still easing back is not the user's tempo: the dialog starts at 1.0.
+        mutableFloatStateOf(playerConnection.service.djUserPlaybackParameters(playerConnection.player.playbackParameters).speed)
     }
     var transposeValue by remember {
         mutableIntStateOf(round(12 * log2(playerConnection.player.playbackParameters.pitch)).toInt())

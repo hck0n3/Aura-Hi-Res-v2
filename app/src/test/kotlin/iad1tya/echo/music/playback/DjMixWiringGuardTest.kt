@@ -133,7 +133,7 @@ class DjMixWiringGuardTest {
         }
         val incoming = fn(dj, "internal fun MusicService.djMixIncomingParameters(")
         assertTrue(incoming.contains("PlaybackParameters(plan.ratio.toFloat(), 1f)"))
-        assertTrue("a stretch it set is never carried as the user's", incoming.contains("if (djMix.tempoOwned != null && user == djMix.tempoOwned) PlaybackParameters.DEFAULT else user"))
+        assertTrue("a stretch it set is never carried as the user's (row 1482)", incoming.contains("val base = djUserPlaybackParameters(user)"))
         val tempo = fn(dj, "private fun MusicService.djMixStartTempo(outId: String?, inId: String?) {")
         assertTrue(tempo.contains("val params = PlaybackParameters(speed.toFloat(), 1f)"))
         assertTrue("back to 1.0 on a song change", tempo.contains("override fun onMediaItemTransition("))
@@ -203,5 +203,17 @@ class DjMixWiringGuardTest {
         assertTrue(tempo.contains("if (plan == null || !onTime || (!stretched && plan.ratio != 1.0) || outP == null) {"))
         assertTrue(tempo.contains("} else if (aligned == 0) {"))
         assertTrue(tempo.substringAfter("} else if (aligned == 0) {").substringBefore("}").contains("set(1.0)"))
+    }
+
+    @Test
+    fun `row 1482 - a stretch the DJ engine set is never remembered or shown as the user's tempo`() {
+        val user = fn(dj, "fun MusicService.djUserPlaybackParameters(params: PlaybackParameters): PlaybackParameters {")
+        assertTrue(user.contains("return if (owned != null && params == owned) PlaybackParameters.DEFAULT else params"))
+        assertTrue(fn(dj, "internal fun MusicService.djMixIncomingParameters(").contains("val base = djUserPlaybackParameters(user)"))
+        assertTrue(service.contains("playbackParametersBeforeFidelity = player.playbackParameters.let { djUserPlaybackParameters(it) } // row 1482"))
+        val bridge = source("app/src/main/kotlin/com/music/echo/listentogether/ListenTogetherPlaybackBridge.kt")
+        assertTrue(bridge.contains("?: (serviceFlow.value?.djUserPlaybackParameters(player.playbackParameters) ?: player.playbackParameters).speed"))
+        val menu = source("app/src/main/kotlin/com/music/echo/ui/menu/PlayerMenu.kt")
+        assertTrue(menu.contains("mutableFloatStateOf(playerConnection.service.djUserPlaybackParameters(playerConnection.player.playbackParameters).speed)"))
     }
 }

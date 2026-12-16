@@ -2894,7 +2894,7 @@ class MusicService :
     /** Row 902: sets the tempo/pitch the mode allows, remembering the user's own the first time. Main thread. */
     private fun applyFidelityPlaybackParameters(target: Pair<Float, Float>, inRoom: Boolean) {
         if (playbackParametersBeforeFidelity == null) {
-            playbackParametersBeforeFidelity = player.playbackParameters
+            playbackParametersBeforeFidelity = player.playbackParameters.let { djUserPlaybackParameters(it) } // row 1482
             playbackParametersSavedInRoom = inRoom
         }
         player.playbackParameters = PlaybackParameters(target.first, target.second)

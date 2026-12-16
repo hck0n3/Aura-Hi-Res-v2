@@ -364,13 +364,23 @@ internal fun MusicService.djMixAlignedDelayMs(delayMs: Long): Long {
 private const val MIN_ALIGN_DELAY_MS = 2_000L
 
 /**
+ * Row 1482: [params] as the USER's playback parameters — a stretch this engine set (and has not eased back yet) reads
+ * as 1.0. For every path that remembers or shows the user's tempo: the Tempo dialog, Listen Together's tempo before a
+ * room, «Modo Fidelidad»'s saved tempo.
+ */
+fun MusicService.djUserPlaybackParameters(params: PlaybackParameters): PlaybackParameters {
+    val owned = djMix.tempoOwned
+    return if (owned != null && params == owned) PlaybackParameters.DEFAULT else params
+}
+
+/**
  * Row 1474 — from [prepareSecondaryPlayer], before the incoming player is prepared (so media3 routes it through its
  * int16 chain, where Sonic stretches without touching the pitch): the planned stretch for [incomingId] started at
  * [startMs], else the user's own playback parameters [user] — never a stretch this engine set and has not eased back
  * yet, which is not the user's.
  */
 internal fun MusicService.djMixIncomingParameters(incomingId: String?, startMs: Long, user: PlaybackParameters): PlaybackParameters {
-    val base = if (djMix.tempoOwned != null && user == djMix.tempoOwned) PlaybackParameters.DEFAULT else user
+    val base = djUserPlaybackParameters(user)
     val plan = djMix.beatPlan ?: return base
     if (plan.inId != incomingId || plan.inStartMs != startMs || base != PlaybackParameters.DEFAULT || plan.ratio == 1.0) return base
     if (!djMixActive() || inListenRoom || float32ProcessingOn) return base // row 1479
