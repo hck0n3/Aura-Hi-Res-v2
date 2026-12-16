@@ -267,4 +267,23 @@ class SessionStyleWiringTest {
         assertTrue(service.contains("if (keepShuffleOrderAfterDrops(shuffleOrderBefore, plan.target)) shuffleOrderStale = shuffleStaleBefore"))
         assertTrue(service.contains("@Volatile internal var shuffleOrderStale = true"))
     }
+
+    // Row 1463: with the session's style unknown, the anchor (the one song the user chose) is looked up first, so its style can lock.
+    @Test
+    fun `with the session's style unknown the anchor's artist is asked first`() {
+        val gate = main("playback/ExactStyleGate.kt")
+        val first = gate.indexOf("if (queueExternalSourcesHint && !dataSaver && !styleFree && requested == null && sessionTarget.isNullOrEmpty() &&\n        anchorText != null && anchorArtist != null && styleOf(anchorText) == null\n    ) {")
+        val fillers = gate.indexOf("if (queueExternalSourcesHint && !dataSaver && !styleFree && requested == null && !sessionTarget.isNullOrEmpty()) {")
+        assertTrue(first > 0 && first < fillers)
+        assertTrue(gate.contains("val anchorText = if (collection) null else anchor?.trackText()"))
+        val block = gate.substring(first, fillers)
+        assertTrue(block.contains("iad1tya.echo.music.reco.ListenBrainzSimilar.unansweredStyles(service, listOf(anchorArtist))"))
+        assertTrue(block.contains("iad1tya.echo.music.reco.SessionStyle.styleLookups(unanswered, st.styleLookupsAsked, 1)"))
+        assertTrue(block.contains("st.styleLookupsAsked.add(iad1tya.echo.music.reco.DeezerRelated.key(it))"))
+        assertTrue(block.contains("iad1tya.echo.music.reco.ListenBrainzSimilar.ensureStyles(service, ask) { queueGeneration == generation }"))
+        assertFalse("no log of a name", block.contains("Timber"))
+        // The learned style is read back through the artist's style, and the first styles known lock the queue (row 599).
+        assertTrue(gate.contains("?: ArtistStyleMemory.key(artist)?.let { tagStyles[it] }"))
+        assertTrue(gate.contains("styles = styleOf(t)?.let { setOf(it) },"))
+    }
 }

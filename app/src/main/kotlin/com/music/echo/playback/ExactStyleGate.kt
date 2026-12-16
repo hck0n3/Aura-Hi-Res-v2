@@ -1190,6 +1190,24 @@ internal suspend fun MusicService.exactStyleFilter(
     // (cached per artist, one request per second, mobile-data switch honoured). The answers judge the next batches, and the songs this
     // gate already queued that turn out to be another sub-genre leave the queue ([dropQueuedOffStyle]).
     val sessionTarget = target.styles
+    // Row 1463: with the session's style still unknown, the one song the user chose (the anchor of a one-song queue) is asked first,
+    // before any filler: once its artist's sub-genre is known, the anchor's style locks the session from the next batch (row 599).
+    // Same gates (Data Saver, mobile data inside ensureStyles), same per-queue budget, stops when the user leaves the queue.
+    val anchorText = if (collection) null else anchor?.trackText()
+    val anchorArtist = anchorText?.primary
+    if (queueExternalSourcesHint && !dataSaver && !styleFree && requested == null && sessionTarget.isNullOrEmpty() &&
+        anchorText != null && anchorArtist != null && styleOf(anchorText) == null
+    ) {
+        val unanswered = runCatching {
+            iad1tya.echo.music.reco.ListenBrainzSimilar.unansweredStyles(service, listOf(anchorArtist))
+        }.getOrDefault(emptyList())
+        val ask = iad1tya.echo.music.reco.SessionStyle.styleLookups(unanswered, st.styleLookupsAsked, 1)
+        if (ask.isNotEmpty() && st.writeFor(generation) { ask.forEach { st.styleLookupsAsked.add(iad1tya.echo.music.reco.DeezerRelated.key(it)) } } != null) {
+            scope.launch(Dispatchers.IO + SilentHandler) {
+                runCatching { iad1tya.echo.music.reco.ListenBrainzSimilar.ensureStyles(service, ask) { queueGeneration == generation } }
+            }
+        }
+    }
     if (queueExternalSourcesHint && !dataSaver && !styleFree && requested == null && !sessionTarget.isNullOrEmpty()) {
         // Row 1418: an artist MusicBrainz already answered with no style is not asked again, so it takes no slot of the budget.
         val unknownArtists = runCatching {
