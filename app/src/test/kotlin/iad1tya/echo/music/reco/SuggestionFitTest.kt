@@ -134,6 +134,10 @@ class SuggestionFitTest {
         val nodal = e("Xq", "Christian Nodal")
         assertEquals(StyleContinuity.Verdict.UNKNOWN, SuggestionFit.verdictOf(christian, nodal))
         assertEquals(StyleContinuity.Verdict.MATCH, SuggestionFit.verdictOf(christian, e("Gloria a Dios cinco", "Z")))
+        // Review 2026-12-16: nor is the LIST Christian by its artists' names.
+        val names = listOf("Azul", "Adiós amor", "Por amarte así", "Esta noche").map { e(it, "Cristian Castro") }
+        assertFalse(SuggestionFit.profileOf(names, emptyMap()).target.christian)
+        assertFalse(SuggestionFit.profileOf(names.map { it.copy(artists = listOf("Christian Nodal")) }, emptyMap()).target.christian)
     }
 
     @Test

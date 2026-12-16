@@ -71,7 +71,9 @@ object SuggestionFit {
             )
             if (style != null) styleCounts.merge(style, 1, Int::plus)
             languageOf(knowledge, e)?.let { languageCounts.merge(it, 1, Int::plus) }
-            val christianEvidence = GenreLane.laneOfTrack(genres, e.primary, e.title, e.album) == GenreLane.CHRISTIAN ||
+            // Review 2026-12-16 (row 41): the song's own words or what is proven of its artist, never its name.
+            val christianEvidence = SeedArtistStudy.ownWordsChristian(e.text) ||
+                GenreLane.lookupGenre(genres, e.primary)?.let { GenreLane.isChristianGenre(it) } == true ||
                 ArtistStyleMemory.key(e.primary)?.let { knowledge.christianTags[it] == true || knowledge.seedChristian[it] == true } == true
             if (christianEvidence) christian++
             val tag = ArtistStyleMemory.key(e.primary)?.let { knowledge.christianTags[it] }
