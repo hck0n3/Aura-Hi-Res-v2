@@ -7,6 +7,10 @@ Sobre la 2.0.75. Se instala encima, sin desinstalar nada, y conserva tus datos y
 - 1. **Mezclas automáticas más largas:** cuando una canción termina bajando poco a poco el volumen, la siguiente entra antes y la mezcla dura más; los finales suaves siguen sonando completos.
 - 2. **Efectos DJ variados:** cada cambio de canción usa un efecto distinto (oscurecer, aclarar, eco, reverb, frenada de disco o repetición del último golpe) en vez de siempre el mismo.
 - 3. **Efectos según la música:** Aura elige el efecto según el tipo de música, y los efectos se van alternando con criterio para que nunca cansen.
+- 4. **Sin silencios al cambiar de canción:** si la siguiente tarda en cargar por la conexión, la que suena sigue sonando y la mezcla empieza cuando la nueva ya suena.
+- 5. **Si la siguiente no carga:** la canción que sonaba sigue sonando en vez de quedarse todo en silencio.
+- 6. **Cambios rápidos:** si tocas otra canción mientras aún se está mezclando la anterior, ahora también entra mezclada, no de golpe.
+- 7. **Animación de inicio:** termina suave y se apaga antes de mostrar la app.
 
 ## Beta 4
 
