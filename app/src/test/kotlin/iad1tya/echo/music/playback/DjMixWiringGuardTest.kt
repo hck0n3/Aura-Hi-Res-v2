@@ -163,4 +163,14 @@ class DjMixWiringGuardTest {
         assertTrue(retire.contains("?.takeIf { TailSilenceHintStore.durationMatches(tailSilenceHintDurationMs[id], fp.duration) } ?: 0L"))
         assertTrue(retire.contains("return DjMixPlanning.anchoredTailUs(trailing, f.relTailMs, storedHintMs)"))
     }
+
+    @Test
+    fun `row 1477 - the transition after a stretched one is planned again once the tempo is back at 1`() {
+        val tempo = fn(dj, "private fun MusicService.djMixStartTempo(outId: String?, inId: String?) {")
+        val reschedule = tempo.indexOf("if (eased && inP === player && !isCrossfading) runCatching { scheduleCrossfade() }")
+        assertTrue(reschedule > tempo.indexOf("val next = DjBeatPlanning.easeStep(inP.playbackParameters.speed)"))
+        assertTrue(tempo.contains("if (next == 1f) {\n                    eased = true"))
+        // The planner still plans nothing while a tempo other than 1.0 plays.
+        assertTrue(fn(dj, "internal fun MusicService.djMixAlignedDelayMs(delayMs: Long): Long {").contains("if (p.playbackParameters != PlaybackParameters.DEFAULT || inListenRoom) return delayMs"))
+    }
 }

@@ -432,12 +432,19 @@ private fun MusicService.djMixStartTempo(outId: String?, inId: String?) {
             }
             traceCrossfade("dj-beat-phase", "errMs=${if (errMs.isNaN()) "na" else fmt(errMs, 0)} aligned=$aligned", id = plan.inId)
             while (isCrossfading) delay(250L) // bounded by the fade itself
+            var eased = false
             while (owns() && djMix.tempoOwned != null) {
                 val next = DjBeatPlanning.easeStep(inP.playbackParameters.speed)
                 set(next.toDouble())
-                if (next == 1f) break
+                if (next == 1f) {
+                    eased = true
+                    break
+                }
                 delay(DjBeatPlanning.EASE_STEP_MS)
             }
+            // Row 1477: the schedule for the NEXT transition was made while this song was still stretched, when
+            // [djMixAlignedDelayMs] plans nothing (and its timing assumed 1.0): made again now that it plays at 1.0.
+            if (eased && inP === player && !isCrossfading) runCatching { scheduleCrossfade() }
         } finally {
             runCatching { inP.removeListener(songChange) }
         }
