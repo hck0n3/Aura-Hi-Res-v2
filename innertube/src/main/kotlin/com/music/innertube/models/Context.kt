@@ -18,6 +18,8 @@ data class Context(
         val deviceMake: String? = null,
         val deviceModel: String? = null,
         val androidSdkVersion: String? = null,
+        // Row 1543: only VISIONOS 0.1 sets it; null is not serialised (explicitNulls = false).
+        val platform: String? = null,
         val gl: String,
         val hl: String,
         val visitorData: String?,

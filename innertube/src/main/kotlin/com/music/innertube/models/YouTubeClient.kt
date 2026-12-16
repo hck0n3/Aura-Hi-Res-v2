@@ -27,6 +27,8 @@ data class YouTubeClient(
     val useWwwHost: Boolean = false,
     // The page the embedded player claims to sit in (thirdParty.embedUrl). null = the video's own watch URL.
     val embedUrl: String? = null,
+    // Row 1543: context.client.platform (InnerTubeX sends "MOBILE" for VISIONOS 0.1). null = not sent, as for every other client.
+    val platform: String? = null,
 ) {
     fun toContext(locale: YouTubeLocale, visitorData: String?, dataSyncId: String?) = Context(
         client = Context.Client(
@@ -37,6 +39,7 @@ data class YouTubeClient(
             deviceMake = deviceMake,
             deviceModel = deviceModel,
             androidSdkVersion = androidSdkVersion,
+            platform = platform,
             gl = locale.gl,
             hl = locale.hl,
             visitorData = visitorData
@@ -264,6 +267,29 @@ data class YouTubeClient(
             friendlyName = "visionOS",
             loginSupported = false,
             useSignatureTimestamp = false
+        )
+
+        /**
+         * Row 1543 (owner 2026-12-16, «Sí, como último recurso»): the audio last resort that Kreate and BitChord play through
+         * InnerTubeX. Every value is copied from InnerTubeX v0.11.7 (e4fb0003ce, GPL-3.0) `models/YouTubeClient.kt:154-166`
+         * (VISIONOS_0_1); its /player goes to the music host, as Aura's default (InnerTubeX useMusicPlayerEndpoint). Asked only
+         * with visitorData. Its links are fetched with no agent of Aura's: no extractor names `cver=0.1`, so
+         * StreamFetchUserAgent.forAudio answers null, the way InnerTubeX fetches VISIONOS media (InnerTubeExtractor.kt:1860).
+         */
+        val VISIONOS_0_1 = YouTubeClient(
+            clientName = "VISIONOS",
+            clientVersion = "0.1",
+            clientId = "101",
+            userAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_6) AppleWebKit/605.1.15 " +
+                "(KHTML, like Gecko) Version/17.5 Safari/605.1.15",
+            osName = "VISION_OS",
+            osVersion = "1.3",
+            deviceMake = "Apple",
+            deviceModel = "RealityDevice14,1",
+            platform = "MOBILE",
+            friendlyName = "visionOS 0.1",
+            loginSupported = false,
+            useSignatureTimestamp = false,
         )
 
         /**

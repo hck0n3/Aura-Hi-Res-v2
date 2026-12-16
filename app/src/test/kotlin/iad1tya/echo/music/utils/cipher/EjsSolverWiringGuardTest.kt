@@ -55,7 +55,7 @@ class EjsSolverWiringGuardTest {
         assertTrue(fn.contains("PlayerJsFetcher.currentSignatureTimestamp()"))
         assertTrue("NewPipe queda de respaldo", fn.contains("NewPipeExtractor.getSignatureTimestamp(videoId)"))
         assertTrue("la memoria del sts sigue al reproductor", src.contains("stsMemoMatchesPlayer()"))
-        assertTrue("el log nombra el cliente que sirvió, no siempre el principal", src.contains("(usedAgeRestrictedClient ?: MAIN_CLIENT)).clientName else STREAM_FALLBACK_CLIENTS[clientIndex].clientName"))
+        assertTrue("el log nombra el cliente que sirvió, no siempre el principal", src.contains("(usedAgeRestrictedClient ?: MAIN_CLIENT)).clientName else fallbackClients[clientIndex].clientName"))
     }
 
     @Test
