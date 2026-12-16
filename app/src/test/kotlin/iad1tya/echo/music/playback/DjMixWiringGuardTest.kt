@@ -235,4 +235,12 @@ class DjMixWiringGuardTest {
         val render = processor.substringAfter("override fun queueInput(inputBuffer: ByteBuffer) {").substringBefore("\n    }\n")
         assertTrue(!render.contains("echoLine = "))
     }
+
+    @Test
+    fun `row 1485 - a full memory drops its least recently used song, never everything`() {
+        assertTrue(dj.contains("object : LinkedHashMap<String, DjTrackFactsStore.Facts>(64, 0.75f, true) {"))
+        assertTrue(dj.contains("size > MAX_FACTS"))
+        assertTrue(!dj.contains("djMix.facts.clear()"))
+        assertTrue(fn(dj, "private fun MusicService.djMixPut(id: String, f: DjTrackFactsStore.Facts) {").contains("val snapshot = LinkedHashMap(djMix.facts)"))
+    }
 }

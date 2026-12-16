@@ -49,7 +49,12 @@ internal class DjMixState {
         var leadTaken = false
     }
 
-    val facts = HashMap<String, DjTrackFactsStore.Facts>()
+    /** Row 1485: least recently used first; past [MAX_FACTS] the oldest song is dropped (never the whole memory). */
+    val facts: LinkedHashMap<String, DjTrackFactsStore.Facts> =
+        object : LinkedHashMap<String, DjTrackFactsStore.Facts>(64, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, DjTrackFactsStore.Facts>?): Boolean =
+                size > MAX_FACTS
+        }
     var factsLoaded = false
     var factsLoadStarted = false
     val writeDispatcher = Dispatchers.IO.limitedParallelism(1)
@@ -57,6 +62,11 @@ internal class DjMixState {
     /** The measure each player was armed with (weak keys: a released player needs no teardown). */
     val armed = java.util.WeakHashMap<Player, Armed>()
     var tailArmJob: Job? = null
+
+    companion object {
+        /** Row 1485: the songs kept (the file holds at most [DjTrackFactsStore.CAP]). */
+        const val MAX_FACTS = 400
+    }
 
     /** Row 1474: the beat-matched blend planned for the coming transition, or null. */
     var beatPlan: BeatPlan? = null
@@ -102,7 +112,7 @@ internal fun MusicService.djMixEnsureLoaded() {
             runCatching { DjTrackFactsStore.read(file) }.getOrDefault(emptyMap())
         }
         for ((id, f) in saved) {
-            if (djMix.facts.size > 400) break
+            if (djMix.facts.size >= DjMixState.MAX_FACTS) break
             if (!djMix.facts.containsKey(id)) djMix.facts[id] = f
         }
         djMix.factsLoaded = true
@@ -110,10 +120,9 @@ internal fun MusicService.djMixEnsureLoaded() {
 }
 
 private fun MusicService.djMixPut(id: String, f: DjTrackFactsStore.Facts) {
-    if (djMix.facts.size > 400) djMix.facts.clear()
     if (djMix.facts.put(id, f) == f) return
     if (!djMix.factsLoaded) return // never over the saved file before it is read
-    val snapshot = HashMap(djMix.facts)
+    val snapshot = LinkedHashMap(djMix.facts)
     val file = filesDir.resolve(DjTrackFactsStore.FILE_NAME)
     scope.launch(djMix.writeDispatcher) {
         runCatching { DjTrackFactsStore.write(file, snapshot) }
