@@ -181,7 +181,9 @@ class SmartMixQueueGuardTest {
         assertFalse("the separate smart-mix circle is gone", screen.contains("icon = AuraIcons.SmartMix,"))
         assertFalse(screen.contains("label = stringResource(R.string.smart_mix),"))
         val button = screen.substringAfter("icon = AuraIcons.Shuffle,").substringBefore("busy = smartMixBuilding,")
-        assertTrue(button, button.contains("if (onSmartMix != null) {\n                                ActionLog.tap(ActionId.LPL_SMART_MIX_MENU); smartMixMenu = true"))
+        // Row 1391 (owner's design B): the first tap shows the comparison sheet once; every later tap, the short menu.
+        assertTrue(button, button.contains("if (onSmartMix != null) {\n                                ActionLog.tap(ActionId.LPL_SMART_MIX_MENU)"))
+        assertTrue(button, button.contains("if (!smartMixIntroShown && !tvShell) {\n                                    setSmartMixIntroShown(true); smartMixIntro = true\n                                } else {\n                                    smartMixMenu = true"))
         assertTrue(button, button.contains("ActionLog.tap(ActionId.LPL_SHUFFLE)\n                                onShuffleClick()"))
         val menu = screen.substringAfter("} else AuraGlassMenu(expanded = smartMixMenu, onDismissRequest = { smartMixMenu = false }) {")
             .substringBefore("AuraHeaderButton(\n                icon = AuraIcons.Play,")
@@ -198,6 +200,54 @@ class SmartMixQueueGuardTest {
         assertFalse(release.contains("icon = AuraIcons.SmartMix,"))
         assertTrue(release.contains("Triple(R.string.shuffle, R.string.shuffle_plain_desc) {"))
         assertTrue(release.contains("Triple(R.string.smart_mix, R.string.smart_mix_desc) {"))
+    }
+
+    /**
+     * Registry 1391 (owner 2026-12-16, design B «Comparación la primera vez»): the first tap on «Aleatorio» shows, once, the
+     * sheet with «Aleatorio» and «Mezcla inteligente» side by side (real numbers when there are); a card picks that mode and
+     * its lap question follows, «Entendido» opens the short menu, and the preference keeps it from coming back. Not on the TV
+     * shell (its menu panel stays).
+     */
+    @Test
+    fun `the first tap shows the comparison sheet once, then the short menu`() {
+        assertTrue(main("constants/PreferenceKeys.kt").contains("val SmartMixIntroShownKey = booleanPreferencesKey(\"smart_mix_intro_shown\")"))
+        for (file in listOf("ui/newui/AuraLocalPlaylistScreen.kt", "ui/newui/AuraBitChordReleaseLocalList.kt")) {
+            val src = main(file)
+            assertTrue(file, src.contains("val (smartMixIntroShown, setSmartMixIntroShown) = rememberPreference(SmartMixIntroShownKey, false)"))
+            assertTrue(file, src.contains("setSmartMixIntroShown(true); smartMixIntro = true"))
+            assertTrue(file, src.contains("if (!smartMixIntroShown && !tvShell) {"))
+            val sheet = src.substringAfter("AuraSmartMixIntroSheet(").substringBefore("onDismiss = { smartMixIntro = false },")
+            assertTrue(sheet, sheet.contains("total = songs.size,"))
+            assertTrue(sheet, sheet.contains("unheard = songs.count { it.song.id !in playedForMix },"))
+            assertTrue(sheet, sheet.contains("onUnderstood = { smartMixIntro = false; smartMixMenu = true },"))
+        }
+        val screen = main("ui/newui/AuraLocalPlaylistScreen.kt")
+        assertTrue(screen.contains("onPickShuffle = { smartMixIntro = false; pickShuffle() },"))
+        assertTrue(screen.contains("onPickSmartMix = { smartMixIntro = false; pickSmartMix() },"))
+        val release = main("ui/newui/AuraBitChordReleaseLocalList.kt").substringAfter("AuraSmartMixIntroSheet(")
+        assertTrue(release.substringAfter("onPickShuffle = {").substringBefore("},").contains("onShuffleClick()"))
+        assertTrue(release.substringAfter("onPickSmartMix = {").substringBefore("},").contains("onSmartMixClick()"))
+
+        val intro = main("ui/newui/AuraSmartMixIntroSheet.kt")
+        assertTrue(intro.contains("R.string.smart_mix_intro_title"))
+        assertTrue(intro.contains("val newSongs = SmartMixWeave.suggestionCount(unheard)"))
+        assertTrue(intro.contains("pluralStringResource(R.plurals.smart_mix_intro_mix, newSongs, unheard, newSongs)"))
+        assertTrue(intro.contains("stringResource(R.string.smart_mix_intro_mix_plain)"))
+        assertTrue(intro.contains("pluralStringResource(R.plurals.smart_mix_intro_shuffle, total, total)"))
+        assertTrue(intro.contains("ActionLog.tap(ActionId.LPL_SMART_MIX_INTRO_OK)"))
+        assertTrue(intro.contains("R.string.smart_mix_intro_note"))
+        // The app's own sheet hosts: the in-window glass, else the Aura Material sheet.
+        assertTrue(intro.contains("AuraInWindowDialog("))
+        assertTrue(intro.contains("AuraModalBottomSheet("))
+        for (dir in listOf("values", "values-es")) {
+            val strings = File(root, "app/src/main/res/$dir/strings.xml").readText()
+            for (name in listOf("smart_mix_intro_title", "smart_mix_intro_shuffle_plain", "smart_mix_intro_mix_plain", "smart_mix_intro_ok", "smart_mix_intro_note")) {
+                assertTrue("$dir lacks $name", strings.contains("<string name=\"$name\">"))
+            }
+            for (name in listOf("smart_mix_intro_shuffle", "smart_mix_intro_mix")) {
+                assertTrue("$dir lacks $name", strings.contains("<plurals name=\"$name\">"))
+            }
+        }
     }
 
     @Test

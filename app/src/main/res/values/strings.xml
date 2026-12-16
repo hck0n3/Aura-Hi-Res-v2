@@ -1313,6 +1313,20 @@
     <string name="smart_mix_none">No suggestions right now; shuffling your playlist</string>
     <string name="smart_mix_too_few">Too few songs left to hear for suggestions; shuffling your playlist</string>
     <string name="smart_mix_started">Smart mix: your list shuffled with new songs that fit it. Suggestions are marked in the queue.</string>
+    <!-- Owner 2026-12-16, design B: the first tap on «Shuffle» compares the two modes once (registry 1391). -->
+    <string name="smart_mix_intro_title">What changes from shuffle?</string>
+    <plurals name="smart_mix_intro_shuffle">
+        <item quantity="one">Only your %d song, in random order.</item>
+        <item quantity="other">Only your %d songs, in random order.</item>
+    </plurals>
+    <string name="smart_mix_intro_shuffle_plain">Only your songs, in random order.</string>
+    <plurals name="smart_mix_intro_mix">
+        <item quantity="one">The %1$d you haven\'t heard this round, plus up to %2$d new song that fits.</item>
+        <item quantity="other">The %1$d you haven\'t heard this round, plus up to %2$d new songs that fit.</item>
+    </plurals>
+    <string name="smart_mix_intro_mix_plain">The songs you haven\'t heard this round, plus new songs that fit.</string>
+    <string name="smart_mix_intro_ok">Got it</string>
+    <string name="smart_mix_intro_note">Shown only the first time. After that, the short window.</string>
     <string name="weekly_discovery_title">Weekly discovery</string>
     <string name="weekly_discovery_subtitle">New every Monday</string>
     <string name="weekly_discovery_setting_desc">A list pinned on Home with about 30 songs you don\'t know yet, renewed every Monday. Needs a connection; it leaves out what you\'ve played, liked or saved.</string>

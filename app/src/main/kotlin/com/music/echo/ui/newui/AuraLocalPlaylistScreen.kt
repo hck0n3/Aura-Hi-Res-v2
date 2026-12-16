@@ -108,6 +108,7 @@ import iad1tya.echo.music.constants.PlaylistEditLockKey
 import iad1tya.echo.music.constants.PlaylistSongSortDescendingKey
 import iad1tya.echo.music.constants.PlaylistSongSortType
 import iad1tya.echo.music.constants.PlaylistSongSortTypeKey
+import iad1tya.echo.music.constants.SmartMixIntroShownKey
 import iad1tya.echo.music.constants.SwipeToRemoveSongKey
 import iad1tya.echo.music.db.entities.Playlist
 import iad1tya.echo.music.db.entities.PlaylistSong
@@ -1661,6 +1662,10 @@ private fun AuraLocalPlaylistHeader(
             onSmartMix?.invoke(heard) { startShuffle(resetMemory) }
         }
         var smartMixMenu by remember { mutableStateOf(false) }
+        // Owner 2026-12-16, design B (row 1391): the first tap shows the comparison sheet once; after that, the short menu.
+        var smartMixIntro by remember { mutableStateOf(false) }
+        val (smartMixIntroShown, setSmartMixIntroShown) = rememberPreference(SmartMixIntroShownKey, false)
+        val tvShell = rememberIsTvShell()
 
         Row(
             modifier = Modifier
@@ -1681,7 +1686,12 @@ private fun AuraLocalPlaylistHeader(
                     onClick = {
                         if (!smartMixBuilding) {
                             if (onSmartMix != null) {
-                                ActionLog.tap(ActionId.LPL_SMART_MIX_MENU); smartMixMenu = true
+                                ActionLog.tap(ActionId.LPL_SMART_MIX_MENU)
+                                if (!smartMixIntroShown && !tvShell) {
+                                    setSmartMixIntroShown(true); smartMixIntro = true
+                                } else {
+                                    smartMixMenu = true
+                                }
                             } else {
                                 ActionLog.tap(ActionId.LPL_SHUFFLE)
                                 onShuffleClick()
@@ -1702,6 +1712,16 @@ private fun AuraLocalPlaylistHeader(
                     ActionLog.tap(ActionId.LPL_SMART_MIX)
                     smartMixMenu = false
                     onSmartMixClick()
+                }
+                if (smartMixIntro) {
+                    AuraSmartMixIntroSheet(
+                        total = songs.size,
+                        unheard = songs.count { it.song.id !in playedForMix },
+                        onPickShuffle = { smartMixIntro = false; pickShuffle() },
+                        onPickSmartMix = { smartMixIntro = false; pickSmartMix() },
+                        onUnderstood = { smartMixIntro = false; smartMixMenu = true },
+                        onDismiss = { smartMixIntro = false },
+                    )
                 }
                 if (rememberIsTvShell()) {
                     // T18 (owner 2026-12-06): on the TV, the TV menu panel with the same choice, not the phone's glass dropdown.

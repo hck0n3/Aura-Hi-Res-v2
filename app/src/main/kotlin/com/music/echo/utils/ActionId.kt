@@ -1964,6 +1964,7 @@ enum class ActionId(val code: String) {
     // ── Owner-approved «Mezcla inteligente» (own lists, like Spotify's Smart Shuffle) ──
     LPL_SMART_MIX_MENU("UI.LPL.SMART_MIX_MENU"),
     LPL_SMART_MIX("UI.LPL.SMART_MIX"),
+    LPL_SMART_MIX_INTRO_OK("UI.LPL.SMART_MIX_INTRO_OK"),
     QUEUE_SMART_MIX_ADD("UI.QUEUE.SMART_MIX_ADD"),
     QUEUE_SMART_MIX_REMOVE_ALL("UI.QUEUE.SMART_MIX_REMOVE_ALL"),
     PLR_SMART_MIX_ADD("UI.PLR.SMART_MIX_ADD"),
