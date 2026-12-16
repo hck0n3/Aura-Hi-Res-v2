@@ -1,31 +1,21 @@
-# Aura Hi-Res v2.0.75 — Más canciones que suenan, álbumes con su audio original y listas más listas
+# Aura Hi-Res v2.0.76-beta1 — Modo invitado, animación de inicio y transición DJ en cada cambio
 
-Sobre la 2.0.74. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
+Sobre la 2.0.75. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Reproducción
+## Beta 1 — lo nuevo
 
-- 1. **Canciones descargadas que no sonaban en vídeo:** al pasar a vídeo una canción descargada, Aura ya no da error y la reproduce.
-- 2. **Canciones «no disponibles» que ahora suenan:** si YouTube retira un enlace, Aura busca la misma canción por otro enlace y la reproduce.
-- 3. **Si de verdad no se puede, pasa a la siguiente:** tras agotar todos los intentos, Aura salta sola a la siguiente canción en vez de quedarse parada.
-- 4. **Lo que no se puede escuchar en tu país no aparece:** las canciones que no existen en ningún enlace se ocultan en Inicio, álbumes, artistas, historial y novedades, para que no te den error (las descargadas se quedan).
-
-## Álbumes
-
-- 5. **Álbumes con su audio original:** si una pista del álbum era un vídeo o una subida de otro canal, Aura la cambia por la canción oficial, para que todo el álbum suene con la misma calidad.
-
-## Listas
-
-- 6. **«Mejorar lista» entiende tu lista:** tiene en cuenta su nombre y sus artistas, no sugiere canciones que ya están en ella y no rellena con cosas al azar.
-- 7. **«Mezcla inteligente» se explica:** al tocarla te dice en qué se diferencia del aleatorio normal.
-
-## Música
-
-- 8. **«No me gusta» bloquea la canción de verdad:** también su vídeo, la versión remasterizada o la misma canción subida por otro canal, y la quita de la cola.
-
-## Ecualizador
-
-- 9. **Preajustes a la vista:** botón «Ver todos / Compacta» para ver todos los preajustes de golpe; se queda como lo dejes.
-
-## Más
-
-- 10. **Compartir Aura funciona en más móviles:** el enlace que compartes ahora instala la versión para móviles actuales, con un enlace aparte para móviles antiguos.
+- 1. **Animación de inicio:** al abrir Aura desde el icono con la app cerrada, sale la animación de Aura con su sonido y luego aparece la app.
+- 2. **Modo invitado:** desde el menú de tu foto, un perfil aparte, sin tu cuenta ni tu historial; al salir se borra y vuelve todo lo tuyo.
+- 3. **Transición DJ siempre:** también al cambiar de canción a mano (siguiente, anterior, la cola, el widget o los auriculares).
+- 4. **Transición DJ más clara:** la canción que se va se oscurece antes y con el barrido típico de las mesas de DJ.
+- 5. **Cola inteligente que no se desvía:** si pones un artista que no es cristiano, la cola ya no salta a música cristiana.
+- 6. **Canciones de la búsqueda:** la que tocas en Buscar empieza su propia cola inteligente, sin mezclar los demás resultados.
+- 7. **«Mejorar lista» más inteligente:** sugiere según el género, los años, los artistas, el idioma y la fe de tu lista, sin repetir canciones.
+- 8. **Un solo botón de aleatorio:** al tocarlo eliges entre aleatorio normal y «Mezcla inteligente», con una línea que explica cada uno.
+- 9. **Discografía en el orden de Apple Music:** los álbumes y sencillos de cada artista salen en su orden, completados con Spotify, Deezer y YouTube Music sin repetir.
+- 10. **Widgets con el estilo nuevo:** cristal oscuro, onda del color de la portada y, en el grande, las siguientes canciones de la cola.
+- 11. **Fotos de artistas:** las bolitas del reproductor y las fotos bajo listas y álbumes ya cargan.
+- 12. **Suscribirte a todos los artistas:** en canciones con varios artistas ya puedes suscribirte también al tercero.
+- 13. **Que la música no se corte:** al instalar, Aura te pide quitar el ahorro de batería sin cerrarse.
+- 14. **Avisos de actualización:** tocar el aviso ya no abre la pantalla de opciones; se actualiza desde la ventana flotante.
+- 15. **Compartir como vídeo:** la opción «Vídeo» ya no se queda cargando sin fin.
