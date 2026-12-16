@@ -875,15 +875,17 @@ fun MusicService.startRadioSeamlessly(
 
         // Row 344 — the fallback seed: the playing song only while it belongs to the collection.
         fun collectionFallbackSeed(): String? {
-            if (contextSeedHistoryPool !== radioSeedPool) {
+            // Row 1415: a one-song queue's pool is always the same empty list, so a new queue (generation) also starts a fresh history.
+            if (contextSeedHistoryPool !== radioSeedPool || contextSeedHistoryGeneration != queueGeneration) {
                 contextSeedHistory.clear()
                 contextSeedHistoryPool = radioSeedPool
+                contextSeedHistoryGeneration = queueGeneration
             }
             return iad1tya.echo.music.reco.CollectionContinuation.fallbackSeed(
                 // Row 1410 (owner 2026-12-16: «se me desvía por ratos»): outside a collection the fallback seed is a song the user KEPT
                 // that fits the session, not the song playing now, which may be a filler the gate let in (its radio is the drift).
                 current = if (inCollection()) seedVideoId else iad1tya.echo.music.reco.SessionStyle.driftProofSeed(
-                    seedVideoId, exactStyle.keptSeeds, contextSeedHistory,
+                    seedVideoId, exactStyle.keptSeeds, contextSeedHistory + listOfNotNull(radioAnchorId),
                 ),
                 collection = radioSeedPool.map { it.id }
                     .filter { !it.isLocalMediaId() && !it.startsWith("http", ignoreCase = true) },
@@ -1119,9 +1121,11 @@ fun MusicService.startRadioSeamlessly(
             // into it instead of re-fetching the same YouTube mixes (whose songs no-repeat already
             // burned). Empty when the profile is inactive or knows no genres → the selection below is
             // byte-identical to before (fail-neutral rule).
-            if (contextSeedHistoryPool !== radioSeedPool) {
+            // Row 1415: a one-song queue's pool is always the same empty list, so a new queue (generation) also starts a fresh history.
+            if (contextSeedHistoryPool !== radioSeedPool || contextSeedHistoryGeneration != queueGeneration) {
                 contextSeedHistory.clear()
                 contextSeedHistoryPool = radioSeedPool
+                contextSeedHistoryGeneration = queueGeneration
             }
             // Owner log 2026-10-05 — the lane each pattern seed was chosen FOR, so the candidates its radio
             // page brings can inherit it when iTunes knows nothing about them (ContextPattern.inheritedLanes).
@@ -1319,7 +1323,10 @@ fun MusicService.startRadioSeamlessly(
         // come from YouTube (judged by the queue's usual gate while they load).
         // YouTube's radio of the song playing, fetched once per end of queue and judged at each level it is offered at.
         // Row 1410: a song the user kept that fits the session, when there is one, rather than a filler that may be playing now.
-        val radioSeed = iad1tya.echo.music.reco.SessionStyle.driftProofSeed(seedVideoId, exactStyle.keptSeeds, emptySet())
+        // Row 1415: never a kept song whose radio was already spent (the anchor, a seed used): then the song playing, as before.
+        val radioSeed = iad1tya.echo.music.reco.SessionStyle.driftProofSeed(
+            seedVideoId, exactStyle.keptSeeds, contextSeedHistory + listOfNotNull(radioAnchorId),
+        )
         val radioQueue = radioSeed?.let { YouTubeQueue(endpoint = WatchEndpoint(videoId = it), automaticRadio = true) }
         val radioPages = ArrayList<List<MediaItem>>()
         suspend fun radioPage(n: Int): List<MediaItem>? {

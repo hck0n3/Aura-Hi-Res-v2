@@ -16,6 +16,13 @@ object SessionStyle {
     /** Kept songs of one style the session does not follow yet that make it a cluster of the session. */
     const val JOIN_MIN_KEPT = 2
 
+    /**
+     * Row 1414 — the share of the songs the USER chose and kept (style known) a style needs to join the session: the share a list's
+     * profile needs to keep a style («Mejorar lista», `SuggestionFit.STYLE_SHARE`), above [StyleContinuity.COLLECTION_STYLE_FLOOR],
+     * so a stray song the user picked does not open a second genre.
+     */
+    const val JOIN_MIN_SHARE = 0.25
+
     /** Songs in a row, each heard to the end and all of one known style, that make that style a cluster even when it is a small share. */
     const val FOLLOW_RUN = 3
 
@@ -32,29 +39,31 @@ object SessionStyle {
     /**
      * One song that played in this queue. [style]/[family] are what is KNOWN of it (its own words, its artist's learned style,
      * tags or a concrete iTunes genre), null when nothing says. [kept] = it played to its natural end; a skip is not kept.
+     * [chosen] = the user put it there (tapped it, a list or a search of theirs, «play next»), not the smart queue: row 1414.
      */
-    data class Play(val id: String, val artistKey: String?, val style: String?, val family: String?, val kept: Boolean)
+    data class Play(val id: String, val artistKey: String?, val style: String?, val family: String?, val kept: Boolean, val chosen: Boolean)
 
     /**
      * The styles the user's own listening adds to the session's [current] ones: a concrete style (never a generic one: pop, worship)
-     * KNOWN for at least [JOIN_MIN_KEPT] kept songs and holding at least [StyleContinuity.COLLECTION_STYLE_FLOOR] of the kept songs
-     * whose style is known — the same share a mixed playlist needs to keep a style — or the style of the last [FOLLOW_RUN] songs when
-     * all were kept and are that one style (the user changed genre). Skipped and unknown songs add nothing. Empty when nothing new.
-     * [plays] oldest first.
+     * KNOWN for at least [JOIN_MIN_KEPT] songs the user CHOSE and kept, holding at least [JOIN_MIN_SHARE] of the chosen kept songs
+     * whose style is known, or the style of the last [FOLLOW_RUN] songs when the user chose and kept all of them and they are that
+     * one style (the user changed genre). Row 1414: a song the smart queue put there (a filler it let in as unknown, later found to be
+     * salsa) never counts, however it was heard — the queue must not lock in its own drift. Skipped and unknown songs add nothing.
+     * Empty when nothing new. [plays] oldest first.
      */
     fun joined(plays: List<Play>, current: Set<String>?): Set<String> {
         val have = current.orEmpty()
-        val known = plays.filter { it.kept && it.style != null && it.style !in MusicStyle.YIELDING }
+        val known = plays.filter { it.kept && it.chosen && it.style != null && it.style !in MusicStyle.YIELDING }
         val out = LinkedHashSet<String>()
         if (known.isNotEmpty()) {
             known.groupingBy { it.style!! }.eachCount().forEach { (style, n) ->
-                if (style !in have && n >= JOIN_MIN_KEPT && n.toDouble() / known.size >= StyleContinuity.COLLECTION_STYLE_FLOOR) out += style
+                if (style !in have && n >= JOIN_MIN_KEPT && n.toDouble() / known.size >= JOIN_MIN_SHARE) out += style
             }
         }
         if (plays.size >= FOLLOW_RUN) {
             val run = plays.takeLast(FOLLOW_RUN)
             val style = run.first().style
-            if (style != null && style !in MusicStyle.YIELDING && style !in have && run.all { it.kept && it.style == style }) out += style
+            if (style != null && style !in MusicStyle.YIELDING && style !in have && run.all { it.kept && it.chosen && it.style == style }) out += style
         }
         return out
     }
@@ -82,11 +91,12 @@ object SessionStyle {
         .toList()
 
     /**
-     * The song a re-seed of a one-song queue grows from once its anchor is spent: a kept, fitting song not used yet, else the newest
-     * kept one; the song playing now ([current], maybe a filler the gate let in) only when the user has kept nothing that fits.
+     * The song a re-seed of a one-song queue grows from once its anchor is spent: a kept, fitting song not used yet ([used]: the seeds
+     * already spent, the anchor among them); else [current], the song the re-seed used before row 1410 — row 1415: never a kept song
+     * whose radio is already spent (with the fillers' styles unknown, the anchor is often the only kept song that fits).
      */
     fun driftProofSeed(current: String?, kept: List<String>, used: Set<String>): String? =
-        kept.firstOrNull { it !in used } ?: kept.firstOrNull() ?: current
+        kept.firstOrNull { it !in used } ?: current
 
     /** A song already queued by the gate, as the tail check sees it. */
     data class Queued(val id: String, val style: String?, val ownArtist: Boolean)

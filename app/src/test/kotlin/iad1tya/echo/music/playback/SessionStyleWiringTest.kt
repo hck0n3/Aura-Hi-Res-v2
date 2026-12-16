@@ -31,9 +31,12 @@ class SessionStyleWiringTest {
     fun `the transition hook records kept and skipped songs outside the context, bounded and cleared per queue`() {
         val gate = main("playback/ExactStyleGate.kt")
         val hook = gate.substringAfter("internal fun MusicService.exactStyleOnTransition(")
-        val record = hook.indexOf("st.recentPlays.add(previous to (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO))")
+        val record = hook.indexOf("st.recentPlays.add(Triple(previous, reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO, chosen))")
         assertTrue(record > 0)
-        assertTrue("before the early return for songs the gate did not add", record < hook.indexOf("previous.id !in st.gatedIds"))
+        // Row 1414: a song the infinite queue or the gate added is never the user's choice.
+        assertTrue(hook.contains("val chosen = previous.id !in queueAddedIds && previous.id !in st.gatedIds"))
+        assertTrue(gate.contains("iad1tya.echo.music.reco.SessionStyle.Play(m.id, ArtistStyleMemory.key(t.primary), style, familyFor(t, style), kept, chosen)"))
+        assertTrue("before the early return for songs the gate did not add", record < hook.indexOf("if (previous == null || previous.id == newItem?.mediaId || previous.id !in st.gatedIds) return"))
         assertTrue(hook.contains("radioSeedPool.none { it.id == previous.id }"))
         assertTrue(hook.contains("while (st.recentPlays.size > iad1tya.echo.music.reco.SessionStyle.RECENT_PLAYS) st.recentPlays.poll()"))
         val reset = gate.substringAfter("fun resetForNewQueue() {").substringBefore("\n    }\n")
@@ -47,12 +50,22 @@ class SessionStyleWiringTest {
         val gate = main("playback/ExactStyleGate.kt")
         assertTrue(gate.contains("if (queueExternalSourcesHint && !dataSaver && !styleFree && requested == null && !sessionTarget.isNullOrEmpty()) {"))
         assertTrue(gate.contains("iad1tya.echo.music.reco.SessionStyle.styleLookups(unknownArtists, st.styleLookupsAsked, room)"))
-        assertTrue(gate.contains("scope.launch(Dispatchers.IO + SilentHandler) {\n                val learned = runCatching { iad1tya.echo.music.reco.ListenBrainzSimilar.ensureStyles(service, ask) }"))
+        assertTrue(gate.contains("iad1tya.echo.music.reco.ListenBrainzSimilar.ensureStyles(service, ask) { queueGeneration == generation }"))
+        // Row 1418: the seed's own lookup stops too once its queue is gone; answered artists take no slot of the budget.
+        assertTrue(gate.contains("iad1tya.echo.music.reco.ListenBrainzSimilar.ensureStyles(this@startSeedArtistStudy, listOf(seed.name)) {\n                                    queueGeneration == generation"))
+        assertTrue(gate.contains("iad1tya.echo.music.reco.ListenBrainzSimilar.unansweredStyles(\n                service,"))
         val drop = gate.substringAfter("private suspend fun MusicService.dropQueuedOffStyle(").substringBefore("\n}\n")
         // Only songs the gate added, never the next one (preload / crossfade), only for this queue, counts in the log.
         assertTrue(drop.contains("filter { it.mediaId in st.gatedIds }"))
         assertTrue(drop.contains("player.currentMediaItemIndex + 2 until player.mediaItemCount"))
         assertTrue(drop.contains("downTo player.currentMediaItemIndex + 2"))
+        // Row 1416: in shuffle the next song is the player's next index, spared too; the session's styles are read when the answer lands.
+        assertTrue(drop.contains("(player.currentMediaItemIndex + 2 until player.mediaItemCount).filter { it != next }"))
+        assertTrue(drop.contains("if (i != next && player.getMediaItemAt(i).mediaId in drop) {"))
+        assertTrue(drop.contains("val next = player.nextMediaItemIndex"))
+        assertTrue(drop.contains("val styles = st.lockedStyles?.takeIf { it.isNotEmpty() }?.let {"))
+        assertTrue(drop.contains("StyleContinuity.applyOverride(StyleContinuity.Target(it, null, false), st.override).styles"))
+        assertTrue(gate.contains("if (learned > 0) dropQueuedOffStyle(generation, ownArtists)"))
         assertTrue(drop.contains("if (queueGeneration != generation) return@withContext"))
         assertTrue(drop.contains("\"STYLE_GATE off-style queued songs left the queue: removed=%d of %d\""))
         assertFalse(drop.contains("YouTube."))
@@ -60,6 +73,9 @@ class SessionStyleWiringTest {
         assertTrue(lb.contains(".take(MAX_BATCH)"))
         assertTrue(lb.contains("if (pending.isEmpty() || !GenreCache.mayUseNetwork(context)) return@withContext 0"))
         assertFalse(lb.contains("Timber"))
+        assertTrue(lb.contains("if (!stillWanted()) return@withContext learned"))
+        assertTrue(lb.contains("} catch (e: CancellationException) {\n                    throw e"))
+        assertFalse(lb.contains("runCatching { searchBody(name) }"))
     }
 
     @Test
@@ -70,14 +86,20 @@ class SessionStyleWiringTest {
         val engine = main("playback/RadioContinuationEngine.kt")
         assertTrue(engine.contains("current = if (inCollection()) seedVideoId else iad1tya.echo.music.reco.SessionStyle.driftProofSeed("))
         assertTrue(engine.contains("if (inCollection() || seed in exactStyle.keptSeeds) contextSeedHistory.add(seed)"))
-        assertTrue(engine.contains("val radioSeed = iad1tya.echo.music.reco.SessionStyle.driftProofSeed(seedVideoId, exactStyle.keptSeeds, emptySet())"))
+        // Row 1415: never a kept seed already spent (the anchor among them); the history starts afresh with every queue.
+        assertTrue(engine.contains("val radioSeed = iad1tya.echo.music.reco.SessionStyle.driftProofSeed(\n            seedVideoId, exactStyle.keptSeeds, contextSeedHistory + listOfNotNull(radioAnchorId),"))
+        assertTrue(engine.contains("                    seedVideoId, exactStyle.keptSeeds, contextSeedHistory + listOfNotNull(radioAnchorId),"))
+        assertTrue(engine.split("if (contextSeedHistoryPool !== radioSeedPool || contextSeedHistoryGeneration != queueGeneration) {").size == 3)
+        assertFalse(engine.contains("if (contextSeedHistoryPool !== radioSeedPool) {"))
     }
 
     @Test
     fun `the queue's RELACIONADOS reads the same stored knowledge as Mejorar lista and the smart mix`() {
         val service = main("playback/MusicService.kt")
         val fit = service.substringAfter("private suspend fun fitAutomix(items: List<MediaItem>): List<MediaItem> {").substringBefore("\n    }\n")
-        assertTrue(fit.contains("val knowledge = iad1tya.echo.music.reco.SuggestionFit.storedKnowledge(this)"))
+        // Row 1417: read off the main thread.
+        assertTrue(fit.contains("val knowledge = withContext(Dispatchers.IO) { iad1tya.echo.music.reco.SuggestionFit.storedKnowledge(this@MusicService) }"))
+        assertTrue(fit.contains("val genres = withContext(Dispatchers.IO) { iad1tya.echo.music.reco.GenreCache.snapshot(this@MusicService) }"))
         assertTrue(fit.contains("SuggestionFit.profileOf(seed, genres, knowledge = knowledge)"))
         assertTrue(fit.contains("SuggestionFit.profileOf(queued, genres, knowledge = knowledge)"))
     }
