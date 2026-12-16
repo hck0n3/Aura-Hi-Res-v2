@@ -4933,7 +4933,7 @@ class MusicService :
     }
 
     /** The indices after ([forward]) or before the current item in PLAY order (shuffle-aware, never wrapping). */
-    private fun indicesInPlayOrder(forward: Boolean): List<Int>? {
+    internal fun indicesInPlayOrder(forward: Boolean): List<Int>? {
         val timeline = player.currentTimeline
         var idx = player.currentMediaItemIndex
         if (timeline.isEmpty || idx == C.INDEX_UNSET) return null
@@ -5210,7 +5210,11 @@ class MusicService :
         // P6: a radio seed launched for this queue before the session must not land on the switched one (its append checks
         // the generation). Never while the queue's own list is still loading — that load is checked against it too.
         if (radioSeedInFlight && radioSeedInFlightGeneration == queueGeneration && initialLoadPendingGeneration != queueGeneration) {
+            // Row 1427: the same queue goes on, so the seeds it already spent stay spent (RadioContinuationEngine starts a fresh
+            // history whenever the generation changes).
+            val historyKept = contextSeedHistoryGeneration == queueGeneration
             queueGeneration++
+            if (historyKept) contextSeedHistoryGeneration = queueGeneration
         }
         val dropped = drop.toHashSet()
         val keptAt = upcomingIndices.filterIndexed { i, _ -> build.keptFlags[i] }.toHashSet()
@@ -5220,6 +5224,8 @@ class MusicService :
         }
         removeMediaItemsAt(drop)
         if (build.fill.isNotEmpty()) player.addMediaItems(build.fill)
+        // Row 1425: songs the queue chose from the library, never the user's choice (ExactStyleGate's «chosen»).
+        queueAddedIds.addAll(build.fill.mapNotNull { it.mediaId })
         repeat(build.fill.size) { roles.add(OfflineQueuePlan.Role.FILL) }
         reapplyShuffleAfterOfflineEdit()
         if (roles.size == player.mediaItemCount) {
@@ -5623,6 +5629,7 @@ class MusicService :
             val swapNow = offlineQueueSwap?.takeIf { reconcileOfflineQueueSwap(it) }
             if (swapNow == null) dropOfflineQueueSwap()
             player.addMediaItems(items)
+            queueAddedIds.addAll(items.mapNotNull { it.mediaId }) // Row 1425: the queue's pick, not the user's
             swapNow?.entries?.addAll(items.map { OfflineQueuePlan.Entry(it.mediaId, OfflineQueuePlan.Role.FILL) })
             reapplyShuffleAfterOfflineEdit()
             Timber.tag(TAG).i("OFFLINE_QUEUE extend added=%d", items.size)
@@ -6453,10 +6460,13 @@ class MusicService :
             // Row 345b — the collection's own NAME ("Cumbias cristianas") is the clearest style signal it has.
             radioSeedTitle = if (queue is iad1tya.echo.music.playback.queues.YouTubeQueue) null else initialStatus.title
             // A tapped song's radio is the infinite queue's first batch (row 311): its songs are queue picks too.
+            // Row 1425: and the first batch of a YouTube mix («RD…») started from a song, whose next pages already count as the queue's.
+            val started = player.currentMediaItem?.mediaId
+            val mixFromSong = started != null && !started.isLocalMediaId() && !started.startsWith("http", ignoreCase = true) &&
+                (queue as? YouTubeQueue)?.metricsPlaylistId?.startsWith("RD") == true
             if (!isRestore && queue is YouTubeQueue && initialStatus.items.size > 1 &&
-                (queue.automaticRadio || queue.isSongRadio)
+                (queue.automaticRadio || queue.isSongRadio || mixFromSong)
             ) {
-                val started = player.currentMediaItem?.mediaId
                 queueAddedIds.addAll(initialStatus.items.mapNotNull { it.mediaId.takeIf { id -> id != started } })
             }
             // STUDY THE COLLECTION NOW, not when it ends (owner 2026-10-04: "quiero que la cola antes de

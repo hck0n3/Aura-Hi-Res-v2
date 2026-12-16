@@ -637,15 +637,6 @@ internal suspend fun MusicService.exactStyleFilter(
             anchor != null && MusicStyle.isKidsContent(anchor.trackText().text)
         }
     )
-    // Row 599 (owner 2026-10-31: «la cola cambia después de las 10 canciones»): the styles that lead the queue are decided once and then kept,
-    // so a later batch (or a song whose tags arrived late) cannot move them; with none known yet, the styles of the songs HEARD TO THE END in
-    // this queue stand in once they agree on one. A request the user typed and an explicit override keep deciding as before.
-    val stable = if (requested != null) null else iad1tya.echo.music.reco.ContextLane.stableStyles(
-        locked = st.lockedStyles,
-        detected = detected.styles,
-        heardToTheEnd = st.confirmedStyles.toSet(),
-    )
-    st.writeFor(generation) { if (stable != null && st.lockedStyles == null) st.lockedStyles = stable }
     // Row 1410 (owner 2026-12-16: «escuchando merengue se me desvía por ratos a salsa, bachata y cumbia», in general for every genre,
     // «y si hay varios géneros también»): the session's clusters are the seed's styles plus every style the user KEPT playing often
     // enough ([iad1tya.echo.music.reco.SessionStyle.joined]); a candidate must fit one of them, never an in-between genre. Not under a
@@ -655,6 +646,19 @@ internal suspend fun MusicService.exactStyleFilter(
         val style = styleOf(t)
         iad1tya.echo.music.reco.SessionStyle.Play(m.id, ArtistStyleMemory.key(t.primary), style, familyFor(t, style), kept, chosen)
     }
+    // Row 599 (owner 2026-10-31: «la cola cambia después de las 10 canciones»): the styles that lead the queue are decided once and then kept,
+    // so a later batch (or a song whose tags arrived late) cannot move them; with none known yet, the styles of the songs HEARD TO THE END in
+    // this queue stand in once they agree on one. A request the user typed and an explicit override keep deciding as before.
+    // Row 1419: only songs the USER chose count as heard to the end (never a filler the queue let in, which would lock its own drift).
+    val heardToTheEnd = sessionPlays.filter { it.kept && it.chosen }.mapNotNullTo(HashSet()) { p ->
+        p.style?.takeIf { it !in MusicStyle.YIELDING }
+    }
+    val stable = if (requested != null) null else iad1tya.echo.music.reco.ContextLane.stableStyles(
+        locked = st.lockedStyles,
+        detected = detected.styles,
+        heardToTheEnd = heardToTheEnd,
+    )
+    st.writeFor(generation) { if (stable != null && st.lockedStyles == null) st.lockedStyles = stable }
     val joinedStyles = if (requested != null || st.override != null || styleFree) {
         emptySet<String>()
     } else {
@@ -1241,8 +1245,8 @@ internal suspend fun MusicService.exactStyleFilter(
 }
 
 /**
- * Row 1410 — the songs this gate already queued (two or more places after the one playing, so the next one, maybe preloaded or in a
- * crossfade, is never pulled; row 1416: in shuffle the next one is [Player.getNextMediaItemIndex], spared too) whose sub-genre is
+ * Row 1410 — the songs this gate already queued (after the next one, so the next one, maybe preloaded or in a crossfade, is never
+ * pulled; row 1423: in PLAY order, so in shuffle too) whose sub-genre is
  * now KNOWN to be another than every one of the session's styles leave the queue ([iad1tya.echo.music.reco.SessionStyle.offStyleQueued]:
  * a parent/related style, an unknown one or the context's own artists stay). Row 1416: the session's styles are read when the answer
  * arrives (a style the user's listening added meanwhile, or their correction, counts), not when the lookup started. The user's own
@@ -1250,14 +1254,15 @@ internal suspend fun MusicService.exactStyleFilter(
  */
 private suspend fun MusicService.dropQueuedOffStyle(generation: Int, ownArtists: Set<String>) {
     val st = exactStyle
-    val styles = st.lockedStyles?.takeIf { it.isNotEmpty() }?.let {
-        StyleContinuity.applyOverride(StyleContinuity.Target(it, null, false), st.override).styles
-    }
+    // Row 1424: the user's exact correction judges even before the queue's own styles are known.
+    val styles = StyleContinuity.applyOverride(
+        StyleContinuity.Target(st.lockedStyles?.takeIf { it.isNotEmpty() }, null, false),
+        st.override,
+    ).styles
     if (styles.isNullOrEmpty()) return
     val tail = withContext(Dispatchers.Main) {
         if (queueGeneration != generation) return@withContext null
-        val next = player.nextMediaItemIndex
-        (player.currentMediaItemIndex + 2 until player.mediaItemCount).filter { it != next }
+        indicesInPlayOrder(forward = true).orEmpty().drop(1)
             .map { player.getMediaItemAt(it) }.filter { it.mediaId in st.gatedIds }
     } ?: return
     if (tail.isEmpty()) return
@@ -1280,17 +1285,22 @@ private suspend fun MusicService.dropQueuedOffStyle(generation: Int, ownArtists:
     if (drop.isEmpty()) return
     withContext(Dispatchers.Main) {
         if (queueGeneration != generation) return@withContext
-        var removed = 0
-        val next = player.nextMediaItemIndex
-        for (i in player.mediaItemCount - 1 downTo player.currentMediaItemIndex + 2) {
-            if (i != next && player.getMediaItemAt(i).mediaId in drop) {
-                player.removeMediaItem(i)
-                removed++
-            }
-        }
+        val removed = removeQueuedAfterCurrent(drop, spareNext = true)
         // Counts only (AGENTS.md rule 4).
         Timber.tag(TAG).i("STYLE_GATE off-style queued songs left the queue: removed=%d of %d", removed, tail.size)
     }
+}
+
+/**
+ * Row 1423 — removes the songs [ids] queued after the current one in PLAY order (shuffle-aware), highest index first so the indices
+ * read stay valid; never the current one, and never the next one when [spareNext]. Main thread. How many left.
+ */
+private fun MusicService.removeQueuedAfterCurrent(ids: Set<String>, spareNext: Boolean): Int {
+    val upcoming = indicesInPlayOrder(forward = true) ?: return 0
+    val next = upcoming.firstOrNull()
+    val targets = upcoming.filter { !(spareNext && it == next) && player.getMediaItemAt(it).mediaId in ids }.sortedDescending()
+    targets.forEach { player.removeMediaItem(it) }
+    return targets.size
 }
 
 /**
@@ -1700,8 +1710,8 @@ internal fun MusicService.setExactStyleOverride(override: StyleContinuity.Overri
     val exact = override as? StyleContinuity.Override.Exact
     val artist = anchor?.artists?.firstOrNull()?.name
     val collection = iad1tya.echo.music.reco.CollectionContinuation.isCollection(radioAnchorId != null, radioSeedPool.size)
-    val current = player.currentMediaItemIndex
-    val tail = (current + 1 until player.mediaItemCount)
+    // Row 1423: in PLAY order (shuffle-aware), never the current song.
+    val tail = indicesInPlayOrder(forward = true).orEmpty()
         .map { player.getMediaItemAt(it) }
         .filter { it.mediaId in st.gatedIds }
     val generation = queueGeneration
@@ -1720,13 +1730,11 @@ internal fun MusicService.setExactStyleOverride(override: StyleContinuity.Overri
         if (queueGeneration != generation) return@launch
         val keptIds = kept.mapTo(HashSet()) { it.mediaId }
         val drop = tail.map { it.mediaId }.filter { it !in keptIds }.toHashSet()
-        var removed = 0
-        for (i in player.mediaItemCount - 1 downTo player.currentMediaItemIndex + 1) {
-            if (player.getMediaItemAt(i).mediaId in drop) {
-                player.removeMediaItem(i)
-                removed++
-            }
-        }
+        // Row 1423: the next song stays while the crossfade has it preloaded or is fading into it (as dropQueuedOffStyle).
+        val nextBefore = indicesInPlayOrder(forward = true)?.firstOrNull()?.let { player.getMediaItemAt(it).mediaId }
+        val removed = removeQueuedAfterCurrent(drop, spareNext = isCrossfading || fadingPlayer != null || secondaryPlayer != null)
+        val nextAfter = indicesInPlayOrder(forward = true)?.firstOrNull()?.let { player.getMediaItemAt(it).mediaId }
+        if (removed > 0 && nextAfter != nextBefore) scheduleCrossfade()
         Timber.tag(TAG).i("STYLE_GATE override re-judged the queued tail: removed=%d of %d", removed, tail.size)
         if (removed > 0 && !player.hasNextMediaItem()) startRadioSeamlessly()
     }
