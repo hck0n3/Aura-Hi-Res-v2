@@ -75,6 +75,9 @@ class FadeOutTracker {
         if (fadingOut) {
             if (s < episodeMinDb) episodeMinDb = s
             if (s - episodeMinDb >= RECOVER_DB) fadingOut = false
+            // Review of row 1586: a fade keeps falling; a level that settles (a quiet coda after a decrescendo) is a
+            // soft ending, which row 208 keeps whole.
+            if (segDb[HISTORY - 1 - FALL_SEGMENTS] - s < MIN_FALL_DB) fadingOut = false
             return false
         }
         if (!looksLikeFadeOut()) return false

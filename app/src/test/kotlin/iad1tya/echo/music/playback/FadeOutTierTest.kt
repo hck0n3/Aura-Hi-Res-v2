@@ -92,6 +92,22 @@ class FadeOutTierTest {
         for (k in 1..8) assertFalse(t.beatSecond(-10f - 1.5f * k))
     }
 
+    @Test
+    fun `a decrescendo into a quiet coda that stays is no longer a fade-out - review of row 1586`() {
+        val t = FadeOutTracker()
+        repeat(40) { t.beatSecond(-10f) }
+        for (k in 1..6) t.beatSecond(-10f - 1.5f * k)
+        assertTrue(t.fadingOut)
+        repeat(6) { t.beatSecond(-19f) }
+        assertFalse("the level settled: a soft ending, row 208", t.fadingOut)
+    }
+
+    @Test
+    fun `a song known as soft never mixes early - review of row 1586`() {
+        val engine = File(root, "app/src/main/kotlin/com/music/echo/playback/CrossfadeEngine.kt").readText()
+        assertTrue(engine.contains("djMixGenreOf(player.currentMediaItem?.mediaId) != DjGenreTable.GenreClass.SOFT"))
+    }
+
     // ── the planning decision ───────────────────────────────────────────────────────────────────────────────────
 
     @Test

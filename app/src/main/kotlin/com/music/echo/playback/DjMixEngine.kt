@@ -294,7 +294,7 @@ private fun MusicService.djMixLearnGenres(p: Player) {
 }
 
 /** Row 1588: the genre class learned for [id], or UNKNOWN (never looked up on the spot). */
-private fun MusicService.djMixGenreOf(id: String?): DjGenreTable.GenreClass =
+internal fun MusicService.djMixGenreOf(id: String?): DjGenreTable.GenreClass =
     id?.let { djMix.genreClass[it] } ?: DjGenreTable.GenreClass.UNKNOWN
 
 /**

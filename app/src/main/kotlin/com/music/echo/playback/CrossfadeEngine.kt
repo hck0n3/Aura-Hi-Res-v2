@@ -692,7 +692,9 @@ internal fun MusicService.onTailSilenceDetected() {
     val silentNow = proc.isCurrentlySilent()
     val quietNow = proc.isCurrentlyQuiet()
     // Row 1586: a mastered fade-out of full-energy music (never a soft ending) may mix earlier and longer.
-    val fadeOutNow = !silentNow && proc.isCurrentlyFadingOut()
+    // Review of row 1586: never on a song Aura knows as soft (ballad, acoustic, worship…): row 208 keeps its farewell whole.
+    val fadeOutNow = !silentNow && proc.isCurrentlyFadingOut() &&
+        djMixGenreOf(player.currentMediaItem?.mediaId) != DjGenreTable.GenreClass.SOFT
     // Main-hop recheck: if audible content resumed between the audio-thread fire and this hop, that
     // was a mid-tail pause, not the end of the music — keep the detector armed and bail (a LATER
     // episode in the window can still fire).
