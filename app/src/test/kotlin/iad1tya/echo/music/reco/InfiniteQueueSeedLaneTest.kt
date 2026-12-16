@@ -217,6 +217,10 @@ class InfiniteQueueSeedLaneTest {
         assertTrue(lane.contains("exact && languageProven -> if (!matched && !lane.familyFromSeed) 1 else 0"))
         // review M8: that lower step adds no searches or rounds
         assertTrue(gate.contains("val countLane = lane.copy(familyFromSeed = true)"))
+        // Owner 2026-12-16 (row 309): a song proven only by its language is unproven when the seed's family is known; it still counts
+        // toward the searches as before, and the context's own artists and trusted searches keep their match
+        assertTrue(gate.contains("languageOnly = !languageOnly && gateTarget.styles.isNullOrEmpty() && !ownArtist && !trustSearch(fromSearch),"))
+        assertTrue(gate.contains("ContextLane.tier(countLane, judged[i].candidate.copy(languageOnly = false))"))
         // review D2: a list is secular only by the songs whose faith is KNOWN, with a few of them
         assertTrue(gate.contains("knownFaith >= SEED_FAITH_MIN_KNOWN && secular * 2 > knownFaith"))
         assertTrue(gate.contains("return !GenreLane.isChristianGenre(genre) && GenreLane.styleFamily(genre) != GenreLane.STYLE_WORSHIP"))
@@ -261,9 +265,14 @@ class InfiniteQueueSeedLaneTest {
         assertTrue(engine.contains("if (chipWas) standDownChipSteer()"))
         assertTrue(service.contains("_autoplaySelectedChip.value = _autoplayChips.value.firstOrNull { it.kind == AutoplayChip.Kind.RELATED }"))
         // fitAutomix with an active SuggestionFit profile never falls back to misfits
-        val fitAutomix = service.substringAfter("private fun fitAutomix(items: List<MediaItem>): List<MediaItem> {")
+        // owner 2026-12-16 (row 309): judged against the queue's seed, proven-Christian songs out of a secular seed's pool
+        val fitAutomix = service.substringAfter("private suspend fun fitAutomix(items: List<MediaItem>): List<MediaItem> {")
             .substringBefore("\n    }\n")
-        assertTrue(fitAutomix.contains("if (!profile.active) return@runCatching items"))
+        assertTrue(fitAutomix.length in 1..4000)
+        assertTrue(fitAutomix.contains("if (!profile.active) return@runCatching pool"))
+        assertTrue(fitAutomix.contains("val offFaith = if (exactStyle.seedFaith == false) faithMismatchIds(items) else emptySet<String>()"))
+        assertTrue(fitAutomix.contains("val seed = radioSeedPool.ifEmpty { listOfNotNull(radioAnchorMetadata) }.take(60).map { entry(it) }"))
+        assertTrue(fitAutomix.contains("val profile = if (seedProfile.active) seedProfile else {"))
         assertFalse(fitAutomix.contains("if (fitting.isEmpty()) items else fitting"))
         // second review D-2 / M-a: a tapped song's first batch waits for the seed study inside the genre window; one wait per queue
         assertTrue(service.contains("withTimeoutOrNull(ENRICH_BEFORE_SCORE_MS) { enrichJob.join(); seedStudy?.join() }"))

@@ -51,6 +51,18 @@ object GenreCache {
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
+    /** True when [name]'s lookup failed in this session ([enrich] does not ask for it again). */
+    fun failedNow(name: String): Boolean = name.trim().lowercase() in failedThisSession
+
+    /**
+     * Owner 2026-12-16 (Elvis Crespo → música cristiana, row 309): ONE more lookup for an artist whose lookup failed earlier in this
+     * session — the caller allows it once per queue, for the queue's seed artist only. A new failure marks it failed again.
+     */
+    suspend fun retryFailed(context: Context, name: String) {
+        if (!failedThisSession.remove(name.trim().lowercase())) return
+        enrich(context, listOf(name), onlyWifi = true)
+    }
+
     fun snapshot(context: Context): Map<String, String> =
         prefs(context).all.mapNotNull { (k, v) ->
             val g = v as? String

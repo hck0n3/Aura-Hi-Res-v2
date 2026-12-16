@@ -7316,6 +7316,9 @@ class MusicService :
         val inDerivativeMood = !karaokeClosed && nowMeta != null &&
             iad1tya.echo.music.reco.VersionNoise.isDerivative(nowMeta.title, nowMeta.album?.title)
         val skipMemory = exactStyle.quickSkips
+        // Owner 2026-12-16 (Elvis Crespo → música cristiana, row 309): a song whose faith is proven opposite to the queue's seed gets
+        // no lift from taste, co-relation, outside votes or outcomes (any queue, with or without a context profile); never dropped.
+        val faithOff = if (keepOrder) emptySet<String>() else faithMismatchIds(filtered)
         var skipDemoted = 0
         var versionDemoted = 0
         // Precompute the sort key ONCE per item: calling rnd inside the comparator would make it inconsistent
@@ -7364,10 +7367,11 @@ class MusicService :
             // One vote per outside source that also names the candidate's artist.
             // Never for a candidate the genre steer just pushed back for a known off-context genre.
             val offGenre = iad1tya.echo.music.reco.ContextProfile.blocksExploration(ctx, ctxLane)
-            val deezerVote = if (m == null || offGenre) 0 else listOf(deezerRelated, listenBrainzRelated).count { related ->
+            val offFaith = mi.mediaId in faithOff
+            val deezerVote = if (m == null || offGenre || offFaith) 0 else listOf(deezerRelated, listenBrainzRelated).count { related ->
                 related.isNotEmpty() && m.artists.any { iad1tya.echo.music.reco.DeezerRelated.key(it.name) in related }
             }
-            val pull = TailRerank.pull(taste, coRel)
+            val pull = TailRerank.pull(taste, coRel).let { if (offFaith) it.coerceAtMost(0.0) else it }
             // See [deprioritized]: dominates every other term so a sunk off-context candidate can never be
             // lifted back into the head by the pull cap or the exploration quota.
             val sunk = if (m != null && m.id in deprioritized) 1000.0 else 0.0
@@ -7381,7 +7385,7 @@ class MusicService :
             // back against it (row 1219), a badly received one still sinks.
             val learned = if (!strictNoRepeat || keepOrder) 0.0
             else (m?.artists?.firstOrNull()?.name?.trim()?.lowercase()?.let { queueOutcomes[it] } ?: 0.0)
-                .let { if (focus == SmartQueueFocus.DISCOVER || offGenre) it.coerceAtMost(0.0) else it }
+                .let { if (focus == SmartQueueFocus.DISCOVER || offGenre || offFaith) it.coerceAtMost(0.0) else it }
             val focusTerm = if (focus == SmartQueueFocus.BALANCED || m == null || p == null) 0.0
             else SmartQueueFocus.term(focus, SmartQueueFocus.isKnown(m.artists.map { it.name }, p::isKnownArtist))
             // What these two bring forward shares the pull's cap: together they never move a song further than before.
@@ -7694,23 +7698,35 @@ class MusicService :
      * belong (another style, another language, secular songs in a Christian queue) is left out. When the queue says nothing the pool is
      * returned as it came; with an active profile, misfits are never returned (the section may be empty).
      */
-    private fun fitAutomix(items: List<MediaItem>): List<MediaItem> {
+    private suspend fun fitAutomix(items: List<MediaItem>): List<MediaItem> {
         if (items.isEmpty()) return items
+        // Owner 2026-12-16 (Elvis Crespo → música cristiana, row 309): with the queue's seed known secular, a song proven Christian
+        // ([faithMismatchIds]: proven evidence only, never a name) is not offered here either.
+        val offFaith = if (exactStyle.seedFaith == false) faithMismatchIds(items) else emptySet<String>()
+        val pool = if (offFaith.isEmpty()) items else items.filter { it.mediaId !in offFaith }
         return runCatching {
-            val queued = (0 until player.mediaItemCount).take(60).mapNotNull { i ->
-                val m = player.getMediaItemAt(i).metadata ?: return@mapNotNull null
+            fun entry(m: iad1tya.echo.music.models.MediaMetadata) =
                 iad1tya.echo.music.reco.SuggestionFit.Entry(m.title, m.artists.map { it.name }, m.album?.title)
+            val genres = iad1tya.echo.music.reco.GenreCache.snapshot(this)
+            // Owner 2026-12-16 (rows 309/587): judged against what the queue STARTED from (its list, or the song it continues), not the
+            // live queue, which may already have drifted; the live queue only when the seed alone is too small to say anything.
+            val seed = radioSeedPool.ifEmpty { listOfNotNull(radioAnchorMetadata) }.take(60).map { entry(it) }
+            val seedProfile = iad1tya.echo.music.reco.SuggestionFit.profileOf(seed, genres)
+            val profile = if (seedProfile.active) seedProfile else {
+                val queued = (0 until player.mediaItemCount).take(60).mapNotNull { i ->
+                    player.getMediaItemAt(i).metadata?.let { entry(it) }
+                }
+                iad1tya.echo.music.reco.SuggestionFit.profileOf(queued, genres)
             }
-            val profile = iad1tya.echo.music.reco.SuggestionFit.profileOf(queued, iad1tya.echo.music.reco.GenreCache.snapshot(this))
-            if (!profile.active) return@runCatching items
-            items.filter { mi ->
+            if (!profile.active) return@runCatching pool
+            pool.filter { mi ->
                 val m = mi.metadata ?: return@filter true
                 iad1tya.echo.music.reco.SuggestionFit.fits(
                     profile,
                     iad1tya.echo.music.reco.SuggestionFit.Entry(m.title, m.artists.map { it.name }, m.album?.title),
                 )
             }
-        }.getOrDefault(items)
+        }.getOrDefault(pool)
     }
 
     fun getAutomix(playlistId: String) {

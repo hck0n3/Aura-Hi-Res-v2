@@ -298,6 +298,11 @@ object ContextLane {
          * no family («música cristiana»), and nothing says its family — its language match proves nothing about the genre.
          */
         val genericUnknown: Boolean = false,
+        /**
+         * Owner 2026-12-16 (Elvis Crespo → música cristiana, row 309): its MATCH says only that its language is the lane's — the
+         * context named no style, and it is neither one of the context's own artists nor a result of a search the queue trusts.
+         */
+        val languageOnly: Boolean = false,
     )
 
     /**
@@ -323,7 +328,10 @@ object ContextLane {
         val familySame = lane.families.isNotEmpty() && c.family != null && !lane.stylesKnown
         // Owner 2026-12-02 («rap cristiano y me puso salsa»): a song a generic search brought, of unknown family, is unproven
         // (filler only) — the radio of the context, its own artists and a style or family search keep their match.
-        val matched = c.verdict == StyleContinuity.Verdict.MATCH && !c.genericUnknown
+        // Owner 2026-12-16 (row 309): with the seed's families known and no style, the language alone proves nothing about the genre —
+        // a song of unknown family is unproven (step 2), never excluded (rows 39/41).
+        val languageAlone = c.languageOnly && c.family == null && lane.familyFromSeed && lane.families.isNotEmpty() && !lane.stylesKnown
+        val matched = c.verdict == StyleContinuity.Verdict.MATCH && !c.genericUnknown && !languageAlone
         val exact = matched || familySame
         // «Proven» = the lane asks no language, or the candidate's evidence says it. A hint of ANOTHER language
         // proves nothing either way (it never excludes), so it only keeps the candidate out of the best steps.
