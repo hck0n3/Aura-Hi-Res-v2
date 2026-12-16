@@ -197,6 +197,16 @@ class GuestProfileGuardTest {
         assertTrue(complete.indexOf("if (iad1tya.echo.music.utils.GuestProfile.active) {") in 0 until complete.indexOf("prefs[InnerTubeCookieKey] = cookie"))
     }
 
+    @Test
+    fun `the language the guest picks never becomes the owner's`() {
+        // Row 1354: the app_prefs mirror read in attachBaseContext has a key per profile.
+        assertTrue(main("utils/Utils.kt").contains("fun appLanguageMirrorKey(): String = GuestProfile.prefsName(\"app_language\")"))
+        assertTrue(main("App.kt").contains(".putString(iad1tya.echo.music.utils.appLanguageMirrorKey(), appLanguage"))
+        assertTrue(main("ui/screens/settings/ContentSettings.kt").contains(".putString(iad1tya.echo.music.utils.appLanguageMirrorKey(), it).commit()"))
+        assertFalse(main("App.kt").contains(".putString(\"app_language\""))
+        assertTrue(main("utils/GuestProfile.kt").contains("remove(prefsNameFor(\"app_language\", guest = true))"))
+    }
+
     // ── Switching ─────────────────────────────────────────────────────────────────────────────────
 
     @Test

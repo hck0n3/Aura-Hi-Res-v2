@@ -2569,7 +2569,7 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
                         // No explicit in-app language => follow the device/system locale, not a
                         // forced "es". resolveAppLanguageTag() resolves SYSTEM_DEFAULT live to the
                         // real device locale, which also keeps search gl/hl on the device locale.
-                        .putString("app_language", appLanguage?.takeUnless { it == SYSTEM_DEFAULT } ?: SYSTEM_DEFAULT)
+                        .putString(iad1tya.echo.music.utils.appLanguageMirrorKey(), appLanguage?.takeUnless { it == SYSTEM_DEFAULT } ?: SYSTEM_DEFAULT)
                         .apply()
                     val systemLocale = Locale.getDefault()
                     val effectiveAppLocale = appLanguage

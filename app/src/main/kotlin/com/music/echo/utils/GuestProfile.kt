@@ -145,6 +145,9 @@ object GuestProfile {
                 ?.filter { it.name.endsWith("$GUEST_PREFS_SUFFIX.xml") }
                 ?.forEach { app.deleteSharedPreferences(it.name.removeSuffix(".xml")) }
         }
+        runCatching {
+            app.getSharedPreferences("app_prefs", Context.MODE_PRIVATE).edit().remove(prefsNameFor("app_language", guest = true)).commit()
+        }
         listOf(app.filesDir, app.noBackupFilesDir, File(app.noBackupFilesDir, iad1tya.echo.music.cloud.RcloneConfigFiles.DIR))
             .forEach { base -> runCatching { File(base, GUEST_DIR).takeIf { it.exists() }?.deleteRecursively() } }
     }
