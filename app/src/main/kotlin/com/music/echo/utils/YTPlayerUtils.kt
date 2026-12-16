@@ -506,6 +506,9 @@ object YTPlayerUtils {
         // Registry 811 (owner H6b): this resolve took the per-network saver pick (NetworkStreamQuality). Stamped into
         // songUrlCache so a URL resolved on one network is not reused for a new play on the other.
         val networkSaver: Boolean = false,
+        // Row 1452: streamUrl is the extractor's (NewPipe) link, not the /player answer's. Stamped into songUrlCache so a refused
+        // link counts against the extractor only when it was the extractor's (NewPipeRefusals).
+        val fromNewPipe: Boolean = false,
     )
 
     /**
@@ -645,7 +648,8 @@ object YTPlayerUtils {
         timing.dbMs = preResolveDbMs
         try {
             // T21 (row 983, part 1): the extraction starts now, alongside /player (and the visitor wait).
-            timing.earlyNewPipe = startEarlyNewPipe(videoId)
+            // Row 1453 (battery): an id whose extractor links are being refused does not start an extraction nobody takes.
+            timing.earlyNewPipe = if (NewPipeRefusals.skip(videoId)) null else startEarlyNewPipe(videoId)
             awaitVisitorDataBriefly()
             val saverAudio = networkAwareQuality &&
                 iad1tya.echo.music.playback.NetworkStreamQuality.saverForCurrentNetwork(connectivityManager)
@@ -822,6 +826,8 @@ object YTPlayerUtils {
         timing: ResolveTiming,
     ): Result<PlaybackData>? {
         val error = failed.exceptionOrNull() as? StreamResolutionException ?: return null
+        // Row 1453: the extractor's links of this id are being refused right now (NewPipeRefusals), so its rescue link would be too.
+        if (NewPipeRefusals.skip(videoId)) return null
         val startedMs = SystemClock.elapsedRealtime()
         val streams = kotlinx.coroutines.withTimeoutOrNull(NEWPIPE_RESCUE_TIMEOUT_MS) {
             // T21 (row 983, part 1): no client took the early extraction — it is the one this rescue would start.
@@ -842,6 +848,7 @@ object YTPlayerUtils {
         Timber.tag(TAG).i("NEWPIPE_AUDIO_RESCUE id=%s itag=%d after '%s' (%dms)", videoId, itag, error.javaClass.simpleName, tookMs)
         PlaybackLogManager.log(PlaybackLogLevel.INFO, "NEWPIPE_AUDIO_RESCUE", "id=$videoId itag=$itag ${tookMs}ms")
         timing.winner = "newpipe"
+        timing.urlSource = "newpipe" // row 1453
         // A success also ends the «this session is being refused» streak that [identityRejections] was counting.
         identityRejections.recordSuccess()
         val format = PlayerResponse.StreamingData.Format(
@@ -874,6 +881,7 @@ object YTPlayerUtils {
                 format = format,
                 streamUrl = url,
                 streamExpiresInSeconds = CapturedStream.expiresInSeconds(url, System.currentTimeMillis() / 1000),
+                fromNewPipe = true, // row 1452
             ),
         )
     }
@@ -1220,6 +1228,7 @@ object YTPlayerUtils {
         val mainPlaybackTracking = mainPlayerResponse?.playbackTracking
         var format: PlayerResponse.StreamingData.Format? = null
         var streamUrl: String? = null
+        var streamFromNewPipe = false // row 1452: who gave [streamUrl]
         var streamExpiresInSeconds: Int? = null
         var streamPlayerResponse: PlayerResponse? = null
         // Carries the most recent real playability reason seen while iterating clients, so an
@@ -1395,6 +1404,7 @@ object YTPlayerUtils {
                 val urlStartMs = SystemClock.elapsedRealtime()
                 val urlResult = findUrlOrNull(format, videoId, responseToUse, skipNewPipe = wasOriginallyAgeRestricted, earlyNewPipe = timing?.earlyNewPipe)
                 streamUrl = urlResult?.url
+                streamFromNewPipe = urlResult?.nAlreadyDeobfuscated == true
                 timing?.let { it.urlMs += SystemClock.elapsedRealtime() - urlStartMs }
                 if (streamUrl == null) {
                     // Distinguishes, without logging the URL/cipher itself: "format had nothing to
@@ -1634,6 +1644,7 @@ object YTPlayerUtils {
             format,
             streamUrl,
             streamExpiresInSeconds,
+            fromNewPipe = streamFromNewPipe,
         )
     }.onFailure { e ->
         // HALLAZGO-056: teardown cancellations (scope left the composition, track skipped, preview
@@ -2141,6 +2152,7 @@ object YTPlayerUtils {
         private val skipUntil = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
         fun note(videoId: String, nowMs: Long = SystemClock.elapsedRealtime()) {
+            prune(nowMs)
             val previous = lastRefusalAt.put(videoId, nowMs)
             if (previous != null && nowMs - previous < REFUSAL_WINDOW_MS && !skip(videoId, nowMs)) {
                 skipUntil[videoId] = nowMs + SKIP_MS
@@ -2150,6 +2162,14 @@ object YTPlayerUtils {
 
         fun skip(videoId: String, nowMs: Long = SystemClock.elapsedRealtime()): Boolean =
             (skipUntil[videoId] ?: return false) > nowMs
+
+        /** Row 1454: both maps grew for the whole session; past [PRUNE_ABOVE] ids, what can no longer matter is forgotten. */
+        private fun prune(nowMs: Long) {
+            if (lastRefusalAt.size > PRUNE_ABOVE) lastRefusalAt.values.removeAll { nowMs - it >= REFUSAL_WINDOW_MS }
+            if (skipUntil.size > PRUNE_ABOVE) skipUntil.values.removeAll { it <= nowMs }
+        }
+
+        internal const val PRUNE_ABOVE = 256
 
         /**
          * Row 1450 (owner 2026-12-16, beta1 log: FETCH 403 `c=VISIONOS`, DEAD_URL_REFRESH, the refresh resolved and the

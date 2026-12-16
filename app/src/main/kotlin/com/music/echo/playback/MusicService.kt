@@ -1788,6 +1788,9 @@ class MusicService :
         // Registry 811 (owner H6b): the per-network tier this URL was resolved at (PlaybackData.networkSaver).
         // null = written without one; NetworkStreamQuality.reusable then keeps the old behaviour (always reusable).
         val networkSaver: Boolean? = null,
+        // Row 1452: the link is the extractor's (PlaybackData.fromNewPipe). null = unknown (restored from disk): a refusal of it
+        // is then taken as the extractor's, as before this field.
+        val fromNewPipe: Boolean? = null,
     )
 
     internal val songUrlCache = java.util.concurrent.ConcurrentHashMap<String, CachedStream>()
@@ -11285,7 +11288,9 @@ class MusicService :
             PlaybackErrorClassifier.isExpiredUrlError(error) -> {
                 Timber.tag(TAG).d("Expired URL (403) detected, refreshing stream URL")
                 logErrorBranch("expired_403", mediaId, error)
-                mediaId?.let { iad1tya.echo.music.utils.YTPlayerUtils.NewPipeRefusals.note(it) }
+                // Row 1452: only a refused EXTRACTOR link counts against the extractor.
+                mediaId?.takeIf { songUrlCache[it]?.fromNewPipe != false }
+                    ?.let { iad1tya.echo.music.utils.YTPlayerUtils.NewPipeRefusals.note(it) }
                 handleExpiredUrlError(mediaId)
                 return
             }
@@ -12480,11 +12485,17 @@ class MusicService :
                 // Row 1450: the client the refused link names (`c=`, e.g. VISIONOS from the extractor); never the query itself.
                 val refusedClient = songUrlCache[key]?.url
                     ?.let { runCatching { android.net.Uri.parse(it).getQueryParameter("c") }.getOrNull() }
+                // Row 1452: who gave the refused link (unknown = the extractor, as in row 1450). A refused /player link must not
+                // force the retry onto another /player link and skip the extractor that may work.
+                val refusedFromNewPipe = songUrlCache[key]?.fromNewPipe != false
                 songUrlCache.remove(key)
                 deadLinkItags[key] = itag to android.os.SystemClock.elapsedRealtime()
                 // Row 1450: the retry below takes YouTube's own link, not another extractor link of the kind just refused.
-                iad1tya.echo.music.utils.YTPlayerUtils.NewPipeRefusals.refusedInPlace(key)
-                Timber.tag(TAG).i("DEAD_URL_REFRESH id=%s c=%s itag=%s retry=player_link", key, refusedClient ?: "-", itag)
+                if (refusedFromNewPipe) iad1tya.echo.music.utils.YTPlayerUtils.NewPipeRefusals.refusedInPlace(key)
+                Timber.tag(TAG).i(
+                    "DEAD_URL_REFRESH id=%s c=%s itag=%s retry=%s",
+                    key, refusedClient ?: "-", itag, if (refusedFromNewPipe) "player_link" else "fresh",
+                )
                 true
             },
         )
@@ -14663,6 +14674,7 @@ class MusicService :
                                 delivered = preQuality,
                                 requested = resolveQuality,
                                 networkSaver = data.networkSaver,
+                                fromNewPipe = data.fromNewPipe,
                             )
                             Timber.tag(TAG).d("Preloaded stream for $mediaId")
 

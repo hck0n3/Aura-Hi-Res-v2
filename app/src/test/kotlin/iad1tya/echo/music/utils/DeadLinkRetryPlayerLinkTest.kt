@@ -56,11 +56,66 @@ class DeadLinkRetryPlayerLinkTest {
     fun `the dead-link policy wiring uses the in-place refusal and logs the refused client`() {
         val service = read("app/src/main/kotlin/com/music/echo/playback/MusicService.kt")
         val policy = service.substringAfter("StreamLoadErrorPolicy { key ->").substringBefore("\n            },\n")
-        assertTrue(policy.contains("iad1tya.echo.music.utils.YTPlayerUtils.NewPipeRefusals.refusedInPlace(key)"))
+        // Row 1452: only when the refused link was the extractor's (unknown = as row 1450); a refused /player link retries fresh.
+        assertTrue(policy.contains("if (refusedFromNewPipe) iad1tya.echo.music.utils.YTPlayerUtils.NewPipeRefusals.refusedInPlace(key)"))
         assertFalse(policy.contains("NewPipeRefusals.note(key)"))
-        assertTrue(policy.contains("\"DEAD_URL_REFRESH id=%s c=%s itag=%s retry=player_link\""))
-        // The refused link's client is read BEFORE the entry is forgotten.
+        assertTrue(policy.contains("\"DEAD_URL_REFRESH id=%s c=%s itag=%s retry=%s\""))
+        assertTrue(policy.contains("if (refusedFromNewPipe) \"player_link\" else \"fresh\""))
+        // The refused link's client and source are read BEFORE the entry is forgotten.
         assertTrue(policy.indexOf("val refusedClient = songUrlCache[key]?.url") in 0 until policy.indexOf("songUrlCache.remove(key)"))
+        assertTrue(policy.indexOf("val refusedFromNewPipe = songUrlCache[key]?.fromNewPipe != false") in 0 until policy.indexOf("songUrlCache.remove(key)"))
+    }
+
+    @Test
+    fun `the main player's 403 counts against the extractor only for an extractor link`() {
+        val service = read("app/src/main/kotlin/com/music/echo/playback/MusicService.kt")
+        val branch = service.substringAfter("PlaybackErrorClassifier.isExpiredUrlError(error) -> {").substringBefore("handleExpiredUrlError(mediaId)")
+        assertTrue(branch.contains("mediaId?.takeIf { songUrlCache[it]?.fromNewPipe != false }"))
+        assertTrue(branch.contains("?.let { iad1tya.echo.music.utils.YTPlayerUtils.NewPipeRefusals.note(it) }"))
+    }
+
+    @Test
+    fun `who gave the link travels from the resolve into every cache entry`() {
+        val utils = read("app/src/main/kotlin/com/music/echo/utils/YTPlayerUtils.kt")
+        assertTrue(utils.contains("streamFromNewPipe = urlResult?.nAlreadyDeobfuscated == true"))
+        assertTrue(utils.contains("fromNewPipe = streamFromNewPipe,"))
+        val rescue = utils.substringAfter("private suspend fun newPipeAudioRescue(").substringBefore("private const val NEWPIPE_RESCUE_TIMEOUT_MS")
+        assertTrue(rescue.contains("fromNewPipe = true, // row 1452"))
+        val service = read("app/src/main/kotlin/com/music/echo/playback/MusicService.kt")
+        assertTrue("preload", service.contains("fromNewPipe = data.fromNewPipe,"))
+        val resolution = read("app/src/main/kotlin/com/music/echo/playback/StreamResolution.kt")
+        assertTrue("refresh-ahead", resolution.contains("fromNewPipe = playback.fromNewPipe,"))
+        assertTrue("resolver", resolution.contains("fromNewPipe = nonNullPlayback.fromNewPipe,"))
+    }
+
+    @Test
+    fun `while the extractor is skipped for an id, neither the rescue nor the early extraction runs`() {
+        val utils = read("app/src/main/kotlin/com/music/echo/utils/YTPlayerUtils.kt")
+        val rescue = utils.substringAfter("private suspend fun newPipeAudioRescue(").substringBefore("private const val NEWPIPE_RESCUE_TIMEOUT_MS")
+        val skip = rescue.indexOf("if (NewPipeRefusals.skip(videoId)) return null")
+        assertTrue(skip in 0 until rescue.indexOf("extractNewPipe(videoId)"))
+        assertTrue(rescue.contains("timing.urlSource = \"newpipe\" // row 1453"))
+        assertTrue(utils.contains("timing.earlyNewPipe = if (NewPipeRefusals.skip(videoId)) null else startEarlyNewPipe(videoId)"))
+    }
+
+    @Test
+    fun `the refusal maps forget what can no longer matter once they grow`() {
+        val refusals = YTPlayerUtils.NewPipeRefusals
+        fun size(name: String): Int {
+            val f = refusals.javaClass.getDeclaredField(name)
+            f.isAccessible = true
+            return (f.get(refusals) as Map<*, *>).size
+        }
+        val t0 = 50_000_000L
+        val n = YTPlayerUtils.NewPipeRefusals.PRUNE_ABOVE + 10
+        for (i in 0 until n) refusals.refusedInPlace("prune$i", t0)
+        assertTrue(size("lastRefusalAt") >= n)
+        // 30 min later every one of those is past its window: the next refusal clears them.
+        refusals.note("pruneLater", t0 + 30L * 60_000L)
+        assertTrue(size("lastRefusalAt") <= YTPlayerUtils.NewPipeRefusals.PRUNE_ABOVE)
+        refusals.note("pruneLater2", t0 + 30L * 60_000L)
+        assertTrue(size("skipUntil") <= YTPlayerUtils.NewPipeRefusals.PRUNE_ABOVE)
+        assertFalse(refusals.skip("prune0", t0 + 30L * 60_000L))
     }
 
     @Test
