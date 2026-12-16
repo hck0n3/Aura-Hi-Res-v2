@@ -820,6 +820,13 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             val prefs = withContext(Dispatchers.IO) { dataStore.data.first() }
             if (refreshEnabled != null) return@launch
+            // Row 1384 (review): a TV, car or box without a touchscreen keeps the old behaviour on these screens (no request);
+            // a mode change can black an HDMI screen, and echomusicApp's own rule for them sets the rate once it composes.
+            if (iad1tya.echo.music.utils.DeviceForm.isTvOrCar(this@MainActivity) ||
+                !packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_TOUCHSCREEN)
+            ) {
+                return@launch
+            }
             val highPerfTvOrCar = prefs[iad1tya.echo.music.constants.HighPerformanceModeKey] == true &&
                 iad1tya.echo.music.utils.DeviceForm.isTvOrCar(this@MainActivity)
             refreshEnabled = (prefs[EnableHighRefreshRateKey] ?: true) && !highPerfTvOrCar

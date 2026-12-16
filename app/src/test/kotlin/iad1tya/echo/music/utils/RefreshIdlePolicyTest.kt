@@ -155,6 +155,8 @@ class RefreshIdlePolicyTest {
         assertTrue("the composition wins once it asserts", create.contains("if (refreshEnabled != null) return@launch"))
         assertTrue(create.contains("refreshEnabled = (prefs[EnableHighRefreshRateKey] ?: true) && !highPerfTvOrCar"))
         assertTrue(create.contains("reapplyRefreshRate()"))
+        // Row 1384: no early request on a TV, a car or a box without a touchscreen.
+        assertTrue(create.contains("!packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_TOUCHSCREEN)"))
     }
 
     // ── The wiring ──
