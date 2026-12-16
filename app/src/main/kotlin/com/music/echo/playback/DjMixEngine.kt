@@ -163,11 +163,20 @@ internal fun MusicService.djMixOnRetire(fp: Player, trailingUs: Long): Long {
 }
 
 /**
- * Row 1471 — from [performCrossfadeSwap], once per natural crossfade: one log line with what this blend does (ids and
- * numbers only). Punto 2, the bass swap, runs in the fade loop whenever the DJ filters do ([djOn]).
+ * Row 1471 — from [performCrossfadeSwap], once per natural crossfade: what this blend does, and one log line with it
+ * (ids and numbers only). Punto 2, the bass swap, runs in the fade loop whenever the DJ filters do ([djOn]); punto 3
+ * (row 1472) trims a louder incoming song to the outgoing one's level while nothing else levels them.
  */
-internal fun MusicService.djMixOnFadeStart(djOn: Boolean) {
-    if (!djOn) return
-    val outId = fadingPlayer?.currentMediaItem?.mediaId ?: "?"
-    traceCrossfade("dj-mix", "in=${player.currentMediaItem?.mediaId} bassSwap=1", id = outId)
+internal fun MusicService.djMixOnFadeStart(djOn: Boolean): DjFadePlan {
+    if (!djOn) return DjFadePlan()
+    val outId = fadingPlayer?.currentMediaItem?.mediaId
+    val inId = player.currentMediaItem?.mediaId
+    val trimDb = DjMixPlanning.incomingTrimDb(
+        outLoudnessDb = outId?.let { loudnessHintCache[it] },
+        inLoudnessDb = inId?.let { loudnessHintCache[it] },
+        levelled = safeVolumeEnabledHint,
+        unknownDb = iad1tya.echo.music.eq.audio.DEFAULT_UNKNOWN_LOUDNESS_DB,
+    )
+    traceCrossfade("dj-mix", "in=$inId bassSwap=1 trimDb=$trimDb", id = outId ?: "?")
+    return DjFadePlan(incomingTrimDb = trimDb)
 }

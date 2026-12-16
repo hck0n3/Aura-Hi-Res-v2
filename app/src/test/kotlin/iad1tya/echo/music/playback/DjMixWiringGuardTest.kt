@@ -74,9 +74,19 @@ class DjMixWiringGuardTest {
         assertTrue(outSide.contains("djOut?.bassShelf(DjMixCurves.outgoingBassShelfDb(outP)) // row 1471: bass swap"))
         val inSide = engine.substringAfter("if (!djInReleased) {").substringBefore("}")
         assertTrue(inSide.contains("djIn?.bassShelf(DjMixCurves.incomingBassShelfDb(inP)) // row 1471: bass swap"))
-        assertTrue(engine.contains("    djMixOnFadeStart(djOn) // row 1471"))
+        assertTrue(engine.contains("    val djFade = djMixOnFadeStart(djOn) // rows 1471-1472"))
         // A sweep that starts from off (a manual DJ change, row 1307) never inherits a crossfade's bass cut.
         assertTrue(processor.contains("if (filterType == FilterType.OFF) bassShelfDb = 0f"))
         assertTrue(processor.contains("private const val STATE_PER_CHANNEL = 12"))
+    }
+
+    @Test
+    fun `punto 3 - a louder incoming song is trimmed in the fade loop only when Volumen seguro does not level them`() {
+        assertTrue(engine.contains("player.volume = startVolume * fadeIn * xfHeadroom * sleepFadeGain * djFade.incomingGain(inP) // row 1472"))
+        assertTrue("the outgoing side is untouched", engine.contains("fp?.volume = startVolume * fadeOut * xfHeadroom * sleepFadeGain\n"))
+        val start = fn(dj, "internal fun MusicService.djMixOnFadeStart(djOn: Boolean): DjFadePlan {")
+        assertTrue(start.contains("if (!djOn) return DjFadePlan()"))
+        assertTrue(start.contains("levelled = safeVolumeEnabledHint,"))
+        assertTrue(start.contains("unknownDb = iad1tya.echo.music.eq.audio.DEFAULT_UNKNOWN_LOUDNESS_DB,"))
     }
 }

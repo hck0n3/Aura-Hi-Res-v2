@@ -1337,7 +1337,7 @@ internal fun MusicService.performCrossfadeSwap() {
         djOut?.stop()
         djIn?.stop()
     }
-    djMixOnFadeStart(djOn) // row 1471
+    val djFade = djMixOnFadeStart(djOn) // rows 1471-1472
     // Row 1180 (reviews 2 and 3): nothing cancels the fade job on a skip mid-fade (only onDestroy does). A song change,
     // or a user seek/skip, on the incoming player releases ITS filter (dry ramp) and ends its sweep; the outgoing keeps
     // its low-pass to the end of its own fade (snapping it back to full band would put it on top of the chosen song).
@@ -1451,7 +1451,7 @@ internal fun MusicService.performCrossfadeSwap() {
 
                 try {
                     // Both players smoothly fade without needing to dynamically duck their headroom
-                    player.volume = startVolume * fadeIn * xfHeadroom * sleepFadeGain
+                    player.volume = startVolume * fadeIn * xfHeadroom * sleepFadeGain * djFade.incomingGain(inP) // row 1472
                     fp?.volume = startVolume * fadeOut * xfHeadroom * sleepFadeGain
                 } catch (e: Exception) { break }
                 if (djOn) {

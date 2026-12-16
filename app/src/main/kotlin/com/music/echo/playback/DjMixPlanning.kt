@@ -1,6 +1,8 @@
 package iad1tya.echo.music.playback
 
 import iad1tya.echo.music.playback.audio.DjAudioProbe
+import iad1tya.echo.music.playback.audio.DjMixCurves
+import kotlin.math.pow
 
 /** Row 1470: the pure decisions of DjMixEngine.kt, kept apart for unit tests. */
 internal object DjMixPlanning {
@@ -20,4 +22,38 @@ internal object DjMixPlanning {
     /** The tail the crossfade anchors to: the exact silent tail, or the measured music end when that is longer. */
     fun anchoredTailUs(trailingUs: Long, relTailMs: Long): Long =
         if (relTailMs >= 0L) maxOf(trailingUs, relTailMs * 1_000L) else trailingUs
+
+    /** Row 1472: a louder incoming song is trimmed by at most this much during the blend. */
+    const val MAX_TRIM_DB = 6f
+
+    /** Row 1472: a difference smaller than this is left alone (loudness values are not that exact). */
+    const val MIN_TRIM_DB = 1f
+
+    /**
+     * Row 1472 (punto 3): how much quieter the incoming song enters so it matches the outgoing one — only when nothing
+     * else levels them ([levelled]: Volumen seguro, which brings every song to the same reference, row 912) and both
+     * loudness values are real ([unknownDb] is the app's guess for a song without one). Attenuate-only: never louder than
+     * the song itself, so never a clip. YouTube convention: a higher value is a louder song.
+     */
+    fun incomingTrimDb(outLoudnessDb: Double?, inLoudnessDb: Double?, levelled: Boolean, unknownDb: Double): Float {
+        if (levelled || outLoudnessDb == null || inLoudnessDb == null) return 0f
+        if (outLoudnessDb == unknownDb || inLoudnessDb == unknownDb) return 0f
+        val louder = (inLoudnessDb - outLoudnessDb).toFloat()
+        return if (louder < MIN_TRIM_DB) 0f else -louder.coerceAtMost(MAX_TRIM_DB)
+    }
+
+    /**
+     * Row 1472: the incoming song's extra gain at its own fade progress [p]: the full trim while the two songs share the
+     * blend, then eased back to 0 dB by its end, so the song settles at its own level without a step.
+     */
+    fun trimGain(trimDb: Float, p: Float): Float {
+        if (trimDb >= 0f) return 1f
+        val ease = DjMixCurves.smoothstep((p - 0.5f) / 0.5f)
+        return 10f.pow(trimDb * (1f - ease) / 20f)
+    }
+}
+
+/** Row 1471/1472: what one natural crossfade does on top of the DJ sweep (decided once, at the swap). */
+internal class DjFadePlan(val incomingTrimDb: Float = 0f) {
+    fun incomingGain(p: Float): Float = DjMixPlanning.trimGain(incomingTrimDb, p)
 }
