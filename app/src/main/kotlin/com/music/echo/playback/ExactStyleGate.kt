@@ -824,7 +824,13 @@ internal suspend fun MusicService.exactStyleFilter(
             ),
         )
         val family = familyFor(t, known)
-        return Judged(verdict, ContextLane.Candidate(verdict, evidence, family, christian, genericUnknown = genericSearch && family == null))
+        return Judged(
+            verdict,
+            ContextLane.Candidate(
+                verdict, evidence, family, christian, genericUnknown = genericSearch && family == null,
+                languageOnly = !languageOnly && gateTarget.styles.isNullOrEmpty() && !ownArtist && !trustSearch(fromSearch),
+            ),
+        )
     }
 
     suspend fun laneFillPage(artists: List<Pair<String, String?>>, ok: (String) -> Boolean) =
@@ -864,7 +870,9 @@ internal suspend fun MusicService.exactStyleFilter(
     // A heard song never counts (row 650/655); the first clause is the plain count, the second adds only what those two reviews add.
     fun exactCount(): Int = judged.indices.count { i ->
         all[i].mediaId !in heardInBatch && ContextLane.tier(lane, judged[i].candidate) == 0 ||
-            all[i].mediaId !in heardInBatch && ContextLane.tier(countLane, judged[i].candidate).let { if (styleFree) it != null else it == 0 }
+            all[i].mediaId !in heardInBatch &&
+                // Owner 2026-12-16: a song proven only by its language ranks lower (row 309) but still counts here: no more searches.
+                ContextLane.tier(countLane, judged[i].candidate.copy(languageOnly = false)).let { if (styleFree) it != null else it == 0 }
     }
     // Row 503: a Christian context may still SEARCH at the relaxed levels (it asks for Christian songs, never for
     // anything else), so the faith gate never starves the queue.
