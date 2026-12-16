@@ -59,4 +59,14 @@ class ColdStartIntroGuardTest {
         assertTrue(theme.contains("android:windowSplashScreenAnimatedIcon\" tools:ignore=\"NewApi\">@drawable/aura_splash_blank"))
         assertTrue(theme.contains("android:windowBackground\">#000000"))
     }
+
+    @Test
+    fun intro_is_only_the_double_pulse() {
+        // Row 1530 (owner 2026-12-16): only the logo's two beats, then the app — a short clip and a short cap.
+        val clip = File(root, "app/src/main/res/raw/aura_intro.mp4")
+        assertTrue("clip too large for a 1.35 s intro", clip.length() < 300_000L)
+        val intro = File(root, "app/src/main/kotlin/com/music/echo/ui/screens/AuraColdStartIntro.kt").readText()
+        val cap = Regex("INTRO_MAX_MS = ([0-9_]+)L").find(intro)!!.groupValues[1].replace("_", "").toLong()
+        assertTrue("cap $cap ms keeps the app waiting after the two beats", cap <= 2_500L)
+    }
 }

@@ -48,17 +48,20 @@ import kotlinx.coroutines.launch
  * greys were taken down to black and its edges feathered into it), so nothing marks where the square video ends.
  */
 private val IntroGround = Color.Black
-private const val INTRO_MAX_MS = 4_200L
+private const val INTRO_MAX_MS = 2_200L
 private const val INTRO_START_MS = 6_000L
 private const val INTRO_FADE_MS = 700
 
 /**
- * Owner 2026-12-16: the Aura animation he chose (res/raw/aura_intro.mp4, his video cut to 3.5 s so the animation ends, with its sound) when the app
- * opens from fully closed. [content] is the app, drawn underneath from the start; the intro covers it, then fades away when the
+ * Owner 2026-12-16: the Aura animation he chose (res/raw/aura_intro.mp4) when the app opens from fully closed. Later the same day:
+ * «solo la parte donde palpita dos veces con el sonido y luego entra la app» — the clip is now only his video's 2.15–3.50 s
+ * (1.35 s: the logo's two beats with their two sound hits, then it settles), with a 0.12 s fade-in from black; the app enters after it.
+ * The opening animation that came before the beats is gone on purpose.
+ * [content] is the app, drawn underneath from the start; the intro covers it, then fades away when the
  * video ends (or at [INTRO_MAX_MS], or on a tap, or at once if the video cannot play). The square video keeps its proportions in
  * portrait and landscape (the shorter side), its edges blend into [IntroGround] around it. A SurfaceView, so the frames reach the screen in step with
  * the sound even while the app underneath is still starting (a texture view waits for the busy main thread and falls behind the audio).
- * One-off, 3 s: nothing per frame once it is gone (rule 7).
+ * One-off, under 2 s: nothing per frame once it is gone (rule 7).
  */
 @Composable
 fun AuraColdStartIntro(play: Boolean, content: @Composable () -> Unit) {
