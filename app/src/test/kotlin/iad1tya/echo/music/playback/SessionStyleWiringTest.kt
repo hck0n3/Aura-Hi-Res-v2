@@ -112,11 +112,13 @@ class SessionStyleWiringTest {
         assertTrue(mixes.contains("val seedFit = iad1tya.echo.music.reco.SuggestionFit.seedProfile("))
         assertTrue(mixes.contains("iad1tya.echo.music.reco.SuggestionFit.fits(\n                                        seedFit,"))
         val picks = home.substringAfter("private suspend fun getQuickPicks() {").substringBefore("private suspend fun communityWanted()")
-        assertTrue(picks.contains("val seedFit = iad1tya.echo.music.reco.SuggestionFit.seedProfile("))
+        // Row 1431 (review of row 1412): the seed's profile now comes through QuickPicksFit (its own, else the taste's language and faith).
+        assertTrue(picks.contains("iad1tya.echo.music.reco.SuggestionFit.seedProfile(entryOf(seed), genres, knowledge),"))
+        assertTrue(picks.contains("val seedFit = fit.seedFit(seed)"))
         assertTrue(picks.contains("if (!iad1tya.echo.music.reco.SuggestionFit.fits(\n                                        seedFit,"))
         val weekly = main("reco/WeeklyDiscoveryWorker.kt")
         assertTrue(weekly.contains("styleShare = SuggestionFit.TASTE_STYLE_SHARE"))
-        assertTrue(weekly.contains("if (!SuggestionFit.fits(fit, metaEntry(meta))) return"))
+        assertTrue(weekly.contains("if (judged && !SuggestionFit.fits(fit, metaEntry(meta))) {"))
         assertTrue(weekly.contains("val perSeed = RecoTasteSeeds.fallbackSeeds(seeds).map { seed -> seedFit(seed) to youTubeRelated(seed.id) }"))
         val ai = main("reco/AutoRecoPlaylistWorker.kt")
         assertTrue(ai.contains("if (!SuggestionFit.fits(tasteFit, metaEntry(metadata))) continue"))
@@ -124,6 +126,52 @@ class SessionStyleWiringTest {
         // None of them asks the network for it: stored knowledge only.
         for (src in listOf(weekly, ai)) assertFalse(src.contains("ensureStyles("))
         assertFalse(home.contains("ensureStyles("))
+    }
+
+    // Row 1430 (review of row 1413; owner 2026-12-16: keep real mixed tastes, unknown never counts against a song, nothing comes
+    // out empty because of the filter).
+    @Test
+    fun `the weekly discovery and the AI list read the taste as a taste and never judge an unknown seed by its style clusters`() {
+        val weekly = main("reco/WeeklyDiscoveryWorker.kt")
+        val ai = main("reco/AutoRecoPlaylistWorker.kt")
+        for (src in listOf(weekly, ai)) {
+            assertTrue(src.contains("styleShare = SuggestionFit.TASTE_STYLE_SHARE,\n            taste = true,"))
+            assertFalse(src.contains("takeIf { it.judges } ?: tasteFit"))
+        }
+        assertTrue(weekly.contains("SuggestionFit.seedOrTaste(SuggestionFit.seedProfile(songEntry(seed), fitGenres, fitKnowledge), tasteFit)"))
+        assertTrue(ai.contains("SuggestionFit.seedOrTaste(SuggestionFit.seedProfile(songEntry(seed), genreSnap, fitKnowledge), tasteFit)"))
+        // The weekly list below its minimum takes back what only its language held out, and logs a count only.
+        assertTrue(weekly.contains("if (SuggestionFit.fits(SuggestionFit.withoutLanguage(fit), metaEntry(meta))) offer(meta, judged = false)"))
+        assertTrue(weekly.contains("fitDropped.putIfAbsent(meta.id, meta to fit)"))
+        assertTrue(weekly.contains("fit_dropped=%d"))
+    }
+
+    // Row 1431 (review of row 1412; owner 2026-12-16: keep the user's genre, language and faith in every feature that picks
+    // music, keep real mixed tastes, unknown never counts against a song, nothing comes out empty because of the filter).
+    @Test
+    fun `Para ti judges its whole shelf, an unknown seed keeps only the taste's language and faith, and nothing goes empty`() {
+        val home = main("viewmodels/HomeViewModel.kt")
+        val picks = home.substringAfter("private suspend fun getQuickPicks() {").substringBefore("private suspend fun communityWanted()")
+        // The local pool (related_song_map) by the seed each song came from, else the taste; the forgotten favourites by the taste.
+        assertTrue(picks.contains("val fit = quickPicksFit(relatedSongs.map { it.id })"))
+        assertTrue(picks.contains("val related = relatedSongs.filter { fit.keeps(it) }"))
+        assertTrue(picks.contains("val old = forgottenAll.filter { fit.keepsTaste(it) }.take(8)"))
+        assertTrue(picks.contains("if (related.isEmpty() && old.isEmpty()) relatedSongs to forgottenAll.take(8) else related to old"))
+        assertTrue(picks.contains("val combinedPool = (relatedSongs + forgotten + ytSimilar)\n                            .filter { it.id !in heldOut }"))
+        assertTrue(picks.contains("val localPool = (relatedKept + forgotten).distinctBy { it.id }"))
+        assertTrue(picks.contains("return seeds.any { iad1tya.echo.music.reco.SuggestionFit.fits(seedFit(it), entry) }"))
+        assertTrue(picks.contains("val seedsOf = maps.groupBy({ it.relatedSongId }, { seeds[it.songId] })"))
+        assertTrue(picks.contains("styleShare = iad1tya.echo.music.reco.SuggestionFit.TASTE_STYLE_SHARE, taste = true,"))
+        // «Lo último que escuchaste»: the last song's related keep its profile; never blank.
+        assertTrue(picks.contains("related.filter { iad1tya.echo.music.reco.SuggestionFit.fits(seedFit, QuickPicksFit.entryOf(it)) }"))
+        assertTrue(picks.contains("quickPicks.value = fitted.ifEmpty { related }.take(20)"))
+        // Off the main thread.
+        assertTrue(picks.contains("private suspend fun quickPicksFit(relatedIds: List<String>): QuickPicksFit = kotlinx.coroutines.withContext(Dispatchers.IO) {"))
+        val dao = File(root, "app/src/main/kotlin/com/music/echo/db/DatabaseDao.kt").readText()
+        assertTrue(dao.contains("@Query(\"SELECT * FROM related_song_map WHERE relatedSongId IN (:relatedIds)\")"))
+        // «Mix diario»: a seed whose picks all fall to the filter keeps its related as they came.
+        val mixes = home.substringAfter("private suspend fun getDailyMixes() {").substringBefore("private suspend fun getQuickPicks() {")
+        assertTrue(mixes.contains("val picks = pick(fitting).ifEmpty { pick(recommendations) }"))
     }
 
     @Test

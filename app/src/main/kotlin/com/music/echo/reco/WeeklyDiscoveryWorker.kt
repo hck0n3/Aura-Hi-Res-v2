@@ -176,14 +176,21 @@ class WeeklyDiscoveryWorker(
         fun songEntry(song: iad1tya.echo.music.db.entities.Song) = SuggestionFit.Entry(song.song.title, song.artists.map { it.name }, song.album?.title)
         val tasteFit = SuggestionFit.profileOf(
             seeds.map { songEntry(it.item) }, fitGenres, knowledge = fitKnowledge, styleShare = SuggestionFit.TASTE_STYLE_SHARE,
+            taste = true,
         )
+        // Row 1430: a seed nothing is known about keeps only the language(s) and faith of the user's taste, not its style clusters.
         fun seedFit(seed: iad1tya.echo.music.db.entities.Song): SuggestionFit.Profile =
-            SuggestionFit.seedProfile(songEntry(seed), fitGenres, fitKnowledge).takeIf { it.judges } ?: tasteFit
+            SuggestionFit.seedOrTaste(SuggestionFit.seedProfile(songEntry(seed), fitGenres, fitKnowledge), tasteFit)
 
         val candidates = ArrayList<WeeklyDiscoveryPlan.Candidate>()
         val metadata = HashMap<String, MediaMetadata>()
-        fun offer(meta: MediaMetadata, fit: SuggestionFit.Profile = tasteFit) {
-            if (!SuggestionFit.fits(fit, metaEntry(meta))) return
+        // Row 1430: what the fit held back, to re-offer when the week would otherwise fall below its minimum.
+        val fitDropped = LinkedHashMap<String, Pair<MediaMetadata, SuggestionFit.Profile>>()
+        fun offer(meta: MediaMetadata, fit: SuggestionFit.Profile = tasteFit, judged: Boolean = true) {
+            if (judged && !SuggestionFit.fits(fit, metaEntry(meta))) {
+                fitDropped.putIfAbsent(meta.id, meta to fit)
+                return
+            }
             if (metadata.putIfAbsent(meta.id, meta) != null) return
             candidates += WeeklyDiscoveryPlan.Candidate(
                 id = meta.id,
@@ -232,12 +239,21 @@ class WeeklyDiscoveryWorker(
         }
         val fromAi = candidates.size - fromYouTube - fromSecondHop
 
+        // Row 1430: still below the minimum — the songs held back only by their LANGUAGE come back (never a known other style or
+        // faith), so the filter alone never leaves the user without this week's list.
+        if (planned.size < MIN_SONGS) {
+            for ((meta, fit) in fitDropped.values) {
+                if (SuggestionFit.fits(SuggestionFit.withoutLanguage(fit), metaEntry(meta))) offer(meta, judged = false)
+            }
+            planned = plan()
+        }
+
         val week = WeekKey.of(now.toLocalDate())
         if (planned.size < MIN_SONGS) {
             // Too little to call it this week's list: keep the last good one.
             Timber.tag(TAG).i(
-                "WEEKLY kept_last week=%s planned=%d yt=%d yt_hop2=%d ai=%d requests=%d",
-                week, planned.size, fromYouTube, fromSecondHop, fromAi, requests,
+                "WEEKLY kept_last week=%s planned=%d yt=%d yt_hop2=%d ai=%d requests=%d fit_dropped=%d",
+                week, planned.size, fromYouTube, fromSecondHop, fromAi, requests, fitDropped.size,
             )
             return
         }
@@ -261,8 +277,9 @@ class WeeklyDiscoveryWorker(
             it[WeeklyDiscoveryHistoryKey] = WeeklyDiscoveryPlan.pushHistory(it[WeeklyDiscoveryHistoryKey], planned.map { c -> c.id })
         }
         Timber.tag(TAG).i(
-            "WEEKLY refreshed week=%s songs=%d new_artists=%d yt=%d yt_hop2=%d ai=%d requests=%d",
+            "WEEKLY refreshed week=%s songs=%d new_artists=%d yt=%d yt_hop2=%d ai=%d requests=%d fit_dropped=%d",
             week, planned.size, planned.count { c -> c.artistNames.none(isKnownArtist) }, fromYouTube, fromSecondHop, fromAi, requests,
+            fitDropped.size,
         )
         AuraListHomePin.pinOnce(applicationContext, database, PLAYLIST_ID, name)
     }

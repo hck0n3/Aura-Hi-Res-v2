@@ -1815,6 +1815,10 @@ interface DatabaseDao {
     @Query("SELECT COUNT(1) FROM related_song_map WHERE songId = :songId LIMIT 1")
     fun hasRelatedSongs(songId: String): Boolean
 
+    /** Row 1431: which of the user's songs each related song came from (the seeds «Para ti» judges its local pool by). */
+    @Query("SELECT * FROM related_song_map WHERE relatedSongId IN (:relatedIds)")
+    suspend fun relatedSeedMaps(relatedIds: List<String>): List<RelatedSongMap>
+
     @Transaction
     @Query(
         "SELECT song.* FROM (SELECT * from related_song_map GROUP BY relatedSongId) map JOIN song ON song.id = map.relatedSongId where songId = :songId",
