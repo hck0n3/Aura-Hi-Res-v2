@@ -308,7 +308,7 @@ pantalla y resetea la barra superior (`MainActivity.kt:1358-1362`, `:1503-1507`)
 > - **APP**: las mismas 7 filas, en el mismo orden y con el mismo destino, con cuadrado de color; «Acerca de» con la versión.
 
 > **Modo invitado (fila 1316, dueño 2026-12-16)** — en las dos versiones de la hoja (la clásica, que es también la de la TV
-> desde «Cuenta», y la «C · Dial»), primera fila de **«App»**: **«Modo invitado»** *(hardcoded)* — desc. «Un perfil nuevo que
+> desde «Cuenta», y la «C · Dial»), primera fila de **«App»**: **«Modo invitado»** *(`R.string.guest_mode`, inglés y español desde 2026-12-16)* — desc. «Un perfil nuevo que
 > no toca tu cuenta ni tus recomendaciones» → confirmación (`GuestModeConfirmDialog`, la ventana `AuraAlertDialog` de siempre:
 > «Cancelar» / «Entrar») → la app se reinicia como invitado. Con el invitado activo la misma fila dice **«Salir del modo
 > invitado»** — desc. «Volver a tu perfil y a tu cuenta» → confirmación («Cancelar» / «Salir»; avisa de que lo del invitado se
@@ -598,7 +598,7 @@ teclado.
 ### Tarjeta flotante de actualización y «Novedades» tras actualizar — NUEVO 2026-12-14, fila 1244
 
 **Desde la fila 1244 el arranque ya NO abre la pantalla «Actualizar»:** si hay versión nueva sale esta tarjeta abajo. La pantalla
-sigue entera (Ajustes ▸ Actualizaciones y el aviso de la notificación la abren igual que antes) y comparte con la tarjeta la misma
+sigue entera (Ajustes ▸ Actualizaciones la abre igual que antes; **desde el 2026-12-16 el aviso de la notificación ya no la abre**: abre la app y sale la tarjeta, salvo en las compilaciones foss, que no pueden instalar y siguen abriendo la pantalla) y comparte con la tarjeta la misma
 descarga. Textos en `res/values*/updater_strings.xml` (`update_card_*`, `whats_new_sheet_*`, `update_done_*`), con español.
 **Revisión de la fila 1244:** en las compilaciones que no pueden pedir instalar apps (foss) no hay tarjeta y el arranque abre la
 pantalla «Actualizar» como antes. La tarjeta tampoco sale en las pantallas que ocupan toda la ventana (bienvenida, Modo ambiente,
@@ -7635,3 +7635,15 @@ abre la fila «Pedir música» de Inicio B (fila 1123).
 | … ▸ al abrir | Chispa y «PEDIR MÚSICA»; «Describe un momento y empieza a sonar» en grande; el campo como barra de cristal con el **micrófono** (su ventana «Escuchando…» con Cancelar / OK, igual) y **«Empezar»** en el ▶ festoneado de Inicio (apagado sin texto, el giro mientras busca; el Enter del teclado también envía); **«No encontré nada para eso…»** bajo el campo; **«Todo / Conocido / Descubrir»** como píldoras sólidas; las **sugerencias** (las 2 personales + 6 al azar, sin repetir las de «Pedir de nuevo») como tarjetas: la de «Algo parecido a …» con la portada de lo que sonaba, las demás con su color; **«Pedir de nuevo»** en filas sobre el negro (tocar repite, ✕ quita una, **«Borrar todo»**). |
 | … ▸ buscando | «BUSCANDO MÚSICA…», lo pedido en grande, **«7 de 12 listas»** con su barra cuando se sabe el total, **«Cancelar»** (devuelve lo que sonaba). Lo que sonaba se pausa mientras busca, como antes. |
 | … ▸ resultado | Una portada: **la de la primera canción**, de borde a borde, fundida a negro (la maqueta dibujaba un mosaico de 4; la fila 1236 manda una sola portada). «Sonando: …» en grande, «N canciones», el **aviso del filtro**, **«Guardar como lista»** (botón blanco) / **«Completando la lista…»** / **«Guardada en tu biblioteca»**, **«Pequeña / Grande»**, **✕** arriba a la derecha (cierra el resultado), las canciones con portada (tocar pone la lista desde esa), **«Ver las N» / «Ver menos»** con la **✕ por canción** y la nota de editar. Al **deslizar**, la **2.ª opción** con su propia portada: hasta 8 canciones, **«+N más»**, **«Escuchar esta opción»**, **«Guardar como lista» / «Guardada…»** y **«Buscando otra opción…»** / «no encontré otra opción»; puntos de página y «Desliza para ver otra opción». Con un resultado el campo pasa al pie de la página y, al bajar, debajo del resultado siguen las píldoras, «Pedir de nuevo» y las sugerencias (el orden del texto aprobado; al abrir, como la maqueta, las sugerencias van antes que «Pedir de nuevo»). Con TalkBack, mientras la página está abierta no se puede salir de ella hacia Inicio, el mini reproductor o las pestañas de debajo (como con la hoja). |
+
+## Anexo 2026-12-16: lo añadido ese día (órdenes del dueño; no se quitó ni se ocultó nada)
+
+| Elemento | Dónde | Qué hace |
+|---|---|---|
+| **Animación de inicio** (el vídeo de Aura del dueño, 3,5 s con sonido, filas 1356-1357) | Al abrir la app cuando estaba cerrada del todo (no si ya sonaba música) | Pantalla negra con el vídeo cuadrado centrado (lado corto de la pantalla, sin estirarse, en vertical y en horizontal, bordes fundidos al negro); al terminar se desvanece y deja ver la app. Un toque la salta. En Android 12+ el arranque del sistema es negro y sin icono, así que solo se ve el vídeo. `ui/screens/AuraColdStartIntro.kt` |
+| Tarjeta **«Que la música no se corte»** en el paso de permisos de la bienvenida | Bienvenida ▸ Permisos (no en TV; solo si Aura sigue con optimización de batería) | «Permitir» abre el aviso del sistema y al volver sigue en Aura; muestra «Concedido» o «Sin conceder» con reintento; nunca bloquea «Continuar». `ui/screens/welcome/WelcomePermissionsScreen.kt` |
+| Toque en la **notificación de actualización** | Notificación del sistema | Abre la app y la tarjeta flotante ofrece la versión; ya no abre la pantalla «Actualizar» (foss sí, porque no puede instalar). `MainActivity.kt` |
+| Fila **«Vídeo»** de Compartir / Descargar | Hoja de compartir o descargar una canción con vídeo | Mientras comprueba si se puede, muestra el círculo de carga como mucho 30 s; después queda disponible igualmente (si la exportación falla, lo avisa). `ui/utils/ExportFormatChooser.kt` |
+| Canción tocada en **Búsqueda** | Resultados, vista «Todo», búsqueda en vivo y sin conexión | Empieza su propia cola inteligente a partir de esa canción (ya no encola todos los resultados). Las secciones de artista de la búsqueda sin conexión siguen encolando al artista. |
+| **Modo invitado** (texto en inglés y español) | Menú del avatar ▸ «Modo invitado» / «Salir del modo invitado»; distintivo «Invitado» arriba | Perfil aparte que se borra al salir (filas 1316, 1350-1354). |
+
