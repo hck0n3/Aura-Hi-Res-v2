@@ -1,8 +1,12 @@
 package iad1tya.echo.music.utils
 
+import android.content.Context
+import android.widget.Toast
 import com.music.innertube.YouTube
 import com.music.innertube.utils.completed
+import iad1tya.echo.music.R
 import iad1tya.echo.music.db.MusicDatabase
+import iad1tya.echo.music.db.entities.PlaylistEntity
 import iad1tya.echo.music.db.entities.PlaylistSongMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -12,6 +16,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import timber.log.Timber
 import java.time.LocalDateTime
 
@@ -65,12 +70,44 @@ object RemotePlaylistEdits {
         }
     }
 
+    /** What removing songs from a list does with its account copy (owner 2026-12-16, row 1440). */
+    enum class SongRemoval {
+        /** Aura only: no account copy, or one this session may not or cannot change. */
+        APP_ONLY,
+
+        /** The user's own list on the signed-in account: ask «¿también de tu cuenta de Google?». */
+        ASK,
+
+        /** Aura's own copy of a Spotify list: the upload pass keeps it equal to the app anyway (row 833), so no question. */
+        ACCOUNT,
+    }
+
+    /**
+     * Pure. [accountWritesAllowed] = signed in and not the guest profile. A list someone else owns cannot be edited on the
+     * account, so it is never asked about: the song leaves Aura only (and stays out, [PlaylistLocalRemovals]).
+     */
+    fun songRemoval(playlist: PlaylistEntity?, accountWritesAllowed: Boolean): SongRemoval = when {
+        playlist == null || playlist.browseId == null -> SongRemoval.APP_ONLY
+        !accountWritesAllowed -> SongRemoval.APP_ONLY
+        playlist.id.startsWith("SPOTIFY_") -> SongRemoval.ACCOUNT
+        !playlist.isEditable -> SongRemoval.APP_ONLY
+        else -> SongRemoval.ASK
+    }
+
     /**
      * Borra [maps] (filas de UNA playlist local) en YouTube si esa playlist está sincronizada, sin
      * bloquear a quien llama. Llama a esto JUNTO al borrado local, no en su lugar.
+     * [alsoOnAccount] = false («Solo de Aura», row 1440): the account is not touched and the songs are kept out of the
+     * next sync ([PlaylistLocalRemovals]). With [context], a removal the account did not complete is said in a toast.
      */
-    fun removeInBackground(database: MusicDatabase, maps: List<PlaylistSongMap>) {
+    fun removeInBackground(
+        database: MusicDatabase,
+        maps: List<PlaylistSongMap>,
+        alsoOnAccount: Boolean = true,
+        context: Context? = null,
+    ) {
         val localPlaylistId = maps.firstOrNull()?.playlistId ?: return
+        val appContext = context?.applicationContext
         scope.launch {
             try {
                 val playlist = database.playlist(localPlaylistId).first()?.playlist ?: return@launch
@@ -78,11 +115,27 @@ object RemotePlaylistEdits {
                 // stands down instead of rebuilding the playlist from a remote copy that still has the song.
                 database.update(playlist.copy(lastUpdateTime = LocalDateTime.now()))
                 val browseId = playlist.browseId ?: return@launch
-                order.withLock { remove(browseId, maps) }
+                // Row 1440: «Solo de Aura», and the guest profile never writes to an account.
+                if (!alsoOnAccount || GuestProfile.active) {
+                    appContext?.let { PlaylistLocalRemovals.add(it, localPlaylistId, maps.map { m -> m.songId }) }
+                    Timber.i("PLAYLIST_REMOTE_remove app only: count=%d", maps.size)
+                    return@launch
+                }
+                val complete = order.withLock { remove(browseId, maps) }
+                if (!complete && appContext != null) {
+                    withContext(Dispatchers.Main) {
+                        Toast.makeText(appContext, appContext.getString(R.string.remove_from_account_failed), Toast.LENGTH_LONG).show()
+                    }
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Timber.w("PLAYLIST_REMOTE_remove failed: %s", privacySafeSummary(e))
+                if (alsoOnAccount && appContext != null) {
+                    withContext(Dispatchers.Main) {
+                        Toast.makeText(appContext, appContext.getString(R.string.remove_from_account_failed), Toast.LENGTH_LONG).show()
+                    }
+                }
             }
         }
     }
@@ -148,7 +201,8 @@ object RemotePlaylistEdits {
         }
     }
 
-    private suspend fun remove(browseId: String, maps: List<PlaylistSongMap>) {
+    /** True when every entry was removed on the account. */
+    private suspend fun remove(browseId: String, maps: List<PlaylistSongMap>): Boolean {
         val remote = if (maps.any { it.setVideoId == null }) {
             YouTube.playlist(browseId).completed().getOrNull()?.songs
                 ?.map { it.id to it.setVideoId }
@@ -179,8 +233,9 @@ object RemotePlaylistEdits {
                 "PLAYLIST_REMOTE_remove incomplete: requested=%d unresolved=%d failed=%d",
                 maps.size, unresolved, failed,
             )
-        } else {
-            Timber.i("PLAYLIST_REMOTE_remove ok: count=%d", maps.size)
+            return false
         }
+        Timber.i("PLAYLIST_REMOTE_remove ok: count=%d", maps.size)
+        return true
     }
 }

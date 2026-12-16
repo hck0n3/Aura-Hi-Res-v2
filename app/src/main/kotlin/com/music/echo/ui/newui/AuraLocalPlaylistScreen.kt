@@ -469,9 +469,25 @@ fun AuraLocalPlaylistScreen(
         )
     }
 
+    // Row 1440: the swipe's answer goes back to the swiped row (null = «Cancelar»); the question lives here so it outlives it.
+    var swipeRemoval by remember { mutableStateOf<((Boolean?) -> Unit)?>(null) }
+    val removeSwipedSong = iad1tya.echo.music.ui.component.rememberPlaylistSongRemover(
+        onRemove = { _, alsoOnAccount ->
+            swipeRemoval?.invoke(alsoOnAccount)
+            swipeRemoval = null
+        },
+        onCancel = {
+            swipeRemoval?.invoke(null)
+            swipeRemoval = null
+        },
+    )
+
     var showDeletePlaylistDialog by remember { mutableStateOf(false) }
+    val accountWritesAllowed = iad1tya.echo.music.ui.component.rememberAccountWritesAllowed()
     if (showDeletePlaylistDialog) {
-        val ytBrowseId = playlist?.playlist?.browseId
+        val listBrowseId = playlist?.playlist?.browseId
+        // Row 1440: the account option only when signed in and not the guest profile; otherwise this deletes from Aura only.
+        val ytBrowseId = listBrowseId?.takeIf { accountWritesAllowed }
 
         // Local delete only: removes the playlist from the app, never from YouTube. A SYNCED playlist
         // keeps its row as a tombstone (bookmarkedAt = null) instead of being deleted — the account
@@ -486,6 +502,8 @@ fun AuraLocalPlaylistScreen(
                     if (it.playlist.browseId != null && !alsoDeletedRemotely) {
                         update(it.playlist.copy(bookmarkedAt = null))
                     } else {
+                        // Row 1440: a saved list someone else owns leaves the account by being un-saved (as in PlaylistMenu).
+                        if (alsoDeletedRemotely && !it.playlist.isEditable && it.playlist.bookmarkedAt != null) update(it.playlist.toggleLike())
                         delete(it.playlist)
                     }
                 }
@@ -506,7 +524,7 @@ fun AuraLocalPlaylistScreen(
 
                 // Local-only playlist: SAY SO. Without this the missing "delete from YouTube too"
                 // option reads as a broken dialog instead of what it is.
-                if (ytBrowseId == null) {
+                if (listBrowseId == null) {
                     Spacer(Modifier.height(8.dp))
                     Text(
                         text = stringResource(R.string.delete_playlist_only_local_note),
@@ -521,10 +539,12 @@ fun AuraLocalPlaylistScreen(
                     TextButton(
                         onClick = {
                             ActionLog.tap(ActionId.LPL_DELETE_ALSO_YOUTUBE)
+                            val ownList = playlist?.playlist?.isEditable != false
                             deletePlaylistLocally(true)
                             // Owner 2026-12-12: «le doy que sí y no lo elimina». popBackStack below clears this screen's view
                             // model, cancelling the request; the next sync then brought the list back.
-                            context.applicationScope.launch(Dispatchers.IO) {
+                            // Row 1440: only the owner's own list can be deleted on the account; a saved one was un-saved above.
+                            if (ownList) context.applicationScope.launch(Dispatchers.IO) {
                                 // Surface a remote failure: fire-and-forget made a YouTube rejection
                                 // look like success (the playlist vanished locally either way).
                                 YouTube.deletePlaylist(ytBrowseId).onFailure { e ->
@@ -922,15 +942,15 @@ fun AuraLocalPlaylistScreen(
                 ReorderableItem(state = reorderableState, key = song.map.id) {
                     val currentItem by rememberUpdatedState(song)
 
-                    fun deleteFromPlaylist() {
+                    fun deleteFromPlaylist(alsoOnAccount: Boolean) {
                         // Captured BEFORE the delete below mutates/removes the row, so Undo can
                         // re-insert the same songId at the same local position. Since row 345 the Undo also
                         // puts the song back in the YouTube copy (RemotePlaylistEdits.restoreInBackground).
                         val removedMap = currentItem.map
                         database.transaction {
                             // Row 343: remove on YouTube too (setVideoId from the row, or resolved remotely) and
-                            // stamp the edit so an in-flight sync does not put the song back.
-                            iad1tya.echo.music.utils.RemotePlaylistEdits.removeInBackground(this, listOf(removedMap))
+                            // stamp the edit so an in-flight sync does not put the song back. Row 1440: only when chosen.
+                            iad1tya.echo.music.utils.RemotePlaylistEdits.removeInBackground(this, listOf(removedMap), alsoOnAccount, context)
                             move(currentItem.map.playlistId, currentItem.map.position, Int.MAX_VALUE)
                             delete(currentItem.map.copy(position = Int.MAX_VALUE))
                             playlist?.playlist?.let { update(it.copy(lastUpdateTime = LocalDateTime.now())) }
@@ -942,13 +962,21 @@ fun AuraLocalPlaylistScreen(
                                 duration = SnackbarDuration.Short,
                             )
                             if (result == SnackbarResult.ActionPerformed) {
-                                // Row 345: the removal already reached YouTube, so the undo must too — or the next
-                                // sync takes the song out again. The old entry id is gone; the next sync refills it.
-                                val restored = removedMap.copy(id = 0, setVideoId = null)
-                                database.query {
-                                    insert(restored)
+                                if (alsoOnAccount) {
+                                    // Row 345: the removal already reached YouTube, so the undo must too — or the next
+                                    // sync takes the song out again. The old entry id is gone; the next sync refills it.
+                                    val restored = removedMap.copy(id = 0, setVideoId = null)
+                                    database.query {
+                                        insert(restored)
+                                    }
+                                    iad1tya.echo.music.utils.RemotePlaylistEdits.restoreInBackground(database, restored)
+                                } else {
+                                    // Row 1440: «Solo de Aura» left the account entry in place, so the row comes back with
+                                    // its entry id and the account is not touched.
+                                    database.query {
+                                        insert(removedMap.copy(id = 0))
+                                    }
                                 }
-                                iad1tya.echo.music.utils.RemotePlaylistEdits.restoreInBackground(database, restored)
                             }
                         }
                     }
@@ -984,7 +1012,15 @@ fun AuraLocalPlaylistScreen(
                                 )
                         ) {
                             processedDismiss = true
-                            deleteFromPlaylist()
+                            // Row 1440: asked first on the user's own list on his account; «Cancelar» puts the row back.
+                            swipeRemoval = { choice ->
+                                if (choice == null) {
+                                    coroutineScope.launch { dismissBoxState.reset() }
+                                } else {
+                                    deleteFromPlaylist(choice)
+                                }
+                            }
+                            removeSwipedSong(listOf(currentItem.map))
                         }
                         if (dv == SwipeToDismissBoxValue.Settled) processedDismiss = false
                     }

@@ -1976,10 +1976,10 @@ class SyncUtils @Inject constructor(
                     return@onSuccess
                 }
                 try {
-                    val songs = page.songs.map(SongItem::toMediaMetadata)
-                    Timber.d("syncPlaylist: Fetched ${songs.size} songs from remote")
+                    val fetched = page.songs.map(SongItem::toMediaMetadata)
+                    Timber.d("syncPlaylist: Fetched ${fetched.size} songs from remote")
 
-                    if (songs.isEmpty()) {
+                    if (fetched.isEmpty()) {
                         // Do NOT clear the local playlist here. A successful-but-empty response is almost
                         // always a transient/anomalous fetch, and wiping the local copy permanently loses
                         // the user's songs. Leave the local playlist untouched.
@@ -1990,14 +1990,18 @@ class SyncUtils @Inject constructor(
                     // Row 840: the rebuild below replaces the local rows, so it needs the WHOLE remote list. A read cut
                     // short (`songsContinuation != null`) leaves the local playlist as it is until a read reaches the end.
                     if (page.songsContinuation != null) {
-                        Timber.w("syncPlaylist: remote list incomplete (%d read); leaving local playlist intact", songs.size)
+                        Timber.w("syncPlaylist: remote list incomplete (%d read); leaving local playlist intact", fetched.size)
                         return@onSuccess
                     }
 
-                    val remoteIds = songs.map { it.id }
                     val localRows = database.playlistSongs(playlistId).first()
                         .sortedBy { it.map.position }
                     val localIds = localRows.map { it.song.id }
+                    // Row 1440 (owner 2026-12-16): songs removed «Solo de Aura» stay out of the local list while the account
+                    // copy keeps them; one the local list has again is no longer hidden.
+                    val hiddenLocally = PlaylistLocalRemovals.hidden(context, playlistId, localIds)
+                    val songs = if (hiddenLocally.isEmpty()) fetched else fetched.filter { it.id !in hiddenLocally }
+                    val remoteIds = songs.map { it.id }
 
                     if (remoteIds == localIds) {
                         // Row 343: rows added from the app carry no setVideoId (YouTube's id of that entry),
@@ -2056,6 +2060,7 @@ class SyncUtils @Inject constructor(
                     // reads inside the transaction). This whole playlist rebuild is already one transaction,
                     // so Room still emits a single time — the win here is dropping the N+1 reads.
                     val existing = loadExistingSongs(remoteIds)
+                    PlaylistLocalRemovals.keepOnly(context, playlistId, hiddenLocally)
                     database.withTransaction {
                         database.clearPlaylist(playlistId)
                         songs.forEachIndexed { idx, song ->

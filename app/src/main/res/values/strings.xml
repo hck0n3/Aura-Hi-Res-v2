@@ -144,6 +144,11 @@
     <string name="delete_playlist_local_only">Delete from the app only</string>
     <string name="delete_playlist_only_local_note">This playlist only exists in Aura (it is not synced with your Google account), so there is nothing to delete there.</string>
     <string name="delete_playlist_youtube_failed">The playlist was deleted from the app, but your Google account rejected deleting it.</string>
+    <string name="remove_from_account_title">Remove from your Google account too?</string>
+    <string name="remove_from_account_body">This playlist is also on your Google account. With «Only from Aura» it stays there.</string>
+    <string name="remove_app_only">Only from Aura</string>
+    <string name="remove_app_and_account">From Aura and your Google account</string>
+    <string name="remove_from_account_failed">Removed from Aura, but your Google account did not remove it.</string>
     <string name="you_might_also_like">Related Playlist</string>
 
     <!-- Button -->

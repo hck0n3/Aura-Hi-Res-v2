@@ -1,0 +1,133 @@
+package iad1tya.echo.music.ui.component
+
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.music.innertube.utils.parseCookieString
+import iad1tya.echo.music.LocalDatabase
+import iad1tya.echo.music.R
+import iad1tya.echo.music.constants.InnerTubeCookieKey
+import iad1tya.echo.music.db.entities.PlaylistSongMap
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
+import iad1tya.echo.music.utils.GuestProfile
+import iad1tya.echo.music.utils.RemotePlaylistEdits
+import iad1tya.echo.music.utils.rememberPreference
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+
+/** Signed into the account (the same SAPISID gate as the playlist menu) and not the guest profile, which never writes to it. */
+@Composable
+fun rememberAccountWritesAllowed(): Boolean {
+    val (innerTubeCookie) = rememberPreference(InnerTubeCookieKey, "")
+    return remember(innerTubeCookie) {
+        !GuestProfile.active && "SAPISID" in parseCookieString(innerTubeCookie)
+    }
+}
+
+/**
+ * Owner 2026-12-16 (registry row 1440): «cada vez que borro algo de las listas, que me pregunte si también quiero borrarlo de
+ * YouTube». Removing songs from his own list that is also on his account asks «Solo de Aura» / «De Aura y de tu cuenta de
+ * Google» / «Cancelar»; every other list removes them without asking ([RemotePlaylistEdits.songRemoval]).
+ *
+ * Returns the function to call with the rows to remove (rows of ONE list). [onRemove] runs once the answer is known, with
+ * whether the account copy goes too; [onCancel] when the question is cancelled. Same dialog on the phone and the TV
+ * ([DefaultDialog] takes the TV window there).
+ */
+@Composable
+fun rememberPlaylistSongRemover(
+    onRemove: (maps: List<PlaylistSongMap>, alsoOnAccount: Boolean) -> Unit,
+    onCancel: () -> Unit = {},
+): (List<PlaylistSongMap>) -> Unit {
+    val database = LocalDatabase.current
+    val scope = rememberCoroutineScope()
+    val latestAllowed by rememberUpdatedState(rememberAccountWritesAllowed())
+    val latestOnRemove by rememberUpdatedState(onRemove)
+    val latestOnCancel by rememberUpdatedState(onCancel)
+    var pending by remember { mutableStateOf<List<PlaylistSongMap>?>(null) }
+
+    pending?.let { maps ->
+        RemoveFromAccountDialog(
+            onAppOnly = {
+                ActionLog.tap(ActionId.PLSONG_REMOVE_APP_ONLY)
+                pending = null
+                latestOnRemove(maps, false)
+            },
+            onAppAndAccount = {
+                ActionLog.tap(ActionId.PLSONG_REMOVE_ALSO_ACCOUNT)
+                pending = null
+                latestOnRemove(maps, true)
+            },
+            onDismiss = {
+                ActionLog.tap(ActionId.PLSONG_REMOVE_CANCEL)
+                pending = null
+                latestOnCancel()
+            },
+        )
+    }
+
+    return { maps ->
+        val playlistId = maps.firstOrNull()?.playlistId
+        if (playlistId != null) {
+            scope.launch {
+                val playlist = database.playlist(playlistId).first()?.playlist
+                when (RemotePlaylistEdits.songRemoval(playlist, latestAllowed)) {
+                    RemotePlaylistEdits.SongRemoval.ASK -> pending = maps
+                    RemotePlaylistEdits.SongRemoval.ACCOUNT -> latestOnRemove(maps, true)
+                    RemotePlaylistEdits.SongRemoval.APP_ONLY -> latestOnRemove(maps, false)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RemoveFromAccountDialog(
+    onAppOnly: () -> Unit,
+    onAppAndAccount: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    DefaultDialog(
+        onDismiss = onDismiss,
+        content = {
+            Text(
+                text = stringResource(R.string.remove_from_account_title),
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.padding(horizontal = 18.dp),
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = stringResource(R.string.remove_from_account_body),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 18.dp),
+            )
+            Spacer(Modifier.height(16.dp))
+            TextButton(onClick = onAppAndAccount, modifier = Modifier.fillMaxWidth()) {
+                Text(text = stringResource(R.string.remove_app_and_account))
+            }
+            TextButton(onClick = onAppOnly, modifier = Modifier.fillMaxWidth()) {
+                Text(text = stringResource(R.string.remove_app_only))
+            }
+        },
+        buttons = {
+            TextButton(onClick = onDismiss) {
+                Text(text = stringResource(android.R.string.cancel))
+            }
+        },
+    )
+}

@@ -2186,6 +2186,9 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.LPL.DELETE_LOCAL_ONLY` | «Solo eliminar de la app» |
 | `UI.LPL.DELETE_CANCEL` | «Cancelar» al eliminar la lista |
 | `UI.LPL.DELETE_CONFIRM` | «Aceptar» al eliminar una lista solo local |
+| `UI.PLSONG.REMOVE_APP_ONLY` | Quitar canciones de una lista propia que también está en la cuenta: «Solo de Aura» (menú de canción, selección o deslizar; teléfono y TV) |
+| `UI.PLSONG.REMOVE_ALSO_ACCOUNT` | Lo mismo: «De Aura y de tu cuenta de Google» |
+| `UI.PLSONG.REMOVE_CANCEL` | Lo mismo: «Cancelar» (la canción se queda) |
 | `UI.LPL.SONG` | Tocar una canción de la lista (en selección la marca) |
 | `UI.LPL.SONG_SELECT` | Pulsación larga en una canción de la lista: seleccionar |
 | `UI.LPL.ADD_MUSIC` | «Agregar música» (lista propia) |

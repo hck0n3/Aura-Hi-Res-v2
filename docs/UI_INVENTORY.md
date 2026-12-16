@@ -1255,6 +1255,7 @@ Caché, Lista local, Top, Búsqueda local.
 | Añadir / Quitar de la biblioteca | Canción > menú > grupo 2 | `ui/menu/SongMenu.kt:552-557` | conmutador | diaria | siempre |
 | Eliminar del historial | Canción > menú > grupo 2 | `ui/menu/SongMenu.kt:588` | destructiva | rara | **solo si el menú se abrió desde el Historial** |
 | Quitar de la lista de reproducción | Canción > menú > grupo 2 | `ui/menu/SongMenu.kt:607` | destructiva | ocasional | **solo si se abrió desde una lista** |
+| **«¿Quitar también de tu cuenta de Google?»** — «Solo de Aura» / «De Aura y de tu cuenta de Google» / «Cancelar» (fila 1440) | Quitar canciones de una lista: menú de canción, selección ▸ «Eliminar», deslizar la fila (teléfono y TV) | `ui/component/RemoveFromAccountDialog.kt` (`rememberPlaylistSongRemover`) | diálogo de confirmación | ocasional | **solo en una lista propia que también está en la cuenta, con sesión iniciada y fuera del modo invitado**; en las demás listas se quita sin preguntar, como antes. «Cancelar» al deslizar devuelve la fila. En «Eliminar lista», «Eliminar también de tu cuenta de Google» ya no sale sin sesión ni en modo invitado |
 | Eliminar de la caché | Canción > menú > grupo 2 | `ui/menu/SongMenu.kt:642` | destructiva | rara | **solo si se abrió desde la lista de Caché** |
 | Eliminar descarga | Canción > menú > grupo 3 | `ui/menu/SongMenu.kt:670` | destructiva | ocasional | solo si está descargada |
 | Descargando *(pulsar cancela)* | Canción > menú > grupo 3 | `ui/menu/SongMenu.kt:691` | destructiva | ocasional | solo mientras descarga |

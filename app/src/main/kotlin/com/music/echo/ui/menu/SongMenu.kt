@@ -154,6 +154,20 @@ fun SongMenu(
     val syncUtils = LocalSyncUtils.current
     val listenTogetherManager = LocalListenTogetherManager.current
     val scope = rememberCoroutineScope()
+    val removeSongsFromPlaylist = iad1tya.echo.music.ui.component.rememberPlaylistSongRemover(
+        onRemove = { maps, alsoOnAccount ->
+            database.transaction {
+                // Row 343: remove on YouTube too — the old check skipped every song added from the app
+                // (no setVideoId stored), so the next sync put it back. Row 1440: only when the user chose it.
+                iad1tya.echo.music.utils.RemotePlaylistEdits.removeInBackground(this, maps, alsoOnAccount, context)
+                maps.forEach { map ->
+                    move(map.playlistId, map.position, Int.MAX_VALUE)
+                    delete(map.copy(position = Int.MAX_VALUE))
+                }
+            }
+            onDismiss()
+        },
+    )
 
     // Recover the album on-demand so "view album" appears even when this library row was seeded
     // (radio/queue) without an album id (one-shot lookup, only when missing; true videos stay hidden).
@@ -806,18 +820,8 @@ fun SongMenu(
                                 },
                                 onClick = {
                                     ActionLog.tap(ActionId.SONGMENU_REMOVE_FROM_PLAYLIST)
-                                    database.transaction {
-                                        // Row 343: remove on YouTube too — the old check skipped every song added from the app
-                                        // (no setVideoId stored), so the next sync put it back.
-                                        iad1tya.echo.music.utils.RemotePlaylistEdits.removeInBackground(this, listOf(playlistSong.map))
-                                        move(
-                                            playlistSong.map.playlistId,
-                                            playlistSong.map.position,
-                                            Int.MAX_VALUE
-                                        )
-                                        delete(playlistSong.map.copy(position = Int.MAX_VALUE))
-                                    }
-                                    onDismiss()
+                                    // Row 1440: the user's own list on his account asks first; the menu stays open meanwhile.
+                                    removeSongsFromPlaylist(listOf(playlistSong.map))
                                 }
                             )
                         )

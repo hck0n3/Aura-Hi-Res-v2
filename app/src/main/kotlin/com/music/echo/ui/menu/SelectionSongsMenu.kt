@@ -84,6 +84,27 @@ fun SelectionSongMenu(
     val syncUtils = LocalSyncUtils.current
     val listenTogetherManager = iad1tya.echo.music.LocalListenTogetherManager.current
     val isGuest = listenTogetherManager?.isInRoom == true && listenTogetherManager.isHost == false
+    val removeSelectionFromPlaylist = iad1tya.echo.music.ui.component.rememberPlaylistSongRemover(
+        onRemove = { maps, alsoOnAccount ->
+            onDismiss()
+            // Row 343: multi-select delete never told YouTube, so a synced playlist got every
+            // song back on the next sync. Same remote path as the swipe and the song menu. Row 1440: only when chosen.
+            iad1tya.echo.music.utils.RemotePlaylistEdits.removeInBackground(database, maps, alsoOnAccount, context)
+            database.query {
+                // The `- i` compensation only holds if the rows are visited in
+                // ASCENDING position order, but the selection arrives in TAP
+                // order. Out of order it resolved the wrong source position and
+                // parked an UNSELECTED song at Int.MAX_VALUE (teleported to the
+                // end). Sorting first makes i == rows already removed before it.
+                maps.sortedBy { it.position }
+                    .forEachIndexed { i, cur ->
+                        move(cur.playlistId, cur.position - i, Int.MAX_VALUE)
+                        delete(cur.copy(position = Int.MAX_VALUE))
+                    }
+            }
+            clearAction()
+        },
+    )
 
     val allInLibrary by remember {
         mutableStateOf(
@@ -510,23 +531,8 @@ fun SelectionSongMenu(
                                 },
                                 onClick = {
                                     ActionLog.tap(ActionId.SELMENU_DELETE)
-                                    onDismiss()
-                                    // Row 343: multi-select delete never told YouTube, so a synced playlist got every
-                                    // song back on the next sync. Same remote path as the swipe and the song menu.
-                                    iad1tya.echo.music.utils.RemotePlaylistEdits.removeInBackground(database, songPosition)
-                                    database.query {
-                                        // The `- i` compensation only holds if the rows are visited in
-                                        // ASCENDING position order, but the selection arrives in TAP
-                                        // order. Out of order it resolved the wrong source position and
-                                        // parked an UNSELECTED song at Int.MAX_VALUE (teleported to the
-                                        // end). Sorting first makes i == rows already removed before it.
-                                        songPosition.sortedBy { it.position }
-                                            .forEachIndexed { i, cur ->
-                                                move(cur.playlistId, cur.position - i, Int.MAX_VALUE)
-                                                delete(cur.copy(position = Int.MAX_VALUE))
-                                            }
-                                    }
-                                    clearAction()
+                                    // Row 1440: the user's own list on his account asks first; the menu stays open meanwhile.
+                                    removeSelectionFromPlaylist(songPosition)
                                 }
                             )
                         )
