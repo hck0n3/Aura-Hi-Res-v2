@@ -847,11 +847,17 @@ fun MusicService.startRadioSeamlessly(
             if ((resumeAfterSeed && !player.isPlaying) || advanceIntoRadioRequested) {
                 // Row 1451: this advance was silent in the shared log.
                 Timber.tag(TAG).i("AUTO_SKIP cause=seed_append manualNext=%b state=%d", advanceIntoRadioRequested, player.playbackState)
+                // Row 1583: a manual Next at the end of a list mixes into the radio like every manual change.
+                val manualNext = advanceIntoRadioRequested
                 resumeAfterSeed = false
                 advanceIntoRadioRequested = false
-                player.seekTo(liveIndex + 1, 0)
-                player.playWhenReady = true
-                player.play()
+                val target = liveIndex + 1
+                val jump = {
+                    player.seekTo(target, 0)
+                    player.playWhenReady = true
+                    player.play()
+                }
+                if (manualNext) manualSongChange({ target in 0 until player.mediaItemCount }, action = jump) else jump()
             }
             // A successful append created/changed the "next item" — re-arm the crossfade so the infinite-queue
             // continuation transitions smoothly (especially when we seeded EARLY because this was the last

@@ -6821,11 +6821,16 @@ class MusicService :
             if (advanceIntoRadioRequested || (resumeAfterSeed && !player.isPlaying)) {
                 // Row 1451: this advance was silent in the shared log.
                 Timber.tag(TAG).i("AUTO_SKIP cause=seed_after_load manualNext=%b state=%d", advanceIntoRadioRequested, player.playbackState)
+                // Row 1583: a manual Next at the end of a list mixes into the list like every manual change.
+                val manualNext = advanceIntoRadioRequested
                 resumeAfterSeed = false
                 advanceIntoRadioRequested = false
-                player.seekToNextMediaItem()
-                player.playWhenReady = true
-                player.play()
+                val jump = {
+                    player.seekToNextMediaItem()
+                    player.playWhenReady = true
+                    player.play()
+                }
+                if (manualNext) manualSongChange({ player.hasNextMediaItem() }, action = jump) else jump()
             }
             return
         }

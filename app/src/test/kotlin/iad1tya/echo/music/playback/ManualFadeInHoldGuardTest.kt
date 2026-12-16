@@ -48,6 +48,15 @@ class ManualFadeInHoldGuardTest {
     }
 
     @Test
+    fun `a manual Next at the end of a list mixes into what comes next`() {
+        // Row 1583 (owner: «sin importar desde dónde cambie yo la canción»).
+        val radio = main("playback/RadioContinuationEngine.kt")
+        assertTrue(radio.contains("if (manualNext) manualSongChange({ target in 0 until player.mediaItemCount }, action = jump) else jump()"))
+        val service = main("playback/MusicService.kt")
+        assertTrue(service.contains("if (manualNext) manualSongChange({ player.hasNextMediaItem() }, action = jump) else jump()"))
+    }
+
+    @Test
     fun `a manual change kept on one player is traced`() {
         assertTrue(main("playback/ManualCrossfadeEngine.kt").contains("\"manual-one-player\""))
     }
