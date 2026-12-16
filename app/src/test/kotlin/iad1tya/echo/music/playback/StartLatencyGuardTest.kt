@@ -74,7 +74,7 @@ class StartLatencyGuardTest {
         // the fallback pass or the rescue, which would otherwise extract the same id a second time.
         assertTrue(resolve.contains("if (isAgeRestrictedFromResponse) {\n            timing?.earlyNewPipe?.drop()"))
         assertEquals("one mid-resolve drop", 1, Regex("""timing\?\.earlyNewPipe\?\.drop\(\)""").findAll(resolve).count())
-        assertTrue(resolve.contains("skipNewPipe = wasOriginallyAgeRestricted, earlyNewPipe = timing?.earlyNewPipe"))
+        assertTrue(resolve.contains("skipNewPipe = wasOriginallyAgeRestricted || lastResort, earlyNewPipe = timing?.earlyNewPipe"))
     }
 
     @Test
