@@ -1419,7 +1419,9 @@ fun MusicService.startRadioSeamlessly(
         if (!appended && !artistLockExhausted) appended = tryYouTubeAutoplay(level = 2)
         // Row 1462 (owner 2026-12-16: the queue never ends): before the end notice, one last try from YouTube's radio of the song
         // playing when the kept seed above was another one, through the gate with every style filter (level 1: never a drift).
-        if (!appended && !artistLockExhausted && seedVideoId != null && seedVideoId != radioSeed && queueGeneration == seedGeneration) {
+        if (!appended && !artistLockExhausted && lastSourcesApply() && seedVideoId != null && seedVideoId != radioSeed &&
+            queueGeneration == seedGeneration
+        ) {
             radioSeed = seedVideoId
             radioQueue = YouTubeQueue(endpoint = WatchEndpoint(videoId = seedVideoId), automaticRadio = true)
             radioPages.clear()

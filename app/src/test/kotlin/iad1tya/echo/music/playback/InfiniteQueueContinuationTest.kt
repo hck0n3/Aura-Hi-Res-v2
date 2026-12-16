@@ -76,7 +76,7 @@ class InfiniteQueueContinuationTest {
         assertTrue("then ours without the exact style, then YouTube at that level", yt1 < relax2 && relax2 < yt2)
         assertTrue(yt2 < engine.indexOf("R.string.smart_queue_no_new_songs"))
         // Row 1462: the queue never ends — one last try from the song playing, with every style filter, before the end notice.
-        val last = engine.indexOf("if (!appended && !artistLockExhausted && seedVideoId != null && seedVideoId != radioSeed && queueGeneration == seedGeneration) {")
+        val last = engine.indexOf("if (!appended && !artistLockExhausted && lastSourcesApply() && seedVideoId != null && seedVideoId != radioSeed &&\n            queueGeneration == seedGeneration\n        ) {")
         assertTrue(yt2 < last && last < engine.indexOf("R.string.smart_queue_no_new_songs"))
         assertTrue(engine.contains("            radioPages.clear()\n            appended = tryYouTubeAutoplay(level = 1)\n        }"))
         assertFalse("no level past 2: the family, language and faith always hold", engine.contains("relaxLevel = 3"))
