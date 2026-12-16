@@ -541,4 +541,12 @@ object MusicRecognitionService {
     fun reset() {
         _recognitionStatus.value = RecognitionStatus.Ready
     }
+
+    /**
+     * Row 1511: shows a FINISHED recognition again (the widget's result, read back from the history when the process that
+     * found it is gone). Never over a live session.
+     */
+    fun showResult(result: com.music.shazamkit.models.RecognitionResult) {
+        if (!inProgress.get()) _recognitionStatus.value = RecognitionStatus.Success(result)
+    }
 }
