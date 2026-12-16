@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import com.music.innertube.models.ArtistItem
@@ -151,6 +152,7 @@ internal fun AuraGenrePageHeader(
                         style = AuraType.SectionLabel,
                         color = AuraPalette.OnGround.copy(alpha = 0.8f),
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     if (!title.isNullOrBlank()) AuraGenreTitle(title)
                 }
@@ -250,6 +252,7 @@ internal fun AuraGenreFeaturedCard(
                     style = AuraType.SectionLabel,
                     color = Color.White.copy(alpha = 0.8f),
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = playlist.title,
