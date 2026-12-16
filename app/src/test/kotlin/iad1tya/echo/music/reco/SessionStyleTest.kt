@@ -27,8 +27,14 @@ class SessionStyleTest {
             year = year,
         )
 
-    private fun play(id: String, style: String?, kept: Boolean = true, artist: String? = "a$id", family: String? = MusicStyle.familyOf(style)) =
-        SessionStyle.Play(id, artist, style, family, kept)
+    private fun play(
+        id: String,
+        style: String?,
+        kept: Boolean = true,
+        artist: String? = "a$id",
+        family: String? = MusicStyle.familyOf(style),
+        chosen: Boolean = true,
+    ) = SessionStyle.Play(id, artist, style, family, kept, chosen)
 
     // --- Classification: what the artists' tags (MusicBrainz / Last.fm) and iTunes genres say ----------------------------------
 
@@ -114,6 +120,27 @@ class SessionStyleTest {
         assertEquals(setOf("merengue"), SessionStyle.joined(listOf(play("1", "merengue"), play("2", "merengue"), play("3", null)), null))
     }
 
+    // Row 1414: only what the USER chose counts; what the smart queue put there never locks in its own drift.
+    @Test
+    fun `fillers the queue let in never join the session, however they were heard`() {
+        // Merengue seed; the queue let in salsas as unknown fillers that were later found to be salsa, all heard to the end.
+        val fillers = listOf(play("1", "merengue")) + (1..6).map { play("s$it", "salsa", chosen = false) }
+        assertTrue(SessionStyle.joined(fillers, setOf("merengue")).isEmpty())
+        // Not even three in a row, and not when the seed's own style is unknown (the first leaked style never becomes the session's).
+        assertTrue(SessionStyle.joined((1..3).map { play("c$it", "cumbia", chosen = false) }, setOf("merengue")).isEmpty())
+        assertTrue(SessionStyle.joined(listOf(play("seed", null)) + (1..4).map { play("c$it", "cumbia", chosen = false) }, null).isEmpty())
+        // A real mixed session the user plays himself still works, with the fillers around it ignored.
+        val mixed = listOf(play("m1", "merengue"), play("b1", "bachata"), play("f1", "salsa", chosen = false), play("b2", "bachata"))
+        assertEquals(setOf("bachata"), SessionStyle.joined(mixed, setOf("merengue")))
+        // Three songs in a row the user chose of a new style: he changed genre.
+        assertEquals(setOf("metal"), SessionStyle.joined((1..3).map { play("x$it", "metal") }, setOf("rock")))
+        // A stray pick (2 of 10 of the user's own kept songs) is below the share a list's profile needs: no second genre.
+        val stray = (1..4).map { play("m$it", "merengue") } + listOf(play("s1", "salsa")) + (5..8).map { play("m$it", "merengue") } +
+            listOf(play("s2", "salsa"))
+        assertTrue(SessionStyle.joined(stray, setOf("merengue")).isEmpty())
+        assertTrue(SessionStyle.JOIN_MIN_SHARE > StyleContinuity.COLLECTION_STYLE_FLOOR)
+    }
+
     @Test
     fun `a style shared by too small a part of the kept songs does not join`() {
         val plays = (1..15).map { play("m$it", "merengue") } + listOf(play("s1", "salsa"), play("x", "merengue"), play("s2", "salsa"))
@@ -152,6 +179,9 @@ class SessionStyleTest {
         assertEquals("m3", SessionStyle.driftProofSeed("filler", kept, emptySet()))
         assertEquals("u1", SessionStyle.driftProofSeed("filler", kept, setOf("m3")))
         assertEquals("filler", SessionStyle.driftProofSeed("filler", emptyList(), emptySet()))
+        // Row 1415: every kept seed already spent (the anchor among them): the previous seeding, never a spent radio again.
+        assertEquals("filler", SessionStyle.driftProofSeed("filler", listOf("anchor"), setOf("anchor")))
+        assertEquals("filler", SessionStyle.driftProofSeed("filler", kept, kept.toSet()))
         // With the style unknown the family decides; with nothing known only the own artists seed.
         assertEquals(listOf("m3", "s1", "m1"), SessionStyle.keptSeeds(plays, null, setOf(MusicStyle.FAMILY_TROPICAL), emptySet()))
         assertTrue(SessionStyle.keptSeeds(plays, null, emptySet(), emptySet()).isEmpty())

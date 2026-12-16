@@ -1314,6 +1314,8 @@ class MusicService :
     // was not needed. «Seguir escuchando» waits for it so its play lands on the real song, not the queue file's index.
     val playerStateRestoreDone = MutableStateFlow(false)
     internal var contextSeedHistoryPool: List<iad1tya.echo.music.models.MediaMetadata>? = null
+    // Row 1415 — the queue [contextSeedHistory] belongs to: a one-song queue's pool is the shared empty list, so identity alone never resets it.
+    internal var contextSeedHistoryGeneration = -1
 
     // Row 344 — the language of the collection in [radioSeedPool] (TitleLanguage over its titles), computed once
     // per pool identity: a few hundred short strings, CPU only, at re-seed time.
@@ -7711,9 +7713,10 @@ class MusicService :
         return runCatching {
             fun entry(m: iad1tya.echo.music.models.MediaMetadata) =
                 iad1tya.echo.music.reco.SuggestionFit.Entry(m.title, m.artists.map { it.name }, m.album?.title)
-            val genres = iad1tya.echo.music.reco.GenreCache.snapshot(this)
+            // Row 1417: the stored snapshots are read off the main thread (this runs on it).
+            val genres = withContext(Dispatchers.IO) { iad1tya.echo.music.reco.GenreCache.snapshot(this@MusicService) }
             // Row 1410: what is stored about the artists (learned styles and languages, faith and sub-genre tags), as «Mejorar lista» reads it.
-            val knowledge = iad1tya.echo.music.reco.SuggestionFit.storedKnowledge(this)
+            val knowledge = withContext(Dispatchers.IO) { iad1tya.echo.music.reco.SuggestionFit.storedKnowledge(this@MusicService) }
             // Owner 2026-12-16 (rows 309/587): judged against what the queue STARTED from (its list, or the song it continues), not the
             // live queue, which may already have drifted; the live queue only when the seed alone is too small to say anything.
             val seed = radioSeedPool.ifEmpty { listOfNotNull(radioAnchorMetadata) }.take(60).map { entry(it) }
