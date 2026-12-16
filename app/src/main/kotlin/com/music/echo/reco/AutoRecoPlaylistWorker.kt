@@ -184,6 +184,7 @@ class AutoRecoPlaylistWorker(
         val fitKnowledge = SuggestionFit.storedKnowledge(context)
         val tasteFit = SuggestionFit.profileOf(
             tasteSongs.map { songEntry(it) }, genreSnap, knowledge = fitKnowledge, styleShare = SuggestionFit.TASTE_STYLE_SHARE,
+            taste = true,
         )
         val topGenres = topArtists
             .mapNotNull { genreSnap[it.lowercase()] }
@@ -290,7 +291,7 @@ class AutoRecoPlaylistWorker(
                 excludeIds + resolved.map { it.id }.toSet(),
                 TARGET_SONGS - resolved.size,
                 disliked,
-            ) { seed -> SuggestionFit.seedProfile(songEntry(seed), genreSnap, fitKnowledge).takeIf { it.judges } ?: tasteFit }
+            ) { seed -> SuggestionFit.seedOrTaste(SuggestionFit.seedProfile(songEntry(seed), genreSnap, fitKnowledge), tasteFit) }
             for (meta in fallback) {
                 if (resolved.any { it.id == meta.id }) continue
                 resolved += meta

@@ -94,7 +94,7 @@ class SessionStyleWiringTest {
         assertTrue(picks.contains("if (!iad1tya.echo.music.reco.SuggestionFit.fits(\n                                        seedFit,"))
         val weekly = main("reco/WeeklyDiscoveryWorker.kt")
         assertTrue(weekly.contains("styleShare = SuggestionFit.TASTE_STYLE_SHARE"))
-        assertTrue(weekly.contains("if (!SuggestionFit.fits(fit, metaEntry(meta))) return"))
+        assertTrue(weekly.contains("if (judged && !SuggestionFit.fits(fit, metaEntry(meta))) {"))
         assertTrue(weekly.contains("val perSeed = RecoTasteSeeds.fallbackSeeds(seeds).map { seed -> seedFit(seed) to youTubeRelated(seed.id) }"))
         val ai = main("reco/AutoRecoPlaylistWorker.kt")
         assertTrue(ai.contains("if (!SuggestionFit.fits(tasteFit, metaEntry(metadata))) continue"))
@@ -102,6 +102,24 @@ class SessionStyleWiringTest {
         // None of them asks the network for it: stored knowledge only.
         for (src in listOf(weekly, ai)) assertFalse(src.contains("ensureStyles("))
         assertFalse(home.contains("ensureStyles("))
+    }
+
+    // Row 1430 (review of row 1413; owner 2026-12-16: keep real mixed tastes, unknown never counts against a song, nothing comes
+    // out empty because of the filter).
+    @Test
+    fun `the weekly discovery and the AI list read the taste as a taste and never judge an unknown seed by its style clusters`() {
+        val weekly = main("reco/WeeklyDiscoveryWorker.kt")
+        val ai = main("reco/AutoRecoPlaylistWorker.kt")
+        for (src in listOf(weekly, ai)) {
+            assertTrue(src.contains("styleShare = SuggestionFit.TASTE_STYLE_SHARE,\n            taste = true,"))
+            assertFalse(src.contains("takeIf { it.judges } ?: tasteFit"))
+        }
+        assertTrue(weekly.contains("SuggestionFit.seedOrTaste(SuggestionFit.seedProfile(songEntry(seed), fitGenres, fitKnowledge), tasteFit)"))
+        assertTrue(ai.contains("SuggestionFit.seedOrTaste(SuggestionFit.seedProfile(songEntry(seed), genreSnap, fitKnowledge), tasteFit)"))
+        // The weekly list below its minimum takes back what only its language held out, and logs a count only.
+        assertTrue(weekly.contains("if (SuggestionFit.fits(SuggestionFit.withoutLanguage(fit), metaEntry(meta))) offer(meta, judged = false)"))
+        assertTrue(weekly.contains("fitDropped.putIfAbsent(meta.id, meta to fit)"))
+        assertTrue(weekly.contains("fit_dropped=%d"))
     }
 
     @Test

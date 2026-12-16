@@ -131,6 +131,76 @@ class SuggestionFitTest {
         assertFalse(SuggestionFit.fits(taste, n("Uu", "U")))
     }
 
+    // Row 1430 (review of rows 1412-1413; owner 2026-12-16: keep real mixed tastes, unknown never counts against a song): a taste
+    // context keeps every language the user really plays and judges the faith only when the listening is clearly one way.
+    @Test
+    fun `a taste context keeps every language the user plays and judges faith only when clearly one way`() {
+        val artists = listOf("a", "b", "c", "d", "e", "f", "g", "h")
+        // 6 Spanish + 2 English (75 / 25): a playlist (70 %) reads Spanish only; the taste keeps both.
+        val k = SuggestionFit.Knowledge(
+            languages = artists.zip(listOf("es", "es", "es", "es", "es", "es", "en", "en")).associate { (a, l) -> a to mapOf(l to 3) } +
+                mapOf("z" to mapOf("en" to 3), "p" to mapOf("pt" to 3)),
+        )
+        val entries = artists.map { n("Xq$it", it.uppercase()) }
+        val playlist = SuggestionFit.profileOf(entries, emptyMap(), knowledge = k)
+        assertEquals(TitleLanguage.ES, playlist.target.language)
+        assertFalse(SuggestionFit.fits(playlist, n("Zz", "Z")))
+        val taste = SuggestionFit.profileOf(entries, emptyMap(), knowledge = k, styleShare = SuggestionFit.TASTE_STYLE_SHARE, taste = true)
+        assertEquals(setOf("es", "en"), taste.languages)
+        assertTrue("English is one of the user's languages", SuggestionFit.fits(taste, n("Zz", "Z")))
+        assertFalse("a language the user never plays", SuggestionFit.fits(taste, n("Pp", "P")))
+        assertTrue("unknown language: neutral", SuggestionFit.fits(taste, n("Ww", "W")))
+
+        // 7 proven Christian + 2 known secular + 1 unknown (70 %): a playlist is Christian and keeps a known rock song out; the taste does not.
+        val faith = SuggestionFit.Knowledge(christianTags = artists.take(7).associateWith { true } + mapOf("i" to false, "j" to false, "k" to false))
+        val ten = (artists + listOf("i", "j", "k")).take(10).map { n("Xq$it", it.uppercase()) }
+        val rock = mapOf("rocker" to "Rock")
+        assertTrue(SuggestionFit.profileOf(ten, rock, knowledge = faith).target.christian)
+        assertFalse(SuggestionFit.fits(SuggestionFit.profileOf(ten, rock, knowledge = faith), n("Yy", "Rocker")))
+        val christianTaste = SuggestionFit.profileOf(ten, rock, knowledge = faith, styleShare = SuggestionFit.TASTE_STYLE_SHARE, taste = true)
+        assertFalse(christianTaste.target.christian)
+        assertTrue(SuggestionFit.fits(christianTaste, n("Yy", "Rocker")))
+
+        // 7 known secular + 2 proven Christian + 1 unknown: a playlist is secular and keeps a proven Christian song out; the taste does not.
+        val secular = SuggestionFit.Knowledge(christianTags = artists.take(7).associateWith { false } + mapOf("i" to true, "j" to true, "k" to true, "t" to true))
+        assertTrue(SuggestionFit.profileOf(ten, emptyMap(), knowledge = secular).secular)
+        assertFalse(SuggestionFit.fits(SuggestionFit.profileOf(ten, emptyMap(), knowledge = secular), n("Tt", "T")))
+        val secularTaste = SuggestionFit.profileOf(ten, emptyMap(), knowledge = secular, styleShare = SuggestionFit.TASTE_STYLE_SHARE, taste = true)
+        assertFalse(secularTaste.secular)
+        assertTrue(SuggestionFit.fits(secularTaste, n("Tt", "T")))
+        // Clearly one way (10 of 10 secular): the taste judges the faith.
+        val allSecular = SuggestionFit.Knowledge(christianTags = (artists + listOf("i", "j")).associateWith { false } + mapOf("t" to true))
+        val tenSecular = (artists + listOf("i", "j")).map { n("Xq$it", it.uppercase()) }
+        val clearTaste = SuggestionFit.profileOf(tenSecular, emptyMap(), knowledge = allSecular, styleShare = SuggestionFit.TASTE_STYLE_SHARE, taste = true)
+        assertTrue(clearTaste.secular)
+        assertFalse(SuggestionFit.fits(clearTaste, n("Tt", "T")))
+    }
+
+    @Test
+    fun `a seed's language is its artist's unless two of its own words say one`() {
+        val k = SuggestionFit.Knowledge(languages = mapOf("laura" to mapOf("en" to 3)))
+        assertEquals(TitleLanguage.EN, SuggestionFit.seedProfile(n("Gloria", "Laura"), emptyMap(), k).target.language)
+        assertEquals(TitleLanguage.ES, SuggestionFit.seedProfile(n("Quiero estar contigo", "Laura"), emptyMap(), k).target.language)
+        assertEquals(null, SuggestionFit.seedProfile(n("Gloria", "Nobody"), emptyMap(), k).target.language)
+    }
+
+    @Test
+    fun `an unknown seed keeps only the taste's languages and faith, never its style clusters`() {
+        val k = SuggestionFit.Knowledge(musicBrainzStyles = mapOf("elvis" to "merengue", "s" to "salsa"), languages = mapOf("z" to mapOf("en" to 3)))
+        val taste = SuggestionFit.Profile(StyleContinuity.Target(setOf("merengue"), null, false), emptySet(), emptyMap(), knowledge = k, languages = setOf("es"))
+        val known = SuggestionFit.seedProfile(n("Suavemente", "Elvis"), emptyMap(), k)
+        assertTrue(SuggestionFit.seedOrTaste(known, taste) === known)
+        val unknown = SuggestionFit.seedOrTaste(SuggestionFit.seedProfile(n("Xq", "Nobody"), emptyMap(), k), taste)
+        assertEquals(null, unknown.target.styles)
+        assertTrue("the taste's style clusters do not judge an unknown seed", SuggestionFit.fits(unknown, n("Ss", "S")))
+        assertFalse("the taste's language does", SuggestionFit.fits(unknown, n("Zz", "Z")))
+        // A list too short to keep may take back what only its language held out.
+        val spanish = SuggestionFit.Profile(StyleContinuity.Target(setOf("merengue"), TitleLanguage.ES, false), emptySet(), emptyMap(), knowledge = k)
+        assertFalse(SuggestionFit.fits(spanish, n("Zz", "Z")))
+        assertTrue(SuggestionFit.fits(SuggestionFit.withoutLanguage(spanish), n("Zz", "Z")))
+        assertFalse("a known other style stays out", SuggestionFit.fits(SuggestionFit.withoutLanguage(spanish), n("Ss", "S")))
+    }
+
     @Test
     fun `what is learned of the artists reads the list and judges a song whose title says nothing`() {
         val salsa = MusicStyle.fromText("salsa")!!
