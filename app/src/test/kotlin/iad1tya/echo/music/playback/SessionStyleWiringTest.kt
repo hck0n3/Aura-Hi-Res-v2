@@ -55,11 +55,16 @@ class SessionStyleWiringTest {
         assertTrue(gate.contains("iad1tya.echo.music.reco.ListenBrainzSimilar.ensureStyles(this@startSeedArtistStudy, listOf(seed.name)) {\n                                    queueGeneration == generation"))
         assertTrue(gate.contains("iad1tya.echo.music.reco.ListenBrainzSimilar.unansweredStyles(\n                service,"))
         val drop = gate.substringAfter("private suspend fun MusicService.dropQueuedOffStyle(").substringBefore("\n}\n")
-        // Only songs the gate added, never the next one (preload / crossfade), only for this queue, counts in the log.
+        // Only songs the gate added, never the next one while preloaded or in a crossfade, only for this queue, counts in the log.
         assertTrue(drop.contains("filter { it.mediaId in st.gatedIds }"))
-        // Row 1423 (replaces row 1416's index walk): the songs after the next one in PLAY order (shuffle-aware), the next one spared.
-        assertTrue(drop.contains("indicesInPlayOrder(forward = true).orEmpty().drop(1)"))
-        assertTrue(drop.contains("val removed = removeQueuedAfterCurrent(drop, spareNext = true)"))
+        // Row 1423 (replaces row 1416's index walk): the songs in PLAY order (shuffle-aware). Row 1460 (replaces row 1423's «always
+        // spared»): the next one is spared only while the crossfade has it preloaded or is fading into it, as the user's correction.
+        assertTrue(drop.contains("val spareNext = isCrossfading || fadingPlayer != null || secondaryPlayer != null"))
+        assertTrue(drop.contains("indicesInPlayOrder(forward = true).orEmpty().drop(if (spareNext) 1 else 0)"))
+        assertTrue(drop.contains("val removed = removeQueuedAfterCurrent(drop, spareNext = isCrossfading || fadingPlayer != null || secondaryPlayer != null)"))
+        assertFalse(drop.contains("spareNext = true"))
+        assertTrue(drop.contains("if (removed > 0 && nextAfter != nextBefore) scheduleCrossfade()"))
+        assertTrue("the queue never ends", drop.contains("if (removed > 0 && !player.hasNextMediaItem()) startRadioSeamlessly()"))
         assertFalse(drop.contains("player.currentMediaItemIndex + 2"))
         // Row 1424 (replaces row 1416's guard): the session's styles are read when the answer lands, and an exact correction of the
         // user judges even when the queue locked no style yet.

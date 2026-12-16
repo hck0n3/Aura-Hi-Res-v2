@@ -1245,8 +1245,8 @@ internal suspend fun MusicService.exactStyleFilter(
 }
 
 /**
- * Row 1410 — the songs this gate already queued (after the next one, so the next one, maybe preloaded or in a crossfade, is never
- * pulled; row 1423: in PLAY order, so in shuffle too) whose sub-genre is
+ * Row 1410 — the songs this gate already queued (after the next one while the crossfade has it preloaded or is fading into it, row
+ * 1460; row 1423: in PLAY order, so in shuffle too) whose sub-genre is
  * now KNOWN to be another than every one of the session's styles leave the queue ([iad1tya.echo.music.reco.SessionStyle.offStyleQueued]:
  * a parent/related style, an unknown one or the context's own artists stay). Row 1416: the session's styles are read when the answer
  * arrives (a style the user's listening added meanwhile, or their correction, counts), not when the lookup started. The user's own
@@ -1262,7 +1262,9 @@ private suspend fun MusicService.dropQueuedOffStyle(generation: Int, ownArtists:
     if (styles.isNullOrEmpty()) return
     val tail = withContext(Dispatchers.Main) {
         if (queueGeneration != generation) return@withContext null
-        indicesInPlayOrder(forward = true).orEmpty().drop(1)
+        // Row 1460: the next song is spared only while the crossfade has it preloaded or is fading into it (as the user's correction).
+        val spareNext = isCrossfading || fadingPlayer != null || secondaryPlayer != null
+        indicesInPlayOrder(forward = true).orEmpty().drop(if (spareNext) 1 else 0)
             .map { player.getMediaItemAt(it) }.filter { it.mediaId in st.gatedIds }
     } ?: return
     if (tail.isEmpty()) return
@@ -1285,9 +1287,13 @@ private suspend fun MusicService.dropQueuedOffStyle(generation: Int, ownArtists:
     if (drop.isEmpty()) return
     withContext(Dispatchers.Main) {
         if (queueGeneration != generation) return@withContext
-        val removed = removeQueuedAfterCurrent(drop, spareNext = true)
+        val nextBefore = indicesInPlayOrder(forward = true)?.firstOrNull()?.let { player.getMediaItemAt(it).mediaId }
+        val removed = removeQueuedAfterCurrent(drop, spareNext = isCrossfading || fadingPlayer != null || secondaryPlayer != null)
+        val nextAfter = indicesInPlayOrder(forward = true)?.firstOrNull()?.let { player.getMediaItemAt(it).mediaId }
+        if (removed > 0 && nextAfter != nextBefore) scheduleCrossfade()
         // Counts only (AGENTS.md rule 4).
         Timber.tag(TAG).i("STYLE_GATE off-style queued songs left the queue: removed=%d of %d", removed, tail.size)
+        if (removed > 0 && !player.hasNextMediaItem()) startRadioSeamlessly()
     }
 }
 
