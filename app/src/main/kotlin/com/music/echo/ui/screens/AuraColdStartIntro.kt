@@ -1,0 +1,144 @@
+package iad1tya.echo.music.ui.screens
+
+import android.graphics.SurfaceTexture
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
+import android.media.MediaPlayer
+import android.view.Surface
+import android.view.TextureView
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.getSystemService
+import iad1tya.echo.music.R
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/** The intro's own background (its corners), so the area around the square video is the same colour: no bars, no seam. */
+private val IntroGround = Color(0xFF08090E)
+private const val INTRO_MAX_MS = 3_600L
+private const val INTRO_FADE_MS = 280
+
+/**
+ * Owner 2026-12-16: the Aura animation he chose (res/raw/aura_intro.mp4, his video cut to 3 s, with its sound) when the app
+ * opens from fully closed. [content] is the app, drawn underneath from the start; the intro covers it, then fades away when the
+ * video ends (or at [INTRO_MAX_MS], or on a tap, or at once if the video cannot play). The square video keeps its proportions in
+ * portrait and landscape (the shorter side), its edges blend into [IntroGround] around it. A TextureView, so the fade applies.
+ * One-off, 3 s: nothing per frame once it is gone (rule 7).
+ */
+@Composable
+fun AuraColdStartIntro(play: Boolean, content: @Composable () -> Unit) {
+    var showing by remember { mutableStateOf(play) }
+    Box(Modifier.fillMaxSize()) {
+        content()
+        if (showing) IntroOverlay(onDone = { showing = false })
+    }
+}
+
+@Composable
+private fun IntroOverlay(onDone: () -> Unit) {
+    val context = LocalContext.current
+    val alpha = remember { Animatable(1f) }
+    val scope = rememberCoroutineScope()
+    var ending by remember { mutableStateOf(false) }
+    val finish: () -> Unit = {
+        if (!ending) {
+            ending = true
+            scope.launch {
+                alpha.animateTo(0f, tween(INTRO_FADE_MS))
+                onDone()
+            }
+        }
+    }
+    LaunchedEffect(Unit) {
+        delay(INTRO_MAX_MS)
+        finish()
+    }
+    val audio = remember { context.getSystemService<AudioManager>() }
+    val attributes = remember {
+        AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build()
+    }
+    val focus = remember {
+        AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).setAudioAttributes(attributes).build()
+    }
+    val player = remember { MediaPlayer() }
+    DisposableEffect(Unit) {
+        onDispose {
+            runCatching { player.release() }
+            runCatching { audio?.abandonAudioFocusRequest(focus) }
+        }
+    }
+
+    BoxWithConstraints(
+        Modifier
+            .fillMaxSize()
+            .graphicsLayer { this.alpha = alpha.value }
+            .background(IntroGround)
+            // Swallows taps meant for the app underneath; a tap ends the intro.
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { finish() },
+        contentAlignment = Alignment.Center,
+    ) {
+        val side = if (maxWidth < maxHeight) maxWidth else maxHeight
+        AndroidView(
+            factory = { ctx ->
+                TextureView(ctx).apply {
+                    surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                        override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
+                            runCatching {
+                                val afd = ctx.resources.openRawResourceFd(R.raw.aura_intro)
+                                afd.use { player.setDataSource(it.fileDescriptor, it.startOffset, it.length) }
+                                player.setAudioAttributes(attributes)
+                                player.setSurface(Surface(texture))
+                                player.setOnPreparedListener {
+                                    runCatching { audio?.requestAudioFocus(focus) }
+                                    it.start()
+                                }
+                                player.setOnCompletionListener { finish() }
+                                player.setOnErrorListener { _, _, _ -> finish(); true }
+                                player.prepareAsync()
+                            }.onFailure { finish() }
+                        }
+
+                        override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) = Unit
+                        override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean = true
+                        override fun onSurfaceTextureUpdated(texture: SurfaceTexture) = Unit
+                    }
+                }
+            },
+            modifier = Modifier
+                .size(side)
+                // Soft edges into the ground colour, so the square never shows against the screen around it.
+                .drawWithContent {
+                    drawContent()
+                    val edge = size.minDimension * 0.08f
+                    drawRect(Brush.horizontalGradient(0f to IntroGround, 1f to Color.Transparent, startX = 0f, endX = edge))
+                    drawRect(Brush.horizontalGradient(0f to Color.Transparent, 1f to IntroGround, startX = size.width - edge, endX = size.width))
+                    drawRect(Brush.verticalGradient(0f to IntroGround, 1f to Color.Transparent, startY = 0f, endY = edge))
+                    drawRect(Brush.verticalGradient(0f to Color.Transparent, 1f to IntroGround, startY = size.height - edge, endY = size.height))
+                },
+        )
+    }
+}

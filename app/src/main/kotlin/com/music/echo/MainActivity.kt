@@ -309,6 +309,8 @@ import iad1tya.echo.music.utils.ActionLog
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     companion object {
+        /** Owner 2026-12-16: the intro plays once per process, i.e. only when Aura opens from fully closed. */
+        @Volatile private var introPlayedThisProcess = false
         /** Fresh review (row 1096): the longest a fling holds the high refresh rate without reporting its end. */
         private const val FLING_HOLD_MAX_MS = 8_000L
         private const val ACTION_SEARCH = "iad1tya.echo.music.action.SEARCH"
@@ -809,7 +811,15 @@ class MainActivity : ComponentActivity() {
                 }
         }
 
+        // Owner 2026-12-16: his Aura animation (3 s, with sound) when the app opens from fully closed: the first activity of the
+        // process, opened from the launcher icon — never on a rotation, a return from the background, a notification, a widget
+        // or a shared link (those open the app with something else to do, or music already playing).
+        val playIntro = savedInstanceState == null && !introPlayedThisProcess &&
+            intent?.action == Intent.ACTION_MAIN && intent?.hasCategory(Intent.CATEGORY_LAUNCHER) == true
+        introPlayedThisProcess = true
+
         setContent {
+            iad1tya.echo.music.ui.screens.AuraColdStartIntro(play = playIntro) {
             // The window (size, compact height, posture, hinge) is measured ONCE here for the whole app: AuraWindowInfo.kt.
             iad1tya.echo.music.ui.newui.ProvideAuraWindowInfo {
             // Registry row 895: «Tipo de aparato», resolved once for that window (ui/utils/DeviceFormUi.kt).
@@ -835,6 +845,7 @@ class MainActivity : ComponentActivity() {
                     }
                     }
                 }
+            }
             }
             }
             }
