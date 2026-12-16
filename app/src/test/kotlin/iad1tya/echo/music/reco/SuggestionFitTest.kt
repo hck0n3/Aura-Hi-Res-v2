@@ -128,6 +128,12 @@ class SuggestionFitTest {
             listOf("1", "4", "2", "3"),
             SuggestionFit.order(profile, listOf("1", "2", "3", "4"), group = { if (it == "3") 1 else 0 }) { entries[it] },
         )
+        // A Christian list ranks a song first by its own words, never by an artist's name (row 41).
+        val christian = SuggestionFit.profileOf(listOf("uno", "dos", "tres", "cuatro").map { e("Gloria a Dios $it", it) }, emptyMap())
+        assertTrue(christian.target.christian)
+        val nodal = e("Xq", "Christian Nodal")
+        assertEquals(StyleContinuity.Verdict.UNKNOWN, SuggestionFit.verdictOf(christian, nodal))
+        assertEquals(StyleContinuity.Verdict.MATCH, SuggestionFit.verdictOf(christian, e("Gloria a Dios cinco", "Z")))
     }
 
     @Test

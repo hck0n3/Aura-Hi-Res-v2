@@ -159,7 +159,9 @@ object SuggestionFit {
         if (profile.target.christian && artist != null) {
             val lane = GenreLane.laneOfTrack(profile.genres, candidate.primary, candidate.title, candidate.album)
             if (lane != null && lane != GenreLane.CHRISTIAN) return StyleContinuity.Verdict.OFF
-            if (lane == GenreLane.CHRISTIAN && result == StyleContinuity.Verdict.UNKNOWN) result = StyleContinuity.Verdict.MATCH
+            // Ranked first only on the song's own words or what is proven of its artist, never its name (row 41).
+            val christianSong = GenreLane.laneOf(candidate.title, candidate.album) == GenreLane.CHRISTIAN || provenChristian(profile, candidate)
+            if (christianSong && result == StyleContinuity.Verdict.UNKNOWN) result = StyleContinuity.Verdict.MATCH
         }
         // ...and only a song PROVEN Christian is held back from a list known to be secular.
         if (profile.secular && provenChristian(profile, candidate)) return StyleContinuity.Verdict.OFF
