@@ -1383,7 +1383,10 @@ fun AuraMiniPlayer(
         // Owner 2026-12-02: the pill is a capsule like the navigation capsule. ONE shape for the clip,
         // the edge and the glass (row 254: the glass places its rim by the shape it is given).
         val pillShape = AuraShapes.Pill
-        Box(
+        // Row 1560: under the new design's liquid glass the pill has no opaque ground, like the bar under it: the
+        // glass and its tint are the whole pill (the owner's captures showed the flat GroundRaised instead of glass).
+        val pillGlassOnly = fixedGlass && pillInteractiveGlass
+        if (!pillGlassOnly) Box(
             modifier = Modifier
                 .fillMaxSize()
                 .offset { IntOffset(offsetX.value.roundToInt(), 0) }
@@ -1433,6 +1436,8 @@ fun AuraMiniPlayer(
                             shape = pillShape,
                             pressedScale = 1.04f,
                             backgroundLuminance = rememberShellBackdropLuminance(),
+                            // Row 1560: with no ground under it, the bar's tint at the user's «Opacidad» keeps the title legible.
+                            minScrim = if (pillGlassOnly) pillGlassConfig.surfaceOpacity else 0.12f,
                             // Its `pointerInput` is a hit-test target, so it lives only while the pill shows: the
                             // invisible strip of the expanded sheet takes the tint branch above (row 372). Through
                             // the sheet drag it keeps the press under the finger instead of dropping it in one frame.
