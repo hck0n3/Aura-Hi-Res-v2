@@ -79,15 +79,21 @@ fun rememberExportVideoAvailability(songId: String, hasMusicVideo: Boolean): Exp
                 },
             )
         }
-        videoProbe = withTimeoutOrNull(30_000L) {
-            try {
-                check.await()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                VideoProbe.Unavailable(R.string.export_video_probe_failed)
-            }
-        } ?: VideoProbe.Available
+        // Review of 10c25fc: once the wait is over (an answer, the 30 s, or the sheet closed) the check stops too, so it does not
+        // keep using the network or hold the screen after nobody is waiting for it.
+        try {
+            videoProbe = withTimeoutOrNull(30_000L) {
+                try {
+                    check.await()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    VideoProbe.Unavailable(R.string.export_video_probe_failed)
+                }
+            } ?: VideoProbe.Available
+        } finally {
+            check.cancel()
+        }
     }
 
     val probe = videoProbe
