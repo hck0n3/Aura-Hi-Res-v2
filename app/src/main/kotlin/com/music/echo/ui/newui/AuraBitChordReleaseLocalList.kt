@@ -83,15 +83,19 @@ internal fun AuraLocalPlaylistReleaseHeader(
         totalCount = songs.size,
         onShuffle = startShuffle,
     )
+    // Row 1390: the mix's lap is the list's own `PL:` one (see AuraLocalPlaylistHeader).
+    val mixContextId = ShuffleContexts.playlist(playlist.id)
+    val playedForMixOnly = rememberPlayedShuffleSet(mixContextId.takeIf { it != contextId })
+    val playedForMix = if (mixContextId == contextId) playedForStart else playedForMixOnly
     val onSmartMixClick = rememberShuffleMemoryPrompt(
-        contextId = contextId,
-        playedCount = songs.count { it.song.id in playedForStart },
+        contextId = mixContextId,
+        playedCount = songs.count { it.song.id in playedForMix },
         totalCount = songs.size,
     ) { resetMemory ->
         val heard = ShuffleContexts.seedPlayedIds(
             resetMemory = resetMemory,
             songIds = songs.map { it.song.id },
-            shufflePlayed = playedForStart,
+            shufflePlayed = playedForMix,
             playTimeMs = { id -> songs.firstOrNull { it.song.id == id }?.song?.song?.totalPlayTime ?: 0L },
         )
         onSmartMix?.invoke(heard) { startShuffle(resetMemory) }

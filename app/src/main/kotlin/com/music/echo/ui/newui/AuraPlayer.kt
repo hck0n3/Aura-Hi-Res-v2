@@ -3308,9 +3308,11 @@ private fun AuraPlayerShape(
             val mixSource = smartMixSource
             if (mixSource != null && mixSource.isPending(meta) && !isListenTogetherGuest) {
                 // «Mezcla inteligente» (the chip that opened the previous design's row under the title).
-                song += AuraPlayerMenuRow(AuraIcons.Plus, stringResource(R.string.smart_mix_add, mixSource.name), atHand = true) {
-                    ActionLog.tap(ActionId.PLR_SMART_MIX_ADD)
-                    addSmartMixSuggestion(coroutineScope, context, database, mixSource, meta)
+                if (mixSource.canAdd) {
+                    song += AuraPlayerMenuRow(AuraIcons.Plus, stringResource(R.string.smart_mix_add, mixSource.name), atHand = true) {
+                        ActionLog.tap(ActionId.PLR_SMART_MIX_ADD)
+                        addSmartMixSuggestion(coroutineScope, context, database, mixSource, meta)
+                    }
                 }
                 song += AuraPlayerMenuRow(AuraIcons.ThumbDown, stringResource(R.string.smart_mix_remove), atHand = true) {
                     ActionLog.tap(ActionId.PLR_SMART_MIX_REMOVE)

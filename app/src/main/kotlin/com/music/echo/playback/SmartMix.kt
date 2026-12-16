@@ -78,6 +78,8 @@ object SmartMix {
     private suspend fun addToSourcePlaylistLocked(database: MusicDatabase, playlistId: String, song: MediaMetadata): Boolean =
         withContext(Dispatchers.IO) {
             val playlist = database.playlist(playlistId).first() ?: return@withContext false
+            // A mix of a list the user cannot edit (a saved YouTube list, an Aura list) offers no «+»; never write into one.
+            if (!playlist.playlist.isEditable && playlist.id != iad1tya.echo.music.releaseradar.RadarPlaylist.PLAYLIST_ID) return@withContext false
             if (database.playlistDuplicates(playlist.id, listOf(song.id)).isNotEmpty()) return@withContext false
             database.insert(song)
             database.addSongToPlaylist(playlist, listOf(song.id))

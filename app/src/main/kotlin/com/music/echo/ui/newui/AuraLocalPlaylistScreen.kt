@@ -775,59 +775,60 @@ fun AuraLocalPlaylistScreen(
                                 enhanced = enhanced,
                                 onEnhance = { enhanced = !enhanced },
                                 smartMixBuilding = smartMixBuilding,
-                                onSmartMix = if (editable) {
-                                    smartMix@{ heardIds, fallback ->
-                                        // Limitation: while this device controls another one, playQueue sends the queue there
-                                        // without its own order (playsInOwnOrder) or the suggestion marks, and returns before
-                                        // queueGeneration moves, so the check below cannot see a queue started there. No mix
-                                        // then: the ordinary shuffle goes to that device, as «Aleatorio» does; a mix that was
-                                        // already building is dropped.
-                                        if (iad1tya.echo.music.devicesync.RemotePlayback.active) {
+                                // Owner 2026-12-16 («cuando toco el aleatorio no me salen esas dos opciones»): every list on this
+                                // page offers the mix, not only the editable ones — a saved YouTube list or an Aura list too. The
+                                // suggestion's «+» stays only for a list the user can edit (SmartMixSource.canAdd).
+                                onSmartMix = smartMix@{ heardIds, fallback ->
+                                    // Limitation: while this device controls another one, playQueue sends the queue there
+                                    // without its own order (playsInOwnOrder) or the suggestion marks, and returns before
+                                    // queueGeneration moves, so the check below cannot see a queue started there. No mix
+                                    // then: the ordinary shuffle goes to that device, as «Aleatorio» does; a mix that was
+                                    // already building is dropped.
+                                    if (iad1tya.echo.music.devicesync.RemotePlayback.active) {
+                                        fallback()
+                                        return@smartMix
+                                    }
+                                    // The build can take a few seconds (online top-up): a queue the user started in the
+                                    // meantime wins, and the late mix is dropped.
+                                    val generationAtTap = playerConnection.service.queueGeneration
+                                    // Owner 2026-12-15 («cuando lo toco no dice cuál es la diferencia»): says what it does at
+                                    // the tap — the build can take seconds and its own notice only came once it was ready.
+                                    val tapNotice = context.getString(R.string.smart_mix_desc)
+                                    coroutineScope.launch { snackbarHostState.showSnackbar(tapNotice) }
+                                    viewModel.buildSmartMix(songs, heardIds, playerConnection.service::isSongFullyCached) { items, suggestions ->
+                                        if (playerConnection.service.queueGeneration != generationAtTap) return@buildSmartMix
+                                        if (iad1tya.echo.music.devicesync.RemotePlayback.active) return@buildSmartMix
+                                        if (items.isEmpty()) {
+                                            // Every song of the list was heard in this lap: the ordinary shuffle decides.
+                                            Toast.makeText(context, R.string.smart_mix_too_few, Toast.LENGTH_SHORT).show()
                                             fallback()
-                                            return@smartMix
-                                        }
-                                        // The build can take a few seconds (online top-up): a queue the user started in the
-                                        // meantime wins, and the late mix is dropped.
-                                        val generationAtTap = playerConnection.service.queueGeneration
-                                        // Owner 2026-12-15 («cuando lo toco no dice cuál es la diferencia»): says what it does at
-                                        // the tap — the build can take seconds and its own notice only came once it was ready.
-                                        val tapNotice = context.getString(R.string.smart_mix_desc)
-                                        coroutineScope.launch { snackbarHostState.showSnackbar(tapNotice) }
-                                        viewModel.buildSmartMix(songs, heardIds, playerConnection.service::isSongFullyCached) { items, suggestions ->
-                                            if (playerConnection.service.queueGeneration != generationAtTap) return@buildSmartMix
-                                            if (iad1tya.echo.music.devicesync.RemotePlayback.active) return@buildSmartMix
-                                            if (items.isEmpty()) {
-                                                // Every song of the list was heard in this lap: the ordinary shuffle decides.
-                                                Toast.makeText(context, R.string.smart_mix_too_few, Toast.LENGTH_SHORT).show()
-                                                fallback()
-                                            } else if (suggestions == 0) {
-                                                // Then items = the unheard own songs: too few of them for one slot (K = 0, no
-                                                // suggestion was looked for), or none was found.
-                                                val reason = if (SmartMixWeave.suggestionCount(items.size) == 0) {
-                                                    R.string.smart_mix_too_few
-                                                } else {
-                                                    R.string.smart_mix_none
-                                                }
-                                                Toast.makeText(context, reason, Toast.LENGTH_SHORT).show()
-                                                fallback()
+                                        } else if (suggestions == 0) {
+                                            // Then items = the unheard own songs: too few of them for one slot (K = 0, no
+                                            // suggestion was looked for), or none was found.
+                                            val reason = if (SmartMixWeave.suggestionCount(items.size) == 0) {
+                                                R.string.smart_mix_too_few
                                             } else {
-                                                // Plays in its own order: playQueue turns shuffle off for it (playsInOwnOrder),
-                                                // only when it plays here, without touching the remembered shuffle.
-                                                playerConnection.playQueue(
-                                                    SmartMix.queue(current.playlist.name, items, current.id),
-                                                )
-                                                // Owner 2026-12-06: «que avise de qué hace, para que el usuario sepa que no es lo
-                                                // mismo» que «Aleatorio». Once per start; the two fallbacks above say their own. A
-                                                // snackbar, not a toast: Android 12+ cuts a toast to two lines and this text is longer.
-                                                val notice = context.getString(R.string.smart_mix_started)
-                                                coroutineScope.launch {
-                                                    snackbarHostState.currentSnackbarData?.dismiss()
-                                                    snackbarHostState.showSnackbar(notice, duration = SnackbarDuration.Long)
-                                                }
+                                                R.string.smart_mix_none
+                                            }
+                                            Toast.makeText(context, reason, Toast.LENGTH_SHORT).show()
+                                            fallback()
+                                        } else {
+                                            // Plays in its own order: playQueue turns shuffle off for it (playsInOwnOrder),
+                                            // only when it plays here, without touching the remembered shuffle.
+                                            playerConnection.playQueue(
+                                                SmartMix.queue(current.playlist.name, items, current.id),
+                                            )
+                                            // Owner 2026-12-06: «que avise de qué hace, para que el usuario sepa que no es lo
+                                            // mismo» que «Aleatorio». Once per start; the two fallbacks above say their own. A
+                                            // snackbar, not a toast: Android 12+ cuts a toast to two lines and this text is longer.
+                                            val notice = context.getString(R.string.smart_mix_started)
+                                            coroutineScope.launch {
+                                                snackbarHostState.currentSnackbarData?.dismiss()
+                                                snackbarHostState.showSnackbar(notice, duration = SnackbarDuration.Long)
                                             }
                                         }
                                     }
-                                } else null,
+                                },
                                 onMenu = {
                                     menuState.show {
                                         AuraLocalPlaylistMenuHost(
@@ -1488,7 +1489,7 @@ private fun AuraLocalPlaylistHeader(
     downloadState: Int = Download.STATE_STOPPED,
     enhanced: Boolean = false,
     onEnhance: (() -> Unit)? = null,
-    /** «Mezcla inteligente» (own lists only): build and play the mix from the lap's heard ids; `fallback` = ordinary shuffle. */
+    /** «Mezcla inteligente» (every list of this page): build and play the mix from the lap's heard ids; `fallback` = ordinary shuffle. */
     onSmartMix: ((heardIds: Set<String>, fallback: () -> Unit) -> Unit)? = null,
     /** The mix is being built: «Aleatorio» and the «Mezcla inteligente» button show it and take no tap until it is ready. */
     smartMixBuilding: Boolean = false,
@@ -1637,17 +1638,22 @@ private fun AuraLocalPlaylistHeader(
             totalCount = songs.size,
             onShuffle = startShuffle,
         )
+        // Row 1390: the mix always plays in the list's own `PL:` context (the player's mark, «+» and «Quitar todas» know only
+        // that one); a followed YouTube list shuffles in `OL:`, so there its mix keeps its own lap, in `PL:`.
+        val mixContextId = ShuffleContexts.playlist(playlist.id)
+        val playedForMixOnly = rememberPlayedShuffleSet(mixContextId.takeIf { it != contextId })
+        val playedForMix = if (mixContextId == contextId) playedForStart else playedForMixOnly
         // «Mezcla inteligente»: the same lap question, then the lap's unheard songs shuffled with new songs woven in; with
         // nothing left to hear or no suggestion to weave it is the ordinary shuffle above.
         val onSmartMixClick = rememberShuffleMemoryPrompt(
-            contextId = contextId,
-            playedCount = songs.count { it.song.id in playedForStart },
+            contextId = mixContextId,
+            playedCount = songs.count { it.song.id in playedForMix },
             totalCount = songs.size,
         ) { resetMemory ->
             val heard = ShuffleContexts.seedPlayedIds(
                 resetMemory = resetMemory,
                 songIds = songs.map { it.song.id },
-                shufflePlayed = playedForStart,
+                shufflePlayed = playedForMix,
                 playTimeMs = { id ->
                     songs.firstOrNull { it.song.id == id }?.song?.song?.totalPlayTime ?: 0L
                 },

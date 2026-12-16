@@ -57,7 +57,7 @@ class SmartMixQueueGuardTest {
         val screen = main("ui/newui/AuraLocalPlaylistScreen.kt")
         val call = callAt(screen, "SmartMix.queue(")
         assertTrue(call, call.contains("current.id"))
-        val onSmartMix = screen.substring(screen.indexOf("onSmartMix = if (editable)"), screen.indexOf("onMenu = {", screen.indexOf("onSmartMix = if (editable)")))
+        val onSmartMix = screen.substring(screen.indexOf("onSmartMix = smartMix@{"), screen.indexOf("onMenu = {", screen.indexOf("onSmartMix = smartMix@{")))
         assertFalse("the mix must not turn shuffle on: $onSmartMix", onSmartMix.contains("startShuffled = true"))
         assertTrue(onSmartMix.contains("playerConnection.playQueue("))
     }
@@ -115,7 +115,7 @@ class SmartMixQueueGuardTest {
     @Test
     fun `no smart mix while controlling another device`() {
         val screen = main("ui/newui/AuraLocalPlaylistScreen.kt")
-        val onSmartMix = screen.substring(screen.indexOf("onSmartMix = if (editable)"), screen.indexOf("val generationAtTap"))
+        val onSmartMix = screen.substring(screen.indexOf("onSmartMix = smartMix@{"), screen.indexOf("val generationAtTap"))
         assertTrue(onSmartMix, onSmartMix.contains("if (iad1tya.echo.music.devicesync.RemotePlayback.active) {\n"))
         assertTrue(onSmartMix, onSmartMix.contains("fallback()\n"))
         assertTrue(onSmartMix, onSmartMix.contains("return@smartMix"))
@@ -216,6 +216,34 @@ class SmartMixQueueGuardTest {
         assertTrue(main("ui/tv/TvNowPlaying.kt").contains("onBeforeLeave = { tvRequestFocus(playerFocus) },"))
         val row = main("ui/newui/AuraSmartMix.kt")
         assertEquals(2, Regex("""onBeforeLeave\(\)""").findAll(row).count())
+    }
+
+    /**
+     * Registry 1390 (owner 2026-12-16, «cuando toco el aleatorio no me salen esas dos opciones»): every list of the list page
+     * offers the mix — a saved YouTube list or an Aura list too, not only the editable ones. Such a list takes no «+»: the
+     * suggestion row, the queue's «+» and the player menu hide it, and the add itself refuses a list the user cannot edit.
+     */
+    @Test
+    fun `every list of the page offers the smart mix, and only an editable one takes the suggestion's plus`() {
+        val screen = main("ui/newui/AuraLocalPlaylistScreen.kt")
+        assertFalse(screen.contains("onSmartMix = if (editable)"))
+        assertTrue(screen.contains("onSmartMix = smartMix@{ heardIds, fallback ->"))
+        // A followed YouTube list shuffles in `OL:`, but the mix plays in `PL:` (all the player knows): its lap is read there.
+        for (file in listOf("ui/newui/AuraLocalPlaylistScreen.kt", "ui/newui/AuraBitChordReleaseLocalList.kt")) {
+            val src = main(file)
+            assertTrue(file, src.contains("val mixContextId = ShuffleContexts.playlist(playlist.id)"))
+            assertTrue(file, src.contains("contextId = mixContextId,"))
+            assertTrue(file, src.contains("shufflePlayed = playedForMix,"))
+        }
+        val source = main("ui/newui/AuraSmartMix.kt")
+        assertTrue(source.contains("val canAdd = entity.isEditable || entity.id == iad1tya.echo.music.releaseradar.RadarPlaylist.PLAYLIST_ID"))
+        assertTrue(source.contains("if (source.canAdd) TvPillButton(text = addLabel"))
+        assertTrue(source.contains("if (source.canAdd) AuraChip(text = addLabel"))
+        assertTrue(main("ui/newui/AuraQueue.kt").contains("smartMixPending && source != null && source.canAdd && suggestion != null"))
+        val player = main("ui/newui/AuraPlayer.kt")
+        assertTrue(player.contains("if (mixSource.canAdd) {\n                    song += AuraPlayerMenuRow(AuraIcons.Plus, stringResource(R.string.smart_mix_add"))
+        val add = main("playback/SmartMix.kt").substringAfter("private suspend fun addToSourcePlaylistLocked(")
+        assertTrue(add.contains("if (!playlist.playlist.isEditable && playlist.id != iad1tya.echo.music.releaseradar.RadarPlaylist.PLAYLIST_ID) return@withContext false"))
     }
 
     /** A double tap on «+» must not add the song twice (to the list and to its YouTube copy). */
