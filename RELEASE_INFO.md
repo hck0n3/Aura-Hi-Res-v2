@@ -1,6 +1,22 @@
-# Aura Hi-Res v2.0.76-beta2 — Transición DJ en cada canción, cola que no se desvía y widgets nuevos
+# Aura Hi-Res v2.0.76-beta3 — Cambios de canción sin cortes y canciones que vuelven a sonar
 
 Sobre la 2.0.75. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
+
+## Beta 3 — lo nuevo
+
+- 1. **Cambio de canción sin cortes:** al tocar otra canción (Buscar, Inicio, un álbum, una lista, siguiente o anterior), la que suena sigue sonando hasta que la nueva está lista, y entonces se mezclan con la transición DJ.
+- 2. **Transición DJ aunque tengas apagado el fundido:** usa la duración que tengas elegida (6 segundos de fábrica).
+- 3. **«Anterior» durante la mezcla:** vuelve a la canción que seguía sonando, sin que suene dos veces.
+- 4. **Avisos que bajan la música también durante el cambio:** el navegador y las notificaciones bajan el volumen de la canción que suena.
+- 5. **Canciones que vuelven a sonar:** las que YouTube rechazaba y Aura saltaba ahora prueban otras vías hasta encontrar una que funcione.
+- 6. **Sin cortes a mitad de canción:** si YouTube corta una canción que ya sonaba, sigue en el mismo punto por otra vía en vez de saltarla.
+- 7. **Menos batería con canciones que no se pueden poner:** si ninguna vía sirve, Aura lo dice enseguida en vez de reintentar una y otra vez.
+- 8. **Cambiar de Wi-Fi a datos ya no bloquea canciones:** Aura vuelve a pedirlas desde cero en la red nueva.
+- 9. **Solo tres widgets:** el del vinilo, el grande de «Reproduciendo» con la cola y el de reconocer música; se quitó el de listas.
+- 10. **Widget de reconocer música:** al tocarlo después de reconocer una canción, Aura se abre en ese resultado.
+- 11. **«Tu año en Aura» sin corte:** la foto de arriba se funde suave con el fondo.
+- 12. **Cristal líquido siempre:** el mini reproductor y los botones de abajo ya no se vuelven una píldora opaca al cambiar de canción.
+- 13. **Intro más corta:** solo los dos latidos del logo con su sonido, y entra la app.
 
 ## Beta 2 — lo nuevo
 
