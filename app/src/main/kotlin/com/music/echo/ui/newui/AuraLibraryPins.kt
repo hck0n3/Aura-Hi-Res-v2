@@ -391,10 +391,14 @@ internal fun AuraPinCard(
     onPlay: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
+    // Owner 2026-12-16 («en todo lado que muestre miniaturas sí o sí las cargue»): a pinned library artist without a photo asks
+    // for it while shown, as Search does (row 1241).
+    val ownPhoto = resolved.thumbnailUrl?.takeIf { it.isNotBlank() }
     AuraCoverCard(
         title = resolved.title,
         subtitle = resolved.subtitleText(),
-        thumbnailUrl = resolved.thumbnailUrl,
+        thumbnailUrl = ownPhoto ?: resolved.artist?.takeIf { resolved.pin.kind == LibraryPinKind.ARTIST }
+            ?.let { iad1tya.echo.music.utils.rememberLibraryArtistPhoto(it.artist) },
         seed = resolved.pin.id,
         width = width,
         shape = auraTypeVisual(resolved.contentKind).shape,

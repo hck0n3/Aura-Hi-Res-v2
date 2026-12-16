@@ -425,12 +425,15 @@ constructor(
             .flowOn(Dispatchers.IO)
             .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
+    /** Photos the «Artistas destacados» loop (init) found on this screen, by artist id (owner 2026-12-16). */
+    private val featuredPhotos = MutableStateFlow<Map<String, String>>(emptyMap())
+
     /** Artists for the "Featured Artists" row: the playlist's own artists most-frequent first; if
      *  fewer than 6, topped up with the artists of the top suggested songs so the row still looks
      *  full — still 100% content-derived. Artists with a blank id or name are dropped, and
      *  duplicates (same id OR same normalized name) collapse into one avatar. */
     val featuredArtists: StateFlow<List<ArtistEntity>> =
-        combine(playlistSongs, sheetSuggestedSongs) { songs, suggested ->
+        combine(playlistSongs, sheetSuggestedSongs, featuredPhotos) { songs, suggested, photos ->
             val byId = LinkedHashMap<String, ArtistEntity>()
             val count = HashMap<String, Int>()
             songs.forEach { ps ->
@@ -459,7 +462,11 @@ constructor(
                     }
                 }
             }
-            result.take(12)
+            // Owner 2026-12-16 («no termina de cargar las vistas miniaturas de los artistas»): an artist taken from the suggested
+            // songs is a one-time copy that never sees the photo stored for it, so the photo found below is drawn from here.
+            result.take(12).map { artist ->
+                if (artist.thumbnailUrl.isNullOrBlank()) photos[artist.id]?.let { artist.copy(thumbnailUrl = it) } ?: artist else artist
+            }
         }
             .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
@@ -1226,7 +1233,9 @@ constructor(
                 for (artist in artists) {
                     if (!artist.thumbnailUrl.isNullOrBlank() || artist.id in settled) continue
                     if (!artist.isYouTubeArtist) {
-                        if (ArtistPhotoByName.fill(context, database, artist).settles) settled += artist.id
+                        val answer = ArtistPhotoByName.fill(context, database, artist)
+                        if (answer is ArtistPhotoByName.Answer.Photo) featuredPhotos.value = featuredPhotos.value + (artist.id to answer.url)
+                        if (answer.settles) settled += artist.id
                         continue
                     }
                     if (!NetworkState.online.value || !gate.mayTry(artist.id, NetworkState.epoch.value, SystemClock.elapsedRealtime())) continue
@@ -1241,6 +1250,7 @@ constructor(
                         ?.takeIf { it.isNotBlank() }
                         ?.resize(544, 544)
                         ?: continue
+                    featuredPhotos.value = featuredPhotos.value + (artist.id to thumbnail)
                     database.query {
                         getArtistById(artist.id)
                             ?.takeIf { it.thumbnailUrl.isNullOrBlank() }

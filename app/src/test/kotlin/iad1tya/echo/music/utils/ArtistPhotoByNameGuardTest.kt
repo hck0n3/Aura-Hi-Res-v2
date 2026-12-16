@@ -172,7 +172,21 @@ class ArtistPhotoByNameGuardTest {
         val vm = main("viewmodels/LocalPlaylistViewModel.kt")
         assertFalse("marked as tried before the request", vm.contains("if (!attempted.add(artist.id)) continue"))
         assertTrue(vm.contains("combine(featuredArtists, NetworkState.online, NetworkState.epoch, featuredArtistsShown)"))
-        assertTrue(vm.contains("if (ArtistPhotoByName.fill(context, database, artist).settles) settled += artist.id"))
+        // Owner 2026-12-16: the answer is kept so its photo also reaches an artist the row took from the suggested songs.
+        assertTrue(vm.contains("val answer = ArtistPhotoByName.fill(context, database, artist)"))
+        assertTrue(vm.contains("if (answer.settles) settled += artist.id"))
+        // Owner 2026-12-16: a photo found reaches the row even for an artist taken from the (one-time) suggested songs.
+        assertTrue(vm.contains("combine(playlistSongs, sheetSuggestedSongs, featuredPhotos) { songs, suggested, photos ->"))
+        assertTrue(vm.contains("if (answer is ArtistPhotoByName.Answer.Photo) featuredPhotos.value = featuredPhotos.value + (artist.id to answer.url)"))
+        assertTrue(vm.contains("featuredPhotos.value = featuredPhotos.value + (artist.id to thumbnail)"))
+        assertTrue(vm.indexOf("private val featuredPhotos = MutableStateFlow") in 0 until vm.indexOf("val featuredArtists: StateFlow"))
+        // Library artists on Inicio and in the pins ask for their photo while shown, as Search does (row 1241).
+        assertEquals(
+            2,
+            Regex(Regex.escape("thumbnailUrl = if (item is Artist) iad1tya.echo.music.utils.rememberLibraryArtistPhoto(item.artist) else auraLocalThumbnail(item),"))
+                .findAll(main("ui/newui/AuraHomeScreen.kt")).count(),
+        )
+        assertTrue(main("ui/newui/AuraLibraryPins.kt").contains("?.let { iad1tya.echo.music.utils.rememberLibraryArtistPhoto(it.artist) },"))
         assertTrue(vm.contains("gate.failed(artist.id, epoch, SystemClock.elapsedRealtime())"))
         val ui = main("ui/screens/playlist/AddMusicComponents.kt")
         assertTrue(ui.contains("LaunchedEffect(viewModel) { viewModel.onFeaturedArtistsShown() }"))
