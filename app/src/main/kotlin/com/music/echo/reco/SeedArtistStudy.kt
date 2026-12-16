@@ -129,7 +129,7 @@ object SeedArtistStudy {
             .firstOrNull { DEFINING.containsMatchIn(it) } ?: return false
         if (!SECULAR_MUSIC.containsMatchIn(defining)) return false
         if (GenreLane.laneOf(" " + defining.replace(NAMES, " ") + " ") == GenreLane.CHRISTIAN) return false
-        return texts.none { t -> GenreLane.laneOf(" " + withoutCredits(t.lowercase()).replace(NAMES, " ")) == GenreLane.CHRISTIAN }
+        return texts.none { ownWordsChristian(it) }
     }
 
     // MUSIC_WORDS without «ministerio» / «ministry», which name a church's music group.
@@ -151,8 +151,10 @@ object SeedArtistStudy {
 
     /** Pure: the artist's own titles prove the faith with the share a collection needs (half of them say so, row 554). */
     fun christianCatalogue(texts: List<String>): Boolean =
-        texts.isNotEmpty() && texts.count { t ->
-            // Leading space: the markers « jesus» / « jesús» are written for a word that starts after one.
-            GenreLane.laneOf(" " + withoutCredits(t.lowercase()).replace(NAMES, " ")) == GenreLane.CHRISTIAN
-        } * 2 >= texts.size
+        texts.isNotEmpty() && texts.count { ownWordsChristian(it) } * 2 >= texts.size
+
+    /** Pure: [text] (a title and its album) says the faith in its own words; a name or a credit that names one never does (row 41). */
+    fun ownWordsChristian(text: String): Boolean =
+        // Leading space: the markers « jesus» / « jesús» are written for a word that starts after one.
+        GenreLane.laneOf(" " + withoutCredits(text.lowercase()).replace(NAMES, " ")) == GenreLane.CHRISTIAN
 }

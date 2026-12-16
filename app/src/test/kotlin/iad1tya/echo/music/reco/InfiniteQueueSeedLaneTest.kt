@@ -145,6 +145,23 @@ class InfiniteQueueSeedLaneTest {
         assertTrue(main("reco/SeedArtistStudy.kt").contains("if (christian != null) ArtistStyleMemory.key(artist)?.let { key ->"))
     }
 
+    /** Review 2026-12-16 (row 41): the seed's faith (a tapped song, a list) comes from its own words or proven artists, never a name. */
+    @Test
+    fun `the seed is Christian only by its own words or proven artists, never by a name`() {
+        assertTrue(SeedArtistStudy.ownWordsChristian("Gloria a Dios"))
+        assertTrue(SeedArtistStudy.ownWordsChristian("Christian Rap Mix"))
+        assertFalse(SeedArtistStudy.ownWordsChristian("Adiós (feat. Christian Nodal)"))
+        assertFalse(SeedArtistStudy.ownWordsChristian("Cristian Castro - Azul"))
+        val gate = main("playback/ExactStyleGate.kt")
+        val seed = gate.substringAfter("fun seedEvidenceChristian(t: TrackText): Boolean =").substringBefore("// Row 999 (owner 2026-12-06)")
+        assertTrue(seed.length in 1..600)
+        assertFalse(seed.contains("laneOfTrack"))
+        assertFalse(seed.contains("laneOf("))
+        assertTrue(gate.contains("val christianTracks = poolTexts.count { seedEvidenceChristian(it) }"))
+        assertTrue(gate.contains("            christian = seedEvidenceChristian(t),\n"))
+        assertTrue(gate.contains("else anchor != null && seedEvidenceChristian(anchor.trackText())"))
+    }
+
     @Test
     fun `the artist's own titles prove the faith with half of them, never by a name`() {
         assertTrue(SeedArtistStudy.christianCatalogue(listOf("Gloria a Dios", "Cristo vive", "Flow")))
