@@ -307,6 +307,9 @@ class InfiniteQueueSeedLaneTest {
         assertTrue(fitAutomix.contains("val offFaith = if (exactStyle.seedFaith == false) faithMismatchIds(items) else emptySet<String>()"))
         assertTrue(fitAutomix.contains("val seed = radioSeedPool.ifEmpty { listOfNotNull(radioAnchorMetadata) }.take(60).map { entry(it) }"))
         assertTrue(fitAutomix.contains("val profile = if (seedProfile.active) seedProfile else {"))
+        // review 2026-12-16: a tapped song is judged by what the gate knows of it (proven faith only), never by the drifted live queue
+        assertTrue(fitAutomix.contains("if (radioSeedPool.isEmpty() && anchor != null) {"))
+        assertTrue(fitAutomix.contains("christian = st.seedFaith == true,"))
         assertFalse(fitAutomix.contains("if (fitting.isEmpty()) items else fitting"))
         // second review D-2 / M-a: a tapped song's first batch waits for the seed study inside the genre window; one wait per queue
         assertTrue(service.contains("withTimeoutOrNull(ENRICH_BEFORE_SCORE_MS) { enrichJob.join(); seedStudy?.join() }"))

@@ -7716,10 +7716,28 @@ class MusicService :
             val seed = radioSeedPool.ifEmpty { listOfNotNull(radioAnchorMetadata) }.take(60).map { entry(it) }
             val seedProfile = iad1tya.echo.music.reco.SuggestionFit.profileOf(seed, genres)
             val profile = if (seedProfile.active) seedProfile else {
-                val queued = (0 until player.mediaItemCount).take(60).mapNotNull { i ->
-                    player.getMediaItemAt(i).metadata?.let { entry(it) }
+                val anchor = radioAnchorMetadata
+                if (radioSeedPool.isEmpty() && anchor != null) {
+                    // Review 2026-12-16 (row 309): a tapped song alone is too small for a profile and the live queue may already have
+                    // drifted, so what the gate KNOWS of that song judges here (its styles, language and proven faith); nothing known
+                    // judges nothing. Before the gate's first batch that is nothing yet.
+                    val st = exactStyle
+                    val follow = st.follow.value
+                    iad1tya.echo.music.reco.SuggestionFit.Profile(
+                        iad1tya.echo.music.reco.StyleContinuity.Target(
+                            styles = (st.lockedStyles ?: follow?.detected?.toSet())?.takeIf { it.isNotEmpty() },
+                            language = follow?.language,
+                            christian = st.seedFaith == true,
+                        ),
+                        anchor.artists.map { it.name.trim().lowercase() }.toSet(),
+                        genres,
+                    )
+                } else {
+                    val queued = (0 until player.mediaItemCount).take(60).mapNotNull { i ->
+                        player.getMediaItemAt(i).metadata?.let { entry(it) }
+                    }
+                    iad1tya.echo.music.reco.SuggestionFit.profileOf(queued, genres)
                 }
-                iad1tya.echo.music.reco.SuggestionFit.profileOf(queued, genres)
             }
             if (!profile.active) return@runCatching pool
             pool.filter { mi ->
