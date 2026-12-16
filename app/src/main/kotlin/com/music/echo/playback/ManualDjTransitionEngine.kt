@@ -1,6 +1,7 @@
 package iad1tya.echo.music.playback
 
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import iad1tya.echo.music.playback.MusicService.Companion.TAG
 import iad1tya.echo.music.playback.audio.CrossfadeDjFilterAudioProcessor
@@ -71,13 +72,15 @@ internal fun MusicService.tryManualDjChange(changesSong: () -> Boolean, action: 
                 } else {
                     // Another door already changed the song: no skip on top of it, and its start is not swept.
                     sweepIn = false
-                    filter?.stop()
+                    if (!isCrossfading) filter?.stop() // row 1342: a crossfade's filter is the crossfade's
                 }
             }
             if (!isActive || isCrossfading || player !== p) return@launch
-            // Fade-in with the high-pass opening, once the new song really sounds (same bounded wait as ManualFadeIn).
+            // Fade-in with the high-pass opening, once the new song really sounds. Row 1340: silent until then, however long
+            // it takes to load (bounded), so a song that was not buffered never comes in at full volume.
+            if (!ManualFadeIn.audible(ready = p.playbackState == Player.STATE_READY, playWhenReady = p.playWhenReady)) p.volume = 0f
             var waited = 0L
-            while (isActive && ManualFadeIn.shouldKeepWaiting(
+            while (isActive && player === p && !isCrossfading && ManualDjTransition.keepsWaitingForSong(
                     waitedMs = waited,
                     audible = ManualFadeIn.audible(ready = p.playbackState == Player.STATE_READY, playWhenReady = p.playWhenReady),
                 )
@@ -140,11 +143,20 @@ internal fun MusicService.seekToPreviousSongManually() =
 internal fun MusicService.seekToPreviousItemManually() =
     manualSongChange({ player.hasPreviousMediaItem() }) { player.seekToPreviousMediaItem() }
 
-/** A queue row: `player.seekToDefaultPosition(index)`, with the DJ transition when it is another song. */
-internal fun MusicService.seekToItemManually(index: Int) =
+/**
+ * A queue row: `player.seekToDefaultPosition(index)`, with the DJ transition when it is another song. Row 1343: the row
+ * is the queue entry tapped, not its position: the skip runs after the fade-out, so it finds that entry again (by its
+ * window uid) and does nothing if it left the queue meanwhile.
+ */
+internal fun MusicService.seekToItemManually(index: Int) {
+    val window = Timeline.Window()
+    val tapped = player.currentTimeline.takeIf { index in 0 until it.windowCount }?.getWindow(index, window)?.uid
     manualSongChange({ index != player.currentMediaItemIndex && index in 0 until player.mediaItemCount }) {
-        player.seekToDefaultPosition(index)
+        val timeline = player.currentTimeline
+        val target = (0 until timeline.windowCount).firstOrNull { tapped != null && timeline.getWindow(it, window).uid == tapped }
+        if (target != null) player.seekToDefaultPosition(target)
     }
+}
 
 /**
  * Notification, headset, Bluetooth, Android Auto, watches: true when this took the next/previous command (the caller
@@ -166,9 +178,11 @@ internal fun MusicService.tryExternalManualDjChange(playerCommand: Int): Boolean
 /**
  * A skip still in its fade-out runs NOW (a newer manual change arrived): the new song starts filtered from its first
  * sample (the filter keeps its setting across the seek's flush), and the running job goes on to its fade-in.
+ * Row 1341: also called before a door decides by the current song (is there a next one, restart or previous, the song
+ * from before the queue), so a quick next → previous or next → next decides as if the first skip had already run.
  */
 @androidx.annotation.OptIn(UnstableApi::class)
-private fun MusicService.commitPendingManualChange(): Boolean {
+internal fun MusicService.commitPendingManualChange(): Boolean {
     val pending = manualDjPending ?: return false
     manualDjPending = null
     runManualChange(pending)
