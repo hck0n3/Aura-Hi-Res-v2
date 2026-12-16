@@ -407,8 +407,8 @@ internal fun TvArtistItemsScreen(
     TvArtistGrid(
         title = title.ifBlank { stringResource(R.string.albums) },
         countLabel = "${pageItems.size}",
-        // Round 2: an Apple release built from its songs sorts by the year it carries (the Aura grid's order).
-        cards = pageItems.sortedByDescending { ArtistExtraSources.releaseYear(it) ?: 0 },
+        // Round 2: an Apple release built from its songs sorts by the year it carries (the Aura grid's order, Apple's first: owner 2026-12-16).
+        cards = ArtistExtraSources.seeAllOrder(pageItems, viewModel.appleOrder),
         hasMore = itemsPage?.continuation != null,
         emptyText = null,
         gridState = gridState,

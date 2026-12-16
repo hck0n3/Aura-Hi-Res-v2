@@ -278,7 +278,8 @@ class ArtistItemsRegistryGuardTest {
         assertTrue(opened.contains("ArtistSectionBuffer.shelfParams = section.moreEndpoint?.params"))
         val loaded = source.substringAfter("private suspend fun onItemsLoaded(").substringBefore("holdNamesakes(baseItems, isSinglesSection)")
         assertTrue(loaded.contains("if (!additionsFromPage && !guestList && ownId != null && baseItems.any { it is AlbumItem }) {"))
-        assertTrue(loaded.contains("ArtistViewModel.extrasOf(context, ownId),"))
+        // Owner 2026-12-16: read once for the additions and Apple's order of the list ([ArtistExtraSources.appleOrderFor]).
+        assertTrue(loaded.contains("val pageExtras = ArtistViewModel.extrasOf(context, ownId)"))
         // The stores' titles: only through the proven read, never a compilation, bounded as iTunes' own.
         val complete = source.substringAfter("private suspend fun buildCompleteDiscography(").substringBefore("val missingAll = itunes")
         assertTrue(complete.contains("async { ArtistViewModel.storeReleases(context, id, artistName, ownTitles) }"))

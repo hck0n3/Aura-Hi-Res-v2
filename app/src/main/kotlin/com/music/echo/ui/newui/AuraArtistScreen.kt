@@ -2630,6 +2630,7 @@ internal fun auraArtistOpenSectionAll(
         .takeIf { sectionItems.any { item -> item is AlbumItem } && ownShelf }
         .orEmpty()
     ArtistSectionBuffer.appleAdditions = ArtistExtraSources.additionsFor(section.title, artistExtras).takeIf { ownShelf }.orEmpty()
+    ArtistSectionBuffer.appleOrder = ArtistExtraSources.appleOrderFor(section.title, artistExtras).takeIf { ownShelf }.orEmpty()
     // Row 1286: the list these additions go with — another list of his (or this one opened without them) reads the page's own. Review:
     // by its browse id AND params (his Albums and Singles share the browse id).
     ArtistSectionBuffer.additionsKnown = artistExtras != null

@@ -417,11 +417,12 @@ fun AuraArtistItemsScreen(
                             }
                         }
                         items(
-                            // Round 2: an Apple release built from its songs sorts by the year it carries.
+                            // Round 2: an Apple release built from its songs sorts by the year it carries. Owner 2026-12-16: Apple's
+                            // releases in Apple's order, the rest among them by year ([ArtistExtraSources.seeAllOrder]).
                             items = pageItems
                                 .filter { !playlistsOnly || foldedQuery.isEmpty() ||
                                     iad1tya.echo.music.ui.screens.artist.ArtistDiscography.fold(it.title).contains(foldedQuery) }
-                                .sortedByDescending { ArtistExtraSources.releaseYear(it) ?: 0 },
+                                .let { ArtistExtraSources.seeAllOrder(it, viewModel.appleOrder) },
                             key = { it.id },
                         ) { item ->
                             AuraYtPosterGridItem(
