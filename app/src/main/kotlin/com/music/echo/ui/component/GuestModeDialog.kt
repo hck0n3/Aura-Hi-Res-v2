@@ -20,18 +20,9 @@ fun GuestModeConfirmDialog(onDismiss: () -> Unit) {
     val leaving = GuestProfile.active
     AuraAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (leaving) "Salir del modo invitado" else "Modo invitado") },
+        title = { Text(stringResource(if (leaving) R.string.guest_mode_exit else R.string.guest_mode)) },
         text = {
-            Text(
-                if (leaving) {
-                    "Vuelves a tu perfil y a tu cuenta tal como los dejaste. Todo lo del invitado (historial, me gusta, " +
-                        "listas y recomendaciones) se borrará. La música se detendrá y la app se reiniciará."
-                } else {
-                    "Aura se abrirá como un perfil nuevo, sin tu cuenta, tu historial, tus me gusta ni tus recomendaciones. " +
-                        "Nada de lo que se escuche como invitado llega a tu perfil ni a tu cuenta, y se borra al salir. " +
-                        "La música se detendrá y la app se reiniciará."
-                },
-            )
+            Text(stringResource(if (leaving) R.string.guest_dialog_exit_body else R.string.guest_dialog_enter_body))
         },
         confirmButton = {
             TextButton(
@@ -40,7 +31,7 @@ fun GuestModeConfirmDialog(onDismiss: () -> Unit) {
                     onDismiss()
                     GuestProfile.switchTo(context, guest = !leaving)
                 },
-            ) { Text(if (leaving) "Salir" else "Entrar") }
+            ) { Text(stringResource(if (leaving) R.string.guest_dialog_exit_confirm else R.string.guest_dialog_enter_confirm)) }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }

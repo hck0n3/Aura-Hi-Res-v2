@@ -235,16 +235,18 @@ class GuestProfileGuardTest {
         assertTrue(sheet.contains("if (askGuestSwitch) iad1tya.echo.music.ui.component.GuestModeConfirmDialog(onDismiss = { askGuestSwitch = false })"))
         assertTrue(sheet.contains("val onGuestMode: () -> Unit = { ActionLog.tap(ActionId.SETDLG_GUEST_MODE); askGuestSwitch = true }"))
         // Both bodies (the classic list, also on the TV, and the phone's «C · Dial»).
-        assertEquals(2, Regex("""title = \{ Text\(if \(guest\) "Salir del modo invitado" else "Modo invitado"\) \}""").findAll(sheet).count())
+        assertEquals(2, Regex("""title = \{ Text\(stringResource\(if \(guest\) R\.string\.guest_mode_exit else R\.string\.guest_mode\)\) \}""").findAll(sheet).count())
         assertEquals(2, Regex("""onClick = onGuestMode,""").findAll(sheet).count())
         assertTrue("never signed in as the guest", sheet.contains("!guest && innerTubeCookie.isNotEmpty()"))
         assertTrue("no «Iniciar sesión» for the guest", sheet.contains("} else if (!guest) {") && sheet.contains("if (!isLoggedIn && !guest) {"))
-        assertTrue("the header says it", sheet.contains("val line = if (guest) \"Modo invitado\""))
+        assertTrue("the header says it", sheet.contains("val line = if (guest) stringResource(R.string.guest_mode)"))
         val dialog = main("ui/component/GuestModeDialog.kt")
         assertTrue(dialog.contains("AuraAlertDialog("))
         assertTrue(dialog.contains("GuestProfile.switchTo(context, guest = !leaving)"))
-        assertTrue("the confirmation says the guest's data goes on exit", dialog.contains("se borra al salir") && dialog.contains("se borrará"))
+        assertTrue("the confirmation says the guest's data goes on exit", dialog.contains("R.string.guest_dialog_exit_body") && dialog.contains("R.string.guest_dialog_enter_body"))
+        val es = File(root, "app/src/main/res/values-es/guest_strings.xml").readText()
+        assertTrue("…in the owner's language too", es.contains("se borra al salir") && es.contains("se borrará"))
         val bar = main("ui/newui/AuraShell.kt").substringAfter("if (showAccount) {")
-        assertTrue(bar.indexOf("if (iad1tya.echo.music.utils.GuestProfile.active) {") in 0 until bar.indexOf("text = \"Invitado\","))
+        assertTrue(bar.indexOf("if (iad1tya.echo.music.utils.GuestProfile.active) {") in 0 until bar.indexOf("text = stringResource(R.string.guest_badge),"))
     }
 }

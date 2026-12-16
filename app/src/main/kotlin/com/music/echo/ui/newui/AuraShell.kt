@@ -359,7 +359,7 @@ fun AuraGlobalActions(
         // Guest mode (owner 2026-12-16): a small «Invitado» label next to the account button while the guest profile is in use.
         if (iad1tya.echo.music.utils.GuestProfile.active) {
             Text(
-                text = "Invitado",
+                text = stringResource(R.string.guest_badge),
                 style = AuraType.RowSubtitle,
                 color = AuraPalette.Teal,
                 maxLines = 1,
