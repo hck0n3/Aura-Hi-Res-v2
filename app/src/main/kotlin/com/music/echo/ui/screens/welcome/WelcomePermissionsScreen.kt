@@ -1,8 +1,11 @@
 package iad1tya.echo.music.ui.screens.welcome
 
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -32,6 +35,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,6 +50,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.datastore.preferences.core.edit
 import iad1tya.echo.music.R
 import iad1tya.echo.music.constants.LastOpenedVersionCodeKey
@@ -60,6 +67,8 @@ import iad1tya.echo.music.ui.newui.AuraShapes
 import iad1tya.echo.music.ui.newui.AuraType
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
+import iad1tya.echo.music.utils.BackgroundReliability
+import iad1tya.echo.music.utils.DeviceForm
 import iad1tya.echo.music.utils.dataStore
 import iad1tya.echo.music.utils.rememberPreference
 import kotlinx.coroutines.launch
@@ -141,6 +150,41 @@ private fun WelcomePermissionsScreen() {
         asking = ""
     }
 
+    // Owner 2026-12-16 (partly reverses row 677 for the first launch only): «Que la música no se corte», the battery
+    // exemption, offered here and never on its own later. Opened for a result and WITHOUT a new task, so «Atrás» on the
+    // system screen comes back to Aura instead of leaving to the home screen; the answer is read again on return.
+    val showBattery = remember {
+        !DeviceForm.isTelevision(context) && !BackgroundReliability.isIgnoringBatteryOptimizations(context)
+    }
+    var batteryExempt by remember { mutableStateOf(BackgroundReliability.isIgnoringBatteryOptimizations(context)) }
+    var batterySkipped by rememberSaveable { mutableStateOf(false) }
+    val batteryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        batteryExempt = BackgroundReliability.isIgnoringBatteryOptimizations(context)
+        if (!batteryExempt) batterySkipped = true
+    }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) batteryExempt = BackgroundReliability.isIgnoringBatteryOptimizations(context)
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    fun allowBattery() {
+        ActionLog.tap(ActionId.WELCOME_PERM_ALLOW)
+        @Suppress("BatteryLife")
+        val ask = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}"))
+        runCatching { batteryLauncher.launch(ask) }
+            .recoverCatching { batteryLauncher.launch(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+            .onFailure { batterySkipped = true }
+    }
+
+    fun notNowBattery() {
+        ActionLog.tap(ActionId.WELCOME_PERM_NOT_NOW)
+        batterySkipped = true
+    }
+
     fun notNow(card: WelcomeFlow.Permission) {
         ActionLog.tap(ActionId.WELCOME_PERM_NOT_NOW)
         skipped = (skipped.split(',').filter { it.isNotEmpty() } + card.name).joinToString(",")
@@ -197,6 +241,19 @@ private fun WelcomePermissionsScreen() {
                             modifier = Modifier.padding(vertical = 13.dp),
                         )
                     }
+                    if (showBattery) {
+                        HorizontalDivider(color = AuraPalette.SurfaceLine, thickness = 0.5.dp)
+                        PermissionRowBody(
+                            icon = R.drawable.battery_charging,
+                            title = R.string.welcome_permission_battery,
+                            reason = R.string.welcome_permission_battery_reason,
+                            granted = batteryExempt,
+                            isSkipped = batterySkipped,
+                            onNotNow = { notNowBattery() },
+                            onAllow = { allowBattery() },
+                            modifier = Modifier.padding(vertical = 13.dp),
+                        )
+                    }
                 }
             }
         }
@@ -246,6 +303,23 @@ private fun WelcomePermissionsScreen() {
                             .padding(16.dp),
                     )
                 }
+                if (showBattery) {
+                    PermissionRowBody(
+                        icon = R.drawable.battery_charging,
+                        title = R.string.welcome_permission_battery,
+                        reason = R.string.welcome_permission_battery_reason,
+                        granted = batteryExempt,
+                        isSkipped = batterySkipped,
+                        onNotNow = { notNowBattery() },
+                        onAllow = { allowBattery() },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(CardShape)
+                            .background(AuraPalette.GroundRaised)
+                            .border(0.5.dp, AuraPalette.SurfaceLine, CardShape)
+                            .padding(16.dp),
+                    )
+                }
             }
             Spacer(Modifier.height(12.dp))
             HorizontalDivider(color = AuraPalette.SurfaceLine, thickness = 0.5.dp)
@@ -266,10 +340,22 @@ private fun WelcomePermissionsScreen() {
 }
 
 /** One permission: its icon, name and reason, then «Concedido», or «Sin conceder…» and «Ahora no» / «Permitir». */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PermissionCardBody(
     card: WelcomeFlow.Permission,
+    granted: Boolean,
+    isSkipped: Boolean,
+    onNotNow: () -> Unit,
+    onAllow: () -> Unit,
+    modifier: Modifier = Modifier,
+) = PermissionRowBody(card.icon(), card.title(), card.reason(), granted, isSkipped, onNotNow, onAllow, modifier)
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PermissionRowBody(
+    icon: Int,
+    title: Int,
+    reason: Int,
     granted: Boolean,
     isSkipped: Boolean,
     onNotNow: () -> Unit,
@@ -279,7 +365,7 @@ private fun PermissionCardBody(
     Column(modifier = modifier) {
         Row(verticalAlignment = Alignment.Top) {
             Icon(
-                painter = painterResource(card.icon()),
+                painter = painterResource(icon),
                 contentDescription = null,
                 tint = AuraPalette.Teal,
                 modifier = Modifier.size(24.dp),
@@ -287,12 +373,12 @@ private fun PermissionCardBody(
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    text = stringResource(card.title()),
+                    text = stringResource(title),
                     style = MaterialTheme.typography.titleMedium,
                     color = AuraPalette.OnGround,
                 )
                 Text(
-                    text = stringResource(card.reason()),
+                    text = stringResource(reason),
                     style = MaterialTheme.typography.bodyMedium,
                     color = AuraPalette.OnGroundMuted,
                 )
