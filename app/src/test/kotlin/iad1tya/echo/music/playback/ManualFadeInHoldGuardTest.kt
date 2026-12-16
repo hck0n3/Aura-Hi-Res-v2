@@ -45,6 +45,9 @@ class ManualFadeInHoldGuardTest {
         val cancel = xf.indexOf("manualFadeInJob?.let { manualFadeInJob = null; it.cancel() }")
         assertTrue(cancel in 0 until xf.indexOf("performCrossfadeSwap()"))
         assertTrue(xf.contains("manualDjJob?.let { manualDjJob = null; it.cancel() }"))
+        // Review: the stopped fade's level is where the old song climbs back from, never a jump.
+        assertTrue(xf.contains("outRampFrom = rampFrom,"))
+        assertTrue(main("playback/CrossfadeEngine.kt").contains("fp?.volume = startVolume * fadeOut * xfHeadroom * sleepFadeGain * outRamp"))
     }
 
     @Test

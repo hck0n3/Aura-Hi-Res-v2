@@ -77,8 +77,13 @@ internal fun MusicService.tryManualCrossfade(newQueue: Boolean, action: () -> Un
     // Row 1582: a fade still running on the old song (an earlier manual change's fade-in) stops where it is; the hold keeps
     // that volume and the crossfade fades from it. Unregistered first, so its `finally` gives no volume to the new player.
     manualDjPending = null
+    val fadeCut = manualDjJob?.isActive == true || manualFadeInJob?.isActive == true
+    // Review of row 1582: the level it had reached, so the old song climbs back to the user's level instead of jumping to it.
+    val userLevel = if (playerVolumeInitialized && !isMuted.value) playerVolume.value * sleepFadeGain else 0f
+    val rampFrom = if (fadeCut && userLevel > 0f) (out.volume / userLevel).coerceIn(0f, 1f) else 1f
     manualDjJob?.let { manualDjJob = null; it.cancel() }
     manualFadeInJob?.let { manualFadeInJob = null; it.cancel() }
+    if (fadeCut) playerDjFilters[out]?.stop() // its filter goes dry; the crossfade sweeps from there
 
     // The natural crossfade armed for the old song's end is over: its jobs and its preloaded player go (as in playQueue).
     crossfadeTriggerJob?.cancel()
@@ -116,6 +121,7 @@ internal fun MusicService.tryManualCrossfade(newQueue: Boolean, action: () -> Un
         appliedGain = lastAppliedGain,
         appliedMakeup = lastAppliedMakeup,
         normalizedId = lastNormalizedId,
+        outRampFrom = rampFrom,
     )
     manualHold = hold
     manualCrossfadeHold = true
@@ -202,6 +208,8 @@ internal class ManualHold(
     val appliedGain: Float,
     val appliedMakeup: Float,
     val normalizedId: String?,
+    /** Review of row 1582: share of the user's volume the old song had when a fade on it was stopped (1 = none was running). */
+    val outRampFrom: Float = 1f,
 ) {
     var copyReplaced = false
 
