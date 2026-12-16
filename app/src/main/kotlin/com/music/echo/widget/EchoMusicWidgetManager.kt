@@ -89,6 +89,12 @@ class EchoMusicWidgetManager @Inject constructor(
         fullRenderRequested = true
     }
 
+    /** Music widgets drawn with the queue at the last full render: without one, a queue change is not content. */
+    @Volatile
+    private var queueWidgetShown = false
+
+    fun wantsUpNext(): Boolean = fullRenderRequested || queueWidgetShown
+
     /** Row 1274: as [PlaylistWidgetManager]'s fingerprint — everything a full render depends on except the position. */
     private data class RenderedContent(
         val title: String,
@@ -134,7 +140,7 @@ class EchoMusicWidgetManager @Inject constructor(
             artworkUri = artworkUri,
             isPlaying = isPlaying,
             isLiked = isLiked,
-            upNext = upNext,
+            upNext = if (queueWidgetShown) upNext else emptyList(),
             musicWidgetIds = widgetIds.sorted(),
             turntableWidgetIds = turntableWidgetIds.sorted(),
         )
@@ -192,10 +198,12 @@ class EchoMusicWidgetManager @Inject constructor(
 
         // Update main music player widgets
         val fullLayoutIds = mutableListOf<Int>()
+        var anyQueue = false
         if (widgetIds.isNotEmpty()) {
             widgetIds.forEach { widgetId ->
                 val options = appWidgetManager.getAppWidgetOptions(widgetId)
                 if (usesFullLayout(options)) fullLayoutIds += widgetId
+                if (usesFullLayout(options) && showsQueue(options)) anyQueue = true
                 val views = createRemoteViewsForSize(
                     options,
                     title,
@@ -224,6 +232,7 @@ class EchoMusicWidgetManager @Inject constructor(
             }
         }
 
+        queueWidgetShown = anyQueue
         progressWidgetIds = fullLayoutIds
         lastRenderedContent = content
         ticksSinceFullRender = 0

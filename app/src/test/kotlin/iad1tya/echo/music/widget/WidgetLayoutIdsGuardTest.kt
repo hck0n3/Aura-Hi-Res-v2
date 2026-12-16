@@ -154,7 +154,7 @@ class WidgetLayoutIdsGuardTest {
         assertTrue(src.contains("val upNext: List<Pair<String, String>>,\n        val musicWidgetIds: List<Int>,"))
         // MusicService hands the next songs over from the timeline: no query, no image, never wrapping round.
         val service = File(repoRoot, "app/src/main/kotlin/com/music/echo/playback/MusicService.kt").readText()
-        assertTrue(service.contains("upNext = widgetUpNext(),"))
+        assertTrue(service.contains("upNext = if (widgetManager.wantsUpNext()) widgetUpNext() else emptyList(),"))
         val upNext = service.substringAfter("private fun widgetUpNext(): List<Pair<String, String>> = runCatching {").substringBefore("}.getOrDefault(emptyList())")
         assertTrue(upNext.contains("while (size < 4) {"))
         assertTrue(upNext.contains("timeline.getNextWindowIndex(idx, Player.REPEAT_MODE_OFF, player.shuffleModeEnabled)"))
