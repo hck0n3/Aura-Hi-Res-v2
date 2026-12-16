@@ -185,12 +185,14 @@ fun AuraWrappedScreen(
     val portada = dialPhone && storyStart < 0 &&
         (state as? WrappedViewModel.State.Done)?.let { it.story is WrappedBuilder.Story.Ready && it.summary != null } == true
 
+    // Row 1402 (owner 2026-12-16, «no tiene el fondo degradado así como lo tiene Aura en todo lado»): the phone's hub on the
+    // app's own ground (tone, depth and bloom of the song playing), like every other page, instead of the flat black.
+    val hubGround = Modifier.auraShellScreenBackground(enabled = true, intensity = 0.40f)
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(AuraPalette.Ground)
             // The stories keep today's ground behind them (not part of row 1129).
-            .then(if (dialPhone && storyStart < 0) Modifier else Modifier.background(background)),
+            .then(if (dialPhone && storyStart < 0) hubGround else Modifier.background(AuraPalette.Ground).background(background)),
     ) {
         Box(
             Modifier
