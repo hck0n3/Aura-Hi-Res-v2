@@ -515,6 +515,9 @@ object YTPlayerUtils {
         // Row 1452: streamUrl is the extractor's (NewPipe) link, not the /player answer's. Stamped into songUrlCache so a refused
         // link counts against the extractor only when it was the extractor's (NewPipeRefusals).
         val fromNewPipe: Boolean = false,
+        // Row 1541: the default network ([NetworkState.epoch]) the link was asked on. googlevideo links name the asking IP
+        // (`ip=`), so a refusal of this link on a later network says nothing about its client. null = unknown.
+        val networkEpoch: Long? = null,
     )
 
     /**
@@ -652,6 +655,7 @@ object YTPlayerUtils {
         // carries the video id + stage timings only — never titles/artists.
         val timing = ResolveTiming(videoId)
         timing.dbMs = preResolveDbMs
+        val networkEpoch = NetworkState.epoch.value // row 1541
         try {
             // T21 (row 983, part 1): the extraction starts now, alongside /player (and the visitor wait).
             // Row 1453 (battery): an id whose extractor links are being refused does not start an extraction nobody takes.
@@ -670,7 +674,7 @@ object YTPlayerUtils {
             )
             val result = if (inner.isFailure) newPipeAudioRescue(videoId, inner, preferSmallestAudio, timing) ?: inner else inner
             timing.success = result.isSuccess
-            return result.map { it.copy(networkSaver = saverAudio) }
+            return result.map { it.copy(networkSaver = saverAudio, networkEpoch = networkEpoch) }
         } finally {
             timing.earlyNewPipe?.drop()
             timing.emit()
@@ -2292,6 +2296,16 @@ object YTPlayerUtils {
 
         fun isRefused(videoId: String, clientName: String, nowMs: Long = SystemClock.elapsedRealtime()): Boolean =
             (refusedUntil[key(videoId, clientName)] ?: return false) > nowMs
+
+        /**
+         * Row 1541: a new default network (Wi-Fi ↔ mobile, a VPN) gives a new IP, and every link asked on the old one is refused
+         * for that reason alone, so what was learnt about the clients there is forgotten.
+         */
+        fun clearAll() {
+            if (refusedUntil.isEmpty()) return
+            refusedUntil.clear()
+            Timber.tag("YTPlayerUtils").i("CLIENT_REFUSALS cleared (network changed)")
+        }
 
         /** Every client the audio cascade asks for a stream ([MAIN_CLIENT] and [STREAM_FALLBACK_CLIENTS]) is refused. */
         fun allAudioClientsRefused(videoId: String, nowMs: Long = SystemClock.elapsedRealtime()): Boolean =

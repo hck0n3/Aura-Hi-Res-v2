@@ -1806,6 +1806,9 @@ class MusicService :
         // Row 1452: the link is the extractor's (PlaybackData.fromNewPipe). null = unknown (restored from disk): a refusal of it
         // is then taken as the extractor's, as before this field.
         val fromNewPipe: Boolean? = null,
+        // Row 1541: the network the link was asked on (PlaybackData.networkEpoch). null = unknown (restored from disk): a refusal
+        // of it then marks no client, since it may only be the IP that changed.
+        val networkEpoch: Long? = null,
     )
 
     internal val songUrlCache = java.util.concurrent.ConcurrentHashMap<String, CachedStream>()
@@ -3261,6 +3264,7 @@ class MusicService :
         scope.launch {
             // drop(1): the counter's current value at collection (a cold start with no network) is not a network change.
             iad1tya.echo.music.utils.NetworkState.epoch.drop(1).collect {
+                forgetLinksOfOldNetwork()
                 if (PlaybackOfflineSession.onNetworkChanged()) onOfflineSessionExited("network_back")
                 else leaveParkedOfflineQueue("network_back")
             }
@@ -5419,6 +5423,22 @@ class MusicService :
                 noteOfflineConnectivityFailure(probeId)
             }
         }
+    }
+
+    /**
+     * Main thread. Row 1541 (coordinator review of rows 1490/1491): googlevideo links name the IP that asked for them, so after a
+     * new default network (Wi-Fi ↔ mobile, a VPN) every link resolved before is refused for that reason alone. What the client
+     * refusals learnt on the old network is forgotten, and so are the cached links of every song but the one loaded now (its
+     * entry is its container lock, as on a quality change; a refusal of it no longer marks its client, see
+     * [CachedStream.networkEpoch]). The next songs resolve on the new network. Once per network change, no request of its own.
+     */
+    private fun forgetLinksOfOldNetwork() {
+        iad1tya.echo.music.utils.YTPlayerUtils.ClientRefusals.clearAll()
+        val keep = player.currentMediaItem?.mediaId
+        val before = songUrlCache.size
+        songUrlCache.keys.removeAll { it != keep && it != "yt-video-$keep" }
+        if (songUrlCache.size != before) persistSongUrlCache()
+        Timber.tag(TAG).i("NET_CHANGED links_forgotten=%d", before - songUrlCache.size)
     }
 
     /**
@@ -11341,6 +11361,8 @@ class MusicService :
                 // resolves with the next client of the cascade instead of the refused one until the retry limit.
                 if (mediaId != null) {
                     songUrlCache[mediaId]?.takeIf { it.fromNewPipe == false && it.expiresAt > System.currentTimeMillis() }
+                        // Row 1541: only a link asked on this network; one from before a network change is refused for its IP.
+                        ?.takeIf { it.networkEpoch == iad1tya.echo.music.utils.NetworkState.epoch.value }
                         ?.let { runCatching { android.net.Uri.parse(it.url).getQueryParameter("c") }.getOrNull() }
                         ?.let { iad1tya.echo.music.utils.YTPlayerUtils.ClientRefusals.note(mediaId, it) }
                 }
@@ -12539,7 +12561,9 @@ class MusicService :
                 // Row 1490: a refused, unexpired /player link takes its client out of this id's audio cascade, so the retry
                 // below asks the next client instead of the one that was just refused.
                 if (!refusedFromNewPipe && refusedClient != null &&
-                    (songUrlCache[key]?.expiresAt ?: 0L) > System.currentTimeMillis()
+                    (songUrlCache[key]?.expiresAt ?: 0L) > System.currentTimeMillis() &&
+                    // Row 1541: asked on this network; a link from before a network change is refused for its IP, not its client.
+                    songUrlCache[key]?.networkEpoch == iad1tya.echo.music.utils.NetworkState.epoch.value
                 ) iad1tya.echo.music.utils.YTPlayerUtils.ClientRefusals.note(key, refusedClient)
                 songUrlCache.remove(key)
                 deadLinkItags[key] = itag to android.os.SystemClock.elapsedRealtime()
@@ -14638,6 +14662,7 @@ class MusicService :
                                 requested = resolveQuality,
                                 networkSaver = data.networkSaver,
                                 fromNewPipe = data.fromNewPipe,
+                                networkEpoch = data.networkEpoch,
                             )
                             Timber.tag(TAG).d("Preloaded stream for $mediaId")
 

@@ -437,6 +437,7 @@ internal fun MusicService.refreshUrlIfNearExpiry(mediaId: String, cached: Cached
                     requested = cached.requested,
                     networkSaver = playback.networkSaver,
                     fromNewPipe = playback.fromNewPipe,
+                    networkEpoch = playback.networkEpoch,
                 )
                 persistSongUrlCache()
                 StreamHealth.refreshAheadCompleted()
@@ -1073,6 +1074,7 @@ internal fun MusicService.createDataSourceFactory(): DataSource.Factory {
                 requested = if (forceOpus) iad1tya.echo.music.constants.AudioQuality.OPUS else audioQuality,
                 networkSaver = nonNullPlayback.networkSaver,
                 fromNewPipe = nonNullPlayback.fromNewPipe,
+                networkEpoch = nonNullPlayback.networkEpoch,
             )
             // FIX B1 (#28.1): persist the freshly-resolved URL (whole cache snapshot) so it survives a
             // restart / app update. Off the main thread; never blocks this resolve.
