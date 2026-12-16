@@ -6,7 +6,11 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Registry row 899 (plan phase 7): high refresh while interacting, 60 Hz (or the lowest mode ≥ 60) at rest. */
+/**
+ * Registry row 899 (plan phase 7): high refresh while interacting, 60 Hz (or the lowest mode ≥ 60) at rest — the rest is
+ * switched off by row 1381 (owner 2026-12-16): [RefreshIdlePolicy.restAllowed] is false, so the window always asks for the
+ * interacting request. The pure rest functions below are still pinned so a rest can be brought back in one place.
+ */
 class RefreshIdlePolicyTest {
 
     private val root: File by lazy {
@@ -137,11 +141,9 @@ class RefreshIdlePolicyTest {
     }
 
     @Test
-    fun `below API 31, where a seamless switch cannot be proven, it never rests`() {
-        assertFalse(RefreshIdlePolicy.restAllowed(30))
-        assertFalse(RefreshIdlePolicy.restAllowed(23))
-        assertTrue(RefreshIdlePolicy.restAllowed(31))
-        assertTrue(RefreshIdlePolicy.restAllowed(36))
+    fun `row 1381 - on screen it never rests, on any API level`() {
+        // Owner 2026-12-16: the window keeps the panel's top mode (within battery saver / heat) instead of 60 Hz at rest.
+        for (sdk in listOf(23, 30, 31, 34, 36, 37)) assertFalse("API $sdk", RefreshIdlePolicy.restAllowed(sdk))
         assertTrue(src("MainActivity.kt").contains("val active = refreshIdle.active || !iad1tya.echo.music.utils.RefreshIdlePolicy.restAllowed(Build.VERSION.SDK_INT)"))
     }
 
