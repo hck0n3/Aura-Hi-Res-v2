@@ -313,12 +313,8 @@ constructor(
      * artists — learned style and language, stored faith tags, the seed-artist study — for [iad1tya.echo.music.reco.SuggestionFit].
      */
     private suspend fun fitKnowledge(): iad1tya.echo.music.reco.SuggestionFit.Knowledge = withContext(Dispatchers.IO) {
-        iad1tya.echo.music.reco.SuggestionFit.Knowledge(
-            styles = runCatching { iad1tya.echo.music.reco.ArtistStyleMemory.snapshot(context) }.getOrDefault(emptyMap()),
-            languages = runCatching { iad1tya.echo.music.reco.ArtistLanguageMemory.snapshot(context) }.getOrDefault(emptyMap()),
-            christianTags = runCatching { iad1tya.echo.music.reco.ArtistTagStyles.christianSnapshot(context) }.getOrDefault(emptyMap()),
-            seedChristian = runCatching { iad1tya.echo.music.reco.SeedArtistStudy.christianSnapshot(context) }.getOrDefault(emptyMap()),
-        )
+        // Row 1410: the same stored knowledge as the smart queue, sub-genre tags included.
+        iad1tya.echo.music.reco.SuggestionFit.storedKnowledge(context)
     }
 
     /** Larger suggested list (~20) for the Add-Music sheet; the footer's 5 are derived from this so the

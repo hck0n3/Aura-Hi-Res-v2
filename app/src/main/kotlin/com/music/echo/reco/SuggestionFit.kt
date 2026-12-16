@@ -28,7 +28,34 @@ object SuggestionFit {
         val languages: ArtistLanguageMemory.Memory = emptyMap(),
         val christianTags: Map<String, Boolean> = emptyMap(),
         val seedChristian: Map<String, Boolean> = emptyMap(),
+        /**
+         * Row 1410 (owner 2026-12-16: «merengue… se me desvía a salsa, bachata y cumbia», and «todas las funciones que tengan que ver con
+         * música… también la Mezcla inteligente»): the artist's SUB-GENRE by stored tags — the Last.fm ones kept from before 2026-12-04
+         * and MusicBrainz's ([ListenBrainzSimilar.styleSnapshot]) — read in the same order as the smart queue ([artistStyle]).
+         */
+        val lastFmStyles: Map<String, String> = emptyMap(),
+        val musicBrainzStyles: Map<String, String> = emptyMap(),
     )
+
+    /** Row 1410 — everything stored about the artists, one read each (disk only, no network). Off the main thread. */
+    fun storedKnowledge(context: android.content.Context): Knowledge = Knowledge(
+        styles = runCatching { ArtistStyleMemory.snapshot(context) }.getOrDefault(emptyMap()),
+        languages = runCatching { ArtistLanguageMemory.snapshot(context) }.getOrDefault(emptyMap()),
+        christianTags = runCatching { ArtistTagStyles.christianSnapshot(context) }.getOrDefault(emptyMap()),
+        seedChristian = runCatching { SeedArtistStudy.christianSnapshot(context) }.getOrDefault(emptyMap()),
+        lastFmStyles = runCatching { ArtistTagStyles.snapshot(context) }.getOrDefault(emptyMap()),
+        musicBrainzStyles = runCatching { ListenBrainzSimilar.styleSnapshot(context) }.getOrDefault(emptyMap()),
+    )
+
+    /**
+     * Row 1410 — the artist's style as the smart queue's gate reads it (`artistStyle` in ExactStyleGate.kt): stored Last.fm tags, else
+     * what its titles taught ([ArtistStyleMemory]), else its MusicBrainz tags. Null when nothing is known. Pure.
+     */
+    fun artistStyle(knowledge: Knowledge, artist: String?): String? {
+        val key = ArtistStyleMemory.key(artist)
+        return key?.let { knowledge.lastFmStyles[it] } ?: ArtistStyleMemory.styleOf(knowledge.styles, artist)
+            ?: key?.let { knowledge.musicBrainzStyles[it] }
+    }
 
     class Profile(
         val target: StyleContinuity.Target,
@@ -66,7 +93,7 @@ object SuggestionFit {
         for (e in playlist) {
             val style = StyleContinuity.trackStyle(
                 e.text,
-                ArtistStyleMemory.styleOf(knowledge.styles, e.primary),
+                artistStyle(knowledge, e.primary),
                 GenreLane.lookupGenre(genres, e.primary),
             )
             if (style != null) styleCounts.merge(style, 1, Int::plus)
@@ -145,7 +172,7 @@ object SuggestionFit {
             profile.target,
             StyleContinuity.Candidate(
                 textStyle = MusicStyle.fromText(candidate.text),
-                learnedStyle = ArtistStyleMemory.styleOf(profile.knowledge.styles, candidate.primary),
+                learnedStyle = artistStyle(profile.knowledge, candidate.primary),
                 genre = genre,
                 language = languageOf(profile.knowledge, candidate),
                 ownArtist = false,
