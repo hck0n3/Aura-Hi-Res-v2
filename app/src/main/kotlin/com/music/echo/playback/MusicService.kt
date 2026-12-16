@@ -1586,8 +1586,11 @@ class MusicService :
         val all = ArrayList(merged)
         return if (all.size > PERSISTED_NO_REPEAT_LIMIT) ArrayList(all.subList(all.size - PERSISTED_NO_REPEAT_LIMIT, all.size)) else all
     }
+    /** Guest mode: the saved queue, player state and no-repeat memory are the profile's own (GuestProfile). */
+    private val profileFilesDir: java.io.File get() = iad1tya.echo.music.utils.GuestProfile.dir(filesDir)
+
     private fun loadPersistedNoRepeat() {
-        val file = filesDir.resolve(PERSISTENT_NO_REPEAT_FILE)
+        val file = profileFilesDir.resolve(PERSISTENT_NO_REPEAT_FILE)
         if (!file.exists()) {
             persistedNoRepeatReady = true
             return
@@ -4015,7 +4018,7 @@ class MusicService :
         // restore a queue the user turned off. The snapshot is exact (blocking read only before its first emission).
         var playerStateRestoreLaunched = false
         if (dataStore.getNonBlocking(PersistentQueueKey, true)) {
-            val queueFile = filesDir.resolve(PERSISTENT_QUEUE_FILE)
+            val queueFile = profileFilesDir.resolve(PERSISTENT_QUEUE_FILE)
             if (queueFile.exists()) {
                 runCatching {
                     queueFile.inputStream().use { fis ->
@@ -4031,7 +4034,7 @@ class MusicService :
                         // shuffle to THIS queue once its items have landed, and to nothing else.
                         pendingRestoreQueue = restoredQueue
                         // Owner 2026-12-06: the offline switch saved with this queue, read on IO, taken back once it lands.
-                        if (filesDir.resolve(PERSISTENT_OFFLINE_SWAP_FILE).exists()) {
+                        if (profileFilesDir.resolve(PERSISTENT_OFFLINE_SWAP_FILE).exists()) {
                             val read = kotlinx.coroutines.CompletableDeferred<SavedOfflineSwap?>()
                             pendingOfflineSwapAdoption = PendingOfflineSwapAdoption(restoredQueue, read)
                             scope.launch(Dispatchers.IO) {
@@ -4063,7 +4066,7 @@ class MusicService :
                 }
             }
 
-            val automixFile = filesDir.resolve(PERSISTENT_AUTOMIX_FILE)
+            val automixFile = profileFilesDir.resolve(PERSISTENT_AUTOMIX_FILE)
             if (automixFile.exists()) {
                 runCatching {
                     automixFile.inputStream().use { fis ->
@@ -4085,7 +4088,7 @@ class MusicService :
             }
 
             
-            val playerStateFile = filesDir.resolve(PERSISTENT_PLAYER_STATE_FILE)
+            val playerStateFile = profileFilesDir.resolve(PERSISTENT_PLAYER_STATE_FILE)
             if (playerStateFile.exists()) {
                 runCatching {
                     playerStateFile.inputStream().use { fis ->
@@ -4199,7 +4202,7 @@ class MusicService :
                     // C3 — only the unreadable player-state file. The queue file is fine (it was read above)
                     // and is rewritten only when the queue changes, so deleting it too lost the user's queue
                     // on the next start whenever this small, frequently-written file was torn.
-                    runCatching { filesDir.resolve(PERSISTENT_PLAYER_STATE_FILE).delete() }
+                    runCatching { profileFilesDir.resolve(PERSISTENT_PLAYER_STATE_FILE).delete() }
                 }
             }
         }
@@ -4505,11 +4508,11 @@ class MusicService :
     }
 
     private fun clearPersistedQueueFiles() {
-        runCatching { filesDir.resolve(PERSISTENT_QUEUE_FILE).delete() }
-        runCatching { filesDir.resolve(PERSISTENT_AUTOMIX_FILE).delete() }
-        runCatching { filesDir.resolve(PERSISTENT_PLAYER_STATE_FILE).delete() }
-        runCatching { filesDir.resolve(PERSISTENT_OFFLINE_SWAP_FILE).delete() }
-        runCatching { filesDir.resolve(PERSISTENT_OFFLINE_SWAP_PROGRESS_FILE).delete() }
+        runCatching { profileFilesDir.resolve(PERSISTENT_QUEUE_FILE).delete() }
+        runCatching { profileFilesDir.resolve(PERSISTENT_AUTOMIX_FILE).delete() }
+        runCatching { profileFilesDir.resolve(PERSISTENT_PLAYER_STATE_FILE).delete() }
+        runCatching { profileFilesDir.resolve(PERSISTENT_OFFLINE_SWAP_FILE).delete() }
+        runCatching { profileFilesDir.resolve(PERSISTENT_OFFLINE_SWAP_PROGRESS_FILE).delete() }
     }
 
     fun hasAudioFocusForPlayback(): Boolean {
@@ -5438,8 +5441,8 @@ class MusicService :
         runCatching {
             writeQueueSaveFile(seq) {
                 if (progress == null) {
-                    filesDir.resolve(PERSISTENT_OFFLINE_SWAP_FILE).takeIf { it.exists() }?.delete()
-                    filesDir.resolve(PERSISTENT_OFFLINE_SWAP_PROGRESS_FILE).takeIf { it.exists() }?.delete()
+                    profileFilesDir.resolve(PERSISTENT_OFFLINE_SWAP_FILE).takeIf { it.exists() }?.delete()
+                    profileFilesDir.resolve(PERSISTENT_OFFLINE_SWAP_PROGRESS_FILE).takeIf { it.exists() }?.delete()
                 } else {
                     if (swap != null) writePersistedFileAtomically(PERSISTENT_OFFLINE_SWAP_FILE, swap)
                     writePersistedFileAtomically(PERSISTENT_OFFLINE_SWAP_PROGRESS_FILE, progress)
@@ -5467,8 +5470,8 @@ class MusicService :
      * from it. What was heard since it was written comes from the progress file of the same queue.
      */
     private fun readSavedOfflineSwap(queueFingerprint: Long): SavedOfflineSwap? {
-        val file = filesDir.resolve(PERSISTENT_OFFLINE_SWAP_FILE)
-        val progressFile = filesDir.resolve(PERSISTENT_OFFLINE_SWAP_PROGRESS_FILE)
+        val file = profileFilesDir.resolve(PERSISTENT_OFFLINE_SWAP_FILE)
+        val progressFile = profileFilesDir.resolve(PERSISTENT_OFFLINE_SWAP_PROGRESS_FILE)
         if (!file.exists()) return null
         return runCatching {
             val saved = file.inputStream().use { fis -> ObjectInputStream(fis).use { it.readObject() as PersistOfflineSwap } }
@@ -13466,8 +13469,8 @@ class MusicService :
      */
     private fun writePersistedFileAtomically(fileName: String, value: Any) {
         synchronized(persistFileWriteLock) {
-            val target = filesDir.resolve(fileName)
-            val temp = filesDir.resolve("$fileName.tmp")
+            val target = profileFilesDir.resolve(fileName)
+            val temp = profileFilesDir.resolve("$fileName.tmp")
             temp.outputStream().use { fos ->
                 ObjectOutputStream(fos).use { oos -> oos.writeObject(value) }
             }

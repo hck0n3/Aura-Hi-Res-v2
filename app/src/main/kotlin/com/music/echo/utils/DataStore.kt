@@ -26,6 +26,9 @@ import kotlin.properties.ReadOnlyProperty
 
 private val Context.rawSettingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
 
+// Guest mode (GuestProfile): the guest's own settings file, never the owner's.
+private val Context.rawGuestSettingsDataStore: DataStore<Preferences> by preferencesDataStore(name = GuestProfile.GUEST_SETTINGS)
+
 // HALLAZGO-013 (2026-08-25): el único punto de entrada al DataStore de ajustes ahora envuelve el
 // store real con EncryptedSecretsDataStore, que cifra/descifra las credenciales de forma
 // transparente. Los ~560 sitios de lectura/escritura no cambian; el archivo en disco queda
@@ -36,8 +39,16 @@ private val encryptedDataStores: MutableMap<Context, DataStore<Preferences>> =
 
 val Context.dataStore: DataStore<Preferences>
     get() = encryptedDataStores.getOrPut(applicationContext) {
-        EncryptedSecretsDataStore(applicationContext.rawSettingsDataStore)
+        EncryptedSecretsDataStore(
+            if (GuestProfile.active) applicationContext.rawGuestSettingsDataStore else applicationContext.rawSettingsDataStore,
+        )
     }
+
+/** Guest mode: the guest's settings start as the owner's minus [GuestProfile.NOT_COPIED] (stored values copied as they are). */
+internal suspend fun Context.seedGuestSettings() {
+    val owner = applicationContext.rawSettingsDataStore.data.first()
+    applicationContext.rawGuestSettingsDataStore.updateData { GuestProfile.guestCopyOf(owner) }
+}
 
 // HALLAZGO-060 (diferido de la fila 178) + auditoría de latencia de entrada: snapshot de proceso
 // NO BLOQUEANTE del DataStore de ajustes. Un único colector (arrancado en App.onCreate, solo el

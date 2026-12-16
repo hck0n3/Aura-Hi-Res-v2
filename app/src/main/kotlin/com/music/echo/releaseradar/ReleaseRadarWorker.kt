@@ -246,6 +246,8 @@ class ReleaseRadarWorker(
     }
 
     private suspend fun runLocked(): Boolean = withContext(Dispatchers.IO + PassCaller(kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job])) {
+        // Guest mode: the radar keeps its state in the shared app preferences, so the guest never runs it.
+        if (iad1tya.echo.music.utils.GuestProfile.active) return@withContext true
         val database = EntryPointAccessors
             .fromApplication(context.applicationContext, ReleaseRadarEntryPoint::class.java)
             .database()

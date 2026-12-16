@@ -113,6 +113,8 @@ class SettingsSurviveUpdateTest {
     fun `nothing wipes the user's data outside the one credential store that may`() {
         val allowedToDeleteOwnFile = setOf(
             "app/src/main/kotlin/com/music/echo/migration/TidalTokenStore.kt",
+            // Guest mode (owner 2026-12-16): deletes only the guest's own `*__guest` files, never the owner's.
+            "app/src/main/kotlin/com/music/echo/utils/GuestProfile.kt",
         )
         val offenders = mutableListOf<String>()
         File(repoRoot, "app/src/main/kotlin").walkTopDown()

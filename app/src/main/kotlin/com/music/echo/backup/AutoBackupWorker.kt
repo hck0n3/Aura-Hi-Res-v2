@@ -71,6 +71,8 @@ class AutoBackupWorker(context: Context, params: WorkerParameters) : CoroutineWo
         val ctx = applicationContext
         val prefs = ctx.dataStore.data.first()
         if (prefs[AutoBackupEnabledKey] != true) return@withContext Result.success()
+        // Guest mode: the guest's library never replaces the owner's copies.
+        if (iad1tya.echo.music.utils.GuestProfile.active) return@withContext Result.success()
         // A restore closes the database and restarts the app (row 19): never snapshot in that window.
         if (CrashHandler.isRestoring) return@withContext Result.success()
         // Row 1177 (review): one run at a time (the folder re-pick's once-run next to a periodic one), and none right after a copy.

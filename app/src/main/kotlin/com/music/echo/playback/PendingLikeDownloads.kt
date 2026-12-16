@@ -31,7 +31,7 @@ internal object PendingLikeDownloads {
     @Synchronized
     fun count(context: Context): Int = read(context).size
 
-    private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private fun prefs(context: Context) = context.getSharedPreferences(iad1tya.echo.music.utils.GuestProfile.prefsName(PREFS), Context.MODE_PRIVATE)
 
     private fun read(context: Context): List<Entry> =
         prefs(context).getStringSet(KEY, emptySet()).orEmpty().mapNotNull { line ->

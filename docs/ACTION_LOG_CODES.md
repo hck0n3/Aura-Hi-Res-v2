@@ -1401,6 +1401,8 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.SETDLG.SETTINGS` | «Ajustes» |
 | `UI.SETDLG.SHARE_APP` | «Compartir Aura Hi-Res» |
 | `UI.SETDLG.ABOUT` | «Acerca de» |
+| `UI.SETDLG.GUEST_MODE` | «Modo invitado» / «Salir del modo invitado» (abre la confirmación) |
+| `UI.SETDLG.GUEST_CONFIRM` | «Entrar» / «Salir» en la confirmación del modo invitado (reinicia la app) |
 
 ### Importar de Spotify
 

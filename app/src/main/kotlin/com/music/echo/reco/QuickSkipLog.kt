@@ -114,7 +114,7 @@ object QuickSkipLog {
 
     fun clear(context: Context) = clear(file(context))
 
-    private fun file(context: Context) = File(context.applicationContext.filesDir, FILE_NAME)
+    private fun file(context: Context) = File(iad1tya.echo.music.utils.GuestProfile.dir(context.applicationContext.filesDir), FILE_NAME)
 
     private fun readUnlocked(file: File): List<Entry> =
         if (!file.isFile) emptyList() else file.readLines().mapNotNull(::decode).takeLast(CAP)

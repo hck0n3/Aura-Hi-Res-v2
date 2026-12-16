@@ -356,6 +356,19 @@ fun AuraGlobalActions(
         )
       }
       if (showAccount) {
+        // Guest mode (owner 2026-12-16): a small «Invitado» label next to the account button while the guest profile is in use.
+        if (iad1tya.echo.music.utils.GuestProfile.active) {
+            Text(
+                text = "Invitado",
+                style = AuraType.RowSubtitle,
+                color = AuraPalette.Teal,
+                maxLines = 1,
+                modifier = Modifier
+                    .clip(AuraShapes.Pill)
+                    .background(AuraPalette.SurfaceFill)
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
+            )
+        }
         // Cuenta / ajustes. With a signed-in avatar it is the avatar, exactly as today; otherwise the
         // render's cog. Drawn small, touched at 48 dp.
         val accountLabel = stringResource(R.string.account)
