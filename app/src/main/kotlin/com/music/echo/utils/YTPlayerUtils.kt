@@ -1304,7 +1304,23 @@ object YTPlayerUtils {
         // so the chain is not over at the first client that merely answered. Everything else runs exactly once, as before.
         val gateRetrySlots = if (startIndex == -1 && usedAgeRestrictedClient != null && !preferVideo) gateSteps.size else 0
         // Row 1543: audio walks on into the owner's last resorts after the SimpMusic clients; video keeps its list.
-        val fallbackClients = if (preferVideo) STREAM_FALLBACK_CLIENTS else STREAM_FALLBACK_CLIENTS + LAST_RESORT_AUDIO_CLIENTS
+        // Row 1544: a private upload keeps its old slots (none past the SimpMusic list): no last resort, whose link the private
+        // branch below would return unchecked.
+        val fallbackClients = if (preferVideo || isPrivateTrack) STREAM_FALLBACK_CLIENTS else STREAM_FALLBACK_CLIENTS + LAST_RESORT_AUDIO_CLIENTS
+        // Row 1544: the SimpMusic clients' last /player answer — the only one the dead end may judge the song by — and whether the
+        // loop ended on a last resort.
+        var simpMusicPlayerResponse: PlayerResponse? = null
+        var lastSlotWasLastResort = false
+        // Row 1544: a refusal is learnt only on the network this resolve started on (googlevideo links name the asking IP).
+        val resolveNetworkEpoch = NetworkState.epoch.value
+        fun noteRefusal(clientName: String) {
+            if (preferVideo) return
+            if (NetworkState.epoch.value != resolveNetworkEpoch) {
+                Timber.tag(TAG).i("CLIENT_REFUSAL_SKIPPED id=%s c=%s (network changed)", videoId, clientName)
+                return
+            }
+            ClientRefusals.note(videoId, clientName)
+        }
         // Row 1543: the WEB_REMIX last resort's playback nonce, one per resolve (InnerTubeX PlaybackNonce.kt).
         val lastResortCpn = LastResortAudio.newCpn()
         // Row 1543: the WEB_REMIX link before its `pot=`/`cpn=`, kept for the one re-mint after a refusal.
@@ -1319,6 +1335,9 @@ object YTPlayerUtils {
             format = null
             streamUrl = null
             streamExpiresInSeconds = null
+            // Row 1544: this slot is one of the owner's last resorts (VISIONOS 0.1, WEB_REMIX).
+            val lastResortSlot = clientIndex >= STREAM_FALLBACK_CLIENTS.size
+            lastSlotWasLastResort = lastResortSlot
 
             
             val client: YouTubeClient
@@ -1370,6 +1389,9 @@ object YTPlayerUtils {
                         else -> null
                     }
                     Timber.tag(TAG).i("LAST_RESORT id=%s c=%s %s", videoId, client.clientName, skipWhy ?: "asked")
+                    // Row 1544: a lasting reason counts as a refusal for this song, so a dead song's next taps stay cheap
+                    // (allAudioClientsRefused). Web tokens rejected already counts there on its own.
+                    if (skipWhy == "no_visitor" || skipWhy == "no_session") noteRefusal(client.clientName)
                     if (skipWhy != null) continue
                 }
 
@@ -1392,6 +1414,7 @@ object YTPlayerUtils {
                 val lastResortWeb = clientIndex >= STREAM_FALLBACK_CLIENTS.size && client.useWebPoTokens
                 if (lastResortWeb && poToken == null) {
                     Timber.tag(TAG).i("LAST_RESORT id=%s c=%s potoken=unavailable", videoId, client.clientName)
+                    noteRefusal(client.clientName) // row 1544
                     continue
                 }
                 val clientPoToken = if (client.useWebPoTokens && !lastResortWeb) poToken?.playerRequestPoToken else null
@@ -1424,6 +1447,8 @@ object YTPlayerUtils {
                 }
             }
 
+            // Row 1544: what the SimpMusic clients answered; a last resort's answer never becomes the song's verdict.
+            if (!lastResortSlot) simpMusicPlayerResponse = streamPlayerResponse
             
             if (streamPlayerResponse?.playabilityStatus?.status == "OK") {
                 val resolvedClientName = if (clientIndex == -1) (if (preferVideo) VIDEO_CLIENT else (usedAgeRestrictedClient ?: MAIN_CLIENT)).clientName else fallbackClients[clientIndex].clientName
@@ -1465,6 +1490,7 @@ object YTPlayerUtils {
                         "No usable format",
                         "$resolvedClientName OK but adaptiveFormats=$fmtCount had none usable"
                     )
+                    if (lastResortSlot) noteRefusal(resolvedClientName) // row 1544
                     continue
                 }
 
@@ -1493,6 +1519,7 @@ object YTPlayerUtils {
                         "No stream URL",
                         "$resolvedClientName itag=${format.itag} hasUrl=$hasUrl hasCipher=$hasCipher"
                     )
+                    if (lastResortSlot) noteRefusal(resolvedClientName) // row 1544
                     continue
                 }
 
@@ -1534,6 +1561,7 @@ object YTPlayerUtils {
                 if (lastResort && LastResortAudio.nUnsolved(beforeNTransform!!, streamUrl!!)) {
                     Timber.tag(TAG).i("LAST_RESORT id=%s c=%s n=unsolved", videoId, currentClient.clientName)
                     streamUrl = null
+                    noteRefusal(currentClient.clientName) // row 1544
                     continue
                 }
 
@@ -1552,6 +1580,10 @@ object YTPlayerUtils {
                 streamExpiresInSeconds = streamPlayerResponse.streamingData?.expiresInSeconds
                 if (streamExpiresInSeconds == null) {
                     Timber.tag(logTag).d("Stream expiration time not found")
+                    if (lastResortSlot) {
+                        streamUrl = null
+                        noteRefusal(currentClient.clientName) // row 1544
+                    }
                     continue
                 }
 
@@ -1607,7 +1639,10 @@ object YTPlayerUtils {
                         }
                     }
                     Timber.tag(TAG).i("LAST_RESORT id=%s c=%s reminted=%b check=%s", videoId, currentClient.clientName, fresh != null, linkCheck)
-                    if (linkCheck == LinkCheck.REFUSED && fresh != null) ClientRefusals.noteWebTokensRejected()
+                    // Row 1544: on this resolve's network only; the route rests app-wide only once two songs were refused (ClientRefusals).
+                    if (linkCheck == LinkCheck.REFUSED && fresh != null && NetworkState.epoch.value == resolveNetworkEpoch) {
+                        ClientRefusals.noteWebTokensRejected(videoId)
+                    }
                 }
                 // Row 1540: only YouTube's refusal drops a link; a check the network left in doubt (slow link, timeout) plays it.
                 if (linkCheck != LinkCheck.REFUSED) {
@@ -1666,7 +1701,7 @@ object YTPlayerUtils {
                     if (linkCheck == LinkCheck.REFUSED) {
                         Timber.tag(TAG).i("LINK_REFUSED id=%s c=%s src=%s", videoId, currentClient.clientName, if (nAlreadyDecoded) "newpipe" else "player")
                         if (nAlreadyDecoded) NewPipeRefusals.refusedInPlace(videoId)
-                        else if (!preferVideo) ClientRefusals.note(videoId, currentClient.clientName)
+                        else noteRefusal(currentClient.clientName) // row 1544: not for video, and only on this resolve's network
                     }
                     streamUrl = null
                 }
@@ -1675,16 +1710,23 @@ object YTPlayerUtils {
                 val reason = streamPlayerResponse?.playabilityStatus?.reason ?: "No reason"
                 // Remember the real reason (e.g. region/premium/members) so an all-clients-exhausted
                 // dead-end can tell the user WHY instead of a generic failure.
-                streamPlayerResponse?.playabilityStatus?.reason?.let { lastPlayabilityReason = it }
-                if (streamPlayerResponse != null) {
-                    val contentVerdict = status == "UNPLAYABLE" || status == "ERROR"
-                    onlyContentRefusals = (onlyContentRefusals ?: true) && contentVerdict
-                }
-                if (status in AUTH_SHAPED_STATUSES) authShaped?.set(true)
-                // Solo con sesión iniciada: sin cookie no hay identidad que YouTube pueda rechazar,
-                // y la rama de invitado ya tiene su propia rotación unas líneas más arriba.
-                if (status == "UNPLAYABLE" && YouTube.cookie != null) {
-                    identityRejections.recordRejection(videoId)
+                // Row 1544: a last resort's answer says nothing about the song or the session (VISIONOS 0.1 is UNPLAYABLE for
+                // age-gated and account-restricted songs that ANDROID_VR or IOS may still serve later): it is only noted as a refusal
+                // of that client for this song, and the verdict, the reason and the session counters stay the SimpMusic clients'.
+                if (lastResortSlot) {
+                    if (streamPlayerResponse != null) noteRefusal(client.clientName)
+                } else {
+                    streamPlayerResponse?.playabilityStatus?.reason?.let { lastPlayabilityReason = it }
+                    if (streamPlayerResponse != null) {
+                        val contentVerdict = status == "UNPLAYABLE" || status == "ERROR"
+                        onlyContentRefusals = (onlyContentRefusals ?: true) && contentVerdict
+                    }
+                    if (status in AUTH_SHAPED_STATUSES) authShaped?.set(true)
+                    // Solo con sesión iniciada: sin cookie no hay identidad que YouTube pueda rechazar,
+                    // y la rama de invitado ya tiene su propia rotación unas líneas más arriba.
+                    if (status == "UNPLAYABLE" && YouTube.cookie != null) {
+                        identityRejections.recordRejection(videoId)
+                    }
                 }
                 Timber.tag(logTag).d("Player response status not OK: $status, reason: $reason")
                 PlaybackLogManager.log(PlaybackLogLevel.WARNING, "Client failed: ${client.clientName}", "$status: $reason")
@@ -1692,6 +1734,16 @@ object YTPlayerUtils {
                 
                 Timber.tag(logTag).d("Player response status not OK: ${streamPlayerResponse?.playabilityStatus?.status}, reason: ${streamPlayerResponse?.playabilityStatus?.reason}")
             }
+        }
+
+        // Row 1544: the loop ended on a last resort without a playable link: the dead end below judges the song by what the
+        // SimpMusic clients answered, never by the last resort's answer (a content verdict there hides the song for good:
+        // SongModeAvailability.markBlocked, UnavailableSongs.recordFailure).
+        if (lastSlotWasLastResort &&
+            !(streamPlayerResponse?.playabilityStatus?.status == "OK" && streamUrl != null && format != null && streamExpiresInSeconds != null)
+        ) {
+            streamPlayerResponse = simpMusicPlayerResponse
+            streamUrl = null
         }
 
         // The age gate was met and nothing playable came out of it (not even a recovered client whose URL was unusable): the
@@ -2388,6 +2440,7 @@ object YTPlayerUtils {
          */
         fun clearAll() {
             webTokensRejectedUntil = 0L
+            webRefusedSongs.clear()
             if (refusedUntil.isEmpty()) return
             refusedUntil.clear()
             Timber.tag("YTPlayerUtils").i("CLIENT_REFUSALS cleared (network changed)")
@@ -2405,13 +2458,21 @@ object YTPlayerUtils {
         /**
          * Row 1543: YouTube refused a WEB_REMIX last-resort link even with a freshly minted token. For [WEB_TOKENS_SKIP_MS] no song
          * mints for that route (the 30 min of Metrolist's WebPoTokenHealth.REJECTION_TTL_MS). Forgotten on a network change.
+         * Row 1544: only once [WEB_TOKENS_SONGS] different songs were refused within that window; one song's refusal stays its own
+         * (the per-song [note] its refused link already made).
          */
         @Volatile private var webTokensRejectedUntil = 0L
         internal const val WEB_TOKENS_SKIP_MS = 30 * 60_000L
+        internal const val WEB_TOKENS_SONGS = 2
+        private val webRefusedSongs = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
-        fun noteWebTokensRejected(nowMs: Long = SystemClock.elapsedRealtime()) {
-            webTokensRejectedUntil = nowMs + WEB_TOKENS_SKIP_MS
-            Timber.tag("YTPlayerUtils").i("WEB_TOKENS_REJECTED")
+        fun noteWebTokensRejected(videoId: String, nowMs: Long = SystemClock.elapsedRealtime()) {
+            webRefusedSongs.values.removeAll { nowMs - it >= WEB_TOKENS_SKIP_MS }
+            webRefusedSongs[videoId] = nowMs
+            if (webRefusedSongs.size >= WEB_TOKENS_SONGS) {
+                webTokensRejectedUntil = nowMs + WEB_TOKENS_SKIP_MS
+                Timber.tag("YTPlayerUtils").i("WEB_TOKENS_REJECTED songs=%d", webRefusedSongs.size)
+            }
         }
 
         fun webTokensRejected(nowMs: Long = SystemClock.elapsedRealtime()): Boolean = nowMs < webTokensRejectedUntil
