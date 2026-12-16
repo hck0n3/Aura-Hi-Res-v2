@@ -119,7 +119,7 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
     private var sb2 = 0.0
     private var sa1 = 0.0
     private var sa2 = 0.0
-    private var echoLine = FloatArray(0) // row 1473: interleaved delay line, allocated once per format on first echo
+    private var echoLine = FloatArray(0) // row 1473: interleaved delay line; row 1484: sized at the flush, per format
     private var echoDamp = DoubleArray(0) // per channel: the repeats' one-pole low-pass
     private var echoMix = 0.0 // the applied echo amount, 0..1
     private var echoFrames = 0 // the applied delay, frames
@@ -191,8 +191,8 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
             thresholdBlock = DoubleArray(frames)
         }
         val echoTarget = echoAmount.toDouble()
-        val echoOn = echoTarget > 0.0 || echoMix > 0.0
-        if (echoOn && echoMix <= 0.0) startEcho(channels, format.sampleRate)
+        // Row 1484: a line the flush did not size for this format means no echo, never an allocation here.
+        val echoOn = (echoTarget > 0.0 || echoMix > 0.0) && (echoMix > 0.0 || startEcho(channels, format.sampleRate))
         val echoDampK = 1.0 - exp(-2.0 * PI * DjMixCurves.ECHO_DAMP_HZ / format.sampleRate)
         val hold = holdFrames(format.sampleRate)
         val release = releaseCoefficient(format.sampleRate)
@@ -292,7 +292,17 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
         resetLimiter()
         val size = inputAudioFormat.channelCount.coerceAtLeast(0) * STATE_PER_CHANNEL
         if (state.size != size) state = DoubleArray(size) else state.fill(0.0)
+        // Row 1484: the echo's delay line is sized here, where the format is known and nothing is being rendered —
+        // never in the middle of a fade on the audio path. Same format: nothing is allocated again.
+        val channels = format.channelCount
+        if (channels > 0 && format.sampleRate > 0) {
+            val line = echoMaxFrames(format.sampleRate) * channels
+            if (echoLine.size != line) echoLine = FloatArray(line)
+            if (echoDamp.size != channels) echoDamp = DoubleArray(channels)
+        }
     }
+
+    private fun echoMaxFrames(sampleRate: Int): Int = (DjMixCurves.ECHO_MAX_MS.toLong() * sampleRate / 1_000L).toInt() + 1
 
     override fun onReset() {
         probe.reset()
@@ -313,15 +323,17 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
     }
 
     /**
-     * Row 1473: a fresh echo — the line (sized once per format for [DjMixCurves.ECHO_MAX_MS]) cleared and the delay
-     * taken from [echoDelayMs]. Once per echo, never per frame.
+     * Row 1473: a fresh echo — the line (sized at the flush for [DjMixCurves.ECHO_MAX_MS], row 1484) cleared and the
+     * delay taken from [echoDelayMs]. Once per echo, never per frame; false (no echo) when the line does not fit.
      */
-    private fun startEcho(channels: Int, sampleRate: Int) {
-        val maxFrames = (DjMixCurves.ECHO_MAX_MS.toLong() * sampleRate / 1_000L).toInt() + 1
-        if (echoLine.size != maxFrames * channels) echoLine = FloatArray(maxFrames * channels) else echoLine.fill(0f)
-        if (echoDamp.size != channels) echoDamp = DoubleArray(channels) else echoDamp.fill(0.0)
+    private fun startEcho(channels: Int, sampleRate: Int): Boolean {
+        val maxFrames = echoMaxFrames(sampleRate)
+        if (echoLine.size != maxFrames * channels || echoDamp.size != channels) return false
+        echoLine.fill(0f)
+        echoDamp.fill(0.0)
         echoFrames = (echoDelayMs.toLong() * sampleRate / 1_000L).toInt().coerceIn(1, maxFrames)
         echoIndex = 0
+        return true
     }
 
     /**

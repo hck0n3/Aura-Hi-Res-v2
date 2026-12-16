@@ -224,4 +224,15 @@ class DjMixWiringGuardTest {
         assertTrue(wait > 0 && wait < tempo.indexOf("val next = DjBeatPlanning.easeStep(inP.playbackParameters.speed)"))
         assertTrue(tempo.contains("delay(DjBeatPlanning.EASE_STEP_MS)"))
     }
+
+    @Test
+    fun `row 1484 - the echo line is sized at the flush, never allocated on the audio path`() {
+        val start = processor.substringAfter("private fun startEcho(channels: Int, sampleRate: Int): Boolean {").substringBefore("\n    }\n")
+        assertTrue(!start.contains("FloatArray(") && !start.contains("DoubleArray("))
+        assertTrue(start.contains("if (echoLine.size != maxFrames * channels || echoDamp.size != channels) return false"))
+        val flush = processor.substringAfter("override fun onFlush(streamMetadata: AudioProcessor.StreamMetadata) {").substringBefore("\n    }\n")
+        assertTrue(flush.contains("if (echoLine.size != line) echoLine = FloatArray(line)"))
+        val render = processor.substringAfter("override fun queueInput(inputBuffer: ByteBuffer) {").substringBefore("\n    }\n")
+        assertTrue(!render.contains("echoLine = "))
+    }
 }
