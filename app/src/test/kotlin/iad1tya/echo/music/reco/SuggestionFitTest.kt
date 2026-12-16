@@ -115,7 +115,8 @@ class SuggestionFitTest {
         assertTrue(SuggestionFit.fits(profile, n("Otra salsa", "Z", year = 1988)))
         assertTrue(SuggestionFit.fits(profile, n("Otra salsa", "Z")))
         // Years alone do not make a list readable (nothing else would be judged).
-        assertFalse(SuggestionFit.profileOf(list.map { it.copy(title = "Xq") }, emptyMap()).judges)
+        // (No album names here: «Al1» reads as the Spanish word «al», which would make the list Spanish-language.)
+        assertFalse(SuggestionFit.profileOf(list.map { it.copy(title = "Xq", album = null) }, emptyMap()).judges)
         // A reissue's year is the reissue's.
         assertEquals(null, SuggestionFit.trustedYear("Thriller 25 Super Deluxe Edition", 2008))
         assertEquals(1982, SuggestionFit.trustedYear("Thriller", 1982))
