@@ -11331,6 +11331,13 @@ class MusicService :
                 // Row 1452: only a refused EXTRACTOR link counts against the extractor.
                 mediaId?.takeIf { songUrlCache[it]?.fromNewPipe != false }
                     ?.let { iad1tya.echo.music.utils.YTPlayerUtils.NewPipeRefusals.note(it) }
+                // Row 1490: the same for a refused, unexpired /player link that reached this handler: the refresh below then
+                // resolves with the next client of the cascade instead of the refused one until the retry limit.
+                if (mediaId != null) {
+                    songUrlCache[mediaId]?.takeIf { it.fromNewPipe == false && it.expiresAt > System.currentTimeMillis() }
+                        ?.let { runCatching { android.net.Uri.parse(it.url).getQueryParameter("c") }.getOrNull() }
+                        ?.let { iad1tya.echo.music.utils.YTPlayerUtils.ClientRefusals.note(mediaId, it) }
+                }
                 handleExpiredUrlError(mediaId)
                 return
             }
@@ -12528,6 +12535,11 @@ class MusicService :
                 // Row 1452: who gave the refused link (unknown = the extractor, as in row 1450). A refused /player link must not
                 // force the retry onto another /player link and skip the extractor that may work.
                 val refusedFromNewPipe = songUrlCache[key]?.fromNewPipe != false
+                // Row 1490: a refused, unexpired /player link takes its client out of this id's audio cascade, so the retry
+                // below asks the next client instead of the one that was just refused.
+                if (!refusedFromNewPipe && refusedClient != null &&
+                    (songUrlCache[key]?.expiresAt ?: 0L) > System.currentTimeMillis()
+                ) iad1tya.echo.music.utils.YTPlayerUtils.ClientRefusals.note(key, refusedClient)
                 songUrlCache.remove(key)
                 deadLinkItags[key] = itag to android.os.SystemClock.elapsedRealtime()
                 // Row 1450: the retry below takes YouTube's own link, not another extractor link of the kind just refused.

@@ -653,7 +653,12 @@ object YTPlayerUtils {
             awaitVisitorDataBriefly()
             val saverAudio = networkAwareQuality &&
                 iad1tya.echo.music.playback.NetworkStreamQuality.saverForCurrentNetwork(connectivityManager)
-            val inner = playerResponseForPlaybackImpl(
+            // Row 1490 (battery): every audio client's links of this id were refused just now, so asking /player again would only
+            // hand out more refused links (≈7 resolves per tap in the owner's log). Fails at once; the extractor rescue keeps its try.
+            val inner = if (ClientRefusals.allAudioClientsRefused(videoId)) {
+                Timber.tag(TAG).i("CLIENT_SKIP id=%s all refused", videoId)
+                Result.failure(StreamResolutionException("No hay ninguna fuente disponible para esta canción"))
+            } else playerResponseForPlaybackImpl(
                 videoId, playlistId, audioQuality, connectivityManager, context,
                 knownArtist, knownTitle, knownDurationMs, isDownload, preferSmallestAudio, timing, saverAudio,
             )
@@ -1293,6 +1298,11 @@ object YTPlayerUtils {
                     if (next.poToken != null) poToken = next.poToken
                 }
                 client = if (preferVideo) VIDEO_CLIENT else (usedAgeRestrictedClient ?: MAIN_CLIENT)
+                // Row 1490: this client's links for this id were refused (403) just now; the next client gets the turn.
+                if (!preferVideo && ClientRefusals.isRefused(videoId, client.clientName)) {
+                    Timber.tag(TAG).i("CLIENT_SKIP id=%s c=%s (refused)", videoId, client.clientName)
+                    continue
+                }
                 streamPlayerResponse = retryMainPlayerResponse ?: mainPlayerResponse
                 Timber.tag(logTag).d("Trying stream from ${if (preferVideo) "VIDEO_CLIENT" else "MAIN_CLIENT"}: ${client.clientName}")
             } else {
@@ -1309,6 +1319,11 @@ object YTPlayerUtils {
                 if (client.loginRequired && !isLoggedIn) {
 
                     Timber.tag(logTag).d("Skipping client ${client.clientName} - requires login but user is not logged in")
+                    continue
+                }
+                // Row 1490: asked only while its links for this id are not being refused.
+                if (!preferVideo && ClientRefusals.isRefused(videoId, client.clientName)) {
+                    Timber.tag(TAG).i("CLIENT_SKIP id=%s c=%s (refused)", videoId, client.clientName)
                     continue
                 }
 
@@ -2197,6 +2212,36 @@ object YTPlayerUtils {
 
         /** Row 1450: same as the resolver's `deadLinkItags` freshness (StreamResolution.kt, 60 s). */
         internal const val RETRY_SKIP_MS = 60_000L
+    }
+
+    /**
+     * Row 1490 (owner 2026-12-16, 2.0.76-beta2: «de la nada se quitó y puso la otra, y hay cosas que ahora no me reproduce»). His
+     * log: for some ids every `c=ANDROID_VR` link from /player answered 403 at byte 0 (and mid-song), yet every resolve still
+     * picked ANDROID_VR again — /player answers OK and the HEAD check passes — so IOS was never asked and the song was skipped
+     * at the retry limit, again on every tap. A /player link of [clientName] refused for [videoId] now takes that client out of
+     * the audio cascade for that id during [SKIP_MS]; the next resolve goes on with the next client. Once every audio client
+     * is refused, the resolve fails at once (no network) until the window ends.
+     */
+    internal object ClientRefusals {
+        internal const val SKIP_MS = 30 * 60_000L
+        private val refusedUntil = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+        private fun key(videoId: String, clientName: String) = "$videoId|${clientName.uppercase()}"
+
+        fun note(videoId: String, clientName: String, nowMs: Long = SystemClock.elapsedRealtime()) {
+            if (clientName.isBlank()) return
+            if (refusedUntil.size > NewPipeRefusals.PRUNE_ABOVE) refusedUntil.values.removeAll { it <= nowMs }
+            refusedUntil[key(videoId, clientName)] = nowMs + SKIP_MS
+            Timber.tag("YTPlayerUtils").i("CLIENT_REFUSED id=%s c=%s", videoId, clientName)
+        }
+
+        fun isRefused(videoId: String, clientName: String, nowMs: Long = SystemClock.elapsedRealtime()): Boolean =
+            (refusedUntil[key(videoId, clientName)] ?: return false) > nowMs
+
+        /** Every client the audio cascade asks for a stream ([MAIN_CLIENT] and [STREAM_FALLBACK_CLIENTS]) is refused. */
+        fun allAudioClientsRefused(videoId: String, nowMs: Long = SystemClock.elapsedRealtime()): Boolean =
+            isRefused(videoId, MAIN_CLIENT.clientName, nowMs) &&
+                STREAM_FALLBACK_CLIENTS.all { isRefused(videoId, it.clientName, nowMs) }
     }
 
     data class StreamUrlResult(
