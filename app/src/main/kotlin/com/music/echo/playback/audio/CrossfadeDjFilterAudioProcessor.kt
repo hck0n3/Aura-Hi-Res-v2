@@ -60,6 +60,9 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
         filterType = FilterType.OFF
     }
 
+    /** Row 1470: once-per-song measures of this player's audio (read in place, before any filtering). */
+    val probe = DjAudioProbe()
+
     // Audio thread only.
     private var passThrough: ByteBuffer? = null
     private var running = false
@@ -99,6 +102,7 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
         val channels = format.channelCount
         val frameBytes = bytesPerSample * channels
         val frames = if (frameBytes > 0) inputBuffer.remaining() / frameBytes else 0
+        if (probe.wants()) probe.feed(inputBuffer, isFloat, channels, format.sampleRate)
         val idle = requested == FilterType.OFF && (!running || wet <= 0.0)
         if (idle) {
             running = false
@@ -199,7 +203,12 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
 
     override fun isEnded(): Boolean = passThrough == null && super.isEnded()
 
+    override fun onQueueEndOfStream() {
+        probe.onEndOfStream()
+    }
+
     override fun onFlush(streamMetadata: AudioProcessor.StreamMetadata) {
+        probe.onFlush()
         passThrough = null
         running = false
         // A flush while the filter is set keeps it filtered: the incoming stream armed before it starts, and a flush
@@ -214,6 +223,7 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
     }
 
     override fun onReset() {
+        probe.reset()
         passThrough = null
         running = false
         wet = 0.0

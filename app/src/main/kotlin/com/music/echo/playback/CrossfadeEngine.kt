@@ -544,6 +544,7 @@ internal fun MusicService.scheduleCrossfade() {
             startCrossfade()
         }
     }
+    djMixOnSchedule(targetMediaId, delayMs) // row 1470
 }
 
 /**
@@ -1071,7 +1072,11 @@ internal fun MusicService.prepareSecondaryPlayer(targetIndex: Int) {
     // once — too high a cost for a background polish feature. leadSilenceHintMs is still LEARNED below
     // (harmless, unread) so this can be re-enabled behind a toggle later without rebuilding the
     // detector; only the seek that SPENT the hint is removed. Always start incoming audio at 0.
-    sec.seekTo(targetIndex, 0L)
+    // Row 1470 (owner, 2026-12-16, «empezar la mezcla donde … empieza de verdad»): the one exception is a leading
+    // DIGITAL silence (under -72 dBFS, inaudible at any volume) measured on an earlier play — never a quiet intro.
+    val djStartMs = djMixIncomingStartMs(incomingId)
+    sec.seekTo(targetIndex, djStartMs)
+    djMixOnPrepareSecondary(sec, incomingId, djStartMs)
     sec.volume = 0f
     sec.repeatMode = player.repeatMode
     sec.shuffleModeEnabled = player.shuffleModeEnabled
@@ -1523,7 +1528,7 @@ internal fun MusicService.cleanupCrossfade() {
     // reached EOS (it runs ahead of the playback clock, so this is usually available even though the
     // silent tail itself never audibly played). Read BEFORE stop() — duration/item may reset after.
     fadingPlayer?.let { fp ->
-        val trailingUs = playerSilenceProcessors[fp]?.trailingSilenceUsOrNegative() ?: -1L
+        val trailingUs = djMixOnRetire(fp, playerSilenceProcessors[fp]?.trailingSilenceUsOrNegative() ?: -1L) // row 1470
         if (trailingUs >= 0) {
             runCatching { storeTailHint(fp.currentMediaItem?.mediaId, trailingUs / 1_000L, fp.duration) }
         }

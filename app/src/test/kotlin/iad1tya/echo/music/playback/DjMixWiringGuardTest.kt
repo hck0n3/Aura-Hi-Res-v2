@@ -1,0 +1,66 @@
+package iad1tya.echo.music.playback
+
+import java.io.File
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Row 1470 — the professional «Transición DJ» (owner, 2026-12-16): wiring, as a source guard. What makes each part
+ * reach the speaker, and the limits it keeps (only with «Transición DJ» on, measured once per song, not under
+ * battery saver / heat / low-end).
+ */
+class DjMixWiringGuardTest {
+
+    private val root: File by lazy {
+        generateSequence(File("").absoluteFile) { it.parentFile }
+            .firstOrNull { File(it, "settings.gradle.kts").isFile } ?: error("repo root not found")
+    }
+
+    private fun source(path: String): String =
+        File(root, path).also { assertTrue("$path moved: update this test", it.isFile) }.readText()
+
+    private val engine by lazy { source("app/src/main/kotlin/com/music/echo/playback/CrossfadeEngine.kt") }
+    private val dj by lazy { source("app/src/main/kotlin/com/music/echo/playback/DjMixEngine.kt") }
+    private val service by lazy { source("app/src/main/kotlin/com/music/echo/playback/MusicService.kt") }
+    private val processor by lazy { source("app/src/main/kotlin/com/music/echo/playback/audio/CrossfadeDjFilterAudioProcessor.kt") }
+
+    private fun fn(text: String, signature: String): String = text.substringAfter(signature).substringBefore("\n}\n")
+
+    @Test
+    fun `punto 1 - the incoming starts past a measured digital lead silence, measured once, before it decodes`() {
+        assertTrue(service.contains("internal val djMix = DjMixState()"))
+        val prepare = fn(engine, "internal fun MusicService.prepareSecondaryPlayer(targetIndex: Int) {")
+        val start = prepare.indexOf("val djStartMs = djMixIncomingStartMs(incomingId)")
+        val seek = prepare.indexOf("sec.seekTo(targetIndex, djStartMs)")
+        val arm = prepare.indexOf("djMixOnPrepareSecondary(sec, incomingId, djStartMs)")
+        assertTrue(start in 0 until seek && seek < arm && arm < prepare.indexOf("sec.prepare()"))
+        val startFn = fn(dj, "internal fun MusicService.djMixIncomingStartMs(incomingId: String?): Long {")
+        assertTrue("only with «Transición DJ» on", startFn.contains("if (incomingId == null || !djMixActive()) return 0L"))
+        val armFn = fn(dj, "internal fun MusicService.djMixOnPrepareSecondary(sec: Player, incomingId: String?, startMs: Long) {")
+        assertTrue("measured once", armFn.contains("if ((djMix.facts[incomingId]?.leadMs ?: -1L) >= 0L) return"))
+        assertTrue(armFn.contains("if (!djAnalysisAllowed()) return"))
+        assertTrue(armFn.contains("probe.arm(DjAudioProbe.Mode.INTRO)"))
+        assertTrue(dj.contains("internal fun MusicService.djMixActive(): Boolean = crossfadeDjHint && !fidelityModeHint"))
+    }
+
+    @Test
+    fun `punto 1 - the music end is measured before the fade and joins the tail memory at the end of the fade`() {
+        val schedule = fn(engine, "internal fun MusicService.scheduleCrossfade() {")
+        assertTrue(schedule.contains("    djMixOnSchedule(targetMediaId, delayMs) // row 1470"))
+        val armFn = fn(dj, "internal fun MusicService.djMixOnSchedule(currentId: String?, triggerDelayMs: Long) {")
+        assertTrue("never on each play", armFn.contains("TailSilenceHintStore.durationMatches(known.durationMs, p.duration)) return"))
+        assertTrue(armFn.contains("if (!djAnalysisAllowed()) return@launch"))
+        assertTrue(armFn.contains("probe.arm(DjAudioProbe.Mode.TAIL)"))
+        val cleanup = fn(engine, "internal fun MusicService.cleanupCrossfade() {")
+        assertTrue(cleanup.contains("val trailingUs = djMixOnRetire(fp, playerSilenceProcessors[fp]?.trailingSilenceUsOrNegative() ?: -1L) // row 1470"))
+        assertTrue(cleanup.indexOf("djMixOnRetire(") < cleanup.indexOf("storeTailHint(fp.currentMediaItem?.mediaId"))
+        // The probe reads the input in place in both routes, ends with the stream and forgets a seeked song.
+        assertTrue(processor.contains("if (probe.wants()) probe.feed(inputBuffer, isFloat, channels, format.sampleRate)"))
+        assertTrue(processor.contains("override fun onQueueEndOfStream() {\n        probe.onEndOfStream()"))
+        assertTrue(processor.contains("probe.onFlush()"))
+        val allowed = fn(dj, "internal fun MusicService.djAnalysisAllowed(): Boolean {")
+        for (gate in listOf("highPerformanceModeHint", "isPowerSaveMode", "THERMAL_STATUS_SEVERE", "DeviceTier.LOW")) {
+            assertTrue(gate, allowed.contains(gate))
+        }
+    }
+}
