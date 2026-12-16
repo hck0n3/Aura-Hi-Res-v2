@@ -6,6 +6,7 @@ import androidx.media3.common.util.UnstableApi
 import iad1tya.echo.music.playback.MusicService.Companion.TAG
 import iad1tya.echo.music.playback.audio.CrossfadeDjFilterAudioProcessor
 import iad1tya.echo.music.playback.audio.CrossfadeDjSweep
+import iad1tya.echo.music.playback.queues.Queue
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -16,8 +17,9 @@ import kotlinx.coroutines.launch
  *
  * One door for every place that changes the song by hand: the app's buttons and swipes ([PlayerConnection]), the queue
  * rows, the home-screen widget, the notification / headset / Android Auto ([MediaLibrarySessionCallback], refused there
- * and run here, like row 988), and a device that controls this one. Single player, main thread, ~1 s of 25 ms steps
- * per skip and nothing in between (rule 7).
+ * and run here, like row 988), a device that controls this one, and a new list started from a screen (row 1361). Single
+ * player, main thread, ~2.5 s of 25 ms steps per change (plus a bounded 40 ms poll while it loads) and nothing in
+ * between (rule 7).
  *
  *  - The skip runs at the END of the fade-out. A newer manual change during the fade-out runs the pending one at once
  *    and then its own, so the order and the count of skips are the user's; the fade-in covers the song it lands on.
@@ -26,12 +28,16 @@ import kotlinx.coroutines.launch
  *    transition owns it, and the filter always goes back to dry, unless a crossfade took over both.
  */
 @androidx.annotation.OptIn(UnstableApi::class)
-internal fun MusicService.tryManualDjChange(changesSong: () -> Boolean, action: () -> Unit): Boolean {
+internal fun MusicService.tryManualDjChange(
+    changesSong: () -> Boolean,
+    newQueue: Boolean = false,
+    landed: () -> Boolean = { true },
+    action: () -> Unit,
+): Boolean {
     if (commitPendingManualChange()) return false
     val p = player
     val allowed = ManualDjTransition.shouldTransition(
         changesSong = changesSong(),
-        crossfadeOn = crossfadeEnabled && !highPerformanceModeHint,
         djOn = crossfadeDjHint,
         fidelity = fidelityModeHint,
         video = _videoMode.value,
@@ -39,7 +45,6 @@ internal fun MusicService.tryManualDjChange(changesSong: () -> Boolean, action: 
         listenTogether = inListenRoom,
         remote = iad1tya.echo.music.devicesync.RemotePlayback.active,
         crossfading = isCrossfading,
-        audible = ManualFadeIn.audible(ready = p.playbackState == Player.STATE_READY, playWhenReady = p.playWhenReady),
         worthFading = playerVolumeInitialized && ManualFadeIn.worthFading(isMuted.value, playerVolume.value),
     )
     if (!allowed) return false
@@ -47,14 +52,24 @@ internal fun MusicService.tryManualDjChange(changesSong: () -> Boolean, action: 
     val filter = playerDjFilters[p]
     val fromId = p.currentMediaItem?.mediaId
     val startVolume = p.volume
-    manualDjPending = action
+    // Row 1360: a paused or loading song has nothing to fade out: the change runs now and only the fade-in plays.
+    val fadesOut = ManualDjTransition.fadesOut(
+        audible = ManualFadeIn.audible(ready = p.playbackState == Player.STATE_READY, playWhenReady = p.playWhenReady),
+    )
     manualDjJob?.cancel()
+    if (fadesOut) {
+        manualDjPending = action
+    } else {
+        p.volume = 0f // nothing sounds now; the fade-in below brings the new song up from silence
+        runManualChange(action)
+    }
     lateinit var self: Job
     self = scope.launch {
         try {
-            // Fade-out with the low-pass closing; ends early if a newer change already ran this one.
+            // Fade-out with the low-pass closing; ends early if a newer change already ran this one. Row 1360: the volume
+            // holds while the AudioTrack buffer plays out what was filtered before, then fades (ManualDjTransition).
             var out = 0L
-            while (isActive && manualDjPending === action && player === p && !isCrossfading && out < ManualDjTransition.FADE_OUT_MS) {
+            while (isActive && manualDjPending === action && player === p && !isCrossfading && out < ManualDjTransition.OUT_TOTAL_MS) {
                 out += ManualDjTransition.STEP_MS
                 p.volume = startVolume * ManualDjTransition.fadeOutGain(out)
                 filter?.sweep(
@@ -67,7 +82,12 @@ internal fun MusicService.tryManualDjChange(changesSong: () -> Boolean, action: 
             if (manualDjPending === action) {
                 manualDjPending = null
                 if (!isActive) return@launch
-                if (ManualDjTransition.runsPendingChange(samePlayer = player === p, sameSong = p.currentMediaItem?.mediaId == fromId)) {
+                if (ManualDjTransition.runsPendingChange(
+                        samePlayer = player === p,
+                        sameSong = p.currentMediaItem?.mediaId == fromId,
+                        newQueue = newQueue,
+                    )
+                ) {
                     runManualChange(action)
                 } else {
                     // Another door already changed the song: no skip on top of it, and its start is not swept.
@@ -76,10 +96,16 @@ internal fun MusicService.tryManualDjChange(changesSong: () -> Boolean, action: 
                 }
             }
             if (!isActive || isCrossfading || player !== p) return@launch
+            // Row 1361: a new list from a screen loads first (the old song stays silent meanwhile), within the same cap.
+            var waited = 0L
+            while (isActive && player === p && !isCrossfading && ManualDjTransition.keepsWaitingForQueue(waitedMs = waited, landed = landed())) {
+                delay(ManualFadeIn.WAIT_POLL_MS)
+                waited += ManualFadeIn.WAIT_POLL_MS
+            }
+            if (!isActive || isCrossfading || player !== p) return@launch
             // Fade-in with the high-pass opening, once the new song really sounds. Row 1340: silent until then, however long
             // it takes to load (bounded), so a song that was not buffered never comes in at full volume.
             if (!ManualFadeIn.audible(ready = p.playbackState == Player.STATE_READY, playWhenReady = p.playWhenReady)) p.volume = 0f
-            var waited = 0L
             while (isActive && player === p && !isCrossfading && ManualDjTransition.keepsWaitingForSong(
                     waitedMs = waited,
                     audible = ManualFadeIn.audible(ready = p.playbackState == Player.STATE_READY, playWhenReady = p.playWhenReady),
@@ -125,8 +151,31 @@ internal fun MusicService.tryManualDjChange(changesSong: () -> Boolean, action: 
 }
 
 /** [tryManualDjChange], or the change right away as before. */
-internal fun MusicService.manualSongChange(changesSong: () -> Boolean, action: () -> Unit) {
-    if (!tryManualDjChange(changesSong, action)) action()
+internal fun MusicService.manualSongChange(
+    changesSong: () -> Boolean,
+    newQueue: Boolean = false,
+    landed: () -> Boolean = { true },
+    action: () -> Unit,
+) {
+    if (!tryManualDjChange(changesSong, newQueue, landed, action)) action()
+}
+
+/**
+ * Row 1361: a new list started from a screen (Search, Home, a list, an album…) while a song plays gets the same DJ
+ * transition: the song that sounds darkens and fades out, then the list starts ([MusicService.playQueue], unchanged), and
+ * its first song fades in with the high-pass once it sounds. A list without a song to show at once ([Queue.preloadItem]
+ * null) is loaded first, with the old song silent, until its load ends (`initialLoadPendingGeneration`).
+ */
+internal fun MusicService.playQueueManually(queue: Queue) {
+    var generation = Int.MIN_VALUE
+    manualSongChange(
+        changesSong = { player.mediaItemCount > 0 },
+        newQueue = true,
+        landed = { queue.preloadItem != null || initialLoadPendingGeneration != generation },
+    ) {
+        playQueue(queue)
+        generation = queueGeneration
+    }
 }
 
 /** Next song (`player.seekToNext()`), with the DJ transition when there is a next song. */

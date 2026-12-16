@@ -2,23 +2,37 @@ package iad1tya.echo.music.playback
 
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.sin
 
 /**
  * Row 1307 — owner (2026-12-16): «QUE CUANDO CAMBIE DE CANCIÓN NO ENTRE DE GOLPE SINO QUE SIEMPRE HAGA LA TRANSICIÓN
  * DE DJ». The «Transición DJ» (row 1180) only ran at a natural song end; a skip by hand jumped at once and only got the
- * 400 ms volume ramp of [ManualFadeIn]. Now a manual change to ANOTHER song plays a short DJ transition on the same
- * player (no second player per skip, rule 7): the song that leaves fades out while its low-pass closes
- * ([FADE_OUT_MS]), then the seek, then the new song fades in while its high-pass opens ([FADE_IN_MS]).
+ * 400 ms volume ramp of [ManualFadeIn]. Now a manual change to ANOTHER song plays a DJ transition on the same player
+ * (no second player per skip, rule 7): the song that leaves darkens with its low-pass closing and then fades out, then
+ * the change, then the new song fades in while its high-pass opens ([FADE_IN_MS]).
+ *
+ * Row 1360 (owner, beta 2.0.76-beta1: «no hace la transición de DJ … hay corte y luego de golpe inicia»): the filter
+ * runs on the decoded audio BEFORE the AudioTrack buffer, the volume acts AFTER it. media3 1.11.1 sizes that buffer at
+ * 500 ms of PCM by default (`DefaultAudioTrackBufferSizeProvider.DEFAULT_PCM_BUFFER_DURATION_US`, Aura sets no other),
+ * so what is heard at a given moment was filtered [SINK_LATENCY_MS] earlier. The old 350 ms fade-out reached silence
+ * before any filtered sample was heard: the sweep was never audible, only a short dip. Now the volume holds while
+ * that buffer plays out and then fades over the same span the low-pass took, so the darkening is heard as it fades.
  *
  * Pure timing and decisions; the runtime is `ManualDjTransitionEngine.kt`.
  */
 object ManualDjTransition {
 
-    /** The leaving song: fade to silence with the low-pass closing. Short, so the skip still feels immediate. */
-    const val FADE_OUT_MS = 350L
+    /** Row 1360: AudioTrack buffer between the filter and the speaker (media3 1.11.1 default PCM buffer, 500 ms). */
+    const val SINK_LATENCY_MS = 500L
 
-    /** The new song: high-pass opening from 200 Hz to 20 Hz; the volume ramp inside it is [ManualFadeIn.RAMP_MS]. */
-    const val FADE_IN_MS = 600L
+    /** The leaving song: the low-pass closes over this span, and the heard volume fades to silence over it. */
+    const val FADE_OUT_MS = 800L
+
+    /** From the tap to the change: the volume holds for [SINK_LATENCY_MS], then fades over [FADE_OUT_MS]. */
+    const val OUT_TOTAL_MS = SINK_LATENCY_MS + FADE_OUT_MS
+
+    /** The new song: volume from silence to full while the high-pass opens from 200 Hz to 20 Hz. */
+    const val FADE_IN_MS = 1_000L
 
     /** Loop step of both halves. */
     const val STEP_MS = 25L
@@ -27,27 +41,31 @@ object ManualDjTransition {
      * Row 1340: how long the fade-in waits, at volume 0, for the new song to sound. Nothing sounds before it is READY, so
      * waiting loses nothing; giving up after [ManualFadeIn.MAX_SILENT_WAIT_MS] put the volume back to 100 % while a song
      * that was not buffered was still loading, and it came in at once. The cap only ends a wait nobody will finish.
+     * Row 1361: a new list started from a screen counts its load inside the same cap.
      */
     const val MAX_LOAD_WAIT_MS = 30_000L
 
     /** Keep the new song silent while it does not sound yet, within [MAX_LOAD_WAIT_MS]. */
     fun keepsWaitingForSong(waitedMs: Long, audible: Boolean): Boolean = !audible && waitedMs < MAX_LOAD_WAIT_MS
 
+    /** Row 1361: keep the old song silent while the new list is still loading, within [MAX_LOAD_WAIT_MS]. */
+    fun keepsWaitingForQueue(waitedMs: Long, landed: Boolean): Boolean = !landed && waitedMs < MAX_LOAD_WAIT_MS
+
     /**
-     * Whether a manual change gets the DJ transition. Everything else keeps today's behaviour (instant seek, then the
+     * Whether a manual change gets the DJ transition. Everything else keeps today's behaviour (instant change, then the
      * plain [ManualFadeIn] ramp where that applies).
      *  - [changesSong]: only a change to ANOTHER song (a restart at 0:00 of the same song is not a transition).
-     *  - [crossfadeOn] and [djOn]: the «Transición DJ» switch lives inside the crossfade settings and is only reachable
-     *    while the crossfade is on (it also keeps audio offload off, so the filter runs).
-     *  - [fidelity]: row 902, «Modo Fidelidad» never fades.
+     *  - [djOn]: the user's «Transición DJ» switch. Row 1360: it alone decides; «Transición suave», «Alto rendimiento»
+     *    and «Ahorro de datos» no longer do (they are about the second player and its preload, which this does not use),
+     *    and the switch is always visible in Ajustes ▸ Reproductor.
+     *  - [fidelity]: row 902, «Modo Fidelidad» (bit-perfect) never fades.
      *  - [video], [casting], [listenTogether], [remote]: the audio is not this player's own song-to-song path.
      *  - [crossfading]: a running crossfade owns both players' volume and filters.
-     *  - [audible]: nothing to fade out while paused or buffering.
      *  - [worthFading]: muted or at volume 0 there is nothing to hear.
+     * Row 1360: a paused or loading song no longer refuses it; it only has nothing to fade out ([fadesOut]).
      */
     fun shouldTransition(
         changesSong: Boolean,
-        crossfadeOn: Boolean,
         djOn: Boolean,
         fidelity: Boolean,
         video: Boolean,
@@ -55,25 +73,26 @@ object ManualDjTransition {
         listenTogether: Boolean,
         remote: Boolean,
         crossfading: Boolean,
-        audible: Boolean,
         worthFading: Boolean,
-    ): Boolean = changesSong && crossfadeOn && djOn && !fidelity && !video && !casting && !listenTogether &&
-        !remote && !crossfading && audible && worthFading
+    ): Boolean = changesSong && djOn && !fidelity && !video && !casting && !listenTogether &&
+        !remote && !crossfading && worthFading
 
-    /** Share of the starting volume left on the leaving song after [elapsedMs]: quarter cosine down to 0. */
+    /** Row 1360: only a song that sounds is faded out; otherwise the change runs at once and only the fade-in plays. */
+    fun fadesOut(audible: Boolean): Boolean = audible
+
+    /** Share of the starting volume left on the leaving song after [elapsedMs]: held, then a quarter cosine down to 0. */
     fun fadeOutGain(elapsedMs: Long): Float {
-        val p = progress(elapsedMs, FADE_OUT_MS)
+        val p = progress(elapsedMs - SINK_LATENCY_MS, FADE_OUT_MS)
         return cos(p * (PI / 2.0).toFloat()).coerceIn(0f, 1f)
     }
 
-    /** Low-pass sweep progress on the leaving song (fed to `CrossfadeDjSweep.lowPassCutoffHz`). */
+    /** Low-pass sweep progress on the leaving song (fed to `CrossfadeDjSweep.lowPassCutoffHz`), heard [SINK_LATENCY_MS] later. */
     fun lowPassProgress(elapsedMs: Long): Float = progress(elapsedMs, FADE_OUT_MS)
 
-    /** Share of the user's volume on the new song after [elapsedMs]: the same ramp as [ManualFadeIn], then full. */
+    /** Share of the user's volume on the new song after [elapsedMs]: quarter sine from silence to full. */
     fun fadeInGain(elapsedMs: Long): Float {
-        val step = ((elapsedMs.coerceAtLeast(0L) * ManualFadeIn.STEPS + ManualFadeIn.RAMP_MS - 1) / ManualFadeIn.RAMP_MS)
-            .toInt().coerceIn(1, ManualFadeIn.STEPS)
-        return ManualFadeIn.stepGain(step)
+        val p = progress(elapsedMs, FADE_IN_MS)
+        return sin(p * (PI / 2.0).toFloat()).coerceIn(0f, 1f)
     }
 
     /** High-pass sweep progress on the new song (fed to `CrossfadeDjSweep.highPassCutoffHz`). */
@@ -82,9 +101,11 @@ object ManualDjTransition {
     /**
      * At the end of the fade-out, the skip still runs only if nothing else changed the song meanwhile: a crossfade
      * swapped players ([samePlayer] false) or another door already moved to another song ([sameSong] false), e.g. a new
-     * list started from a screen. Running it then would skip one song too many.
+     * list started from a screen. Running it then would skip one song too many. Row 1361: a list the user started
+     * ([newQueue]) always starts: dropping it would lose the tap.
      */
-    fun runsPendingChange(samePlayer: Boolean, sameSong: Boolean): Boolean = samePlayer && sameSong
+    fun runsPendingChange(samePlayer: Boolean, sameSong: Boolean, newQueue: Boolean = false): Boolean =
+        newQueue || (samePlayer && sameSong)
 
     private fun progress(elapsedMs: Long, totalMs: Long): Float =
         (elapsedMs.coerceAtLeast(0L).toFloat() / totalMs).coerceIn(0f, 1f)

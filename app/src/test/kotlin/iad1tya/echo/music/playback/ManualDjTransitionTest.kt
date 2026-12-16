@@ -22,7 +22,6 @@ class ManualDjTransitionTest {
 
     private fun gate(
         changesSong: Boolean = true,
-        crossfadeOn: Boolean = true,
         djOn: Boolean = true,
         fidelity: Boolean = false,
         video: Boolean = false,
@@ -30,17 +29,15 @@ class ManualDjTransitionTest {
         listenTogether: Boolean = false,
         remote: Boolean = false,
         crossfading: Boolean = false,
-        audible: Boolean = true,
         worthFading: Boolean = true,
     ) = ManualDjTransition.shouldTransition(
-        changesSong, crossfadeOn, djOn, fidelity, video, casting, listenTogether, remote, crossfading, audible, worthFading,
+        changesSong, djOn, fidelity, video, casting, listenTogether, remote, crossfading, worthFading,
     )
 
     @Test
     fun `a manual change to another song transitions, every gate keeps today's behaviour`() {
         assertTrue(gate())
         assertFalse("restart of the same song", gate(changesSong = false))
-        assertFalse("crossfade off: the DJ switch is not reachable", gate(crossfadeOn = false))
         assertFalse("«Transición DJ» off: plain fade-in", gate(djOn = false))
         assertFalse("row 902: Fidelity never fades", gate(fidelity = true))
         assertFalse(gate(video = true))
@@ -48,28 +45,38 @@ class ManualDjTransitionTest {
         assertFalse(gate(listenTogether = true))
         assertFalse(gate(remote = true))
         assertFalse("a running crossfade owns the volume", gate(crossfading = true))
-        assertFalse("paused or buffering", gate(audible = false))
+        // Row 1360 (owner order, beta 2.0.76-beta1): a paused or loading song still gets the fade-in, only no fade-out.
+        assertTrue(ManualDjTransition.fadesOut(audible = true))
+        assertFalse(ManualDjTransition.fadesOut(audible = false))
         assertFalse("muted", gate(worthFading = false))
     }
 
     @Test
-    fun `short fade-out to silence, then the usual fade-in and a longer high-pass`() {
-        assertTrue(ManualDjTransition.FADE_OUT_MS in 250L..500L)
-        assertTrue(ManualDjTransition.FADE_IN_MS > ManualFadeIn.RAMP_MS)
+    fun `row 1360 - the volume holds while the sink plays out the unfiltered audio, then fades as the low-pass is heard`() {
+        // media3 1.11.1 default PCM AudioTrack buffer: what is heard was filtered this long before.
+        assertEquals(500L, ManualDjTransition.SINK_LATENCY_MS)
+        assertTrue("the heard fade-out is longer than the old 350 ms", ManualDjTransition.FADE_OUT_MS > 350L)
+        assertEquals(ManualDjTransition.SINK_LATENCY_MS + ManualDjTransition.FADE_OUT_MS, ManualDjTransition.OUT_TOTAL_MS)
         assertEquals(1f, ManualDjTransition.fadeOutGain(0L), 1e-6f)
-        assertEquals(0f, ManualDjTransition.fadeOutGain(ManualDjTransition.FADE_OUT_MS), 1e-6f)
+        assertEquals("held while the sink drains", 1f, ManualDjTransition.fadeOutGain(ManualDjTransition.SINK_LATENCY_MS), 1e-6f)
+        assertEquals(0f, ManualDjTransition.fadeOutGain(ManualDjTransition.OUT_TOTAL_MS), 1e-6f)
+        // The low-pass heard at a moment is the one set SINK_LATENCY_MS earlier: it tracks the heard volume fade.
+        val half = ManualDjTransition.SINK_LATENCY_MS + ManualDjTransition.FADE_OUT_MS / 2
+        assertEquals(0.5f, ManualDjTransition.lowPassProgress(half - ManualDjTransition.SINK_LATENCY_MS), 1e-6f)
+        assertTrue(ManualDjTransition.fadeOutGain(half) in 0.6f..0.8f)
         var last = 1f
         var t = 0L
-        while (t <= ManualDjTransition.FADE_OUT_MS) {
+        while (t <= ManualDjTransition.OUT_TOTAL_MS) {
             val g = ManualDjTransition.fadeOutGain(t)
             assertTrue(g <= last)
             last = g
             t += ManualDjTransition.STEP_MS
         }
         assertEquals(1f, ManualDjTransition.lowPassProgress(ManualDjTransition.FADE_OUT_MS), 0f)
-        // Never from silence (ManualFadeIn.FLOOR), full by the end of ManualFadeIn's ramp, full while the filter keeps opening.
-        assertEquals(ManualFadeIn.stepGain(1), ManualDjTransition.fadeInGain(ManualDjTransition.STEP_MS), 1e-6f)
-        assertEquals(1f, ManualDjTransition.fadeInGain(ManualFadeIn.RAMP_MS), 1e-6f)
+        // Row 1360: the new song rises from silence (not from ManualFadeIn's −12 dB step), over longer than the old ramp.
+        assertTrue(ManualDjTransition.FADE_IN_MS > ManualFadeIn.RAMP_MS)
+        assertTrue(ManualDjTransition.fadeInGain(ManualDjTransition.STEP_MS) < ManualFadeIn.FLOOR)
+        assertTrue(ManualDjTransition.fadeInGain(ManualFadeIn.RAMP_MS) < 1f)
         assertEquals(1f, ManualDjTransition.fadeInGain(ManualDjTransition.FADE_IN_MS), 1e-6f)
         assertEquals(1f, ManualDjTransition.highPassProgress(ManualDjTransition.FADE_IN_MS), 0f)
         assertTrue(ManualDjTransition.highPassProgress(ManualFadeIn.RAMP_MS) < 1f)
@@ -80,13 +87,17 @@ class ManualDjTransitionTest {
         assertTrue(ManualDjTransition.runsPendingChange(samePlayer = true, sameSong = true))
         assertFalse("a crossfade swapped players", ManualDjTransition.runsPendingChange(samePlayer = false, sameSong = true))
         assertFalse("another door changed the song", ManualDjTransition.runsPendingChange(samePlayer = true, sameSong = false))
+        // Row 1361: a list the user started always starts.
+        assertTrue(ManualDjTransition.runsPendingChange(samePlayer = false, sameSong = false, newQueue = true))
     }
 
     @Test
     fun `one player, filters released, volume always given back`() {
         val engine = main("playback/ManualDjTransitionEngine.kt")
         assertFalse("no second player per skip (rule 7)", engine.contains("createExoPlayer"))
-        assertTrue(engine.contains("crossfadeOn = crossfadeEnabled && !highPerformanceModeHint,"))
+        // Row 1360: only the user's DJ switch, not «Transición suave» / «Alto rendimiento» / «Ahorro de datos».
+        assertFalse(engine.contains("crossfadeEnabled"))
+        assertFalse(engine.contains("highPerformanceModeHint"))
         assertTrue(engine.contains("djOn = crossfadeDjHint,"))
         assertTrue(engine.contains("fidelity = fidelityModeHint,"))
         assertTrue(engine.contains("crossfading = isCrossfading,"))
@@ -136,6 +147,26 @@ class ManualDjTransitionTest {
         assertFalse(dislike.contains("player.seekToNext()"))
         val synced = service.substringAfter("private fun watchSyncedDislikes() {").substringBefore("fun toggleStartRadio()")
         assertTrue(synced.contains("if (skipCurrent) seekToNextSongManually()"))
+    }
+
+    @Test
+    fun `rows 1360-1361 - a paused song only gets the fade-in, a new list from a screen gets the transition and loads first`() {
+        val engine = main("playback/ManualDjTransitionEngine.kt")
+        val entry = engine.substringAfter("internal fun MusicService.tryManualDjChange(").substringBefore("lateinit var self: Job")
+        assertTrue(entry.contains("if (fadesOut) {\n        manualDjPending = action\n    } else {"))
+        assertTrue("silent before the change runs at once", entry.indexOf("p.volume = 0f") in 0 until entry.indexOf("runManualChange(action)"))
+        assertTrue(engine.contains("ManualDjTransition.keepsWaitingForQueue(waitedMs = waited, landed = landed())"))
+        assertTrue(engine.contains("newQueue = newQueue,"))
+        val queue = engine.substringAfter("internal fun MusicService.playQueueManually(queue: Queue) {").substringBefore("\n}\n")
+        assertTrue(queue.contains("newQueue = true,"))
+        assertTrue(queue.contains("landed = { queue.preloadItem != null || initialLoadPendingGeneration != generation },"))
+        assertTrue(queue.indexOf("playQueue(queue)") in 0 until queue.indexOf("generation = queueGeneration"))
+        val connection = main("playback/PlayerConnection.kt").substringAfter("fun playQueue(queue: Queue) {").substringBefore("\n    }\n")
+        assertTrue(connection.contains("service.playQueueManually(queue) // row 1361"))
+        assertFalse(connection.contains("service.playQueue(queue)"))
+        assertTrue(ManualDjTransition.keepsWaitingForQueue(waitedMs = 0L, landed = false))
+        assertFalse(ManualDjTransition.keepsWaitingForQueue(waitedMs = 0L, landed = true))
+        assertFalse(ManualDjTransition.keepsWaitingForQueue(waitedMs = ManualDjTransition.MAX_LOAD_WAIT_MS, landed = false))
     }
 
     @Test

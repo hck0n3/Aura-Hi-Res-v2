@@ -625,28 +625,29 @@ fun PlayerSettings(
                         },
                         onClick = { onCrossfadeGaplessChange(!crossfadeGapless) }
                     ))
-                    add(Material3SettingsItem(
-                        icon = painterResource(R.drawable.graphic_eq),
-                        title = { Text(stringResource(R.string.crossfade_dj_transition)) },
-                        description = { Text(stringResource(R.string.crossfade_dj_transition_desc)) },
-                        trailingContent = {
-                            Switch(
-                                checked = crossfadeDj,
-                                onCheckedChange = onCrossfadeDjChange,
-                                thumbContent = {
-                                    Icon(
-                                        painter = painterResource(
-                                            id = if (crossfadeDj) R.drawable.check else R.drawable.close
-                                        ),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(SwitchDefaults.IconSize)
-                                    )
-                                }
-                            )
-                        },
-                        onClick = { onCrossfadeDjChange(!crossfadeDj) }
-                    ))
                 }
+                // Row 1360: «Transición DJ» also acts on every manual change with «Transición suave» off, so it is always here.
+                add(Material3SettingsItem(
+                    icon = painterResource(R.drawable.graphic_eq),
+                    title = { Text(stringResource(R.string.crossfade_dj_transition)) },
+                    description = { Text(stringResource(R.string.crossfade_dj_transition_desc)) },
+                    trailingContent = {
+                        Switch(
+                            checked = crossfadeDj,
+                            onCheckedChange = onCrossfadeDjChange,
+                            thumbContent = {
+                                Icon(
+                                    painter = painterResource(
+                                        id = if (crossfadeDj) R.drawable.check else R.drawable.close
+                                    ),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(SwitchDefaults.IconSize)
+                                )
+                            }
+                        )
+                    },
+                    onClick = { onCrossfadeDjChange(!crossfadeDj) }
+                ))
                 // Smooth entry on MANUAL track changes. Its consumer (MusicService.fadeOnManualChangeHint)
                 // does NOT depend on crossfade, so this row must live OUTSIDE the crossfade block — nested
                 // there it was unreachable (and therefore stuck ON) whenever crossfade was off.
