@@ -133,7 +133,9 @@ class SessionStyleWiringTest {
         assertTrue(service.contains("queueAddedIds.addAll(build.fill.mapNotNull { it.mediaId })"))
         assertTrue(service.contains("queueAddedIds.addAll(items.mapNotNull { it.mediaId }) // Row 1425: the queue's pick, not the user's"))
         assertTrue(service.contains("(queue.automaticRadio || queue.isSongRadio || mixFromSong)"))
-        assertTrue(service.contains("(queue as? YouTubeQueue)?.metricsPlaylistId?.startsWith(\"RD\") == true"))
+        // Row 1429 (narrows row 1425): only a mix started from a song the user tapped, never a curated list or a mix he opened.
+        assertTrue(service.contains("                queue.preloadItem != null &&\n                (queue as? YouTubeQueue)?.metricsPlaylistId?.let { it.startsWith(\"RD\") && !it.startsWith(\"RDCLAK\") && !it.startsWith(\"RDTMAK\") } == true"))
+        assertFalse(service.contains("(queue as? YouTubeQueue)?.metricsPlaylistId?.startsWith(\"RD\") == true"))
         val swap = service.substringAfter("private fun applyOfflineSwap(").substringBefore("\n    }\n")
         assertTrue(swap.contains("val historyKept = contextSeedHistoryGeneration == queueGeneration"))
         assertTrue(swap.contains("if (historyKept) contextSeedHistoryGeneration = queueGeneration"))

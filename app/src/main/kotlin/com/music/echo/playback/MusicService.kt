@@ -6461,9 +6461,12 @@ class MusicService :
             radioSeedTitle = if (queue is iad1tya.echo.music.playback.queues.YouTubeQueue) null else initialStatus.title
             // A tapped song's radio is the infinite queue's first batch (row 311): its songs are queue picks too.
             // Row 1425: and the first batch of a YouTube mix («RD…») started from a song, whose next pages already count as the queue's.
+            // Row 1429: only a mix started from a song the user tapped (its preload item), never a curated list (RDCLAK/RDTMAK) or a
+            // mix the user opened himself (an artist's radio/shuffle, a new-release mix): those songs are the user's choice.
             val started = player.currentMediaItem?.mediaId
             val mixFromSong = started != null && !started.isLocalMediaId() && !started.startsWith("http", ignoreCase = true) &&
-                (queue as? YouTubeQueue)?.metricsPlaylistId?.startsWith("RD") == true
+                queue.preloadItem != null &&
+                (queue as? YouTubeQueue)?.metricsPlaylistId?.let { it.startsWith("RD") && !it.startsWith("RDCLAK") && !it.startsWith("RDTMAK") } == true
             if (!isRestore && queue is YouTubeQueue && initialStatus.items.size > 1 &&
                 (queue.automaticRadio || queue.isSongRadio || mixFromSong)
             ) {
