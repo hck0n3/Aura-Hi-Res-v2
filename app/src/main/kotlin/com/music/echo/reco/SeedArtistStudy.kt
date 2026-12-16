@@ -48,9 +48,13 @@ object SeedArtistStudy {
             if (k.startsWith(SECULAR) && fresh(v as? Long, now, CHRISTIAN_TTL_MS)) k.removePrefix(SECULAR) to true else null
         }.toMap()
 
-    /** Remembers that [browseId]'s page was read now and what it said of [artist]'s faith; expired entries are dropped. */
+    /**
+     * Remembers that [browseId]'s page was read now and what it said of [artist]'s faith: true Christian, false secular (only on
+     * positive evidence, [secularBio]), null nothing said — no mark is written or removed (row 999: unknown is never secular).
+     * Expired entries are dropped.
+     */
     @Synchronized
-    fun record(context: Context, browseId: String, artist: String, christian: Boolean, now: Long = System.currentTimeMillis()) {
+    fun record(context: Context, browseId: String, artist: String, christian: Boolean?, now: Long = System.currentTimeMillis()) {
         val p = prefs(context)
         val edit = p.edit()
         p.all.forEach { (k, v) ->
@@ -58,7 +62,7 @@ object SeedArtistStudy {
             if (!fresh(v as? Long, now, ttl)) edit.remove(k)
         }
         edit.putLong(READ_AT + browseId, now)
-        ArtistStyleMemory.key(artist)?.let { key ->
+        if (christian != null) ArtistStyleMemory.key(artist)?.let { key ->
             if (christian) edit.putLong(CHRISTIAN + key, now).remove(SECULAR + key) else edit.remove(CHRISTIAN + key).putLong(SECULAR + key, now)
         }
         edit.apply()
@@ -114,6 +118,23 @@ object SeedArtistStudy {
         return CHRISTIAN_BIO.containsMatchIn(defining) || CHRISTIAN_PHRASES.any { padded.contains(" $it ") }
     }
 
+    /**
+     * Pure — positive evidence of a SECULAR artist (review 2026-12-16, rows 999/554): the page's defining sentence says it makes
+     * music (a music word) and nothing in it is Christian, and none of its own titles reads as Christian. A missing description, one
+     * that does not define the artist as a musician, or titles alone prove nothing: unknown, never secular.
+     */
+    fun secularBio(description: String?, texts: List<String>): Boolean {
+        if (description.isNullOrBlank() || christianBio(description)) return false
+        val defining = sentences(description).take(3).map { MusicStyle.fold(it) }
+            .firstOrNull { DEFINING.containsMatchIn(it) } ?: return false
+        if (!SECULAR_MUSIC.containsMatchIn(defining)) return false
+        if (GenreLane.laneOf(" " + defining.replace(NAMES, " ") + " ") == GenreLane.CHRISTIAN) return false
+        return texts.none { ownWordsChristian(it) }
+    }
+
+    // MUSIC_WORDS without «ministerio» / «ministry», which name a church's music group.
+    private val SECULAR_MUSIC = Regex("\\b${MUSIC_WORDS.replace("|ministerio|ministry", "")}s?\\b")
+
     // A credit «(feat. X)», «(con X)», «(with X)» — whole words only (second review M-b: «(Contigo Señor)» is not one).
     private val CREDITS = Regex("[(\\[](?:feat|ft|with|con)\\b[^)\\]]*[)\\]]")
 
@@ -130,8 +151,10 @@ object SeedArtistStudy {
 
     /** Pure: the artist's own titles prove the faith with the share a collection needs (half of them say so, row 554). */
     fun christianCatalogue(texts: List<String>): Boolean =
-        texts.isNotEmpty() && texts.count { t ->
-            // Leading space: the markers « jesus» / « jesús» are written for a word that starts after one.
-            GenreLane.laneOf(" " + withoutCredits(t.lowercase()).replace(NAMES, " ")) == GenreLane.CHRISTIAN
-        } * 2 >= texts.size
+        texts.isNotEmpty() && texts.count { ownWordsChristian(it) } * 2 >= texts.size
+
+    /** Pure: [text] (a title and its album) says the faith in its own words; a name or a credit that names one never does (row 41). */
+    fun ownWordsChristian(text: String): Boolean =
+        // Leading space: the markers « jesus» / « jesús» are written for a word that starts after one.
+        GenreLane.laneOf(" " + withoutCredits(text.lowercase()).replace(NAMES, " ")) == GenreLane.CHRISTIAN
 }

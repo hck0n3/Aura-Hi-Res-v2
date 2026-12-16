@@ -94,7 +94,9 @@ class SmartQueueEraAndFaithTest {
     @Test
     fun theSeedArtistsFailedGenreLookupIsAskedOnceMorePerQueue() {
         val cache = File("src/main/kotlin/com/music/echo/reco/GenreCache.kt").readText()
-        assertTrue(cache.contains("if (!failedThisSession.remove(name.trim().lowercase())) return"))
+        // review 2026-12-16: only when the network preference allows it, and the mark stays unless an answer came
+        assertTrue(cache.contains("if (key !in failedThisSession || !mayUseNetwork(context)) return"))
+        assertTrue(cache.contains("if (!has(context, key)) failedThisSession.add(key)"))
         // the batch that saw it fail only notes it; the next one asks; none after that
         assertTrue(gate.contains("!st.seedGenreRetry.compareAndSet(0, 1)"))
         assertTrue(gate.contains("if (st.seedGenreRetry.compareAndSet(1, 2)) {"))

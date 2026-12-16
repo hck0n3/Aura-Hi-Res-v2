@@ -526,6 +526,13 @@ internal suspend fun MusicService.exactStyleFilter(
         GenreLane.laneOfTrack(genres, t.primary, t.text, null) == GenreLane.CHRISTIAN ||
             ArtistStyleMemory.key(t.primary)?.let { christianTags[it] == true || seedChristian[it] == true } == true
 
+    // Review 2026-12-16 (row 41): what may make the SEED Christian — its own words (a name, or a credit naming one, never counts) or
+    // what is PROVEN of its artist (iTunes genre, stored tags, the seed study); never the artist's name while its genre is unknown.
+    fun seedEvidenceChristian(t: TrackText): Boolean =
+        iad1tya.echo.music.reco.SeedArtistStudy.ownWordsChristian(t.text) ||
+            GenreLane.lookupGenre(genres, t.primary)?.let { GenreLane.isChristianGenre(it) } == true ||
+            ArtistStyleMemory.key(t.primary)?.let { christianTags[it] == true || seedChristian[it] == true } == true
+
     // Row 999 (owner 2026-12-06): what SAYS a track is secular — its artist's iTunes genre is known and is not a Christian one, or
     // the Last.fm tags stored before 2026-12-04 said not Christian — and nothing says it is Christian. Nothing known is unknown, not secular.
     fun knownSecular(t: TrackText): Boolean {
@@ -546,10 +553,7 @@ internal suspend fun MusicService.exactStyleFilter(
         // Row 554: the faith of the context also counts what is KNOWN of the artist (Last.fm tags learned before), not only the words
         // of the title/album. A Christian rapper whose song titles say nothing about it made the target «not Christian», and the
         // queue drifted to secular rap (owner log 2026-10-30).
-        val christianTracks = pool.withIndex().count { (i, mm) ->
-            GenreLane.laneOfTrack(genres, mm.artists.firstOrNull()?.name, mm.title, mm.album?.title) == GenreLane.CHRISTIAN ||
-                christianEvidence(poolTexts[i])
-        }
+        val christianTracks = poolTexts.count { seedEvidenceChristian(it) }
         val trackStyles = poolTexts.map { styleOf(it) }
         // Row 459: a SHORT collection (a single, an EP) has fewer than the 3 known styles / 4 decided titles the
         // collection rules need, so its target used to be empty; the language also reads what is learned of the artists.
@@ -577,8 +581,7 @@ internal suspend fun MusicService.exactStyleFilter(
         detected = StyleContinuity.Target(
             styles = styleOf(t)?.let { setOf(it) },
             language = contextLanguage.code,
-            christian = GenreLane.laneOfTrack(genres, t.primary, anchor.title, anchor.album?.title) == GenreLane.CHRISTIAN ||
-                christianEvidence(t),
+            christian = seedEvidenceChristian(t),
         )
         trackFamilies = listOf(familyFor(t, styleOf(t)))
         ownArtists = t.artists.map { it.trim().lowercase() }.toHashSet()
@@ -729,7 +732,7 @@ internal suspend fun MusicService.exactStyleFilter(
         // Owner 2026-12-16 (row 41): the twentieth counts PROVEN Christian songs only — an artist whose genre is not known yet and
         // whose NAME holds a marker («Cristian Castro», «Christian Nodal») no longer switches the secular rule off for the queue.
         if (collection) poolTexts.isNotEmpty() && poolTexts.count { provenChristian(it) } * 20 >= poolTexts.size
-        else anchor != null && christianEvidence(anchor.trackText())
+        else anchor != null && seedEvidenceChristian(anchor.trackText())
         )
     st.writeFor(generation) { if (contextFaith) st.faithSeen = true }
     val batchFaith = items.isNotEmpty() && items.count { provenChristian(it.trackText()) } * 2 >= items.size
@@ -745,7 +748,7 @@ internal suspend fun MusicService.exactStyleFilter(
     // is secular even before iTunes answers, and a batch that is mostly Christian no longer stands the rule down for it — that
     // batch is the drift itself (YouTube's radio following the account). With the seed's faith known from iTunes alone the batch
     // still stands it down: iTunes files some Christian artists as «Pop».
-    val seedPageSecular = !collection && anchor != null && !christianEvidence(anchor.trackText()) &&
+    val seedPageSecular = !collection && anchor != null && !seedEvidenceChristian(anchor.trackText()) &&
         ArtistStyleMemory.key(anchor.trackText().primary)?.let { seedStudiedSecular[it] } == true
     val secularContext = requested == null && !st.faithSeen && (!batchFaith || seedPageSecular) && items.isNotEmpty() &&
         (seedSecular || seedPageSecular)
@@ -906,8 +909,9 @@ internal suspend fun MusicService.exactStyleFilter(
     fun exactCount(): Int = judged.indices.count { i ->
         all[i].mediaId !in heardInBatch && ContextLane.tier(lane, judged[i].candidate) == 0 ||
             all[i].mediaId !in heardInBatch &&
-                // Owner 2026-12-16: a song proven only by its language ranks lower (row 309) but still counts here: no more searches.
-                ContextLane.tier(countLane, judged[i].candidate.copy(languageOnly = false)).let { if (styleFree) it != null else it == 0 }
+                // Owner 2026-12-16 (row 309): a song proven only by its language does not count when the seed's family is known, so the
+                // seed's own fill runs (within its usual page limits); with a family only the batch voted for it counts as before (M8).
+                ContextLane.tier(countLane, judged[i].candidate.copy(languageOnly = judged[i].candidate.languageOnly && lane.familyFromSeed)).let { if (styleFree) it != null else it == 0 }
     }
     // Row 503: a Christian context may still SEARCH at the relaxed levels (it asks for Christian songs, never for
     // anything else), so the faith gate never starves the queue.
@@ -1254,9 +1258,15 @@ private suspend fun MusicService.studySeedArtist(name: String, browseId: String,
     runCatching { ArtistLanguageMemory.learn(this, titles.mapNotNull { t -> ContextLane.languageOfText(t)?.let { name to it } }) }
     val christian = iad1tya.echo.music.reco.SeedArtistStudy.christianBio(page.description) ||
         iad1tya.echo.music.reco.SeedArtistStudy.christianCatalogue(titles)
-    runCatching { iad1tya.echo.music.reco.SeedArtistStudy.record(this, browseId, name, christian) }
+    // Review 2026-12-16 (rows 999/554): secular only when the page SAYS so, never because nothing Christian was read.
+    val faith = when {
+        christian -> true
+        iad1tya.echo.music.reco.SeedArtistStudy.secularBio(page.description, titles) -> false
+        else -> null
+    }
+    runCatching { iad1tya.echo.music.reco.SeedArtistStudy.record(this, browseId, name, faith) }
     // Counts only (AGENTS.md rule 4).
-    Timber.tag(TAG).i("STYLE_GATE seed artist studied: titles=%d christian=%b", titles.size, christian)
+    Timber.tag(TAG).i("STYLE_GATE seed artist studied: titles=%d faith=%s", titles.size, faith)
 }
 
 private val GUEST_SHELVES = listOf("Aparece en", "Appears on", "Featured on")
