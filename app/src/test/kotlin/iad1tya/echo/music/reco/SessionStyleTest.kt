@@ -180,10 +180,13 @@ class SessionStyleTest {
         assertEquals("u1", SessionStyle.driftProofSeed("filler", kept, setOf("m3")))
         assertEquals("filler", SessionStyle.driftProofSeed("filler", emptyList(), emptySet()))
         // Row 1422 (supersedes row 1415's fallback): every kept seed already spent (the anchor among them): never the filler playing
-        // now, whose radio is the drift; the playing song only when it is one of the kept ones, else the newest kept one.
+        // now, whose radio is the drift. Row 1462 (supersedes row 1422's «the playing kept song, else the newest»): the kept seed
+        // spent longest ago ([used] is in the order spent; a seed spent again counts at its last place), so the re-seeds rotate.
         assertEquals("anchor", SessionStyle.driftProofSeed("filler", listOf("anchor"), setOf("anchor")))
         assertEquals("m3", SessionStyle.driftProofSeed("filler", kept, kept.toSet()))
-        assertEquals("u1", SessionStyle.driftProofSeed("u1", kept, kept.toSet()))
+        assertEquals("m3", SessionStyle.driftProofSeed("u1", kept, kept.toSet()))
+        assertEquals("m1", SessionStyle.driftProofSeed("u1", kept, listOf("anchor", "m1", "m3", "u1")))
+        assertEquals("u1", SessionStyle.driftProofSeed("filler", kept, listOf("m3", "u1", "m1", "m3")))
         // With the style unknown the family decides; with nothing known only the own artists seed.
         assertEquals(listOf("m3", "s1", "m1"), SessionStyle.keptSeeds(plays, null, setOf(MusicStyle.FAMILY_TROPICAL), emptySet()))
         assertTrue(SessionStyle.keptSeeds(plays, null, emptySet(), emptySet()).isEmpty())

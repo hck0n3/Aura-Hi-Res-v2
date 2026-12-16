@@ -94,10 +94,13 @@ class SessionStyleWiringTest {
         assertTrue(gate.contains("st.writeFor(generation) { st.keptSeeds = seeds }"))
         val engine = main("playback/RadioContinuationEngine.kt")
         assertTrue(engine.contains("current = if (inCollection()) seedVideoId else iad1tya.echo.music.reco.SessionStyle.driftProofSeed("))
-        assertTrue(engine.contains("if (inCollection() || seed in exactStyle.keptSeeds) contextSeedHistory.add(seed)"))
+        // Row 1462: a seed spent again moves to the end of the history, which keeps the order spent.
+        assertTrue(engine.contains("if (inCollection() || seed in exactStyle.keptSeeds) contextSeedHistory.apply { remove(seed); add(seed) }"))
+        assertTrue(main("playback/MusicService.kt").contains("internal val contextSeedHistory = LinkedHashSet<String>()"))
         // Row 1415: never a kept seed already spent (the anchor among them); the history starts afresh with every queue.
-        assertTrue(engine.contains("val radioSeed = iad1tya.echo.music.reco.SessionStyle.driftProofSeed(\n            seedVideoId, exactStyle.keptSeeds, contextSeedHistory + listOfNotNull(radioAnchorId),"))
-        assertTrue(engine.contains("                    seedVideoId, exactStyle.keptSeeds, contextSeedHistory + listOfNotNull(radioAnchorId),"))
+        // Row 1462: the anchor first, then the seeds in the order spent (oldest first).
+        assertTrue(engine.contains("var radioSeed = iad1tya.echo.music.reco.SessionStyle.driftProofSeed(\n            seedVideoId, exactStyle.keptSeeds, listOfNotNull(radioAnchorId) + contextSeedHistory,"))
+        assertTrue(engine.contains("                    seedVideoId, exactStyle.keptSeeds, listOfNotNull(radioAnchorId) + contextSeedHistory,"))
         assertTrue(engine.split("if (contextSeedHistoryPool !== radioSeedPool || contextSeedHistoryGeneration != queueGeneration) {").size == 3)
         assertFalse(engine.contains("if (contextSeedHistoryPool !== radioSeedPool) {"))
     }
@@ -140,7 +143,7 @@ class SessionStyleWiringTest {
         assertTrue(swap.contains("val historyKept = contextSeedHistoryGeneration == queueGeneration"))
         assertTrue(swap.contains("if (historyKept) contextSeedHistoryGeneration = queueGeneration"))
         val engine = main("playback/RadioContinuationEngine.kt")
-        assertTrue(engine.contains("radioSeed?.let { contextSeedHistory.add(it) }"))
+        assertTrue(engine.contains("radioSeed?.let { contextSeedHistory.apply { remove(it); add(it) } }"))
     }
 
     @Test

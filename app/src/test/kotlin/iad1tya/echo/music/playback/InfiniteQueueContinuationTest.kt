@@ -67,13 +67,18 @@ class InfiniteQueueContinuationTest {
     fun youtubesOwnAutoplayComesAfterOurOwnAlgorithmAtEachLevel() {
         val engine = File("src/main/kotlin/com/music/echo/playback/RadioContinuationEngine.kt").readText()
         val search = engine.lastIndexOf("appended = tryContinuationSearch()")
-        val yt1 = engine.lastIndexOf("appended = tryYouTubeAutoplay(level = 1)")
+        // Row 1462: the cascade's own level-1 offer (the very last try from the song playing comes after level 2, below).
+        val yt1 = engine.lastIndexOf("if (!appended && !artistLockExhausted && !lastSourcesTried) appended = tryYouTubeAutoplay(level = 1)")
         val relax2 = engine.indexOf("            relaxLevel = 2\n            appended = trySources()")
         val yt2 = engine.indexOf("appended = tryYouTubeAutoplay(level = 2)")
         assertTrue(listOf(search, yt1, relax2, yt2).all { it > 0 })
         assertTrue("our search, then YouTube with every filter", search < yt1)
         assertTrue("then ours without the exact style, then YouTube at that level", yt1 < relax2 && relax2 < yt2)
         assertTrue(yt2 < engine.indexOf("R.string.smart_queue_no_new_songs"))
+        // Row 1462: the queue never ends — one last try from the song playing, with every style filter, before the end notice.
+        val last = engine.indexOf("if (!appended && !artistLockExhausted && seedVideoId != null && seedVideoId != radioSeed && queueGeneration == seedGeneration) {")
+        assertTrue(yt2 < last && last < engine.indexOf("R.string.smart_queue_no_new_songs"))
+        assertTrue(engine.contains("            radioPages.clear()\n            appended = tryYouTubeAutoplay(level = 1)\n        }"))
         assertFalse("no level past 2: the family, language and faith always hold", engine.contains("relaxLevel = 3"))
         assertFalse("YouTube's picks never skip the gate", engine.contains("gateOff"))
         val body = engine.substringAfter("suspend fun tryYouTubeAutoplay(level: Int): Boolean = runCatching {")
@@ -81,7 +86,7 @@ class InfiniteQueueContinuationTest {
         assertTrue(body.contains("contextSteerActive = true"))
         assertTrue(body.contains("relaxLevel = level"))
         assertTrue(body.contains("appendSeed(items)"))
-        assertTrue("YouTube keeps paginating it", body.contains("currentQueue = radioQueue"))
+        assertTrue("YouTube keeps paginating it", body.contains("val autoplayQueue = radioQueue") && body.contains("currentQueue = autoplayQueue"))
         // never a repeat: an automaticRadio queue, which MusicService's pagination treats as strict no-repeat
         assertTrue(engine.contains("YouTubeQueue(endpoint = WatchEndpoint(videoId = it), automaticRadio = true)"))
         val service = File("src/main/kotlin/com/music/echo/playback/MusicService.kt").readText()

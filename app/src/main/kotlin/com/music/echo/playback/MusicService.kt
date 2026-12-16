@@ -1306,7 +1306,8 @@ class MusicService :
     // re-seed of the same collection opens new YouTube mixes instead of re-fetching the ones whose songs
     // the no-repeat memory already burned. Tied to the identity of [radioSeedPool]: a new collection (any
     // site that reassigns the pool) starts a fresh history without needing its own reset line.
-    internal val contextSeedHistory = HashSet<String>()
+    // Row 1462: in the order spent (a seed spent again moves to the end), so a re-seed can rotate to the one spent longest ago.
+    internal val contextSeedHistory = LinkedHashSet<String>()
     // The queue being restored at boot, until the player-STATE restore has applied its saved index and
     // shuffle to it (see the wait in onCreate). Main-thread only.
     private var pendingRestoreQueue: iad1tya.echo.music.playback.queues.Queue? = null
