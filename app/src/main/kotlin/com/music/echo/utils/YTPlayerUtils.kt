@@ -21,6 +21,7 @@ import com.music.innertube.models.YouTubeClient.Companion.WEB_CREATOR
 import com.music.innertube.models.YouTubeClient.Companion.WEB_EMBEDDED_PLAYER
 import com.music.innertube.models.YouTubeClient.Companion.TVHTML5_SAMSUNG
 import com.music.innertube.models.YouTubeClient.Companion.WEB_REMIX
+import com.music.innertube.models.YouTubeClient.Companion.VISIONOS_0_1
 import com.music.innertube.models.response.PlayerResponse
 import iad1tya.echo.music.constants.AudioQuality
 import iad1tya.echo.music.utils.cipher.CipherDeobfuscator
@@ -485,13 +486,29 @@ object YTPlayerUtils {
     // ANDROID_VR_1_65_10 (MAIN_CLIENT) and IOS (19.45.4 until 2026-12-02, now 21.03.3) are SimpMusic's own fingerprints, copied
     // verbatim from its APK dex; both return direct stream URLs (no cipher, no web poToken), which
     // removes the whole cipher/poToken attack surface from the audio path.
-    // 2026-12-16, owner exception («Sí, como último recurso»): TVHTML5_SAMSUNG and an up-to-date VISIONOS may be asked
-    // after both SimpMusic clients are refused. Row 1491 did NOT add them: a /player VISIONOS 1.02 link carries the same
-    // `c`/`cver` as the extractor's (PipePipe) links but would need another User-Agent, so the fetch could not dress it,
-    // and the extractor already gives VISIONOS links first; TVHTML5_SAMSUNG media stays forbidden until the pre-roll ads
-    // would end, 6–30 s after /player (InnerTubeX marks it manual-only), which this resolve cannot wait for.
+    // 2026-12-16, owner exceptions to the rule above, each asked and answered «Sí, como último recurso»:
+    //   (a) «¿Me dejas añadir esas dos [TVHTML5_SAMSUNG y VISIONOS] como último recurso, solo cuando las de SimpMusic fallen?»
+    //   (b) «¿Añado como último recurso la vía de la web de YouTube Music con el permiso que genera la propia página de YouTube,
+    //       solo cuando fallen todas las demás vías?»
+    // So [LAST_RESORT_AUDIO_CLIENTS] (VISIONOS 0.1, then WEB_REMIX with a video-bound GVS PO token) is asked for audio only
+    // after both SimpMusic clients failed or were refused for the song (row 1543). TVHTML5_SAMSUNG stays out although (a)
+    // allowed it: its media is forbidden until the pre-roll ads would end, 6–30 s after /player (InnerTubeX marks it
+    // manual-only), which this resolve cannot wait for. The SimpMusic clients keep going first, unchanged.
     private val STREAM_FALLBACK_CLIENTS: Array<YouTubeClient> = arrayOf(
         IOS
+    )
+
+    /**
+     * Row 1543 (owner 2026-12-16, exceptions (a) and (b) above): audio-only last resorts, asked in this order after every
+     * client of [MAIN_CLIENT] and [STREAM_FALLBACK_CLIENTS] failed or was refused for the song. Read in InnerTubeX v0.11.7
+     * (e4fb000) and played by Kreate/BitChord through it: VISIONOS 0.1 with visitorData (PlayerClientDirector.kt:278-283,
+     * PlaybackClientCatalog.kt:118-134), and WEB_REMIX whose media URL carries a video-bound GVS PO token and a `cpn`, with no
+     * PO token on the /player request (PlaybackClientCatalog.kt:31-43,271-284; InnerTubeExtractor.kt:1393-1397). Not part of
+     * the startup PO token prewarm ([prewarmPoToken] reads [STREAM_FALLBACK_CLIENTS] only): a normal song never mints for them.
+     */
+    private val LAST_RESORT_AUDIO_CLIENTS: Array<YouTubeClient> = arrayOf(
+        VISIONOS_0_1,
+        WEB_REMIX,
     )
     data class PlaybackData(
         val audioConfig: PlayerResponse.PlayerConfig.AudioConfig?,
@@ -515,6 +532,9 @@ object YTPlayerUtils {
         // Row 1452: streamUrl is the extractor's (NewPipe) link, not the /player answer's. Stamped into songUrlCache so a refused
         // link counts against the extractor only when it was the extractor's (NewPipeRefusals).
         val fromNewPipe: Boolean = false,
+        // Row 1541: the default network ([NetworkState.epoch]) the link was asked on. googlevideo links name the asking IP
+        // (`ip=`), so a refusal of this link on a later network says nothing about its client. null = unknown.
+        val networkEpoch: Long? = null,
     )
 
     /**
@@ -652,6 +672,7 @@ object YTPlayerUtils {
         // carries the video id + stage timings only — never titles/artists.
         val timing = ResolveTiming(videoId)
         timing.dbMs = preResolveDbMs
+        val networkEpoch = NetworkState.epoch.value // row 1541
         try {
             // T21 (row 983, part 1): the extraction starts now, alongside /player (and the visitor wait).
             // Row 1453 (battery): an id whose extractor links are being refused does not start an extraction nobody takes.
@@ -670,7 +691,7 @@ object YTPlayerUtils {
             )
             val result = if (inner.isFailure) newPipeAudioRescue(videoId, inner, preferSmallestAudio, timing) ?: inner else inner
             timing.success = result.isSuccess
-            return result.map { it.copy(networkSaver = saverAudio) }
+            return result.map { it.copy(networkSaver = saverAudio, networkEpoch = networkEpoch) }
         } finally {
             timing.earlyNewPipe?.drop()
             timing.emit()
@@ -1282,9 +1303,15 @@ object YTPlayerUtils {
         // URL could not be used (no URL, no expiry, failed validation), the SAME slot comes again with the next chain step,
         // so the chain is not over at the first client that merely answered. Everything else runs exactly once, as before.
         val gateRetrySlots = if (startIndex == -1 && usedAgeRestrictedClient != null && !preferVideo) gateSteps.size else 0
+        // Row 1543: audio walks on into the owner's last resorts after the SimpMusic clients; video keeps its list.
+        val fallbackClients = if (preferVideo) STREAM_FALLBACK_CLIENTS else STREAM_FALLBACK_CLIENTS + LAST_RESORT_AUDIO_CLIENTS
+        // Row 1543: the WEB_REMIX last resort's playback nonce, one per resolve (InnerTubeX PlaybackNonce.kt).
+        val lastResortCpn = LastResortAudio.newCpn()
+        // Row 1543: the WEB_REMIX link before its `pot=`/`cpn=`, kept for the one re-mint after a refusal.
+        var lastResortBareUrl: String? = null
         val clientSlots = buildList<Int> {
             repeat(1 + gateRetrySlots) { if (startIndex == -1) add(-1) }
-            for (i in maxOf(startIndex, 0) until STREAM_FALLBACK_CLIENTS.size) add(i)
+            for (i in maxOf(startIndex, 0) until fallbackClients.size) add(i)
         }
 
         for ((slot, clientIndex) in clientSlots.withIndex()) {
@@ -1313,9 +1340,9 @@ object YTPlayerUtils {
                 Timber.tag(logTag).d("Trying stream from ${if (preferVideo) "VIDEO_CLIENT" else "MAIN_CLIENT"}: ${client.clientName}")
             } else {
                 
-                client = STREAM_FALLBACK_CLIENTS[clientIndex]
-                Timber.tag(logTag).d("Trying fallback client ${clientIndex + 1}/${STREAM_FALLBACK_CLIENTS.size}: ${client.clientName}")
-                PlaybackLogManager.log(PlaybackLogLevel.DEBUG, "Trying fallback [${clientIndex + 1}/${STREAM_FALLBACK_CLIENTS.size}]", client.clientName)
+                client = fallbackClients[clientIndex]
+                Timber.tag(logTag).d("Trying fallback client ${clientIndex + 1}/${fallbackClients.size}: ${client.clientName}")
+                PlaybackLogManager.log(PlaybackLogLevel.DEBUG, "Trying fallback [${clientIndex + 1}/${fallbackClients.size}]", client.clientName)
 
                 // `&& YouTube.cookie == null` dropped: it was redundant — before noLogin, isLoggedIn WAS
                 // (cookie != null), so `!isLoggedIn && cookie == null` reduced to `cookie == null`, i.e.
@@ -1332,6 +1359,19 @@ object YTPlayerUtils {
                     Timber.tag(TAG).i("CLIENT_SKIP id=%s c=%s (refused)", videoId, client.clientName)
                     continue
                 }
+                // Row 1543: only reached once every SimpMusic client failed or was refused for this song.
+                if (clientIndex >= STREAM_FALLBACK_CLIENTS.size) {
+                    val skipWhy = when {
+                        // InnerTubeX asks VISIONOS 0.1 only with visitorData (PlayerClientDirector.kt:278-283: without it, UNPLAYABLE).
+                        !client.useWebPoTokens && YouTube.visitorData.isNullOrBlank() -> "no_visitor"
+                        // Row 1543: YouTube refused a freshly minted web token within the last 30 min (Metrolist WebPoTokenHealth).
+                        client.useWebPoTokens && ClientRefusals.webTokensRejected() -> "web_tokens_rejected"
+                        client.useWebPoTokens && sessionId == null -> "no_session"
+                        else -> null
+                    }
+                    Timber.tag(TAG).i("LAST_RESORT id=%s c=%s %s", videoId, client.clientName, skipWhy ?: "asked")
+                    if (skipWhy != null) continue
+                }
 
                 
                 if (client.useWebPoTokens && poToken == null && sessionId != null) {
@@ -1347,8 +1387,15 @@ object YTPlayerUtils {
 
                 Timber.tag(logTag).d("Fetching player response for fallback client: ${client.clientName}")
 
-                val clientPoToken = if (client.useWebPoTokens) poToken?.playerRequestPoToken else null
-                if (client.useWebPoTokens && clientPoToken == null) {
+                // Row 1543: the WEB_REMIX last resort sends no PO token with /player; its video-bound token goes on the media URL
+                // (InnerTubeX: webPlayerNotRequired + webGvsRequired; «a video-bound GVS token must not be reused by the player request»).
+                val lastResortWeb = clientIndex >= STREAM_FALLBACK_CLIENTS.size && client.useWebPoTokens
+                if (lastResortWeb && poToken == null) {
+                    Timber.tag(TAG).i("LAST_RESORT id=%s c=%s potoken=unavailable", videoId, client.clientName)
+                    continue
+                }
+                val clientPoToken = if (client.useWebPoTokens && !lastResortWeb) poToken?.playerRequestPoToken else null
+                if (client.useWebPoTokens && !lastResortWeb && clientPoToken == null) {
                     // This client type REQUIRES a poToken to avoid the bot check — sending it without
                     // one is a predictable LOGIN_REQUIRED, indistinguishable in the shared log from "we
                     // sent a token and YouTube rejected it anyway" (a much more serious, server-side
@@ -1379,7 +1426,7 @@ object YTPlayerUtils {
 
             
             if (streamPlayerResponse?.playabilityStatus?.status == "OK") {
-                val resolvedClientName = if (clientIndex == -1) (if (preferVideo) VIDEO_CLIENT else (usedAgeRestrictedClient ?: MAIN_CLIENT)).clientName else STREAM_FALLBACK_CLIENTS[clientIndex].clientName
+                val resolvedClientName = if (clientIndex == -1) (if (preferVideo) VIDEO_CLIENT else (usedAgeRestrictedClient ?: MAIN_CLIENT)).clientName else fallbackClients[clientIndex].clientName
                 Timber.tag(logTag).d("Player response status OK for client: $resolvedClientName")
                 PlaybackLogManager.log(PlaybackLogLevel.INFO, "Player response OK", resolvedClientName)
 
@@ -1424,7 +1471,9 @@ object YTPlayerUtils {
                 Timber.tag(logTag).d("Format found: ${format.mimeType}, bitrate: ${format.bitrate}")
 
                 val urlStartMs = SystemClock.elapsedRealtime()
-                val urlResult = findUrlOrNull(format, videoId, responseToUse, skipNewPipe = wasOriginallyAgeRestricted, earlyNewPipe = timing?.earlyNewPipe)
+                // Row 1543: a last resort plays ITS OWN link (the extractor's VISIONOS links were already offered before it).
+                val lastResort = clientIndex >= STREAM_FALLBACK_CLIENTS.size
+                val urlResult = findUrlOrNull(format, videoId, responseToUse, skipNewPipe = wasOriginallyAgeRestricted || lastResort, earlyNewPipe = timing?.earlyNewPipe)
                 streamUrl = urlResult?.url
                 streamFromNewPipe = urlResult?.nAlreadyDeobfuscated == true
                 timing?.let { it.urlMs += SystemClock.elapsedRealtime() - urlStartMs }
@@ -1451,7 +1500,7 @@ object YTPlayerUtils {
                 val currentClient = if (clientIndex == -1) {
                     if (preferVideo) VIDEO_CLIENT else (usedAgeRestrictedClient ?: MAIN_CLIENT)
                 } else {
-                    STREAM_FALLBACK_CLIENTS[clientIndex]
+                    fallbackClients[clientIndex]
                 }
 
                 
@@ -1463,6 +1512,7 @@ object YTPlayerUtils {
                 val nAlreadyDecoded = urlResult?.nAlreadyDeobfuscated == true
                 timing?.urlSource = if (nAlreadyDecoded) "newpipe" else "player" // row 1450
                 val needsNTransform = !nAlreadyDecoded && (currentClient.useWebPoTokens || streamUrl?.let { Regex("[?&]n=").containsMatchIn(it) } == true)
+                val beforeNTransform = streamUrl
                 if (needsNTransform) {
                     try {
                         Timber.tag(logTag).d("Applying n-transform to stream URL for ${currentClient.clientName}")
@@ -1480,7 +1530,20 @@ object YTPlayerUtils {
 
                 
                 
-                if (currentClient.useWebPoTokens && poToken?.streamingDataPoToken != null) {
+                // Row 1543: a last resort's `n` the solver could not answer would be throttled or refused: that link is not returned.
+                if (lastResort && LastResortAudio.nUnsolved(beforeNTransform!!, streamUrl!!)) {
+                    Timber.tag(TAG).i("LAST_RESORT id=%s c=%s n=unsolved", videoId, currentClient.clientName)
+                    streamUrl = null
+                    continue
+                }
+
+                if (lastResort) {
+                    // Row 1543: the media URL carries the video-bound token (minted from the video id: playerRequestPoToken, see
+                    // PoTokenGenerator) as `pot=` for WEB_REMIX, and a `cpn` for both last resorts (InnerTubeX appends it to every
+                    // media URL). yt-dlp PO Token Guide: «most PO Tokens (such as for web GVS/Player) are bound to the video ID».
+                    lastResortBareUrl = streamUrl
+                    streamUrl = LastResortAudio.mediaUrl(streamUrl!!, if (currentClient.useWebPoTokens) poToken?.playerRequestPoToken else null, lastResortCpn)
+                } else if (currentClient.useWebPoTokens && poToken?.streamingDataPoToken != null) {
                     Timber.tag(logTag).d("Appending pot= parameter to stream URL")
                     val separator = if ("?" in streamUrl!!) "&" else "?"
                     streamUrl = "${streamUrl}${separator}pot=${poToken.streamingDataPoToken}"
@@ -1502,7 +1565,7 @@ object YTPlayerUtils {
                 val isPrivatelyOwned = streamPlayerResponse.videoDetails?.musicVideoType == "MUSIC_VIDEO_TYPE_PRIVATELY_OWNED_TRACK"
 
                 // Row 1491: the last client (IOS) is checked too — the owner's M0JFu58_G4I got an unchecked last link that 403d.
-                // Only YouTube's refusal drops it; a check the network left inconclusive still plays it, as before.
+                // Only YouTube's refusal drops it; a check the network left inconclusive still plays it, as before (row 1540: every client).
                 if (isPrivatelyOwned) {
                     Timber.tag(logTag).d("Skipping validation for privately owned track: ${currentClient.clientName}")
                     // WHICH CLIENT ACTUALLY SERVED THE STREAM — the single most useful playback
@@ -1516,13 +1579,38 @@ object YTPlayerUtils {
                 }
 
                 val headStartMs = SystemClock.elapsedRealtime()
-                val linkCheck = validateStatus(streamUrl!!, currentClient.userAgent)
+                var linkCheck = validateStatus(streamUrl!!, currentClient.userAgent)
                 timing?.let {
                     it.headMs += SystemClock.elapsedRealtime() - headStartMs
                     it.headCount++
                 }
-                val lastClient = clientIndex == STREAM_FALLBACK_CLIENTS.size - 1
-                if (linkCheck == LinkCheck.OK || (lastClient && linkCheck == LinkCheck.UNKNOWN)) {
+                // Row 1543 (Metrolist DefaultStreamResolver/PlaybackRecoveryPolicy, pear-desktop): a refused WEB_REMIX last-resort
+                // link gets ONE fresh video-bound token and ONE more check; a second refusal marks the client for the song and
+                // the web tokens for 30 min. Never more than one extra mint and one extra probe per resolve.
+                if (linkCheck == LinkCheck.REFUSED && lastResort && currentClient.useWebPoTokens && sessionId != null) {
+                    val remintStartMs = SystemClock.elapsedRealtime()
+                    val fresh = try {
+                        poTokenGenerator.getWebClientPoToken(videoId, sessionId)
+                    } catch (e: Exception) {
+                        null
+                    }
+                    timing?.let { it.potMs += SystemClock.elapsedRealtime() - remintStartMs }
+                    val bare = lastResortBareUrl
+                    if (fresh != null && bare != null) {
+                        poToken = fresh
+                        streamUrl = LastResortAudio.mediaUrl(bare, fresh.playerRequestPoToken, lastResortCpn)
+                        val retryStartMs = SystemClock.elapsedRealtime()
+                        linkCheck = validateStatus(streamUrl!!, currentClient.userAgent)
+                        timing?.let {
+                            it.headMs += SystemClock.elapsedRealtime() - retryStartMs
+                            it.headCount++
+                        }
+                    }
+                    Timber.tag(TAG).i("LAST_RESORT id=%s c=%s reminted=%b check=%s", videoId, currentClient.clientName, fresh != null, linkCheck)
+                    if (linkCheck == LinkCheck.REFUSED && fresh != null) ClientRefusals.noteWebTokensRejected()
+                }
+                // Row 1540: only YouTube's refusal drops a link; a check the network left in doubt (slow link, timeout) plays it.
+                if (linkCheck != LinkCheck.REFUSED) {
                     // FIX B3 (#28.1): SHORT-CIRCUIT — the moment ANY client (including the MAIN client at
                     // clientIndex == -1, tried FIRST) yields a validated, directly-usable URL we break out of
                     // the loop and return it immediately, WITHOUT probing the remaining fallback clients. The
@@ -1539,7 +1627,8 @@ object YTPlayerUtils {
                     if (nAlreadyDecoded) forgetNewPipeStreams(videoId)
 
                     // Same guard as the first pass: never re-transform an already-deobfuscated NewPipe URL.
-                    val needsNTransformFallback = !nAlreadyDecoded && (currentClient.useWebPoTokens || streamUrl?.let { Regex("[?&]n=").containsMatchIn(it) } == true)
+                    // Row 1543: not for a last resort: its `n` was solved already (or the link was dropped), and its retry is the re-mint above.
+                    val needsNTransformFallback = !nAlreadyDecoded && !lastResort && (currentClient.useWebPoTokens || streamUrl?.let { Regex("[?&]n=").containsMatchIn(it) } == true)
                     if (needsNTransformFallback) {
                         var nTransformWorked = false
 
@@ -2118,9 +2207,10 @@ object YTPlayerUtils {
                     Timber.tag(logTag).d("Stream URL validation: failed ($code)")
                     return LinkCheck.UNKNOWN
                 }
+                // Row 1540: a 2xx page that is not media is the network's (captive portal, proxy), not YouTube's refusal.
                 if (!LinkProbe.isMedia(response.header("Content-Type"))) {
                     Timber.tag(logTag).d("Stream URL validation: not media ($code)")
-                    return LinkCheck.REFUSED
+                    return LinkCheck.UNKNOWN
                 }
                 val wanted = range.last - range.first + 1
                 val read = response.body?.source()?.let { source ->
@@ -2292,10 +2382,39 @@ object YTPlayerUtils {
         fun isRefused(videoId: String, clientName: String, nowMs: Long = SystemClock.elapsedRealtime()): Boolean =
             (refusedUntil[key(videoId, clientName)] ?: return false) > nowMs
 
-        /** Every client the audio cascade asks for a stream ([MAIN_CLIENT] and [STREAM_FALLBACK_CLIENTS]) is refused. */
+        /**
+         * Row 1541: a new default network (Wi-Fi ↔ mobile, a VPN) gives a new IP, and every link asked on the old one is refused
+         * for that reason alone, so what was learnt about the clients there is forgotten.
+         */
+        fun clearAll() {
+            webTokensRejectedUntil = 0L
+            if (refusedUntil.isEmpty()) return
+            refusedUntil.clear()
+            Timber.tag("YTPlayerUtils").i("CLIENT_REFUSALS cleared (network changed)")
+        }
+
+        /**
+         * Every client the audio cascade asks for a stream ([MAIN_CLIENT], [STREAM_FALLBACK_CLIENTS] and, row 1543,
+         * [LAST_RESORT_AUDIO_CLIENTS]) is refused; the web last resort also counts as refused while [webTokensRejected].
+         */
         fun allAudioClientsRefused(videoId: String, nowMs: Long = SystemClock.elapsedRealtime()): Boolean =
             isRefused(videoId, MAIN_CLIENT.clientName, nowMs) &&
-                STREAM_FALLBACK_CLIENTS.all { isRefused(videoId, it.clientName, nowMs) }
+                STREAM_FALLBACK_CLIENTS.all { isRefused(videoId, it.clientName, nowMs) } &&
+                LAST_RESORT_AUDIO_CLIENTS.all { isRefused(videoId, it.clientName, nowMs) || (it.useWebPoTokens && webTokensRejected(nowMs)) }
+
+        /**
+         * Row 1543: YouTube refused a WEB_REMIX last-resort link even with a freshly minted token. For [WEB_TOKENS_SKIP_MS] no song
+         * mints for that route (the 30 min of Metrolist's WebPoTokenHealth.REJECTION_TTL_MS). Forgotten on a network change.
+         */
+        @Volatile private var webTokensRejectedUntil = 0L
+        internal const val WEB_TOKENS_SKIP_MS = 30 * 60_000L
+
+        fun noteWebTokensRejected(nowMs: Long = SystemClock.elapsedRealtime()) {
+            webTokensRejectedUntil = nowMs + WEB_TOKENS_SKIP_MS
+            Timber.tag("YTPlayerUtils").i("WEB_TOKENS_REJECTED")
+        }
+
+        fun webTokensRejected(nowMs: Long = SystemClock.elapsedRealtime()): Boolean = nowMs < webTokensRejectedUntil
     }
 
     data class StreamUrlResult(

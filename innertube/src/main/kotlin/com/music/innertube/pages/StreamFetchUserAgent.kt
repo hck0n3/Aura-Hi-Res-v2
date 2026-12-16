@@ -43,6 +43,9 @@ object StreamFetchUserAgent {
      * client always had.
      */
     fun forAudio(c: String, cver: String?): String? = when {
+        // Row 1543: the WEB_REMIX last resort's link, fetched with WEB_REMIX's own agent, as InnerTubeX does
+        // (InnerTubeExtractor.buildHeaders: the client's userAgent for WEB_REMIX media).
+        c.equals("WEB_REMIX", true) -> YouTubeClient.WEB_REMIX.userAgent
         c.startsWith("WEB", true) -> YouTubeClient.USER_AGENT_WEB
         c.startsWith("TV", true) -> YouTubeClient.TVHTML5.userAgent
         c.startsWith("IOS", true) -> YouTubeClient.IOS.userAgent

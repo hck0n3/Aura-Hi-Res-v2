@@ -56,7 +56,8 @@ class ClientRefusalCascadeTest {
         val mainSlot = resolve.substringAfter("client = if (preferVideo) VIDEO_CLIENT else (usedAgeRestrictedClient ?: MAIN_CLIENT)")
         assertTrue(mainSlot.indexOf(skip) in 0 until mainSlot.indexOf("streamPlayerResponse = retryMainPlayerResponse ?: mainPlayerResponse"))
         // Fallback slots: before any PO token or /player request is spent on them.
-        val fallback = resolve.substringAfter("client = STREAM_FALLBACK_CLIENTS[clientIndex]")
+        // Row 1543: the fallback list is STREAM_FALLBACK_CLIENTS plus, for audio, the owner's last resorts.
+        val fallback = resolve.substringAfter("client = fallbackClients[clientIndex]")
         assertTrue(fallback.indexOf(skip) in 0 until fallback.indexOf("YouTube.player(videoId, playlistId, client, clientSigTimestamp, clientPoToken, noLogin = noLogin)"))
         assertTrue(fallback.indexOf(skip) < fallback.indexOf("if (client.useWebPoTokens && poToken == null && sessionId != null) {"))
 

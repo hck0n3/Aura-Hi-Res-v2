@@ -608,3 +608,16 @@ Adapted, not copied verbatim: drawn with Aura's glass, palette and buttons, and 
 (`app/src/main/java/com/luc4n3x/levyra/update/AppUpdateInstaller.kt`, the system installer screen) is not used. The 1-day
 postpone, the backup before installing and the «Novedades» sheet after the update are Aura's own. Same licence as Aura, so
 this component **is** redistributable with the rest of the repository.
+
+---
+
+## InnerTubeX audio last resorts — GPL-3.0 (registry row 1543)
+
+| Path | Contents |
+| --- | --- |
+| `app/src/main/kotlin/com/music/echo/utils/LastResortAudio.kt` | The client playback nonce (`cpn`, 16 characters of the same alphabet) and the `pot=`/`cpn=` appending that never adds a parameter twice, adapted from `extraction/PlaybackNonce.kt` and `InnerTubeExtractor.withPoToken`; the `sabr=1` rule from youtubei.js 18.3.0 `core/Player.js` (MIT) |
+| `innertube/src/main/kotlin/com/music/innertube/models/YouTubeClient.kt` (`VISIONOS_0_1`) | The visionOS 0.1 client profile, copied from `models/YouTubeClient.kt` (`VISIONOS_0_1`) |
+
+Source: <https://github.com/MetrolistGroup/innertubex> at commit `e4fb0003ce092beb71f3de464c661bf9f3f54c7f` (v0.11.7, GPL-3.0,
+compatible with Aura's GPL-3.0). Rewritten as plain string code with no Ktor dependency. Same licence as Aura, so this component
+**is** redistributable with the rest of the repository.
