@@ -380,11 +380,11 @@ class PlaylistWidgetManager @Inject constructor(
             views.setImageViewBitmap(R.id.widget_playlist_album_art, getRoundedAppIcon(36f))
         }
 
-        val playPauseIcon = if (isPlaying) R.drawable.ic_widget_pause else R.drawable.ic_widget_play
+        val playPauseIcon = if (isPlaying) R.drawable.aura_widget_ic_pause else R.drawable.aura_widget_ic_play
         views.setImageViewResource(R.id.widget_playlist_play_pause, playPauseIcon)
         views.setImageViewResource(
             R.id.widget_playlist_like_button,
-            if (isLiked) R.drawable.ic_widget_heart_nav else R.drawable.ic_widget_heart_outline_nav,
+            if (isLiked) R.drawable.aura_widget_ic_heart else R.drawable.aura_widget_ic_heart_outline,
         )
 
         views.setInt(
@@ -447,7 +447,7 @@ class PlaylistWidgetManager @Inject constructor(
         visiblePicks.forEachIndexed { index, item ->
             val slot = cardSlots[index]
             views.setTextViewText(slot.titleId, item.title)
-            views.setImageViewResource(slot.playIconId, R.drawable.ic_widget_play_low)
+            views.setImageViewResource(slot.playIconId, R.drawable.aura_widget_ic_play)
             views.setImageViewBitmap(
                 slot.artworkId,
                 item.thumbnailUrl

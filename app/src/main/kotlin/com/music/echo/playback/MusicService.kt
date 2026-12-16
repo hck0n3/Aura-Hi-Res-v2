@@ -14031,13 +14031,38 @@ class MusicService :
                     isPlaying = isPlaying,
                     isLiked = isLiked,
                     duration = if (player.duration != C.TIME_UNSET) player.duration else 0,
-                    currentPosition = player.currentPosition
+                    currentPosition = player.currentPosition,
+                    upNext = widgetUpNext(),
                 )
             } catch (e: Exception) {
                 Timber.tag(TAG).e(e, "Failed to update media metadata/notification")
             }
         }
     }
+
+    /**
+     * Owner 2026-12-16 (mockup «Reproductor grande · 4×4 con la cola»): the next songs, in playing order (shuffle
+     * respected, never wrapping round), as title and artists for the 4x4 player widget. Up to four timeline reads — no
+     * query, no image — and the widget redraws only when the list changes.
+     */
+    private fun widgetUpNext(): List<Pair<String, String>> = runCatching {
+        val timeline = player.currentTimeline
+        var idx = player.currentMediaItemIndex
+        if (timeline.isEmpty || idx == C.INDEX_UNSET) return@runCatching emptyList<Pair<String, String>>()
+        val window = Timeline.Window()
+        buildList<Pair<String, String>> {
+            while (size < 4) {
+                idx = timeline.getNextWindowIndex(idx, Player.REPEAT_MODE_OFF, player.shuffleModeEnabled)
+                if (idx == C.INDEX_UNSET) break
+                val item = timeline.getWindow(idx, window).mediaItem
+                val meta = item.metadata
+                add(
+                    (meta?.title ?: item.mediaMetadata.title?.toString().orEmpty()) to
+                        (meta?.artists?.joinToString(", ") { it.name } ?: item.mediaMetadata.artist?.toString().orEmpty()),
+                )
+            }
+        }
+    }.getOrDefault(emptyList())
 
     private var widgetUpdateJob: Job? = null
 
