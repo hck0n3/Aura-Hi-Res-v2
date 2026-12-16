@@ -38,6 +38,16 @@ class ManualFadeInHoldGuardTest {
     }
 
     @Test
+    fun `every manual change while a song sounds overlaps, a running fade is stopped first`() {
+        // Row 1582 (owner: «siempre entre mezclada con la anterior sí o sí»).
+        assertTrue(ManualDjTransition.overlapsPlayers(audible = true, highPerformance = false))
+        val xf = main("playback/ManualCrossfadeEngine.kt")
+        val cancel = xf.indexOf("manualFadeInJob?.let { manualFadeInJob = null; it.cancel() }")
+        assertTrue(cancel in 0 until xf.indexOf("performCrossfadeSwap()"))
+        assertTrue(xf.contains("manualDjJob?.let { manualDjJob = null; it.cancel() }"))
+    }
+
+    @Test
     fun `a manual change kept on one player is traced`() {
         assertTrue(main("playback/ManualCrossfadeEngine.kt").contains("\"manual-one-player\""))
     }

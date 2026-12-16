@@ -114,8 +114,9 @@ object ManualDjTransition {
      * instead of fading out, changing and fading in on one, when:
      *  - [audible]: the song now playing really sounds (a paused or loading song has nothing to keep playing);
      *  - [highPerformance]: «Alto rendimiento» keeps one decoder (weak devices), as for the natural crossfade;
-     *  - [online]: with no network or in the offline session the change stays on one player, as before;
-     *  - [manualFadeRunning]: a one-player DJ change or fade-in still owns the volume.
+     * Row 1582 (owner, 2.0.76-beta3: «quiero que siempre entre mezclada con la anterior sí o sí»): no network or the offline
+     * session (a saved song loads without it) and a fade still running (it is cancelled, ManualCrossfadeEngine.kt) no longer
+     * keep the change on one player.
      * Row 1506 (owner: the DJ transition on every change): «Transición suave» no longer decides it (its length is still
      * the one of its slider, default 6 s, which is kept with the switch off), nor does «Ahorro de datos» (nothing is
      * preloaded: only the song the user asked for loads). Row 1501: a new list without its song at once
@@ -124,9 +125,7 @@ object ManualDjTransition {
     fun overlapsPlayers(
         audible: Boolean,
         highPerformance: Boolean,
-        online: Boolean,
-        manualFadeRunning: Boolean,
-    ): Boolean = audible && !highPerformance && online && !manualFadeRunning
+    ): Boolean = audible && !highPerformance
 
     /** media3's `Player.STATE_IDLE`, kept here so this object stays pure. */
     const val STATE_IDLE = 1

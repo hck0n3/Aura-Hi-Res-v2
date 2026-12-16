@@ -53,8 +53,6 @@ internal fun MusicService.tryManualCrossfade(newQueue: Boolean, action: () -> Un
     val overlap = ManualDjTransition.overlapsPlayers(
         audible = ManualFadeIn.audible(ready = out.playbackState == Player.STATE_READY, playWhenReady = out.playWhenReady),
         highPerformance = highPerformanceModeHint,
-        online = isNetworkConnected.value && !PlaybackOfflineSession.isActive,
-        manualFadeRunning = manualDjJob?.isActive == true || manualFadeInJob?.isActive == true,
     )
     if (!overlap) {
         // Row 1571: why this manual change stays on one player (flags only).
@@ -75,6 +73,12 @@ internal fun MusicService.tryManualCrossfade(newQueue: Boolean, action: () -> Un
         traceCrossfade("manual-skip-heap", "heap=$heapPercent%", id = fromId)
         return false
     }
+
+    // Row 1582: a fade still running on the old song (an earlier manual change's fade-in) stops where it is; the hold keeps
+    // that volume and the crossfade fades from it. Unregistered first, so its `finally` gives no volume to the new player.
+    manualDjPending = null
+    manualDjJob?.let { manualDjJob = null; it.cancel() }
+    manualFadeInJob?.let { manualFadeInJob = null; it.cancel() }
 
     // The natural crossfade armed for the old song's end is over: its jobs and its preloaded player go (as in playQueue).
     crossfadeTriggerJob?.cancel()

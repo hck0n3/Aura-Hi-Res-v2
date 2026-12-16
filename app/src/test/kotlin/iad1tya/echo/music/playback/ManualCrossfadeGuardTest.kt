@@ -25,17 +25,13 @@ class ManualCrossfadeGuardTest {
     private fun gate(
         audible: Boolean = true,
         highPerformance: Boolean = false,
-        online: Boolean = true,
-        manualFadeRunning: Boolean = false,
-    ) = ManualDjTransition.overlapsPlayers(audible, highPerformance, online, manualFadeRunning)
+    ) = ManualDjTransition.overlapsPlayers(audible, highPerformance)
 
     @Test
     fun `two players whenever a song sounds, else the one-player change of row 1360`() {
         assertTrue(gate())
         assertFalse("paused or loading: nothing to keep playing", gate(audible = false))
         assertFalse("«Alto rendimiento»: one decoder", gate(highPerformance = true))
-        assertFalse("offline: as before", gate(online = false))
-        assertFalse("a one-player DJ change still owns the volume", gate(manualFadeRunning = true))
     }
 
     @Test
