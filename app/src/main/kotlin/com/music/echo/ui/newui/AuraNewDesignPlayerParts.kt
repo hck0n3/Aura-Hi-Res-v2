@@ -168,6 +168,27 @@ internal fun artistInitials(name: String): String =
         .uppercase()
 
 /**
+ * A circle's photo: the channel's (or the library's) as before, else, for an artist credited without a channel id (no link,
+ * an empty id, a library `LA…` id), its photo by name (row 1003, owner 2026-12-16: «unos salen con portada y otros no»). One
+ * cached lookup per name, only for the circles drawn; nothing per frame.
+ */
+@Composable
+private fun rememberPlayerArtistPhoto(artist: MediaMetadata.Artist): String? {
+    val byId = iad1tya.echo.music.ui.tv.rememberTvArtistPhoto(artist.id)
+    val id = artist.id
+    val hasChannel = id != null && iad1tya.echo.music.ui.tv.tvFetchesArtistPhoto(id)
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val database = iad1tya.echo.music.LocalDatabase.current
+    var byName by remember(artist.name) { mutableStateOf<String?>(null) }
+    LaunchedEffect(artist.name, hasChannel) {
+        if (hasChannel) return@LaunchedEffect
+        val answer = iad1tya.echo.music.utils.ArtistPhotoByName.lookup(context, database, artist.name)
+        if (answer is iad1tya.echo.music.utils.ArtistPhotoByName.Answer.Photo) byName = answer.url
+    }
+    return byId ?: byName
+}
+
+/**
  * The artist photos at the top left (owner 2026-12-09, TIDAL). One artist: its photo; a tap is [onOpenSingle]. Several: two
  * photos, the second over the first, and «+N» for the rest; a tap fans them out to the right, one photo per artist with its name
  * under it, and a photo opens that artist ([onOpen]). A tap outside or Back folds them again. An artist with no photo shows its
@@ -234,7 +255,7 @@ internal fun AuraArtistBubbles(
                 key(artist.id, artist.name) {
                     ArtistCircle(
                         artist = artist,
-                        photo = iad1tya.echo.music.ui.tv.rememberTvArtistPhoto(artist.id),
+                        photo = rememberPlayerArtistPhoto(artist),
                         nextCentrePx = if (i < artists.size - 1) ({ stepPx }) else null,
                         modifier = Modifier.offset { IntOffset((stepPx * i).roundToInt(), 0) },
                     )
@@ -281,7 +302,7 @@ internal fun AuraArtistBubbles(
                                 ) {
                                     ArtistCircle(
                                         artist = artist,
-                                        photo = iad1tya.echo.music.ui.tv.rememberTvArtistPhoto(artist.id),
+                                        photo = rememberPlayerArtistPhoto(artist),
                                         nextCentrePx = if (i < artists.size - 1) ({ xOf(i + 1, progress.value) - xOf(i, progress.value) }) else null,
                                     )
                                     Spacer(Modifier.height(4.dp))
