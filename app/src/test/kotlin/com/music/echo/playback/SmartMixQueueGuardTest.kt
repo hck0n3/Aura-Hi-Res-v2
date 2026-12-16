@@ -202,6 +202,16 @@ class SmartMixQueueGuardTest {
         assertTrue(release.contains("Triple(R.string.smart_mix, R.string.smart_mix_desc) {"))
     }
 
+    /** Registry 1392: the fallback to plain shuffle only resets the lap the question was about; the sheet survives rotation. */
+    @Test
+    fun `the mix fallback only resets the lap it asked about`() {
+        for (file in listOf("ui/newui/AuraLocalPlaylistScreen.kt", "ui/newui/AuraBitChordReleaseLocalList.kt")) {
+            val src = main(file)
+            assertTrue(file, src.contains("onSmartMix?.invoke(heard) { startShuffle(resetMemory && mixContextId == contextId) }"))
+            assertTrue(file, src.contains("var smartMixIntro by rememberSaveable { mutableStateOf(false) }"))
+        }
+    }
+
     /**
      * Registry 1391 (owner 2026-12-16, design B «Comparación la primera vez»): the first tap on «Aleatorio» shows, once, the
      * sheet with «Aleatorio» and «Mezcla inteligente» side by side (real numbers when there are); a card picks that mode and

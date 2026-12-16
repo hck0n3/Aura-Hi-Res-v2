@@ -1659,11 +1659,12 @@ private fun AuraLocalPlaylistHeader(
                     songs.firstOrNull { it.song.id == id }?.song?.song?.totalPlayTime ?: 0L
                 },
             )
-            onSmartMix?.invoke(heard) { startShuffle(resetMemory) }
+            // Review of row 1390 (row 1392): a followed list's own lap ('contextId') was not the one the answer was about; it carries on.
+            onSmartMix?.invoke(heard) { startShuffle(resetMemory && mixContextId == contextId) }
         }
         var smartMixMenu by remember { mutableStateOf(false) }
         // Owner 2026-12-16, design B (row 1391): the first tap shows the comparison sheet once; after that, the short menu.
-        var smartMixIntro by remember { mutableStateOf(false) }
+        var smartMixIntro by rememberSaveable { mutableStateOf(false) }
         val (smartMixIntroShown, setSmartMixIntroShown) = rememberPreference(SmartMixIntroShownKey, false)
         val tvShell = rememberIsTvShell()
 
@@ -1676,8 +1677,8 @@ private fun AuraLocalPlaylistHeader(
         ) {
             Box(Modifier.weight(1f)) {
                 // Owner 2026-12-16: one «Aleatorio» button. On an own list a tap opens the choice (Aleatorio / Mezcla
-                // inteligente, each saying what it does); the chosen one then asks the lap question. Lists without the mix
-                // shuffle straight away.
+                // inteligente, each saying what it does); the chosen one then asks the lap question. Lists that cannot
+                // build the mix shuffle straight away.
                 AuraHeaderButton(
                     icon = AuraIcons.Shuffle,
                     label = stringResource(R.string.shuffle),

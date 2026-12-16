@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
@@ -101,11 +102,12 @@ internal fun AuraLocalPlaylistReleaseHeader(
             shufflePlayed = playedForMix,
             playTimeMs = { id -> songs.firstOrNull { it.song.id == id }?.song?.song?.totalPlayTime ?: 0L },
         )
-        onSmartMix?.invoke(heard) { startShuffle(resetMemory) }
+        // Review of row 1390 (row 1392): a followed list's own lap ('contextId') was not the one the answer was about; it carries on.
+        onSmartMix?.invoke(heard) { startShuffle(resetMemory && mixContextId == contextId) }
     }
     var smartMixMenu by remember { mutableStateOf(false) }
     // Owner 2026-12-16, design B (row 1391): the first tap shows the comparison sheet once; after that, the short menu.
-    var smartMixIntro by remember { mutableStateOf(false) }
+    var smartMixIntro by rememberSaveable { mutableStateOf(false) }
     val (smartMixIntroShown, setSmartMixIntroShown) = rememberPreference(SmartMixIntroShownKey, false)
     val tvShell = rememberIsTvShell()
 
