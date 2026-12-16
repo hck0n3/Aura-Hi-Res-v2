@@ -7695,23 +7695,35 @@ class MusicService :
      * belong (another style, another language, secular songs in a Christian queue) is left out. When the queue says nothing the pool is
      * returned as it came; with an active profile, misfits are never returned (the section may be empty).
      */
-    private fun fitAutomix(items: List<MediaItem>): List<MediaItem> {
+    private suspend fun fitAutomix(items: List<MediaItem>): List<MediaItem> {
         if (items.isEmpty()) return items
+        // Owner 2026-12-16 (Elvis Crespo → música cristiana, row 309): with the queue's seed known secular, a song proven Christian
+        // ([faithMismatchIds]: proven evidence only, never a name) is not offered here either.
+        val offFaith = if (exactStyle.seedFaith == false) faithMismatchIds(items) else emptySet<String>()
+        val pool = if (offFaith.isEmpty()) items else items.filter { it.mediaId !in offFaith }
         return runCatching {
-            val queued = (0 until player.mediaItemCount).take(60).mapNotNull { i ->
-                val m = player.getMediaItemAt(i).metadata ?: return@mapNotNull null
+            fun entry(m: iad1tya.echo.music.models.MediaMetadata) =
                 iad1tya.echo.music.reco.SuggestionFit.Entry(m.title, m.artists.map { it.name }, m.album?.title)
+            val genres = iad1tya.echo.music.reco.GenreCache.snapshot(this)
+            // Owner 2026-12-16 (rows 309/587): judged against what the queue STARTED from (its list, or the song it continues), not the
+            // live queue, which may already have drifted; the live queue only when the seed alone is too small to say anything.
+            val seed = radioSeedPool.ifEmpty { listOfNotNull(radioAnchorMetadata) }.take(60).map { entry(it) }
+            val seedProfile = iad1tya.echo.music.reco.SuggestionFit.profileOf(seed, genres)
+            val profile = if (seedProfile.active) seedProfile else {
+                val queued = (0 until player.mediaItemCount).take(60).mapNotNull { i ->
+                    player.getMediaItemAt(i).metadata?.let { entry(it) }
+                }
+                iad1tya.echo.music.reco.SuggestionFit.profileOf(queued, genres)
             }
-            val profile = iad1tya.echo.music.reco.SuggestionFit.profileOf(queued, iad1tya.echo.music.reco.GenreCache.snapshot(this))
-            if (!profile.active) return@runCatching items
-            items.filter { mi ->
+            if (!profile.active) return@runCatching pool
+            pool.filter { mi ->
                 val m = mi.metadata ?: return@filter true
                 iad1tya.echo.music.reco.SuggestionFit.fits(
                     profile,
                     iad1tya.echo.music.reco.SuggestionFit.Entry(m.title, m.artists.map { it.name }, m.album?.title),
                 )
             }
-        }.getOrDefault(items)
+        }.getOrDefault(pool)
     }
 
     fun getAutomix(playlistId: String) {
