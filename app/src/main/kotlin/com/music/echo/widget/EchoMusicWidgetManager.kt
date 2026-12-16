@@ -168,8 +168,10 @@ class EchoMusicWidgetManager @Inject constructor(
             }
             // Row 1395: the same tick moves the ring of the compact sizes and the turntable (one action, same view id in
             // their three layouts; a partial update's actions are merged by view id into the widget's last full views).
+            // Review of row 1395 (rule 7): every RING_TICKS ticks, not every second; each partial update re-sends the widget's
+            // whole view set (cover included) to the launcher, and a small ring moves too little in 1 s to show.
             val ringIds = ringWidgetIds
-            if (ringIds.isNotEmpty()) {
+            if (ringIds.isNotEmpty() && ticksSinceFullRender % RING_TICKS == 0) {
                 val ringViews = RemoteViews(context.packageName, R.layout.widget_compact_square)
                 ringViews.setInt(R.id.widget_ring_fill, "setImageLevel", level)
                 ringIds.forEach { widgetId -> appWidgetManager.partiallyUpdateAppWidget(widgetId, ringViews) }
@@ -359,7 +361,7 @@ class EchoMusicWidgetManager @Inject constructor(
             }
             minWidth >= 180 && minHeight < 100 -> {
                 // 4x1 Wide - Single row with album art, song info, like and play buttons
-                createCompactWideRemoteViews(title, artist, albumArt, isPlaying, isLiked)
+                createCompactWideRemoteViews(title, artist, albumArt, isPlaying, isLiked, narrow = minWidth < WIDE_ROOMY_DP)
             }
             minWidth < 180 -> {
                 // Owner 2026-12-16: a narrow widget of any height is the 2x2 cover (the full row of controls did not fit)
@@ -573,9 +575,13 @@ class EchoMusicWidgetManager @Inject constructor(
         artist: String,
         albumArt: Bitmap?,
         isPlaying: Boolean,
-        isLiked: Boolean
+        isLiked: Boolean,
+        narrow: Boolean = false,
     ): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_compact_wide)
+        // Review of row 1395: on a 3-cell row (under ~230 dp) the fixed parts left the title no room; the small cover goes (the
+        // title, which also opens the app, stays).
+        views.setViewVisibility(R.id.widget_wide_album_art, if (narrow) android.view.View.GONE else android.view.View.VISIBLE)
 
         // Set song info
         views.setTextViewText(R.id.widget_wide_song_title, title)
@@ -600,6 +606,7 @@ class EchoMusicWidgetManager @Inject constructor(
 
         // Set click intents
         views.setOnClickPendingIntent(R.id.widget_wide_album_art, getOpenAppIntent())
+        views.setOnClickPendingIntent(R.id.widget_wide_song_title, getOpenAppIntent())
         views.setOnClickPendingIntent(R.id.widget_wide_play_container, getPlayPauseIntent())
         views.setOnClickPendingIntent(R.id.widget_wide_like_button, getLikeIntent())
         // Option C «Editorial» 4x1 bar (owner 2026-12-16): next beside the ring button
@@ -647,6 +654,12 @@ class EchoMusicWidgetManager @Inject constructor(
     private var artworkRetryTicks = 0
 
     private companion object {
+        /** Review of row 1395: the compact rings move every 5 s (one partial update each), not every second. */
+        const val RING_TICKS = 5
+
+        /** Below this width the 4x1 drops its small cover so the title keeps room. */
+        const val WIDE_ROOMY_DP = 230
+
         const val ARTWORK_RETRY_TICKS = 30
 
         /** About four launcher rows (the legacy 70 n - 30 dp rule gives 250 dp); three rows (~180 dp) stay without it. */

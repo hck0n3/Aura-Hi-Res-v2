@@ -97,6 +97,10 @@ class WidgetEditorialGuardTest {
         assertTrue(partial.contains("partialViews.setTextViewText(R.id.widget_time, timeText(duration, currentPosition))"))
         assertTrue(partial.contains("ringViews.setInt(R.id.widget_ring_fill, \"setImageLevel\", level)"))
         assertTrue(partial.contains("appWidgetManager.partiallyUpdateAppWidget(widgetId, ringViews)"))
+        // Review of row 1395 (row 1398): the compact rings every RING_TICKS ticks, not every second.
+        assertTrue(partial.contains("if (ringIds.isNotEmpty() && ticksSinceFullRender % RING_TICKS == 0) {"))
+        assertTrue(echo().contains("const val RING_TICKS = 5"))
+        assertTrue("a narrow 4x1 keeps a way into the app", echo().contains("views.setOnClickPendingIntent(R.id.widget_wide_song_title, getOpenAppIntent())"))
         for (heavy in listOf("coverColors(", "paintCard(", "setColorFilter", "WidgetCardColor", "createScaledBitmap", "setImageViewBitmap",
             "updateAppWidget(widgetId", "getAppWidgetOptions(")) {
             assertFalse("no $heavy on the tick", partial.contains(heavy))
