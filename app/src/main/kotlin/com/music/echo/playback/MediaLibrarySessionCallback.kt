@@ -147,6 +147,10 @@ constructor(
         ) {
             return SessionResult.RESULT_ERROR_PERMISSION_DENIED
         }
+        // Row 1307: next / previous to another song gets the «Transición DJ»; the service runs the skip after the fade-out.
+        if (transport != null && this::service.isInitialized && service.tryExternalManualDjChange(playerCommand)) {
+            return SessionResult.RESULT_ERROR_PERMISSION_DENIED
+        }
         if (PHANTOM_PLAY_VETO_ENABLED &&
             playerCommand == androidx.media3.common.Player.COMMAND_PLAY_PAUSE &&
             this::service.isInitialized &&

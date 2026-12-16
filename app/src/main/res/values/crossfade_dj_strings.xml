@@ -2,5 +2,5 @@
 <resources>
     <!-- Row 1180: «Transición DJ», under the crossfade settings. -->
     <string name="crossfade_dj_transition">DJ transition</string>
-    <string name="crossfade_dj_transition_desc">During the crossfade, the song that ends loses its treble and the next one comes in without bass, like on a DJ mixer. Same speed and pitch.</string>
+    <string name="crossfade_dj_transition_desc">During the crossfade, and also when you change songs by hand, the song that ends loses its treble and the next one comes in without bass, like on a DJ mixer. Same speed and pitch.</string>
 </resources>
