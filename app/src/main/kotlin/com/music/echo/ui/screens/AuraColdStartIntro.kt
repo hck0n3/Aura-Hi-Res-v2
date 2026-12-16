@@ -33,6 +33,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.getSystemService
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import iad1tya.echo.music.R
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -88,9 +91,20 @@ private fun IntroOverlay(onDone: () -> Unit) {
         AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).setAudioAttributes(attributes).build()
     }
     val player = remember { MediaPlayer() }
-    DisposableEffect(Unit) {
+    var surface by remember { mutableStateOf<Surface?>(null) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) {
+                runCatching { player.pause() }
+                finish()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
             runCatching { player.release() }
+            runCatching { surface?.release() }
             runCatching { audio?.abandonAudioFocusRequest(focus) }
         }
     }
@@ -114,7 +128,7 @@ private fun IntroOverlay(onDone: () -> Unit) {
                                 val afd = ctx.resources.openRawResourceFd(R.raw.aura_intro)
                                 afd.use { player.setDataSource(it.fileDescriptor, it.startOffset, it.length) }
                                 player.setAudioAttributes(attributes)
-                                player.setSurface(Surface(texture))
+                                player.setSurface(Surface(texture).also { surface = it })
                                 player.setOnPreparedListener {
                                     runCatching { audio?.requestAudioFocus(focus) }
                                     it.start()

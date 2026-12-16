@@ -814,7 +814,7 @@ class MainActivity : ComponentActivity() {
         // Owner 2026-12-16: his Aura animation (3 s, with sound) when the app opens from fully closed: the first activity of the
         // process, opened from the launcher icon — never on a rotation, a return from the background, a notification, a widget
         // or a shared link (those open the app with something else to do, or music already playing).
-        val playIntro = savedInstanceState == null && !introPlayedThisProcess &&
+        val playIntro = savedInstanceState == null && !introPlayedThisProcess && !MusicService.isRunning &&
             intent?.action == Intent.ACTION_MAIN && intent?.hasCategory(Intent.CATEGORY_LAUNCHER) == true
         introPlayedThisProcess = true
 
