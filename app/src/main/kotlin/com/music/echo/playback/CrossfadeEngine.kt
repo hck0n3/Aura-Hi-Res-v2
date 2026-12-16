@@ -856,6 +856,7 @@ internal fun MusicService.beginCrossfadeSwap(
     if (manualDjPending != null) return // row 1342: same as startCrossfade, for a fade that was waiting for its player
     secPlayer.playWhenReady = true
 
+    djMix.swapVia = via // row 1481: a beat match holds only for an incoming player that was ready on time
     performCrossfadeSwap()
 
     // The fade COMMITTED — kill the file-end-anchored jobs NOW. They deliberately survive the

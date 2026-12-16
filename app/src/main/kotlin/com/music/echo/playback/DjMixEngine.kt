@@ -65,6 +65,9 @@ internal class DjMixState {
     /** Row 1474: the tempo the beat match last set on a player (null = it owns none): never taken for the user's. */
     var tempoOwned: PlaybackParameters? = null
 
+    /** Row 1481: how the swap about to run got its incoming player («preloaded» = ready on time); read once. */
+    var swapVia: String? = null
+
     /**
      * Row 1475: the song whose speed this engine changed on each player. Every speed change drains media3's chain to a
      * mid-song end of stream, where the silence detector reads a trailing silence of about 0: that reading is not the
@@ -390,9 +393,15 @@ private fun MusicService.djMixStartTempo(outId: String?, inId: String?) {
     val plan = djMix.beatPlan?.takeIf { it.outId == outId && it.inId == inId }
     val owned = djMix.tempoOwned
     val stretched = owned != null && inP.playbackParameters == owned
-    if (plan == null || (!stretched && plan.ratio != 1.0) || outP == null) {
-        if (stretched) inP.playbackParameters = PlaybackParameters.DEFAULT
-        if (stretched) djMix.tempoOwned = null
+    // Row 1481: an incoming player that was late (built late, waited for) did not start on the planned beat.
+    val onTime = djMix.swapVia == "preloaded"
+    djMix.swapVia = null
+    if (plan == null || !onTime || (!stretched && plan.ratio != 1.0) || outP == null) {
+        if (stretched) {
+            inP.currentMediaItem?.mediaId?.let { djMix.speedChanged[inP] = it } // row 1475: this drains too
+            djMix.tempoOwned = null
+            inP.playbackParameters = PlaybackParameters.DEFAULT
+        }
         return
     }
     traceCrossfade(
@@ -415,6 +424,7 @@ private fun MusicService.djMixStartTempo(outId: String?, inId: String?) {
         override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
             val o = djMix.tempoOwned ?: return
             if (inP.playbackParameters == o) {
+                mediaItem?.mediaId?.let { djMix.speedChanged[inP] = it } // row 1475: the new song's chain drains
                 djMix.tempoOwned = null
                 inP.playbackParameters = PlaybackParameters.DEFAULT
             }
@@ -442,6 +452,10 @@ private fun MusicService.djMixStartTempo(outId: String?, inId: String?) {
                     set(plan.ratio * nudge.first)
                     delay(nudge.second)
                     if (owns()) set(plan.ratio)
+                } else if (aligned == 0) {
+                    // Row 1481: too far off to pull in — a stretch held at a constant offset is a flam for the whole
+                    // blend; the song goes back to its own tempo at once instead.
+                    set(1.0)
                 }
             }
             traceCrossfade("dj-beat-phase", "errMs=${if (errMs.isNaN()) "na" else fmt(errMs, 0)} aligned=$aligned", id = plan.inId)

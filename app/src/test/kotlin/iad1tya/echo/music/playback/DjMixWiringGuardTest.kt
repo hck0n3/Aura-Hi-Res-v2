@@ -193,4 +193,15 @@ class DjMixWiringGuardTest {
         // The beat planner starts the song at the same point the preparation will.
         assertTrue(fn(dj, "internal fun MusicService.djMixAlignedDelayMs(delayMs: Long): Long {").contains("val inStart = djMixLeadSkipMs(inId, p.getMediaItemAt(index).metadata?.duration) // row 1480"))
     }
+
+    @Test
+    fun `row 1481 - a late incoming player is not beat-matched, and an offset too large to pull in drops the stretch`() {
+        val swap = fn(engine, "internal fun MusicService.beginCrossfadeSwap(")
+        assertTrue(swap.indexOf("djMix.swapVia = via // row 1481") in 0 until swap.indexOf("performCrossfadeSwap()"))
+        val tempo = fn(dj, "private fun MusicService.djMixStartTempo(outId: String?, inId: String?) {")
+        assertTrue(tempo.contains("val onTime = djMix.swapVia == \"preloaded\""))
+        assertTrue(tempo.contains("if (plan == null || !onTime || (!stretched && plan.ratio != 1.0) || outP == null) {"))
+        assertTrue(tempo.contains("} else if (aligned == 0) {"))
+        assertTrue(tempo.substringAfter("} else if (aligned == 0) {").substringBefore("}").contains("set(1.0)"))
+    }
 }
