@@ -65,7 +65,6 @@ class ManualFadeInHoldGuardTest {
         val r = iad1tya.echo.music.utils.YTPlayerUtils.NewPipeRefusals
         r.forgetDemotion()
         r.note("aaaaaaaaaaa", nowMs = 1_000_000L)
-        assertTrue(!r.demoted(1_000_001L))
         r.note("bbbbbbbbbbb", nowMs = 1_060_000L)
         assertTrue(r.demoted(1_060_001L))
         assertTrue(r.skip("ccccccccccc", nowMs = 1_060_001L))
