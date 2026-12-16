@@ -54,7 +54,9 @@ class SmartQueueEraAndFaithTest {
 
     @Test
     fun aSecularContextRejectsOnlyProvablyChristianSongsNeverByTheArtistsName() {
-        val proven = gate.substringAfter("fun provenChristian(t: TrackText): Boolean =").substringBefore("val faithInView")
+        val proven = gate.substringAfter("fun provenChristian(t: TrackText): Boolean =").substringBefore("val contextFaith")
+        // the cut must land on the function's end, or the checks below read the rest of the file (owner 2026-12-16)
+        assertTrue(proven.length in 1..1000)
         // row 41: «Christian Nodal», «Cristian Castro», «(feat. Christian Nodal)» — no name or title word proves anything here
         assertFalse(proven.contains("laneOfTrack"))
         assertFalse(proven.contains("laneOf("))
@@ -62,6 +64,8 @@ class SmartQueueEraAndFaithTest {
         assertTrue(gate.contains("(secularContext && provenChristian(t) && !t.artists.any { it.trim().lowercase() in ownArtists })"))
         // the context decides once (rows 503/554/580): a Christian context is never secular; a provably Christian batch stands it down
         assertTrue(gate.contains("if (contextFaith) st.faithSeen = true"))
+        // owner 2026-12-16 (row 41): a collection's twentieth counts proven Christian songs, never an artist's name
+        assertTrue(gate.contains("poolTexts.count { provenChristian(it) } * 20 >= poolTexts.size"))
         assertTrue(gate.contains("items.count { provenChristian(it.trackText()) } * 2 >= items.size"))
         assertTrue(gate.contains("val secularContext = requested == null && !st.faithSeen"))
     }

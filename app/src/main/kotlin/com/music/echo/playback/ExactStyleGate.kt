@@ -650,7 +650,9 @@ internal suspend fun MusicService.exactStyleFilter(
     // twentieth of its songs Christian (or a Christian anchor) is not secular. A batch that is itself mostly PROVABLY Christian
     // stands the rule down for that batch only.
     val contextFaith = gateTarget.christian || (
-        if (collection) poolTexts.isNotEmpty() && poolTexts.count { christianEvidence(it) } * 20 >= poolTexts.size
+        // Owner 2026-12-16 (row 41): the twentieth counts PROVEN Christian songs only — an artist whose genre is not known yet and
+        // whose NAME holds a marker («Cristian Castro», «Christian Nodal») no longer switches the secular rule off for the queue.
+        if (collection) poolTexts.isNotEmpty() && poolTexts.count { provenChristian(it) } * 20 >= poolTexts.size
         else anchor != null && christianEvidence(anchor.trackText())
         )
     st.writeFor(generation) { if (contextFaith) st.faithSeen = true }
