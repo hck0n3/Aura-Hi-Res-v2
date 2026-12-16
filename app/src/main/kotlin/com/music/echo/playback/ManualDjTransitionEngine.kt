@@ -168,12 +168,14 @@ internal fun MusicService.manualSongChange(
  */
 internal fun MusicService.playQueueManually(queue: Queue) {
     var generation = Int.MIN_VALUE
+    // Row 1375: a pause pressed during the fade-out is kept; the list loads paused instead of starting anyway.
+    val playingAtTap = player.playWhenReady
     manualSongChange(
         changesSong = { player.mediaItemCount > 0 },
         newQueue = true,
         landed = { queue.preloadItem != null || initialLoadPendingGeneration != generation },
     ) {
-        playQueue(queue)
+        playQueue(queue, playWhenReady = !(playingAtTap && !player.playWhenReady))
         generation = queueGeneration
     }
 }

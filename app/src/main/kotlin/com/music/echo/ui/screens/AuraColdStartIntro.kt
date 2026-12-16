@@ -49,6 +49,7 @@ import kotlinx.coroutines.launch
  */
 private val IntroGround = Color.Black
 private const val INTRO_MAX_MS = 4_200L
+private const val INTRO_START_MS = 6_000L
 private const val INTRO_FADE_MS = 700
 
 /**
@@ -74,7 +75,7 @@ private fun IntroOverlay(onDone: () -> Unit) {
     val alpha = remember { Animatable(1f) }
     val scope = rememberCoroutineScope()
     var ending by remember { mutableStateOf(false) }
-    var rendering by remember { mutableStateOf(false) }
+    var playing by remember { mutableStateOf(false) }
     val finish: () -> Unit = {
         if (!ending) {
             ending = true
@@ -84,8 +85,10 @@ private fun IntroOverlay(onDone: () -> Unit) {
             }
         }
     }
-    LaunchedEffect(Unit) {
-        delay(INTRO_MAX_MS)
+    // The cap counts from the moment the video starts (a slow cold start must not cut it short), plus a bound for a
+    // video that never starts at all.
+    LaunchedEffect(playing) {
+        delay(if (playing) INTRO_MAX_MS else INTRO_START_MS)
         finish()
     }
     val audio = remember { context.getSystemService<AudioManager>() }
@@ -139,13 +142,10 @@ private fun IntroOverlay(onDone: () -> Unit) {
                                 afd.use { player.setDataSource(it.fileDescriptor, it.startOffset, it.length) }
                                 player.setAudioAttributes(attributes)
                                 player.setDisplay(holder)
-                                player.setOnInfoListener { _, what, _ ->
-                                    if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) rendering = true
-                                    false
-                                }
                                 player.setOnPreparedListener {
                                     runCatching { audio?.requestAudioFocus(focus) }
                                     it.start()
+                                    playing = true
                                 }
                                 player.setOnCompletionListener { finish() }
                                 player.setOnErrorListener { _, _, _ -> finish(); true }
@@ -166,8 +166,9 @@ private fun IntroOverlay(onDone: () -> Unit) {
                 .size(side)
                 .introEdges(),
         )
-        // Before the first video frame and after the end: the video's own final frame, so neither seam shows.
-        if (!rendering || ending) {
+        // After the end only: the video's own final frame stands in for the hidden SurfaceView during the fade. Never before
+        // the first frame (row 1356, review): its removal would wait for the busy main thread while the sound already plays.
+        if (ending) {
             Image(
                 painter = painterResource(R.drawable.aura_intro_poster),
                 contentDescription = null,

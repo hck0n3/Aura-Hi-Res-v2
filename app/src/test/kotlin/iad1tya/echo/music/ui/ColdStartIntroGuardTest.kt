@@ -36,15 +36,17 @@ class ColdStartIntroGuardTest {
         assertTrue(intro.contains(".background(IntroGround)"))
         assertTrue(intro.contains("player.setOnCompletionListener { finish() }"))
         assertTrue(intro.contains("player.setOnErrorListener { _, _, _ -> finish(); true }"))
-        assertTrue(intro.contains("delay(INTRO_MAX_MS)"))
-        assertTrue(intro.contains("runCatching { player.release() }"))
+                assertTrue(intro.contains("runCatching { player.release() }"))
         assertTrue(intro.contains("abandonAudioFocusRequest(focus)"))
         // Row 1356: a SurfaceView, never a TextureView (its frames wait for the busy main thread at cold start and fall behind
         // the sound); the poster (the video's own last frame) covers it before the first frame and during the fade.
         assertTrue(intro.contains("SurfaceView(ctx)"))
         assertFalse(intro.contains("TextureView") || intro.contains("VideoView("))
-        assertTrue(intro.contains("MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START"))
-        assertTrue(intro.contains("if (!rendering || ending)"))
+        // Review of row 1356: no poster before the first frame (hiding it waits for the main thread), and the cap counts
+        // from the start of the video.
+        assertTrue(intro.contains("if (ending) {"))
+        assertFalse(intro.contains("!rendering"))
+        assertTrue(intro.contains("delay(if (playing) INTRO_MAX_MS else INTRO_START_MS)"))
         assertTrue(intro.contains("it.visibility = if (ending) View.INVISIBLE else View.VISIBLE"))
         assertTrue(File(root, "app/src/main/res/drawable-nodpi/aura_intro_poster.webp").isFile)
     }

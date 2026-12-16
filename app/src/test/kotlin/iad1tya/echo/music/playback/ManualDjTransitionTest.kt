@@ -160,7 +160,7 @@ class ManualDjTransitionTest {
         val queue = engine.substringAfter("internal fun MusicService.playQueueManually(queue: Queue) {").substringBefore("\n}\n")
         assertTrue(queue.contains("newQueue = true,"))
         assertTrue(queue.contains("landed = { queue.preloadItem != null || initialLoadPendingGeneration != generation },"))
-        assertTrue(queue.indexOf("playQueue(queue)") in 0 until queue.indexOf("generation = queueGeneration"))
+        assertTrue(queue.indexOf("playQueue(queue, playWhenReady = !(playingAtTap && !player.playWhenReady))") in 0 until queue.indexOf("generation = queueGeneration"))
         val connection = main("playback/PlayerConnection.kt").substringAfter("fun playQueue(queue: Queue) {").substringBefore("\n    }\n")
         assertTrue(connection.contains("service.playQueueManually(queue) // row 1361"))
         assertFalse(connection.contains("service.playQueue(queue)"))
