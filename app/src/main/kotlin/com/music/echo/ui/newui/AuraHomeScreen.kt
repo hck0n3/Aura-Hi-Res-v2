@@ -1297,7 +1297,7 @@ fun AuraHomeScreen(
                                                         } else {
                                                             auraLocalSubtitle(item)
                                                         },
-                                                        thumbnailUrl = auraLocalThumbnail(item),
+                                                        thumbnailUrl = if (item is Artist) iad1tya.echo.music.utils.rememberLibraryArtistPhoto(item.artist) else auraLocalThumbnail(item),
                                                         seed = item.id,
                                                         artworkShape = visual.shape,
                                                         artworkRatio = visual.ratio,
@@ -1342,7 +1342,7 @@ fun AuraHomeScreen(
                                                                 },
                                                                 explicit = (item as? Song)?.song?.explicit == true ||
                                                                     (item as? Album)?.album?.explicit == true,
-                                                                thumbnailUrl = auraLocalThumbnail(item),
+                                                                thumbnailUrl = if (item is Artist) iad1tya.echo.music.utils.rememberLibraryArtistPhoto(item.artist) else auraLocalThumbnail(item),
                                                                 seed = item.id,
                                                                 width = newHomeScale?.let { auraNewHomeCardWidth(visual.kind, it, homeWidePane) }
                                                                     ?: (visual.shelfWidth * cardScale),

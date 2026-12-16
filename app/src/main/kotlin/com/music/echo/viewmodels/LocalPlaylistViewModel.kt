@@ -287,9 +287,39 @@ constructor(
     /** The playlist's songs as [iad1tya.echo.music.reco.SuggestionFit] reads them (row 526). Empty until the list has loaded. */
     private suspend fun playlistEntriesForFit(@Suppress("UNUSED_PARAMETER") songIds: List<String>): List<iad1tya.echo.music.reco.SuggestionFit.Entry> =
         // Row 996: the screen's list may not have loaded yet when the first pass runs — read it from the DB then.
-        playlistSongs.value.ifEmpty { database.playlistSongs(playlistId).first() }.map { ps ->
-            iad1tya.echo.music.reco.SuggestionFit.Entry(ps.song.song.title, ps.song.artists.map { it.name }, ps.song.album?.title)
-        }
+        playlistSongs.value.ifEmpty { database.playlistSongs(playlistId).first() }.map { ps -> fitEntry(ps.song) }
+
+    /** A song as [iad1tya.echo.music.reco.SuggestionFit] reads it, with its year when it is known and trustworthy (owner 2026-12-16). */
+    private fun fitEntry(song: Song) = iad1tya.echo.music.reco.SuggestionFit.Entry(
+        song.song.title,
+        song.artists.map { it.name },
+        song.album?.title,
+        year = iad1tya.echo.music.reco.SuggestionFit.trustedYear(
+            song.album?.title,
+            song.album?.year ?: song.song.year
+                ?: iad1tya.echo.music.playlistimport.MusicRequestEraYears.yearOf(song.id, song.album?.id, song.album?.title),
+        ),
+    )
+
+    private fun fitEntry(item: SongItem) = iad1tya.echo.music.reco.SuggestionFit.Entry(
+        item.title,
+        item.artists.map { it.name },
+        item.album?.name,
+        year = iad1tya.echo.music.reco.SuggestionFit.trustedYear(item.album?.name, iad1tya.echo.music.playlistimport.MusicRequestEraYears.yearOf(item)),
+    )
+
+    /**
+     * Owner 2026-12-16 («Mejorar lista … inteligente: género, años, artistas, idioma, religión»): what the smart queue knows of the
+     * artists — learned style and language, stored faith tags, the seed-artist study — for [iad1tya.echo.music.reco.SuggestionFit].
+     */
+    private suspend fun fitKnowledge(): iad1tya.echo.music.reco.SuggestionFit.Knowledge = withContext(Dispatchers.IO) {
+        iad1tya.echo.music.reco.SuggestionFit.Knowledge(
+            styles = runCatching { iad1tya.echo.music.reco.ArtistStyleMemory.snapshot(context) }.getOrDefault(emptyMap()),
+            languages = runCatching { iad1tya.echo.music.reco.ArtistLanguageMemory.snapshot(context) }.getOrDefault(emptyMap()),
+            christianTags = runCatching { iad1tya.echo.music.reco.ArtistTagStyles.christianSnapshot(context) }.getOrDefault(emptyMap()),
+            seedChristian = runCatching { iad1tya.echo.music.reco.SeedArtistStudy.christianSnapshot(context) }.getOrDefault(emptyMap()),
+        )
+    }
 
     /** Larger suggested list (~20) for the Add-Music sheet; the footer's 5 are derived from this so the
      *  (network-touching) computation runs ONCE, not twice. */
@@ -395,12 +425,15 @@ constructor(
             .flowOn(Dispatchers.IO)
             .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
+    /** Photos the «Artistas destacados» loop (init) found on this screen, by artist id (owner 2026-12-16). */
+    private val featuredPhotos = MutableStateFlow<Map<String, String>>(emptyMap())
+
     /** Artists for the "Featured Artists" row: the playlist's own artists most-frequent first; if
      *  fewer than 6, topped up with the artists of the top suggested songs so the row still looks
      *  full — still 100% content-derived. Artists with a blank id or name are dropped, and
      *  duplicates (same id OR same normalized name) collapse into one avatar. */
     val featuredArtists: StateFlow<List<ArtistEntity>> =
-        combine(playlistSongs, sheetSuggestedSongs) { songs, suggested ->
+        combine(playlistSongs, sheetSuggestedSongs, featuredPhotos) { songs, suggested, photos ->
             val byId = LinkedHashMap<String, ArtistEntity>()
             val count = HashMap<String, Int>()
             songs.forEach { ps ->
@@ -429,7 +462,11 @@ constructor(
                     }
                 }
             }
-            result.take(12)
+            // Owner 2026-12-16 («no termina de cargar las vistas miniaturas de los artistas»): an artist taken from the suggested
+            // songs is a one-time copy that never sees the photo stored for it, so the photo found below is drawn from here.
+            result.take(12).map { artist ->
+                if (artist.thumbnailUrl.isNullOrBlank()) photos[artist.id]?.let { artist.copy(thumbnailUrl = it) } ?: artist else artist
+            }
         }
             .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
@@ -768,6 +805,8 @@ constructor(
         //       acceptable there.
         // Same-nonce recomputes (a song was added) skip all of this — the current batch IS in
         // shownSuggestionIds, so excluding it would replace the whole visible list on every '+' add.
+        // A refresh's never-shown songs stay ahead of the ones already shown when the fit ranks them (below).
+        var freshGroup: Set<String>? = null
         val ordered = if (isRefresh) {
             var fresh = ranked.filter { it !in shownSuggestionIds }
             if (fresh.size < limit) {
@@ -821,6 +860,7 @@ constructor(
                 }
             }
             val freshSet = fresh.toHashSet()
+            freshGroup = freshSet
             fresh + ranked.filter { it !in freshSet }
         } else {
             ranked
@@ -834,22 +874,27 @@ constructor(
                 playlistEntries,
                 iad1tya.echo.music.reco.GenreCache.snapshot(context),
                 name = (playlist.value ?: database.playlist(playlistId).first())?.playlist?.name,
+                knowledge = fitKnowledge(),
             )
         }.getOrNull()
-        val fitted = if (fitProfile == null) ordered else iad1tya.echo.music.reco.SuggestionFit.order(fitProfile, ordered) { id ->
-            localById[id]?.let { song ->
-                iad1tya.echo.music.reco.SuggestionFit.Entry(song.song.title, song.artists.map { it.name }, song.album?.title)
-            } ?: onlineById[id]?.let { item ->
-                iad1tya.echo.music.reco.SuggestionFit.Entry(item.title, item.artists.map { it.name }, item.album?.name)
-            }
+        // Owner 2026-12-16: the songs that clearly fit (style, language, years, faith, the list's artists) come first, then the
+        // unknown ones, each in the relatedness order.
+        val fitted = if (fitProfile == null) ordered else iad1tya.echo.music.reco.SuggestionFit.order(
+            fitProfile,
+            ordered,
+            group = { id -> if (freshGroup?.contains(id) == false) 1 else 0 },
+        ) { id ->
+            localById[id]?.let { fitEntry(it) } ?: onlineById[id]?.let { fitEntry(it) }
         }
-        if (fitProfile != null && fitProfile.active) {
+        if (fitProfile != null && fitProfile.judges) {
             // Counts only (AGENTS.md rule 4).
             timber.log.Timber.tag("SUGGEST").i(
-                "SUGGEST_FIT styles=%s lang=%s christian=%b moved=%d of %d",
+                "SUGGEST_FIT styles=%s lang=%s christian=%b secular=%b era=%b moved=%d of %d",
                 fitProfile.target.styles?.sorted()?.joinToString("+") ?: "unknown",
                 fitProfile.target.language ?: "unknown",
                 fitProfile.target.christian,
+                fitProfile.secular,
+                fitProfile.target.era != null,
                 fitted.indices.count { fitted[it] != ordered[it] },
                 ordered.size,
             )
@@ -858,13 +903,13 @@ constructor(
         // Row 586 (owner 2026-10-31) + owner 2026-12-10: with a profile that says something (style/language/faith), a song that
         // plainly does not belong is left out of the picks and of both backfills — including when NOTHING fits (no secular/misfit
         // filler; Christian lists never fall back to secular). An inactive/unread profile is not judged.
-        val profileActive = fitProfile != null && fitProfile.active
-        fun songEntry(song: Song) = iad1tya.echo.music.reco.SuggestionFit.Entry(song.song.title, song.artists.map { it.name }, song.album?.title)
+        // Owner 2026-12-16: a list known to be secular is judged too (proven-Christian songs stay out).
+        val profileActive = fitProfile != null && fitProfile.judges
         // Owner 2026-12-15 («nada de mejoras a lo loco»): a list Aura cannot read is not padded with whatever was played
         // lately or added last — the two backfills then offer only the list's own artists.
         fun fitsPlaylist(song: Song): Boolean = when {
             fitProfile == null -> true
-            profileActive -> iad1tya.echo.music.reco.SuggestionFit.fits(fitProfile, songEntry(song))
+            fitProfile.active -> iad1tya.echo.music.reco.SuggestionFit.fits(fitProfile, fitEntry(song))
             else -> song.artists.any { it.name.trim().lowercase() in fitProfile.ownArtists }
         }
         // Owner 2026-12-15: a song already in the list under another link (its video, a remaster, a re-upload) is never offered.
@@ -877,10 +922,7 @@ constructor(
             ?: onlineById[id]?.let { iad1tya.echo.music.playback.NoRepeatKey.queueOf(it.title, it.artists.firstOrNull()?.name) }
         val fittingOnly = if (profileActive) {
             fitted.filter { id ->
-                val entry = localById[id]?.let(::songEntry)
-                    ?: onlineById[id]?.let { item ->
-                        iad1tya.echo.music.reco.SuggestionFit.Entry(item.title, item.artists.map { it.name }, item.album?.name)
-                    }
+                val entry = localById[id]?.let { fitEntry(it) } ?: onlineById[id]?.let { fitEntry(it) }
                 entry == null || iad1tya.echo.music.reco.SuggestionFit.fits(fitProfile!!, entry)
             }
         } else {
@@ -1082,9 +1124,10 @@ constructor(
                 playlistEntriesForFit(playlistIds.toList()),
                 iad1tya.echo.music.reco.GenreCache.snapshot(context),
                 name = (playlist.value ?: database.playlist(playlistId).first())?.playlist?.name,
+                knowledge = fitKnowledge(),
             )
         }.getOrNull()
-        val profileActive = fitProfile != null && fitProfile.active
+        val profileActive = fitProfile != null && fitProfile.judges
         // Owner 2026-12-16: a song already in the list, or already woven in, is not offered again under another link.
         fun itemKey(item: SongItem) = iad1tya.echo.music.playback.NoRepeatKey.queueOf(item.title, item.artists.firstOrNull()?.name)
         val mixKeys = runCatching {
@@ -1098,16 +1141,7 @@ constructor(
             val candidates = if (!profileActive) {
                 items
             } else {
-                items.filter { item ->
-                    iad1tya.echo.music.reco.SuggestionFit.fits(
-                        fitProfile!!,
-                        iad1tya.echo.music.reco.SuggestionFit.Entry(
-                            item.title,
-                            item.artists.map { it.name },
-                            item.album?.name,
-                        ),
-                    )
-                }
+                items.filter { item -> iad1tya.echo.music.reco.SuggestionFit.fits(fitProfile!!, fitEntry(item)) }
             }
             val more = iad1tya.echo.music.playback.SmartMixWeave.pickSuggestions(
                 candidates = candidates,
@@ -1199,7 +1233,9 @@ constructor(
                 for (artist in artists) {
                     if (!artist.thumbnailUrl.isNullOrBlank() || artist.id in settled) continue
                     if (!artist.isYouTubeArtist) {
-                        if (ArtistPhotoByName.fill(context, database, artist).settles) settled += artist.id
+                        val answer = ArtistPhotoByName.fill(context, database, artist)
+                        if (answer is ArtistPhotoByName.Answer.Photo) featuredPhotos.value = featuredPhotos.value + (artist.id to answer.url)
+                        if (answer.settles) settled += artist.id
                         continue
                     }
                     if (!NetworkState.online.value || !gate.mayTry(artist.id, NetworkState.epoch.value, SystemClock.elapsedRealtime())) continue
@@ -1214,6 +1250,7 @@ constructor(
                         ?.takeIf { it.isNotBlank() }
                         ?.resize(544, 544)
                         ?: continue
+                    featuredPhotos.value = featuredPhotos.value + (artist.id to thumbnail)
                     database.query {
                         getArtistById(artist.id)
                             ?.takeIf { it.thumbnailUrl.isNullOrBlank() }
