@@ -83,10 +83,12 @@ class ColdStartIntroGuardTest {
 
     @Test
     fun intro_opens_onto_the_app() {
-        // Row 1581: the clip ends at the second beat's peak and the logo grows past the screen while it fades.
+        // Row 1589 (owner, beta 4: «se corta, no termina»; replaces row 1581's grow): the clip fades to black inside the video
+        // and, once it ended on its own, no poster comes back over the fade.
         val intro = File(root, "app/src/main/kotlin/com/music/echo/ui/screens/AuraColdStartIntro.kt").readText()
-        assertTrue(intro.contains("grow.animateTo(INTRO_REVEAL_SCALE"))
-        assertTrue(intro.contains("scaleX = grow.value"))
+        assertFalse(intro.contains("INTRO_REVEAL_SCALE"))
+        assertTrue(intro.contains("player.setOnCompletionListener { completed = true; finish() }"))
+        assertTrue(intro.contains("if (!completed) Image("))
         assertTrue(File(root, "app/src/main/res/raw/aura_intro.mp4").length() < 120_000L)
     }
 }
