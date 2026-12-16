@@ -12438,10 +12438,14 @@ class MusicService :
                 val itag = songUrlCache[key]?.url
                     ?.let { runCatching { android.net.Uri.parse(it).getQueryParameter("itag") }.getOrNull() }
                     ?: return@StreamLoadErrorPolicy false
+                // Row 1450: the client the refused link names (`c=`, e.g. VISIONOS from the extractor); never the query itself.
+                val refusedClient = songUrlCache[key]?.url
+                    ?.let { runCatching { android.net.Uri.parse(it).getQueryParameter("c") }.getOrNull() }
                 songUrlCache.remove(key)
                 deadLinkItags[key] = itag to android.os.SystemClock.elapsedRealtime()
-                iad1tya.echo.music.utils.YTPlayerUtils.NewPipeRefusals.note(key)
-                Timber.tag(TAG).i("DEAD_URL_REFRESH id=%s", key)
+                // Row 1450: the retry below takes YouTube's own link, not another extractor link of the kind just refused.
+                iad1tya.echo.music.utils.YTPlayerUtils.NewPipeRefusals.refusedInPlace(key)
+                Timber.tag(TAG).i("DEAD_URL_REFRESH id=%s c=%s itag=%s retry=player_link", key, refusedClient ?: "-", itag)
                 true
             },
         )
