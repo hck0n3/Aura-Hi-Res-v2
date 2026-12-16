@@ -185,7 +185,8 @@ fun AuraLibraryScreen(navController: NavController) {
     // here and the button (a SIBLING of it, never a descendant) samples it with the shell's glass — the album hero's pattern.
     // Liquid Glass off or lean mode (registry 395): no source, the plate as before.
     val fabHaze = remember { dev.chrisbanes.haze.HazeState() }
-    val fabGlass = showFab && LocalShellHazeState.current != null && !iad1tya.echo.music.utils.rememberLeanMode()
+    val fabGlass = showFab && LocalShellHazeState.current != null && !iad1tya.echo.music.utils.rememberLeanMode() &&
+        !iad1tya.echo.music.utils.rememberAuraLightTier() // row 1383
     // Owner 2026-12-03 («los botones flotantes no son de cristal líquido como lo pedí»): with «Cristal interactivo» on, the
     // «+» is the mini player's liquid glass. Row 289's safe way: the list records ITS OWN layer and the button, a sibling
     // of it, samples that layer — never the NavHost's (row 281: a descendant sampling its own layer closed the app).

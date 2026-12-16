@@ -821,6 +821,9 @@ internal class AuraGroundDepth {
             lightTone = Color.Unspecified
         }
         scope.drawRect(depth!!, alpha = alpha)
+        // Row 1383: a «light effects» phone keeps the tone and its depth (the contrast the text steps were measured on), without
+        // the light and the grain, the two extra full-surface passes.
+        if (iad1tya.echo.music.utils.DeviceCapabilities.lightEffectsCached()) return
         // The light: none on black (row 1028), full on any flat tone (all lighter than [AURA_LIGHT_FULL_AT] in some channel).
         val gate = (maxOf(tone.red, tone.green, tone.blue) / AURA_LIGHT_FULL_AT).coerceIn(0f, 1f)
         val ry = AURA_LIGHT_RADIUS_Y * groundHeight

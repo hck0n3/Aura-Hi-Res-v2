@@ -155,7 +155,9 @@ fun rememberAuraFrostBlurAllowed(): Boolean {
         !highPerf &&
             isWindowBlurSupported() &&
             DeviceCapabilities.tier(context).let { it == DeviceTier.MID || it == DeviceTier.HIGH } &&
-            !DeviceForm.isTvOrCar(context)
+            !DeviceForm.isTvOrCar(context) &&
+            // Row 1383: the «light effects» tier keeps the blur to the mini player and the bottom bar.
+            !DeviceCapabilities.lightEffects(context)
     }
 }
 

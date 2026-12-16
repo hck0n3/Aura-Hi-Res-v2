@@ -199,7 +199,8 @@ fun shellGlassStyle(): HazeStyle {
 fun floatingWindowGlassStyle(): HazeStyle {
     // Row 1046: every window wears the player menu's glass, its tint included (the ground of the screen behind), never a fixed one.
     val tint = AuraPalette.WindowGlassTint
-    val lean = iad1tya.echo.music.utils.rememberLeanMode()
+    // Row 1383: a «light effects» phone gets the same cheap blur and firmer tint as the Modo alto rendimiento.
+    val lean = iad1tya.echo.music.utils.rememberLeanMode() || iad1tya.echo.music.utils.rememberAuraLightTier()
     val alpha = if (lean) maxOf(AuraPalette.WindowGlassAlpha, FLOATING_WINDOW_LEAN_ALPHA) else AuraPalette.WindowGlassAlpha
     return HazeStyle(
         backgroundColor = tint,

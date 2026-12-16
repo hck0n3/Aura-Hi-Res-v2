@@ -811,6 +811,9 @@ class MainActivity : ComponentActivity() {
                 }
         }
 
+        // Row 1383: the «light effects» tier, read once before the first ground is drawn (its draw code has no Context).
+        iad1tya.echo.music.utils.DeviceCapabilities.lightEffects(this)
+
         // Row 1382: the refresh request from the first screen, also the terms, welcome and licence gates in front of the app
         // (the composition below only asserts it once echomusicApp is reached). Read off the main thread, once; the same rule
         // as echomusicApp (switch, and 60 Hz on TV / car with the Modo alto rendimiento), which takes over when it composes.

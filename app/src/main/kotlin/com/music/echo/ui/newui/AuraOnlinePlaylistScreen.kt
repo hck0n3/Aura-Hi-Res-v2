@@ -1499,7 +1499,9 @@ private fun AuraOnlinePlaylistHeader(
                     val heroHaze = remember { HazeState() }
                     // Lean mode (registry 395): no blur sampling, a smaller decode — the hero keeps its scrim and its dissolve.
                     val lean = rememberLeanMode()
-                    Box(modifier = Modifier.fillMaxSize().then(if (lean) Modifier else Modifier.hazeSource(heroHaze))) {
+                    // Row 1383: the «light effects» tier drops the hero band's blur too (the scrim and the dissolve stay).
+                    val heroBlurOff = lean || iad1tya.echo.music.utils.rememberAuraLightTier()
+                    Box(modifier = Modifier.fillMaxSize().then(if (heroBlurOff) Modifier else Modifier.hazeSource(heroHaze))) {
                         AuraCover(
                             thumbnailUrl = playlist.thumbnail,
                             size = heroWidth,
@@ -1523,7 +1525,7 @@ private fun AuraOnlinePlaylistHeader(
                             .height(200.dp)
                             .align(Alignment.BottomCenter)
                             .then(
-                                if (lean) {
+                                if (heroBlurOff) {
                                     Modifier
                                 } else if (!coverBlurOn) {
                                     Modifier
