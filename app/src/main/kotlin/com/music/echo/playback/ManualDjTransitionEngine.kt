@@ -32,10 +32,11 @@ internal fun MusicService.tryManualDjChange(
     changesSong: () -> Boolean,
     newQueue: Boolean = false,
     landed: () -> Boolean = { true },
-    songAtOnce: Boolean = true,
     action: () -> Unit,
 ): Boolean {
     if (commitPendingManualChange()) return false
+    // Row 1501: a new list is loading behind the song that still plays; a skip on the copy it replaces is not run.
+    if (!newQueue && manualQueueLoadHeld()) return true
     val p = player
     val allowed = ManualDjTransition.shouldTransition(
         changesSong = changesSong(),
@@ -58,7 +59,7 @@ internal fun MusicService.tryManualDjChange(
         audible = ManualFadeIn.audible(ready = p.playbackState == Player.STATE_READY, playWhenReady = p.playWhenReady),
     )
     // Row 1500: a song that sounds keeps sounding while the new one loads on a second player, then they crossfade.
-    if (fadesOut && tryManualCrossfade(newQueue = newQueue, songAtOnce = songAtOnce, action = action)) return true
+    if (fadesOut && tryManualCrossfade(newQueue = newQueue, action = action)) return true
     manualDjJob?.cancel()
     if (fadesOut) {
         manualDjPending = action
@@ -167,10 +168,9 @@ internal fun MusicService.manualSongChange(
     changesSong: () -> Boolean,
     newQueue: Boolean = false,
     landed: () -> Boolean = { true },
-    songAtOnce: Boolean = true,
     action: () -> Unit,
 ) {
-    if (!tryManualDjChange(changesSong, newQueue, landed, songAtOnce, action)) action()
+    if (!tryManualDjChange(changesSong, newQueue, landed, action)) action()
 }
 
 /**
@@ -178,6 +178,9 @@ internal fun MusicService.manualSongChange(
  * transition: the song that sounds darkens and fades out, then the list starts ([MusicService.playQueue], unchanged), and
  * its first song fades in with the high-pass once it sounds. A list without a song to show at once ([Queue.preloadItem]
  * null) is loaded first, with the old song silent, until its load ends (`initialLoadPendingGeneration`).
+ * Rows 1500/1501: while the song sounds, any list (with its song at once or not) overlaps two players instead: the old
+ * song keeps playing while the list loads on the new player (ManualCrossfadeEngine.kt); the above is what is left for a
+ * song that does not sound (paused, loading) or a change that cannot overlap.
  */
 internal fun MusicService.playQueueManually(queue: Queue) {
     var generation = Int.MIN_VALUE
@@ -187,7 +190,6 @@ internal fun MusicService.playQueueManually(queue: Queue) {
         changesSong = { player.mediaItemCount > 0 },
         newQueue = true,
         landed = { queue.preloadItem != null || initialLoadPendingGeneration != generation },
-        songAtOnce = queue.preloadItem != null, // row 1500: a list without its song at once loads first, on one player
     ) {
         playQueue(queue, playWhenReady = !(playingAtTap && !player.playWhenReady))
         generation = queueGeneration

@@ -311,6 +311,37 @@ internal fun MusicService.djMixOnFadeStart(djOn: Boolean): DjFadePlan {
 }
 
 /**
+ * Row 1502 — from [performCrossfadeSwap], once per manual change (ManualCrossfadeEngine.kt), when its held old song is
+ * released (the new song sounds, or the 30 s cap): what [djMixOnFadeStart] does for a natural crossfade, made only now
+ * because at the swap both players still hold the old song (the incoming id, the trim and the echo were the old song's
+ * against itself). Punto 3: the same trim, now between the two songs really in the blend. Punto 5: the echo only when
+ * the fade reaches the old song's end ([tailReached]); a song left mid-song just fades. Punto 4: no tempo work (a beat
+ * match needs an incoming player ready on time at the planned beat; a stretch still easing on the old song keeps easing
+ * on its own job, and the new player was built at the user's tempo).
+ */
+internal fun MusicService.djMixManualFadePlan(djOn: Boolean, tailReached: Boolean): DjFadePlan {
+    if (!djOn) return DjFadePlan()
+    val outId = fadingPlayer?.currentMediaItem?.mediaId
+    val inId = player.currentMediaItem?.mediaId
+    val trimDb = DjMixPlanning.incomingTrimDb(
+        outLoudnessDb = outId?.let { loudnessHintCache[it] },
+        inLoudnessDb = inId?.let { loudnessHintCache[it] },
+        levelled = safeVolumeEnabledHint,
+        unknownDb = iad1tya.echo.music.eq.audio.DEFAULT_UNKNOWN_LOUDNESS_DB,
+    )
+    val outFacts = outId?.let { djMix.facts[it] }
+    val hard = tailReached && outFacts != null && outFacts.hard == 1 &&
+        TailSilenceHintStore.durationMatches(outFacts.durationMs, fadingPlayer?.duration ?: 0L)
+    val echoMs = if (hard) DjMixPlanning.echoDelayMs(bpm = outFacts.bpmZ.toFloat()) else 0
+    traceCrossfade(
+        "manual-dj-mix",
+        "in=$inId bassSwap=1 trimDb=$trimDb echoOut=${if (hard) 1 else 0} echoMs=$echoMs tail=${if (tailReached) 1 else 0}",
+        id = outId ?: "?",
+    )
+    return DjFadePlan(incomingTrimDb = trimDb, echoDelayMs = echoMs)
+}
+
+/**
  * Row 1474 (punto 4) — from [scheduleCrossfade]: the trigger delay, moved by at most half a bar (or half a beat) so the
  * incoming song's first downbeat lands on one of the outgoing song's, when both songs' tempos and grids are known, the
  * stretch is within ±8 % and nothing else owns the tempo (the user's own tempo/pitch, a Listen Together room, «Modo

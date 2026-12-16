@@ -718,6 +718,7 @@ class MusicService :
      */
     fun seekToSongBeforeQueue(restartsPastThreshold: Boolean): Boolean {
         commitPendingManualChange() // row 1341: every «previous» door decides after this, with the song a pending skip goes to
+        if (previousDuringManualHold()) return true // row 1505: «Anterior» while a manual change waits for its new song
         if (iad1tya.echo.music.devicesync.RemotePlayback.active || inListenRoom ||
             castConnectionHandler?.isCasting?.value == true || isCrossfading ||
             initialLoadPendingGeneration == queueGeneration ||
@@ -1076,6 +1077,8 @@ class MusicService :
     internal var manualDjPending: (() -> Unit)? = null
     // Row 1500: the next performCrossfadeSwap is a manual change (ManualCrossfadeEngine.kt): the old song is held until the new sounds.
     internal var manualCrossfadeHold = false
+    // Rows 1501-1505: the manual change whose old song is held right now (null once the new one sounds). Main thread.
+    internal var manualHold: ManualHold? = null
 
     /**
      * `elapsedRealtime` of the last IN-PLACE source swap of the current track (song↔video, see
@@ -6683,6 +6686,8 @@ class MusicService :
             if (initialLoadPendingGeneration != myGeneration) return@invokeOnCompletion
             initialLoadPendingGeneration = -1
             if (scope.isActive) scope.launch { seedAfterInitialLoad(myGeneration) }
+            // Row 1501: a list that loaded nothing leaves the song a manual change held playing, as before (no cut).
+            if (scope.isActive) scope.launch { manualCrossfadeQueueSettled(myGeneration) }
         }
     }
 

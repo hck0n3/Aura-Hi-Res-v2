@@ -9,10 +9,15 @@ import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.ShuffleOrder.DefaultShuffleOrder
+import androidx.media3.session.MediaSession
+import iad1tya.echo.music.eq.audio.NormalizationGainAudioProcessor
+import iad1tya.echo.music.eq.audio.TruePeakLimiterAudioProcessor
+import iad1tya.echo.music.extensions.currentMetadata
 import iad1tya.echo.music.playback.MusicService.Companion.TAG
 import iad1tya.echo.music.playback.audio.CrossfadeDjFilterAudioProcessor
 import iad1tya.echo.music.playback.audio.CrossfadeDjSweep
 import iad1tya.echo.music.playback.audio.DjMixCurves
+import kotlinx.coroutines.launch
 import timber.log.Timber
 
 /**
@@ -33,21 +38,23 @@ import timber.log.Timber
  *     one keeps playing; once the new one SOUNDS, the crossfade runs between them with the DJ filters, at the user's
  *     crossfade length. Nothing sounds silent unless the new song cannot start within [ManualDjTransition.MAX_LOAD_WAIT_MS].
  *
+ * Rows 1501-1506: a list without its song at once loads behind the old song too (an empty one leaves it playing), the
+ * DJ mix is planned once the new song sounds, so is the old song's fade length, a new song that never sounded fades in when
+ * it does, «Anterior» right after a skip goes on with the song still playing, and «Transición suave» off no longer refuses it.
  * Anything else ([ManualDjTransition.overlapsPlayers] false, a short heap) keeps the one-player DJ change of row 1360.
  * Rule 7: one extra player per manual change, the same one a natural crossfade builds per song; the hold rides the
  * crossfade's own 40 ms loop, nothing else polls.
  */
 @androidx.annotation.OptIn(UnstableApi::class)
-internal fun MusicService.tryManualCrossfade(newQueue: Boolean, songAtOnce: Boolean, action: () -> Unit): Boolean {
+internal fun MusicService.tryManualCrossfade(newQueue: Boolean, action: () -> Unit): Boolean {
     val out = player
     val fromId = out.currentMediaItem?.mediaId ?: return false
+    // Row 1506: «Transición suave» off no longer refuses it; its slider's length (default 6 s) is kept with the switch off.
     val overlap = ManualDjTransition.overlapsPlayers(
         audible = ManualFadeIn.audible(ready = out.playbackState == Player.STATE_READY, playWhenReady = out.playWhenReady),
-        crossfadeOn = crossfadeEnabled,
         highPerformance = highPerformanceModeHint,
         online = isNetworkConnected.value && !PlaybackOfflineSession.isActive,
         manualFadeRunning = manualDjJob?.isActive == true || manualFadeInJob?.isActive == true,
-        songAtOnce = songAtOnce,
     )
     if (!overlap) return false
     // Row 948: same heap backstop as prepareSecondaryPlayer; a second player is the one allocation this can avoid.
@@ -84,16 +91,30 @@ internal fun MusicService.tryManualCrossfade(newQueue: Boolean, songAtOnce: Bool
     val incoming = buildManualIncomingPlayer(out)
     secondaryPlayer = incoming
     secondaryTimelineVersion = timelineVersion
+    // Row 1505: the old song's level as it is now, given back to it if the change is undone.
+    val hold = ManualHold(
+        incoming = incoming,
+        newQueue = newQueue,
+        gain = NormalizationGainAudioProcessor.gain,
+        makeup = TruePeakLimiterAudioProcessor.loudnessMakeup,
+        appliedGain = lastAppliedGain,
+        appliedMakeup = lastAppliedMakeup,
+        normalizedId = lastNormalizedId,
+    )
+    manualHold = hold
     manualCrossfadeHold = true
     performCrossfadeSwap()
     manualCrossfadeHold = false
+    // Row 1501: while a new list loads, the new player only holds a copy of the old queue, shown but never played.
+    if (newQueue) incoming.addListener(manualCopyGuard(hold))
     runCatching { action() }.onFailure { Timber.tag(TAG).e(it, "Manual crossfade: song change failed") }
     // A new list prepares itself (playQueue); a skip only moved the copy, which now loads the song it landed on.
     if (!newQueue && player === incoming && incoming.playbackState == Player.STATE_IDLE && incoming.mediaItemCount > 0) incoming.prepare()
     traceCrossfade(
         "manual-swap",
         "to=${iad1tya.echo.music.utils.LogRedaction.forLog(incoming.currentMediaItem?.mediaId)} newQueue=${if (newQueue) 1 else 0} " +
-            "durMs=${crossfadeDuration.toLong()} dj=${if (crossfadeDjHint && !fidelityModeHint) 1 else 0}",
+            "loading=${if (manualQueueLoadHeld()) 1 else 0} durMs=${crossfadeDuration.toLong()} xf=${if (crossfadeEnabled) 1 else 0} " +
+            "dj=${if (crossfadeDjHint && !fidelityModeHint) 1 else 0}",
         id = fromId,
     )
     return true
@@ -149,4 +170,167 @@ private fun MusicService.buildManualIncomingPlayer(out: ExoPlayer): ExoPlayer {
     // Set before the service listens to it: it plays as soon as the change below has loaded something.
     sec.playWhenReady = true
     return sec
+}
+
+/**
+ * Rows 1501-1505: the manual change whose old song is held ([MusicService.manualHold]) until the new one sounds. [incoming]
+ * is the new player; [newQueue] a list started from a screen; [copyReplaced] false while that player still holds only the
+ * copy of the old queue (a list without its song at once is loading); the rest is the old song's level at the tap.
+ */
+internal class ManualHold(
+    val incoming: ExoPlayer,
+    val newQueue: Boolean,
+    val gain: Float,
+    val makeup: Float,
+    val appliedGain: Float,
+    val appliedMakeup: Float,
+    val normalizedId: String?,
+) {
+    var copyReplaced = false
+}
+
+/**
+ * Row 1501: true while a new list without its song at once ([Queue.preloadItem] null) is loading behind the song that still
+ * plays. The new player then holds only the copy of the old queue: a next / previous / queue row on it is not run (the
+ * list is about to replace it, and a skip would log a song change that never sounds), and a prepare is undone.
+ */
+internal fun MusicService.manualQueueLoadHeld(): Boolean {
+    val hold = manualHold ?: return false
+    return hold.newQueue && !hold.copyReplaced && isCrossfading && player === hold.incoming &&
+        initialLoadPendingGeneration == queueGeneration
+}
+
+/**
+ * Row 1501: on the new player of a manual change to a new list. The list landing on it (or its single song first,
+ * [Queue.preloadItem]) is a playlist change: from then on it is the list. Before that, the copy of the old queue is only
+ * shown: a prepare from elsewhere (a play button, the notification, «Siguiente» on an idle player) would play the old
+ * song a second time at volume 0 and release the hold onto it, so it is stopped again (it stays meant to play).
+ */
+@androidx.annotation.OptIn(UnstableApi::class)
+private fun MusicService.manualCopyGuard(hold: ManualHold): Player.Listener = object : Player.Listener {
+    override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+        if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) {
+            hold.copyReplaced = true
+            hold.incoming.removeListener(this)
+        }
+    }
+
+    override fun onPlaybackStateChanged(playbackState: Int) {
+        if (hold.copyReplaced || manualHold !== hold || player !== hold.incoming) {
+            hold.incoming.removeListener(this)
+            return
+        }
+        if (playbackState != Player.STATE_IDLE && initialLoadPendingGeneration == queueGeneration) {
+            runCatching { hold.incoming.stop() }
+            traceCrossfade("manual-copy-stopped", "state=$playbackState")
+        }
+    }
+}
+
+/**
+ * Row 1501: the list a manual change started loaded nothing (empty, every song filtered, an error; [MusicService.playQueue]
+ * leaves the player untouched then, as it always did). The song that was playing goes on, without a cut.
+ */
+internal fun MusicService.manualCrossfadeQueueSettled(generation: Int) {
+    val hold = manualHold ?: return
+    if (!hold.newQueue || hold.copyReplaced || queueGeneration != generation) return
+    revertManualCrossfade("queue-empty")
+}
+
+/**
+ * Row 1505 — every «Anterior» door ([MusicService.seekToSongBeforeQueue]) while a manual change waits for its new song:
+ *  - a new list still loading: nothing runs (the list is about to land; «Anterior» on it then goes back as row 988 says);
+ *  - a skip whose previous song is the one still playing: the change is undone and that song goes on where it is;
+ *  - anything else: false, «Anterior» runs on the new player as always.
+ */
+internal fun MusicService.previousDuringManualHold(): Boolean {
+    val hold = manualHold ?: return false
+    val back = fadingPlayer ?: return false
+    if (!isCrossfading || player !== hold.incoming) return false
+    if (manualQueueLoadHeld()) {
+        traceCrossfade("manual-prev-held", "loading=1", id = back.currentMediaItem?.mediaId ?: "?")
+        return true
+    }
+    val copy = hold.incoming
+    val prev = copy.previousMediaItemIndex
+    val previousIsPlaying = prev != C.INDEX_UNSET && prev < copy.mediaItemCount &&
+        copy.getMediaItemAt(prev).mediaId == back.currentMediaItem?.mediaId
+    if (!ManualDjTransition.previousRevertsHeldSkip(newQueue = hold.newQueue, previousIsPlaying = previousIsPlaying)) return false
+    return revertManualCrossfade("previous")
+}
+
+/**
+ * Rows 1501/1505: undoes a held manual change. The old player, still playing as it was (held, unfiltered, at its volume),
+ * is the live one again (session, notification, controls, the service's listener, its level); the new one, which never
+ * sounded, becomes the outgoing player and the crossfade job's own ending releases it. Nothing is heard to change.
+ */
+@androidx.annotation.OptIn(UnstableApi::class)
+internal fun MusicService.revertManualCrossfade(why: String): Boolean {
+    val hold = manualHold ?: return false
+    val back = fadingPlayer ?: return false
+    val copy = hold.incoming
+    if (!isCrossfading || player !== copy || back === copy) return false
+    if (back.playbackState == Player.STATE_IDLE || back.playbackState == Player.STATE_ENDED) return false
+    manualHold = null
+    val job = crossfadeJob
+    copy.volume = 0f
+    copy.removeListener(this)
+    player = back
+    _playerFlow.value = back
+    currentEqProcessor = playerEqProcessors[back]
+    fadingPlayer = copy
+    runCatching {
+        back.pauseAtEndOfMediaItems = false
+        back.repeatMode = copy.repeatMode
+    }
+    back.addListener(this)
+    try {
+        (mediaSession as MediaSession).player = back
+    } catch (e: Exception) {
+        Timber.tag(TAG).e(e, "Manual crossfade: failed to give the session back to the old player")
+    }
+    currentPlayingMediaId = back.currentMediaItem?.mediaId
+    back.currentMetadata?.let { currentMediaMetadata.value = it }
+    _crossfadeOutgoingMetadata.value = null
+    NormalizationGainAudioProcessor.gain = hold.gain
+    TruePeakLimiterAudioProcessor.loudnessMakeup = hold.makeup
+    lastAppliedGain = hold.appliedGain
+    lastAppliedMakeup = hold.appliedMakeup
+    lastNormalizedId = hold.normalizedId
+    syncAudioEffectSessions() // row 723
+    traceCrossfade("manual-revert", "why=$why", id = back.currentMediaItem?.mediaId ?: "?")
+    job?.cancel()
+    scope.launch {
+        job?.join()
+        if (player === back && !isCrossfading) {
+            runCatching { setupLoudnessEnhancer() }
+            runCatching { scheduleCrossfade() } // the job's own re-arm does not run on a cancel
+        }
+    }
+    return true
+}
+
+/**
+ * Row 1503: the new song of a manual change never sounded during the crossfade (the old one faded out after the 30 s cap):
+ * it stays at volume 0 and fades in ([fadeInOnManualChange]) the first time it plays, never at full volume at once.
+ */
+internal fun MusicService.fadeInManualIncomingWhenItSounds(p: ExoPlayer) {
+    p.volume = 0f
+    traceCrossfade("manual-late", "waitIn=1", id = p.currentMediaItem?.mediaId ?: "?")
+    p.addListener(object : Player.Listener {
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            if (!isPlaying) return
+            p.removeListener(this)
+            if (player !== p || isCrossfading || manualDjJob?.isActive == true) return
+            fadeInOnManualChange()
+            if (manualFadeInJob?.isActive != true) {
+                // No fade could run (volume not read yet, muted): the user's volume, as every other path leaves it.
+                p.volume = sleepFadeGain * when {
+                    !playerVolumeInitialized -> 1f
+                    isMuted.value -> 0f
+                    else -> playerVolume.value
+                }
+            }
+        }
+    })
 }
