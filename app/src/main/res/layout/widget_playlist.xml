@@ -1,11 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  Playlists widget in the new Aura style (mockup «Lista · 4×2», 2026-12-16): dark glass, the mini player on top and the
+  lists as rounded covers. View ids read by PlaylistWidgetManager (guard: WidgetLayoutIdsGuardTest).
+-->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@android:id/background"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content"
+    android:layout_height="match_parent"
     android:orientation="vertical"
     android:gravity="top"
-    android:background="@drawable/widget_background"
+    android:background="@drawable/aura_widget_glass"
     android:paddingStart="14dp"
     android:paddingEnd="14dp"
     android:paddingTop="12dp"
@@ -24,6 +28,8 @@
             android:layout_width="64dp"
             android:layout_height="64dp"
             android:scaleType="centerCrop"
+            android:background="@drawable/aura_widget_art_bg"
+            android:clipToOutline="true"
             android:src="@mipmap/ic_launcher"
             android:contentDescription="@string/album_art" />
 
@@ -41,7 +47,7 @@
                 android:text="@string/not_playing"
                 android:textSize="15sp"
                 android:textStyle="bold"
-                android:textColor="@color/widget_text_primary"
+                android:textColor="@color/aura_widget_on_ground"
                 android:maxLines="1"
                 android:ellipsize="end" />
 
@@ -52,7 +58,7 @@
                 android:layout_marginTop="2dp"
                 android:text="@string/choose_something_below"
                 android:textSize="12sp"
-                android:textColor="@color/widget_text_secondary"
+                android:textColor="@color/aura_widget_text_secondary"
                 android:maxLines="1"
                 android:ellipsize="end" />
 
@@ -71,23 +77,23 @@
                         android:layout_width="22dp"
                         android:layout_height="22dp"
                         android:layout_gravity="center"
-                        android:src="@drawable/ic_widget_skip_previous"
+                        android:src="@drawable/aura_widget_ic_prev"
                         android:contentDescription="@string/previous" />
                 </FrameLayout>
 
                 <FrameLayout
                     android:id="@+id/widget_playlist_play_pause_container"
-                    android:layout_width="48dp"
+                    android:layout_width="36dp"
                     android:layout_height="36dp"
                     android:layout_marginStart="4dp"
                     android:layout_marginEnd="4dp"
-                    android:background="@drawable/widget_play_pill_bg">
+                    android:background="@drawable/aura_widget_play_circle">
                     <ImageView
                         android:id="@+id/widget_playlist_play_pause"
-                        android:layout_width="24dp"
-                        android:layout_height="24dp"
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
                         android:layout_gravity="center"
-                        android:src="@drawable/ic_widget_play"
+                        android:src="@drawable/aura_widget_ic_play"
                         android:contentDescription="@string/play_pause" />
                 </FrameLayout>
 
@@ -99,7 +105,7 @@
                         android:layout_width="22dp"
                         android:layout_height="22dp"
                         android:layout_gravity="center"
-                        android:src="@drawable/ic_widget_skip_next"
+                        android:src="@drawable/aura_widget_ic_next"
                         android:contentDescription="@string/next" />
                 </FrameLayout>
 
@@ -113,27 +119,27 @@
                         android:layout_height="match_parent"
                         android:padding="8dp"
                         android:scaleType="fitCenter"
-                        android:background="@android:color/transparent"
-                        android:src="@drawable/ic_widget_heart_outline_nav"
+                        android:background="@drawable/aura_widget_ghost_circle"
+                        android:src="@drawable/aura_widget_ic_heart_outline"
                         android:contentDescription="@string/like" />
                 </FrameLayout>
             </LinearLayout>
 
             <FrameLayout
                 android:layout_width="match_parent"
-                android:layout_height="5dp"
+                android:layout_height="4dp"
                 android:layout_marginTop="8dp">
                 <ImageView
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
-                    android:src="@drawable/widget_progress_track"
+                    android:src="@drawable/aura_widget_bar_track"
                     android:scaleType="fitXY"
                     android:contentDescription="@null" />
                 <ImageView
                     android:id="@+id/widget_playlist_progress_fill"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
-                    android:src="@drawable/widget_progress_clip"
+                    android:src="@drawable/aura_widget_bar_clip"
                     android:scaleType="fitXY"
                     android:contentDescription="@null" />
             </FrameLayout>

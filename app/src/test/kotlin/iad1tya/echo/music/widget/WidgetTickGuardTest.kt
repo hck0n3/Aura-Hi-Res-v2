@@ -92,10 +92,12 @@ class WidgetTickGuardTest {
     fun `the progress widgets are exactly the full layout of createRemoteViewsForSize`() {
         val src = echo()
         val sizes = src.substringAfter("private fun createRemoteViewsForSize(").substringBefore("private fun createRemoteViews(")
-        // Both compact branches are minHeight < 100, so the full layout (the only one with a progress bar) is minHeight >= 100.
+        // Both compact branches are minHeight < 100 and (row 1315, owner 2026-12-16) a narrow widget of any height is the
+        // 2x2 cover, so the full layout (the only one with a progress bar) is minWidth >= 180 and minHeight >= 100.
         assertEquals(2, Regex("""minHeight < 100 ->""").findAll(sizes).count())
+        assertTrue(sizes.contains("minWidth < 180 -> {"))
         assertTrue(sizes.contains("else -> {"))
-        assertTrue(src.contains("options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT) >= 100"))
+        assertTrue(src.contains("options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH) >= 180 &&\n            options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT) >= 100"))
         assertTrue(src.contains("R.id.widget_progress_fill"))
         assertTrue(File(repoRoot, "app/src/main/res/layout/widget_music_player.xml").readText().contains("@+id/widget_progress_fill"))
     }

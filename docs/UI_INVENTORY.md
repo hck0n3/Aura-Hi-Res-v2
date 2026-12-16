@@ -4959,16 +4959,26 @@ producto. Si el rediseño cambia iconografía, colores o nombres, hay que decidi
 
 ## 25.1 Widgets de pantalla de inicio (4)
 
-| Widget | Controles | Layout |
+Estilo nuevo desde la fila 1315 (dueño, 2026-12-16, maqueta «Widgets con el estilo nuevo»): **cristal oscuro** con
+esquinas de 28 dp (`drawable/aura_widget_glass.xml`, igual en modo claro, oscuro y Android 12+), texto claro, botón de
+reproducir claro con el icono oscuro y los colores de Aura (`values/aura_widget_colors.xml`). Los 4 proveedores, sus
+clases, sus acciones y sus ids siguen iguales: los widgets ya puestos se repintan solos con el estilo nuevo.
+
+| Widget (tamaño) | Controles | Layout |
 |---|---|---|
-| **Reproductor de música** | Carátula (abre la app), título, artista, anterior, reproducir/pausar, siguiente, me gusta, barra de progreso | `res/layout/widget_music_player.xml` · `widget/MusicWidgetReceiver.kt:16` |
-| **Reproductor compacto (cuadrado)** | Carátula, reproducir/pausar | `res/layout/widget_compact_square.xml` |
-| **Reproductor compacto (ancho)** | Carátula, título, artista, reproducir/pausar, me gusta | `res/layout/widget_compact_wide.xml` |
-| **Tocadiscos** | Carátula, anterior, reproducir/pausar, siguiente | `res/layout/widget_turntable.xml` · `widget/TurntableWidgetReceiver.kt:15` |
-| **Listas de reproducción** | Mini reproductor (5 controles) + rejilla de tarjetas que navegan a `auto_playlist/liked`, `auto_playlist/downloaded`, `top_playlist/{id}`, `local_playlist/{id}`, `online_playlist/{id}` | `res/layout/widget_playlist.xml` · `widget/PlaylistWidgetReceiver.kt:22` · rutas `MainActivity.kt:1818-1838` |
-| **Reconocer música** (3 tamaños) | Botón de micrófono, carátula, título, artista | `res/layout/widget_recognizer_{tiny,compact,wide}.xml` · `widget/MusicRecognizerWidgetReceiver.kt:51` |
+| **Reproductor de música** (4×2 y más) | Carátula (abre la app), título, artista, **barra de progreso con forma de onda** (la parte escuchada toma el color de la carátula), anterior, reproducir/pausar, siguiente, me gusta | `res/layout/widget_music_player.xml` · `widget/MusicWidgetReceiver.kt:16` |
+| **Reproductor grande** (el mismo widget con 4 filas de alto o más) | Todo lo anterior + sección **«Cola»** con las 4 canciones siguientes (título y artista; tocar una abre la app) | `res/layout/widget_music_player.xml` (`widget_queue_section`) · `EchoMusicWidgetManager.showsQueue` |
+| **Carátula** (2×2; también el reproductor estrecho de cualquier alto) | Carátula a sangre (abre la app), título, artista, reproducir/pausar de cristal | `res/layout/widget_compact_square.xml` |
+| **Reproductor compacto (ancho)** (4×1) | Carátula, título, artista, me gusta, reproducir/pausar | `res/layout/widget_compact_wide.xml` |
+| **Tocadiscos** (2×2) | Disco con surcos y la carátula como etiqueta (abre la app), anterior, siguiente, reproducir/pausar. El disco **no gira**: un widget no se redibuja por fotograma (regla 7 de batería) | `res/layout/widget_turntable.xml` · `widget/TurntableWidgetReceiver.kt:15` |
+| **Listas de reproducción** | Mini reproductor (5 controles) + rejilla de tarjetas con portada redondeada y botón de reproducir que navegan a `auto_playlist/liked`, `auto_playlist/downloaded`, `top_playlist/{id}`, `local_playlist/{id}`, `online_playlist/{id}` | `res/layout/widget_playlist.xml` · `widget/PlaylistWidgetReceiver.kt:22` · rutas `MainActivity.kt:1818-1838` |
+| **Reconocer música «¿Qué suena?»** (3 tamaños) | Botón de micrófono turquesa→violeta con anillos al escuchar (a la izquierda), carátula, título, artista | `res/layout/widget_recognizer_{tiny,compact,wide}.xml` · `widget/MusicRecognizerWidgetReceiver.kt:51` |
 
 ⚠️ El widget **Tocadiscos** menciona «me gusta» en su descripción pero **su layout no cablea ese botón**.
+⚠️ De la maqueta no se añadieron (harían falta textos nuevos en 59 idiomas o acciones nuevas): los botones con texto
+«Me gusta»/«Pausa» del reproductor grande (son iconos), y en el widget de listas la cabecera «nombre · N canciones» y los
+botones «Reproducir»/«Aleatorio» de una sola lista (el widget sigue mostrando varias listas, cada una con su botón).
+El título del reconocedor sigue siendo el texto de siempre («Toca para identificar una canción»).
 
 ## 25.2 Mosaico de Ajustes rápidos
 

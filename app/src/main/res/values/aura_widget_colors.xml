@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Home-screen widgets in the new Aura style (owner-approved mockup «Widgets con el estilo nuevo», 2026-12-16).
+  Dark glass on every wallpaper and in light or dark mode alike, so these are fixed (no -night / -v31 variant):
+  the brand accents come from ui/newui/AuraPalette.kt and the playing cover tints the waveform at run time.
+-->
+<resources>
+    <color name="aura_widget_glass">#E00A101E</color>
+    <color name="aura_widget_glass_stroke">#1FFFFFFF</color>
+    <color name="aura_widget_on_ground">#EAF2FF</color>
+    <color name="aura_widget_text_secondary">#B8C6DC</color>
+    <color name="aura_widget_text_muted">#8FA0BA</color>
+    <color name="aura_widget_teal">#3FE7CE</color>
+    <color name="aura_widget_blue">#2FA6F0</color>
+    <color name="aura_widget_violet">#6A5BFF</color>
+    <color name="aura_widget_play_icon">#0A1020</color>
+    <color name="aura_widget_mic_icon">#061018</color>
+    <color name="aura_widget_wave_track">#40FFFFFF</color>
+    <color name="aura_widget_ghost_fill">#2EFFFFFF</color>
+    <color name="aura_widget_ghost_stroke">#38FFFFFF</color>
+    <color name="aura_widget_scrim">#D9040812</color>
+    <color name="aura_widget_vinyl">#0B0F18</color>
+    <color name="aura_widget_vinyl_groove">#1E2636</color>
+    <color name="aura_widget_ring_teal">#993FE7CE</color>
+    <color name="aura_widget_ring_blue">#802FA6F0</color>
+    <color name="aura_widget_ring_teal_low">#4D3FE7CE</color>
+    <color name="aura_widget_ring_blue_low">#262FA6F0</color>
+</resources>

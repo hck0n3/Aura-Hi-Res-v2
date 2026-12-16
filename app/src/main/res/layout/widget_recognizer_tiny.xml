@@ -1,11 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Music Recognizer Widget – Tiny (1×1) -->
-<!-- Only animated mic circle, no text -->
+<!--
+  Music Recognizer Widget – Tiny (1×1): only the mic with its rings, in the new Aura style (mockup 2026-12-16).
+  View ids read by MusicRecognizerWidgetReceiver (guard: WidgetLayoutIdsGuardTest).
+-->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_recognizer_tiny_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/widget_background"
+    android:background="@drawable/aura_widget_glass"
     android:theme="@style/Theme.Widget.echomusic">
 
     <!-- Pulse ring (behind the button) -->
@@ -14,14 +16,15 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:layout_gravity="center"
+        android:padding="2dp"
         android:src="@drawable/widget_mic_pulse_idle"
         android:contentDescription="@null" />
 
-    <!-- Mic circle button (centred, 56dp to leave room for pulse) -->
+    <!-- Mic circle button (centred, leaves room for the rings) -->
     <FrameLayout
         android:id="@+id/widget_recognizer_tiny_mic_container"
-        android:layout_width="50dp"
-        android:layout_height="50dp"
+        android:layout_width="44dp"
+        android:layout_height="44dp"
         android:layout_gravity="center"
         android:background="@drawable/widget_mic_button_bg">
 
@@ -29,9 +32,8 @@
             android:layout_width="24dp"
             android:layout_height="24dp"
             android:layout_gravity="center"
-            android:src="@drawable/ic_widget_mic"
+            android:src="@drawable/aura_widget_ic_mic"
             android:contentDescription="@string/widget_recognizer_mic_desc" />
-
     </FrameLayout>
 
 </FrameLayout>

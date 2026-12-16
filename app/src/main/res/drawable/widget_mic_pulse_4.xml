@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Mic pulse ring – frame 4 (ring at outer edge, low opacity – about to reset) -->
+<!-- Mic pulse ring – frame 4 of 4 (teal and blue rings growing out of the button, as in the mockup) -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="ring"
     android:useLevel="false"
-    android:innerRadius="26dp"
-    android:thickness="1dp">
-    <solid android:color="@color/widget_mic_pulse_ring_fade" />
-    <size android:width="56dp" android:height="56dp" />
+    android:innerRadius="37dp"
+    android:thickness="2dp">
+    <solid android:color="@color/aura_widget_ring_blue_low" />
+    <size android:width="80dp" android:height="80dp" />
 </shape>

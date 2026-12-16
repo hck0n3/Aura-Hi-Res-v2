@@ -56,14 +56,14 @@
         <item name="android:layout_gravity">bottom|end</item>
         <item name="android:layout_marginEnd">3dp</item>
         <item name="android:layout_marginBottom">3dp</item>
-        <item name="android:background">@drawable/widget_play_button_circular</item>
+        <item name="android:background">@drawable/aura_widget_play_circle</item>
     </style>
 
     <style name="MetrolistPlaylistWidgetCardPlayIcon">
         <item name="android:layout_width">15dp</item>
         <item name="android:layout_height">15dp</item>
         <item name="android:layout_gravity">center</item>
-        <item name="android:src">@drawable/ic_widget_play_low</item>
+        <item name="android:src">@drawable/aura_widget_ic_play</item>
         <item name="android:contentDescription">@string/play</item>
     </style>
 
@@ -72,10 +72,39 @@
         <item name="android:layout_height">wrap_content</item>
         <item name="android:layout_marginTop">5dp</item>
         <item name="android:textSize">10sp</item>
-        <item name="android:textColor">@color/widget_text_primary</item>
+        <item name="android:textColor">@color/aura_widget_on_ground</item>
         <item name="android:maxLines">2</item>
         <item name="android:ellipsize">end</item>
         <item name="android:gravity">center</item>
         <item name="android:includeFontPadding">false</item>
+    </style>
+
+    <!-- Music player widget at 4x4: one row of the «Cola» section (widget_music_player.xml). -->
+    <style name="AuraWidgetQueueRow">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">8dp</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:visibility">gone</item>
+    </style>
+
+    <style name="AuraWidgetQueueTitle">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/aura_widget_on_ground</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+    </style>
+
+    <style name="AuraWidgetQueueArtist">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">1dp</item>
+        <item name="android:textSize">12sp</item>
+        <item name="android:textColor">@color/aura_widget_text_secondary</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
     </style>
 </resources>

@@ -1,73 +1,80 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Turntable Widget - Circular design with play and navigation buttons -->
+<!--
+  Turntable widget, 2x2 (mockup «Tocadiscos 2×2», 2026-12-16): a grooved record on dark glass with the playing cover
+  as its label. The record is static: widgets are never redrawn per frame (battery rule 7).
+  View ids read by EchoMusicWidgetManager (guard: WidgetLayoutIdsGuardTest).
+-->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@android:id/background"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:padding="4dp"
+    android:background="@drawable/aura_widget_glass"
     android:theme="@style/Theme.Widget.echomusic">
 
-    <!-- Album Art - circular bitmap set programmatically -->
     <ImageView
-        android:id="@+id/widget_turntable_album_art"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:layout_gravity="center"
+        android:layout_margin="12dp"
         android:scaleType="fitCenter"
-        android:src="@drawable/widget_vinyl_empty"
+        android:src="@drawable/aura_widget_vinyl"
+        android:contentDescription="@null" />
+
+    <!-- Record label: the playing cover as a circle (opens the app) -->
+    <ImageView
+        android:id="@+id/widget_turntable_album_art"
+        android:layout_width="50dp"
+        android:layout_height="50dp"
+        android:layout_gravity="center"
+        android:scaleType="centerCrop"
+        android:src="@drawable/aura_widget_vinyl_label"
         android:contentDescription="@string/album_art" />
 
-    <!-- Navigation Buttons Container - Top Right (Previous & Next) -->
     <LinearLayout
         android:layout_width="wrap_content"
-        android:layout_height="36dp"
+        android:layout_height="32dp"
         android:layout_gravity="top|end"
-        android:layout_marginTop="20dp"
-        android:layout_marginEnd="6dp"
+        android:layout_marginTop="8dp"
+        android:layout_marginEnd="8dp"
         android:orientation="horizontal"
-        android:background="@drawable/widget_turntable_nav_bg"
+        android:background="@drawable/aura_widget_ghost_pill"
         android:gravity="center_vertical">
 
-        <!-- Previous Button -->
         <ImageButton
             android:id="@+id/widget_turntable_prev_button"
-            android:layout_width="36dp"
+            android:layout_width="32dp"
             android:layout_height="match_parent"
             android:padding="8dp"
             android:scaleType="fitCenter"
             android:background="@android:color/transparent"
-            android:src="@drawable/ic_widget_skip_previous"
+            android:src="@drawable/aura_widget_ic_prev"
             android:contentDescription="@string/previous" />
 
-        <!-- Next Button -->
         <ImageButton
             android:id="@+id/widget_turntable_next_button"
-            android:layout_width="36dp"
+            android:layout_width="32dp"
             android:layout_height="match_parent"
             android:padding="8dp"
             android:scaleType="fitCenter"
             android:background="@android:color/transparent"
-            android:src="@drawable/ic_widget_skip_next"
+            android:src="@drawable/aura_widget_ic_next"
             android:contentDescription="@string/next" />
-
     </LinearLayout>
 
-    <!-- Play Button - Bottom Left -->
     <FrameLayout
         android:id="@+id/widget_turntable_play_container"
-        android:layout_width="44dp"
-        android:layout_height="44dp"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
         android:layout_gravity="bottom|start"
-        android:layout_marginBottom="12dp"
-        android:layout_marginStart="12dp"
-        android:background="@drawable/widget_turntable_play_bg">
+        android:layout_marginBottom="8dp"
+        android:layout_marginStart="8dp"
+        android:background="@drawable/aura_widget_play_circle">
 
         <ImageView
             android:id="@+id/widget_turntable_play_pause"
-            android:layout_width="22dp"
-            android:layout_height="22dp"
+            android:layout_width="18dp"
+            android:layout_height="18dp"
             android:layout_gravity="center"
-            android:src="@drawable/ic_widget_play_secondary"
+            android:src="@drawable/aura_widget_ic_play"
             android:contentDescription="@string/play_pause" />
     </FrameLayout>
 
