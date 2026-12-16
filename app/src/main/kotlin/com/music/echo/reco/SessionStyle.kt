@@ -76,7 +76,11 @@ object SessionStyle {
         else -> false
     }
 
-    /** The ids of the songs the user KEPT that fit the session, newest first, at most [max]: what the next batches may seed from. */
+    /**
+     * The ids of the songs the user KEPT that fit the session, newest first, at most [max]: what the next batches may seed from.
+     * Row 1426: a song the smart queue put there seeds only when its style is PROVEN one of the session's (or it is one of the
+     * context's own artists), never on its family alone: its radio is where the drift comes from.
+     */
     fun keptSeeds(
         plays: List<Play>,
         styles: Set<String>?,
@@ -85,6 +89,7 @@ object SessionStyle {
         max: Int = KEPT_SEEDS,
     ): List<String> = plays.asReversed().asSequence()
         .filter { it.kept && fits(it, styles, families, ownArtists) }
+        .filter { it.chosen || (styles != null && it.style in styles) || (it.artistKey != null && it.artistKey in ownArtists) }
         .map { it.id }
         .distinct()
         .take(max)
@@ -92,11 +97,12 @@ object SessionStyle {
 
     /**
      * The song a re-seed of a one-song queue grows from once its anchor is spent: a kept, fitting song not used yet ([used]: the seeds
-     * already spent, the anchor among them); else [current], the song the re-seed used before row 1410 — row 1415: never a kept song
-     * whose radio is already spent (with the fillers' styles unknown, the anchor is often the only kept song that fits).
+     * already spent, the anchor among them) — row 1415: a spent one only when every kept song is spent. Row 1422: then [current] only
+     * when it is one of [kept], else the newest kept song: [current] may be a filler the gate let in, and its radio is the drift.
+     * [current] only when nothing was kept yet (the song the re-seed used before row 1410).
      */
     fun driftProofSeed(current: String?, kept: List<String>, used: Set<String>): String? =
-        kept.firstOrNull { it !in used } ?: current
+        kept.firstOrNull { it !in used } ?: current?.takeIf { it in kept } ?: kept.firstOrNull() ?: current
 
     /** A song already queued by the gate, as the tail check sees it. */
     data class Queued(val id: String, val style: String?, val ownArtist: Boolean)

@@ -57,14 +57,18 @@ class SessionStyleWiringTest {
         val drop = gate.substringAfter("private suspend fun MusicService.dropQueuedOffStyle(").substringBefore("\n}\n")
         // Only songs the gate added, never the next one (preload / crossfade), only for this queue, counts in the log.
         assertTrue(drop.contains("filter { it.mediaId in st.gatedIds }"))
-        assertTrue(drop.contains("player.currentMediaItemIndex + 2 until player.mediaItemCount"))
-        assertTrue(drop.contains("downTo player.currentMediaItemIndex + 2"))
-        // Row 1416: in shuffle the next song is the player's next index, spared too; the session's styles are read when the answer lands.
-        assertTrue(drop.contains("(player.currentMediaItemIndex + 2 until player.mediaItemCount).filter { it != next }"))
-        assertTrue(drop.contains("if (i != next && player.getMediaItemAt(i).mediaId in drop) {"))
-        assertTrue(drop.contains("val next = player.nextMediaItemIndex"))
-        assertTrue(drop.contains("val styles = st.lockedStyles?.takeIf { it.isNotEmpty() }?.let {"))
-        assertTrue(drop.contains("StyleContinuity.applyOverride(StyleContinuity.Target(it, null, false), st.override).styles"))
+        // Row 1423 (replaces row 1416's index walk): the songs after the next one in PLAY order (shuffle-aware), the next one spared.
+        assertTrue(drop.contains("indicesInPlayOrder(forward = true).orEmpty().drop(1)"))
+        assertTrue(drop.contains("val removed = removeQueuedAfterCurrent(drop, spareNext = true)"))
+        assertFalse(drop.contains("player.currentMediaItemIndex + 2"))
+        // Row 1424 (replaces row 1416's guard): the session's styles are read when the answer lands, and an exact correction of the
+        // user judges even when the queue locked no style yet.
+        assertTrue(drop.contains("StyleContinuity.Target(st.lockedStyles?.takeIf { it.isNotEmpty() }, null, false),\n        st.override,"))
+        assertFalse(drop.contains("val styles = st.lockedStyles?.takeIf { it.isNotEmpty() }?.let {"))
+        val remove = gate.substringAfter("private fun MusicService.removeQueuedAfterCurrent(").substringBefore("\n}\n")
+        assertTrue(remove.contains("val upcoming = indicesInPlayOrder(forward = true) ?: return 0"))
+        assertTrue(remove.contains("upcoming.filter { !(spareNext && it == next) && player.getMediaItemAt(it).mediaId in ids }.sortedDescending()"))
+        assertTrue(main("playback/MusicService.kt").contains("internal fun indicesInPlayOrder(forward: Boolean): List<Int>? {"))
         assertTrue(gate.contains("if (learned > 0) dropQueuedOffStyle(generation, ownArtists)"))
         assertTrue(drop.contains("if (queueGeneration != generation) return@withContext"))
         assertTrue(drop.contains("\"STYLE_GATE off-style queued songs left the queue: removed=%d of %d\""))
@@ -91,6 +95,45 @@ class SessionStyleWiringTest {
         assertTrue(engine.contains("                    seedVideoId, exactStyle.keptSeeds, contextSeedHistory + listOfNotNull(radioAnchorId),"))
         assertTrue(engine.split("if (contextSeedHistoryPool !== radioSeedPool || contextSeedHistoryGeneration != queueGeneration) {").size == 3)
         assertFalse(engine.contains("if (contextSeedHistoryPool !== radioSeedPool) {"))
+    }
+
+    // Row 1419 (owner 2026-12-16: «que no se desvíe nunca»): only what the USER chose may lock or widen the session's styles.
+    @Test
+    fun `only the user's own songs heard to the end lock the queue's styles`() {
+        val gate = main("playback/ExactStyleGate.kt")
+        assertTrue(gate.contains("val heardToTheEnd = sessionPlays.filter { it.kept && it.chosen }.mapNotNullTo(HashSet()) { p ->"))
+        assertTrue(gate.contains("p.style?.takeIf { it !in MusicStyle.YIELDING }"))
+        assertTrue(gate.contains("heardToTheEnd = heardToTheEnd,"))
+        assertFalse(gate.contains("heardToTheEnd = st.confirmedStyles"))
+        assertTrue("the plays are read before the lock", gate.indexOf("val sessionPlays = st.recentPlays.map {") < gate.indexOf("val stable = if (requested != null) null"))
+        // confirmedStyles keeps only its skip-rejection exemption.
+        assertTrue(gate.contains("known !in st.confirmedStyles"))
+    }
+
+    // Row 1423.
+    @Test
+    fun `the user's correction re-judges the queue in play order and spares a preloaded next song`() {
+        val gate = main("playback/ExactStyleGate.kt")
+        val set = gate.substringAfter("internal fun MusicService.setExactStyleOverride(").substringBefore("\n}\n")
+        assertTrue(set.contains("val tail = indicesInPlayOrder(forward = true).orEmpty()"))
+        assertTrue(set.contains("val removed = removeQueuedAfterCurrent(drop, spareNext = isCrossfading || fadingPlayer != null || secondaryPlayer != null)"))
+        assertTrue(set.contains("if (removed > 0 && nextAfter != nextBefore) scheduleCrossfade()"))
+        assertFalse(set.contains("downTo player.currentMediaItemIndex + 1"))
+    }
+
+    // Rows 1422, 1425 and 1427.
+    @Test
+    fun `every song the queue itself picks is marked, and an offline switch keeps the spent seeds`() {
+        val service = main("playback/MusicService.kt")
+        assertTrue(service.contains("queueAddedIds.addAll(build.fill.mapNotNull { it.mediaId })"))
+        assertTrue(service.contains("queueAddedIds.addAll(items.mapNotNull { it.mediaId }) // Row 1425: the queue's pick, not the user's"))
+        assertTrue(service.contains("(queue.automaticRadio || queue.isSongRadio || mixFromSong)"))
+        assertTrue(service.contains("(queue as? YouTubeQueue)?.metricsPlaylistId?.startsWith(\"RD\") == true"))
+        val swap = service.substringAfter("private fun applyOfflineSwap(").substringBefore("\n    }\n")
+        assertTrue(swap.contains("val historyKept = contextSeedHistoryGeneration == queueGeneration"))
+        assertTrue(swap.contains("if (historyKept) contextSeedHistoryGeneration = queueGeneration"))
+        val engine = main("playback/RadioContinuationEngine.kt")
+        assertTrue(engine.contains("radioSeed?.let { contextSeedHistory.add(it) }"))
     }
 
     @Test

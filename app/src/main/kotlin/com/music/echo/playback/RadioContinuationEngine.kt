@@ -1351,6 +1351,8 @@ fun MusicService.startRadioSeamlessly(
                 val items = radioPage(n) ?: break
                 if (items.isNotEmpty() && appendSeed(items)) {
                     currentQueue = radioQueue
+                    // Row 1422: its radio is spent too, so the next re-seed grows from another kept song.
+                    radioSeed?.let { contextSeedHistory.add(it) }
                     exactStyle.fallbackLanded = true
                     Timber.tag(TAG).i("RADIO_YOUTUBE_AUTOPLAY landed page=%d level=%d", n + 1, level)
                     return@runCatching true
