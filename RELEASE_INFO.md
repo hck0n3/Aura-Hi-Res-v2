@@ -10,6 +10,7 @@ Sobre la 2.0.75. Se instala encima, sin desinstalar nada, y conserva tus datos y
 - 4. **Canciones que se quedaban atascadas:** si una vía de YouTube falla dos veces seguidas, Aura prueba otra en vez de insistir.
 - 5. **Mini reproductor de cristal:** ahora se ve de cristal en todas las pantallas, también en Ajustes.
 - 6. **Inicio más rápido:** la animación del logo dura menos de un segundo, en silencio, y se abre hacia la app.
+- 7. **Canciones a la primera:** si YouTube rechaza un tipo de enlace en varias canciones, Aura empieza las siguientes directamente por la vía que funciona.
 
 ## Beta 3
 

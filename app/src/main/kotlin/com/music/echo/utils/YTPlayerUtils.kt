@@ -292,6 +292,7 @@ object YTPlayerUtils {
     private fun startEarlyNewPipe(videoId: String): EarlyNewPipe? = synchronized(newPipeScope) {
         val dropped = droppedNewPipeStillRunning
         when {
+            NewPipeRefusals.demoted() -> null // row 1584 (battery): its link would not be taken
             dropped == null || !dropped.job.isActive -> EarlyNewPipe(EarlyExtraction(videoId))
             dropped.videoId == videoId -> {
                 droppedNewPipeStillRunning = null
@@ -2365,8 +2366,28 @@ object YTPlayerUtils {
         // rescue ([refusedTwice]) nor stops a second refusal inside it from starting the 30-min skip.
         private val retrySkipUntil = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
+        /**
+         * Row 1584 (owner, 2.0.76-beta3: «algunas canciones tengo que ponerlas dos veces … que empiece con la mejor opción
+         * siempre … como Metrolist»): Metrolist's `ClientHealthTracker` puts a client that fails on several songs behind the
+         * healthy ones for every song for 10 min. Here: extractor links refused on two different songs within
+         * [REFUSAL_WINDOW_MS] make every song start with its /player link for [DEMOTE_MS]; the extractor rescue keeps its try.
+         */
+        @Volatile private var demotedUntil = 0L
+        private const val DEMOTE_MS = 10 * 60_000L
+
+        fun demoted(nowMs: Long = SystemClock.elapsedRealtime()): Boolean = demotedUntil > nowMs
+
+        /** Row 1584: a new network gives a new IP; what was learnt on the old one is forgotten. */
+        fun forgetDemotion() {
+            demotedUntil = 0L
+        }
+
         fun note(videoId: String, nowMs: Long = SystemClock.elapsedRealtime()) {
             prune(nowMs)
+            if (lastRefusalAt.any { (id, at) -> id != videoId && nowMs - at < REFUSAL_WINDOW_MS }) {
+                if (!demoted(nowMs)) Timber.tag("YTPlayerUtils").i("NEWPIPE_DEMOTED all songs for %d min", DEMOTE_MS / 60_000L)
+                demotedUntil = nowMs + DEMOTE_MS
+            }
             val previous = lastRefusalAt.put(videoId, nowMs)
             if (previous != null && nowMs - previous < REFUSAL_WINDOW_MS && !refusedTwice(videoId, nowMs)) {
                 skipUntil[videoId] = nowMs + SKIP_MS
@@ -2376,7 +2397,7 @@ object YTPlayerUtils {
 
         /** The extractor is not asked for [videoId]'s link: refused twice, or inside the in-place retry window. */
         fun skip(videoId: String, nowMs: Long = SystemClock.elapsedRealtime()): Boolean =
-            refusedTwice(videoId, nowMs) || (retrySkipUntil[videoId] ?: 0L) > nowMs
+            refusedTwice(videoId, nowMs) || (retrySkipUntil[videoId] ?: 0L) > nowMs || demoted(nowMs)
 
         /** Row 1457: only the 30-min "refused twice" state; one transient refusal still leaves the rescue its try. */
         fun refusedTwice(videoId: String, nowMs: Long = SystemClock.elapsedRealtime()): Boolean =

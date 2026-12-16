@@ -5525,6 +5525,7 @@ class MusicService :
         if (prevNetwork == null || prevNetwork == now) return
         iad1tya.echo.music.utils.YTPlayerUtils.ClientRefusals.clearAll()
         freshLinkRefusals.clear() // row 1572: a refusal on the old network does not make the first one here a second
+        iad1tya.echo.music.utils.YTPlayerUtils.NewPipeRefusals.forgetDemotion() // row 1584
         val keep = player.currentMediaItem?.mediaId
         val before = songUrlCache.size
         songUrlCache.keys.removeAll { it != keep && it != "yt-video-$keep" }

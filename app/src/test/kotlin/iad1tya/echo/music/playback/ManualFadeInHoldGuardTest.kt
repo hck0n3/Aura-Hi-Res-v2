@@ -60,6 +60,20 @@ class ManualFadeInHoldGuardTest {
     }
 
     @Test
+    fun `extractor links refused on two songs make every song start with its player link`() {
+        // Row 1584 (owner: «que empiece con la mejor opción siempre … como Metrolist»).
+        val r = iad1tya.echo.music.utils.YTPlayerUtils.NewPipeRefusals
+        r.forgetDemotion()
+        r.note("aaaaaaaaaaa", nowMs = 1_000_000L)
+        assertTrue(!r.demoted(1_000_001L))
+        r.note("bbbbbbbbbbb", nowMs = 1_060_000L)
+        assertTrue(r.demoted(1_060_001L))
+        assertTrue(r.skip("ccccccccccc", nowMs = 1_060_001L))
+        assertTrue(!r.demoted(1_060_000L + 10 * 60_000L + 1L))
+        r.forgetDemotion()
+    }
+
+    @Test
     fun `a manual change kept on one player is traced`() {
         assertTrue(main("playback/ManualCrossfadeEngine.kt").contains("\"manual-one-player\""))
     }
