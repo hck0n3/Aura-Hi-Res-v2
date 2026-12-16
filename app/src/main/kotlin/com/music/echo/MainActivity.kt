@@ -2349,8 +2349,12 @@ class MainActivity : ComponentActivity() {
                 // The app-content layer glass surfaces sample from. Only recorded into while glass is
                 // globally enabled (see the conditional layerBackdrop on the NavHost below), so the
                 // default-OFF path costs nothing.
+                // Row 1520: one backdrop for the whole session. `baseBg` follows the cover (dynamic theme): captured directly, each
+                // song built a NEW backdrop, which gets its position only from the NavHost's next layout, so until then every glass
+                // sampling it (bar, circles, mini) drew nothing. The colour is read when the layer records instead.
+                val baseBgNow = androidx.compose.runtime.rememberUpdatedState(baseBg)
                 val appBackdrop = rememberLayerBackdrop {
-                    drawRect(baseBg)
+                    drawRect(baseBgNow.value)
                     drawContent()
                 }
 
