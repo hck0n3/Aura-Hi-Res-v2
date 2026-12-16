@@ -19,6 +19,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.indication
 import iad1tya.echo.music.devicesync.RemotePlayback
+import iad1tya.echo.music.playback.seekToNextSongManually
 import iad1tya.echo.music.echomusic.AudioDeviceBottomSheet
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -1230,7 +1231,7 @@ fun AuraMiniPlayer(
                                     if (skipPreviousNow) iad1tya.echo.music.devicesync.RemotePlayback.previousOrLocal { playerConnection.seekToPreviousMediaItem() }
                                 } else {
                                     ActionLog.tap(ActionId.MINI_SWIPE_NEXT)
-                                    if (skipNextNow) iad1tya.echo.music.devicesync.RemotePlayback.nextOrLocal { playerConnection.player.seekToNext() }
+                                    if (skipNextNow) iad1tya.echo.music.devicesync.RemotePlayback.nextOrLocal { playerConnection.service.seekToNextSongManually() }
                                 }
                             }
                             scope.launch { offsetX.animateTo(0f, settleSpec) }
@@ -1257,7 +1258,7 @@ fun AuraMiniPlayer(
                                 add(
                                     CustomAccessibilityAction(nextLabel) {
                                         ActionLog.tap(ActionId.MINI_NEXT)
-                                        iad1tya.echo.music.devicesync.RemotePlayback.nextOrLocal { playerConnection.player.seekToNext() }
+                                        iad1tya.echo.music.devicesync.RemotePlayback.nextOrLocal { playerConnection.service.seekToNextSongManually() }
                                         true
                                     },
                                 )
@@ -1745,7 +1746,7 @@ fun AuraMiniPlayer(
                         onClick = {
                             ActionLog.tap(ActionId.MINI_NEXT)
                             if (bitChordTransport) nextMotion.onTap()
-                            iad1tya.echo.music.devicesync.RemotePlayback.nextOrLocal { playerConnection.player.seekToNext() }
+                            iad1tya.echo.music.devicesync.RemotePlayback.nextOrLocal { playerConnection.service.seekToNextSongManually() }
                         },
                         enabled = nextEnabled,
                         interactive = gesturesEnabled,

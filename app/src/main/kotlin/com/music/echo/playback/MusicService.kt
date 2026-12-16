@@ -743,7 +743,7 @@ class MusicService :
         player.addMediaItem(0, item)
         if (originalQueueSize > 0) originalQueueSize++
         if (order != null) setShuffleOrderAsItWas(IntArray(order.size + 1) { if (it == 0) 0 else order[it - 1] + 1 })
-        player.seekToDefaultPosition(0)
+        manualSongChange({ true }) { player.seekToDefaultPosition(0) } // row 1306
         return true
     }
 
@@ -825,7 +825,7 @@ class MusicService :
      * Review P5: inside a Listen Together room the local player belongs to the room (row 617) and remote mode stands down at the
      * engine's next evaluation; until then the remote-mode guards must not block the room's own play (a guest's first sync).
      */
-    private val inListenRoom: Boolean
+    internal val inListenRoom: Boolean
         get() = ::listenTogetherManager.isInitialized && listenTogetherManager.isInRoom
 
     /**
@@ -1060,6 +1060,9 @@ class MusicService :
     @Volatile private var fadeOnManualChangeHint: Boolean = true
 
     internal var manualFadeInJob: Job? = null
+    // Row 1306: the manual «Transición DJ» (ManualDjTransitionEngine.kt) and the skip waiting for its fade-out. Main thread.
+    internal var manualDjJob: Job? = null
+    internal var manualDjPending: (() -> Unit)? = null
 
     /**
      * `elapsedRealtime` of the last IN-PLACE source swap of the current track (song↔video, see
@@ -13848,13 +13851,13 @@ class MusicService :
                 toggleLike()
             }
             MusicWidgetReceiver.ACTION_NEXT -> {
-                if (!routeWidgetTransport(ExternalTransportPolicy.Kind.NEXT)) player.seekToNext()
+                if (!routeWidgetTransport(ExternalTransportPolicy.Kind.NEXT)) seekToNextSongManually() // row 1306
                 updateWidgetUI(player.isPlaying)
             }
             MusicWidgetReceiver.ACTION_PREVIOUS -> {
                 // Row 988: never in remote mode or a Listen Together room, so the routing below still decides those.
                 if (!seekToSongBeforeQueue(restartsPastThreshold = true))
-                    if (!routeWidgetTransport(ExternalTransportPolicy.Kind.PREVIOUS)) player.seekToPrevious()
+                    if (!routeWidgetTransport(ExternalTransportPolicy.Kind.PREVIOUS)) seekToPreviousSongManually() // row 1306
                 updateWidgetUI(player.isPlaying)
             }
             MusicWidgetReceiver.ACTION_UPDATE_WIDGET -> {

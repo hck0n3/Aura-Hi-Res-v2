@@ -117,6 +117,8 @@ import iad1tya.echo.music.constants.CropAlbumArtKey
 import iad1tya.echo.music.constants.ListItemHeight
 import iad1tya.echo.music.constants.PlayerBackgroundStyle
 import iad1tya.echo.music.constants.QueueEditLockKey
+import iad1tya.echo.music.playback.seekToItemManually
+import iad1tya.echo.music.playback.seekToNextSongManually
 import iad1tya.echo.music.constants.ShowCommentButtonKey
 import iad1tya.echo.music.constants.SmartQueueFocusKey
 import iad1tya.echo.music.echomusic.AudioDeviceBottomSheet
@@ -1664,7 +1666,7 @@ private fun AuraAutomixRow(
             // Review C3: with another device controlled from here, neither the pool nor the mirror is touched (the service says why).
             if (at >= 0 && !playerConnection.service.refuseQueueEditInRemoteMode()) {
                 playerConnection.service.playNextAutomix(item, at)
-                playerConnection.player.seekToNext()
+                playerConnection.service.seekToNextSongManually() // row 1306
                 if (!isCasting) playerConnection.player.playWhenReady = true
             }
         },
@@ -1992,7 +1994,7 @@ private fun auraJumpToQueueWindow(
         }
     } else {
         if (!playerConnection.player.playWhenReady) iad1tya.echo.music.devicesync.RemotePlayback.noteUserStart("queue_row")
-        playerConnection.player.seekToDefaultPosition(window.firstPeriodIndex)
+        playerConnection.service.seekToItemManually(window.firstPeriodIndex) // row 1306
         playerConnection.player.playWhenReady = true
     }
 }

@@ -40,6 +40,7 @@ import coil3.compose.AsyncImage
 import iad1tya.echo.music.R
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.extensions.togglePlayPause
+import iad1tya.echo.music.playback.seekToNextSongManually
 import iad1tya.echo.music.ui.player.InlineLyricsView
 import kotlin.math.abs
 
@@ -91,7 +92,7 @@ fun AmbientModeScreen(navController: NavController) {
                             if (swipeThresholdX > 0) {
                                 iad1tya.echo.music.devicesync.RemotePlayback.previousOrLocal { playerConnection.seekToPreviousMediaItem() }
                             } else {
-                                iad1tya.echo.music.devicesync.RemotePlayback.nextOrLocal { playerConnection.player.seekToNext() }
+                                iad1tya.echo.music.devicesync.RemotePlayback.nextOrLocal { playerConnection.service.seekToNextSongManually() }
                             }
                         }
                         swipeThresholdX = 0f

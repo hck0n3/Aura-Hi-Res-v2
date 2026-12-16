@@ -56,10 +56,10 @@ class PreviousSongRecallTest {
         val previous = connection.substringAfter("fun seekToPrevious() {").substringBefore("override fun onPlaybackStateChanged")
         assertTrue(previous.contains("val songBeforeQueue = service.seekToSongBeforeQueue(restartsPastThreshold = true)"))
         assertTrue(previous.contains("if (!songBeforeQueue && (player.currentPosition > 3000 || !player.hasPreviousMediaItem())) {"))
-        assertTrue(previous.contains("if (!songBeforeQueue) player.seekToPrevious()"))
+        assertTrue(previous.contains("if (!songBeforeQueue) service.seekToPreviousSongManually() // row 1306"))
         assertTrue("remote and cast first, untouched", previous.indexOf("RemotePlayback.previous()) return") < previous.indexOf("seekToSongBeforeQueue"))
         assertTrue(previous.indexOf("castHandler.skipToPrevious()") < previous.indexOf("seekToSongBeforeQueue"))
-        assertTrue(previous.contains("if (!service.seekToSongBeforeQueue(restartsPastThreshold = false)) player.seekToPreviousMediaItem()"))
+        assertTrue(previous.contains("if (!service.seekToSongBeforeQueue(restartsPastThreshold = false)) service.seekToPreviousItemManually() // row 1306"))
 
         for (path in listOf("ui/newui/AuraShell.kt", "ui/player/Thumbnail.kt", "ui/screens/ambient/AmbientModeScreen.kt")) {
             val ui = main(path)
@@ -68,13 +68,13 @@ class PreviousSongRecallTest {
         }
 
         val service = main("playback/MusicService.kt")
-        assertTrue(service.contains("if (!seekToSongBeforeQueue(restartsPastThreshold = true))\n                    if (!routeWidgetTransport(ExternalTransportPolicy.Kind.PREVIOUS)) player.seekToPrevious()"))
+        assertTrue(service.contains("if (!seekToSongBeforeQueue(restartsPastThreshold = true))\n                    if (!routeWidgetTransport(ExternalTransportPolicy.Kind.PREVIOUS)) seekToPreviousSongManually() // row 1306"))
         val cb = main("playback/MediaLibrarySessionCallback.kt").substringAfter("override fun onPlayerCommandRequest(")
         val door = cb.indexOf("service.seekToSongBeforeQueue(restartsPastThreshold = playerCommand == androidx.media3.common.Player.COMMAND_SEEK_TO_PREVIOUS)")
         assertTrue("after the remote / guest routing", door > cb.indexOf("val route = ExternalTransportPolicy.route("))
         assertTrue(door < cb.indexOf("if (PHANTOM_PLAY_VETO_ENABLED &&"))
         assertTrue(main("MainActivity.kt").contains("\"prev\" -> if (!pc.service.seekToSongBeforeQueue(restartsPastThreshold = true)) pc.player.seekToPrevious()"))
-        assertTrue(main("devicesync/DeviceSyncEngine.kt").contains("\"prev\" -> onMain { if (!service.seekToSongBeforeQueue(restartsPastThreshold = true)) service.player.seekToPrevious() }"))
+        assertTrue(main("devicesync/DeviceSyncEngine.kt").contains("\"prev\" -> onMain { if (!service.seekToSongBeforeQueue(restartsPastThreshold = true)) service.seekToPreviousSongManually() } // Rows 988, 1306"))
     }
 
     @Test

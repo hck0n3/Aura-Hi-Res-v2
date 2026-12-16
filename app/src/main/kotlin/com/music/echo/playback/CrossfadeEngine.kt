@@ -276,6 +276,7 @@ import timber.log.Timber
  *    nada.
  */
 internal fun MusicService.fadeInOnManualChange() {
+    if (manualDjJob?.isActive == true) return // row 1306: the manual DJ transition already owns this change's volume
     manualFadeInJob?.cancel()
     if (!playerVolumeInitialized) return
     if (!ManualFadeIn.worthFading(isMuted.value, playerVolume.value)) return

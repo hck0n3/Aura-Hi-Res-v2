@@ -662,7 +662,7 @@ class PlayerConnection(
             }
             if (player.hasNextMediaItem()) {
                 if (!player.playWhenReady) iad1tya.echo.music.devicesync.RemotePlayback.noteUserStart("next")
-                player.seekToNext()
+                service.seekToNextSongManually() // row 1306
                 if (player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED) {
                     player.prepare()
                 }
@@ -733,7 +733,7 @@ class PlayerConnection(
                 player.playWhenReady = true
                 onRestartSong?.invoke()
             } else {
-                if (!songBeforeQueue) player.seekToPrevious()
+                if (!songBeforeQueue) service.seekToPreviousSongManually() // row 1306
                 if (player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED) {
                     player.prepare()
                 }
@@ -750,7 +750,7 @@ class PlayerConnection(
      * same door as [seekToPrevious] for the song from before a new queue; otherwise exactly `player.seekToPreviousMediaItem()`.
      */
     fun seekToPreviousMediaItem() {
-        if (!service.seekToSongBeforeQueue(restartsPastThreshold = false)) player.seekToPreviousMediaItem()
+        if (!service.seekToSongBeforeQueue(restartsPastThreshold = false)) service.seekToPreviousItemManually() // row 1306
     }
 
     override fun onPlaybackStateChanged(state: Int) {
