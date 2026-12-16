@@ -53,6 +53,21 @@ class SongChangeCauseLogGuardTest {
     }
 
     @Test
+    fun `a stalled load is its own branch, not a sink error`() {
+        val service = main("playback/MusicService.kt")
+        val onError = service.substringAfter("override fun onPlayerError(error: PlaybackException) {\n        super.onPlayerError(error)")
+        val stuck = onError.indexOf("PlaybackErrorClassifier.isStuckBuffering(error) -> {")
+        assertTrue(stuck > onError.indexOf("PlaybackErrorClassifier.isAudioRendererError(error) -> {"))
+        assertTrue(onError.substring(stuck).substringBefore("return").contains("logErrorBranch(\"stuck\", mediaId, error)\n                handleStuckBuffering(mediaId)"))
+        val handler = main("playback/PlaybackErrorRecovery.kt").substringAfter("internal fun MusicService.handleStuckBuffering(mediaId: String?) {")
+            .substringBefore("\n}\n")
+        assertTrue(handler.contains("if (free) stuckFreeRetryId = mediaId else incrementRetryCount(mediaId)"))
+        assertTrue(handler.contains("\"STUCK id=%s free=%b\", iad1tya.echo.music.utils.LogRedaction.forLog(mediaId), free"))
+        assertTrue("same position", handler.contains("internalSeek { player.seekTo(currentIndex, currentPosition) }"))
+        for (sinkStep in listOf("player.pause()", "delay(")) assertTrue(sinkStep, !handler.contains(sinkStep))
+    }
+
+    @Test
     fun `a failed crossfade song says which and why`() {
         val service = main("playback/MusicService.kt")
         val listener = service.substringAfter("internal val secondaryPlayerListener = object : Player.Listener {").substringBefore("secondaryPlayer?.stop()")

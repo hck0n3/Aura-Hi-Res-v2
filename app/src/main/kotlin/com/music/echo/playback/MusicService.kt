@@ -2292,6 +2292,8 @@ class MusicService :
 
 
     internal var currentMediaIdRetryCount = mutableMapOf<String, Int>()
+    // Row 1456: main thread. The id whose last stall (StuckPlayerException) took the free re-prepare; see handleStuckBuffering.
+    internal var stuckFreeRetryId: String? = null
     internal val MAX_RETRY_PER_SONG = 3
     internal val RETRY_DELAY_MS = 1000L
 
@@ -11266,6 +11268,11 @@ class MusicService :
                 Timber.tag(TAG).d("AudioTrack error detected (${error.errorCode}), performing safe recovery")
                 logErrorBranch("renderer", mediaId, error)
                 handleAudioRendererError(mediaId)
+                return
+            }
+            PlaybackErrorClassifier.isStuckBuffering(error) -> {
+                logErrorBranch("stuck", mediaId, error)
+                handleStuckBuffering(mediaId)
                 return
             }
             PlaybackErrorClassifier.isRangeNotSatisfiableError(error) -> {

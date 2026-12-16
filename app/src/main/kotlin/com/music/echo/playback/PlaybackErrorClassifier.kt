@@ -241,8 +241,20 @@ object PlaybackErrorClassifier {
         return false
     }
 
+    /**
+     * Row 1456: media3 1.11's own stall detector (ExoPlayerImplInternal: BUFFERING for 4 s with nothing loading and too little
+     * buffered) throws a [androidx.media3.common.util.StuckPlayerException], an IllegalStateException, so it arrives as
+     * ERROR_CODE_FAILED_RUNTIME_CHECK — the code [isAudioRendererError] takes for a sink failure. It is a stalled load, not
+     * the sink: it gets its own recovery (MusicService.handleStuckBuffering).
+     */
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    fun isStuckBuffering(error: PlaybackException): Boolean =
+        error.errorCode == PlaybackException.ERROR_CODE_FAILED_RUNTIME_CHECK &&
+            error.cause is androidx.media3.common.util.StuckPlayerException
+
     /** The SINK failed (AudioTrack), not the source. Recovery is a safe player re-create, never a cache purge. */
     fun isAudioRendererError(error: PlaybackException): Boolean {
+        if (isStuckBuffering(error)) return false // row 1456
         return error.errorCode == PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED ||
             error.errorCode == PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED ||
             (error.cause as? PlaybackException)?.errorCode == PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED ||
