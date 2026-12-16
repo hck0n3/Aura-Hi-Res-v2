@@ -179,12 +179,31 @@ class SessionStyleTest {
         assertEquals("m3", SessionStyle.driftProofSeed("filler", kept, emptySet()))
         assertEquals("u1", SessionStyle.driftProofSeed("filler", kept, setOf("m3")))
         assertEquals("filler", SessionStyle.driftProofSeed("filler", emptyList(), emptySet()))
-        // Row 1415: every kept seed already spent (the anchor among them): the previous seeding, never a spent radio again.
-        assertEquals("filler", SessionStyle.driftProofSeed("filler", listOf("anchor"), setOf("anchor")))
-        assertEquals("filler", SessionStyle.driftProofSeed("filler", kept, kept.toSet()))
+        // Row 1422 (supersedes row 1415's fallback): every kept seed already spent (the anchor among them): never the filler playing
+        // now, whose radio is the drift; the playing song only when it is one of the kept ones, else the newest kept one.
+        assertEquals("anchor", SessionStyle.driftProofSeed("filler", listOf("anchor"), setOf("anchor")))
+        assertEquals("m3", SessionStyle.driftProofSeed("filler", kept, kept.toSet()))
+        assertEquals("u1", SessionStyle.driftProofSeed("u1", kept, kept.toSet()))
         // With the style unknown the family decides; with nothing known only the own artists seed.
         assertEquals(listOf("m3", "s1", "m1"), SessionStyle.keptSeeds(plays, null, setOf(MusicStyle.FAMILY_TROPICAL), emptySet()))
         assertTrue(SessionStyle.keptSeeds(plays, null, emptySet(), emptySet()).isEmpty())
+    }
+
+    @Test
+    fun `a song the smart queue added seeds only when its style is proven the session's`() {
+        val plays = listOf(
+            play("m1", "merengue"), // the user's
+            play("f-merengue", "merengue", chosen = false), // a filler proven merengue
+            play("f-salsa", "salsa", chosen = false), // a filler of the same family, another sub-genre
+            play("f-unknown", null, family = MusicStyle.FAMILY_TROPICAL, chosen = false), // a filler known only by its family
+            play("f-own", null, artist = "seed artist", chosen = false), // a filler by the context's own artist
+        )
+        // Row 1426: by the family alone (style unknown) only what the user chose seeds.
+        assertEquals(listOf("m1"), SessionStyle.keptSeeds(plays, null, setOf(MusicStyle.FAMILY_TROPICAL), emptySet()))
+        assertEquals(
+            listOf("f-own", "f-merengue", "m1"),
+            SessionStyle.keptSeeds(plays, setOf("merengue"), setOf(MusicStyle.FAMILY_TROPICAL), setOf("seed artist")),
+        )
     }
 
     @Test
