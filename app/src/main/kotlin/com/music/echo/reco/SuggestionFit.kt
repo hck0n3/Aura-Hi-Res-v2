@@ -133,7 +133,7 @@ object SuggestionFit {
     /**
      * MATCH when [candidate] plainly belongs to what [profile] reads (its style or language, one of the list's artists, a Christian
      * song in a Christian list), OFF when it plainly does not, else UNKNOWN. Only POSITIVE evidence counts either way: an unknown
-     * style, language, year or faith is never held against a song. Pure.
+     * style, language, year or faith is never held against a song, and a known year only orders. Pure.
      */
     fun verdictOf(profile: Profile, candidate: Entry): StyleContinuity.Verdict {
         if (!profile.judges) return StyleContinuity.Verdict.UNKNOWN
@@ -150,7 +150,8 @@ object SuggestionFit {
                 language = languageOf(profile.knowledge, candidate),
                 ownArtist = false,
                 fromSearch = false,
-                year = candidate.year,
+                // Review 2026-12-16: the era only ORDERS here, as in the smart queue ([outsideEra] in [order]); it never excludes.
+                year = null,
             ),
         )
         if (verdict == StyleContinuity.Verdict.OFF) return StyleContinuity.Verdict.OFF
@@ -167,7 +168,15 @@ object SuggestionFit {
         }
         // ...and only a song PROVEN Christian is held back from a list known to be secular.
         if (profile.secular && provenChristian(profile, candidate)) return StyleContinuity.Verdict.OFF
+        // A KNOWN year outside the list's era is never ranked first; an unknown one says nothing.
+        if (result == StyleContinuity.Verdict.MATCH && outsideEra(profile, candidate)) result = StyleContinuity.Verdict.UNKNOWN
         return result
+    }
+
+    /** True when [candidate]'s known year is outside [profile]'s era. Pure. */
+    private fun outsideEra(profile: Profile, candidate: Entry): Boolean {
+        val era = profile.target.era ?: return false
+        return candidate.year?.let { it !in era } == true
     }
 
     /** True unless [candidate] plainly does not belong to what [profile] reads. Pure. */
@@ -187,6 +196,7 @@ object SuggestionFit {
                 else -> 1
             }
         }
-        return ids.sortedWith(compareBy<String>({ group(it) }, { ranks[it] }))
+        val outside = ids.filterTo(HashSet()) { id -> entryOf(id)?.let { outsideEra(profile, it) } == true }
+        return ids.sortedWith(compareBy<String>({ group(it) }, { ranks[it] }, { it in outside }))
     }
 }

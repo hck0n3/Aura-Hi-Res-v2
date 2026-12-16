@@ -99,14 +99,19 @@ class SuggestionFitTest {
     }
 
     @Test
-    fun `the list's years keep out a song known to be from another era, an unknown year is never judged`() {
+    fun `the list's years only order, never keep a song out, and an unknown year is never judged`() {
         val list = listOf(
             n("Salsa uno", "A", "Al1", 1984), n("Salsa dos", "B", "Al2", 1986), n("Salsa tres", "C", "Al3", 1987),
             n("Salsa cuatro", "D", "Al4", 1990), n("Salsa cinco", "E", "Al4", 1990),
         )
         val profile = SuggestionFit.profileOf(list, emptyMap())
         assertTrue(profile.target.era != null)
-        assertFalse(SuggestionFit.fits(profile, n("Otra salsa", "Z", year = 2020)))
+        // Review 2026-12-16: the era only ORDERS (as in the smart queue): another era is never first, but never left out.
+        assertTrue(SuggestionFit.fits(profile, n("Otra salsa", "Z", year = 2020)))
+        assertEquals(StyleContinuity.Verdict.UNKNOWN, SuggestionFit.verdictOf(profile, n("Otra salsa", "Z", year = 2020)))
+        assertEquals(StyleContinuity.Verdict.MATCH, SuggestionFit.verdictOf(profile, n("Otra salsa", "Z", year = 1988)))
+        val byId = mapOf("new" to n("Tema", "Z1", year = 2020), "same" to n("Tema", "Z2", year = 1988), "none" to n("Tema", "Z3"))
+        assertEquals(listOf("same", "none", "new"), SuggestionFit.order(profile, listOf("new", "same", "none")) { byId[it] })
         assertTrue(SuggestionFit.fits(profile, n("Otra salsa", "Z", year = 1988)))
         assertTrue(SuggestionFit.fits(profile, n("Otra salsa", "Z")))
         // Years alone do not make a list readable (nothing else would be judged).

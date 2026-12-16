@@ -296,8 +296,8 @@ constructor(
         song.album?.title,
         year = iad1tya.echo.music.reco.SuggestionFit.trustedYear(
             song.album?.title,
-            song.album?.year ?: song.song.year
-                ?: iad1tya.echo.music.playlistimport.MusicRequestEraYears.yearOf(song.id, song.album?.id, song.album?.title),
+            // Review 2026-12-16: never the song's own year field, which for a YouTube song may be its upload year.
+            song.album?.year ?: iad1tya.echo.music.playlistimport.MusicRequestEraYears.yearOf(song.id, song.album?.id, song.album?.title),
         ),
     )
 
