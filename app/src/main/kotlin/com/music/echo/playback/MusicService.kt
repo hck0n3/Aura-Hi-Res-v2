@@ -5517,9 +5517,9 @@ class MusicService :
         // Row 1544: only a real change of default network. The first callback after a cold start, an unblock on the same network
         // or a callback with no network at all keeps the links (the persisted ones are what makes the first play fast, #28).
         val now = runCatching { connectivityManager.activeNetwork }.getOrNull() ?: return
-        val before = linksNetwork
+        val prevNetwork = linksNetwork
         linksNetwork = now
-        if (before == null || before == now) return
+        if (prevNetwork == null || prevNetwork == now) return
         iad1tya.echo.music.utils.YTPlayerUtils.ClientRefusals.clearAll()
         val keep = player.currentMediaItem?.mediaId
         val before = songUrlCache.size

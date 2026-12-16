@@ -47,7 +47,7 @@ class LastResortVerdictGuardTest {
         val r = resolve()
         assertTrue(r.contains("if (lastResortSlot) noteRefusal(resolvedClientName) // row 1544"))
         assertTrue(r.contains("noteRefusal(currentClient.clientName) // row 1544"))
-        assertTrue(r.contains("if (skipWhy == \"no_visitor\" || skipWhy == \"no_session\") noteRefusal(client.clientName)"))
+        assertFalse("row 1545: a transient skip is not a 30-min refusal", r.contains("if (skipWhy == \"no_visitor\" || skipWhy == \"no_session\") noteRefusal(client.clientName)"))
         assertTrue(r.contains("noteRefusal(client.clientName) // row 1544"))
         val note = r.substringAfter("fun noteRefusal(clientName: String) {").substringBefore("\n        }\n")
         assertTrue("never for video", note.contains("if (preferVideo) return"))
@@ -76,7 +76,7 @@ class LastResortVerdictGuardTest {
         val collector = service.substringBefore("iad1tya.echo.music.utils.NetworkState.epoch.drop(1).collect {").takeLast(300)
         assertTrue("the starting network is read first", collector.contains("linksNetwork = runCatching { connectivityManager.activeNetwork }.getOrNull()"))
         val forget = service.substringAfter("private fun forgetLinksOfOldNetwork() {").substringBefore("\n    }\n")
-        val same = forget.indexOf("if (before == null || before == now) return")
+        val same = forget.indexOf("if (prevNetwork == null || prevNetwork == now) return")
         assertTrue(same in 0 until forget.indexOf("ClientRefusals.clearAll()"))
         assertTrue(same < forget.indexOf("songUrlCache.keys.removeAll"))
     }

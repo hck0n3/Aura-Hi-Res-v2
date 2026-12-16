@@ -91,7 +91,10 @@ class LastResortAudioTest {
         assertFalse(prewarm.contains("LAST_RESORT_AUDIO_CLIENTS"))
         // Every refused audio client, last resorts included, ends the resolve before /player.
         val obj = src.substringAfter("internal object ClientRefusals {").substringBefore("\n    }\n")
-        assertTrue(obj.contains("LAST_RESORT_AUDIO_CLIENTS.all { isRefused(videoId, it.clientName, nowMs) || (it.useWebPoTokens && webTokensRejected(nowMs)) }"))
+        assertTrue(obj.contains("LAST_RESORT_AUDIO_CLIENTS.all {"))
+        assertTrue(obj.contains("isRefused(videoId, it.clientName, nowMs) ||"))
+        assertTrue(obj.contains("(it.useWebPoTokens && webTokensRejected(nowMs)) ||"))
+        assertTrue(obj.contains("(!it.useWebPoTokens && YouTube.visitorData.isNullOrBlank())"))
     }
 
     @Test

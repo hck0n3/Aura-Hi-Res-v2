@@ -1389,9 +1389,8 @@ object YTPlayerUtils {
                         else -> null
                     }
                     Timber.tag(TAG).i("LAST_RESORT id=%s c=%s %s", videoId, client.clientName, skipWhy ?: "asked")
-                    // Row 1544: a lasting reason counts as a refusal for this song, so a dead song's next taps stay cheap
-                    // (allAudioClientsRefused). Web tokens rejected already counts there on its own.
-                    if (skipWhy == "no_visitor" || skipWhy == "no_session") noteRefusal(client.clientName)
+                    // Row 1545: a missing visitorData or session is often transient (cold start), so it is NOT noted as a 30-min refusal
+                    // of this song; the skip itself costs no request, and allAudioClientsRefused reads the missing visitorData live.
                     if (skipWhy != null) continue
                 }
 
@@ -2453,7 +2452,12 @@ object YTPlayerUtils {
         fun allAudioClientsRefused(videoId: String, nowMs: Long = SystemClock.elapsedRealtime()): Boolean =
             isRefused(videoId, MAIN_CLIENT.clientName, nowMs) &&
                 STREAM_FALLBACK_CLIENTS.all { isRefused(videoId, it.clientName, nowMs) } &&
-                LAST_RESORT_AUDIO_CLIENTS.all { isRefused(videoId, it.clientName, nowMs) || (it.useWebPoTokens && webTokensRejected(nowMs)) }
+                LAST_RESORT_AUDIO_CLIENTS.all {
+                    isRefused(videoId, it.clientName, nowMs) ||
+                        (it.useWebPoTokens && webTokensRejected(nowMs)) ||
+                        // Row 1545: VISIONOS 0.1 is skipped while there is no visitorData — counts only for as long as it is missing.
+                        (!it.useWebPoTokens && YouTube.visitorData.isNullOrBlank())
+                }
 
         /**
          * Row 1543: YouTube refused a WEB_REMIX last-resort link even with a freshly minted token. For [WEB_TOKENS_SKIP_MS] no song
