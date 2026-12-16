@@ -39,7 +39,7 @@ class StartLatencyGuardTest {
         val src = utils()
         val playback = body(src, "suspend fun playerResponseForPlayback(")
         // Row 1453: not started for an id whose extractor links are being refused (NewPipeRefusals.skip) — nobody would take it.
-        val start = playback.indexOf("timing.earlyNewPipe = if (NewPipeRefusals.skip(videoId)) null else startEarlyNewPipe(videoId)")
+        val start = playback.indexOf("timing.earlyNewPipe = if (NewPipeRefusals.refusedTwice(videoId)) null else startEarlyNewPipe(videoId)")
         assertTrue("started before the visitor wait and /player", start in 0 until playback.indexOf("awaitVisitorDataBriefly()"))
         assertTrue("dropped when the resolve ends", playback.substringAfter("} finally {").contains("timing.earlyNewPipe?.drop()"))
 

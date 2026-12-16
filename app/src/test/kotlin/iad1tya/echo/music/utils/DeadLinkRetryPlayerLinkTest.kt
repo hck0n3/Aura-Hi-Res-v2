@@ -92,10 +92,10 @@ class DeadLinkRetryPlayerLinkTest {
     fun `while the extractor is skipped for an id, neither the rescue nor the early extraction runs`() {
         val utils = read("app/src/main/kotlin/com/music/echo/utils/YTPlayerUtils.kt")
         val rescue = utils.substringAfter("private suspend fun newPipeAudioRescue(").substringBefore("private const val NEWPIPE_RESCUE_TIMEOUT_MS")
-        val skip = rescue.indexOf("if (NewPipeRefusals.skip(videoId)) return null")
+        val skip = rescue.indexOf("if (NewPipeRefusals.refusedTwice(videoId)) return null")
         assertTrue(skip in 0 until rescue.indexOf("extractNewPipe(videoId)"))
         assertTrue(rescue.contains("timing.urlSource = \"newpipe\" // row 1453"))
-        assertTrue(utils.contains("timing.earlyNewPipe = if (NewPipeRefusals.skip(videoId)) null else startEarlyNewPipe(videoId)"))
+        assertTrue(utils.contains("timing.earlyNewPipe = if (NewPipeRefusals.refusedTwice(videoId)) null else startEarlyNewPipe(videoId)"))
     }
 
     @Test
@@ -115,7 +115,19 @@ class DeadLinkRetryPlayerLinkTest {
         assertTrue(size("lastRefusalAt") <= YTPlayerUtils.NewPipeRefusals.PRUNE_ABOVE)
         refusals.note("pruneLater2", t0 + 30L * 60_000L)
         assertTrue(size("skipUntil") <= YTPlayerUtils.NewPipeRefusals.PRUNE_ABOVE)
+        assertTrue(size("retrySkipUntil") <= YTPlayerUtils.NewPipeRefusals.PRUNE_ABOVE)
         assertFalse(refusals.skip("prune0", t0 + 30L * 60_000L))
+    }
+
+    @Test
+    fun `one refusal keeps the rescue, and a second one inside the retry window still starts the long skip`() {
+        val refusals = YTPlayerUtils.NewPipeRefusals
+        val t0 = 90_000_000L
+        refusals.refusedInPlace("twiceA", t0)
+        assertTrue(refusals.skip("twiceA", t0 + 1))
+        assertFalse("row 1457: rescue still allowed", refusals.refusedTwice("twiceA", t0 + 1))
+        refusals.refusedInPlace("twiceA", t0 + 5_000L)
+        assertTrue(refusals.refusedTwice("twiceA", t0 + 10L * 60_000L))
     }
 
     @Test

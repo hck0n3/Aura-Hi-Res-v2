@@ -5774,7 +5774,7 @@ class MusicService :
     private var autoStartStatePending: String? = null
 
     /**
-     * Row 1451: what can keep a READY song silent (volume, mute, a manual DJ change or its fade-in still owning the volume, a
+     * Row 1451: what can keep a READY song silent (volume, mute, a manual DJ change or any fade-in — DJ or crossfade, `dj=` — owning the volume, a
      * crossfade, audio focus suppression). Numbers only. Row 1455: also for a song reached by itself (`via=auto`), not only one
      * the user started (`via=start`).
      */

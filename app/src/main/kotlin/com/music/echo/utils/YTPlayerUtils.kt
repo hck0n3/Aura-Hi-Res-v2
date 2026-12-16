@@ -649,7 +649,7 @@ object YTPlayerUtils {
         try {
             // T21 (row 983, part 1): the extraction starts now, alongside /player (and the visitor wait).
             // Row 1453 (battery): an id whose extractor links are being refused does not start an extraction nobody takes.
-            timing.earlyNewPipe = if (NewPipeRefusals.skip(videoId)) null else startEarlyNewPipe(videoId)
+            timing.earlyNewPipe = if (NewPipeRefusals.refusedTwice(videoId)) null else startEarlyNewPipe(videoId)
             awaitVisitorDataBriefly()
             val saverAudio = networkAwareQuality &&
                 iad1tya.echo.music.playback.NetworkStreamQuality.saverForCurrentNetwork(connectivityManager)
@@ -827,7 +827,8 @@ object YTPlayerUtils {
     ): Result<PlaybackData>? {
         val error = failed.exceptionOrNull() as? StreamResolutionException ?: return null
         // Row 1453: the extractor's links of this id are being refused right now (NewPipeRefusals), so its rescue link would be too.
-        if (NewPipeRefusals.skip(videoId)) return null
+        // Row 1457: only after two refusals — one transient refusal keeps the rescue, which often is the only working link.
+        if (NewPipeRefusals.refusedTwice(videoId)) return null
         val startedMs = SystemClock.elapsedRealtime()
         val streams = kotlinx.coroutines.withTimeoutOrNull(NEWPIPE_RESCUE_TIMEOUT_MS) {
             // T21 (row 983, part 1): no client took the early extraction — it is the one this rescue would start.
@@ -2150,23 +2151,32 @@ object YTPlayerUtils {
         private const val SKIP_MS = 30 * 60_000L
         private val lastRefusalAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
         private val skipUntil = java.util.concurrent.ConcurrentHashMap<String, Long>()
+        // Row 1457: the 60 s retry window of [refusedInPlace] lives apart from the 30-min skip, so it neither blocks the
+        // rescue ([refusedTwice]) nor stops a second refusal inside it from starting the 30-min skip.
+        private val retrySkipUntil = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
         fun note(videoId: String, nowMs: Long = SystemClock.elapsedRealtime()) {
             prune(nowMs)
             val previous = lastRefusalAt.put(videoId, nowMs)
-            if (previous != null && nowMs - previous < REFUSAL_WINDOW_MS && !skip(videoId, nowMs)) {
+            if (previous != null && nowMs - previous < REFUSAL_WINDOW_MS && !refusedTwice(videoId, nowMs)) {
                 skipUntil[videoId] = nowMs + SKIP_MS
                 Timber.tag("YTPlayerUtils").i("NEWPIPE_SKIP id=%s (refused twice)", videoId)
             }
         }
 
+        /** The extractor is not asked for [videoId]'s link: refused twice, or inside the in-place retry window. */
         fun skip(videoId: String, nowMs: Long = SystemClock.elapsedRealtime()): Boolean =
+            refusedTwice(videoId, nowMs) || (retrySkipUntil[videoId] ?: 0L) > nowMs
+
+        /** Row 1457: only the 30-min "refused twice" state; one transient refusal still leaves the rescue its try. */
+        fun refusedTwice(videoId: String, nowMs: Long = SystemClock.elapsedRealtime()): Boolean =
             (skipUntil[videoId] ?: return false) > nowMs
 
         /** Row 1454: both maps grew for the whole session; past [PRUNE_ABOVE] ids, what can no longer matter is forgotten. */
         private fun prune(nowMs: Long) {
             if (lastRefusalAt.size > PRUNE_ABOVE) lastRefusalAt.values.removeAll { nowMs - it >= REFUSAL_WINDOW_MS }
             if (skipUntil.size > PRUNE_ABOVE) skipUntil.values.removeAll { it <= nowMs }
+            if (retrySkipUntil.size > PRUNE_ABOVE) retrySkipUntil.values.removeAll { it <= nowMs }
         }
 
         internal const val PRUNE_ABOVE = 256
@@ -2182,7 +2192,7 @@ object YTPlayerUtils {
          */
         fun refusedInPlace(videoId: String, nowMs: Long = SystemClock.elapsedRealtime()) {
             note(videoId, nowMs)
-            skipUntil.merge(videoId, nowMs + RETRY_SKIP_MS) { a, b -> maxOf(a, b) }
+            retrySkipUntil.merge(videoId, nowMs + RETRY_SKIP_MS) { a, b -> maxOf(a, b) }
         }
 
         /** Row 1450: same as the resolver's `deadLinkItags` freshness (StreamResolution.kt, 60 s). */
