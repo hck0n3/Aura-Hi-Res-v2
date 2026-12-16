@@ -1,6 +1,7 @@
 package iad1tya.echo.music.playback
 
 import java.io.File
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -152,7 +153,8 @@ class SessionStyleWiringTest {
     fun `Para ti, the daily mixes, the weekly discovery and the AI list judge what they pick by its context's profile`() {
         val home = main("viewmodels/HomeViewModel.kt")
         val mixes = home.substringAfter("private suspend fun getDailyMixes() {").substringBefore("private suspend fun getQuickPicks() {")
-        assertTrue(mixes.contains("val seedFit = iad1tya.echo.music.reco.SuggestionFit.seedProfile("))
+        // Row 1433 (review of row 1431): an unknown seed keeps the taste's language and faith, as in «Para ti».
+        assertTrue(mixes.contains("val seedFit = iad1tya.echo.music.reco.SuggestionFit.seedOrTaste(\n                                iad1tya.echo.music.reco.SuggestionFit.seedProfile(QuickPicksFit.entryOf(seed), fitBase.genres, fitBase.knowledge),\n                                fitTaste,"))
         assertTrue(mixes.contains("iad1tya.echo.music.reco.SuggestionFit.fits(\n                                        seedFit,"))
         val picks = home.substringAfter("private suspend fun getQuickPicks() {").substringBefore("private suspend fun communityWanted()")
         // Row 1431 (review of row 1412): the seed's profile now comes through QuickPicksFit (its own, else the taste's language and faith).
@@ -164,8 +166,9 @@ class SessionStyleWiringTest {
         assertTrue(weekly.contains("if (judged && !SuggestionFit.fits(fit, metaEntry(meta))) {"))
         assertTrue(weekly.contains("val perSeed = RecoTasteSeeds.fallbackSeeds(seeds).map { seed -> seedFit(seed) to youTubeRelated(seed.id) }"))
         val ai = main("reco/AutoRecoPlaylistWorker.kt")
-        assertTrue(ai.contains("if (!SuggestionFit.fits(tasteFit, metaEntry(metadata))) continue"))
-        assertTrue(ai.contains("if (!SuggestionFit.fits(fit, SuggestionFit.Entry(item.title, item.artists.map { it.name }, item.album?.name))) continue"))
+        // Row 1437: what they hold back is kept to re-offer below the minimum.
+        assertTrue(ai.contains("if (!SuggestionFit.fits(tasteFit, metaEntry(metadata))) {\n                    fitDropped.putIfAbsent(metadata.id, metadata to tasteFit)\n                    continue"))
+        assertTrue(ai.contains("if (!SuggestionFit.fits(fit, SuggestionFit.Entry(item.title, item.artists.map { it.name }, item.album?.name))) {\n                    fitDropped.putIfAbsent(item.id, item.toMediaMetadata() to fit)\n                    continue"))
         // None of them asks the network for it: stored knowledge only.
         for (src in listOf(weekly, ai)) assertFalse(src.contains("ensureStyles("))
         assertFalse(home.contains("ensureStyles("))
@@ -198,8 +201,10 @@ class SessionStyleWiringTest {
         // The local pool (related_song_map) by the seed each song came from, else the taste; the forgotten favourites by the taste.
         assertTrue(picks.contains("val fit = quickPicksFit(relatedSongs.map { it.id })"))
         assertTrue(picks.contains("val related = relatedSongs.filter { fit.keeps(it) }"))
-        assertTrue(picks.contains("val old = forgottenAll.filter { fit.keepsTaste(it) }.take(8)"))
-        assertTrue(picks.contains("if (related.isEmpty() && old.isEmpty()) relatedSongs to forgottenAll.take(8) else related to old"))
+        // Row 1432: the forgotten favourites are judged by the faith only (was the whole taste, row 1431).
+        assertTrue(picks.contains("val old = forgottenAll.filter { fit.keepsFaith(it) }.take(8)"))
+        // Row 1437: the shelf below its minimum takes back what only the language held out (was: related to old).
+        assertTrue(picks.contains("if (relatedFull.isEmpty() && old.isEmpty()) relatedSongs to forgottenAll.take(8) else relatedFull to old"))
         assertTrue(picks.contains("val combinedPool = (relatedSongs + forgotten + ytSimilar)\n                            .filter { it.id !in heldOut }"))
         assertTrue(picks.contains("val localPool = (relatedKept + forgotten).distinctBy { it.id }"))
         assertTrue(picks.contains("return seeds.any { iad1tya.echo.music.reco.SuggestionFit.fits(seedFit(it), entry) }"))
@@ -214,7 +219,42 @@ class SessionStyleWiringTest {
         assertTrue(dao.contains("@Query(\"SELECT * FROM related_song_map WHERE relatedSongId IN (:relatedIds)\")"))
         // «Mix diario»: a seed whose picks all fall to the filter keeps its related as they came.
         val mixes = home.substringAfter("private suspend fun getDailyMixes() {").substringBefore("private suspend fun getQuickPicks() {")
-        assertTrue(mixes.contains("val picks = pick(fitting).ifEmpty { pick(recommendations) }"))
+        // Row 1435: the fitting songs without the 48 h rule come before the unfiltered ones (was: pick(fitting).ifEmpty { pick(recommendations) }).
+        assertTrue(mixes.contains("val picks = pick(fitting).ifEmpty { pick(fitting, fresh = false) }.ifEmpty { pick(recommendations) }"))
+    }
+
+    // Rows 1432-1437 (review of rows 1430-1431; owner 2026-12-16: keep the user's genre, languages and faith, keep real mixed tastes,
+    // unknown never counts against a song, nothing comes out empty or thin because of the filter, battery and heat matter).
+    @Test
+    fun `Inicio paints before it judges, shares one cached taste, and its lists never go thin by the fit`() {
+        val home = main("viewmodels/HomeViewModel.kt")
+        val picks = home.substringAfter("private suspend fun getQuickPicks() {").substringBefore("private suspend fun communityWanted()")
+        // 1432: the forgotten favourites by the faith only.
+        assertTrue(picks.contains("private val tasteFaith by lazy { iad1tya.echo.music.reco.SuggestionFit.faithOnly(taste) }"))
+        assertFalse(picks.contains("forgottenAll.filter { fit.keepsTaste(it) }"))
+        // 1434: a first load paints the local lists before the fit is read.
+        val firstPaint = picks.indexOf("if (quickPicks.value == null) {\n                    val firstPool = (relatedSongs + forgottenAll.take(8)).distinctBy { it.id }.rankedByTaste().take(48)")
+        assertTrue(firstPaint >= 0 && firstPaint < picks.indexOf("val fit = quickPicksFit(relatedSongs.map { it.id })"))
+        // 1433-1434: knowledge and taste read once, kept a while in the process, shared by «Para ti» and «Mix diario».
+        assertTrue(home.contains("private const val HOME_FIT_TTL_MS = 15 * 60_000L"))
+        assertTrue(picks.contains("homeFit?.takeIf { now - it.readAtMs in 0L until HOME_FIT_TTL_MS } ?: HomeFitBase("))
+        assertTrue(picks.contains("base.taste ?: kotlinx.coroutines.withContext(Dispatchers.IO) {"))
+        assertEquals(1, Regex(Regex.escape("database.mostPlayedSongs(0L, limit = 40)")).findAll(home).count())
+        assertEquals(1, Regex(Regex.escape("iad1tya.echo.music.reco.SuggestionFit.storedKnowledge(context)")).findAll(home).count())
+        val mixes = home.substringAfter("private suspend fun getDailyMixes() {").substringBefore("private suspend fun getQuickPicks() {")
+        assertTrue(mixes.contains("val fitBase = homeFitBase()\n        val fitTaste = homeTaste(fitBase)"))
+        // 1434: only the seeds most of the pool came from are read.
+        assertTrue(picks.contains(".sortedByDescending { it.value }.take(QUICK_PICKS_SEED_CAP).map { it.key }"))
+        // 1434: «Lo último que escuchaste» reads the taste only when the last song says nothing itself.
+        assertTrue(picks.contains("val seedFit = if (own.active) own else iad1tya.echo.music.reco.SuggestionFit.seedOrTaste(own, homeTaste(fitBase))"))
+        // 1437: never thin — the language alone gives back songs below the minimum, in «Para ti», its last-song mode and the AI list.
+        assertTrue(picks.contains("relatedSongs.asSequence().filter { it.id !in keptIds && fit.keepsWithoutLanguage(it) }.take(short)"))
+        assertTrue(picks.contains("val withoutLanguage = iad1tya.echo.music.reco.SuggestionFit.withoutLanguage(seedFit)"))
+        assertTrue(home.contains("private const val QUICK_PICKS_MIN = 10"))
+        val ai = main("reco/AutoRecoPlaylistWorker.kt")
+        assertTrue(ai.contains("if (SuggestionFit.fits(SuggestionFit.withoutLanguage(fit), metaEntry(meta))) resolved += meta"))
+        assertTrue(ai.indexOf("if (resolved.size < MIN_SONGS) {") > ai.indexOf("for (meta in fallback) {"))
+        assertTrue(ai.indexOf("if (resolved.size < MIN_SONGS) {") < ai.indexOf("if (resolved.isEmpty()) return"))
     }
 
     @Test

@@ -210,6 +210,19 @@ object SuggestionFit {
     }
 
     /**
+     * Row 1432 — [profile] judging only the FAITH (and keeping its own artists): what the user's own forgotten favourites are judged by,
+     * since a song the user played a lot is part of their real taste whatever its style or language. The faith of a taste profile is
+     * judged only when the listening is clearly one way ([TASTE_FAITH_SHARE]). Pure.
+     */
+    fun faithOnly(profile: Profile): Profile = Profile(
+        StyleContinuity.Target(null, null, profile.target.christian),
+        profile.ownArtists,
+        profile.genres,
+        secular = profile.secular,
+        knowledge = profile.knowledge,
+    )
+
+    /**
      * Row 1430 — [profile] judging only style and faith (no language): what a list too short to keep may take back, since a song of
      * another language may still be of the user's style; a known other style or faith stays out. Pure.
      */
@@ -221,13 +234,22 @@ object SuggestionFit {
         knowledge = profile.knowledge,
     )
 
-    /** Row 1430 — the seed's language: two or more of its own words, else its artist's learned language. Pure. */
+    /**
+     * Row 1430 — the seed's language: two or more of its own words, else its artist's learned language. Pure.
+     * Row 1436: the words are its TITLE's, without the credits in brackets («(feat. X)», «[con X]») that [TitleLanguage.detect] also
+     * leaves out — neither the album nor a featured artist's name counts as one of its words.
+     */
     private fun seedLanguage(knowledge: Knowledge, seed: Entry): String? {
-        val words = TitleLanguage.detect(seed.text)?.takeIf { lang ->
-            seed.text.split(Regex("\\s+")).count { w -> w.isNotBlank() && TitleLanguage.detect(w) == lang } >= 2
+        val title = seed.title.replace(TITLE_CREDIT_PAREN, " ").replace(TITLE_CREDIT_BRACKET, " ")
+        val words = TitleLanguage.detect(title)?.takeIf { lang ->
+            title.split(Regex("\\s+")).count { w -> w.isNotBlank() && TitleLanguage.detect(w) == lang } >= 2
         }
         return words ?: ArtistLanguageMemory.languageOf(knowledge.languages, seed.primary)
     }
+
+    /** Row 1436: the same credits [TitleLanguage.detect] strips before reading a title. */
+    private val TITLE_CREDIT_PAREN = Regex("\\((?:feat|ft|with|con)[^)]*\\)", RegexOption.IGNORE_CASE)
+    private val TITLE_CREDIT_BRACKET = Regex("\\[(?:feat|ft|with|con)[^]]*]", RegexOption.IGNORE_CASE)
 
     /** A song's own words' language, else the language learned of its artist. Pure. */
     private fun languageOf(knowledge: Knowledge, e: Entry): String? =

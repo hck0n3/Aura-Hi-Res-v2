@@ -201,6 +201,41 @@ class SuggestionFitTest {
         assertFalse("a known other style stays out", SuggestionFit.fits(SuggestionFit.withoutLanguage(spanish), n("Ss", "S")))
     }
 
+    // Row 1432 (review of row 1431; owner 2026-12-16: keep real mixed tastes): the user's own forgotten favourites are judged only by
+    // the faith, and only when the taste is clearly one way — never by the styles or languages they play now.
+    @Test
+    fun `the user's own forgotten favourites keep every style and language and are judged only by a clear faith`() {
+        val k = SuggestionFit.Knowledge(
+            musicBrainzStyles = mapOf("s" to "salsa"),
+            languages = mapOf("z" to mapOf("en" to 3)),
+            christianTags = mapOf("t" to true, "r" to false),
+        )
+        val clearlySecular = SuggestionFit.Profile(
+            StyleContinuity.Target(setOf("merengue"), null, false), setOf("own"), emptyMap(), secular = true, knowledge = k, languages = setOf("es"),
+        )
+        assertFalse(SuggestionFit.fits(clearlySecular, n("Zz", "Z")))
+        assertFalse(SuggestionFit.fits(clearlySecular, n("Ss", "S")))
+        val forgotten = SuggestionFit.faithOnly(clearlySecular)
+        assertTrue("a language the user plays less now", SuggestionFit.fits(forgotten, n("Zz", "Z")))
+        assertTrue("a style the user plays less now", SuggestionFit.fits(forgotten, n("Ss", "S")))
+        assertFalse("a proven Christian song against a clearly secular taste", SuggestionFit.fits(forgotten, n("Tt", "T")))
+        assertTrue("one of the taste's own artists", SuggestionFit.verdictOf(forgotten, n("Oo", "Own")) == StyleContinuity.Verdict.MATCH)
+        // A taste whose faith is not clearly one way judges nothing.
+        val mixed = SuggestionFit.Profile(StyleContinuity.Target(setOf("merengue"), null, false), emptySet(), emptyMap(), knowledge = k, languages = setOf("es"))
+        assertFalse(SuggestionFit.faithOnly(mixed).judges)
+        assertTrue(SuggestionFit.fits(SuggestionFit.faithOnly(mixed), n("Tt", "T")))
+    }
+
+    // Row 1436: a seed's «two own words» are its title's, without the album or the credits in brackets.
+    @Test
+    fun `a seed's two own words are read from its title without the album or a featured credit`() {
+        val k = SuggestionFit.Knowledge(languages = mapOf("laura" to mapOf("en" to 3)))
+        assertEquals(TitleLanguage.EN, SuggestionFit.seedProfile(n("Gloria", "Laura", album = "Quiero contigo"), emptyMap(), k).target.language)
+        assertEquals(TitleLanguage.EN, SuggestionFit.seedProfile(n("Quiero (feat. Yo Contigo)", "Laura"), emptyMap(), k).target.language)
+        assertEquals(TitleLanguage.EN, SuggestionFit.seedProfile(n("Quiero [con Yo Contigo]", "Laura"), emptyMap(), k).target.language)
+        assertEquals(TitleLanguage.ES, SuggestionFit.seedProfile(n("Quiero contigo (feat. Someone)", "Laura"), emptyMap(), k).target.language)
+    }
+
     @Test
     fun `what is learned of the artists reads the list and judges a song whose title says nothing`() {
         val salsa = MusicStyle.fromText("salsa")!!
