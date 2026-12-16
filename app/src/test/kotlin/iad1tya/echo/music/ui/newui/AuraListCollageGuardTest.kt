@@ -286,7 +286,8 @@ class AuraListCollageGuardTest {
         val genre = main("ui/screens/YouTubeBrowseScreen.kt")
         assertTrue(genre.contains("heroUrl != null && result?.items.orEmpty().any { section -> section.items.any { it is PlaylistItem && it.thumbnail == heroUrl } }"))
         assertTrue(genre.contains("rememberAuraBloomForCover(heroUrl, mediaMetadata?.id, listArt = heroListArt)"))
-        assertTrue(genre.contains("AuraCover(thumbnailUrl = heroUrl, size = 96.dp, seed = heroUrl, listArt = heroListArt)"))
+        // Row 1400 (owner 2026-12-16, «Opción C — Mezcla»): the dial phone's full-width header replaced row 1114's 96 dp plate cover.
+        assertTrue(genre.contains("imageUrl = heroUrl,\n                                    listArt = heroListArt,"))
         assertEquals("the wide top and the hero", 2, genre.split("seed = heroUrl,\n                                    listArt = heroListArt,").size - 1 +
             genre.split("seed = heroUrl,\n                                        listArt = heroListArt,").size - 1)
     }

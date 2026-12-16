@@ -1446,6 +1446,8 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.YTBROWSE.ITEM_MENU` | Pulsación larga en un elemento (página de YouTube): menú |
 | `UI.YTBROWSE.BACK` | Atrás (página de YouTube) |
 | `UI.YTBROWSE.RETRY` | «Reintentar» (página de YouTube) |
+| `UI.YTBROWSE.FEATURED_PLAY` | ▶ de la lista destacada (página de un género) |
+| `UI.YTBROWSE.CHIP` | Filtro de la página de un género («Todo» o una sección) |
 
 ### Artista: todas las canciones
 

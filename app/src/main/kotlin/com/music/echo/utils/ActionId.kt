@@ -1116,6 +1116,9 @@ enum class ActionId(val code: String) {
     YTBROWSE_ITEM_MENU("UI.YTBROWSE.ITEM_MENU"),
     YTBROWSE_BACK("UI.YTBROWSE.BACK"),
     YTBROWSE_RETRY("UI.YTBROWSE.RETRY"),
+    // Row 1400: the genre page's featured card ▶ and its filter chips.
+    YTBROWSE_FEATURED_PLAY("UI.YTBROWSE.FEATURED_PLAY"),
+    YTBROWSE_CHIP("UI.YTBROWSE.CHIP"),
 
     // ── Artist: all songs ──
     ARTSONGS_SONG("UI.ARTSONGS.SONG"),

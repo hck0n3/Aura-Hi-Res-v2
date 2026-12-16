@@ -40,4 +40,7 @@
     <string name="search_history_show_all">Ver las %1$d búsquedas</string>
     <string name="search_history_show_less">Ver menos</string>
     <string name="search_group_see_all">Ver todo: %1$s</string>
+    <!-- The page of a genre «Opción C — Mezcla» (row 1400, phone, new design). Already upper-case: drawn as tracked labels. -->
+    <string name="genre_page_label">GÉNERO</string>
+    <string name="genre_page_featured">LISTA DESTACADA</string>
 </resources>

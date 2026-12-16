@@ -43,4 +43,7 @@
     <string name="search_history_show_all">See all %1$d searches</string>
     <string name="search_history_show_less">Show less</string>
     <string name="search_group_see_all">See all: %1$s</string>
+    <!-- The page of a genre «Opción C — Mezcla» (row 1400, phone, new design). Already upper-case: drawn as tracked labels. -->
+    <string name="genre_page_label">GENRE</string>
+    <string name="genre_page_featured">FEATURED PLAYLIST</string>
 </resources>

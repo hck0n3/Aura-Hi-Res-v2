@@ -6,10 +6,9 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
@@ -21,6 +20,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
@@ -28,8 +29,11 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -38,8 +42,6 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
 import com.music.innertube.models.AlbumItem
@@ -65,11 +67,13 @@ import iad1tya.echo.music.ui.menu.YouTubeSongMenu
 import iad1tya.echo.music.ui.newui.AURA_WIDE_HERO_MIN_WIDTH
 import iad1tya.echo.music.ui.newui.AuraAlbumHero
 import iad1tya.echo.music.ui.newui.AuraBitChordHomeScope
-import iad1tya.echo.music.ui.newui.AuraCover
+import iad1tya.echo.music.ui.newui.AuraChip
 import iad1tya.echo.music.ui.newui.AuraCoverFocusEffect
 import iad1tya.echo.music.ui.newui.AuraDefaultOverflow
 import iad1tya.echo.music.ui.newui.AuraDetailBackButton
 import iad1tya.echo.music.ui.newui.AuraEmpty
+import iad1tya.echo.music.ui.newui.AuraGenreFeaturedCard
+import iad1tya.echo.music.ui.newui.AuraGenrePageHeader
 import iad1tya.echo.music.ui.newui.AuraGroupedYtItemShelves
 import iad1tya.echo.music.ui.newui.AuraHomeShelfSkeleton
 import iad1tya.echo.music.ui.newui.AuraPalette
@@ -79,8 +83,10 @@ import iad1tya.echo.music.ui.newui.AuraType
 import iad1tya.echo.music.ui.newui.AuraWideTop
 import iad1tya.echo.music.ui.newui.ScrollStateBusReporter
 import iad1tya.echo.music.ui.newui.auraGenreArtLarge
-import iad1tya.echo.music.ui.newui.auraGlassSegment
+import iad1tya.echo.music.ui.newui.auraGenreFaces
+import iad1tya.echo.music.ui.newui.auraGenreFeatured
 import iad1tya.echo.music.ui.newui.auraOpenDiscoveryList
+import iad1tya.echo.music.ui.newui.auraPlaySeasonalList
 import iad1tya.echo.music.ui.newui.auraScreenBackground
 import iad1tya.echo.music.ui.newui.auraStatusBarPadding
 import iad1tya.echo.music.ui.newui.novedadesPlayRelease
@@ -155,6 +161,18 @@ fun YouTubeBrowseScreen(
         heroUrl != null && result?.items.orEmpty().any { section -> section.items.any { it is PlaylistItem && it.thumbnail == heroUrl } }
     }
     AuraCoverFocusEffect(heroUrl, detailPage = false, listArt = heroListArt)
+    // Row 1400 (owner 2026-12-16, «Opción C — Mezcla», the dial phone): a few of the page's artists over the cover, its first
+    // playlist as a featured card, and chips that filter the page to one of its sections («Todo»: the whole page).
+    val genreFaces = remember(sections) { auraGenreFaces(sections.map { it.second }) }
+    val featured = remember(sections) { auraGenreFeatured(sections.map { it.second }) }
+    var genreChip by rememberSaveable { mutableStateOf<String?>(null) }
+    val spotifyChip = stringResource(R.string.discovery_genre_spotify)
+    val appleChip = stringResource(R.string.discovery_genre_apple)
+    val chips = if (dial) {
+        sections.mapIndexedNotNull { index, (title, _) -> title?.takeIf { it.isNotBlank() }?.let { "yt_$index" to it } } +
+            listOfNotNull(spotifyLists?.let { "spotify" to spotifyChip }, appleLists?.let { "apple" to appleChip })
+    } else emptyList()
+    val shownChip = genreChip?.takeIf { key -> chips.size >= 2 && chips.any { it.first == key } }
     val bloom = rememberAuraBloomForCover(heroUrl, mediaMetadata?.id, listArt = heroListArt)
 
     val insets = LocalPlayerAwareWindowInsets.current
@@ -266,50 +284,15 @@ fun YouTubeBrowseScreen(
                         }
                         BoxWithConstraints(Modifier.fillMaxWidth()) {
                             if (dial && (heroUrl != null || !result.title.isNullOrBlank())) {
-                                // Row 1114: below the floating back button, the cover and the title in one plate.
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier
-                                        .padding(
-                                            start = AURA_BITCHORD_GUTTER,
-                                            end = AURA_BITCHORD_GUTTER,
-                                            top = auraStatusBarPadding() + 56.dp,
-                                            bottom = 8.dp,
-                                        )
-                                        .fillMaxWidth()
-                                        .auraGlassSegment(first = true, last = true)
-                                        .padding(12.dp),
-                                ) {
-                                    if (heroUrl != null) {
-                                        AuraCover(thumbnailUrl = heroUrl, size = 96.dp, seed = heroUrl, listArt = heroListArt)
-                                        Spacer(Modifier.width(16.dp))
-                                    }
-                                    val title = result.title
-                                    if (!title.isNullOrBlank()) {
-                                        BoxWithConstraints(Modifier.weight(1f)) {
-                                            // A word wider than the plate (a large font) shrinks just enough to stay whole, never
-                                            // below half, instead of breaking in the middle; scaled in pixels as AuraGenreTile does.
-                                            val style = AuraType.ScreenTitle
-                                            val measurer = rememberTextMeasurer()
-                                            val density = LocalDensity.current
-                                            val longestWordPx = remember(title, measurer, style) {
-                                                title.split(Regex("""\s+""")).filter { it.isNotEmpty() }
-                                                    .maxOfOrNull { measurer.measure(it, style, softWrap = false).size.width } ?: 0
-                                            }
-                                            val roomPx = constraints.maxWidth - 1
-                                            val fit = if (constraints.hasBoundedWidth && longestWordPx > roomPx && longestWordPx > 0) {
-                                                (roomPx.toFloat() / longestWordPx).coerceIn(0.5f, 1f)
-                                            } else 1f
-                                            Text(
-                                                text = title,
-                                                style = if (fit < 1f) style.copy(fontSize = with(density) { (style.fontSize.toPx() * fit).toSp() }) else style,
-                                                color = AuraPalette.OnGround,
-                                                maxLines = 3,
-                                                overflow = AuraDefaultOverflow,
-                                            )
-                                        }
-                                    }
-                                }
+                                // Row 1400 (replaces row 1114's plate): the cover across the width under the floating back button,
+                                // dissolving into the page, with «GÉNERO», the big title and the page's artists' faces.
+                                AuraGenrePageHeader(
+                                    title = result.title,
+                                    imageUrl = heroUrl,
+                                    listArt = heroListArt,
+                                    faces = genreFaces,
+                                    modifier = Modifier.padding(bottom = 4.dp),
+                                )
                             } else if (heroUrl == null) {
                                 // No image: the title alone, below the floating back button.
                                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -349,8 +332,59 @@ fun YouTubeBrowseScreen(
                         }
                     }
 
+                    // Row 1400: «Todo» and one chip per titled section and per Spotify / Apple Music shelf, on the dial phone when the
+                    // page has two or more of them. A chip shows only its section; «Todo» (or the chip tapped again) the whole page.
+                    if (chips.size >= 2) {
+                        item(key = "ytbrowse_chips", contentType = "ytbrowse_chips") {
+                            AuraBitChordHomeScope(enabled = dial, phone = dial) {
+                                LazyRow(
+                                    contentPadding = PaddingValues(horizontal = AURA_BITCHORD_GUTTER),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .tvFocusRestorer(),
+                                ) {
+                                    item(key = "ytbrowse_chip_all") {
+                                        AuraChip(
+                                            text = stringResource(R.string.filter_all),
+                                            selected = shownChip == null,
+                                            onClick = { ActionLog.tap(ActionId.YTBROWSE_CHIP); genreChip = null },
+                                        )
+                                    }
+                                    items(chips, key = { it.first }) { (key, label) ->
+                                        AuraChip(
+                                            text = label,
+                                            selected = shownChip == key,
+                                            onClick = {
+                                                ActionLog.tap(ActionId.YTBROWSE_CHIP)
+                                                genreChip = if (shownChip == key) null else key
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    // Row 1400: the page's first playlist, large; ▶ plays it as Inicio's seasonal lists do, a tap opens it.
+                    if (dial && shownChip == null && featured != null) {
+                        item(key = "ytbrowse_featured", contentType = "ytbrowse_featured") {
+                            AuraGenreFeaturedCard(
+                                playlist = featured,
+                                onOpen = { openItem(featured) },
+                                onMenu = { openItemMenu(featured) },
+                                onPlay = {
+                                    ActionLog.tap(ActionId.YTBROWSE_FEATURED_PLAY)
+                                    auraPlaySeasonalList(playerConnection, featured)
+                                },
+                                modifier = Modifier
+                                    .animateItem()
+                                    .padding(start = AURA_BITCHORD_GUTTER, end = AURA_BITCHORD_GUTTER, top = 8.dp, bottom = 8.dp),
+                            )
+                        }
+                    }
+
                     sections.forEachIndexed { index, (title, sectionItems) ->
-                        item(key = "ytbrowse_section_$index", contentType = "ytbrowse_section") {
+                        if (shownChip == null || shownChip == "yt_$index") item(key = "ytbrowse_section_$index", contentType = "ytbrowse_section") {
                             AuraBitChordHomeScope(enabled = dial, phone = dial) {
                             Column(Modifier.animateItem()) {
                                 if (!title.isNullOrBlank()) AuraSectionHeader(title = title)
@@ -378,7 +412,7 @@ fun YouTubeBrowseScreen(
                         spotifyLists?.let { Triple("spotify", R.string.discovery_genre_spotify, it) },
                         appleLists?.let { Triple("apple", R.string.discovery_genre_apple, it) },
                     ).forEach { (source, titleRes, lists) ->
-                        item(key = "ytbrowse_editorial_$source", contentType = "ytbrowse_section") {
+                        if (shownChip == null || shownChip == source) item(key = "ytbrowse_editorial_$source", contentType = "ytbrowse_section") {
                             AuraBitChordHomeScope(enabled = dial, phone = dial) {
                             Column(Modifier.animateItem()) {
                                 AuraSectionHeader(title = stringResource(titleRes))
