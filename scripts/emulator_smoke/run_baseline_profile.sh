@@ -44,18 +44,28 @@ done
 adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d "file://$TONE_DEST" > /dev/null || true
 
 adb logcat -c || true
+# Row 1613: the 2026-12-17 run lost the emulator ~1 min into the journey; `adb logcat -d` then waited for the device until the
+# job's 180-min limit, with no log. The log is now written live, and every adb call after the journey has its own limit.
+adb logcat -v threadtime > "$OUT/logcat-live.txt" 2>&1 &
+LOGCAT_PID=$!
 timeout 5400 adb shell am instrument -w \
   -e class iad1tya.echo.music.smoketest.BaselineProfileGenerator \
   -e auraTargetPackage "$PKG" \
   -e auraSlowFactor 2 \
   "$TEST_PKG/$RUNNER" > "$OUT/instrument.txt" 2>&1
 cat "$OUT/instrument.txt"
-adb logcat -d -v threadtime > "$OUT/logcat.txt" 2>&1 || true
-adb exec-out screencap -p > "$OUT/screen-end.png" 2>/dev/null || true
+kill "$LOGCAT_PID" 2>/dev/null || true
+if ! timeout 60 adb wait-for-device; then
+  echo "::error::the emulator went away during the capture (see logcat-live.txt)"
+  tail -n 80 "$OUT/logcat-live.txt" || true
+  exit 1
+fi
+timeout 120 adb logcat -d -v threadtime > "$OUT/logcat.txt" 2>&1 || true
+timeout 60 adb exec-out screencap -p > "$OUT/screen-end.png" 2>/dev/null || true
 
 found=0
-for f in $(adb shell find /sdcard/Android/media -name '*-baseline-prof*.txt' 2>/dev/null | tr -d '\r'); do
-  adb pull "$f" "$OUT/" && found=1
+for f in $(timeout 60 adb shell find /sdcard/Android/media -name '*-baseline-prof*.txt' 2>/dev/null | tr -d '\r'); do
+  timeout 120 adb pull "$f" "$OUT/" && found=1
 done
 if [ $found -ne 1 ]; then
   echo "::error::no baseline profile was written (see instrument.txt and logcat.txt)"
