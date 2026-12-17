@@ -219,13 +219,30 @@ object MusicRequestMoods {
         "adoracion", "jesus", "dios", "christian", "ccm", "louvor",
     )
 
+    // Owner audit 2026-12-17 («rancheras de Christian Nodal» was a Christian request): «Christian»/«Cristian» before a word that is
+    // neither a style nor a framing word is a first name, not the faith — the rule SeedArtistStudy.NAMES applies to titles.
+    private val FAITH_NAME = Regex("(?<![\\p{L}\\p{N}])(?:christian|cristian)(?=\\s+(\\p{L}+)(?:\\s+(\\p{L}+))?)")
+    private val FAITH_FRAME_NEXT = setOf(
+        "music", "musica", "songs", "song", "canciones", "worship", "alabanza", "alabanzas", "adoracion", "gospel", "praise", "hits",
+        "y", "and", "en", "in", "de", "del", "from", "para", "for", "pero", "but", "sin", "no", "mix", "radio",
+    )
+
+    /** [folded] (lowercase, no accents) with every «Christian»/«Cristian» that is a first name blanked out. */
+    internal fun withoutFaithNames(folded: String): String = FAITH_NAME.replace(folded) { m ->
+        val next = m.groupValues[1]
+        val after = m.groupValues[2]
+        val faith = next in FAITH_FRAME_NEXT || MusicStyle.stylesIn(next).isNotEmpty() ||
+            (after.isNotEmpty() && MusicStyle.stylesIn(after).isEmpty() && MusicStyle.stylesIn("$next $after").isNotEmpty())
+        if (faith) m.value else " "
+    }
+
     /** true si [prompt] pidió explícitamente música cristiana/gospel — ver [CHRISTIAN_TRIGGERS]. */
     fun requiresChristianContent(prompt: String): Boolean =
-        CHRISTIAN_TRIGGERS.any { fold(prompt).contains(it) }
+        CHRISTIAN_TRIGGERS.any { withoutFaithNames(fold(prompt)).contains(it) }
 
     /** true si [text] (título, nombre de artista…) muestra una señal cristiana/gospel reconocible. */
     fun looksChristian(text: String): Boolean {
-        val t = fold(text)
+        val t = withoutFaithNames(fold(text))
         return CHRISTIAN_CONCEPTS.any { containsToken(t, it) }
     }
 
@@ -260,7 +277,8 @@ object MusicRequestMoods {
      *  · solo conocía ~40 géneros: cualquier otro (phonk, champeta, kizomba…) no tenía grupo y se tomaba por el título
      *    de una canción. Ahora el reconocimiento es el de [MusicStyle] (palabra completa, la frase más larga primero).
      */
-    private fun genreGroupsFor(folded: String): List<List<String>> {
+    private fun genreGroupsFor(text: String): List<List<String>> {
+        val folded = withoutFaithNames(text)
         val groups = LinkedHashSet<List<String>>()
         // 1) Los estilos que la petición nombra (el vocabulario completo de la app).
         // Varios estilos pedidos a la vez («salsa y merengue», «dancehall y afrobeats») son «cualquiera de ellos»: una lista

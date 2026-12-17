@@ -374,8 +374,10 @@ object MusicRequestIntent {
         val concrete = MusicStyle.stylesIn(clean)
         // «música urbana sin reguetón ni trap» pide la familia entera menos lo excluido; «salsa tropical» sigue siendo salsa.
         val styles = (concrete.ifEmpty { MusicStyle.umbrellaStylesIn(clean) }) - excludedStyles
-        val christian = !secular && (CHRISTIAN_WORDS.any { cleanFolded.contains(" $it ") } ||
-            GenreLane.laneOf(clean) == GenreLane.CHRISTIAN)
+        // «rancheras de Christian Nodal», «Cristian Castro»: a first name is not the faith.
+        val faithFolded = " ${MusicRequestMoods.withoutFaithNames(fold(clean))} "
+        val christian = !secular && (CHRISTIAN_WORDS.any { faithFolded.contains(" $it ") } ||
+            GenreLane.laneOf(faithFolded) == GenreLane.CHRISTIAN)
         val language = LANGUAGE_WORDS.firstOrNull { (w, _) -> cleanFolded.contains(" $w ") }?.second
             ?: when {
                 cleanFolded.contains(" ingles ") || cleanFolded.contains(" english ") -> TitleLanguage.EN

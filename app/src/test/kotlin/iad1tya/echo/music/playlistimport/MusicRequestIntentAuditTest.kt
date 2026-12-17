@@ -88,4 +88,18 @@ class MusicRequestIntentAuditTest {
         assertEquals("Coldplay", c.likeArtist)
         assertEquals("", MusicRequestQuery.build(c.cleanPrompt).query)
     }
+
+    @Test
+    fun `Christian as a first name is not the faith`() {
+        val a = intent("rancheras de Christian Nodal")
+        assertEquals(setOf("ranchera"), a.styles)
+        assertEquals(false, a.christian)
+        assertEquals(false, intent("canciones de Cristian Castro").christian)
+        assertEquals(false, MusicRequestMoods.requiresChristianContent("rancheras de Christian Nodal"))
+        assertEquals(false, MusicRequestMoods.looksChristian("Christian Nodal"))
+        // The faith before a style or a framing word is still the faith.
+        assertTrue(intent("christian rock").christian)
+        assertTrue(intent("christian music").christian)
+        assertTrue(MusicRequestMoods.requiresChristianContent("christian hip hop"))
+    }
 }
