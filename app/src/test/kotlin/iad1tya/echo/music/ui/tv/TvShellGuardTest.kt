@@ -107,7 +107,7 @@ class TvShellGuardTest {
         assertTrue(
             shell.contains(
                 "Box(contentAlignment = Alignment.CenterEnd) {\n" +
-                    "                    TvNowPlayingChip(playerOpen = playerOpen && !chromeHidden, onClick = onNowPlayingClick)",
+                    "                    TvNowPlayingChip(onClick = onNowPlayingClick)",
             ),
         )
         assertFalse("the chip no longer sits at the left edge", shell.contains("chip.placeRelative(0, (height - chip.height) / 2)"))

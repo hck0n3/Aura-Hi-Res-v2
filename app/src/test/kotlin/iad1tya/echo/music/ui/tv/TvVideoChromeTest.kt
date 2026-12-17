@@ -68,7 +68,8 @@ class TvVideoChromeTest {
         assertFalse("never a per-frame loop", player.contains("while (TvVideoChrome"))
         val shell = main("ui/tv/TvShell.kt")
         assertTrue(shell.contains("modifier = Modifier.tvVideoChromeKeys()"))
-        assertTrue(shell.contains("TvNowPlayingChip(playerOpen = playerOpen && !chromeHidden, onClick = onNowPlayingClick)"))
+        // Owner 2026-12-17: the chip reads the same with the player open or the video controls hidden.
+        assertTrue(shell.contains("TvNowPlayingChip(onClick = onNowPlayingClick)"))
         assertTrue("«Suscripción Pro» over the player keeps it", shell.contains("TvVideoChrome.shellOverlayOpen = showSubscribe || showMenu"))
     }
 }

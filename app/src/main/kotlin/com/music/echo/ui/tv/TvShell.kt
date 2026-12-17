@@ -326,7 +326,7 @@ internal fun TvTopBar(
             modifier = Modifier.fillMaxSize(),
             content = {
                 Box(contentAlignment = Alignment.CenterEnd) {
-                    TvNowPlayingChip(playerOpen = playerOpen && !chromeHidden, onClick = onNowPlayingClick)
+                    TvNowPlayingChip(onClick = onNowPlayingClick)
                 }
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -380,7 +380,8 @@ internal fun TvTopBar(
             val right = measurables[2].measure(loose)
             val tabs = measurables[1].measure(loose.copy(maxWidth = (width - right.width - 2 * gap).coerceAtLeast(0)))
             val chipMax = tvTopBarChipMaxWidth(width, tabs.width, right.width, gap, TvNowPlayingChipMaxWidth.roundToPx())
-            val chip = measurables[0].measure(loose.copy(maxWidth = chipMax))
+            // Owner 2026-12-17: one fixed size, so the chip never moves or resizes with the title or an open player.
+            val chip = measurables[0].measure(loose.copy(minWidth = chipMax, maxWidth = chipMax))
             val chipX = width - right.width - gap - chip.width
             val tabsX = tvTopBarTabsX(width, tabs.width, -gap, chipX, gap)
             layout(width, height) {
@@ -449,17 +450,16 @@ private fun TvTopBarTab(icon: ImageVector, label: String, selected: Boolean, onC
 }
 
 /**
- * Top-left chip: what is playing (cover, title, artist, a small level glyph) and the way into the full-screen player — on
- * the TV there is no mini player at the bottom. With the player open it reads «Reproduciendo desde <cola>» and closes it, opening
- * that list when the queue was started from one (row 995).
- * Hidden while nothing is loaded.
+ * Top-right chip (row 1008): what is playing (cover, title, artist, a small level glyph) and the way into the full-screen
+ * player — on the TV there is no mini player at the bottom. Owner 2026-12-17 («siempre lo quiero allí y que solo cambie
+ * cuando uno cambie a vídeo»): it always reads the same, player open or not, at one fixed size; its tap still closes an
+ * open player and opens the list the queue was started from (row 995). Hidden while nothing is loaded.
  */
 @Composable
-private fun TvNowPlayingChip(playerOpen: Boolean, onClick: () -> Unit) {
+private fun TvNowPlayingChip(onClick: () -> Unit) {
     val playerConnection = LocalPlayerConnection.current ?: return
     val metadata by playerConnection.mediaMetadata.collectAsState()
     val isPlaying by playerConnection.isEffectivelyPlaying.collectAsState(initial = false)
-    val queueTitle by playerConnection.queueTitle.collectAsState()
     val meta = metadata ?: return
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
@@ -498,35 +498,22 @@ private fun TvNowPlayingChip(playerOpen: Boolean, onClick: () -> Unit) {
         Spacer(Modifier.width(10.dp))
         val ink = if (focused) TvColors.OnFocus else TvColors.OnGround
         val muted = if (focused) TvColors.OnFocus.copy(alpha = 0.7f) else TvColors.OnGroundMuted
-        Column(Modifier.weight(1f, fill = false)) {
-            if (playerOpen) {
-                Text(stringResource(R.string.tv_playing_from), style = TvType.CardSubtitle, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(
-                    text = queueTitle ?: meta.title,
-                    style = TvType.CardTitle,
-                    color = ink,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            } else {
-                Text(meta.title, style = TvType.CardTitle, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(
-                    text = meta.artists.joinToString { it.name },
-                    style = TvType.CardSubtitle,
-                    color = muted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        if (!playerOpen) {
-            Spacer(Modifier.width(10.dp))
-            TvLevelGlyph(
-                color = if (focused) TvColors.OnFocus else AuraPalette.Teal,
-                // Moves only while music plays and the app is on screen (rule 7); paused, the bars rest.
-                animate = isPlaying && appInForeground,
+        Column(Modifier.weight(1f)) {
+            Text(meta.title, style = TvType.CardTitle, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                text = meta.artists.joinToString { it.name },
+                style = TvType.CardSubtitle,
+                color = muted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
+        Spacer(Modifier.width(10.dp))
+        TvLevelGlyph(
+            color = if (focused) TvColors.OnFocus else AuraPalette.Teal,
+            // Moves only while music plays and the app is on screen (rule 7); paused, the bars rest.
+            animate = isPlaying && appInForeground,
+        )
     }
 }
 
