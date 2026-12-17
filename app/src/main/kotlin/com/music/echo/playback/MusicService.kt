@@ -1929,9 +1929,9 @@ class MusicService :
     // order; cleared the moment playback starts. Read by Listen Together: such a pause does not keep a guest out of the room.
     @Volatile
     internal var pausedByPlaybackFailure: Boolean = false
+        private set
     /** Owner 2026-12-17: [giveUpUnresolvableSong] already said «no disponible», so [skipOnError] does not say it twice. */
     internal var songUnavailableNoticeShown = false
-        private set
 
     // Registry 821: that failure pause was the system refusing the foreground start. Set and cleared with pausedByPlaybackFailure.
     // Read by Listen Together: the room never re-plays such a guest by itself, only the user or the room's next command does.
