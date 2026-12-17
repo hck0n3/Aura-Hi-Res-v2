@@ -1718,11 +1718,25 @@ class MusicService :
     }
     private fun rememberQueuedItems(items: List<MediaItem>) {
         sessionPlayedIds.addAll(items.mapNotNull { it.mediaId.takeIf(String::isNotEmpty) })
-        sessionPlayedDedupKeys.addAll(items.mapNotNull { it.dedupKeyOrNull() })
-        sessionPlayedDedupKeys.addAll(items.mapNotNull { it.versionKeyOrNull() }) // Row 1220
+        // Owner 2026-12-17 (car, 18,716 songs): the keys of this very list, already built off the main thread ([queuedItemKeys]).
+        val prebuilt = precomputedQueuedKeys?.takeIf { it.first === items }?.second
+        precomputedQueuedKeys = null
+        if (prebuilt != null) {
+            sessionPlayedDedupKeys.addAll(prebuilt)
+        } else {
+            sessionPlayedDedupKeys.addAll(items.mapNotNull { it.dedupKeyOrNull() })
+            sessionPlayedDedupKeys.addAll(items.mapNotNull { it.versionKeyOrNull() }) // Row 1220
+        }
         // Row 1218: what the user queues is his, never re-ranked by the smart queue.
         items.forEach { smartTailIds.remove(it.mediaId) }
     }
+
+    /** [rememberQueuedItems]'s two keys per song, for a caller to build off the main thread (pure: titles and artists only). */
+    internal fun queuedItemKeys(items: List<MediaItem>): List<String> =
+        items.mapNotNull { it.dedupKeyOrNull() } + items.mapNotNull { it.versionKeyOrNull() }
+
+    /** The list [queuedItemKeys] was built for and its keys; read once by [rememberQueuedItems] for that same list only. */
+    private var precomputedQueuedKeys: Pair<List<MediaItem>, List<String>>? = null
 
     /** Row 1218: [items] were appended by the smart queue to the current queue. Player thread. */
     internal fun rememberSmartTail(items: List<MediaItem>, keepOrder: Boolean = false) {
@@ -9010,6 +9024,7 @@ class MusicService :
         expectedFirstId: String? = null,
         items: List<MediaItem> = emptyList(),
         startIndex: Int = 0,
+        queuedKeys: List<String>? = null,
     ) {
         // 🔴 REPORTE DEL DUEÑO (2026-09-17, Android Auto): *"me meto a un playlist o álbum y empiezo a
         // reproducir, y de la nada después de la canción que selecciono me pone otra cosa […] si el
@@ -9056,6 +9071,7 @@ class MusicService :
         queueGeneration++
         radioOriginContextId = contextId // see [radioOriginContextId]'s own doc comment
         queueAddedIds.clear()
+        precomputedQueuedKeys = queuedKeys?.let { items to it }
         adoptDirectQueue(items = items, title = null, contextId = contextId, startIndex = startIndex)
         externalRememberedItems = items.takeIf { it.isNotEmpty() }
         shuffleContextId = contextId

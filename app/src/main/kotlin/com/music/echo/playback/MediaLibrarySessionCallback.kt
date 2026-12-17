@@ -693,7 +693,7 @@ constructor(
                     val songId = path.getOrNull(1) ?: return@future defaultResult
                     val allSongs = database.songsByCreateDateAsc().first()
                     MediaItemsWithStartPosition(
-                        allSongs.map { it.toMediaItem() },
+                        withContext(Dispatchers.Default) { allSongs.map { it.toMediaItem() } }, // owner 2026-12-17: 18k songs off Main
                         allSongs.indexOfFirst { it.id == songId }.takeIf { it != -1 } ?: 0,
                         startPositionMs
                     )
@@ -704,7 +704,7 @@ constructor(
                     val artistId = path.getOrNull(1) ?: return@future defaultResult
                     val songs = database.artistSongsByCreateDateAsc(artistId).first()
                     MediaItemsWithStartPosition(
-                        songs.map { it.toMediaItem() },
+                        withContext(Dispatchers.Default) { songs.map { it.toMediaItem() } },
                         songs.indexOfFirst { it.id == songId }.takeIf { it != -1 } ?: 0,
                         startPositionMs
                     )
@@ -751,13 +751,13 @@ constructor(
                     
                     if (songId == MusicService.SHUFFLE_ACTION) {
                         MediaItemsWithStartPosition(
-                            songs.shuffled().map { it.toMediaItem() },
+                            withContext(Dispatchers.Default) { songs.shuffled().map { it.toMediaItem() } },
                             0,
                             C.TIME_UNSET
                         )
                     } else {
                         MediaItemsWithStartPosition(
-                            songs.map { it.toMediaItem() },
+                            withContext(Dispatchers.Default) { songs.map { it.toMediaItem() } },
                             songs.indexOfFirst { it.id == songId }.takeIf { it != -1 } ?: 0,
                             startPositionMs
                         )
@@ -906,6 +906,8 @@ constructor(
                 resolved.mediaItems.size, resolved.startIndex, android.os.SystemClock.elapsedRealtime() - selectedAtMs,
             )
             if (this@MediaLibrarySessionCallback::service.isInitialized && resolved.mediaItems.isNotEmpty()) {
+                // Owner 2026-12-17: the no-repeat keys of the list (two normalized keys per song) are built off the Main thread.
+                val queuedKeys = withContext(Dispatchers.Default) { service.queuedItemKeys(resolved.mediaItems) }
                 service.adoptExternalQueue(
                     externalContextId,
                     shuffle = isShuffleAction,
@@ -916,6 +918,7 @@ constructor(
                     // a la que el dueño acababa de elegir. Ver el porqué completo en adoptExternalQueue.
                     items = resolved.mediaItems,
                     startIndex = resolved.startIndex,
+                    queuedKeys = queuedKeys,
                 )
             }
             // Review P2: the grant given when the selection arrived (onControllerSelectedItem) can expire while a slow branch
