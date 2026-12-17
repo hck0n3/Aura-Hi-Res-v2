@@ -67,4 +67,25 @@ class MusicRequestIntentAuditTest {
         assertEquals(MusicRequestEra.Range(1990, 1999), intent("salsa del 90").eraRange)
         assertEquals(null, intent("canciones del 10 de mayo").eraRange)
     }
+
+    @Test
+    fun `like an artist alone keeps nothing to search, so the artist's own songs are not searched`() {
+        for (text in listOf("algo como Bad Bunny", "parecido a Juan Luis Guerra")) {
+            val i = intent(text)
+            assertTrue(text, i.likeArtist != null)
+            assertEquals(text, "", i.cleanPrompt)
+        }
+    }
+
+    @Test
+    fun `like an artist - the name ends where the request goes on`() {
+        val a = intent("música buena onda para trabajar")
+        assertEquals(null, a.likeArtist)
+        val b = intent("parecido a Marc Anthony de los 90")
+        assertEquals("Marc Anthony", b.likeArtist)
+        assertEquals(MusicRequestEra.Range(1990, 1999), b.eraRange)
+        val c = intent("play something like Coldplay")
+        assertEquals("Coldplay", c.likeArtist)
+        assertEquals("", MusicRequestQuery.build(c.cleanPrompt).query)
+    }
 }

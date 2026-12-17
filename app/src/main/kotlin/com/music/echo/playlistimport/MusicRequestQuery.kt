@@ -81,6 +81,8 @@ object MusicRequestQuery {
     private val QUERY_FILLER = setOf(
         "algo", "alguna", "algunas", "algun", "alguno", "algunos", "unas", "unos", "favor", "porfa", "gracias", "please",
         "thanks", "ahora", "hoy", "ratito", "rato", "ganas", "tengo", "quiero", "pon", "ponme", "dame", "poner", "escuchar", "oir",
+        // «play something like Coldplay» leaves «play» once the artist is taken out.
+        "play",
     )
 
     /**

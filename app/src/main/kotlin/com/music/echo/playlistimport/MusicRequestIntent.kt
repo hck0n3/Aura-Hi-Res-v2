@@ -83,8 +83,12 @@ object MusicRequestIntent {
         "sounds like", "similar to", "like",
         // Dueño (2026-10-19): «en la onda de X», «para fans de X», «inspirado en X».
         "en la onda de", "de la onda de", "inspirado en", "inspirada en", "para fans de", "fans de", "algo como",
-        "igual que", "como si fuera", "estilo", "onda",
+        "igual que", "como si fuera", "estilo",
+        // Owner audit 2026-12-17: «play something like Coldplay» searched «something».
+        "something like", "something similar to", "some songs like", "songs like",
     )
+    // «parecido a Marc Anthony de los 90»: the name ends where the years, a purpose or a contrast begin.
+    private val LIKE_NAME_END = setOf("del", "para", "pero", "anos", "ano", "from", "in")
     private val COUNT_NOUNS = setOf(
         "canciones", "cancion", "temas", "tema", "songs", "song", "tracks", "exitos", "rolas", "cantos",
         "alabanzas", "coros", "himnos", "videos",
@@ -280,6 +284,11 @@ object MusicRequestIntent {
             val words = ArrayList<String>()
             while (j < tokens.size && words.size < 4 && !drop[j]) {
                 if (folded[j] in STOP && words.isNotEmpty()) break
+                if (words.isNotEmpty() && (folded[j] in LIKE_NAME_END ||
+                        (folded[j] == "de" && folded.getOrNull(j + 1) in setOf("los", "las")))
+                ) {
+                    break
+                }
                 words += tokens[j].trim(',', '.', ';', '!', '?')
                 j++
                 if (tokens[j - 1].endsWith(",")) break
@@ -394,7 +403,8 @@ object MusicRequestIntent {
             best = best,
             count = count,
             likeArtist = likeArtist,
-            cleanPrompt = clean.ifBlank { prompt.trim() },
+            // «algo como X» alone: nothing else to search, X's radio answers it (never X's own songs, row 509).
+            cleanPrompt = if (clean.isBlank() && likeArtist != null) "" else clean.ifBlank { prompt.trim() },
             eraRange = eraHit?.range,
             secular = secular,
         )
