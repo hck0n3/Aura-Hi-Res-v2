@@ -224,6 +224,15 @@ object SuggestionFit {
     }
 
     /**
+     * Only the LANGUAGE(S) and FAITH of the user's taste [taste], never its style clusters: what a suggestion with no seed of its own
+     * is judged by — [seedOrTaste] with a seed nothing is known of. Pure.
+     */
+    fun languageAndFaith(taste: Profile): Profile = seedOrTaste(
+        Profile(StyleContinuity.Target(null, null, christian = false), emptySet(), taste.genres, knowledge = taste.knowledge),
+        taste,
+    )
+
+    /**
      * Row 1432 — [profile] judging only the FAITH (and keeping its own artists): what the user's own forgotten favourites are judged by,
      * since a song the user played a lot is part of their real taste whatever its style or language. The faith of a taste profile is
      * judged only when the listening is clearly one way ([TASTE_FAITH_SHARE]). Pure.

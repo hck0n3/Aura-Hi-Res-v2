@@ -201,6 +201,25 @@ class SuggestionFitTest {
         assertFalse("a known other style stays out", SuggestionFit.fits(SuggestionFit.withoutLanguage(spanish), n("Ss", "S")))
     }
 
+    @Test
+    fun `a suggestion with no seed is judged by the taste's languages and faith, never by its style clusters`() {
+        val k = SuggestionFit.Knowledge(
+            musicBrainzStyles = mapOf("s" to "salsa"), languages = mapOf("z" to mapOf("en" to 3)), christianTags = mapOf("t" to true),
+        )
+        val taste = SuggestionFit.Profile(
+            StyleContinuity.Target(setOf("merengue"), null, false), emptySet(), emptyMap(), secular = true, knowledge = k, languages = setOf("es"),
+        )
+        val fit = SuggestionFit.languageAndFaith(taste)
+        assertEquals(null, fit.target.styles)
+        assertTrue("another style of the user's language stays", SuggestionFit.fits(fit, n("Ss", "S")))
+        assertFalse("a language the user does not play", SuggestionFit.fits(fit, n("Zz", "Z")))
+        assertFalse("proven Christian in a secular taste", SuggestionFit.fits(fit, n("Tt", "T")))
+        assertTrue("unknown is never held against a song", SuggestionFit.fits(fit, n("Ww", "W")))
+        // A taste that says nothing judges nothing.
+        val silent = SuggestionFit.languageAndFaith(SuggestionFit.profileOf(emptyList(), emptyMap(), taste = true))
+        assertTrue(SuggestionFit.fits(silent, n("Zz", "Z")) && SuggestionFit.fits(silent, n("Tt", "T")))
+    }
+
     // Row 1432 (review of row 1431; owner 2026-12-16: keep real mixed tastes): the user's own forgotten favourites are judged only by
     // the faith, and only when the taste is clearly one way — never by the styles or languages they play now.
     @Test

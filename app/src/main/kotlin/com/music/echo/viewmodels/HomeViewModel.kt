@@ -1150,7 +1150,21 @@ class HomeViewModel @Inject constructor(
 
         // Audit phase 2 (2026-12-17): a community playlist marked «No recomendar» stays off Inicio.
         val dislikedPlaylists = runCatching { dislikeStore.snapshot().playlists }.getOrDefault(emptySet())
-        communityPlaylists.value = playlists.filter { it.playlist.id !in dislikedPlaylists }.shuffled()
+        val shown = playlists.filter { it.playlist.id !in dislikedPlaylists }
+        // The lists keep the language(s) and faith of the user's taste, as «Para ti» does for a song with no seed (row 1430): a
+        // song known to be of another one leaves its list, a list left with none leaves the shelf. Unknown is never held against
+        // a song, and the fit never empties the shelf (row 1431).
+        val fit = iad1tya.echo.music.reco.SuggestionFit.languageAndFaith(homeTaste(homeFitBase()))
+        val fitting = shown.mapNotNull { item ->
+            val songs = item.songs.filter { song ->
+                iad1tya.echo.music.reco.SuggestionFit.fits(
+                    fit,
+                    iad1tya.echo.music.reco.SuggestionFit.Entry(song.title, song.artists.map { it.name }, song.album?.name),
+                )
+            }
+            if (songs.isEmpty()) null else item.copy(songs = songs)
+        }
+        communityPlaylists.value = fitting.ifEmpty { shown }.shuffled()
     }
 
     
@@ -1417,6 +1431,8 @@ class HomeViewModel @Inject constructor(
                 }
 
             val results = (artistDeferreds + songDeferreds + albumDeferreds).awaitAll()
+            val fitBase = homeFitBase()
+            val fitTaste = homeTaste(fitBase)
             val dislikedNow = runCatching { dislikeStore.snapshot() }.getOrDefault(iad1tya.echo.music.dislike.DislikeStore.Disliked())
             // These rows are «Descubre»'s fallback: nothing already in the library or played in the last 48 h.
             val excluded = discoverExclusions(
@@ -1436,11 +1452,41 @@ class HomeViewModel @Inject constructor(
                     val items = rec.items.filterDisliked(dislikedNow).filterNot { it is SongItem && it.id in excluded }
                     if (items.isEmpty()) null else rec.copy(items = items)
                 }
+                .map { rec ->
+                    // Each row keeps its seed's sub-genre, language and faith, as «Mix diario» does (rows 1412 and 1430); unknown is
+                    // never held against an item and the fit never takes a row away (row 1431).
+                    val seedFit = similarSeedEntry(rec.title)?.let { seed ->
+                        iad1tya.echo.music.reco.SuggestionFit.seedOrTaste(
+                            iad1tya.echo.music.reco.SuggestionFit.seedProfile(seed, fitBase.genres, fitBase.knowledge),
+                            fitTaste,
+                        )
+                    } ?: return@map rec
+                    val fitting = rec.items.filter { item ->
+                        similarItemEntry(item)?.let { iad1tya.echo.music.reco.SuggestionFit.fits(seedFit, it) } != false
+                    }
+                    if (fitting.isEmpty()) rec else rec.copy(items = fitting)
+                }
                 .shuffled()
         }
     }
 
     
+    /** The seed of a «Similares a X» row as [iad1tya.echo.music.reco.SuggestionFit] reads it; an artist is read by what is known of it, never by its name. */
+    private fun similarSeedEntry(seed: LocalItem): iad1tya.echo.music.reco.SuggestionFit.Entry? = when (seed) {
+        is Song -> QuickPicksFit.entryOf(seed)
+        is Album -> iad1tya.echo.music.reco.SuggestionFit.Entry(seed.title, seed.artists.map { it.name })
+        is iad1tya.echo.music.db.entities.Artist -> iad1tya.echo.music.reco.SuggestionFit.Entry("", listOf(seed.artist.name))
+        is Playlist -> null
+    }
+
+    /** A suggested item of such a row: its songs, albums and artists are judged; a playlist is not. */
+    private fun similarItemEntry(item: YTItem): iad1tya.echo.music.reco.SuggestionFit.Entry? = when (item) {
+        is SongItem -> iad1tya.echo.music.reco.SuggestionFit.Entry(item.title, item.artists.map { it.name }, item.album?.name)
+        is AlbumItem -> iad1tya.echo.music.reco.SuggestionFit.Entry(item.title, item.artists?.map { it.name }.orEmpty())
+        is com.music.innertube.models.ArtistItem -> iad1tya.echo.music.reco.SuggestionFit.Entry("", listOf(item.title))
+        else -> null
+    }
+
     private fun Song.dislikedIn(d: iad1tya.echo.music.dislike.DislikeStore.Disliked): Boolean =
         d.songDisliked(id, song.title, artists.firstOrNull()?.name) ||
             (song.albumId != null && song.albumId in d.albums) || artists.any { it.id in d.artists }

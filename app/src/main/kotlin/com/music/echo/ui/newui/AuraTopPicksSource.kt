@@ -22,6 +22,8 @@ import iad1tya.echo.music.extensions.toMediaItem
 import iad1tya.echo.music.playback.queues.ListQueue
 import iad1tya.echo.music.playback.queues.Queue
 import iad1tya.echo.music.playback.queues.YouTubeQueue
+import iad1tya.echo.music.reco.SuggestionFit
+import iad1tya.echo.music.reco.SuggestionTaste
 import iad1tya.echo.music.ui.screens.artist.ArtistExtraSources
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -119,6 +121,10 @@ internal object AuraTopPicksSource {
     private val started = AtomicBoolean(false)
     private val _row = MutableStateFlow<List<AuraTopPickExtra>?>(null)
 
+    /** The app's context, kept by [loadOnce] for what a mood's queue reads on its tap (the stored taste knowledge). */
+    @Volatile
+    private var appContext: Context? = null
+
     /** The row's cards after Aura's release card, in their order ([AuraTopPickExtra.Station] among them); null = not built. */
     val row: StateFlow<List<AuraTopPickExtra>?> = _row.asStateFlow()
 
@@ -128,6 +134,7 @@ internal object AuraTopPicksSource {
      */
     suspend fun loadOnce(context: Context, database: MusicDatabase, mixes: List<YTItem>) {
         if (!started.compareAndSet(false, true)) return
+        appContext = context.applicationContext
         try {
             _row.value = withContext(Dispatchers.IO) { build(context, database, mixes, java.time.LocalDateTime.now().hour) }
         } catch (e: CancellationException) {
@@ -382,7 +389,7 @@ internal object AuraTopPicksSource {
                 is AuraTopPickExtra.Featured -> (pick.artist.shuffle ?: pick.artist.radio)?.let { YouTubeQueue(it) }
                 is AuraTopPickExtra.NewReleaseMix -> YouTubeQueue(pick.mix.playEndpoint ?: WatchEndpoint(playlistId = pick.mix.id))
                 is AuraTopPickExtra.Discovery -> discoveryQueue(pick, title, database)
-                is AuraTopPickExtra.Mood -> moodQueue(pick, title)
+                is AuraTopPickExtra.Mood -> moodQueue(pick, title, database)
             }
         } catch (e: CancellationException) {
             throw e
@@ -404,7 +411,7 @@ internal object AuraTopPicksSource {
         return ListQueue(title = title, items = station.distinctBy { it.id }.map { it.toMediaItem() })
     }
 
-    private suspend fun moodQueue(pick: AuraTopPickExtra.Mood, title: String): Queue? = coroutineScope {
+    private suspend fun moodQueue(pick: AuraTopPickExtra.Mood, title: String, database: MusicDatabase): Queue? = coroutineScope {
         val mood = pick.mood
         val shelves = runCatching { YouTube.browse(MOOD_CATEGORY_BROWSE_ID, mood.params).getOrNull()?.items }.getOrNull().orEmpty()
         fun playlists(shelf: BrowseResult.Item) = shelf.items.filterIsInstance<PlaylistItem>()
@@ -417,12 +424,31 @@ internal object AuraTopPicksSource {
         // With no scene in common, any shelf of the mood will do.
         val shelf = candidates.filter { score(it) == best }.random()
         val chosen = playlists(shelf).take(6).shuffled().take(MOOD_PLAYLISTS)
-        val songs: List<SongItem> = chosen.map { item ->
+        val found: List<SongItem> = chosen.map { item ->
             async {
                 runCatching { YouTube.next(WatchEndpoint(playlistId = item.id.removePrefix("VL"))).getOrNull()?.items }.getOrNull().orEmpty()
             }
-        }.awaitAll().flatten().distinctBy { it.id }.shuffled().take(MOOD_QUEUE)
+        }.awaitAll().flatten().distinctBy { it.id }
+        val fitting = tasteFitting(found, database)
+        val songs = (if (fitting.size >= MIN_FILTERED_QUEUE) fitting else found).shuffled().take(MOOD_QUEUE)
         if (songs.isEmpty()) null else ListQueue(title = title, items = songs.map { it.toMediaItem() })
+    }
+
+    /**
+     * The songs of a mood that keep the language(s) and faith of the user's taste, as Inicio's «Para ti» judges a song with no seed
+     * (rows 1430 and 1434: stored knowledge and two bounded database reads, no network). Unknown is never held against a song;
+     * a failed read keeps them all.
+     */
+    private suspend fun tasteFitting(songs: List<SongItem>, database: MusicDatabase): List<SongItem> {
+        val context = appContext ?: return songs
+        return try {
+            val fit = SuggestionFit.languageAndFaith(SuggestionTaste.read(context, database).taste)
+            songs.filter { song -> SuggestionFit.fits(fit, SuggestionFit.Entry(song.title, song.artists.map { it.name }, song.album?.name)) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            songs
+        }
     }
 }
 

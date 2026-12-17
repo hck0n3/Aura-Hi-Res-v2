@@ -288,7 +288,26 @@ class DiscoveryViewModel @Inject constructor(
         }.filterNotNull().distinctBy { it.song.id }
             .filterNot { iad1tya.echo.music.dislike.DislikeMatch.byDislikedArtist(disliked, it.song, hidden) }
         Timber.tag(TAG).i("SIMILAR seeds=%d candidates=%d shown=%d", seeds.size, picked.size, found.size)
-        return found.takeIf { it.size >= MIN_SHELF }
+        // Each artist keeps the sub-genre, language and faith of the artist it came from, else the language(s) and faith of the
+        // user's taste, as Inicio's «Mix diario» (rows 1412 and 1430). Stored knowledge only; unknown is never held against one,
+        // and a shelf the fit would leave below its minimum stays as it came (row 1431).
+        val read = iad1tya.echo.music.reco.SuggestionTaste.read(context, database)
+        val seedFits = HashMap<String, iad1tya.echo.music.reco.SuggestionFit.Profile>()
+        val fitting = found.filter { artist ->
+            val seedFit = seedFits.getOrPut(artist.becauseOf) {
+                iad1tya.echo.music.reco.SuggestionFit.seedOrTaste(
+                    iad1tya.echo.music.reco.SuggestionFit.seedProfile(
+                        iad1tya.echo.music.reco.SuggestionFit.Entry("", listOf(artist.becauseOf)), read.genres, read.knowledge,
+                    ),
+                    read.taste,
+                )
+            }
+            iad1tya.echo.music.reco.SuggestionFit.fits(
+                seedFit,
+                iad1tya.echo.music.reco.SuggestionFit.Entry(artist.song.title, artist.song.artists.map { it.name }, artist.song.album?.name),
+            )
+        }
+        return (if (fitting.size >= MIN_SHELF) fitting else found).takeIf { it.size >= MIN_SHELF }
     }
 
     /** The first song YouTube Music lists for [artistName] that really is theirs (its most popular one). One search. */
