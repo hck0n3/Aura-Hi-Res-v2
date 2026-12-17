@@ -684,6 +684,13 @@ internal suspend fun MusicService.exactStyleFilter(
     // Owner 2026-12-17: the user's faith correction, else a request for secular music («salsa secular»).
     val faithOverride = st.faithOverride ?: if (requestTarget?.secular == true) false else null
     val target = StyleContinuity.applyOverride(base, override).let { if (faithOverride != null) it.copy(christian = faithOverride) else it }
+    // Review 2026-12-17: «No es cristiana» (or a request for secular music) still holds where the gate would stand down because the
+    // queue knows neither style nor language — the songs proven Christian leave, as under [secularContext]; nothing else is judged.
+    fun secularOnly(): List<MediaItem> = items.filter { mi ->
+        val t = mi.trackText()
+        iad1tya.echo.music.reco.ArtistFaith.of(faithSources, christianTags, t.primary) != true ||
+            t.artists.any { it.trim().lowercase() in ownArtists }
+    }.also { Timber.tag(TAG).i("STYLE_GATE %s: nothing known but the secular correction: kept=%d of %d", site, it.size, items.size) }
     // Row 999: under a chip or a mood the queue does not «follow» the seed's style, so it does not say it does.
     if (!styleFree) st.writeFor(generation) {
         st.follow.value = StyleContinuity.Follow(
@@ -701,7 +708,7 @@ internal suspend fun MusicService.exactStyleFilter(
     // only when the context says nothing at all.
     if (languageOnly && target.language == null && !target.christian &&
         target.neighbourFamilies.isEmpty() && st.lockedFamilies.isNullOrEmpty()
-    ) return@withContext null
+    ) return@withContext if (faithOverride == false) secularOnly() else null
     val gateTarget = when {
         styleFree -> StyleContinuity.Target(null, null, target.christian)
         languageOnly -> StyleContinuity.Target(null, target.language, target.christian)
@@ -758,6 +765,7 @@ internal suspend fun MusicService.exactStyleFilter(
     )
     if (!languageOnly && !styleFree) st.writeFor(generation) { st.laneFamilies = lane.families }
     if (!gateTarget.active && lane.families.isEmpty() && !lane.christian) {
+        if (faithOverride == false) return@withContext secularOnly()
         Timber.tag(TAG).i("STYLE_GATE %s: style and language unknown, no filter applied", site)
         return@withContext null
     }
