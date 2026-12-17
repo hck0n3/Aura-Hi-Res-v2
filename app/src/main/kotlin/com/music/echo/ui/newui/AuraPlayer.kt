@@ -3372,7 +3372,7 @@ private fun AuraPlayerShape(
             // Row 1604 (owner 2026-12-17): «No recomendar» — the song's first artist with an id, online songs only. Asks first.
             val dropArtist = meta.artists.firstOrNull { !it.id.isNullOrBlank() }
             if (dropArtist != null && !meta.id.isLocalMediaId() && currentSong?.song?.isLocal != true) {
-                song += AuraPlayerMenuRow(AuraIcons.EyeOff, stringResource(R.string.do_not_recommend)) {
+                song += AuraPlayerMenuRow(AuraIcons.Block, stringResource(R.string.do_not_recommend)) {
                     ActionLog.tap(ActionId.PLR_DO_NOT_RECOMMEND)
                     val artistId = dropArtist.id.orEmpty()
                     coroutineScope.launch {

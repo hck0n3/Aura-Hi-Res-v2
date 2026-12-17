@@ -219,19 +219,12 @@ object AuraIcons {
         filled("ThumbDownFilled") { thumbDownPath() }
     }
 
-    /** «No recomendar» (row 1604, owner 2026-12-17): an eye struck through — «don't show me this». */
-    val EyeOff: ImageVector by lazy {
-        stroked("EyeOff") {
-            // M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12s-3.5 6.5-9.5 6.5S2.5 12 2.5 12z
-            moveTo(2.5f, 12f)
-            curveToRelative(0f, 0f, 3.5f, -6.5f, 9.5f, -6.5f)
-            reflectiveCurveTo(21.5f, 12f, 21.5f, 12f)
-            reflectiveCurveToRelative(-3.5f, 6.5f, -9.5f, 6.5f)
-            reflectiveCurveTo(2.5f, 12f, 2.5f, 12f)
-            close()
-            circle(12f, 12f, 3f)
-            // M4 4l16 16
-            moveTo(4f, 4f); lineTo(20f, 20f)
+    /** «No recomendar» (rows 1604, 1606: the owner's icon 2): a circle struck through — «never this». */
+    val Block: ImageVector by lazy {
+        stroked("Block") {
+            circle(12f, 12f, 8.5f)
+            // M6 6l12 12
+            moveTo(6f, 6f); lineTo(18f, 18f)
         }
     }
 

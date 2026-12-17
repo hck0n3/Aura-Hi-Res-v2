@@ -91,7 +91,7 @@ class AuraNewDesignPlayerGuardTest {
         // Row 1603 (owner 2026-12-17): «No me gusta» is the 👎 left of the ❤, so the menu does not repeat it.
         assertFalse(song.contains("R.string.action_dislike"))
         // Row 1604 (owner 2026-12-17): «No recomendar» asks first, then hides the artist and takes back its likes and follow.
-        assertTrue(song.contains("song += AuraPlayerMenuRow(AuraIcons.EyeOff, stringResource(R.string.do_not_recommend))"))
+        assertTrue(song.contains("song += AuraPlayerMenuRow(AuraIcons.Block, stringResource(R.string.do_not_recommend))"))
         val drop = player.substringAfter("pendingDrop?.takeIf { it.songId == mediaMetadata?.id }?.let { drop ->").substringBefore("pendingUnfollow?.takeIf")
         assertTrue(drop.contains("dislikeArtist(drop.artistId)"))
         assertTrue(drop.contains("ArtistDrop.apply(database, drop.artistId, drop.artistName)"))
