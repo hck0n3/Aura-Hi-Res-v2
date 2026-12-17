@@ -397,13 +397,13 @@ fun PlayerSettings(
         when (it) {
             // Labels must match the actual gain math in MusicService.crossfadeGains: 0 = linear (p,1-p),
             // 1 = equal-power (sin/cos). They were previously swapped, so "Suave" played linear math.
-            1 -> "Suave (igual potencia)"
             2 -> "Suave larga (curva S)"
             3 -> "Exponencial (rápida)"
             // Registry 812 (owner H17, 2026-11-24): the shape is CrossfadeMath curve 4 — both songs move together,
             // one lowering while the other rises, equal power (row 1256: sin/cos over the whole window). The old label
             // described an earlier asymmetric tuning. Only the label changed: the stored value is still 4.
-            4 -> "Cruce natural (una baja mientras la otra sube)"
+            // 1 (removed 2026-12-17, same gains) can still come back from an old backup: it reads as what it plays.
+            1, 4 -> "Cruce natural (una baja mientras la otra sube)"
             5 -> "V (sale, luego entra)"
             6 -> "Logarítmica (muere de verdad)"
             7 -> "Respiro profundo (pausa marcada)"
@@ -421,7 +421,8 @@ fun PlayerSettings(
             },
             title = "Estilo de transición",
             current = crossfadeCurve,
-            values = listOf(0, 1, 2, 3, 4, 5, 6, 7, 8),
+            // Owner 2026-12-17: curve 1 (same gains as 4) left the list; App moves a stored 1 to 4 once.
+            values = listOf(0, 2, 3, 4, 5, 6, 7, 8),
             valueText = { crossfadeCurveName(it) }
         )
     }

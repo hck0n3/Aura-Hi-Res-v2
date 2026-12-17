@@ -120,7 +120,7 @@ class SettingsSearchCompletenessGuardTest {
     fun `the literal choices are the words the screens show`() {
         val player = src("ui/screens/settings/PlayerSettings.kt")
         listOf(
-            "Lineal", "Suave (igual potencia)", "Suave larga (curva S)", "Exponencial (rápida)",
+            "Lineal", "Suave larga (curva S)", "Exponencial (rápida)",
             "Cruce natural (una baja mientras la otra sube)", "V (sale, luego entra)", "Logarítmica (muere de verdad)",
             "Respiro profundo (pausa marcada)", "Ultra suave (ganancia constante)", "Estilo de transición",
         ).forEach { assertTrue("crossfade curve «$it» is not in PlayerSettings.kt", player.contains("\"$it\"")) }

@@ -276,6 +276,8 @@ val MiniPlayerBlurDefaultV1AppliedKey = booleanPreferencesKey("miniplayer_blur_d
 // valley as an unwanted gap; what he describes (both songs together, one down while the other rises,
 // no space) IS the Ascenso shape. FORCED once; duration stays 5s; user choices win afterwards.
 val Defaults0130CurveAppliedKey = booleanPreferencesKey("defaults_0_6_130_curve_applied")
+/** Owner 2026-12-17: curve 1 «Suave» was removed (same gains as curve 4); one-shot that moves a stored 1 to 4. */
+val CrossfadeCurve1To4AppliedKey = booleanPreferencesKey("crossfade_curve_1_to_4_20261217_applied")
 
 // Owner order (0.6.132): same-album pairs were skipping the crossfade ON PURPOSE (gapless bypass,
 // default ON) — he hears every skipped blend as "me corta la transición". Forced OFF once; the

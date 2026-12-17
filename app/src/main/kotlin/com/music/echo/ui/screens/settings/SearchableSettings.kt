@@ -814,7 +814,6 @@ fun getAllSearchableSettings(): List<Triple<String, String, String>> {
             Triple("Listas a sincronizar", stringResource(R.string.spotify_import_title), "settings/spotify_import"),
             // Choices of a picker (section = the row that opens it).
             Triple("Lineal", "Estilo de transición", "settings/player"),
-            Triple("Suave (igual potencia)", "Estilo de transición", "settings/player"),
             Triple("Suave larga (curva S)", "Estilo de transición", "settings/player"),
             Triple("Exponencial (rápida)", "Estilo de transición", "settings/player"),
             Triple("Cruce natural (una baja mientras la otra sube)", "Estilo de transición", "settings/player"),
@@ -909,7 +908,7 @@ fun getSearchableSettingSubmenus(): List<SettingsSearchSubmenu> = listOf(
         "Estilo de transición",
         "settings/player",
         listOf(
-            "Lineal", "Suave (igual potencia)", "Suave larga (curva S)", "Exponencial (rápida)",
+            "Lineal", "Suave larga (curva S)", "Exponencial (rápida)",
             "Cruce natural (una baja mientras la otra sube)", "V (sale, luego entra)", "Logarítmica (muere de verdad)",
             "Respiro profundo (pausa marcada)", "Ultra suave (ganancia constante)",
         ),

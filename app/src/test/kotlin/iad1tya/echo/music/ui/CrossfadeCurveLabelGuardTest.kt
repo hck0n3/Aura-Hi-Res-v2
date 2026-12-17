@@ -33,7 +33,9 @@ class CrossfadeCurveLabelGuardTest {
     @Test
     fun `stored values and key are unchanged`() {
         val settings = main("ui/screens/settings/PlayerSettings.kt")
-        assertTrue(settings.contains("values = listOf(0, 1, 2, 3, 4, 5, 6, 7, 8),"))
+        // Owner 2026-12-17: curve 1 left the list (same gains as 4); App.kt moves a stored 1 to 4 once.
+        assertTrue(settings.contains("values = listOf(0, 2, 3, 4, 5, 6, 7, 8),"))
+        assertTrue(main("App.kt").contains("if (p[iad1tya.echo.music.constants.CrossfadeCurveKey] == 1) p[iad1tya.echo.music.constants.CrossfadeCurveKey] = 4"))
         assertTrue(settings.contains("onCrossfadeCurveChange(it)"))
         val keys = main("constants/PreferenceKeys.kt")
         assertTrue(keys.contains("val CrossfadeCurveKey = intPreferencesKey(\"crossfadeCurve\")"))

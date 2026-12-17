@@ -649,6 +649,7 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
             settings[iad1tya.echo.music.constants.MiniPlayerClassicGlassDefaultV1AppliedKey] != true ||
             settings[iad1tya.echo.music.constants.Defaults0130CurveAppliedKey] != true ||
             settings[iad1tya.echo.music.constants.Defaults0132GaplessOffAppliedKey] != true ||
+            settings[iad1tya.echo.music.constants.CrossfadeCurve1To4AppliedKey] != true ||
             settings[iad1tya.echo.music.constants.LyricsBlurDefaultOnV1AppliedKey] != true ||
             settings[iad1tya.echo.music.constants.LyricsEsLatamAutoTranslateV1AppliedKey] != true ||
             settings[iad1tya.echo.music.constants.EnableExportAsMp3DefaultOnV1AppliedKey] != true ||
@@ -1242,6 +1243,14 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
         if (settings[iad1tya.echo.music.constants.Defaults0132GaplessOffAppliedKey] != true) {
             p[iad1tya.echo.music.constants.CrossfadeGaplessKey] = false
             p[iad1tya.echo.music.constants.Defaults0132GaplessOffAppliedKey] = true
+        }
+
+        // Owner 2026-12-17: «Suave (igual potencia)» (curve 1) left the list — its gains are curve 4's. Whoever has it
+        // stored moves to curve 4 «Cruce natural» once. Reads `p` (not `settings`) so the older writers above that put a
+        // 1 into this same batch on a fresh install are moved too.
+        if (settings[iad1tya.echo.music.constants.CrossfadeCurve1To4AppliedKey] != true) {
+            if (p[iad1tya.echo.music.constants.CrossfadeCurveKey] == 1) p[iad1tya.echo.music.constants.CrossfadeCurveKey] = 4
+            p[iad1tya.echo.music.constants.CrossfadeCurve1To4AppliedKey] = true
         }
 
         // 0.6.136 — repair the accent seeded by older builds. Every install up to 0.6.135 stored the
