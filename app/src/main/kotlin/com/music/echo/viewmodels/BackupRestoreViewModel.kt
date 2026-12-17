@@ -125,7 +125,11 @@ class BackupRestoreViewModel @Inject constructor(
                         // 1) song.db — a CONSISTENT snapshot (VACUUM INTO on API 30+, checkpoint(TRUNCATE)+copy
                         //    fallback on API 26-29) so a write racing mid-backup can't produce a torn file.
                         dbSnapshot = snapshotDatabase(context, database)
-                        writeEntries(outputStream, dbSnapshot!!, java.io.File(context.dataDir, "shared_prefs"))
+                        // Row 1605: the hidden lists («No me gusta», «No recomendar», «Menos de esto») — ids only, no session.
+                        val dislikes = runCatching {
+                            runBlocking(Dispatchers.IO) { context.dataStore.data.first()[iad1tya.echo.music.constants.DislikedItemsKey] }
+                        }.getOrNull()
+                        writeEntries(outputStream, dbSnapshot!!, java.io.File(context.dataDir, "shared_prefs"), dislikes)
                     }
                 }
             } finally {
@@ -139,7 +143,12 @@ class BackupRestoreViewModel @Inject constructor(
         }
 
         /** The archive's entries, without Android (row 1179: run by BackupRoundTripTest): the DB snapshot, then the whitelisted prefs. */
-        internal fun writeEntries(outputStream: java.util.zip.ZipOutputStream, dbSnapshot: java.io.File, sharedPrefsDir: java.io.File) {
+        internal fun writeEntries(
+            outputStream: java.util.zip.ZipOutputStream,
+            dbSnapshot: java.io.File,
+            sharedPrefsDir: java.io.File,
+            dislikesJson: String? = null,
+        ) {
             FileInputStream(dbSnapshot.path).use { inputStream ->
                 outputStream.putNextEntry(ZipEntry(InternalDatabase.DB_NAME))
                 inputStream.copyTo(outputStream)
@@ -153,6 +162,10 @@ class BackupRestoreViewModel @Inject constructor(
                     outputStream.putNextEntry(ZipEntry("shared_prefs/$name.xml"))
                     f.inputStream().use { it.copyTo(outputStream) }
                 }
+            }
+            if (!dislikesJson.isNullOrBlank()) {
+                outputStream.putNextEntry(ZipEntry(DISLIKES_FILENAME))
+                outputStream.write(dislikesJson.toByteArray(Charsets.UTF_8))
             }
         }
 
@@ -207,6 +220,7 @@ class BackupRestoreViewModel @Inject constructor(
         val cacheDir = context.cacheDir
         var dbTemp: java.io.File? = null
         var settingsTemp: java.io.File? = null
+        var dislikesJson: String? = null
         val prefsTemps = linkedMapOf<String, java.io.File>() // "<name>.xml" -> extracted temp file
         // Hoisted so the outer onFailure can tell whether the live DB was already CLOSED for the swap.
         // If a throw escapes AFTER close() (e.g. restartApp itself), onFailure MUST still restart so the
@@ -235,6 +249,17 @@ class BackupRestoreViewModel @Inject constructor(
                                     java.io.FileOutputStream(t).use { inputStream.copyTo(it) }
                                 }
                             }
+                            name == DISLIKES_FILENAME -> {
+                                // Row 1605: small JSON of ids; capped so a damaged entry can't fill memory.
+                                val out = java.io.ByteArrayOutputStream()
+                                val buf = ByteArray(8192)
+                                while (out.size() <= DISLIKES_MAX_BYTES) {
+                                    val n = inputStream.read(buf)
+                                    if (n < 0) break
+                                    out.write(buf, 0, n)
+                                }
+                                if (out.size() <= DISLIKES_MAX_BYTES) dislikesJson = out.toString("UTF-8")
+                            }
                             name.startsWith("shared_prefs/") && name.endsWith(".xml") -> {
                                 // Sanitised basename (blocks zip path traversal) + whitelist so we only
                                 // ever write our own EQ/appearance prefs, never arbitrary files.
@@ -256,7 +281,7 @@ class BackupRestoreViewModel @Inject constructor(
                 }
             } ?: throw java.io.IOException("Could not open the backup file (input stream was null)")
 
-            if (dbTemp == null && settingsTemp == null && prefsTemps.isEmpty()) {
+            if (dbTemp == null && settingsTemp == null && prefsTemps.isEmpty() && dislikesJson == null) {
                 throw RestoreException.Empty
             }
 
@@ -378,6 +403,15 @@ class BackupRestoreViewModel @Inject constructor(
                     }
                     Timber.tag("RESTORE").i("Restored ${prefsTemps.size} EQ/appearance pref file(s)")
                 }.onFailure { Timber.tag("RESTORE").w(it, "shared_prefs restore failed (non-fatal)") }
+            }
+
+            // Row 1605: the backup's hidden lists join this device's (best-effort, never aborts the restart).
+            dislikesJson?.let { json ->
+                runCatching {
+                    withContext(kotlinx.coroutines.NonCancellable) {
+                        iad1tya.echo.music.dislike.DislikeStoreEntryPoint.get(context).mergeFromBackup(json)
+                    }
+                }.onFailure { Timber.tag("RESTORE").w("Hidden lists restore failed (${it.javaClass.simpleName})") }
             }
 
             cleanupRestoreTemps(dbTemp, settingsTemp, prefsTemps)
@@ -862,6 +896,10 @@ class BackupRestoreViewModel @Inject constructor(
 
     companion object {
         const val SETTINGS_FILENAME = "settings.preferences_pb"
+
+        /** Row 1605: the hidden lists (DislikeStore's JSON) in the backup ZIP. */
+        const val DISLIKES_FILENAME = "aura_dislikes.json"
+        private const val DISLIKES_MAX_BYTES = 4 * 1024 * 1024
 
         /** The file a `shared_prefs/…` backup entry is restored to (its basename), or null when it is not in the whitelist (row 1179, tested). */
         internal fun restorablePrefFile(entryName: String): String? {

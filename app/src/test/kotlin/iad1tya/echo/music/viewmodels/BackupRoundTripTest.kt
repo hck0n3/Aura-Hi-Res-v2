@@ -69,6 +69,19 @@ class BackupRoundTripTest {
     }
 
     @Test
+    fun `row 1605 - the hidden lists travel in the copy as their own entry, last`() {
+        val (db, prefs) = dataDir()
+        val json = """{"artists":["UCabc"],"songs":["xyz12345678"]}"""
+        val bytes = ByteArrayOutputStream()
+        ZipOutputStream(bytes).use { BackupRestoreViewModel.LibraryBackupZip.writeEntries(it, db, prefs, json) }
+        val got = entries(bytes.toByteArray())
+        assertEquals(BackupRestoreViewModel.DISLIKES_FILENAME, got.keys.last())
+        assertEquals(json, got.getValue(BackupRestoreViewModel.DISLIKES_FILENAME).toString(Charsets.UTF_8))
+        // Not a pref file: it is never written into shared_prefs.
+        assertEquals(null, BackupRestoreViewModel.restorablePrefFile(BackupRestoreViewModel.DISLIKES_FILENAME))
+    }
+
+    @Test
     fun `the session, the licence, tokens and other app files never enter a copy`() {
         val (db, prefs) = dataDir()
         val names = entries(archive(db, prefs)).keys
