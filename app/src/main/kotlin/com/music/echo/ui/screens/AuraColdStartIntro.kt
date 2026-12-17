@@ -50,12 +50,12 @@ import kotlinx.coroutines.launch
  * greys were taken down to black and its edges feathered into it), so nothing marks where the square video ends.
  */
 private val IntroGround = Color.Black
-/** Row 1595 (owner: «se corta aveces o se traba»): room for a clip slowed by a busy cold start; it still ends by itself at 1.07 s. */
+/** Row 1595 (owner: «se corta aveces o se traba»): room for a clip slowed by a busy cold start; it ends by itself at 0.83 s (row 1601). */
 private const val INTRO_MAX_MS = 2_000L
 private const val INTRO_START_MS = 6_000L
-private const val INTRO_FADE_MS = 600
+private const val INTRO_FADE_MS = 450
 /** Row 1595: the fade waits (at most this long) for the app underneath to draw smoothly, so it never plays in jumps. */
-private const val INTRO_SETTLE_MAX_MS = 700L
+private const val INTRO_SETTLE_MAX_MS = 150L
 /** A frame drawn within this time counts as smooth (a 60 Hz frame is 16.7 ms). */
 private const val INTRO_SMOOTH_FRAME_NS = 24_000_000L
 
@@ -74,6 +74,9 @@ private const val INTRO_SMOOTH_FRAME_NS = 24_000_000L
  * desvanecerse … de la manera más fluida»): no fade to black any more. The clip (1.07 s, silent) ends on the settled logo,
  * its last frame (the poster) stands in for the hidden video, and the logo and its ground dissolve together into the app
  * over [INTRO_FADE_MS], once the app underneath draws smoothly (two quick frames in a row, at most [INTRO_SETTLE_MAX_MS]).
+ * Row 1601 (owner, beta 6: «se queda un ratito sin hacer nada … que se desvanezca lo antes posible»): the clip ends on the
+ * frame where the logo stops moving (0.83 s; the 0.23 s of still frames after it are gone), the wait for smooth frames is
+ * capped at 150 ms and the dissolve is 450 ms, so the app comes through as the motion ends.
  * [content] is the app, drawn underneath from the start; the intro covers it, then fades away when the
  * video ends (or at [INTRO_MAX_MS], or on a tap, or at once if the video cannot play). The square video keeps its proportions in
  * portrait and landscape (the shorter side), its edges blend into [IntroGround] around it. A SurfaceView, so the frames reach the screen in step with
