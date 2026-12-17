@@ -319,8 +319,11 @@ class InfiniteQueueSeedLaneTest {
         // second review D-2 / M-a: a tapped song's first batch waits for the seed study inside the genre window; one wait per queue
         assertTrue(service.contains("withTimeoutOrNull(ENRICH_BEFORE_SCORE_MS) { enrichJob.join(); seedStudy?.join() }"))
         assertTrue(gate.contains("st.seedStudy?.takeIf { it.isActive && st.seedStudyAwaited.compareAndSet(false, true) }"))
-        // second review M-d
-        assertTrue(gate.contains("GenreLane.lookupGenre(genres, t.primary)?.let { GenreLane.isChristianGenre(it) } == true ||"))
+        // second review M-d — owner 2026-12-17 (row 1616): the iTunes genre now votes through ArtistFaith, whose fromGenre still
+        // reads «Praise & Worship», «CCM» and «Inspirational» as Christian (GenreLane.isChristianGenre)
+        assertTrue(gate.contains("iad1tya.echo.music.reco.ArtistFaith.of(faithSources, christianTags, t.primary) == true"))
+        val faith = main("reco/ArtistFaith.kt")
+        assertTrue(faith.contains("GenreLane.isChristianGenre(genre) -> true"))
     }
 
     @Test
