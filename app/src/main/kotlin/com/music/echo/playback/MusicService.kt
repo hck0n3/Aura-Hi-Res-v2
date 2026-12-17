@@ -8936,6 +8936,9 @@ class MusicService :
     @Volatile private var externalExpectedCount = 0
     @Volatile private var externalExpectedFirstId: String? = null
 
+    /** Owner 2026-12-17 (car, 18,716 songs): the exact list [adoptExternalQueue] already recorded with [rememberQueuedItems]. */
+    @Volatile private var externalRememberedItems: List<MediaItem>? = null
+
     /**
      * La línea de tiempo del reproductor se acaba de reemplazar **sin pasar por [playQueue]** — dile al
      * servicio de qué cola se trata.
@@ -9054,6 +9057,7 @@ class MusicService :
         radioOriginContextId = contextId // see [radioOriginContextId]'s own doc comment
         queueAddedIds.clear()
         adoptDirectQueue(items = items, title = null, contextId = contextId, startIndex = startIndex)
+        externalRememberedItems = items.takeIf { it.isNotEmpty() }
         shuffleContextId = contextId
         pendingExternalShuffle = shuffle
         pendingExternalShuffleAt = android.os.SystemClock.elapsedRealtime()
@@ -9114,6 +9118,7 @@ class MusicService :
         if (externalCoverageArmedAt != 0L && !applyingShuffleOrder) {
             if (android.os.SystemClock.elapsedRealtime() - externalCoverageArmedAt > EXTERNAL_SHUFFLE_ARM_TIMEOUT_MS) {
                 externalCoverageArmedAt = 0L
+                externalRememberedItems = null
             } else if (
                 // contextCoverageId may legitimately be NULL (a car search, a loose song): the coverage
                 // number is then meaningless, but the seed-pool rebuild below is not — that queue still
@@ -9137,7 +9142,15 @@ class MusicService :
                 // in-app queue (adoptExternalQueue cleared that). Bounded by the timeline size itself.
                 radioSeedPool = (0 until player.mediaItemCount)
                     .mapNotNull { i -> runCatching { player.getMediaItemAt(i).metadata }.getOrNull() }
-                rememberQueuedItems((0 until player.mediaItemCount).mapNotNull { i -> runCatching { player.getMediaItemAt(i) }.getOrNull() })
+                // Owner 2026-12-17 (car: a 18,716-song list took seconds to land): adoptDirectQueue already recorded these
+                // very items (same ids, same order: media3 sets the list onSetMediaItems returned); only another list is recorded.
+                val remembered = externalRememberedItems
+                externalRememberedItems = null
+                if (remembered == null || remembered.size != player.mediaItemCount ||
+                    (0 until player.mediaItemCount).any { i -> runCatching { player.getMediaItemAt(i).mediaId }.getOrNull() != remembered[i].mediaId }
+                ) {
+                    rememberQueuedItems((0 until player.mediaItemCount).mapNotNull { i -> runCatching { player.getMediaItemAt(i) }.getOrNull() })
+                }
                 radioSeedTitle = null
                 // A plain tap (no shuffle action) with shuffle mode REMEMBERED ON: media3 never fires
                 // onShuffleModeEnabledChanged (the value did not change), so without this the session ran
