@@ -350,9 +350,20 @@ interface DatabaseDao {
                                      ORDER BY SUM(playTime) DESC
                                      LIMIT 5)
                                UNION
+                               SELECT songId
+                               FROM (SELECT songId
+                                     FROM event
+                                     WHERE timestamp > :now - 86400000 * 90
+                                     GROUP BY songId
+                                     ORDER BY SUM(playTime) DESC
+                                     LIMIT 10)
+                               UNION
                                SELECT id
                                FROM (SELECT id
                                      FROM song
+                                     WHERE (SELECT COUNT(DISTINCT songId)
+                                            FROM event
+                                            WHERE timestamp > :now - 86400000 * 90) < 10
                                      ORDER BY totalPlayTime DESC
                                      LIMIT 10))
               GROUP BY relatedSongId) map
