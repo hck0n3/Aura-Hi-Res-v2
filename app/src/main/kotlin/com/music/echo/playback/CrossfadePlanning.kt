@@ -86,6 +86,24 @@ object CrossfadePlanning {
         return (fadingRemainingMs - DUR_OUT_END_HEADROOM_MS).coerceIn(configuredMs, configuredMs * FADE_OUT_BLEND_MAX_FACTOR)
     }
 
+    /** Row 1618: the fewest learned tails a typical tail is taken from (with fewer, nothing changes). */
+    const val TYPICAL_TAIL_MIN_SAMPLES = 5
+
+    /**
+     * Row 1618 (owner 2026-12-17, «Empezar antes sin cortar»): the typical tail of this user's songs — the median of the
+     * tails already learned ([learnedTailsMs], the per-song tail memory, ms) — or 0 with fewer than
+     * [TYPICAL_TAIL_MIN_SAMPLES] of them. A song with no measured tail of its own starts its automatic fade this much
+     * earlier and its blend stretches to the end of the file ([automaticBlendMs]), so no music is lost. Never more than
+     * ([FADE_OUT_BLEND_MAX_FACTOR] − 1) × the configured fade: past that the stretched blend could not reach the end.
+     */
+    fun typicalTailMs(learnedTailsMs: Collection<Long>, crossfadeDurationMs: Long): Long {
+        val tails = learnedTailsMs.filter { it > 0L }.sorted()
+        if (tails.size < TYPICAL_TAIL_MIN_SAMPLES) return 0L
+        val mid = tails.size / 2
+        val median = if (tails.size % 2 == 1) tails[mid] else (tails[mid - 1] + tails[mid]) / 2
+        return median.coerceAtMost(crossfadeDurationMs * (FADE_OUT_BLEND_MAX_FACTOR - 1)).coerceAtLeast(0L)
+    }
+
     /** Floor for any scheduled tail recheck (also the recheck granularity of the READY-wait). */
     const val MIN_RECHECK_DELAY_MS = 250L
 

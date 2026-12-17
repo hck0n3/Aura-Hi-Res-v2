@@ -95,6 +95,25 @@ class CrossfadePlanningTest {
     }
 
     @Test
+    fun `the typical tail is the median of the learned tails, from five of them, capped at the fade`() {
+        // The owner's log (2.0.76): eight learned tails.
+        val learned = listOf(840L, 1_640L, 2_020L, 2_150L, 2_960L, 3_390L, 4_770L, 5_130L)
+        assertEquals((2_150L + 2_960L) / 2, CrossfadePlanning.typicalTailMs(learned, 8_000L))
+        assertEquals("odd count: the middle one", 2_960L, CrossfadePlanning.typicalTailMs(learned.drop(1), 8_000L))
+        assertEquals("order does not matter", 2_555L, CrossfadePlanning.typicalTailMs(learned.reversed(), 8_000L))
+        // Fewer than five measured songs: today's behaviour.
+        assertEquals(5, CrossfadePlanning.TYPICAL_TAIL_MIN_SAMPLES)
+        assertEquals(0L, CrossfadePlanning.typicalTailMs(learned.take(4), 8_000L))
+        assertEquals(0L, CrossfadePlanning.typicalTailMs(emptyList(), 8_000L))
+        assertEquals("empty entries are not samples", 0L, CrossfadePlanning.typicalTailMs(listOf(0L, 0L, 3_000L, 3_000L, 3_000L, 3_000L), 8_000L))
+        // Never more than the stretched blend can cover (row 1586: at most twice the fade): nothing is ever cut.
+        assertEquals(fade, CrossfadePlanning.typicalTailMs(listOf(9_000L, 9_000L, 9_000L, 9_000L, 9_000L), fade))
+        val early = CrossfadePlanning.typicalTailMs(learned, 8_000L)
+        assertEquals("the blend reaches the end of the file", 8_000L + early - CrossfadePlanning.DUR_OUT_END_HEADROOM_MS,
+            CrossfadePlanning.automaticBlendMs(8_000L, 8_000L + early, fadeOutTier = true))
+    }
+
+    @Test
     fun `trigger delay floors at zero - inside the window fires now`() {
         assertEquals(10_000L, CrossfadePlanning.triggerDelayMs(100_000L, 90_000L))
         assertEquals(0L, CrossfadePlanning.triggerDelayMs(100_000L, 100_000L))

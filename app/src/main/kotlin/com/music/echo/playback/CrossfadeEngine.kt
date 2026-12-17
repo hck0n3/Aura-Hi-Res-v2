@@ -354,6 +354,7 @@ internal fun MusicService.scheduleCrossfade() {
     // disarm on every (re)schedule (track change, seek, queue change) so a stale arm can't fire.
     playerSilenceProcessors[player]?.tailDetectEnabled = false
     tailFadeOutFiredId = null // row 1586: a fade-out fire is valid only for the fade it started
+    tailEarlyStartFiredId = null // row 1618: the same for an early start
     // Release any incoming player we preloaded for a transition that's no longer happening (user
     // skipped, seeked, queue changed) so we never leak a second ExoPlayer.
     if (!isCrossfading) {
@@ -469,8 +470,22 @@ internal fun MusicService.scheduleCrossfade() {
         durationMs = player.duration,
         crossfadeDurationMs = crossfadeDuration.toLong()
     )
+    // Row 1618 (owner 2026-12-17, «Empezar antes sin cortar»): a song with no measured tail of its own (neither the tail
+    // memory nor the DJ measure, on this duration) starts its automatic fade earlier by the typical tail of the songs
+    // already measured; the blend then stretches to the end of the file, so its ending is never cut (row 208).
+    val tailMeasured = targetMediaId != null && (
+        TailSilenceHintStore.durationMatches(tailSilenceHintDurationMs[targetMediaId], player.duration) ||
+            djMix.facts[targetMediaId]?.let {
+                it.relTailMs >= 0L && TailSilenceHintStore.durationMatches(it.durationMs, player.duration)
+            } == true
+        )
+    val earlyStartMs = if (tailMeasured) 0L else CrossfadePlanning.effectiveTailHint(
+        rawHintMs = CrossfadePlanning.typicalTailMs(tailSilenceHintMs.values, crossfadeDuration.toLong()),
+        durationMs = player.duration,
+        crossfadeDurationMs = crossfadeDuration.toLong()
+    )
     val triggerTime = CrossfadePlanning.triggerTimeMs(
-        player.duration, tailHint, crossfadeDuration.toLong()
+        player.duration, tailHint + earlyStartMs, crossfadeDuration.toLong()
     )
     // Already INSIDE the fade window (near-end seek; radio items landing during the last seconds and
     // re-arming this schedule): fire the fade NOW instead of bailing. The old `return` here is why a
@@ -537,11 +552,13 @@ internal fun MusicService.scheduleCrossfade() {
     if (armKey != lastArmedTraceKey) {
         lastArmedTraceKey = armKey
         traceCrossfade("armed", "delayMs=$delayMs preloadInMs=$preloadDelay durMs=${player.duration} hintMs=$tailHint")
+        if (earlyStartMs > 0L) traceCrossfade("typical-tail", "earlyMs=$earlyStartMs samples=${tailSilenceHintMs.size}") // row 1618
     }
 
     crossfadeTriggerJob = scope.launch {
         delay(delayMs)
         if (isActive && player.isPlaying && player.currentMediaItem?.mediaId == targetMediaId) {
+            if (earlyStartMs > 0L) tailEarlyStartFiredId = targetMediaId // row 1618: this fade's blend stretches
             startCrossfade()
         }
     }
@@ -893,7 +910,8 @@ internal fun MusicService.startEarlyOutgoingFade(targetMediaId: String?) {
         CrossfadePlanning.automaticBlendMs(
             crossfadeDuration.toLong(),
             earlyLeft,
-            fadeOutTier = tailFadeOutFiredId != null && tailFadeOutFiredId == player.currentMediaItem?.mediaId,
+            fadeOutTier = tailFadeOutFiredId != null && tailFadeOutFiredId == player.currentMediaItem?.mediaId ||
+                tailEarlyStartFiredId != null && tailEarlyStartFiredId == player.currentMediaItem?.mediaId, // row 1618
         ),
         earlyLeft,
     )
@@ -1005,7 +1023,8 @@ internal fun MusicService.beginCrossfadeSwap(
     val configuredMs = CrossfadePlanning.automaticBlendMs(
         crossfadeDuration.toLong(),
         outLeftMs.takeIf { it >= 0L },
-        fadeOutTier = tailFadeOutFiredId != null && tailFadeOutFiredId == fp?.currentMediaItem?.mediaId,
+        fadeOutTier = tailFadeOutFiredId != null && tailFadeOutFiredId == fp?.currentMediaItem?.mediaId ||
+            tailEarlyStartFiredId != null && tailEarlyStartFiredId == fp?.currentMediaItem?.mediaId, // row 1618
     )
     val durOutMs = CrossfadePlanning.outgoingFadeDurationMs(configuredMs, outLeftMs.takeIf { it >= 0L })
     traceCrossfade(
@@ -1335,7 +1354,8 @@ internal fun MusicService.performCrossfadeSwap() {
     manualCrossfadeHold = false
     val manualSwap = outHeld // rows 1501-1505
     // Row 1586: an automatic fade fired by the fade-out tier stretches; read now (the swap's reschedule clears it).
-    val fadeOutBlend = !manualSwap && tailFadeOutFiredId != null && tailFadeOutFiredId == player.currentMediaItem?.mediaId
+    val fadeOutBlend = !manualSwap && tailFadeOutFiredId != null && tailFadeOutFiredId == player.currentMediaItem?.mediaId ||
+        !manualSwap && tailEarlyStartFiredId != null && tailEarlyStartFiredId == player.currentMediaItem?.mediaId // row 1618
     // Observation-only mirror for the UI (set AFTER the null-guard so it can't strand true); does not
     // alter the swap. Also drop any per-track Opus force from a refetch on the OUTGOING track: the swap
     // moves us to the next track via a path that skips onMediaItemTransition, so it must be cleared here.
