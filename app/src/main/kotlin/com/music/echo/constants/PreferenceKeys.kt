@@ -933,7 +933,6 @@ val LyricsRomanizeAsMainKey = booleanPreferencesKey("lyricsRomanizeAsMain")
 val LyricsRomanizeCyrillicByLineKey = booleanPreferencesKey("lyricsRomanizeCyrillicByLine")
 // Opt-in (default false): when the lyrics of an English-looking song open, prompt "¿Traducir?"
 // and translate via the FREE keyless AI on confirm. Off = no prompt (previous behavior).
-val AskTranslateLyricsOnOpenKey = booleanPreferencesKey("askTranslateLyricsOnOpen")
 /** When true, opening lyrics auto-translates to [TranslateLanguageKey] (default: Español Latinoamérica). */
 val AutoTranslateLyricsKey = booleanPreferencesKey("autoTranslateLyrics")
 /** Owner 2026-12-03 (default ON): the artist's bio and the album's notes not in the app's language are shown translated (Google). */

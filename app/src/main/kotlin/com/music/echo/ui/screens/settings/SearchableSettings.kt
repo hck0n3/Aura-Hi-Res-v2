@@ -692,7 +692,6 @@ fun getAllSearchableSettings(): List<Triple<String, String, String>> {
             Triple("Playlist \"Recomendado para ti (IA)\"", "Traducción de letras IA", "settings/ai"),
             Triple("Traducir letra automáticamente", "Traducción de letras IA", "settings/ai"),
             Triple("Traducir la información de artistas y álbumes", "Traducción de letras IA", "settings/ai"),
-            Triple("Preguntar traducir la letra al abrir", "Traducción de letras IA", "settings/ai"),
             Triple("Recibir versiones beta", "Actualización", "settings/update"),
             Triple(stringResource(R.string.accent_intensity), "Tema", "settings/appearance/theme"),
             Triple(stringResource(R.string.accent_intensity_desc), "Tema", "settings/appearance/theme"),

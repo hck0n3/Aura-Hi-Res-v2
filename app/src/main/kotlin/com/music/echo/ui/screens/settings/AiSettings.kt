@@ -40,7 +40,6 @@ import iad1tya.echo.music.R
 import iad1tya.echo.music.constants.AiPlaylistEnabledKey
 import iad1tya.echo.music.constants.AiProviderKey
 import iad1tya.echo.music.constants.AiRecommendedPlaylistKey
-import iad1tya.echo.music.constants.AskTranslateLyricsOnOpenKey
 import iad1tya.echo.music.constants.AutoTranslateLyricsKey
 import iad1tya.echo.music.constants.DeeplApiKey
 import iad1tya.echo.music.constants.DeeplFormalityKey
@@ -79,7 +78,6 @@ fun AiSettings(
     var translateMode by rememberPreference(TranslateModeKey, "Literal")
     var deeplApiKey by rememberPreference(DeeplApiKey, "")
     var deeplFormality by rememberPreference(DeeplFormalityKey, "default")
-    var askTranslateOnOpen by rememberPreference(AskTranslateLyricsOnOpenKey, false)
     var autoTranslateLyrics by rememberPreference(AutoTranslateLyricsKey, true)
     var translateInfo by rememberPreference(TranslateArtistAlbumInfoKey, true)
 
@@ -687,22 +685,6 @@ fun AiSettings(
                             Switch(
                                 checked = translateInfo,
                                 onCheckedChange = { translateInfo = it },
-                            )
-                        },
-                    )
-                )
-                add(
-                    Material3SettingsItem(
-                        icon = painterResource(R.drawable.translate),
-                        title = { Text("Preguntar traducir la letra al abrir") },
-                        description = {
-                            Text("Cuando abras la letra de una canción en inglés, Aura te preguntará si quieres traducirla (solo si la traducción automática está apagada).")
-                        },
-                        onClick = { askTranslateOnOpen = !askTranslateOnOpen },
-                        trailingContent = {
-                            Switch(
-                                checked = askTranslateOnOpen,
-                                onCheckedChange = { askTranslateOnOpen = it },
                             )
                         },
                     )

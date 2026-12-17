@@ -1126,7 +1126,7 @@ Alcanzable desde el Reproductor, desde Cola > pestaña LETRA y desde el Modo Amb
 | **«Sobre el álbum»** (dueño 2026-12-03; pedido como «Sobre esta canción») — notas del editor de Apple Music del álbum de la canción (las páginas de canción de Apple no traen nota propia), plegadas a 4 líneas; **tocar despliega o pliega** (`UI.PLR.INFO_ALBUM_NOTES`) + «Fuente: Apple Music» | Letras > pie (igual que «Créditos») | `ui/newui/AuraPlayerInfo.kt` (`AuraSongCreditsCards`, `AppleAlbumNotes`) | conmutador | diaria | solo si Apple encontró la canción y su álbum tiene notas |
 | **«Lyrics from <proveedor>»** *(hardcoded, en inglés)* | Letras > primera fila | `ui/component/Lyrics.kt:1061` | informativo | constante | si hay proveedor y no estás en selección |
 | Letra de un archivo **`.lrc`** junto a la canción del móvil (fila 884) — proveedor **«LRC»**; se usa antes que cualquier proveedor en línea y sin conexión, y encabeza la lista de «Buscar» del menú | Letras > cuerpo (y la lista de resultados del menú ⋯) | `lyrics/LyricsHelper.kt` (`localSidecarLyrics`), `lyrics/LocalLrcReader.kt`, `ui/player/InlineLyricsView.kt` (sustituye un «Letras no encontradas» guardado) | informativo | ocasional | solo canciones del móvil con un `<mismo nombre>.lrc`/`.LRC` legible en su carpeta. **En Android 11 o posterior, lo esperable es que solo se lea dentro de una carpeta concedida con el selector del sistema** (una carpeta añadida en Biblioteca ▸ Local ▸ escaneo ▸ carpetas desde la beta14, fila 881, o la carpeta de exportación MP3); el permiso de música no suele dejar ver archivos `.lrc` [NO VERIFICADO en el dispositivo] |
-| **«¿Traducir la letra?»** *(hardcoded)* | Letras > diálogo | `ui/component/Lyrics.kt:650-651` | informativo | rara | solo si `AskTranslateLyricsOnOpen` (por defecto OFF), la letra parece inglés, el idioma destino no es inglés y no se ha respondido antes esta sesión |
+| **«¿Traducir la letra?»** *(hardcoded)* | Letras > diálogo | `ui/component/Lyrics.kt:650-651` | informativo | rara | solo si `AskTranslateLyricsOnOpen` (por defecto OFF), la letra parece inglés, el idioma destino no es inglés y no se ha respondido antes esta sesión | 🗑️ quitado 2026-12-17 (fase 0, elegido por el dueño: casi nunca actuaba porque la traducción automática viene encendida) |
 | **Traducir** *(hardcoded)* | Letras > diálogo | `ui/component/Lyrics.kt:657` | acción primaria | rara | igual |
 | **No** *(hardcoded)* | Letras > diálogo | `ui/component/Lyrics.kt:663` | navegación | rara | igual |
 | **Volver a sincronizar** *(botón flotante)* | Letras > pie | `ui/component/Lyrics.kt:2090-2103` | acción primaria | diaria | solo si el auto-scroll está desactivado, la letra está sincronizada y no estás en selección |
@@ -3457,7 +3457,7 @@ Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/AiSettings.kt`
 | Modo de traducción (Traducción / Transcrito) | Ajustes > IA | AiSettings.kt:591 | navegación (diálogo de lista) | rara | solo si `aiProvider != "DeepL"` |
 | Ayuda del modo de traducción (icono ⓘ) | Ajustes > IA | AiSettings.kt:605 | acción secundaria (abre diálogo) | rara | solo si `aiProvider != "DeepL"` |
 | Idioma de destino | Ajustes > IA | AiSettings.kt:617 | navegación (diálogo de lista) | rara | siempre |
-| Preguntar traducir la letra al abrir (hardcoded) | Ajustes > IA | AiSettings.kt:625 | conmutador | rara | siempre |
+| Preguntar traducir la letra al abrir (hardcoded) | Ajustes > IA | AiSettings.kt:625 | conmutador | rara | siempre | 🗑️ quitado 2026-12-17 (fase 0, elegido por el dueño: casi nunca actuaba porque la traducción automática viene encendida) |
 | Traducir la información de artistas y álbumes (hardcoded; 2026-12-03, por defecto activado) | Ajustes > IA | AiSettings.kt (tras «Traducir letra automáticamente») | conmutador | rara | siempre; está en el buscador de Ajustes |
 | Atrás (barra superior) | Ajustes > IA | AiSettings.kt:649 | navegación | constante | siempre |
 
@@ -4275,7 +4275,7 @@ en él. Son los candidatos número uno a desaparecer sin que nadie lo note hasta
 | **`ForceSplitView`** | Fuerza el rail lateral y el panel «Sonando ahora» en cualquier tamaño de pantalla | `ui/utils/TvUi.kt:60-63` |
 | **`ShowNowPlayingPanel`** (ON por defecto) / **`SidePanelOnLeft`** | Muestra/oculta y coloca el panel lateral de reproducción | `MainActivity.kt:879`, `:1540` |
 | **Efecto Liquid Glass** (OFF por defecto) | Cambia el aspecto de 3 superficies. ⚠️ **El reproductor a pantalla completa NUNCA lo renderiza** aunque exista la opción (`ui/component/GlassEffect.kt:80-82`) | `ui/component/GlassEffect.kt:40-252` |
-| **`AskTranslateLyricsOnOpen`** (OFF por defecto) | El diálogo «¿Traducir la letra?» | `ui/component/Lyrics.kt:643-666` |
+| **`AskTranslateLyricsOnOpen`** (OFF por defecto) | El diálogo «¿Traducir la letra?» | `ui/component/Lyrics.kt:643-666` | 🗑️ quitado 2026-12-17 (fase 0, elegido por el dueño: casi nunca actuaba porque la traducción automática viene encendida) |
 | **[RETIRADO: el visualizador de espectro (`SpectrumVisualizer`) y su ajuste se borraron]** **`SpectrumVisualizerEnabled`** (sembrado ON) | ⚠️ Reserva espacio y **no dibuja nada** — ver la sección de placebos | `ui/player/Player.kt:2131` |
 
 ## 20.2 Por estado de sesión / cuenta

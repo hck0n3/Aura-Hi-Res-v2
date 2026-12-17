@@ -418,8 +418,6 @@ enum class ActionId(val code: String) {
     LIBITEM_ALBUM_GRID_MENU("UI.LIBITEM.ALBUM_GRID_MENU"),
 
     // ── Lyrics (lines, selection, share) ──
-    LYR_TRANSLATE_YES("UI.LYR.TRANSLATE_YES"),
-    LYR_TRANSLATE_NO("UI.LYR.TRANSLATE_NO"),
     LYR_LINE("UI.LYR.LINE"),
     LYR_LINE_SELECT("UI.LYR.LINE_SELECT"),
     LYR_RESYNC("UI.LYR.RESYNC"),
