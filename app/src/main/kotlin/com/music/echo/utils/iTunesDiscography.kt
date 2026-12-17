@@ -79,7 +79,8 @@ object iTunesDiscography {
     private val NAME_BREAK = Regex("[^\\p{L}\\p{Nd}]+")
 
     private fun nameWords(name: String): List<String> {
-        val words = name.lowercase().split(NAME_BREAK).filter { it.isNotEmpty() }
+        // Accents folded: iTunes credits «Héctor Lavoe» where YouTube writes «Hector Lavoe» (review 2026-12-17).
+        val words = iad1tya.echo.music.reco.MusicStyle.fold(name).split(NAME_BREAK).filter { it.isNotEmpty() }
         return words.dropLastWhile { word -> word.all(Char::isDigit) }.ifEmpty { words }
     }
 

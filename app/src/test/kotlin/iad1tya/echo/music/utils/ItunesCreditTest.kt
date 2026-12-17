@@ -32,6 +32,14 @@ class ItunesCreditTest {
     }
 
     @Test
+    fun `the same name counts, accents aside`() {
+        assertTrue(credited("Héctor Lavoe", "Hector Lavoe"))
+        assertTrue(credited("Hector Lavoe", "Héctor Lavoe"))
+        assertTrue(credited("Rubén Blades & Willie Colón", "Ruben Blades"))
+        assertFalse(credited("Héctor Lavoe Jr", "Hector Lavoe"))
+    }
+
+    @Test
     fun `a trailing number is the same artist`() {
         assertTrue(credited("Juan Luis Guerra 4.40", "Juan Luis Guerra"))
         assertTrue(credited("Juan Luis Guerra", "Juan Luis Guerra 4.40"))

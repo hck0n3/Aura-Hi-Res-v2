@@ -84,6 +84,20 @@ object GenreCache {
         p.edit().also { e -> stale.forEach { e.remove(it) } }.putBoolean(MAJORITY_RULE_HEALED, true).apply()
     }
 
+    /**
+     * Review 2026-12-17: [iTunesDiscography.creditedTo] compared names without folding accents («Hector Lavoe» / «Héctor Lavoe»), so
+     * no album was the artist's and "" was cached as «no genre» for good. Once per install the cached blanks are dropped; each is
+     * asked again when its artist next comes up, inside [enrich]'s usual [MAX_BATCH].
+     */
+    private const val ACCENT_FOLD_HEALED = "#itunes_accent_fold_v1"
+
+    private fun healBlankOnce(context: Context) {
+        val p = prefs(context)
+        if (p.getBoolean(ACCENT_FOLD_HEALED, false)) return
+        val stale = p.all.filter { (_, v) -> (v as? String)?.isBlank() == true }.keys
+        p.edit().also { e -> stale.forEach { e.remove(it) } }.putBoolean(ACCENT_FOLD_HEALED, true).apply()
+    }
+
     /** True when [name]'s lookup failed in this session ([enrich] does not ask for it again). */
     fun failedNow(name: String): Boolean = name.trim().lowercase() in failedThisSession
 
@@ -159,6 +173,7 @@ object GenreCache {
         // is Main (the player's looper). The WiFi check is a binder IPC and `has()` can force a synchronous XML
         // load — neither belongs on the playback thread, whatever the caller passes.
         healChristianOnce(context)
+        healBlankOnce(context)
         if (onlyWifi && !isWifi(context)) {
             // Not on WiFi: proceed unless the user turned mobile-data enrichment OFF, and only if there
             // is actually a network to talk to. (DataStore read is suspend + we're already on IO.)
