@@ -643,6 +643,7 @@ constructor(
         startPositionMs: Long,
     ): ListenableFuture<MediaItemsWithStartPosition> =
         scope.future {
+            val selectedAtMs = android.os.SystemClock.elapsedRealtime() // owner 2026-12-17: tap-to-sound in the car, see below
             // #27: an explicit controller song selection (e.g. Android Auto browse → tap) is genuine
             // engagement → drop the phantom-play veto so it actually plays (a stray reconnect PLAY never
             // reaches onSetMediaItems).
@@ -898,6 +899,12 @@ constructor(
             // the session), so this is defence in depth — but an unguarded read here would make every
             // external play request throw, and media3's failure callback for onSetMediaItems has an EMPTY
             // body: no items, no play, no log. A silent dead tap in the car, repeatable forever.
+            // Owner 2026-12-17 (car: about 13 s from a tap on a song to its sound, with 18,716 songs): how much of it is
+            // building the list here, before media3 gets it (counts and time only).
+            timber.log.Timber.tag("PLAYBACK").i(
+                "CONTROLLER_SELECT_RESOLVED n=%d start=%d ms=%d",
+                resolved.mediaItems.size, resolved.startIndex, android.os.SystemClock.elapsedRealtime() - selectedAtMs,
+            )
             if (this@MediaLibrarySessionCallback::service.isInitialized && resolved.mediaItems.isNotEmpty()) {
                 service.adoptExternalQueue(
                     externalContextId,
