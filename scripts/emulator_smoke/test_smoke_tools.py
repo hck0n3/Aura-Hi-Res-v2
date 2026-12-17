@@ -255,12 +255,10 @@ class AppLiteralsTest(unittest.TestCase):
         self.assertIn("Text(stringResource(R.string.welcome_done_start))", connect)
         # Decision A1 (2026-11-24, row 815): the onboarding step now reads «Siguiente: tu cuenta de Google»; the previous build
         # used in phase 2 still says «Siguiente: YouTube Music», so AuraDevice accepts both.
-        self.assertIn('Text("Siguiente: tu cuenta de Google")', _read(*screens, "OnboardingSpotifyScreen.kt"))
         device = _read("smoketest", "src", "main", "java", "iad1tya", "echo", "music", "smoketest", "AuraDevice.java")
         self.assertIn("Siguiente: tu cuenta de Google|Siguiente: YouTube Music", device)
         for name in ("welcome_continue", "welcome_later", "welcome_done_start"):
             self.assertIn('appString("%s"' % name, device)
-        self.assertIn('Text("Comenzar")', _read(*screens, "OnboardingYouTubeScreen.kt"))
         self.assertIn('"Omitir"', _read(*screens, "WelcomeDialog.kt"))
         self.assertIn('Text("Ajustes")', _read(*screens, "SettingDialoge.kt"))
 

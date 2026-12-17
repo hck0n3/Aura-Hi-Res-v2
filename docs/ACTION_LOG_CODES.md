@@ -542,8 +542,6 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 
 | Código | Acción |
 |---|---|
-| `UI.LYR.TRANSLATE_YES` | «Traducir» en «¿Traducir la letra?» |
-| `UI.LYR.TRANSLATE_NO` | «No» en «¿Traducir la letra?» |
 | `UI.LYR.LINE` | Tocar una línea de la letra (salta a ella; en modo selección, la marca o desmarca) |
 | `UI.LYR.LINE_SELECT` | Pulsación larga en una línea de la letra (empieza a seleccionar para compartir) |
 | `UI.LYR.RESYNC` | «Volver a sincronizar» (la letra vuelve a seguir la canción) |
@@ -1266,14 +1264,6 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.MOODS.BACK` | Atrás (Ánimos y géneros) |
 | `UI.MOODS.RETRY` | «Reintentar» (Ánimos y géneros) |
 
-### Lanzamientos nuevos
-
-| Código | Acción |
-|---|---|
-| `UI.NEWREL.ITEM` | Reproducir un lanzamiento nuevo |
-| `UI.NEWREL.ITEM_MENU` | Pulsación larga en un lanzamiento nuevo: menú |
-| `UI.NEWREL.BACK` | Atrás (Lanzamientos nuevos) |
-
 ### Inicio sin conexión
 
 | Código | Acción |
@@ -1308,20 +1298,6 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.ONBGEN.CONTINUE` | «Guardar» (Ajustes ▸ Contenido ▸ Géneros que te gustan; hasta la fila 871, «Continuar» de la bienvenida) |
 | `UI.ONBGEN.SKIP` | «Cancelar» (Ajustes ▸ Contenido ▸ Géneros que te gustan; hasta la fila 871, «Omitir» de la bienvenida) |
 | `UI.ONBGEN.GENRE` | Marcar / desmarcar un género (bienvenida) |
-
-### Bienvenida: Spotify
-
-| Código | Acción |
-|---|---|
-| `UI.ONBSPOT.CONNECT` | «Conectar Spotify y elegir qué migrar» (bienvenida) |
-| `UI.ONBSPOT.NEXT` | «Siguiente: tu cuenta de Google» (bienvenida) |
-
-### Bienvenida: cuenta de Google
-
-| Código | Acción |
-|---|---|
-| `UI.ONBYT.SYNC` | «Sincronizar con tu cuenta de Google» (bienvenida) |
-| `UI.ONBYT.START` | «Comenzar» (fin de la bienvenida) |
 
 ### Bienvenida: permisos (fila 872)
 
@@ -1610,7 +1586,6 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 |---|---|
 | `UI.ABOUT.BACK` | Atrás (Acerca de) |
 | `UI.ABOUT.TERMS` | «Términos y condiciones» |
-| `UI.ABOUT.FEEDBACK` | «Reporte de errores y sugerencias» |
 | `UI.ABOUT.SHARE_APP` | «Compartir Aura Hi-Res» |
 
 ### Ajustes ▸ Cuentas
@@ -1681,7 +1656,6 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.SETAPP.LYRICS_LINE_SPACING` | «Interlineado de la letra» |
 | `UI.SETAPP.DEFAULT_OPEN_TAB` | «Pestaña abierta predeterminada» |
 | `UI.SETAPP.DEVICE_FORM` | «Tipo de aparato» (abre la elección; lo elegido sale como UI.SET.CHOICE, fila 895) |
-| `UI.SETAPP.DEFAULT_LIB_CHIPS` | «Cambiar chip de biblioteca predeterminado» |
 | `UI.SETAPP.GRID_CELL_SIZE` | «Tamaño de la celda de la cuadrícula» |
 | `UI.SETAPP.BACK` | Atrás (Apariencia) |
 
@@ -1698,8 +1672,6 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.BACKUP.CLOUD_RESTORE` | «Restaurar la última copia de la nube» |
 | `UI.BACKUP.IMPORT` | «Importar» |
 | `UI.BACKUP.IMPORT_SPOTIFY` | «Importar desde Spotify» |
-| `UI.BACKUP.MIGRATE` | «Migrar» desde otros servicios |
-| `UI.BACKUP.YTM_SYNC` | «Sincronizar desde tu cuenta de Google» |
 | `UI.BACKUP.LOCAL_RESTORE` | «Importar desde archivo local» |
 | `UI.BACKUP.IMPORT_M3U` | «Importar lista 'm3u'» |
 | `UI.BACKUP.IMPORT_CSV` | «Importar lista 'csv'» |
