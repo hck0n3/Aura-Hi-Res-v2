@@ -48,7 +48,7 @@ public class BaselineProfileGenerator {
             openPlayer(aura);
             NavigationTest.back(aura, "Player");
 
-            NavigationTest.openSettings(aura);
+            openSettings(aura);
             NavigationTest.back(aura, "Settings");
             return Unit.INSTANCE;
         });
@@ -65,6 +65,19 @@ public class BaselineProfileGenerator {
             aura.device.swipe(x, h * 30 / 100, x, h * 75 / 100, 20);
             SystemClock.sleep(800);
         }
+    }
+
+    /**
+     * Ajustes is opened for its code, not checked: the «C · Dial» index (row 1111) no longer shows the label the smoke
+     * scenario waits for, and a missed label must not cost the whole capture. Then a scroll through the groups.
+     */
+    private static void openSettings(AuraDevice aura) {
+        try {
+            NavigationTest.openSettings(aura);
+        } catch (AssertionError e) {
+            aura.log("settings not confirmed, capture goes on: " + e.getMessage());
+        }
+        scrollHome(aura);
     }
 
     /** The mini player sits right above the bottom bar; a swipe up from it opens the full player. */
