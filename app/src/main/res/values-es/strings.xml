@@ -423,10 +423,10 @@
     <string name="aura_new_design_title">Diseño nuevo (estilo Tidal)</string>
     <string name="aura_new_design_desc">Reproductor como Tidal, Inicio con videos musicales y listas de cuatro en cuatro, y los colores de toda la app según la portada que suena. Apagado: el diseño anterior</string>
     <string name="apple_music_inspired">Inspirado en Apple Music</string>
-    <string name="apple_music_inspired_desc_new_ui">Solo cambia la portada (más a pantalla). Los botones y controles no cambian</string>
-    <string name="player_background_style_desc_new_ui">Repinta el fondo del reproductor y de la cola. Lo que va encima —la portada, el título, los controles— mantiene el diseño nuevo. «Predeterminado» es el fondo ambiental. El minirreproductor tiene su propio estilo, en el grupo Minirreproductor</string>
+    <string name="apple_music_inspired_desc_new_ui">Solo cambia la portada (más a pantalla). Con el diseño nuevo no tiene efecto en el móvil en vertical; se nota en horizontal, en tableta y con el diseño anterior</string>
+    <string name="player_background_style_desc_new_ui">Con el diseño nuevo, el reproductor y la cola usan siempre un fondo liso, así que este estilo no los cambia en el móvil. Se aplica con el diseño anterior y en el reproductor de TV y coche. El minirreproductor tiene su propio estilo, en el grupo Minirreproductor</string>
     <string name="miniplayer_background_style_desc_new_ui">Repinta el fondo de la píldora del minirreproductor, aparte del reproductor</string>
-    <string name="liquid_glass_classic_only_desc">Enciende el cristal líquido: esmerila la barra de navegación, el mini reproductor y la barra superior</string>
+    <string name="liquid_glass_classic_only_desc">Enciende el cristal líquido en menús, ventanas y botones. Con el diseño nuevo en el móvil, la barra de navegación y el minirreproductor lo llevan siempre (salvo en Modo alto rendimiento)</string>
     <string name="lyrics_swipe_to_change_song">Desliza para cambiar de canción</string>
     <string name="lyrics_swipe_to_change_song_desc">Desliza a la izquierda o a la derecha en la sección del artista y el nombre de la canción en las letras a pantalla completa para cambiar de canción</string>
     <string name="lyrics_thumbnail_play_pause">Mostrar reproducir/pausar en la miniatura</string>

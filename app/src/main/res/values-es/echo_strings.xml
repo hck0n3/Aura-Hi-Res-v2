@@ -822,6 +822,7 @@
     <string name="restart">Reiniciar</string>
     <string name="restart_required">Reinicio necesario</string>
     <string name="density_restart_message">El cambio de densidad de pantalla se aplicará al reiniciar la app. ¿Quieres reiniciar ahora?</string>
+    <string name="applies_next_launch">Se aplica la próxima vez que abras Aura</string>
     <string name="lyrics_provider_priority">Prioridad de proveedores de letras</string>
     <string name="lyrics_provider_priority_desc">Arrastra para reordenar qué proveedor se intenta primero</string>
     <string name="logout_dialog_title">Cerrar sesión</string>

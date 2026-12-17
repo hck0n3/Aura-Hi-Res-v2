@@ -1183,6 +1183,8 @@ fun ContentSettings(
                     Material3SettingsItem(
                         icon = painterResource(R.drawable.wifi_proxy),
                         title = { Text(stringResource(R.string.enable_proxy)) },
+                        // Phase 0 cleanup (owner 2026-12-17): the proxy is read once, at start-up (App.kt).
+                        description = { Text(stringResource(R.string.applies_next_launch)) },
                         trailingContent = {
                             Switch(
                                 checked = proxyEnabled,

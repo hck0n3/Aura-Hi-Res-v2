@@ -152,6 +152,7 @@
     <string name="restart">Restart</string>
     <string name="restart_required">Restart required</string>
     <string name="density_restart_message">The display density change will take effect after restarting the app. Do you want to restart now?</string>
+    <string name="applies_next_launch">Applies the next time you open Aura</string>
     <string name="enable_wavy_slider">Enable wavy slider</string>
     <string name="wavy">Wavy</string>
     <string name="enable_swipe_thumbnail">Enable swipe to change song</string>
