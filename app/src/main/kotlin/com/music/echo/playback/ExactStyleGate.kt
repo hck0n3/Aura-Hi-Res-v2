@@ -1524,17 +1524,40 @@ private suspend fun MusicService.studySeedArtist(name: String, browseId: String,
     val titles = seedCatalogueTitles(page, browseId, name)
     runCatching { ArtistStyleMemory.learn(this, titles.mapNotNull { t -> MusicStyle.fromText(t)?.let { name to it } }) }
     runCatching { ArtistLanguageMemory.learn(this, titles.mapNotNull { t -> ContextLane.languageOfText(t)?.let { name to it } }) }
+    // Owner 2026-12-17 («investigar de todas las fuentes posibles»): a page with no description of its own is read through the
+    // artist's encyclopaedia summary — Wikipedia, chosen as «Acerca de» chooses it ([iad1tya.echo.music.utils.ArtistBioFallback.fetch]:
+    // the artist's own page, or one that names this page's songs; never a namesake's). Never offline, with Data Saver on or with the
+    // queue's outside sources off; once per study (a week per artist).
+    val summary = if (!page.description.isNullOrBlank() || !queueExternalSourcesHint || !isNetworkConnected.value ||
+        dataStore.get(iad1tya.echo.music.constants.DataSaverEnabledKey, false)
+    ) {
+        null
+    } else {
+        try {
+            iad1tya.echo.music.utils.ArtistBioFallback.fetch(
+                name,
+                iad1tya.echo.music.utils.resolveAppLanguageTag(this),
+                evidence = iad1tya.echo.music.utils.ArtistBioFallback.evidenceOf(page),
+            ).bio?.text
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+    }
     val christian = iad1tya.echo.music.reco.SeedArtistStudy.christianBio(page.description) ||
-        iad1tya.echo.music.reco.SeedArtistStudy.christianCatalogue(titles)
+        iad1tya.echo.music.reco.SeedArtistStudy.christianCatalogue(titles) ||
+        iad1tya.echo.music.reco.SeedArtistStudy.christianBio(summary)
     // Review 2026-12-16 (rows 999/554): secular only when the page SAYS so, never because nothing Christian was read.
     val faith = when {
         christian -> true
         iad1tya.echo.music.reco.SeedArtistStudy.secularBio(page.description, titles) -> false
+        iad1tya.echo.music.reco.SeedArtistStudy.secularBio(summary, titles) -> false
         else -> null
     }
     runCatching { iad1tya.echo.music.reco.SeedArtistStudy.record(this, browseId, name, faith) }
-    // Counts only (AGENTS.md rule 4).
-    Timber.tag(TAG).i("STYLE_GATE seed artist studied: titles=%d faith=%s", titles.size, faith)
+    // Counts and flags only (AGENTS.md rule 4).
+    Timber.tag(TAG).i("STYLE_GATE seed artist studied: titles=%d summary=%b faith=%s", titles.size, summary != null, faith)
 }
 
 private val GUEST_SHELVES = listOf("Aparece en", "Appears on", "Featured on")
