@@ -104,7 +104,9 @@ internal object DjGenreTable {
  *  - Cooldowns in transitions: tape stop [TAPE_STOP_GAP] apart, loop roll [LOOP_ROLL_GAP], any SHOW [SHOW_GAP] after
  *    another; after [MAX_NON_BASE_RUN] non-BASE in a row a BASE one is forced.
  *  - A manual change within [RAPID_MANUAL_MS] of the one before (rapid skipping): BASE only — effects there are noise.
- *  - An abrupt ending always leaves on an echo (row 1473), whatever the rest says; it counts for the cooldowns too.
+ *  - An abrupt ending prefers an echo (row 1473): the echo styles the genres allow weigh [HARD_ENDING_ECHO_FACTOR]. Row
+ *    1619 (owner 2026-12-17, «Eco solo más probable»): a preference, no longer the only choice — a ballad that ends
+ *    abruptly had the plain echo alone and sounded the same every time.
  *  - An [energetic] song weighs the clean mix by [ENERGETIC_CLEAN_FACTOR] (row 1587).
  */
 internal class DjStylePicker(private val random: kotlin.random.Random = kotlin.random.Random.Default) {
@@ -139,7 +141,6 @@ internal class DjStylePicker(private val random: kotlin.random.Random = kotlin.r
         val nonBaseRun = history.size >= MAX_NON_BASE_RUN && history.takeLast(MAX_NON_BASE_RUN).none { tierOf(it) == Tier.BASE }
         val base = candidates.filter { tierOf(it) == Tier.BASE }
         val pool = when {
-            hardEnding -> candidates.filter { it.echo }.ifEmpty { listOf(DjOutStyle.ECHO) }
             rapid || nonBaseRun -> base
             else -> candidates
         }.ifEmpty { base }.ifEmpty { listOf(DjOutStyle.LOW_PASS) }
@@ -151,7 +152,8 @@ internal class DjStylePicker(private val random: kotlin.random.Random = kotlin.r
             val near = recent.takeLast(RECENT_NEAR).contains(s)
             val recency = if (near) RECENT_NEAR_FACTOR else if (s in recent) RECENT_FAR_FACTOR else 1.0
             val clean = if (energetic && s == DjOutStyle.CLEAN) ENERGETIC_CLEAN_FACTOR else 1.0 // row 1587
-            TIER_WEIGHT.getValue(tierOf(s)) / perTier.getValue(tierOf(s)) * recency * clean
+            val echo = if (hardEnding && s.echo) HARD_ENDING_ECHO_FACTOR else 1.0 // rows 1473, 1619
+            TIER_WEIGHT.getValue(tierOf(s)) / perTier.getValue(tierOf(s)) * recency * clean * echo
         }
         var x = random.nextDouble() * weights.sum()
         var pick = choices.last()
@@ -180,6 +182,9 @@ internal class DjStylePicker(private val random: kotlin.random.Random = kotlin.r
         const val SHOW_GAP = 3
         const val MAX_NON_BASE_RUN = 3 // row 1602 (was 2)
         const val RAPID_MANUAL_MS = 10_000L // row 1598 (was 20 s)
+
+        /** Row 1619 (owner 2026-12-17): how much more an echo style weighs when the outgoing song ends abruptly. */
+        const val HARD_ENDING_ECHO_FACTOR = 3.0
 
         /** Row 1587: an energetic song is mixed clean less often (it loses the most without an effect). */
         const val ENERGETIC_CLEAN_FACTOR = 0.5

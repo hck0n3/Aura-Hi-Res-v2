@@ -32,7 +32,7 @@ class DjOutStyleTest {
     }
 
     // Row 1588: the rotation of row 1587 became DjStylePicker (DjStylePickerTest keeps its two rules: never the last
-    // style, an abrupt ending always on an echo).
+    // style, an abrupt ending preferring an echo — row 1619).
 
     @Test
     fun `the effects that do more than filter leave the outgoing filter open`() {

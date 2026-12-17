@@ -106,7 +106,7 @@ class DjMixWiringGuardTest {
         val start = fn(dj, "internal fun MusicService.djMixOnFadeStart(djOn: Boolean): DjFadePlan {")
         assertTrue(start.contains("outFacts.hard == 1"))
         assertTrue(start.contains("TailSilenceHintStore.durationMatches(outFacts.durationMs, fadingPlayer?.duration ?: 0L)"))
-        // Row 1587: the echo now comes with the chosen style; an abrupt ending (hard) always gets an echo style.
+        // Row 1587: the echo now comes with the chosen style; an abrupt ending (hard) prefers an echo style (row 1619).
         // Row 1588: the style comes from the picker, by the two songs' genres (DjStylePickerTest pins the echo rule).
         assertTrue(start.contains("val style = djMix.styles.next(\n        eligible = DjGenreTable.eligible(outCls, inCls),\n        hardEnding = hard,"))
         assertTrue(start.contains("val echoMs = if (style.echo) DjMixPlanning.echoDelayMs("))

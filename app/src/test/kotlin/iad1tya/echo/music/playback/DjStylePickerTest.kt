@@ -53,7 +53,7 @@ class DjStylePickerTest {
     }
 
     @Test
-    fun `no grid no loop roll, rapid skipping stays plain and an abrupt ending always echoes`() {
+    fun `no grid no loop roll, rapid skipping stays plain and an abrupt ending prefers an echo`() {
         val all = DjGenreTable.eligible(GenreClass.ENERGETIC, GenreClass.ENERGETIC)
         assertTrue(run(DjStylePicker(Random(3)), 200, all, roll = false).none { it == DjOutStyle.LOOP_ROLL })
         val p = DjStylePicker(Random(9))
@@ -62,10 +62,24 @@ class DjStylePickerTest {
             val s = p.next(all, hardEnding = false, manual = true, nowMs = i * 5_000L, loopRollPossible = false)
             assertEquals("skip $i", Tier.BASE, DjStylePicker.tierOf(s))
         }
+        // Row 1619 (owner 2026-12-17, «Eco solo más probable»; was «always an echo», row 1473): an abrupt ending weighs the
+        // echo styles x3. First transition of 1000 fresh pickers: about 54 % echo with an abrupt ending (3.0 of 5.6 in
+        // weight), about 28 % without (1.0 of 3.6) — clearly more often, and no longer always.
+        assertEquals(3.0, DjStylePicker.HARD_ENDING_ECHO_FACTOR, 0.0)
+        fun echoShare(hard: Boolean) = (0 until 1000).count {
+            DjStylePicker(Random(it)).next(all, hardEnding = hard, manual = false, nowMs = 0L, loopRollPossible = true).echo
+        } / 1000.0
+        val hardShare = echoShare(hard = true)
+        val plainShare = echoShare(hard = false)
+        assertTrue("an abrupt ending mostly echoes: $hardShare", hardShare in 0.45..0.65)
+        assertTrue("clearly more often than without: $hardShare vs $plainShare", hardShare > plainShare + 0.15)
+        // The recent-styles memory still rotates a run of abrupt endings: never the same style twice in a row.
         val h = DjStylePicker(Random(11))
-        repeat(100) { assertTrue(h.next(all, hardEnding = true, manual = false, nowMs = it * 200_000L, loopRollPossible = true).echo) }
-        // Even where the genres allow no echo style, an abrupt ending gets the plain echo.
-        assertEquals(DjOutStyle.ECHO, DjStylePicker(Random(1)).next(setOf(DjOutStyle.CLEAN), true, false, 0L, false))
+        val hardRun = (0 until 100).map { h.next(all, hardEnding = true, manual = false, nowMs = it * 200_000L, loopRollPossible = true) }
+        for (i in 1 until hardRun.size) assertNotEquals(hardRun[i - 1], hardRun[i])
+        assertTrue("echoes and other styles both come up", hardRun.any { it.echo } && hardRun.any { !it.echo })
+        // Where the genres allow no echo style, an abrupt ending no longer forces one.
+        assertEquals(DjOutStyle.CLEAN, DjStylePicker(Random(1)).next(setOf(DjOutStyle.CLEAN), true, false, 0L, false))
     }
 
     @Test
