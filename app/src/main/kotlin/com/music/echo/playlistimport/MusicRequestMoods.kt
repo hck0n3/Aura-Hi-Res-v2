@@ -34,11 +34,14 @@ object MusicRequestMoods {
         listOf("estudiar", "concentrar", "concentracion", "trabajar", "leer", "focus", "study", "programar", "codear") to
             listOf("concentracion", "focus", "estudio", "study", "productividad"),
         listOf("dormir", "sueño", "sueno", "relajar", "relajarme", "relajante", "relajado", "calma", "tranquilo", "sleep", "relax",
-            "ruido blanco", "white noise") to
+            "ruido blanco", "white noise",
+            // Owner audit 2026-12-17: the feminine and plural forms, and the low-energy words («suave», «lentas», «chill»).
+            "tranquila", "relajada", "chill", "suave", "suaves", "lentas", "lentos") to
             listOf("dormir", "sueño", "sueno", "relax", "relajacion", "calma", "chill", "sleep"),
-        listOf("gimnasio", "entrenar", "entrenamiento", "correr", "gym", "workout", "ejercicio", "run", "cardio") to
+        listOf("gimnasio", "entrenar", "entrenamiento", "correr", "gym", "workout", "ejercicio", "run", "cardio", "running") to
             listOf("entrenamiento", "workout", "fitness", "energia", "gym", "deporte"),
-        listOf("fiesta", "bailar", "baile", "party", "dance", "perreo", "antro", "discoteca", "boliche", "parrillada") to
+        listOf("fiesta", "bailar", "baile", "party", "dance", "perreo", "antro", "discoteca", "boliche", "parrillada",
+            "movido", "movida", "movidos", "movidas") to
             listOf("fiesta", "party", "baile", "dance", "bailar"),
         listOf("manejar", "conducir", "carretera", "viaje", "viajar", "driving", "road") to
             listOf("viaje", "carretera", "road", "conducir"),
@@ -68,7 +71,7 @@ object MusicRequestMoods {
         listOf("boda", "casamiento", "matrimonio", "quinceanera", "quinceaneras", "quinceanos", "cumpleanos", "graduacion") to
             listOf("boda", "wedding", "fiesta", "party", "cumpleanos", "birthday", "celebracion"),
         listOf("feliz", "alegre", "contento", "buena vibra", "buenas vibras", "positivo", "alegria", "sentirse bien", "feel good",
-            "motivacion", "motivar", "motivacional", "animarme", "energia", "energetico") to
+            "motivacion", "motivar", "motivacional", "animarme", "energia", "energetico", "felices", "upbeat", "ducha") to
             listOf("sentirse bien", "feel good", "happy", "alegre", "feliz", "positivo", "energia", "energy", "motivacion", "motivation"),
         listOf("gaming") to listOf("gaming", "focus", "concentracion", "electronica", "edm"),
         listOf("madrugada", "nocturno", "trasnochar", "medianoche") to
@@ -81,6 +84,11 @@ object MusicRequestMoods {
      * "rain" se llevaba «Raining Blood» y «amor» a medio catálogo.
      */
     private const val STEM_MIN_PREFIX = 6
+
+    // «algo menos movido»: less energy is the calm family, not the dance one its word belongs to.
+    private val LESS_ENERGY = Regex("(?<![\\p{L}\\p{N}])menos (?:movid|rapid)(?:o|a|os|as)(?![\\p{L}\\p{N}])")
+
+    private fun withLessEnergy(folded: String): String = folded.replace(LESS_ENERGY, "tranquilo")
 
     private fun stemMatches(token: String, stem: String): Boolean =
         token == stem || (stem.length >= STEM_MIN_PREFIX && token.startsWith(stem))
@@ -97,7 +105,7 @@ object MusicRequestMoods {
 
     /** true cuando [text] nombra un momento, actividad o ánimo ("para llorar", "cenar", "playa"…). */
     fun hasMoment(text: String): Boolean {
-        val folded = fold(text)
+        val folded = withLessEnergy(fold(text))
         val tokens = tokensOf(folded)
         return FAMILIES.any { (triggers, _) -> triggers.any { triggerHits(folded, tokens, it) } }
     }
@@ -112,7 +120,7 @@ object MusicRequestMoods {
      * party…; the word as it was said first), or empty when it names none. For a list that must prove a style AND a moment.
      */
     fun momentWords(text: String): List<String> {
-        val folded = fold(text)
+        val folded = withLessEnergy(fold(text))
         val tokens = tokensOf(folded)
         return FAMILIES.filter { (triggers, _) -> triggers.any { triggerHits(folded, tokens, it) } }
             .flatMap { (triggers, concepts) ->
@@ -315,7 +323,8 @@ object MusicRequestMoods {
      * Los momentos/actividades/ánimos que [folded] nombra, como grupos de conceptos. Son BLANDOS (ver
      * [conceptGroupsFor]): el género y la década se comprueban, el momento se interpreta.
      */
-    private fun momentGroupsFor(folded: String): List<List<String>> {
+    private fun momentGroupsFor(text: String): List<List<String>> {
+        val folded = withLessEnergy(text)
         val tokens = tokensOf(folded)
         return FAMILIES.mapNotNull { (triggers, concepts) ->
             concepts.takeIf { triggers.any { t -> triggerHits(folded, tokens, t) } }

@@ -126,4 +126,16 @@ class MusicRequestIntentAuditTest {
             assertEquals(text, null, parsed.language)
         }
     }
+
+    @Test
+    fun `the everyday words of a mood are moods`() {
+        val calm = listOf("música tranquila", "canciones tranquilas", "música relajada", "canciones lentas", "chill", "algo suave")
+        val other = listOf("canciones felices", "canciones movidas", "running music", "musica para la ducha", "upbeat")
+        for (text in calm + other) assertTrue(text, MusicRequestMoods.hasMoment(text))
+        for (text in calm) assertTrue(text, "dormir" in MusicRequestMoods.momentWords(text))
+        // Less energy is calm, not the dance family «movido» belongs to; more energy is the dance one.
+        assertTrue("dormir" in MusicRequestMoods.momentWords("algo menos movido"))
+        assertTrue("fiesta" !in MusicRequestMoods.momentWords("algo menos movido"))
+        assertTrue("fiesta" in MusicRequestMoods.momentWords("pero más movido"))
+    }
 }
