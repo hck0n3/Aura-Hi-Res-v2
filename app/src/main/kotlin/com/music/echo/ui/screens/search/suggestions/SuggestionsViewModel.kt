@@ -32,6 +32,8 @@ import androidx.navigation.NavController
 @HiltViewModel
 class SuggestionsViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
+    private val database: iad1tya.echo.music.db.MusicDatabase,
+    private val dislikeStore: iad1tya.echo.music.dislike.DislikeStore,
 ) : ViewModel() {
     private var currentLoadedRegion: String? = null
     
@@ -88,12 +90,17 @@ class SuggestionsViewModel @Inject constructor(
                 _youtubeTopTracks.value = null
             }
 
+            // Owner 2026-12-17: an artist with «No recomendar» is never suggested here (Apple's tops by name, YouTube's by channel id).
+            val disliked = runCatching { dislikeStore.snapshot() }.getOrDefault(iad1tya.echo.music.dislike.DislikeStore.Disliked())
+            val hidden: Set<String> = if (disliked.artists.isEmpty()) emptySet() else
+                runCatching { iad1tya.echo.music.releaseradar.dislikedArtistNames(database, disliked) }.getOrDefault(emptySet())
+
             try {
                 coroutineScope {
                     
                     launch {
                         try {
-                            val tracks = AppleMusicScraper.fetchTopSongs(resolvedCode)
+                            val tracks = AppleMusicScraper.fetchTopSongs(resolvedCode).filterNot { it.artist.trim().lowercase() in hidden }
                             if (tracks.isNotEmpty()) {
                                 _suggestionTracks.value = tracks
                                 _suggestionArtists.value = AppleMusicScraper.getTrendingArtists(tracks)
@@ -105,7 +112,7 @@ class SuggestionsViewModel @Inject constructor(
 
                     launch {
                         try {
-                            val albums = AppleMusicScraper.fetchTopAlbums(resolvedCode)
+                            val albums = AppleMusicScraper.fetchTopAlbums(resolvedCode).filterNot { it.artist.trim().lowercase() in hidden }
                             if (albums.isNotEmpty()) {
                                 _suggestionAlbums.value = albums
                             }
@@ -116,7 +123,7 @@ class SuggestionsViewModel @Inject constructor(
 
                     launch {
                         try {
-                            val videos = AppleMusicScraper.fetchTopVideos(resolvedCode)
+                            val videos = AppleMusicScraper.fetchTopVideos(resolvedCode).filterNot { it.artist.trim().lowercase() in hidden }
                             if (videos.isNotEmpty()) {
                                 _suggestionVideos.value = videos
                             }
@@ -136,6 +143,7 @@ class SuggestionsViewModel @Inject constructor(
                             val topSongs = charts?.sections
                                 ?.flatMap { it.items }
                                 ?.filterIsInstance<SongItem>()
+                                ?.filterNot { iad1tya.echo.music.dislike.DislikeMatch.byDislikedArtist(disliked, it, hidden) }
                                 ?.distinctBy { it.id }
                                 ?.take(40)
                                 ?.mapIndexed { index, s ->

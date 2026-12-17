@@ -27,11 +27,15 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -42,8 +46,21 @@ class OnlineSearchSuggestionViewModel
 constructor(
     @ApplicationContext val context: Context,
     database: MusicDatabase,
+    dislikeStore: iad1tya.echo.music.dislike.DislikeStore,
 ) : ViewModel() {
     val query = MutableStateFlow("")
+
+    // Owner 2026-12-17: the songs, albums and artists YouTube recommends while typing leave out artists with «No recomendar»
+    // (the search results themselves are not filtered: the user searched on purpose). Kept live, read per keystroke.
+    private val hiddenArtists: StateFlow<Pair<iad1tya.echo.music.dislike.DislikeStore.Disliked, Set<String>>> = dislikeStore.disliked
+        .map { d ->
+            d to (if (d.artists.isEmpty()) emptySet<String>() else runCatching { iad1tya.echo.music.releaseradar.dislikedArtistNames(database, d) }.getOrDefault(emptySet()))
+        }
+        .catch { emit(iad1tya.echo.music.dislike.DislikeStore.Disliked() to emptySet()) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, iad1tya.echo.music.dislike.DislikeStore.Disliked() to emptySet())
+
+    private fun YTItem.byHiddenArtist(): Boolean =
+        hiddenArtists.value.let { (d, names) -> iad1tya.echo.music.dislike.DislikeMatch.byDislikedArtist(d, this, names) }
     private val _viewState = MutableStateFlow(SearchSuggestionViewState())
     val viewState = _viewState.asStateFlow()
 
@@ -125,6 +142,7 @@ constructor(
                                                 ?.recommendedItems
                                                 ?.distinctBy { it.id }
                                                 ?.filter { it.id != parsedItem?.id }
+                                                ?.filterNot { it.byHiddenArtist() }
                                                 ?.filterExplicit(hideExplicit)
                                                 ?.filterVideoSongs(hideVideoSongs)
                                                 ?.let { iad1tya.echo.music.utils.UnavailableSongs.playableOnly(it) }
@@ -168,7 +186,7 @@ constructor(
         val item = result.recommendedItems
             .filterExplicit(hideExplicit)
             .filterVideoSongs(hideVideoSongs)
-            .firstOrNull()
+            .firstOrNull { !it.byHiddenArtist() }
         suggestionArtMemory[text] = item
         return item
     }

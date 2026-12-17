@@ -123,6 +123,7 @@ internal fun TvArtistScreen(
     val thisIsTile by viewModel.thisIsTile.collectAsState()
     val includedInTiles by viewModel.includedInTiles.collectAsState()
     val spotifySimilar by viewModel.spotifySimilar.collectAsState()
+    val dislikedArtists by viewModel.dislikedArtists.collectAsState()
     val spotifyInfo by viewModel.spotifyInfo.collectAsState()
     val popularRanking by viewModel.popularRanking.collectAsState()
     val showArtistDescription by rememberPreference(ShowArtistDescriptionKey, defaultValue = true)
@@ -157,6 +158,7 @@ internal fun TvArtistScreen(
         artistPage?.sections, artistExtras, spotifyLatest, thisIsTile, latestReleaseDates, fromYourLibraryTitle, yourLibraryTitle,
         latestReleaseTitle, liveAlbumsTitle, appearsOnTitle, fansAlsoLikeTitle, playlistsTitle, includedInTiles,
         albumsTitle, singlesTitle, compilationsTitle, popularRanking, spotifySimilar, appleMusicVideos, musicVideosTitle,
+        dislikedArtists,
     ) {
         auraArtistOnlineSections(
             pageSections = ArtistMusicVideos.withAppleVideos(
@@ -180,6 +182,7 @@ internal fun TvArtistScreen(
             popularRanking = popularRanking,
             spotifyLatest = spotifyLatest,
             spotifySimilar = spotifySimilar,
+            dislikedArtists = dislikedArtists,
         )
     }
     // Row 1039 (review): checked on the shelves as drawn, the stores' releases included; an album that failed the quality check opens

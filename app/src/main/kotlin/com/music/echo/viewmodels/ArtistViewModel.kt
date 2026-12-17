@@ -50,6 +50,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
@@ -69,8 +70,15 @@ class ArtistViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val database: MusicDatabase,
     savedStateHandle: SavedStateHandle,
+    dislikeStore: iad1tya.echo.music.dislike.DislikeStore,
 ) : ViewModel() {
     val artistId = savedStateHandle.get<String>("artistId")!!
+
+    /** Owner 2026-12-17: the artists with «No recomendar», left out of this page's «Fans también escuchan» (auraArtistOnlineSections). */
+    val dislikedArtists: StateFlow<Set<String>> = dislikeStore.disliked
+        .map { it.artists }
+        .catch { emit(emptySet()) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
     var artistPage by mutableStateOf<ArtistPage?>(null)
     
     private val _artistVideoUrl = MutableStateFlow<String?>(null)

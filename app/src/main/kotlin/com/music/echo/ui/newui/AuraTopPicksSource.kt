@@ -13,6 +13,9 @@ import com.music.innertube.pages.BrowseResult
 import iad1tya.echo.music.canvas.AppleMusicArtistBackgroundProvider
 import iad1tya.echo.music.canvas.CanvasArtwork
 import iad1tya.echo.music.db.MusicDatabase
+import iad1tya.echo.music.dislike.DislikeMatch
+import iad1tya.echo.music.dislike.DislikeStore
+import iad1tya.echo.music.dislike.DislikeStoreEntryPoint
 import iad1tya.echo.music.utils.ArtistPageCache
 import iad1tya.echo.music.viewmodels.ArtistCompletedData
 import iad1tya.echo.music.extensions.toMediaItem
@@ -191,9 +194,12 @@ internal object AuraTopPicksSource {
 
     private suspend fun build(context: Context, database: MusicDatabase, mixes: List<YTItem>, hour: Int): List<AuraTopPickExtra> = coroutineScope {
         val since = System.currentTimeMillis() - TOP_ARTISTS_WINDOW_MS
+        // Owner 2026-12-17: an artist with «No recomendar» is never suggested here — not as a card, not among «Fans también escuchan».
+        val disliked = runCatching { DislikeStoreEntryPoint.get(context).snapshot() }.getOrDefault(DislikeStore.Disliked())
         val chart = runCatching { database.mostPlayedArtists(since, limit = ARTIST_POOL).first() }.getOrNull().orEmpty()
             .map { it.artist }
             .filter { it.id.startsWith("UC") && it.name.isNotBlank() && !it.name.equals("Various Artists", ignoreCase = true) }
+            .filter { it.id !in disliked.artists }
         val ranked = weightedSample(chart, ARTISTS)
         val pages = ranked.map { artist -> async { keptPage(context, artist.id) ?: runCatching { YouTube.artist(artist.id).getOrNull() }.getOrNull() } }.awaitAll()
         val artists = ranked.zip(pages).mapNotNull { (entity, page) -> page?.let { entity to it } }
@@ -202,10 +208,10 @@ internal object AuraTopPicksSource {
         buildList {
             add(AuraTopPickExtra.Station)
             add(AuraTopPickExtra.Mood(moodFor(hour), regionHints()))
-            artists.getOrNull(0)?.let { (entity, page) -> andSimilar(entity.id, entity.name, entity.thumbnailUrl, page) }?.let(::add)
+            artists.getOrNull(0)?.let { (entity, page) -> andSimilar(entity.id, entity.name, entity.thumbnailUrl, page, disliked) }?.let(::add)
             artists.getOrNull(1)?.let { (entity, page) -> featured(entity.id, entity.name, entity.thumbnailUrl, page) }?.let(::add)
             found[Mix.NEW_RELEASE]?.let { add(AuraTopPickExtra.NewReleaseMix(it)) }
-            artists.getOrNull(2)?.let { (entity, page) -> andSimilar(entity.id, entity.name, entity.thumbnailUrl, page) }?.let(::add)
+            artists.getOrNull(2)?.let { (entity, page) -> andSimilar(entity.id, entity.name, entity.thumbnailUrl, page, disliked) }?.let(::add)
             discovery(found, artists.firstOrNull()?.let { (entity, page) -> entity.id to page })?.let(::add)
         }.shuffled()
     }
@@ -278,7 +284,7 @@ internal object AuraTopPicksSource {
     }
 
     /** No photo or no radio, no card: the big circle is the card (BitChord's `andSimilar`). */
-    private fun andSimilar(id: String, name: String, dbPhoto: String?, page: ArtistPage): AuraTopPickExtra? {
+    private fun andSimilar(id: String, name: String, dbPhoto: String?, page: ArtistPage, disliked: DislikeStore.Disliked): AuraTopPickExtra? {
         val artist = artistOf(id, name, dbPhoto, page) ?: return null
         if (artist.radio == null) return null
         val own = auraTopPickNameKey(artist.name)
@@ -288,6 +294,7 @@ internal object AuraTopPicksSource {
             ?.items.orEmpty()
             .filterIsInstance<ArtistItem>()
             .filter { it.id != id && auraTopPickNameKey(it.title).let { key -> key.isNotEmpty() && key != own } }
+            .filterNot { DislikeMatch.byDislikedArtist(disliked, it) }
             .distinctBy { auraTopPickNameKey(it.title) }
             .take(RELATED_CANDIDATES)
             .mapNotNull { it.thumbnail?.takeIf { url -> url.isNotBlank() } }

@@ -43,4 +43,25 @@ object DislikeMatch {
         dislikedArtistNames: Set<String>,
     ): Boolean = isDisliked(d, release) ||
         (release.artistId.isBlank() && release.artist.trim().lowercase() in dislikedArtistNames)
+
+    /**
+     * Owner 2026-12-17 (an artist with «No recomendar» never comes back «ni en cola ni en sugerencia»): a suggested YouTube item
+     * by a hidden artist — the artist card itself, or a song or album with that artist among its artists. An artist without a
+     * channel id is matched by name ([dislikedArtistNames], lowercased).
+     */
+    fun byDislikedArtist(
+        d: DislikeStore.Disliked,
+        item: com.music.innertube.models.YTItem,
+        dislikedArtistNames: Set<String> = emptySet(),
+    ): Boolean {
+        if (d.artists.isEmpty()) return false
+        fun hit(id: String?, name: String?): Boolean =
+            if (id != null) id in d.artists else name != null && name.trim().lowercase() in dislikedArtistNames
+        return when (item) {
+            is com.music.innertube.models.ArtistItem -> hit(item.id, item.title)
+            is com.music.innertube.models.SongItem -> item.artists.any { hit(it.id, it.name) }
+            is com.music.innertube.models.AlbumItem -> item.artists.orEmpty().any { hit(it.id, it.name) }
+            else -> false
+        }
+    }
 }

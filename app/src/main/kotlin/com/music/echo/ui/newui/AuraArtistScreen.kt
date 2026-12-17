@@ -243,6 +243,7 @@ fun AuraArtistScreen(
     val thisIsTile by viewModel.thisIsTile.collectAsState()
     val includedInTiles by viewModel.includedInTiles.collectAsState()
     val spotifySimilar by viewModel.spotifySimilar.collectAsState()
+    val dislikedArtists by viewModel.dislikedArtists.collectAsState()
     val spotifyInfo by viewModel.spotifyInfo.collectAsState()
     val editionQuality by viewModel.editionQuality.collectAsState()
     // Owner-approved «Populares en orden real»: the popular songs (YouTube Music's full list) in Spotify's / Apple's order.
@@ -346,6 +347,7 @@ fun AuraArtistScreen(
         spotifySimilar,
         appleMusicVideos,
         musicVideosTitle,
+        dislikedArtists,
     ) {
         auraArtistOnlineSections(
             pageSections = ArtistMusicVideos.withAppleVideos(
@@ -369,6 +371,7 @@ fun AuraArtistScreen(
             popularRanking = popularRanking,
             spotifyLatest = spotifyLatest,
             spotifySimilar = spotifySimilar,
+            dislikedArtists = dislikedArtists,
         )
     }
     // Row 1039 (review): checked on the shelves as drawn, the stores' releases included; an album that failed the quality check opens
@@ -2494,6 +2497,7 @@ internal fun auraArtistOnlineSections(
     popularRanking: ArtistPopularOrder.Ranking? = null,
     spotifyLatest: ArtistExtraSources.Latest? = null,
     spotifySimilar: List<com.music.innertube.models.ArtistItem> = emptyList(),
+    dislikedArtists: Set<String> = emptySet(),
 ): List<ArtistSection> {
     val seenTitles = linkedSetOf<String>()
     // Owner 2026-12-03: Apple Music's live albums / appears on / similar artists, matched on YouTube Music, joined in here only.
@@ -2511,6 +2515,20 @@ internal fun auraArtistOnlineSections(
         compilationsTitle = compilationsTitle,
         spotifySimilar = spotifySimilar,
     ).let { coalesceArtistPlaylistsAndAppearsOn(it, appearsOnTitle, playlistsTitle) }
+        // Owner 2026-12-17: an artist with «No recomendar» never shows among «Fans también escuchan» (YouTube, Apple or Spotify's).
+        .let { sections ->
+            if (dislikedArtists.isEmpty()) {
+                sections
+            } else {
+                sections.map { section ->
+                    if (section.items.isNotEmpty() && section.items.all { it is ArtistItem }) {
+                        section.copy(items = section.items.filterNot { it.id in dislikedArtists })
+                    } else {
+                        section
+                    }
+                }
+            }
+        }
         .let {
             ArtistLists.withPlaylistTiles(
                 it,

@@ -67,6 +67,7 @@ import javax.inject.Inject
 class DiscoveryViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val database: MusicDatabase,
+    private val dislikeStore: iad1tya.echo.music.dislike.DislikeStore,
 ) : ViewModel() {
 
     /** «Descubre por artistas parecidos»: an artist new to the user, the seed it came from and its most popular song. */
@@ -210,9 +211,19 @@ class DiscoveryViewModel @Inject constructor(
         homeTrendsStarted = true
         viewModelScope.launch(Dispatchers.IO) {
             val country = DiscoveryRepository.contentCountry(context).also(::rememberCountry)
-            launch { _charts.value = DiscoveryRepository.countryCharts(context, country) }
+            // Owner 2026-12-17: an artist with «No recomendar» is not suggested in the country's top nor the week's releases.
+            val hidden = dislikedNames()
             launch {
-                val entries = DiscoveryRepository.weekReleases(context, country) ?: return@launch
+                _charts.value = DiscoveryRepository.countryCharts(context, country)?.let { charts ->
+                    if (hidden.isEmpty()) charts else charts.copy(
+                        songs = charts.songs.filterNot { it.artist.trim().lowercase() in hidden },
+                        albums = charts.albums.filterNot { it.artist.trim().lowercase() in hidden },
+                    )
+                }
+            }
+            launch {
+                val entries = DiscoveryRepository.weekReleases(context, country)
+                    ?.filterNot { it.artist.trim().lowercase() in hidden } ?: return@launch
                 _releases.value = DiscoveryRules.rankNewReleases(entries, taste().topGenres, LocalDate.now(), RELEASES_SHOWN)
                     .takeIf { it.isNotEmpty() }
             }
@@ -232,8 +243,21 @@ class DiscoveryViewModel @Inject constructor(
 
     private class Candidate(val name: String, val imageUrl: String?, val seed: String)
 
+    /** The «No recomendar» snapshot (empty when unreadable). */
+    private suspend fun disliked(): iad1tya.echo.music.dislike.DislikeStore.Disliked =
+        runCatching { dislikeStore.snapshot() }.getOrDefault(iad1tya.echo.music.dislike.DislikeStore.Disliked())
+
+    /** The lowercased names of the artists with «No recomendar», for sources that give a name and no channel id. */
+    private suspend fun dislikedNames(): Set<String> = withContext(Dispatchers.IO) {
+        val d = disliked()
+        if (d.artists.isEmpty()) emptySet() else runCatching { iad1tya.echo.music.releaseradar.dislikedArtistNames(database, d) }.getOrDefault(emptySet())
+    }
+
     private suspend fun loadSimilar(seeds: List<String>): List<SimilarArtist>? {
         if (seeds.isEmpty()) return null
+        // Owner 2026-12-17: an artist with «No recomendar» is never suggested in «Descubre por artistas parecidos».
+        val disliked = disliked()
+        val hidden = dislikedNames()
         val known = withContext(Dispatchers.IO) {
             val names = runCatching { database.allArtistsByPlayTime().first().map { it.artist.name } }.getOrDefault(emptyList()) +
                 runCatching { database.artistsByNameAsc().first().map { it.artist.name } }.getOrDefault(emptyList()) +
@@ -252,13 +276,17 @@ class DiscoveryViewModel @Inject constructor(
                     .map { Candidate(it.name, null, seed) }
             }
         }
-        val picked = DiscoveryRules.newToYou(perSeed, { it.name }, known, SIMILAR_CANDIDATES)
+        val picked = DiscoveryRules.newToYou(
+            perSeed.map { candidates -> candidates.filterNot { it.name.trim().lowercase() in hidden } },
+            { it.name }, known, SIMILAR_CANDIDATES,
+        )
         val gate = Semaphore(SEARCH_CONCURRENCY)
         val found = coroutineScope {
             picked.map { candidate ->
                 async { gate.withPermit { popularSong(candidate.name)?.let { SimilarArtist(candidate.name, candidate.imageUrl, candidate.seed, it) } } }
             }.awaitAll()
         }.filterNotNull().distinctBy { it.song.id }
+            .filterNot { iad1tya.echo.music.dislike.DislikeMatch.byDislikedArtist(disliked, it.song, hidden) }
         Timber.tag(TAG).i("SIMILAR seeds=%d candidates=%d shown=%d", seeds.size, picked.size, found.size)
         return found.takeIf { it.size >= MIN_SHELF }
     }

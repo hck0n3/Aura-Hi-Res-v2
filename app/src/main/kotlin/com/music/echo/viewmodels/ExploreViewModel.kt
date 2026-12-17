@@ -29,6 +29,7 @@ class ExploreViewModel
 constructor(
     @ApplicationContext val context: Context,
     val database: MusicDatabase,
+    private val dislikeStore: iad1tya.echo.music.dislike.DislikeStore,
 ) : ViewModel() {
     val explorePage = MutableStateFlow<ExplorePage?>(null)
     // True while the first/most-recent explore fetch is in flight. The UI uses this (instead of
@@ -86,9 +87,14 @@ constructor(
                 isLoading.value = false
                 return
             }
+            // Owner 2026-12-17: an album by an artist with «No recomendar» is never suggested here.
+            val disliked = runCatching { dislikeStore.snapshot() }.getOrDefault(iad1tya.echo.music.dislike.DislikeStore.Disliked())
+            val hidden: Set<String> = if (disliked.artists.isEmpty()) emptySet() else
+                runCatching { iad1tya.echo.music.releaseradar.dislikedArtistNames(database, disliked) }.getOrDefault(emptySet())
             val fromSubscribed = albums
                 .filterExplicit(context.dataStore.get(HideExplicitKey, false))
                 .filterToSubscribedArtists(subscribed)
+                .filterNot { iad1tya.echo.music.dislike.DislikeMatch.byDislikedArtist(disliked, it, hidden) }
             explorePage.value = ExplorePage(
                 newReleaseAlbums = fromSubscribed,
                 moodAndGenres = page?.moodAndGenres ?: emptyList(),
