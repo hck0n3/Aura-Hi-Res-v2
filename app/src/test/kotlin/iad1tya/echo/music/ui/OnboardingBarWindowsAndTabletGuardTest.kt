@@ -36,7 +36,7 @@ class OnboardingBarWindowsAndTabletGuardTest {
         assertTrue("la ventana ancha", src.contains("val navBarShown = if (auraWideBottom) {\n                    !inOnboarding && currentRoute != \"update\""))
         // The routes it relies on are the real ones.
         val nav = main("ui/screens/NavigationBuilder.kt")
-        listOf("onboarding_artists", "onboarding_genres", "onboarding_spotify", "onboarding_youtube").forEach {
+        listOf("onboarding_artists", "onboarding_genres").forEach {
             assertTrue(it, nav.contains("composable(\"$it\")"))
         }
     }

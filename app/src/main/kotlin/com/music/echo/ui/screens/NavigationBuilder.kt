@@ -275,10 +275,6 @@ fun NavGraphBuilder.navigationBuilder(
         }
     }
 
-    composable("new_release") {
-        NewReleaseScreen(navController, scrollBehavior)
-    }
-
     // IA hygiene (F0): "charts_screen" (ChartsScreen) de-registered — unreachable, no navigate() caller.
 
     composable(
@@ -979,14 +975,6 @@ fun NavGraphBuilder.navigationBuilder(
         AuraSettingsPaneFrame(navController, it) {
             OnboardingGenresScreen(navController)
         }
-    }
-
-    composable("onboarding_spotify") {
-        OnboardingSpotifyScreen(navController)
-    }
-
-    composable("onboarding_youtube") {
-        OnboardingYouTubeScreen(navController)
     }
 
     // Registry row 871: the new welcome's «Conecta tu música» and «Listo» (after the licence).

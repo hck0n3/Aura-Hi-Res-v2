@@ -17,7 +17,7 @@ class ExploreTopBarClearanceGuardTest {
 
     @Test
     fun `every Explorar destination that overlays its own bar reserves the bar's height`() {
-        for (name in listOf("NewReleaseScreen", "BrowseScreen")) {
+        for (name in listOf("BrowseScreen")) {
             val s = File(root, "app/src/main/kotlin/com/music/echo/ui/screens/$name.kt").readText()
             assertTrue("$name dibuja su barra encima", s.contains("AuraTopAppBar("))
             assertTrue(

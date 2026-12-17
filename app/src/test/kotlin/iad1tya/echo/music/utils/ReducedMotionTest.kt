@@ -1,6 +1,5 @@
 package iad1tya.echo.music.utils
 
-import iad1tya.echo.music.ui.newui.auraRhythmCaptureAllowed
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -44,14 +43,6 @@ class ReducedMotionTest {
     }
 
     @Test
-    fun `the rhythm capture needs the caller gate and no reduced motion`() {
-        assertTrue(auraRhythmCaptureAllowed(captureEnabled = true, reducedMotion = false))
-        assertFalse(auraRhythmCaptureAllowed(captureEnabled = true, reducedMotion = true))
-        assertFalse(auraRhythmCaptureAllowed(captureEnabled = false, reducedMotion = false))
-        assertFalse(auraRhythmCaptureAllowed(captureEnabled = false, reducedMotion = true))
-    }
-
-    @Test
     fun `the helper is event driven and includes the battery saver`() {
         val helper = src("utils/ReducedMotion.kt")
         assertTrue(helper.contains("val powerSave = rememberPowerSaveMode()"))
@@ -60,12 +51,8 @@ class ReducedMotionTest {
     }
 
     @Test
-    fun `the rhythm pulse and its capture follow the helper`() {
-        val rhythm = src("ui/newui/AuraRhythm.kt")
-        assertTrue(rhythm.contains("val capture = auraRhythmCaptureAllowed(captureEnabled, rememberReducedMotion())"))
-        assertTrue(rhythm.contains("DisposableEffect(capture, audioSessionId)"))
-        assertTrue(rhythm.contains("LaunchedEffect(capture, active, playing)"))
-        // The gate lives in AuraRhythm, not in AuraPlayer (P22B owns the player dismiss gesture there).
+    fun `the player does not gate on reduced motion itself`() {
+        // The unused rhythm pulse (AuraRhythm.kt) was deleted in the 2026-12-17 cleanup; P22B owns the player dismiss gesture.
         assertFalse(src("ui/newui/AuraPlayer.kt").contains("rememberReducedMotion"))
     }
 

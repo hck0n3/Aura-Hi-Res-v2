@@ -108,7 +108,7 @@ class SplitCardsDarkenGuardTest {
         assertEquals(2, history.split(".then(if (drawnHeaders) Modifier.auraDrawnGround(true) else Modifier.background(localHeaderBg))").size - 1)
         assertEquals("every header fill is one of those three", 3, Regex("""\.background\((remote|local)HeaderBg\)""").findAll(history).count())
         // Classic pages standing on the theme's ground under an AuraTopAppBar.
-        listOf("ui/screens/BrowseScreen.kt", "ui/screens/NewReleaseScreen.kt", "ui/screens/AccountScreen.kt").forEach {
+        listOf("ui/screens/BrowseScreen.kt", "ui/screens/AccountScreen.kt").forEach {
             assertTrue(it, main(it).contains("modifier = if (drawnGround) Modifier.fillMaxSize().auraDrawnGround(true) else Modifier,"))
         }
         assertTrue(main("ui/screens/artist/ArtistSongsScreen.kt").contains("modifier = Modifier.fillMaxSize().auraDrawnGround(drawnGround),"))

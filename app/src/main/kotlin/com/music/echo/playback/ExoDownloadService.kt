@@ -4,14 +4,10 @@ package iad1tya.echo.music.playback
 
 import android.app.Notification
 import android.app.PendingIntent
-import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.Icon
-import androidx.media3.common.util.NotificationUtil
 import androidx.media3.common.util.Util
 import androidx.media3.exoplayer.offline.Download
-import androidx.media3.exoplayer.offline.DownloadManager
-import androidx.media3.exoplayer.offline.DownloadNotificationHelper
 import androidx.media3.exoplayer.offline.DownloadService
 import androidx.media3.exoplayer.scheduler.PlatformScheduler
 import androidx.media3.exoplayer.scheduler.Scheduler
@@ -82,35 +78,6 @@ class ExoDownloadService : DownloadService(
                 )
             ).build()
         ).build()
-    }
-
-    class TerminalStateNotificationHelper(
-        private val context: Context,
-        private val notificationHelper: DownloadNotificationHelper,
-        private var nextNotificationId: Int,
-    ) : DownloadManager.Listener {
-        override fun onDownloadChanged(
-            downloadManager: DownloadManager,
-            download: Download,
-            finalException: Exception?,
-        ) {
-            if (download.state == Download.STATE_FAILED) {
-                // The user gets a "download failed" notification; without this line the owner got no
-                // cause at all for it. Same reason as DownloadUtil's listener — media3 supplies the
-                // exception and it was being discarded.
-                timber.log.Timber.tag("DOWNLOAD").e(
-                    "failed (notified) id=${download.request.id} reason=${download.failureReason} " +
-                        "${finalException?.javaClass?.simpleName}: ${finalException?.message?.take(180)}"
-                )
-                val notification = notificationHelper.buildDownloadFailedNotification(
-                    context,
-                    R.drawable.error,
-                    null,
-                    Util.fromUtf8Bytes(download.request.data)
-                )
-                NotificationUtil.setNotification(context, nextNotificationId++, notification)
-            }
-        }
     }
 
     companion object {

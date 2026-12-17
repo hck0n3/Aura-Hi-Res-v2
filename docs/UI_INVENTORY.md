@@ -162,7 +162,7 @@ Todas en `app/src/main/kotlin/com/music/echo/ui/screens/NavigationBuilder.kt`.
 | 11 | `stats` | `StatsScreen` | `:130` | sí (`SettingsScreen.kt:293`) |
 | 12 | `mood_and_genres` | `MoodAndGenresScreen` | `:134` | sí (Inicio) |
 | 13 | `account` | `AccountScreen` | `:138` | sí (`HomeScreen.kt:1881`) |
-| 14 | `new_release` | `NewReleaseScreen` | `:142` | ⚠️ **NO — ruta muerta** |
+| 14 | `new_release` | ~~`NewReleaseScreen`~~ | — | 🗑️ **Borrada 2026-12-17** (limpieza fase 0, elegida por el dueño): ruta muerta, nadie la navegaba |
 | 15 | `browse/{browseId}` | `BrowseScreen` | `:148` | sí (Inicio, deep link) |
 | 16 | `search/{query}` | `OnlineSearchResult` | `:163` | sí (25 sitios) |
 | 17 | `album/{albumId}` | `AlbumScreen` | `:194` | sí (~35 sitios + deep links) |
@@ -217,8 +217,8 @@ Todas en `app/src/main/kotlin/com/music/echo/ui/screens/NavigationBuilder.kt`.
 | 60 | `login` | `LoginScreen` | `:494` | sí |
 | 61 | `onboarding_artists` | `OnboardingArtistsScreen` | `:619` | sí (**desde la fila 871**: Ajustes > Contenido > «Artistas favoritos»; ya no está en la bienvenida) |
 | 62 | `onboarding_genres` | `OnboardingGenresScreen` | `:623` | sí (**desde la fila 871**: Ajustes > Contenido > «Géneros que te gustan») |
-| 63 | `onboarding_spotify` | `OnboardingSpotifyScreen` | `:627` | ⚠️ **NO desde la fila 871** — ruta registrada (la fija el guardián de la fila 494) pero nada navega a ella; lo que hacía (importar Spotify) está en «Conecta tu música» y en Ajustes > Copia de seguridad > Importar |
-| 64 | `onboarding_youtube` | `OnboardingYouTubeScreen` | `:631` | ⚠️ **NO desde la fila 871** — igual; sincronizar con la cuenta de Google está en «Conecta tu música», la hoja de cuenta y Ajustes > Copia de seguridad > Importar |
+| 63 | `onboarding_spotify` | ~~`OnboardingSpotifyScreen`~~ | — | 🗑️ **Borrada 2026-12-17** (limpieza fase 0): nada navegaba a ella desde la fila 871; importar Spotify sigue en «Conecta tu música» y Ajustes |
+| 64 | `onboarding_youtube` | ~~`OnboardingYouTubeScreen`~~ | — | 🗑️ **Borrada 2026-12-17** (limpieza fase 0): igual; sincronizar con la cuenta de Google sigue en «Conecta tu música», la hoja de cuenta y Ajustes |
 | 64b | `onboarding_connect` | `ui/screens/welcome/WelcomeConnectScreen.kt` `WelcomeConnectScreen` («Conecta tu música», fila 871) | `:636` | sí (solo instalación nueva, tras la licencia) |
 | 64c | `onboarding_done` | `WelcomeDoneScreen` («Listo», fila 871) | `:640` | sí (desde «Conecta tu música») |
 | 65 | `podcasts?feedUrl=` | `PodcastScreen` | `:514` | sí |
@@ -507,10 +507,10 @@ teclado.
 | **«Cancelar»** *(hasta la fila 871 «Omitir»)* | Artistas favoritos | `ui/screens/OnboardingArtistsScreen.kt:121-124` | acción secundaria | rara | siempre |
 | «¿Qué géneros te gustan?» + **24 chips de género** | Onboarding 2/4 | `ui/screens/OnboardingGenresScreen.kt:41-45`, `:104-112` | conmutador | rara | siempre |
 | **«Guardar»** / **«Cancelar»** *(hasta la fila 871 «Continuar» / «Omitir»; ahora vuelven a Ajustes y la pantalla abre con los géneros guardados)* | Géneros que te gustan | `ui/screens/OnboardingGenresScreen.kt:99` / `:104` | acción primaria / secundaria | rara | siempre |
-| «Migra tu Spotify» + **«Conectar Spotify y elegir qué migrar»** | Onboarding 3/4 | `ui/screens/OnboardingSpotifyScreen.kt:43`, `:48-51` | acción primaria | rara | siempre |
-| **«Siguiente: tu cuenta de Google»** | Onboarding 3/4 | `ui/screens/OnboardingSpotifyScreen.kt:53-58` | acción secundaria | rara | siempre |
-| «Trae tu biblioteca de la nube» + **«Sincronizar con tu cuenta de Google»** | Onboarding 4/4 | `ui/screens/OnboardingYouTubeScreen.kt:45`, `:50-55` | acción primaria | rara | siempre |
-| **«Comenzar»** *(limpia todo el onboarding y va a Inicio)* | Onboarding 4/4 | `ui/screens/OnboardingYouTubeScreen.kt:57-64` | acción primaria | rara | siempre |
+| «Migra tu Spotify» + **«Conectar Spotify y elegir qué migrar»** | Onboarding 3/4 | `ui/screens/OnboardingSpotifyScreen.kt:43`, `:48-51` | acción primaria | rara | 🗑️ borrado 2026-12-17 (pantalla inalcanzable) |
+| **«Siguiente: tu cuenta de Google»** | Onboarding 3/4 | `ui/screens/OnboardingSpotifyScreen.kt:53-58` | acción secundaria | rara | 🗑️ borrado 2026-12-17 (pantalla inalcanzable) |
+| «Trae tu biblioteca de la nube» + **«Sincronizar con tu cuenta de Google»** | Onboarding 4/4 | `ui/screens/OnboardingYouTubeScreen.kt:45`, `:50-55` | acción primaria | rara | 🗑️ borrado 2026-12-17 (pantalla inalcanzable) |
+| **«Comenzar»** *(limpia todo el onboarding y va a Inicio)* | Onboarding 4/4 | `ui/screens/OnboardingYouTubeScreen.kt:57-64` | acción primaria | rara | 🗑️ borrado 2026-12-17 (pantalla inalcanzable) |
 
 ## 1.13 Migración (pantalla de 6 fases)
 
@@ -4663,7 +4663,7 @@ Los diálogos del **reproductor** están en §3.8, §4.3, §5.1, §5.2, §7.1 y 
 | Pantalla | Dónde | Por qué es inalcanzable | Certeza |
 |---|---|---|---|
 | **Listas de éxitos** (`ChartsScreen`, 365 líneas, ~14 controles) | `ui/screens/ChartsScreen.kt:84` | Su ruta `charts_screen` está **des-registrada** con un comentario en `ui/screens/NavigationBuilder.kt:146`. Cero referencias en el repo | **Total** |
-| **Álbumes recién lanzados** (`NewReleaseScreen`) | `ui/screens/NewReleaseScreen.kt` | La ruta `new_release` SÍ está registrada (`NavigationBuilder.kt:142`) pero **nadie la navega**. El Inicio pinta sus propias novedades en línea | **Total** |
+| **Álbumes recién lanzados** (`NewReleaseScreen`) | `ui/screens/NewReleaseScreen.kt` | La ruta `new_release` SÍ está registrada (`NavigationBuilder.kt:142`) pero **nadie la navega**. El Inicio pinta sus propias novedades en línea | **Total** | **Borrada 2026-12-17 (limpieza fase 0).**
 | **Commits** (`CommitScreen`) | `echomusic/commitscreen/commitscreen.kt:86` | Ruta `settings/commits` registrada (`NavigationBuilder.kt:548`), cero llamadas. **Además apunta al repositorio upstream ajeno** (`EchoMusicApp/Echo-Music`, `:108`), no al del dueño | **Total** |
 | **Escuchar juntos con barra superior** | ruta `listen_together_from_topbar`, `NavigationBuilder.kt:105` | Registrada, nadie navega; solo se compara como ruta actual en `MainActivity.kt:1046`. Su parámetro `showTopBar` **siempre llega apagado** | **Total** |
 | **Ajustes de cuenta** (`AccountSettingsScreen`) | `ui/screens/settings/AccountSettingsScreen.kt` | Su ruta `settings/account` está des-registrada (`NavigationBuilder.kt:340`) | **Total** |

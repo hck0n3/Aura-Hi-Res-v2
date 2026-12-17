@@ -1,8 +1,5 @@
 package iad1tya.echo.music.utils
 
-import iad1tya.echo.music.ui.newui.AURA_RHYTHM_SETTLED_EPSILON
-import iad1tya.echo.music.ui.newui.AURA_RHYTHM_STEPS
-import iad1tya.echo.music.ui.newui.auraRhythmSettled
 import iad1tya.echo.music.utils.sabr.EjsSolverIdlePolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -76,23 +73,6 @@ class BatteryAuditGuardTest {
         }
     }
 
-    // ── The rhythm frame loop stops when there is nothing to animate ──────────────────────────────────────────
-
-    @Test
-    fun `the rhythm loop settles only when paused and decayed to nothing`() {
-        assertFalse("playing is never settled", auraRhythmSettled(playing = true, smoothed = 0f))
-        assertFalse(auraRhythmSettled(playing = false, smoothed = 0.2f))
-        assertTrue(auraRhythmSettled(playing = false, smoothed = 0f))
-        assertTrue(auraRhythmSettled(playing = false, smoothed = AURA_RHYTHM_SETTLED_EPSILON / 2))
-        assertFalse(auraRhythmSettled(playing = false, smoothed = AURA_RHYTHM_SETTLED_EPSILON))
-    }
-
-    @Test
-    fun `settling is invisible because it sits below the first quantization step`() {
-        // quantizeAuraRhythmIntensity rounds to bucket 0 until the level reaches half a bucket.
-        assertTrue(AURA_RHYTHM_SETTLED_EPSILON < 0.5f / AURA_RHYTHM_STEPS)
-    }
-
     // ── Foreground gating of delay()-driven loops (Compose's paused frame clock does not stop them) ───────────
 
     @Test
@@ -104,13 +84,6 @@ class BatteryAuditGuardTest {
 
         // D-002 (owner 2026-11-22): the classic Player.kt was deleted (unreachable under SINGLE_UI); only the Aura side is pinned.
         // 2026-12-02: the classic NowPlayingSidePanel was deleted with the classic interface.
-    }
-
-    @Test
-    fun `the rhythm loop ends when settled instead of asking for frames forever`() {
-        val text = src("ui/newui/AuraRhythm.kt")
-        assertTrue(text.contains("while (isActive && !settled)"))
-        assertTrue(text.contains("settled = auraRhythmSettled(playing, smoothed)"))
     }
 
     @Test
