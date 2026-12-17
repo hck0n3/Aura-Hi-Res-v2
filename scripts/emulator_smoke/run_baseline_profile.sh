@@ -59,6 +59,9 @@ kill "$LOGCAT_PID" 2>/dev/null || true
 if ! timeout 60 adb wait-for-device; then
   echo "::error::the emulator went away during the capture (see logcat-live.txt)"
   tail -n 20 "$OUT/logcat-live.txt" || true
+  # What the journey and the system were doing just before (the artifact cannot always be fetched).
+  grep -E "AndroidRuntime|FATAL|beginning of crash|Zygote|TestRunner|MonitoringInstr|BaselineProfile|AuraSmoke|ActivityTaskManager: (START|Displayed)|lowmemorykiller|am_kill|Process .* has died" \
+    "$OUT/logcat-live.txt" | tail -n 60 || true
   # Row 1613: the emulator's own process ended (port 5554 refused); the host's memory and kernel say whether it was killed.
   free -m || true
   sudo dmesg 2>/dev/null | grep -iE "oom|killed process|qemu|emulator" | tail -n 20 || true
