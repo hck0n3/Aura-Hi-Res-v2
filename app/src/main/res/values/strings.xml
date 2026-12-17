@@ -36,7 +36,6 @@
     <string name="offline_auto_setting_title">Automatic offline mode</string>
     <string name="offline_auto_setting_desc">With no network, show only downloaded music, and go back online by itself.</string>
     <string name="offline_auto_novedades">New releases need a connection. It comes back by itself.</string>
-    <string name="offline_empty_downloads">No downloads yet. Download songs while online to play them here.</string>
     <string name="error_offline_not_downloaded">Offline mode: this track is not fully downloaded.</string>
     <string name="offline_skipped_to_cached_song">No internet connection — skipped to a song already available offline</string>
     <string name="offline_session_started">No internet: playing what is available offline</string>
@@ -47,13 +46,11 @@
     <string name="mood_and_genres">Mood and Genres</string>
     <string name="account">Account</string>
     <string name="quick_picks">Quick picks</string>
-    <string name="quick_picks_empty">Listen to songs to generate your quick picks</string>
     <string name="forgotten_favorites">Forgotten favorites</string>
     <string name="keep_listening">Keep listening</string>
     <string name="your_youtube_playlists">Your cloud playlists</string>
     <string name="similar_to">Similar to</string>
     <string name="autoplay_chip_related">Related</string>
-    <string name="new_release_albums">New release albums</string>
     <string name="home_syncing_library">Syncing your library…</string>
 
     <!-- History -->
@@ -64,8 +61,6 @@
 
     <!-- Stats -->
     <string name="most_played_songs">Most played songs</string>
-    <string name="most_played_artists">Most played artists</string>
-    <string name="most_played_albums">Most played albums</string>
 
     <!-- Search -->
     <string name="search">Search</string>
@@ -107,19 +102,15 @@
     <string name="live_radio_favorites_short">Favorites</string>
     <string name="live_radio_recent_short">Recent</string>
     <string name="update_signature_different">The installed app is signed differently from the official one and cannot update from here. Download Aura Hi-Res v2 from its GitHub Releases page.</string>
-    <string name="update_signature_mismatch">Could not verify the update signature. Install cancelled for safety.</string>
     <string name="update_version_mismatch">The downloaded file is not the version of this update. It has been deleted; tap update again to download it.</string>
     <string name="download_incomplete">The download did not finish. Retrying…</string>
     <string name="filter_community_playlists">Community playlists</string>
     <string name="filter_featured_playlists">Featured playlists</string>
-    <string name="filter_bookmarked">Bookmarked</string>
     <string name="no_results_found">No results found</string>
     <string name="session_expired_sign_in_again">Your Google account session has expired. Sign out and sign in again in Settings ▸ Accounts to play your library.</string>
     <string name="queue_empty_after_filters">Nothing to play: your content filters (hide videos / hide explicit / data saver) removed every track in this queue.</string>
 
     <!-- Library -->
-    <string name="library_song_empty">Library songs will show up here</string>
-    <string name="library_artist_empty">Library artists will show up here</string>
     <string name="library_artists_subscribed_empty">No subscribed artists yet</string>
     <string name="library_artists_subscribed_hint">Only the artists your Google account is subscribed to are listed here. Tap Sync to bring them in.</string>
     <string name="library_artists_subscribed_hint_guest">Artists you subscribe to appear here. Sign in with your Google account to bring in the ones you already follow.</string>
@@ -132,7 +123,6 @@
 
     <!-- Album screen -->
     <string name="other_versions">Other versions</string>
-    <string name="album_description_placeholder">This is a placeholder description for the album. Enjoy listening to the tracks below!</string>
 
     <!-- Playlist -->
     <string name="liked_songs">Liked songs</string>
@@ -150,7 +140,6 @@
     <string name="retry">Retry</string>
     <string name="radio">Radio</string>
     <string name="shuffle">Shuffle</string>
-    <string name="shuffle_content_desc">Shuffle</string>
     <string name="shuffle_label">Shuffle</string>
     <string name="reset">Reset</string>
 
@@ -163,9 +152,7 @@
     <string name="play_next">Play next</string>
     <string name="add_to_queue">Add to queue</string>
     <string name="add_to_library">Add to library</string>
-    <string name="add_all_to_library">Add all to library</string>
     <string name="remove_from_library">Remove from library</string>
-    <string name="remove_all_from_library">Remove all from library</string>
     <string name="action_download">Download</string>
     <string name="downloading">Downloading</string>
     <string name="saving">Saving</string>
@@ -179,7 +166,6 @@
     <string name="invalid_playlist_url">Invalid playlist URL</string>
     <string name="add_to_playlist">Add to playlist</string>
     <string name="start_an_radio">Radio</string>
-    <string name="add_to_an_playlist">Add</string>
     <string name="set_as_ringtone">Set as Ringtone</string>
     <string name="do_not_recommend">Do not recommend</string>
     <string name="do_not_recommend_playlist_desc">Hide this playlist from your recommendations</string>
@@ -208,13 +194,11 @@
     <string name="crossfading">Crossfading</string>
     <string name="share">Share</string>
     <string name="more_options">More options</string>
-    <string name="more_label">More</string>
     <string name="delete">Delete</string>
     <string name="remove_from_history">Remove from history</string>
     <string name="remove_from_playlist">Remove from playlist</string>
     <string name="song_removed_from_playlist">Song removed from playlist</string>
     <string name="song_liked_toast">Added to Liked songs</string>
-    <string name="remove_from_queue">Remove from queue</string>
     <string name="search_online">Search online</string>
     <string name="action_sync">Sync</string>
     <string name="playlist_sync_now">Sync now</string>
@@ -260,7 +244,6 @@
     <string name="miniplayer_background_style_desc_new_ui">Repaints the ground of the mini-player pill, separately from the player</string>
     <string name="liquid_glass_classic_only_desc">Turns the liquid glass on menus, dialogs and buttons. With the new design on a phone, the navigation bar and the mini player always have it (except in High performance mode)</string>
 
-    <string name="edit_lyrics">Edit lyrics</string>
     <string name="search_lyrics">Search lyrics</string>
     <string name="lyrics_swipe_to_change_song">Swipe to change song</string>
     <string name="lyrics_swipe_to_change_song_desc">Swipe left or right in the artist and song name section in full-screen lyrics to change the song</string>
@@ -270,19 +253,13 @@
     <string name="edit_song">Edit song</string>
     <string name="song_title">Song title</string>
     <string name="song_artists">Song artists</string>
-    <string name="error_song_title_empty">Song title cannot be empty.</string>
-    <string name="error_song_artist_empty">Song artist cannot be empty.</string>
     <string name="save">Save</string>
 
-    <string name="choose_playlist">Choose playlist</string>
     <string name="edit_playlist">Edit playlist</string>
     <string name="create_playlist">Create playlist</string>
     <string name="playlist_name">Playlist name</string>
-    <string name="error_playlist_name_empty">Playlist name cannot be empty.</string>
 
-    <string name="edit_artist">Edit artist</string>
     <string name="artist_name">Artist name</string>
-    <string name="error_artist_name_empty">Artist name cannot be empty.</string>
 
     <string name="duplicates">Duplicates</string>
     <string name="skip_duplicates">Skip duplicates</string>
@@ -330,7 +307,6 @@
     </plurals>
 
     <!-- Snackbar -->
-    <string name="playlist_imported">Playlist imported</string>
     <string name="removed_song_from_playlist">Removed \"%s\" from the queue</string>
     <string name="playlist_synced">Playlist synced</string>
     <string name="undo">Undo</string>
@@ -352,7 +328,6 @@
         <item quantity="one">1 minute</item>
         <item quantity="other">%d minutes</item>
     </plurals>
-    <string name="error_no_stream">No stream available</string>
     <string name="error_no_internet">No network connection</string>
     <string name="error_timeout">Timeout</string>
     <string name="error_unknown">Unknown error</string>
@@ -360,7 +335,6 @@
     <!-- Player action -->
     <string name="action_like">Like</string>
     <string name="action_dislike">Dislike</string>
-    <string name="action_like_all">Like all</string>
     <string name="action_remove_like">Remove like</string>
     <string name="action_remove_like_all">Remove all likes</string>
     <string name="action_shuffle_on">Shuffle on</string>
@@ -397,16 +371,9 @@
     <string name="theme_role_preview_title">Song title</string>
     <string name="theme_role_preview_subtitle">Artist name</string>
     <string name="theme_role_preview_button">Play</string>
-    <string name="use_system_colors">Use system colors</string>
     <string name="enable_dynamic_theme">Enable dynamic theme</string>
-    <string name="dark_theme">Dark theme</string>
-    <string name="dark_theme_on">On</string>
     <string name="dark_theme_off">Off</string>
-    <string name="dark_theme_follow_system">Follow system</string>
-    <string name="pure_black">Pure black</string>
-    <string name="customize_navigation_tabs">Customize navigation tabs</string>
     <string name="player">Player</string>
-    <string name="player_text_alignment">Player text alignment</string>
     <string name="lyrics_text_position">Lyrics text position</string>
     <string name="sided">Sided</string>
     <string name="left">Left</string>
@@ -434,15 +401,10 @@
     <string name="liquid_glass_surface_opacity_desc">Opacity of the glass tint overlay for readability</string>
     <string name="liquid_glass_surface_tint">Surface tint</string>
     <string name="liquid_glass_surface_tint_desc">Tint color applied to the glass surface (default adapts to the theme)</string>
-    <string name="liquid_glass_text_color">Glass text color</string>
-    <string name="liquid_glass_text_color_desc">Text color used on glass surfaces (default adapts to the theme)</string>
-    <string name="liquid_glass_player">Glass player</string>
-    <string name="liquid_glass_player_not_available">Not available yet — the full screen player does not use the glass effect</string>
     <string name="liquid_glass_mini_player">Glass mini player</string>
     <string name="liquid_glass_nav_bar">Glass navigation bar</string>
     <string name="liquid_glass_new_design_bars_desc">On Android 12 or later with the new design on a phone, the bottom bar and the mini player always wear glass (except with High-performance mode on); this switch applies to the previous design and to wide windows</string>
     <string name="liquid_glass_performance_warning">Rendering liquid glass is performance heavy and may reduce smoothness and battery life on some devices</string>
-    <string name="liquid_glass_unavailable">Not available on this device</string>
     <string name="liquid_glass_forced_description">Forced: the effect renders with the in-app blur pipeline, even if the device OEM layer disables system blur. On very low-tier devices it may cost smoothness and battery</string>
     <string name="color_picker_hex">Hex</string>
     <string name="squiggly">Squiggly</string>
@@ -456,9 +418,7 @@
     <string name="action_logout">Log out</string>
     <string name="action_login">Log in</string>
     <string name="login">Login</string>
-    <string name="show_audio_quality_badge">Show audio quality badge</string>
     <string name="not_logged_in">Not logged in</string>
-    <string name="login_failed">Login failed</string>
     <string name="login_validation_failed">Could not verify your account. Go back and try again.</string>
 
     <string name="content_language">Default content language</string>
@@ -467,18 +427,12 @@
     <string name="enable_proxy">Enable proxy</string>
     <string name="proxy_type">Proxy type</string>
     <string name="proxy_url">Proxy URL</string>
-    <string name="restart_to_take_effect">Restart to take effect</string>
 
     <string name="player_and_audio">Player and audio</string>
-    <string name="audio_quality">Audio quality</string>
     <string name="network_ip_version">Network IP Version</string>
     <string name="ip_version_auto">Automatic</string>
     <string name="ip_version_ipv4">Forced IPv4</string>
     <string name="ip_version_ipv6">Forced IPv6</string>
-    <string name="audio_quality_auto">Auto</string>
-    <string name="audio_quality_high">High</string>
-    <string name="audio_quality_low">Low</string>
-    <string name="audio_quality_lossless">Lossless Music</string>
     <string name="queue">Queue</string>
     <!-- Queue sheet tabs (YT Music parity: UP NEXT / LYRICS / RELATED) -->
     <string name="queue_tab_next">Up next</string>
@@ -487,11 +441,7 @@
     <string name="queue_related_empty">Related songs will appear here when autoplay loads them</string>
     <string name="persistent_queue">Persistent queue</string>
     <string name="persistent_queue_desc">Restore your last queue when the app starts</string>
-    <string name="auto_load_more">Auto load more songs</string>
-    <string name="auto_load_more_desc">Automatically add more songs when the end of the queue is reached, if possible</string>
     <string name="autoplay_title">Autoplay</string>
-    <string name="skip_silence">Skip silence</string>
-    <string name="audio_normalization">Volume leveling</string>
     <string name="auto_skip_next_on_error">Auto skip to next song when error occurs</string>
     <string name="auto_skip_next_on_error_desc">Ensure your continuous playback experience</string>
     <string name="stop_music_on_task_clear">Stop music on task clear</string>
@@ -501,14 +451,12 @@
     <string name="cache">Cache</string>
     <string name="image_cache">Image Cache</string>
     <string name="song_cache">Song Cache</string>
-    <string name="max_cache_size">Max cache size</string>
     <string name="unlimited">Unlimited</string>
     <string name="clear_all_downloads">Clear all downloads</string>
     <string name="max_image_cache_size">Max image cache size</string>
     <string name="clear_image_cache">Clear image cache</string>
     <string name="max_song_cache_size">Max song cache size</string>
     <string name="clear_song_cache">Clear song cache</string>
-    <string name="size_used">%s used</string>
 
     <string name="clear_downloaded_updates">Clear downloaded updates</string>
     <string name="clear_downloaded_updates_desc">Remove downloaded APK files to free up space</string>
@@ -522,8 +470,6 @@
     <string name="pause_search_history">Pause search history</string>
     <string name="clear_search_history">Clear search history</string>
     <string name="clear_search_history_confirm">Are you sure you want to clear all search history?</string>
-    <string name="use_login_for_browse">Use login for browsing content</string>
-    <string name="use_login_for_browse_desc">This can influence what content you see and for example shows premium-only albums if you are logged in with a Premium account</string>
     <string name="disable_screenshot">Disable screenshot</string>
     <string name="disable_screenshot_desc">When this option is on, screenshots and the app\'s view in Recents are disabled.</string>
     <string name="enable_lrclib">Enable LrcLib lyrics provider</string>
@@ -531,44 +477,27 @@
     <string name="hide_explicit">Hide explicit content</string>
 
     <string name="backup_restore">Backup and restore</string>
-    <string name="action_backup">Backup</string>
-    <string name="action_restore">Restore</string>
-    <string name="imported_playlist">Imported playlist</string>
     <string name="backup_create_success">Backup created successfully</string>
     <string name="backup_create_failed">Couldn\'t create backup</string>
-    <string name="restore_failed">Failed to restore backup</string>
 
-    <string name="discord_integration">Discord Integration</string>
-    <string name="discord_information">Aura Hi-Res Player uses the KizzyRPC library to set your Discord account\'s status. This involves using the Discord Gateway connection, which may be considered a violation of Discord\'s TOS. However, there are no known cases of user accounts being suspended for this reason. Use at your own risk.\n\Aura Hi-Res Player will only extract your token, and everything else is stored locally.</string>
     <string name="dismiss">Dismiss</string>
     <string name="options">Options</string>
     <string name="preview">Preview</string>
-    <string name="enable_discord_rpc">Enable Rich Presence</string>
 
     <string name="about">About</string>
-    <string name="app_version">App version</string>
 
-    <string name="new_version_available">New version available</string>
-    <string name="translation_models">Translation Models</string>
-    <string name="clear_translation_models">Clear translation models</string>
     <string name="bluetooth_permission_required">Bluetooth permission is required to discover audio devices.</string>
-    <string name="streaming_to">Streaming to</string>
     <string name="this_phone">This phone</string>
     <string name="wired_headphones">Wired headphones</string>
     <string name="hdmi">HDMI</string>
     <string name="phone_speaker">Phone speaker</string>
-    <string name="audio_quality_title">Audio Quality</string>
-    <string name="battery_content_desc">Battery Level</string>
     <string name="done">Done</string>
     <string name="audio_device_connected">Connected</string>
     <string name="audio_device_available">Available</string>
     <string name="offline_empty_all">Nothing to play offline yet. Downloaded songs, songs fully saved in the cache and your exported MP3s and videos will appear here.</string>
     <string name="audio_devices">Audio devices</string>
-    <string name="bluetooth_headphones">Bluetooth headphones</string>
     <string name="license">GNU General Public License v3.0</string>
     <string name="standard_lyrics_blur">Standard lyrics blur</string>
-    <string name="listen_together_smart_resync">Smart Network Resync</string>
-    <string name="listen_together_smart_resync_desc">Automatically catch up with the host after a connection drop</string>
     <string name="spotify_import_title">Import From Spotify</string>
     <string name="spotify_import_desc">Connect Spotify, choose playlists, and mirror them into local Aura playlists.</string>
     <string name="spotify_add_by_link">Import playlist by link</string>
@@ -577,10 +506,6 @@
     <string name="spotify_add_by_link_action">Add</string>
     <string name="spotify_invalid_playlist_link">That doesn\'t look like a Spotify playlist link</string>
     <string name="spotify_login_failed">The cookie was accepted but the session could not be validated. Check the value and try again.</string>
-    <string name="spotify_connecting_web">Connecting to Spotify…</string>
-    <string name="spotify_login_unrenderable_title">The Spotify page couldn\'t be displayed</string>
-    <string name="spotify_login_unrenderable_body">It loaded fully but the screen couldn\'t draw it — a Samsung WebView quirk. You can retry, open it in your phone\'s browser, or paste your Spotify cookie.</string>
-    <string name="spotify_login_retry">Retry</string>
     <string name="spotify_login_open_in_browser">Open in browser</string>
     <string name="mic_permission_needed_title">Microphone needed</string>
     <string name="mic_permission_needed_body">Voice search needs the microphone permission. Android blocked it for Aura — you can enable it right now in the app settings (Permissions ▸ Microphone). Tap "Open settings" below, activate Microphone, and come back.</string>
@@ -616,7 +541,6 @@
     <string name="spotify_select_all">Select all</string>
     <string name="spotify_clear_selection">Clear</string>
     <string name="spotify_account">Spotify account</string>
-    <string name="spotify_waiting_for_login">Waiting for Spotify login</string>
     <string name="settings_search_no_results">No settings found for \"%1$s\"</string>
     <string name="service_uptime">Service Uptime</string>
     <string name="service_uptime_desc">Check the status of music providers</string>
@@ -652,7 +576,6 @@
     <string name="ai_playlist_resolved_count">%1$d of %2$d songs added</string>
     <string name="ai_playlist_generated_without_ai">Generated without AI, from your description. Add your own AI key in Settings for AI-picked results.</string>
     <string name="ai_playlist_error_generic">Could not generate the playlist. Please try again.</string>
-    <string name="ai_playlist_error_no_api_key">Set up an AI API key first in AI settings.</string>
     <string name="ai_playlist_error_unavailable">The AI service is busy or unavailable. Try again in a moment.</string>
     <string name="ai_key_optional_hint">Optional: use your own key/model. Without a key, Aura uses its built-in AI.</string>
     <string name="ai_playlist_error_unsupported_provider">This provider is not supported. Choose a chat provider (OpenRouter, OpenAI, Gemini…) in AI settings.</string>
@@ -751,7 +674,6 @@
     <string name="immersive_canvas_on_rotate">Full-screen animated background in landscape</string>
     <string name="immersive_canvas_on_rotate_desc">When you rotate to landscape, show only the animated background and the playback controls. Off by default: the full interface (cover, title, progress and queue) stays on screen at every angle.</string>
     <!-- Listen Together: invite sharing and connection errors -->
-    <string name="listen_together_invite_message">Listen to music with me on Aura! Room code: %1$s\n\nTap to join: %2$s</string>
     <string name="listen_together_kicked_from_room">The host removed you from the room</string>
     <string name="listen_together_connection_failed">Couldn\'t connect to the room. Check your internet connection and try again.</string>
     <!-- Playlist migration (Tidal / Deezer / file / Apple -> YouTube Music) -->
@@ -803,7 +725,6 @@
     <string name="migrate_tidal_clientid_label">Client ID</string>
     <string name="migrate_tidal_open_dashboard">Open dashboard</string>
     <string name="migrate_tidal_save">Save</string>
-    <string name="migrate_tidal_saved">Client id saved.</string>
     <string name="migrate_tidal_clientid_ready">Tidal client id ready.</string>
     <string name="migrate_tidal_clientid_change">Change</string>
     <string name="migrate_tidal_login_title">Tidal sign-in</string>
@@ -849,32 +770,6 @@
     <string name="spotify_manual_cookie_body">Open open.spotify.com in your browser, then DevTools ▸ Application ▸ Cookies ▸ https://open.spotify.com. Copy the full Cookie header value (including sp_dc and sp_key) and paste it here. This bypasses the web sign-in entirely (last-resort path ported from SimpMusic).</string>
     <string name="spotify_manual_cookie_no_spdc">No sp_dc found in the cookie string. Make sure you copied the full Cookie header (not just one value).</string>
     <!-- Qobuz hi-res (owner's own subscription) -->
-    <string name="qobuz_title">Qobuz</string>
-    <string name="qobuz_intro">Stream in Qobuz quality (Hi-Res FLAC) with YOUR own Qobuz subscription. Sign in with your account or paste your token. Nothing is stored on any server but your own device.</string>
-    <string name="qobuz_login_title">Sign in to Qobuz</string>
-    <string name="qobuz_token_hint">Paste your Qobuz user_auth_token (recommended — no password needed).</string>
-    <string name="qobuz_token_label">Token (user_auth_token)</string>
-    <string name="qobuz_use_token">Use token</string>
-    <string name="qobuz_or_password">Or sign in with your email and password</string>
-    <string name="qobuz_email_label">Email</string>
-    <string name="qobuz_password_label">Password</string>
-    <string name="qobuz_login">Sign in</string>
-    <string name="qobuz_connected">Connected to Qobuz</string>
-    <string name="qobuz_logout">Log out</string>
-    <string name="qobuz_tier">Plan: %1$s</string>
-    <string name="qobuz_tier_lossy">Standard/lossless account</string>
-    <string name="qobuz_hires_ready">Hi-Res 24-bit available</string>
-    <string name="qobuz_free_note">You need Qobuz Studio or Sublime for 24-bit. Your current account only allows standard quality.</string>
-    <string name="qobuz_use_own_title">Use my Qobuz subscription</string>
-    <string name="qobuz_use_own_desc">When on, lossless tracks stream from your Qobuz (Hi-Res FLAC) instead of the proxy.</string>
-    <string name="qobuz_free_not_enabled">We did not turn on \"Use my Qobuz subscription\": your plan does not include 24-bit, so Qobuz would only send standard quality and the app would ignore it. You can turn it on anyway.</string>
-    <string name="qobuz_account_active">Hi-Res with your subscription — active</string>
-    <string name="qobuz_manage">Manage</string>
-    <string name="qobuz_err_no_app_id">Could not get the Qobuz app_id. Set it up or try again with a connection.</string>
-    <string name="qobuz_err_no_secret">Could not validate the Qobuz signature (app_secret). Check the configuration and try again.</string>
-    <string name="qobuz_err_bad_credentials">Wrong email or password.</string>
-    <string name="qobuz_err_bad_token">The Qobuz token is invalid or has expired.</string>
-    <string name="qobuz_err_probe">Could not verify the Qobuz account. Try again.</string>
     <!-- Genre learning over mobile data (GenreCache enrichment gate) -->
     <string name="queue_external_sources">Improve the infinite queue with Deezer and ListenBrainz</string>
     <string name="queue_external_sources_desc">Asks Deezer, MusicBrainz and ListenBrainz which artists are similar to what is playing. Only the artist\'s name is sent — no account, nothing about you.</string>
@@ -1050,7 +945,6 @@
     <string name="tvlink_receive_desc">Shows a QR code: your phone sends its session, no password to type on the TV</string>
     <string name="tvlink_send_title">Sign in on the TV</string>
     <string name="tvlink_send_desc">Send this phone\'s session to a TV that shows an Aura code</string>
-    <string name="tvlink_receive_howto">On your phone, signed in to Aura, scan this QR with the camera. Or open Settings ▸ Accounts ▸ Sign in on the TV and type the code.</string>
     <string name="tvlink_receive_privacy">The code works once and expires in 2 minutes. Only this TV can open what your phone sends: the Aura server passes it on without being able to read it.</string>
     <string name="tvlink_connecting">Connecting…</string>
     <string name="tvlink_waiting">Waiting for your phone…</string>
@@ -1216,10 +1110,7 @@
     <string name="wrapped_too_little_title">Not enough music yet</string>
     <string name="wrapped_too_little_body">Listen a little more in this period and come back: your summary needs at least %1$d plays and %2$d minutes.</string>
     <string name="wrapped_next">Next card</string>
-    <string name="wrapped_previous">Previous card</string>
     <string name="wrapped_progress">Card %1$d of %2$d</string>
-    <string name="wrapped_home_title">Your %1$s in Aura is ready</string>
-    <string name="wrapped_home_body">Your minutes, artists and songs of the year.</string>
     <string name="wrapped_home_dismiss">Hide this card</string>
     <!-- Registry row 916: AutoEq profile credits. -->
     <string name="autoeq_credits">Headphone profile credits: AutoEq by Jaakko Pasanen (MIT licence), with measurements by oratory1990, crinacle, Rtings, Super Review, HypetheSonics and other reviewers.</string>
@@ -1317,7 +1208,6 @@
     <string name="smart_mix_too_few">Too few songs left to hear for suggestions; shuffling your playlist</string>
     <string name="smart_mix_started">Smart mix: your list shuffled with new songs that fit it. Suggestions are marked in the queue.</string>
     <string name="weekly_discovery_title">Weekly discovery</string>
-    <string name="weekly_discovery_subtitle">New every Monday</string>
     <string name="weekly_discovery_setting_desc">A list pinned on Home with about 30 songs you don\'t know yet, renewed every Monday. Needs a connection; it leaves out what you\'ve played, liked or saved.</string>
     <string name="weekly_discovery_refresh">Refresh now</string>
     <string name="weekly_discovery_refresh_desc">Builds this week\'s list again in the background.</string>

@@ -5,7 +5,6 @@
     <string name="aura_services_enable">Usar los servicios Aura</string>
     <string name="aura_services_enable_desc">Interruptor general. Apagado = la app nunca contacta con el servidor.</string>
     <string name="aura_services_address">Dirección del servidor</string>
-    <string name="aura_services_address_none">Sin definir (servicios apagados)</string>
     <string name="aura_services_address_help">La dirección del Worker «edge» de Aura. Déjala en blanco para mantener los servicios apagados.</string>
     <string name="aura_services_key">Clave de verificación</string>
     <string name="aura_services_key_set">Definida</string>
@@ -20,14 +19,11 @@
     <string name="aura_services_state_failed">No se pudo comprobar (la app sigue funcionando igual)</string>
     <string name="aura_services_check_now">Comprobar ahora</string>
     <string name="aura_services_notice">Aviso de Aura</string>
-    <string name="aura_services_notice_dismiss">Descartar</string>
     <string name="aura_services_diag_send">Enviar registro</string>
     <string name="aura_services_diag_desc">Sube el mismo registro que compartirías a mano y te da un código corto para pasarlo. Solo cuando lo pulsas.</string>
     <string name="aura_services_diag_done">Registro enviado. Tu código: %1$s (se guarda 7 días)</string>
     <string name="aura_services_diag_failed">No se pudo enviar el registro</string>
     <string name="aura_services_diag_no_address">Primero define la dirección del servidor en Ajustes ▸ Servicios Aura</string>
-    <string name="listen_together_aura_rooms">Salas de Aura</string>
-    <string name="listen_together_aura_rooms_desc">Usa las salas propias de Aura: más rápidas y privadas, pero solo con otros usuarios de Aura. Apagado mantiene el servidor compartido que también usan otras apps.</string>
     <string name="device_sync_battery_title">Permitir reproducir en segundo plano</string>
     <string name="device_sync_battery_desc">La optimización de batería puede impedir que este dispositivo reproduzca cuando llega una orden de tu otro dispositivo con la pantalla apagada. Toca para quitársela a Aura.</string>
     <string name="queue_ai_judge">Cola inteligente: segunda opinión con IA</string>

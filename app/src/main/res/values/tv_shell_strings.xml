@@ -8,7 +8,6 @@
     <string name="tv_kind_song">Song</string>
     <string name="tv_kind_playlist">Playlist</string>
     <string name="tv_kind_artist">Artist</string>
-    <string name="tv_quick_access">Quick access</string>
     <string name="tv_source_online">Online</string>
     <string name="tv_recent_searches">Recent searches</string>
     <string name="tv_library_manage">Manage</string>
