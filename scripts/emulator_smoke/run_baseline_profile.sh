@@ -62,3 +62,11 @@ if [ $found -ne 1 ]; then
   exit 1
 fi
 ls -l "$OUT"
+# The profile also goes into the job log (gzip + base64 between markers), for a reader that cannot fetch artifacts.
+for f in "$OUT"/*-baseline-prof.txt; do
+  [ -f "$f" ] || continue
+  echo "AURA_BASELINE_PROFILE_BEGIN $(basename "$f") $(wc -l < "$f")"
+  gzip -9c "$f" | base64 -w 0
+  echo
+  echo "AURA_BASELINE_PROFILE_END"
+done
