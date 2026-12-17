@@ -14784,11 +14784,8 @@ class MusicService :
         // Prefetch ONLY the UPCOMING items (after the current index). The current/just-tapped track is
         // resolved by the ResolvingDataSource on play — prefetching it here double-resolves AND can poison
         // songUrlCache with a wrong-container URL.
-        val lookahead = PreloadPlanning.upcomingLookahead(player.mediaItemCount, currentIndex)
-        val upcomingAll = ArrayList<String>(kotlin.math.max(0, lookahead))
-        for (i in 1..lookahead) {
-            upcomingAll.add(player.getMediaItemAt(currentIndex + i).mediaId)
-        }
+        // The songs that PLAY next (the shuffle order when shuffle is on), not the next queue positions.
+        val upcomingAll = upcomingInPlayOrder(PreloadPlanning.MAX_LOOKAHEAD)
 
         preloadJob?.cancel()
         preloadJob = scope.launch(kotlinx.coroutines.Dispatchers.IO) {
