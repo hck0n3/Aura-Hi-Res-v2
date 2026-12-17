@@ -33,25 +33,45 @@ public class BaselineProfileGenerator {
             aura.settleOnHome(120_000);
             scrollHome(aura);
 
-            aura.openTab(aura.appString("search", "Search"));
-            SystemClock.sleep(2_000);
-            NavigationTest.back(aura, "Search");
+            step(aura, "search", () -> {
+                aura.openTab(aura.appString("search", "Search"));
+                SystemClock.sleep(2_000);
+                NavigationTest.back(aura, "Search");
+            });
 
-            aura.openTab(aura.appString("tab_novedades", "New"));
-            SystemClock.sleep(4_000);
-            NavigationTest.back(aura, "Novedades");
+            step(aura, "novedades", () -> {
+                aura.openTab(aura.appString("tab_novedades", "New"));
+                SystemClock.sleep(4_000);
+                NavigationTest.back(aura, "Novedades");
+            });
 
-            aura.openLocalSongs();
-            UiObject2 tone = aura.scanUntilToneListed();
-            tone.click();
-            SystemClock.sleep(5_000);
-            openPlayer(aura);
-            NavigationTest.back(aura, "Player");
+            step(aura, "play", () -> {
+                aura.openLocalSongs();
+                UiObject2 tone = aura.scanUntilToneListed();
+                tone.click();
+                SystemClock.sleep(5_000);
+                openPlayer(aura);
+                NavigationTest.back(aura, "Player");
+            });
 
             openSettings(aura);
             NavigationTest.back(aura, "Settings");
             return Unit.INSTANCE;
         });
+    }
+
+    /**
+     * Row 1613: on the CI emulator (rendered in the guest, slower) a tab that answers late failed the whole capture. A
+     * journey that misses its check is logged and skipped: the code it ran is still recorded, and the next one goes on.
+     */
+    private static void step(AuraDevice aura, String name, Runnable journey) {
+        try {
+            journey.run();
+        } catch (AssertionError e) {
+            aura.log("journey '" + name + "' not confirmed, capture goes on: " + e.getMessage());
+            aura.device.pressBack();
+            SystemClock.sleep(1_000);
+        }
     }
 
     private static void scrollHome(AuraDevice aura) {
