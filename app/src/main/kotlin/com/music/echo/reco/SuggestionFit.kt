@@ -35,6 +35,13 @@ object SuggestionFit {
          */
         val lastFmStyles: Map<String, String> = emptyMap(),
         val musicBrainzStyles: Map<String, String> = emptyMap(),
+        /**
+         * Owner 2026-12-17 («investigar de todas las fuentes posibles»): the rest of what [ArtistFaith] votes with — the seed study's
+         * secular marks, the artist's own iTunes record and its MusicBrainz faith tags.
+         */
+        val seedSecular: Map<String, Boolean> = emptyMap(),
+        val itunesArtistGenres: Map<String, String> = emptyMap(),
+        val musicBrainzFaith: Map<String, Boolean> = emptyMap(),
     )
 
     /** Row 1410 — everything stored about the artists, one read each (disk only, no network). Off the main thread. */
@@ -45,6 +52,16 @@ object SuggestionFit {
         seedChristian = runCatching { SeedArtistStudy.christianSnapshot(context) }.getOrDefault(emptyMap()),
         lastFmStyles = runCatching { ArtistTagStyles.snapshot(context) }.getOrDefault(emptyMap()),
         musicBrainzStyles = runCatching { ListenBrainzSimilar.styleSnapshot(context) }.getOrDefault(emptyMap()),
+        seedSecular = runCatching { SeedArtistStudy.secularSnapshot(context) }.getOrDefault(emptyMap()),
+        itunesArtistGenres = runCatching { GenreCache.artistSnapshot(context) }.getOrDefault(emptyMap()),
+        musicBrainzFaith = runCatching { ListenBrainzSimilar.faithSnapshot(context) }.getOrDefault(emptyMap()),
+    )
+
+    /** Owner 2026-12-17: [artist]'s faith as the smart queue votes it ([ArtistFaith.of]); null unknown or in conflict. Pure. */
+    fun artistFaith(knowledge: Knowledge, genres: Map<String, String>, artist: String?): Boolean? = ArtistFaith.of(
+        ArtistFaith.Sources(genres, knowledge.itunesArtistGenres, knowledge.seedChristian, knowledge.seedSecular, knowledge.musicBrainzFaith),
+        knowledge.christianTags,
+        artist,
     )
 
     /**
@@ -128,12 +145,11 @@ object SuggestionFit {
             if (style != null) styleCounts.merge(style, 1, Int::plus)
             languageOf(knowledge, e)?.let { languageCounts.merge(it, 1, Int::plus) }
             // Review 2026-12-16 (row 41): the song's own words or what is proven of its artist, never its name.
-            val christianEvidence = SeedArtistStudy.ownWordsChristian(e.text) ||
-                GenreLane.lookupGenre(genres, e.primary)?.let { GenreLane.isChristianGenre(it) } == true ||
-                ArtistStyleMemory.key(e.primary)?.let { knowledge.christianTags[it] == true || knowledge.seedChristian[it] == true } == true
+            // Owner 2026-12-17: what is proven of its artist is the vote of every stored source ([artistFaith]).
+            val faith = artistFaith(knowledge, genres, e.primary)
+            val christianEvidence = SeedArtistStudy.ownWordsChristian(e.text) || faith == true
             if (christianEvidence) christian++
-            val tag = ArtistStyleMemory.key(e.primary)?.let { knowledge.christianTags[it] }
-            if (iad1tya.echo.music.playback.knownSecularFaith(christianEvidence, tag, GenreLane.lookupGenre(genres, e.primary))) knownSecular++
+            if (iad1tya.echo.music.playback.knownSecularFaith(christianEvidence, christianTag = faith, genre = null)) knownSecular++
         }
         val knownStyles = styleCounts.values.sum()
         val styles = if (knownStyles >= MIN_SONGS) {
@@ -178,15 +194,13 @@ object SuggestionFit {
     fun seedProfile(seed: Entry, genres: Map<String, String>, knowledge: Knowledge = Knowledge()): Profile {
         val genre = GenreLane.lookupGenre(genres, seed.primary)
         val style = StyleContinuity.trackStyle(seed.text, artistStyle(knowledge, seed.primary), genre)
-        val christian = SeedArtistStudy.ownWordsChristian(seed.text) ||
-            genre?.let { GenreLane.isChristianGenre(it) } == true ||
-            ArtistStyleMemory.key(seed.primary)?.let { knowledge.christianTags[it] == true || knowledge.seedChristian[it] == true } == true
-        val tag = ArtistStyleMemory.key(seed.primary)?.let { knowledge.christianTags[it] }
+        val faith = artistFaith(knowledge, genres, seed.primary)
+        val christian = SeedArtistStudy.ownWordsChristian(seed.text) || faith == true
         return Profile(
             StyleContinuity.Target(style?.let { setOf(it) }, seedLanguage(knowledge, seed), christian),
             seed.artists.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet(),
             genres,
-            secular = !christian && iad1tya.echo.music.playback.knownSecularFaith(false, tag, genre),
+            secular = !christian && iad1tya.echo.music.playback.knownSecularFaith(false, christianTag = faith, genre = null),
             knowledge = knowledge,
         )
     }
@@ -266,14 +280,12 @@ object SuggestionFit {
         )
 
     /**
-     * Proven Christian, as the smart queue proves it: the artist's iTunes genre, the stored tags or the seed-artist study — never a
-     * name or a word that merely contains a marker (row 41: «Christian Nodal», «Cristian Castro»). Pure.
+     * Proven Christian, as the smart queue proves it: the vote of every stored source on the artist ([artistFaith]: iTunes, the stored
+     * tags, the seed-artist study, MusicBrainz; a conflict proves nothing) — never a name or a word that merely contains a marker
+     * (row 41: «Christian Nodal», «Cristian Castro»). Pure.
      */
     private fun provenChristian(profile: Profile, candidate: Entry): Boolean =
-        GenreLane.lookupGenre(profile.genres, candidate.primary)?.let { GenreLane.isChristianGenre(it) } == true ||
-            ArtistStyleMemory.key(candidate.primary)?.let {
-                profile.knowledge.christianTags[it] == true || profile.knowledge.seedChristian[it] == true
-            } == true
+        artistFaith(profile.knowledge, profile.genres, candidate.primary) == true
 
     /**
      * MATCH when [candidate] plainly belongs to what [profile] reads (its style or language, one of the list's artists, a Christian
@@ -314,7 +326,10 @@ object SuggestionFit {
         // Faith: only a candidate KNOWN not to be Christian is held back from a Christian list.
         if (profile.target.christian && artist != null) {
             val lane = GenreLane.laneOfTrack(profile.genres, candidate.primary, candidate.title, candidate.album)
-            if (lane != null && lane != GenreLane.CHRISTIAN) return StyleContinuity.Verdict.OFF
+            // Owner 2026-12-17: not when another strong source calls the artist Christian (a conflict is unknown, never dropped).
+            if (lane != null && lane != GenreLane.CHRISTIAN && artistFaith(profile.knowledge, profile.genres, candidate.primary) == false) {
+                return StyleContinuity.Verdict.OFF
+            }
             // Ranked first only on the song's own words or what is proven of its artist, never its name (row 41).
             val christianSong = GenreLane.laneOf(candidate.title, candidate.album) == GenreLane.CHRISTIAN || provenChristian(profile, candidate)
             if (christianSong && result == StyleContinuity.Verdict.UNKNOWN) result = StyleContinuity.Verdict.MATCH

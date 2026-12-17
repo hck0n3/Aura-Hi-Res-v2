@@ -342,17 +342,15 @@ internal suspend fun MusicService.faithMismatchIds(items: List<MediaItem>): Set<
     return withContext(Dispatchers.IO) {
         val genres = runCatching { GenreCache.snapshot(service) }.getOrDefault(emptyMap())
         val tags = runCatching { ArtistTagStyles.christianSnapshot(service) }.getOrDefault(emptyMap())
-        val studied = runCatching { iad1tya.echo.music.reco.SeedArtistStudy.christianSnapshot(service) }.getOrDefault(emptyMap())
+        // Owner 2026-12-17: every stored source votes on the artist ([iad1tya.echo.music.reco.ArtistFaith]); a conflict proves nothing.
+        val sources = iad1tya.echo.music.reco.ArtistFaith.stored(service, genres)
         items.mapNotNullTo(HashSet<String>()) { mi ->
             val t = mi.trackText()
-            val key = ArtistStyleMemory.key(t.primary)
-            val genre = GenreLane.lookupGenre(genres, t.primary)
-            val proven = genre?.let { GenreLane.isChristianGenre(it) } == true ||
-                key?.let { tags[it] == true || studied[it] == true } == true
-            // Known secular as the gate's knownSecular: no Christian evidence at all, and the tags or the iTunes genre say secular.
+            val faith = iad1tya.echo.music.reco.ArtistFaith.of(sources, tags, t.primary)
+            val proven = faith == true
+            // Known secular as the gate's knownSecular: the artist is voted secular and the song's own words say nothing Christian.
             val mismatch = if (seedChristian) {
-                !proven && GenreLane.laneOfTrack(genres, t.primary, t.text, null) != GenreLane.CHRISTIAN &&
-                    (key?.let { tags[it] } == false || (genre != null && GenreLane.styleFamily(genre) != GenreLane.STYLE_WORSHIP))
+                faith == false && GenreLane.laneOf(t.text) != GenreLane.CHRISTIAN
             } else {
                 proven
             }
@@ -508,7 +506,6 @@ internal suspend fun MusicService.exactStyleFilter(
         st.writeFor(generation) { st.seedStudy?.takeIf { it.isActive && st.seedStudyAwaited.compareAndSet(false, true) } }
             ?.let { job -> kotlinx.coroutines.withTimeoutOrNull(MusicService.ENRICH_BEFORE_SCORE_MS) { job.join() } }
     }
-    val seedChristian = runCatching { iad1tya.echo.music.reco.SeedArtistStudy.christianSnapshot(service) }.getOrDefault(emptyMap())
     val seedStudiedSecular = runCatching { iad1tya.echo.music.reco.SeedArtistStudy.secularSnapshot(service) }.getOrDefault(emptyMap())
 
     val tags = runCatching { ArtistTagStyles.snapshot(service) }.getOrDefault(emptyMap())
@@ -519,6 +516,9 @@ internal suspend fun MusicService.exactStyleFilter(
     val langMemory = runCatching { ArtistLanguageMemory.snapshot(service) }.getOrDefault(emptyMap())
     val tagLanes = runCatching { ArtistTagStyles.laneSnapshot(service) }.getOrDefault(emptyMap())
     val christianTags = runCatching { ArtistTagStyles.christianSnapshot(service) }.getOrDefault(emptyMap())
+    // Owner 2026-12-17 («investigar de todas las fuentes posibles»): what every stored source says of each artist's faith (iTunes
+    // albums and the artist's own record, the seed study, MusicBrainz; the Last.fm answers above), voted by [ArtistFaith.of].
+    val faithSources = iad1tya.echo.music.reco.ArtistFaith.stored(service, genres)
 
     fun artistStyle(artist: String?): String? =
         ArtistStyleMemory.key(artist)?.let { tags[it] } ?: ArtistStyleMemory.styleOf(memory, artist)
@@ -546,26 +546,27 @@ internal suspend fun MusicService.exactStyleFilter(
         MusicStyle.familyOf(style) ?: MusicStyle.fromGenre(GenreLane.lookupGenre(genres, t.primary)).family
             ?: ArtistStyleMemory.key(t.primary)?.let { tagLanes[it]?.family }
 
-    // POSITIVE evidence that a track is Christian (its words, an iTunes «Christian & Gospel», Last.fm tags).
-    fun christianEvidence(t: TrackText): Boolean =
-        GenreLane.laneOfTrack(genres, t.primary, t.text, null) == GenreLane.CHRISTIAN ||
-            ArtistStyleMemory.key(t.primary)?.let { christianTags[it] == true || seedChristian[it] == true } == true
+    // POSITIVE evidence that a track is Christian: its artist voted Christian by every stored source ([ArtistFaith]), else its words —
+    // and its artist's name only while nothing at all is known of the artist (a conflict reads the words alone).
+    fun christianEvidence(t: TrackText): Boolean {
+        val evidence = iad1tya.echo.music.reco.ArtistFaith.evidence(faithSources, christianTags, t.primary)
+        if (iad1tya.echo.music.reco.ArtistFaith.vote(evidence) == true) return true
+        val artistKnown = evidence != iad1tya.echo.music.reco.ArtistFaith.FaithEvidence() || GenreLane.lookupGenre(genres, t.primary) != null
+        return if (artistKnown) GenreLane.laneOf(t.text) == GenreLane.CHRISTIAN
+        else GenreLane.laneOfTrack(genres, t.primary, t.text, null) == GenreLane.CHRISTIAN
+    }
 
     // Review 2026-12-16 (row 41): what may make the SEED Christian — its own words (a name, or a credit naming one, never counts) or
     // what is PROVEN of its artist (iTunes genre, stored tags, the seed study); never the artist's name while its genre is unknown.
     fun seedEvidenceChristian(t: TrackText): Boolean =
         iad1tya.echo.music.reco.SeedArtistStudy.ownWordsChristian(t.text) ||
-            GenreLane.lookupGenre(genres, t.primary)?.let { GenreLane.isChristianGenre(it) } == true ||
-            ArtistStyleMemory.key(t.primary)?.let { christianTags[it] == true || seedChristian[it] == true } == true
+            iad1tya.echo.music.reco.ArtistFaith.of(faithSources, christianTags, t.primary) == true
 
     // Row 999 (owner 2026-12-06): what SAYS a track is secular — its artist's iTunes genre is known and is not a Christian one, or
     // the Last.fm tags stored before 2026-12-04 said not Christian — and nothing says it is Christian. Nothing known is unknown, not secular.
     fun knownSecular(t: TrackText): Boolean {
-        return knownSecularFaith(
-            christianEvidence(t),
-            ArtistStyleMemory.key(t.primary)?.let { christianTags[it] },
-            GenreLane.lookupGenre(genres, t.primary),
-        )
+        // Owner 2026-12-17: the artist voted secular by the stored sources ([ArtistFaith]; a conflict is unknown).
+        return !christianEvidence(t) && iad1tya.echo.music.reco.ArtistFaith.of(faithSources, christianTags, t.primary) == false
     }
 
     val detected: StyleContinuity.Target
@@ -776,9 +777,9 @@ internal suspend fun MusicService.exactStyleFilter(
     // word that merely contains a marker («Christian Nodal», «Cristian Castro», row 41).
     // Not the title either: «(feat. Christian Nodal)», «Adiós es…» or a video titled with the artist's name read as markers.
     fun provenChristian(t: TrackText): Boolean =
-        // Second review M-d: «Praise & Worship», «CCM», «Inspirational» too.
-        GenreLane.lookupGenre(genres, t.primary)?.let { GenreLane.isChristianGenre(it) } == true ||
-            ArtistStyleMemory.key(t.primary)?.let { christianTags[it] == true || seedChristian[it] == true } == true
+        // Second review M-d: «Praise & Worship», «CCM», «Inspirational» too ([ArtistFaith.fromGenre]). Owner 2026-12-17: every stored
+        // source votes; strong sources in conflict prove nothing.
+        iad1tya.echo.music.reco.ArtistFaith.of(faithSources, christianTags, t.primary) == true
     // The CONTEXT decides, once per queue (rows 580/599: the batch is the weakest evidence and does not re-vote): a context with a
     // twentieth of its songs Christian (or a Christian anchor) is not secular. A batch that is itself mostly PROVABLY Christian
     // stands the rule down for that batch only.
@@ -808,7 +809,9 @@ internal suspend fun MusicService.exactStyleFilter(
     // batch is the drift itself (YouTube's radio following the account). With the seed's faith known from iTunes alone the batch
     // still stands it down: iTunes files some Christian artists as «Pop».
     val seedPageSecular = !collection && anchor != null && !seedEvidenceChristian(anchor.trackText()) &&
-        ArtistStyleMemory.key(anchor.trackText().primary)?.let { seedStudiedSecular[it] } == true
+        ArtistStyleMemory.key(anchor.trackText().primary)?.let { seedStudiedSecular[it] } == true &&
+        // Owner 2026-12-17: not when another strong source calls the artist Christian (a conflict is unknown).
+        iad1tya.echo.music.reco.ArtistFaith.of(faithSources, christianTags, anchor.trackText().primary) == false
     // Owner 2026-12-17: the user's «No es cristiana», or a request for secular music («salsa secular»), is secular whatever the seed says.
     val secularContext = requested == null && !st.faithSeen && (!batchFaith || seedPageSecular) && items.isNotEmpty() &&
         (seedSecular || seedPageSecular) || faithOverride == false
@@ -822,6 +825,21 @@ internal suspend fun MusicService.exactStyleFilter(
     Timber.tag(TAG).i(
         "STYLE_GATE faith seedSecular=%b seedPage=%b faithSeen=%b batchFaith=%b secular=%b",
         seedSecular, seedPageSecular, st.faithSeen, batchFaith, secularContext,
+    )
+    // Counts only (AGENTS.md rule 4): what the stored sources vote of this batch's artists, and how many of them each source knows.
+    val batchFaithEvidence = items.map { iad1tya.echo.music.reco.ArtistFaith.evidence(faithSources, christianTags, it.trackText().primary) }
+    Timber.tag(TAG).i(
+        "STYLE_GATE faith votes: christian=%d secular=%d unknown=%d conflict=%d known by itunesAlbums=%d itunesArtist=%d study=%d " +
+            "musicBrainz=%d lastFm=%d",
+        batchFaithEvidence.count { iad1tya.echo.music.reco.ArtistFaith.vote(it) == true },
+        batchFaithEvidence.count { iad1tya.echo.music.reco.ArtistFaith.vote(it) == false },
+        batchFaithEvidence.count { iad1tya.echo.music.reco.ArtistFaith.vote(it) == null },
+        batchFaithEvidence.count { iad1tya.echo.music.reco.ArtistFaith.strongConflict(it) },
+        batchFaithEvidence.count { it.itunesAlbums != null },
+        batchFaithEvidence.count { it.itunesArtist != null },
+        batchFaithEvidence.count { it.study != null },
+        batchFaithEvidence.count { it.musicBrainz != null },
+        batchFaithEvidence.count { it.lastFm != null },
     )
     // Owner 2026-12-02 («también debe evaluar … año»): the era of the context (see [contextEraOf]). Album years are asked once,
     // bounded, and cached; a song whose year is unknown is never judged by it.
@@ -1211,6 +1229,7 @@ internal suspend fun MusicService.exactStyleFilter(
     // before any filler: once its artist's sub-genre is known, the anchor's style locks the session from the next batch (row 599).
     // Same gates (Data Saver, mobile data inside ensureStyles), same per-queue budget, stops when the user leaves the queue.
     // Row 1465: only the song the user started from (never the filler playing now), and within the per-queue budget.
+    val lookupsBefore = st.styleLookupsAsked.size
     val anchorText = if (collection) null else radioAnchorMetadata?.trackText()
     val anchorArtist = anchorText?.primary
     val anchorRoom = (STYLE_LOOKUPS_PER_QUEUE - st.styleLookupsAsked.size).coerceIn(0, 1)
@@ -1247,6 +1266,32 @@ internal suspend fun MusicService.exactStyleFilter(
                     iad1tya.echo.music.reco.ListenBrainzSimilar.ensureStyles(service, ask) { queueGeneration == generation }
                 }.getOrDefault(0)
                 if (learned > 0) dropQueuedOffStyle(generation, ownArtists)
+            }
+        }
+    }
+    // Owner 2026-12-17 («investigar de todas las fuentes posibles»): with the seed's faith known, the candidates whose artist's faith no
+    // stored source knows are asked to MusicBrainz too — its tags carry the faith in the same artist search as the style — within the
+    // same per-batch and per-queue budgets, gates and one-request-per-second turn as the style lookups above. Their answers judge the
+    // next batches; nothing queued is removed for its faith here.
+    val faithRoom = minOf(
+        STYLE_LOOKUPS_PER_QUEUE - st.styleLookupsAsked.size,
+        iad1tya.echo.music.reco.SessionStyle.STYLE_LOOKUPS_PER_BATCH - (st.styleLookupsAsked.size - lookupsBefore),
+    )
+    if (queueExternalSourcesHint && !dataSaver && requested == null && st.seedFaith != null && faithRoom > 0) {
+        val unknownFaith = runCatching {
+            iad1tya.echo.music.reco.ListenBrainzSimilar.unansweredStyles(
+                service,
+                (kept + all).map { it.trackText() }.filter { t ->
+                    val evidence = iad1tya.echo.music.reco.ArtistFaith.evidence(faithSources, christianTags, t.primary)
+                    !t.artists.any { it.trim().lowercase() in ownArtists } && iad1tya.echo.music.reco.ArtistFaith.vote(evidence) == null &&
+                        !iad1tya.echo.music.reco.ArtistFaith.strongConflict(evidence)
+                }.mapNotNull { it.primary },
+            )
+        }.getOrDefault(emptyList())
+        val ask = iad1tya.echo.music.reco.SessionStyle.styleLookups(unknownFaith, st.styleLookupsAsked, faithRoom)
+        if (ask.isNotEmpty() && st.writeFor(generation) { ask.forEach { st.styleLookupsAsked.add(iad1tya.echo.music.reco.DeezerRelated.key(it)) } } != null) {
+            scope.launch(Dispatchers.IO + SilentHandler) {
+                runCatching { iad1tya.echo.music.reco.ListenBrainzSimilar.ensureStyles(service, ask) { queueGeneration == generation } }
             }
         }
     }

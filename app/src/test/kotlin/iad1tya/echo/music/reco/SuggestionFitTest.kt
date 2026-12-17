@@ -276,6 +276,20 @@ class SuggestionFitTest {
         assertTrue(SuggestionFit.fits(unknown, n("Xq", "H")))
     }
 
+    /** Owner 2026-12-17: the faith is the vote of every stored source; strong sources in conflict prove nothing either way. */
+    @Test
+    fun `strong sources in conflict neither prove a song Christian nor keep it out`() {
+        val genres = mapOf("a" to "Pop", "b" to "Pop", "c" to "Pop", "d" to "Pop", "e" to "Pop", "h" to "Christian & Gospel")
+        val conflict = SuggestionFit.Knowledge(musicBrainzFaith = mapOf("h" to false))
+        val secular = SuggestionFit.profileOf(neutral, genres, knowledge = conflict)
+        assertTrue(secular.secular)
+        assertTrue("iTunes Christian, MusicBrainz secular: unknown", SuggestionFit.fits(secular, n("Xq", "H")))
+        val record = SuggestionFit.Knowledge(itunesArtistGenres = mapOf("h" to "Salsa y Tropical"))
+        assertTrue("the artist's own iTunes record disagrees", SuggestionFit.fits(SuggestionFit.profileOf(neutral, genres, knowledge = record), n("Xq", "H")))
+        val mb = SuggestionFit.Knowledge(musicBrainzFaith = mapOf("m" to true))
+        assertFalse("MusicBrainz alone proves it", SuggestionFit.fits(SuggestionFit.profileOf(neutral, genres, knowledge = mb), n("Xq", "M")))
+    }
+
     @Test
     fun `the list's years only order, never keep a song out, and an unknown year is never judged`() {
         val list = listOf(

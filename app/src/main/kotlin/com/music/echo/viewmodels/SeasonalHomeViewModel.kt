@@ -8,12 +8,11 @@ import com.music.innertube.models.PlaylistItem
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import iad1tya.echo.music.db.MusicDatabase
-import iad1tya.echo.music.reco.ArtistStyleMemory
+import iad1tya.echo.music.reco.ArtistFaith
 import iad1tya.echo.music.reco.ArtistTagStyles
 import iad1tya.echo.music.reco.GenreCache
 import iad1tya.echo.music.reco.GenreLane
 import iad1tya.echo.music.reco.SeasonalShelf
-import iad1tya.echo.music.reco.SeedArtistStudy
 import iad1tya.echo.music.stats.ListeningStats
 import iad1tya.echo.music.utils.discovery.DiscoveryRepository
 import kotlinx.coroutines.CancellationException
@@ -96,7 +95,8 @@ class SeasonalHomeViewModel @Inject constructor(
         val artists = database.statsSongArtistsInRange(from, to).groupBy { it.songId }
         val genres = runCatching { GenreCache.snapshot(context) }.getOrDefault(emptyMap())
         val christianTags = runCatching { ArtistTagStyles.christianSnapshot(context) }.getOrDefault(emptyMap())
-        val seedChristian = runCatching { SeedArtistStudy.christianSnapshot(context) }.getOrDefault(emptyMap())
+        // Owner 2026-12-17: every stored source votes on the artist ([ArtistFaith]); strong sources in conflict say nothing.
+        val faithSources = ArtistFaith.stored(context, genres)
         // Row 999: unknown faith is not secular. A song counts as secular only when its artist is KNOWN not to be Christian (their
         // iTunes genre, or Last.fm's answer); with nothing known it is left out of the share.
         val christianSongs = HashMap<String, Boolean?>()
@@ -108,11 +108,15 @@ class SeasonalHomeViewModel @Inject constructor(
                 } else {
                     val primary = artists[songId]?.minByOrNull { it.position }?.name
                     val text = listOfNotNull(song.title, song.albumName).joinToString(" ")
-                    val key = ArtistStyleMemory.key(primary)
+                    val evidence = ArtistFaith.evidence(faithSources, christianTags, primary)
+                    val faith = ArtistFaith.vote(evidence)
+                    val artistKnown = evidence != ArtistFaith.FaithEvidence() || GenreLane.lookupGenre(genres, primary) != null
                     when {
-                        GenreLane.laneOfTrack(genres, primary, text, null) == GenreLane.CHRISTIAN ||
-                            key?.let { christianTags[it] == true || seedChristian[it] == true } == true -> true
-                        GenreLane.lookupGenre(genres, primary) != null || key?.let { christianTags[it] == false } == true -> false
+                        faith == true -> true
+                        // A known artist: its song's own words only, never its name (row 41); unknown artist: as before.
+                        (if (artistKnown) GenreLane.laneOf(text) else GenreLane.laneOfTrack(genres, primary, text, null)) ==
+                            GenreLane.CHRISTIAN -> true
+                        faith == false -> false
                         else -> null
                     }
                 }
