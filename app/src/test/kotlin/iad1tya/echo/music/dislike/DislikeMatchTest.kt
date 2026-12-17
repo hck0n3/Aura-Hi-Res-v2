@@ -115,4 +115,17 @@ class DislikeMatchTest {
             Regex("""it\.id !in chosenSet && !isDisliked\(it\) && fitsPlaylist\(it\)""").findAll(compute).count(),
         )
     }
+
+    @Test
+    fun `a queued song's artist without an id is matched by its name, one with an id only by the id`() {
+        val ids = setOf("UCa")
+        val names = setOf("artista marcado")
+        assertTrue(DislikeMatch.artistBlocked(ids, names, "UCa", "Otro nombre"))
+        assertTrue("no id: by name, trimmed and case-blind", DislikeMatch.artistBlocked(ids, names, null, " Artista Marcado "))
+        assertTrue("a blank id is no id", DislikeMatch.artistBlocked(ids, names, "", "Artista Marcado"))
+        assertFalse("another artist of the same name keeps its own id", DislikeMatch.artistBlocked(ids, names, "UCb", "Artista Marcado"))
+        assertFalse(DislikeMatch.artistBlocked(ids, names, null, "Artista Querido"))
+        assertFalse(DislikeMatch.artistBlocked(ids, emptySet(), null, "Artista Marcado"))
+        assertFalse(DislikeMatch.artistBlocked(emptySet(), emptySet(), null, null))
+    }
 }

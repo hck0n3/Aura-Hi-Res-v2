@@ -45,6 +45,13 @@ object DislikeMatch {
         (release.artistId.isBlank() && release.artist.trim().lowercase() in dislikedArtistNames)
 
     /**
+     * One artist of a queued song is in «No recomendar»: by its id, or — when it came without one — by its name
+     * ([dislikedArtistNames], lowercased), as [byDislikedArtist] does for a suggestion.
+     */
+    fun artistBlocked(artistIds: Set<String>, dislikedArtistNames: Set<String>, id: String?, name: String?): Boolean =
+        if (!id.isNullOrBlank()) id in artistIds else name != null && name.trim().lowercase() in dislikedArtistNames
+
+    /**
      * Owner 2026-12-17 (an artist with «No recomendar» never comes back «ni en cola ni en sugerencia»): a suggested YouTube item
      * by a hidden artist — the artist card itself, or a song or album with that artist among its artists. An artist without a
      * channel id is matched by name ([dislikedArtistNames], lowercased).

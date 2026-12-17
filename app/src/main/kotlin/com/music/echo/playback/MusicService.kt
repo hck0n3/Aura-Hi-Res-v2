@@ -1304,6 +1304,9 @@ class MusicService :
     // it (no DataStore read on the main thread); a re-rank held back while the crossfade preload is loaded (player thread).
     private val tasteReactGate = TasteReactGate()
     private var tasteReactDisliked = iad1tya.echo.music.dislike.DislikeStore.Disliked()
+    // The names (lowercased) of the «No recomendar» artists, for a queued song whose artist came without an id; refreshed by the
+    // same watcher whenever that set changes.
+    @Volatile private var tasteReactArtistNames: Set<String> = emptySet()
     private var tasteReactDeferred = false
     // Smart songs appended while a re-rank waits: their batch was already ordered with the new taste, so they only leave on a
     // «No me gusta» and never move twice (player thread).
@@ -7441,6 +7444,7 @@ class MusicService :
         val orderStartedAt = System.currentTimeMillis()
         val disliked = runCatching { dislikeStore.snapshot() }
             .getOrDefault(iad1tya.echo.music.dislike.DislikeStore.Disliked())
+        val blockedArtistNames = notRecommendedArtistNames(disliked)
         // Fila 462: the queue that follows the backing track of ONE song ("Pedir música" → "karaoke de X") must not bring more
         // karaoke / instrumentals of OTHER songs — the radio of a karaoke track is made of them. Only for that closed list; a
         // karaoke request for an artist or a style keeps the rule below (playing one, they rank like any other song).
@@ -7455,7 +7459,8 @@ class MusicService :
             }
             val m = mi.metadata ?: return@filter true
             if (karaokeClosed && iad1tya.echo.music.reco.VersionNoise.isDerivative(m.title, m.album?.title)) return@filter false
-            !disliked.songDisliked(m.id, m.title, m.artists.firstOrNull()?.name) && m.artists.none { it.id != null && it.id in disliked.artists }
+            !disliked.songDisliked(m.id, m.title, m.artists.firstOrNull()?.name) &&
+                m.artists.none { iad1tya.echo.music.dislike.DislikeMatch.artistBlocked(disliked.artists, blockedArtistNames, it.id, it.name) }
         }
         val p = tasteProfile() // may be null (no taste yet) → pure relatedness order, still recency/dislike-filtered
         // Row 1219: «Conocidas · Descubrir» only orders the smart queue's own batches (strict), never a page already ordered by
@@ -7733,6 +7738,12 @@ class MusicService :
 
     // Artist spacing and the exploration quota moved to RadioQueueShaping (HALLAZGO-021 split, phase A).
 
+    /** The names (lowercased) of the «No recomendar» artists the local artist table knows (row 968's lookup), off the main thread. */
+    private suspend fun notRecommendedArtistNames(disliked: iad1tya.echo.music.dislike.DislikeStore.Disliked): Set<String> =
+        if (disliked.artists.isEmpty()) emptySet() else withContext(Dispatchers.IO) {
+            runCatching { iad1tya.echo.music.releaseradar.dislikedArtistNames(database, disliked) }.getOrDefault(emptySet())
+        }
+
     /** Row 721: the «Menos de esto» marks of [m] (the song, or its artist by id or name), as orderedByTaste reads them. */
     private fun softMarked(
         m: iad1tya.echo.music.models.MediaMetadata,
@@ -7762,6 +7773,9 @@ class MusicService :
                     val before = last
                     last = now
                     tasteReactDisliked = now.second
+                    if (before == null || before.second.artists != now.second.artists) {
+                        tasteReactArtistNames = notRecommendedArtistNames(now.second)
+                    }
                     // Row 1220: the player-thread checks (isHeardForSmartQueue) only read the cache: load it once.
                     if (now.third == SmartQueueFocus.DISCOVER && before?.third != SmartQueueFocus.DISCOVER) {
                         scope.launch(Dispatchers.IO) { everPlayedVersionKeys() }
@@ -7846,6 +7860,7 @@ class MusicService :
         val taste = rebuilt.first
         val coRel = rebuilt.second
         val disliked = tasteReactDisliked
+        val blockedArtistNames = tasteReactArtistNames
         val focus = queueFocusHint
         // Back on the player thread: read, plan and apply in this one turn, so nothing else changes the queue in between.
         // What this run orders with becomes the baseline of the one that follows it, if a change came in meanwhile.
@@ -7867,7 +7882,8 @@ class MusicService :
             if (keepOrder == null || m == null) {
                 TailRerank.Slot(i, smart = false, fixed = true, drop = false, shift = 0.0)
             } else {
-                val drop = (m.id in disliked.songs || m.artists.any { it.id != null && it.id in disliked.artists }) &&
+                val drop = (m.id in disliked.songs || m.artists.any { it.id != null && it.id in disliked.artists })
+                    .or(m.artists.any { iad1tya.echo.music.dislike.DislikeMatch.artistBlocked(disliked.artists, blockedArtistNames, it.id, it.name) }) &&
                     !(i == next && isCrossfading)
                 val soft = (if (softMarked(m, disliked)) TailRerank.SOFT_DEMOTION else 0.0) -
                     (if (softMarked(m, base.disliked)) TailRerank.SOFT_DEMOTION else 0.0)
@@ -8548,7 +8564,10 @@ class MusicService :
     /** Owner 2026-12-17: [item] is by an artist in «No recomendar» (the live set; main thread, no store read). */
     internal fun isNotRecommendedArtistItem(item: MediaItem?): Boolean {
         val artists = tasteReactDisliked.artists
-        return artists.isNotEmpty() && item?.metadata?.artists?.any { it.id != null && it.id in artists } == true
+        val names = tasteReactArtistNames
+        return artists.isNotEmpty() && item?.metadata?.artists?.any {
+            iad1tya.echo.music.dislike.DislikeMatch.artistBlocked(artists, names, it.id, it.name)
+        } == true
     }
 
     /**
@@ -8566,7 +8585,10 @@ class MusicService :
             tasteReactDisliked.artists
         }
         if (artists.isEmpty()) return
-        fun blocked(mi: MediaItem?) = mi?.metadata?.artists?.any { it.id != null && it.id in artists } == true
+        val names = notRecommendedArtistNames(iad1tya.echo.music.dislike.DislikeStore.Disliked(artists = artists))
+        fun blocked(mi: MediaItem?) = mi?.metadata?.artists?.any {
+            iad1tya.echo.music.dislike.DislikeMatch.artistBlocked(artists, names, it.id, it.name)
+        } == true
         if (!blocked(player.currentMediaItem)) return
         val timeline = player.currentTimeline
         val mode = if (player.repeatMode == REPEAT_MODE_ONE) Player.REPEAT_MODE_OFF else player.repeatMode
@@ -9777,9 +9799,12 @@ class MusicService :
                     }
                     // Never auto-play something the user disliked (the song or a disliked artist).
                     if (!disliked.isEmpty) {
+                        val blockedArtistNames = notRecommendedArtistNames(disliked)
                         next = next.filterNot { mi ->
                             disliked.songDisliked(mi.mediaId, mi.metadata?.title, mi.metadata?.artists?.firstOrNull()?.name) ||
-                                (mi.metadata?.artists?.any { it.id != null && it.id in disliked.artists } == true)
+                                (mi.metadata?.artists?.any {
+                                    iad1tya.echo.music.dislike.DislikeMatch.artistBlocked(disliked.artists, blockedArtistNames, it.id, it.name)
+                                } == true)
                         }
                     }
                     // Keep the lane: if what's playing is clearly in a lane, prefer same-lane songs —
