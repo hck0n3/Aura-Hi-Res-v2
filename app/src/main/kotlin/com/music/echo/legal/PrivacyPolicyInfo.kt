@@ -7,11 +7,11 @@ package iad1tya.echo.music.legal
  */
 object PrivacyPolicyInfo {
     /**
-     * The version the policy documents state («**Versión:** 8»). Raising it shows the one-time «Política de privacidad
+     * The version the policy documents state («**Versión:** 9»). Raising it shows the one-time «Política de privacidad
      * actualizada» notice to everyone who read an older one (LegalNotices.policyNoticeOwed); LegalVersionsGuardTest keeps it
      * equal to the documents.
      */
-    const val POLICY_VERSION = 8
+    const val POLICY_VERSION = 9
 
     /** The primary (Spanish) version. */
     const val ASSET_ES = "legal/PRIVACIDAD.md"

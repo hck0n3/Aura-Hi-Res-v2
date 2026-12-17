@@ -1,6 +1,6 @@
 # Política de privacidad — Aura Hi-Res v2
 
-**Versión:** 8 · **Fecha de entrada en vigor:** 4 de diciembre de 2026
+**Versión:** 9 · **Fecha de entrada en vigor:** 17 de diciembre de 2026
 
 Esta es la versión principal de la política de privacidad de **Aura Hi-Res v2** (la "aplicación"). La traducción al inglés está en [PRIVACY_POLICY.md](PRIVACY_POLICY.md); si las dos no coinciden, prevalece esta versión en español. Completa la cláusula 11 de los [Términos y Condiciones](app/src/main/assets/legal/TERMINOS_Y_CONDICIONES.md).
 
@@ -63,7 +63,8 @@ Estos terceros reciben las peticiones y las tratan según **sus propias** polít
 - **Proveedores de letras:** título, artista, álbum y duración de la canción, hasta que uno tiene la letra. Puedes elegir el orden.
 - **iTunes (Apple), Apple Music y otros proveedores de metadatos y portadas animadas:** nombres de canción, artista y álbum y, a Apple Music, el idioma de la aplicación (para traer sus textos en tu idioma).
 - **Descubrimiento en Inicio, Buscar y Estadísticas (Apple Music y Spotify, de forma anónima):** para mostrar lo más escuchado en tu país, los lanzamientos de la semana, las categorías, los artistas parecidos y la puntuación de descubridor, la aplicación pide a Apple Music y a Spotify datos públicos **sin tu cuenta**. Solo envía tu país de contenido, el idioma de la aplicación y nombres o identificadores de artistas y listas (entre ellos los nombres de tus artistas más escuchados), **nunca tu sesión de Spotify**, aunque la tengas conectada. Si no eliges un país en Ajustes ▸ Contenido, la aplicación lo deduce en tu dispositivo, sin el permiso de ubicación: del país de tu red móvil o de tu SIM y, si no hay, del país de tu conexión a internet según la redirección de Apple Music (que solo recibe tu IP); lo guarda 12 horas. Al abrir una de esas listas, sus canciones se leen como en la página del artista (con tu sesión de Spotify si la tienes conectada). Para evitarlo: con el **modo sin conexión** no sale ningún nombre de tus artistas (ni Inicio ni Estadísticas los consultan), y el **Modo rendimiento** quita además estos estantes de Inicio.
-- **Wikipedia:** el nombre del artista o el título del álbum, cuando ves su información.
+- **Wikipedia:** el nombre del artista o el título del álbum, cuando ves su información; y el nombre del artista con el que empieza una cola inteligente, para saber qué tipo de música es (por ejemplo, si es música cristiana o no) y no mezclar estilos.
+- **Deezer, MusicBrainz y ListenBrainz (cola inteligente; activado por defecto, se apaga en Ajustes ▸ Contenido ▸ «Mejorar la cola infinita con Deezer y ListenBrainz»):** solo el nombre del artista, sin cuenta y sin datos tuyos, para saber qué artistas se parecen a lo que suena, su estilo y si su música es cristiana o no.
 - **Shazam:** la firma de audio del reconocimiento de canciones, solo mientras lo usas.
 - **Tu propio proveedor de IA:** si configuras tu propia clave, el texto de tus peticiones de IA va a ese proveedor en lugar de a nuestro servidor.
 

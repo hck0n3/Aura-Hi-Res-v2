@@ -1,6 +1,6 @@
 # Privacy Policy — Aura Hi-Res v2
 
-**Version:** 8 · **Effective date:** December 4, 2026
+**Version:** 9 · **Effective date:** December 17, 2026
 
 This is the English translation of the privacy policy of **Aura Hi-Res v2** (the "App"). The primary version is the Spanish one, [PRIVACIDAD.md](PRIVACIDAD.md); if the two differ, the Spanish version prevails. It expands on clause 11 of the [Terms and Conditions](app/src/main/assets/legal/TERMINOS_Y_CONDICIONES.md) (in Spanish).
 
@@ -63,7 +63,8 @@ These third parties receive the requests and handle them under **their own** pri
 - **Lyrics providers:** song title, artist, album and duration, until one has the lyrics. You can choose the order.
 - **iTunes (Apple), Apple Music and other metadata and animated-cover providers:** song, artist and album names and, to Apple Music, the App's language (to bring its texts in your language).
 - **Discovery in Home, Search and Statistics (Apple Music and Spotify, anonymously):** to show the top in your country, the week's releases, the categories, similar artists and the discoverer score, the App asks Apple Music and Spotify for public data **without your account**. It sends only your content country, the App's language and artist and playlist names or identifiers (among them the names of your most-played artists), **never your Spotify session**, even when you have one connected. If you do not choose a country in Settings ▸ Content, the App works it out on your device without the location permission: from your mobile network's or SIM's country and, if there is none, from your internet connection's country as Apple Music's redirect reports it (Apple only receives your IP); it keeps it for 12 hours. When you open one of those playlists, its songs are read as on the artist page (with your Spotify session if you have one connected). To avoid it: in **offline mode** no name of your artists leaves the device (neither Home nor Statistics looks them up), and **Performance mode** also removes these shelves from Home.
-- **Wikipedia:** the artist's name or the album's title, when you view its information.
+- **Wikipedia:** the artist's name or the album's title, when you view its information; and the name of the artist a smart queue starts from, to know what kind of music it is (for example, whether it is Christian music or not) and not mix styles.
+- **Deezer, MusicBrainz and ListenBrainz (smart queue; on by default, can be turned off in Settings ▸ Content ▸ “Improve the infinite queue with Deezer and ListenBrainz”):** only the artist's name, with no account and none of your data, to know which artists are similar to what is playing, their style and whether their music is Christian or not.
 - **Shazam:** the song-recognition audio signature, only while you use it.
 - **Your own AI provider:** if you configure your own key, the text of your AI requests goes to that provider instead of our server.
 

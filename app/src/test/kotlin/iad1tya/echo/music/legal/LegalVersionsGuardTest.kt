@@ -30,12 +30,12 @@ class LegalVersionsGuardTest {
     @Test
     fun `the policy version constant is the one both policy documents and their in-app copies state`() {
         val version = constant(text("app/src/main/kotlin/com/music/echo/legal/PrivacyPolicyInfo.kt"), "POLICY_VERSION")
-        assertEquals(8, version)
+        assertEquals(9, version)
         for (path in listOf("PRIVACIDAD.md", "app/src/main/assets/legal/PRIVACIDAD.md")) {
-            assertTrue(path, text(path).contains("**Versión:** $version · **Fecha de entrada en vigor:** 4 de diciembre de 2026"))
+            assertTrue(path, text(path).contains("**Versión:** $version · **Fecha de entrada en vigor:** 17 de diciembre de 2026"))
         }
         for (path in listOf("PRIVACY_POLICY.md", "app/src/main/assets/legal/PRIVACY_POLICY.md")) {
-            assertTrue(path, text(path).contains("**Version:** $version · **Effective date:** December 4, 2026"))
+            assertTrue(path, text(path).contains("**Version:** $version · **Effective date:** December 17, 2026"))
         }
     }
 
