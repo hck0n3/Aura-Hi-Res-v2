@@ -9717,10 +9717,15 @@ class MusicService :
             // searched songs; every filter below still applies (dislikes, no-repeat, lane, exact style).
             val shapedPage = (currentQueue as? YouTubeQueue)?.isShaped == true
             queuePageJobGeneration = pageGeneration
+            // The queue whose page this is, captured on the player thread: a queue that replaces it while the job waits must not
+            // have one of ITS pages spent (the result is discarded by the generation guard below).
+            val pageQueue = currentQueue
             queuePageJob = scope.launch(SilentHandler) {
                 val disliked = runCatching { dislikeStore.snapshot() }.getOrDefault(iad1tya.echo.music.dislike.DislikeStore.Disliked())
                 val mediaItems = withContext(Dispatchers.IO) {
-                    var next = currentQueue.nextPage()
+                    // Replaced while this job waited (a new queue, or the continuation pointing at another source): no page is spent.
+                    if (currentQueue !== pageQueue) return@withContext emptyList<MediaItem>()
+                    var next = pageQueue.nextPage()
                         .filterExplicit(dataStore.get(HideExplicitKey, false))
                         .filterVideoSongs(dataStore.get(HideVideoSongsKey, false) || dataStore.get(iad1tya.echo.music.constants.DataSaverEnabledKey, false))
                     // Non-music filter only on automatic radio / album-radio continuation — never on
