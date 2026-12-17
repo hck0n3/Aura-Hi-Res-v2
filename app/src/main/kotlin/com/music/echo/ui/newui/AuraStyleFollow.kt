@@ -38,6 +38,7 @@ import iad1tya.echo.music.ui.utils.rememberAuraTvFocus
 internal fun AuraStyleFollowRow(
     follow: StyleContinuity.Follow?,
     onOverride: (StyleContinuity.Override?) -> Unit,
+    onFaith: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     if (follow == null) return
@@ -116,6 +117,12 @@ internal fun AuraStyleFollowRow(
             }
             option(anyStyle, follow.override == StyleContinuity.Override.AnyStyle) {
                 onOverride(StyleContinuity.Override.AnyStyle)
+            }
+            // Owner 2026-12-17: the faith is correctable too, so Christian and secular music never mix in one queue.
+            if (follow.christian) {
+                option(stringResource(R.string.style_follow_not_christian), false) { onFaith(false) }
+            } else {
+                option(stringResource(R.string.style_follow_is_christian), false) { onFaith(true) }
             }
             HorizontalDivider(color = AuraPalette.OnGround.copy(alpha = 0.12f))
             Text(

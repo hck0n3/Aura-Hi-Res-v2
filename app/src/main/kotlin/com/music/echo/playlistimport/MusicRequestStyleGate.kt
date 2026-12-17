@@ -164,7 +164,9 @@ internal object MusicRequestStyleGate {
             val genre = MusicStyle.fromGenre(GenreLane.lookupGenre(k.genres, primary))
             val known = textStyle ?: learned ?: genre.style
             if ((known != null && known in intent.excludedStyles) ||
-                MusicRequestIntent.mentionsExcluded(intent, (listOf(text) + c.artists).joinToString(" "))
+                MusicRequestIntent.mentionsExcluded(intent, (listOf(text) + c.artists).joinToString(" ")) ||
+                // Owner 2026-12-17 («salsa secular»): an artist iTunes files as Christian is out; a name or a word proves nothing (row 41).
+                (intent.secular && GenreLane.lookupGenre(k.genres, primary)?.let { GenreLane.isChristianGenre(it) } == true)
             ) {
                 excluded++
                 continue

@@ -21,6 +21,7 @@ import java.text.Normalizer
  *
  *  · [Intent.styles] — los estilos concretos ("merengue", "reggaeton", "cumbia"…), varios si se nombran varios;
  *  · [Intent.christian] — temática cristiana (cristiano/a, alabanza, adoración, gospel, worship, iglesia…);
+ *  · [Intent.secular] — lo contrario: «secular», «no cristiana», «sin música cristiana», «salsa celular» (dictado);
  *  · [Intent.language] — idioma pedido ("en inglés", "en español", "en portugués");
  *  · [Intent.year], [Intent.era] y [Intent.best] — "2026", "viejitas/clásicos", "nuevas/estrenos", "lo mejor";
  *  · [Intent.count] — "pon 50 canciones de salsa";
@@ -49,10 +50,12 @@ object MusicRequestIntent {
         val cleanPrompt: String,
         /** Row 435: the years asked for ("del 2004 a 2010", "años 70 y 80", "2026"), enforced on each song. */
         val eraRange: MusicRequestEra.Range? = null,
+        /** Owner 2026-12-17: a secular request («salsa secular», «no cristiana»): provably Christian songs are left out. */
+        val secular: Boolean = false,
     ) {
         /** Something in the request can be CHECKED on each song (style, faith, language or an exclusion). */
         val checkable: Boolean
-            get() = styles.isNotEmpty() || christian || language != null ||
+            get() = styles.isNotEmpty() || christian || secular || language != null ||
                 excludedStyles.isNotEmpty() || excludedTerms.isNotEmpty() || eraRange != null
     }
 
@@ -90,6 +93,11 @@ object MusicRequestIntent {
         "adoracion", "worship", "evangelico", "evangelica", "iglesia", "congregacional", "louvor", "adoracao",
         "catolico", "catolica", "coros", "coritos",
     )
+    // Owner 2026-12-17 («que no mezcle lo cristiano con lo secular»): the words that ask for the opposite of «cristiana».
+    private val SECULAR_WORDS = setOf("secular", "seculares")
+    private val FAITH_ADJECTIVES = setOf("cristiano", "cristiana", "cristianos", "cristianas", "christian")
+    // What speech-to-text writes for «secular» («salsa celular»); only right after a style, where a phone makes no sense.
+    private val SECULAR_MISHEARD = setOf("celular", "celulares")
     private val LANGUAGE_WORDS = listOf(
         "en espanol" to TitleLanguage.ES, "en castellano" to TitleLanguage.ES, "in spanish" to TitleLanguage.ES,
         "en ingles" to TitleLanguage.EN, "in english" to TitleLanguage.EN, "anglo" to TitleLanguage.EN,
@@ -143,6 +151,21 @@ object MusicRequestIntent {
             return words.indices.all { folded[i + it] == words[it] }
         }
 
+        // ── Secular: «salsa secular», «salsa no cristiana», «salsa celular» (dictated) — never read as «cristiana» ──
+        var secular = false
+        for (k in folded.indices) {
+            val afterStyle = k > 0 && (MusicStyle.stylesIn(folded[k - 1]).isNotEmpty() ||
+                (k > 1 && MusicStyle.stylesIn("${folded[k - 2]} ${folded[k - 1]}").isNotEmpty()))
+            if (folded[k] in SECULAR_WORDS || (folded[k] in SECULAR_MISHEARD && afterStyle)) {
+                secular = true
+                drop[k] = true
+            } else if ((folded[k] == "no" || folded[k] == "non") && folded.getOrNull(k + 1) in FAITH_ADJECTIVES) {
+                secular = true
+                drop[k] = true
+                drop[k + 1] = true
+            }
+        }
+
         // ── Negations: "sin reggaeton", "nada de trap ni dembow", "excepto Bad Bunny" ──
         var i = 0
         while (i < folded.size) {
@@ -194,6 +217,15 @@ object MusicRequestIntent {
             flush()
             for (k in start until j) drop[k] = true
             i = j
+        }
+
+        // «sin música cristiana», «que no sea cristiano»: ruling the faith out asks for a secular list too.
+        if (excludedTerms.any { term ->
+                val words = term.split(' ')
+                words.any { it in FAITH_ADJECTIVES } && words.all { it in FAITH_ADJECTIVES || it in FRAMING }
+            }
+        ) {
+            secular = true
         }
 
         // ── "parecido a X", "al estilo de X" ──
@@ -295,8 +327,8 @@ object MusicRequestIntent {
         val concrete = MusicStyle.stylesIn(clean)
         // «música urbana sin reguetón ni trap» pide la familia entera menos lo excluido; «salsa tropical» sigue siendo salsa.
         val styles = (concrete.ifEmpty { MusicStyle.umbrellaStylesIn(clean) }) - excludedStyles
-        val christian = CHRISTIAN_WORDS.any { cleanFolded.contains(" $it ") } ||
-            GenreLane.laneOf(clean) == GenreLane.CHRISTIAN
+        val christian = !secular && (CHRISTIAN_WORDS.any { cleanFolded.contains(" $it ") } ||
+            GenreLane.laneOf(clean) == GenreLane.CHRISTIAN)
         val language = LANGUAGE_WORDS.firstOrNull { (w, _) -> cleanFolded.contains(" $w ") }?.second
             ?: when {
                 cleanFolded.contains(" ingles ") || cleanFolded.contains(" english ") -> TitleLanguage.EN
@@ -326,6 +358,7 @@ object MusicRequestIntent {
             likeArtist = likeArtist,
             cleanPrompt = clean.ifBlank { prompt.trim() },
             eraRange = eraHit?.range,
+            secular = secular,
         )
     }
 

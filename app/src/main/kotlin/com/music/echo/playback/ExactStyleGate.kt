@@ -166,11 +166,15 @@ internal class ExactStyleState(private val currentGeneration: () -> Int = { 0 })
     @Volatile var override: StyleContinuity.Override? = null
     val follow = MutableStateFlow<StyleContinuity.Follow?>(null)
 
+    /** Owner 2026-12-17 («No es cristiana» / «Es cristiana»): the user's correction of this queue's faith; null = as detected. */
+    @Volatile var faithOverride: Boolean? = null
+
     /** A new queue (tap, list, external queue) starts with a clean slate. Main thread. */
     fun resetForNewQueue() {
         synchronized(this) { generation = currentGeneration() }
         chipSteered = false
         override = null
+        faithOverride = null
         follow.value = null
         gatedIds.clear()
         admissions.clear()
@@ -676,7 +680,9 @@ internal suspend fun MusicService.exactStyleFilter(
     val base = requested
         ?: (if (sessionStyles != null) detected.copy(styles = sessionStyles) else detected).copy(excluded = requestTarget?.excluded.orEmpty())
     val override = st.override
-    val target = StyleContinuity.applyOverride(base, override)
+    // Owner 2026-12-17: the user's faith correction, else a request for secular music («salsa secular»).
+    val faithOverride = st.faithOverride ?: if (requestTarget?.secular == true) false else null
+    val target = StyleContinuity.applyOverride(base, override).let { if (faithOverride != null) it.copy(christian = faithOverride) else it }
     // Row 999: under a chip or a mood the queue does not «follow» the seed's style, so it does not say it does.
     if (!styleFree) st.writeFor(generation) {
         st.follow.value = StyleContinuity.Follow(
@@ -776,13 +782,18 @@ internal suspend fun MusicService.exactStyleFilter(
     // The CONTEXT decides, once per queue (rows 580/599: the batch is the weakest evidence and does not re-vote): a context with a
     // twentieth of its songs Christian (or a Christian anchor) is not secular. A batch that is itself mostly PROVABLY Christian
     // stands the rule down for that batch only.
-    val contextFaith = gateTarget.christian || (
+    // Owner 2026-12-17: the user's «No es cristiana» is not undone by the context's evidence.
+    val contextFaith = faithOverride != false && (gateTarget.christian || (
         // Owner 2026-12-16 (row 41): the twentieth counts PROVEN Christian songs only — an artist whose genre is not known yet and
         // whose NAME holds a marker («Cristian Castro», «Christian Nodal») no longer switches the secular rule off for the queue.
         if (collection) poolTexts.isNotEmpty() && poolTexts.count { provenChristian(it) } * 20 >= poolTexts.size
         else anchor != null && seedEvidenceChristian(anchor.trackText())
-        )
-    st.writeFor(generation) { if (contextFaith) st.faithSeen = true }
+        ))
+    st.writeFor(generation) {
+        // Owner 2026-12-17: a batch that started before the user's «No es cristiana» does not bring the faith back.
+        if (faithOverride == false) st.faithSeen = false
+        if (contextFaith) st.faithSeen = true
+    }
     val batchFaith = items.isNotEmpty() && items.count { provenChristian(it.trackText()) } * 2 >= items.size
     // Row 999 (owner 2026-12-06): only a seed KNOWN to be secular (most of the context's songs, or the song it continues) is secular;
     // a seed nothing is known about is unknown — before, it was secular, and the proven-Christian songs were the ones turned away.
@@ -798,11 +809,14 @@ internal suspend fun MusicService.exactStyleFilter(
     // still stands it down: iTunes files some Christian artists as «Pop».
     val seedPageSecular = !collection && anchor != null && !seedEvidenceChristian(anchor.trackText()) &&
         ArtistStyleMemory.key(anchor.trackText().primary)?.let { seedStudiedSecular[it] } == true
+    // Owner 2026-12-17: the user's «No es cristiana», or a request for secular music («salsa secular»), is secular whatever the seed says.
     val secularContext = requested == null && !st.faithSeen && (!batchFaith || seedPageSecular) && items.isNotEmpty() &&
-        (seedSecular || seedPageSecular)
+        (seedSecular || seedPageSecular) || faithOverride == false
     // Owner 2026-12-16: what the taste order needs to know of the seed (a request keeps its own rules: nothing is recorded).
     if (requested == null) {
         st.writeFor(generation) { st.seedFaith = if (st.faithSeen) true else if (seedSecular || seedPageSecular) false else st.seedFaith }
+        // Owner 2026-12-17: the user's faith correction stands for the taste order too.
+        if (faithOverride != null) st.writeFor(generation) { st.seedFaith = faithOverride }
     }
     // Flags and counts only (AGENTS.md rule 4): why the secular rule did or did not act on this batch.
     Timber.tag(TAG).i(
@@ -1754,7 +1768,7 @@ internal fun MusicService.exactStyleOnTransition(newItem: MediaItem?, reason: In
  * The songs the gate already queued after the current one are judged again at once and those that no longer
  * fit leave the queue; the user's own list is never touched (only ids the gate let in are judged).
  */
-internal fun MusicService.setExactStyleOverride(override: StyleContinuity.Override?) {
+internal fun MusicService.setExactStyleOverride(override: StyleContinuity.Override?, teach: Boolean = true) {
     val st = exactStyle
     st.override = override
     st.follow.value = st.follow.value?.let { f ->
@@ -1771,7 +1785,7 @@ internal fun MusicService.setExactStyleOverride(override: StyleContinuity.Overri
         .filter { it.mediaId in st.gatedIds }
     val generation = queueGeneration
     scope.launch(SilentHandler) {
-        if (exact != null && artist != null) {
+        if (teach && exact != null && artist != null) {
             withContext(Dispatchers.IO) {
                 runCatching {
                     ArtistStyleMemory.learn(this@setExactStyleOverride, listOf(artist to exact.style, artist to exact.style))
@@ -1793,4 +1807,18 @@ internal fun MusicService.setExactStyleOverride(override: StyleContinuity.Overri
         Timber.tag(TAG).i("STYLE_GATE override re-judged the queued tail: removed=%d of %d", removed, tail.size)
         if (removed > 0 && !player.hasNextMediaItem()) startRadioSeamlessly()
     }
+}
+
+/**
+ * Owner 2026-12-17 («No es cristiana», «que no mezcle lo cristiano con lo secular»): the user's correction of this queue's faith in
+ * «Siguiendo: …». Secular: provably Christian songs leave and stay out (the evidence of later batches does not undo it); Christian:
+ * the queue keeps to the Christian lane. Per queue, like the style correction, whose re-judging of the queued songs it reuses.
+ */
+internal fun MusicService.setExactFaithOverride(christian: Boolean) {
+    val st = exactStyle
+    st.faithOverride = christian
+    st.faithSeen = christian
+    st.seedFaith = christian
+    st.follow.value = st.follow.value?.copy(christian = christian)
+    setExactStyleOverride(st.override, teach = false)
 }

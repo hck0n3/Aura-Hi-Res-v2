@@ -1136,6 +1136,8 @@
     <string name="style_follow_any">Any style</string>
     <string name="style_follow_change">Change to</string>
     <string name="style_follow_cd">Change the style the queue follows</string>
+    <string name="style_follow_not_christian">It\'s not Christian</string>
+    <string name="style_follow_is_christian">It\'s Christian</string>
     <!-- Row 1219: what the smart queue prefers (order only) -->
     <string name="smart_queue_focus_familiar">Familiar</string>
     <string name="smart_queue_focus_balanced">Balanced</string>

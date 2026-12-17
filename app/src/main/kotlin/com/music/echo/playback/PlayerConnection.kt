@@ -182,6 +182,16 @@ class PlayerConnection(
         }
     }
 
+    /** Owner 2026-12-17 — the user's correction of the queue's faith in [styleFollow] («No es cristiana» / «Es cristiana»). */
+    fun setFaithOverride(christian: Boolean) {
+        if (shouldBlockPlaybackChanges?.invoke() == true) return
+        try {
+            service.setExactFaithOverride(christian)
+        } catch (e: Exception) {
+            Timber.tag(TAG).e(e, "Error in setFaithOverride")
+        }
+    }
+
     /** The chip currently steering the autoplay (default = the "related" chip of the live seed). */
     val autoplaySelectedChip: kotlinx.coroutines.flow.StateFlow<AutoplayChip?> = service.autoplaySelectedChip
 

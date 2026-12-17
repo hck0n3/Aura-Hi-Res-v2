@@ -28,6 +28,26 @@ class MusicRequestIntentTest {
         assertEquals("merengue cristiano 2026", MusicRequestIntent.styleQuery(b, "merengue"))
     }
 
+    /** Owner 2026-12-17: «salsa celular» (dictated «secular») came out as Christian salsa; never mix the two. */
+    @Test
+    fun `a secular request is the opposite of a Christian one`() {
+        for (prompt in listOf("salsa secular", "salsa no cristiana", "salsa celular", "salsa sin música cristiana")) {
+            val i = MusicRequestIntent.parse(prompt)
+            assertEquals(prompt, setOf("salsa"), i.styles)
+            assertTrue(prompt, i.secular)
+            assertFalse(prompt, i.christian)
+            assertTrue(prompt, i.checkable)
+            assertEquals(prompt, "salsa", MusicRequestIntent.styleQuery(i, "salsa"))
+        }
+        assertEquals("salsa", MusicRequestIntent.parse("salsa no cristiana").cleanPrompt)
+        val christian = MusicRequestIntent.parse("salsa cristiana")
+        assertTrue(christian.christian)
+        assertFalse(christian.secular)
+        // «celular» is «secular» only right after a style: a phone is still a phone.
+        assertFalse(MusicRequestIntent.parse("canciones para el celular").secular)
+        assertFalse(MusicRequestIntent.parse("reggaeton cristiano").secular)
+    }
+
     @Test
     fun `whole words only - trap is not rap, popular is not pop`() {
         assertEquals(setOf("trap"), MusicRequestIntent.parse("ponme trap latino").styles)
@@ -173,6 +193,18 @@ class MusicRequestStyleGateTest {
         val relaxed = MusicRequestStyleGate.judgeWithFallback(intent, cands, emptySet(), emptySet(), k, target = 3)
         assertEquals(listOf("1", "2", "3"), relaxed.keptIds) // tiny KNOWN artist and another KNOWN style stay out
         assertTrue(relaxed.relaxed > 0)
+    }
+
+    /** Owner 2026-12-17: a secular request leaves out the artists iTunes files as Christian; a name alone proves nothing (row 41). */
+    @Test
+    fun `a secular request leaves provably Christian artists out`() {
+        val k = MusicRequestStyleGate.Knowledge.EMPTY.copy(genres = mapOf("salsero cristiano" to "Christian & Gospel"))
+        val cands = listOf(cand("1", "Mi salsa", "Salsero Cristiano"), cand("2", "Otra salsa", "Christian Nodal"))
+        val secular = MusicRequestStyleGate.judge(MusicRequestIntent.parse("salsa secular"), cands, emptySet(), emptySet(), k, minMatches = 1)
+        assertEquals(1, secular.excluded)
+        assertFalse("1" in secular.keptIds)
+        val plain = MusicRequestStyleGate.judge(MusicRequestIntent.parse("salsa"), cands, emptySet(), emptySet(), k, minMatches = 1)
+        assertEquals(0, plain.excluded)
     }
 
     @Test

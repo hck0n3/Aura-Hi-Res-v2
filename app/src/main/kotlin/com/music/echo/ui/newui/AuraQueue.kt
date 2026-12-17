@@ -1167,6 +1167,7 @@ fun AuraQueue(
                                                 AuraStyleFollowRow(
                                                     follow = styleFollow,
                                                     onOverride = { playerConnection.setStyleOverride(it) },
+                                                    onFaith = { playerConnection.setFaithOverride(it) },
                                                     modifier = Modifier.padding(top = 8.dp),
                                                 )
                                             }

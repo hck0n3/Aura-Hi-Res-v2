@@ -1041,6 +1041,8 @@
     <string name="style_follow_any">Cualquier estilo</string>
     <string name="style_follow_change">Cambiar a</string>
     <string name="style_follow_cd">Cambiar el estilo que sigue la cola</string>
+    <string name="style_follow_not_christian">No es cristiana</string>
+    <string name="style_follow_is_christian">Es cristiana</string>
     <!-- Fila 1219: qué prefiere la cola inteligente (solo el orden) -->
     <string name="smart_queue_focus_familiar">Conocidas</string>
     <string name="smart_queue_focus_balanced">Equilibrado</string>

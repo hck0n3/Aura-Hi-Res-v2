@@ -38,6 +38,8 @@ object StyleContinuity {
         val era: iad1tya.echo.music.playlistimport.MusicRequestEra.Range? = null,
         /** Styles the request ruled out («sin reggaetón»). Carried only: it never makes the target [active] nor changes a lane. */
         val excluded: Set<String> = emptySet(),
+        /** Owner 2026-12-17: the request asked for secular music («salsa secular»): provably Christian songs stay out of its queue. */
+        val secular: Boolean = false,
     ) {
         val families: Set<String> = styles.orEmpty().mapNotNull { MusicStyle.familyOf(it) }.toSet()
         /** Row 503: [families] plus the neighbourhood the queue may widen into ([MusicStyle.neighbourFamilies]). */

@@ -757,7 +757,8 @@ object AiPlaylistGenerator {
         // como rechazo duro cuando se pide explícitamente (MusicRequestMoods.requiresChristianContent),
         // pero esta ruta (con IA) nunca lo comprobaba — solo se lo pedía al modelo en el prompt, sin
         // verificar después. Ver el gate en [resolveBounded].
-        val requireChristian = MusicRequestMoods.requiresChristianContent(prompt)
+        // Owner 2026-12-17: «salsa no cristiana» names the faith only to rule it out.
+        val requireChristian = MusicRequestMoods.requiresChristianContent(prompt) && !MusicRequestIntent.parse(prompt).secular
         val proposed = filterTracksForSoloArtist(spec.tracks, soloArtist)
         val firstPass = resolveBounded(database, proposed, soloArtist, target, requireChristian, onResolveProgress)
         var ordered = firstPass.distinctBy { it.id }.take(target)
@@ -1014,7 +1015,7 @@ object AiPlaylistGenerator {
         // verificación hoy — ahí sí hace falta este filtro. Solo se activa si la petición lo
         // menciona: sin la palabra, sigue sin haber ningún filtro extra ("puede poner lo que
         // considere mejor").
-        val requireChristian = MusicRequestMoods.requiresChristianContent(prompt) || intent.christian
+        val requireChristian = !intent.secular && (MusicRequestMoods.requiresChristianContent(prompt) || intent.christian)
         // Fila 361: the words alone dropped most real Christian songs (Redimi2, Alex Campos say neither "Dios"
         // nor "Jesús" in their titles). An artist iTunes files as Christian & Gospel, or whose Last.fm tags say
         // worship/gospel, counts too. Snapshots read once, lazily (memory reads, no network).
