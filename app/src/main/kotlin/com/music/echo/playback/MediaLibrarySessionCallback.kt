@@ -227,6 +227,27 @@ constructor(
     }
 
     /**
+     * Owner 2026-12-17 (car, «me salta las canciones»): media3 runs a media key (steering wheel, headset, car head unit) as its
+     * own notification controller, so the START_CAUSE line above says this app's package for it. This line keeps who really
+     * sent the key (package and key name only). Handling is unchanged: false = media3's default.
+     */
+    override fun onMediaButtonEvent(
+        session: MediaSession,
+        controllerInfo: MediaSession.ControllerInfo,
+        intent: android.content.Intent,
+    ): Boolean {
+        val key = androidx.core.content.IntentCompat.getParcelableExtra(
+            intent, android.content.Intent.EXTRA_KEY_EVENT, android.view.KeyEvent::class.java,
+        )
+        if (key != null && key.action == android.view.KeyEvent.ACTION_DOWN && key.repeatCount == 0) {
+            timber.log.Timber.tag("PLAYBACK").i(
+                "MEDIA_KEY %s from=%s", android.view.KeyEvent.keyCodeToString(key.keyCode), controllerInfo.packageName,
+            )
+        }
+        return false
+    }
+
+    /**
      * 🔴 OWNER REPORT (2026-09-16): *"de la nada Aura se dispara reproduciendo a veces, eso pasa de manera
      * aleatoria"*. He has not spotted a pattern, and the code offers more than one door: an external PLAY
      * accepted after the veto above was dropped (it is dropped permanently the first time the app is
