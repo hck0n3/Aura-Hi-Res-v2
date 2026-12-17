@@ -51,7 +51,9 @@ class AndroidAutoLocalMusicGuardTest {
 
     @Test
     fun `browse ids keep a local song id whole`() {
-        assertTrue(cb.contains("val path = mediaItems.firstOrNull()?.mediaId?.let(AutoBrowsePath::segments)"))
+        // Audit phase 1 (2026-12-17): the id is the tapped item's, or a voice query turned into a search id; still segments().
+        assertTrue(cb.contains("val firstMediaId = voiceQuery?.let { \"\${MusicService.SEARCH}/\$it/\" } ?: mediaItems.firstOrNull()?.mediaId"))
+        assertTrue(cb.contains("val path = firstMediaId?.let(AutoBrowsePath::segments)"))
         assertTrue(cb.contains("val path = AutoBrowsePath.segments(mediaId)"))
         assertFalse(cb.contains(".split(\"/\")"))
     }

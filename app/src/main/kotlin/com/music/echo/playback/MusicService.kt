@@ -10027,6 +10027,23 @@ class MusicService :
      * stale (a subscriber who only used Android Auto for days has no fresh verification), so the license is checked once more
      * online, the way the screen's gate does it: playback resumes if it is valid, and only otherwise the user is told why.
      */
+    /**
+     * Audit phase 1 (2026-12-17): while casting, Play/Pause from outside the app (notification, lock screen, headset, car,
+     * watch, widget) drives the TV like the in-app button does (PlayerConnection). The local player only mirrors the TV and
+     * onPlayWhenReadyChanged pauses it again, so without this the press did nothing. Returns false when not casting.
+     */
+    internal fun toggleCastPlaybackIfCasting(): Boolean {
+        val cast = castConnectionHandler ?: return false
+        if (cast.isCasting.value != true) return false
+        if (cast.castIsPlaying.value) {
+            cast.pause()
+        } else if (!iad1tya.echo.music.license.LicenseManager.playbackBlocked(this)) {
+            cast.play()
+        }
+        Timber.tag(TAG).i("START_CAUSE=external_cast_toggle")
+        return true
+    }
+
     private fun refuseUnlicensedPlayback(): Boolean {
         if (!iad1tya.echo.music.license.LicenseManager.playbackBlocked(this)) return false
         Timber.tag(TAG).i("START_CAUSE=blocked_license")
@@ -13841,7 +13858,9 @@ class MusicService :
         }
         when (intent?.action) {
             MusicWidgetReceiver.ACTION_PLAY_PAUSE -> {
-                if (player.isPlaying) {
+                if (toggleCastPlaybackIfCasting()) {
+                    // Casting: the TV plays or pauses (audit phase 1).
+                } else if (player.isPlaying) {
                     player.pause()
                 } else if (iad1tya.echo.music.devicesync.RemotePlayback.playing.value && iad1tya.echo.music.devicesync.RemotePlayback.pause()) {
                     // Registry 786: the controlled device is playing, so the widget's tap pauses IT (this player is only its mirror).

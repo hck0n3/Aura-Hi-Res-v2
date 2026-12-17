@@ -147,6 +147,12 @@ constructor(
         ) {
             return SessionResult.RESULT_ERROR_PERMISSION_DENIED
         }
+        // Audit phase 1 (2026-12-17): while casting, an external Play/Pause goes to the TV, not to the local mirror.
+        if (playerCommand == androidx.media3.common.Player.COMMAND_PLAY_PAUSE && this::service.isInitialized &&
+            service.toggleCastPlaybackIfCasting()
+        ) {
+            return SessionResult.RESULT_ERROR_PERMISSION_DENIED
+        }
         if (PHANTOM_PLAY_VETO_ENABLED &&
             playerCommand == androidx.media3.common.Player.COMMAND_PLAY_PAUSE &&
             this::service.isInitialized &&
@@ -605,7 +611,13 @@ constructor(
             // reaches onSetMediaItems).
             if (this@MediaLibrarySessionCallback::service.isInitialized) service.onControllerSelectedItem()
             val defaultResult = MediaItemsWithStartPosition(emptyList(), startIndex, startPositionMs)
-            val path = mediaItems.firstOrNull()?.mediaId?.let(AutoBrowsePath::segments)
+            // Audit phase 1 (2026-12-17): a voice «play X on Aura» (Assistant / Android Auto) arrives as ONE item with an empty
+            // mediaId and the words in requestMetadata.searchQuery. It fell to `else -> defaultResult` (nothing played, and the
+            // empty list replaced the queue). It now runs the same search as a tapped search result, starting at result #0.
+            val voiceQuery = mediaItems.firstOrNull()?.takeIf { it.mediaId.isBlank() }
+                ?.requestMetadata?.searchQuery?.trim()?.takeIf { it.isNotEmpty() }
+            val firstMediaId = voiceQuery?.let { "${MusicService.SEARCH}/$it/" } ?: mediaItems.firstOrNull()?.mediaId
+            val path = firstMediaId?.let(AutoBrowsePath::segments)
                 ?: return@future defaultResult
 
             // Tell the service which persistent-shuffle bucket this EXTERNAL queue belongs to, before the
@@ -745,10 +757,10 @@ constructor(
 
                 MusicService.SEARCH -> {
                     val songId = path.lastOrNull() ?: return@future defaultResult
-                    val searchQuery = mediaItems.firstOrNull()?.mediaId
-                        ?.removePrefix("${MusicService.SEARCH}/")
-                        ?.removeSuffix("/$songId")
-                        ?.takeIf { it.isNotBlank() }
+                    val searchQuery = firstMediaId.orEmpty()
+                        .removePrefix("${MusicService.SEARCH}/")
+                        .removeSuffix("/$songId")
+                        .takeIf { it.isNotBlank() }
                         ?: return@future defaultResult
                     
                     val searchResults = mutableListOf<Song>()
@@ -818,7 +830,7 @@ constructor(
                     // user never picked. The tapped id is the one fact the car sent us: look it up (it was
                     // written to Room when the results were served; YouTube.queue as a last resort) and
                     // make it the start of the queue, keeping the other results after it.
-                    if (searchResults.none { it.id == songId }) {
+                    if (songId.isNotEmpty() && searchResults.none { it.id == songId }) {
                         val tapped = database.song(songId).first() ?: runCatching {
                             YouTube.queue(listOf(songId)).getOrNull()?.firstOrNull()?.let { item ->
                                 withContext(Dispatchers.IO) { database.insert(item.toMediaMetadata()) }
