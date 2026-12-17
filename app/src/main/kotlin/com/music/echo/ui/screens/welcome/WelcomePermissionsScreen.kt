@@ -81,7 +81,7 @@ import kotlinx.coroutines.launch
  * install sees it ([WelcomeFlow.showPermissionsStep]); for everybody else it is a pure pass-through.
  *
  * One card per runtime permission Aura uses on this Android release, each with its reason, «Permitir» (the system
- * dialog) and «Ahora no». A permission never blocks; only the song.link links do (row 1610), where Android can report them.
+ * dialog) and «Ahora no». Nothing here blocks: «Continuar» is always enabled, whatever was answered.
  */
 @Composable
 fun WelcomePermissionsGate(appContent: @Composable () -> Unit) {
@@ -172,13 +172,18 @@ private fun WelcomePermissionsScreen() {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    // Owner 2026-12-17 (row 1610): «cuando instalen la app y esté pidiendo los permisos tenga que pasar por este paso, hasta que
-    // sí o sí Aura pueda abrir esos link» — song.link / album.link / odesli.co in Android's «Abrir de forma predeterminada»,
-    // REQUIRED: «Continuar» stays off until all three are Aura's. Only where Android can say (12+, not a TV): elsewhere there
-    // is no page to send the user to, and the step must never lock the welcome.
+    // Owner 2026-12-17 (rows 1610/1611): song.link / album.link / odesli.co in Android's «Abrir de forma predeterminada», asked
+    // FIRST on this step. It can be skipped («que deje omitir el paso»): some phones' page cannot tick another site's links,
+    // and the welcome must never lock anyone out. Only where Android can say (12+, not a TV or a car).
     val songLinksState = { OpenLinkServices.linkState(context, OpenLinkServices.SONG_LINK_HOSTS) }
-    val showSongLinks = remember { !DeviceForm.isTelevision(context) && songLinksState() != OpenLinkServices.LinkState.UNKNOWN }
+    val showSongLinks = remember { !DeviceForm.isTvOrCar(context) && songLinksState() != OpenLinkServices.LinkState.UNKNOWN }
     var songLinksOn by remember { mutableStateOf(songLinksState() == OpenLinkServices.LinkState.ALL) }
+    var songLinksSkipped by rememberSaveable { mutableStateOf(false) }
+    // Opened for a result and WITHOUT a new task (like the battery page), so «Atrás» comes back to Aura.
+    val songLinksLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        songLinksOn = songLinksState() == OpenLinkServices.LinkState.ALL
+        if (!songLinksOn) songLinksSkipped = true
+    }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) songLinksOn = songLinksState() == OpenLinkServices.LinkState.ALL
@@ -186,11 +191,18 @@ private fun WelcomePermissionsScreen() {
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    val canContinue = !showSongLinks || songLinksOn
 
     fun allowSongLinks() {
         ActionLog.tap(ActionId.WELCOME_PERM_ALLOW)
-        iad1tya.echo.music.ui.screens.openAppOpenByDefaultSettings(context)
+        val pkg = Uri.parse("package:${context.packageName}")
+        runCatching { songLinksLauncher.launch(Intent(Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS, pkg)) }
+            .recoverCatching { songLinksLauncher.launch(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg)) }
+            .onFailure { songLinksSkipped = true }
+    }
+
+    fun notNowSongLinks() {
+        ActionLog.tap(ActionId.WELCOME_PERM_NOT_NOW)
+        songLinksSkipped = true
     }
 
     fun allowBattery() {
@@ -219,7 +231,6 @@ private fun WelcomePermissionsScreen() {
     }
 
     fun continueOn() {
-        if (!canContinue) return
         ActionLog.tap(ActionId.WELCOME_PERM_CONTINUE)
         val notificationsDeclined = WelcomeFlow.Permission.NOTIFICATIONS in cards &&
             !isGranted(context, WelcomeFlow.Permission.NOTIFICATIONS)
@@ -237,15 +248,11 @@ private fun WelcomePermissionsScreen() {
             WelcomePortadaScreen(
                 art = WelcomePortadaArt.Permissions,
                 bottomBar = {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        if (!canContinue) SongLinksNeededHint()
-                        WelcomePillButton(
-                            text = stringResource(R.string.welcome_continue),
-                            onClick = { continueOn() },
-                            modifier = Modifier.fillMaxWidth(),
-                            enabled = canContinue,
-                        )
-                    }
+                    WelcomePillButton(
+                        text = stringResource(R.string.welcome_continue),
+                        onClick = { continueOn() },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 },
             ) {
                 WelcomeStepIndicator(WelcomeFlow.Step.PERMISSIONS)
@@ -258,7 +265,7 @@ private fun WelcomePermissionsScreen() {
                         .padding(horizontal = 14.dp),
                 ) {
                     if (showSongLinks) {
-                        SongLinksRow(granted = songLinksOn, onAllow = { allowSongLinks() }, modifier = Modifier.padding(vertical = 13.dp))
+                        SongLinksRow(granted = songLinksOn, skipped = songLinksSkipped, onNotNow = { notNowSongLinks() }, onAllow = { allowSongLinks() }, modifier = Modifier.padding(vertical = 13.dp))
                         HorizontalDivider(color = AuraPalette.SurfaceLine, thickness = 0.5.dp)
                     }
                     cards.forEachIndexed { index, card ->
@@ -322,6 +329,8 @@ private fun WelcomePermissionsScreen() {
                 if (showSongLinks) {
                     SongLinksRow(
                         granted = songLinksOn,
+                        skipped = songLinksSkipped,
+                        onNotNow = { notNowSongLinks() },
                         onAllow = { allowSongLinks() },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -367,10 +376,8 @@ private fun WelcomePermissionsScreen() {
             Spacer(Modifier.height(12.dp))
             HorizontalDivider(color = AuraPalette.SurfaceLine, thickness = 0.5.dp)
             Spacer(Modifier.height(12.dp))
-            if (!canContinue) SongLinksNeededHint()
             Button(
                 onClick = { continueOn() },
-                enabled = canContinue,
                 modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth(),
                 shape = AuraShapes.Pill,
                 colors = ButtonDefaults.buttonColors(
@@ -403,7 +410,7 @@ private fun PermissionRowBody(
     reason: Int,
     granted: Boolean,
     isSkipped: Boolean,
-    onNotNow: (() -> Unit)?,
+    onNotNow: () -> Unit,
     onAllow: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -458,7 +465,7 @@ private fun PermissionRowBody(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
             ) {
-                if (!isSkipped && onNotNow != null) {
+                if (!isSkipped) {
                     TextButton(onClick = onNotNow) {
                         Text(stringResource(R.string.welcome_permission_not_now))
                     }
@@ -478,26 +485,16 @@ private fun PermissionRowBody(
     }
 }
 
-/** Row 1610: the required song.link step — no «Ahora no»; «Permitir» opens Android's «Abrir de forma predeterminada». */
+/** Rows 1610/1611: the song.link step, first on the list; «Permitir» opens Android's «Abrir de forma predeterminada». */
 @Composable
-private fun SongLinksRow(granted: Boolean, onAllow: () -> Unit, modifier: Modifier = Modifier) = PermissionRowBody(
-    icon = R.drawable.link,
-    title = R.string.welcome_permission_song_links,
-    reason = R.string.welcome_permission_song_links_reason,
-    granted = granted,
-    isSkipped = false,
-    onNotNow = null,
-    onAllow = onAllow,
-    modifier = modifier,
-)
-
-/** Row 1610: why «Continuar» is off. */
-@Composable
-private fun SongLinksNeededHint() {
-    Text(
-        text = stringResource(R.string.welcome_permission_song_links_needed),
-        style = MaterialTheme.typography.bodySmall,
-        color = AuraPalette.OnGroundMuted,
-        modifier = Modifier.padding(bottom = 8.dp),
+private fun SongLinksRow(granted: Boolean, skipped: Boolean, onNotNow: () -> Unit, onAllow: () -> Unit, modifier: Modifier = Modifier) =
+    PermissionRowBody(
+        icon = R.drawable.link,
+        title = R.string.welcome_permission_song_links,
+        reason = R.string.welcome_permission_song_links_reason,
+        granted = granted,
+        isSkipped = skipped,
+        onNotNow = onNotNow,
+        onAllow = onAllow,
+        modifier = modifier,
     )
-}
