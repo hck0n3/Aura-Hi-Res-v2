@@ -164,16 +164,19 @@ class InfiniteQueueSeedLaneTest {
 
     @Test
     fun `the artist's own titles prove the faith with half of them, never by a name`() {
-        assertTrue(SeedArtistStudy.christianCatalogue(listOf("Gloria a Dios", "Cristo vive", "Flow")))
-        assertTrue("a title that starts with the name of Jesus", SeedArtistStudy.christianCatalogue(listOf("Jesús es mi rey", "Flow")))
+        assertTrue(SeedArtistStudy.christianCatalogue(listOf("Gloria a Dios", "Cristo vive", "Flow", "Dale")))
+        assertTrue("a title that starts with the name of Jesus", SeedArtistStudy.christianCatalogue(listOf("Jesús es mi rey", "Cristo vive", "Flow", "Dale")))
+        // Row 1615 (owner 2026-12-17: «exige mínimo 4 títulos»): fewer than 4 titles never prove the faith.
+        assertFalse(SeedArtistStudy.christianCatalogue(listOf("Jesús es mi rey", "Flow")))
+        assertFalse(SeedArtistStudy.christianCatalogue(listOf("Gloria a Dios", "Cristo vive", "Flow")))
         assertFalse(SeedArtistStudy.christianCatalogue(listOf("Gloria a Dios", "Flow", "Dale", "Pa' la calle")))
         assertFalse("names", SeedArtistStudy.christianCatalogue(listOf("Christian Nodal - Adiós amor", "Cristian Castro - Azul")))
         assertFalse("a place", SeedArtistStudy.christianCatalogue(listOf("En vivo desde San Cristóbal", "Dale")))
         // second review M-b: a faith credit keeps its marker, a name in a credit does not count, «Christian Rap» says the faith
-        assertTrue(SeedArtistStudy.christianCatalogue(listOf("Victoria (Con Jesús)", "Dale")))
-        assertTrue(SeedArtistStudy.christianCatalogue(listOf("Mi refugio (Contigo Cristo)", "Dale")))
+        assertTrue(SeedArtistStudy.christianCatalogue(listOf("Victoria (Con Jesús)", "Gloria a Dios", "Dale", "Flow")))
+        assertTrue(SeedArtistStudy.christianCatalogue(listOf("Mi refugio (Contigo Cristo)", "Gloria a Dios", "Dale", "Flow")))
         assertFalse(SeedArtistStudy.christianCatalogue(listOf("Adiós (feat. Christian Nodal)", "Dale")))
-        assertTrue(SeedArtistStudy.christianCatalogue(listOf("Christian Rap Mix", "Dale")))
+        assertTrue(SeedArtistStudy.christianCatalogue(listOf("Christian Rap Mix", "Gloria a Dios", "Dale", "Flow")))
     }
 
     @Test

@@ -149,9 +149,14 @@ object SeedArtistStudy {
         if (GenreLane.laneOf(" " + m.value.replace(NAMES, " ")) == GenreLane.CHRISTIAN) m.value else " "
     }
 
-    /** Pure: the artist's own titles prove the faith with the share a collection needs (half of them say so, row 554). */
+    /**
+     * Pure: the artist's own titles prove the faith with the share a collection needs (half of them say so, row 554), and only
+     * from [MIN_CATALOGUE_TITLES] titles on (row 1615, owner 2026-12-17: one title of two made a secular salsero Christian).
+     */
     fun christianCatalogue(texts: List<String>): Boolean =
-        texts.isNotEmpty() && texts.count { ownWordsChristian(it) } * 2 >= texts.size
+        texts.size >= MIN_CATALOGUE_TITLES && texts.count { ownWordsChristian(it) } * 2 >= texts.size
+
+    const val MIN_CATALOGUE_TITLES = 4
 
     /** Pure: [text] (a title and its album) says the faith in its own words; a name or a credit that names one never does (row 41). */
     fun ownWordsChristian(text: String): Boolean =
