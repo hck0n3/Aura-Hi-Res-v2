@@ -36,7 +36,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Contrast
-import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -198,7 +197,7 @@ val PaletteColors = listOf(
 fun ThemeScreen(
     navController: NavController,
 ) {
-    val (darkMode, onDarkModeChange) = rememberEnumPreference(DarkModeKey, DarkMode.AUTO)
+    val (_, onDarkModeChange) = rememberEnumPreference(DarkModeKey, DarkMode.AUTO)
     // Aura forces the app dark (MainActivity), so the two light-capable modes below cannot take effect.
     // They are DISABLED rather than hidden: hiding them would leave a user who is on Claro looking at a row where nothing is selected, or — worse — at
     // Oscuro/AMOLED as if he had chosen one of them. Dimmed + a line of prose keeps the stored choice
@@ -361,25 +360,15 @@ fun ThemeScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     // Owner 2026-12-02 («los ajustes que no hacen nada, elimínalos»): «Tema del sistema» and «Light» are gone —
                     // Aura is always drawn dark, so both cards were permanently disabled.
-                    Row(
+                    // Owner 2026-12-17 (phase 0 cleanup): «Dark» only switched AMOLED off (the app is always dark), so the
+                    // two cards became one AMOLED card that toggles on and off.
+                    ThemeModeCard(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        ThemeModeCard(
-                            modifier = Modifier.weight(1f),
-                            title = "Dark",
-                            icon = Icons.Rounded.DarkMode,
-                            isSelected = darkMode == DarkMode.ON && !pureBlack,
-                            onClick = { onDarkModeChange(DarkMode.ON); onPureBlackChange(false) }
-                        )
-                        ThemeModeCard(
-                            modifier = Modifier.weight(1f),
-                            title = "AMOLED",
-                            icon = Icons.Rounded.Contrast,
-                            isSelected = pureBlack,
-                            onClick = { onDarkModeChange(DarkMode.ON); onPureBlackChange(true) }
-                        )
-                    }
+                        title = "AMOLED",
+                        icon = Icons.Rounded.Contrast,
+                        isSelected = pureBlack,
+                        onClick = { onPureBlackChange(!pureBlack) }
+                    )
 
                 }
             }

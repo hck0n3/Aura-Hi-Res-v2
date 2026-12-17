@@ -3064,8 +3064,8 @@ Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/ThemeScreen.kt`
 | Modo de tema (encabezado de sección) | Ajustes > Apariencia > Tema | ThemeScreen.kt:262 | informativo | — | siempre |
 | Tema del sistema (tarjeta) | Ajustes > Apariencia > Tema | ThemeScreen.kt:275 | acción primaria (selección exclusiva) | ocasional | siempre |
 | Light (hardcoded) (tarjeta) | Ajustes > Apariencia > Tema | ThemeScreen.kt:285 | acción primaria (selección exclusiva) | ocasional | siempre |
-| Dark (hardcoded) (tarjeta) | Ajustes > Apariencia > Tema | ThemeScreen.kt:297 | acción primaria (selección exclusiva) | ocasional | siempre |
-| AMOLED (hardcoded) (tarjeta) — activa además negro puro en el minirreproductor | Ajustes > Apariencia > Tema | ThemeScreen.kt:304 | acción primaria (selección exclusiva) | ocasional | siempre |
+| ~~Dark (hardcoded) (tarjeta)~~ | Ajustes > Apariencia > Tema | — | 🗑️ quitada 2026-12-17 (fase 0, elegida por el dueño): solo apagaba AMOLED; ahora lo hace la tarjeta AMOLED al tocarla otra vez | — | — |
+| AMOLED (hardcoded) (tarjeta) — se enciende y se apaga al tocarla (2026-12-17) | Ajustes > Apariencia > Tema | ThemeScreen.kt | conmutador | ocasional | siempre |
 | Paleta de colores (encabezado) | Ajustes > Apariencia > Tema | ThemeScreen.kt:323 | informativo | — | siempre |
 | 44 muestras de color (una fila de control por muestra) — ver lista abajo | Ajustes > Apariencia > Tema | ThemeScreen.kt:347 (bucle) / definidas en ThemeScreen.kt:129-177 | acción primaria (selección exclusiva) | ocasional | siempre |
 | Intensidad del color (encabezado + texto explicativo variable) | Ajustes > Apariencia > Tema | ThemeScreen.kt:425 | informativo | — | siempre; el texto cambia si hay preset activo / si no hay color elegido |
