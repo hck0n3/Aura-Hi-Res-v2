@@ -1436,7 +1436,7 @@ class HomeViewModel @Inject constructor(
         is iad1tya.echo.music.db.entities.Playlist -> id in d.playlists
     }
 
-    /** Owner 2026-12-17: what Home shows now, without what [d] dislikes (a shelf left empty is dropped). */
+    /** Owner 2026-12-17: what Home shows now, without what [d] dislikes. */
     private fun pruneDisliked(d: iad1tya.echo.music.dislike.DislikeStore.Disliked) {
         quickPicks.value = quickPicks.value?.filterNot { it.dislikedIn(d) }
         recentlyPlayed.value = recentlyPlayed.value?.filterNot { it.dislikedIn(d) }
@@ -1448,9 +1448,23 @@ class HomeViewModel @Inject constructor(
             ?.filterNot { it.title.dislikedIn(d) }
             ?.map { it.copy(items = it.items.filterDisliked(d)) }
             ?.filter { it.items.isNotEmpty() }
-        homePage.value = homePage.value?.let { page ->
-            page.copy(sections = page.sections.map { it.copy(items = it.items.filterDisliked(d)) }.filter { it.items.isNotEmpty() })
+        // Sections keep their places (ytmShelves.usedSections indexes them); an emptied one shows nothing.
+        homePage.value = homePage.value?.let { page -> page.copy(sections = page.sections.map { it.copy(items = it.items.filterDisliked(d)) }) }
+        previousHomePage.value = previousHomePage.value?.let { page ->
+            page.copy(sections = page.sections.map { it.copy(items = it.items.filterDisliked(d)) })
         }
+        ytmShelves.value = ytmShelves.value?.let { y ->
+            y.copy(
+                forYou = y.forYou.filterNot { it.dislikedIn(d) },
+                listenAgain = y.listenAgain.filterDisliked(d),
+                mixes = y.mixes.filterDisliked(d),
+                discover = y.discover.map { it.filterDisliked(d) },
+            )
+        }
+        dailyMixes.value = dailyMixes.value
+            ?.filterNot { it.seed.dislikedIn(d) }
+            ?.map { mix -> mix.copy(items = mix.items.filterNot { listOf(it.recommendation).filterDisliked(d).isEmpty() }) }
+            ?.filter { it.items.isNotEmpty() }
         newFromArtists.value = newFromArtists.value?.filterDisliked(d)?.filterIsInstance<AlbumItem>()
         musicVideos.value = musicVideos.value?.filterDisliked(d)?.filterIsInstance<SongItem>()
         accountPlaylists.value = accountPlaylists.value?.filterNot { it.id in d.playlists }

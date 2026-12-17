@@ -762,8 +762,6 @@
     <string name="widget_recognizer_channel_desc">Muestra una notificación mientras identifica una canción desde el widget</string>
     <string name="widget_recognizer_notification_text">Grabando audio para identificar la canción…</string>
     <string name="widget_playlists">Listas de reproducción</string>
-    <string name="widget_playlists_description">Accesos directos a listas con controles del minirreproductor</string>
-    <string name="choose_something_below">Elige algo de abajo</string>
     <string name="logs">Registros</string>
     <string name="logs_desc">Consulta, copia y comparte diagnósticos. Al compartir se envían todos los tipos de registro (app, fallo, salidas del sistema, reproducción).</string>
     <string name="app_log">Registro de la app</string>
