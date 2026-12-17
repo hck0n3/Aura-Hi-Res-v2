@@ -392,7 +392,7 @@ internal fun MusicService.scheduleCrossfade() {
                 // Row 1609 (owner 2026-12-17, «mezclar siempre»): an album in order is mixed like any other pair now.
                 gaplessBypass = crossfadeGapless && isNextItemGapless()
             )
-        }
+        } ?: "sleep-after-song".takeIf { secondaryPlayer != null && sleepTimerEndsWithSong(player.currentMediaItem?.mediaId) }
         val keepPreload = secondaryPlayer != null && dropReason == null
         if (dropReason != null) {
             // Row 1260: why the buffered incoming player is thrown away, and how close to the fade (ids/numbers only).
@@ -453,6 +453,7 @@ internal fun MusicService.scheduleCrossfade() {
     }
 
     val targetMediaId = player.currentMediaItem?.mediaId
+    if (sleepTimerEndsWithSong(targetMediaId)) return
 
     // PER-SONG TAIL MEMORY: if a previous play measured this song's trailing silence, anchor the
     // trigger at (musical end - fade window) instead of (file end - fade window) — the decay covers
@@ -778,6 +779,7 @@ internal fun MusicService.onTailSilenceDetected() {
 internal fun MusicService.startCrossfade() {
     if (isCrossfading) return
     if (manualDjPending != null) return // row 1342: a manual skip is fading this song out; the skip, not a crossfade, ends it
+    if (sleepTimerEndsWithSong(player.currentMediaItem?.mediaId)) return
     // Tail detection's job is done the moment any fade actually starts (either path) — disarm.
     playerSilenceProcessors[player]?.tailDetectEnabled = false
 

@@ -2177,15 +2177,26 @@ class MusicService :
         cancelSleepTimer()
         sleepAfterSongId = id
         _sleepTimerAfterSong.value = true
+        // The crossfade already scheduled out of this song is dropped: see [sleepTimerEndsWithSong].
+        if (!isCrossfading) scheduleCrossfade()
     }
 
     fun cancelSleepTimer() {
+        val endedWithSong = sleepAfterSongId != null
         sleepTimerJob?.cancel()
         sleepTimerJob = null
         sleepAfterSongId = null
         _sleepTimerEndsAt.value = null
         _sleepTimerAfterSong.value = false
+        if (endedWithSong && !isCrossfading) scheduleCrossfade()
     }
+
+    /**
+     * Main thread. The «end of this song» timer is armed for [mediaId]: nothing crossfades out of that song, so it plays
+     * whole and the player's own advance pauses ([checkSleepTimerAfterSong]). A crossfade used to fire the timer when the
+     * blend STARTED (the swap runs [applyAutoAdvanceSideEffects]), cutting the song's last seconds.
+     */
+    internal fun sleepTimerEndsWithSong(mediaId: String?): Boolean = mediaId != null && sleepAfterSongId == mediaId
 
     private fun fireSleepTimer() {
         cancelSleepTimer()
