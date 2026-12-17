@@ -3223,7 +3223,6 @@ private fun PeqGraphEditor(
                 .fillMaxWidth()
                 .height(peqGraphHeight)
                 .clip(MaterialTheme.shapes.large)
-                .background(MaterialTheme.colorScheme.surfaceContainerLowest)
                 .then(if (enabled) Modifier else Modifier.graphicsLayer { alpha = 0.4f }),
         ) {
             underlay()
