@@ -80,17 +80,46 @@ class WaveSeekBins(capacity: Int = MAX_BINS) {
             val lastFrame = (((binEndUs - startUs) * sampleRate + 999_999L) / 1_000_000L).toInt()
                 .coerceIn(frame + 1, frames)
             var peak = 0f
-            var f = frame
-            while (f < lastFrame) {
-                var i = from + f * frameBytes
-                var c = 0
-                while (c < channels) {
-                    val s = sampleAbs(buffer, i, encoding)
-                    if (s > peak) peak = s
-                    i += bytesPerSample
-                    c++
+            var i = from + frame * frameBytes
+            val end = from + lastFrame * frameBytes
+            when (encoding) {
+                C.ENCODING_PCM_16BIT -> {
+                    var top = 0
+                    while (i < end) {
+                        val v = ((buffer.get(i).toInt() and 0xFF) or (buffer.get(i + 1).toInt() shl 8)).toShort().toInt()
+                        val a = if (v < 0) -v else v
+                        if (a > top) top = a
+                        i += 2
+                    }
+                    peak = top / 32768f
                 }
-                f++
+                C.ENCODING_PCM_24BIT -> {
+                    var top = 0
+                    while (i < end) {
+                        val v = (buffer.get(i).toInt() and 0xFF) or
+                            ((buffer.get(i + 1).toInt() and 0xFF) shl 8) or
+                            (buffer.get(i + 2).toInt() shl 16)
+                        val a = if (v < 0) -v else v
+                        if (a > top) top = a
+                        i += 3
+                    }
+                    peak = top / 8_388_608f
+                }
+                C.ENCODING_PCM_32BIT -> {
+                    var top = 0L
+                    while (i < end) {
+                        val a = kotlin.math.abs(littleEndianInt(buffer, i).toLong())
+                        if (a > top) top = a
+                        i += 4
+                    }
+                    peak = (top / 2_147_483_648.0).toFloat()
+                }
+                else -> while (i < end) {
+                    val v = java.lang.Float.intBitsToFloat(littleEndianInt(buffer, i))
+                    val s = if (v.isNaN()) 0f else kotlin.math.abs(v).coerceAtMost(1f)
+                    if (s > peak) peak = s
+                    i += 4
+                }
             }
             record(bin, peak)
             frame = lastFrame
