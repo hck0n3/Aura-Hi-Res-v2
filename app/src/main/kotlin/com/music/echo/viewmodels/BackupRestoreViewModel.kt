@@ -760,19 +760,21 @@ class BackupRestoreViewModel @Inject constructor(
         }.onFailure {
             reportException(it)
             Timber.tag("CSV_IMPORT").e(it, "CSV import failed")
-            Toast.makeText(
-                context,
-                "Failed to import CSV file",
-                Toast.LENGTH_SHORT
-            ).show()
+            // Audit phase 3 (2026-12-17): this runs on a background thread (Dispatchers.Default); a Toast there throws
+            // «Can't toast on a thread that has not called Looper.prepare()» and closed the app.
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                Toast.makeText(context, "Failed to import CSV file", Toast.LENGTH_SHORT).show()
+            }
         }
 
         if (songs.isEmpty()) {
-            Toast.makeText(
-                context,
-                "No songs found. Invalid file, or perhaps no song matches were found.",
-                Toast.LENGTH_SHORT
-            ).show()
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                Toast.makeText(
+                    context,
+                    "No songs found. Invalid file, or perhaps no song matches were found.",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
         }
         return songs
     }

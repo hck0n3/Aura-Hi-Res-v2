@@ -657,10 +657,11 @@ fun BackupAndRestore(
                         )
                         importedSongs.clear()
                         importedSongs.addAll(result)
+                        // Audit phase 3 (2026-12-17): an empty result closed nothing and the progress dialog (no dismiss) hung.
+                        showCsvImportProgress = false
+                        csvImportProgress = 0
+                        csvRecentLogs.clear()
                         if (result.isNotEmpty()) {
-                            showCsvImportProgress = false
-                            csvImportProgress = 0
-                            csvRecentLogs.clear()
                             showChoosePlaylistDialogOnline = true
                         }
                     }

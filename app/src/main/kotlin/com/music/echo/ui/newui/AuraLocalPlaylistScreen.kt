@@ -452,11 +452,8 @@ fun AuraLocalPlaylistScreen(
                     onClick = {
                         ActionLog.tap(ActionId.LPL_REMOVE_DOWNLOAD_CONFIRM)
                         showRemoveDownloadDialog = false
-                        if (!editable) {
-                            database.transaction {
-                                playlist?.id?.let { clearPlaylist(it) }
-                            }
-                        }
+                        // Audit phase 3 (2026-12-17): a read-only list (Descubrimiento semanal, Recomendados por IA, a followed
+                        // YouTube list) was EMPTIED here too; the dialog only promises to remove the downloaded files.
                         songs.forEach { song ->
                             DownloadService.sendRemoveDownload(
                                 context,
