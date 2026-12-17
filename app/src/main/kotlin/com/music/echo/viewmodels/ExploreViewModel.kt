@@ -80,7 +80,12 @@ constructor(
         run {
             // Only albums from artists the user follows / has subscribed — not a global dump
             // sorted by taste. Empty subscribed set ⇒ empty shelf (honest, not "everyone's new").
-            val subscribed = database.subscribedArtistKeys()
+            // Audit phase 2 (2026-12-17): a failed read left isLoading on forever (endless spinner); no shelf instead.
+            val subscribed = runCatching { database.subscribedArtistKeys() }.getOrElse {
+                reportException(it)
+                isLoading.value = false
+                return
+            }
             val fromSubscribed = albums
                 .filterExplicit(context.dataStore.get(HideExplicitKey, false))
                 .filterToSubscribedArtists(subscribed)

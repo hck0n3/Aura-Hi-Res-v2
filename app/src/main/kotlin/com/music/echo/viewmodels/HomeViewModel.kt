@@ -946,7 +946,9 @@ class HomeViewModel @Inject constructor(
             }.forEach { it.join() }
         }
 
-        communityPlaylists.value = playlists.shuffled()
+        // Audit phase 2 (2026-12-17): a community playlist marked «No recomendar» stays off Inicio.
+        val dislikedPlaylists = runCatching { dislikeStore.snapshot().playlists }.getOrDefault(emptySet())
+        communityPlaylists.value = playlists.filter { it.playlist.id !in dislikedPlaylists }.shuffled()
     }
 
     
@@ -975,12 +977,17 @@ class HomeViewModel @Inject constructor(
         if (forgottenRead.isNotEmpty() || forgottenFavorites.value == null) forgottenFavorites.value = newForgotten
 
         val fromTimeStamp = System.currentTimeMillis() - 86400000L * 7 * 2
+        // Audit phase 2 (2026-12-17): «No me gusta» / «No recomendar» also apply to «Seguir escuchando» (it feeds the
+        // time-of-day mix and the random fallback too).
+        val dislikedNow = runCatching { dislikeStore.snapshot() }.getOrDefault(iad1tya.echo.music.dislike.DislikeStore.Disliked())
         val keepListeningSongs = database.mostPlayedSongs(fromTimeStamp, limit = 15, offset = 5).first()
-            .filterVideoSongs(hideVideoSongs).shuffled().take(10)
+            .filterVideoSongs(hideVideoSongs).withoutDisliked().shuffled().take(10)
         val keepListeningAlbums = database.mostPlayedAlbums(fromTimeStamp, limit = 8, offset = 2).first()
-            .filter { it.album.thumbnailUrl != null }.shuffled().take(5)
+            .filter { it.album.thumbnailUrl != null && it.album.id !in dislikedNow.albums && it.artists.none { a -> a.id in dislikedNow.artists } }
+            .shuffled().take(5)
         val keepListeningArtists = database.mostPlayedArtists(fromTimeStamp).first()
-            .filter { it.artist.isYouTubeArtist && it.artist.thumbnailUrl != null }.shuffled().take(5)
+            .filter { it.artist.isYouTubeArtist && it.artist.thumbnailUrl != null && it.artist.id !in dislikedNow.artists }
+            .shuffled().take(5)
         val newKeepListening = (keepListeningSongs + keepListeningAlbums + keepListeningArtists).shuffled()
         // Same guard: a transient empty read must not wipe a populated "keep listening" shelf.
         if (newKeepListening.isNotEmpty() || keepListening.value == null) keepListening.value = newKeepListening
@@ -1036,6 +1043,7 @@ class HomeViewModel @Inject constructor(
         val hideVideoSongs = runCatching { context.dataStore.get(HideVideoSongsKey, false) }.getOrDefault(false)
         val candidates = (played + library).distinctBy { it.id }.filterVideoSongs(hideVideoSongs)
             .filter { it.id !in played48hIds }
+            .withoutDisliked() // Audit phase 2 (2026-12-17)
         if (candidates.isEmpty()) return
         // Group each song under the genre of its first artist we know a genre for.
         val byGenre = HashMap<String, MutableList<Song>>()
@@ -1923,6 +1931,9 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) {
             context.dataStore.data
                 .map { it[InnerTubeCookieKey] }
+                // Audit phase 2 (2026-12-17): every DataStore write (volume, shuffle, any setting) re-emitted the same
+                // cookie and fired an account request; only a changed cookie needs one.
+                .distinctUntilChanged()
                 .collect { cookie ->
                     
                     if (isProcessingAccountData) return@collect

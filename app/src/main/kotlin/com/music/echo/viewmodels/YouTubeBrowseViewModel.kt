@@ -16,6 +16,7 @@ import iad1tya.echo.music.utils.get
 import iad1tya.echo.music.utils.reportException
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -36,7 +37,8 @@ constructor(
     val failed = MutableStateFlow(false)
 
     private fun load() {
-        viewModelScope.launch {
+        // Audit phase 2 (2026-12-17): dataStore.get blocks; off the main thread.
+        viewModelScope.launch(Dispatchers.IO) {
             failed.value = false
             val hideExplicit = context.dataStore.get(HideExplicitKey, false)
             val hideVideoSongs = context.dataStore.get(HideVideoSongsKey, false)

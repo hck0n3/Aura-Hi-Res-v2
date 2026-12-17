@@ -970,29 +970,31 @@ fun AuraHomeScreen(
                     }
                 }
 
+                // Audit phase 2 (2026-12-17): the chip only becomes «selected» once its page arrives, so the skeleton and
+                // the error used to be hidden exactly while they mattered (first tap on a slow or failing network).
+                if (isChipLoading) {
+                    item(key = "aura_home_chip_loading", contentType = "aura_home_chip_loading") {
+                        ShimmerHost(modifier = Modifier.animateItem()) {
+                            AuraHomeShelfSkeleton(cardScale = cardScale)
+                            repeat(4) { AuraDetailSkeletonRow() }
+                        }
+                    }
+                }
+                chipError?.let { message ->
+                    item(key = "aura_home_chip_error", contentType = "aura_home_chip_error") {
+                        AuraTechnicalText(
+                            text = message,
+                            color = AuraPalette.OnGroundMuted,
+                            modifier = Modifier
+                                .animateItem()
+                                .padding(
+                                    horizontal = if (newHome) AURA_BITCHORD_GUTTER else AuraSpacing.Gutter,
+                                    vertical = 16.dp,
+                                ),
+                        )
+                    }
+                }
                 if (selectedChip != null) {
-                    if (isChipLoading) {
-                        item(key = "aura_home_chip_loading", contentType = "aura_home_chip_loading") {
-                            ShimmerHost(modifier = Modifier.animateItem()) {
-                                AuraHomeShelfSkeleton(cardScale = cardScale)
-                                repeat(4) { AuraDetailSkeletonRow() }
-                            }
-                        }
-                    }
-                    chipError?.let { message ->
-                        item(key = "aura_home_chip_error", contentType = "aura_home_chip_error") {
-                            AuraTechnicalText(
-                                text = message,
-                                color = AuraPalette.OnGroundMuted,
-                                modifier = Modifier
-                                    .animateItem()
-                                    .padding(
-                                        horizontal = if (newHome) AURA_BITCHORD_GUTTER else AuraSpacing.Gutter,
-                                        vertical = 16.dp,
-                                    ),
-                            )
-                        }
-                    }
                     homePage?.sections.orEmpty().forEachIndexed { index, sectionData ->
                         item(key = "aura_mood_section_$index", contentType = "aura_mood_section") {
                             val sectionSongs = sectionData.items.filterIsInstance<SongItem>()

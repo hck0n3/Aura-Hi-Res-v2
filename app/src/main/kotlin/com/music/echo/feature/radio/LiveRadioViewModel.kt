@@ -120,7 +120,8 @@ class LiveRadioViewModel @Inject constructor(
         searchJob = viewModelScope.launch {
             if (clean.isBlank()) {
                 delay(100L)
-                loadFirstPage(localeBoost = true)
+                // Audit phase 2 (2026-12-17): only Popular is locale-boosted; true here froze pagination in every other category.
+                loadFirstPage(localeBoost = _state.value.category == RadioCategory.Popular)
                 return@launch
             }
             if (clean.trim().length < 2) {
@@ -177,7 +178,7 @@ class LiveRadioViewModel @Inject constructor(
     }
 
     fun retry() {
-        if (_state.value.query.isNotBlank()) setQuery(_state.value.query) else loadFirstPage(true)
+        if (_state.value.query.isNotBlank()) setQuery(_state.value.query) else loadFirstPage(_state.value.category == RadioCategory.Popular)
     }
 
     fun loadMore() {
@@ -260,7 +261,9 @@ class LiveRadioViewModel @Inject constructor(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            _state.update { it.copy(loading = false, loadingMore = false, error = true) }
+            // Audit phase 2 (2026-12-17): a failed NEXT page stops paginating. With canLoadMore left true the screen's
+            // near-end effect re-fired loadMore() on every loadingMore flip: an endless retry loop while offline.
+            _state.update { it.copy(loading = false, loadingMore = false, error = true, canLoadMore = if (append) false else it.canLoadMore) }
         }
     }
 
