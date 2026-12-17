@@ -190,6 +190,9 @@ class SilenceDetectorAudioProcessor(
         val frameCount = inputBuffer.remaining() / bytesPerSample / channelCount
         val basePosition = inputBuffer.position()
         val fadeBlockFrames = (sampleRate / FadeOutTracker.BLOCKS_PER_SECOND).coerceAtLeast(1) // row 1586
+        val silenceNorm = silenceThreshold / 32768f
+        val latched = countingLatched
+        var loudSteady = isLoudSteady()
 
         repeat(frameCount) { frameIndex ->
             // Normalized frame peak in 0..1 so both encodings share the same thresholds.
@@ -206,55 +209,59 @@ class SilenceDetectorAudioProcessor(
                 }
             }
 
-            // TIER 1 — true silence (constructor threshold, ~-42 dBFS by default).
-            if (framePeakNorm < silenceThreshold / 32768f) {
-                consecutiveSilentFrames++
-                val silentDurationUs = (consecutiveSilentFrames * 1_000_000L) / sampleRate
-                // Instant-skip keeps its constructor threshold; tail-only detection uses the longer one.
-                val requiredUs = if (instantModeEnabled) minSilenceDurationUs else tailMinSilenceDurationUs
-                if (silentDurationUs >= requiredUs) {
-                    inSilence = true
-                    // Counting runs whenever latched; FIRING additionally requires the live arm. A
-                    // threshold crossed while disarmed notifies on the first frame after a re-arm.
-                    if (!notifiedThisSilence && (instantModeEnabled || tailDetectEnabled)) {
-                        notifiedThisSilence = true
-                        onLongSilence()
+            val loud = framePeakNorm >= silenceNorm && framePeakNorm >= QUIET_THRESHOLD_NORM
+            if (!(loudSteady && loud)) {
+                // TIER 1 — true silence (constructor threshold, ~-42 dBFS by default).
+                if (framePeakNorm < silenceNorm) {
+                    consecutiveSilentFrames++
+                    val silentDurationUs = (consecutiveSilentFrames * 1_000_000L) / sampleRate
+                    // Instant-skip keeps its constructor threshold; tail-only detection uses the longer one.
+                    val requiredUs = if (instantModeEnabled) minSilenceDurationUs else tailMinSilenceDurationUs
+                    if (silentDurationUs >= requiredUs) {
+                        inSilence = true
+                        // Counting runs whenever latched; FIRING additionally requires the live arm. A
+                        // threshold crossed while disarmed notifies on the first frame after a re-arm.
+                        if (!notifiedThisSilence && (instantModeEnabled || tailDetectEnabled)) {
+                            notifiedThisSilence = true
+                            onLongSilence()
+                        }
                     }
+                } else {
+                    // First loud frame since resetTracking finalizes the LEADING silence measurement.
+                    if (!seenLoudFrame) {
+                        seenLoudFrame = true
+                        leadingSilenceUs = (consecutiveSilentFrames * 1_000_000L) / sampleRate
+                    }
+                    consecutiveSilentFrames = 0
+                    inSilence = false
+                    notifiedThisSilence = false
                 }
-            } else {
-                // First loud frame since resetTracking finalizes the LEADING silence measurement.
-                if (!seenLoudFrame) {
-                    seenLoudFrame = true
-                    leadingSilenceUs = (consecutiveSilentFrames * 1_000_000L) / sampleRate
-                }
-                consecutiveSilentFrames = 0
-                inSilence = false
-                notifiedThisSilence = false
-            }
 
-            // TIER 2 — "musical end" (~-25 dBFS), tail mode only: the mastered fade-out / quiet ending.
-            // Independent counters: a frame between the two thresholds breaks the silence run but keeps
-            // the quiet run alive (a fade-out hovers in that band for seconds). Each tier notifies once
-            // per episode through the same callback; the Main-side handler tells them apart via
-            // isCurrentlySilent()/isCurrentlyQuiet() and applies its own position guard to this tier.
-            if (countingLatched && framePeakNorm < QUIET_THRESHOLD_NORM) {
-                consecutiveQuietFrames++
-                val quietDurationUs = (consecutiveQuietFrames * 1_000_000L) / sampleRate
-                if (quietDurationUs >= tailQuietMinDurationUs) {
-                    inQuiet = true
-                    if (!notifiedThisQuiet && tailDetectEnabled) {
-                        notifiedThisQuiet = true
-                        onLongSilence()
+                // TIER 2 — "musical end" (~-25 dBFS), tail mode only: the mastered fade-out / quiet ending.
+                // Independent counters: a frame between the two thresholds breaks the silence run but keeps
+                // the quiet run alive (a fade-out hovers in that band for seconds). Each tier notifies once
+                // per episode through the same callback; the Main-side handler tells them apart via
+                // isCurrentlySilent()/isCurrentlyQuiet() and applies its own position guard to this tier.
+                if (countingLatched && framePeakNorm < QUIET_THRESHOLD_NORM) {
+                    consecutiveQuietFrames++
+                    val quietDurationUs = (consecutiveQuietFrames * 1_000_000L) / sampleRate
+                    if (quietDurationUs >= tailQuietMinDurationUs) {
+                        inQuiet = true
+                        if (!notifiedThisQuiet && tailDetectEnabled) {
+                            notifiedThisQuiet = true
+                            onLongSilence()
+                        }
                     }
+                } else {
+                    consecutiveQuietFrames = 0
+                    inQuiet = false
+                    notifiedThisQuiet = false
                 }
-            } else {
-                consecutiveQuietFrames = 0
-                inQuiet = false
-                notifiedThisQuiet = false
+                loudSteady = loud && isLoudSteady()
             }
 
             // TIER 3 (row 1586) — one multiply-add per frame; the tracker runs once per block.
-            if (countingLatched) {
+            if (latched) {
                 fadeSumSq += framePeakNorm * framePeakNorm
                 if (++fadeFrames >= fadeBlockFrames) {
                     fadeOut.onBlock(fadeSumSq / fadeFrames)
@@ -265,11 +272,16 @@ class SilenceDetectorAudioProcessor(
                     } else if (!notifiedThisFade && tailDetectEnabled) {
                         notifiedThisFade = true
                         onLongSilence()
+                        loudSteady = isLoudSteady()
                     }
                 }
             }
         }
     }
+
+    private fun isLoudSteady(): Boolean =
+        seenLoudFrame && consecutiveSilentFrames == 0L && !inSilence && !notifiedThisSilence &&
+            consecutiveQuietFrames == 0L && !inQuiet && !notifiedThisQuiet
 
     private fun clearSilenceState() {
         consecutiveSilentFrames = 0
