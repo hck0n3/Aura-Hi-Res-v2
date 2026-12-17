@@ -237,6 +237,19 @@ object SuggestionFit {
     )
 
     /**
+     * Review 2026-12-17 — [profile] with the faith the user corrected in the queue («Es cristiana» / «No es cristiana»): Christian, or
+     * secular (proven-Christian songs do not fit); [christian] null = no correction, [profile] as it is. Pure.
+     */
+    fun withFaith(profile: Profile, christian: Boolean?): Profile = if (christian == null) profile else Profile(
+        profile.target.copy(christian = christian),
+        profile.ownArtists,
+        profile.genres,
+        secular = !christian,
+        knowledge = profile.knowledge,
+        languages = profile.languages,
+    )
+
+    /**
      * Row 1430 — [profile] judging only style and faith (no language): what a list too short to keep may take back, since a song of
      * another language may still be of the user's style; a known other style or faith stays out. Pure.
      */

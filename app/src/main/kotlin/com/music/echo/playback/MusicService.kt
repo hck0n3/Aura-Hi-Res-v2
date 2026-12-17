@@ -7891,6 +7891,7 @@ class MusicService :
             // live queue, which may already have drifted; the live queue only when the seed alone is too small to say anything.
             val seed = radioSeedPool.ifEmpty { listOfNotNull(radioAnchorMetadata) }.take(60).map { entry(it) }
             val seedProfile = iad1tya.echo.music.reco.SuggestionFit.profileOf(seed, genres, knowledge = knowledge)
+                .let { if (radioSeedPool.isEmpty()) it else iad1tya.echo.music.reco.SuggestionFit.withFaith(it, exactStyle.faithOverride) }
             val profile = if (seedProfile.active) seedProfile else {
                 val anchor = radioAnchorMetadata
                 if (radioSeedPool.isEmpty() && anchor != null) {
@@ -7914,6 +7915,7 @@ class MusicService :
                         player.getMediaItemAt(i).metadata?.let { entry(it) }
                     }
                     iad1tya.echo.music.reco.SuggestionFit.profileOf(queued, genres, knowledge = knowledge)
+                        .let { iad1tya.echo.music.reco.SuggestionFit.withFaith(it, exactStyle.faithOverride) }
                 }
             }
             if (!profile.active) return@runCatching pool
