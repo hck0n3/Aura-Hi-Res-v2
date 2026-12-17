@@ -1,8 +1,31 @@
-# Aura Hi-Res v2.0.76-beta8 — Aura abre y responde más rápido
+# Aura Hi-Res v2.0.76-beta9 — Revisión completa de la app, descargas que preguntan y menos cosas que sobran
 
 Sobre la 2.0.75. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Beta 8 — lo nuevo
+## Beta 9 — lo nuevo
+
+- 1. **Revisión completa:** se repasó toda la app, función por función, y se arreglaron los fallos encontrados.
+- 2. **Descargas que preguntan:** al tocar «Descargando» o «Eliminar descarga» ya no se cancela nada de golpe; te dice si está descargada o aún descargándose y eliges entre cancelar o eliminar.
+- 3. **Cancelar no borra lo ya descargado:** en álbumes y listas, «Cancelar descarga» solo para lo que falta; lo que ya bajó se queda.
+- 4. **Llamadas mientras carga:** si entra una llamada o un aviso mientras la canción aún carga, se pausa y vuelve después.
+- 5. **Última canción no disponible:** si falla la última canción de la cola, te avisa «Canción no disponible» en vez de quedarse callada.
+- 6. **Búsquedas con «+»:** buscar «C++» o «Florence + The Machine» busca exactamente lo que escribiste.
+- 7. **«No me gusta» al instante en Inicio:** lo que marcas desaparece de Inicio en ese momento, sin recargar.
+- 8. **«No recomendar» un artista:** el botón se queda encendido, un segundo toque lo deshace, sus canciones no se reproducen y si está sonando una suya, se salta.
+- 9. **Transición más clara:** la canción que se va empieza a bajar a tiempo y siempre llega al silencio, sin corte; las instalaciones nuevas empiezan con 8 segundos.
+- 10. **Ecualizador más ordenado:** la gráfica paramétrica sin placa de color y los preajustes en una cuadrícula de 2 columnas.
+- 11. **Inicio de la app más suave:** la imagen de arranque se desvanece sobre la app.
+- 12. **Ajustes más claros:** un solo interruptor «AMOLED», fuera las opciones que no hacían nada y textos que ya no prometen lo que no hacen.
+- 13. **Google Cast:** el botón de pausa del widget y del coche controla la TV, el temporizador también la pausa, y te avisa si una canción del móvil no se puede enviar.
+- 14. **Android Auto:** pedir canciones por voz funciona.
+- 15. **Cola:** quitar varias canciones quita las correctas y «Reproducir siguiente» ya no reinicia la que suena.
+- 16. **Radio e Inicio:** la radio deja de reintentar sin fin sin internet y los menús ya no muestran «Me gusta» de otra canción.
+- 17. **Listas:** importar una lista CSV ya no cierra la app y «Quitar descarga» no vacía las listas automáticas.
+- 18. **Idioma:** «Predeterminado del sistema» vuelve de verdad al idioma de tu móvil.
+- 19. **Menos batería:** las letras, el estado de servicios y almacenamiento dejan de trabajar con la app en segundo plano.
+- 20. **App más ligera:** se quitó código, imágenes y textos que ya no se usaban.
+
+## Beta 8
 
 - 1. **Más rápida desde el primer toque:** Aura trae una guía que le dice a tu móvil qué partes preparar de antemano, así el inicio, el reproductor, la búsqueda y Ajustes responden más fluidos desde la primera vez.
 
