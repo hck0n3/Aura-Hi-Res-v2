@@ -30,14 +30,17 @@ class StreamLoadErrorPolicyTest {
     }
 
     @Test
-    fun aDeadLinkIsRefreshedOnceAndOnlyWhenItWasForgotten() {
+    fun aDeadLinkIsRefreshedPerClientAndOnlyWhenItWasForgotten() {
+        // Row 1612: a refreshed link refused again (ANDROID_VR, then IOS) is refreshed again, up to 3 times per load.
         val forgotten = mutableListOf<String>()
         val drop: (String) -> Boolean = { forgotten += it; true }
         assertEquals(true, StreamLoadErrorPolicy.refreshesDeadUrl(1, "abc", drop))
-        assertEquals(listOf("abc"), forgotten)
-        assertEquals(false, StreamLoadErrorPolicy.refreshesDeadUrl(2, "abc", drop))
+        assertEquals(true, StreamLoadErrorPolicy.refreshesDeadUrl(2, "abc", drop))
+        assertEquals(true, StreamLoadErrorPolicy.refreshesDeadUrl(3, "abc", drop))
+        assertEquals(listOf("abc", "abc", "abc"), forgotten)
+        assertEquals(false, StreamLoadErrorPolicy.refreshesDeadUrl(4, "abc", drop))
         assertEquals(false, StreamLoadErrorPolicy.refreshesDeadUrl(1, null, drop))
         assertEquals(false, StreamLoadErrorPolicy.refreshesDeadUrl(1, "abc") { false })
-        assertEquals(listOf("abc"), forgotten)
+        assertEquals(listOf("abc", "abc", "abc"), forgotten)
     }
 }

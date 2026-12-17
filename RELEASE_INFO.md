@@ -12,6 +12,7 @@ Sobre la 2.0.75. Se instala encima, sin desinstalar nada, y conserva tus datos y
 - 6. **Efectos DJ menos repetitivos:** los efectos se reparten mejor y hay más variedad en canciones de género desconocido.
 - 7. **Álbumes mezclados:** al escuchar un álbum, sus canciones también se mezclan con la transición DJ.
 - 8. **Enlaces de song.link:** al instalar Aura, el paso de permisos ofrece primero que los enlaces de song.link se abran siempre en Aura.
+- 9. **Menos cortes:** si YouTube rechaza el enlace de una canción varias veces seguidas, Aura prueba otra vía sin dejar de sonar.
 
 ## Beta 6
 
