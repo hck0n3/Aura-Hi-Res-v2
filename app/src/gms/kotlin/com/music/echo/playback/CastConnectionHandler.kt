@@ -756,7 +756,14 @@ class CastConnectionHandler(
             onVideoUnavailable()
         }
 
-        val streamUrl = musicService.getStreamUrl(metadata.id) ?: return null
+        // Audit phase 1 (2026-12-17): getStreamUrl is a YouTube resolve. A podcast episode's id IS its audio URL, so the TV
+        // gets it as is; a file on the phone has no URL the TV can reach (the caller says so when it is the current song).
+        val isDirectUrl = metadata.id.startsWith("http", ignoreCase = true)
+        val streamUrl = when {
+            isDirectUrl -> metadata.id
+            metadata.id.isLocalMediaId() -> null
+            else -> musicService.getStreamUrl(metadata.id)
+        } ?: return null
         
         val castMetadata = MediaMetadata(MediaMetadata.MEDIA_TYPE_MUSIC_TRACK).apply {
             putString(MediaMetadata.KEY_TITLE, metadata.title)
@@ -771,7 +778,7 @@ class CastConnectionHandler(
         
         return MediaInfo.Builder(streamUrl)
             .setStreamType(MediaInfo.STREAM_TYPE_BUFFERED)
-            .setContentType("audio/mp4")
+            .setContentType(if (isDirectUrl && !Uri.parse(streamUrl).path.orEmpty().endsWith(".m4a", ignoreCase = true)) "audio/mpeg" else "audio/mp4")
             .setMetadata(castMetadata)
             .setCustomData(org.json.JSONObject().put("mediaId", metadata.id).put("video", false))
             .build()
@@ -900,6 +907,13 @@ class CastConnectionHandler(
                 }
                 if (currentMediaInfo == null) {
                     Timber.e("Failed to get stream URL for Cast")
+                    if (metadata.id.isLocalMediaId()) {
+                        android.widget.Toast.makeText(
+                            context,
+                            context.getString(iad1tya.echo.music.R.string.cast_local_song_unavailable),
+                            android.widget.Toast.LENGTH_LONG,
+                        ).show()
+                    }
                     _castIsBuffering.value = false
                     return@launch
                 }
