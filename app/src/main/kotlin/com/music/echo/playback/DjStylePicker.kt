@@ -64,8 +64,27 @@ internal object DjGenreTable {
         else -> family?.let { FAMILIES[it] } ?: GenreClass.UNKNOWN
     }
 
-    /** Two songs of different families: the more conservative set of the two (their common styles). */
-    fun eligible(out: GenreClass, inc: GenreClass): Set<DjOutStyle> = ELIGIBLE.getValue(out) intersect ELIGIBLE.getValue(inc)
+    /**
+     * Row 1598 (owner, beta 5: «la frenada de disco no la he escuchado … más de 20 canciones»; most of his songs have no
+     * known genre): a song whose genre Aura does not know but whose tempo it measured in [ENERGETIC_BPM] is mixed as
+     * energetic. A slow or unmeasured one stays unknown.
+     */
+    val ENERGETIC_BPM = 90.0..200.0
+
+    fun fromMeasuredTempo(bpmZ: Double?, bpmA: Double?): GenreClass {
+        val bpm = listOfNotNull(bpmZ, bpmA).firstOrNull { it > 0.0 } ?: return GenreClass.UNKNOWN
+        return if (bpm in ENERGETIC_BPM) GenreClass.ENERGETIC else GenreClass.UNKNOWN
+    }
+
+    /**
+     * Two songs of different families: the more conservative set of the two (their common styles). Row 1598: a side whose
+     * genre is unknown (the new song, not measured yet) does not narrow the other one's set.
+     */
+    fun eligible(out: GenreClass, inc: GenreClass): Set<DjOutStyle> = when {
+        inc == GenreClass.UNKNOWN && out != GenreClass.UNKNOWN -> ELIGIBLE.getValue(out)
+        out == GenreClass.UNKNOWN && inc != GenreClass.UNKNOWN -> ELIGIBLE.getValue(inc)
+        else -> ELIGIBLE.getValue(out) intersect ELIGIBLE.getValue(inc)
+    }
 }
 
 /**
@@ -145,7 +164,7 @@ internal class DjStylePicker(private val random: kotlin.random.Random = kotlin.r
     }
 
     companion object {
-        val TIER_WEIGHT = mapOf(Tier.BASE to 2.6, Tier.ACCENT to 0.8, Tier.SHOW to 0.2)
+        val TIER_WEIGHT = mapOf(Tier.BASE to 2.6, Tier.ACCENT to 0.8, Tier.SHOW to 0.5) // row 1598: showy ones about 1 transition in 7
         const val HISTORY = 6
         const val RECENT_NEAR = 3
         const val RECENT_NEAR_FACTOR = 0.2
@@ -154,7 +173,7 @@ internal class DjStylePicker(private val random: kotlin.random.Random = kotlin.r
         const val LOOP_ROLL_GAP = 5
         const val SHOW_GAP = 3
         const val MAX_NON_BASE_RUN = 2
-        const val RAPID_MANUAL_MS = 20_000L
+        const val RAPID_MANUAL_MS = 10_000L // row 1598 (was 20 s)
 
         /** Row 1587: an energetic song is mixed clean less often (it loses the most without an effect). */
         const val ENERGETIC_CLEAN_FACTOR = 0.5

@@ -36,8 +36,9 @@ class DjStylePickerTest {
             }
             val show = picks.count { DjStylePicker.tierOf(it) == Tier.SHOW } / 200.0
             val base = picks.count { DjStylePicker.tierOf(it) == Tier.BASE } / 200.0
-            assertTrue("show share $show (seed $seed)", show in 0.01..0.12)
-            assertTrue("base share $base (seed $seed)", base > 0.55)
+            // Row 1598 (owner: «más seguido, con criterio»): the showy ones about 1 transition in 7, still mostly plain.
+            assertTrue("show share $show (seed $seed)", show in 0.05..0.22)
+            assertTrue("base share $base (seed $seed)", base > 0.5)
             assertEquals("every style shows up (seed $seed)", DjOutStyle.values().toSet(), picks.toSet())
         }
     }
@@ -109,5 +110,18 @@ class DjStylePickerTest {
         // A grid too far from the end it was measured at.
         assertEquals(null, DjMixPlanning.loopRollStartMs(100_000L, 8_000L, 199_700.0, 500.0, 200_000L))
         assertEquals(null, DjMixPlanning.loopRollStartMs(191_000L, 8_000L, 199_700.0, 0.0, 200_000L))
+    }
+
+    @Test
+    fun `row 1598 - a measured fast tempo counts as energetic and an unknown new song does not narrow the set`() {
+        assertEquals(GenreClass.ENERGETIC, DjGenreTable.fromMeasuredTempo(96.0, null))
+        assertEquals(GenreClass.ENERGETIC, DjGenreTable.fromMeasuredTempo(-1.0, 128.0))
+        assertEquals(GenreClass.UNKNOWN, DjGenreTable.fromMeasuredTempo(72.0, null))
+        assertEquals(GenreClass.UNKNOWN, DjGenreTable.fromMeasuredTempo(0.0, -1.0))
+        assertEquals(GenreClass.UNKNOWN, DjGenreTable.fromMeasuredTempo(null, null))
+        assertEquals(DjOutStyle.values().toSet(), DjGenreTable.eligible(GenreClass.ENERGETIC, GenreClass.UNKNOWN))
+        assertFalse(DjOutStyle.TAPE_STOP in DjGenreTable.eligible(GenreClass.UNKNOWN, GenreClass.UNKNOWN))
+        assertFalse(DjOutStyle.TAPE_STOP in DjGenreTable.eligible(GenreClass.SOFT, GenreClass.UNKNOWN))
+        assertEquals(10_000L, DjStylePicker.RAPID_MANUAL_MS)
     }
 }

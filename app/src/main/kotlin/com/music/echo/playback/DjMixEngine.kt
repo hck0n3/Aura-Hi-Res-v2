@@ -295,7 +295,9 @@ private fun MusicService.djMixLearnGenres(p: Player) {
 
 /** Row 1588: the genre class learned for [id], or UNKNOWN (never looked up on the spot). */
 internal fun MusicService.djMixGenreOf(id: String?): DjGenreTable.GenreClass =
-    id?.let { djMix.genreClass[it] } ?: DjGenreTable.GenreClass.UNKNOWN
+    id?.let { djMix.genreClass[it] }?.takeIf { it != DjGenreTable.GenreClass.UNKNOWN }
+        ?: id?.let { djMix.facts[it] }?.let { DjGenreTable.fromMeasuredTempo(it.bpmZ, it.bpmA) } // row 1598
+        ?: DjGenreTable.GenreClass.UNKNOWN
 
 /**
  * Row 1588 (loop roll): the beat of the outgoing song the roll starts on, in its media ms, or -1 — only on its measured
