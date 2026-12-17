@@ -49,7 +49,22 @@ object GenreCache {
      */
     private val failedThisSession: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
+    /**
+     * Owner 2026-12-17 («puse salsa secular y me detectó salsa cristiana»): genres cached before [iTunesDiscography.fetchArtistGenre]
+     * voted across the artist's own albums came from ONE album, maybe another artist's. Once per install the Christian ones are
+     * dropped so the next enrich asks again with the new rule; every other entry is kept. A Boolean under a key no artist uses:
+     * [snapshot] reads String values only.
+     */
+    private const val MAJORITY_RULE_HEALED = "#itunes_majority_genre_v1"
+
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    private fun healChristianOnce(context: Context) {
+        val p = prefs(context)
+        if (p.getBoolean(MAJORITY_RULE_HEALED, false)) return
+        val stale = p.all.filter { (_, v) -> (v as? String)?.let { it.isNotBlank() && GenreLane.isChristianGenre(it) } == true }.keys
+        p.edit().also { e -> stale.forEach { e.remove(it) } }.putBoolean(MAJORITY_RULE_HEALED, true).apply()
+    }
 
     /** True when [name]'s lookup failed in this session ([enrich] does not ask for it again). */
     fun failedNow(name: String): Boolean = name.trim().lowercase() in failedThisSession
@@ -125,6 +140,7 @@ object GenreCache {
         // withContext(IO) is a self-defence, not a formality: this is reachable from MusicService's scope, which
         // is Main (the player's looper). The WiFi check is a binder IPC and `has()` can force a synchronous XML
         // load — neither belongs on the playback thread, whatever the caller passes.
+        healChristianOnce(context)
         if (onlyWifi && !isWifi(context)) {
             // Not on WiFi: proceed unless the user turned mobile-data enrichment OFF, and only if there
             // is actually a network to talk to. (DataStore read is suspend + we're already on IO.)

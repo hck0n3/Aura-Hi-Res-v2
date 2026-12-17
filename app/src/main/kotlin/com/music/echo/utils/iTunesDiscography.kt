@@ -1,5 +1,6 @@
 package iad1tya.echo.music.utils
 
+import iad1tya.echo.music.reco.GenreLane
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
@@ -33,6 +34,8 @@ internal data class ItunesAlbumHit(
     // Row 1288: iTunes' `collectionId` and cover of the hit — what a release YouTube Music has no album for is built from.
     val collectionId: String? = null,
     val artwork: String? = null,
+    // iTunes' `primaryGenreName` of the hit: [iTunesDiscography.majorityGenre] votes with it for the artist's genre.
+    val primaryGenre: String? = null,
 )
 
 /**
@@ -186,13 +189,18 @@ object iTunesDiscography {
 
     /**
      * Primary genre for [artistName] per iTunes (e.g. "Christian & Gospel", "Latin", "Rock", "Hip-Hop/Rap"),
-     * taken from their most relevant album. Used to give the taste engine a real genre signal beyond the
+     * the one MOST of the artist's own albums carry ([majorityGenre]). Used to give the taste engine a real genre signal beyond the
      * built-in keyword lanes.
+     *
+     * Owner 2026-12-17 («puse salsa secular y me detectó salsa cristiana»): it used to take the genre of the FIRST hit of the search,
+     * whoever's it was — one Christian album of a salsero, or a homonym's, marked him "Christian & Gospel" for good. Now it reads up
+     * to 10 hits, keeps the ones credited to this artist ([creditedTo], then [filterHomonyms]) and votes.
      *
      * FAILURE vs MISS contract (GenreCache depends on it — do not blur it again):
      *  - non-blank string  -> the genre.
      *  - ""                -> DEFINITIVE MISS: iTunes answered 2xx with a parsed `results` array that is
-     *                         empty or carries no usable `primaryGenreName`. Safe to cache as "unknown".
+     *                         empty, has no album of this artist, or carries no usable `primaryGenreName`.
+     *                         Safe to cache as "unknown" — never a guess from another artist's album.
      *  - null              -> FAILURE: exception, non-2xx status, unparseable body (captive portal), or a
      *                         2xx without a `results` array (throttle/error page). Callers must NOT cache
      *                         null — a transient outage must never be persisted as "this artist has no
@@ -204,7 +212,7 @@ object iTunesDiscography {
                 parameter("term", artistName)
                 parameter("entity", "album")
                 parameter("attribute", "artistTerm")
-                parameter("limit", "1")
+                parameter("limit", "10")
                 parameter("country", country)
             }
             if (!response.status.isSuccess()) return@runCatching null
@@ -213,10 +221,34 @@ object iTunesDiscography {
                 .jsonObject["results"]?.jsonArray
                 ?: return@runCatching null // 2xx but no results array = error/throttle page, not a miss
 
-            results.firstOrNull()?.jsonObject?.get("primaryGenreName")?.jsonPrimitive?.contentOrNull
-                ?.takeIf { it.isNotBlank() }
-                ?: "" // iTunes genuinely answered and knows no genre -> definitive miss
+            val hits = results.mapNotNull { el ->
+                val o = el.jsonObject
+                val resultArtist = o["artistName"]?.jsonPrimitive?.contentOrNull ?: ""
+                if (!creditedTo(resultArtist, artistName)) return@mapNotNull null
+                ItunesAlbumHit(
+                    title = o["collectionName"]?.jsonPrimitive?.contentOrNull ?: "",
+                    trackCount = 0,
+                    artistId = o["artistId"]?.jsonPrimitive?.contentOrNull,
+                    primaryGenre = o["primaryGenreName"]?.jsonPrimitive?.contentOrNull,
+                )
+            }
+            majorityGenre(filterHomonyms(hits))
+                ?: "" // iTunes genuinely answered and knows no genre of THIS artist -> definitive miss
         }.getOrNull()
+
+    /**
+     * The genre most of [hits] carry, null when none carries one. On a tie a non-Christian genre wins ([GenreLane.isChristianGenre]),
+     * so as many Christian albums as secular ones never make a secular artist Christian; otherwise the tie goes to the first in
+     * iTunes' order. An artist whose albums are mostly Christian stays Christian.
+     */
+    internal fun majorityGenre(hits: List<ItunesAlbumHit>): String? {
+        val genres = hits.mapNotNull { hit -> hit.primaryGenre?.takeIf { it.isNotBlank() } }
+        if (genres.isEmpty()) return null
+        val counts = genres.groupingBy { it }.eachCount()
+        val top = counts.values.max()
+        val tied = genres.distinct().filter { counts[it] == top }
+        return tied.firstOrNull { !GenreLane.isChristianGenre(it) } ?: tied.first()
+    }
 
     private val PARENTHETICAL = Regex("\\(.*?\\)")
     private val BRACKETED = Regex("\\[.*?\\]")
