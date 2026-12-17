@@ -8478,14 +8478,24 @@ class MusicService :
             }
             if (artists.isEmpty() || onlyShowingMirror || inListenRoom) return@launch
             val current = player.currentMediaItemIndex
-            var dropped = 0
-            for (i in player.mediaItemCount - 1 downTo 0) {
-                if (i != current && player.getMediaItemAt(i).metadata?.artists?.any { it.id != null && it.id in artists } == true) {
-                    player.removeMediaItem(i)
-                    dropped++
-                }
+            val drop = (0 until player.mediaItemCount).filter { i ->
+                i != current && player.getMediaItemAt(i).metadata?.artists?.any { it.id != null && it.id in artists } == true
             }
-            if (dropped > 0) Timber.tag(TAG).i("NOT_RECOMMENDED_QUEUE_DROP dropped=%d", dropped)
+            if (drop.isEmpty()) return@launch
+            // Review: like TasteReact (row 1218), never rebuild a crossfade preload already loaded unless the next song itself
+            // leaves; the song change sweeps again. One queue change for the whole drop (row 1007), shuffle order kept.
+            val next = indicesInPlayOrder(forward = true)?.firstOrNull()
+            if (secondaryPlayer != null && (next == null || next !in drop)) return@launch
+            val dropSet = drop.toHashSet()
+            val target = (0 until player.mediaItemCount).filter { it !in dropSet }.toIntArray()
+            val shuffleOrderBefore = if (player.shuffleModeEnabled) fullPlayOrder() else null
+            val shuffleStaleBefore = shuffleOrderStale
+            val nextBefore = next?.let { player.getMediaItemAt(it).mediaId }
+            removeMediaItemsAt(drop)
+            if (keepShuffleOrderAfterDrops(shuffleOrderBefore, target)) shuffleOrderStale = shuffleStaleBefore
+            Timber.tag(TAG).i("NOT_RECOMMENDED_QUEUE_DROP dropped=%d", drop.size)
+            val nextAfter = indicesInPlayOrder(forward = true)?.firstOrNull()?.let { player.getMediaItemAt(it).mediaId }
+            if (nextAfter != nextBefore) scheduleCrossfade()
         }
     }
 
@@ -9211,6 +9221,7 @@ class MusicService :
         )
         rememberHeardVersion(mediaItem?.metadata ?: player.currentMetadata) // Row 1220
         resumeDeferredTasteReaction() // Row 1218
+        scheduleNotRecommendedSweep() // a skipped or deferred «No recomendar» song leaves the queue at the song change
         // Automatic YouTube radio only: skip non-music uploads (tutorials/how-tos) with null musicVideoType.
         // Never skip user-tapped songs / playlists (YouTubeQueue without automaticRadio) — those often lack
         // a type when hydrated from DB and must still play.
@@ -9926,6 +9937,7 @@ class MusicService :
         player.currentMediaItem?.let { rememberRecentRadioId(it.mediaId, it.dedupKeyOrNull()) }
         player.currentMediaItem?.let { if (it.mediaId.isNotBlank()) rememberHeardVersion(it.metadata) } // Row 1220
         resumeDeferredTasteReaction() // Row 1218
+        scheduleNotRecommendedSweep()
         // The exact-style gate and the queue's quick-skip memory track "the song that really plays" from
         // onMediaItemTransition — which a crossfade swap (the DEFAULT) never fires, so after every auto-advance
         // they still pointed at the song BEFORE: the next skip was attributed to the wrong song and timed from

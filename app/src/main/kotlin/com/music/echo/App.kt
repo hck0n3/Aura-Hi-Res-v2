@@ -1549,28 +1549,28 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
     }
 
     /**
-     * One-time (fila 362, owner 2026-10-09: *"el fundido cruzado lo quiero por default en 6 segundos"*): the
-     * crossfade length goes to [iad1tya.echo.music.constants.CrossfadeDefaultSeconds] for everyone ONCE — same
-     * "sí o sí" contract as the 8 s directive (CrossfadeDefault8) it replaces. The on/off switch and the curve
-     * are untouched; changing the length afterwards in Ajustes wins forever.
-     */
-    /**
      * One-time (owner 2026-12-17, stable 2.0.76: «por default la transición suave esté sí o sí para todos los que reciban
-     * la actualización en 8 segundos»): crossfade ON, curve 4 «Cruce natural» (the former «Suave»: same gains) and
-     * [iad1tya.echo.music.constants.CrossfadeDefaultSeconds] for everyone, once. Changing them afterwards in Ajustes wins.
+     * la actualización en 8 segundos»): the «Transición suave» switch ON and
+     * [iad1tya.echo.music.constants.CrossfadeDefaultSeconds] for everyone, once. The curve each user chose is kept.
+     * Changing them afterwards in Ajustes wins.
      */
     private suspend fun migrateCrossfadeSmooth8s20261217(settings: androidx.datastore.preferences.core.Preferences) {
         if (settings[iad1tya.echo.music.constants.CrossfadeSmooth8sStableAppliedKey] == true) return
         runCatching {
             dataStore.edit {
                 it[iad1tya.echo.music.constants.CrossfadeEnabledKey] = true
-                it[iad1tya.echo.music.constants.CrossfadeCurveKey] = 4
                 it[iad1tya.echo.music.constants.CrossfadeDurationKey] = iad1tya.echo.music.constants.CrossfadeDefaultSeconds
                 it[iad1tya.echo.music.constants.CrossfadeSmooth8sStableAppliedKey] = true
             }
         }.onFailure { reportException(it) }
     }
 
+    /**
+     * One-time (fila 362, owner 2026-10-09: *"el fundido cruzado lo quiero por default en 6 segundos"*): the
+     * crossfade length goes to [iad1tya.echo.music.constants.CrossfadeDefaultSeconds] for everyone ONCE — same
+     * "sí o sí" contract as the 8 s directive (CrossfadeDefault8) it replaces. The on/off switch and the curve
+     * are untouched; changing the length afterwards in Ajustes wins forever.
+     */
     private suspend fun migrateCrossfade6s20261009(settings: androidx.datastore.preferences.core.Preferences) {
         if (settings[iad1tya.echo.music.constants.CrossfadeDefault6AppliedKey] == true) return
         runCatching {
