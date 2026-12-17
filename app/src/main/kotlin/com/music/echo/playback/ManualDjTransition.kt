@@ -83,7 +83,7 @@ object ManualDjTransition {
     /** Share of the starting volume left on the leaving song after [elapsedMs]: held, then a quarter cosine down to 0. */
     fun fadeOutGain(elapsedMs: Long): Float {
         val p = progress(elapsedMs - SINK_LATENCY_MS, FADE_OUT_MS)
-        return cos(p * (PI / 2.0).toFloat()).coerceIn(0f, 1f)
+        return CrossfadeMath.softLanding(cos(p * (PI / 2.0).toFloat()).coerceIn(0f, 1f), p) // row 1597
     }
 
     /** Low-pass sweep progress on the leaving song (fed to `CrossfadeDjSweep.lowPassCutoffHz`), heard [SINK_LATENCY_MS] later. */

@@ -1517,7 +1517,7 @@ internal fun MusicService.performCrossfadeSwap() {
                 val outP = if (outDone) 1f else (outElapsed / durOut.toFloat()).coerceAtMost(1f)
                 val inP = (inElapsed / durIn.toFloat()).coerceAtMost(1f)
                 val fadeIn = crossfadeGains(curve, inP).first
-                val fadeOut = crossfadeGains(curve, outP).second
+                val fadeOut = CrossfadeMath.softLanding(crossfadeGains(curve, outP).second, outP) // row 1597
                 val xfHeadroom = CrossfadeMath.overlapHeadroom(fadeIn, fadeOut, xfPeak)
 
                 try {
