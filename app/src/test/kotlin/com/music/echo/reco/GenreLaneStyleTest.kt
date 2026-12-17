@@ -66,4 +66,19 @@ class GenreLaneStyleTest {
         assertEquals(GenreLane.STYLE_REGIONAL, GenreLane.styleFamily("Banda"))
         assertEquals("bandas sonoras", GenreLane.styleFamily("Bandas sonoras"))
     }
+
+    @Test
+    fun `an unknown artist whose name only looks christian stays in a secular queue`() {
+        val anchor = GenreLane.anchorOf(genres, "Elvis Crespo", "Suavemente")
+        // iTunes does not know them: the name alone is not a lane.
+        assertTrue(GenreLane.keeps(anchor, genres, "Christian Nodal", "Botella Tras Botella"))
+        assertTrue(GenreLane.keeps(anchor, genres, "Cristian Castro", "Azul"))
+        // The song's own words still decide.
+        assertFalse(GenreLane.keeps(anchor, genres, "Christian Nodal", "Alabanza a Cristo"))
+        // A known Christian artist still leaves a secular queue.
+        assertFalse(GenreLane.keeps(anchor, genres, "Marcos Witt", "Tu Fidelidad"))
+        // A Christian queue reads the name as before.
+        val christian = GenreLane.anchorOf(genres, "Marcos Witt", "Tu Fidelidad")
+        assertTrue(GenreLane.keeps(christian, genres, "Hillsong Worship", "Oceans"))
+    }
 }

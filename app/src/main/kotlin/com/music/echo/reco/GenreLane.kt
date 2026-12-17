@@ -251,7 +251,13 @@ object GenreLane {
      * cuenta como [STYLE_WORSHIP]: es lo que separa un merengue cristiano de una alabanza.
      */
     fun keeps(anchor: Anchor, genres: Map<String, String>, artistName: String?, title: String?, album: String? = null): Boolean {
-        val lane = laneOfTrack(genres, artistName, title, album)
+        // «Christian Nodal», «Cristian Castro»: with the artist's genre unknown and nothing Christian in the title or album, the
+        // NAME alone is no reason to take the song out of a secular queue — its lane is unknown, like the collection branch reads it.
+        val lane = laneOfTrack(genres, artistName, title, album).let { found ->
+            val nameOnly = found == CHRISTIAN && anchor.lane != CHRISTIAN &&
+                lookupGenre(genres, artistName) == null && laneOf(title, album) != CHRISTIAN
+            if (nameOnly) null else found
+        }
         val laneOk = if (anchor.strict) lane == anchor.lane else lane == null || lane == anchor.lane
         if (!laneOk) return false
         val want = anchor.christianStyle ?: return true
