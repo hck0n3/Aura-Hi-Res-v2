@@ -1,0 +1,144 @@
+name: Baseline profile (emulator, no release)
+
+# Genera la guía de arranque de Aura (baseline profile): la app sin R8 recorre en un emulador de GitHub lo que un
+# usuario hace al abrirla (Inicio, Búsqueda, Novedades, Biblioteca, reproducir, Ajustes) mientras Android anota qué
+# código se usa. Solo sube el perfil como artefacto: no escribe en el repositorio, no crea releases, no avisa a nadie.
+# Se lanza desde test-build.yml (input baseline_profile).
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: baseline-profile-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  baseline-profile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v7
+
+      - name: Free disk space (app build + an emulator image)
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /usr/share/swift || true
+          df -h /
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+
+      - name: Cache Gradle
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-emulator-${{ hashFiles('**/*.gradle*') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-emulator-
+            ${{ runner.os }}-gradle-
+
+      - name: Create local.properties
+        run: echo "sdk.dir=$ANDROID_SDK_ROOT" > local.properties
+
+      - name: Ensure Android debug keystore (CI runner has none)
+        run: |
+          mkdir -p ~/.android
+          if [ ! -f ~/.android/debug.keystore ]; then
+            keytool -genkeypair -v -keystore ~/.android/debug.keystore \
+              -storepass android -keypass android -alias androiddebugkey \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+      - name: rclone inputs fingerprint
+        id: rclone
+        run: echo "stamp=$(scripts/build-rclone-android.sh --stamp)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache rclone executable
+        id: rclone-cache
+        uses: actions/cache@v6
+        with:
+          path: tools/rclone-android/out
+          key: rclone-android-x86_64-${{ steps.rclone.outputs.stamp }}
+
+      - name: Set up Go for rclone
+        if: steps.rclone-cache.outputs.cache-hit != 'true'
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: tools/rclone-android/go.mod
+          cache: false
+
+      - name: Build rclone executable (librclone.so, x86_64)
+        run: scripts/build-rclone-android.sh x86_64
+
+      - name: Build the profiling app (x86_64 FOSS, release without R8, no subscription gate)
+        # The "profiling" build type only exists with -PauraBaselineProfile=true; its configurations have no committed
+        # lock state, so --write-locks records one in this throw-away checkout (the committed lockfiles are untouched).
+        run: ./gradlew :app:assembleX86_64FossProfiling -Pnosub=true -PauraBaselineProfile=true --write-locks --console=plain
+
+      - name: Build the profile-capture APK
+        run: ./gradlew :smoketest:assembleProfiling -Pnosub=true -PauraBaselineProfile=true -PauraEmulatorSmoke=true --write-locks --console=plain
+
+      - name: Locate the APKs
+        id: apks
+        run: |
+          set -euo pipefail
+          APP=$(find app/build/outputs/apk/x86_64Foss/profiling -name '*.apk' | head -n 1)
+          TEST=$(find smoketest/build/outputs/apk -name '*.apk' | head -n 1)
+          test -f "$APP" && test -f "$TEST"
+          python3 scripts/rclone_android/rclone_android.py apk "$APP" x86_64
+          echo "app=$GITHUB_WORKSPACE/$APP" >> "$GITHUB_OUTPUT"
+          echo "test=$GITHUB_WORKSPACE/$TEST" >> "$GITHUB_OUTPUT"
+          ls -l "$APP" "$TEST"
+
+      - name: Write the test tone
+        run: python3 scripts/emulator_smoke/smoke_tools.py tone "$RUNNER_TEMP/aura_smoke_tone.wav"
+
+      - name: Free the Gradle daemons' memory for the emulator
+        run: ./gradlew --stop
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Capture the baseline profile on the emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        env:
+          APP_APK: ${{ steps.apks.outputs.app }}
+          TEST_APK: ${{ steps.apks.outputs.test }}
+          TONE_WAV: ${{ runner.temp }}/aura_smoke_tone.wav
+          OUT_DIR: ${{ runner.temp }}/baseline-profile
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7_pro
+          cores: 3
+          ram-size: 4096M
+          disk-size: 8G
+          emulator-boot-timeout: 900
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back none
+          script: bash scripts/emulator_smoke/run_baseline_profile.sh
+
+      - name: Upload the profile and logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: baseline-profile
+          path: ${{ runner.temp }}/baseline-profile/
+          if-no-files-found: warn
+          retention-days: 14

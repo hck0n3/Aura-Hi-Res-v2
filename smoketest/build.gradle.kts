@@ -26,6 +26,17 @@ android {
     // under the tests, and nothing of the test APK's classpath is loaded next to the app's.
     experimentalProperties["android.experimental.self-instrumenting"] = true
 
+    // Baseline profile run (.github/workflows/baseline-profile.yml): a test variant that targets the app's "profiling"
+    // build type, which only exists with -PauraBaselineProfile=true (app/build.gradle.kts).
+    if (project.findProperty("auraBaselineProfile") == "true") {
+        buildTypes {
+            create("profiling") {
+                isDebuggable = true
+                signingConfig = signingConfigs.getByName("debug")
+            }
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -38,4 +49,6 @@ dependencies {
     implementation("androidx.test.uiautomator:uiautomator:2.4.1")
     // Same version as the app (gradle/libs.versions.toml): the MediaController speaks to the app's MediaSession.
     implementation(libs.media3.session)
+    // Baseline profile capture (BaselineProfileRule, API 33+ without root). Test APK only: the app never links it.
+    implementation("androidx.benchmark:benchmark-macro-junit4:1.5.0")
 }

@@ -46,7 +46,7 @@ public class NavigationTest {
         aura.assertHealthy("after navigation");
     }
 
-    private static void openSettings(AuraDevice aura) {
+    static void openSettings(AuraDevice aura) {
         aura.openTab(aura.homeLabel());
         AuraDevice.UiLabel account = aura.appString("account", "Account");
         UiObject2 cog = aura.waitFor(
@@ -69,7 +69,7 @@ public class NavigationTest {
     }
 
     /** System back; the app must survive it. Back from a top-level tab may leave the app: then bring it back. */
-    private static void back(AuraDevice aura, String from) {
+    static void back(AuraDevice aura, String from) {
         aura.device.pressBack();
         SystemClock.sleep(1_500);
         aura.assertHealthy("back from " + from);

@@ -455,6 +455,19 @@ android {
             signingConfig = signingConfigs.getByName("debug")
             buildConfigField("String", "ARCHITECTURE", "\"debug\"")
         }
+        // Baseline profile generation (.github/workflows/baseline-profile.yml): the release without R8, debug-signed, so
+        // the profile names the real classes (R8 rewrites them for the release). Only exists when a run asks for it with
+        // -PauraBaselineProfile=true; never published, and every other build has no such build type.
+        if (project.findProperty("auraBaselineProfile") == "true") {
+            create("profiling") {
+                initWith(getByName("release"))
+                isMinifyEnabled = false
+                isShrinkResources = false
+                applicationIdSuffix = ".profiling"
+                signingConfig = signingConfigs.getByName("debug")
+                matchingFallbacks += listOf("release")
+            }
+        }
     }
 
     compileOptions {
