@@ -389,8 +389,8 @@ internal fun MusicService.scheduleCrossfade() {
                 videoMode = _videoMode.value,
                 durationMs = player.duration,
                 crossfadeDurationMs = crossfadeDuration.toLong(),
-                // Row 903: an album pair played in order is a deliberate gapless advance too.
-                gaplessBypass = (crossfadeGapless && isNextItemGapless()) || isAlbumInOrderPair()
+                // Row 1609 (owner 2026-12-17, «mezclar siempre»): an album in order is mixed like any other pair now.
+                gaplessBypass = crossfadeGapless && isNextItemGapless()
             )
         }
         val keepPreload = secondaryPlayer != null && dropReason == null
@@ -437,10 +437,6 @@ internal fun MusicService.scheduleCrossfade() {
     if (_videoMode.value) return
     if (crossfadeGapless && isNextItemGapless()) {
         traceCrossfade("gapless-bypass", "same-album pair -> deliberate gapless advance (Ajustes)")
-        return
-    }
-    if (isAlbumInOrderPair()) {
-        traceCrossfade("album-in-order", "consecutive album tracks played in order -> gapless")
         return
     }
     if (!player.hasNextMediaItem() && player.repeatMode != REPEAT_MODE_ONE) {
@@ -748,7 +744,6 @@ internal fun MusicService.onTailSilenceDetected() {
         traceCrossfade("gapless-bypass", "same-album pair -> deliberate gapless advance (Ajustes)")
         return
     }
-    if (isAlbumInOrderPair()) return // row 903
     if (!player.hasNextMediaItem() && player.repeatMode != REPEAT_MODE_ONE) return
     // LEARN this song's tail for the per-song memory (silent tier ONLY: its run start is the true end
     // of audible content; the quiet tier's run start is the START of a still-audible mastered fade-out
