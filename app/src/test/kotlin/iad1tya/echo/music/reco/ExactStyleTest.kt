@@ -79,6 +79,25 @@ class MusicStyleTest {
         assertEquals("reggae", MusicStyle.fromGenre("Reggae").style)
         assertEquals(MusicStyle.FAMILY_REGIONAL, MusicStyle.fromGenre("Música Mexicana").family)
     }
+
+    @Test
+    fun `the queue recognises the newer genres from a title and the plain iTunes genres`() {
+        assertEquals("cumbia", MusicStyle.fromText("Tecnocumbia Mix"))
+        assertEquals("huapango", MusicStyle.fromText("Son Jarocho"))
+        assertEquals("folklore", MusicStyle.fromText("Chamamé del Litoral"))
+        assertEquals("tango", MusicStyle.fromText("Milonga Sentimental"))
+        assertEquals("jpop", MusicStyle.fromText("J-Rock Anthems"))
+        assertEquals("porro", MusicStyle.fromText("Porro Sabanero"))
+        assertEquals("frevo", MusicStyle.fromText("Frevo de Carnaval"))
+        assertEquals("jerseyclub", MusicStyle.fromText("Jersey Club Mix"))
+        assertEquals("trot", MusicStyle.fromText("K-Trot Hits"))
+        assertNull(MusicStyle.fromText("Fumando un porro")) // slang, not the Colombian style
+        assertEquals("fado", MusicStyle.fromGenre("Fado").style)
+        assertEquals("disco", MusicStyle.fromGenre("Disco").style)
+        assertEquals("infantil", MusicStyle.fromGenre("Children's Music").style)
+        assertEquals("cpop", MusicStyle.fromGenre("Mandopop").style)
+        assertNull(MusicStyle.fromGenre("World").style)
+    }
 }
 
 class StyleContinuityTest {

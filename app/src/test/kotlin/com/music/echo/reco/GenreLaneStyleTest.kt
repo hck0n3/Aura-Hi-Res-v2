@@ -60,4 +60,10 @@ class GenreLaneStyleTest {
         // "rap" is matched as a whole word, never inside "rápido".
         assertNull(GenreLane.styleOfTrack(emptyMap(), "x", "Corre Rápido"))
     }
+
+    @Test
+    fun `banda is a whole word - the soundtrack genre is not regional`() {
+        assertEquals(GenreLane.STYLE_REGIONAL, GenreLane.styleFamily("Banda"))
+        assertEquals("bandas sonoras", GenreLane.styleFamily("Bandas sonoras"))
+    }
 }

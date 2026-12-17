@@ -199,7 +199,7 @@ object GenreLane {
             listOf("salsa", "tropical", "merengue", "bachata", "cumbia", "vallenato").any { g.contains(it) } -> STYLE_TROPICAL
             listOf("urban", "reggaeton", "hip-hop", "hip hop", "rap", "trap").any { g.contains(it) } -> STYLE_URBAN
             listOf("rock", "metal", "alternativ", "punk").any { g.contains(it) } -> STYLE_ROCK
-            listOf("regional", "mexican", "ranchera", "banda", "norten").any { g.contains(it) } -> STYLE_REGIONAL
+            listOf("regional", "mexican", "ranchera", "norten").any { g.contains(it) } || hasWord(g, "banda") -> STYLE_REGIONAL
             g.contains("christian") || g.contains("gospel") || g.contains("cristian") -> STYLE_WORSHIP
             g.contains("pop") -> STYLE_POP
             else -> g

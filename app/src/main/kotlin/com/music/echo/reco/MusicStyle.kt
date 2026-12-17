@@ -91,7 +91,8 @@ object MusicStyle {
     private val BASE: List<Style> = listOf(
         // ── Tropical ────────────────────────────────────────────────────────────────────────────────
         Style("cumbia", FAMILY_TROPICAL, listOf("cumbia", "cumbias", "cumbion", "cumbiero", "cumbiera", "cumbieros",
-            "sonidera", "sonidero", "cumbia sonidera", "cumbia nortena", "cumbia villera", "cumbia andina", "chicha"),
+            "sonidera", "sonidero", "cumbia sonidera", "cumbia nortena", "cumbia villera", "cumbia andina", "chicha", "tecnocumbia",
+            "electrocumbia"),
             "cumbia", latinNative = true, feminine = true),
         Style("salsa", FAMILY_TROPICAL, listOf("salsa", "salsas", "salsero", "salsera", "salseros", "salsa brava",
             "salsa romantica", "salsa baul", "salsa dura"), "salsa", latinNative = true, feminine = true),
@@ -108,9 +109,9 @@ object MusicStyle {
             latinNative = true, feminine = true),
         // ── Urbano ──────────────────────────────────────────────────────────────────────────────────
         Style("reggaeton", FAMILY_URBAN, listOf("reggaeton", "regueton", "reggaetton", "reguetton", "perreo",
-            "reggaeton cristiano", "reggaeton viejo"), "reggaeton", latinNative = true),
+            "reggaeton cristiano", "reggaeton viejo", "neoperreo", "rkt"), "reggaeton", latinNative = true),
         Style("trap", FAMILY_URBAN, listOf("trap", "trap latino", "trap cristiano"), "trap"),
-        Style("rap", FAMILY_URBAN, listOf("rap", "hip hop", "hiphop", "rap cristiano", "drill", "boom bap"), "rap"),
+        Style("rap", FAMILY_URBAN, listOf("rap", "hip hop", "hiphop", "rap cristiano", "drill", "boom bap", "grime"), "rap"),
         Style("dembow", FAMILY_URBAN, listOf("dembow", "dembo"), "dembow", latinNative = true),
         // ── Regional mexicano ───────────────────────────────────────────────────────────────────────
         Style("corridos", FAMILY_REGIONAL, listOf("corrido", "corridos", "belico", "belicos", "corridos belicos"),
@@ -129,7 +130,7 @@ object MusicStyle {
         Style("ranchera", FAMILY_REGIONAL, listOf("ranchera", "rancheras", "ranchero", "mariachi", "mariachis"),
             "rancheras mariachi", latinNative = true, feminine = true),
         Style("sierreno", FAMILY_REGIONAL, listOf("sierreno", "sierrenos", "sierrena"), "sierreño", latinNative = true),
-        Style("huapango", FAMILY_REGIONAL, listOf("huapango", "huapangos"), "huapango", latinNative = true),
+        Style("huapango", FAMILY_REGIONAL, listOf("huapango", "huapangos", "son jarocho", "son huasteco"), "huapango", latinNative = true),
         Style("duranguense", FAMILY_REGIONAL, listOf("duranguense", "pasito duranguense"), "duranguense", latinNative = true),
         // ── Rock ────────────────────────────────────────────────────────────────────────────────────
         Style("rock", FAMILY_ROCK, listOf("rock", "rock en espanol", "rock and roll", "rock n roll", "hard rock",
@@ -152,7 +153,7 @@ object MusicStyle {
         Style("balada", FAMILY_POP, listOf("balada", "baladas", "balada romantica", "baladas romanticas", "ballad",
             "ballads"), "baladas romanticas", latinNative = true, feminine = true),
         Style("kpop", FAMILY_POP, listOf("kpop", "k pop"), "kpop"),
-        Style("jpop", FAMILY_POP, listOf("jpop", "j pop", "anime opening"), "jpop"),
+        Style("jpop", FAMILY_POP, listOf("jpop", "j pop", "anime opening", "j rock", "jrock", "visual kei", "enka"), "jpop"),
         Style("hyperpop", FAMILY_POP, listOf("hyperpop", "hyper pop", "digicore"), "hyperpop"),
         Style("citypop", FAMILY_POP, listOf("city pop", "citypop", "shibuya kei"), "city pop"),
         Style("infantil", FAMILY_POP, listOf("infantil", "infantiles", "musica infantil", "canciones infantiles",
@@ -165,7 +166,7 @@ object MusicStyle {
         Style("dubstep", FAMILY_ELECTRONIC, listOf("dubstep", "brostep", "riddim"), "dubstep"),
         Style("dnb", FAMILY_ELECTRONIC, listOf("drum and bass", "drum n bass", "dnb", "jungle"), "drum and bass"),
         Style("edm", FAMILY_ELECTRONIC, listOf("edm", "electronica", "electronic", "electro", "big room", "dance music",
-            "guaracha aleteo", "aleteo"), "edm"),
+            "guaracha aleteo", "aleteo", "moombahton"), "edm"),
         Style("lofi", FAMILY_CHILL, listOf("lofi", "lo fi", "chillhop", "chill hop"), "lofi"),
         Style("ambient", FAMILY_CHILL, listOf("ambient", "dark ambient", "chillout", "chill out", "downtempo", "new age"),
             "ambient music"),
@@ -198,13 +199,14 @@ object MusicStyle {
         Style("soundtrack", FAMILY_CLASSICAL, listOf("banda sonora", "bandas sonoras", "soundtrack", "ost", "film score"),
             "soundtrack", feminine = true),
         // ── Ibérica / rioplatense / bolero ──────────────────────────────────────────────────────────
-        Style("flamenco", FAMILY_IBERIAN, listOf("flamenco", "bulerias", "sevillanas", "rumba flamenca"), "flamenco", latinNative = true),
-        Style("tango", FAMILY_IBERIAN, listOf("tango", "tangos"), "tango", latinNative = true),
+        Style("flamenco", FAMILY_IBERIAN, listOf("flamenco", "bulerias", "sevillanas", "rumba flamenca", "rumba catalana"), "flamenco", latinNative = true),
+        Style("tango", FAMILY_IBERIAN, listOf("tango", "tangos", "milonga"), "tango", latinNative = true),
         Style("bolero", FAMILY_IBERIAN, listOf("bolero", "boleros"), "boleros", latinNative = true),
         Style("trova", FAMILY_IBERIAN, listOf("trova", "nueva trova", "trova cubana", "trova yucateca"), "trova",
             latinNative = true, feminine = true),
         Style("folklore", FAMILY_IBERIAN, listOf("folklore", "chacarera", "zamba", "huayno", "cueca", "joropo",
-            "musica llanera", "llanera"), "folklore latinoamericano", latinNative = true),
+            "musica llanera", "llanera", "musica andina", "chamame", "candombe", "bambuco", "gaita zuliana", "sanjuanito", "caporales"),
+            "folklore latinoamericano", latinNative = true),
         // ── Brasil ──────────────────────────────────────────────────────────────────────────────────
         Style("bossa", FAMILY_BRAZIL, listOf("bossa nova", "bossanova", "bossa"), "bossa nova",
             related = listOf("jazz", "mpb", "samba")),
@@ -244,6 +246,12 @@ object MusicStyle {
         Style("marimba", FAMILY_IBERIAN, listOf("marimba guatemalteca", "musica de marimba", "marimba de concierto"), "marimba",
             latinNative = true, feminine = true, requestWords = listOf("marimba")),
         Style("pasodoble", FAMILY_IBERIAN, listOf("pasodoble", "pasodobles"), "pasodoble", latinNative = true),
+        // «Porro» suelto también es jerga («fumando un porro») y «jota» suelta es la letra J: solo las frases sin ambigüedad.
+        Style("porro", FAMILY_TROPICAL, listOf("porro sabanero", "porros sabaneros", "porro paisa"), "porro sabanero", latinNative = true),
+        Style("jota", FAMILY_IBERIAN, listOf("jota aragonesa", "jotas aragonesas", "jota navarra"), "jota aragonesa",
+            latinNative = true, feminine = true),
+        Style("frevo", FAMILY_BRAZIL, listOf("frevo", "frevos"), "frevo"),
+        Style("trot", FAMILY_POP, listOf("k trot", "korean trot", "trot coreano"), "korean trot"),
         Style("musical", FAMILY_CLASSICAL, listOf("show tunes", "cast recording", "musicales de broadway", "broadway musical"),
             "broadway musicals", requestWords = listOf("broadway", "musicales", "musical de teatro", "musicals", "teatro musical")),
         // ── África ──────────────────────────────────────────────────────────────────────────────────
@@ -269,6 +277,7 @@ object MusicStyle {
         // ── Electrónica / baile / R&B ───────────────────────────────────────────────────────────────
         Style("eurodance", FAMILY_ELECTRONIC, listOf("eurodance", "eurobeat", "euro dance", "europop", "euro pop", "italo dance"),
             "eurodance", related = listOf("edm")),
+        Style("jerseyclub", FAMILY_ELECTRONIC, listOf("jersey club", "baltimore club"), "jersey club"),
         Style("disco", FAMILY_RNB, listOf("italo disco", "nu disco", "disco music", "eurodisco"), "disco",
             requestWords = listOf("disco", "musica disco", "studio 54"), related = listOf("funk", "eurodance")),
         Style("doowop", FAMILY_RNB, listOf("doo wop", "doowop"), "doo wop"),
@@ -278,17 +287,17 @@ object MusicStyle {
 
     private val REQUEST_EXTRAS: Map<String, Pair<List<String>, List<String>>> = mapOf(
         // id to (requestWords, variants)
-        "cumbia" to (listOf("cumbias") to listOf("tecnocumbia", "villera")),
+        "cumbia" to (listOf("cumbias") to listOf("villera")),
         "salsa" to (emptyList<String>() to listOf("choke", "salsa gorda")),
         "son" to (listOf("boogaloo", "charanga", "guaracha", "rumba cubana", "guajira", "descarga", "pachanga", "danzon",
             "changui") to emptyList()),
         "kompa" to (listOf("compas", "konpa direk", "zouk love", "cadence") to emptyList()),
         "plena" to (listOf("bomba") to emptyList()),
         "merengue" to (emptyList<String>() to listOf("mangulina")),
-        "reggaeton" to (emptyList<String>() to listOf("neoperreo", "rkt", "cachengue")),
-        "rap" to (emptyList<String>() to listOf("grime", "gangsta", "freestyle")),
+        "reggaeton" to (emptyList<String>() to listOf("cachengue")),
+        "rap" to (emptyList<String>() to listOf("gangsta", "freestyle")),
         "banda" to (emptyList<String>() to listOf("tamborazo")),
-        "huapango" to (listOf("son jarocho", "jarocho", "son huasteco", "huasteco") to emptyList()),
+        "huapango" to (listOf("jarocho", "huasteco") to emptyList()),
         "rock" to (listOf("rockero", "rockera", "rockeros", "rockeras", "alternativo", "alternativa", "alternative") to
             listOf("britpop", "madchester", "rockabilly", "psychobilly")),
         "metal" to (listOf("heavy") to listOf("djent", "sludge", "grindcore", "mathcore", "nwobhm", "thrash", "doom", "folk metal",
@@ -301,14 +310,14 @@ object MusicStyle {
             listOf("electropop", "electro pop", "bedroom pop", "art pop", "chamber pop", "bubblegum")),
         "kpop" to (listOf("korean pop", "musica coreana", "musica de corea", "k ballad", "korean ballad", "k rnb", "k hip hop") to
             emptyList()),
-        "jpop" to (listOf("musica japonesa", "musica de japon", "japanese pop", "j rock", "jrock", "visual kei", "anime",
-            "anime songs", "vocaloid", "kayokyoku") to listOf("enka")),
+        "jpop" to (listOf("musica japonesa", "musica de japon", "japanese pop", "anime",
+            "anime songs", "vocaloid", "kayokyoku") to emptyList()),
         "infantil" to (listOf("para ninos", "para bebes", "musica para ninos", "canciones para ninos") to emptyList()),
         "house" to (listOf("house", "electro house") to emptyList()),
         "techno" to (listOf("tecno") to emptyList()),
         "dnb" to (listOf("drum bass") to emptyList()),
         "edm" to (listOf("electronico", "electronicos", "musica electronica", "breakbeat", "big beat", "idm", "glitch",
-            "bass music") to listOf("moombahton", "future bass")),
+            "bass music") to listOf("future bass")),
         "ambient" to (listOf("ambiental", "musica ambiental", "drone") to emptyList()),
         "synthwave" to (listOf("chillwave") to emptyList()),
         "hardstyle" to (listOf("hardcore techno", "frenchcore", "uptempo hardcore") to emptyList()),
@@ -328,10 +337,9 @@ object MusicStyle {
         "soundtrack" to (listOf("bso", "musica de peliculas", "musica de series", "musica de cine", "musica de videojuegos",
             "video game music", "videogame music", "game music", "film music", "movie soundtrack") to emptyList()),
         "flamenco" to (listOf("flamenca", "cante jondo", "palos flamencos") to listOf("copla")),
-        "tango" to (emptyList<String>() to listOf("milonga")),
-        "folklore" to (listOf("folclor", "folclore", "folclorica", "musica folclorica", "musica andina", "andina", "andino",
-            "quena", "charango", "musica tradicional", "vals criollo", "vals peruano") to listOf("chamame", "candombe", "murga", "bambuco", "pasillo",
-            "currulao", "mapale", "bullerengue", "marinera", "festejo", "tinku", "morenada", "tonada", "gaita zuliana")),
+        "folklore" to (listOf("folclor", "folclore", "folclorica", "musica folclorica", "andina", "andino",
+            "quena", "charango", "musica tradicional", "vals criollo", "vals peruano") to listOf("murga", "pasillo",
+            "currulao", "mapale", "bullerengue", "marinera", "festejo", "tinku", "morenada", "tonada")),
         "mpb" to (listOf("tropicalia") to emptyList()),
         "samba" to (listOf("axe", "choro", "chorinho", "batucada", "samba enredo", "samba rock") to emptyList()),
         "sertanejo" to (listOf("sertaneja", "modao", "musica sertaneja") to emptyList()),
@@ -377,7 +385,8 @@ object MusicStyle {
         "fado" to "Fado", "klezmer" to "Klezmer", "cpop" to "C-pop / Mandopop", "folk" to "Folk", "eurodance" to "Eurodance", "disco" to "Disco",
         "doowop" to "Doo-wop", "lounge" to "Lounge",
         "carranga" to "Carranga", "tropipop" to "Tropipop", "marimba" to "Marimba", "pasodoble" to "Pasodoble",
-        "musical" to "Musicales",
+        "musical" to "Musicales", "porro" to "Porro", "jota" to "Jota", "frevo" to "Frevo", "trot" to "Trot",
+        "jerseyclub" to "Jersey club",
     )
 
     /** Row 434: the sub-styles [id] contains ("corridos" → "tumbados"). Empty for a style that has none. */
@@ -420,6 +429,8 @@ object MusicStyle {
         "sonidera", "sonidero", "chicha", "belico", "belicos", "perico ripiao", "timba", "guaguanco", "chachacha", "cha cha cha",
         "mambo", "tambora", "sinaloense", "redova", "bulerias", "sevillanas", "rumba flamenca", "punta garifuna", "punta catracha",
         "montuno", "son montuno", "salsa baul",
+        "tecnocumbia", "electrocumbia", "neoperreo", "rkt", "grime", "enka", "moombahton", "rumba catalana", "milonga", "chamame", "candombe",
+        "bambuco", "gaita zuliana", "sanjuanito", "caporales",
     )
 
     private fun wholeWordsIn(small: String, big: String): Boolean = " $big ".contains(" $small ")
@@ -638,6 +649,15 @@ object MusicStyle {
             has("corrido", "corridos") -> style("corridos")
             has("duranguense") -> style("duranguense")
             has("regional", "mexicana", "mexicano", "mexican", "grupero") -> GenreInfo(null, FAMILY_REGIONAL)
+            has("fado") -> style("fado")
+            has("bollywood", "indian pop") -> style("india")
+            has("indian") -> GenreInfo(null, FAMILY_WORLD)
+            has("arabic") -> style("arabe")
+            has("mandopop", "cantopop", "c pop", "cpop") -> style("cpop")
+            has("disco") -> style("disco")
+            has("new age") -> style("ambient")
+            has("easy listening") -> style("lounge")
+            has("children s", "childrens", "infantil") -> style("infantil")
             has("metal") -> style("metal")
             has("punk") -> style("punk")
             has("grunge") -> style("grunge")
