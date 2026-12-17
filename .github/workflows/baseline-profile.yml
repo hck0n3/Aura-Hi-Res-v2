@@ -131,7 +131,9 @@ jobs:
           disk-size: 8G
           emulator-boot-timeout: 900
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back none
+          # Row 1613: with swiftshader_indirect the emulator process ended ~3 s after Aura's first frame in 3 runs of 4
+          # (port 5554 refused, 10 GB of host memory free); `guest` renders inside the emulator instead of on the host.
+          emulator-options: -no-window -gpu guest -no-snapshot -no-boot-anim -camera-back none
           script: bash scripts/emulator_smoke/run_baseline_profile.sh
 
       - name: Upload the profile and logs
