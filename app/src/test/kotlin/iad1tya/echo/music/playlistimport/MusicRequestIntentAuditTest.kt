@@ -112,4 +112,18 @@ class MusicRequestIntentAuditTest {
         assertEquals(setOf("disco"), intent("disco de los 70").styles)
         assertEquals(setOf("disco"), intent("musica disco").styles)
     }
+
+    @Test
+    fun `French, Italian, German, Korean and Japanese are searched by name and prefer lists`() {
+        val expected = mapOf(
+            "música en francés" to "musica french", "música en italiano" to "musica italian", "música en alemán" to "musica german",
+            "kpop en coreano" to "kpop korean", "música en japonés" to "musica japanese",
+        )
+        for ((text, query) in expected) {
+            val parsed = MusicRequestQuery.build(intent(text).cleanPrompt)
+            assertEquals(text, query, parsed.query)
+            assertTrue(text, parsed.preferPlaylists)
+            assertEquals(text, null, parsed.language)
+        }
+    }
 }

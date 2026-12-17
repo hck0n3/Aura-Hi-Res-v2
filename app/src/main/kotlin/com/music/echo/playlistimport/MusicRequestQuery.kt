@@ -128,6 +128,19 @@ object MusicRequestQuery {
         "noventa" to "90", "noventas" to "90", "nineties" to "90",
     )
 
+    /**
+     * Owner audit 2026-12-17: French, Italian, German, Korean and Japanese, asked for in so many words, are searched with the
+     * language's name and answered with lists. Not checked song by song (the app only tells Spanish, English and Portuguese
+     * titles apart), so they are not a [Parsed.language].
+     */
+    private val OTHER_LANGUAGE_SUFFIX = listOf(
+        listOf("en frances", "in french", "francesa", "frances", "french") to "french",
+        listOf("en italiano", "in italian", "italiana", "italiano", "italian") to "italian",
+        listOf("en aleman", "in german", "alemana", "aleman", "german") to "german",
+        listOf("en coreano", "in korean", "coreana", "coreano", "korean") to "korean",
+        listOf("en japones", "in japanese", "japonesa", "japones", "japanese") to "japanese",
+    )
+
     private val ENGLISH_HINTS = listOf("en ingles", "in english", "ingles", "english", "anglo")
     private val SPANISH_HINTS = listOf("en espanol", "in spanish", "espanol", "spanish", "castellano")
 
@@ -253,6 +266,11 @@ object MusicRequestQuery {
             SPANISH_HINTS.any { withoutLeadIn.contains(it) } -> "es"
             else -> null
         }
+        val otherLanguage = if (language != null) {
+            null
+        } else {
+            OTHER_LANGUAGE_SUFFIX.firstOrNull { (hints, _) -> hints.any { hasWord(withoutLeadIn, it) } }
+        }
         val moment = MOMENT_HINTS.any { withoutLeadIn.contains(it) } || MusicRequestMoods.hasMoment(withoutLeadIn)
         val trending = TREND_HINTS.any { withoutLeadIn.contains(it) }
         // Ronda 7: un género suelto también prefiere listas — ver GENRE_HINTS arriba.
@@ -292,6 +310,9 @@ object MusicRequestQuery {
             // sufijo que el buscador sí entiende.
             language == "en" -> "${toEnglishTerms(stripLanguageHint(spoken))} english".trim()
             language == "es" -> "${stripLanguageHint(spoken)} en espanol".trim()
+            otherLanguage != null -> otherLanguage.first.fold(spoken) { text, hint ->
+                text.replace(Regex("""\b${Regex.escape(hint)}\b"""), " ")
+            }.replace(Regex("\\s+"), " ").trim().let { "$it ${otherLanguage.second}".trim() }
             // Sin década ni idioma: su propia petición, sin muletillas. Nunca peor que mandar la
             // frase entera.
             else -> spoken
@@ -299,7 +320,7 @@ object MusicRequestQuery {
 
         return Parsed(
             query = query.trim().take(80),
-            preferPlaylists = decade != null || moment || trending || genreHint,
+            preferPlaylists = decade != null || moment || trending || genreHint || otherLanguage != null,
             decade = decade,
             language = language,
             trending = trending,
