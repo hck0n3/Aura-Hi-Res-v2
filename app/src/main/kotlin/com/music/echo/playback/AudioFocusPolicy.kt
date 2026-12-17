@@ -102,7 +102,8 @@ object AudioFocusPolicy {
             // back to back, and a second loss landing inside the delayed-resume window finds the
             // player already paused (playWhenReady=false) — overwriting would stomp the intent.
             wasPlayingBeforeLoss = snapshot.playWhenReady || snapshot.wasPlayingBeforeLoss,
-            pause = snapshot.isPlaying,
+            // Owner 2026-12-17 («que se pause»): a song still loading pauses too, or it would start over the call.
+            pause = snapshot.playWhenReady,
             volume = null,
             scheduleResume = false,
             abandonFocus = false,

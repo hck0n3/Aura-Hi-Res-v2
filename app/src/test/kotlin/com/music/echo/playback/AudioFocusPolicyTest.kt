@@ -139,12 +139,13 @@ class AudioFocusPolicyTest {
     fun lossCapturesIntentFromPlayWhenReadyWhileBuffering() {
         // Buffering: isPlaying=false but playWhenReady=true. The old isPlaying capture read false
         // here and dropped the resume intent even though the user clearly wanted playback.
+        // Owner 2026-12-17: and it pauses, so a song that finishes loading never starts over the call.
         val decision = AudioFocusPolicy.decide(
             AudioFocusPolicy.FOCUS_LOSS,
             snapshot(isPlaying = false, playWhenReady = true, wasPlayingBeforeLoss = false),
         )
         assertTrue(decision.wasPlayingBeforeLoss)
-        assertFalse(decision.pause)
+        assertTrue(decision.pause)
     }
 
     @Test
