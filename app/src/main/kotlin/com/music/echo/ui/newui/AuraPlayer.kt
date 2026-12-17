@@ -1032,6 +1032,7 @@ private fun AuraPlayerShape(
     var pendingFollow by remember { mutableStateOf<PendingPlayerFollow?>(null) }
     // Row 1035: the artist (and the song) whose «¿Dejar de seguir a …?» the cover's ⭐ opened.
     var pendingUnfollow by remember { mutableStateOf<Pair<String, MediaMetadata.Artist>?>(null) }
+    var pendingDrop by remember { mutableStateOf<PlayerArtistDrop?>(null) }
     LaunchedEffect(mediaMetadata?.id) {
         pendingFollow = null
         pendingUnfollow = null
@@ -1289,6 +1290,39 @@ private fun AuraPlayerShape(
                 )
             }
         }
+    }
+    // Row 1604 (owner 2026-12-17): «No recomendar» warns first, then hides the artist from recommendations for good and takes
+    // back its likes, saved albums and subscription in Aura and on the account (dislike/ArtistDrop.kt, the Novedades drop).
+    pendingDrop?.takeIf { it.songId == mediaMetadata?.id }?.let { drop ->
+        DefaultDialog(
+            onDismiss = { pendingDrop = null },
+            title = { Text(text = stringResource(R.string.do_not_recommend)) },
+            content = {
+                Text(
+                    text = stringResource(R.string.do_not_recommend_artist_desc) + ". " +
+                        pluralStringResource(R.plurals.do_not_recommend_drop_artist, drop.likedCount, drop.likedCount, drop.artistName),
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.padding(horizontal = 18.dp),
+                )
+            },
+            buttons = {
+                TextButton(onClick = { pendingDrop = null }) {
+                    Text(text = stringResource(android.R.string.cancel))
+                }
+                TextButton(
+                    onClick = {
+                        ActionLog.tap(ActionId.PLR_DO_NOT_RECOMMEND_CONFIRM)
+                        pendingDrop = null
+                        context.applicationScope.launch {
+                            iad1tya.echo.music.dislike.DislikeStoreEntryPoint.get(context).dislikeArtist(drop.artistId)
+                            iad1tya.echo.music.dislike.ArtistDrop.apply(database, drop.artistId, drop.artistName)
+                        }
+                    },
+                ) {
+                    Text(text = stringResource(android.R.string.ok))
+                }
+            },
+        )
     }
     // Row 1035 (owner 2026-12-09): a followed artist's ⭐ asks first; «Dejar de seguir» is the chip's own tap (Aura and the account).
     pendingUnfollow?.takeIf { it.first == mediaMetadata?.id }?.let { (_, artist) ->
@@ -3335,6 +3369,18 @@ private fun AuraPlayerShape(
                 }
             }
             // «No me gusta» is the 👎 next to the ❤ (row 1603: not repeated here).
+            // Row 1604 (owner 2026-12-17): «No recomendar» — the song's first artist with an id, online songs only. Asks first.
+            val dropArtist = meta.artists.firstOrNull { !it.id.isNullOrBlank() }
+            if (dropArtist != null && !meta.id.isLocalMediaId() && currentSong?.song?.isLocal != true) {
+                song += AuraPlayerMenuRow(AuraIcons.EyeOff, stringResource(R.string.do_not_recommend)) {
+                    ActionLog.tap(ActionId.PLR_DO_NOT_RECOMMEND)
+                    val artistId = dropArtist.id.orEmpty()
+                    coroutineScope.launch {
+                        val liked = iad1tya.echo.music.dislike.ArtistDrop.likedSongCount(database, artistId, dropArtist.name)
+                        pendingDrop = PlayerArtistDrop(meta.id, artistId, dropArtist.name, liked)
+                    }
+                }
+            }
             // «Añadir a una lista» is the «+» next to the ❤ (row 1152: not repeated here).
             // The download button's own rules (the quick row's, row 505): a song that is downloading, held, downloaded or
             // exported opens the sheet that says so; otherwise «Exportar como MP3» off downloads straight away.
@@ -5213,6 +5259,9 @@ internal fun tidalSkipInk(enabled: Boolean): Color =
  * 48 dp touch target overhangs into the 21 dp gutter, still entirely on screen), y lifts the glyph by its
  * off-centre. Pure, for test.
  */
+/** Row 1604: the «No recomendar» confirmation's target — shown only while [songId] is still the playing song. */
+private data class PlayerArtistDrop(val songId: String, val artistId: String, val artistName: String, val likedCount: Int)
+
 internal fun auraHeartOpticalOffset(glyph: Dp, touchTarget: Dp = AuraSpacing.MinTouchTarget): Pair<Dp, Dp> {
     val boxInset = ((touchTarget - glyph) / 2).coerceAtLeast(0.dp)
     val sideBearing = glyph * ((AURA_ICON_VIEWPORT - HEART_VISUAL_RIGHT) / AURA_ICON_VIEWPORT)
