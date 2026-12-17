@@ -94,6 +94,8 @@ class DislikeStore @Inject constructor(
      * Row 1605 (owner 2026-12-17: «que lo guarde … en las copias de seguridad para que así no se lo vuelva a recomendar»): a
      * restored backup's hidden lists join this device's — never replace them, so a restore never brings anything back.
      */
+    suspend fun backupJson(): String? = snapshot().takeUnless { it.isEmpty && it.songKeys.isEmpty() }?.let { toJson(it) }
+
     suspend fun mergeFromBackup(json: String) {
         val restored = parse(json)
         mutate { live ->

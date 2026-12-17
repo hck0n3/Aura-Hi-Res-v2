@@ -1036,6 +1036,7 @@ private fun AuraPlayerShape(
     LaunchedEffect(mediaMetadata?.id) {
         pendingFollow = null
         pendingUnfollow = null
+        pendingDrop = null
     }
     val followArtistFromPlayer: (MediaMetadata.Artist, Boolean) -> Unit = { artist, shownFollowed ->
         ActionLog.tap(ActionId.PLR_SUBSCRIBE)
@@ -3370,14 +3371,14 @@ private fun AuraPlayerShape(
             }
             // «No me gusta» is the 👎 next to the ❤ (row 1603: not repeated here).
             // Row 1604 (owner 2026-12-17): «No recomendar» — the song's first artist with an id, online songs only. Asks first.
-            val dropArtist = meta.artists.firstOrNull { !it.id.isNullOrBlank() }
+            val dropArtist = meta.artists.firstOrNull { it.id?.startsWith("UC") == true }
             if (dropArtist != null && !meta.id.isLocalMediaId() && currentSong?.song?.isLocal != true) {
                 song += AuraPlayerMenuRow(AuraIcons.Block, stringResource(R.string.do_not_recommend)) {
                     ActionLog.tap(ActionId.PLR_DO_NOT_RECOMMEND)
                     val artistId = dropArtist.id.orEmpty()
                     coroutineScope.launch {
                         val liked = iad1tya.echo.music.dislike.ArtistDrop.likedSongCount(database, artistId, dropArtist.name)
-                        pendingDrop = PlayerArtistDrop(meta.id, artistId, dropArtist.name, liked)
+                        if (mediaMetadata?.id == meta.id) pendingDrop = PlayerArtistDrop(meta.id, artistId, dropArtist.name, liked)
                     }
                 }
             }
@@ -5245,6 +5246,9 @@ internal fun tidalSkipInk(enabled: Boolean): Color =
 
 // ── Title-row heart ───────────────────────────────────────────────────────────────────────────────
 
+/** Row 1604: the «No recomendar» confirmation's target — shown only while [songId] is still the playing song. */
+private data class PlayerArtistDrop(val songId: String, val artistId: String, val artistName: String, val likedCount: Int)
+
 /**
  * Where the title-row heart has to move to LOOK aligned (owner 2026-10-09: *"el me gusta del corazón lo
  * veo desalineado"*). Two measured causes, neither visible in the layout bounds:
@@ -5259,9 +5263,6 @@ internal fun tidalSkipInk(enabled: Boolean): Color =
  * 48 dp touch target overhangs into the 21 dp gutter, still entirely on screen), y lifts the glyph by its
  * off-centre. Pure, for test.
  */
-/** Row 1604: the «No recomendar» confirmation's target — shown only while [songId] is still the playing song. */
-private data class PlayerArtistDrop(val songId: String, val artistId: String, val artistName: String, val likedCount: Int)
-
 internal fun auraHeartOpticalOffset(glyph: Dp, touchTarget: Dp = AuraSpacing.MinTouchTarget): Pair<Dp, Dp> {
     val boxInset = ((touchTarget - glyph) / 2).coerceAtLeast(0.dp)
     val sideBearing = glyph * ((AURA_ICON_VIEWPORT - HEART_VISUAL_RIGHT) / AURA_ICON_VIEWPORT)

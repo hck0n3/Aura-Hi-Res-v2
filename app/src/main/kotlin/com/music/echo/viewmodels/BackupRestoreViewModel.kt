@@ -127,7 +127,7 @@ class BackupRestoreViewModel @Inject constructor(
                         dbSnapshot = snapshotDatabase(context, database)
                         // Row 1605: the hidden lists («No me gusta», «No recomendar», «Menos de esto») — ids only, no session.
                         val dislikes = runCatching {
-                            runBlocking(Dispatchers.IO) { context.dataStore.data.first()[iad1tya.echo.music.constants.DislikedItemsKey] }
+                            runBlocking(Dispatchers.IO) { iad1tya.echo.music.dislike.DislikeStoreEntryPoint.get(context).backupJson() }
                         }.getOrNull()
                         writeEntries(outputStream, dbSnapshot!!, java.io.File(context.dataDir, "shared_prefs"), dislikes)
                     }
@@ -163,7 +163,7 @@ class BackupRestoreViewModel @Inject constructor(
                     f.inputStream().use { it.copyTo(outputStream) }
                 }
             }
-            if (!dislikesJson.isNullOrBlank()) {
+            if (!dislikesJson.isNullOrBlank() && iad1tya.echo.music.backup.BackupExclusions.allows(DISLIKES_FILENAME)) {
                 outputStream.putNextEntry(ZipEntry(DISLIKES_FILENAME))
                 outputStream.write(dislikesJson.toByteArray(Charsets.UTF_8))
             }

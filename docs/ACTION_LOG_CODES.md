@@ -49,6 +49,8 @@ los nuevos se añaden. Fuente: `app/src/main/kotlin/com/music/echo/utils/ActionI
 | `UI.PLR.NEXT` | Siguiente |
 | `UI.PLR.REPEAT` | Repetir |
 | `UI.PLR.DISLIKE` | No me gusta |
+| `UI.PLR.NO_RECOMMEND` | No recomendar (abre el aviso) |
+| `UI.PLR.NO_RECOMMEND_OK` | No recomendar ▸ Aceptar |
 | `UI.PLR.ADD_PLAYLIST` | Añadir a una lista |
 | `UI.PLR.DOWNLOAD` | Descargar / exportar |
 | `UI.PLR.SEARCH` | Búsqueda rápida desde el reproductor |
