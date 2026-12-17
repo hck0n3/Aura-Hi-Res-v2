@@ -211,15 +211,12 @@ object AuraIcons {
 
     /** `#i-thumbdown` — "Menos de esto" / "No me gusta". */
     val ThumbDown: ImageVector by lazy {
-        stroked("ThumbDown", cap = StrokeCap.Butt) {
-            // M7 4h8.5l2.5 8H12l1 5.5a2 2 0 0 1-3.7 1L7 12z
-            moveTo(7f, 4f); horizontalLineToRelative(8.5f); lineToRelative(2.5f, 8f); horizontalLineTo(12f)
-            lineToRelative(1f, 5.5f)
-            arcToRelative(2f, 2f, 0f, false, true, -3.7f, 1f)
-            lineTo(7f, 12f); close()
-            // M4 4h3v8H4z
-            moveTo(4f, 4f); horizontalLineToRelative(3f); verticalLineToRelative(8f); horizontalLineTo(4f); close()
-        }
+        stroked("ThumbDown", cap = StrokeCap.Butt) { thumbDownPath() }
+    }
+
+    /** "No me gusta", active (row 1603): the same drawing as [ThumbDown], filled — as [HeartFilled] is to [Heart]. */
+    val ThumbDownFilled: ImageVector by lazy {
+        filled("ThumbDownFilled") { thumbDownPath() }
     }
 
     /** `#i-down` — "Descargar" (arrow into a tray). Also the Almacenamiento settings icon. */
@@ -855,6 +852,17 @@ private fun PathBuilder.roundedPolygon(r: Float, vararg xy: Float) {
         quadTo(x(i), y(i), toward(i, i + 1, 0), toward(i, i + 1, 1))
     }
     close()
+}
+
+/** `#i-thumbdown` — shared by the outline and filled thumbs so they stay identical shapes. */
+private fun PathBuilder.thumbDownPath() {
+    // M7 4h8.5l2.5 8H12l1 5.5a2 2 0 0 1-3.7 1L7 12z
+    moveTo(7f, 4f); horizontalLineToRelative(8.5f); lineToRelative(2.5f, 8f); horizontalLineTo(12f)
+    lineToRelative(1f, 5.5f)
+    arcToRelative(2f, 2f, 0f, false, true, -3.7f, 1f)
+    lineTo(7f, 12f); close()
+    // M4 4h3v8H4z
+    moveTo(4f, 4f); horizontalLineToRelative(3f); verticalLineToRelative(8f); horizontalLineTo(4f); close()
 }
 
 /**

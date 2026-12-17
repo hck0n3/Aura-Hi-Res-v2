@@ -85,9 +85,15 @@ class AuraNewDesignPlayerGuardTest {
         for (label in listOf("R.string.queue_tab_lyrics", "R.string.video", "R.string.search", "R.string.comments", "R.string.cd_minimize_player", "R.string.cd_player_split_view")) {
             assertTrue("playback: $label", playback.contains(label))
         }
-        for (label in listOf("R.string.smart_mix_add", "R.string.smart_mix_remove", "R.string.action_dislike", "R.string.action_download", "R.string.go_to_playlist")) {
+        for (label in listOf("R.string.smart_mix_add", "R.string.smart_mix_remove", "R.string.action_download", "R.string.go_to_playlist")) {
             assertTrue("song: $label", song.contains(label))
         }
+        // Row 1603 (owner 2026-12-17): «No me gusta» is the 👎 left of the ❤, so the menu does not repeat it.
+        assertFalse(song.contains("R.string.action_dislike"))
+        val likeRow = player.substringAfter("val newDesignLikeAndAdd: @Composable (Modifier) -> Unit = { touchBox ->")
+            .substringBefore("AuraLikeHeartButton(")
+        assertTrue(likeRow.contains("icon = if (disliked) AuraIcons.ThumbDownFilled else AuraIcons.ThumbDown,"))
+        assertTrue(likeRow.contains("onClick = { ActionLog.tap(ActionId.PLR_DISLIKE); playerConnection.toggleDislikeCurrentSong() },"))
         // Row 1152 (owner 2026-12-13, «no quiero nada repetido en ese menú»): «Añadir a una lista» is the «+» by the ❤.
         assertFalse(song.contains("R.string.add_to_playlist"))
         // The download row keeps the button's rules (row 505: never removes on a tap; row 348: «Exportar como MP3» off).

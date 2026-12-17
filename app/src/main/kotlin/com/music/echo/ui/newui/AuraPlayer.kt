@@ -2154,6 +2154,20 @@ private fun AuraPlayerShape(
                         // Owner 2026-12-09 (registry 1020): the heart (the like) BEFORE Tidal's «+», and the «+» opens
                         // «Añadir a playlist» — the ⋯ menu row's own action. Both move by the same optical offset, so
                         // their spacing stays the 48 dp touch targets'.
+                        // Row 1603 (owner 2026-12-17): «No me gusta» visible, left of the heart, outline thumb that fills
+                        // when active — the call and the live flow the ⋯ menu row used (that row is gone: nothing repeated, row 1152).
+                        AuraIconButton(
+                            icon = if (disliked) AuraIcons.ThumbDownFilled else AuraIcons.ThumbDown,
+                            contentDescription = stringResource(R.string.action_dislike),
+                            onClick = { ActionLog.tap(ActionId.PLR_DISLIKE); playerConnection.toggleDislikeCurrentSong() },
+                            firstTap = true,
+                            size = heartGlyph,
+                            tint = if (disliked) transportAccent else tidalInk(1f),
+                            modifier = Modifier
+                                .offset(x = auraHeartOpticalOffset(heartGlyph).first)
+                                .then(touchBox)
+                                .tvFocusable(isTvOrCar, CircleShape),
+                        )
                         AuraLikeHeartButton(
                             liked = titleRowLiked,
                             downloadFill = heartDownloadFill,
@@ -3320,10 +3334,7 @@ private fun AuraPlayerShape(
                     if (SmartMix.isSuggestion(player.currentMediaItem)) player.removeMediaItem(player.currentMediaItemIndex)
                 }
             }
-            song += AuraPlayerMenuRow(AuraIcons.ThumbDown, stringResource(R.string.action_dislike), active = disliked) {
-                ActionLog.tap(ActionId.PLR_DISLIKE)
-                playerConnection.toggleDislikeCurrentSong()
-            }
+            // «No me gusta» is the 👎 next to the ❤ (row 1603: not repeated here).
             // «Añadir a una lista» is the «+» next to the ❤ (row 1152: not repeated here).
             // The download button's own rules (the quick row's, row 505): a song that is downloading, held, downloaded or
             // exported opens the sheet that says so; otherwise «Exportar como MP3» off downloads straight away.
