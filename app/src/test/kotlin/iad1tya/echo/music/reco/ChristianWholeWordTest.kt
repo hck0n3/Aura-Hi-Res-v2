@@ -31,6 +31,21 @@ class ChristianWholeWordTest {
     }
 
     @Test
+    fun `derived words of an unambiguous stem are Christian, and the look-alikes still are not`() {
+        assertEquals(GenreLane.CHRISTIAN, GenreLane.laneOf("El salmista"))
+        assertEquals(GenreLane.CHRISTIAN, GenreLane.laneOf("Salmistas de Sion"))
+        assertEquals(GenreLane.CHRISTIAN, GenreLane.laneOf("Worshipping You"))
+        assertEquals(GenreLane.CHRISTIAN, GenreLane.laneOf("Worshipers"))
+        assertEquals(GenreLane.CHRISTIAN, GenreLane.laneOf("Adoradores en espíritu"))
+        assertEquals(GenreLane.CHRISTIAN, GenreLane.laneOf("Adoradora"))
+        assertNull(GenreLane.laneOf("Salmón"))
+        assertNull(GenreLane.laneOf("Adiós es lo que queda"))
+        assertNull(GenreLane.laneOf("Cristopher"))
+        assertNull(GenreLane.laneOf("Evangeline"))
+        assertNull(GenreLane.laneOf("Psalmist"))
+    }
+
+    @Test
     fun `an ambiguous word counts only with another Christian signal`() {
         assertNull(GenreLane.laneOf("Aleluya"))
         assertNull(GenreLane.laneOf("Hallelujah"))

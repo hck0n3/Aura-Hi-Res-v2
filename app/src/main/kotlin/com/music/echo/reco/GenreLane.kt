@@ -29,12 +29,15 @@ object GenreLane {
         // Ronda 11 (dueño: "El culto está bueno" de Geovanni Rios, merengue cristiano). Frases de iglesia
         // que casi nunca aparecen en música secular.
         "el culto", "coritos", "avivamiento", "pentecostal", "gloria a dios", "gloria e' dios", "gloria e’ dios",
+        // Review 2026-12-17: derived words the whole-word rule would miss («salmista», «adoradores»), as stems below.
+        "salmist", "adorador",
     )
 
     // Owner (2026-12-17, «Palabras completas»): a marker starts at a word start («Adiós es» is not «dios es», «Cristopher» is not
     // «cristo»); these stems also match the words they begin («cristiana», «evangélico», «Dios está»). Every other marker is a whole
     // word or phrase, plural allowed («salmos», not «salmón»).
-    private val CHRISTIAN_PREFIX_MARKERS = setOf("cristian", "christian", "evangélic", "evangelic", "dios es")
+    private val CHRISTIAN_PREFIX_MARKERS =
+        setOf("cristian", "christian", "evangélic", "evangelic", "dios es", "worship", "salmist", "adorador")
 
     // Owner (2026-12-17, «Solo con otra señal»): words secular songs also sing (Cohen's «Hallelujah», «Aleluya», «tu presencia» in a
     // love song) count only with another Christian marker — which already decides alone, so they are left out of the match.
