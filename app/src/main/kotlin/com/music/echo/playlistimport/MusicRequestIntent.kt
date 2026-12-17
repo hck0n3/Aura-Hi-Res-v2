@@ -68,6 +68,12 @@ object MusicRequestIntent {
         "que no tenga", "que no tengan", "que no lleve", "que no lleven", "no incluyas", "no pongas", "no metas",
         "sin nada de", "no quiero nada de", "nada que sea",
     )
+    // Owner audit 2026-12-17: these also open names and titles («Sin Bandera», «Un Verano Sin Ti», «Menos Mal», «No Me Doy Por
+    // Vencido»): they rule something out only before a style, or after something the request asks for ([negatesAt]).
+    private val GUARDED_NEGATIONS = setOf("sin", "menos", "no", "not")
+    private val GUARDED_NEGATION_PAIRS = setOf("pero no", "but not", "but no", "no de")
+    // «canciones de Sin Bandera», «la canción Sin Ti»: the word right before makes it a name.
+    private val NAME_GLUE = setOf("de", "del", "el", "la", "los", "las", "un", "una", "cancion", "tema", "song")
     private val STOP = setOf(
         "y", "pero", "con", "para", "en", "o", "que", "porque", "mas", "solo", "and", "but", "with", "for",
     )
@@ -166,11 +172,37 @@ object MusicRequestIntent {
             }
         }
 
+        // The request asks for something before [at]: a style, its family, the faith or a framing word («música», «canciones»).
+        fun requestableBefore(at: Int): Boolean = (0 until at).any { k ->
+            folded[k] in FRAMING || folded[k] in CHRISTIAN_WORDS || MusicStyle.stylesIn(folded[k]).isNotEmpty() ||
+                (k + 1 < at && MusicStyle.stylesIn("${folded[k]} ${folded[k + 1]}").isNotEmpty()) ||
+                MusicStyle.umbrellaStylesIn(folded[k]).isNotEmpty()
+        }
+
+        // A guarded negation at [at] whose object starts at [objectAt]: «rock sin reggaeton», «salsa pero no de Marc Anthony»,
+        // «worship music not in spanish» rule out; «pon Sin Bandera», «Vivir Sin Aire», «algo menos movido» are left as said.
+        fun negatesAt(at: Int, objectAt: Int): Boolean {
+            val o = if (folded.getOrNull(objectAt) == "de") objectAt + 1 else objectAt
+            if (startsStyleAt(folded, o)) return true
+            if (folded.getOrNull(o) in FRAMING || folded.getOrNull(o) in CHRISTIAN_WORDS) return true
+            if (folded.getOrNull(at - 1) in NAME_GLUE) return false
+            return requestableBefore(at)
+        }
+
         // ── Negations: "sin reggaeton", "nada de trap ni dembow", "excepto Bad Bunny" ──
         var i = 0
         while (i < folded.size) {
-            val pairLen = NEGATION_PAIRS.firstOrNull { phraseAt(i, it) }?.split(' ')?.size
-            val isNeg = pairLen != null || folded[i] in NEGATIONS || folded[i] in NEGATIONS_EXTRA
+            var pairLen = NEGATION_PAIRS.firstOrNull { phraseAt(i, it) }?.split(' ')?.size
+            var isNeg = pairLen != null || folded[i] in NEGATIONS_EXTRA ||
+                (folded[i] in NEGATIONS && folded[i] !in GUARDED_NEGATIONS)
+            if (!isNeg && !drop[i]) {
+                val guardedLen = GUARDED_NEGATION_PAIRS.firstOrNull { phraseAt(i, it) }?.split(' ')?.size
+                    ?: if (folded[i] in GUARDED_NEGATIONS) 1 else null
+                if (guardedLen != null && negatesAt(i, i + guardedLen)) {
+                    pairLen = guardedLen
+                    isNeg = true
+                }
+            }
             if (!isNeg) {
                 i++
                 continue
@@ -182,7 +214,9 @@ object MusicRequestIntent {
                 if (item.isEmpty()) return
                 val text = item.joinToString(" ")
                 val styles = MusicStyle.stylesIn(text)
-                if (styles.isNotEmpty()) excludedStyles += styles else excludedTerms += text
+                // «cumbia que no sea villera»: a sub-style rules out that sub-style, not the whole style it belongs to.
+                val subStyleOnly = MusicStyle.withoutStyles(text) == text && text.split(' ').all { MusicStyle.isSubStyleWord(it) }
+                if (styles.isNotEmpty() && !subStyleOnly) excludedStyles += styles else excludedTerms += text
                 item.clear()
             }
             while (j < folded.size && item.size < 4) {
@@ -200,7 +234,11 @@ object MusicRequestIntent {
                     continue
                 }
                 // Another negation starts its own item ("sin reggaeton excepto Bad Bunny").
-                if (w in NEGATIONS || w in NEGATIONS_EXTRA || NEGATION_PAIRS.any { phraseAt(j, it) }) break
+                if (w in NEGATIONS || w in NEGATIONS_EXTRA || NEGATION_PAIRS.any { phraseAt(j, it) } ||
+                    (w in GUARDED_NEGATIONS && negatesAt(j, j + 1))
+                ) {
+                    break
+                }
                 if (w in STOP && item.isNotEmpty()) break
                 // «evita el trap música urbana»: la palabra que enmarca la petición cierra lo que NO se quiere.
                 if (w in FRAMING && item.isNotEmpty()) break
