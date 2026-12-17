@@ -2082,6 +2082,10 @@ class MusicService :
         secondaryPlayer?.let { runCatching { it.pause() } }
         markCrossfadeOutPaused() // row 1260: resumes with the incoming
         fadingPlayer?.let { runCatching { it.pause() } }
+        // Audit phase 1 (2026-12-17): while casting the local player is already paused; the TV is what is playing.
+        // The same for another of the user's devices controlled from here (RemotePlayback).
+        if (castConnectionHandler?.isCasting?.value == true) runCatching { castConnectionHandler?.pause() }
+        if (iad1tya.echo.music.devicesync.RemotePlayback.active) runCatching { iad1tya.echo.music.devicesync.RemotePlayback.pause() }
         Timber.tag(TAG).i("SLEEP_TIMER fired, playback paused")
     }
 
@@ -12078,6 +12082,8 @@ class MusicService :
             }
             pre.repeatMode = old.repeatMode
             pre.shuffleModeEnabled = old.shuffleModeEnabled
+            // Audit phase 1 (2026-12-17): keep the user's tempo/pitch, as the crossfade swap does (CrossfadeEngine).
+            pre.playbackParameters = old.playbackParameters
             // Hand the registration over to the normal video bookkeeping, exactly as swapToVideo does —
             // from here on, transitions / exitVideoMode / error recovery see the standard video state.
             val state = instantSwapItems.remove(id)
