@@ -289,7 +289,8 @@ private fun MusicService.djMixLearnGenres(p: Player) {
             }.getOrNull()
         }
         wanted.forEach { djMix.genrePending -= it.first }
-        found?.let { djMix.genreClass.putAll(it) }
+        // An unknown reading is not kept: the artist's genre may be learnt minutes later, and the next schedule reads again.
+        found?.let { djMix.genreClass.putAll(it.filterValues { cls -> cls != DjGenreTable.GenreClass.UNKNOWN }) }
     }
 }
 
