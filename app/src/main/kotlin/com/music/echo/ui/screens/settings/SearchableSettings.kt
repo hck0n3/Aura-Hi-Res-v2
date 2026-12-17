@@ -723,6 +723,10 @@ fun getAllSearchableSettings(): List<Triple<String, String, String>> {
             Triple(stringResource(R.string.feedback_attach_logs), "Reportar y sugerir", "settings/feedback"),
             Triple(stringResource(R.string.feedback_attach_screenshot), "Reportar y sugerir", "settings/feedback"),
             Triple(stringResource(R.string.feedback_send), "Reportar y sugerir", "settings/feedback"),
+            // Owner 2026-12-17 («botón de pánico»): what is on the page; its Ajustes row is found by its own words.
+            Triple(stringResource(R.string.playback_rescue_title), stringResource(R.string.playback_rescue_title), "settings/playback_rescue"),
+            Triple(stringResource(R.string.playback_rescue_run), stringResource(R.string.playback_rescue_title), "settings/playback_rescue"),
+            Triple(stringResource(R.string.playback_rescue_steps), stringResource(R.string.playback_rescue_title), "settings/playback_rescue"),
             Triple(stringResource(R.string.listen_together_unblock), "Ajustes de Escuchar juntos", "settings/integrations/listen_together"),
             Triple(stringResource(R.string.force_update_cipher_desc), "Descifrado de reproducción", "settings/youtube_decryption"),
             // ---------------------------------------------------------------------------------------------

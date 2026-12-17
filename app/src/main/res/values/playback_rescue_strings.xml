@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playback_rescue_row_title">Music stopped playing?</string>
+    <string name="playback_rescue_row_desc">Tap here to repair it</string>
+    <string name="playback_rescue_title">Repair playback</string>
+    <string name="playback_rescue_intro">If songs stopped playing, tap the button. Aura will apply every repair it has and then test a real song (without playing it). It can take up to a minute. Your music, your downloads and your account are not touched.</string>
+    <string name="playback_rescue_run">Repair now</string>
+    <string name="playback_rescue_running">Repairing…</string>
+    <string name="playback_rescue_wait">The repair has just run. Wait %1$d s before trying again.</string>
+    <string name="playback_rescue_steps">Steps</string>
+    <string name="playback_rescue_step_connection">Check the connection</string>
+    <string name="playback_rescue_step_live_fix">Download the latest fix from the creator</string>
+    <string name="playback_rescue_step_decoder">Restart the playback decoder</string>
+    <string name="playback_rescue_step_session">Ask for a new anonymous session</string>
+    <string name="playback_rescue_step_links">Forget saved links and blocks</string>
+    <string name="playback_rescue_step_test">Test a real song</string>
+    <string name="playback_rescue_step_reload">Load the stopped song again</string>
+    <string name="playback_rescue_step_update">Look for a newer version of Aura</string>
+    <string name="playback_rescue_state_pending">Waiting</string>
+    <string name="playback_rescue_state_running">In progress…</string>
+    <string name="playback_rescue_state_done">Done</string>
+    <string name="playback_rescue_state_skipped">Not needed</string>
+    <string name="playback_rescue_state_failed">Could not be done</string>
+    <string name="playback_rescue_fixed_title">Fixed: music can play again</string>
+    <string name="playback_rescue_fixed_body">The test song answered correctly. Go back to the player and tap play. There is no need to wait or to close the app. If one song still does not play, try another: that song may simply not be available.</string>
+    <string name="playback_rescue_reloaded">The song that had stopped was loaded again.</string>
+    <string name="playback_rescue_no_internet_title">There is no internet</string>
+    <string name="playback_rescue_no_internet_body">Aura could not reach the internet, so nothing was repaired. Check your Wi-Fi or mobile data and, once it works, tap «Repair now» again. Your downloaded songs still play without a connection.</string>
+    <string name="playback_rescue_offline_title">Offline mode is on</string>
+    <string name="playback_rescue_offline_body">With offline mode on, Aura only plays what is downloaded. Turn it off in Settings ▸ Content ▸ Offline mode and tap «Repair now» again.</string>
+    <string name="playback_rescue_session_title">Your session seems to have expired</string>
+    <string name="playback_rescue_session_body">The online catalogue is refusing your Google account session. Sign out and sign in again in Settings ▸ Accounts, then tap «Repair now» again. Aura never signs you out by itself.</string>
+    <string name="playback_rescue_restart_title">Close Aura completely and open it again</string>
+    <string name="playback_rescue_restart_body">A part of the system that Aura needs stopped working and only recovers when the app restarts. Close Aura completely (swipe it away from the recent apps) and open it again; there is no need to wait. If it still does not play, tap «Repair now» again.</string>
+    <string name="playback_rescue_update_title">There is a newer version of Aura</string>
+    <string name="playback_rescue_update_body">The repair did not make the test song play, and a newer version of Aura is available that may bring the fix. Install it and try again.</string>
+    <string name="playback_rescue_wait_fix_title">The fix is on its way</string>
+    <string name="playback_rescue_wait_fix_body">The online catalogue changed something and this repair was not enough. We already know and we are fixing it.\n\n1. The fix arrives by itself, without updating the app, usually within about 30 minutes. If it needs more, it will come in the next update as soon as possible.\n2. Wait a while and tap «Repair now» again.\n3. If it still does not play, close Aura completely and open it again.\n4. Meanwhile, your downloaded songs keep playing.\n\nIf it goes on, ask for help by email: your message goes with the app\'s log so we can see what happened.</string>
+    <string name="playback_rescue_proxy_hint">You have a proxy turned on in Settings ▸ Content. If it is not working, nothing can play: check it or turn it off and try again.</string>
+    <string name="playback_rescue_email">Ask for help by email</string>
+    <string name="playback_rescue_open_accounts">Open Accounts</string>
+    <string name="playback_rescue_open_update">See the update</string>
+    <string name="playback_rescue_open_content">Open Content</string>
+    <string name="playback_rescue_mail_body">Playback stopped working and «Repair now» did not fix it.</string>
+</resources>

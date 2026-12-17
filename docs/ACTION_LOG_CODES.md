@@ -1388,7 +1388,7 @@ Sale al tocar «Descargando» o «Eliminar descarga» en cualquier menú, cabece
 | `UI.SETDLG.UPDATES` | «Actualizaciones» |
 | `UI.SETDLG.DEVICE_SYNC` | «Sincronizar dispositivos» |
 | `UI.SETDLG.AURA_SERVICES` | «Servicios Aura» |
-| `UI.SETDLG.FEEDBACK` | «Reporte de errores y sugerencias» |
+| `UI.SETDLG.RESCUE` | «¿La música dejó de sonar?» (abre Reparar la reproducción) |
 | `UI.SETDLG.SETTINGS` | «Ajustes» |
 | `UI.SETDLG.SHARE_APP` | «Compartir Aura Hi-Res» |
 | `UI.SETDLG.ABOUT` | «Acerca de» |
@@ -1745,6 +1745,12 @@ Sale al tocar «Descargando» o «Eliminar descarga» en cualquier menú, cabece
 | `UI.FEEDBACK.KIND_SUGGESTION` | «Sugerencia» |
 | `UI.FEEDBACK.ATTACH_SCREENSHOT` | «Adjuntar captura» |
 | `UI.FEEDBACK.SEND` | «Abrir app de correo» (el mensaje no se registra) |
+| `UI.RESCUE.BACK` | Atrás (Reparar la reproducción) |
+| `UI.RESCUE.RUN` | «Reparar ahora» (ejecuta las reparaciones y la prueba) |
+| `UI.RESCUE.EMAIL` | «Pedir ayuda por correo» (el mensaje no se registra) |
+| `UI.RESCUE.OPEN_ACCOUNTS` | «Abrir Cuentas» (sesión caducada) |
+| `UI.RESCUE.OPEN_UPDATE` | «Ver la actualización» |
+| `UI.RESCUE.OPEN_CONTENT` | «Abrir Contenido» (modo sin conexión o proxy) |
 
 ### Ajustes ▸ Liquid Glass
 

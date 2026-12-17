@@ -30,6 +30,7 @@ import iad1tya.echo.music.ui.screens.library.LocalSongScreen
 import iad1tya.echo.music.ui.screens.settings.AboutScreen
 import iad1tya.echo.music.ui.screens.settings.AccountsScreen
 import iad1tya.echo.music.ui.screens.settings.FeedbackScreen
+import iad1tya.echo.music.ui.screens.settings.PlaybackRescueScreen
 import iad1tya.echo.music.ui.screens.settings.LogsScreen
 import iad1tya.echo.music.ui.screens.settings.AppearanceSettings
 import iad1tya.echo.music.ui.screens.settings.BackupAndRestore
@@ -912,6 +913,12 @@ fun NavGraphBuilder.navigationBuilder(
     composable("settings/feedback") {
         AuraSettingsPaneFrame(navController, it) {
             FeedbackScreen(navController, scrollBehavior)
+        }
+    }
+
+    composable("settings/playback_rescue") {
+        AuraSettingsPaneFrame(navController, it) {
+            PlaybackRescueScreen(navController, scrollBehavior)
         }
     }
 

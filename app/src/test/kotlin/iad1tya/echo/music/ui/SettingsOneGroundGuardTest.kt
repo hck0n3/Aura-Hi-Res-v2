@@ -117,6 +117,7 @@ class SettingsOneGroundGuardTest {
         "settings/appearance" to listOf("ui/screens/settings/AppearanceSettings.kt"),
         "settings/logs" to listOf("ui/screens/settings/LogsScreen.kt"),
         "settings/feedback" to listOf("ui/screens/settings/FeedbackScreen.kt"),
+        "settings/playback_rescue" to listOf("ui/screens/settings/PlaybackRescueScreen.kt"),
         "settings/update" to listOf("ui/screens/settings/UpdateSettings.kt"),
         "settings/about" to listOf("ui/screens/settings/AboutScreen.kt"),
         "settings/appearance/theme" to listOf("ui/screens/settings/ThemeScreen.kt"),

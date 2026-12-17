@@ -483,6 +483,12 @@ internal fun AuraSettingsIndexHost(
                 title = groupHelp,
                 formerTitles = listOf(aboutText, "Más"),
                 entries = listOf(
+                    // Owner 2026-12-17 («botón de pánico»): every repair the app has, one tap away.
+                    AuraSettingsEntry(
+                        title = stringResource(R.string.playback_rescue_row_title),
+                        description = stringResource(R.string.playback_rescue_row_desc),
+                    ) { navController.navigate("settings/playback_rescue") }.opensPage("settings/playback_rescue")
+                        .dial(R.drawable.volume_off, AuraDialRed),
                     AuraSettingsEntry(statsText) { navController.navigate("stats") }.opensScreen("stats")
                         .dial(R.drawable.stats, AuraDialOrange),
                     AuraSettingsEntry(logsText, description = logsDescText) {
@@ -1019,7 +1025,7 @@ private class AuraSettingsGroup(
 )
 
 /** The icon squares' colours, the mock's (fixed: they name a destination, never the cover). */
-private val AuraDialRed = Color(0xFFE5484D)
+internal val AuraDialRed = Color(0xFFE5484D)
 internal val AuraDialOrange = Color(0xFFFF9F1C)
 private val AuraDialYellow = Color(0xFFE8A800)
 internal val AuraDialGreen = Color(0xFF22A55B)

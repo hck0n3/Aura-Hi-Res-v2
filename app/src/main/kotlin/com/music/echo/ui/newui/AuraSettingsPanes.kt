@@ -39,6 +39,7 @@ val AURA_SETTINGS_PANE_ROUTES: List<String> = listOf(
     "settings/appearance",
     "settings/logs",
     "settings/feedback",
+    "settings/playback_rescue",
     "settings/update",
     "settings/about",
 )

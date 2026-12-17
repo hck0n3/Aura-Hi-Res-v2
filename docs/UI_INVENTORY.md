@@ -210,6 +210,7 @@ Todas en `app/src/main/kotlin/com/music/echo/ui/screens/NavigationBuilder.kt`.
 | 55 | `settings/integrations/listen_together` | `ListenTogetherSettings` | `:474` | sí |
 | 56 | `settings/about` | `AboutScreen` | `:478` | sí |
 | 56b | `settings/feedback` | `FeedbackScreen` | NavigationBuilder | sí (Ajustes / Acerca de) |
+| 56c | `settings/playback_rescue` | `PlaybackRescueScreen` (dueño 2026-12-17, «botón de pánico»; §18.27b) | NavigationBuilder | sí (menú del avatar, primera fila; Ajustes ▸ Ayuda e información, primera fila) |
 | 57 | `settings/terms` | `TermsScreen` | `:482` | sí (Acerca de) |
 | 57b | `settings/privacy_policy` | `legal/TermsScreens.kt` `PrivacyPolicyScreen` (fila 774) | NavigationBuilder | sí (Privacidad / Acerca de) |
 | 58 | `settings/logs` | `LogsScreen` | `:486` | sí |
@@ -305,7 +306,8 @@ pantalla y resetea la barra superior (`MainActivity.kt:1358-1362`, `:1503-1507`)
 > - **SINCRONIZACIÓN** (con sesión): «Sincronizar biblioteca ahora» (píldora «Ahora») y «Estado y programación de la
 >   sincronización» ya **no se despliegan**: están siempre a la vista; la segunda dice a la derecha la frecuencia guardada
 >   en su página (Desactivada / Cada día / Cada 3 días / Cada semana). La flecha de desplegar desaparece (ya no hace falta).
-> - **APP**: las mismas 7 filas, en el mismo orden y con el mismo destino, con cuadrado de color; «Acerca de» con la versión.
+> - **APP**: las mismas filas, en el mismo orden y con el mismo destino, con cuadrado de color; «Acerca de» con la versión
+>   (desde 2026-12-17 sin «Reporte de errores y sugerencias», que sigue en Ajustes; ver la nota de abajo).
 
 > **Modo invitado (fila 1316, dueño 2026-12-16)** — en las dos versiones de la hoja (la clásica, que es también la de la TV
 > desde «Cuenta», y la «C · Dial»), primera fila de **«App»**: **«Modo invitado»** *(`R.string.guest_mode`, inglés y español desde 2026-12-16)* — desc. «Un perfil nuevo que
@@ -319,6 +321,14 @@ pantalla y resetea la barra superior (`MainActivity.kt:1358-1362`, `:1503-1507`)
 > (desde cualquier menú, la pantalla de Descargas o Ajustes ▸ Almacenamiento ▸ «Borrar todas las descargas», que solo borra las
 > del invitado) no hace nada y sale el toast **«No disponible en modo invitado»**. «Descargar al dar me gusta» empieza apagado
 > para el invitado. Al volver al dueño, lo que descargó el invitado se borra solo y no aparece en sus Descargas.
+> **«¿La música dejó de sonar?» (dueño 2026-12-17, «botón de pánico»)** — en las dos versiones de la hoja, lo primero que se ve:
+> en la «C · Dial» (teléfono) una placa propia justo debajo de la cabecera, encima de «Preferencias»; en la clásica (tableta
+> sin diseño nuevo, TV, coche) la primera fila de «App», encima de «Modo invitado» (la clásica mantiene sus tres losas de
+> cristal). **«¿La música dejó de sonar?»** *(`R.string.playback_rescue_row_title`)* — desc. «Toca aquí para repararla» →
+> `settings/playback_rescue` (§18.27b). **Se quitó de esta hoja, por decisión del dueño (2026-12-17), la fila «Reporte de
+> errores y sugerencias»**: sigue en Ajustes ▸ Ayuda e información (`settings/feedback`) y la página de reparación tiene su
+> propio «Pedir ayuda por correo». «App» queda con: Modo invitado, Actualizaciones, Sincronizar dispositivos, Servicios Aura,
+> Ajustes, Compartir Aura Hi-Res y Acerca de.
 > **Iniciar sesión como invitado (fila 1353):** los botones «Iniciar sesión» que quedan fuera del menú del avatar (Ajustes ▸
 > Cuentas, Sincronización, Limpiar suscripciones, Migración, Enviar sesión a la TV) siguen a la vista; al tocarlos como invitado
 > sale el toast **«No disponible en modo invitado»** y no se abre la página de Google.
@@ -2905,7 +2915,8 @@ Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/SettingsScreen.
 >   (Escuchar juntos, «Ajustes» ahora se llama «Ajustes de Escuchar juntos», Sincronizar dispositivos, Servicios Aura) ·
 >   **Almacenamiento y copias** (Almacenamiento, Copias de seguridad y restauración, Migrar lista; antes «Copias y
 >   migración») · **Aspecto y privacidad** (Apariencia, que estaba en «MÁS», y Privacidad) · **Ayuda e información**
->   (Estadísticas, Registros, Reporte de errores y sugerencias, Actualizaciones, Acerca de; antes «MÁS»).
+>   (**«¿La música dejó de sonar?»** desde 2026-12-17, §18.27b; Estadísticas, Registros, Reporte de errores y sugerencias,
+>   Actualizaciones, Acerca de; antes «MÁS»).
 > - Pantalla ancha: lo mismo en el panel izquierdo, con la fila de la página de la derecha marcada (también la de la cuenta).
 >
 > **Pantalla ancha como Ajustes del Mac (dueño 2026-12-13, filas 1136 y 1137).** Con dos paneles (plegable abierto,
@@ -4047,6 +4058,29 @@ Vive en `ui/screens/settings/` pero **no dibuja ninguna pantalla de ajustes**. S
 
 ---
 
+## 18.27b «Reparar la reproducción» (`PlaybackRescueScreen`, ruta `settings/playback_rescue`) — dueño 2026-12-17, «botón de pánico»
+
+Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/PlaybackRescueScreen.kt` (plan: `playback/PlaybackRescue.kt`;
+ejecución: `playback/PlaybackRescueRunner.kt`). Se abre desde el menú del avatar (§1.8, primera fila) y desde Ajustes ▸ Ayuda e
+información ▸ **«¿La música dejó de sonar?»** — desc. «Toca aquí para repararla». Textos en `playback_rescue_strings.xml`
+(inglés y español). Nada se ejecuta hasta tocar el botón; entre dos ejecuciones hay que esperar 2 minutos.
+
+| Nombre (ES) | Dónde | Tipo | Frecuencia | Condicional |
+|---|---|---|---|---|
+| Atrás | Barra superior «Reparar la reproducción» | navegación | rara | siempre |
+| Explicación («Si las canciones dejaron de sonar, toca el botón…») | Primera placa | informativo | rara | siempre |
+| **«Reparar ahora»** (dice «Reparando…» y se apaga mientras corre; dentro de los 2 minutos sale el toast «La reparación acaba de ejecutarse. Espera N s…») | Primera placa | acción primaria | rara | siempre |
+| **Pasos** (cada uno con su estado: En espera / En curso… / Hecho / No hizo falta / No se pudo): Comprobar la conexión · Descargar el arreglo más reciente del creador · Reiniciar el descifrador de la reproducción · Pedir una sesión anónima nueva · Olvidar los enlaces y bloqueos guardados · Probar una canción de verdad · Volver a cargar la canción detenida · Buscar una versión más nueva de Aura | Segunda placa | informativo | rara | desde que se toca el botón |
+| Resultado (título y texto fijo, uno de siete): «Arreglado: la música ya puede sonar» · «No hay internet» · «El modo sin conexión está activado» · «Tu sesión parece caducada» · «Cierra Aura del todo y vuelve a abrirla» · «Hay una versión más nueva de Aura» · «El arreglo está en camino» («Ya nos dimos cuenta y lo estamos solucionando…», texto fijo: no muestra el aviso del Worker, fila 183) | Tercera placa | informativo | rara | al terminar |
+| «La canción que estaba detenida se volvió a cargar.» | Tercera placa | informativo | rara | solo si la canción cargada estaba en error y la prueba sonó |
+| Aviso del proxy («Tienes un proxy activado en Ajustes ▸ Contenido…») + **«Abrir Contenido»** → `settings/content` | Tercera placa | informativo + navegación | rara | solo con el proxy activado y sin arreglo |
+| **«Abrir Cuentas»** → `settings/accounts` | Tercera placa | navegación | rara | solo «Tu sesión parece caducada» |
+| **«Ver la actualización»** → `settings/update` | Tercera placa | navegación | rara | solo «Hay una versión más nueva de Aura» |
+| **«Abrir Contenido»** → `settings/content` | Tercera placa | navegación | rara | solo «El modo sin conexión está activado» |
+| **«Pedir ayuda por correo»** (abre la app de correo hacia `aurahires@gmail.com` con el registro adjunto; sin app de correo, el toast de siempre) | Tercera placa | acción secundaria | rara | en todo resultado menos «Arreglado» |
+
+---
+
 ## 18.30 Primitivas de componente que el rediseño debe reimplementar
 
 ### 30.1 `ui/component/Material3SettingsGroup.kt` — el contenedor real de TODOS los ajustes
@@ -5126,7 +5160,7 @@ cambian pero los nombres de composable siguen siendo válidos.*
 | Dispositivos de audio y volumen | Salida conectada (nombre, estado, volumen %), lista de salidas al desplegar, control de volumen, batería Bluetooth y «Listo», con las losas del menú ⋯ | 500 |
 | Búsqueda rápida del reproductor (lupa) | Historial y sugerencias como losa continua; ✕ borra, ↖ copia al campo, «Borrar todo»; resultados sin cambios | 501 |
 | Reconocer música (resultado) | Portada, título, artista y álbum; Reproducir en la app, Me gusta, Añadir a lista, Volver a escuchar y Cerrar como filas de una losa (Me gusta y Añadir a lista esperan a que la canción se resuelva) | 502 |
-| Menú de la cuenta (avatar de Inicio) | Perfil; Usar la cuenta para explorar, Sincronización con tu cuenta de Google (+ sincronizar ahora, programar), Actualizaciones, Reporte de errores, Ajustes, Compartir y Acerca de, cada grupo en su losa | 502 |
+| Menú de la cuenta (avatar de Inicio) | Perfil; «¿La música dejó de sonar?» (2026-12-17); Usar la cuenta para explorar, Sincronización con tu cuenta de Google (+ sincronizar ahora, programar), Actualizaciones, Ajustes, Compartir y Acerca de, cada grupo en su losa («Reporte de errores» salió de este menú el 2026-12-17: sigue en Ajustes) | 502 |
 | Botón de descargar del reproductor | Descargando / descargada / exportada: abre la hoja (antes quitaba la descarga en silencio); la hoja avisa «ya descargada» (sin conexión · MP3 · vídeo) y las listas que la tienen; «Quitar descarga» pide confirmación | 505 |
 | Añadir a lista de reproducción | Cada lista que ya tiene la canción dice «Ya tiene esta canción» bajo el nombre, además del tick | 504 |
 | Listas de YouTube y de la biblioteca (Me gusta, Descargadas, Mi top, En caché) | Deslizar a la derecha = me gusta, a la izquierda = añadir a lista | 506 |

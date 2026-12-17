@@ -77,6 +77,7 @@ import iad1tya.echo.music.ui.newui.AuraDialGreen
 import iad1tya.echo.music.ui.newui.AuraDialGrey
 import iad1tya.echo.music.ui.newui.AuraDialIndigo
 import iad1tya.echo.music.ui.newui.AuraDialOrange
+import iad1tya.echo.music.ui.newui.AuraDialRed
 import iad1tya.echo.music.ui.newui.AuraDialTeal
 import iad1tya.echo.music.ui.newui.AuraDialogWindowEffects
 import iad1tya.echo.music.ui.newui.AuraFloatingSurface
@@ -96,7 +97,6 @@ import iad1tya.echo.music.ui.newui.auraGlassSegment
 import iad1tya.echo.music.ui.newui.auraSettingsSegmentShape
 import iad1tya.echo.music.ui.newui.rememberAuraSearchDialPhone
 import iad1tya.echo.music.utils.YtmAutoSyncWorker
-import iad1tya.echo.music.utils.SupportContact
 import iad1tya.echo.music.utils.rememberPreference
 import iad1tya.echo.music.viewmodels.AccountSettingsViewModel
 import iad1tya.echo.music.viewmodels.HomeViewModel
@@ -500,6 +500,18 @@ private fun SettingDialogeBody(
             glass = true,
             items = listOf(
                 Material3SettingsItem(
+                    title = { Text(stringResource(R.string.playback_rescue_row_title)) },
+                    description = {
+                        Text(
+                            stringResource(R.string.playback_rescue_row_desc),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    icon = painterResource(R.drawable.volume_off),
+                    onClick = { ActionLog.tap(ActionId.SETDLG_RESCUE); onNavigate("settings/playback_rescue") },
+                ),
+                Material3SettingsItem(
                     title = { Text(stringResource(if (guest) R.string.guest_mode_exit else R.string.guest_mode)) },
                     description = {
                         Text(
@@ -539,21 +551,6 @@ private fun SettingDialogeBody(
                     title = { Text(stringResource(R.string.aura_services_title)) },
                     icon = painterResource(R.drawable.cloud),
                     onClick = { ActionLog.tap(ActionId.SETDLG_AURA_SERVICES); onNavigate("settings/aura_services") },
-                ),
-                Material3SettingsItem(
-                    title = { Text(stringResource(R.string.feedback_title)) },
-                    description = {
-                        Text(
-                            stringResource(
-                                R.string.feedback_settings_desc,
-                                SupportContact.EMAIL,
-                            ),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    icon = painterResource(R.drawable.bug_report),
-                    onClick = { ActionLog.tap(ActionId.SETDLG_FEEDBACK); onNavigate("settings/feedback") },
                 ),
                 Material3SettingsItem(
                     title = { Text("Ajustes") },
@@ -632,6 +629,19 @@ private fun SettingDialogeDialBody(
             onClose = { ActionLog.tap(ActionId.SETDLG_CLOSE); onDismissRequest() },
             onLogin = { ActionLog.tap(ActionId.SETDLG_LOGIN); onNavigate("login") },
         )
+
+        // Owner 2026-12-17 («botón de pánico»): above everything else, a plate of its own.
+        Column(Modifier.padding(start = AURA_BITCHORD_GUTTER, end = AURA_BITCHORD_GUTTER, top = 12.dp)) {
+            SettingDialogeDialRow(
+                icon = R.drawable.volume_off,
+                fill = AuraDialRed,
+                first = true,
+                last = true,
+                title = { Text(stringResource(R.string.playback_rescue_row_title)) },
+                description = { Text(stringResource(R.string.playback_rescue_row_desc)) },
+                onClick = { ActionLog.tap(ActionId.SETDLG_RESCUE); onNavigate("settings/playback_rescue") },
+            )
+        }
 
         if (isLoggedIn) {
             AuraSettingsDialLabel("Preferencias")
@@ -745,15 +755,6 @@ private fun SettingDialogeDialBody(
                 last = false,
                 title = { Text(stringResource(R.string.aura_services_title)) },
                 onClick = { ActionLog.tap(ActionId.SETDLG_AURA_SERVICES); onNavigate("settings/aura_services") },
-            )
-            SettingDialogeDialRow(
-                icon = R.drawable.chat_msg,
-                fill = AuraDialGreen,
-                first = false,
-                last = false,
-                title = { Text(stringResource(R.string.feedback_title)) },
-                description = { Text(stringResource(R.string.feedback_settings_desc, SupportContact.EMAIL)) },
-                onClick = { ActionLog.tap(ActionId.SETDLG_FEEDBACK); onNavigate("settings/feedback") },
             )
             SettingDialogeDialRow(
                 icon = R.drawable.settings,

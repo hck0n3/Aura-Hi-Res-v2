@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playback_rescue_row_title">¿La música dejó de sonar?</string>
+    <string name="playback_rescue_row_desc">Toca aquí para repararla</string>
+    <string name="playback_rescue_title">Reparar la reproducción</string>
+    <string name="playback_rescue_intro">Si las canciones dejaron de sonar, toca el botón. Aura aplicará todas las reparaciones que tiene y después probará una canción de verdad (sin que suene). Puede tardar hasta un minuto. No se toca tu música, tus descargas ni tu cuenta.</string>
+    <string name="playback_rescue_run">Reparar ahora</string>
+    <string name="playback_rescue_running">Reparando…</string>
+    <string name="playback_rescue_wait">La reparación acaba de ejecutarse. Espera %1$d s antes de volver a intentarlo.</string>
+    <string name="playback_rescue_steps">Pasos</string>
+    <string name="playback_rescue_step_connection">Comprobar la conexión</string>
+    <string name="playback_rescue_step_live_fix">Descargar el arreglo más reciente del creador</string>
+    <string name="playback_rescue_step_decoder">Reiniciar el descifrador de la reproducción</string>
+    <string name="playback_rescue_step_session">Pedir una sesión anónima nueva</string>
+    <string name="playback_rescue_step_links">Olvidar los enlaces y bloqueos guardados</string>
+    <string name="playback_rescue_step_test">Probar una canción de verdad</string>
+    <string name="playback_rescue_step_reload">Volver a cargar la canción detenida</string>
+    <string name="playback_rescue_step_update">Buscar una versión más nueva de Aura</string>
+    <string name="playback_rescue_state_pending">En espera</string>
+    <string name="playback_rescue_state_running">En curso…</string>
+    <string name="playback_rescue_state_done">Hecho</string>
+    <string name="playback_rescue_state_skipped">No hizo falta</string>
+    <string name="playback_rescue_state_failed">No se pudo</string>
+    <string name="playback_rescue_fixed_title">Arreglado: la música ya puede sonar</string>
+    <string name="playback_rescue_fixed_body">La canción de prueba respondió bien. Vuelve al reproductor y toca reproducir. No hace falta esperar ni cerrar la app. Si una canción concreta sigue sin sonar, prueba con otra: puede que esa canción no esté disponible.</string>
+    <string name="playback_rescue_reloaded">La canción que estaba detenida se volvió a cargar.</string>
+    <string name="playback_rescue_no_internet_title">No hay internet</string>
+    <string name="playback_rescue_no_internet_body">Aura no pudo llegar a internet, así que no se reparó nada. Revisa el wifi o los datos móviles y, cuando funcionen, toca «Reparar ahora» otra vez. Tus canciones descargadas siguen sonando sin conexión.</string>
+    <string name="playback_rescue_offline_title">El modo sin conexión está activado</string>
+    <string name="playback_rescue_offline_body">Con el modo sin conexión activado, Aura solo reproduce lo descargado. Apágalo en Ajustes ▸ Contenido ▸ Modo sin conexión y toca «Reparar ahora» otra vez.</string>
+    <string name="playback_rescue_session_title">Tu sesión parece caducada</string>
+    <string name="playback_rescue_session_body">El catálogo en línea está rechazando la sesión de tu cuenta de Google. Cierra sesión y vuelve a entrar en Ajustes ▸ Cuentas, y después toca «Reparar ahora» otra vez. Aura nunca cierra tu sesión por su cuenta.</string>
+    <string name="playback_rescue_restart_title">Cierra Aura del todo y vuelve a abrirla</string>
+    <string name="playback_rescue_restart_body">Una parte del sistema que Aura necesita dejó de funcionar y solo se recupera al reiniciar la app. Cierra Aura del todo (quítala de las apps recientes) y vuelve a abrirla; no hace falta esperar. Si sigue sin sonar, toca «Reparar ahora» otra vez.</string>
+    <string name="playback_rescue_update_title">Hay una versión más nueva de Aura</string>
+    <string name="playback_rescue_update_body">La reparación no consiguió que sonara la canción de prueba, y hay una versión más nueva de Aura que puede traer el arreglo. Instálala y prueba de nuevo.</string>
+    <string name="playback_rescue_wait_fix_title">El arreglo está en camino</string>
+    <string name="playback_rescue_wait_fix_body">El catálogo en línea cambió algo y esta reparación no fue suficiente. Ya nos dimos cuenta y lo estamos solucionando.\n\n1. El arreglo llega solo, sin actualizar la app, normalmente en unos 30 minutos. Si hace falta más, vendrá en la próxima actualización lo antes posible.\n2. Espera un rato y toca «Reparar ahora» otra vez.\n3. Si sigue sin sonar, cierra Aura del todo y vuelve a abrirla.\n4. Mientras tanto, tus canciones descargadas siguen sonando.\n\nSi continúa, pide ayuda por correo: tu mensaje sale con el registro de la app para que veamos qué pasó.</string>
+    <string name="playback_rescue_proxy_hint">Tienes un proxy activado en Ajustes ▸ Contenido. Si no funciona, nada puede sonar: revísalo o apágalo y prueba de nuevo.</string>
+    <string name="playback_rescue_email">Pedir ayuda por correo</string>
+    <string name="playback_rescue_open_accounts">Abrir Cuentas</string>
+    <string name="playback_rescue_open_update">Ver la actualización</string>
+    <string name="playback_rescue_open_content">Abrir Contenido</string>
+    <string name="playback_rescue_mail_body">La reproducción dejó de funcionar y «Reparar ahora» no lo arregló.</string>
+</resources>
