@@ -637,9 +637,7 @@
     <string name="widget_recognizer_channel_desc">نمایش یک اعلان هنگام شناسایی آهنگ از طریق ویجت</string>
     <string name="widget_recognizer_notification_text">در حال ضبط صدا برای شناسایی آهنگ…</string>
     <string name="widget_playlists">لیست‌های پخش</string>
-    <string name="widget_playlists_description">میانبرهای لیست پخش به همراه کنترل‌های مینی‌پلیر</string>
 
-    <string name="choose_something_below">یک گزینه را در زیر انتخاب کنید</string>
 
     <string name="home_hero_title">صدای امروز تو</string>
     <string name="home_hero_lead">شروع با %1$s</string>

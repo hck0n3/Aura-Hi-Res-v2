@@ -99,8 +99,10 @@ private const val AURA_MOOD_FRAME_GAP_MS = 25L
 @Composable
 private fun auraArtLoopPhase(key: Any, periodMs: Int, animate: Boolean): MutableFloatState {
     val phase = remember(key) { mutableFloatStateOf(0f) }
-    LaunchedEffect(key, animate) {
-        if (!animate) return@LaunchedEffect
+    // Row 1383: on a «light effects» phone the drawing holds still (drawn once, at its start).
+    val moving = animate && !iad1tya.echo.music.utils.rememberAuraLightTier()
+    LaunchedEffect(key, moving) {
+        if (!moving) return@LaunchedEffect
         var last = Long.MIN_VALUE
         while (true) {
             withFrameNanos { now ->

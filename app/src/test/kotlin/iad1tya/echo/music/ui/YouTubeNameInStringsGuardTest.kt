@@ -36,6 +36,7 @@ class YouTubeNameInStringsGuardTest {
         "string:import_youtube_playlist_hint" to "row 815: the user pastes the link of a public YouTube playlist",
         "string:youtube_url_column" to "CSV import: the user picks the column that holds YouTube URLs",
         "string:login_manual_cookie_body" to "the user must copy the cookie from music.youtube.com in a browser",
+        "string:dislike_choice_artist_desc" to "row 1607: the owner wants the warning to say it also unfollows on his YouTube account",
     )
 
     /** Branding texts rewritten by row 867: the keys must stay (they are referenced by R.string and never renamed). */

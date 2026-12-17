@@ -94,19 +94,27 @@ object YouTube {
         set(value) {
             innerTube.visitorData = value
         }
+    /**
+     * The app's guest mode: while true no account cookie or data-sync id is ever applied, whoever sets one, so every
+     * request runs signed out. Set once at process start; the stored account is not touched.
+     */
+    @Volatile
+    var signedOutOnly: Boolean = false
+
     var dataSyncId: String?
         get() = innerTube.dataSyncId
         set(value) {
-            innerTube.dataSyncId = value
+            innerTube.dataSyncId = if (signedOutOnly) null else value
         }
     var cookie: String?
         get() = innerTube.cookie
         set(value) {
-            innerTube.cookie = value
+            val applied = if (signedOutOnly) null else value
+            innerTube.cookie = applied
             // Feed the fork's extractor the same cookie (SimpMusic's logIn does exactly this). Login
             // and the app-startup restore both go through this setter, so the token stays in sync
             // with zero extra wiring. null/"" = anonymous extraction, which still works.
-            runCatching { NewPipeExtractor.setTokens(value) }
+            runCatching { NewPipeExtractor.setTokens(applied) }
         }
     var proxy: Proxy?
         get() = innerTube.proxy

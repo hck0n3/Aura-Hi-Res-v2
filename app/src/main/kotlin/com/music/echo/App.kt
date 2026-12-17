@@ -76,6 +76,8 @@ val Context.applicationScope: CoroutineScope
 class App : Application(), SingletonImageLoader.Factory, androidx.work.Configuration.Provider {
 
     override fun attachBaseContext(base: Context) {
+        // Guest mode: the profile is chosen before any database, DataStore or preference is opened.
+        iad1tya.echo.music.utils.GuestProfile.init(base)
         super.attachBaseContext(localeAwareContext(base))
     }
 
@@ -127,6 +129,14 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
 
     override fun onCreate() {
         super.onCreate()
+
+        // Guest mode: every request runs signed out (the owner's cookie stays stored, untouched); back in the owner's
+        // profile, the last guest's files are deleted.
+        if (iad1tya.echo.music.utils.GuestProfile.active) {
+            YouTube.signedOutOnly = true
+        } else {
+            applicationScope.launch(Dispatchers.IO) { iad1tya.echo.music.utils.GuestProfile.discardGuestData(this@App) }
+        }
 
         // Durable push of the user's own taps (unlike, "No me gusta", un-save, library removal) to their
         // account: remember the context and, off the main thread, re-arm the retry if something is pending.
@@ -2564,7 +2574,7 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
                         // No explicit in-app language => follow the device/system locale, not a
                         // forced "es". resolveAppLanguageTag() resolves SYSTEM_DEFAULT live to the
                         // real device locale, which also keeps search gl/hl on the device locale.
-                        .putString("app_language", appLanguage?.takeUnless { it == SYSTEM_DEFAULT } ?: SYSTEM_DEFAULT)
+                        .putString(iad1tya.echo.music.utils.appLanguageMirrorKey(), appLanguage?.takeUnless { it == SYSTEM_DEFAULT } ?: SYSTEM_DEFAULT)
                         .apply()
                     val systemLocale = android.content.res.Resources.getSystem().configuration.locales[0] // audit phase 5: not the overwritten default
                     val effectiveAppLocale = appLanguage

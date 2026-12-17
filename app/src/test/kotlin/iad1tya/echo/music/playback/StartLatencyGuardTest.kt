@@ -38,7 +38,8 @@ class StartLatencyGuardTest {
     fun `part 1 - the extraction starts with player and only its first consumer takes it`() {
         val src = utils()
         val playback = body(src, "suspend fun playerResponseForPlayback(")
-        val start = playback.indexOf("timing.earlyNewPipe = startEarlyNewPipe(videoId)")
+        // Row 1453: not started for an id whose extractor links are being refused (NewPipeRefusals.skip) — nobody would take it.
+        val start = playback.indexOf("timing.earlyNewPipe = if (NewPipeRefusals.refusedTwice(videoId)) null else startEarlyNewPipe(videoId)")
         assertTrue("started before the visitor wait and /player", start in 0 until playback.indexOf("awaitVisitorDataBriefly()"))
         assertTrue("dropped when the resolve ends", playback.substringAfter("} finally {").contains("timing.earlyNewPipe?.drop()"))
 
@@ -73,7 +74,7 @@ class StartLatencyGuardTest {
         // the fallback pass or the rescue, which would otherwise extract the same id a second time.
         assertTrue(resolve.contains("if (isAgeRestrictedFromResponse) {\n            timing?.earlyNewPipe?.drop()"))
         assertEquals("one mid-resolve drop", 1, Regex("""timing\?\.earlyNewPipe\?\.drop\(\)""").findAll(resolve).count())
-        assertTrue(resolve.contains("skipNewPipe = wasOriginallyAgeRestricted, earlyNewPipe = timing?.earlyNewPipe"))
+        assertTrue(resolve.contains("skipNewPipe = wasOriginallyAgeRestricted || lastResort, earlyNewPipe = timing?.earlyNewPipe"))
     }
 
     @Test
@@ -148,7 +149,8 @@ class StartLatencyGuardTest {
         assertTrue(share.contains("connectTimeout(4, java.util.concurrent.TimeUnit.SECONDS)"))
         assertTrue(share.contains("readTimeout(4, java.util.concurrent.TimeUnit.SECONDS)"))
         assertTrue(share.contains("callTimeout(5, java.util.concurrent.TimeUnit.SECONDS)"))
-        val validate = body(src, "private fun validateStatus(url: String, userAgent: String): Boolean {")
+        // Row 1491: it answers a LinkCheck (OK / REFUSED / UNKNOWN) now; still one client, the player's.
+        val validate = body(src, "private fun validateStatus(url: String, userAgent: String): LinkCheck {")
         assertTrue(validate.contains("val client = playerValidateClient ?: validateHttpClient"))
         assertFalse("HEAD and ranged GET both on that client", validate.contains("validateHttpClient.newCall("))
 

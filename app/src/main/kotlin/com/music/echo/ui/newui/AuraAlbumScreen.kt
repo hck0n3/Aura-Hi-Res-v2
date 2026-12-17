@@ -1036,7 +1036,9 @@ internal fun AuraAlbumHero(
             val heroHaze = remember { HazeState() }
             // Lean mode (registry 395): no blur sampling, a smaller decode — the hero keeps its scrim and its dissolve.
             val lean = rememberLeanMode()
-            Box(modifier = Modifier.fillMaxSize().then(if (lean) Modifier else Modifier.hazeSource(heroHaze))) {
+            // Row 1383: the «light effects» tier drops the hero band's blur too (the scrim and the dissolve stay).
+            val heroBlurOff = lean || iad1tya.echo.music.utils.rememberAuraLightTier()
+            Box(modifier = Modifier.fillMaxSize().then(if (heroBlurOff) Modifier else Modifier.hazeSource(heroHaze))) {
                 if (mosaic != null && mosaic.size >= 2) {
                     Column(Modifier.fillMaxSize()) {
                         repeat(2) { rowIndex ->
@@ -1097,7 +1099,7 @@ internal fun AuraAlbumHero(
                     .height(200.dp)
                     .align(Alignment.BottomCenter)
                     .then(
-                        if (lean) {
+                        if (heroBlurOff) {
                             Modifier
                         } else if (!blurMovingMedia && canvasEnabled && (canvasPrimaryUrl != null || canvasFallbackUrl != null)) {
                             // Row 876: a hero that never scrolls away must not re-blur every canvas frame (rule 7).

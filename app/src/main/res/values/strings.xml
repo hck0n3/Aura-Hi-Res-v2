@@ -134,6 +134,12 @@
     <string name="delete_playlist_local_only">Delete from the app only</string>
     <string name="delete_playlist_only_local_note">This playlist only exists in Aura (it is not synced with your Google account), so there is nothing to delete there.</string>
     <string name="delete_playlist_youtube_failed">The playlist was deleted from the app, but your Google account rejected deleting it.</string>
+    <string name="remove_from_account_title">Remove from your Google account too?</string>
+    <string name="remove_from_account_body">This playlist is also on your Google account. With «Only from Aura» it stays there.</string>
+    <string name="remove_app_only">Only from Aura</string>
+    <string name="remove_app_and_account">From Aura and your Google account</string>
+    <string name="remove_from_account_failed">Removed from Aura, but your Google account did not remove it.</string>
+    <string name="delete_playlist_sign_in_note">To also delete it from your Google account, sign in to Aura with that account (outside guest mode).</string>
     <string name="you_might_also_like">Related Playlist</string>
 
     <!-- Button -->
@@ -175,6 +181,9 @@
     <string name="do_not_recommend_artist_active_desc">On: not recommended or played. Tap to undo</string>
     <string name="do_not_recommend_undone">Will be recommended again</string>
     <string name="do_not_recommend_artist_blocked">Can\'t play: this artist is in «Do not recommend». Turn it off on their page to listen.</string>
+    <string name="dislike_choice_title">What do you want to do?</string>
+    <string name="dislike_choice_song_desc">Skips this song, takes it out of your likes and never plays it again. The artist is still recommended to you.</string>
+    <string name="dislike_choice_artist_desc">Hides %1$s from your recommendations for good, removes their likes and saved albums, and unfollows them in Aura and on YouTube.</string>
     <plurals name="do_not_recommend_drop_artist">
         <item quantity="one">This also removes your %1$d like of songs by %2$s and their saved albums, and unfollows them in Aura. Continue?</item>
         <item quantity="other">This also removes your %1$d likes of songs by %2$s and their saved albums, and unfollows them in Aura. Continue?</item>
@@ -1198,6 +1207,7 @@
     <string name="playlist_enhance">Enhance</string>
     <string name="playlist_enhance_suggested">Suggested</string>
     <string name="playlist_enhance_hide">Hide suggestion</string>
+    <string name="shuffle_plain_desc">Your list in random order, every song once before any repeats</string>
     <string name="smart_mix">Smart mix</string>
     <string name="smart_mix_desc">Shuffle with new songs that fit this playlist</string>
     <string name="smart_mix_suggestion">Suggestion</string>
@@ -1208,6 +1218,20 @@
     <string name="smart_mix_none">No suggestions right now; shuffling your playlist</string>
     <string name="smart_mix_too_few">Too few songs left to hear for suggestions; shuffling your playlist</string>
     <string name="smart_mix_started">Smart mix: your list shuffled with new songs that fit it. Suggestions are marked in the queue.</string>
+    <!-- Owner 2026-12-16, design B: the first tap on «Shuffle» compares the two modes once (registry 1391). -->
+    <string name="smart_mix_intro_title">What changes from shuffle?</string>
+    <plurals name="smart_mix_intro_shuffle">
+        <item quantity="one">Only your %d song, in random order.</item>
+        <item quantity="other">Only your %d songs, in random order.</item>
+    </plurals>
+    <string name="smart_mix_intro_shuffle_plain">Only your songs, in random order.</string>
+    <plurals name="smart_mix_intro_mix">
+        <item quantity="one">The %1$d you haven\'t heard this round, plus up to %2$d new song that fits.</item>
+        <item quantity="other">The %1$d you haven\'t heard this round, plus up to %2$d new songs that fit.</item>
+    </plurals>
+    <string name="smart_mix_intro_mix_plain">The songs you haven\'t heard this round, plus new songs that fit.</string>
+    <string name="smart_mix_intro_ok">Got it</string>
+    <string name="smart_mix_intro_note">Shown only the first time. After that, the short window.</string>
     <string name="weekly_discovery_title">Weekly discovery</string>
     <string name="weekly_discovery_setting_desc">A list pinned on Home with about 30 songs you don\'t know yet, renewed every Monday. Needs a connection; it leaves out what you\'ve played, liked or saved.</string>
     <string name="weekly_discovery_refresh">Refresh now</string>

@@ -89,8 +89,9 @@ class TvWindowsGuardTest {
         assertTrue(branch.contains("TvMenuPanel("))
         assertTrue(branch.contains("visible = smartMixMenu,"))
         assertTrue(branch.contains("R.string.smart_mix_desc"))
-        assertTrue(branch.contains("ActionLog.tap(ActionId.LPL_SMART_MIX)"))
-        assertTrue(branch.contains("onSmartMixClick()"))
+        assertTrue(branch.contains("R.string.shuffle_plain_desc"))
+        assertTrue(branch.contains("onClick = pickShuffle,"))
+        assertTrue(branch.contains("onClick = pickSmartMix,"))
         assertTrue(screen.contains("} else AuraGlassMenu(expanded = smartMixMenu, onDismissRequest = { smartMixMenu = false }) {"))
     }
 }

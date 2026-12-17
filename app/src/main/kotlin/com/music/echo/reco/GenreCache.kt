@@ -51,6 +51,26 @@ object GenreCache {
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
+    /** True when [name]'s lookup failed in this session ([enrich] does not ask for it again). */
+    fun failedNow(name: String): Boolean = name.trim().lowercase() in failedThisSession
+
+    /**
+     * Owner 2026-12-16 (Elvis Crespo → música cristiana, row 309): ONE more lookup for an artist whose lookup failed earlier in this
+     * session — the caller allows it once per queue, for the queue's seed artist only. Review 2026-12-16: only when the user's
+     * network preference lets a lookup go out now ([mayUseNetwork], as every enrich does), and whatever happens the artist stays
+     * marked failed unless it got an answer, so no later batch asks again.
+     */
+    suspend fun retryFailed(context: Context, name: String) {
+        val key = name.trim().lowercase()
+        if (key !in failedThisSession || !mayUseNetwork(context)) return
+        failedThisSession.remove(key)
+        try {
+            enrich(context, listOf(name), onlyWifi = true)
+        } finally {
+            if (!has(context, key)) failedThisSession.add(key)
+        }
+    }
+
     fun snapshot(context: Context): Map<String, String> =
         prefs(context).all.mapNotNull { (k, v) ->
             val g = v as? String

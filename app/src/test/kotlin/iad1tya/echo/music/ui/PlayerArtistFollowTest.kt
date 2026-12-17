@@ -72,7 +72,11 @@ class PlayerArtistFollowTest {
     @Test
     fun `a failed search is told apart from an artist that does not exist`() {
         assertEquals(Resolution.SearchFailed, PlayerArtistFollow.fromSearch("Muse", Result.failure(IOException("offline"))))
-        assertEquals(Resolution.NotFound, PlayerArtistFollow.fromSearch("Muse", Result.success(listOf(c("UC1", "Muse Tribute")))))
+        // Owner 2026-12-16: no exact name → the first channel is offered for confirmation, not «not found».
+        assertEquals(Resolution.ByName(c("UC1", "Muse Tribute"), exact = false), PlayerArtistFollow.fromSearch("Muse", Result.success(listOf(c("UC1", "Muse Tribute")))))
+        assertEquals(Resolution.ByName(c("UC3", "Muse")), PlayerArtistFollow.fromSearch("Muse", Result.success(listOf(c("UC1", "Muse Tribute"), c("UC3", "Muse")))))
+        assertEquals(Resolution.NotFound, PlayerArtistFollow.fromSearch("Muse", Result.success(emptyList())))
+        assertEquals(Resolution.NotFound, PlayerArtistFollow.fromSearch("Би-2", Result.success(listOf(c("UC1", "Bi-2")))))
         assertEquals(Resolution.ByName(c("UC3", "Muse")), PlayerArtistFollow.fromSearch("Muse", Result.success(listOf(c("UC3", "Muse")))))
     }
 

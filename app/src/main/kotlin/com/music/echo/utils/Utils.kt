@@ -158,13 +158,20 @@ fun systemRegionCode(): String =
  * the device/system locale (not a forced "es"), which also keeps YouTube search gl/hl on the real
  * device locale. The mirror is kept in sync from App's settings observer whenever it changes.
  */
-fun resolveAppLanguageTag(context: Context): String =
-    context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
-        .getString("app_language", null)
+fun resolveAppLanguageTag(context: Context): String {
+    val prefs = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
+    return (prefs.getString(appLanguageMirrorKey(), null) ?: prefs.getString("app_language", null))
         ?.takeUnless { it == SYSTEM_DEFAULT }
         // Audit phase 5 (2026-12-17): the device's language, not Locale.getDefault() — localeAwareContext overwrites that
         // with the in-app choice, so «Predeterminado del sistema» stayed on the previous language until a process restart.
         ?: android.content.res.Resources.getSystem().configuration.locales[0].toLanguageTag()
+}
+
+/**
+ * The mirror's key. Guest mode: the guest keeps its own (until it writes one, it reads the owner's, which its settings copy
+ * started from), so a language the guest picks never becomes the owner's.
+ */
+fun appLanguageMirrorKey(): String = GuestProfile.prefsName("app_language")
 
 /**
  * Wraps [base] with a configuration forced to the resolved app language so every component

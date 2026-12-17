@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="guest_mode">Guest mode</string>
+    <string name="guest_mode_exit">Exit guest mode</string>
+    <string name="guest_mode_enter_desc">A new profile that doesn\'t touch your account or your recommendations</string>
+    <string name="guest_mode_exit_desc">Back to your profile and your account</string>
+    <string name="guest_badge">Guest</string>
+    <string name="guest_not_available">Not available in guest mode</string>
+    <string name="guest_dialog_exit_body">You go back to your profile and your account just as you left them. Everything from the guest (history, likes, playlists and recommendations) will be deleted. The music will stop and the app will restart.</string>
+    <string name="guest_dialog_enter_body">Aura will open as a new profile, without your account, history, likes or recommendations. Nothing played as the guest reaches your profile or your account, and it is deleted when you exit. The music will stop and the app will restart.</string>
+    <string name="guest_dialog_exit_confirm">Exit</string>
+    <string name="guest_dialog_enter_confirm">Enter</string>
+</resources>

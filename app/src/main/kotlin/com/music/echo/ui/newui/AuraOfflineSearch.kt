@@ -343,7 +343,7 @@ internal fun LazyListScope.offlineSearchItems(
                     if (song.id == ui.playingId) {
                         ui.togglePlayPause()
                     } else {
-                        ui.playSongs(ui.queueTitle, result.songs, result.songs.indexOfFirst { it.id == song.id }, false)
+                        ui.playSongs(ui.queueTitle, listOf(song), 0, false)
                     }
                 },
                 onLongClick = { ActionLog.tap(ActionId.OFFSEARCH_SONG_MENU); ui.longPressSongMenu(song) },

@@ -49,6 +49,8 @@ los nuevos se añaden. Fuente: `app/src/main/kotlin/com/music/echo/utils/ActionI
 | `UI.PLR.NEXT` | Siguiente |
 | `UI.PLR.REPEAT` | Repetir |
 | `UI.PLR.DISLIKE` | No me gusta |
+| `UI.PLR.NO_RECOMMEND` | No recomendar (abre el aviso) |
+| `UI.PLR.NO_RECOMMEND_OK` | No recomendar ▸ Aceptar |
 | `UI.PLR.ADD_PLAYLIST` | Añadir a una lista |
 | `UI.PLR.DOWNLOAD` | Descargar / exportar |
 | `UI.PLR.SEARCH` | Búsqueda rápida desde el reproductor |
@@ -202,6 +204,8 @@ los nuevos se añaden. Fuente: `app/src/main/kotlin/com/music/echo/utils/ActionI
 | Código | Acción |
 |---|---|
 | `UI.ART.SUBSCRIBE` | Página de artista: Suscribirse / Suscrito |
+| `UI.ART.NO_RECOMMEND` | Página de artista: No recomendar (abre el aviso) |
+| `UI.ART.NO_RECOMMEND_OK` | Página de artista: No recomendar ▸ Aceptar |
 
 ## Menú de artista (biblioteca)
 
@@ -1377,6 +1381,8 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.SETDLG.SETTINGS` | «Ajustes» |
 | `UI.SETDLG.SHARE_APP` | «Compartir Aura Hi-Res» |
 | `UI.SETDLG.ABOUT` | «Acerca de» |
+| `UI.SETDLG.GUEST_MODE` | «Modo invitado» / «Salir del modo invitado» (abre la confirmación) |
+| `UI.SETDLG.GUEST_CONFIRM` | «Entrar» / «Salir» en la confirmación del modo invitado (reinicia la app) |
 
 ### Importar de Spotify
 
@@ -1420,6 +1426,8 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.YTBROWSE.ITEM_MENU` | Pulsación larga en un elemento (página de YouTube): menú |
 | `UI.YTBROWSE.BACK` | Atrás (página de YouTube) |
 | `UI.YTBROWSE.RETRY` | «Reintentar» (página de YouTube) |
+| `UI.YTBROWSE.FEATURED_PLAY` | ▶ de la lista destacada (página de un género) |
+| `UI.YTBROWSE.CHIP` | Filtro de la página de un género («Todo» o una sección) |
 
 ### Artista: todas las canciones
 
@@ -2154,6 +2162,9 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.LPL.DELETE_LOCAL_ONLY` | «Solo eliminar de la app» |
 | `UI.LPL.DELETE_CANCEL` | «Cancelar» al eliminar la lista |
 | `UI.LPL.DELETE_CONFIRM` | «Aceptar» al eliminar una lista solo local |
+| `UI.PLSONG.REMOVE_APP_ONLY` | Quitar canciones de una lista propia que también está en la cuenta: «Solo de Aura» (menú de canción, selección o deslizar; teléfono y TV) |
+| `UI.PLSONG.REMOVE_ALSO_ACCOUNT` | Lo mismo: «De Aura y de tu cuenta de Google» |
+| `UI.PLSONG.REMOVE_CANCEL` | Lo mismo: «Cancelar» (la canción se queda) |
 | `UI.LPL.SONG` | Tocar una canción de la lista (en selección la marca) |
 | `UI.LPL.SONG_SELECT` | Pulsación larga en una canción de la lista: seleccionar |
 | `UI.LPL.ADD_MUSIC` | «Agregar música» (lista propia) |
@@ -2492,8 +2503,9 @@ aparece un botón nuevo sin código o si una exención ya no hace falta.
 
 | Código | Acción |
 |---|---|
-| `UI.LPL.SMART_MIX_MENU` | Lista propia: pulsación larga en «Aleatorio» (abre el menú con «Mezcla inteligente») |
+| `UI.LPL.SMART_MIX_MENU` | Lista propia: toque en «Aleatorio» (abre el menú con «Aleatorio» y «Mezcla inteligente»; antes de 2026-12-16, pulsación larga) |
 | `UI.LPL.SMART_MIX` | Lista propia ▸ menú de «Aleatorio» ▸ «Mezcla inteligente» |
+| `UI.LPL.SMART_MIX_INTRO_OK` | Lista ▸ primer toque en «Aleatorio» ▸ hoja «¿Qué cambia frente al aleatorio?» ▸ «Entendido» (abre la ventana corta) |
 | `UI.QUEUE.SMART_MIX_ADD` | Cola: «+» de una sugerencia (la añade a la lista de la que salió la mezcla) |
 | `UI.QUEUE.SMART_MIX_REMOVE_ALL` | Cola: «Quitar todas las sugerencias» |
 | `UI.PLR.SMART_MIX_ADD` | Reproductor (teléfono y TV): «Añadir a <lista>» de la sugerencia que suena |

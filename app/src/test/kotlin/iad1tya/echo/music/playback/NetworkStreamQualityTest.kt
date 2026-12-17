@@ -75,7 +75,7 @@ class NetworkStreamQualityTest {
     fun `every listening cache entry records its tier and every reuse checks it`() {
         val yt = main("utils/YTPlayerUtils.kt")
         assertTrue(yt.contains("val networkSaver: Boolean = false,"))
-        assertTrue(yt.contains("return result.map { it.copy(networkSaver = saverAudio) }"))
+        assertTrue(yt.contains("return result.map { it.copy(networkSaver = saverAudio, networkEpoch = networkEpoch) }"))
         val service = main("playback/MusicService.kt")
         assertTrue(service.contains("val networkSaver: Boolean? = null,"))
         assertTrue(service.contains("networkSaver = data.networkSaver,"))

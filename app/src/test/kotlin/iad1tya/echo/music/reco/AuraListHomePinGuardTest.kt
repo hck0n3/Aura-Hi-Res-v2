@@ -103,10 +103,8 @@ class AuraListHomePinGuardTest {
 
     @Test
     fun `not in the widget nor in Android Auto either - solo alli`() {
-        val widget = main("widget/PlaylistWidgetManager.kt").substringAfter("private fun buildQuickPicks(").substringBefore("private fun PlaylistSnapshot.toQuickPick(")
-        assertTrue(widget.contains("val auraLists = iad1tya.echo.music.reco.AuraListHomePin.IDS"))
-        assertTrue("not from the Inicio pins", widget.contains(".filter { (it.type == \"PLAYLIST\" || it.type == \"LOCAL_PLAYLIST\") && it.id !in auraLists }"))
-        assertTrue("not from the local lists", widget.contains(".filter { (it.browseId == null || it.isLocal) && it.id !in auraLists }"))
+        // Row 1510: the playlist widget was removed at the owner's request, so no widget lists them at all.
+        assertFalse(File(root, "app/src/main/kotlin/com/music/echo/widget/PlaylistWidgetManager.kt").exists())
         val auto = main("playback/MediaLibrarySessionCallback.kt")
         assertTrue(auto.contains("database.playlistsByCreateDateAsc().first()\n                                .filterNot { it.id in iad1tya.echo.music.reco.AuraListHomePin.IDS }"))
     }

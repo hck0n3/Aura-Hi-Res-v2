@@ -50,14 +50,14 @@ class AlbumInOrderTest {
     }
 
     @Test
-    fun `the crossfade skips the fade for an album pair and stays event-driven`() {
+    fun `row 1609 - an album pair is mixed like any other, and the pair lookup stays event-driven`() {
         val root = generateSequence(File("").absoluteFile) { it.parentFile }
             .first { File(it, "settings.gradle.kts").isFile }
         val engine = File(root, "app/src/main/kotlin/com/music/echo/playback/CrossfadeEngine.kt").readText()
-        // Both fade entry points and the preload keep-or-drop decision.
-        assertTrue(engine.contains("if (isAlbumInOrderPair()) {\n        traceCrossfade(\"album-in-order\""))
-        assertTrue(engine.contains("if (isAlbumInOrderPair()) return // row 903"))
-        assertTrue(engine.contains("gaplessBypass = (crossfadeGapless && isNextItemGapless()) || isAlbumInOrderPair()"))
+        // Row 1609 (owner 2026-12-17: «mezclar siempre» in albums too): neither fade entry point nor the preload skips an
+        // album played in order any more; only the user's own «Desactivar para álbumes sin pausas» switch still does.
+        assertFalse(engine.contains("if (isAlbumInOrderPair())"))
+        assertTrue(engine.contains("gaplessBypass = crossfadeGapless && isNextItemGapless()"))
         // One lookup per pair, off the main thread; a true verdict re-arms the schedule.
         val fn = engine.substringAfter("internal fun MusicService.isAlbumInOrderPair(): Boolean {")
             .substringBefore("internal fun MusicService.isNextItemGapless()")

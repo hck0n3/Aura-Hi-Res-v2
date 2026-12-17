@@ -21,6 +21,7 @@ import com.music.innertube.models.YouTubeClient.Companion.WEB_CREATOR
 import com.music.innertube.models.YouTubeClient.Companion.WEB_EMBEDDED_PLAYER
 import com.music.innertube.models.YouTubeClient.Companion.TVHTML5_SAMSUNG
 import com.music.innertube.models.YouTubeClient.Companion.WEB_REMIX
+import com.music.innertube.models.YouTubeClient.Companion.VISIONOS_0_1
 import com.music.innertube.models.response.PlayerResponse
 import iad1tya.echo.music.constants.AudioQuality
 import iad1tya.echo.music.utils.cipher.CipherDeobfuscator
@@ -38,6 +39,7 @@ import iad1tya.echo.music.utils.PlaybackLogManager
 import com.music.innertube.models.IpVersion
 import okhttp3.Dns
 import okhttp3.OkHttpClient
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import timber.log.Timber
 import java.net.Inet4Address
 import java.net.Inet6Address
@@ -290,6 +292,7 @@ object YTPlayerUtils {
     private fun startEarlyNewPipe(videoId: String): EarlyNewPipe? = synchronized(newPipeScope) {
         val dropped = droppedNewPipeStillRunning
         when {
+            NewPipeRefusals.demoted() -> null // row 1584 (battery): its link would not be taken
             dropped == null || !dropped.job.isActive -> EarlyNewPipe(EarlyExtraction(videoId))
             dropped.videoId == videoId -> {
                 droppedNewPipeStillRunning = null
@@ -484,8 +487,29 @@ object YTPlayerUtils {
     // ANDROID_VR_1_65_10 (MAIN_CLIENT) and IOS (19.45.4 until 2026-12-02, now 21.03.3) are SimpMusic's own fingerprints, copied
     // verbatim from its APK dex; both return direct stream URLs (no cipher, no web poToken), which
     // removes the whole cipher/poToken attack surface from the audio path.
+    // 2026-12-16, owner exceptions to the rule above, each asked and answered «Sí, como último recurso»:
+    //   (a) «¿Me dejas añadir esas dos [TVHTML5_SAMSUNG y VISIONOS] como último recurso, solo cuando las de SimpMusic fallen?»
+    //   (b) «¿Añado como último recurso la vía de la web de YouTube Music con el permiso que genera la propia página de YouTube,
+    //       solo cuando fallen todas las demás vías?»
+    // So [LAST_RESORT_AUDIO_CLIENTS] (VISIONOS 0.1, then WEB_REMIX with a video-bound GVS PO token) is asked for audio only
+    // after both SimpMusic clients failed or were refused for the song (row 1543). TVHTML5_SAMSUNG stays out although (a)
+    // allowed it: its media is forbidden until the pre-roll ads would end, 6–30 s after /player (InnerTubeX marks it
+    // manual-only), which this resolve cannot wait for. The SimpMusic clients keep going first, unchanged.
     private val STREAM_FALLBACK_CLIENTS: Array<YouTubeClient> = arrayOf(
         IOS
+    )
+
+    /**
+     * Row 1543 (owner 2026-12-16, exceptions (a) and (b) above): audio-only last resorts, asked in this order after every
+     * client of [MAIN_CLIENT] and [STREAM_FALLBACK_CLIENTS] failed or was refused for the song. Read in InnerTubeX v0.11.7
+     * (e4fb000) and played by Kreate/BitChord through it: VISIONOS 0.1 with visitorData (PlayerClientDirector.kt:278-283,
+     * PlaybackClientCatalog.kt:118-134), and WEB_REMIX whose media URL carries a video-bound GVS PO token and a `cpn`, with no
+     * PO token on the /player request (PlaybackClientCatalog.kt:31-43,271-284; InnerTubeExtractor.kt:1393-1397). Not part of
+     * the startup PO token prewarm ([prewarmPoToken] reads [STREAM_FALLBACK_CLIENTS] only): a normal song never mints for them.
+     */
+    private val LAST_RESORT_AUDIO_CLIENTS: Array<YouTubeClient> = arrayOf(
+        VISIONOS_0_1,
+        WEB_REMIX,
     )
     data class PlaybackData(
         val audioConfig: PlayerResponse.PlayerConfig.AudioConfig?,
@@ -506,6 +530,12 @@ object YTPlayerUtils {
         // Registry 811 (owner H6b): this resolve took the per-network saver pick (NetworkStreamQuality). Stamped into
         // songUrlCache so a URL resolved on one network is not reused for a new play on the other.
         val networkSaver: Boolean = false,
+        // Row 1452: streamUrl is the extractor's (NewPipe) link, not the /player answer's. Stamped into songUrlCache so a refused
+        // link counts against the extractor only when it was the extractor's (NewPipeRefusals).
+        val fromNewPipe: Boolean = false,
+        // Row 1541: the default network ([NetworkState.epoch]) the link was asked on. googlevideo links name the asking IP
+        // (`ip=`), so a refusal of this link on a later network says nothing about its client. null = unknown.
+        val networkEpoch: Long? = null,
     )
 
     /**
@@ -587,6 +617,9 @@ object YTPlayerUtils {
         var ntrMs: Long = 0        // n-transform wall time (EJS solver + cipher retry)
         var attempts: Int = 0      // resolvePlaybackData attempts (1 + guest/anonymous retries)
         var winner: String? = null // source that served: "qobuz" / "saavn" / a YouTube client name
+        // Row 1450: who gave the winning link — "newpipe" (the extractor, whose link names ITS client in `c=`, e.g. VISIONOS)
+        // or "player" (the /player answer of [winner]). Without it «winner=ANDROID_VR» read as if the link were ANDROID_VR's.
+        var urlSource: String? = null
         var success: Boolean = false
         // T21 (row 983, part 1): not telemetry — this resolve's early NewPipe extraction, riding the per-resolve object
         // that already reaches every step (findUrlOrNull via resolvePlaybackData, and the rescue). See [EarlyNewPipe].
@@ -602,7 +635,7 @@ object YTPlayerUtils {
             val line = "id=$videoId total=${total}ms ok=$success db=${ms(dbMs)} sts=${ms(stsMs)} " +
                 "pot=${potMs}ms qobuz=${ms(qobuzMs)} saavn=${ms(saavnMs)} " +
                 "clients=$playerCalls player=${playerMs}ms url=${urlMs}ms " +
-                "head=${headCount}x/${headMs}ms ntr=${ntrMs}ms attempts=$attempts winner=${winner ?: "-"}"
+                "head=${headCount}x/${headMs}ms ntr=${ntrMs}ms attempts=$attempts winner=${winner ?: "-"} src=${urlSource ?: "-"}"
             Timber.tag(TAG).i("RESOLVE_TIMING %s", line)
             PlaybackLogManager.log(PlaybackLogLevel.INFO, "RESOLVE_TIMING", line)
         }
@@ -640,19 +673,26 @@ object YTPlayerUtils {
         // carries the video id + stage timings only — never titles/artists.
         val timing = ResolveTiming(videoId)
         timing.dbMs = preResolveDbMs
+        val networkEpoch = NetworkState.epoch.value // row 1541
         try {
             // T21 (row 983, part 1): the extraction starts now, alongside /player (and the visitor wait).
-            timing.earlyNewPipe = startEarlyNewPipe(videoId)
+            // Row 1453 (battery): an id whose extractor links are being refused does not start an extraction nobody takes.
+            timing.earlyNewPipe = if (NewPipeRefusals.refusedTwice(videoId)) null else startEarlyNewPipe(videoId)
             awaitVisitorDataBriefly()
             val saverAudio = networkAwareQuality &&
                 iad1tya.echo.music.playback.NetworkStreamQuality.saverForCurrentNetwork(connectivityManager)
-            val inner = playerResponseForPlaybackImpl(
+            // Row 1490 (battery): every audio client's links of this id were refused just now, so asking /player again would only
+            // hand out more refused links (≈7 resolves per tap in the owner's log). Fails at once; the extractor rescue keeps its try.
+            val inner = if (ClientRefusals.allAudioClientsRefused(videoId)) {
+                Timber.tag(TAG).i("CLIENT_SKIP id=%s all refused", videoId)
+                Result.failure(StreamResolutionException("No hay ninguna fuente disponible para esta canción"))
+            } else playerResponseForPlaybackImpl(
                 videoId, playlistId, audioQuality, connectivityManager, context,
                 knownArtist, knownTitle, knownDurationMs, isDownload, preferSmallestAudio, timing, saverAudio,
             )
             val result = if (inner.isFailure) newPipeAudioRescue(videoId, inner, preferSmallestAudio, timing) ?: inner else inner
             timing.success = result.isSuccess
-            return result.map { it.copy(networkSaver = saverAudio) }
+            return result.map { it.copy(networkSaver = saverAudio, networkEpoch = networkEpoch) }
         } finally {
             timing.earlyNewPipe?.drop()
             timing.emit()
@@ -819,6 +859,9 @@ object YTPlayerUtils {
         timing: ResolveTiming,
     ): Result<PlaybackData>? {
         val error = failed.exceptionOrNull() as? StreamResolutionException ?: return null
+        // Row 1453: the extractor's links of this id are being refused right now (NewPipeRefusals), so its rescue link would be too.
+        // Row 1457: only after two refusals — one transient refusal keeps the rescue, which often is the only working link.
+        if (NewPipeRefusals.refusedTwice(videoId)) return null
         val startedMs = SystemClock.elapsedRealtime()
         val streams = kotlinx.coroutines.withTimeoutOrNull(NEWPIPE_RESCUE_TIMEOUT_MS) {
             // T21 (row 983, part 1): no client took the early extraction — it is the one this rescue would start.
@@ -839,6 +882,7 @@ object YTPlayerUtils {
         Timber.tag(TAG).i("NEWPIPE_AUDIO_RESCUE id=%s itag=%d after '%s' (%dms)", videoId, itag, error.javaClass.simpleName, tookMs)
         PlaybackLogManager.log(PlaybackLogLevel.INFO, "NEWPIPE_AUDIO_RESCUE", "id=$videoId itag=$itag ${tookMs}ms")
         timing.winner = "newpipe"
+        timing.urlSource = "newpipe" // row 1453
         // A success also ends the «this session is being refused» streak that [identityRejections] was counting.
         identityRejections.recordSuccess()
         val format = PlayerResponse.StreamingData.Format(
@@ -871,6 +915,7 @@ object YTPlayerUtils {
                 format = format,
                 streamUrl = url,
                 streamExpiresInSeconds = CapturedStream.expiresInSeconds(url, System.currentTimeMillis() / 1000),
+                fromNewPipe = true, // row 1452
             ),
         )
     }
@@ -1217,6 +1262,7 @@ object YTPlayerUtils {
         val mainPlaybackTracking = mainPlayerResponse?.playbackTracking
         var format: PlayerResponse.StreamingData.Format? = null
         var streamUrl: String? = null
+        var streamFromNewPipe = false // row 1452: who gave [streamUrl]
         var streamExpiresInSeconds: Int? = null
         var streamPlayerResponse: PlayerResponse? = null
         // Carries the most recent real playability reason seen while iterating clients, so an
@@ -1258,21 +1304,66 @@ object YTPlayerUtils {
         // URL could not be used (no URL, no expiry, failed validation), the SAME slot comes again with the next chain step,
         // so the chain is not over at the first client that merely answered. Everything else runs exactly once, as before.
         val gateRetrySlots = if (startIndex == -1 && usedAgeRestrictedClient != null && !preferVideo) gateSteps.size else 0
+        // Row 1543: audio walks on into the owner's last resorts after the SimpMusic clients; video keeps its list.
+        // Row 1544: a private upload keeps its old slots (none past the SimpMusic list): no last resort, whose link the private
+        // branch below would return unchecked.
+        val fallbackClients = if (preferVideo || isPrivateTrack) STREAM_FALLBACK_CLIENTS else STREAM_FALLBACK_CLIENTS + LAST_RESORT_AUDIO_CLIENTS
+        // Row 1544: the SimpMusic clients' last /player answer — the only one the dead end may judge the song by — and whether the
+        // loop ended on a last resort.
+        var simpMusicPlayerResponse: PlayerResponse? = null
+        var lastSlotWasLastResort = false
+        // Row 1544: a refusal is learnt only on the network this resolve started on (googlevideo links name the asking IP).
+        val resolveNetworkEpoch = NetworkState.epoch.value
+        fun noteRefusal(clientName: String) {
+            if (preferVideo) return
+            if (NetworkState.epoch.value != resolveNetworkEpoch) {
+                Timber.tag(TAG).i("CLIENT_REFUSAL_SKIPPED id=%s c=%s (network changed)", videoId, clientName)
+                return
+            }
+            ClientRefusals.note(videoId, clientName)
+        }
+        // Row 1543: the WEB_REMIX last resort's playback nonce, one per resolve (InnerTubeX PlaybackNonce.kt).
+        val lastResortCpn = LastResortAudio.newCpn()
+        // Row 1543: the WEB_REMIX link before its `pot=`/`cpn=`, kept for the one re-mint after a refusal.
+        var lastResortBareUrl: String? = null
         val clientSlots = buildList<Int> {
             repeat(1 + gateRetrySlots) { if (startIndex == -1) add(-1) }
-            for (i in maxOf(startIndex, 0) until STREAM_FALLBACK_CLIENTS.size) add(i)
+            for (i in maxOf(startIndex, 0) until fallbackClients.size) add(i)
         }
+        // Row 1585: a main client refused on several songs just now goes after the other SimpMusic client (never removed).
+        val orderedSlots = if (!preferVideo && gateRetrySlots == 0 && usedAgeRestrictedClient == null && clientSlots.firstOrNull() == -1 && ClientRefusals.demoted(MAIN_CLIENT.clientName)) {
+            val healthy = clientSlots.drop(1).filter { it < STREAM_FALLBACK_CLIENTS.size && !ClientRefusals.demoted(fallbackClients[it].clientName) }
+            val firstResort = STREAM_FALLBACK_CLIENTS.size
+            when {
+                healthy.isNotEmpty() -> {
+                    Timber.tag(TAG).i("CLIENT_ORDER id=%s c=%s last (demoted)", videoId, MAIN_CLIENT.clientName)
+                    healthy + -1 + (clientSlots.drop(1) - healthy.toSet())
+                }
+                // Row 1596 (owner, beta 5: songs taking up to 9 s to start): every SimpMusic client is failing on several songs
+                // just now, so the owner's first last resort (VISIONOS, «solo cuando las de SimpMusic fallen») is asked first;
+                // the SimpMusic clients still follow it, then the rest.
+                firstResort in clientSlots && !ClientRefusals.demoted(fallbackClients[firstResort].clientName) -> {
+                    Timber.tag(TAG).i("CLIENT_ORDER id=%s c=%s first (simpmusic demoted)", videoId, fallbackClients[firstResort].clientName)
+                    listOf(firstResort) + (clientSlots - firstResort)
+                }
+                else -> clientSlots
+            }
+        } else clientSlots
+        val mainMovedLast = orderedSlots !== clientSlots
 
-        for ((slot, clientIndex) in clientSlots.withIndex()) {
+        for ((slot, clientIndex) in orderedSlots.withIndex()) {
             
             format = null
             streamUrl = null
             streamExpiresInSeconds = null
+            // Row 1544: this slot is one of the owner's last resorts (VISIONOS 0.1, WEB_REMIX).
+            val lastResortSlot = clientIndex >= STREAM_FALLBACK_CLIENTS.size
+            lastSlotWasLastResort = lastResortSlot
 
             
             val client: YouTubeClient
             if (clientIndex == -1) {
-                if (slot > 0) {
+                if (slot > 0 && gateRetrySlots > 0) {
                     val next = tryNextGateStep(poToken) ?: continue
                     mainPlayerResponse = next.response
                     retryMainPlayerResponse = next.response
@@ -1280,13 +1371,18 @@ object YTPlayerUtils {
                     if (next.poToken != null) poToken = next.poToken
                 }
                 client = if (preferVideo) VIDEO_CLIENT else (usedAgeRestrictedClient ?: MAIN_CLIENT)
+                // Row 1490: this client's links for this id were refused (403) just now; the next client gets the turn.
+                if (!preferVideo && ClientRefusals.isRefused(videoId, client.clientName)) {
+                    Timber.tag(TAG).i("CLIENT_SKIP id=%s c=%s (refused)", videoId, client.clientName)
+                    continue
+                }
                 streamPlayerResponse = retryMainPlayerResponse ?: mainPlayerResponse
                 Timber.tag(logTag).d("Trying stream from ${if (preferVideo) "VIDEO_CLIENT" else "MAIN_CLIENT"}: ${client.clientName}")
             } else {
                 
-                client = STREAM_FALLBACK_CLIENTS[clientIndex]
-                Timber.tag(logTag).d("Trying fallback client ${clientIndex + 1}/${STREAM_FALLBACK_CLIENTS.size}: ${client.clientName}")
-                PlaybackLogManager.log(PlaybackLogLevel.DEBUG, "Trying fallback [${clientIndex + 1}/${STREAM_FALLBACK_CLIENTS.size}]", client.clientName)
+                client = fallbackClients[clientIndex]
+                Timber.tag(logTag).d("Trying fallback client ${clientIndex + 1}/${fallbackClients.size}: ${client.clientName}")
+                PlaybackLogManager.log(PlaybackLogLevel.DEBUG, "Trying fallback [${clientIndex + 1}/${fallbackClients.size}]", client.clientName)
 
                 // `&& YouTube.cookie == null` dropped: it was redundant — before noLogin, isLoggedIn WAS
                 // (cookie != null), so `!isLoggedIn && cookie == null` reduced to `cookie == null`, i.e.
@@ -1297,6 +1393,26 @@ object YTPlayerUtils {
 
                     Timber.tag(logTag).d("Skipping client ${client.clientName} - requires login but user is not logged in")
                     continue
+                }
+                // Row 1490: asked only while its links for this id are not being refused.
+                if (!preferVideo && ClientRefusals.isRefused(videoId, client.clientName)) {
+                    Timber.tag(TAG).i("CLIENT_SKIP id=%s c=%s (refused)", videoId, client.clientName)
+                    continue
+                }
+                // Row 1543: only reached once every SimpMusic client failed or was refused for this song.
+                if (clientIndex >= STREAM_FALLBACK_CLIENTS.size) {
+                    val skipWhy = when {
+                        // InnerTubeX asks VISIONOS 0.1 only with visitorData (PlayerClientDirector.kt:278-283: without it, UNPLAYABLE).
+                        !client.useWebPoTokens && YouTube.visitorData.isNullOrBlank() -> "no_visitor"
+                        // Row 1543: YouTube refused a freshly minted web token within the last 30 min (Metrolist WebPoTokenHealth).
+                        client.useWebPoTokens && ClientRefusals.webTokensRejected() -> "web_tokens_rejected"
+                        client.useWebPoTokens && sessionId == null -> "no_session"
+                        else -> null
+                    }
+                    Timber.tag(TAG).i("LAST_RESORT id=%s c=%s %s", videoId, client.clientName, skipWhy ?: "asked")
+                    // Row 1545: a missing visitorData or session is often transient (cold start), so it is NOT noted as a 30-min refusal
+                    // of this song; the skip itself costs no request, and allAudioClientsRefused reads the missing visitorData live.
+                    if (skipWhy != null) continue
                 }
 
                 
@@ -1313,8 +1429,16 @@ object YTPlayerUtils {
 
                 Timber.tag(logTag).d("Fetching player response for fallback client: ${client.clientName}")
 
-                val clientPoToken = if (client.useWebPoTokens) poToken?.playerRequestPoToken else null
-                if (client.useWebPoTokens && clientPoToken == null) {
+                // Row 1543: the WEB_REMIX last resort sends no PO token with /player; its video-bound token goes on the media URL
+                // (InnerTubeX: webPlayerNotRequired + webGvsRequired; «a video-bound GVS token must not be reused by the player request»).
+                val lastResortWeb = clientIndex >= STREAM_FALLBACK_CLIENTS.size && client.useWebPoTokens
+                if (lastResortWeb && poToken == null) {
+                    Timber.tag(TAG).i("LAST_RESORT id=%s c=%s potoken=unavailable", videoId, client.clientName)
+                    noteRefusal(client.clientName) // row 1544
+                    continue
+                }
+                val clientPoToken = if (client.useWebPoTokens && !lastResortWeb) poToken?.playerRequestPoToken else null
+                if (client.useWebPoTokens && !lastResortWeb && clientPoToken == null) {
                     // This client type REQUIRES a poToken to avoid the bot check — sending it without
                     // one is a predictable LOGIN_REQUIRED, indistinguishable in the shared log from "we
                     // sent a token and YouTube rejected it anyway" (a much more serious, server-side
@@ -1343,9 +1467,14 @@ object YTPlayerUtils {
                 }
             }
 
+            // Row 1544: what the SimpMusic clients answered; a last resort's answer never becomes the song's verdict.
+            // Row 1585: a main slot moved last keeps the verdict the other SimpMusic client gave, as when it ran first.
+            val verdictBeforeMain = simpMusicPlayerResponse
+            if (!lastResortSlot) simpMusicPlayerResponse = streamPlayerResponse
+            if (mainMovedLast && clientIndex == -1 && verdictBeforeMain != null) simpMusicPlayerResponse = verdictBeforeMain
             
             if (streamPlayerResponse?.playabilityStatus?.status == "OK") {
-                val resolvedClientName = if (clientIndex == -1) (if (preferVideo) VIDEO_CLIENT else (usedAgeRestrictedClient ?: MAIN_CLIENT)).clientName else STREAM_FALLBACK_CLIENTS[clientIndex].clientName
+                val resolvedClientName = if (clientIndex == -1) (if (preferVideo) VIDEO_CLIENT else (usedAgeRestrictedClient ?: MAIN_CLIENT)).clientName else fallbackClients[clientIndex].clientName
                 Timber.tag(logTag).d("Player response status OK for client: $resolvedClientName")
                 PlaybackLogManager.log(PlaybackLogLevel.INFO, "Player response OK", resolvedClientName)
 
@@ -1384,14 +1513,18 @@ object YTPlayerUtils {
                         "No usable format",
                         "$resolvedClientName OK but adaptiveFormats=$fmtCount had none usable"
                     )
+                    if (lastResortSlot) noteRefusal(resolvedClientName) // row 1544
                     continue
                 }
 
                 Timber.tag(logTag).d("Format found: ${format.mimeType}, bitrate: ${format.bitrate}")
 
                 val urlStartMs = SystemClock.elapsedRealtime()
-                val urlResult = findUrlOrNull(format, videoId, responseToUse, skipNewPipe = wasOriginallyAgeRestricted, earlyNewPipe = timing?.earlyNewPipe)
+                // Row 1543: a last resort plays ITS OWN link (the extractor's VISIONOS links were already offered before it).
+                val lastResort = clientIndex >= STREAM_FALLBACK_CLIENTS.size
+                val urlResult = findUrlOrNull(format, videoId, responseToUse, skipNewPipe = wasOriginallyAgeRestricted || lastResort, earlyNewPipe = timing?.earlyNewPipe)
                 streamUrl = urlResult?.url
+                streamFromNewPipe = urlResult?.nAlreadyDeobfuscated == true
                 timing?.let { it.urlMs += SystemClock.elapsedRealtime() - urlStartMs }
                 if (streamUrl == null) {
                     // Distinguishes, without logging the URL/cipher itself: "format had nothing to
@@ -1409,6 +1542,7 @@ object YTPlayerUtils {
                         "No stream URL",
                         "$resolvedClientName itag=${format.itag} hasUrl=$hasUrl hasCipher=$hasCipher"
                     )
+                    if (lastResortSlot) noteRefusal(resolvedClientName) // row 1544
                     continue
                 }
 
@@ -1416,7 +1550,7 @@ object YTPlayerUtils {
                 val currentClient = if (clientIndex == -1) {
                     if (preferVideo) VIDEO_CLIENT else (usedAgeRestrictedClient ?: MAIN_CLIENT)
                 } else {
-                    STREAM_FALLBACK_CLIENTS[clientIndex]
+                    fallbackClients[clientIndex]
                 }
 
                 
@@ -1426,7 +1560,9 @@ object YTPlayerUtils {
                 // NewPipe-sourced URLs carry an ALREADY-deobfuscated "n" — re-running the transform
                 // on them scrambles a good value and the fetch 403s. Only transform InnerTube-sourced URLs.
                 val nAlreadyDecoded = urlResult?.nAlreadyDeobfuscated == true
+                timing?.urlSource = if (nAlreadyDecoded) "newpipe" else "player" // row 1450
                 val needsNTransform = !nAlreadyDecoded && (currentClient.useWebPoTokens || streamUrl?.let { Regex("[?&]n=").containsMatchIn(it) } == true)
+                val beforeNTransform = streamUrl
                 if (needsNTransform) {
                     try {
                         Timber.tag(logTag).d("Applying n-transform to stream URL for ${currentClient.clientName}")
@@ -1444,7 +1580,21 @@ object YTPlayerUtils {
 
                 
                 
-                if (currentClient.useWebPoTokens && poToken?.streamingDataPoToken != null) {
+                // Row 1543: a last resort's `n` the solver could not answer would be throttled or refused: that link is not returned.
+                if (lastResort && LastResortAudio.nUnsolved(beforeNTransform!!, streamUrl!!)) {
+                    Timber.tag(TAG).i("LAST_RESORT id=%s c=%s n=unsolved", videoId, currentClient.clientName)
+                    streamUrl = null
+                    noteRefusal(currentClient.clientName) // row 1544
+                    continue
+                }
+
+                if (lastResort) {
+                    // Row 1543: the media URL carries the video-bound token (minted from the video id: playerRequestPoToken, see
+                    // PoTokenGenerator) as `pot=` for WEB_REMIX, and a `cpn` for both last resorts (InnerTubeX appends it to every
+                    // media URL). yt-dlp PO Token Guide: «most PO Tokens (such as for web GVS/Player) are bound to the video ID».
+                    lastResortBareUrl = streamUrl
+                    streamUrl = LastResortAudio.mediaUrl(streamUrl!!, if (currentClient.useWebPoTokens) poToken?.playerRequestPoToken else null, lastResortCpn)
+                } else if (currentClient.useWebPoTokens && poToken?.streamingDataPoToken != null) {
                     Timber.tag(logTag).d("Appending pot= parameter to stream URL")
                     val separator = if ("?" in streamUrl!!) "&" else "?"
                     streamUrl = "${streamUrl}${separator}pot=${poToken.streamingDataPoToken}"
@@ -1453,6 +1603,10 @@ object YTPlayerUtils {
                 streamExpiresInSeconds = streamPlayerResponse.streamingData?.expiresInSeconds
                 if (streamExpiresInSeconds == null) {
                     Timber.tag(logTag).d("Stream expiration time not found")
+                    if (lastResortSlot) {
+                        streamUrl = null
+                        noteRefusal(currentClient.clientName) // row 1544
+                    }
                     continue
                 }
 
@@ -1465,13 +1619,10 @@ object YTPlayerUtils {
                 
                 val isPrivatelyOwned = streamPlayerResponse.videoDetails?.musicVideoType == "MUSIC_VIDEO_TYPE_PRIVATELY_OWNED_TRACK"
 
-                if (clientIndex == STREAM_FALLBACK_CLIENTS.size - 1 || isPrivatelyOwned) {
-                    
-                    if (isPrivatelyOwned) {
-                        Timber.tag(logTag).d("Skipping validation for privately owned track: ${currentClient.clientName}")
-                    } else {
-                        Timber.tag(logTag).d("Using last fallback client without validation: ${STREAM_FALLBACK_CLIENTS[clientIndex].clientName}")
-                    }
+                // Row 1491: the last client (IOS) is checked too — the owner's M0JFu58_G4I got an unchecked last link that 403d.
+                // Only YouTube's refusal drops it; a check the network left inconclusive still plays it, as before (row 1540: every client).
+                if (isPrivatelyOwned) {
+                    Timber.tag(logTag).d("Skipping validation for privately owned track: ${currentClient.clientName}")
                     // WHICH CLIENT ACTUALLY SERVED THE STREAM — the single most useful playback
                     // diagnostic in the app, and it used to go through android.util.Log, which reaches
                     // logcat and NOTHING else. A customer cannot send logcat. Timber routes it into
@@ -1483,12 +1634,41 @@ object YTPlayerUtils {
                 }
 
                 val headStartMs = SystemClock.elapsedRealtime()
-                val headOk = validateStatus(streamUrl!!, currentClient.userAgent)
+                var linkCheck = validateStatus(streamUrl!!, currentClient.userAgent)
                 timing?.let {
                     it.headMs += SystemClock.elapsedRealtime() - headStartMs
                     it.headCount++
                 }
-                if (headOk) {
+                // Row 1543 (Metrolist DefaultStreamResolver/PlaybackRecoveryPolicy, pear-desktop): a refused WEB_REMIX last-resort
+                // link gets ONE fresh video-bound token and ONE more check; a second refusal marks the client for the song and
+                // the web tokens for 30 min. Never more than one extra mint and one extra probe per resolve.
+                if (linkCheck == LinkCheck.REFUSED && lastResort && currentClient.useWebPoTokens && sessionId != null) {
+                    val remintStartMs = SystemClock.elapsedRealtime()
+                    val fresh = try {
+                        poTokenGenerator.getWebClientPoToken(videoId, sessionId)
+                    } catch (e: Exception) {
+                        null
+                    }
+                    timing?.let { it.potMs += SystemClock.elapsedRealtime() - remintStartMs }
+                    val bare = lastResortBareUrl
+                    if (fresh != null && bare != null) {
+                        poToken = fresh
+                        streamUrl = LastResortAudio.mediaUrl(bare, fresh.playerRequestPoToken, lastResortCpn)
+                        val retryStartMs = SystemClock.elapsedRealtime()
+                        linkCheck = validateStatus(streamUrl!!, currentClient.userAgent)
+                        timing?.let {
+                            it.headMs += SystemClock.elapsedRealtime() - retryStartMs
+                            it.headCount++
+                        }
+                    }
+                    Timber.tag(TAG).i("LAST_RESORT id=%s c=%s reminted=%b check=%s", videoId, currentClient.clientName, fresh != null, linkCheck)
+                    // Row 1544: on this resolve's network only; the route rests app-wide only once two songs were refused (ClientRefusals).
+                    if (linkCheck == LinkCheck.REFUSED && fresh != null && NetworkState.epoch.value == resolveNetworkEpoch) {
+                        ClientRefusals.noteWebTokensRejected(videoId)
+                    }
+                }
+                // Row 1540: only YouTube's refusal drops a link; a check the network left in doubt (slow link, timeout) plays it.
+                if (linkCheck != LinkCheck.REFUSED) {
                     // FIX B3 (#28.1): SHORT-CIRCUIT — the moment ANY client (including the MAIN client at
                     // clientIndex == -1, tried FIRST) yields a validated, directly-usable URL we break out of
                     // the loop and return it immediately, WITHOUT probing the remaining fallback clients. The
@@ -1505,7 +1685,8 @@ object YTPlayerUtils {
                     if (nAlreadyDecoded) forgetNewPipeStreams(videoId)
 
                     // Same guard as the first pass: never re-transform an already-deobfuscated NewPipe URL.
-                    val needsNTransformFallback = !nAlreadyDecoded && (currentClient.useWebPoTokens || streamUrl?.let { Regex("[?&]n=").containsMatchIn(it) } == true)
+                    // Row 1543: not for a last resort: its `n` was solved already (or the link was dropped), and its retry is the re-mint above.
+                    val needsNTransformFallback = !nAlreadyDecoded && !lastResort && (currentClient.useWebPoTokens || streamUrl?.let { Regex("[?&]n=").containsMatchIn(it) } == true)
                     if (needsNTransformFallback) {
                         var nTransformWorked = false
 
@@ -1517,7 +1698,7 @@ object YTPlayerUtils {
                             if (nTransformed != streamUrl) {
                                 Timber.tag(logTag).d("CipherDeobfuscator n-transform applied, re-validating...")
                                 val retryHeadStartMs = SystemClock.elapsedRealtime()
-                                val retryHeadOk = validateStatus(nTransformed, currentClient.userAgent)
+                                val retryHeadOk = validateStatus(nTransformed, currentClient.userAgent) == LinkCheck.OK
                                 timing?.let {
                                     it.headMs += SystemClock.elapsedRealtime() - retryHeadStartMs
                                     it.headCount++
@@ -1538,22 +1719,37 @@ object YTPlayerUtils {
                             break
                         }
                     }
+                    // Row 1491: YouTube refused this link — the next resolves skip its source for this id (the extractor's
+                    // link for 60 s, then 30 min on a second refusal; the client for 30 min), and it is never returned.
+                    if (linkCheck == LinkCheck.REFUSED) {
+                        Timber.tag(TAG).i("LINK_REFUSED id=%s c=%s src=%s", videoId, currentClient.clientName, if (nAlreadyDecoded) "newpipe" else "player")
+                        if (nAlreadyDecoded) NewPipeRefusals.refusedInPlace(videoId)
+                        else noteRefusal(currentClient.clientName) // row 1544: not for video, and only on this resolve's network
+                    }
+                    streamUrl = null
                 }
             } else {
                 val status = streamPlayerResponse?.playabilityStatus?.status ?: "Unknown"
                 val reason = streamPlayerResponse?.playabilityStatus?.reason ?: "No reason"
                 // Remember the real reason (e.g. region/premium/members) so an all-clients-exhausted
                 // dead-end can tell the user WHY instead of a generic failure.
-                streamPlayerResponse?.playabilityStatus?.reason?.let { lastPlayabilityReason = it }
-                if (streamPlayerResponse != null) {
-                    val contentVerdict = status == "UNPLAYABLE" || status == "ERROR"
-                    onlyContentRefusals = (onlyContentRefusals ?: true) && contentVerdict
-                }
-                if (status in AUTH_SHAPED_STATUSES) authShaped?.set(true)
-                // Solo con sesión iniciada: sin cookie no hay identidad que YouTube pueda rechazar,
-                // y la rama de invitado ya tiene su propia rotación unas líneas más arriba.
-                if (status == "UNPLAYABLE" && YouTube.cookie != null) {
-                    identityRejections.recordRejection(videoId)
+                // Row 1544: a last resort's answer says nothing about the song or the session (VISIONOS 0.1 is UNPLAYABLE for
+                // age-gated and account-restricted songs that ANDROID_VR or IOS may still serve later): it is only noted as a refusal
+                // of that client for this song, and the verdict, the reason and the session counters stay the SimpMusic clients'.
+                if (lastResortSlot) {
+                    if (streamPlayerResponse != null) noteRefusal(client.clientName)
+                } else {
+                    streamPlayerResponse?.playabilityStatus?.reason?.let { lastPlayabilityReason = it }
+                    if (streamPlayerResponse != null) {
+                        val contentVerdict = status == "UNPLAYABLE" || status == "ERROR"
+                        onlyContentRefusals = (onlyContentRefusals ?: true) && contentVerdict
+                    }
+                    if (status in AUTH_SHAPED_STATUSES) authShaped?.set(true)
+                    // Solo con sesión iniciada: sin cookie no hay identidad que YouTube pueda rechazar,
+                    // y la rama de invitado ya tiene su propia rotación unas líneas más arriba.
+                    if (status == "UNPLAYABLE" && YouTube.cookie != null) {
+                        identityRejections.recordRejection(videoId)
+                    }
                 }
                 Timber.tag(logTag).d("Player response status not OK: $status, reason: $reason")
                 PlaybackLogManager.log(PlaybackLogLevel.WARNING, "Client failed: ${client.clientName}", "$status: $reason")
@@ -1561,6 +1757,16 @@ object YTPlayerUtils {
                 
                 Timber.tag(logTag).d("Player response status not OK: ${streamPlayerResponse?.playabilityStatus?.status}, reason: ${streamPlayerResponse?.playabilityStatus?.reason}")
             }
+        }
+
+        // Row 1544: the loop ended on a last resort without a playable link: the dead end below judges the song by what the
+        // SimpMusic clients answered, never by the last resort's answer (a content verdict there hides the song for good:
+        // SongModeAvailability.markBlocked, UnavailableSongs.recordFailure).
+        if (lastSlotWasLastResort &&
+            !(streamPlayerResponse?.playabilityStatus?.status == "OK" && streamUrl != null && format != null && streamExpiresInSeconds != null)
+        ) {
+            streamPlayerResponse = simpMusicPlayerResponse
+            streamUrl = null
         }
 
         // The age gate was met and nothing playable came out of it (not even a recovered client whose URL was unusable): the
@@ -1630,6 +1836,7 @@ object YTPlayerUtils {
             format,
             streamUrl,
             streamExpiresInSeconds,
+            fromNewPipe = streamFromNewPipe,
         )
     }.onFailure { e ->
         // HALLAZGO-056: teardown cancellations (scope left the composition, track skipped, preview
@@ -2001,57 +2208,100 @@ object YTPlayerUtils {
         return format
     }
     
-    // 2026-08-23: the HEAD probe MUST replay the User-Agent of the client that resolved the URL.
+    /** Row 1491: what the link check learnt. Only [REFUSED] is YouTube's answer; [UNKNOWN] is the network's. */
+    internal enum class LinkCheck { OK, REFUSED, UNKNOWN }
+
+    /** Row 1491: the range and the reply the link check ([validateStatus]) asks for. */
+    internal object LinkProbe {
+        /** Past the first MiB, where InnerTubeX saw ANDROID_VR 1.65.10 links start to 403 after a good first range. */
+        const val OFFSET = 1L shl 20
+        const val BYTES = 16L * 1024
+
+        /**
+         * Past [OFFSET] when the file is known (the link's `clen`) to be longer than that window, so a link YouTube serves
+         * only for its first few hundred KiB — the owner's npskyndTMVc, 403 at byte 196608 after a good start — fails here
+         * instead of mid-song. Otherwise the first bytes.
+         */
+        fun range(clen: Long?): LongRange {
+            val start = if (clen != null && clen > OFFSET + BYTES) OFFSET else 0L
+            val last = start + BYTES - 1
+            return start..(if (clen != null && clen > 0) minOf(last, clen - 1) else last)
+        }
+
+        /** The media itself (googlevideo answers audio/… or video/…); no type at all is not taken as a refusal. */
+        fun isMedia(contentType: String?): Boolean =
+            contentType.isNullOrBlank() || contentType.startsWith("audio/", true) || contentType.startsWith("video/", true) ||
+                contentType.startsWith("application/octet-stream", true)
+    }
+
+    // 2026-08-23: the link check MUST replay the User-Agent of the client that resolved the URL.
     // googlevideo rejects requests whose UA does not match the persona that asked for the stream:
     // with the SimpMusic fingerprint (ANDROID_VR 1.65.10) /player finally returned direct URLs again,
     // but this probe went out with a Firefox web UA and every candidate died as 403 before ExoPlayer
     // (which DOES replay the resolving client's UA) ever fetched a byte. The old web-UA default was
     // one of the reasons the burned Echo Music cascade looked identical to a hard block.
-    private fun validateStatus(url: String, userAgent: String): Boolean {
+    /**
+     * Row 1491 (owner 2026-12-16): the link check asks what the player will ask, the way BitChord and SimpMusic check a
+     * link. One ranged GET of [LinkProbe.BYTES] at [LinkProbe.range], dressed by [com.music.innertube.pages.StreamFetchUserAgent]
+     * exactly like the player's byte fetch (MusicService's audio interceptor), read to the end so the player's first fetch
+     * reuses the connection. It replaces a HEAD sent with the resolving client's agent (ANDROID_VR's, even for an
+     * extractor `c=VISIONOS` link the player then fetched with another agent): it let through every link of the owner's
+     * M0JFu58_G4I and npskyndTMVc (beta2 log, `ok=true`) while the player's own fetch of each got 403.
+     */
+    private fun validateStatus(url: String, userAgent: String): LinkCheck {
         Timber.tag(logTag).d("Validating stream URL status")
         try {
+            val httpUrl = url.toHttpUrlOrNull() ?: return LinkCheck.UNKNOWN
+            val c = httpUrl.queryParameter("c")?.trim().orEmpty()
+            // The fetch's own agent for that `c=`; none of Aura's for an extractor link of an unknown version (null).
+            val agent = if (c.isEmpty()) userAgent
+                else com.music.innertube.pages.StreamFetchUserAgent.forAudio(c, httpUrl.queryParameter("cver"))
+            val range = LinkProbe.range(httpUrl.queryParameter("clen")?.toLongOrNull())
             val requestBuilder = okhttp3.Request.Builder()
-                .head()
-                .url(url)
-                .header("User-Agent", userAgent)
+                .url(httpUrl)
+                .header("Range", "bytes=${range.first}-${range.last}")
+            if (agent != null) requestBuilder.header("User-Agent", agent)
 
             // Do NOT attach YouTube.cookie here. The main resolver client (ANDROID_VR) is loginSupported=false
-            // and the real ExoPlayer byte fetch (OkHttpDataSource) sends NO cookie, so this validation HEAD
+            // and the real ExoPlayer byte fetch (OkHttpDataSource) sends NO cookie, so this validation GET
             // must mirror it. Attaching a stale/foreign cookie (e.g. one reinstalled by a backup restore, or an
-            // expired session) makes googlevideo answer 401/403 on the HEAD → a perfectly playable URL is
+            // expired session) makes googlevideo answer 401/403 → a perfectly playable URL is
             // discarded → all clients exhausted → NO_STREAM → "no reproduce". An invalid cookie here is
-            // strictly worse than none, and the cookie adds nothing to a HEAD on a session-less googlevideo URL.
+            // strictly worse than none.
 
-            // Close the Response on every path (.use) — a HEAD still carries a body/connection that
-            // otherwise leaks into the pool on each stream validation.
             // FIX B2: use the SHORT-timeout validation client so a dead/slow candidate fails fast.
             // T21 (row 983, part 4): the player's connections when the playback service shared them.
             val client = playerValidateClient ?: validateHttpClient
             client.newCall(requestBuilder.build()).execute().use { response ->
-                val isSuccessful = response.isSuccessful
-                Timber.tag(logTag).d("Stream URL validation result: ${if (isSuccessful) "Success" else "Failed"} (${response.code})")
-                if (isSuccessful) return true
-                // Some googlevideo edge nodes answer 403/405 to a bare HEAD even for URLs a real
-                // ranged GET serves fine. One GET with a 1-byte Range decides it: 200/206 = playable.
-                if (response.code == 403 || response.code == 405) {
-                    val ranged = okhttp3.Request.Builder()
-                        .url(url)
-                        .header("User-Agent", userAgent)
-                        .header("Range", "bytes=0-0")
-                        .build()
-                    client.newCall(ranged).execute().use { getResponse ->
-                        val ok = getResponse.isSuccessful
-                        Timber.tag(logTag).d("Stream URL ranged-GET validation: ${if (ok) "Success" else "Failed"} (${getResponse.code})")
-                        return ok
-                    }
+                val code = response.code
+                if (code == 401 || code == 403 || code == 404 || code == 410) {
+                    Timber.tag(logTag).d("Stream URL validation: refused ($code)")
+                    return LinkCheck.REFUSED
                 }
-                return false
+                if (!response.isSuccessful) {
+                    Timber.tag(logTag).d("Stream URL validation: failed ($code)")
+                    return LinkCheck.UNKNOWN
+                }
+                // Row 1540: a 2xx page that is not media is the network's (captive portal, proxy), not YouTube's refusal.
+                if (!LinkProbe.isMedia(response.header("Content-Type"))) {
+                    Timber.tag(logTag).d("Stream URL validation: not media ($code)")
+                    return LinkCheck.UNKNOWN
+                }
+                val wanted = range.last - range.first + 1
+                val read = response.body?.source()?.let { source ->
+                    source.request(wanted)
+                    minOf(source.buffer.size, wanted)
+                } ?: 0L
+                Timber.tag(logTag).d("Stream URL validation: $code, $read of $wanted bytes")
+                return if (read >= wanted || (code == 200 && read > 0)) LinkCheck.OK else LinkCheck.UNKNOWN
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Timber.tag(logTag).e(e, "Stream URL validation failed with exception")
             reportException(e)
         }
-        return false
+        return LinkCheck.UNKNOWN
     }
     data class SignatureTimestampResult(
         val timestamp: Int?,
@@ -2135,17 +2385,168 @@ object YTPlayerUtils {
         private const val SKIP_MS = 30 * 60_000L
         private val lastRefusalAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
         private val skipUntil = java.util.concurrent.ConcurrentHashMap<String, Long>()
+        // Row 1457: the 60 s retry window of [refusedInPlace] lives apart from the 30-min skip, so it neither blocks the
+        // rescue ([refusedTwice]) nor stops a second refusal inside it from starting the 30-min skip.
+        private val retrySkipUntil = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+        /**
+         * Row 1584 (owner, 2.0.76-beta3: «algunas canciones tengo que ponerlas dos veces … que empiece con la mejor opción
+         * siempre … como Metrolist»): Metrolist's `ClientHealthTracker` puts a client that fails on several songs behind the
+         * healthy ones for every song for 10 min. Here: extractor links refused on two different songs within
+         * [REFUSAL_WINDOW_MS] make every song start with its /player link for [DEMOTE_MS]; the extractor rescue keeps its try.
+         */
+        @Volatile private var demotedUntil = 0L
+        private const val DEMOTE_MS = 10 * 60_000L
+
+        fun demoted(nowMs: Long = SystemClock.elapsedRealtime()): Boolean = demotedUntil > nowMs
+
+        /** Row 1584: a new network gives a new IP; what was learnt on the old one is forgotten. */
+        fun forgetDemotion() {
+            demotedUntil = 0L
+        }
 
         fun note(videoId: String, nowMs: Long = SystemClock.elapsedRealtime()) {
+            prune(nowMs)
+            if (lastRefusalAt.any { (id, at) -> id != videoId && nowMs - at < REFUSAL_WINDOW_MS }) {
+                if (!demoted(nowMs)) Timber.tag("YTPlayerUtils").i("NEWPIPE_DEMOTED all songs for %d min", DEMOTE_MS / 60_000L)
+                demotedUntil = nowMs + DEMOTE_MS
+            }
             val previous = lastRefusalAt.put(videoId, nowMs)
-            if (previous != null && nowMs - previous < REFUSAL_WINDOW_MS && !skip(videoId, nowMs)) {
+            if (previous != null && nowMs - previous < REFUSAL_WINDOW_MS && !refusedTwice(videoId, nowMs)) {
                 skipUntil[videoId] = nowMs + SKIP_MS
                 Timber.tag("YTPlayerUtils").i("NEWPIPE_SKIP id=%s (refused twice)", videoId)
             }
         }
 
+        /** The extractor is not asked for [videoId]'s link: refused twice, or inside the in-place retry window. */
         fun skip(videoId: String, nowMs: Long = SystemClock.elapsedRealtime()): Boolean =
+            refusedTwice(videoId, nowMs) || (retrySkipUntil[videoId] ?: 0L) > nowMs
+
+        /** Row 1457: only the 30-min "refused twice" state; one transient refusal still leaves the rescue its try. */
+        fun refusedTwice(videoId: String, nowMs: Long = SystemClock.elapsedRealtime()): Boolean =
             (skipUntil[videoId] ?: return false) > nowMs
+
+        /** Row 1454: both maps grew for the whole session; past [PRUNE_ABOVE] ids, what can no longer matter is forgotten. */
+        private fun prune(nowMs: Long) {
+            if (lastRefusalAt.size > PRUNE_ABOVE) lastRefusalAt.values.removeAll { nowMs - it >= REFUSAL_WINDOW_MS }
+            if (skipUntil.size > PRUNE_ABOVE) skipUntil.values.removeAll { it <= nowMs }
+            if (retrySkipUntil.size > PRUNE_ABOVE) retrySkipUntil.values.removeAll { it <= nowMs }
+        }
+
+        internal const val PRUNE_ABOVE = 256
+
+        /**
+         * Row 1450 (owner 2026-12-16, beta1 log: FETCH 403 `c=VISIONOS`, DEAD_URL_REFRESH, the refresh resolved and the
+         * retried load got 403 `c=VISIONOS` again 1.4 s later): the load retried in place after a refused link
+         * (StreamLoadErrorPolicy) re-resolved through the extractor again, because one refusal alone changes nothing
+         * ([note]) — so it got another extractor link of the same kind and was refused again, and the song failed when the
+         * player reached it. That one retry, and any refresh of [videoId] within [RETRY_SKIP_MS] (the window in which the
+         * resolver treats a resolve as that retry, `deadLinkItags`), takes the player response's link instead. Still counts
+         * as a refusal for [note].
+         */
+        fun refusedInPlace(videoId: String, nowMs: Long = SystemClock.elapsedRealtime()) {
+            note(videoId, nowMs)
+            retrySkipUntil.merge(videoId, nowMs + RETRY_SKIP_MS) { a, b -> maxOf(a, b) }
+        }
+
+        /** Row 1450: same as the resolver's `deadLinkItags` freshness (StreamResolution.kt, 60 s). */
+        internal const val RETRY_SKIP_MS = 60_000L
+    }
+
+    /**
+     * Row 1490 (owner 2026-12-16, 2.0.76-beta2: «de la nada se quitó y puso la otra, y hay cosas que ahora no me reproduce»). His
+     * log: for some ids every `c=ANDROID_VR` link from /player answered 403 at byte 0 (and mid-song), yet every resolve still
+     * picked ANDROID_VR again — /player answers OK and the HEAD check passes — so IOS was never asked and the song was skipped
+     * at the retry limit, again on every tap. A /player link of [clientName] refused for [videoId] now takes that client out of
+     * the audio cascade for that id during [SKIP_MS]; the next resolve goes on with the next client. Once every audio client
+     * is refused, the resolve fails at once (no network) until the window ends.
+     */
+    internal object ClientRefusals {
+        internal const val SKIP_MS = 30 * 60_000L
+        private val refusedUntil = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+        private fun key(videoId: String, clientName: String) = "$videoId|${clientName.uppercase()}"
+
+        fun note(videoId: String, clientName: String, nowMs: Long = SystemClock.elapsedRealtime()) {
+            if (clientName.isBlank()) return
+            if (refusedUntil.size > NewPipeRefusals.PRUNE_ABOVE) refusedUntil.values.removeAll { it <= nowMs }
+            refusedUntil[key(videoId, clientName)] = nowMs + SKIP_MS
+            Timber.tag("YTPlayerUtils").i("CLIENT_REFUSED id=%s c=%s", videoId, clientName)
+            // Row 1585: refused on DEMOTE_SONGS different songs within DEMOTE_MS → asked after the other SimpMusic client for every song.
+            val songs = refusedSongs.getOrPut(clientName.uppercase()) { java.util.concurrent.ConcurrentHashMap() }
+            songs.values.removeAll { nowMs - it >= DEMOTE_MS }
+            songs[videoId] = nowMs
+            if (songs.size >= DEMOTE_SONGS) {
+                demotedUntil[clientName.uppercase()] = nowMs + DEMOTE_MS
+                Timber.tag("YTPlayerUtils").i("CLIENT_DEMOTED c=%s songs=%d", clientName, songs.size)
+            }
+        }
+
+        /**
+         * Row 1585 (Metrolist ClientHealthTracker idea, owner 2026-12-16): a client whose links were refused on two different songs
+         * within 10 min is asked AFTER the other SimpMusic client, for every song, for 10 min. Never skipped and never counted as
+         * refused ([allAudioClientsRefused] reads [isRefused] only). Forgotten on a network change ([clearAll]).
+         */
+        internal const val DEMOTE_MS = 10 * 60_000L
+        internal const val DEMOTE_SONGS = 2
+        private val refusedSongs = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.ConcurrentHashMap<String, Long>>()
+        private val demotedUntil = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+        fun demoted(clientName: String, nowMs: Long = SystemClock.elapsedRealtime()): Boolean =
+            (demotedUntil[clientName.uppercase()] ?: return false) > nowMs
+
+        fun isRefused(videoId: String, clientName: String, nowMs: Long = SystemClock.elapsedRealtime()): Boolean =
+            (refusedUntil[key(videoId, clientName)] ?: return false) > nowMs
+
+        /**
+         * Row 1541: a new default network (Wi-Fi ↔ mobile, a VPN) gives a new IP, and every link asked on the old one is refused
+         * for that reason alone, so what was learnt about the clients there is forgotten.
+         */
+        fun clearAll() {
+            webTokensRejectedUntil = 0L
+            webRefusedSongs.clear()
+            refusedSongs.clear()
+            demotedUntil.clear()
+            if (refusedUntil.isEmpty()) return
+            refusedUntil.clear()
+            Timber.tag("YTPlayerUtils").i("CLIENT_REFUSALS cleared (network changed)")
+        }
+
+        /**
+         * Every client the audio cascade asks for a stream ([MAIN_CLIENT], [STREAM_FALLBACK_CLIENTS] and, row 1543,
+         * [LAST_RESORT_AUDIO_CLIENTS]) is refused; the web last resort also counts as refused while [webTokensRejected].
+         */
+        fun allAudioClientsRefused(videoId: String, nowMs: Long = SystemClock.elapsedRealtime()): Boolean =
+            isRefused(videoId, MAIN_CLIENT.clientName, nowMs) &&
+                STREAM_FALLBACK_CLIENTS.all { isRefused(videoId, it.clientName, nowMs) } &&
+                LAST_RESORT_AUDIO_CLIENTS.all {
+                    isRefused(videoId, it.clientName, nowMs) ||
+                        (it.useWebPoTokens && webTokensRejected(nowMs)) ||
+                        // Row 1545: VISIONOS 0.1 is skipped while there is no visitorData — counts only for as long as it is missing.
+                        (!it.useWebPoTokens && YouTube.visitorData.isNullOrBlank())
+                }
+
+        /**
+         * Row 1543: YouTube refused a WEB_REMIX last-resort link even with a freshly minted token. For [WEB_TOKENS_SKIP_MS] no song
+         * mints for that route (the 30 min of Metrolist's WebPoTokenHealth.REJECTION_TTL_MS). Forgotten on a network change.
+         * Row 1544: only once [WEB_TOKENS_SONGS] different songs were refused within that window; one song's refusal stays its own
+         * (the per-song [note] its refused link already made).
+         */
+        @Volatile private var webTokensRejectedUntil = 0L
+        internal const val WEB_TOKENS_SKIP_MS = 30 * 60_000L
+        internal const val WEB_TOKENS_SONGS = 2
+        private val webRefusedSongs = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+        fun noteWebTokensRejected(videoId: String, nowMs: Long = SystemClock.elapsedRealtime()) {
+            webRefusedSongs.values.removeAll { nowMs - it >= WEB_TOKENS_SKIP_MS }
+            webRefusedSongs[videoId] = nowMs
+            if (webRefusedSongs.size >= WEB_TOKENS_SONGS) {
+                webTokensRejectedUntil = nowMs + WEB_TOKENS_SKIP_MS
+                Timber.tag("YTPlayerUtils").i("WEB_TOKENS_REJECTED songs=%d", webRefusedSongs.size)
+            }
+        }
+
+        fun webTokensRejected(nowMs: Long = SystemClock.elapsedRealtime()): Boolean = nowMs < webTokensRejectedUntil
     }
 
     data class StreamUrlResult(
@@ -2171,6 +2572,8 @@ object YTPlayerUtils {
         // (SimpMusic's OkHttpDataSource has NO User-Agent override at all), which is exactly the
         // class of URL our fetch needs. So NewPipe is the PRIMARY provider here — the InnerTube
         // direct URL and the cipher paths remain only as fallbacks if the extractor has no match.
+        // Row 1584: the extractor demoted for every song (refused on two songs): the /player link goes first.
+        @Suppress("NAME_SHADOWING") val skipNewPipe = skipNewPipe || NewPipeRefusals.demoted()
         if (!skipNewPipe && !NewPipeRefusals.skip(videoId)) {
             val npStartMs = SystemClock.elapsedRealtime()
             val newPipeStreams = earlyNewPipe?.take() ?: extractNewPipe(videoId)

@@ -2,6 +2,7 @@ package iad1tya.echo.music.utils
 
 import android.app.ActivityManager
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Build
 
 /**
@@ -65,4 +66,38 @@ object DeviceCapabilities {
             else -> DeviceTier.HIGH
         }
     }
+
+    // ── Row 1383: the «light effects» tier (owner 2026-12-16: «la probé en un S10 y va lento… lo más optimizado posible
+    // para cualquier dispositivo») ────────────────────────────────────────────────────────────────────────────────────
+    // RAM alone puts a 2019 phone with 8 GB (Galaxy S10, Exynos 9820 / Mali-G76) in HIGH next to a 2024 flagship. This is a
+    // second, independent reading of the GPU's generation, from two documented signals:
+    //  · Build.VERSION.MEDIA_PERFORMANCE_CLASS (API 31+, 0 = not declared): ≥ 31 (S) is a vendor-declared modern device;
+    //  · PackageManager.FEATURE_VULKAN_HARDWARE_VERSION ≥ 1.3 (0x403000, VK_MAKE_API_VERSION(0, 1, 3, 0)): a 2022+ GPU driver.
+    // A MID / HIGH phone with neither is «light»: the same screens and elements, cheaper rendering (see LeanMode.kt
+    // rememberAuraLightEffects and docs/UI_INVENTORY.md, annex 2026-12-16). LOW is left to the Modo alto rendimiento, which
+    // it already switches on by itself. Computed once per process, like [tier].
+
+    @Volatile
+    private var light: Boolean? = null
+
+    /** True on a MID / HIGH phone whose GPU generation is not proven modern (row 1383). Cached. */
+    fun lightEffects(context: Context): Boolean {
+        light?.let { return it }
+        val app = context.applicationContext
+        val perfClass = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Build.VERSION.MEDIA_PERFORMANCE_CLASS else 0
+        val vulkan13 = runCatching {
+            app.packageManager.hasSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_VERSION, VULKAN_1_3)
+        }.getOrDefault(false)
+        return classifyLight(tier(app), perfClass, vulkan13).also { light = it }
+    }
+
+    /** The cached answer of [lightEffects], false before it was first asked (for draw code with no Context). */
+    fun lightEffectsCached(): Boolean = light == true
+
+    /** Pure, for tests (row 1383). */
+    internal fun classifyLight(tier: DeviceTier, perfClass: Int, vulkan13: Boolean): Boolean =
+        (tier == DeviceTier.MID || tier == DeviceTier.HIGH) && perfClass < Build.VERSION_CODES.S && !vulkan13
+
+    /** VK_MAKE_API_VERSION(0, 1, 3, 0). */
+    internal const val VULKAN_1_3 = 0x403000
 }

@@ -215,9 +215,32 @@ class ContextLaneTest {
         val lane = ContextLane.Lane(TitleLanguage.ES, mixed = false, christian = true, families = setOf("urbano"))
         val fromRadio = candidate("Mi Testimonio", christian = true, target = target)
         assertEquals(Verdict.MATCH, fromRadio.verdict)
-        assertEquals(0, tierOf(fromRadio, lane)) // the radio / the context's artists: unchanged
+        // the context's artists (and, before 2026-12-16, the radio: see the next test): unchanged
+        assertEquals(0, tierOf(fromRadio, lane))
         val fromGenericSearch = fromRadio.copy(genericUnknown = true)
         assertEquals(2, tierOf(fromGenericSearch, lane))
+    }
+
+    /**
+     * Owner 2026-12-16 («puse Elvis Crespo y luego me puso música cristiana», row 309): a seed of a known family and no style
+     * (merengue is tropical). A song whose only proof is its Spanish title ranks as unproven filler, never excluded (rows 39/41).
+     */
+    @Test
+    fun `with the seed's family known, the language alone ranks unproven and is never excluded`() {
+        val target = StyleContinuity.Target(null, TitleLanguage.ES, christian = false)
+        val lane = ContextLane.Lane(TitleLanguage.ES, mixed = false, christian = false, families = setOf(MusicStyle.FAMILY_TROPICAL))
+        val radio = candidate("Mi Testimonio", target = target).copy(languageOnly = true)
+        assertEquals(Verdict.MATCH, radio.verdict)
+        assertNull(radio.family)
+        assertEquals(2, tierOf(radio, lane))
+        // the context's own artist (or a trusted search) keeps its match
+        assertEquals(0, tierOf(radio.copy(languageOnly = false), lane))
+        // a family that is known still proves the step
+        val salsa = candidate("Mi Testimonio", genre = "Salsa y Tropical", target = target).copy(languageOnly = true)
+        assertEquals(0, tierOf(salsa, lane))
+        // no seed family to judge against: as before
+        assertEquals(0, tierOf(radio, lane.copy(families = emptySet())))
+        assertEquals(0, tierOf(radio, lane.copy(familyFromSeed = false)))
     }
 
     // ── The widening ladder ────────────────────────────────────────────────────────────────────────────────────

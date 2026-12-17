@@ -63,9 +63,11 @@ class LeanModeGuardTest {
         for (f in listOf("AuraAlbumScreen.kt", "AuraArtistScreen.kt", "AuraOnlinePlaylistScreen.kt")) {
             val s = src("ui/newui/$f")
             assertTrue("$f", s.contains("val lean = rememberLeanMode()"))
-            assertTrue("$f", s.contains("if (lean) Modifier else Modifier.hazeSource(heroHaze)"))
+            // Row 1383: the hero blur is off with the mode on OR on a «light effects» phone; the decode stays the mode's alone.
+            assertTrue("$f", s.contains("val heroBlurOff = lean || iad1tya.echo.music.utils.rememberAuraLightTier()"))
+            assertTrue("$f", s.contains("if (heroBlurOff) Modifier else Modifier.hazeSource(heroHaze)"))
             assertTrue("$f", s.contains("decodeTo = if (lean) 640 else 1200"))
-            assertTrue("$f", s.contains("if (lean) {"))
+            assertTrue("$f", s.contains("if (heroBlurOff) {"))
         }
         // Player / queue ground: the blurred cover is dropped.
         assertTrue(src("ui/newui/AuraPlayer.kt").contains("!isLocalMedia && !highPerfMode &&"))

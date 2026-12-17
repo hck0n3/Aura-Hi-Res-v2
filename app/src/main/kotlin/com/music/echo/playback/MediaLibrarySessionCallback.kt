@@ -140,11 +140,22 @@ constructor(
                 return SessionResult.RESULT_ERROR_PERMISSION_DENIED
             }
         }
+        // Row 1451: a next / previous from outside (notification, headset, watch, cover screen, car) that this phone plays itself
+        // left no line in the shared log, so a song change with no ACT line before it could not be told from one the app made.
+        if (transport != null && transport != ExternalTransportPolicy.Kind.SEEK && this::service.isInitialized) {
+            timber.log.Timber.tag("PLAYBACK").i(
+                "START_CAUSE=external_%s_local from=%s", transport.name.lowercase(), controller.packageName,
+            )
+        }
         // Row 988: on the first song of a new queue, «Anterior» from outside goes back to the song from before it, like the app's
         // own buttons. Done here, so media3 must not also run its own seek (same refusal as the remote branch above).
         if (transport == ExternalTransportPolicy.Kind.PREVIOUS && this::service.isInitialized &&
             service.seekToSongBeforeQueue(restartsPastThreshold = playerCommand == androidx.media3.common.Player.COMMAND_SEEK_TO_PREVIOUS)
         ) {
+            return SessionResult.RESULT_ERROR_PERMISSION_DENIED
+        }
+        // Row 1307: next / previous to another song gets the «Transición DJ»; the service runs the skip after the fade-out.
+        if (transport != null && this::service.isInitialized && service.tryExternalManualDjChange(playerCommand)) {
             return SessionResult.RESULT_ERROR_PERMISSION_DENIED
         }
         if (PHANTOM_PLAY_VETO_ENABLED &&

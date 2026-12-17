@@ -151,10 +151,13 @@ class WelcomeFlowTest {
         assertTrue("order: terms → permissions → licence", terms in 0 until permissions && permissions < licence)
         // The bare notification dialog of onStart waits until the welcome is over and never follows a «no» on its card.
         assertTrue(main.contains("if (iad1tya.echo.music.ui.screens.welcome.WelcomeFlow.startNotificationRequestSuppressed(dataStore.data.first())) return@launch"))
-        // A denied permission never blocks: «Continuar» has no enabled condition.
+        // A denied permission never blocks: «Continuar» has no enabled condition. Row 1611 (owner 2026-12-17, «que deje omitir
+        // el paso»): the song.link step can be skipped too — it must never lock anyone out of the app.
         val screen = File(root, "app/src/main/kotlin/com/music/echo/ui/screens/welcome/WelcomePermissionsScreen.kt").readText()
+        assertFalse(screen.contains("enabled = "))
+        assertTrue(screen.contains("val showSongLinks = remember { !DeviceForm.isTvOrCar(context) && songLinksState() != OpenLinkServices.LinkState.UNKNOWN }"))
+        assertEquals(2, Regex("""onNotNow = \{ notNowSongLinks\(\) \}""").findAll(screen).count())
         val cont = screen.substringAfter("ActionLog.tap(ActionId.WELCOME_PERM_CONTINUE)").substringBefore("Text(stringResource(R.string.welcome_continue))")
-        assertFalse(cont.contains("enabled ="))
         assertTrue(cont.contains("it[WelcomePermissionsDoneKey] = true"))
         assertTrue(cont.contains("if (notificationsDeclined) it[WelcomeNotificationsDeclinedKey] = true"))
     }

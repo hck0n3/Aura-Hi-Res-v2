@@ -209,7 +209,6 @@ import iad1tya.echo.music.utils.privacySafeSummary
 import iad1tya.echo.music.utils.reportException
 import iad1tya.echo.music.widget.EchoMusicWidgetManager
 import iad1tya.echo.music.widget.MusicWidgetReceiver
-import iad1tya.echo.music.widget.PlaylistWidgetReceiver
 import iad1tya.echo.music.widget.TurntableWidgetReceiver
 import java.io.ObjectInputStream
 import java.io.ObjectOutputStream
@@ -846,11 +845,19 @@ fun MusicService.startRadioSeamlessly(
             // advanceIntoRadioRequested so we SEEK into the radio while the last finite track is
             // still audibly playing — otherwise Next appears to do nothing until the song ends.
             if ((resumeAfterSeed && !player.isPlaying) || advanceIntoRadioRequested) {
+                // Row 1451: this advance was silent in the shared log.
+                Timber.tag(TAG).i("AUTO_SKIP cause=seed_append manualNext=%b state=%d", advanceIntoRadioRequested, player.playbackState)
+                // Row 1583: a manual Next at the end of a list mixes into the radio like every manual change.
+                val manualNext = advanceIntoRadioRequested
                 resumeAfterSeed = false
                 advanceIntoRadioRequested = false
-                player.seekTo(liveIndex + 1, 0)
-                player.playWhenReady = true
-                player.play()
+                val target = liveIndex + 1
+                val jump = {
+                    player.seekTo(target, 0)
+                    player.playWhenReady = true
+                    player.play()
+                }
+                if (manualNext) manualSongChange({ target in 0 until player.mediaItemCount }, action = jump) else jump()
             }
             // A successful append created/changed the "next item" — re-arm the crossfade so the infinite-queue
             // continuation transitions smoothly (especially when we seeded EARLY because this was the last
@@ -875,12 +882,18 @@ fun MusicService.startRadioSeamlessly(
 
         // Row 344 — the fallback seed: the playing song only while it belongs to the collection.
         fun collectionFallbackSeed(): String? {
-            if (contextSeedHistoryPool !== radioSeedPool) {
+            // Row 1415: a one-song queue's pool is always the same empty list, so a new queue (generation) also starts a fresh history.
+            if (contextSeedHistoryPool !== radioSeedPool || contextSeedHistoryGeneration != queueGeneration) {
                 contextSeedHistory.clear()
                 contextSeedHistoryPool = radioSeedPool
+                contextSeedHistoryGeneration = queueGeneration
             }
             return iad1tya.echo.music.reco.CollectionContinuation.fallbackSeed(
-                current = seedVideoId,
+                // Row 1410 (owner 2026-12-16: «se me desvía por ratos»): outside a collection the fallback seed is a song the user KEPT
+                // that fits the session, not the song playing now, which may be a filler the gate let in (its radio is the drift).
+                current = if (inCollection()) seedVideoId else iad1tya.echo.music.reco.SessionStyle.driftProofSeed(
+                    seedVideoId, exactStyle.keptSeeds, listOfNotNull(radioAnchorId) + contextSeedHistory,
+                ),
                 collection = radioSeedPool.map { it.id }
                     .filter { !it.isLocalMediaId() && !it.startsWith("http", ignoreCase = true) },
                 used = contextSeedHistory,
@@ -913,11 +926,13 @@ fun MusicService.startRadioSeamlessly(
                         .filterNonMusicForAutoQueue()
                 }
                 if (initialStatus.title != null) queueTitle = initialStatus.title
+                // Row 1462: a seed spent again moves to the end of the history (the one spent longest ago is reused first).
+                // Row 1469: as soon as its radio was fetched (tried), landed or not, so the next re-seed does not pick it again.
+                if (inCollection() || seed in exactStyle.keptSeeds) contextSeedHistory.apply { remove(seed); add(seed) }
                 val items = initialStatus.items.filter { it.mediaId != seed && it.mediaId != currentMediaId }
                 if (appendSeed(items)) {
                     // Row 344: a collection never paginates a single-song radio — next round re-seeds from it.
                     currentQueue = if (inCollection()) EmptyQueue else radioQueue
-                    if (inCollection()) contextSeedHistory.add(seed)
                     return@runCatching true
                 }
             }
@@ -1115,9 +1130,11 @@ fun MusicService.startRadioSeamlessly(
             // into it instead of re-fetching the same YouTube mixes (whose songs no-repeat already
             // burned). Empty when the profile is inactive or knows no genres → the selection below is
             // byte-identical to before (fail-neutral rule).
-            if (contextSeedHistoryPool !== radioSeedPool) {
+            // Row 1415: a one-song queue's pool is always the same empty list, so a new queue (generation) also starts a fresh history.
+            if (contextSeedHistoryPool !== radioSeedPool || contextSeedHistoryGeneration != queueGeneration) {
                 contextSeedHistory.clear()
                 contextSeedHistoryPool = radioSeedPool
+                contextSeedHistoryGeneration = queueGeneration
             }
             // Owner log 2026-10-05 — the lane each pattern seed was chosen FOR, so the candidates its radio
             // page brings can inherit it when iTunes knows nothing about them (ContextPattern.inheritedLanes).
@@ -1314,8 +1331,13 @@ fun MusicService.startRadioSeamlessly(
         // No-repeat, dislikes and the explicit/video/non-music filters stay on. It stays the current queue, so its next pages
         // come from YouTube (judged by the queue's usual gate while they load).
         // YouTube's radio of the song playing, fetched once per end of queue and judged at each level it is offered at.
-        val radioSeed = seedVideoId
-        val radioQueue = radioSeed?.let { YouTubeQueue(endpoint = WatchEndpoint(videoId = it), automaticRadio = true) }
+        // Row 1410: a song the user kept that fits the session, when there is one, rather than a filler that may be playing now.
+        // Row 1415: never a kept song whose radio was already spent (the anchor, a seed used): then the song playing, as before.
+        // Row 1462: once every kept song is spent, the one spent longest ago; var: the very last try grows from the song playing.
+        var radioSeed = iad1tya.echo.music.reco.SessionStyle.driftProofSeed(
+            seedVideoId, exactStyle.keptSeeds, listOfNotNull(radioAnchorId) + contextSeedHistory,
+        )
+        var radioQueue = radioSeed?.let { YouTubeQueue(endpoint = WatchEndpoint(videoId = it), automaticRadio = true) }
         val radioPages = ArrayList<List<MediaItem>>()
         suspend fun radioPage(n: Int): List<MediaItem>? {
             val q = radioQueue ?: return null
@@ -1332,13 +1354,17 @@ fun MusicService.startRadioSeamlessly(
         }
         // [level] is the gate's level for this offer: YouTube's picks always go through the same gate as our own sources.
         suspend fun tryYouTubeAutoplay(level: Int): Boolean = runCatching {
-            if (!lastSourcesApply() || radioQueue == null) return@runCatching false
+            val autoplayQueue = radioQueue
+            if (!lastSourcesApply() || autoplayQueue == null) return@runCatching false
             relaxLevel = level
             contextSteerActive = true
             for (n in 0 until YOUTUBE_AUTOPLAY_PAGES) {
                 val items = radioPage(n) ?: break
+                // Row 1422: its radio is spent too, so the next re-seed grows from another kept song (row 1462: moved to the end).
+                // Row 1469: as soon as its radio was fetched (tried), landed or not.
+                radioSeed?.let { contextSeedHistory.apply { remove(it); add(it) } }
                 if (items.isNotEmpty() && appendSeed(items)) {
-                    currentQueue = radioQueue
+                    currentQueue = autoplayQueue
                     exactStyle.fallbackLanded = true
                     Timber.tag(TAG).i("RADIO_YOUTUBE_AUTOPLAY landed page=%d level=%d", n + 1, level)
                     return@runCatching true
@@ -1400,6 +1426,20 @@ fun MusicService.startRadioSeamlessly(
             if (appended) Timber.tag(TAG).i("RADIO_RELAXED continuation landed without the exact style (family, language, faith kept)")
         }
         if (!appended && !artistLockExhausted) appended = tryYouTubeAutoplay(level = 2)
+        // Row 1462 (owner 2026-12-16: the queue never ends): before the end notice, one last try from YouTube's radio of the song
+        // playing when the kept seed above was another one, through the gate with every style filter (level 1: never a drift).
+        // Row 1467 (owner: «que no se desvíe nunca»): only from a song the USER chose or a kept seed, never from a filler the queue
+        // added nor inside a collection; and one batch only: its radio is not kept as the queue's pagination.
+        if (!appended && !artistLockExhausted && lastSourcesApply() && seedVideoId != null && seedVideoId != radioSeed &&
+            queueGeneration == seedGeneration && !inCollection() &&
+            ((seedVideoId !in queueAddedIds && seedVideoId !in exactStyle.gatedIds) || seedVideoId in exactStyle.keptSeeds)
+        ) {
+            radioSeed = seedVideoId
+            radioQueue = YouTubeQueue(endpoint = WatchEndpoint(videoId = seedVideoId), automaticRadio = true)
+            radioPages.clear()
+            appended = tryYouTubeAutoplay(level = 1)
+            if (appended) currentQueue = EmptyQueue
+        }
         // Row 999 (review D1): a chip or a Home mood keeps the seed's faith (row 503), so in a Christian queue every source above
         // can come back empty — that must never end the queue. The steer stands down and the seed's own continuation runs (the
         // chip's sources with the usual gate, then the two last sources); a mood stays chosen for the next batch.

@@ -19,6 +19,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.indication
 import iad1tya.echo.music.devicesync.RemotePlayback
+import iad1tya.echo.music.playback.seekToNextSongManually
 import iad1tya.echo.music.echomusic.AudioDeviceBottomSheet
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -355,6 +356,20 @@ fun AuraGlobalActions(
         )
       }
       if (showAccount) {
+        // Guest mode (owner 2026-12-16): a small «Invitado» label next to the account button while the guest profile is in use.
+        if (iad1tya.echo.music.utils.GuestProfile.active) {
+            Text(
+                text = stringResource(R.string.guest_badge),
+                style = AuraType.RowSubtitle,
+                color = AuraPalette.Teal,
+                maxLines = 1,
+                overflow = AuraDefaultOverflow,
+                modifier = Modifier
+                    .clip(AuraShapes.Pill)
+                    .background(AuraPalette.SurfaceFill)
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
+            )
+        }
         // Cuenta / ajustes. With a signed-in avatar it is the avatar, exactly as today; otherwise the
         // render's cog. Drawn small, touched at 48 dp.
         val accountLabel = stringResource(R.string.account)
@@ -1069,8 +1084,11 @@ fun AuraMiniPlayer(
     val songLiked = currentSongForLike?.song?.liked == true
     val downloadUtil = LocalDownloadUtil.current
     val miniSongId = mediaMetadata?.id
-    val miniDownload by downloadUtil.getDownload(miniSongId ?: "").collectAsState(initial = null)
-    val liveDownloadProgress by downloadUtil.liveProgress.collectAsState()
+    val miniDownload by remember(downloadUtil, miniSongId) { downloadUtil.getDownload(miniSongId ?: "") }.collectAsState(initial = null)
+    val liveDownloadProgress = downloadUtil.liveProgress.collectAsState()
+    val miniLivePercent by remember(liveDownloadProgress, miniSongId) {
+        derivedStateOf { miniSongId?.let { liveDownloadProgress.value[it] } }
+    }
     val downloadsPaused by downloadUtil.downloadsPaused.collectAsState()
     val miniOnPhone = miniSongId != null &&
         !miniSongId.isCloudMediaId() &&
@@ -1081,7 +1099,7 @@ fun AuraMiniPlayer(
         )
     val miniHeartDownloadFill = auraLikeDownloadFill(
         transferring = miniHeartTransferring,
-        livePercent = miniSongId?.let { liveDownloadProgress[it] },
+        livePercent = miniLivePercent,
         downloadPercent = miniDownload?.percentDownloaded,
     )
     // Row 795: «SIN CONEXIÓN» in the artist line while the player goes on with offline music only (from the service's flow).
@@ -1230,7 +1248,7 @@ fun AuraMiniPlayer(
                                     if (skipPreviousNow) iad1tya.echo.music.devicesync.RemotePlayback.previousOrLocal { playerConnection.seekToPreviousMediaItem() }
                                 } else {
                                     ActionLog.tap(ActionId.MINI_SWIPE_NEXT)
-                                    if (skipNextNow) iad1tya.echo.music.devicesync.RemotePlayback.nextOrLocal { playerConnection.player.seekToNext() }
+                                    if (skipNextNow) iad1tya.echo.music.devicesync.RemotePlayback.nextOrLocal { playerConnection.service.seekToNextSongManually() }
                                 }
                             }
                             scope.launch { offsetX.animateTo(0f, settleSpec) }
@@ -1257,7 +1275,7 @@ fun AuraMiniPlayer(
                                 add(
                                     CustomAccessibilityAction(nextLabel) {
                                         ActionLog.tap(ActionId.MINI_NEXT)
-                                        iad1tya.echo.music.devicesync.RemotePlayback.nextOrLocal { playerConnection.player.seekToNext() }
+                                        iad1tya.echo.music.devicesync.RemotePlayback.nextOrLocal { playerConnection.service.seekToNextSongManually() }
                                         true
                                     },
                                 )
@@ -1365,7 +1383,10 @@ fun AuraMiniPlayer(
         // Owner 2026-12-02: the pill is a capsule like the navigation capsule. ONE shape for the clip,
         // the edge and the glass (row 254: the glass places its rim by the shape it is given).
         val pillShape = AuraShapes.Pill
-        Box(
+        // Row 1560: under the new design's liquid glass the pill has no opaque ground, like the bar under it: the
+        // glass and its tint are the whole pill (the owner's captures showed the flat GroundRaised instead of glass).
+        val pillGlassOnly = fixedGlass && pillInteractiveGlass
+        if (!pillGlassOnly) Box(
             modifier = Modifier
                 .fillMaxSize()
                 .offset { IntOffset(offsetX.value.roundToInt(), 0) }
@@ -1415,6 +1436,7 @@ fun AuraMiniPlayer(
                             shape = pillShape,
                             pressedScale = 1.04f,
                             backgroundLuminance = rememberShellBackdropLuminance(),
+                            minScrim = if (pillGlassOnly) pillGlassConfig.surfaceOpacity else 0.12f, // row 1560
                             // Its `pointerInput` is a hit-test target, so it lives only while the pill shows: the
                             // invisible strip of the expanded sheet takes the tint branch above (row 372). Through
                             // the sheet drag it keeps the press under the finger instead of dropping it in one frame.
@@ -1745,7 +1767,7 @@ fun AuraMiniPlayer(
                         onClick = {
                             ActionLog.tap(ActionId.MINI_NEXT)
                             if (bitChordTransport) nextMotion.onTap()
-                            iad1tya.echo.music.devicesync.RemotePlayback.nextOrLocal { playerConnection.player.seekToNext() }
+                            iad1tya.echo.music.devicesync.RemotePlayback.nextOrLocal { playerConnection.service.seekToNextSongManually() }
                         },
                         enabled = nextEnabled,
                         interactive = gesturesEnabled,

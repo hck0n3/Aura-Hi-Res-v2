@@ -105,6 +105,12 @@
     <string name="delete_playlist_local_only">Solo eliminar de la app</string>
     <string name="delete_playlist_only_local_note">Esta lista solo existe en Aura (no está sincronizada con tu cuenta de Google), así que no hay nada que eliminar allí.</string>
     <string name="delete_playlist_youtube_failed">La lista se eliminó de la app, pero tu cuenta de Google rechazó eliminarla.</string>
+    <string name="remove_from_account_title">¿Quitar también de tu cuenta de Google?</string>
+    <string name="remove_from_account_body">Esta lista también está en tu cuenta de Google. Con «Solo de Aura» allí se queda.</string>
+    <string name="remove_app_only">Solo de Aura</string>
+    <string name="remove_app_and_account">De Aura y de tu cuenta de Google</string>
+    <string name="remove_from_account_failed">Se quitó de Aura, pero tu cuenta de Google no lo quitó.</string>
+    <string name="delete_playlist_sign_in_note">Para eliminarla también de tu cuenta de Google, inicia sesión en Aura con esa cuenta (fuera del modo invitado).</string>
     <string name="retry">Reintentar</string>
     <string name="radio">Radio</string>
     <string name="shuffle">Aleatorio</string>
@@ -136,6 +142,9 @@
     <string name="do_not_recommend_artist_active_desc">Activo: no se recomienda ni se reproduce. Toca para deshacerlo</string>
     <string name="do_not_recommend_undone">Se volverá a recomendar</string>
     <string name="do_not_recommend_artist_blocked">No se puede reproducir: el artista está en «No recomendar». Quítalo en su página para escucharlo.</string>
+    <string name="dislike_choice_title">¿Qué quieres hacer?</string>
+    <string name="dislike_choice_song_desc">Salta esta canción, la quita de tus Me gusta y no vuelve a sonar. El artista se te sigue recomendando.</string>
+    <string name="dislike_choice_artist_desc">Oculta a %1$s de tus recomendaciones para siempre, quita sus Me gusta y álbumes guardados, y dejas de seguirlo en Aura y en YouTube.</string>
     <plurals name="do_not_recommend_drop_artist">
         <item quantity="one">También se quitará tu %1$d me gusta de canciones de %2$s y sus álbumes guardados, y dejarás de seguirlo en Aura. ¿Continuar?</item>
         <item quantity="other">También se quitarán tus %1$d me gusta de canciones de %2$s y sus álbumes guardados, y dejarás de seguirlo en Aura. ¿Continuar?</item>
@@ -1141,6 +1150,7 @@
     <string name="playlist_enhance">Mejorar</string>
     <string name="playlist_enhance_suggested">Sugerida</string>
     <string name="playlist_enhance_hide">Ocultar sugerencia</string>
+    <string name="shuffle_plain_desc">Tu lista en orden aleatorio: suena cada canción una vez antes de repetir</string>
     <string name="smart_mix">Mezcla inteligente</string>
     <string name="smart_mix_desc">Aleatorio con canciones nuevas que encajan con esta lista</string>
     <string name="smart_mix_suggestion">Sugerencia</string>
@@ -1151,6 +1161,22 @@
     <string name="smart_mix_none">No hay sugerencias ahora mismo; se mezcla tu lista</string>
     <string name="smart_mix_too_few">Quedan muy pocas canciones por escuchar para sugerir; se mezcla tu lista</string>
     <string name="smart_mix_started">Mezcla inteligente: tu lista en aleatorio con canciones nuevas que encajan con ella. Las sugerencias van marcadas en la cola.</string>
+    <!-- Dueño 2026-12-16, diseño B: el primer toque en «Aleatorio» compara los dos modos una vez (registro 1391). -->
+    <string name="smart_mix_intro_title">¿Qué cambia frente al aleatorio?</string>
+    <plurals name="smart_mix_intro_shuffle">
+        <item quantity="one">Solo tu %d canción, en orden al azar.</item>
+        <item quantity="many">Solo tus %d canciones, en orden al azar.</item>
+        <item quantity="other">Solo tus %d canciones, en orden al azar.</item>
+    </plurals>
+    <string name="smart_mix_intro_shuffle_plain">Solo tus canciones, en orden al azar.</string>
+    <plurals name="smart_mix_intro_mix">
+        <item quantity="one">Las %1$d que aún no oíste en esta vuelta, más hasta %2$d nueva que encaja.</item>
+        <item quantity="many">Las %1$d que aún no oíste en esta vuelta, más hasta %2$d nuevas que encajan.</item>
+        <item quantity="other">Las %1$d que aún no oíste en esta vuelta, más hasta %2$d nuevas que encajan.</item>
+    </plurals>
+    <string name="smart_mix_intro_mix_plain">Las que aún no oíste en esta vuelta, más canciones nuevas que encajan.</string>
+    <string name="smart_mix_intro_ok">Entendido</string>
+    <string name="smart_mix_intro_note">Sale solo la primera vez. Después, la ventana corta.</string>
     <string name="weekly_discovery_title">Descubrimiento semanal</string>
     <string name="weekly_discovery_setting_desc">Una lista fijada en Inicio con unas 30 canciones que aún no conoces, renovada cada lunes. Necesita conexión; deja fuera lo que ya escuchaste, te gusta o guardaste.</string>
     <string name="weekly_discovery_refresh">Actualizar ahora</string>

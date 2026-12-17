@@ -486,14 +486,15 @@ private fun AuraPlayerShape(
     // (Player.kt:2006) — one source of truth, so the surfaced button and the menu row can never disagree.
     val disliked by playerConnection.currentSongDisliked.collectAsState()
     val automix by playerConnection.service.automixItems.collectAsState()
-    val currentFormatEntity by database.format(mediaMetadata?.id).collectAsState(initial = null)
+    val currentFormatEntity by remember(database, mediaMetadata?.id) { database.format(mediaMetadata?.id) }.collectAsState(initial = null)
     val downloadUtil = LocalDownloadUtil.current
-    val download by downloadUtil.getDownload(mediaMetadata?.id ?: "")
+    val download by remember(downloadUtil, mediaMetadata?.id) { downloadUtil.getDownload(mediaMetadata?.id ?: "") }
         .collectAsState(initial = null)
-    val videoCompanionDownload by downloadUtil
-        .getDownload(mediaMetadata?.id?.let { videoDownloadMediaId(it) } ?: "")
-        .collectAsState(initial = null)
-    val liveDownloadProgress by downloadUtil.liveProgress.collectAsState()
+    val videoCompanionDownload by remember(downloadUtil, mediaMetadata?.id) {
+        downloadUtil.getDownload(mediaMetadata?.id?.let { videoDownloadMediaId(it) } ?: "")
+    }.collectAsState(initial = null)
+    val liveDownloadProgressState = downloadUtil.liveProgress.collectAsState()
+    val liveDownloadProgress by liveDownloadProgressState
     val downloadsPaused by downloadUtil.downloadsPaused.collectAsState()
     val pendingDownloadIds by PendingDeferredDownloads.pendingIds.collectAsState()
     val liveExportProgress by AudioExportService.liveProgress.collectAsState()
@@ -1031,9 +1032,27 @@ private fun AuraPlayerShape(
     var pendingFollow by remember { mutableStateOf<PendingPlayerFollow?>(null) }
     // Row 1035: the artist (and the song) whose «¿Dejar de seguir a …?» the cover's ⭐ opened.
     var pendingUnfollow by remember { mutableStateOf<Pair<String, MediaMetadata.Artist>?>(null) }
+    var pendingDrop by remember { mutableStateOf<PlayerArtistDrop?>(null) }
+    // Row 1607 (owner 2026-12-17): the 👎 asks «No me gusta» (the song) or «No recomendar» (the artist); the song it asked for.
+    var dislikeChoiceFor by remember { mutableStateOf<String?>(null) }
+    // Row 1604: the song's first artist with a YouTube channel id — the only ids recommendations and the account know.
+    val dropArtistOf: (MediaMetadata) -> MediaMetadata.Artist? = { m ->
+        if (m.id.isLocalMediaId() || currentSong?.song?.isLocal == true) null
+        else m.artists.firstOrNull { it.id?.startsWith("UC") == true }
+    }
+    // Row 1604: counts the artist's likes, then opens the warning (only if the song is still the one asked for).
+    val askArtistDrop: (MediaMetadata, MediaMetadata.Artist) -> Unit = { m, artist ->
+        val artistId = artist.id.orEmpty()
+        coroutineScope.launch {
+            val liked = iad1tya.echo.music.dislike.ArtistDrop.likedSongCount(database, artistId, artist.name)
+            if (mediaMetadata?.id == m.id) pendingDrop = PlayerArtistDrop(m.id, artistId, artist.name, liked)
+        }
+    }
     LaunchedEffect(mediaMetadata?.id) {
         pendingFollow = null
         pendingUnfollow = null
+        pendingDrop = null
+        dislikeChoiceFor = null
     }
     val followArtistFromPlayer: (MediaMetadata.Artist, Boolean) -> Unit = { artist, shownFollowed ->
         ActionLog.tap(ActionId.PLR_SUBSCRIBE)
@@ -1052,10 +1071,13 @@ private fun AuraPlayerShape(
                             channelIds[key] = found.channelId
                             database.toggleFollowIfStillShown(found.channelId, artist.name, shownFollowed)
                         }
-                        // Already followed: just show it. Otherwise nothing is subscribed until the user confirms.
+                        // Already followed: just show it. Otherwise nothing is subscribed until the user confirms. A channel that
+                        // is only the first search result (not the exact name) is never taken as this artist's silently: the
+                        // chip would read «Suscrito» and its next tap would unsubscribe that other channel.
                         is PlayerArtistFollow.Resolution.ByName ->
                             if (database.isPlayerArtistFollowed(found.channel.id)) {
-                                channelIds[key] = found.channel.id
+                                if (found.exact) channelIds[key] = found.channel.id
+                                else Toast.makeText(appContext, notFound, Toast.LENGTH_SHORT).show()
                             } else {
                                 pendingFollow = PendingPlayerFollow(songId, key, found.channel)
                             }
@@ -1285,6 +1307,72 @@ private fun AuraPlayerShape(
                 )
             }
         }
+    }
+    // Row 1607 (owner 2026-12-17): «al presionar el botón no me gusta … salgan las dos opciones a elegir … con su explicación».
+    mediaMetadata?.takeIf { it.id == dislikeChoiceFor }?.let { m ->
+        val artist = dropArtistOf(m)
+        DefaultDialog(
+            onDismiss = { dislikeChoiceFor = null },
+            title = { Text(text = stringResource(R.string.dislike_choice_title)) },
+            buttons = {
+                TextButton(onClick = { dislikeChoiceFor = null }) {
+                    Text(text = stringResource(android.R.string.cancel))
+                }
+            },
+        ) {
+            DislikeChoiceRow(
+                icon = AuraIcons.ThumbDown,
+                title = stringResource(R.string.action_dislike),
+                description = stringResource(R.string.dislike_choice_song_desc),
+            ) {
+                dislikeChoiceFor = null
+                playerConnection.toggleDislikeCurrentSong()
+            }
+            if (artist != null) {
+                DislikeChoiceRow(
+                    icon = AuraIcons.Block,
+                    title = stringResource(R.string.do_not_recommend),
+                    description = stringResource(R.string.dislike_choice_artist_desc, artist.name),
+                ) {
+                    dislikeChoiceFor = null
+                    ActionLog.tap(ActionId.PLR_DO_NOT_RECOMMEND)
+                    askArtistDrop(m, artist)
+                }
+            }
+        }
+    }
+    // Row 1604 (owner 2026-12-17): «No recomendar» warns first, then hides the artist from recommendations for good and takes
+    // back its likes, saved albums and subscription in Aura and on the account (dislike/ArtistDrop.kt, the Novedades drop).
+    pendingDrop?.takeIf { it.songId == mediaMetadata?.id }?.let { drop ->
+        DefaultDialog(
+            onDismiss = { pendingDrop = null },
+            title = { Text(text = stringResource(R.string.do_not_recommend)) },
+            content = {
+                Text(
+                    text = stringResource(R.string.do_not_recommend_artist_desc) + ". " +
+                        pluralStringResource(R.plurals.do_not_recommend_drop_artist, drop.likedCount, drop.likedCount, drop.artistName),
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.padding(horizontal = 18.dp),
+                )
+            },
+            buttons = {
+                TextButton(onClick = { pendingDrop = null }) {
+                    Text(text = stringResource(android.R.string.cancel))
+                }
+                TextButton(
+                    onClick = {
+                        ActionLog.tap(ActionId.PLR_DO_NOT_RECOMMEND_CONFIRM)
+                        pendingDrop = null
+                        context.applicationScope.launch {
+                            iad1tya.echo.music.dislike.DislikeStoreEntryPoint.get(context).dislikeArtist(drop.artistId)
+                            iad1tya.echo.music.dislike.ArtistDrop.apply(database, drop.artistId, drop.artistName)
+                        }
+                    },
+                ) {
+                    Text(text = stringResource(android.R.string.ok))
+                }
+            },
+        )
     }
     // Row 1035 (owner 2026-12-09): a followed artist's ⭐ asks first; «Dejar de seguir» is the chip's own tap (Aura and the account).
     pendingUnfollow?.takeIf { it.first == mediaMetadata?.id }?.let { (_, artist) ->
@@ -2126,9 +2214,12 @@ private fun AuraPlayerShape(
                         download?.state == Download.STATE_QUEUED ||
                             download?.state == Download.STATE_DOWNLOADING
                         )
+                    val heartLivePercent by remember(liveDownloadProgressState, heartSongId) {
+                        derivedStateOf { heartSongId?.let { liveDownloadProgressState.value[it] } }
+                    }
                     val heartDownloadFill = auraLikeDownloadFill(
                         transferring = heartTransferring,
-                        livePercent = heartSongId?.let { liveDownloadProgress[it] },
+                        livePercent = heartLivePercent,
                         downloadPercent = download?.percentDownloaded,
                     )
                     // Owner 2026-12-09 (registry 1035): «todo lo que marqué lo quiero a la misma altura, para que el nombre de la
@@ -2147,6 +2238,25 @@ private fun AuraPlayerShape(
                         // Owner 2026-12-09 (registry 1020): the heart (the like) BEFORE Tidal's «+», and the «+» opens
                         // «Añadir a playlist» — the ⋯ menu row's own action. Both move by the same optical offset, so
                         // their spacing stays the 48 dp touch targets'.
+                        // Row 1603 (owner 2026-12-17): «No me gusta» visible, left of the heart, outline thumb that fills
+                        // when active — the call and the live flow the ⋯ menu row used (that row is gone: nothing repeated, row 1152).
+                        AuraIconButton(
+                            icon = if (disliked) AuraIcons.ThumbDownFilled else AuraIcons.ThumbDown,
+                            contentDescription = stringResource(R.string.action_dislike),
+                            onClick = {
+                                ActionLog.tap(ActionId.PLR_DISLIKE)
+                                // Row 1607: undoing never asks; a song with an artist to hide asks which one is meant.
+                                if (!disliked && dropArtistOf(meta) != null) dislikeChoiceFor = meta.id
+                                else playerConnection.toggleDislikeCurrentSong()
+                            },
+                            firstTap = true,
+                            size = heartGlyph,
+                            tint = if (disliked) transportAccent else tidalInk(1f),
+                            modifier = Modifier
+                                .offset(x = auraHeartOpticalOffset(heartGlyph).first)
+                                .then(touchBox)
+                                .tvFocusable(isTvOrCar, CircleShape),
+                        )
                         AuraLikeHeartButton(
                             liked = titleRowLiked,
                             downloadFill = heartDownloadFill,
@@ -2972,12 +3082,18 @@ private fun AuraPlayerShape(
                         val downloadBusy = downloadActive || downloadDeferred
                         val downloadDone = isPhoneTrack ||
                             audioDl?.state == Download.STATE_COMPLETED
+                        val liveAudioPct by remember(liveDownloadProgressState, songId) {
+                            derivedStateOf { liveDownloadProgressState.value[songId] }
+                        }
+                        val liveVideoPct by remember(liveDownloadProgressState, songId) {
+                            derivedStateOf { liveDownloadProgressState.value[videoDownloadMediaId(songId)] }
+                        }
                         val downloadProgressFraction = run {
-                            val audioPct = liveDownloadProgress[songId]
+                            val audioPct = liveAudioPct
                                 ?: audioDl?.percentDownloaded
                                 ?: -1f
                             val videoPct = if (isVideo) {
-                                liveDownloadProgress[videoDownloadMediaId(songId)]
+                                liveVideoPct
                                     ?: videoDl?.percentDownloaded
                                     ?: -1f
                             } else {
@@ -3295,9 +3411,11 @@ private fun AuraPlayerShape(
             val mixSource = smartMixSource
             if (mixSource != null && mixSource.isPending(meta) && !isListenTogetherGuest) {
                 // «Mezcla inteligente» (the chip that opened the previous design's row under the title).
-                song += AuraPlayerMenuRow(AuraIcons.Plus, stringResource(R.string.smart_mix_add, mixSource.name), atHand = true) {
-                    ActionLog.tap(ActionId.PLR_SMART_MIX_ADD)
-                    addSmartMixSuggestion(coroutineScope, context, database, mixSource, meta)
+                if (mixSource.canAdd) {
+                    song += AuraPlayerMenuRow(AuraIcons.Plus, stringResource(R.string.smart_mix_add, mixSource.name), atHand = true) {
+                        ActionLog.tap(ActionId.PLR_SMART_MIX_ADD)
+                        addSmartMixSuggestion(coroutineScope, context, database, mixSource, meta)
+                    }
                 }
                 song += AuraPlayerMenuRow(AuraIcons.ThumbDown, stringResource(R.string.smart_mix_remove), atHand = true) {
                     ActionLog.tap(ActionId.PLR_SMART_MIX_REMOVE)
@@ -3305,9 +3423,14 @@ private fun AuraPlayerShape(
                     if (SmartMix.isSuggestion(player.currentMediaItem)) player.removeMediaItem(player.currentMediaItemIndex)
                 }
             }
-            song += AuraPlayerMenuRow(AuraIcons.ThumbDown, stringResource(R.string.action_dislike), active = disliked) {
-                ActionLog.tap(ActionId.PLR_DISLIKE)
-                playerConnection.toggleDislikeCurrentSong()
+            // «No me gusta» is the 👎 next to the ❤ (row 1603: not repeated here).
+            // Row 1604 (owner 2026-12-17): «No recomendar» — the song's first artist with an id, online songs only. Asks first.
+            val dropArtist = dropArtistOf(meta)
+            if (dropArtist != null) {
+                song += AuraPlayerMenuRow(AuraIcons.Block, stringResource(R.string.do_not_recommend)) {
+                    ActionLog.tap(ActionId.PLR_DO_NOT_RECOMMEND)
+                    askArtistDrop(meta, dropArtist)
+                }
             }
             // «Añadir a una lista» is the «+» next to the ❤ (row 1152: not repeated here).
             // The download button's own rules (the quick row's, row 505): a song that is downloading, held, downloaded or
@@ -5172,6 +5295,29 @@ internal fun tidalSkipInk(enabled: Boolean): Color =
     tidalInk(if (enabled) 1f else TIDAL_DISABLED_ALPHA / AURA_ICON_DISABLED_DIM)
 
 // ── Title-row heart ───────────────────────────────────────────────────────────────────────────────
+
+/** Row 1607: one choice of the 👎 — icon, name and what it does, the whole row a tap. */
+@Composable
+private fun DislikeChoiceRow(icon: ImageVector, title: String, description: String, onClick: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 14.dp),
+    ) {
+        androidx.compose.material3.Icon(imageVector = icon, contentDescription = null, tint = AuraPalette.OnGround, modifier = Modifier.size(24.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = title, style = MaterialTheme.typography.titleMedium, color = AuraPalette.OnGround)
+            Text(text = description, style = MaterialTheme.typography.bodyMedium, color = AuraPalette.OnGround.copy(alpha = 0.7f))
+        }
+    }
+}
+
+/** Row 1604: the «No recomendar» confirmation's target — shown only while [songId] is still the playing song. */
+private data class PlayerArtistDrop(val songId: String, val artistId: String, val artistName: String, val likedCount: Int)
 
 /**
  * Where the title-row heart has to move to LOOK aligned (owner 2026-10-09: *"el me gusta del corazón lo

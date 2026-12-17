@@ -1715,6 +1715,10 @@ interface DatabaseDao {
     @Query("SELECT COUNT(1) FROM related_song_map WHERE songId = :songId LIMIT 1")
     fun hasRelatedSongs(songId: String): Boolean
 
+    /** Row 1431: which of the user's songs each related song came from (the seeds «Para ti» judges its local pool by). */
+    @Query("SELECT * FROM related_song_map WHERE relatedSongId IN (:relatedIds)")
+    suspend fun relatedSeedMaps(relatedIds: List<String>): List<RelatedSongMap>
+
     @Transaction
     @Query(
         "SELECT song.* FROM (SELECT * from related_song_map GROUP BY relatedSongId) map JOIN song ON song.id = map.relatedSongId where songId = :songId",
@@ -2870,6 +2874,13 @@ interface DatabaseDao {
         """
     )
     suspend fun syncLinkPlaylist(id: String, browseId: String)
+
+    /**
+     * Row 1444: only the list's last-edit time, never the whole row (a rename or picture landing meanwhile stays). With
+     * [onlyIf], only while the stored time is still that one (puts back what an unanswered question stamped).
+     */
+    @Query("UPDATE playlist SET lastUpdateTime = :at WHERE id = :id AND (:onlyIf IS NULL OR lastUpdateTime = :onlyIf)")
+    suspend fun setPlaylistLastUpdateTime(id: String, at: java.time.LocalDateTime?, onlyIf: java.time.LocalDateTime?)
 
     @Query("UPDATE playlist SET name = :name, lastUpdateTime = :at WHERE id = :id AND name != :name")
     suspend fun syncRenamePlaylist(id: String, name: String, at: java.time.LocalDateTime)

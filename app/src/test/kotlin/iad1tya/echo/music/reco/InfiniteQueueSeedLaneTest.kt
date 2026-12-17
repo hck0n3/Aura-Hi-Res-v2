@@ -128,6 +128,40 @@ class InfiniteQueueSeedLaneTest {
         )
     }
 
+    /** Review 2026-12-16 (rows 999/554): a page that says nothing is unknown; secular only when the page defines a secular musician. */
+    @Test
+    fun `the seed artist's page proves it secular only by what it says, never by absence`() {
+        assertTrue(SeedArtistStudy.secularBio("Elvis Crespo es un cantante y compositor puertorriqueño de merengue.", listOf("Suavemente")))
+        assertTrue("a name is not a faith", SeedArtistStudy.secularBio("Christian Nodal es un cantante mexicano de regional.", listOf("Adiós amor")))
+        assertFalse("no description", SeedArtistStudy.secularBio(null, listOf("Suavemente", "Tu sonrisa")))
+        assertFalse("no titles and no description", SeedArtistStudy.secularBio("", emptyList()))
+        assertFalse("nothing says what the artist is", SeedArtistStudy.secularBio("Nacido en Santo Domingo en 1979.", listOf("Flow")))
+        assertFalse("not defined as a musician", SeedArtistStudy.secularBio("Es un empresario dominicano.", listOf("Flow")))
+        assertFalse("a Christian page", SeedArtistStudy.secularBio("Es un rapero dominicano de música urbana cristiana.", listOf("Flow")))
+        assertFalse("a church's group", SeedArtistStudy.secularBio("Es un ministerio de Guatemala.", listOf("Flow")))
+        assertFalse("one of its own titles is Christian", SeedArtistStudy.secularBio("Es un rapero dominicano.", listOf("Gloria a Dios", "Flow")))
+        val gate = main("playback/ExactStyleGate.kt")
+        assertTrue(gate.contains("iad1tya.echo.music.reco.SeedArtistStudy.secularBio(page.description, titles) -> false"))
+        assertTrue(main("reco/SeedArtistStudy.kt").contains("if (christian != null) ArtistStyleMemory.key(artist)?.let { key ->"))
+    }
+
+    /** Review 2026-12-16 (row 41): the seed's faith (a tapped song, a list) comes from its own words or proven artists, never a name. */
+    @Test
+    fun `the seed is Christian only by its own words or proven artists, never by a name`() {
+        assertTrue(SeedArtistStudy.ownWordsChristian("Gloria a Dios"))
+        assertTrue(SeedArtistStudy.ownWordsChristian("Christian Rap Mix"))
+        assertFalse(SeedArtistStudy.ownWordsChristian("Adiós (feat. Christian Nodal)"))
+        assertFalse(SeedArtistStudy.ownWordsChristian("Cristian Castro - Azul"))
+        val gate = main("playback/ExactStyleGate.kt")
+        val seed = gate.substringAfter("fun seedEvidenceChristian(t: TrackText): Boolean =").substringBefore("// Row 999 (owner 2026-12-06)")
+        assertTrue(seed.length in 1..600)
+        assertFalse(seed.contains("laneOfTrack"))
+        assertFalse(seed.contains("laneOf("))
+        assertTrue(gate.contains("val christianTracks = poolTexts.count { seedEvidenceChristian(it) }"))
+        assertTrue(gate.contains("            christian = seedEvidenceChristian(t),\n"))
+        assertTrue(gate.contains("else anchor != null && seedEvidenceChristian(anchor.trackText())"))
+    }
+
     @Test
     fun `the artist's own titles prove the faith with half of them, never by a name`() {
         assertTrue(SeedArtistStudy.christianCatalogue(listOf("Gloria a Dios", "Cristo vive", "Flow")))
@@ -209,19 +243,26 @@ class InfiniteQueueSeedLaneTest {
         val gate = main("playback/ExactStyleGate.kt")
         // unknown faith is unknown: only a seed known to be secular turns proven-Christian songs away
         assertTrue(gate.contains("fun knownSecular(t: TrackText): Boolean {"))
-        assertTrue(gate.contains("val secularContext = requested == null && !st.faithSeen && !batchFaith && items.isNotEmpty() && seedSecular"))
+        // Owner 2026-12-16: a seed known secular from its own page keeps the rule even when the batch is mostly Christian.
+        assertTrue(gate.contains("val secularContext = requested == null && !st.faithSeen && (!batchFaith || seedPageSecular) && items.isNotEmpty() &&\n        (seedSecular || seedPageSecular)"))
         // a family-only candidate is a match only when the family came from the seed
         assertTrue(gate.contains("familyFromSeed = seedFamilies.isNotEmpty(),"))
         val lane = main("reco/ContextLane.kt")
         assertTrue(lane.contains("exact && languageProven -> if (!matched && !lane.familyFromSeed) 1 else 0"))
         // review M8: that lower step adds no searches or rounds
         assertTrue(gate.contains("val countLane = lane.copy(familyFromSeed = true)"))
+        // Owner 2026-12-16 (row 309): a song proven only by its language is unproven when the seed's family is known, and (review
+        // 2026-12-16) it no longer counts toward the seed's fill then; the context's own artists and trusted searches keep their match
+        assertTrue(gate.contains("languageOnly = !languageOnly && gateTarget.styles.isNullOrEmpty() && !ownArtist && !trustSearch(fromSearch),"))
+        assertTrue(gate.contains("ContextLane.tier(countLane, judged[i].candidate.copy(languageOnly = judged[i].candidate.languageOnly && lane.familyFromSeed))"))
         // review D2: a list is secular only by the songs whose faith is KNOWN, with a few of them
         assertTrue(gate.contains("knownFaith >= SEED_FAITH_MIN_KNOWN && secular * 2 > knownFaith"))
         assertTrue(gate.contains("return !GenreLane.isChristianGenre(genre) && GenreLane.styleFamily(genre) != GenreLane.STYLE_WORSHIP"))
         // the seed artist's own page, once per queue, a week of cache, nothing new offline or with Data Saver, in the background
         assertTrue(gate.contains("if (st.seedStudied.compareAndSet(false, true)) {"))
-        assertTrue(gate.contains("st.seedStudy = scope.launch(Dispatchers.IO + SilentHandler) { studySeedArtist(seed.name, seedId, generation) }"))
+        // row 1410: the same job also asks the seed artist's sub-genre (MusicBrainz tags), so every bounded wait on the study covers it
+        assertTrue(gate.contains("st.seedStudy = scope.launch(Dispatchers.IO + SilentHandler) {"))
+        assertTrue(gate.contains("queueGeneration == generation\n                                }\n                            }\n                        }\n                    }\n                    studySeedArtist(seed.name, seedId, generation)\n                }"))
         assertTrue(gate.contains("if (runCatching { iad1tya.echo.music.reco.SeedArtistStudy.isFresh(this, browseId) }.getOrDefault(true)) return"))
         assertTrue(gate.contains("iad1tya.echo.music.utils.ArtistPageCache.load(this, browseId)"))
         assertTrue(gate.contains("if (!isNetworkConnected.value || dataStore.get(iad1tya.echo.music.constants.DataSaverEnabledKey, false)) return"))
@@ -260,9 +301,17 @@ class InfiniteQueueSeedLaneTest {
         assertTrue(engine.contains("if (chipWas) standDownChipSteer()"))
         assertTrue(service.contains("_autoplaySelectedChip.value = _autoplayChips.value.firstOrNull { it.kind == AutoplayChip.Kind.RELATED }"))
         // fitAutomix with an active SuggestionFit profile never falls back to misfits
-        val fitAutomix = service.substringAfter("private fun fitAutomix(items: List<MediaItem>): List<MediaItem> {")
+        // owner 2026-12-16 (row 309): judged against the queue's seed, proven-Christian songs out of a secular seed's pool
+        val fitAutomix = service.substringAfter("private suspend fun fitAutomix(items: List<MediaItem>): List<MediaItem> {")
             .substringBefore("\n    }\n")
-        assertTrue(fitAutomix.contains("if (!profile.active) return@runCatching items"))
+        assertTrue(fitAutomix.length in 1..4000)
+        assertTrue(fitAutomix.contains("if (!profile.active) return@runCatching pool"))
+        assertTrue(fitAutomix.contains("val offFaith = if (exactStyle.seedFaith == false) faithMismatchIds(items) else emptySet<String>()"))
+        assertTrue(fitAutomix.contains("val seed = radioSeedPool.ifEmpty { listOfNotNull(radioAnchorMetadata) }.take(60).map { entry(it) }"))
+        assertTrue(fitAutomix.contains("val profile = if (seedProfile.active) seedProfile else {"))
+        // review 2026-12-16: a tapped song is judged by what the gate knows of it (proven faith only), never by the drifted live queue
+        assertTrue(fitAutomix.contains("if (radioSeedPool.isEmpty() && anchor != null) {"))
+        assertTrue(fitAutomix.contains("christian = st.seedFaith == true,"))
         assertFalse(fitAutomix.contains("if (fitting.isEmpty()) items else fitting"))
         // second review D-2 / M-a: a tapped song's first batch waits for the seed study inside the genre window; one wait per queue
         assertTrue(service.contains("withTimeoutOrNull(ENRICH_BEFORE_SCORE_MS) { enrichJob.join(); seedStudy?.join() }"))

@@ -382,7 +382,11 @@ class PlayerConnection(
         }
         try {
             if (!player.playWhenReady) iad1tya.echo.music.devicesync.RemotePlayback.noteUserStart("queue")
-            service.playQueue(queue)
+            // Row 1594: every list start is logged with the code that asked for it (the owner's log showed the queue
+            // bouncing between two songs with no line naming who started them). Class/method names only, no user data.
+            val caller = Throwable().stackTrace.getOrNull(1)?.let { "${it.className.substringAfterLast('.')}.${it.methodName}" }
+            Timber.tag(TAG).i("PLAY_QUEUE src=%s playing=%b", caller ?: "?", player.playWhenReady)
+            service.playQueueManually(queue) // row 1361
         } catch (e: Exception) {
             Timber.tag(TAG).e(e, "Error in playQueue")
             throw e
@@ -660,9 +664,10 @@ class PlayerConnection(
                 castHandler.skipToNext()
                 return
             }
+            service.commitPendingManualChange() // row 1341: decide with the song the user is already skipping to
             if (player.hasNextMediaItem()) {
                 if (!player.playWhenReady) iad1tya.echo.music.devicesync.RemotePlayback.noteUserStart("next")
-                player.seekToNext()
+                service.seekToNextSongManually() // row 1307
                 if (player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED) {
                     player.prepare()
                 }
@@ -733,7 +738,7 @@ class PlayerConnection(
                 player.playWhenReady = true
                 onRestartSong?.invoke()
             } else {
-                if (!songBeforeQueue) player.seekToPrevious()
+                if (!songBeforeQueue) service.seekToPreviousSongManually() // row 1307
                 if (player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED) {
                     player.prepare()
                 }
@@ -750,7 +755,7 @@ class PlayerConnection(
      * same door as [seekToPrevious] for the song from before a new queue; otherwise exactly `player.seekToPreviousMediaItem()`.
      */
     fun seekToPreviousMediaItem() {
-        if (!service.seekToSongBeforeQueue(restartsPastThreshold = false)) player.seekToPreviousMediaItem()
+        if (!service.seekToSongBeforeQueue(restartsPastThreshold = false)) service.seekToPreviousItemManually() // row 1307
     }
 
     override fun onPlaybackStateChanged(state: Int) {

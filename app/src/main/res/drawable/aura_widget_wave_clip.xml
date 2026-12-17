@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Played part of the waveform, revealed by setImageLevel (0..10000) like the old progress bar. -->
+<clip xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/aura_widget_wave_fill"
+    android:clipOrientation="horizontal"
+    android:gravity="left" />

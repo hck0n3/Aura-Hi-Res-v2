@@ -44,7 +44,14 @@ class AudioClientSharedGuardTest {
     fun `the shared client keeps everything the per-player client had, with the proxy read live`() {
         val client = service().substringAfter("private val audioOkHttpClient: OkHttpClient by lazy {").substringBefore("\n    }\n")
         // Per-client User-Agent replay (googlevideo 403s on OkHttp's default UA) and its log without the query.
-        assertTrue(client.contains("else -> com.music.innertube.models.YouTubeClient.ANDROID_VR_NO_AUTH.userAgent"))
+        // Row 1491: the per-client table moved to StreamFetchUserAgent.forAudio (shared with the link check); its fallback is
+        // still ANDROID_VR's agent, and a null agent (unknown `c=VISIONOS` version) leaves the request without Aura's UA.
+        assertTrue(client.contains("com.music.innertube.pages.StreamFetchUserAgent.forAudio(c, req.url.queryParameter(\"cver\"))"))
+        assertTrue(client.contains("if (agent != null) req.newBuilder().header(\"User-Agent\", agent).build() else req"))
+        assertTrue(
+            File(repoRoot, "innertube/src/main/kotlin/com/music/innertube/pages/StreamFetchUserAgent.kt").readText()
+                .contains("else -> YouTubeClient.ANDROID_VR_NO_AUTH.userAgent"),
+        )
         assertTrue(client.contains("Timber.tag(\"AudioFetch\").w("))
         assertFalse("never the URL or its query in the log", client.contains("req.url}") || client.contains("\${req.url"))
         // IPv4/IPv6 preference read on every lookup.

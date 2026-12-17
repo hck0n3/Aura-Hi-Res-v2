@@ -1,0 +1,669 @@
+package iad1tya.echo.music.playback
+
+import android.os.Build
+import android.os.PowerManager
+import androidx.media3.common.C
+import androidx.media3.common.PlaybackParameters
+import androidx.media3.common.Player
+import iad1tya.echo.music.extensions.metadata
+import iad1tya.echo.music.playback.MusicService.Companion.TAG
+import iad1tya.echo.music.playback.audio.DjAudioProbe
+import iad1tya.echo.music.playback.audio.DjBeatAnalysis
+import iad1tya.echo.music.reco.ArtistStyleMemory
+import iad1tya.echo.music.reco.ArtistTagStyles
+import iad1tya.echo.music.reco.GenreCache
+import iad1tya.echo.music.reco.GenreLane
+import iad1tya.echo.music.reco.MusicStyle
+import iad1tya.echo.music.reco.StyleContinuity
+import iad1tya.echo.music.utils.DeviceCapabilities
+import iad1tya.echo.music.utils.DeviceTier
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import timber.log.Timber
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToLong
+
+/**
+ * Row 1470 — the professional «Transición DJ» (owner, 2026-12-16: «Estoy muy interesado en esto y doy el permiso … has
+ * que esto vaya en la beta»), on top of rows 1180/1206/1256/1355. Everything here runs only while «Transición DJ» is on
+ * and «Modo Fidelidad» is off ([djMixActive]); with it off the crossfade is exactly the one before this row.
+ *
+ * Punto 1 — the mix starts where the song really ends and the next one really starts:
+ *  - the incoming song starts past its leading DIGITAL silence (measured on an earlier play, [DjAudioProbe]);
+ *  - the outgoing song's music end is measured relative to its own level ([iad1tya.echo.music.playback.audio.DjEdgeAnalysis])
+ *    and joins the per-song tail memory (rows 1260/208), so the next fade ends where the music does, not on its noise.
+ * Each song is measured once and kept on disk ([DjTrackFactsStore]); measures are skipped under battery saver, a severe
+ * thermal state, «Alto rendimiento» and on low-end devices. Main thread only.
+ */
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+internal class DjMixState {
+    /**
+     * [startMs]: where the measured stream started (INTRO); [expectMinMs]: the least audio a TAIL measure must see to be
+     * the song's real end, not a drain mid-song (row 1474: media3 drains the chain on every speed change).
+     */
+    class Armed(
+        val id: String,
+        val generation: Int,
+        val mode: DjAudioProbe.Mode,
+        val startMs: Long = 0L,
+        val expectMinMs: Long = 0L,
+        // Row 1486: a song measured at a tempo other than 1.0 reaches the probe through Sonic on the int16 chain
+        // (row 903), so its real format (hi-res or not) cannot be read from that measure.
+        val learnFormat: Boolean = true,
+    ) {
+        var leadTaken = false
+    }
+
+    /** Row 1485: least recently used first; past [MAX_FACTS] the oldest song is dropped (never the whole memory). */
+    val facts: LinkedHashMap<String, DjTrackFactsStore.Facts> =
+        object : LinkedHashMap<String, DjTrackFactsStore.Facts>(64, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, DjTrackFactsStore.Facts>?): Boolean =
+                size > MAX_FACTS
+        }
+    var factsLoaded = false
+    var factsLoadStarted = false
+    val writeDispatcher = Dispatchers.IO.limitedParallelism(1)
+
+    /** The measure each player was armed with (weak keys: a released player needs no teardown). */
+    val armed = java.util.WeakHashMap<Player, Armed>()
+    var tailArmJob: Job? = null
+
+    companion object {
+        /** Row 1485: the songs kept (the file holds at most [DjTrackFactsStore.CAP]). */
+        const val MAX_FACTS = 400
+
+        /** Row 1588: songs whose genre class is kept (the playing one, the next and some history is all it needs). */
+        const val MAX_GENRES = 64
+    }
+
+    /** Row 1474: the beat-matched blend planned for the coming transition, or null. */
+    var beatPlan: BeatPlan? = null
+    var tempoJob: Job? = null
+
+    /** Row 1474: the tempo the beat match last set on a player (null = it owns none): never taken for the user's. */
+    var tempoOwned: PlaybackParameters? = null
+
+    /** Row 1587/1588: picks the outgoing style of each DJ transition (memory only). */
+    val styles = DjStylePicker()
+
+    /**
+     * Row 1588: each song's genre class ([DjGenreTable]), read once off the main thread from what Aura already keeps of
+     * its artist (no network); least recently used first, at most [MAX_GENRES]. [genrePending]: lookups under way.
+     */
+    val genreClass: LinkedHashMap<String, DjGenreTable.GenreClass> =
+        object : LinkedHashMap<String, DjGenreTable.GenreClass>(16, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, DjGenreTable.GenreClass>?): Boolean =
+                size > MAX_GENRES
+        }
+    val genrePending = HashSet<String>()
+
+    /** Row 1481: how the swap about to run got its incoming player («preloaded» = ready on time); read once. */
+    var swapVia: String? = null
+
+    /**
+     * Row 1475: the song whose speed this engine changed on each player. Every speed change drains media3's chain to a
+     * mid-song end of stream, where the silence detector reads a trailing silence of about 0: that reading is not the
+     * song's end and must never clear its learned silent tail (rows 208/1260).
+     */
+    val speedChanged = java.util.WeakHashMap<Player, String>()
+}
+
+internal fun MusicService.djMixActive(): Boolean = crossfadeDjHint && !fidelityModeHint
+
+/** Rule 7: no measuring under battery saver, a severe thermal state, «Alto rendimiento» or on a low-end phone. */
+internal fun MusicService.djAnalysisAllowed(): Boolean {
+    if (highPerformanceModeHint) return false
+    val pm = getSystemService(android.content.Context.POWER_SERVICE) as? PowerManager
+    if (pm?.isPowerSaveMode == true) return false
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+        (pm?.currentThermalStatus ?: PowerManager.THERMAL_STATUS_NONE) >= PowerManager.THERMAL_STATUS_SEVERE
+    ) {
+        return false
+    }
+    val tier = DeviceCapabilities.tier(this)
+    return tier != DeviceTier.LOW && tier != DeviceTier.ULTRA
+}
+
+/** Reads the saved measures once; a value measured live before they land wins. */
+internal fun MusicService.djMixEnsureLoaded() {
+    if (djMix.factsLoadStarted) return
+    djMix.factsLoadStarted = true
+    val file = filesDir.resolve(DjTrackFactsStore.FILE_NAME)
+    scope.launch {
+        val saved = withContext(Dispatchers.IO) {
+            runCatching { DjTrackFactsStore.read(file) }.getOrDefault(emptyMap())
+        }
+        for ((id, f) in saved) {
+            if (djMix.facts.size >= DjMixState.MAX_FACTS) break
+            if (!djMix.facts.containsKey(id)) djMix.facts[id] = f
+        }
+        djMix.factsLoaded = true
+    }
+}
+
+private fun MusicService.djMixPut(id: String, f: DjTrackFactsStore.Facts) {
+    if (djMix.facts.put(id, f) == f) return
+    if (!djMix.factsLoaded) return // never over the saved file before it is read
+    val snapshot = LinkedHashMap(djMix.facts)
+    val file = filesDir.resolve(DjTrackFactsStore.FILE_NAME)
+    scope.launch(djMix.writeDispatcher) {
+        runCatching { DjTrackFactsStore.write(file, snapshot) }
+            .onFailure { Timber.tag(TAG).d(it, "dj track facts not saved (non-fatal)") }
+    }
+}
+
+/** Takes a finished measure of [p] (if any) into the song's facts. */
+internal fun MusicService.djMixCollect(p: Player) {
+    val armed = djMix.armed[p] ?: return
+    val r = playerDjFilters[p]?.probe?.result ?: return
+    if (r.generation != armed.generation) return
+    if (armed.mode == DjAudioProbe.Mode.INTRO && !r.final) {
+        // Row 1474: the lead silence is final, the beats are still being recorded: take the lead once, keep the arm.
+        if (armed.leadTaken) return
+        armed.leadTaken = true
+    } else {
+        djMix.armed.remove(p)
+    }
+    if (armed.mode == DjAudioProbe.Mode.TAIL && r.measuredMs < armed.expectMinMs) return // row 1474: a drain, not the end
+    val dur = if (p.currentMediaItem?.mediaId == armed.id) p.duration.coerceAtLeast(0L) else 0L
+    val old = djMix.facts[armed.id]
+        ?.takeIf { dur == 0L || it.durationMs == 0L || TailSilenceHintStore.durationMatches(it.durationMs, dur) }
+        ?: DjTrackFactsStore.Facts()
+    val f = when (armed.mode) {
+        // A stream started past its lead silence (row 1470) measures only what is left of it: that is not the lead.
+        DjAudioProbe.Mode.INTRO -> (if (r.leadSilenceMs >= 0L && armed.startMs == 0L) old.copy(leadMs = r.leadSilenceMs) else old)
+            .let { if (r.sampleRate > 0 && armed.learnFormat) it.copy(hiResA = if (r.floatInput || r.sampleRate > 48_000) 1 else 0) else it } // rows 1479, 1486
+        DjAudioProbe.Mode.TAIL -> if (r.relativeTailMs >= 0L) old.copy(relTailMs = r.relativeTailMs, hard = r.hardEnding) else return
+        DjAudioProbe.Mode.OFF -> return
+    }.let { if (dur > 0L) it.copy(durationMs = dur) else it }
+    djMixPut(armed.id, f)
+    traceCrossfade("dj-learn", "leadMs=${f.leadMs} relTailMs=${f.relTailMs} hard=${f.hard} durMs=${f.durationMs}", id = armed.id)
+    r.bassDb?.let { djMixAnalyseBeats(armed, it, r) }
+}
+
+/**
+ * Row 1474: the song's tempo and beat grid from a finished measure, analysed once, off the main and audio threads
+ * ([DjBeatAnalysis], bounded), kept with its facts. INTRO: a beat in media ms from the start; TAIL: the last beat of the
+ * measure in ms before the end of the stream (the one exact point a tail measure knows).
+ */
+private fun MusicService.djMixAnalyseBeats(armed: DjMixState.Armed, bass: FloatArray, r: DjAudioProbe.Result) {
+    scope.launch {
+        val beat = withContext(Dispatchers.Default) {
+            runCatching { DjBeatAnalysis.analyse(bass, hopMs = r.hopMs) }.getOrNull()
+        }
+        val old = djMix.facts[armed.id] ?: DjTrackFactsStore.Facts()
+        val bar = if (beat?.bar == true) 1 else 0
+        val f = when {
+            armed.mode == DjAudioProbe.Mode.INTRO && beat == null -> old.copy(bpmA = 0.0)
+            armed.mode == DjAudioProbe.Mode.INTRO && beat != null ->
+                old.copy(bpmA = beat.bpm, beatA = armed.startMs + beat.firstBeatMs.roundToLong(), barA = bar)
+            beat == null -> old.copy(bpmZ = 0.0)
+            else -> old.copy(
+                bpmZ = beat.bpm,
+                beatZ = DjBeatPlanning.lastBeatBeforeEndMs(beat, bass.size, r.hopMs, r.endAfterLastHopMs).roundToLong(),
+                barZ = bar,
+            )
+        }
+        djMixPut(armed.id, f)
+        val side = if (armed.mode == DjAudioProbe.Mode.INTRO) "A" else "Z"
+        traceCrossfade("dj-beat-learn-$side", "bpm=${fmt(beat?.bpm ?: 0.0)} bar=$bar", id = armed.id)
+    }
+}
+
+private fun fmt(v: Double, decimals: Int = 2): String = String.format(Locale.ROOT, "%.${decimals}f", v)
+
+/**
+ * From [scheduleCrossfade]: arm the playing song's tail measure [DjMixPlanning.TAIL_ARM_LEAD_MS] before its fade,
+ * unless it was measured already on this duration.
+ */
+internal fun MusicService.djMixOnSchedule(currentId: String?, triggerDelayMs: Long) {
+    djMix.tailArmJob?.cancel()
+    djMix.tailArmJob = null
+    djMixEnsureLoaded()
+    val p = player
+    djMixCollect(p)
+    if (djMixActive()) djMixLearnGenres(p) // row 1588
+    if (currentId == null || !djMixActive() || !djMix.factsLoaded) return
+    val known = djMix.facts[currentId]
+    val beatsKnown = (known?.bpmZ ?: -1.0) >= 0.0 // row 1474
+    if (known != null && known.relTailMs >= 0L && beatsKnown && TailSilenceHintStore.durationMatches(known.durationMs, p.duration)) return
+    val armed = djMix.armed[p]
+    if (armed != null && armed.id == currentId && armed.mode == DjAudioProbe.Mode.TAIL) return
+    val wait = (triggerDelayMs - DjMixPlanning.TAIL_ARM_LEAD_MS).coerceAtLeast(0L)
+    djMix.tailArmJob = scope.launch {
+        delay(wait)
+        if (player !== p || p.currentMediaItem?.mediaId != currentId || isCrossfading || !djMixActive()) return@launch
+        if (!djAnalysisAllowed()) return@launch
+        djMixCollect(p)
+        val probe = playerDjFilters[p]?.probe ?: return@launch
+        probe.arm(DjAudioProbe.Mode.TAIL, withBeats = !beatsKnown)
+        val left = if (p.duration == C.TIME_UNSET) 0L else p.duration - p.currentPosition
+        djMix.armed[p] = DjMixState.Armed(
+            currentId,
+            probe.generation,
+            DjAudioProbe.Mode.TAIL,
+            expectMinMs = (left - DjMixPlanning.TAIL_AHEAD_SLACK_MS).coerceAtLeast(0L),
+        )
+    }
+}
+
+/**
+ * Row 1588: the genre class of the playing song and the next one, once each, from what Aura already stores of their
+ * artist (the iTunes genre cache, Last.fm tags, the learned style; the same sources as ExactStyleGate's `familyFor`).
+ * Read on the IO dispatcher, no network, nothing logged (the track's words only feed the style reading).
+ */
+private fun MusicService.djMixLearnGenres(p: Player) {
+    val next = p.nextMediaItemIndex.takeIf { it != C.INDEX_UNSET }?.let { runCatching { p.getMediaItemAt(it) }.getOrNull() }
+    val wanted = listOfNotNull(p.currentMediaItem, next)
+        .filter { it.mediaId.isNotEmpty() && it.mediaId !in djMix.genreClass && it.mediaId !in djMix.genrePending }
+        .map { item ->
+            val m = item.metadata
+            val artist = m?.artists?.firstOrNull()?.name
+                ?: item.mediaMetadata.artist?.toString()?.split(',', '&')?.firstOrNull()?.trim()
+            val text = listOfNotNull(m?.title ?: item.mediaMetadata.title?.toString(), m?.album?.title ?: item.mediaMetadata.albumTitle?.toString())
+                .joinToString(" ")
+            Triple(item.mediaId, artist, text)
+        }
+    if (wanted.isEmpty()) return
+    wanted.forEach { djMix.genrePending += it.first }
+    scope.launch {
+        val found = withContext(Dispatchers.IO) {
+            runCatching {
+                val ctx = this@djMixLearnGenres
+                val genres = GenreCache.snapshot(ctx)
+                val tags = ArtistTagStyles.snapshot(ctx)
+                val lanes = ArtistTagStyles.laneSnapshot(ctx)
+                val memory = ArtistStyleMemory.snapshot(ctx)
+                wanted.associate { (id, artist, text) ->
+                    val key = ArtistStyleMemory.key(artist)
+                    val genre = GenreLane.lookupGenre(genres, artist)
+                    val learned = key?.let { tags[it] } ?: ArtistStyleMemory.styleOf(memory, artist)
+                    val style = StyleContinuity.trackStyle(text, learned, genre)
+                    val family = MusicStyle.familyOf(style) ?: MusicStyle.fromGenre(genre).family ?: key?.let { lanes[it]?.family }
+                    id to DjGenreTable.classOf(style, family)
+                }
+            }.getOrNull()
+        }
+        wanted.forEach { djMix.genrePending -= it.first }
+        found?.let { djMix.genreClass.putAll(it) }
+    }
+}
+
+/** Row 1588: the genre class learned for [id], or UNKNOWN (never looked up on the spot). */
+internal fun MusicService.djMixGenreOf(id: String?): DjGenreTable.GenreClass =
+    id?.let { djMix.genreClass[it] }?.takeIf { it != DjGenreTable.GenreClass.UNKNOWN }
+        ?: id?.let { djMix.facts[it] }?.let { DjGenreTable.fromMeasuredTempo(it.bpmZ, it.bpmA) } // row 1598
+        ?: DjGenreTable.GenreClass.UNKNOWN
+
+/**
+ * Row 1588 (loop roll): the beat of the outgoing song the roll starts on, in its media ms, or -1 — only on its measured
+ * grid (a steady 60–200 BPM, the last beat known, on this very stream), at its natural tempo (the roll is placed by the
+ * processor's media time) and inside the fade ([DjMixPlanning.loopRollStartMs]).
+ */
+private fun MusicService.djMixLoopRollStartMs(f: DjTrackFactsStore.Facts?, fadeMs: Long): Double {
+    val fp = fadingPlayer ?: return -1.0
+    val dur = fp.duration.takeIf { it != C.TIME_UNSET } ?: return -1.0
+    if (f == null || f.bpmZ !in 60.0..200.0 || f.beatZ < 0L || !TailSilenceHintStore.durationMatches(f.durationMs, dur)) return -1.0
+    if (fp.playbackParameters != PlaybackParameters.DEFAULT) return -1.0
+    val left = (dur - fp.currentPosition).coerceAtLeast(0L)
+    return DjMixPlanning.loopRollStartMs(
+        positionMs = fp.currentPosition,
+        durOutMs = CrossfadePlanning.outgoingFadeDurationMs(fadeMs, left),
+        anchorMs = (dur - f.beatZ).toDouble(),
+        beatMs = 60_000.0 / f.bpmZ,
+        durationMs = dur,
+    ) ?: -1.0
+}
+
+/** From [prepareSecondaryPlayer]: where the incoming song starts (past a measured leading digital silence), or 0. */
+internal fun MusicService.djMixIncomingStartMs(incomingId: String?, itemSeconds: Int?): Long {
+    val start = djMixLeadSkipMs(incomingId, itemSeconds)
+    if (start > 0L) traceCrossfade("dj-lead", "startMs=$start", id = incomingId ?: "?")
+    return start
+}
+
+/**
+ * Row 1480: the lead skip itself, shared with the beat planner so both start the song at the same point — only on the
+ * stream it was measured on ([DjMixPlanning.sameStream]) and never in a Listen Together room (everyone starts at 0).
+ */
+private fun MusicService.djMixLeadSkipMs(incomingId: String?, itemSeconds: Int?): Long {
+    if (incomingId == null || !djMixActive() || inListenRoom) return 0L
+    val f = djMix.facts[incomingId] ?: return 0L
+    if (!DjMixPlanning.sameStream(f.durationMs, itemSeconds)) return 0L
+    return DjMixPlanning.incomingStartMs(f.leadMs)
+}
+
+/** From [prepareSecondaryPlayer], before it decodes: measure the incoming song's lead silence if it never was. */
+internal fun MusicService.djMixOnPrepareSecondary(sec: Player, incomingId: String?, startMs: Long) {
+    if (incomingId == null || !djMixActive() || !djMix.factsLoaded) return
+    val known = djMix.facts[incomingId]
+    val needLead = startMs == 0L && (known?.leadMs ?: -1L) < 0L
+    val needBeats = (known?.bpmA ?: -1.0) < 0.0 // row 1474: its tempo from its first 30 s
+    val needFormat = (known?.hiResA ?: -1) < 0 // row 1479: read with the first sound
+    if (!needLead && !needBeats && !needFormat) return
+    if (!djAnalysisAllowed()) return
+    val probe = playerDjFilters[sec]?.probe ?: return
+    probe.arm(DjAudioProbe.Mode.INTRO, withBeats = needBeats)
+    djMix.armed[sec] = DjMixState.Armed(
+        incomingId, probe.generation, DjAudioProbe.Mode.INTRO, startMs = startMs,
+        learnFormat = sec.playbackParameters == PlaybackParameters.DEFAULT, // row 1486
+    )
+}
+
+/**
+ * From [cleanupCrossfade], before the outgoing player stops: keep what both players measured, and give the tail memory
+ * the song's measured music end when it is longer than its exact silent tail ([trailingUs], -1 = unknown).
+ */
+internal fun MusicService.djMixOnRetire(fp: Player, trailingUs: Long): Long {
+    djMixCollect(fp)
+    djMixCollect(player)
+    val id = fp.currentMediaItem?.mediaId
+    val f = id?.let { djMix.facts[it] }?.takeIf { TailSilenceHintStore.durationMatches(it.durationMs, fp.duration) }
+    // Row 1475: a near-zero reading left by one of this engine's speed changes says nothing about the song's end.
+    val speedDrained = id != null && djMix.speedChanged.remove(fp) == id
+    val trailing = if (DjMixPlanning.drainedTrailing(speedDrained, trailingUs, f?.relTailMs ?: -1L)) -1L else trailingUs
+    if (!djMixActive() || f == null || id == null) return trailing
+    // Row 1476: the tail already learned for this song (on this duration), so a shorter measure never replaces it.
+    val storedHintMs = tailSilenceHintMs[id]
+        ?.takeIf { TailSilenceHintStore.durationMatches(tailSilenceHintDurationMs[id], fp.duration) } ?: 0L
+    return DjMixPlanning.anchoredTailUs(trailing, f.relTailMs, storedHintMs)
+}
+
+/**
+ * Row 1471 — from [performCrossfadeSwap], once per natural crossfade: what this blend does, and one log line with it
+ * (ids and numbers only). Punto 2, the bass swap, runs in the fade loop whenever the DJ filters do ([djOn]); punto 3
+ * (row 1472) trims a louder incoming song to the outgoing one's level while nothing else levels them; punto 5 (row 1473)
+ * puts an echo on an outgoing song that ends abruptly.
+ */
+internal fun MusicService.djMixOnFadeStart(djOn: Boolean): DjFadePlan {
+    if (!djOn) {
+        djMixStartTempo(null, null) // row 1474: a stretch prepared before the switch went off is undone
+        return DjFadePlan()
+    }
+    val outId = fadingPlayer?.currentMediaItem?.mediaId
+    val inId = player.currentMediaItem?.mediaId
+    val trimDb = DjMixPlanning.incomingTrimDb(
+        outLoudnessDb = outId?.let { loudnessHintCache[it] },
+        inLoudnessDb = inId?.let { loudnessHintCache[it] },
+        levelled = safeVolumeEnabledHint,
+        unknownDb = iad1tya.echo.music.eq.audio.DEFAULT_UNKNOWN_LOUDNESS_DB,
+    )
+    // Row 1473 (punto 5): a song measured to end abruptly leaves on an echo instead of just stopping.
+    val outFacts = outId?.let { djMix.facts[it] }
+    val hard = outFacts != null && outFacts.hard == 1 &&
+        TailSilenceHintStore.durationMatches(outFacts.durationMs, fadingPlayer?.duration ?: 0L)
+    // Rows 1587/1588: this transition's outgoing style, by the two songs' genres and what the last ones used (an abrupt
+    // ending always leaves on an echo); a loop roll only where the outgoing beat grid places one inside the fade.
+    val outCls = djMixGenreOf(outId)
+    val inCls = djMixGenreOf(inId)
+    val rollMs = djMixLoopRollStartMs(outFacts, crossfadeDuration.toLong())
+    val style = djMix.styles.next(
+        eligible = DjGenreTable.eligible(outCls, inCls),
+        hardEnding = hard,
+        manual = false,
+        nowMs = android.os.SystemClock.elapsedRealtime(),
+        loopRollPossible = rollMs >= 0.0,
+        energetic = outCls == DjGenreTable.GenreClass.ENERGETIC,
+    )
+    val echoMs = if (style.echo) DjMixPlanning.echoDelayMs(bpm = (outFacts?.bpmZ ?: 0.0).toFloat()) else 0 // row 1474: on its tempo
+    traceCrossfade(
+        "dj-mix",
+        "in=$inId bassSwap=1 trimDb=$trimDb echoOut=${if (hard) 1 else 0} echoMs=$echoMs style=${style.log} fam=${outCls.log}+${inCls.log}",
+        id = outId ?: "?",
+    )
+    djMixStartTempo(outId, inId) // row 1474
+    val roll = style == iad1tya.echo.music.playback.audio.DjOutStyle.LOOP_ROLL
+    return DjFadePlan(
+        incomingTrimDb = trimDb,
+        echoDelayMs = echoMs,
+        style = style,
+        rollStartMs = if (roll) rollMs else -1.0,
+        rollBeatMs = if (roll) 60_000.0 / (outFacts?.bpmZ ?: 120.0) else 0.0,
+    )
+}
+
+/**
+ * Row 1502 — from [performCrossfadeSwap], once per manual change (ManualCrossfadeEngine.kt), when its held old song is
+ * released (the new song sounds, or the 30 s cap): what [djMixOnFadeStart] does for a natural crossfade, made only now
+ * because at the swap both players still hold the old song (the incoming id, the trim and the echo were the old song's
+ * against itself). Punto 3: the same trim, now between the two songs really in the blend. Punto 5: the echo only when
+ * the fade reaches the old song's end ([tailReached]); a song left mid-song just fades. Punto 4: no tempo work (a beat
+ * match needs an incoming player ready on time at the planned beat; a stretch still easing on the old song keeps easing
+ * on its own job, and the new player was built at the user's tempo).
+ */
+internal fun MusicService.djMixManualFadePlan(djOn: Boolean, tailReached: Boolean): DjFadePlan {
+    if (!djOn) return DjFadePlan()
+    val outId = fadingPlayer?.currentMediaItem?.mediaId
+    val inId = player.currentMediaItem?.mediaId
+    val trimDb = DjMixPlanning.incomingTrimDb(
+        outLoudnessDb = outId?.let { loudnessHintCache[it] },
+        inLoudnessDb = inId?.let { loudnessHintCache[it] },
+        levelled = safeVolumeEnabledHint,
+        unknownDb = iad1tya.echo.music.eq.audio.DEFAULT_UNKNOWN_LOUDNESS_DB,
+    )
+    val outFacts = outId?.let { djMix.facts[it] }
+    val hard = tailReached && outFacts != null && outFacts.hard == 1 &&
+        TailSilenceHintStore.durationMatches(outFacts.durationMs, fadingPlayer?.duration ?: 0L)
+    // Rows 1587/1588: the same picker as a natural crossfade (rapid skipping keeps to the plain styles; no loop roll, a
+    // manual change is rarely on the outgoing grid's last beats); the echo of an abrupt ending only when the fade reaches it.
+    val outCls = djMixGenreOf(outId)
+    val inCls = djMixGenreOf(inId)
+    val style = djMix.styles.next(
+        eligible = DjGenreTable.eligible(outCls, inCls),
+        hardEnding = hard,
+        manual = true,
+        nowMs = android.os.SystemClock.elapsedRealtime(),
+        loopRollPossible = false,
+        energetic = outCls == DjGenreTable.GenreClass.ENERGETIC,
+    )
+    val echoMs = if (style.echo) DjMixPlanning.echoDelayMs(bpm = (outFacts?.bpmZ ?: 0.0).toFloat()) else 0
+    traceCrossfade(
+        "manual-dj-mix",
+        "in=$inId bassSwap=1 trimDb=$trimDb echoOut=${if (hard) 1 else 0} echoMs=$echoMs tail=${if (tailReached) 1 else 0} " +
+            "style=${style.log} fam=${outCls.log}+${inCls.log}",
+        id = outId ?: "?",
+    )
+    return DjFadePlan(incomingTrimDb = trimDb, echoDelayMs = echoMs, style = style)
+}
+
+/**
+ * Row 1474 (punto 4) — from [scheduleCrossfade]: the trigger delay, moved by at most half a bar (or half a beat) so the
+ * incoming song's first downbeat lands on one of the outgoing song's, when both songs' tempos and grids are known, the
+ * stretch is within ±8 % and nothing else owns the tempo (the user's own tempo/pitch, a Listen Together room, «Modo
+ * Fidelidad»), and the phone is not saving battery or hot (Sonic costs CPU). Otherwise [delayMs] as it was and no plan.
+ */
+internal fun MusicService.djMixAlignedDelayMs(delayMs: Long): Long {
+    if (isCrossfading) return delayMs // the plan of the blend under way stays; the next one is made after it
+    djMix.beatPlan = null
+    if (!djMixActive() || delayMs < MIN_ALIGN_DELAY_MS) return delayMs
+    val p = player
+    if (p.playbackParameters != PlaybackParameters.DEFAULT || inListenRoom) return delayMs
+    val outId = p.currentMediaItem?.mediaId ?: return delayMs
+    val index = CrossfadePlanning.crossfadeTargetIndex(
+        p.repeatMode == Player.REPEAT_MODE_ONE,
+        p.currentMediaItemIndex,
+        p.nextMediaItemIndex,
+    )
+    if (index == C.INDEX_UNSET || index >= p.mediaItemCount) return delayMs
+    val inId = p.getMediaItemAt(index).mediaId
+    val out = djMix.facts[outId] ?: return delayMs
+    val inc = djMix.facts[inId] ?: return delayMs
+    if (out.bpmZ <= 0.0 || out.beatZ < 0L || inc.bpmA <= 0.0 || inc.beatA < 0L) return delayMs
+    val dur = p.duration
+    if (dur == C.TIME_UNSET || !TailSilenceHintStore.durationMatches(out.durationMs, dur)) return delayMs
+    val ratio = DjBeatPlanning.stretchRatio(out.bpmZ, inc.bpmA) ?: return delayMs
+    if (!DjMixPlanning.stretchAllowedFormat(inc.hiResA, float32ProcessingOn)) return delayMs // row 1479
+    if (!djAnalysisAllowed()) return delayMs
+    val outBeat = 60_000.0 / out.bpmZ
+    val inBeatMedia = 60_000.0 / inc.bpmA
+    val sameOctave = abs(out.bpmZ / (inc.bpmA * ratio) - 1.0) < 0.01
+    val bars = sameOctave && out.barZ == 1 && inc.barA == 1
+    val align = if (bars) 4 * outBeat else minOf(outBeat, inBeatMedia / ratio)
+    val inStart = djMixLeadSkipMs(inId, p.getMediaItemAt(index).metadata?.duration) // row 1480
+    val t0 = (p.currentPosition + delayMs).toDouble()
+    val outAnchor = (dur - out.beatZ).toDouble()
+    var shift = DjBeatPlanning.triggerShiftMs(
+        t0Ms = t0,
+        outAnchorMs = outAnchor,
+        alignPeriodMs = align,
+        inStartMs = inStart.toDouble(),
+        inAnchorMs = inc.beatA.toDouble(),
+        inPeriodMs = if (bars) 4 * inBeatMedia else inBeatMedia,
+        ratio = ratio,
+    )
+    if (delayMs + shift < 0.0) shift += align
+    if (t0 + shift > dur - MIN_ALIGN_DELAY_MS) return delayMs
+    val shiftMs = shift.roundToLong()
+    djMix.beatPlan = BeatPlan(
+        outId = outId,
+        inId = inId,
+        ratio = ratio,
+        bpmOut = out.bpmZ,
+        bpmIn = inc.bpmA,
+        outAnchorMs = outAnchor,
+        outBeatMs = outBeat,
+        inStartMs = inStart,
+        inAnchorMs = inc.beatA.toDouble(),
+        inBeatMediaMs = inBeatMedia,
+        alignPeriodMs = align,
+        shiftMs = shiftMs,
+    )
+    return delayMs + shiftMs
+}
+
+/** Row 1474: closer than this to the fade (or to the song's end) the trigger is not moved. */
+private const val MIN_ALIGN_DELAY_MS = 2_000L
+
+/**
+ * Row 1482: [params] as the USER's playback parameters — a stretch this engine set (and has not eased back yet) reads
+ * as 1.0. For every path that remembers or shows the user's tempo: the Tempo dialog, Listen Together's tempo before a
+ * room, «Modo Fidelidad»'s saved tempo.
+ */
+fun MusicService.djUserPlaybackParameters(params: PlaybackParameters): PlaybackParameters {
+    val owned = djMix.tempoOwned
+    return if (owned != null && params == owned) PlaybackParameters.DEFAULT else params
+}
+
+/**
+ * Row 1474 — from [prepareSecondaryPlayer], before the incoming player is prepared (so media3 routes it through its
+ * int16 chain, where Sonic stretches without touching the pitch): the planned stretch for [incomingId] started at
+ * [startMs], else the user's own playback parameters [user] — never a stretch this engine set and has not eased back
+ * yet, which is not the user's.
+ */
+internal fun MusicService.djMixIncomingParameters(incomingId: String?, startMs: Long, user: PlaybackParameters): PlaybackParameters {
+    val base = djUserPlaybackParameters(user)
+    val plan = djMix.beatPlan ?: return base
+    if (plan.inId != incomingId || plan.inStartMs != startMs || base != PlaybackParameters.DEFAULT || plan.ratio == 1.0) return base
+    if (!djMixActive() || inListenRoom || float32ProcessingOn) return base // row 1479
+    val stretched = PlaybackParameters(plan.ratio.toFloat(), 1f)
+    djMix.tempoOwned = stretched
+    return stretched
+}
+
+/**
+ * Row 1474 — from [djMixOnFadeStart]: the planned blend's phase check (one small, short tempo nudge if the incoming
+ * beat is a little off), then, once the outgoing song is quiet or gone, the incoming song's tempo back to 1.0 in steps of at most 2 %.
+ * Stops (and gives the song back its 1.0 at once) on a song change; stops without touching anything once the tempo is
+ * no longer the one it set (the user's dialog, Listen Together, «Modo Fidelidad»). Never inside the fade loop.
+ */
+private fun MusicService.djMixStartTempo(outId: String?, inId: String?) {
+    djMix.tempoJob?.cancel()
+    djMix.tempoJob = null
+    val inP = player
+    val outP = fadingPlayer
+    // Row 1487: the outgoing volume at the fade's start (it already carries the in-app volume and a sleep-timer fade),
+    // so "no longer heard" below is relative to it, not an absolute 0.1.
+    val outStartVolume = outP?.volume ?: 1f
+    val plan = djMix.beatPlan?.takeIf { it.outId == outId && it.inId == inId }
+    val owned = djMix.tempoOwned
+    val stretched = owned != null && inP.playbackParameters == owned
+    // Row 1481: an incoming player that was late (built late, waited for) did not start on the planned beat.
+    val onTime = djMix.swapVia == "preloaded"
+    djMix.swapVia = null
+    if (plan == null || !onTime || (!stretched && plan.ratio != 1.0) || outP == null) {
+        if (stretched) {
+            inP.currentMediaItem?.mediaId?.let { djMix.speedChanged[inP] = it } // row 1475: this drains too
+            djMix.tempoOwned = null
+            inP.playbackParameters = PlaybackParameters.DEFAULT
+        }
+        return
+    }
+    traceCrossfade(
+        "dj-beat",
+        "in=$inId bpmOut=${fmt(plan.bpmOut)} bpmIn=${fmt(plan.bpmIn)} stretch=${fmt(plan.ratio, 4)} shiftMs=${plan.shiftMs}",
+        id = outId ?: "?",
+    )
+    fun owns(): Boolean {
+        val o = djMix.tempoOwned
+        return inP.currentMediaItem?.mediaId == plan.inId &&
+            (if (o == null) inP.playbackParameters == PlaybackParameters.DEFAULT else inP.playbackParameters == o)
+    }
+    fun set(speed: Double) {
+        djMix.speedChanged[inP] = plan.inId // row 1475
+        val params = PlaybackParameters(speed.toFloat(), 1f)
+        djMix.tempoOwned = if (params == PlaybackParameters.DEFAULT) null else params
+        inP.playbackParameters = params
+    }
+    val songChange = object : Player.Listener {
+        override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
+            val o = djMix.tempoOwned ?: return
+            if (inP.playbackParameters == o) {
+                mediaItem?.mediaId?.let { djMix.speedChanged[inP] = it } // row 1475: the new song's chain drains
+                djMix.tempoOwned = null
+                inP.playbackParameters = PlaybackParameters.DEFAULT
+            }
+        }
+    }
+    inP.addListener(songChange)
+    djMix.tempoJob = scope.launch {
+        try {
+            delay(DjBeatPlanning.PHASE_CHECK_MS)
+            var errMs = Double.NaN
+            var aligned = 0
+            if (owns() && inP === player && fadingPlayer === outP && inP.isPlaying && outP.isPlaying) {
+                errMs = DjBeatPlanning.phaseErrorMs(
+                    outPosMs = outP.currentPosition.toDouble(),
+                    outAnchorMs = plan.outAnchorMs,
+                    outBeatMs = plan.outBeatMs,
+                    inPosMs = inP.currentPosition.toDouble(),
+                    inAnchorMs = plan.inAnchorMs,
+                    inBeatMediaMs = plan.inBeatMediaMs,
+                    ratio = plan.ratio,
+                )
+                val nudge = DjBeatPlanning.nudge(errMs)
+                aligned = if (nudge != null || abs(errMs) < DjBeatPlanning.PHASE_OK_MS) 1 else 0
+                if (nudge != null) {
+                    set(plan.ratio * nudge.first)
+                    delay(nudge.second)
+                    if (owns()) set(plan.ratio)
+                } else if (aligned == 0) {
+                    // Row 1481: too far off to pull in — a stretch held at a constant offset is a flam for the whole
+                    // blend; the song goes back to its own tempo at once instead.
+                    set(1.0)
+                }
+            }
+            traceCrossfade("dj-beat-phase", "errMs=${if (errMs.isNaN()) "na" else fmt(errMs, 0)} aligned=$aligned", id = plan.inId)
+            // Row 1483: from the moment the outgoing beat is no longer heard (bounded by the fade itself).
+            while (isCrossfading && fadingPlayer === outP && outP.volume >= DjBeatPlanning.EASE_START_OUT_VOLUME * outStartVolume) delay(250L)
+            var eased = false
+            while (owns() && djMix.tempoOwned != null) {
+                val next = DjBeatPlanning.easeStep(inP.playbackParameters.speed)
+                set(next.toDouble())
+                if (next == 1f) {
+                    eased = true
+                    break
+                }
+                delay(DjBeatPlanning.EASE_STEP_MS)
+            }
+            // Row 1477: the schedule for the NEXT transition was made while this song was still stretched, when
+            // [djMixAlignedDelayMs] plans nothing (and its timing assumed 1.0): made again now that it plays at 1.0.
+            if (eased && inP === player && !isCrossfading) runCatching { scheduleCrossfade() }
+        } finally {
+            runCatching { inP.removeListener(songChange) }
+        }
+    }
+}

@@ -70,6 +70,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import java.time.LocalDate
 import java.time.ZoneId
 import javax.inject.Inject
@@ -699,6 +700,11 @@ class HomeViewModel @Inject constructor(
         val dislikedNow = runCatching { dislikeStore.snapshot() }.getOrDefault(iad1tya.echo.music.dislike.DislikeStore.Disliked())
 
         val mixes = java.util.Collections.synchronizedList(mutableListOf<DailyMix>())
+        // Row 1412: each mix keeps its seed's sub-genre, language and faith (SuggestionFit.seedProfile, stored knowledge only).
+        // Row 1433 (review of row 1431): a seed nothing is known about keeps the language(s) and faith of the user's taste, as in
+        // «Para ti» (SuggestionFit.seedOrTaste). Knowledge and taste are read once and shared with «Para ti» (row 1434).
+        val fitBase = homeFitBase()
+        val fitTaste = homeTaste(fitBase)
 
         kotlinx.coroutines.coroutineScope {
             seeds.map { seed ->
@@ -708,23 +714,34 @@ class HomeViewModel @Inject constructor(
                     val endpoint = answer?.endpoint
                     if (endpoint != null) {
                         answer?.page?.let { page ->
+                            val seedFit = iad1tya.echo.music.reco.SuggestionFit.seedOrTaste(
+                                iad1tya.echo.music.reco.SuggestionFit.seedProfile(QuickPicksFit.entryOf(seed), fitBase.genres, fitBase.knowledge),
+                                fitTaste,
+                            )
                             val recommendations = page.songs.filterDisliked(dislikedNow).filterIsInstance<SongItem>()
+                                .filter { item -> !(hideVideoSongs && item.isVideoSong) }
+                            val fitting = recommendations
                                 .filter { item ->
-                                    if (hideVideoSongs && item.isVideoSong) return@filter false
-                                    true
+                                    iad1tya.echo.music.reco.SuggestionFit.fits(
+                                        seedFit,
+                                        iad1tya.echo.music.reco.SuggestionFit.Entry(item.title, item.artists.map { it.name }, item.album?.name),
+                                    )
                                 }
 
                             // Keep the related songs that best fit your taste (with a little jitter for
                             // variety). Precompute the key once per item (rnd inside the comparator
                             // would crash TimSort).
                             val rndPick = java.util.Random()
-                            val picks = recommendations
-                                .filter { it.id != seed.id && it.id !in played48hIds }
+                            fun pick(from: List<SongItem>, fresh: Boolean = true) = from
+                                .filter { it.id != seed.id && (!fresh || it.id !in played48hIds) }
                                 .distinctBy { it.id }
                                 .map { it to (tasteScoreYt(it) + rndPick.nextDouble() * 0.15) }
                                 .sortedByDescending { it.second }
                                 .take(5)
                                 .map { DailyDiscoverItem(seed = seed, recommendation = it.first, relatedEndpoint = endpoint) }
+                            // Row 1431: the filter never takes a mix away — nothing of the seed's profile left = its related as they came.
+                            // Row 1435: when only the «played in the last 48 h» rule empties it, the fitting songs come back first.
+                            val picks = pick(fitting).ifEmpty { pick(fitting, fresh = false) }.ifEmpty { pick(recommendations) }
 
                             if (picks.isNotEmpty()) {
                                 mixes.add(DailyMix(seed = seed, items = picks))
@@ -755,15 +772,41 @@ class HomeViewModel @Inject constructor(
                 // Row 1205 (review 1): «No me gusta» is dropped here too, as in «forgotten» below; the related songs of the user's
                 // plays fill this pool for the first time since the Related tab is found again.
                 val relatedSongs = database.quickPicks().first().filterVideoSongs(hideVideoSongs).withoutDisliked()
-                val forgotten = database.forgottenFavorites().first().filterVideoSongs(hideVideoSongs).withoutDisliked().take(8)
+                val forgottenAll = database.forgottenFavorites().first().filterVideoSongs(hideVideoSongs).withoutDisliked()
+                val daySeed = LocalDate.now().toEpochDay()
+                // Row 1434 (review of row 1431): on a first load the shelf is painted from the local lists before the fit is read, so
+                // «Para ti» never waits on it; a shelf already shown stays until the judged one below replaces it.
+                if (quickPicks.value == null) {
+                    val firstPool = (relatedSongs + forgottenAll.take(8)).distinctBy { it.id }.rankedByTaste().take(48)
+                    quickPicks.value = if (firstPool.size <= 20) firstPool else firstPool.shuffled(Random(daySeed)).take(20)
+                }
+                // Row 1431 (review of row 1412): the local pool (YouTube's related songs of the user's plays, related_song_map) keeps
+                // the profile of the seed each song came from, else the user's taste. Off the main thread, stored knowledge only.
+                // Never blanks the shelf: an empty result falls back to the lists as they came.
+                val fit = quickPicksFit(relatedSongs.map { it.id })
+                val (relatedKept, forgotten) = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                    val related = relatedSongs.filter { fit.keeps(it) }
+                    // Row 1432: the forgotten favourites are the user's own past taste — judged only by the faith, when the taste is
+                    // clearly one way; never by the styles or languages they play now.
+                    val old = forgottenAll.filter { fit.keepsFaith(it) }.take(8)
+                    // Row 1437: never thin — below QUICK_PICKS_MIN, the songs only their language held out come back, in their order.
+                    val keptIds = related.mapTo(HashSet()) { it.id }
+                    val short = QUICK_PICKS_MIN - (related.size + old.size)
+                    if (short > 0) {
+                        relatedSongs.asSequence().filter { it.id !in keptIds && fit.keepsWithoutLanguage(it) }.take(short)
+                            .forEach { keptIds += it.id }
+                    }
+                    val relatedFull = relatedSongs.filter { it.id in keptIds }
+                    if (relatedFull.isEmpty() && old.isEmpty()) relatedSongs to forgottenAll.take(8) else relatedFull to old
+                }
+                val heldOut = relatedSongs.mapTo(HashSet()) { it.id }.apply { removeAll(relatedKept.map { it.id }.toSet()) }
 
                 // Paint quick picks from LOCAL data immediately so the home appears fast — don't block the
                 // first paint on a YouTube "related" network call. Guard against blanking a populated
                 // shelf on a transient empty read (the "home went empty" bug); empty only on first load.
                 // Day-stable rotate over a wider taste pool so "Para ti" changes across days even when
                 // the underlying history barely moved (was: same ranked top-20 for days/weeks).
-                val daySeed = LocalDate.now().toEpochDay()
-                val localPool = (relatedSongs + forgotten).distinctBy { it.id }.rankedByTaste().take(48)
+                val localPool = (relatedKept + forgotten).distinctBy { it.id }.rankedByTaste().take(48)
                 val localQuick = if (localPool.size <= 20) {
                     localPool
                 } else {
@@ -787,7 +830,7 @@ class HomeViewModel @Inject constructor(
                     }.getOrNull()
                 }
                 val seedCandidates = (
-                    listOfNotNull(recentYtFallback) + relatedSongs.take(12) + forgotten
+                    listOfNotNull(recentYtFallback) + relatedKept.take(12) + forgotten
                     ).filter { it.isYouTubeSeedable() }
                     .distinctBy { it.id }
                 if (seedCandidates.isNotEmpty()) {
@@ -795,11 +838,21 @@ class HomeViewModel @Inject constructor(
                         val seeds = seedCandidates.shuffled(Random(daySeed)).take(3)
                         val ytSimilarSongs = ArrayList<Song>(24)
                         val seen = HashSet<String>()
+                        // Row 1412 (owner 2026-12-16: «todas las funciones que tengan que ver con música actúen inteligente así
+                        // mismo»): a seed's related songs keep that seed's sub-genre, language and faith (SuggestionFit.seedProfile,
+                        // stored knowledge only, no network).
                         for (seed in seeds) {
                             // Row 1205 (review 1): one read per seed and session, under the shared cap of RelatedPageCache.
                             val page = RelatedPageCache.related(seed.id)?.page ?: continue
+                            // Row 1431: an unknown seed keeps only the language(s) and faith of the user's taste.
+                            val seedFit = fit.seedFit(seed)
                             for (ytSong in page.songs.take(10)) {
                                 if (!seen.add(ytSong.id)) continue
+                                if (!iad1tya.echo.music.reco.SuggestionFit.fits(
+                                        seedFit,
+                                        iad1tya.echo.music.reco.SuggestionFit.Entry(ytSong.title, ytSong.artists.map { it.name }, ytSong.album?.name),
+                                    )
+                                ) continue
                                 if (hideExplicit && ytSong.explicit) continue
                                 if (hideVideoSongs && ytSong.isVideoSong) continue
                                 // IGNORE-on-conflict insert: never clobbers liked/library flags.
@@ -814,6 +867,7 @@ class HomeViewModel @Inject constructor(
                         val ytSimilar = ytSimilarSongs.withoutDisliked()
                         if (ytSimilar.isEmpty()) return@launch
                         val combinedPool = (relatedSongs + forgotten + ytSimilar)
+                            .filter { it.id !in heldOut }
                             .distinctBy { it.id }.rankedByTaste().take(48)
                         val combined = if (combinedPool.size <= 20) {
                             combinedPool
@@ -828,15 +882,147 @@ class HomeViewModel @Inject constructor(
                 val song = database.lastEvent().first()?.song
                 if (song != null && database.hasRelatedSongs(song.id)) {
                     val daySeed = LocalDate.now().toEpochDay()
-                    quickPicks.value = database.getRelatedSongs(song.id).first()
+                    val related = database.getRelatedSongs(song.id).first()
                         .filterVideoSongs(hideVideoSongs)
                         .withoutDisliked()
                         .shuffled(Random(daySeed))
-                        .take(20)
+                    // Row 1431: the last song's related keep that song's profile (else the taste's language and faith); never blank.
+                    // Row 1434: the taste is read only when the last song says nothing itself.
+                    val fitBase = homeFitBase()
+                    val fitted = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                        val own = iad1tya.echo.music.reco.SuggestionFit.seedProfile(QuickPicksFit.entryOf(song), fitBase.genres, fitBase.knowledge)
+                        val seedFit = if (own.active) own else iad1tya.echo.music.reco.SuggestionFit.seedOrTaste(own, homeTaste(fitBase))
+                        val kept = related.filter { iad1tya.echo.music.reco.SuggestionFit.fits(seedFit, QuickPicksFit.entryOf(it)) }
+                        // Row 1437: never thin — below QUICK_PICKS_MIN, what only its language held out comes back, in its order.
+                        if (kept.size >= QUICK_PICKS_MIN) {
+                            kept
+                        } else {
+                            val keptIds = kept.mapTo(HashSet()) { it.id }
+                            val withoutLanguage = iad1tya.echo.music.reco.SuggestionFit.withoutLanguage(seedFit)
+                            related.asSequence()
+                                .filter { it.id !in keptIds && iad1tya.echo.music.reco.SuggestionFit.fits(withoutLanguage, QuickPicksFit.entryOf(it)) }
+                                .take(QUICK_PICKS_MIN - kept.size)
+                                .forEach { keptIds += it.id }
+                            related.filter { it.id in keptIds }
+                        }
+                    }
+                    quickPicks.value = fitted.ifEmpty { related }.take(20)
                 }
             }
         }
     }
+
+    /**
+     * Row 1431 (review of row 1412): how «Para ti» judges a song — by the profile of the user's song(s) it is related to
+     * ([iad1tya.echo.music.reco.SuggestionFit.seedOrTaste]: the seed's own, else only the language(s) and faith of the taste), or by
+     * the taste ([taste]: what the user played this month and of all time, every style and language they really play) when no
+     * seed is known. Unknown is never held against a song.
+     */
+    private class QuickPicksFit(
+        val taste: iad1tya.echo.music.reco.SuggestionFit.Profile,
+        private val genres: Map<String, String>,
+        private val knowledge: iad1tya.echo.music.reco.SuggestionFit.Knowledge,
+        private val seedsOf: Map<String, List<Song>>,
+    ) {
+        private val bySeed = java.util.concurrent.ConcurrentHashMap<String, iad1tya.echo.music.reco.SuggestionFit.Profile>()
+
+        fun seedFit(seed: Song): iad1tya.echo.music.reco.SuggestionFit.Profile = bySeed.getOrPut(seed.id) {
+            iad1tya.echo.music.reco.SuggestionFit.seedOrTaste(
+                iad1tya.echo.music.reco.SuggestionFit.seedProfile(entryOf(seed), genres, knowledge),
+                taste,
+            )
+        }
+
+        fun keepsTaste(song: Song): Boolean = iad1tya.echo.music.reco.SuggestionFit.fits(taste, entryOf(song))
+
+        /** Row 1432: the user's own forgotten favourites — only a clear faith of the taste judges them. */
+        private val tasteFaith by lazy { iad1tya.echo.music.reco.SuggestionFit.faithOnly(taste) }
+
+        fun keepsFaith(song: Song): Boolean = iad1tya.echo.music.reco.SuggestionFit.fits(tasteFaith, entryOf(song))
+
+        /** Row 1437: [keeps] without the language — what a shelf below [QUICK_PICKS_MIN] takes back. */
+        fun keepsWithoutLanguage(song: Song): Boolean {
+            val entry = entryOf(song)
+            val seeds = seedsOf[song.id].orEmpty()
+            if (seeds.isEmpty()) return iad1tya.echo.music.reco.SuggestionFit.fits(iad1tya.echo.music.reco.SuggestionFit.withoutLanguage(taste), entry)
+            return seeds.any { iad1tya.echo.music.reco.SuggestionFit.fits(iad1tya.echo.music.reco.SuggestionFit.withoutLanguage(seedFit(it)), entry) }
+        }
+
+        fun keeps(song: Song): Boolean {
+            val seeds = seedsOf[song.id].orEmpty()
+            if (seeds.isEmpty()) return keepsTaste(song)
+            val entry = entryOf(song)
+            return seeds.any { iad1tya.echo.music.reco.SuggestionFit.fits(seedFit(it), entry) }
+        }
+
+        companion object {
+            fun entryOf(song: Song) =
+                iad1tya.echo.music.reco.SuggestionFit.Entry(song.song.title, song.artists.map { it.name }, song.album?.title)
+        }
+    }
+
+    /** Row 1431 — everything [QuickPicksFit] needs, read once on IO: stored knowledge, the taste and the seeds of [relatedIds]. */
+    private suspend fun quickPicksFit(relatedIds: List<String>): QuickPicksFit = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        // Row 1434: knowledge and taste shared with «Mix diario» and kept for HOME_FIT_TTL_MS.
+        val base = homeFitBase()
+        val taste = homeTaste(base)
+        val maps = relatedIds.distinct().chunked(500).flatMap { ids ->
+            runCatching { database.relatedSeedMaps(ids) }.getOrDefault(emptyList())
+        }
+        // Row 1434: only the QUICK_PICKS_SEED_CAP seeds most of the pool came from are read (the pool is the related songs of about 20
+        // of the user's songs, DatabaseDao.quickPicks); a song none of them is read for is judged by the taste.
+        val seedIds = maps.groupingBy { it.songId }.eachCount().entries
+            .sortedByDescending { it.value }.take(QUICK_PICKS_SEED_CAP).map { it.key }
+        val seeds = seedIds.chunked(500).flatMap { ids ->
+            runCatching { database.getSongsByIds(ids) }.getOrDefault(emptyList())
+        }.associateBy { it.id }
+        val seedsOf = maps.groupBy({ it.relatedSongId }, { seeds[it.songId] })
+            .mapValues { (_, list) -> list.filterNotNull().distinctBy { it.id } }
+        QuickPicksFit(taste, base.genres, base.knowledge, seedsOf)
+    }
+
+    /**
+     * Row 1434 (review of row 1431): what Inicio's fit reads from disk — the artists' genres and the stored knowledge — read once and
+     * kept in this process for [HOME_FIT_TTL_MS], shared by «Para ti» and «Mix diario»; [HomeFitBase.taste] is read only when a shelf
+     * needs it ([homeTaste]).
+     */
+    private class HomeFitBase(
+        val genres: Map<String, String>,
+        val knowledge: iad1tya.echo.music.reco.SuggestionFit.Knowledge,
+        val readAtMs: Long,
+    ) {
+        @Volatile
+        var taste: iad1tya.echo.music.reco.SuggestionFit.Profile? = null
+    }
+
+    private suspend fun homeFitBase(): HomeFitBase = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        homeFitLock.withLock {
+            val now = System.currentTimeMillis()
+            homeFit?.takeIf { now - it.readAtMs in 0L until HOME_FIT_TTL_MS } ?: HomeFitBase(
+                runCatching { iad1tya.echo.music.reco.GenreCache.snapshot(context) }.getOrDefault(emptyMap()),
+                iad1tya.echo.music.reco.SuggestionFit.storedKnowledge(context),
+                now,
+            ).also { homeFit = it }
+        }
+    }
+
+    /** Row 1434 — the user's taste (this month and all time, every style and language they really play), read once per [HomeFitBase]. */
+    private suspend fun homeTaste(base: HomeFitBase): iad1tya.echo.music.reco.SuggestionFit.Profile =
+        base.taste ?: kotlinx.coroutines.withContext(Dispatchers.IO) {
+            homeFitLock.withLock {
+                base.taste ?: run {
+                    val month = System.currentTimeMillis() - 86400000L * 30
+                    val tasteSongs = (
+                        runCatching { database.mostPlayedSongs(month, limit = 40).first() }.getOrDefault(emptyList()) +
+                            runCatching { database.mostPlayedSongs(0L, limit = 40).first() }.getOrDefault(emptyList())
+                        ).distinctBy { it.id }
+                    iad1tya.echo.music.reco.SuggestionFit.profileOf(
+                        tasteSongs.map { QuickPicksFit.entryOf(it) }, base.genres, knowledge = base.knowledge,
+                        styleShare = iad1tya.echo.music.reco.SuggestionFit.TASTE_STYLE_SHARE, taste = true,
+                    ).also { base.taste = it }
+                }
+            }
+        }
 
     /** Row 1141: «De la comunidad» is drawn only in «Todo» (HomeTasteOnlyKey off); «Solo mi gusto» and «Híbrido» never ask. */
     private suspend fun communityWanted(): Boolean = context.dataStore.data.first()[HomeTasteOnlyKey] == false
@@ -1610,6 +1796,19 @@ class HomeViewModel @Inject constructor(
     }
 
     companion object {
+        /** Row 1434: how long Inicio's fit knowledge and taste ([homeFitBase]) are reused before they are read again. */
+        private const val HOME_FIT_TTL_MS = 15 * 60_000L
+
+        @Volatile
+        private var homeFit: HomeFitBase? = null
+        private val homeFitLock = kotlinx.coroutines.sync.Mutex()
+
+        /** Row 1437: «Para ti» below this many songs takes back the ones only their language held out. */
+        private const val QUICK_PICKS_MIN = 10
+
+        /** Row 1434: the most seeds «Para ti» reads to judge its local pool. */
+        private const val QUICK_PICKS_SEED_CAP = 40
+
         // Process-level snapshot of the loaded home. A recreated ViewModel (returning to the Home tab
         // or resuming the app from the background) restores from this INSTANTLY and does NOT auto-reload
         // — after that, refreshing is manual (pull to refresh). Only a cold app start (fresh process =

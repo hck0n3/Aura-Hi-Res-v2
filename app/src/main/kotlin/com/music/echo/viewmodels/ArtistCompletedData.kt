@@ -61,7 +61,17 @@ internal data class ArtistCompletedData(
      * is on YouTube Music — by list key, each with when it was answered; kept [GUEST_ANSWER_MS], as [guestAnswers].
      */
     val builtAnswers: Map<String, GuestAnswer> = emptyMap(),
+    /** Row 1332: which of the iTunes hits with his exact name was tried as his Apple page, and the one proven his ([ApplePageChoice]). */
+    val applePage: ApplePageChoice? = null,
 ) {
+    /**
+     * Row 1332: the first iTunes hit with the artist's exact name ([firstId], its Apple artist id) was not proven his, and its namesakes
+     * were tried: [chosenUrl] is the page proven his (read directly on the next visits), null when none was — those are not tried again
+     * while the first hit is still [firstId]. An empty [firstId] matches no page: the next visit searches again.
+     */
+    @Serializable
+    data class ApplePageChoice(val firstId: String, val chosenUrl: String? = null)
+
     /** Row 1286: [releases] of the Spotify artist [spotifyId]; [spotifyId] null: Spotify has no artist of that name. */
     @Serializable
     data class StoreDiscography(val spotifyId: String?, val releases: List<SpotifyArtistInfo.Release>)
@@ -130,7 +140,7 @@ internal data class ArtistCompletedData(
     val isEmpty: Boolean
         get() = extras == null && videos == null && spotify == null && latest == null && similar == null && ranking == null && bio == null &&
             appleBio == null && guestAnswers.isEmpty() && guestRecords == null && spotifyDiscography == null &&
-            builtAnswers.isEmpty()
+            builtAnswers.isEmpty() && applePage == null
 
     companion object {
         /**

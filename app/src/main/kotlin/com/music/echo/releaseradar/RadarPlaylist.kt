@@ -99,6 +99,8 @@ object RadarPlaylist {
     }
 
     private suspend fun build(context: Context) {
+        // Guest mode: as the radar pass (ReleaseRadarWorker.runLocked), never run for the guest.
+        if (iad1tya.echo.music.utils.GuestProfile.active) return
         val database = EntryPointAccessors
             .fromApplication(context, ReleaseRadarWorker.ReleaseRadarEntryPoint::class.java)
             .database()

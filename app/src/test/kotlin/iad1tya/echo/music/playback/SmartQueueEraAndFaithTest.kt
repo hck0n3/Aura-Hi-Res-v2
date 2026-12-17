@@ -54,7 +54,9 @@ class SmartQueueEraAndFaithTest {
 
     @Test
     fun aSecularContextRejectsOnlyProvablyChristianSongsNeverByTheArtistsName() {
-        val proven = gate.substringAfter("fun provenChristian(t: TrackText): Boolean =").substringBefore("val faithInView")
+        val proven = gate.substringAfter("fun provenChristian(t: TrackText): Boolean =").substringBefore("val contextFaith")
+        // the cut must land on the function's end, or the checks below read the rest of the file (owner 2026-12-16)
+        assertTrue(proven.length in 1..1000)
         // row 41: «Christian Nodal», «Cristian Castro», «(feat. Christian Nodal)» — no name or title word proves anything here
         assertFalse(proven.contains("laneOfTrack"))
         assertFalse(proven.contains("laneOf("))
@@ -62,8 +64,44 @@ class SmartQueueEraAndFaithTest {
         assertTrue(gate.contains("(secularContext && provenChristian(t) && !t.artists.any { it.trim().lowercase() in ownArtists })"))
         // the context decides once (rows 503/554/580): a Christian context is never secular; a provably Christian batch stands it down
         assertTrue(gate.contains("if (contextFaith) st.faithSeen = true"))
+        // owner 2026-12-16 (row 41): a collection's twentieth counts proven Christian songs, never an artist's name
+        assertTrue(gate.contains("poolTexts.count { provenChristian(it) } * 20 >= poolTexts.size"))
         assertTrue(gate.contains("items.count { provenChristian(it.trackText()) } * 2 >= items.size"))
         assertTrue(gate.contains("val secularContext = requested == null && !st.faithSeen"))
+    }
+
+    private val service by lazy { File("src/main/kotlin/com/music/echo/playback/MusicService.kt").readText() }
+
+    /** Owner 2026-12-16 (Elvis Crespo → música cristiana, row 309): the taste order never lifts a song against the seed's faith. */
+    @Test
+    fun theTasteOrderGivesNoLiftToASongProvenAgainstTheSeedsFaith() {
+        // the gate records the seed's faith once known (a request keeps its own rules); a new queue forgets it
+        assertTrue(gate.contains("st.seedFaith = if (st.faithSeen) true else if (seedSecular || seedPageSecular) false else st.seedFaith"))
+        assertTrue(gate.contains("        seedFaith = null\n"))
+        // proven only — never a name or a title word on the Christian side (row 41); unknown faith marks nothing (row 999)
+        val helper = gate.substringAfter("internal suspend fun MusicService.faithMismatchIds(").substringBefore("\n}\n")
+        assertTrue(helper.contains("val seedChristian = exactStyle.seedFaith ?: return emptySet()"))
+        val proven = helper.substringAfter("val proven =").substringBefore("val mismatch")
+        assertFalse(proven.contains("laneOf"))
+        // every lift stands down for such a song, demotions stay, nothing is dropped
+        assertTrue(service.contains("val faithOff = if (keepOrder) emptySet<String>() else faithMismatchIds(filtered)"))
+        assertTrue(service.contains("val pull = TailRerank.pull(taste, coRel).let { if (offFaith) it.coerceAtMost(0.0) else it }"))
+        assertTrue(service.contains("if (m == null || offGenre || offFaith) 0 else"))
+        assertTrue(service.contains("if (focus == SmartQueueFocus.DISCOVER || offGenre || offFaith) it.coerceAtMost(0.0) else it"))
+    }
+
+    /** Owner 2026-12-16 (row 309): a failed lookup of the seed artist's genre is asked once more per queue, never in a loop. */
+    @Test
+    fun theSeedArtistsFailedGenreLookupIsAskedOnceMorePerQueue() {
+        val cache = File("src/main/kotlin/com/music/echo/reco/GenreCache.kt").readText()
+        // review 2026-12-16: only when the network preference allows it, and the mark stays unless an answer came
+        assertTrue(cache.contains("if (key !in failedThisSession || !mayUseNetwork(context)) return"))
+        assertTrue(cache.contains("if (!has(context, key)) failedThisSession.add(key)"))
+        // the batch that saw it fail only notes it; the next one asks; none after that
+        assertTrue(gate.contains("!st.seedGenreRetry.compareAndSet(0, 1)"))
+        assertTrue(gate.contains("if (st.seedGenreRetry.compareAndSet(1, 2)) {"))
+        assertTrue(gate.contains("GenreCache.retryFailed(service, seedName)"))
+        assertTrue(gate.contains("        seedGenreRetry.set(0)\n"))
     }
 
     @Test

@@ -1,8 +1,11 @@
 package iad1tya.echo.music.ui.screens.welcome
 
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -32,6 +35,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,6 +50,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.datastore.preferences.core.edit
 import iad1tya.echo.music.R
 import iad1tya.echo.music.constants.LastOpenedVersionCodeKey
@@ -60,6 +67,9 @@ import iad1tya.echo.music.ui.newui.AuraShapes
 import iad1tya.echo.music.ui.newui.AuraType
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
+import iad1tya.echo.music.utils.BackgroundReliability
+import iad1tya.echo.music.utils.DeviceForm
+import iad1tya.echo.music.utils.OpenLinkServices
 import iad1tya.echo.music.utils.dataStore
 import iad1tya.echo.music.utils.rememberPreference
 import kotlinx.coroutines.launch
@@ -141,6 +151,74 @@ private fun WelcomePermissionsScreen() {
         asking = ""
     }
 
+    // Owner 2026-12-16 (partly reverses row 677 for the first launch only): «Que la música no se corte», the battery
+    // exemption, offered here and never on its own later. Opened for a result and WITHOUT a new task, so «Atrás» on the
+    // system screen comes back to Aura instead of leaving to the home screen; the answer is read again on return.
+    val showBattery = remember {
+        !DeviceForm.isTelevision(context) && !BackgroundReliability.isIgnoringBatteryOptimizations(context)
+    }
+    var batteryExempt by remember { mutableStateOf(BackgroundReliability.isIgnoringBatteryOptimizations(context)) }
+    var batterySkipped by rememberSaveable { mutableStateOf(false) }
+    val batteryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        batteryExempt = BackgroundReliability.isIgnoringBatteryOptimizations(context)
+        if (!batteryExempt) batterySkipped = true
+    }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) batteryExempt = BackgroundReliability.isIgnoringBatteryOptimizations(context)
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    // Owner 2026-12-17 (rows 1610/1611): song.link / album.link / odesli.co in Android's «Abrir de forma predeterminada», asked
+    // FIRST on this step. It can be skipped («que deje omitir el paso»): some phones' page cannot tick another site's links,
+    // and the welcome must never lock anyone out. Only where Android can say (12+, not a TV or a car).
+    val songLinksState = { OpenLinkServices.linkState(context, OpenLinkServices.SONG_LINK_HOSTS) }
+    val showSongLinks = remember { !DeviceForm.isTvOrCar(context) && songLinksState() != OpenLinkServices.LinkState.UNKNOWN }
+    var songLinksOn by remember { mutableStateOf(songLinksState() == OpenLinkServices.LinkState.ALL) }
+    var songLinksSkipped by rememberSaveable { mutableStateOf(false) }
+    // Opened for a result and WITHOUT a new task (like the battery page), so «Atrás» comes back to Aura.
+    val songLinksLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        songLinksOn = songLinksState() == OpenLinkServices.LinkState.ALL
+        if (!songLinksOn) songLinksSkipped = true
+    }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) songLinksOn = songLinksState() == OpenLinkServices.LinkState.ALL
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    fun allowSongLinks() {
+        ActionLog.tap(ActionId.WELCOME_PERM_ALLOW)
+        val pkg = Uri.parse("package:${context.packageName}")
+        runCatching { songLinksLauncher.launch(Intent(Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS, pkg)) }
+            .recoverCatching { songLinksLauncher.launch(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg)) }
+            .onFailure { songLinksSkipped = true }
+    }
+
+    fun notNowSongLinks() {
+        ActionLog.tap(ActionId.WELCOME_PERM_NOT_NOW)
+        songLinksSkipped = true
+    }
+
+    fun allowBattery() {
+        ActionLog.tap(ActionId.WELCOME_PERM_ALLOW)
+        @Suppress("BatteryLife")
+        val ask = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}"))
+        runCatching { batteryLauncher.launch(ask) }
+            .recoverCatching { batteryLauncher.launch(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+            .onFailure { batterySkipped = true }
+    }
+
+    fun notNowBattery() {
+        ActionLog.tap(ActionId.WELCOME_PERM_NOT_NOW)
+        batterySkipped = true
+    }
+
     fun notNow(card: WelcomeFlow.Permission) {
         ActionLog.tap(ActionId.WELCOME_PERM_NOT_NOW)
         skipped = (skipped.split(',').filter { it.isNotEmpty() } + card.name).joinToString(",")
@@ -186,6 +264,10 @@ private fun WelcomePermissionsScreen() {
                         .welcomePortadaGroup()
                         .padding(horizontal = 14.dp),
                 ) {
+                    if (showSongLinks) {
+                        SongLinksRow(granted = songLinksOn, skipped = songLinksSkipped, onNotNow = { notNowSongLinks() }, onAllow = { allowSongLinks() }, modifier = Modifier.padding(vertical = 13.dp))
+                        HorizontalDivider(color = AuraPalette.SurfaceLine, thickness = 0.5.dp)
+                    }
                     cards.forEachIndexed { index, card ->
                         if (index > 0) HorizontalDivider(color = AuraPalette.SurfaceLine, thickness = 0.5.dp)
                         PermissionCardBody(
@@ -194,6 +276,19 @@ private fun WelcomePermissionsScreen() {
                             isSkipped = card.name in skipped.split(','),
                             onNotNow = { notNow(card) },
                             onAllow = { allow(card) },
+                            modifier = Modifier.padding(vertical = 13.dp),
+                        )
+                    }
+                    if (showBattery) {
+                        HorizontalDivider(color = AuraPalette.SurfaceLine, thickness = 0.5.dp)
+                        PermissionRowBody(
+                            icon = R.drawable.battery_charging,
+                            title = R.string.welcome_permission_battery,
+                            reason = R.string.welcome_permission_battery_reason,
+                            granted = batteryExempt,
+                            isSkipped = batterySkipped,
+                            onNotNow = { notNowBattery() },
+                            onAllow = { allowBattery() },
                             modifier = Modifier.padding(vertical = 13.dp),
                         )
                     }
@@ -231,6 +326,20 @@ private fun WelcomePermissionsScreen() {
                     style = MaterialTheme.typography.bodyMedium,
                     color = AuraPalette.OnGroundMuted,
                 )
+                if (showSongLinks) {
+                    SongLinksRow(
+                        granted = songLinksOn,
+                        skipped = songLinksSkipped,
+                        onNotNow = { notNowSongLinks() },
+                        onAllow = { allowSongLinks() },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(CardShape)
+                            .background(AuraPalette.GroundRaised)
+                            .border(0.5.dp, AuraPalette.SurfaceLine, CardShape)
+                            .padding(16.dp),
+                    )
+                }
                 cards.forEach { card ->
                     PermissionCardBody(
                         card = card,
@@ -238,6 +347,23 @@ private fun WelcomePermissionsScreen() {
                         isSkipped = card.name in skipped.split(','),
                         onNotNow = { notNow(card) },
                         onAllow = { allow(card) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(CardShape)
+                            .background(AuraPalette.GroundRaised)
+                            .border(0.5.dp, AuraPalette.SurfaceLine, CardShape)
+                            .padding(16.dp),
+                    )
+                }
+                if (showBattery) {
+                    PermissionRowBody(
+                        icon = R.drawable.battery_charging,
+                        title = R.string.welcome_permission_battery,
+                        reason = R.string.welcome_permission_battery_reason,
+                        granted = batteryExempt,
+                        isSkipped = batterySkipped,
+                        onNotNow = { notNowBattery() },
+                        onAllow = { allowBattery() },
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(CardShape)
@@ -266,10 +392,22 @@ private fun WelcomePermissionsScreen() {
 }
 
 /** One permission: its icon, name and reason, then «Concedido», or «Sin conceder…» and «Ahora no» / «Permitir». */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PermissionCardBody(
     card: WelcomeFlow.Permission,
+    granted: Boolean,
+    isSkipped: Boolean,
+    onNotNow: () -> Unit,
+    onAllow: () -> Unit,
+    modifier: Modifier = Modifier,
+) = PermissionRowBody(card.icon(), card.title(), card.reason(), granted, isSkipped, onNotNow, onAllow, modifier)
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PermissionRowBody(
+    icon: Int,
+    title: Int,
+    reason: Int,
     granted: Boolean,
     isSkipped: Boolean,
     onNotNow: () -> Unit,
@@ -279,7 +417,7 @@ private fun PermissionCardBody(
     Column(modifier = modifier) {
         Row(verticalAlignment = Alignment.Top) {
             Icon(
-                painter = painterResource(card.icon()),
+                painter = painterResource(icon),
                 contentDescription = null,
                 tint = AuraPalette.Teal,
                 modifier = Modifier.size(24.dp),
@@ -287,12 +425,12 @@ private fun PermissionCardBody(
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    text = stringResource(card.title()),
+                    text = stringResource(title),
                     style = MaterialTheme.typography.titleMedium,
                     color = AuraPalette.OnGround,
                 )
                 Text(
-                    text = stringResource(card.reason()),
+                    text = stringResource(reason),
                     style = MaterialTheme.typography.bodyMedium,
                     color = AuraPalette.OnGroundMuted,
                 )
@@ -346,3 +484,17 @@ private fun PermissionCardBody(
         }
     }
 }
+
+/** Rows 1610/1611: the song.link step, first on the list; «Permitir» opens Android's «Abrir de forma predeterminada». */
+@Composable
+private fun SongLinksRow(granted: Boolean, skipped: Boolean, onNotNow: () -> Unit, onAllow: () -> Unit, modifier: Modifier = Modifier) =
+    PermissionRowBody(
+        icon = R.drawable.link,
+        title = R.string.welcome_permission_song_links,
+        reason = R.string.welcome_permission_song_links_reason,
+        granted = granted,
+        isSkipped = skipped,
+        onNotNow = onNotNow,
+        onAllow = onAllow,
+        modifier = modifier,
+    )

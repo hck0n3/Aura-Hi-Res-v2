@@ -314,7 +314,8 @@ fun HistoryScreen(
     // Owner 2026-12-02: the floating button samples the list behind it — the list is its own haze source (the button is
     // a sibling, never a descendant). Liquid Glass off or lean mode: no source, the Aura plate alone.
     val fabHaze = remember { HazeState() }
-    val fabGlass = LocalShellHazeState.current != null && !rememberLeanMode()
+    val fabGlass = LocalShellHazeState.current != null && !rememberLeanMode() &&
+        !iad1tya.echo.music.utils.rememberAuraLightTier() // row 1383
     AuraCoverThemeScope(enabled = auraDark) {
     Box(
         Modifier

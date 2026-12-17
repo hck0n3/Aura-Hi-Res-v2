@@ -101,7 +101,8 @@ object AuraAmbientMotion {
         val lifecycle = LocalLifecycleOwner.current.lifecycle
         val highPerformanceMode by rememberPreference(HighPerformanceModeKey, false)
         val deviceHot = rememberDeviceThrottle()
-        val lowTier = remember { DeviceCapabilities.tier(context) == DeviceTier.LOW }
+        // Row 1383: a «light effects» phone keeps the ground's colours still too (the same still state as a LOW phone).
+        val lowTier = remember { DeviceCapabilities.tier(context) == DeviceTier.LOW || DeviceCapabilities.lightEffects(context) }
         // Row 899 (plan phase 7, «bucles que paran en pausa»): with the music paused the clock stops and the colours
         // stay where they are; it goes on from there when playback does (cast-aware).
         val playerConnection = LocalPlayerConnection.current

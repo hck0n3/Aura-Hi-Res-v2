@@ -46,9 +46,10 @@ class UpdateBannerGuardTest {
         // Still skipped during the welcome, still notifies once per release.
         assertTrue(check.contains("if (welcomeWillShow || showWelcomeDialog) return@LaunchedEffect"))
         assertTrue(check.contains("if (tag != last) {"))
-        // The notification tap still opens the update screen (an explicit tap).
+        // Owner 2026-12-16: the notification tap no longer opens the update screen (the card handles it); only the FOSS
+        // fallback that cannot install in place still does.
         val deepLink = mainActivity.after("if (intent.getBooleanExtra(EXTRA_OPEN_UPDATE, false)) {").before("return\n")
-        assertTrue(deepLink.contains("navController.navigate(\"settings/update\")"))
+        assertTrue(deepLink.contains("if (!iad1tya.echo.music.echomusic.updater.UpdateSessionInstaller.canInstallInPlace(this)) {\n                runCatching {\n                    navController.navigate(\"settings/update\")"))
     }
 
     @Test

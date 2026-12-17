@@ -82,6 +82,13 @@ class SilenceDetectorAudioProcessor(
 
     private var notifiedThisQuiet = false
 
+    // THIRD TIER (row 1586, tail mode only) — a mastered fade-out of full-energy music, told apart from a soft ending
+    // ([FadeOutTracker]). Fed one ~100 ms block at a time; notifies once per episode through the same callback.
+    private val fadeOut = FadeOutTracker()
+    private var fadeSumSq = 0f
+    private var fadeFrames = 0
+    private var notifiedThisFade = false
+
     override fun configure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         sampleRate = inputAudioFormat.sampleRate
         channelCount = inputAudioFormat.channelCount
@@ -182,6 +189,7 @@ class SilenceDetectorAudioProcessor(
         val bytesPerSample = if (isFloat) 4 else 2
         val frameCount = inputBuffer.remaining() / bytesPerSample / channelCount
         val basePosition = inputBuffer.position()
+        val fadeBlockFrames = (sampleRate / FadeOutTracker.BLOCKS_PER_SECOND).coerceAtLeast(1) // row 1586
 
         repeat(frameCount) { frameIndex ->
             // Normalized frame peak in 0..1 so both encodings share the same thresholds.
@@ -244,6 +252,22 @@ class SilenceDetectorAudioProcessor(
                 inQuiet = false
                 notifiedThisQuiet = false
             }
+
+            // TIER 3 (row 1586) — one multiply-add per frame; the tracker runs once per block.
+            if (countingLatched) {
+                fadeSumSq += framePeakNorm * framePeakNorm
+                if (++fadeFrames >= fadeBlockFrames) {
+                    fadeOut.onBlock(fadeSumSq / fadeFrames)
+                    fadeSumSq = 0f
+                    fadeFrames = 0
+                    if (!fadeOut.fadingOut) {
+                        notifiedThisFade = false
+                    } else if (!notifiedThisFade && tailDetectEnabled) {
+                        notifiedThisFade = true
+                        onLongSilence()
+                    }
+                }
+            }
         }
     }
 
@@ -254,10 +278,15 @@ class SilenceDetectorAudioProcessor(
         consecutiveQuietFrames = 0
         inQuiet = false
         notifiedThisQuiet = false
+        fadeOut.clearEpisode() // row 1586: a seek keeps the song's reference level, not its history
+        fadeSumSq = 0f
+        fadeFrames = 0
+        notifiedThisFade = false
     }
 
     fun resetTracking() {
         clearSilenceState()
+        fadeOut.reset() // row 1586: a new song measures its own level
         leadingSilenceUs = -1L
         seenLoudFrame = false
         trailingSilenceUs = -1L
@@ -266,6 +295,9 @@ class SilenceDetectorAudioProcessor(
     fun isCurrentlySilent(): Boolean = inSilence
 
     fun isCurrentlyQuiet(): Boolean = inQuiet
+
+    /** Row 1586: the song is in a mastered fade-out of full-energy music ([FadeOutTracker]). */
+    fun isCurrentlyFadingOut(): Boolean = fadeOut.fadingOut
 
     // LEADING-SILENCE capture: length of the silent run from track start (resetTracking) to the FIRST
     // loud frame. -1 until finalized. Lets the service learn each song's intro silence and start the

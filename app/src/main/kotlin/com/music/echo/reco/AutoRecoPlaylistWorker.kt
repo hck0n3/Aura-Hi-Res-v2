@@ -178,6 +178,14 @@ class AutoRecoPlaylistWorker(
         // Weighted by recency: an artist heard in the last days outranks one from the all-time top.
         val topArtists = RecoTasteSeeds.rankArtists(seeds, { song -> song.artists.map { it.name } }, take = 8)
         val genreSnap = GenreCache.snapshot(context)
+        // Row 1412 (owner 2026-12-16: «todas las funciones que tengan que ver con música actúen inteligente así mismo»): what the AI
+        // proposes keeps the clusters of the user's recent listening (every style they really play, their language and faith; nothing
+        // in between), and the YouTube fallback keeps each seed's own profile. Stored knowledge only; unknown is never held against a song.
+        val fitKnowledge = SuggestionFit.storedKnowledge(context)
+        val tasteFit = SuggestionFit.profileOf(
+            tasteSongs.map { songEntry(it) }, genreSnap, knowledge = fitKnowledge, styleShare = SuggestionFit.TASTE_STYLE_SHARE,
+            taste = true,
+        )
         val topGenres = topArtists
             .mapNotNull { genreSnap[it.lowercase()] }
             .distinct()
@@ -248,11 +256,17 @@ class AutoRecoPlaylistWorker(
         //    as the taste-input filter above).
         val topArtistLower = topArtists.map { it.lowercase() }.toSet()
         val candidates = ArrayList<MediaMetadata>()
+        // Row 1437: what the fit held back, with the profile that held it, to re-offer when the list would fall below MIN_SONGS.
+        val fitDropped = LinkedHashMap<String, Pair<MediaMetadata, SuggestionFit.Profile>>()
         if (spec != null) {
             for (track in spec.tracks) {
                 val metadata = SongResolver.resolve(database, track.title, track.artist) ?: continue
                 if (metadata.id in excludeIds) continue
                 if (metadata.isDisliked(disliked)) continue
+                if (!SuggestionFit.fits(tasteFit, metaEntry(metadata))) {
+                    fitDropped.putIfAbsent(metadata.id, metadata to tasteFit)
+                    continue
+                }
                 if (candidates.any { it.id == metadata.id }) continue
                 candidates += metadata
             }
@@ -282,11 +296,21 @@ class AutoRecoPlaylistWorker(
                 excludeIds + resolved.map { it.id }.toSet(),
                 TARGET_SONGS - resolved.size,
                 disliked,
-            )
+                fitDropped,
+            ) { seed -> SuggestionFit.seedOrTaste(SuggestionFit.seedProfile(songEntry(seed), genreSnap, fitKnowledge), tasteFit) }
             for (meta in fallback) {
                 if (resolved.any { it.id == meta.id }) continue
                 resolved += meta
                 if (resolved.size >= TARGET_SONGS) break
+            }
+        }
+        // Row 1437 (owner 2026-12-16: nothing comes out thin because of the filter): below MIN_SONGS, the songs held back only by
+        // their LANGUAGE come back (never a known other style or faith), as in the weekly list (row 1430).
+        if (resolved.size < MIN_SONGS) {
+            for ((meta, fit) in fitDropped.values) {
+                if (resolved.size >= TARGET_SONGS) break
+                if (resolved.any { it.id == meta.id }) continue
+                if (SuggestionFit.fits(SuggestionFit.withoutLanguage(fit), metaEntry(meta))) resolved += meta
             }
         }
         if (resolved.isEmpty()) return // Total failure — keep the last good playlist.
@@ -341,22 +365,37 @@ class AutoRecoPlaylistWorker(
         excludeIds: Set<String>,
         target: Int,
         disliked: DislikeStore.Disliked,
+        /** Row 1437: what the fit held back here, with the profile that held it. */
+        fitDropped: MutableMap<String, Pair<MediaMetadata, SuggestionFit.Profile>>,
+        /** Row 1412: the profile the songs a seed brings must fit (its own, else the user's recent listening). */
+        fitOf: (iad1tya.echo.music.db.entities.Song) -> SuggestionFit.Profile,
     ): List<MediaMetadata> {
         if (target <= 0) return emptyList()
         val out = LinkedHashMap<String, MediaMetadata>()
         for (seed in tasteSongs) {
+            val fit = fitOf(seed)
             val related = runCatching {
                 YouTube.next(WatchEndpoint(videoId = seed.id)).getOrNull()?.items
             }.getOrNull().orEmpty()
             for (item in related) {
                 if (item.id in excludeIds) continue
                 if (disliked.songDisliked(item.id, item.title, item.artists.firstOrNull()?.name) || item.artists.any { it.id != null && it.id in disliked.artists }) continue
+                if (!SuggestionFit.fits(fit, SuggestionFit.Entry(item.title, item.artists.map { it.name }, item.album?.name))) {
+                    fitDropped.putIfAbsent(item.id, item.toMediaMetadata() to fit)
+                    continue
+                }
                 out.putIfAbsent(item.id, item.toMediaMetadata())
                 if (out.size >= target) return out.values.toList()
             }
         }
         return out.values.toList()
     }
+
+    /** Row 1412: a song as [SuggestionFit] reads it. */
+    private fun songEntry(song: iad1tya.echo.music.db.entities.Song) =
+        SuggestionFit.Entry(song.song.title, song.artists.map { it.name }, song.album?.title)
+
+    private fun metaEntry(meta: MediaMetadata) = SuggestionFit.Entry(meta.title, meta.artists.map { it.name }, meta.album?.title)
 
     /** Song/artist/album marked "No me gusta" — same three-way check as [iad1tya.echo.music.viewmodels.HomeViewModel]'s filterDisliked, for a DB [Song]. */
     private fun iad1tya.echo.music.db.entities.Song.isDisliked(d: DislikeStore.Disliked): Boolean =
@@ -381,6 +420,9 @@ class AutoRecoPlaylistWorker(
 
         /** Size of the rebuilt playlist. */
         private const val TARGET_SONGS = 20
+
+        /** Row 1437: below this many songs the list takes back what only its language held out (the weekly list's minimum). */
+        private const val MIN_SONGS = 10
 
         /** How many songs each DB query (a window's most played / liked) reads before [RecoTasteSeeds] caps them. */
         private const val TASTE_SONGS_PER_SOURCE = 20

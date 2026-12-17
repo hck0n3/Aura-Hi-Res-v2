@@ -943,9 +943,14 @@ fun NavGraphBuilder.navigationBuilder(
         // Own plain window (YouTubeLoginActivity) — the in-app login page rendered blank on the owner's Galaxy.
         val context = androidx.compose.ui.platform.LocalContext.current
         androidx.compose.runtime.LaunchedEffect(Unit) {
-            context.startActivity(
-                android.content.Intent(context, iad1tya.echo.music.ui.screens.YouTubeLoginActivity::class.java),
-            )
+            // Guest mode: never signed in (the WebView's cookies are the owner's), from whichever screen this was opened.
+            if (iad1tya.echo.music.utils.GuestProfile.active) {
+                android.widget.Toast.makeText(context, context.getString(iad1tya.echo.music.R.string.guest_not_available), android.widget.Toast.LENGTH_SHORT).show()
+            } else {
+                context.startActivity(
+                    android.content.Intent(context, iad1tya.echo.music.ui.screens.YouTubeLoginActivity::class.java),
+                )
+            }
             navController.navigateUp()
         }
     }

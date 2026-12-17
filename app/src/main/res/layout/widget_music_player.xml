@@ -1,150 +1,280 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!--
+  Music player widget, Option C «Editorial» (owner 2026-12-16, mockup Widgets2 «Opción C — Editorial»): a solid dark card
+  in the cover's colour, the round cover inside the progress ring, a small accent label, a very large title, the time
+  «1:41 / 4:12» and the controls. At 4x4 (EchoMusicWidgetManager.showsQueue) the numbered rows 02-05 list what plays next.
+  Every view id here is read by EchoMusicWidgetManager (guard: WidgetLayoutIdsGuardTest).
+-->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@android:id/background"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:orientation="horizontal"
-    android:background="@drawable/widget_background"
-    android:padding="16dp"
-    android:gravity="center_vertical"
+    android:layout_height="match_parent"
+    android:background="@drawable/aura_widget_glass"
     android:theme="@style/Theme.Widget.echomusic">
 
-    <!-- Album Art Section (Left) -->
+    <!-- The card: tinted with the cover's dark colour on every full render -->
     <ImageView
-        android:id="@+id/widget_album_art"
-        android:layout_width="88dp"
-        android:layout_height="88dp"
-        android:scaleType="centerCrop"
-        android:src="@mipmap/ic_launcher"
-        android:contentDescription="@string/album_art" />
+        android:id="@+id/widget_card_bg"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="fitXY"
+        android:src="@drawable/aura_widget_card"
+        android:contentDescription="@null" />
 
-    <!-- Right Content Column -->
     <LinearLayout
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:layout_weight="1"
-        android:layout_marginStart="16dp"
-        android:orientation="vertical">
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:padding="14dp"
+        android:gravity="center_vertical">
 
-        <!-- Top Row: Song Info -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:layout_marginBottom="12dp">
-
-            <TextView
-                android:id="@+id/widget_song_title"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/not_playing"
-                android:textSize="16sp"
-                android:textStyle="bold"
-                android:textColor="@color/widget_text_primary"
-                android:maxLines="1"
-                android:ellipsize="end" />
-
-            <TextView
-                android:id="@+id/widget_artist_name"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/tap_to_play"
-                android:textSize="13sp"
-                android:textColor="@color/widget_text_secondary"
-                android:maxLines="1"
-                android:ellipsize="end"
-                android:layout_marginTop="2dp" />
-        </LinearLayout>
-
-        <!-- Middle Row: Interactive Elements -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:baselineAligned="false" android:orientation="horizontal"
+            android:orientation="horizontal"
+            android:baselineAligned="false"
             android:gravity="center_vertical">
 
-            <!-- Like Button -->
+            <!-- The round cover (opens the app) inside the progress ring -->
             <FrameLayout
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:background="@drawable/widget_like_button_bg">
-
-                <ImageButton
-                    android:id="@+id/widget_like_button"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:padding="12dp"
-                    android:scaleType="fitCenter"
-                    android:background="@android:color/transparent"
-                    android:src="@drawable/ic_widget_heart_outline_nav"
-                    android:contentDescription="@string/like" />
-            </FrameLayout>
-
-            <!-- Previous -->
-            <ImageButton
-                android:id="@+id/widget_prev_button"
-                android:layout_width="44dp"
-                android:layout_height="44dp"
-                android:layout_marginStart="6dp"
-                android:padding="10dp"
-                android:scaleType="fitCenter"
-                android:background="@android:color/transparent"
-                android:src="@drawable/ic_widget_skip_previous"
-                android:contentDescription="@string/previous" />
-
-            <!-- Play/Pause Container -->
-            <FrameLayout
-                android:id="@+id/widget_play_pause_container"
-                android:layout_width="0dp"
-                android:layout_height="48dp"
-                android:layout_weight="1"
-                android:layout_marginStart="6dp"
-                android:background="@drawable/widget_play_pill_bg">
+                android:layout_width="96dp"
+                android:layout_height="96dp">
 
                 <ImageView
-                    android:id="@+id/widget_play_pause"
-                    android:layout_width="28dp"
-                    android:layout_height="28dp"
+                    android:id="@+id/widget_progress_track"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/aura_widget_ring_track"
+                    android:contentDescription="@null" />
+
+                <ImageView
+                    android:id="@+id/widget_progress_fill"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:rotation="-90"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/aura_widget_ring_fill"
+                    android:contentDescription="@null" />
+
+                <ImageView
+                    android:id="@+id/widget_album_art"
+                    android:layout_width="78dp"
+                    android:layout_height="78dp"
                     android:layout_gravity="center"
-                    android:src="@drawable/ic_widget_play"
-                    android:contentDescription="@string/play_pause" />
+                    android:scaleType="centerCrop"
+                    android:src="@drawable/aura_widget_vinyl_label"
+                    android:contentDescription="@string/album_art" />
             </FrameLayout>
 
-            <!-- Next -->
-            <ImageButton
-                android:id="@+id/widget_next_button"
-                android:layout_width="44dp"
-                android:layout_height="44dp"
-                android:layout_marginStart="6dp"
-                android:padding="10dp"
-                android:scaleType="fitCenter"
-                android:background="@android:color/transparent"
-                android:src="@drawable/ic_widget_skip_next"
-                android:contentDescription="@string/next" />
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginStart="14dp"
+                android:orientation="vertical">
 
+                <!-- «REPRODUCIENDO · 01»: the « · 01» part only at 4x4, where the rows below are 02-05 -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/widget_now_label"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/now_playing"
+                        android:textAllCaps="true"
+                        android:letterSpacing="0.14"
+                        android:fontFamily="monospace"
+                        android:textStyle="bold"
+                        android:textSize="10sp"
+                        android:textColor="@color/aura_widget_teal"
+                        android:maxLines="1" />
+
+                    <TextView
+                        android:id="@+id/widget_now_index"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text=" · 01"
+                        android:letterSpacing="0.14"
+                        android:fontFamily="monospace"
+                        android:textStyle="bold"
+                        android:textSize="10sp"
+                        android:textColor="@color/aura_widget_teal"
+                        android:maxLines="1"
+                        android:visibility="gone" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/widget_song_title"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="@string/not_playing"
+                    android:fontFamily="sans-serif-black"
+                    android:letterSpacing="-0.02"
+                    android:lineSpacingMultiplier="0.9"
+                    android:textSize="22sp"
+                    android:textColor="@color/aura_widget_ink"
+                    android:maxLines="1"
+                    android:ellipsize="end" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical">
+
+                    <TextView
+                        android:id="@+id/widget_artist_name"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/tap_to_play"
+                        android:textSize="12sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/aura_widget_ink_secondary"
+                        android:maxLines="1"
+                        android:ellipsize="end" />
+
+                    <!-- «1:41 / 4:12», moved by the same 1 Hz partial update as the ring -->
+                    <TextView
+                        android:id="@+id/widget_time"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:fontFamily="monospace"
+                        android:textSize="11sp"
+                        android:textColor="@color/aura_widget_ink"
+                        android:maxLines="1" />
+                </LinearLayout>
+
+                <!-- Controls: previous, play/pause, next, like -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="40dp"
+                    android:layout_marginTop="6dp"
+                    android:orientation="horizontal"
+                    android:baselineAligned="false"
+                    android:gravity="center_vertical">
+
+                    <ImageButton
+                        android:id="@+id/widget_prev_button"
+                        android:layout_width="32dp"
+                        android:layout_height="32dp"
+                        android:padding="9dp"
+                        android:scaleType="fitCenter"
+                        android:background="@drawable/aura_widget_ink_circle"
+                        android:src="@drawable/aura_widget_ic_prev"
+                        android:contentDescription="@string/previous" />
+
+                    <FrameLayout
+                        android:id="@+id/widget_play_pause_container"
+                        android:layout_width="40dp"
+                        android:layout_height="40dp"
+                        android:layout_marginStart="8dp"
+                        android:layout_marginEnd="8dp"
+                        android:background="@drawable/aura_widget_play_circle">
+
+                        <ImageView
+                            android:id="@+id/widget_play_pause"
+                            android:layout_width="18dp"
+                            android:layout_height="18dp"
+                            android:layout_gravity="center"
+                            android:src="@drawable/aura_widget_ic_play"
+                            android:contentDescription="@string/play_pause" />
+                    </FrameLayout>
+
+                    <ImageButton
+                        android:id="@+id/widget_next_button"
+                        android:layout_width="32dp"
+                        android:layout_height="32dp"
+                        android:padding="9dp"
+                        android:scaleType="fitCenter"
+                        android:background="@drawable/aura_widget_ink_circle"
+                        android:src="@drawable/aura_widget_ic_next"
+                        android:contentDescription="@string/next" />
+
+                    <FrameLayout
+                        android:layout_width="0dp"
+                        android:layout_height="1dp"
+                        android:layout_weight="1" />
+
+                    <ImageButton
+                        android:id="@+id/widget_like_button"
+                        android:layout_width="32dp"
+                        android:layout_height="32dp"
+                        android:padding="8dp"
+                        android:scaleType="fitCenter"
+                        android:background="@drawable/aura_widget_ink_circle"
+                        android:src="@drawable/aura_widget_ic_heart_outline"
+                        android:contentDescription="@string/like" />
+                </LinearLayout>
+            </LinearLayout>
         </LinearLayout>
 
-        <!-- Bottom Row: Progress Bar -->
-        <FrameLayout
+        <!-- 4x4 only: what plays next, numbered 02-05 (hidden at the other sizes; overflowing rows are clipped, never the controls) -->
+        <LinearLayout
+            android:id="@+id/widget_queue_section"
             android:layout_width="match_parent"
-            android:layout_height="6dp"
-            android:layout_marginTop="12dp">
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:layout_marginTop="14dp"
+            android:orientation="vertical"
+            android:visibility="gone">
 
-            <ImageView
-                android:id="@+id/widget_progress_track"
+            <FrameLayout
                 android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:src="@drawable/widget_progress_track"
-                android:scaleType="fitXY" />
+                android:layout_height="1dp"
+                android:background="@drawable/aura_widget_divider" />
 
-            <ImageView
-                android:id="@+id/widget_progress_fill"
+            <TextView
                 android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:src="@drawable/widget_progress_clip"
-                android:scaleType="fitXY" />
-        </FrameLayout>
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="@string/queue"
+                android:textAllCaps="true"
+                android:letterSpacing="0.14"
+                android:fontFamily="monospace"
+                android:textSize="10sp"
+                android:textColor="@color/aura_widget_ink_muted"
+                android:maxLines="1" />
 
+            <LinearLayout
+                android:id="@+id/widget_queue_row_1"
+                style="@style/AuraWidgetQueueRow">
+                <TextView android:id="@+id/widget_queue_row_1_number" style="@style/AuraWidgetQueueNumber" android:text="02" />
+                <TextView android:id="@+id/widget_queue_row_1_title" style="@style/AuraWidgetQueueTitle" />
+                <TextView android:id="@+id/widget_queue_row_1_artist" style="@style/AuraWidgetQueueArtist" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/widget_queue_row_2"
+                style="@style/AuraWidgetQueueRow">
+                <TextView android:id="@+id/widget_queue_row_2_number" style="@style/AuraWidgetQueueNumber" android:text="03" />
+                <TextView android:id="@+id/widget_queue_row_2_title" style="@style/AuraWidgetQueueTitle" />
+                <TextView android:id="@+id/widget_queue_row_2_artist" style="@style/AuraWidgetQueueArtist" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/widget_queue_row_3"
+                style="@style/AuraWidgetQueueRow">
+                <TextView android:id="@+id/widget_queue_row_3_number" style="@style/AuraWidgetQueueNumber" android:text="04" />
+                <TextView android:id="@+id/widget_queue_row_3_title" style="@style/AuraWidgetQueueTitle" />
+                <TextView android:id="@+id/widget_queue_row_3_artist" style="@style/AuraWidgetQueueArtist" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/widget_queue_row_4"
+                style="@style/AuraWidgetQueueRow">
+                <TextView android:id="@+id/widget_queue_row_4_number" style="@style/AuraWidgetQueueNumber" android:text="05" />
+                <TextView android:id="@+id/widget_queue_row_4_title" style="@style/AuraWidgetQueueTitle" />
+                <TextView android:id="@+id/widget_queue_row_4_artist" style="@style/AuraWidgetQueueArtist" />
+            </LinearLayout>
+        </LinearLayout>
     </LinearLayout>
 
-</LinearLayout>
+</FrameLayout>

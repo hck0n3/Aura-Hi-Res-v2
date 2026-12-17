@@ -1,5 +1,9 @@
 package iad1tya.echo.music.ui.newui
 
+import iad1tya.echo.music.ui.component.DefaultDialog
+import androidx.compose.material3.TextButton
+import iad1tya.echo.music.applicationScope
+import kotlinx.coroutines.launch
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
 import iad1tya.echo.music.utils.rememberLeanMode
@@ -976,6 +980,10 @@ fun AuraArtistScreen(
                                     ),
                                 )
                             } else emptyList()
+                            // Row 1608 (owner 2026-12-17): «No recomendar» on a YouTube artist — warns first (the player's
+                            // warning, row 1604), then hides the artist for good and takes back its likes, albums and follow.
+                            var dropLiked by remember { mutableStateOf<Int?>(null) }
+                            val dropId = viewModel.artistId.takeIf { it.startsWith("UC") && !isGuest }
                             AuraArtistEditorialActions(
                                 actions = actions,
                                 subscribed = subscribed,
@@ -983,7 +991,47 @@ fun AuraArtistScreen(
                                     ActionLog.tap(ActionId.ART_SUBSCRIBE)
                                     viewModel.toggleSubscription()
                                 },
+                                onDoNotRecommend = dropId?.let { id ->
+                                    {
+                                        ActionLog.tap(ActionId.ART_DO_NOT_RECOMMEND)
+                                        coroutineScope.launch {
+                                            dropLiked = iad1tya.echo.music.dislike.ArtistDrop.likedSongCount(database, id, artistName.orEmpty())
+                                        }
+                                    }
+                                },
                             )
+                            if (dropId != null) dropLiked?.let { liked ->
+                                DefaultDialog(
+                                    onDismiss = { dropLiked = null },
+                                    title = { Text(text = stringResource(R.string.do_not_recommend)) },
+                                    content = {
+                                        Text(
+                                            text = stringResource(R.string.do_not_recommend_artist_desc) + ". " +
+                                                pluralStringResource(R.plurals.do_not_recommend_drop_artist, liked, liked, artistName.orEmpty()),
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            modifier = Modifier.padding(horizontal = 18.dp),
+                                        )
+                                    },
+                                    buttons = {
+                                        TextButton(onClick = { dropLiked = null }) {
+                                            Text(text = stringResource(android.R.string.cancel))
+                                        }
+                                        TextButton(
+                                            onClick = {
+                                                ActionLog.tap(ActionId.ART_DO_NOT_RECOMMEND_CONFIRM)
+                                                dropLiked = null
+                                                val name = artistName.orEmpty()
+                                                context.applicationScope.launch {
+                                                    iad1tya.echo.music.dislike.DislikeStoreEntryPoint.get(context).dislikeArtist(dropId)
+                                                    iad1tya.echo.music.dislike.ArtistDrop.apply(database, dropId, name)
+                                                }
+                                            },
+                                        ) {
+                                            Text(text = stringResource(android.R.string.ok))
+                                        }
+                                    },
+                                )
+                            }
                         } else Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -2001,7 +2049,9 @@ private fun AuraArtistHero(
             val heroHaze = remember { HazeState() }
             // Lean mode (registry 395): no blur sampling, a smaller decode — the hero keeps its scrim and its dissolve.
             val lean = rememberLeanMode()
-            Box(modifier = Modifier.fillMaxSize().then(if (lean) Modifier else Modifier.hazeSource(heroHaze))) {
+            // Row 1383: the «light effects» tier drops the hero band's blur too (the scrim and the dissolve stay).
+            val heroBlurOff = lean || iad1tya.echo.music.utils.rememberAuraLightTier()
+            Box(modifier = Modifier.fillMaxSize().then(if (heroBlurOff) Modifier else Modifier.hazeSource(heroHaze))) {
                 // Row 1298 third review: once the photo's own picture is on screen, the press's picture leaves for good.
                 var photoShown by remember { mutableStateOf(false) }
                 AuraCover(
@@ -2049,7 +2099,7 @@ private fun AuraArtistHero(
                         alpha = (scrolled / topBlurStripPx.coerceAtLeast(1f)).coerceIn(0f, 1f)
                     }
                     .then(
-                        if (lean) {
+                        if (heroBlurOff) {
                             Modifier
                         } else if (!blurMovingMedia && backgroundVideoUrl != null && showBackgroundVideo) {
                             // Row 876: a hero that never scrolls away must not re-blur every video frame (rule 7).
@@ -2630,6 +2680,7 @@ internal fun auraArtistOpenSectionAll(
         .takeIf { sectionItems.any { item -> item is AlbumItem } && ownShelf }
         .orEmpty()
     ArtistSectionBuffer.appleAdditions = ArtistExtraSources.additionsFor(section.title, artistExtras).takeIf { ownShelf }.orEmpty()
+    ArtistSectionBuffer.appleOrder = ArtistExtraSources.appleOrderFor(section.title, artistExtras).takeIf { ownShelf }.orEmpty()
     // Row 1286: the list these additions go with — another list of his (or this one opened without them) reads the page's own. Review:
     // by its browse id AND params (his Albums and Singles share the browse id).
     ArtistSectionBuffer.additionsKnown = artistExtras != null

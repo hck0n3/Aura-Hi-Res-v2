@@ -68,10 +68,32 @@ class CrossfadeHeadroomTest {
     fun `the fade loop applies it to both players`() {
         val xf = File(root, "app/src/main/kotlin/com/music/echo/playback/CrossfadeEngine.kt").readText()
         assertTrue(xf.contains("val xfPeak = if (safeVolumeEnabledHint) CrossfadeMath.LIMITED_PEAK_LINEAR else 1f"))
-        val loop = xf.substringAfter("val fadeOut = crossfadeGains(curve, outP).second")
+        val loop = xf.substringAfter("val fadeOut = CrossfadeMath.softLanding(crossfadeGains(curve, outP).second, outP) // row 1597")
         assertTrue(loop.trimStart().startsWith("val xfHeadroom = CrossfadeMath.overlapHeadroom(fadeIn, fadeOut, xfPeak)"))
         assertTrue(xf.contains("player.volume = startVolume * fadeIn * xfHeadroom * sleepFadeGain"))
         assertTrue(xf.contains("fp?.volume = startVolume * fadeOut * xfHeadroom * sleepFadeGain"))
         assertTrue("the old fixed 1.0 is gone", !xf.contains("val xfHeadroom = 1f"))
+    }
+
+    @Test
+    fun `row 1597 - the leaving song lands softly on silence and nothing changes before the landing`() {
+        for (curve in 0..8) {
+            for (k in 0..60) {
+                val p = k / 100f
+                val g = CrossfadeMath.getGains(curve, p).second
+                assertEquals(g, CrossfadeMath.softLanding(g, p), 1e-6f)
+            }
+        }
+        val c4 = { p: Float -> CrossfadeMath.softLanding(CrossfadeMath.getGains(4, p).second, p) }
+        assertEquals(0f, c4(1f), 1e-6f)
+        var prev = c4(0.6f)
+        for (k in 61..100) {
+            val now = c4(k / 100f)
+            assertTrue("never rises", now <= prev + 1e-6f)
+            prev = now
+        }
+        // The last step is tiny: no cliff at the end.
+        assertTrue(c4(0.99f) < 0.005f)
+        assertTrue("well under the bare cosine near the end", c4(0.9f) < CrossfadeMath.getGains(4, 0.9f).second * 0.5f)
     }
 }

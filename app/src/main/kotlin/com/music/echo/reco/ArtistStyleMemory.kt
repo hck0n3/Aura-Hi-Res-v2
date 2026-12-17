@@ -58,7 +58,7 @@ object ArtistStyleMemory {
         part.substring(0, i) to n
     }.toMap()
 
-    private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private fun prefs(context: Context) = context.getSharedPreferences(iad1tya.echo.music.utils.GuestProfile.prefsName(PREFS), Context.MODE_PRIVATE)
 
     private const val SCHEMA_KEY = "__schema"
 

@@ -9,6 +9,9 @@ import iad1tya.echo.music.db.entities.EnhancedShuffleContextEntity
 import iad1tya.echo.music.db.entities.EnhancedShufflePlayedEntity
 import iad1tya.echo.music.extensions.metadata
 import iad1tya.echo.music.extensions.toMediaItem
+import iad1tya.echo.music.playback.commitPendingManualChange
+import iad1tya.echo.music.playback.seekToNextSongManually
+import iad1tya.echo.music.playback.seekToPreviousSongManually
 import iad1tya.echo.music.models.MediaMetadata
 import iad1tya.echo.music.playback.MusicService
 import iad1tya.echo.music.playback.queues.ListQueue
@@ -247,6 +250,8 @@ class DeviceSyncEngine(private val service: MusicService) : DeviceSyncHub.Contro
                 // A typed code wins; otherwise the license pairs the buyer's devices on its own.
                 val normalized = SyncCode.normalize(code)
                 val (groupId, by) = when {
+                    // Guest mode: never paired, so nothing the guest does reaches the owner's other devices.
+                    iad1tya.echo.music.utils.GuestProfile.active -> null to DeviceSyncHub.PairedBy.None
                     normalized != null -> SyncCode.groupId(normalized) to DeviceSyncHub.PairedBy.Code
                     auto.toBoolean() && autoGroup.isNotEmpty() -> autoGroup to DeviceSyncHub.PairedBy.License
                     else -> null to DeviceSyncHub.PairedBy.None
@@ -624,9 +629,10 @@ class DeviceSyncEngine(private val service: MusicService) : DeviceSyncHub.Contro
             "pause" -> onMain { service.player.pause() }
             "next" -> onMain {
                 val p = service.player
-                if (p.hasNextMediaItem()) p.seekToNext() else armPendingNext(p)
+                service.commitPendingManualChange() // row 1341
+                if (p.hasNextMediaItem()) service.seekToNextSongManually() else armPendingNext(p) // row 1307
             }
-            "prev" -> onMain { if (!service.seekToSongBeforeQueue(restartsPastThreshold = true)) service.player.seekToPrevious() } // Row 988
+            "prev" -> onMain { if (!service.seekToSongBeforeQueue(restartsPastThreshold = true)) service.seekToPreviousSongManually() } // Rows 988, 1307
             "seek" -> args.long("positionMs")?.let { p -> onMain { service.player.seekTo(p) } }
             // Owner 2026-10-31: «toqué el no me gusta en mi cel mientras sonaba en la tablet… la tablet registró el no me gusta pero no
             // hizo lo que hace». The song is judged where it PLAYS: this device does the whole thing (remember it, drop it from the

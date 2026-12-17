@@ -14,9 +14,14 @@ import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
  *
  * Owner 2026-12-14 («necesito que arregles esos cortes»; his log: FETCH 403 on a link resolved moments before, then
  * ERR_BR=expired_403 and ~2 s of silence, once 38 s after the refusal, when the preloaded buffer ran dry): when
- * [dropDeadUrl] forgets the link, that load is retried ONCE, at once, so the resolver hands it a fresh link while the
- * buffered audio keeps playing. Any other refusal is fatal at once and onPlayerError refreshes the URL (bounded by
+ * [dropDeadUrl] forgets the link, that load is retried at once, so the resolver hands it a fresh link while the
+ * buffered audio keeps playing (row 1612: up to [MAX_IN_PLACE_REFRESHES] times, see below). Any other refusal is fatal at once and onPlayerError refreshes the URL (bounded by
  * MAX_RETRY_PER_SONG). Every other error keeps the default behaviour.
+ *
+ * Row 1612 (owner 2026-12-16, beta6 log: C3XpZz4HH1U's ANDROID_VR link refused, the in-place refresh gave IOS, IOS refused
+ * too; that second refusal was fatal, surfaced only when the 384 KB head ran dry 23 s later, and the audio cut ~1 s until
+ * VISIONOS played): each refused link gets its in-place refresh, up to [MAX_IN_PLACE_REFRESHES] in a row, so the cascade
+ * (ANDROID_VR, IOS, VISIONOS, WEB_REMIX) is walked while the buffered audio keeps playing.
  */
 internal class StreamLoadErrorPolicy(
     private val dropDeadUrl: (key: String) -> Boolean = { false },
@@ -33,9 +38,12 @@ internal class StreamLoadErrorPolicy(
         private val DEAD_URL_CODES = setOf(403, 410)
         private const val MAX_CAUSE_DEPTH = 8
 
-        /** True only for the FIRST refusal of a load whose link [dropDeadUrl] actually forgot. */
+        /** Row 1612: in-place refreshes per run of refusals; each refused client is noted, so each refresh asks the next one. */
+        const val MAX_IN_PLACE_REFRESHES = 3
+
+        /** True for the first [MAX_IN_PLACE_REFRESHES] refusals of a load whose link [dropDeadUrl] actually forgot. */
         fun refreshesDeadUrl(errorCount: Int, key: String?, dropDeadUrl: (String) -> Boolean): Boolean =
-            errorCount == 1 && key != null && dropDeadUrl(key)
+            errorCount in 1..MAX_IN_PLACE_REFRESHES && key != null && dropDeadUrl(key)
 
         /** The first dead-URL HTTP status found in [error]'s cause chain, or null. */
         fun deadResponseCodeIn(error: Throwable, responseCodeOf: (Throwable) -> Int?): Int? {

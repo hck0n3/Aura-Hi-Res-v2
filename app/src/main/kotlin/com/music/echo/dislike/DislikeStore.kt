@@ -90,6 +90,27 @@ class DislikeStore @Inject constructor(
         it.copy(softSongs = it.softSongs + songId, softArtists = if (artistKey == null) it.softArtists else it.softArtists + artistKey)
     }
 
+    /**
+     * Row 1605 (owner 2026-12-17: «que lo guarde … en las copias de seguridad para que así no se lo vuelva a recomendar»): a
+     * restored backup's hidden lists join this device's — never replace them, so a restore never brings anything back.
+     */
+    suspend fun backupJson(): String? = snapshot().takeUnless { it.isEmpty && it.songKeys.isEmpty() }?.let { toJson(it) }
+
+    suspend fun mergeFromBackup(json: String) {
+        val restored = parse(json)
+        mutate { live ->
+            Disliked(
+                songs = live.songs + restored.songs,
+                artists = live.artists + restored.artists,
+                albums = live.albums + restored.albums,
+                playlists = live.playlists + restored.playlists,
+                softSongs = live.softSongs + restored.softSongs,
+                softArtists = live.softArtists + restored.softArtists,
+                songKeys = restored.songKeys + live.songKeys,
+            )
+        }
+    }
+
     private suspend fun mutate(block: (Disliked) -> Disliked) {
         context.dataStore.edit { prefs ->
             prefs[DislikedItemsKey] = toJson(block(parse(prefs[DislikedItemsKey])))

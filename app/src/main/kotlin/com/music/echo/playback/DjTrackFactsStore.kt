@@ -1,0 +1,99 @@
+package iad1tya.echo.music.playback
+
+import java.io.File
+
+/**
+ * Row 1470 («Transición DJ» profesional): what the DJ transition has measured about each song, kept on disk so every
+ * song is measured once, never on each play (AGENTS.md rule 7). One line per song, `<id>` then `key=value` fields
+ * separated by tabs (unknown keys are ignored, so a later field never breaks an older file), at most [CAP] lines,
+ * rewritten through a temporary file only when something changed. Nothing here is logged.
+ */
+object DjTrackFactsStore {
+    const val FILE_NAME = "dj_track_facts.tsv"
+
+    /** The same bound as the tail-silence memory (row 1260). */
+    const val CAP = 401
+
+    /**
+     * [durationMs]: the duration the song was measured on (0 = unknown). [leadMs]: leading digital silence (-1 = not
+     * measured). [relTailMs]: music end measured from the end of the stream ([iad1tya.echo.music.playback.audio.DjEdgeAnalysis],
+     * -1 = not measured). [hard] (row 1473): the song ends abruptly, 1/0, -1 = not measured.
+     * Row 1474 (beat matching), from the song's start (A) and from its end (Z): [bpmA]/[bpmZ] the tempo (-1 = not
+     * analysed, 0 = analysed, no steady beat); [beatA] a beat in media ms from the start, [beatZ] one in ms before the
+     * end; [barA]/[barZ] 1 when that beat is a downbeat. [hiResA] (row 1479): 1 when the song plays through a float
+     * route or above 48 kHz (never stretched: that would move it to the 16-bit chain), 0 when not, -1 = not measured.
+     */
+    data class Facts(
+        val durationMs: Long = 0L,
+        val leadMs: Long = -1L,
+        val relTailMs: Long = -1L,
+        val hard: Int = -1,
+        val bpmA: Double = -1.0,
+        val beatA: Long = -1L,
+        val barA: Int = 0,
+        val bpmZ: Double = -1.0,
+        val beatZ: Long = -1L,
+        val barZ: Int = 0,
+        val hiResA: Int = -1,
+    )
+
+    private val lock = Any()
+
+    /** A tempo with four decimals, locale-free (a comma decimal separator would break the file). */
+    private fun bpm(v: Double): String = if (v < 0.0) "-1" else java.math.BigDecimal(v).setScale(4, java.math.RoundingMode.HALF_UP).toPlainString()
+
+    fun encode(facts: Map<String, Facts>): String =
+        facts.entries
+            .filter { it.key.isNotBlank() && '\t' !in it.key && '\n' !in it.key && '=' !in it.key }
+            .take(CAP)
+            .joinToString("\n") { (id, f) ->
+                "$id\tdur=${f.durationMs}\tlead=${f.leadMs}\trel=${f.relTailMs}\thard=${f.hard}" +
+                    "\tbpmA=${bpm(f.bpmA)}\tbeatA=${f.beatA}\tbarA=${f.barA}\tbpmZ=${bpm(f.bpmZ)}\tbeatZ=${f.beatZ}\tbarZ=${f.barZ}\thiResA=${f.hiResA}"
+            }
+
+    fun decode(text: String): Map<String, Facts> {
+        val out = LinkedHashMap<String, Facts>()
+        for (line in text.lineSequence()) {
+            if (out.size >= CAP) break
+            val parts = line.split('\t')
+            val id = parts[0]
+            if (parts.size < 2 || id.isBlank() || '=' in id) continue
+            var f = Facts()
+            for (field in parts.drop(1)) {
+                val key = field.substringBefore('=', "")
+                val value = field.substringAfter('=', "").trim()
+                when (key) {
+                    "dur" -> value.toLongOrNull()?.let { f = f.copy(durationMs = it.coerceAtLeast(0L)) }
+                    "lead" -> value.toLongOrNull()?.let { f = f.copy(leadMs = it.coerceAtLeast(-1L)) }
+                    "rel" -> value.toLongOrNull()?.let { f = f.copy(relTailMs = it.coerceAtLeast(-1L)) }
+                    "hard" -> value.toIntOrNull()?.let { f = f.copy(hard = it.coerceIn(-1, 1)) }
+                    "bpmA" -> value.toDoubleOrNull()?.takeIf { it.isFinite() }?.let { f = f.copy(bpmA = it.coerceIn(-1.0, 400.0)) }
+                    "beatA" -> value.toLongOrNull()?.let { f = f.copy(beatA = it.coerceAtLeast(-1L)) }
+                    "barA" -> value.toIntOrNull()?.let { f = f.copy(barA = it.coerceIn(0, 1)) }
+                    "bpmZ" -> value.toDoubleOrNull()?.takeIf { it.isFinite() }?.let { f = f.copy(bpmZ = it.coerceIn(-1.0, 400.0)) }
+                    "beatZ" -> value.toLongOrNull()?.let { f = f.copy(beatZ = it.coerceAtLeast(-1L)) }
+                    "barZ" -> value.toIntOrNull()?.let { f = f.copy(barZ = it.coerceIn(0, 1)) }
+                    "hiResA" -> value.toIntOrNull()?.let { f = f.copy(hiResA = it.coerceIn(-1, 1)) }
+                }
+            }
+            out[id] = f
+        }
+        return out
+    }
+
+    fun read(file: File): Map<String, Facts> = synchronized(lock) {
+        if (!file.isFile) emptyMap() else decode(file.readText())
+    }
+
+    /** Rewrites [file] through a temporary one, so a kill mid-write leaves the previous complete file. */
+    fun write(file: File, facts: Map<String, Facts>) {
+        synchronized(lock) {
+            val tmp = File(file.parentFile, file.name + ".tmp")
+            tmp.writeText(encode(facts))
+            if (!tmp.renameTo(file)) {
+                file.delete()
+                tmp.renameTo(file)
+            }
+        }
+    }
+}

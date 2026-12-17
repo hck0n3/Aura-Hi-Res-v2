@@ -37,11 +37,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.PlainTooltip
-import androidx.compose.material3.TooltipAnchorPosition
-import androidx.compose.material3.TooltipBox
-import androidx.compose.material3.TooltipDefaults
-import androidx.compose.material3.rememberTooltipState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.darkColorScheme
@@ -113,9 +108,11 @@ import iad1tya.echo.music.constants.PlaylistEditLockKey
 import iad1tya.echo.music.constants.PlaylistSongSortDescendingKey
 import iad1tya.echo.music.constants.PlaylistSongSortType
 import iad1tya.echo.music.constants.PlaylistSongSortTypeKey
+import iad1tya.echo.music.constants.SmartMixIntroShownKey
 import iad1tya.echo.music.constants.SwipeToRemoveSongKey
 import iad1tya.echo.music.db.entities.Playlist
 import iad1tya.echo.music.db.entities.PlaylistSong
+import iad1tya.echo.music.db.entities.PlaylistSongMap
 import iad1tya.echo.music.extensions.move
 import iad1tya.echo.music.extensions.toMediaItem
 import iad1tya.echo.music.playback.ExoDownloadService
@@ -470,9 +467,26 @@ fun AuraLocalPlaylistScreen(
         )
     }
 
+    // Row 1440: the swipe's answer goes back to the swiped row (null = «Cancelar»); the question lives here so it outlives it.
+    // Row 1442: with the row as it is now (a sync may have re-inserted it while the question was open).
+    var swipeRemoval by remember { mutableStateOf<((PlaylistSongMap?, Boolean?) -> Unit)?>(null) }
+    val removeSwipedSong = iad1tya.echo.music.ui.component.rememberPlaylistSongRemover(
+        onRemove = { maps, alsoOnAccount ->
+            swipeRemoval?.invoke(maps.firstOrNull(), alsoOnAccount)
+            swipeRemoval = null
+        },
+        onCancel = {
+            swipeRemoval?.invoke(null, null)
+            swipeRemoval = null
+        },
+    )
+
     var showDeletePlaylistDialog by remember { mutableStateOf(false) }
+    val accountWritesAllowed = iad1tya.echo.music.ui.component.rememberAccountWritesAllowed()
     if (showDeletePlaylistDialog) {
-        val ytBrowseId = playlist?.playlist?.browseId
+        val listBrowseId = playlist?.playlist?.browseId
+        // Row 1440: the account option only when signed in and not the guest profile; otherwise this deletes from Aura only.
+        val ytBrowseId = listBrowseId?.takeIf { accountWritesAllowed }
 
         // Local delete only: removes the playlist from the app, never from YouTube. A SYNCED playlist
         // keeps its row as a tombstone (bookmarkedAt = null) instead of being deleted — the account
@@ -487,7 +501,11 @@ fun AuraLocalPlaylistScreen(
                     if (it.playlist.browseId != null && !alsoDeletedRemotely) {
                         update(it.playlist.copy(bookmarkedAt = null))
                     } else {
+                        // Row 1440: a saved list someone else owns leaves the account by being un-saved (as in PlaylistMenu).
+                        if (alsoDeletedRemotely && !it.playlist.isEditable && it.playlist.bookmarkedAt != null) update(it.playlist.toggleLike())
                         delete(it.playlist)
+                        // Row 1441: the songs it kept out of the sync need no remembering.
+                        iad1tya.echo.music.utils.PlaylistLocalRemovals.forgetList(context, it.playlist.id)
                     }
                 }
             }
@@ -507,10 +525,20 @@ fun AuraLocalPlaylistScreen(
 
                 // Local-only playlist: SAY SO. Without this the missing "delete from YouTube too"
                 // option reads as a broken dialog instead of what it is.
-                if (ytBrowseId == null) {
+                if (listBrowseId == null) {
                     Spacer(Modifier.height(8.dp))
                     Text(
                         text = stringResource(R.string.delete_playlist_only_local_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 18.dp),
+                    )
+                }
+                // Row 1443: a synced list while signed out (or in guest mode) says why there is no account option.
+                if (listBrowseId != null && ytBrowseId == null) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = stringResource(R.string.delete_playlist_sign_in_note),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 18.dp),
@@ -522,10 +550,12 @@ fun AuraLocalPlaylistScreen(
                     TextButton(
                         onClick = {
                             ActionLog.tap(ActionId.LPL_DELETE_ALSO_YOUTUBE)
+                            val ownList = playlist?.playlist?.isEditable != false
                             deletePlaylistLocally(true)
                             // Owner 2026-12-12: «le doy que sí y no lo elimina». popBackStack below clears this screen's view
                             // model, cancelling the request; the next sync then brought the list back.
-                            context.applicationScope.launch(Dispatchers.IO) {
+                            // Row 1440: only the owner's own list can be deleted on the account; a saved one was un-saved above.
+                            if (ownList) context.applicationScope.launch(Dispatchers.IO) {
                                 // Surface a remote failure: fire-and-forget made a YouTube rejection
                                 // look like success (the playlist vanished locally either way).
                                 YouTube.deletePlaylist(ytBrowseId).onFailure { e ->
@@ -777,59 +807,60 @@ fun AuraLocalPlaylistScreen(
                                 enhanced = enhanced,
                                 onEnhance = { enhanced = !enhanced },
                                 smartMixBuilding = smartMixBuilding,
-                                onSmartMix = if (editable) {
-                                    smartMix@{ heardIds, fallback ->
-                                        // Limitation: while this device controls another one, playQueue sends the queue there
-                                        // without its own order (playsInOwnOrder) or the suggestion marks, and returns before
-                                        // queueGeneration moves, so the check below cannot see a queue started there. No mix
-                                        // then: the ordinary shuffle goes to that device, as «Aleatorio» does; a mix that was
-                                        // already building is dropped.
-                                        if (iad1tya.echo.music.devicesync.RemotePlayback.active) {
+                                // Owner 2026-12-16 («cuando toco el aleatorio no me salen esas dos opciones»): every list on this
+                                // page offers the mix, not only the editable ones — a saved YouTube list or an Aura list too. The
+                                // suggestion's «+» stays only for a list the user can edit (SmartMixSource.canAdd).
+                                onSmartMix = smartMix@{ heardIds, fallback ->
+                                    // Limitation: while this device controls another one, playQueue sends the queue there
+                                    // without its own order (playsInOwnOrder) or the suggestion marks, and returns before
+                                    // queueGeneration moves, so the check below cannot see a queue started there. No mix
+                                    // then: the ordinary shuffle goes to that device, as «Aleatorio» does; a mix that was
+                                    // already building is dropped.
+                                    if (iad1tya.echo.music.devicesync.RemotePlayback.active) {
+                                        fallback()
+                                        return@smartMix
+                                    }
+                                    // The build can take a few seconds (online top-up): a queue the user started in the
+                                    // meantime wins, and the late mix is dropped.
+                                    val generationAtTap = playerConnection.service.queueGeneration
+                                    // Owner 2026-12-15 («cuando lo toco no dice cuál es la diferencia»): says what it does at
+                                    // the tap — the build can take seconds and its own notice only came once it was ready.
+                                    val tapNotice = context.getString(R.string.smart_mix_desc)
+                                    coroutineScope.launch { snackbarHostState.showSnackbar(tapNotice) }
+                                    viewModel.buildSmartMix(songs, heardIds, playerConnection.service::isSongFullyCached) { items, suggestions ->
+                                        if (playerConnection.service.queueGeneration != generationAtTap) return@buildSmartMix
+                                        if (iad1tya.echo.music.devicesync.RemotePlayback.active) return@buildSmartMix
+                                        if (items.isEmpty()) {
+                                            // Every song of the list was heard in this lap: the ordinary shuffle decides.
+                                            Toast.makeText(context, R.string.smart_mix_too_few, Toast.LENGTH_SHORT).show()
                                             fallback()
-                                            return@smartMix
-                                        }
-                                        // The build can take a few seconds (online top-up): a queue the user started in the
-                                        // meantime wins, and the late mix is dropped.
-                                        val generationAtTap = playerConnection.service.queueGeneration
-                                        // Owner 2026-12-15 («cuando lo toco no dice cuál es la diferencia»): says what it does at
-                                        // the tap — the build can take seconds and its own notice only came once it was ready.
-                                        val tapNotice = context.getString(R.string.smart_mix_desc)
-                                        coroutineScope.launch { snackbarHostState.showSnackbar(tapNotice) }
-                                        viewModel.buildSmartMix(songs, heardIds, playerConnection.service::isSongFullyCached) { items, suggestions ->
-                                            if (playerConnection.service.queueGeneration != generationAtTap) return@buildSmartMix
-                                            if (iad1tya.echo.music.devicesync.RemotePlayback.active) return@buildSmartMix
-                                            if (items.isEmpty()) {
-                                                // Every song of the list was heard in this lap: the ordinary shuffle decides.
-                                                Toast.makeText(context, R.string.smart_mix_too_few, Toast.LENGTH_SHORT).show()
-                                                fallback()
-                                            } else if (suggestions == 0) {
-                                                // Then items = the unheard own songs: too few of them for one slot (K = 0, no
-                                                // suggestion was looked for), or none was found.
-                                                val reason = if (SmartMixWeave.suggestionCount(items.size) == 0) {
-                                                    R.string.smart_mix_too_few
-                                                } else {
-                                                    R.string.smart_mix_none
-                                                }
-                                                Toast.makeText(context, reason, Toast.LENGTH_SHORT).show()
-                                                fallback()
+                                        } else if (suggestions == 0) {
+                                            // Then items = the unheard own songs: too few of them for one slot (K = 0, no
+                                            // suggestion was looked for), or none was found.
+                                            val reason = if (SmartMixWeave.suggestionCount(items.size) == 0) {
+                                                R.string.smart_mix_too_few
                                             } else {
-                                                // Plays in its own order: playQueue turns shuffle off for it (playsInOwnOrder),
-                                                // only when it plays here, without touching the remembered shuffle.
-                                                playerConnection.playQueue(
-                                                    SmartMix.queue(current.playlist.name, items, current.id),
-                                                )
-                                                // Owner 2026-12-06: «que avise de qué hace, para que el usuario sepa que no es lo
-                                                // mismo» que «Aleatorio». Once per start; the two fallbacks above say their own. A
-                                                // snackbar, not a toast: Android 12+ cuts a toast to two lines and this text is longer.
-                                                val notice = context.getString(R.string.smart_mix_started)
-                                                coroutineScope.launch {
-                                                    snackbarHostState.currentSnackbarData?.dismiss()
-                                                    snackbarHostState.showSnackbar(notice, duration = SnackbarDuration.Long)
-                                                }
+                                                R.string.smart_mix_none
+                                            }
+                                            Toast.makeText(context, reason, Toast.LENGTH_SHORT).show()
+                                            fallback()
+                                        } else {
+                                            // Plays in its own order: playQueue turns shuffle off for it (playsInOwnOrder),
+                                            // only when it plays here, without touching the remembered shuffle.
+                                            playerConnection.playQueue(
+                                                SmartMix.queue(current.playlist.name, items, current.id),
+                                            )
+                                            // Owner 2026-12-06: «que avise de qué hace, para que el usuario sepa que no es lo
+                                            // mismo» que «Aleatorio». Once per start; the two fallbacks above say their own. A
+                                            // snackbar, not a toast: Android 12+ cuts a toast to two lines and this text is longer.
+                                            val notice = context.getString(R.string.smart_mix_started)
+                                            coroutineScope.launch {
+                                                snackbarHostState.currentSnackbarData?.dismiss()
+                                                snackbarHostState.showSnackbar(notice, duration = SnackbarDuration.Long)
                                             }
                                         }
                                     }
-                                } else null,
+                                },
                                 onMenu = {
                                     menuState.show {
                                         AuraLocalPlaylistMenuHost(
@@ -922,17 +953,17 @@ fun AuraLocalPlaylistScreen(
                 ReorderableItem(state = reorderableState, key = song.map.id) {
                     val currentItem by rememberUpdatedState(song)
 
-                    fun deleteFromPlaylist() {
+                    fun deleteFromPlaylist(alsoOnAccount: Boolean, target: PlaylistSongMap) {
                         // Captured BEFORE the delete below mutates/removes the row, so Undo can
                         // re-insert the same songId at the same local position. Since row 345 the Undo also
                         // puts the song back in the YouTube copy (RemotePlaylistEdits.restoreInBackground).
-                        val removedMap = currentItem.map
+                        val removedMap = target
                         database.transaction {
                             // Row 343: remove on YouTube too (setVideoId from the row, or resolved remotely) and
-                            // stamp the edit so an in-flight sync does not put the song back.
-                            iad1tya.echo.music.utils.RemotePlaylistEdits.removeInBackground(this, listOf(removedMap))
-                            move(currentItem.map.playlistId, currentItem.map.position, Int.MAX_VALUE)
-                            delete(currentItem.map.copy(position = Int.MAX_VALUE))
+                            // stamp the edit so an in-flight sync does not put the song back. Row 1440: only when chosen.
+                            iad1tya.echo.music.utils.RemotePlaylistEdits.removeInBackground(this, listOf(removedMap), alsoOnAccount, context)
+                            move(target.playlistId, target.position, Int.MAX_VALUE)
+                            delete(target.copy(position = Int.MAX_VALUE))
                             playlist?.playlist?.let { update(it.copy(lastUpdateTime = LocalDateTime.now())) }
                         }
                         coroutineScope.launch {
@@ -942,13 +973,21 @@ fun AuraLocalPlaylistScreen(
                                 duration = SnackbarDuration.Short,
                             )
                             if (result == SnackbarResult.ActionPerformed) {
-                                // Row 345: the removal already reached YouTube, so the undo must too — or the next
-                                // sync takes the song out again. The old entry id is gone; the next sync refills it.
-                                val restored = removedMap.copy(id = 0, setVideoId = null)
-                                database.query {
-                                    insert(restored)
+                                if (alsoOnAccount) {
+                                    // Row 345: the removal already reached YouTube, so the undo must too — or the next
+                                    // sync takes the song out again. The old entry id is gone; the next sync refills it.
+                                    val restored = removedMap.copy(id = 0, setVideoId = null)
+                                    database.query {
+                                        insert(restored)
+                                    }
+                                    iad1tya.echo.music.utils.RemotePlaylistEdits.restoreInBackground(database, restored)
+                                } else {
+                                    // Row 1440: «Solo de Aura» left the account entry in place, so the row comes back with
+                                    // its entry id and the account is not touched.
+                                    database.query {
+                                        insert(removedMap.copy(id = 0))
+                                    }
                                 }
-                                iad1tya.echo.music.utils.RemotePlaylistEdits.restoreInBackground(database, restored)
                             }
                         }
                     }
@@ -984,7 +1023,15 @@ fun AuraLocalPlaylistScreen(
                                 )
                         ) {
                             processedDismiss = true
-                            deleteFromPlaylist()
+                            // Row 1440: asked first on the user's own list on his account; «Cancelar» puts the row back.
+                            swipeRemoval = { target, choice ->
+                                if (choice == null || target == null) {
+                                    coroutineScope.launch { dismissBoxState.reset() }
+                                } else {
+                                    deleteFromPlaylist(choice, target)
+                                }
+                            }
+                            removeSwipedSong(listOf(currentItem.map))
                         }
                         if (dv == SwipeToDismissBoxValue.Settled) processedDismiss = false
                     }
@@ -1490,7 +1537,7 @@ private fun AuraLocalPlaylistHeader(
     downloadState: Int = Download.STATE_STOPPED,
     enhanced: Boolean = false,
     onEnhance: (() -> Unit)? = null,
-    /** «Mezcla inteligente» (own lists only): build and play the mix from the lap's heard ids; `fallback` = ordinary shuffle. */
+    /** «Mezcla inteligente» (every list of this page): build and play the mix from the lap's heard ids; `fallback` = ordinary shuffle. */
     onSmartMix: ((heardIds: Set<String>, fallback: () -> Unit) -> Unit)? = null,
     /** The mix is being built: «Aleatorio» and the «Mezcla inteligente» button show it and take no tap until it is ready. */
     smartMixBuilding: Boolean = false,
@@ -1639,24 +1686,34 @@ private fun AuraLocalPlaylistHeader(
             totalCount = songs.size,
             onShuffle = startShuffle,
         )
+        // Row 1390: the mix always plays in the list's own `PL:` context (the player's mark, «+» and «Quitar todas» know only
+        // that one); a followed YouTube list shuffles in `OL:`, so there its mix keeps its own lap, in `PL:`.
+        val mixContextId = ShuffleContexts.playlist(playlist.id)
+        val playedForMixOnly = rememberPlayedShuffleSet(mixContextId.takeIf { it != contextId })
+        val playedForMix = if (mixContextId == contextId) playedForStart else playedForMixOnly
         // «Mezcla inteligente»: the same lap question, then the lap's unheard songs shuffled with new songs woven in; with
         // nothing left to hear or no suggestion to weave it is the ordinary shuffle above.
         val onSmartMixClick = rememberShuffleMemoryPrompt(
-            contextId = contextId,
-            playedCount = songs.count { it.song.id in playedForStart },
+            contextId = mixContextId,
+            playedCount = songs.count { it.song.id in playedForMix },
             totalCount = songs.size,
         ) { resetMemory ->
             val heard = ShuffleContexts.seedPlayedIds(
                 resetMemory = resetMemory,
                 songIds = songs.map { it.song.id },
-                shufflePlayed = playedForStart,
+                shufflePlayed = playedForMix,
                 playTimeMs = { id ->
                     songs.firstOrNull { it.song.id == id }?.song?.song?.totalPlayTime ?: 0L
                 },
             )
-            onSmartMix?.invoke(heard) { startShuffle(resetMemory) }
+            // Review of row 1390 (row 1392): a followed list's own lap ('contextId') was not the one the answer was about; it carries on.
+            onSmartMix?.invoke(heard) { startShuffle(resetMemory && mixContextId == contextId) }
         }
         var smartMixMenu by remember { mutableStateOf(false) }
+        // Owner 2026-12-16, design B (row 1391): the first tap shows the comparison sheet once; after that, the short menu.
+        var smartMixIntro by rememberSaveable { mutableStateOf(false) }
+        val (smartMixIntroShown, setSmartMixIntroShown) = rememberPreference(SmartMixIntroShownKey, false)
+        val tvShell = rememberIsTvShell()
 
         Row(
             modifier = Modifier
@@ -1666,6 +1723,9 @@ private fun AuraLocalPlaylistHeader(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.weight(1f)) {
+                // Owner 2026-12-16: one «Aleatorio» button. On an own list a tap opens the choice (Aleatorio / Mezcla
+                // inteligente, each saying what it does); the chosen one then asks the lap question. Lists that cannot
+                // build the mix shuffle straight away.
                 AuraHeaderButton(
                     icon = AuraIcons.Shuffle,
                     label = stringResource(R.string.shuffle),
@@ -1673,19 +1733,44 @@ private fun AuraLocalPlaylistHeader(
                     // focus, which comes back here from the menu (row 897).
                     onClick = {
                         if (!smartMixBuilding) {
-                            ActionLog.tap(ActionId.LPL_SHUFFLE)
-                            onShuffleClick()
+                            if (onSmartMix != null) {
+                                ActionLog.tap(ActionId.LPL_SMART_MIX_MENU)
+                                if (!smartMixIntroShown && !tvShell) {
+                                    setSmartMixIntroShown(true); smartMixIntro = true
+                                } else {
+                                    smartMixMenu = true
+                                }
+                            } else {
+                                ActionLog.tap(ActionId.LPL_SHUFFLE)
+                                onShuffleClick()
+                            }
                         }
                     },
-                    onLongClick = if (onSmartMix != null) {
-                        { if (!smartMixBuilding) { ActionLog.tap(ActionId.LPL_SMART_MIX_MENU); smartMixMenu = true } }
-                    } else null,
-                    onLongClickLabel = stringResource(R.string.smart_mix),
                     accent = false,
                     modifier = Modifier.fillMaxWidth().tvFocusable(isTvOrCar, scaleFocused = 1f),
-                    // The TV remote's focus comes back here from the long-press menu, so the wait shows here too.
+                    // The TV remote's focus comes back here from the menu, so the wait shows here too.
                     busy = smartMixBuilding,
                 )
+                val pickShuffle = {
+                    ActionLog.tap(ActionId.LPL_SHUFFLE)
+                    smartMixMenu = false
+                    onShuffleClick()
+                }
+                val pickSmartMix = {
+                    ActionLog.tap(ActionId.LPL_SMART_MIX)
+                    smartMixMenu = false
+                    onSmartMixClick()
+                }
+                if (smartMixIntro) {
+                    AuraSmartMixIntroSheet(
+                        total = songs.size,
+                        unheard = songs.count { it.song.id !in playedForMix },
+                        onPickShuffle = { smartMixIntro = false; pickShuffle() },
+                        onPickSmartMix = { smartMixIntro = false; pickSmartMix() },
+                        onUnderstood = { smartMixIntro = false; smartMixMenu = true },
+                        onDismiss = { smartMixIntro = false },
+                    )
+                }
                 if (rememberIsTvShell()) {
                     // T18 (owner 2026-12-06): on the TV, the TV menu panel with the same choice, not the phone's glass dropdown.
                     TvMenuPanel(
@@ -1695,45 +1780,49 @@ private fun AuraLocalPlaylistHeader(
                             Material3MenuGroup(
                                 listOf(
                                     Material3MenuItemData(
+                                        title = { Text(stringResource(R.string.shuffle), maxLines = 1, overflow = AuraDefaultOverflow) },
+                                        description = {
+                                            Text(stringResource(R.string.shuffle_plain_desc), maxLines = 2, overflow = AuraDefaultOverflow)
+                                        },
+                                        onClick = pickShuffle,
+                                    ),
+                                    Material3MenuItemData(
                                         title = { Text(stringResource(R.string.smart_mix), maxLines = 1, overflow = AuraDefaultOverflow) },
                                         description = {
                                             Text(stringResource(R.string.smart_mix_desc), maxLines = 2, overflow = AuraDefaultOverflow)
                                         },
-                                        onClick = {
-                                            ActionLog.tap(ActionId.LPL_SMART_MIX)
-                                            smartMixMenu = false
-                                            onSmartMixClick()
-                                        },
+                                        onClick = pickSmartMix,
                                     ),
                                 ),
                             )
                         },
                     )
                 } else AuraGlassMenu(expanded = smartMixMenu, onDismissRequest = { smartMixMenu = false }) {
-                    DropdownMenuItem(
-                        text = {
-                            Column {
-                                Text(
-                                    text = stringResource(R.string.smart_mix),
-                                    color = AuraPalette.OnGround,
-                                    maxLines = 1,
-                                    overflow = AuraDefaultOverflow,
-                                )
-                                Text(
-                                    text = stringResource(R.string.smart_mix_desc),
-                                    style = AuraType.RowSubtitle,
-                                    color = AuraPalette.OnGroundMuted,
-                                    maxLines = 2,
-                                    overflow = AuraDefaultOverflow,
-                                )
-                            }
-                        },
-                        onClick = {
-                            ActionLog.tap(ActionId.LPL_SMART_MIX)
-                            smartMixMenu = false
-                            onSmartMixClick()
-                        },
-                    )
+                    listOf(
+                        Triple(R.string.shuffle, R.string.shuffle_plain_desc, pickShuffle),
+                        Triple(R.string.smart_mix, R.string.smart_mix_desc, pickSmartMix),
+                    ).forEach { (title, desc, pick) ->
+                        DropdownMenuItem(
+                            text = {
+                                Column {
+                                    Text(
+                                        text = stringResource(title),
+                                        color = AuraPalette.OnGround,
+                                        maxLines = 1,
+                                        overflow = AuraDefaultOverflow,
+                                    )
+                                    Text(
+                                        text = stringResource(desc),
+                                        style = AuraType.RowSubtitle,
+                                        color = AuraPalette.OnGroundMuted,
+                                        maxLines = 2,
+                                        overflow = AuraDefaultOverflow,
+                                    )
+                                }
+                            },
+                            onClick = pick,
+                        )
+                    }
                 }
             }
             AuraHeaderButton(
@@ -1779,32 +1868,6 @@ private fun AuraLocalPlaylistHeader(
                 enabled = songs.isNotEmpty(),
                 modifier = Modifier.tvFocusable(isTvOrCar, scaleFocused = 1f),
             )
-            // «Mezcla inteligente», visible (owner 2026-12-04), as an icon of its own (owner 2026-12-06: «dale un icono diferente
-            // en vez de todo el nombre»): the same action as the long press above. It shows the build and ignores taps
-            // meanwhile, staying enabled for the TV remote (row 897); a long press shows its name.
-            if (onSmartMix != null) {
-                val smartMixLabel = stringResource(R.string.smart_mix)
-                TooltipBox(
-                    positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
-                    tooltip = { PlainTooltip { Text(smartMixLabel) } },
-                    state = rememberTooltipState(),
-                    // On the TV the focus ring already marks it; Material's tooltip would pop up on every focus (T18 style).
-                    enableUserInput = !isTvOrCar,
-                ) {
-                    AuraHeaderCircleButton(
-                        icon = AuraIcons.SmartMix,
-                        contentDescription = smartMixLabel,
-                        onClick = {
-                            if (!smartMixBuilding) {
-                                ActionLog.tap(ActionId.LPL_SMART_MIX)
-                                onSmartMixClick()
-                            }
-                        },
-                        modifier = Modifier.tvFocusable(isTvOrCar, scaleFocused = 1f),
-                        busy = smartMixBuilding,
-                    )
-                }
-            }
             AuraHeaderCircleButton(
                 icon = AuraIcons.More,
                 contentDescription = stringResource(R.string.cd_playlist_more_options),

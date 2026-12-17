@@ -156,6 +156,10 @@ fun CanvasArtworkPlayer(
 
                             clientParam.startsWith("IOS", ignoreCase = true) -> YouTubeClient.IOS.userAgent
 
+                            // Row 1491: the extractor's own agent for its `c=VISIONOS` links, or none (StreamFetchUserAgent).
+                            clientParam.startsWith("VISIONOS", ignoreCase = true) ->
+                                com.music.innertube.pages.StreamFetchUserAgent.visionOs(request.url.queryParameter("cver"))
+
                             clientParam.startsWith("ANDROID_VR", ignoreCase = true) -> YouTubeClient.ANDROID_VR_NO_AUTH.userAgent
 
                             clientParam.startsWith("ANDROID", ignoreCase = true) -> YouTubeClient.MOBILE.userAgent
@@ -163,7 +167,8 @@ fun CanvasArtworkPlayer(
                             else -> YouTubeClient.USER_AGENT_WEB
                         }
 
-                    val builder = request.newBuilder().header("User-Agent", userAgent)
+                    val builder = request.newBuilder()
+                    if (userAgent != null) builder.header("User-Agent", userAgent)
                     if (isWeb) {
                         builder.header("Origin", YouTubeClient.ORIGIN_YOUTUBE_MUSIC)
                         builder.header("Referer", YouTubeClient.REFERER_YOUTUBE_MUSIC)

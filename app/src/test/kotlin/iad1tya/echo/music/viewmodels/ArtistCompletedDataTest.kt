@@ -198,4 +198,13 @@ class ArtistCompletedDataTest {
         assertEquals(answers, ArtistCompletedData.decode("UCa", ArtistCompletedData.encode(record))?.builtAnswers)
         assertTrue(ArtistCompletedData.decode("UCa", "{\"v\":3,\"artistId\":\"UCa\"}")?.builtAnswers?.isEmpty() == true)
     }
+
+    @Test
+    fun `row 1332 - the Apple page chosen among the namesakes is kept, alone too, and an older copy has none`() {
+        val choice = ArtistCompletedData.ApplePageChoice("6557918", "https://music.apple.com/us/artist/marcos-witt/1823732922")
+        val record = ArtistCompletedData(artistId = "UCa", applePage = choice)
+        assertFalse("the choice alone is worth writing", record.isEmpty)
+        assertEquals(choice, ArtistCompletedData.decode("UCa", ArtistCompletedData.encode(record))?.applePage)
+        assertNull(ArtistCompletedData.decode("UCa", "{\"v\":3,\"artistId\":\"UCa\"}")?.applePage)
+    }
 }

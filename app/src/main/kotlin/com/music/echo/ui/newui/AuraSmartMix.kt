@@ -42,7 +42,13 @@ import kotlinx.coroutines.withContext
  * and its context is that list's `PL:` (a flagged song carried into another queue gets no mark and no «+»).
  */
 @Immutable
-internal class SmartMixSource(val playlistId: String, val name: String, val songIds: Set<String>) {
+internal class SmartMixSource(
+    val playlistId: String,
+    val name: String,
+    val songIds: Set<String>,
+    /** The list can take the suggestion's «+» (an editable list, or the radar's): not a saved YouTube list or an Aura list. */
+    val canAdd: Boolean = true,
+) {
     /** The «Sugerencia» mark and its «+» stay only while the song is not in the list yet. */
     fun isPending(meta: MediaMetadata?): Boolean = meta != null && meta.smartMixSuggestion && meta.id !in songIds
 }
@@ -65,8 +71,9 @@ internal fun rememberSmartMixSource(queueWindows: List<Timeline.Window>): SmartM
     val source by produceState<SmartMixSource?>(null, playlistId) {
         value = null
         val id = playlistId ?: return@produceState
-        val name = withContext(Dispatchers.IO) { database.getPlaylistById(id)?.playlist?.name } ?: return@produceState
-        database.playlistSongIdsFlow(id).collect { ids -> value = SmartMixSource(id, name, ids.toHashSet()) }
+        val entity = withContext(Dispatchers.IO) { database.getPlaylistById(id)?.playlist } ?: return@produceState
+        val canAdd = entity.isEditable || entity.id == iad1tya.echo.music.releaseradar.RadarPlaylist.PLAYLIST_ID
+        database.playlistSongIdsFlow(id).collect { ids -> value = SmartMixSource(id, entity.name, ids.toHashSet(), canAdd) }
     }
     return source
 }
@@ -147,11 +154,11 @@ internal fun AuraSmartMixNowPlaying(
     ) {
         AuraSmartMixChip()
         if (tv) {
-            TvPillButton(text = addLabel, icon = AuraIcons.Plus, onClick = onAdd)
+            if (source.canAdd) TvPillButton(text = addLabel, icon = AuraIcons.Plus, onClick = onAdd)
             TvCircleButton(icon = Icons.Rounded.Close, contentDescription = removeLabel, onClick = onRemove)
         } else {
             // firstTap, like the chips beside it in the player: they sit inside the sheet's drag.
-            AuraChip(text = addLabel, selected = false, onClick = onAdd, firstTap = true)
+            if (source.canAdd) AuraChip(text = addLabel, selected = false, onClick = onAdd, firstTap = true)
             AuraIconButton(
                 icon = Icons.Rounded.Close,
                 contentDescription = removeLabel,

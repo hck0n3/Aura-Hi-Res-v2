@@ -540,4 +540,71 @@ class AppleMusicArtistPageTest {
         // A page without the shelf has none.
         assertTrue(requireNotNull(AppleMusicArtistPage.parse(fixture("artist_marcos_witt_us.html"))).essentials.isEmpty())
     }
+
+    // Owner 2026-12-16 («el orden de su discografía de Apple Music… sí o sí»): an artist whose first iTunes hit is a namesake, or whom the
+    // phone's own store does not have, still gets his Apple page.
+
+    @Test
+    fun `the next hit with exactly that name is picked once the first is passed over`() {
+        val body = fixture("itunes_search_marcos_witt_us.json")
+        assertEquals("6557918", AppleMusicArtistPage.artistIdOf("https://music.apple.com/us/artist/marcos-witt/6557918"))
+        assertEquals(
+            "https://music.apple.com/us/artist/marcos-witt/1823732922",
+            AppleMusicArtistPage.pickArtistPageUrl(body, "Marcos Witt", excluding = setOf("6557918")),
+        )
+        assertEquals(
+            "https://music.apple.com/us/artist/marcos-witt/1889503841",
+            AppleMusicArtistPage.pickArtistPageUrl(body, "Marcos Witt", excluding = setOf("6557918", "1823732922")),
+        )
+        assertNull(
+            "no other exact name, never «Marcos Guerra Witt»",
+            AppleMusicArtistPage.pickArtistPageUrl(body, "Marcos Witt", excluding = setOf("6557918", "1823732922", "1889503841")),
+        )
+    }
+
+    @Test
+    fun `a store with no artist of that name asks the US one, and a failed search is no answer`() = kotlinx.coroutines.runBlocking {
+        val body = fixture("itunes_search_marcos_witt_us.json")
+        val asked = ArrayList<String>()
+        val found = AppleMusicArtistPage.findArtistPage("Marcos Witt", "MX", emptySet()) { store ->
+            asked.add(store)
+            AppleMusicArtistPage.SearchAnswer(200, if (store == "us") body else """{"resultCount":0,"results":[]}""")
+        }
+        assertEquals(listOf("mx", "us"), asked)
+        assertEquals("https://music.apple.com/us/artist/marcos-witt/6557918", found?.url)
+        // Found in the phone's store: the US one is not asked.
+        asked.clear()
+        AppleMusicArtistPage.findArtistPage("Marcos Witt", "mx", emptySet()) { store -> asked.add(store); AppleMusicArtistPage.SearchAnswer(200, body) }
+        assertEquals(listOf("mx"), asked)
+        // Nowhere: no page (a definitive answer); the network failing: null (asked again later).
+        val none = AppleMusicArtistPage.findArtistPage("Nadie Así", "mx", emptySet()) { AppleMusicArtistPage.SearchAnswer(200, body) }
+        assertNull(none?.url)
+        assertNotNull(none)
+        assertNull(AppleMusicArtistPage.findArtistPage("Marcos Witt", "mx", emptySet()) { null })
+        assertNull(AppleMusicArtistPage.findArtistPage("Marcos Witt", "mx", emptySet()) { AppleMusicArtistPage.SearchAnswer(503, null) })
+        // A store iTunes does not serve (400): the US one.
+        val served = AppleMusicArtistPage.findArtistPage("Marcos Witt", "zz", emptySet()) { store ->
+            AppleMusicArtistPage.SearchAnswer(if (store == "us") 200 else 400, if (store == "us") body else null)
+        }
+        assertEquals("https://music.apple.com/us/artist/marcos-witt/6557918", served?.url)
+    }
+
+    @Test
+    fun `row 1332 - one search gives the other exact-name hits, so the namesakes are tried without searching again`() = kotlinx.coroutines.runBlocking {
+        val body = fixture("itunes_search_marcos_witt_us.json")
+        assertEquals(
+            listOf(
+                "https://music.apple.com/us/artist/marcos-witt/6557918",
+                "https://music.apple.com/us/artist/marcos-witt/1823732922",
+                "https://music.apple.com/us/artist/marcos-witt/1889503841",
+            ),
+            AppleMusicArtistPage.pickArtistPageUrls(body, "Marcos Witt"),
+        )
+        val found = AppleMusicArtistPage.findArtistPage("Marcos Witt", "us", emptySet()) { AppleMusicArtistPage.SearchAnswer(200, body) }
+        assertEquals("https://music.apple.com/us/artist/marcos-witt/6557918", found?.url)
+        assertEquals(
+            listOf("https://music.apple.com/us/artist/marcos-witt/1823732922", "https://music.apple.com/us/artist/marcos-witt/1889503841"),
+            found?.others,
+        )
+    }
 }

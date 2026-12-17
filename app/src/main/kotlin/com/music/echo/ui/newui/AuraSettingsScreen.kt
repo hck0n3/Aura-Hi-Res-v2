@@ -1,6 +1,11 @@
 package iad1tya.echo.music.ui.newui
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
+import androidx.compose.ui.layout.ContentScale
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import coil3.compose.AsyncImage
+import iad1tya.echo.music.viewmodels.HomeViewModel
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -80,6 +85,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavController
@@ -258,11 +264,14 @@ internal fun AuraSettingsIndexHost(
 
     // ── «C · Dial» values (row 1111): only what the app already holds, read once or from its preference flow ──────────
     // The account card: the session, the stored account name and the last completed sync (the same three preferences
-    // Ajustes ▸ Cuentas and the sync screen read). No avatar download and no new request: the card draws the initial.
+    // Ajustes ▸ Cuentas and the sync screen read). Row 1600: the Google photo the account button already shows (the
+    // activity's HomeViewModel, no new request); the initial until it is known.
     val (innerTubeCookie) = rememberPreference(InnerTubeCookieKey, "")
     val signedIn = remember(innerTubeCookie) { "SAPISID" in parseCookieString(innerTubeCookie) }
     val (accountName) = rememberPreference(AccountNameKey, "")
     val (lastSyncMs) = rememberPreference(YtmLastSyncKey, 0L)
+    val activityOwner = LocalActivity.current as? ViewModelStoreOwner
+    val accountImageUrl = activityOwner?.let { hiltViewModel<HomeViewModel>(it).accountImageUrl.collectAsState().value }
     val accountTitle = if (signedIn) accountName.ifBlank { accountsText } else accountsText
     val accountLine = if (signedIn) {
         if (lastSyncMs > 0L) {
@@ -617,6 +626,7 @@ internal fun AuraSettingsIndexHost(
                     title = accountTitle,
                     line = accountLine,
                     initial = if (signedIn) accountName.trim().firstOrNull()?.uppercaseChar()?.toString() else null,
+                    imageUrl = if (signedIn) accountImageUrl else null,
                     accountLabel = accountsText,
                     selected = selectedPage != null && accountEntry.route == selectedPage,
                     onAccount = { ActionLog.tap(ActionId.SETIDX_GROUP); accountEntry.onClick() },
@@ -1171,6 +1181,7 @@ private fun AuraSettingsAccountCard(
     title: String,
     line: String,
     initial: String?,
+    imageUrl: String?,
     accountLabel: String,
     selected: Boolean,
     onAccount: () -> Unit,
@@ -1216,6 +1227,14 @@ private fun AuraSettingsAccountCard(
                         contentDescription = null,
                         tint = Color.White,
                         modifier = Modifier.size(28.dp),
+                    )
+                }
+                if (imageUrl != null) {
+                    AsyncImage(
+                        model = imageUrl,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.matchParentSize(),
                     )
                 }
             }

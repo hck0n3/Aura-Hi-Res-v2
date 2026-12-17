@@ -12,14 +12,69 @@ package iad1tya.echo.music.reco
  * Only POSITIVE evidence of a mismatch moves a song: an unknown style, language or artist is never held against it.
  */
 object SuggestionFit {
-    /** A song as the fit sees it: its own words and the artists credited. */
-    data class Entry(val title: String, val artists: List<String>, val album: String? = null) {
+    /** A song as the fit sees it: its own words, the artists credited and, when known and trustworthy, its year ([trustedYear]). */
+    data class Entry(val title: String, val artists: List<String>, val album: String? = null, val year: Int? = null) {
         val primary: String? get() = artists.firstOrNull()
         val text: String get() = listOfNotNull(title, album).joinToString(" ")
     }
 
-    class Profile(val target: StyleContinuity.Target, val ownArtists: Set<String>, val genres: Map<String, String>) {
-        val active: Boolean get() = target.active || target.christian
+    /**
+     * Owner 2026-12-16 («Mejorar lista … tiene que ser inteligente: género, años, artistas, idioma, religión»): what else is known of
+     * the artists, read the way the smart queue reads it (keys = [ArtistStyleMemory.key]): the style and language learned from their
+     * titles, the stored Last.fm faith tags and the seed-artist study. Empty = only the songs' own words and iTunes genres.
+     */
+    data class Knowledge(
+        val styles: ArtistStyleMemory.Memory = emptyMap(),
+        val languages: ArtistLanguageMemory.Memory = emptyMap(),
+        val christianTags: Map<String, Boolean> = emptyMap(),
+        val seedChristian: Map<String, Boolean> = emptyMap(),
+        /**
+         * Row 1410 (owner 2026-12-16: «merengue… se me desvía a salsa, bachata y cumbia», and «todas las funciones que tengan que ver con
+         * música… también la Mezcla inteligente»): the artist's SUB-GENRE by stored tags — the Last.fm ones kept from before 2026-12-04
+         * and MusicBrainz's ([ListenBrainzSimilar.styleSnapshot]) — read in the same order as the smart queue ([artistStyle]).
+         */
+        val lastFmStyles: Map<String, String> = emptyMap(),
+        val musicBrainzStyles: Map<String, String> = emptyMap(),
+    )
+
+    /** Row 1410 — everything stored about the artists, one read each (disk only, no network). Off the main thread. */
+    fun storedKnowledge(context: android.content.Context): Knowledge = Knowledge(
+        styles = runCatching { ArtistStyleMemory.snapshot(context) }.getOrDefault(emptyMap()),
+        languages = runCatching { ArtistLanguageMemory.snapshot(context) }.getOrDefault(emptyMap()),
+        christianTags = runCatching { ArtistTagStyles.christianSnapshot(context) }.getOrDefault(emptyMap()),
+        seedChristian = runCatching { SeedArtistStudy.christianSnapshot(context) }.getOrDefault(emptyMap()),
+        lastFmStyles = runCatching { ArtistTagStyles.snapshot(context) }.getOrDefault(emptyMap()),
+        musicBrainzStyles = runCatching { ListenBrainzSimilar.styleSnapshot(context) }.getOrDefault(emptyMap()),
+    )
+
+    /**
+     * Row 1410 — the artist's style as the smart queue's gate reads it (`artistStyle` in ExactStyleGate.kt): stored Last.fm tags, else
+     * what its titles taught ([ArtistStyleMemory]), else its MusicBrainz tags. Null when nothing is known. Pure.
+     */
+    fun artistStyle(knowledge: Knowledge, artist: String?): String? {
+        val key = ArtistStyleMemory.key(artist)
+        return key?.let { knowledge.lastFmStyles[it] } ?: ArtistStyleMemory.styleOf(knowledge.styles, artist)
+            ?: key?.let { knowledge.musicBrainzStyles[it] }
+    }
+
+    class Profile(
+        val target: StyleContinuity.Target,
+        val ownArtists: Set<String>,
+        val genres: Map<String, String>,
+        /** Most of the songs whose faith is KNOWN are secular (the smart queue's rule): proven-Christian songs do not fit. */
+        val secular: Boolean = false,
+        val knowledge: Knowledge = Knowledge(),
+        /**
+         * Row 1430: a TASTE context's languages — every language the user really plays ([TASTE_LANGUAGE_SHARE]); a song whose KNOWN
+         * language is none of them does not fit. Null outside taste contexts (they use [StyleContinuity.Target.language]).
+         */
+        val languages: Set<String>? = null,
+    ) {
+        /** The list says a style, a language or a faith. Its era alone does not make it readable: it only narrows those. */
+        val active: Boolean get() = !target.styles.isNullOrEmpty() || target.language != null || target.christian ||
+            !languages.isNullOrEmpty()
+        /** Candidates are judged at all: a readable list, or one known to be secular. */
+        val judges: Boolean get() = active || secular
     }
 
     const val MIN_SONGS = 4
@@ -27,70 +82,274 @@ object SuggestionFit {
     private const val LANGUAGE_SHARE = 0.7
     private const val CHRISTIAN_SHARE = 0.6
 
+    /**
+     * Row 1412: the share a style needs to be one of the clusters of a TASTE context (what the user played lately: «Para ti», the
+     * weekly discovery, the AI list) — the same as a mixed playlist ([StyleContinuity.COLLECTION_STYLE_FLOOR]): every style the user
+     * really plays is kept, nothing in between is.
+     */
+    const val TASTE_STYLE_SHARE = StyleContinuity.COLLECTION_STYLE_FLOOR
+
+    /**
+     * Row 1430 (review of rows 1412-1413): in a TASTE context every language the user really plays is kept (a 75 % Spanish / 25 %
+     * English listener keeps both), and the faith is judged only when the listening is clearly one way: proven Christian for at
+     * least [TASTE_FAITH_SHARE] of the songs, or secular for at least that share of the songs whose faith is known.
+     */
+    const val TASTE_LANGUAGE_SHARE = StyleContinuity.COLLECTION_STYLE_FLOOR
+    const val TASTE_FAITH_SHARE = 0.9
+
     /** The playlist's dominant style(s), language and faith; inactive (judges nothing) when it is too small or too mixed. Pure. */
-    fun profileOf(playlist: List<Entry>, genres: Map<String, String>, name: String? = null): Profile {
+    fun profileOf(
+        playlist: List<Entry>,
+        genres: Map<String, String>,
+        name: String? = null,
+        knowledge: Knowledge = Knowledge(),
+        styleShare: Double = STYLE_SHARE,
+        /** Row 1430: a taste context (what the user plays): every language they play, faith only when clearly one way. */
+        taste: Boolean = false,
+    ): Profile {
         val own = playlist.flatMap { it.artists }.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
         // Owner 2026-12-15 («debe saber de qué trata la lista»): a style the list's NAME states («Salsa romántica») counts
         // when the songs alone do not say one — unless the name is one of its own artists («Kid Rock», «Iggy Pop»).
         val nameLower = name?.trim()?.lowercase()
         val nameStyle = if (nameLower.isNullOrEmpty() || own.any { it.length >= 3 && nameLower.contains(it) }) null else MusicStyle.fromText(name)
         if (playlist.size < MIN_SONGS) {
-            return Profile(StyleContinuity.Target(nameStyle?.let { setOf(it) }, null, christian = false), own, genres)
+            return Profile(StyleContinuity.Target(nameStyle?.let { setOf(it) }, null, christian = false), own, genres, knowledge = knowledge)
         }
         val styleCounts = HashMap<String, Int>()
         val languageCounts = HashMap<String, Int>()
         var christian = 0
+        var knownSecular = 0
         for (e in playlist) {
-            val style = MusicStyle.fromText(e.text) ?: MusicStyle.fromGenre(GenreLane.lookupGenre(genres, e.primary)).style
+            val style = StyleContinuity.trackStyle(
+                e.text,
+                artistStyle(knowledge, e.primary),
+                GenreLane.lookupGenre(genres, e.primary),
+            )
             if (style != null) styleCounts.merge(style, 1, Int::plus)
-            TitleLanguage.detect(e.text)?.let { languageCounts.merge(it, 1, Int::plus) }
-            if (GenreLane.laneOfTrack(genres, e.primary, e.title, e.album) == GenreLane.CHRISTIAN) christian++
+            languageOf(knowledge, e)?.let { languageCounts.merge(it, 1, Int::plus) }
+            // Review 2026-12-16 (row 41): the song's own words or what is proven of its artist, never its name.
+            val christianEvidence = SeedArtistStudy.ownWordsChristian(e.text) ||
+                GenreLane.lookupGenre(genres, e.primary)?.let { GenreLane.isChristianGenre(it) } == true ||
+                ArtistStyleMemory.key(e.primary)?.let { knowledge.christianTags[it] == true || knowledge.seedChristian[it] == true } == true
+            if (christianEvidence) christian++
+            val tag = ArtistStyleMemory.key(e.primary)?.let { knowledge.christianTags[it] }
+            if (iad1tya.echo.music.playback.knownSecularFaith(christianEvidence, tag, GenreLane.lookupGenre(genres, e.primary))) knownSecular++
         }
         val knownStyles = styleCounts.values.sum()
         val styles = if (knownStyles >= MIN_SONGS) {
-            styleCounts.filter { (_, n) -> n >= 2 && n.toDouble() / knownStyles >= STYLE_SHARE }.keys
+            styleCounts.filter { (_, n) -> n >= 2 && n.toDouble() / knownStyles >= styleShare }.keys
         } else {
             emptySet()
         }
         val knownLanguages = languageCounts.values.sum()
-        val language = languageCounts.maxByOrNull { it.value }
+        val language = if (taste) null else languageCounts.maxByOrNull { it.value }
             ?.takeIf { knownLanguages >= MIN_SONGS && it.value.toDouble() / knownLanguages >= LANGUAGE_SHARE }?.key
-        val isChristian = christian.toDouble() / playlist.size >= CHRISTIAN_SHARE
+        val tasteLanguages = if (!taste || knownLanguages < MIN_SONGS) null else {
+            languageCounts.filter { (_, n) -> n >= 2 && n.toDouble() / knownLanguages >= TASTE_LANGUAGE_SHARE }.keys.ifEmpty { null }
+        }
+        val isChristian = christian.toDouble() / playlist.size >= (if (taste) TASTE_FAITH_SHARE else CHRISTIAN_SHARE)
+        // Same rule as the smart queue's seed (row 999): only a list whose KNOWN faith is mostly secular is secular.
+        val secular = !isChristian && iad1tya.echo.music.playback.faithKnownSecular(knownSecular, christian) &&
+            (!taste || knownSecular >= TASTE_FAITH_SHARE * (knownSecular + christian))
+        // The list's years, one per album (three songs of one album are one piece of evidence), as the smart queue reads its era.
+        val years = playlist.filter { it.year != null }
+            .distinctBy { e -> e.album?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: "${e.title}\u0000${e.primary}" }
+            .mapNotNull { it.year }
+        val era = iad1tya.echo.music.playback.contextEraOf(years, iad1tya.echo.music.playback.CONTEXT_ERA_MIN_KNOWN)
         val chosenStyles = styles.ifEmpty { nameStyle?.let { setOf(it) } ?: emptySet() }
-        return Profile(StyleContinuity.Target(chosenStyles.ifEmpty { null }, language, isChristian), own, genres)
+        return Profile(
+            StyleContinuity.Target(chosenStyles.ifEmpty { null }, language, isChristian, era = era),
+            own,
+            genres,
+            secular = secular,
+            knowledge = knowledge,
+            languages = tasteLanguages,
+        )
     }
 
-    /** True unless [candidate] plainly does not belong to what [profile] reads. Pure. */
-    fun fits(profile: Profile, candidate: Entry): Boolean {
-        if (!profile.active) return true
+    /**
+     * Row 1412 (owner 2026-12-16: «todas las funciones que tengan que ver con música actúen inteligente así mismo»): the profile of ONE
+     * seed song — a «Para ti» seed, a weekly-discovery seed, the AI list's fallback seed — so the songs found from it keep its
+     * sub-genre, language and faith: its known style ([StyleContinuity.trackStyle] with [artistStyle]), the language of its words or
+     * its artist, its PROVEN faith (never a name, row 41) and its own artists. Nothing known = it judges nothing. Pure.
+     * Row 1430: its language is its artist's learned one, unless at least two of its own words say one (a single title word is
+     * not enough to judge a seed by: «Suavemente» says nothing about English).
+     */
+    fun seedProfile(seed: Entry, genres: Map<String, String>, knowledge: Knowledge = Knowledge()): Profile {
+        val genre = GenreLane.lookupGenre(genres, seed.primary)
+        val style = StyleContinuity.trackStyle(seed.text, artistStyle(knowledge, seed.primary), genre)
+        val christian = SeedArtistStudy.ownWordsChristian(seed.text) ||
+            genre?.let { GenreLane.isChristianGenre(it) } == true ||
+            ArtistStyleMemory.key(seed.primary)?.let { knowledge.christianTags[it] == true || knowledge.seedChristian[it] == true } == true
+        val tag = ArtistStyleMemory.key(seed.primary)?.let { knowledge.christianTags[it] }
+        return Profile(
+            StyleContinuity.Target(style?.let { setOf(it) }, seedLanguage(knowledge, seed), christian),
+            seed.artists.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet(),
+            genres,
+            secular = !christian && iad1tya.echo.music.playback.knownSecularFaith(false, tag, genre),
+            knowledge = knowledge,
+        )
+    }
+
+    /**
+     * Row 1430 — the profile a seed's songs are judged by: the seed's own when it says a style, a language or a faith; else
+     * (nothing known of it) only the LANGUAGE(S) and FAITH of the user's taste [taste], never its style clusters, so an unknown seed
+     * of another style is not judged by the styles the user plays most. A seed known secular stays secular. Pure.
+     */
+    fun seedOrTaste(seed: Profile, taste: Profile): Profile {
+        if (seed.active) return seed
+        val secular = seed.secular || (taste.secular && !taste.target.christian)
+        return Profile(
+            StyleContinuity.Target(null, taste.target.language, christian = !seed.secular && taste.target.christian),
+            seed.ownArtists,
+            seed.genres,
+            secular = secular,
+            knowledge = seed.knowledge,
+            languages = taste.languages,
+        )
+    }
+
+    /**
+     * Row 1432 — [profile] judging only the FAITH (and keeping its own artists): what the user's own forgotten favourites are judged by,
+     * since a song the user played a lot is part of their real taste whatever its style or language. The faith of a taste profile is
+     * judged only when the listening is clearly one way ([TASTE_FAITH_SHARE]). Pure.
+     */
+    fun faithOnly(profile: Profile): Profile = Profile(
+        StyleContinuity.Target(null, null, profile.target.christian),
+        profile.ownArtists,
+        profile.genres,
+        secular = profile.secular,
+        knowledge = profile.knowledge,
+    )
+
+    /**
+     * Row 1430 — [profile] judging only style and faith (no language): what a list too short to keep may take back, since a song of
+     * another language may still be of the user's style; a known other style or faith stays out. Pure.
+     */
+    fun withoutLanguage(profile: Profile): Profile = Profile(
+        profile.target.copy(language = null),
+        profile.ownArtists,
+        profile.genres,
+        secular = profile.secular,
+        knowledge = profile.knowledge,
+    )
+
+    /**
+     * Row 1430 — the seed's language: two or more of its own words, else its artist's learned language. Pure.
+     * Row 1436: the words are its TITLE's, without the credits in brackets («(feat. X)», «[con X]») that [TitleLanguage.detect] also
+     * leaves out — neither the album nor a featured artist's name counts as one of its words.
+     */
+    private fun seedLanguage(knowledge: Knowledge, seed: Entry): String? {
+        val title = seed.title.replace(TITLE_CREDIT_PAREN, " ").replace(TITLE_CREDIT_BRACKET, " ")
+        val words = TitleLanguage.detect(title)?.takeIf { lang ->
+            title.split(Regex("\\s+")).count { w -> w.isNotBlank() && TitleLanguage.detect(w) == lang } >= 2
+        }
+        return words ?: ArtistLanguageMemory.languageOf(knowledge.languages, seed.primary)
+    }
+
+    /** Row 1436: the same credits [TitleLanguage.detect] strips before reading a title. */
+    private val TITLE_CREDIT_PAREN = Regex("\\((?:feat|ft|with|con)[^)]*\\)", RegexOption.IGNORE_CASE)
+    private val TITLE_CREDIT_BRACKET = Regex("\\[(?:feat|ft|with|con)[^]]*]", RegexOption.IGNORE_CASE)
+
+    /** A song's own words' language, else the language learned of its artist. Pure. */
+    private fun languageOf(knowledge: Knowledge, e: Entry): String? =
+        TitleLanguage.detect(e.text) ?: ArtistLanguageMemory.languageOf(knowledge.languages, e.primary)
+
+    /**
+     * The year a song is judged by: its album's (or its own) [year], unless the album is a compilation or a reissue, whose year
+     * says nothing about when the song is from. Pure.
+     */
+    fun trustedYear(albumTitle: String?, year: Int?): Int? =
+        iad1tya.echo.music.playback.songEraYear(
+            albumTitle,
+            iad1tya.echo.music.playlistimport.MusicRequestEra.trustworthyAlbumYear(albumTitle, year),
+        )
+
+    /**
+     * Proven Christian, as the smart queue proves it: the artist's iTunes genre, the stored tags or the seed-artist study — never a
+     * name or a word that merely contains a marker (row 41: «Christian Nodal», «Cristian Castro»). Pure.
+     */
+    private fun provenChristian(profile: Profile, candidate: Entry): Boolean =
+        GenreLane.lookupGenre(profile.genres, candidate.primary)?.let { GenreLane.isChristianGenre(it) } == true ||
+            ArtistStyleMemory.key(candidate.primary)?.let {
+                profile.knowledge.christianTags[it] == true || profile.knowledge.seedChristian[it] == true
+            } == true
+
+    /**
+     * MATCH when [candidate] plainly belongs to what [profile] reads (its style or language, one of the list's artists, a Christian
+     * song in a Christian list), OFF when it plainly does not, else UNKNOWN. Only POSITIVE evidence counts either way: an unknown
+     * style, language, year or faith is never held against a song, and a known year only orders. Pure.
+     */
+    fun verdictOf(profile: Profile, candidate: Entry): StyleContinuity.Verdict {
+        if (!profile.judges) return StyleContinuity.Verdict.UNKNOWN
         val artist = candidate.primary?.trim()?.lowercase()
         val own = candidate.artists.any { it.trim().lowercase() in profile.ownArtists }
-        if (own) return true
+        if (own) return StyleContinuity.Verdict.MATCH
+        // Row 1430: a taste context's languages — a KNOWN language the user does not play is off; unknown says nothing.
+        val candidateLanguage = languageOf(profile.knowledge, candidate)
+        val tasteLanguages = profile.languages?.takeIf { it.isNotEmpty() }
+        if (tasteLanguages != null && candidateLanguage != null && candidateLanguage !in tasteLanguages) return StyleContinuity.Verdict.OFF
         val genre = MusicStyle.fromGenre(GenreLane.lookupGenre(profile.genres, candidate.primary))
         val verdict = StyleContinuity.verdict(
             profile.target,
             StyleContinuity.Candidate(
                 textStyle = MusicStyle.fromText(candidate.text),
-                learnedStyle = null,
+                learnedStyle = artistStyle(profile.knowledge, candidate.primary),
                 genre = genre,
-                language = TitleLanguage.detect(candidate.text),
+                language = candidateLanguage,
                 ownArtist = false,
                 fromSearch = false,
+                // Review 2026-12-16: the era only ORDERS here, as in the smart queue ([outsideEra] in [order]); it never excludes.
+                year = null,
             ),
         )
-        if (verdict == StyleContinuity.Verdict.OFF) return false
+        if (verdict == StyleContinuity.Verdict.OFF) return StyleContinuity.Verdict.OFF
+        // Without a style or a language the target's MATCH says nothing (only its era was checked).
+        val readsStyleOrLanguage = !profile.target.styles.isNullOrEmpty() || profile.target.language != null
+        var result = when {
+            readsStyleOrLanguage -> verdict
+            tasteLanguages != null && candidateLanguage != null -> StyleContinuity.Verdict.MATCH
+            else -> StyleContinuity.Verdict.UNKNOWN
+        }
         // Faith: only a candidate KNOWN not to be Christian is held back from a Christian list.
         if (profile.target.christian && artist != null) {
             val lane = GenreLane.laneOfTrack(profile.genres, candidate.primary, candidate.title, candidate.album)
-            if (lane != null && lane != GenreLane.CHRISTIAN) return false
+            if (lane != null && lane != GenreLane.CHRISTIAN) return StyleContinuity.Verdict.OFF
+            // Ranked first only on the song's own words or what is proven of its artist, never its name (row 41).
+            val christianSong = GenreLane.laneOf(candidate.title, candidate.album) == GenreLane.CHRISTIAN || provenChristian(profile, candidate)
+            if (christianSong && result == StyleContinuity.Verdict.UNKNOWN) result = StyleContinuity.Verdict.MATCH
         }
-        return true
+        // ...and only a song PROVEN Christian is held back from a list known to be secular.
+        if (profile.secular && provenChristian(profile, candidate)) return StyleContinuity.Verdict.OFF
+        // A KNOWN year outside the list's era is never ranked first; an unknown one says nothing.
+        if (result == StyleContinuity.Verdict.MATCH && outsideEra(profile, candidate)) result = StyleContinuity.Verdict.UNKNOWN
+        return result
     }
 
-    /** [ids] with the ones that fit first (their order kept) and the ones that do not at the very end. Pure. */
-    fun order(profile: Profile, ids: List<String>, entryOf: (String) -> Entry?): List<String> {
-        if (!profile.active) return ids
-        val (fit, misfit) = ids.partition { id -> entryOf(id)?.let { fits(profile, it) } ?: true }
-        return fit + misfit
+    /** True when [candidate]'s known year is outside [profile]'s era. Pure. */
+    private fun outsideEra(profile: Profile, candidate: Entry): Boolean {
+        val era = profile.target.era ?: return false
+        return candidate.year?.let { it !in era } == true
+    }
+
+    /** True unless [candidate] plainly does not belong to what [profile] reads. Pure. */
+    fun fits(profile: Profile, candidate: Entry): Boolean = verdictOf(profile, candidate) != StyleContinuity.Verdict.OFF
+
+    /**
+     * [ids] with the songs that clearly fit (MATCH) first, then the unknown ones, then the ones that do not at the very end — each
+     * group in the given order (the relatedness ranking). [group] keeps earlier groups ahead of later ones (a refresh's never-shown
+     * songs ahead of the ones already shown). Pure.
+     */
+    fun order(profile: Profile, ids: List<String>, group: (String) -> Int = { 0 }, entryOf: (String) -> Entry?): List<String> {
+        if (!profile.judges && profile.target.era == null) return ids
+        val ranks = ids.associateWith { id ->
+            when (entryOf(id)?.let { verdictOf(profile, it) }) {
+                StyleContinuity.Verdict.MATCH -> 0
+                StyleContinuity.Verdict.OFF -> 2
+                else -> 1
+            }
+        }
+        val outside = ids.filterTo(HashSet()) { id -> entryOf(id)?.let { outsideEra(profile, it) } == true }
+        return ids.sortedWith(compareBy<String>({ group(it) }, { ranks[it] }, { it in outside }))
     }
 }

@@ -85,9 +85,26 @@ class AuraNewDesignPlayerGuardTest {
         for (label in listOf("R.string.queue_tab_lyrics", "R.string.video", "R.string.search", "R.string.comments", "R.string.cd_minimize_player", "R.string.cd_player_split_view")) {
             assertTrue("playback: $label", playback.contains(label))
         }
-        for (label in listOf("R.string.smart_mix_add", "R.string.smart_mix_remove", "R.string.action_dislike", "R.string.action_download", "R.string.go_to_playlist")) {
+        for (label in listOf("R.string.smart_mix_add", "R.string.smart_mix_remove", "R.string.action_download", "R.string.go_to_playlist")) {
             assertTrue("song: $label", song.contains(label))
         }
+        // Row 1603 (owner 2026-12-17): «No me gusta» is the 👎 left of the ❤, so the menu does not repeat it.
+        assertFalse(song.contains("R.string.action_dislike"))
+        // Row 1604 (owner 2026-12-17): «No recomendar» asks first, then hides the artist and takes back its likes and follow.
+        assertTrue(song.contains("song += AuraPlayerMenuRow(AuraIcons.Block, stringResource(R.string.do_not_recommend))"))
+        assertTrue(song.contains("askArtistDrop(meta, dropArtist)"))
+        val drop = player.substringAfter("pendingDrop?.takeIf { it.songId == mediaMetadata?.id }?.let { drop ->").substringBefore("pendingUnfollow?.takeIf")
+        assertTrue(drop.contains("dislikeArtist(drop.artistId)"))
+        assertTrue(drop.contains("ArtistDrop.apply(database, drop.artistId, drop.artistName)"))
+        assertTrue(drop.contains("R.plurals.do_not_recommend_drop_artist"))
+        val likeRow = player.substringAfter("val newDesignLikeAndAdd: @Composable (Modifier) -> Unit = { touchBox ->")
+            .substringBefore("AuraLikeHeartButton(")
+        assertTrue(likeRow.contains("icon = if (disliked) AuraIcons.ThumbDownFilled else AuraIcons.ThumbDown,"))
+        // Row 1607: undoing never asks; with an artist to hide, the 👎 asks «No me gusta» or «No recomendar».
+        assertTrue(likeRow.contains("if (!disliked && dropArtistOf(meta) != null) dislikeChoiceFor = meta.id\n                                else playerConnection.toggleDislikeCurrentSong()"))
+        val choice = player.substringAfter("mediaMetadata?.takeIf { it.id == dislikeChoiceFor }?.let { m ->").substringBefore("pendingDrop?.takeIf")
+        assertTrue(choice.contains("R.string.dislike_choice_song_desc") && choice.contains("playerConnection.toggleDislikeCurrentSong()"))
+        assertTrue(choice.contains("R.string.dislike_choice_artist_desc") && choice.contains("askArtistDrop(m, artist)"))
         // Row 1152 (owner 2026-12-13, «no quiero nada repetido en ese menú»): «Añadir a una lista» is the «+» by the ❤.
         assertFalse(song.contains("R.string.add_to_playlist"))
         // The download row keeps the button's rules (row 505: never removes on a tap; row 348: «Exportar como MP3» off).
@@ -377,7 +394,8 @@ class AuraNewDesignPlayerGuardTest {
         // #3/#4: the heart / plus boxes on the artist line reach only into the gap to the title line and the gap to the timeline.
         assertTrue(player.contains("val artistBandReach = minOf(TIDAL_TITLE_TO_ARTIST, tidal?.titleToSlider ?: 3.dp)"))
         assertTrue(player.contains("val artistBandTouch = (with(LocalDensity.current) { AuraType.NewDesignPlayerArtist.lineHeight.toDp() } + artistBandReach * 2)"))
-        assertEquals("both buttons take the band", 2, Regex(Regex.escape(".then(touchBox)\n")).findAll(player).count())
+        // Row 1603: the 👎 left of the heart takes the band too.
+        assertEquals("the three buttons take the band", 3, Regex(Regex.escape(".then(touchBox)\n")).findAll(player).count())
         assertTrue("the title row's gap stays the one the band is cut to", player.contains("if (tidal != null) Spacer(Modifier.height(TIDAL_TITLE_TO_ARTIST))"))
         assertTrue("the timeline's gap stays the one the band is cut to", player.contains("Spacer(Modifier.height(tidal?.titleToSlider ?: if (dense) 6.dp else 14.dp))"))
 

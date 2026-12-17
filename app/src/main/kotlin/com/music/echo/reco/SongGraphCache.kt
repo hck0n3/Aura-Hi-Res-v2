@@ -23,7 +23,7 @@ import kotlinx.coroutines.sync.withPermit
 object SongGraphCache {
     private const val PREFS = "song_graph"
 
-    private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private fun prefs(context: Context) = context.getSharedPreferences(iad1tya.echo.music.utils.GuestProfile.prefsName(PREFS), Context.MODE_PRIVATE)
 
     /** anchorId -> its related song ids. Blank entries (cached misses) are skipped, so an empty graph = no effect. */
     fun snapshot(context: Context): Map<String, Set<String>> =

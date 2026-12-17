@@ -1299,7 +1299,7 @@ fun AuraHomeScreen(
                                                         } else {
                                                             auraLocalSubtitle(item)
                                                         },
-                                                        thumbnailUrl = auraLocalThumbnail(item),
+                                                        thumbnailUrl = if (item is Artist) iad1tya.echo.music.utils.rememberLibraryArtistPhoto(item.artist) else auraLocalThumbnail(item),
                                                         seed = item.id,
                                                         artworkShape = visual.shape,
                                                         artworkRatio = visual.ratio,
@@ -1344,7 +1344,7 @@ fun AuraHomeScreen(
                                                                 },
                                                                 explicit = (item as? Song)?.song?.explicit == true ||
                                                                     (item as? Album)?.album?.explicit == true,
-                                                                thumbnailUrl = auraLocalThumbnail(item),
+                                                                thumbnailUrl = if (item is Artist) iad1tya.echo.music.utils.rememberLibraryArtistPhoto(item.artist) else auraLocalThumbnail(item),
                                                                 seed = item.id,
                                                                 width = newHomeScale?.let { auraNewHomeCardWidth(visual.kind, it, homeWidePane) }
                                                                     ?: (visual.shelfWidth * cardScale),
@@ -1673,7 +1673,7 @@ fun AuraHomeScreen(
                                         val songRows = visibleFavorites
                                         val songRow: @Composable (Int) -> Unit = { index ->
                                             val originalSong = songRows[index]
-                                            val song by database.song(originalSong.id)
+                                            val song by remember(originalSong.id) { database.song(originalSong.id) }
                                                 .collectAsState(initial = originalSong)
                                             val current = song ?: originalSong
                                             AuraSongRow(
@@ -2979,7 +2979,9 @@ internal fun AuraTypedYtCoverCard(
         // Row 997: under an artist, its monthly listeners (none: no line).
         subtitle = if (item is ArtistItem) iad1tya.echo.music.utils.rememberArtistMonthlyListeners(item) else auraYtSubtitle(item),
         explicit = item.explicit,
-        thumbnailUrl = item.thumbnail,
+        // Owner 2026-12-16 («que en todo lado cargue las miniaturas»): an artist card YouTube sent without a photo asks its
+        // channel, as the search results do (row 1241); every other card shows YouTube's artwork as before.
+        thumbnailUrl = if (item is ArtistItem) iad1tya.echo.music.utils.rememberSearchArtistPhoto(item) else item.thumbnail,
         seed = item.id,
         width = width,
         ratio = visual.ratio,

@@ -57,9 +57,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.RectangleShape
@@ -185,12 +188,14 @@ fun AuraWrappedScreen(
     val portada = dialPhone && storyStart < 0 &&
         (state as? WrappedViewModel.State.Done)?.let { it.story is WrappedBuilder.Story.Ready && it.summary != null } == true
 
+    // Row 1402 (owner 2026-12-16, «no tiene el fondo degradado así como lo tiene Aura en todo lado»): the phone's hub on the
+    // app's own ground (tone, depth and bloom of the song playing), like every other page, instead of the flat black.
+    val hubGround = Modifier.auraShellScreenBackground(enabled = true, intensity = 0.40f)
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(AuraPalette.Ground)
             // The stories keep today's ground behind them (not part of row 1129).
-            .then(if (dialPhone && storyStart < 0) Modifier else Modifier.background(background)),
+            .then(if (dialPhone && storyStart < 0) hubGround else Modifier.background(AuraPalette.Ground).background(background)),
     ) {
         Box(
             Modifier
@@ -701,6 +706,9 @@ private fun AuraWrappedHub(
                                         modifier = Modifier.weight(1f),
                                         minHeight = auraExploreTileHeight(genreDial, genreWide),
                                         covers = summary.genreCovers[genre.key].orEmpty(),
+                                        // Row 1403 (owner 2026-12-16, «muy descoloridos»): a vivid colour per tile, like Buscar's tiles
+                                        // (YouTube's own stripe colours), not the muted placeholder; one per rank, so no two match.
+                                        color = AuraWrappedGenreTileColors[genres.indexOf(genre).coerceAtLeast(0) % AuraWrappedGenreTileColors.size],
                                         showInitial = true,
                                         solid = newHomeScale != null,
                                         compact = genreDial,
@@ -786,6 +794,12 @@ private val AuraWrappedWarm = listOf(Color(0xFF8A3B12), Color(0xFFD9480F), Color
 private val AuraWrappedYearInk = arrayOf(0.55f to Color(0xFFFFB347), 0.8f to Color(0xFFFF3D7F), 1f to Color(0xFF9B5CFF))
 private val AuraWrappedMinutesFill = listOf(Color(0xFF3A2BD9), Color(0xFF7B2FF7), Color(0xFFD946EF))
 private val AuraWrappedPeak = Color(0xFFFFD166)
+
+/** Row 1403: the top genres' tiles, saturated like the genre tiles of Buscar (YouTube Music's stripe colours). */
+internal val AuraWrappedGenreTileColors = listOf(
+    Color(0xFFE5245E), Color(0xFF8E2DE2), Color(0xFF1E88E5), Color(0xFF00A88F), Color(0xFFF57C00),
+    Color(0xFF43A047), Color(0xFFD81B60), Color(0xFF3949AB), Color(0xFF00ACC1), Color(0xFFE53935),
+)
 private val AuraWrappedNight = listOf(Color(0xFF1E1B4B), Color(0xFF3B2A7A))
 private val AuraWrappedEmblemInk = Color(0xFFFFE066)
 private val AuraWrappedStartInk = Color(0xFF2A0D10)
@@ -908,6 +922,32 @@ private val AURA_WRAPPED_FIGURE_CHART = 96.dp
 /** How far the page scrolls before the fade under the status bar is fully there ([AuraWrappedTopScrim]). */
 private val AURA_WRAPPED_SCRIM_FADE = 240.dp
 
+/** Row 1512: the share of the hero's height, at its foot, over which its picture fades into the page's ground. */
+private const val AURA_WRAPPED_PORTADA_FADE = 0.38f
+
+/**
+ * Row 1512: keeps the content opaque down to the last [AURA_WRAPPED_PORTADA_FADE] of its height, then fades it out to nothing
+ * (an eased ramp, no line where it starts), so what shows at the foot is whatever is drawn under it. The mask is built once per
+ * size and drawn in the hero's own layer: nothing per frame (rule 7).
+ */
+private fun Modifier.auraWrappedPortadaFootFade(): Modifier = this
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithCache {
+        val mask = Brush.verticalGradient(
+            0f to Color.Black,
+            0.25f to Color.Black.copy(alpha = 0.84f),
+            0.5f to Color.Black.copy(alpha = 0.5f),
+            0.75f to Color.Black.copy(alpha = 0.16f),
+            1f to Color.Transparent,
+            startY = size.height * (1f - AURA_WRAPPED_PORTADA_FADE),
+            endY = size.height,
+        )
+        onDrawWithContent {
+            drawContent()
+            drawRect(mask, blendMode = BlendMode.DstIn)
+        }
+    }
+
 /**
  * The top of the phone's hub: the nº 1 artist's picture ([photos], the one the hub already draws for that artist: its photo or,
  * without one, the cover of its most listened song) from the top edge, fading into the ground as Inicio's «Tu sonido de hoy»;
@@ -935,44 +975,54 @@ private fun AuraWrappedPortada(
         buildAnnotatedString { withStyle(SpanStyle(brush = Brush.horizontalGradient(*AuraWrappedPortadaYearInk))) { append(label) } }
     }
     Box(Modifier.fillMaxWidth()) {
-        if (top != null && photo != null) {
-            // The artists shelf's own request (same picture, same size): nothing more is fetched.
-            Box(
-                Modifier
-                    .matchParentSize()
-                    .background(AuraPalette.coverPlaceholder(top.id)),
-            ) {
-                AuraStableCoverImage(
-                    url = youtubeCoverOrFallback(top.id, photo),
-                    contentScale = ContentScale.Crop,
-                    decodeTo = 512,
-                    seed = top.id,
-                    modifier = Modifier.fillMaxSize(),
-                    fallbackUrl = youtubeCoverOrFallback(top.id, null),
+        // Row 1512 (owner: «abajo de la portada se ve un corte horrible»): the picture and its fade used to END in a painted
+        // AuraPalette.Ground, but since row 1402 the page under the hero is the app's own ground (tone, depth, bloom), which is
+        // not that colour: a hard edge. Now the whole backdrop is masked out over the hero's foot, so it ends in the very
+        // ground drawn below on any screen height, light or dark.
+        Box(
+            Modifier
+                .matchParentSize()
+                .auraWrappedPortadaFootFade(),
+        ) {
+            if (top != null && photo != null) {
+                // The artists shelf's own request (same picture, same size): nothing more is fetched.
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .background(AuraPalette.coverPlaceholder(top.id)),
+                ) {
+                    AuraStableCoverImage(
+                        url = youtubeCoverOrFallback(top.id, photo),
+                        contentScale = ContentScale.Crop,
+                        decodeTo = 512,
+                        seed = top.id,
+                        modifier = Modifier.fillMaxSize(),
+                        fallbackUrl = youtubeCoverOrFallback(top.id, null),
+                    )
+                }
+                // Inicio's ground fade (AuraHomeHero): darker under the status bar, clear in the middle, the ground at the foot.
+                val fade = remember(ground) {
+                    Brush.verticalGradient(
+                        0f to ground.copy(alpha = 0.5f),
+                        0.18f to Color.Transparent,
+                        0.46f to Color.Transparent,
+                        0.66f to ground.copy(alpha = 0.3f),
+                        0.84f to ground.copy(alpha = 0.68f),
+                        1f to ground,
+                    )
+                }
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .background(fade),
+                )
+            } else {
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .background(Brush.verticalGradient(listOf(AuraPalette.Violet.copy(alpha = 0.55f), ground))),
                 )
             }
-            // Inicio's ground fade (AuraHomeHero): darker under the status bar, clear in the middle, the ground at the foot.
-            val fade = remember(ground) {
-                Brush.verticalGradient(
-                    0f to ground.copy(alpha = 0.5f),
-                    0.18f to Color.Transparent,
-                    0.46f to Color.Transparent,
-                    0.66f to ground.copy(alpha = 0.3f),
-                    0.84f to ground.copy(alpha = 0.68f),
-                    1f to ground,
-                )
-            }
-            Box(
-                Modifier
-                    .matchParentSize()
-                    .background(fade),
-            )
-        } else {
-            Box(
-                Modifier
-                    .matchParentSize()
-                    .background(Brush.verticalGradient(listOf(AuraPalette.Violet.copy(alpha = 0.55f), ground))),
-            )
         }
         Column(
             Modifier

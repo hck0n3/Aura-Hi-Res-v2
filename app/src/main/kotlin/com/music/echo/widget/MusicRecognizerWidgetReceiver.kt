@@ -23,6 +23,7 @@ import iad1tya.echo.music.widget.MusicRecognizerWidgetService.Companion.ALBUM_AR
 import iad1tya.echo.music.widget.MusicRecognizerWidgetService.Companion.PREF_ARTIST_NAME
 import iad1tya.echo.music.widget.MusicRecognizerWidgetService.Companion.PREF_COVER_ART_PATH
 import iad1tya.echo.music.widget.MusicRecognizerWidgetService.Companion.PREF_ERROR_MESSAGE
+import iad1tya.echo.music.widget.MusicRecognizerWidgetService.Companion.PREF_HISTORY_ID
 import iad1tya.echo.music.widget.MusicRecognizerWidgetService.Companion.PREF_PULSE_FRAME
 import iad1tya.echo.music.widget.MusicRecognizerWidgetService.Companion.PREF_SONG_TITLE
 import iad1tya.echo.music.widget.MusicRecognizerWidgetService.Companion.PREF_STATE
@@ -44,9 +45,9 @@ import java.io.File
  *  - 1×4 (minWidth ≥ 230dp): Album art + song info + mic button (wide, default)
  *
  * Click behaviour:
- *  - Mic button  → start / stop recognition
- *  - Album art / text area (SUCCESS) → open app on recognition history screen
- *  - Album art / text area (other)   → open app on recognition screen
+ *  - Mic button  → start / stop recognition (also a NEW recognition while a result is shown)
+ *  - Album art / text area (SUCCESS) → open the app on that result in the recognition window (row 1511)
+ *  - Album art / text area (other)   → open the app on the recognition window
  */
 class MusicRecognizerWidgetReceiver : AppWidgetProvider() {
 
@@ -82,6 +83,7 @@ class MusicRecognizerWidgetReceiver : AppWidgetProvider() {
                     .putString(PREF_ERROR_MESSAGE, "")
                     .putString(PREF_COVER_ART_PATH, "")
                     .putInt(PREF_PULSE_FRAME, 0)
+                    .remove(PREF_HISTORY_ID)
                     .apply()
                 File(context.cacheDir, ALBUM_ART_CACHE_FILE).delete()
                 updateAllWidgets(context, AppWidgetManager.getInstance(context))
@@ -145,6 +147,8 @@ class MusicRecognizerWidgetReceiver : AppWidgetProvider() {
         val errorMessage = prefs.getString(PREF_ERROR_MESSAGE, "") ?: ""
         val coverArtPath = prefs.getString(PREF_COVER_ART_PATH, "") ?: ""
         val pulseFrame = prefs.getInt(PREF_PULSE_FRAME, 0)
+        // Row 1511: only a shown result opens itself; any other state opens the window as before.
+        val resultHistoryId = if (state == STATE_SUCCESS) prefs.getLong(PREF_HISTORY_ID, -1L) else -1L
 
         // Load album art bitmap from the cached file (synchronous, already on disk)
         val albumArtBitmap = if (state == STATE_SUCCESS && coverArtPath.isNotEmpty()) {
@@ -157,8 +161,8 @@ class MusicRecognizerWidgetReceiver : AppWidgetProvider() {
 
             val views = when {
                 minWidth < 110 -> createTinyViews(context, state, pulseFrame)
-                minWidth < 230 -> createCompactViews(context, state, songTitle, artistName, errorMessage, albumArtBitmap, pulseFrame)
-                else -> createWideViews(context, state, songTitle, artistName, errorMessage, albumArtBitmap, pulseFrame)
+                minWidth < 230 -> createCompactViews(context, state, songTitle, artistName, errorMessage, albumArtBitmap, pulseFrame, resultHistoryId)
+                else -> createWideViews(context, state, songTitle, artistName, errorMessage, albumArtBitmap, pulseFrame, resultHistoryId)
             }
 
             appWidgetManager.updateAppWidget(widgetId, views)
@@ -174,14 +178,15 @@ class MusicRecognizerWidgetReceiver : AppWidgetProvider() {
         artistName: String,
         errorMessage: String,
         albumArt: android.graphics.Bitmap?,
-        pulseFrame: Int
+        pulseFrame: Int,
+        resultHistoryId: Long
     ): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_recognizer_wide)
         applyAlbumArt(views, state, albumArt)
         applyTextState(context, views, state, songTitle, artistName, errorMessage)
         applyMicState(views, state, pulseFrame, R.id.widget_recognizer_mic_container, R.id.widget_recognizer_pulse)
         views.setOnClickPendingIntent(R.id.widget_recognizer_mic_container, getMicIntent(context))
-        val infoIntent = getInfoAreaIntent(context)
+        val infoIntent = getInfoAreaIntent(context, resultHistoryId)
         views.setOnClickPendingIntent(R.id.widget_recognizer_text_area, infoIntent)
         views.setOnClickPendingIntent(R.id.widget_recognizer_album_art, infoIntent)
         return views
@@ -194,14 +199,15 @@ class MusicRecognizerWidgetReceiver : AppWidgetProvider() {
         artistName: String,
         errorMessage: String,
         albumArt: android.graphics.Bitmap?,
-        pulseFrame: Int
+        pulseFrame: Int,
+        resultHistoryId: Long
     ): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_recognizer_compact)
         applyAlbumArt(views, state, albumArt)
         applyTextState(context, views, state, songTitle, artistName, errorMessage)
         applyMicState(views, state, pulseFrame, R.id.widget_recognizer_mic_container, R.id.widget_recognizer_pulse)
         views.setOnClickPendingIntent(R.id.widget_recognizer_mic_container, getMicIntent(context))
-        val infoIntent = getInfoAreaIntent(context)
+        val infoIntent = getInfoAreaIntent(context, resultHistoryId)
         views.setOnClickPendingIntent(R.id.widget_recognizer_text_area, infoIntent)
         views.setOnClickPendingIntent(R.id.widget_recognizer_album_art, infoIntent)
         return views
@@ -318,16 +324,18 @@ class MusicRecognizerWidgetReceiver : AppWidgetProvider() {
         )
 
     /**
-     * Tap on song info area / album art → always open the recognition screen.
-     * On SUCCESS the screen will show the result that the widget service already
-     * set on [MusicRecognitionService.recognitionStatus].
+     * Tap on song info area / album art → open the recognition window. Row 1511 (owner: «una vez que la reconozca y yo
+     * toque el widget me envíe al resultado»): with a result shown, the intent carries its recognition_history id and
+     * MainActivity puts that result back on the window, so it shows even when the process that found it is gone (the
+     * in-memory status does not survive it). FLAG_UPDATE_CURRENT replaces the extra on every redraw.
      */
-    private fun getInfoAreaIntent(context: Context): PendingIntent =
+    private fun getInfoAreaIntent(context: Context, resultHistoryId: Long): PendingIntent =
         PendingIntent.getActivity(
             context, 21,
             Intent(context, MainActivity::class.java).apply {
                 action = "iad1tya.echo.music.action.RECOGNITION"
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                if (resultHistoryId > 0L) putExtra(EXTRA_RESULT_HISTORY_ID, resultHistoryId)
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
@@ -336,5 +344,7 @@ class MusicRecognizerWidgetReceiver : AppWidgetProvider() {
         const val ACTION_START_RECOGNITION = "iad1tya.echo.music.widget.recognizer.TAP_MIC"
         const val ACTION_UPDATE_WIDGET = "iad1tya.echo.music.widget.recognizer.UPDATE"
         const val ACTION_RESET_STATE = "iad1tya.echo.music.widget.recognizer.RESET"
+        /** Row 1511: the recognition_history id of the result the widget shows, read by MainActivity. */
+        const val EXTRA_RESULT_HISTORY_ID = "iad1tya.echo.music.widget.recognizer.RESULT_HISTORY_ID"
     }
 }

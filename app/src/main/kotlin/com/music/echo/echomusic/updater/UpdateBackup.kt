@@ -80,6 +80,8 @@ object UpdateBackup {
         val ctx = context.applicationContext
         if (CrashHandler.isRestoring) return@withContext Outcome.RESTORING
         lastCopy = null
+        // Guest mode: the guest's library never lands in, nor rotates, the owner's backup folder.
+        if (iad1tya.echo.music.utils.GuestProfile.active) return@withContext Outcome.SKIPPED
         // The first build of this card kept its copy in the app's private storage: nothing could restore it from there.
         runCatching { File(ctx.filesDir, "update_backup").deleteRecursively() }
         val size = try {

@@ -77,7 +77,12 @@ class RcloneCiWiringGuardTest {
         }
         // The three that ship or test APKs today; if one stops assembling, this list must be revisited by hand.
         assertEquals(
-            listOf("emulator-smoke.yml/emulator-smoke", "gradle.yml/build", "test-build.yml/test-build"),
+            listOf(
+                "baseline-profile.yml/baseline-profile", // row 1599: the profiling app, x86_64 like the smoke run
+                "emulator-smoke.yml/emulator-smoke",
+                "gradle.yml/build",
+                "test-build.yml/test-build",
+            ),
             checked.sorted(),
         )
     }

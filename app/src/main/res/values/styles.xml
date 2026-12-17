@@ -6,7 +6,14 @@
         <item name="android:windowMinWidthMinor">100%</item>
         <item name="android:windowMinWidthMajor">100%</item>
         <item name="android:windowNoTitle">true</item>
-        <item name="android:windowBackground">#ffffff</item>
+        <!-- Owner 2026-12-16: black, so the launch (Android's own splash and the first frame) leads straight into the black
+             cold-start intro, never a white flash before it. -->
+        <item name="android:windowBackground">#000000</item>
+        <!-- Owner 2026-12-16 («de un solo el vídeo»): Android 12+ draws its own launch splash with the app icon before the app's
+             first frame; black with no icon, so only the intro video shows. -->
+        <item name="android:windowSplashScreenBackground" tools:ignore="NewApi">#000000</item>
+        <item name="android:windowSplashScreenAnimatedIcon" tools:ignore="NewApi">@drawable/aura_splash_blank</item>
+        <item name="android:windowSplashScreenIconBackgroundColor" tools:ignore="NewApi">#000000</item>
         <item name="android:enforceNavigationBarContrast" tools:ignore="NewApi">false</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
@@ -54,14 +61,14 @@
         <item name="android:layout_gravity">bottom|end</item>
         <item name="android:layout_marginEnd">3dp</item>
         <item name="android:layout_marginBottom">3dp</item>
-        <item name="android:background">@drawable/widget_play_button_circular</item>
+        <item name="android:background">@drawable/aura_widget_play_circle</item>
     </style>
 
     <style name="MetrolistPlaylistWidgetCardPlayIcon">
         <item name="android:layout_width">15dp</item>
         <item name="android:layout_height">15dp</item>
         <item name="android:layout_gravity">center</item>
-        <item name="android:src">@drawable/ic_widget_play_low</item>
+        <item name="android:src">@drawable/aura_widget_ic_play</item>
         <item name="android:contentDescription">@string/play</item>
     </style>
 
@@ -70,10 +77,52 @@
         <item name="android:layout_height">wrap_content</item>
         <item name="android:layout_marginTop">5dp</item>
         <item name="android:textSize">10sp</item>
-        <item name="android:textColor">@color/widget_text_primary</item>
+        <item name="android:textColor">@color/aura_widget_on_ground</item>
         <item name="android:maxLines">2</item>
         <item name="android:ellipsize">end</item>
         <item name="android:gravity">center</item>
         <item name="android:includeFontPadding">false</item>
+    </style>
+
+    <!-- Music player widget at 4x4: one numbered row (02-05) of what plays next, Option C «Editorial» (widget_music_player.xml). -->
+    <style name="AuraWidgetQueueRow">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">7dp</item>
+        <item name="android:orientation">horizontal</item>
+        <item name="android:baselineAligned">true</item>
+        <item name="android:visibility">gone</item>
+    </style>
+
+    <style name="AuraWidgetQueueNumber">
+        <item name="android:layout_width">24dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:fontFamily">monospace</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textSize">11sp</item>
+        <item name="android:textColor">@color/aura_widget_teal</item>
+        <item name="android:maxLines">1</item>
+    </style>
+
+    <style name="AuraWidgetQueueTitle">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/aura_widget_ink</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+    </style>
+
+    <style name="AuraWidgetQueueArtist">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginStart">8dp</item>
+        <item name="android:maxWidth">120dp</item>
+        <item name="android:textSize">11sp</item>
+        <item name="android:textColor">@color/aura_widget_ink_muted</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
     </style>
 </resources>

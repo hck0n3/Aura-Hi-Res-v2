@@ -643,17 +643,8 @@ fun AuraLocalSearchResults(
         }
     }
     val playSearchedSong: (Song) -> Unit = { song ->
-        val songs = result.map
-            .getOrDefault(LocalFilter.SONG, emptyList())
-            .filterIsInstance<Song>()
-            .map { it.toMediaItem() }
-        val index = songs.indexOfFirst { it.mediaId == song.id }
         playerConnection.playQueue(
-            if (index >= 0) {
-                ListQueue(title = context.getString(R.string.queue_searched_songs), items = songs, startIndex = index)
-            } else {
-                ListQueue(title = context.getString(R.string.queue_searched_songs), items = listOf(song.toMediaItem()))
-            },
+            ListQueue(title = context.getString(R.string.queue_searched_songs), items = listOf(song.toMediaItem())),
         )
     }
     val detailBottom = LocalPlayerAwareWindowInsets.current
@@ -745,15 +736,10 @@ fun AuraLocalSearchResults(
                             if (item.id == mediaMetadata?.id) {
                                 playerConnection.togglePlayPause()
                             } else {
-                                val songs = result.map
-                                    .getOrDefault(LocalFilter.SONG, emptyList())
-                                    .filterIsInstance<Song>()
-                                    .map { it.toMediaItem() }
                                 playerConnection.playQueue(
                                     ListQueue(
                                         title = context.getString(R.string.queue_searched_songs),
-                                        items = songs,
-                                        startIndex = songs.indexOfFirst { it.mediaId == item.id },
+                                        items = listOf(item.toMediaItem()),
                                     ),
                                 )
                             }

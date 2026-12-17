@@ -22,6 +22,12 @@ on:
         description: 'Ejecutar las pruebas en emulador (emulator-smoke.yml) en esta rama'
         type: boolean
         default: false
+      baseline_profile:
+        # Runs .github/workflows/baseline-profile.yml: captures the app's baseline profile on a GitHub emulator and
+        # uploads it as an artifact (nothing is committed or published).
+        description: 'Generar la guía de arranque (baseline profile) en emulador'
+        type: boolean
+        default: false
   push:
     branches:
       - 'test/**'
@@ -101,8 +107,14 @@ jobs:
       contents: read
     uses: ./.github/workflows/emulator-smoke.yml
 
+  baseline-profile:
+    if: github.event_name == 'workflow_dispatch' && inputs.baseline_profile && !inputs.write_locks && !inputs.emulator_smoke
+    permissions:
+      contents: read
+    uses: ./.github/workflows/baseline-profile.yml
+
   test-build:
-    if: github.event_name != 'workflow_dispatch' || (!inputs.write_locks && !inputs.emulator_smoke)
+    if: github.event_name != 'workflow_dispatch' || (!inputs.write_locks && !inputs.emulator_smoke && !inputs.baseline_profile)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Code

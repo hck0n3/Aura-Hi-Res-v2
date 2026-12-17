@@ -742,9 +742,9 @@ private fun AuraHomeHeroLead(plan: AuraHomeHeroPlan, modifier: Modifier) {
     }
 }
 
-/** Up to three round faces, each over the next, in a ring of the page's ground. */
+/** Up to three round faces, each over the next, in a ring of the page's ground. Row 1400: also the genre page's header. */
 @Composable
-private fun AuraHomeHeroFaces(faces: List<AuraHomeHeroFace>) {
+internal fun AuraHomeHeroFaces(faces: List<AuraHomeHeroFace>) {
     val ring = AuraPalette.Ground
     Row(horizontalArrangement = Arrangement.spacedBy(-AURA_HERO_FACE_OVERLAP)) {
         faces.forEachIndexed { index, face ->

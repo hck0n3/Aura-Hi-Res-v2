@@ -44,6 +44,7 @@ import iad1tya.echo.music.extensions.metadata
 import iad1tya.echo.music.extensions.toMediaItem
 import iad1tya.echo.music.models.MediaMetadata
 import iad1tya.echo.music.playback.MusicService
+import iad1tya.echo.music.playback.djUserPlaybackParameters
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -771,7 +772,11 @@ class ListenTogetherPlaybackBridge @javax.inject.Inject constructor(
 
     private fun lockRoomTempo(player: Player?) {
         if (player == null) return
-        if (tempoBeforeRoom == null) tempoBeforeRoom = syncUserTempo ?: player.playbackParameters.speed
+        // Row 1482: a «Transición DJ» stretch still easing back is not the user's tempo (it reads as 1.0).
+        if (tempoBeforeRoom == null) {
+            tempoBeforeRoom = syncUserTempo
+                ?: (serviceFlow.value?.djUserPlaybackParameters(player.playbackParameters) ?: player.playbackParameters).speed
+        }
         if (player.playbackParameters.speed != ROOM_TEMPO) player.playbackParameters = player.playbackParameters.withSpeed(ROOM_TEMPO)
     }
 

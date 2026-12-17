@@ -137,6 +137,7 @@ class CloudConfigAtRestTest {
         assertFalse(backup.contains("rclone"))
         assertFalse(backup.contains("cloud/"))
         val entries = Regex("""putNextEntry\(ZipEntry\(([^)]*)\)\)""").findAll(backup).map { it.groupValues[1] }.toList()
-        assertEquals(listOf("InternalDatabase.DB_NAME", "\"shared_prefs/\$name.xml\""), entries)
+        // Row 1605 (owner 2026-12-17): the hidden lists (ids only) ride in the copy too.
+        assertEquals(listOf("InternalDatabase.DB_NAME", "\"shared_prefs/\$name.xml\"", "DISLIKES_FILENAME"), entries)
     }
 }

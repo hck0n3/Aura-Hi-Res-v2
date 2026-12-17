@@ -233,7 +233,7 @@ android {
         // repository/app "Aura Hi-Res v2" — the old published app (iad1tya.echo.music) is frozen
         // and never receives another update. versionCode stays monotonic (never below the last
         // shipped 954) so sideload-install-over-existing keeps working.
-        versionCode = 1185
+        versionCode = 1193
         // BETA 2.0.64-beta3 — SOLO EL DUEÑO (sobre la 2.0.64-beta1 que tiene instalada). Filas 323-328:
         // Pedir música (artista + género, "afro gospel"), cola por patrón con género heredado de la
         // semilla, sonido (protección del altavoz y headroom automático apagados, perfil Aura Hi-Res v3),
@@ -262,7 +262,7 @@ android {
         // plegable, «Añadir a lista» legible, sugerencias en listas seguidas, Inicio más personal, Novedades por tu
         // biblioteca, historial borrable, años como rango en Pedir música (comprobado por canción y conservado por la
         // cola), géneros nuevos y subgéneros, segunda opción deslizable y portadas en el listado.
-        versionName = "2.0.75"
+        versionName = "2.0.76-beta8"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
@@ -453,6 +453,19 @@ android {
             isDebuggable = true
             signingConfig = signingConfigs.getByName("debug")
             buildConfigField("String", "ARCHITECTURE", "\"debug\"")
+        }
+        // Baseline profile generation (.github/workflows/baseline-profile.yml): the release without R8, debug-signed, so
+        // the profile names the real classes (R8 rewrites them for the release). Only exists when a run asks for it with
+        // -PauraBaselineProfile=true; never published, and every other build has no such build type.
+        if (project.findProperty("auraBaselineProfile") == "true") {
+            create("profiling") {
+                initWith(getByName("release"))
+                isMinifyEnabled = false
+                isShrinkResources = false
+                applicationIdSuffix = ".profiling"
+                signingConfig = signingConfigs.getByName("debug")
+                matchingFallbacks += listOf("release")
+            }
         }
     }
 

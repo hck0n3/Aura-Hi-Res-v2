@@ -1,28 +1,21 @@
 package iad1tya.echo.music.ui.newui
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Text
-import androidx.compose.material3.TooltipAnchorPosition
-import androidx.compose.material3.TooltipBox
-import androidx.compose.material3.TooltipDefaults
-import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -31,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.media3.exoplayer.offline.Download
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
+import iad1tya.echo.music.constants.SmartMixIntroShownKey
 import iad1tya.echo.music.db.entities.Playlist
 import iad1tya.echo.music.db.entities.PlaylistSong
 import iad1tya.echo.music.extensions.toMediaItem
@@ -42,6 +36,8 @@ import iad1tya.echo.music.ui.component.rememberShuffleMemoryPrompt
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
 import iad1tya.echo.music.utils.makeTimeString
+import iad1tya.echo.music.utils.rememberPreference
+import iad1tya.echo.music.ui.utils.rememberIsTvShell
 
 /*
  * Registry row 1030: the own / library list page's header as BitChord's release header (the new design only).
@@ -91,20 +87,29 @@ internal fun AuraLocalPlaylistReleaseHeader(
         totalCount = songs.size,
         onShuffle = startShuffle,
     )
+    // Row 1390: the mix's lap is the list's own `PL:` one (see AuraLocalPlaylistHeader).
+    val mixContextId = ShuffleContexts.playlist(playlist.id)
+    val playedForMixOnly = rememberPlayedShuffleSet(mixContextId.takeIf { it != contextId })
+    val playedForMix = if (mixContextId == contextId) playedForStart else playedForMixOnly
     val onSmartMixClick = rememberShuffleMemoryPrompt(
-        contextId = contextId,
-        playedCount = songs.count { it.song.id in playedForStart },
+        contextId = mixContextId,
+        playedCount = songs.count { it.song.id in playedForMix },
         totalCount = songs.size,
     ) { resetMemory ->
         val heard = ShuffleContexts.seedPlayedIds(
             resetMemory = resetMemory,
             songIds = songs.map { it.song.id },
-            shufflePlayed = playedForStart,
+            shufflePlayed = playedForMix,
             playTimeMs = { id -> songs.firstOrNull { it.song.id == id }?.song?.song?.totalPlayTime ?: 0L },
         )
-        onSmartMix?.invoke(heard) { startShuffle(resetMemory) }
+        // Review of row 1390 (row 1392): a followed list's own lap ('contextId') was not the one the answer was about; it carries on.
+        onSmartMix?.invoke(heard) { startShuffle(resetMemory && mixContextId == contextId) }
     }
     var smartMixMenu by remember { mutableStateOf(false) }
+    // Owner 2026-12-16, design B (row 1391): the first tap shows the comparison sheet once; after that, the short menu.
+    var smartMixIntro by rememberSaveable { mutableStateOf(false) }
+    val (smartMixIntroShown, setSmartMixIntroShown) = rememberPreference(SmartMixIntroShownKey, false)
+    val tvShell = rememberIsTvShell()
 
     Column(modifier.fillMaxWidth()) {
         AuraBitChordReleaseHeader(
@@ -133,48 +138,81 @@ internal fun AuraLocalPlaylistReleaseHeader(
                     modifier = Modifier.weight(1f),
                 )
                 Box(Modifier.weight(1f)) {
+                    // Owner 2026-12-16: one «Aleatorio» button; on an own list a tap opens the choice (see AuraLocalPlaylistScreen).
                     AuraReleasePill(
                         icon = AuraIcons.Shuffle,
                         label = stringResource(R.string.shuffle),
                         filled = false,
                         onClick = {
                             if (!smartMixBuilding) {
-                                ActionLog.tap(ActionId.LPL_SHUFFLE)
-                                onShuffleClick()
+                                if (onSmartMix != null) {
+                                    ActionLog.tap(ActionId.LPL_SMART_MIX_MENU)
+                                    if (!smartMixIntroShown && !tvShell) {
+                                        setSmartMixIntroShown(true); smartMixIntro = true
+                                    } else {
+                                        smartMixMenu = true
+                                    }
+                                } else {
+                                    ActionLog.tap(ActionId.LPL_SHUFFLE)
+                                    onShuffleClick()
+                                }
                             }
                         },
-                        onLongClick = if (onSmartMix != null) {
-                            { if (!smartMixBuilding) { ActionLog.tap(ActionId.LPL_SMART_MIX_MENU); smartMixMenu = true } }
-                        } else null,
-                        onLongClickLabel = stringResource(R.string.smart_mix),
                         busy = smartMixBuilding,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    AuraGlassMenu(expanded = smartMixMenu, onDismissRequest = { smartMixMenu = false }) {
-                        DropdownMenuItem(
-                            text = {
-                                Column {
-                                    Text(
-                                        text = stringResource(R.string.smart_mix),
-                                        color = AuraPalette.OnGround,
-                                        maxLines = 1,
-                                        overflow = AuraDefaultOverflow,
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.smart_mix_desc),
-                                        style = AuraType.RowSubtitle,
-                                        color = AuraPalette.OnGroundMuted,
-                                        maxLines = 2,
-                                        overflow = AuraDefaultOverflow,
-                                    )
-                                }
+                    if (smartMixIntro) {
+                        AuraSmartMixIntroSheet(
+                            total = songs.size,
+                            unheard = songs.count { it.song.id !in playedForMix },
+                            onPickShuffle = {
+                                smartMixIntro = false
+                                ActionLog.tap(ActionId.LPL_SHUFFLE)
+                                onShuffleClick()
                             },
-                            onClick = {
+                            onPickSmartMix = {
+                                smartMixIntro = false
+                                ActionLog.tap(ActionId.LPL_SMART_MIX)
+                                onSmartMixClick()
+                            },
+                            onUnderstood = { smartMixIntro = false; smartMixMenu = true },
+                            onDismiss = { smartMixIntro = false },
+                        )
+                    }
+                    AuraGlassMenu(expanded = smartMixMenu, onDismissRequest = { smartMixMenu = false }) {
+                        listOf(
+                            Triple(R.string.shuffle, R.string.shuffle_plain_desc) {
+                                ActionLog.tap(ActionId.LPL_SHUFFLE)
+                                smartMixMenu = false
+                                onShuffleClick()
+                            },
+                            Triple(R.string.smart_mix, R.string.smart_mix_desc) {
                                 ActionLog.tap(ActionId.LPL_SMART_MIX)
                                 smartMixMenu = false
                                 onSmartMixClick()
                             },
-                        )
+                        ).forEach { (title, desc, pick) ->
+                            DropdownMenuItem(
+                                text = {
+                                    Column {
+                                        Text(
+                                            text = stringResource(title),
+                                            color = AuraPalette.OnGround,
+                                            maxLines = 1,
+                                            overflow = AuraDefaultOverflow,
+                                        )
+                                        Text(
+                                            text = stringResource(desc),
+                                            style = AuraType.RowSubtitle,
+                                            color = AuraPalette.OnGroundMuted,
+                                            maxLines = 2,
+                                            overflow = AuraDefaultOverflow,
+                                        )
+                                    }
+                                },
+                                onClick = pick,
+                            )
+                        }
                     }
                 }
                 AuraReleaseCircle(
@@ -188,43 +226,14 @@ internal fun AuraLocalPlaylistReleaseHeader(
             below = {
                 val playedCount = remember(playedForStart, songs) { songs.count { it.song.id in playedForStart } }
                 EnhancedShuffleChip(playedCount = playedCount, total = songs.size, modifier = Modifier.padding(top = 12.dp))
-                val showMix = onSmartMix != null
-                val showEnhance = editable && onEnhance != null
-                if (showMix || showEnhance) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                if (editable && onEnhance != null) {
+                    AuraChip(
+                        text = stringResource(R.string.playlist_enhance),
+                        selected = enhanced,
+                        onClick = { ActionLog.tap(ActionId.LPL_ENHANCE); onEnhance?.invoke() },
+                        glass = true,
                         modifier = Modifier.padding(top = 12.dp),
-                    ) {
-                        if (showMix) {
-                            val smartMixLabel = stringResource(R.string.smart_mix)
-                            TooltipBox(
-                                positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
-                                tooltip = { PlainTooltip { Text(smartMixLabel) } },
-                                state = rememberTooltipState(),
-                            ) {
-                                AuraReleaseCircle(
-                                    icon = AuraIcons.SmartMix,
-                                    contentDescription = smartMixLabel,
-                                    onClick = {
-                                        if (!smartMixBuilding) {
-                                            ActionLog.tap(ActionId.LPL_SMART_MIX)
-                                            onSmartMixClick()
-                                        }
-                                    },
-                                    busy = smartMixBuilding,
-                                )
-                            }
-                        }
-                        if (showEnhance) {
-                            AuraChip(
-                                text = stringResource(R.string.playlist_enhance),
-                                selected = enhanced,
-                                onClick = { ActionLog.tap(ActionId.LPL_ENHANCE); onEnhance?.invoke() },
-                                glass = true,
-                            )
-                        }
-                    }
+                    )
                 }
             },
             // Row 1134: beside the sleeve on a wide pane, under the header otherwise (as before).

@@ -114,7 +114,8 @@ fun ArtistSongsScreen(
     // Owner 2026-12-02: the floating button samples the list behind it — the list is its own haze source (the button is
     // a sibling, never a descendant). Liquid Glass off or lean mode: no source, the Aura plate alone.
     val fabHaze = remember { HazeState() }
-    val fabGlass = LocalShellHazeState.current != null && !rememberLeanMode()
+    val fabGlass = LocalShellHazeState.current != null && !rememberLeanMode() &&
+        !iad1tya.echo.music.utils.rememberAuraLightTier() // row 1383
 
     // Row 1296 (review): on the new design's flat ground this page paints the ground while drawing, the colour of its bar's plate
     // (also darkened beside the split player); otherwise it stands on the theme's ground as before.

@@ -32,9 +32,32 @@ object CrossfadeDjSweep {
         return exp(ln(start) + (ln(end) - ln(start)) * t)
     }
 
-    /** Outgoing song's low-pass cutoff at its own fade progress [p]. */
-    fun lowPassCutoffHz(p: Float): Float =
-        exponentialInterpolate(LOW_PASS_START_HZ, LOW_PASS_END_HZ, sigmoid(p.coerceIn(0f, 1f)))
+    /**
+     * Outgoing song's low-pass cutoff at its own fade progress [p]. Row 1355 (owner: «el efecto de salida … casi no se
+     * nota»): an ease-out, not the S-curve, so the leaving song darkens in the first half of its sweep, while the
+     * incoming song is still quiet (1 kHz at p ≈ 0.41, 632 Hz at p = 0.5; the S-curve reached 2 kHz there).
+     */
+    fun lowPassCutoffHz(p: Float): Float {
+        val t = 1f - p.coerceIn(0f, 1f)
+        return exponentialInterpolate(LOW_PASS_START_HZ, LOW_PASS_END_HZ, 1f - t * t)
+    }
+
+    /**
+     * Row 1355: the low-pass resonance (Q of each of its two stages). Butterworth down to [RESONANCE_FROM_HZ], rising
+     * (log-frequency) to [LOW_PASS_RESONANCE_Q] at [RESONANCE_FULL_HZ] and below: the moving peak at the cutoff is the
+     * DJ-mixer sweep the ear follows. Measured on pink noise: +7.9 dB in the third-octave at the cutoff, peak +0.3 dB
+     * over the dry signal (the processor's limiter takes back any overshoot). Near-open cutoffs stay transparent.
+     */
+    fun lowPassQ(cutoff: Float): Double {
+        val span = ln(RESONANCE_FROM_HZ / RESONANCE_FULL_HZ)
+        val k = (ln(RESONANCE_FROM_HZ / cutoff.coerceAtLeast(1f)) / span).coerceIn(0f, 1f)
+        return BUTTERWORTH_Q + (LOW_PASS_RESONANCE_Q - BUTTERWORTH_Q) * k
+    }
+
+    const val BUTTERWORTH_Q = 0.7071067811865476
+    const val LOW_PASS_RESONANCE_Q = 1.6
+    const val RESONANCE_FROM_HZ = 8_000f
+    const val RESONANCE_FULL_HZ = 2_000f
 
     /** Incoming song's high-pass cutoff at its own fade progress [p]. */
     fun highPassCutoffHz(p: Float): Float =

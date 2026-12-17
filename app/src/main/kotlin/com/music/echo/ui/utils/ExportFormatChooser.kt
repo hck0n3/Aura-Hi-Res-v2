@@ -12,8 +12,10 @@ import androidx.core.content.getSystemService
 import iad1tya.echo.music.R
 import iad1tya.echo.music.utils.YTPlayerUtils
 import iad1tya.echo.music.utils.isLocalMediaId
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withTimeoutOrNull
 
 enum class ExportFormat {
@@ -56,30 +58,42 @@ fun rememberExportVideoAvailability(songId: String, hasMusicVideo: Boolean): Exp
             return@LaunchedEffect
         }
         videoProbe = VideoProbe.Loading
-        val result = withContext(Dispatchers.IO) {
-            // HALLAZGO-035: probe the SAME chain the export itself uses (NewPipe ANDROID_VR first,
-            // burned TVHTML5 diag only as fallback) — probing diag alone left the row dead while
-            // video mode played fine. Two chained resolves get a longer budget than the old single one.
-            withTimeoutOrNull(30_000L) {
-                val cm = context.getSystemService<ConnectivityManager>()
-                    ?: return@withTimeoutOrNull VideoProbe.Unavailable(R.string.export_video_unavailable)
-                val resolved = YTPlayerUtils.videoStreamUrlForExport(
-                    videoId = songId,
-                    connectivityManager = cm,
-                    videoMaxHeight = 720,
-                )
-                resolved.fold(
-                    onSuccess = { url ->
-                        if (url.isNotBlank()) VideoProbe.Available
-                        else VideoProbe.Unavailable(R.string.export_video_unavailable)
-                    },
-                    onFailure = {
-                        VideoProbe.Unavailable(R.string.export_video_probe_failed)
-                    },
-                )
-            } ?: VideoProbe.Unavailable(R.string.export_video_probe_timeout)
+        // HALLAZGO-035: probe the SAME chain the export itself uses (NewPipe ANDROID_VR first,
+        // burned TVHTML5 diag only as fallback) — probing diag alone left the row dead while
+        // video mode played fine. Two chained resolves get a longer budget than the old single one.
+        val check = CoroutineScope(Dispatchers.IO).async {
+            val cm = context.getSystemService<ConnectivityManager>()
+                ?: return@async VideoProbe.Unavailable(R.string.export_video_unavailable)
+            val resolved = YTPlayerUtils.videoStreamUrlForExport(
+                videoId = songId,
+                connectivityManager = cm,
+                videoMaxHeight = 720,
+            )
+            resolved.fold(
+                onSuccess = { url ->
+                    if (url.isNotBlank()) VideoProbe.Available
+                    else VideoProbe.Unavailable(R.string.export_video_unavailable)
+                },
+                onFailure = {
+                    VideoProbe.Unavailable(R.string.export_video_probe_failed)
+                },
+            )
         }
-        videoProbe = result
+        // Review of 10c25fc: once the wait is over (an answer, the 30 s, or the sheet closed) the check stops too, so it does not
+        // keep using the network or hold the screen after nobody is waiting for it.
+        try {
+            videoProbe = withTimeoutOrNull(30_000L) {
+                try {
+                    check.await()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    VideoProbe.Unavailable(R.string.export_video_probe_failed)
+                }
+            } ?: VideoProbe.Available
+        } finally {
+            check.cancel()
+        }
     }
 
     val probe = videoProbe

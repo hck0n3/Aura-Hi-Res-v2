@@ -549,8 +549,11 @@ fun PlaylistMenu(
         mutableStateOf(false)
     }
 
+    val accountWritesAllowed = iad1tya.echo.music.ui.component.rememberAccountWritesAllowed()
     if (showDeletePlaylistDialog) {
-        val ytBrowseId = playlist.playlist.browseId
+        val listBrowseId = playlist.playlist.browseId
+        // Row 1440: the account option only when signed in and not the guest profile; otherwise this deletes from Aura only.
+        val ytBrowseId = listBrowseId?.takeIf { accountWritesAllowed }
 
         // Local delete only: removes the playlist from the app, never from YouTube.
         // For a SYNCED playlist (browseId != null) the row is KEPT as a tombstone with bookmarkedAt =
@@ -564,26 +567,30 @@ fun PlaylistMenu(
         val deletePlaylistLocally: (alsoDeletedRemotely: Boolean) -> Unit = { alsoDeletedRemotely ->
             showDeletePlaylistDialog = false
             onDismiss()
-            if (ytBrowseId != null && !alsoDeletedRemotely) {
+            if (listBrowseId != null && !alsoDeletedRemotely) {
                 coroutineScope.launch(Dispatchers.IO) {
                     context.dataStore.edit { prefs ->
                         val current = prefs[SuppressedPlaylistIdsKey].orEmpty().split(',').filter { it.isNotBlank() }.toMutableSet()
-                        current.add(ytBrowseId)
+                        current.add(listBrowseId)
                         prefs[SuppressedPlaylistIdsKey] = current.take(500).joinToString(",")
                     }
                 }
             }
             database.transaction {
-                if (ytBrowseId != null && !alsoDeletedRemotely) {
+                if (listBrowseId != null && !alsoDeletedRemotely) {
                     // Tombstone only — do NOT clear the songs: the row is already invisible to every
                     // Library query, and the re-save paths only re-bookmark the row (they never re-insert
                     // songs), so wiping the map would bring the playlist back EMPTY.
                     update(playlist.playlist.copy(bookmarkedAt = null))
                 } else {
-                    if (playlist.playlist.bookmarkedAt != null) {
+                    // Row 1443: only a saved list someone else owns is un-saved; the user's own list is deleted on the account
+                    // (YouTube.deletePlaylist below), and un-saving it as well raced that delete.
+                    if (playlist.playlist.bookmarkedAt != null && !playlist.playlist.isEditable) {
                         update(playlist.playlist.toggleLike())
                     }
                     delete(playlist.playlist)
+                    // Row 1441: the songs it kept out of the sync need no remembering.
+                    iad1tya.echo.music.utils.PlaylistLocalRemovals.forgetList(context, playlist.playlist.id)
                 }
             }
         }
@@ -600,10 +607,20 @@ fun PlaylistMenu(
                 // Local-only playlist: SAY SO. Without this the missing "delete from YouTube too" option
                 // reads as a broken/regressed dialog (owner reported exactly that) instead of what it is:
                 // there is no remote copy to delete because the playlist was never synced.
-                if (ytBrowseId == null) {
+                if (listBrowseId == null) {
                     Spacer(Modifier.height(8.dp))
                     Text(
                         text = stringResource(R.string.delete_playlist_only_local_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 18.dp)
+                    )
+                }
+                // Row 1443: a synced list while signed out (or in guest mode) says why there is no account option.
+                if (listBrowseId != null && ytBrowseId == null) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = stringResource(R.string.delete_playlist_sign_in_note),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 18.dp)
@@ -619,7 +636,9 @@ fun PlaylistMenu(
                             deletePlaylistLocally(true)
                             // Owner 2026-12-12: «le doy que sí y no lo elimina». The caller's scope can die with the menu
                             // or the row it belongs to, cancelling the request; the next sync then brought the list back.
-                            context.applicationScope.launch(Dispatchers.IO) {
+                            // Row 1440: only the owner's own list can be deleted on the account; a saved one was un-saved
+                            // (toggleLike) in deletePlaylistLocally.
+                            if (playlist.playlist.isEditable) context.applicationScope.launch(Dispatchers.IO) {
                                 // Surface a remote failure: this used to be fire-and-forget, so YouTube
                                 // rejecting the delete looked like success (the row vanished locally).
                                 YouTube.deletePlaylist(ytBrowseId).onFailure { e ->

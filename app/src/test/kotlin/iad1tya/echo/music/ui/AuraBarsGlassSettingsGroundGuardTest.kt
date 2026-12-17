@@ -81,7 +81,9 @@ class AuraBarsGlassSettingsGroundGuardTest {
     fun `both glass sources start from the colour the Scaffold shows behind a transparent page`() {
         val main = main("MainActivity.kt")
         assertTrue(main.contains("val baseBg = MaterialTheme.colorScheme.background\n"))
-        assertTrue(main.contains("val appBackdrop = rememberLayerBackdrop {\n                    drawRect(baseBg)\n                    drawContent()"))
+        // Row 1520: the same colour, read through a State so the backdrop is never rebuilt (AppBackdropStableGuardTest).
+        assertTrue(main.contains("val baseBgNow = androidx.compose.runtime.rememberUpdatedState(baseBg)\n"))
+        assertTrue(main.contains("val appBackdrop = rememberLayerBackdrop {\n                    drawRect(baseBgNow.value)\n                    drawContent()"))
         // The shell's Scaffold keeps Material's default container colour (colorScheme.background): no containerColor of its own.
         val scaffold = main.substringAfter("\n                    Scaffold(").substringBefore("Row(Modifier.fillMaxSize()) {")
         assertFalse(scaffold.contains("\n                        containerColor ="))

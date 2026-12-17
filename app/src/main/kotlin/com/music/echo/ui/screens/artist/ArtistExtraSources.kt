@@ -71,6 +71,13 @@ object ArtistExtraSources {
          * [SPOTIFY_ID_PREFIX]) — so [withoutSources] takes away one store's guests alone. Empty in a copy kept before it.
          */
         val appearsOnIds: Map<String, String> = emptyMap(),
+        /**
+         * Owner 2026-12-16 («el orden de su discografía de Apple Music… sí o sí»): each item's place on Apple's albums shelf, by item id —
+         * the page's own albums Apple lists and the ones it added ([orderByApple]). Apple's releases only: none of Spotify's or Deezer's.
+         */
+        val appleAlbumOrder: Map<String, Int> = emptyMap(),
+        /** The same for Apple's singles and EPs shelf. */
+        val appleSingleOrder: Map<String, Int> = emptyMap(),
     ) {
         val isEmpty: Boolean
             get() = liveAlbums.isEmpty() && appearsOn.isEmpty() && similarArtists.isEmpty() && playlists.isEmpty() &&
@@ -99,6 +106,8 @@ object ArtistExtraSources {
                 other.appleIds + appleIds,
                 essentials.ifEmpty { other.essentials },
                 other.appearsOnIds + appearsOnIds,
+                appleAlbumOrder.ifEmpty { other.appleAlbumOrder },
+                appleSingleOrder.ifEmpty { other.appleSingleOrder },
             )
         }
 
@@ -140,6 +149,8 @@ object ArtistExtraSources {
                 essentials = if (apple) emptyList() else essentials,
                 appleIds = appleIds.filterKeys { !gone(it) },
                 appearsOnIds = appearsOnIds.filterKeys { !guestGone(it) },
+                appleAlbumOrder = if (apple) emptyMap() else appleAlbumOrder,
+                appleSingleOrder = if (apple) emptyMap() else appleSingleOrder,
             )
         }
 
@@ -638,6 +649,12 @@ object ArtistExtraSources {
         val similar = ConcurrentHashMap<String, ArtistItem>()
         val latest = AtomicReference<Latest?>(null)
 
+        // Owner 2026-12-16: Apple's own releases of a shelf ([Extras.appleAlbumOrder]), never the ones Spotify or Deezer added to it.
+        fun appleOrderOf(albums: List<AppleMusicArtistPage.Album>): Map<String, Int> = HashMap<String, Int>().apply {
+            albums.filterNot { it.appleId.startsWith(SPOTIFY_ID_PREFIX) || it.appleId.startsWith(DEEZER_ID_PREFIX) }
+                .forEachIndexed { at, album -> (onOwnPage(album) ?: releases[album.appleId])?.let { if (it.id !in this) put(it.id, at) } }
+        }
+
         fun snapshot() = Extras(
             liveAlbums = apple.liveAlbums.mapNotNull { live[it.appleId] }.distinctBy { it.id },
             appearsOn = appearsWanted.mapNotNull { appears[it.appleId] }.distinctBy { it.id },
@@ -661,6 +678,8 @@ object ArtistExtraSources {
             },
             essentials = apple.essentials,
             appearsOnIds = HashMap<String, String>().apply { for ((appleId, item) in appears) put(item.id, appleId) },
+            appleAlbumOrder = appleOrderOf(apple.studioAlbums),
+            appleSingleOrder = appleOrderOf(apple.singles),
         )
         val publishLock = Any()
         fun publish() = synchronized(publishLock) { onProgress(snapshot()) }
@@ -1642,7 +1661,8 @@ object ArtistExtraSources {
         spotifySimilar: List<ArtistItem> = emptyList(),
     ): List<ArtistSection> {
         // [includedIn] is intentionally unused: playlists belong in Listas, not «Aparece en».
-        if ((extras == null || extras.isEmpty) && spotifySimilar.isEmpty()) return sections
+        val ordered = extras != null && (extras.appleAlbumOrder.isNotEmpty() || extras.appleSingleOrder.isNotEmpty())
+        if ((extras == null || extras.isEmpty) && spotifySimilar.isEmpty() && !ordered) return sections
         val extras = extras ?: Extras.EMPTY
         var out = sections
         if (extras.liveAlbums.isNotEmpty() || extras.liveLists.isNotEmpty()) {
@@ -1680,8 +1700,9 @@ object ArtistExtraSources {
         // Round 2 («toda su discografía sea la de YouTube más la de Apple Music»): Apple's albums and singles the page lacks join its own
         // albums and singles shelves at their year (new [albumsTitle] / [singlesTitle] shelves when the page has none).
         val shown = out.flatMapTo(HashSet()) { section -> section.items.map { it.id } }
-        out = intoReleaseShelf(out, extras.albums.filter { shown.add(it.id) }, albumsTitle, ALBUMS_RANK, extras.years)
-        out = intoReleaseShelf(out, extras.singles.filter { shown.add(it.id) }, singlesTitle, SINGLES_RANK, extras.years)
+        // Owner 2026-12-16 («el orden de su discografía de Apple Music… sí o sí»): both shelves then follow Apple's order ([orderByApple]).
+        out = intoReleaseShelf(out, extras.albums.filter { shown.add(it.id) }, albumsTitle, ALBUMS_RANK, extras.years, extras.appleAlbumOrder)
+        out = intoReleaseShelf(out, extras.singles.filter { shown.add(it.id) }, singlesTitle, SINGLES_RANK, extras.years, extras.appleSingleOrder)
         // Review fix: a release the artist's own shelves show (a co-primary single Apple files as his: «Te Boté (Remix)») leaves the
         // guest shelves — YouTube Music's «Aparece en» and its «feat.» songs — and Apple's «Aparece en»: the own copy stays.
         // The same release: the same title and its lead artist among the own copy's (Kygo's «Say Say Say» is not Michael Jackson's own).
@@ -1772,6 +1793,36 @@ object ArtistExtraSources {
         return out
     }
 
+    /**
+     * Owner 2026-12-16 («cuando me meto a algunos artistas no tiene el orden de su discografía de Apple Music… que se cumpla sí o sí, y que
+     * lo demás se autocomplete de las otras plataformas»): [items] with those Apple lists ([order]: item id → place on Apple's shelf) in
+     * Apple's sequence, and every other one (YouTube Music's alone, Spotify's, Deezer's) placed among them by its year ([insertByYear]'s
+     * rule); one without a year right after the last of the items it followed. Fewer than two of Apple's on the shelf: [items] as they are.
+     */
+    internal fun orderByApple(items: List<YTItem>, order: Map<String, Int>, years: Map<String, Int> = emptyMap()): List<YTItem> {
+        if (order.isEmpty() || items.count { it.id in order } < 2) return items
+        fun yearOf(item: YTItem) = releaseYear(item) ?: years[item.id]
+        val out = items.filter { it.id in order }.sortedBy { order.getValue(it.id) }.toMutableList()
+        val before = HashSet<String>()
+        for (item in items) {
+            if (item.id !in order) {
+                val year = yearOf(item)
+                val at = if (year != null) {
+                    out.indexOfFirst { other -> yearOf(other)?.let { it < year } == true }
+                } else {
+                    out.indexOfLast { it.id in before } + 1
+                }
+                if (at < 0) out.add(item) else out.add(at, item)
+            }
+            before.add(item.id)
+        }
+        return out
+    }
+
+    /** [items] of an own «Ver todo» list by year, newest first, then in Apple's order ([orderByApple], [appleOrderFor]). */
+    fun seeAllOrder(items: List<YTItem>, order: Map<String, Int>): List<YTItem> =
+        orderByApple(items.sortedByDescending { releaseYear(it) ?: 0 }, order)
+
     /** The [appleArtistSectionRank] of an own release shelf; «Sencillos» alone, which has none, is read as singles (as its «Ver todos» is). */
     private fun releaseShelfRank(title: String): Int {
         if (isArtistGuestSectionTitle(title)) return -1
@@ -1792,20 +1843,34 @@ object ArtistExtraSources {
         else -> emptyList()
     }
 
+    /** Owner 2026-12-16: Apple's order of the own shelf titled [title] ([Extras.appleAlbumOrder]), for its «Ver todo»; empty for any other. */
+    fun appleOrderFor(title: String, extras: Extras?): Map<String, Int> = when (releaseShelfRank(title)) {
+        ALBUMS_RANK -> extras?.appleAlbumOrder.orEmpty()
+        SINGLES_RANK -> extras?.appleSingleOrder.orEmpty()
+        else -> emptyMap()
+    }
+
     private fun intoReleaseShelf(
         sections: List<ArtistSection>,
         added: List<YTItem>,
         title: String,
         rank: Int,
         years: Map<String, Int> = emptyMap(),
+        order: Map<String, Int> = emptyMap(),
     ): List<ArtistSection> {
-        if (added.isEmpty()) return sections
+        if (added.isEmpty() && order.isEmpty()) return sections
         val at = sections.indexOfFirst { section -> releaseShelfRank(section.title) == rank && section.items.none { it is SongItem } }
         if (at < 0) {
-            return if (title.isBlank()) sections else sections + ArtistSection(title = title, items = insertByYear(emptyList(), added, years), moreEndpoint = null)
+            return if (title.isBlank() || added.isEmpty()) {
+                sections
+            } else {
+                sections + ArtistSection(title = title, items = orderByApple(insertByYear(emptyList(), added, years), order, years), moreEndpoint = null)
+            }
         }
         val target = sections[at]
-        return sections.toMutableList().apply { this[at] = target.copy(items = insertByYear(target.items, added, years)) }
+        val items = orderByApple(insertByYear(target.items, added, years), order, years)
+        if (items == target.items) return sections
+        return sections.toMutableList().apply { this[at] = target.copy(items = items) }
     }
 
     private fun unionInto(

@@ -204,7 +204,6 @@ import iad1tya.echo.music.utils.privacySafeSummary
 import iad1tya.echo.music.utils.reportException
 import iad1tya.echo.music.widget.EchoMusicWidgetManager
 import iad1tya.echo.music.widget.MusicWidgetReceiver
-import iad1tya.echo.music.widget.PlaylistWidgetReceiver
 import iad1tya.echo.music.widget.TurntableWidgetReceiver
 import java.io.ObjectInputStream
 import java.io.ObjectOutputStream
@@ -344,12 +343,19 @@ internal fun MusicService.refreshUrlIfNearExpiry(mediaId: String, cached: Cached
                     Timber.tag(TAG).d("Refresh-ahead discarded: itag changed on renewal")
                     return@launch
                 }
+                // Row 1544: renewed on a network that is gone already: the link would be refused for its IP alone.
+                if (playback.networkEpoch != null && playback.networkEpoch != iad1tya.echo.music.utils.NetworkState.epoch.value) {
+                    Timber.tag(TAG).d("Refresh-ahead discarded: network changed")
+                    return@launch
+                }
                 songUrlCache[mediaId] = CachedStream(
                     url = freshUrl,
                     expiresAt = System.currentTimeMillis() + (playback.streamExpiresInSeconds * 1000L),
                     delivered = freshDelivered,
                     requested = cached.requested,
                     networkSaver = playback.networkSaver,
+                    fromNewPipe = playback.fromNewPipe,
+                    networkEpoch = playback.networkEpoch,
                 )
                 persistSongUrlCache()
                 StreamHealth.refreshAheadCompleted()
@@ -985,6 +991,8 @@ internal fun MusicService.createDataSourceFactory(): DataSource.Factory {
                 // refetch must not survive a restart); otherwise the request is the global quality.
                 requested = if (forceOpus) iad1tya.echo.music.constants.AudioQuality.OPUS else audioQuality,
                 networkSaver = nonNullPlayback.networkSaver,
+                fromNewPipe = nonNullPlayback.fromNewPipe,
+                networkEpoch = nonNullPlayback.networkEpoch,
             )
             // FIX B1 (#28.1): persist the freshly-resolved URL (whole cache snapshot) so it survives a
             // restart / app update. Off the main thread; never blocks this resolve.

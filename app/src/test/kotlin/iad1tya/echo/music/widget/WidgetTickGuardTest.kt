@@ -48,16 +48,16 @@ class WidgetTickGuardTest {
         val echoProbe = echo().substringAfter("fun hasAnyWidget(): Boolean {").substringBefore("\n    }\n")
         assertTrue(echoProbe.contains("}.getOrDefault(false)"))
         assertFalse(echoProbe.contains("getOrDefault(true)"))
-        val playlistProbe = read("widget/PlaylistWidgetManager.kt").substringAfter("fun hasAnyWidget(): Boolean = runCatching {").substringBefore("@Volatile")
-        assertTrue(playlistProbe.contains("}.getOrDefault(false)"))
-        assertFalse(playlistProbe.contains("getOrDefault(true)"))
+        // Row 1510: the playlist widget (the second manager) was removed at the owner's request.
     }
 
     @Test
     fun `the steady tick ships only the progress level, no bitmap and no full re-parcel`() {
         val update = echo().substringAfter("suspend fun updateWidgets(").substringBefore("private fun usesFullLayout(")
         val partial = update.substringAfter("if (!forced && !retryArtwork && content == lastRenderedContent &&").substringBefore("            return\n")
-        assertTrue(partial.contains("ticksSinceFullRender < PlaylistWidgetManager.FULL_RENDER_MAX_TICKS"))
+        // Row 1510: the self-heal limit moved here from the removed PlaylistWidgetManager, same value.
+        assertTrue(partial.contains("ticksSinceFullRender < FULL_RENDER_MAX_TICKS"))
+        assertTrue(echo().contains("const val FULL_RENDER_MAX_TICKS = 60"))
         assertTrue(partial.contains("partialViews.setInt(R.id.widget_progress_fill, \"setImageLevel\", level)"))
         assertTrue(partial.contains("appWidgetManager.partiallyUpdateAppWidget(widgetId, partialViews)"))
         for (heavy in listOf("loadAlbumArt(", "updateAppWidget(widgetId, views)", "getAppWidgetOptions(", "getCircularBitmap(")) {
@@ -92,10 +92,12 @@ class WidgetTickGuardTest {
     fun `the progress widgets are exactly the full layout of createRemoteViewsForSize`() {
         val src = echo()
         val sizes = src.substringAfter("private fun createRemoteViewsForSize(").substringBefore("private fun createRemoteViews(")
-        // Both compact branches are minHeight < 100, so the full layout (the only one with a progress bar) is minHeight >= 100.
+        // Both compact branches are minHeight < 100 and (row 1315, owner 2026-12-16) a narrow widget of any height is the
+        // 2x2 cover, so the full layout (the only one with a progress bar) is minWidth >= 180 and minHeight >= 100.
         assertEquals(2, Regex("""minHeight < 100 ->""").findAll(sizes).count())
+        assertTrue(sizes.contains("minWidth < 180 -> {"))
         assertTrue(sizes.contains("else -> {"))
-        assertTrue(src.contains("options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT) >= 100"))
+        assertTrue(src.contains("options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH) >= 180 &&\n            options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT) >= 100"))
         assertTrue(src.contains("R.id.widget_progress_fill"))
         assertTrue(File(repoRoot, "app/src/main/res/layout/widget_music_player.xml").readText().contains("@+id/widget_progress_fill"))
     }

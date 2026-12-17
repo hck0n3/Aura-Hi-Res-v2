@@ -65,7 +65,7 @@ internal object PlayerArtistFollow {
         data class Known(val channelId: String) : Resolution
 
         /** Found by name: the user confirms that channel before anything is subscribed (row 646). */
-        data class ByName(val channel: Candidate) : Resolution
+        data class ByName(val channel: Candidate, val exact: Boolean = true) : Resolution
 
         /** No channel carries this exact name, or the name is too short to search by. */
         data object NotFound : Resolution
@@ -82,8 +82,17 @@ internal object PlayerArtistFollow {
         else -> null
     }
 
+    /**
+     * The exact-name channel, else (owner 2026-12-16: «me decía que no se pudo encontrar en Aura pero es mentira») the first
+     * channel of the search, the same one a tap on the artist opens. Either way it is only OFFERED: [Resolution.ByName] always
+     * goes through «¿Suscribirte a <canal>?» with the channel's own name and photo, never a silent subscription (row 646).
+     */
     fun fromSearch(name: String, results: Result<List<Candidate>>): Resolution = results.fold(
-        onSuccess = { found -> pickExactChannel(name, found)?.let { Resolution.ByName(it) } ?: Resolution.NotFound },
+        onSuccess = { found ->
+            pickExactChannel(name, found)?.let { Resolution.ByName(it) }
+                ?: found.firstOrNull { isChannelId(it.id) }?.takeIf { canResolveByName(name) }?.let { Resolution.ByName(it, exact = false) }
+                ?: Resolution.NotFound
+        },
         onFailure = { Resolution.SearchFailed },
     )
 

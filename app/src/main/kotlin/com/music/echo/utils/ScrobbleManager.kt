@@ -45,8 +45,9 @@ class ScrobbleManager(
     private var scrobblingJob: Job? = null
 
     /** Any provider actually able to submit right now (used to decide whether to spend any work at all). */
-    private fun lastFmActive() = enableScrobbling && LastFM.isInitialized() && LastFM.sessionKey != null
-    private fun listenBrainzActive() = listenBrainzEnabled && listenBrainzToken.isNotBlank()
+    // Guest mode: nothing the guest plays is scrobbled, whatever is stored.
+    private fun lastFmActive() = !GuestProfile.active && enableScrobbling && LastFM.isInitialized() && LastFM.sessionKey != null
+    private fun listenBrainzActive() = !GuestProfile.active && listenBrainzEnabled && listenBrainzToken.isNotBlank()
     private fun anyProviderActive() = lastFmActive() || listenBrainzActive()
 
     fun destroy() {

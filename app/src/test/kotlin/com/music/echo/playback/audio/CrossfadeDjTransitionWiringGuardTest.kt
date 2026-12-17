@@ -69,9 +69,13 @@ class CrossfadeDjTransitionWiringGuardTest {
         // Review 3: the outgoing low-pass follows its own fade to the end; only the incoming side can be released.
         val outSweep = engine.substringAfter("if (djOn) {\n                    djOut?.sweep(").substringBefore("}")
         // Row 1256: on curve 4 the outgoing progress is mapped so the sweep runs while the song is still loud.
-        assertTrue(outSweep.startsWith("CrossfadeDjFilterAudioProcessor.FilterType.LOW_PASS, CrossfadeDjSweep.lowPassCutoffHz(CrossfadeMath.djOutgoingSweepProgress(curve, outP)))"))
+        // Row 1587 (owner: «el efecto es muy repetitivo»): the filter of each side follows the transition's rotated style
+        // (DjOutStyles; LOW_PASS is the row-1180 sweep), still on the row-1256 mapped progress.
+        assertTrue(outSweep.startsWith("DjOutStyles.outgoingFilter(djFade.style), DjOutStyles.outgoingCutoffHz(djFade.style, CrossfadeMath.djOutgoingSweepProgress(curve, outP)))"))
         val inSweep = engine.substringAfter("if (!djInReleased) {").substringBefore("}")
-        assertTrue(inSweep.contains("djIn?.sweep(CrossfadeDjFilterAudioProcessor.FilterType.HIGH_PASS, CrossfadeDjSweep.highPassCutoffHz(inP))"))
+        assertTrue(inSweep.contains("djIn?.sweep(CrossfadeDjFilterAudioProcessor.FilterType.HIGH_PASS, DjOutStyles.incomingCutoffHz(djFade.style, inP))"))
+        assertEquals(CrossfadeDjSweep.lowPassCutoffHz(0.3f), DjOutStyles.outgoingCutoffHz(DjOutStyle.LOW_PASS, 0.3f), 0f)
+        assertEquals(CrossfadeDjSweep.highPassCutoffHz(0.3f), DjOutStyles.incomingCutoffHz(DjOutStyle.LOW_PASS, 0.3f), 0f)
         assertTrue(!inSweep.contains("djOut"))
         // Switched off at fade time: an incoming filter armed during preparation is released (with its ramp).
         val off = engine.substringAfter("if (!djOn) {").substringBefore("}")
@@ -126,13 +130,17 @@ class CrossfadeDjTransitionWiringGuardTest {
     }
 
     @Test
-    fun `the switch lives under the crossfade settings and defaults on`() {
+    fun `the switch is always visible next to the crossfade settings and defaults on`() {
         val keys = source("app/src/main/kotlin/com/music/echo/constants/PreferenceKeys.kt")
         assertEquals(1, Regex("""val CrossfadeDjTransitionKey = booleanPreferencesKey\("crossfadeDjTransition"\)""").findAll(keys).count())
         val settings = source("app/src/main/kotlin/com/music/echo/ui/screens/settings/PlayerSettings.kt")
         assertTrue(settings.contains("iad1tya.echo.music.constants.CrossfadeDjTransitionKey,\n        defaultValue = true"))
-        val crossfadeBlock = settings.substringAfter("if (crossfadeEnabled) {").substringBefore("// Smooth entry on MANUAL track changes.")
-        assertTrue(crossfadeBlock.contains("stringResource(R.string.crossfade_dj_transition)"))
+        // Row 1360 (owner order, beta 2.0.76-beta1): it also rules every manual change with «Transición suave» off, so it is
+        // reachable outside the crossfade block, right after it.
+        val afterCrossfadeBlock = settings.substringAfter("onClick = { onCrossfadeGaplessChange(!crossfadeGapless) }")
+            .substringBefore("// Smooth entry on MANUAL track changes.")
+        assertTrue(afterCrossfadeBlock.contains("                }\n                // Row 1360"))
+        assertTrue(afterCrossfadeBlock.contains("stringResource(R.string.crossfade_dj_transition)"))
         for (dir in listOf("values", "values-es")) {
             val strings = source("app/src/main/res/$dir/crossfade_dj_strings.xml")
             assertTrue(strings.contains("name=\"crossfade_dj_transition\"") && strings.contains("name=\"crossfade_dj_transition_desc\""))
