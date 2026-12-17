@@ -394,7 +394,8 @@ class AuraNewDesignPlayerGuardTest {
         // #3/#4: the heart / plus boxes on the artist line reach only into the gap to the title line and the gap to the timeline.
         assertTrue(player.contains("val artistBandReach = minOf(TIDAL_TITLE_TO_ARTIST, tidal?.titleToSlider ?: 3.dp)"))
         assertTrue(player.contains("val artistBandTouch = (with(LocalDensity.current) { AuraType.NewDesignPlayerArtist.lineHeight.toDp() } + artistBandReach * 2)"))
-        assertEquals("both buttons take the band", 2, Regex(Regex.escape(".then(touchBox)\n")).findAll(player).count())
+        // Row 1603: the 👎 left of the heart takes the band too.
+        assertEquals("the three buttons take the band", 3, Regex(Regex.escape(".then(touchBox)\n")).findAll(player).count())
         assertTrue("the title row's gap stays the one the band is cut to", player.contains("if (tidal != null) Spacer(Modifier.height(TIDAL_TITLE_TO_ARTIST))"))
         assertTrue("the timeline's gap stays the one the band is cut to", player.contains("Spacer(Modifier.height(tidal?.titleToSlider ?: if (dense) 6.dp else 14.dp))"))
 
