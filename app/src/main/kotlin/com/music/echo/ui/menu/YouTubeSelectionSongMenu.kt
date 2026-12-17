@@ -170,42 +170,10 @@ fun YouTubeSelectionSongMenu(
     )
 
     if (showRemoveDownloadDialog) {
-        DefaultDialog(
+        // Owner 2026-12-17: say whether the selection is downloaded and offer «Cancelar descarga» / «Eliminar de descargas».
+        iad1tya.echo.music.ui.component.DownloadChoiceDialog(
+            songs = songSelection.map { it.id to false },
             onDismiss = { showRemoveDownloadDialog = false },
-            content = {
-                Text(
-                    text = stringResource(R.string.remove_download_playlist_confirm, "selection"),
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.padding(horizontal = 18.dp),
-                )
-            },
-            buttons = {
-                TextButton(
-                    onClick = {
-                        ActionLog.tap(ActionId.YTSELMENU_REMOVE_DOWNLOAD_CANCEL)
-                        showRemoveDownloadDialog = false
-                    },
-                ) {
-                    Text(text = stringResource(android.R.string.cancel))
-                }
-
-                TextButton(
-                    onClick = {
-                        ActionLog.tap(ActionId.YTSELMENU_REMOVE_DOWNLOAD_CONFIRM)
-                        showRemoveDownloadDialog = false
-                        songSelection.forEach { song ->
-                            DownloadService.sendRemoveDownload(
-                                context,
-                                ExoDownloadService::class.java,
-                                song.id,
-                                false,
-                            )
-                        }
-                    },
-                ) {
-                    Text(text = stringResource(android.R.string.ok))
-                }
-            },
         )
     }
 

@@ -73,7 +73,6 @@ import iad1tya.echo.music.constants.ListItemHeight
 import iad1tya.echo.music.constants.ListThumbnailSize
 import iad1tya.echo.music.playback.AudioExportService
 import iad1tya.echo.music.playback.enqueueSongDownloads
-import iad1tya.echo.music.playback.removeSongDownloads
 import iad1tya.echo.music.ui.newui.toAuraDownloadItem
 import iad1tya.echo.music.constants.ThumbnailCornerRadius
 import iad1tya.echo.music.db.entities.SpeedDialItem
@@ -158,6 +157,13 @@ fun YouTubeSongMenu(
         exportedVideoIds.split(",").contains(song.id)
     }
     var showExportFormatDialog by rememberSaveable { mutableStateOf(false) }
+    var showDownloadChoiceDialog by rememberSaveable { mutableStateOf(false) }
+    if (showDownloadChoiceDialog) {
+        iad1tya.echo.music.ui.component.DownloadChoiceDialog(
+            songs = listOf(song.id to song.isVideoSong),
+            onDismiss = { showDownloadChoiceDialog = false },
+        )
+    }
 
     var showChoosePlaylistDialog by rememberSaveable {  
         mutableStateOf(false)  
@@ -552,7 +558,7 @@ fun YouTubeSongMenu(
                                 },
                                 onClick = {
                                     ActionLog.tap(ActionId.YTSONGMENU_REMOVE_DOWNLOAD)
-                                    removeSongDownloads(context, song.id, song.isVideoSong)
+                                    showDownloadChoiceDialog = true
                                 }
                             )
                         }
@@ -567,7 +573,7 @@ fun YouTubeSongMenu(
                                 },
                                 onClick = {
                                     ActionLog.tap(ActionId.YTSONGMENU_CANCEL_DOWNLOAD)
-                                    removeSongDownloads(context, song.id, song.isVideoSong)
+                                    showDownloadChoiceDialog = true
                                 }
                             )
                         }

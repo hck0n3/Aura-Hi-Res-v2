@@ -1091,7 +1091,14 @@
     <string name="download_sheet_remove">Remove offline copy</string>
     <string name="download_sheet_remove_desc">Free the space of the downloaded songs</string>
     <string name="download_sheet_remove_confirm">The downloaded copy of %1$d song(s) will be removed from this device.</string>
-    <string name="download_sheet_cancel_hint">Tap to cancel the download</string>
+    <string name="download_sheet_cancel_hint">Tap to cancel or remove the download</string>
+    <string name="download_choice_title">Download</string>
+    <string name="download_choice_single_done">This song is downloaded.</string>
+    <string name="download_choice_single_progress">This song is still downloading.</string>
+    <string name="download_choice_many_done">%1$d of %2$d downloaded.</string>
+    <string name="download_choice_many_progress">%1$d still downloading.</string>
+    <string name="download_choice_cancel">Cancel download</string>
+    <string name="download_choice_remove">Remove from downloads</string>
     <string name="export_notification_batch_title">Exporting %1$d of %2$d</string>
     <plurals name="export_batch_finished">
         <item quantity="one">%1$d song exported</item>

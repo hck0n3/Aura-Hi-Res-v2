@@ -998,7 +998,14 @@
     <string name="download_sheet_remove">Quitar la copia sin conexión</string>
     <string name="download_sheet_remove_desc">Libera el espacio de las canciones descargadas</string>
     <string name="download_sheet_remove_confirm">Se quitará de este dispositivo la copia descargada de %1$d canción(es).</string>
-    <string name="download_sheet_cancel_hint">Toca para cancelar la descarga</string>
+    <string name="download_sheet_cancel_hint">Toca para cancelar o eliminar la descarga</string>
+    <string name="download_choice_title">Descarga</string>
+    <string name="download_choice_single_done">Esta canción ya está descargada.</string>
+    <string name="download_choice_single_progress">Esta canción todavía se está descargando.</string>
+    <string name="download_choice_many_done">%1$d de %2$d descargadas.</string>
+    <string name="download_choice_many_progress">%1$d todavía descargándose.</string>
+    <string name="download_choice_cancel">Cancelar descarga</string>
+    <string name="download_choice_remove">Eliminar de descargas</string>
     <string name="export_notification_batch_title">Exportando %1$d de %2$d</string>
     <plurals name="export_batch_finished">
         <item quantity="one">%1$d canción exportada</item>

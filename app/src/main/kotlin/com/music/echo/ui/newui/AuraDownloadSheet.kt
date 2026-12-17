@@ -53,7 +53,10 @@ import iad1tya.echo.music.models.MediaMetadata
 import iad1tya.echo.music.playback.AudioExportService
 import iad1tya.echo.music.playback.AudioExportTask
 import iad1tya.echo.music.playback.enqueueSongDownloads
-import iad1tya.echo.music.playback.removeSongDownloads
+import iad1tya.echo.music.ui.component.cancelInProgressDownloads
+import iad1tya.echo.music.ui.component.downloadChoiceStatus
+import iad1tya.echo.music.ui.component.rememberDownloadChoiceCounts
+import iad1tya.echo.music.ui.component.removeAllDownloads
 import iad1tya.echo.music.ui.component.AuraModalBottomSheet
 import iad1tya.echo.music.ui.utils.ExportFormat
 import iad1tya.echo.music.ui.utils.rememberExportVideoAvailability
@@ -298,11 +301,8 @@ fun AuraDownloadSheet(
                             title = stringResource(R.string.downloading),
                             description = stringResource(R.string.download_sheet_cancel_hint),
                             busy = true,
-                            onClick = {
-                                ActionLog.tap(ActionId.DLSHEET_CANCEL_DOWNLOAD)
-                                songs.forEach { removeSongDownloads(context, it.id, single && it.downloadsCompanionVideo) }
-                                onDismiss()
-                            },
+                            // Owner 2026-12-17: a tap no longer cancels at once; the next step says the state and asks.
+                            onClick = { ActionLog.tap(ActionId.DLSHEET_CANCEL_DOWNLOAD); step = DownloadSheetStep.ConfirmRemove },
                         )
 
                         else -> DownloadSheetRow(
@@ -396,21 +396,40 @@ fun AuraDownloadSheet(
                 }
 
                 DownloadSheetStep.ConfirmRemove -> {
+                    // Owner 2026-12-17: say whether it is downloaded or still downloading, then «Cancelar descarga» (only what is
+                    // still in progress) or «Eliminar de descargas» (all of it).
+                    val choiceSongs = songs.map { it.id to (single && it.downloadsCompanionVideo) }
+                    val counts = rememberDownloadChoiceCounts(songs.map { it.id })
                     SheetHeader(
-                        title = stringResource(R.string.download_sheet_remove),
-                        subtitle = stringResource(R.string.download_sheet_remove_confirm, songs.size),
+                        title = stringResource(R.string.download_choice_title),
+                        subtitle = downloadChoiceStatus(counts),
                     )
-                    AuraDetailActionButton(
-                        icon = AuraIcons.Downloaded,
-                        label = stringResource(R.string.download_sheet_remove),
-                        accent = true,
-                        onClick = {
-                            ActionLog.tap(ActionId.DLSHEET_REMOVE_CONFIRM)
-                            songs.forEach { removeSongDownloads(context, it.id, single && it.downloadsCompanionVideo) }
-                            onDismiss()
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                    if (counts.inProgress > 0) {
+                        AuraDetailActionButton(
+                            icon = AuraIcons.Download,
+                            label = stringResource(R.string.download_choice_cancel),
+                            accent = false,
+                            onClick = {
+                                ActionLog.tap(ActionId.DLCHOICE_CANCEL_DOWNLOAD)
+                                cancelInProgressDownloads(context, downloadUtil, choiceSongs)
+                                onDismiss()
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    if (counts.completed > 0 || counts.inProgress > 0) {
+                        AuraDetailActionButton(
+                            icon = AuraIcons.Downloaded,
+                            label = stringResource(R.string.download_choice_remove),
+                            accent = true,
+                            onClick = {
+                                ActionLog.tap(ActionId.DLSHEET_REMOVE_CONFIRM)
+                                removeAllDownloads(context, choiceSongs)
+                                onDismiss()
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                     SheetBack { step = DownloadSheetStep.Format }
                 }
             }

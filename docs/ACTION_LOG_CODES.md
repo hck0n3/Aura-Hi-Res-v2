@@ -274,8 +274,8 @@ los nuevos se añaden. Fuente: `app/src/main/kotlin/com/music/echo/utils/ActionI
 | `UI.SONGMENU.REMOVE_FROM_HISTORY` | Quitar del historial |
 | `UI.SONGMENU.REMOVE_FROM_PLAYLIST` | Quitar de la lista |
 | `UI.SONGMENU.REMOVE_FROM_CACHE` | Quitar de la caché |
-| `UI.SONGMENU.REMOVE_DOWNLOAD` | Quitar la descarga |
-| `UI.SONGMENU.CANCEL_DOWNLOAD` | Cancelar la descarga en curso («Descargando») |
+| `UI.SONGMENU.REMOVE_DOWNLOAD` | Quitar la descarga — desde 2026-12-17 solo abre la pregunta «cancelar o eliminar» (`UI.DLCHOICE.*`) |
+| `UI.SONGMENU.CANCEL_DOWNLOAD` | Cancelar la descarga en curso («Descargando») — desde 2026-12-17 solo abre la pregunta «cancelar o eliminar» (`UI.DLCHOICE.*`) |
 | `UI.SONGMENU.DOWNLOAD` | Descargar |
 | `UI.SONGMENU.SHARE_LOCAL_FILE` | Compartir el archivo (canción local) |
 | `UI.SONGMENU.EXPORT` | Exportar |
@@ -298,8 +298,8 @@ los nuevos se añaden. Fuente: `app/src/main/kotlin/com/music/echo/utils/ActionI
 | `UI.YTSONGMENU.LESS_LIKE_THIS` | Menos parecido a esto |
 | `UI.YTSONGMENU.REMOVE_FROM_HISTORY` | Quitar del historial |
 | `UI.YTSONGMENU.LIBRARY_TOGGLE` | Añadir a / quitar de la biblioteca |
-| `UI.YTSONGMENU.REMOVE_DOWNLOAD` | Quitar la descarga |
-| `UI.YTSONGMENU.CANCEL_DOWNLOAD` | Cancelar la descarga en curso |
+| `UI.YTSONGMENU.REMOVE_DOWNLOAD` | Quitar la descarga — desde 2026-12-17 solo abre la pregunta «cancelar o eliminar» (`UI.DLCHOICE.*`) |
+| `UI.YTSONGMENU.CANCEL_DOWNLOAD` | Cancelar la descarga en curso — desde 2026-12-17 solo abre la pregunta «cancelar o eliminar» (`UI.DLCHOICE.*`) |
 | `UI.YTSONGMENU.DOWNLOAD` | Descargar |
 | `UI.YTSONGMENU.EXPORT` | Exportar |
 | `UI.YTSONGMENU.SET_AS_RINGTONE` | Poner como tono |
@@ -317,8 +317,8 @@ los nuevos se añaden. Fuente: `app/src/main/kotlin/com/music/echo/utils/ActionI
 | `UI.ALBUMMENU.PLAY_NEXT` | Reproducir a continuación |
 | `UI.ALBUMMENU.ADD_TO_QUEUE` | Añadir a la cola |
 | `UI.ALBUMMENU.ADD_TO_PLAYLIST` | Añadir a una lista |
-| `UI.ALBUMMENU.REMOVE_DOWNLOAD` | Quitar la descarga |
-| `UI.ALBUMMENU.CANCEL_DOWNLOAD` | Cancelar la descarga en curso |
+| `UI.ALBUMMENU.REMOVE_DOWNLOAD` | Quitar la descarga — desde 2026-12-17 solo abre la pregunta «cancelar o eliminar» (`UI.DLCHOICE.*`) |
+| `UI.ALBUMMENU.CANCEL_DOWNLOAD` | Cancelar la descarga en curso — desde 2026-12-17 solo abre la pregunta «cancelar o eliminar» (`UI.DLCHOICE.*`) |
 | `UI.ALBUMMENU.DOWNLOAD` | Descargar |
 | `UI.ALBUMMENU.EXPORT_ALL_MP3` | Exportar todo a MP3 |
 | `UI.ALBUMMENU.VIEW_ARTIST` | Ver artista |
@@ -335,8 +335,8 @@ los nuevos se añaden. Fuente: `app/src/main/kotlin/com/music/echo/utils/ActionI
 | `UI.YTALBUMMENU.ADD_TO_QUEUE` | Añadir a la cola |
 | `UI.YTALBUMMENU.DO_NOT_RECOMMEND` | No recomendar |
 | `UI.YTALBUMMENU.ADD_TO_PLAYLIST` | Añadir a una lista |
-| `UI.YTALBUMMENU.REMOVE_DOWNLOAD` | Quitar la descarga |
-| `UI.YTALBUMMENU.CANCEL_DOWNLOAD` | Cancelar la descarga en curso |
+| `UI.YTALBUMMENU.REMOVE_DOWNLOAD` | Quitar la descarga — desde 2026-12-17 solo abre la pregunta «cancelar o eliminar» (`UI.DLCHOICE.*`) |
+| `UI.YTALBUMMENU.CANCEL_DOWNLOAD` | Cancelar la descarga en curso — desde 2026-12-17 solo abre la pregunta «cancelar o eliminar» (`UI.DLCHOICE.*`) |
 | `UI.YTALBUMMENU.DOWNLOAD` | Descargar |
 | `UI.YTALBUMMENU.EXPORT_ALL_MP3` | Exportar todo a MP3 |
 | `UI.YTALBUMMENU.VIEW_ALBUM` | Ver álbum |
@@ -369,8 +369,8 @@ los nuevos se añaden. Fuente: `app/src/main/kotlin/com/music/echo/utils/ActionI
 | `UI.PLMENU.ADD_TO_QUEUE` | Añadir a la cola |
 | `UI.PLMENU.EDIT` | Editar |
 | `UI.PLMENU.SPEED_DIAL_TOGGLE` | Fijar en / quitar de Acceso rápido |
-| `UI.PLMENU.REMOVE_DOWNLOAD` | Quitar la descarga |
-| `UI.PLMENU.CANCEL_DOWNLOAD` | Cancelar la descarga en curso |
+| `UI.PLMENU.REMOVE_DOWNLOAD` | Quitar la descarga — desde 2026-12-17 solo abre la pregunta «cancelar o eliminar» (`UI.DLCHOICE.*`) |
+| `UI.PLMENU.CANCEL_DOWNLOAD` | Cancelar la descarga en curso — desde 2026-12-17 solo abre la pregunta «cancelar o eliminar» (`UI.DLCHOICE.*`) |
 | `UI.PLMENU.DOWNLOAD` | Descargar |
 | `UI.PLMENU.AUTO_DOWNLOAD` | Descarga automática de la lista (interruptor) |
 | `UI.PLMENU.DELETE` | Borrar la lista |
@@ -388,8 +388,8 @@ los nuevos se añaden. Fuente: `app/src/main/kotlin/com/music/echo/utils/ActionI
 | `UI.YTPLMENU.ADD_TO_PLAYLIST` | Añadir a una lista |
 | `UI.YTPLMENU.SPEED_DIAL_TOGGLE` | Fijar en / quitar de Acceso rápido |
 | `UI.YTPLMENU.EXPORT_MP3` | Exportar a MP3 |
-| `UI.YTPLMENU.REMOVE_DOWNLOAD` | Quitar la descarga |
-| `UI.YTPLMENU.CANCEL_DOWNLOAD` | Cancelar la descarga en curso |
+| `UI.YTPLMENU.REMOVE_DOWNLOAD` | Quitar la descarga — desde 2026-12-17 solo abre la pregunta «cancelar o eliminar» (`UI.DLCHOICE.*`) |
+| `UI.YTPLMENU.CANCEL_DOWNLOAD` | Cancelar la descarga en curso — desde 2026-12-17 solo abre la pregunta «cancelar o eliminar» (`UI.DLCHOICE.*`) |
 | `UI.YTPLMENU.DOWNLOAD` | Descargar |
 | `UI.YTPLMENU.SHARE` | Compartir |
 | `UI.YTPLMENU.SELECT` | Seleccionar canciones |
@@ -727,8 +727,8 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.LPLMENU.MP3_SONG` | Marcar / desmarcar una canción (exportar a MP3) |
 | `UI.LPLMENU.MP3_SELECT_CANCEL` | «Cancelar» al elegir canciones para MP3 |
 | `UI.LPLMENU.MP3_SELECT_CONTINUE` | «Continuar» con las canciones elegidas para MP3 |
-| `UI.LPLMENU.REMOVE_DOWNLOAD` | «Eliminar descarga» |
-| `UI.LPLMENU.CANCEL_DOWNLOAD` | «Descargando…» (cancela la descarga) |
+| `UI.LPLMENU.REMOVE_DOWNLOAD` | «Eliminar descarga» — desde 2026-12-17 solo abre la pregunta «cancelar o eliminar» (`UI.DLCHOICE.*`) |
+| `UI.LPLMENU.CANCEL_DOWNLOAD` | «Descargando…» (cancela la descarga) — desde 2026-12-17 solo abre la pregunta «cancelar o eliminar» (`UI.DLCHOICE.*`) |
 | `UI.LPLMENU.DOWNLOAD` | «Descargar» |
 | `UI.LPLMENU.EDIT` | «Editar» |
 | `UI.LPLMENU.AI_MODIFY` | «Editar con IA» |
@@ -742,8 +742,8 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 
 | Código | Acción |
 |---|---|
-| `UI.AUTOPLMENU.REMOVE_DOWNLOAD` | «Eliminar descarga» |
-| `UI.AUTOPLMENU.CANCEL_DOWNLOAD` | «Descargando…» (cancela la descarga) |
+| `UI.AUTOPLMENU.REMOVE_DOWNLOAD` | «Eliminar descarga» — desde 2026-12-17 solo abre la pregunta «cancelar o eliminar» (`UI.DLCHOICE.*`) |
+| `UI.AUTOPLMENU.CANCEL_DOWNLOAD` | «Descargando…» (cancela la descarga) — desde 2026-12-17 solo abre la pregunta «cancelar o eliminar» (`UI.DLCHOICE.*`) |
 | `UI.AUTOPLMENU.DOWNLOAD` | «Descargar» |
 | `UI.AUTOPLMENU.SYNC` | «Sincronizar» |
 | `UI.AUTOPLMENU.ADD_TO_QUEUE` | «Añadir a la cola» |
@@ -752,8 +752,8 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 
 | Código | Acción |
 |---|---|
-| `UI.TOPPLMENU.REMOVE_DOWNLOAD` | «Eliminar descarga» |
-| `UI.TOPPLMENU.CANCEL_DOWNLOAD` | «Descargando…» (cancela la descarga) |
+| `UI.TOPPLMENU.REMOVE_DOWNLOAD` | «Eliminar descarga» — desde 2026-12-17 solo abre la pregunta «cancelar o eliminar» (`UI.DLCHOICE.*`) |
+| `UI.TOPPLMENU.CANCEL_DOWNLOAD` | «Descargando…» (cancela la descarga) — desde 2026-12-17 solo abre la pregunta «cancelar o eliminar» (`UI.DLCHOICE.*`) |
 | `UI.TOPPLMENU.DOWNLOAD` | «Descargar» |
 | `UI.TOPPLMENU.ADD_TO_QUEUE` | «Añadir a la cola» |
 
@@ -778,8 +778,8 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.QMENU.PLAY_NEXT` | «Reproducir a continuación» |
 | `UI.QMENU.ADD_TO_QUEUE` | «Añadir a la cola» |
 | `UI.QMENU.LESS_LIKE_THIS` | «Menos de esto» (solo canciones de YouTube, fila 861) |
-| `UI.QMENU.REMOVE_DOWNLOAD` | «Eliminar descarga» |
-| `UI.QMENU.CANCEL_DOWNLOAD` | «Descargando…» (cancela la descarga) |
+| `UI.QMENU.REMOVE_DOWNLOAD` | «Eliminar descarga» — desde 2026-12-17 solo abre la pregunta «cancelar o eliminar» (`UI.DLCHOICE.*`) |
+| `UI.QMENU.CANCEL_DOWNLOAD` | «Descargando…» (cancela la descarga) — desde 2026-12-17 solo abre la pregunta «cancelar o eliminar» (`UI.DLCHOICE.*`) |
 | `UI.QMENU.DOWNLOAD` | «Descargar» |
 | `UI.QMENU.VIEW_ARTIST` | «Ver artista» |
 | `UI.QMENU.VIEW_ALBUM` | «Ver álbum» |
@@ -790,8 +790,8 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 
 | Código | Acción |
 |---|---|
-| `UI.SELMENU.REMOVE_DOWNLOAD_CANCEL` | «Cancelar» |
-| `UI.SELMENU.REMOVE_DOWNLOAD_CONFIRM` | «Aceptar» |
+| `UI.SELMENU.REMOVE_DOWNLOAD_CANCEL` | *(retirado 2026-12-17: la ventana de quitar descarga es ahora la común, ver `UI.DLCHOICE.*`)* «Cancelar» |
+| `UI.SELMENU.REMOVE_DOWNLOAD_CONFIRM` | *(retirado 2026-12-17: la ventana de quitar descarga es ahora la común, ver `UI.DLCHOICE.*`)* «Aceptar» |
 | `UI.SELMENU.PLAY` | «Reproducir» |
 | `UI.SELMENU.SHUFFLE` | «Aleatorio» |
 | `UI.SELMENU.ADD_TO_PLAYLIST` | «Añadir a lista de reproducción» |
@@ -800,8 +800,8 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.SELMENU.ADD_TO_QUEUE` | «Añadir a la cola» |
 | `UI.SELMENU.ADD_TO_PLAYLIST_GRID` | «Añadir a lista de reproducción» (botón de la cuadrícula) |
 | `UI.SELMENU.REMOVE_FROM_LIBRARY` | «Quitar de la biblioteca» |
-| `UI.SELMENU.REMOVE_DOWNLOAD` | «Eliminar descarga» |
-| `UI.SELMENU.CANCEL_DOWNLOAD` | «Descargando…» (cancela la descarga) |
+| `UI.SELMENU.REMOVE_DOWNLOAD` | «Eliminar descarga» — desde 2026-12-17 solo abre la pregunta «cancelar o eliminar» (`UI.DLCHOICE.*`) |
+| `UI.SELMENU.CANCEL_DOWNLOAD` | «Descargando…» (cancela la descarga) — desde 2026-12-17 solo abre la pregunta «cancelar o eliminar» (`UI.DLCHOICE.*`) |
 | `UI.SELMENU.DOWNLOAD` | «Descargar» |
 | `UI.SELMENU.REMOVE_LIKE_ALL` | «Eliminar todos los me gusta» |
 | `UI.SELMENU.DELETE` | «Eliminar» de la lista |
@@ -810,8 +810,8 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 
 | Código | Acción |
 |---|---|
-| `UI.SELQMENU.REMOVE_DOWNLOAD_CANCEL` | «Cancelar» |
-| `UI.SELQMENU.REMOVE_DOWNLOAD_CONFIRM` | «Aceptar» |
+| `UI.SELQMENU.REMOVE_DOWNLOAD_CANCEL` | *(retirado 2026-12-17: la ventana de quitar descarga es ahora la común, ver `UI.DLCHOICE.*`)* «Cancelar» |
+| `UI.SELQMENU.REMOVE_DOWNLOAD_CONFIRM` | *(retirado 2026-12-17: la ventana de quitar descarga es ahora la común, ver `UI.DLCHOICE.*`)* «Aceptar» |
 | `UI.SELQMENU.REMOVE_FROM_QUEUE` | «Eliminar» de la cola |
 | `UI.SELQMENU.PLAY` | «Reproducir» |
 | `UI.SELQMENU.SHUFFLE` | «Aleatorio» |
@@ -819,24 +819,24 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.SELQMENU.ADD_TO_QUEUE` | «Añadir a la cola» |
 | `UI.SELQMENU.ADD_TO_PLAYLIST` | «Añadir a lista de reproducción» |
 | `UI.SELQMENU.LIKE_ALL` | «Me gusta a todo» |
-| `UI.SELQMENU.REMOVE_DOWNLOAD` | «Eliminar descarga» |
-| `UI.SELQMENU.CANCEL_DOWNLOAD` | «Descargando…» (cancela la descarga) |
+| `UI.SELQMENU.REMOVE_DOWNLOAD` | «Eliminar descarga» — desde 2026-12-17 solo abre la pregunta «cancelar o eliminar» (`UI.DLCHOICE.*`) |
+| `UI.SELQMENU.CANCEL_DOWNLOAD` | «Descargando…» (cancela la descarga) — desde 2026-12-17 solo abre la pregunta «cancelar o eliminar» (`UI.DLCHOICE.*`) |
 | `UI.SELQMENU.DOWNLOAD` | «Descargar» |
 
 ### Menú de la selección (canciones de YouTube)
 
 | Código | Acción |
 |---|---|
-| `UI.YTSELMENU.REMOVE_DOWNLOAD_CANCEL` | «Cancelar» |
-| `UI.YTSELMENU.REMOVE_DOWNLOAD_CONFIRM` | «Aceptar» |
+| `UI.YTSELMENU.REMOVE_DOWNLOAD_CANCEL` | *(retirado 2026-12-17: la ventana de quitar descarga es ahora la común, ver `UI.DLCHOICE.*`)* «Cancelar» |
+| `UI.YTSELMENU.REMOVE_DOWNLOAD_CONFIRM` | *(retirado 2026-12-17: la ventana de quitar descarga es ahora la común, ver `UI.DLCHOICE.*`)* «Aceptar» |
 | `UI.YTSELMENU.PLAY` | «Reproducir» |
 | `UI.YTSELMENU.SHUFFLE` | «Aleatorio» |
 | `UI.YTSELMENU.PLAY_NEXT` | «Reproducir a continuación» |
 | `UI.YTSELMENU.ADD_TO_QUEUE` | «Añadir a la cola» |
 | `UI.YTSELMENU.ADD_TO_PLAYLIST` | «Añadir a lista de reproducción» |
 | `UI.YTSELMENU.REMOVE_FROM_LIBRARY` | «Quitar de la biblioteca» |
-| `UI.YTSELMENU.REMOVE_DOWNLOAD` | «Eliminar descarga» |
-| `UI.YTSELMENU.CANCEL_DOWNLOAD` | «Descargando…» (cancela la descarga) |
+| `UI.YTSELMENU.REMOVE_DOWNLOAD` | «Eliminar descarga» — desde 2026-12-17 solo abre la pregunta «cancelar o eliminar» (`UI.DLCHOICE.*`) |
+| `UI.YTSELMENU.CANCEL_DOWNLOAD` | «Descargando…» (cancela la descarga) — desde 2026-12-17 solo abre la pregunta «cancelar o eliminar» (`UI.DLCHOICE.*`) |
 | `UI.YTSELMENU.DOWNLOAD` | «Descargar» |
 | `UI.YTSELMENU.DISLIKE_ALL` | «No me gusta a todo» |
 
@@ -880,8 +880,8 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.COLL.DESCRIPTION` | Desplegar / plegar la descripción |
 | `UI.COLL.SEARCH_CLEAR` | «Borrar la búsqueda» |
 | `UI.COLL.SORT_OPEN` | «Cambiar el criterio de orden» (abre el menú) |
-| `UI.COLL.REMOVE_DOWNLOAD_CANCEL` | «Cancelar» |
-| `UI.COLL.REMOVE_DOWNLOAD_CONFIRM` | «Aceptar» |
+| `UI.COLL.REMOVE_DOWNLOAD_CANCEL` | *(retirado 2026-12-17: la ventana de quitar descarga es ahora la común, ver `UI.DLCHOICE.*`)* «Cancelar» |
+| `UI.COLL.REMOVE_DOWNLOAD_CONFIRM` | *(retirado 2026-12-17: la ventana de quitar descarga es ahora la común, ver `UI.DLCHOICE.*`)* «Aceptar» |
 
 ### Cabecera de las pantallas
 
@@ -893,24 +893,35 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 
 | Código | Acción |
 |---|---|
-| `UI.DLSHEET.REMOVE` | «Quitar la copia sin conexión» (pide confirmar) |
-| `UI.DLSHEET.CANCEL_DOWNLOAD` | «Descargando…» (cancela la descarga) |
+| `UI.DLSHEET.REMOVE` | «Quitar la copia sin conexión» (abre la pregunta «cancelar o eliminar») |
+| `UI.DLSHEET.CANCEL_DOWNLOAD` | «Descargando…» (desde 2026-12-17 ya no cancela: abre la pregunta «cancelar o eliminar») |
 | `UI.DLSHEET.OFFLINE` | «Descargar sin conexión» |
 | `UI.DLSHEET.MP3` | «Como MP3» |
 | `UI.DLSHEET.VIDEO` | «Como vídeo» |
 | `UI.DLSHEET.ALL` | «Todas» |
 | `UI.DLSHEET.PICK` | «Elegir canciones…» |
 | `UI.DLSHEET.START` | «Empezar» con las canciones elegidas |
-| `UI.DLSHEET.REMOVE_CONFIRM` | Confirmar «Quitar la copia sin conexión» |
+| `UI.DLSHEET.REMOVE_CONFIRM` | «Eliminar de descargas» en la hoja de descargar |
 | `UI.DLSHEET.SONG` | Marcar / desmarcar una canción |
 | `UI.DLSHEET.SELECT_ALL` | Marcar / desmarcar todas |
+
+### Ventana «¿Cancelar o eliminar la descarga?»
+
+Sale al tocar «Descargando» o «Eliminar descarga» en cualquier menú, cabecera de lista u hoja de descargar
+(dueño 2026-12-17: tocar ya no cancela ni borra al momento; primero dice si está descargada y pregunta).
+
+| Código | Acción |
+|---|---|
+| `UI.DLCHOICE.CANCEL_DOWNLOAD` | «Cancelar descarga» (solo las que aún se descargan; las ya descargadas se quedan) |
+| `UI.DLCHOICE.REMOVE` | «Eliminar de descargas» (todas) |
+| `UI.DLCHOICE.CLOSE` | «Cerrar» sin hacer nada |
 
 ### Descargas y listas automáticas
 
 | Código | Acción |
 |---|---|
-| `UI.AUTOPL.REMOVE_DOWNLOAD_CANCEL` | «Cancelar» |
-| `UI.AUTOPL.REMOVE_DOWNLOAD_CONFIRM` | «Aceptar» |
+| `UI.AUTOPL.REMOVE_DOWNLOAD_CANCEL` | *(retirado 2026-12-17: la ventana de quitar descarga es ahora la común, ver `UI.DLCHOICE.*`)* «Cancelar» |
+| `UI.AUTOPL.REMOVE_DOWNLOAD_CONFIRM` | *(retirado 2026-12-17: la ventana de quitar descarga es ahora la común, ver `UI.DLCHOICE.*`)* «Aceptar» |
 | `UI.AUTOPL.STORAGE` | «Almacenamiento» (desde Descargas) |
 | `UI.AUTOPL.RETRY` | «Reintentar» una descarga fallida |
 | `UI.AUTOPL.CANCEL_DOWNLOAD` | Cancelar una descarga en curso |
@@ -2045,8 +2056,8 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.PLMENU.MP3_SONG` | Marcar / desmarcar una canción (exportar a MP3) |
 | `UI.PLMENU.MP3_SELECT_CANCEL` | «Cancelar» al elegir canciones para MP3 |
 | `UI.PLMENU.MP3_SELECT_CONTINUE` | «Continuar» con las canciones elegidas para MP3 |
-| `UI.PLMENU.REMOVE_DOWNLOAD_CANCEL` | «Cancelar» (quitar descargas de la lista) |
-| `UI.PLMENU.REMOVE_DOWNLOAD_CONFIRM` | «Aceptar» (quitar descargas de la lista) |
+| `UI.PLMENU.REMOVE_DOWNLOAD_CANCEL` | *(retirado 2026-12-17: la ventana de quitar descarga es ahora la común, ver `UI.DLCHOICE.*`)* «Cancelar» (quitar descargas de la lista) |
+| `UI.PLMENU.REMOVE_DOWNLOAD_CONFIRM` | *(retirado 2026-12-17: la ventana de quitar descarga es ahora la común, ver `UI.DLCHOICE.*`)* «Aceptar» (quitar descargas de la lista) |
 | `UI.PLMENU.DELETE_ALSO_YOUTUBE` | «Eliminar también de YouTube» |
 | `UI.PLMENU.DELETE_LOCAL_ONLY` | «Solo eliminar de la app» |
 | `UI.PLMENU.DELETE_CANCEL` | «Cancelar» al eliminar la lista |
@@ -2075,8 +2086,8 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | Código | Acción |
 |---|---|
 | `UI.YTPLMENU.LIKE` | Corazón de la cabecera del menú (guardar la lista) |
-| `UI.YTPLMENU.REMOVE_DOWNLOAD_CANCEL` | «Cancelar» (quitar descargas de la lista) |
-| `UI.YTPLMENU.REMOVE_DOWNLOAD_CONFIRM` | «Aceptar» (quitar descargas de la lista) |
+| `UI.YTPLMENU.REMOVE_DOWNLOAD_CANCEL` | *(retirado 2026-12-17: la ventana de quitar descarga es ahora la común, ver `UI.DLCHOICE.*`)* «Cancelar» (quitar descargas de la lista) |
+| `UI.YTPLMENU.REMOVE_DOWNLOAD_CONFIRM` | *(retirado 2026-12-17: la ventana de quitar descarga es ahora la común, ver `UI.DLCHOICE.*`)* «Aceptar» (quitar descargas de la lista) |
 | `UI.YTPLMENU.MP3_CANCEL` | «Cancelar» en «Exportar a MP3» |
 | `UI.YTPLMENU.MP3_PICK` | «Seleccionar» canciones para exportar a MP3 |
 | `UI.YTPLMENU.MP3_ALL` | «Todas» (exportar a MP3) |
@@ -2156,8 +2167,8 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 
 | Código | Acción |
 |---|---|
-| `UI.LPL.REMOVE_DOWNLOAD_CANCEL` | «Cancelar» (quitar descargas de la lista) |
-| `UI.LPL.REMOVE_DOWNLOAD_CONFIRM` | «Aceptar» (quitar descargas de la lista) |
+| `UI.LPL.REMOVE_DOWNLOAD_CANCEL` | *(retirado 2026-12-17: la ventana de quitar descarga es ahora la común, ver `UI.DLCHOICE.*`)* «Cancelar» (quitar descargas de la lista) |
+| `UI.LPL.REMOVE_DOWNLOAD_CONFIRM` | *(retirado 2026-12-17: la ventana de quitar descarga es ahora la común, ver `UI.DLCHOICE.*`)* «Aceptar» (quitar descargas de la lista) |
 | `UI.LPL.DELETE_ALSO_YOUTUBE` | «Eliminar también de YouTube» |
 | `UI.LPL.DELETE_LOCAL_ONLY` | «Solo eliminar de la app» |
 | `UI.LPL.DELETE_CANCEL` | «Cancelar» al eliminar la lista |

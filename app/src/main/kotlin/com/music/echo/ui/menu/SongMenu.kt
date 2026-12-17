@@ -98,7 +98,6 @@ import iad1tya.echo.music.models.rememberResolvedAlbum
 import iad1tya.echo.music.models.toMediaMetadata
 import iad1tya.echo.music.playback.AudioExportService
 import iad1tya.echo.music.playback.enqueueSongDownloads
-import iad1tya.echo.music.playback.removeSongDownloads
 import iad1tya.echo.music.playback.queues.YouTubeQueue
 import iad1tya.echo.music.ui.component.ListDialog
 import iad1tya.echo.music.ui.component.LocalBottomSheetPageState
@@ -345,6 +344,17 @@ fun SongMenu(
             offlineState = download?.state ?: Download.STATE_STOPPED,
             onDismiss = { showExportFormatDialog = false },
             onDone = onDismiss,
+        )
+    }
+
+    var showDownloadChoiceDialog by rememberSaveable {
+        mutableStateOf(false)
+    }
+
+    if (showDownloadChoiceDialog) {
+        iad1tya.echo.music.ui.component.DownloadChoiceDialog(
+            songs = listOf(song.id to song.song.isVideo),
+            onDismiss = { showDownloadChoiceDialog = false },
         )
     }
 
@@ -870,7 +880,7 @@ fun SongMenu(
                                 },
                                 onClick = {
                                     ActionLog.tap(ActionId.SONGMENU_REMOVE_DOWNLOAD)
-                                    removeSongDownloads(context, song.id, song.song.isVideo)
+                                    showDownloadChoiceDialog = true
                                 }
                             )
                         }
@@ -885,7 +895,7 @@ fun SongMenu(
                                 },
                                 onClick = {
                                     ActionLog.tap(ActionId.SONGMENU_CANCEL_DOWNLOAD)
-                                    removeSongDownloads(context, song.id, song.song.isVideo)
+                                    showDownloadChoiceDialog = true
                                 }
                             )
                         }

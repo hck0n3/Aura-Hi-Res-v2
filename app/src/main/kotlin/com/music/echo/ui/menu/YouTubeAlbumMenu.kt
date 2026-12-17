@@ -197,6 +197,17 @@ fun YouTubeAlbumMenu(
         mutableStateOf(false)
     }
 
+    var showDownloadChoiceDialog by rememberSaveable {
+        mutableStateOf(false)
+    }
+    if (showDownloadChoiceDialog) {
+        // A whole album is downloaded as audio only, so only the audio is removed (as before).
+        iad1tya.echo.music.ui.component.DownloadChoiceDialog(
+            songs = album?.songs?.map { it.id to false }.orEmpty(),
+            onDismiss = { showDownloadChoiceDialog = false },
+        )
+    }
+
     var showErrorPlaylistAddDialog by rememberSaveable {
         mutableStateOf(false)
     }
@@ -573,14 +584,7 @@ fun YouTubeAlbumMenu(
                                 },
                                 onClick = {
                                     ActionLog.tap(ActionId.YTALBUMMENU_REMOVE_DOWNLOAD)
-                                    album?.songs?.forEach { song ->
-                                        DownloadService.sendRemoveDownload(
-                                            context,
-                                            ExoDownloadService::class.java,
-                                            song.id,
-                                            false,
-                                        )
-                                    }
+                                    showDownloadChoiceDialog = true
                                 }
                             )
                         }
@@ -595,14 +599,7 @@ fun YouTubeAlbumMenu(
                                 },
                                 onClick = {
                                     ActionLog.tap(ActionId.YTALBUMMENU_CANCEL_DOWNLOAD)
-                                    album?.songs?.forEach { song ->
-                                        DownloadService.sendRemoveDownload(
-                                            context,
-                                            ExoDownloadService::class.java,
-                                            song.id,
-                                            false,
-                                        )
-                                    }
+                                    showDownloadChoiceDialog = true
                                 }
                             )
                         }

@@ -144,6 +144,17 @@ fun QueueMenu(
         mutableStateOf(false)
     }
 
+    var showDownloadChoiceDialog by rememberSaveable {
+        mutableStateOf(false)
+    }
+    if (showDownloadChoiceDialog) {
+        // The queue menu only ever downloads the audio, so only the audio is removed (as before).
+        iad1tya.echo.music.ui.component.DownloadChoiceDialog(
+            songs = listOf(mediaMetadata.id to false),
+            onDismiss = { showDownloadChoiceDialog = false },
+        )
+    }
+
     AddToPlaylistDialog(
         isVisible = showChoosePlaylistDialog,
         onGetSong = {
@@ -421,12 +432,7 @@ fun QueueMenu(
                                 },
                                 onClick = {
                                     ActionLog.tap(ActionId.QMENU_REMOVE_DOWNLOAD)
-                                    DownloadService.sendRemoveDownload(
-                                        context,
-                                        ExoDownloadService::class.java,
-                                        mediaMetadata.id,
-                                        false,
-                                    )
+                                    showDownloadChoiceDialog = true
                                 }
                             )
                         }
@@ -442,12 +448,7 @@ fun QueueMenu(
                                 },
                                 onClick = {
                                     ActionLog.tap(ActionId.QMENU_CANCEL_DOWNLOAD)
-                                    DownloadService.sendRemoveDownload(
-                                        context,
-                                        ExoDownloadService::class.java,
-                                        mediaMetadata.id,
-                                        false,
-                                    )
+                                    showDownloadChoiceDialog = true
                                 }
                             )
                         }
