@@ -52,9 +52,14 @@ internal fun AuraStyleFollowRow(
     val styleText = when (follow.override) {
         StyleContinuity.Override.AnyStyle -> anyStyle
         StyleContinuity.Override.Similar -> similar
-        else -> follow.applied.joinToString(" + ") { MusicStyle.displayName(it) }
-            .let { if (follow.christian && it.isNotEmpty()) "$it · $christian" else it }
-            .ifBlank { if (follow.christian) "$detecting · $christian" else detecting }
+        else -> when (follow.fence) {
+            // The last batch came in without the exact style: say what it was held to instead of the style it was not.
+            StyleContinuity.Fence.FAMILY -> if (follow.christian) "$similar · $christian" else similar
+            StyleContinuity.Fence.NONE -> if (follow.christian) "$anyStyle · $christian" else anyStyle
+            StyleContinuity.Fence.STYLE -> follow.applied.joinToString(" + ") { MusicStyle.displayName(it) }
+                .let { if (follow.christian && it.isNotEmpty()) "$it · $christian" else it }
+                .ifBlank { if (follow.christian) "$detecting · $christian" else detecting }
+        }
     }
     if (styleText.isBlank()) return
     val description = stringResource(R.string.style_follow_cd)

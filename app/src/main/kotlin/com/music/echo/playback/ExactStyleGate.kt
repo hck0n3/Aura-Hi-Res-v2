@@ -709,9 +709,16 @@ internal suspend fun MusicService.exactStyleFilter(
     // Owner 2026-12-02 («si la cola es secular continúa secular»): with the language unknown, a family the queue knows (its
     // style's neighbourhood or a consensus lock) is still a fence and the secular rule still applies — the gate stands down
     // only when the context says nothing at all.
+    // The «Siguiendo» label says what this batch was really held to (the relaxed round and a gate that stood down are not the exact style).
+    fun publishFence(fence: StyleContinuity.Fence) {
+        if (!styleFree) st.writeFor(generation) { st.follow.value = st.follow.value?.copy(fence = fence) }
+    }
     if (languageOnly && target.language == null && !target.christian &&
         target.neighbourFamilies.isEmpty() && st.lockedFamilies.isNullOrEmpty()
-    ) return@withContext if (faithOverride == false) secularOnly() else null
+    ) {
+        publishFence(StyleContinuity.Fence.NONE)
+        return@withContext if (faithOverride == false) secularOnly() else null
+    }
     val gateTarget = when {
         styleFree -> StyleContinuity.Target(null, null, target.christian)
         languageOnly -> StyleContinuity.Target(null, target.language, target.christian)
@@ -767,7 +774,16 @@ internal suspend fun MusicService.exactStyleFilter(
         familyFromSeed = seedFamilies.isNotEmpty(),
     )
     if (!languageOnly && !styleFree) st.writeFor(generation) { st.laneFamilies = lane.families }
-    if (!gateTarget.active && lane.families.isEmpty() && !lane.christian) {
+    val gateOff = !gateTarget.active && lane.families.isEmpty() && !lane.christian
+    publishFence(
+        StyleContinuity.fenceOf(
+            gateOff = gateOff,
+            stylesEnforced = !gateTarget.styles.isNullOrEmpty(),
+            stylesKnown = !target.styles.isNullOrEmpty(),
+            familyFenced = lane.families.isNotEmpty(),
+        ),
+    )
+    if (gateOff) {
         if (faithOverride == false) return@withContext secularOnly()
         Timber.tag(TAG).i("STYLE_GATE %s: style and language unknown, no filter applied", site)
         return@withContext null

@@ -231,6 +231,23 @@ object StyleContinuity {
         Override.AnyStyle -> target.copy(styles = null)
     }
 
+    /**
+     * What the last batch was really fenced with, so the «Siguiendo» label says it: the exact style (or none known yet, while the
+     * rest of the gate still judges), only the style's family (the relaxed round), or no style at all.
+     */
+    enum class Fence { STYLE, FAMILY, NONE }
+
+    /**
+     * [gateOff]: the gate judged nothing; [stylesEnforced]: the batch was held to exact styles; [stylesKnown]: the queue knows its
+     * styles (enforced or not); [familyFenced]: a genre family fenced the batch.
+     */
+    fun fenceOf(gateOff: Boolean, stylesEnforced: Boolean, stylesKnown: Boolean, familyFenced: Boolean): Fence = when {
+        gateOff -> Fence.NONE
+        stylesEnforced || !stylesKnown -> Fence.STYLE
+        familyFenced -> Fence.FAMILY
+        else -> Fence.NONE
+    }
+
     /** What the queue shows: the style(s) followed, as detected and as applied. */
     data class Follow(
         val detected: List<String>,
@@ -238,6 +255,7 @@ object StyleContinuity {
         val christian: Boolean,
         val language: String?,
         val override: Override?,
+        val fence: Fence = Fence.STYLE,
     )
 
     const val COLLECTION_MIN_KNOWN = 3
