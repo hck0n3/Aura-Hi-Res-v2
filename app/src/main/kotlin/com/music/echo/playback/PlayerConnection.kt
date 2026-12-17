@@ -176,6 +176,7 @@ class PlayerConnection(
     fun setStyleOverride(override: iad1tya.echo.music.reco.StyleContinuity.Override?) {
         if (shouldBlockPlaybackChanges?.invoke() == true) return
         try {
+            if (override == null) service.clearExactFaithOverride()
             service.setExactStyleOverride(override)
         } catch (e: Exception) {
             Timber.tag(TAG).e(e, "Error in setStyleOverride")

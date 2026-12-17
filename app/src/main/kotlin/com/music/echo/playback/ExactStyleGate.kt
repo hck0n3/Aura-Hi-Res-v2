@@ -1910,3 +1910,17 @@ internal fun MusicService.setExactFaithOverride(christian: Boolean) {
     }
     setExactStyleOverride(st.override, teach = false)
 }
+
+/**
+ * Review 2026-12-17: «Detectado» also takes the faith correction back — the queue's faith is detected again from its seed by the
+ * re-judging that follows ([setExactStyleOverride]) or, with nothing queued by the gate, by the next batch.
+ */
+internal fun MusicService.clearExactFaithOverride() {
+    val st = exactStyle
+    if (st.faithOverride == null) return
+    synchronized(st) {
+        st.faithOverride = null
+        st.faithSeen = false
+        st.seedFaith = null
+    }
+}
