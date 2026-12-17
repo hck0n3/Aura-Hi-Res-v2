@@ -89,6 +89,29 @@ object RecoTasteSeeds {
         return score.entries.sortedByDescending { it.value }.take(take).map { it.key }
     }
 
+    /** «Mix diario»: at most [DAILY_MIX_SEEDS] seeds, chosen among the first [DAILY_MIX_POOL] artists of the taste order. */
+    const val DAILY_MIX_SEEDS = 3
+    const val DAILY_MIX_POOL = 9
+
+    /**
+     * The seeds of Inicio's «Mix diario» shelves: [ranked] (best fit first) keeps the first song of each main artist ([artistOf];
+     * a song without one counts alone), and of the first [pool] of those, [count] are chosen by [daySeed] — the same ones all
+     * day, others on another day. The order of [ranked] is kept. Pure.
+     */
+    fun <T> dailyMixSeeds(
+        ranked: List<T>,
+        daySeed: Long,
+        count: Int = DAILY_MIX_SEEDS,
+        pool: Int = DAILY_MIX_POOL,
+        idOf: (T) -> String,
+        artistOf: (T) -> String?,
+    ): List<T> {
+        val perArtist = ranked.distinctBy { artistOf(it)?.takeIf { a -> a.isNotBlank() } ?: ("\u0000" + idOf(it)) }.take(pool)
+        if (perArtist.size <= count) return perArtist
+        val chosen = perArtist.map(idOf).sortedBy { Random(daySeed * 31 + it.hashCode()).nextLong() }.take(count).toSet()
+        return perArtist.filter { idOf(it) in chosen }
+    }
+
     /** Seeds for the YouTube related/radio fallback: the most recent ones, in a new order every run. */
     fun <T> fallbackSeeds(seeds: List<Seed<T>>, random: Random = Random): List<T> =
         seeds.take(FALLBACK_POOL).shuffled(random).take(FALLBACK_SEEDS).map { it.item }

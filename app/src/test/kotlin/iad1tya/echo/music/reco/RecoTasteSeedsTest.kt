@@ -111,6 +111,24 @@ class RecoTasteSeedsTest {
     }
 
     @Test
+    fun `the daily mixes take one seed per main artist, the same ones all day`() {
+        // id to main artist, best fit first: the first three are all artist A.
+        val ranked = listOf("a1" to "A", "a2" to "A", "a3" to "A", "b1" to "B", "c1" to "C", "d1" to "D", "b2" to "B", "e1" to "E")
+        fun seeds(day: Long, from: List<Pair<String, String?>> = ranked) =
+            RecoTasteSeeds.dailyMixSeeds(from, day, idOf = { it.first }, artistOf = { it.second })
+        val today = seeds(20_000L)
+        assertEquals(RecoTasteSeeds.DAILY_MIX_SEEDS, today.size)
+        assertEquals("one per artist", today.size, today.map { it.second }.distinct().size)
+        assertTrue("only an artist's best song seeds", today.all { it.first in setOf("a1", "b1", "c1", "d1", "e1") })
+        assertEquals("the same all day", today, seeds(20_000L))
+        assertEquals("the taste order is kept", today, ranked.filter { it in today })
+        assertTrue("other days pick others", (20_001L..20_030L).any { seeds(it) != today })
+        // Fewer artists than mixes: all of them, in order; a song without an artist counts alone.
+        assertEquals(listOf("a1", "b1"), seeds(1L, ranked.filter { it.second in setOf("A", "B") }).map { it.first })
+        assertEquals(listOf("x", "y"), seeds(1L, listOf("x" to null, "y" to "")).map { it.first })
+    }
+
+    @Test
     fun `the worker excludes every list it reads`() {
         val root = generateSequence(File("").absoluteFile) { it.parentFile }
             .firstOrNull { File(it, "settings.gradle.kts").isFile } ?: error("repo root not found")

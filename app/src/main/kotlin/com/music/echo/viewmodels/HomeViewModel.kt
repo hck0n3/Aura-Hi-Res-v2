@@ -695,7 +695,22 @@ class HomeViewModel @Inject constructor(
         }.filter { it.isYouTubeSeedable() }
         if (seedPool.isEmpty()) return
 
-        val seeds = seedPool.distinctBy { it.id }.rankedByTaste().take(3)
+        // One seed per main artist and the same seeds all day (RecoTasteSeeds.dailyMixSeeds): ranked here without the jitter
+        // of rankedByTaste, which changed them on every load and could give three mixes of one artist.
+        val daySeed = LocalDate.now().toEpochDay()
+        val profile = tasteProfile
+        val seedOrder = seedPool.distinctBy { it.id }.let { pool ->
+            if (profile == null) {
+                pool.shuffled(Random(daySeed))
+            } else {
+                pool.map { it to (profile.score(it) - profile.softPenalty(it.id, it.artists.map { a -> a.id }, it.artists.map { a -> a.name })) }
+                    .sortedByDescending { it.second }
+                    .map { it.first }
+            }
+        }
+        val seeds = iad1tya.echo.music.reco.RecoTasteSeeds.dailyMixSeeds(
+            seedOrder, daySeed, idOf = { it.id }, artistOf = { it.artists.firstOrNull()?.id },
+        )
         // Row 1205 (review 1): since the Related tab is found again these mixes are filled for the first time, so they drop
         // «No me gusta» like every other related shelf of Inicio (explicit content is never hidden, row 486).
         val dislikedNow = runCatching { dislikeStore.snapshot() }.getOrDefault(iad1tya.echo.music.dislike.DislikeStore.Disliked())
