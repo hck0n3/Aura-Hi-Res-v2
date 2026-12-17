@@ -296,8 +296,8 @@ object ListenBrainzSimilar {
     }
 
     /**
-     * Owner 2026-12-17: MusicBrainz tag names (folded: «praise & worship» is «praise worship») that name Christian music. Only whole tag names count: a tag «christian nodal»
-     * (a name) is none of them (row 41).
+     * Owner 2026-12-17: MusicBrainz tag names (folded: «praise & worship» is «praise worship») that name Christian music. Only whole
+     * tag names count: a tag «christian nodal» (a name) is none of them (row 41).
      */
     private val FAITH_TAGS = setOf(
         "christian", "gospel", "worship", "ccm", "contemporary christian", "christian rock", "christian rap", "christian hip hop",
