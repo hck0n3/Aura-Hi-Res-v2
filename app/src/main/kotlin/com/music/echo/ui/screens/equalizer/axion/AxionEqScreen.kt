@@ -2110,7 +2110,7 @@ private fun EqPresetsRow(
         }
         // The match rule is the same as the sheet's grid (eqFactoryPresetMatch, registry #181), on the frozen gains.
         val selectedPreset = if (graphic) eqFactoryPresetMatch(selectionGains) else null
-        val chips: @Composable () -> Unit = {
+        val chips: @Composable (Modifier) -> Unit = { cell ->
             // Row 1234 (owner 2026-12-14): «Aura Universal Pro v2» first; no factory preset is within 1 dB of it in every
             // band, so it never shows selected together with one.
             EqPresetChip(
@@ -2120,6 +2120,7 @@ private fun EqPresetsRow(
                 enabled = enabled,
                 tv = tv,
                 onClick = { ActionLog.tap(ActionId.EQ_PROFILE_APPLY); onUniversalProV2Click() },
+                modifier = cell,
             )
             // Row 1270: in Paramétrico only its chip (its tap switches to Gráfico itself).
             if (graphic) FactoryPreset.entries.forEach { preset ->
@@ -2131,18 +2132,24 @@ private fun EqPresetsRow(
                         enabled = enabled,
                         tv = tv,
                         onClick = { ActionLog.tap(ActionId.EQ_PRESET); onPresetClick(preset) },
+                        modifier = cell,
                     )
                 }
             }
         }
         if (expanded) {
-            FlowRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) { chips() }
+            // Owner 2026-12-17: every preset in view as a two-column grid of equal cells, not chips of every width.
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val cellWidth = (maxWidth - 8.dp) / 2
+                FlowRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .selectableGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    maxItemsInEachRow = 2,
+                ) { chips(Modifier.width(cellWidth)) }
+            }
         } else {
             Row(
                 modifier = Modifier
@@ -2150,7 +2157,7 @@ private fun EqPresetsRow(
                     .horizontalScroll(rememberScrollState())
                     .selectableGroup(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) { chips() }
+            ) { chips(Modifier) }
         }
     }
 }
@@ -2163,10 +2170,11 @@ private fun EqPresetChip(
     enabled: Boolean,
     tv: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Box(
         contentAlignment = Alignment.Center,
-        modifier = Modifier
+        modifier = modifier
             .heightIn(min = iad1tya.echo.music.ui.newui.AuraSpacing.MinTouchTarget)
             .tvFocusable(enabled = tv, shape = AuraShapes.Pill)
             .clip(AuraShapes.Pill)
@@ -2183,7 +2191,9 @@ private fun EqPresetChip(
             },
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
             modifier = Modifier
+                .fillMaxWidth()
                 .clip(AuraShapes.Pill)
                 .background(if (selected) skin.accent.copy(alpha = 0.16f) else skin.fill)
                 .border(if (selected) 1.5.dp else 1.dp, if (selected) skin.accent else skin.line, AuraShapes.Pill)
