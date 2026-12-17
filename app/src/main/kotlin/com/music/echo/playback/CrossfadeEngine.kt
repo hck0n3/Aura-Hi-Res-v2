@@ -1515,7 +1515,9 @@ internal fun MusicService.performCrossfadeSwap() {
     nextPlayer.addListener(this)
 
 
-    try {
+    // Android Auto left its now-playing screen on every manual change: the new player is not prepared yet here (STATE_IDLE,
+    // published to the car as STATE_NONE). tryManualCrossfade gives it to the session once the change has run on it.
+    if (!manualSwap) try {
         (mediaSession as MediaSession).player = player
     } catch (e: Exception) {
         timber.log.Timber.e(e, "Failed to swap player in MediaSession")

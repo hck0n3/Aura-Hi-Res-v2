@@ -132,6 +132,15 @@ internal fun MusicService.tryManualCrossfade(newQueue: Boolean, action: () -> Un
     runCatching { action() }.onFailure { Timber.tag(TAG).e(it, "Manual crossfade: song change failed") }
     // A new list prepares itself (playQueue); a skip only moved the copy, which now loads the song it landed on.
     if (!newQueue && player === incoming && incoming.playbackState == Player.STATE_IDLE && incoming.mediaItemCount > 0) incoming.prepare()
+    // Android Auto: the session (car, notification, lock screen) takes the new player only after the change ran on it (a skip
+    // is loading by now, not idle = STATE_NONE in the car). Not when the change was already undone (the old player kept it).
+    if (player === incoming) {
+        try {
+            (mediaSession as MediaSession).player = incoming
+        } catch (e: Exception) {
+            Timber.tag(TAG).e(e, "Manual crossfade: failed to swap player in MediaSession")
+        }
+    }
     traceCrossfade(
         "manual-swap",
         "to=${iad1tya.echo.music.utils.LogRedaction.forLog(incoming.currentMediaItem?.mediaId)} newQueue=${if (newQueue) 1 else 0} " +
