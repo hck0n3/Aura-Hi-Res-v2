@@ -1259,7 +1259,10 @@ internal suspend fun MusicService.exactStyleFilter(
         val ask = iad1tya.echo.music.reco.SessionStyle.styleLookups(unanswered, st.styleLookupsAsked, anchorRoom)
         if (ask.isNotEmpty() && st.writeFor(generation) { ask.forEach { st.styleLookupsAsked.add(iad1tya.echo.music.reco.DeezerRelated.key(it)) } } != null) {
             scope.launch(Dispatchers.IO + SilentHandler) {
-                runCatching { iad1tya.echo.music.reco.ListenBrainzSimilar.ensureStyles(service, ask) { queueGeneration == generation } }
+                val learned = runCatching {
+                    iad1tya.echo.music.reco.ListenBrainzSimilar.ensureStyles(service, ask) { queueGeneration == generation }
+                }.getOrDefault(0)
+                if (learned > 0) lockAnchorStyleAndDrop(generation, anchorText)
             }
         }
     }
@@ -1406,6 +1409,32 @@ private suspend fun MusicService.dropQueuedOffStyle(generation: Int, ownArtists:
 }
 
 /**
+ * Rows 1463-1464 — the anchor's sub-genre arrived (its own lookup, the seed study) after a batch was already queued under the
+ * family alone: the session's style locks now exactly as the next batch would lock it (row 599: the anchor's own style, only while
+ * none is locked; never under a request, a chip or a mood), and what the gate queued meanwhile is re-judged at once instead of at
+ * the next batch. Stored data only; nothing is logged here.
+ */
+private suspend fun MusicService.lockAnchorStyleAndDrop(generation: Int, anchor: TrackText) {
+    val st = exactStyle
+    val requested = iad1tya.echo.music.reco.RequestStyleTargets.get(radioOriginContextId)
+        ?.takeIf { !it.styles.isNullOrEmpty() || it.language != null || it.era != null }
+    if (queueGeneration != generation || st.chipSteered || activeMoodParams != null || requested != null) return
+    if (st.lockedStyles == null) {
+        val service = this
+        val genres = runCatching { GenreCache.snapshot(service) }.getOrDefault(emptyMap())
+        val tags = runCatching { ArtistTagStyles.snapshot(service) }.getOrDefault(emptyMap())
+        val memory = runCatching { ArtistStyleMemory.snapshot(service) }.getOrDefault(emptyMap())
+        val tagStyles = runCatching { iad1tya.echo.music.reco.ListenBrainzSimilar.styleSnapshot(service) }.getOrDefault(emptyMap())
+        val key = ArtistStyleMemory.key(anchor.primary)
+        val learned = key?.let { tags[it] } ?: ArtistStyleMemory.styleOf(memory, anchor.primary) ?: key?.let { tagStyles[it] }
+        val style = StyleContinuity.trackStyle(anchor.text, learned, GenreLane.lookupGenre(genres, anchor.primary)) ?: return
+        st.writeFor(generation) { if (st.lockedStyles == null) st.lockedStyles = setOf(style) }
+    }
+    if (st.gatedIds.isEmpty()) return
+    dropQueuedOffStyle(generation, anchor.artists.map { it.trim().lowercase() }.toHashSet())
+}
+
+/**
  * Row 1423 — removes the songs [ids] queued after the current one in PLAY order (shuffle-aware), highest index first so the indices
  * read stay valid; never the current one, and never the next one when [spareNext]. Main thread. How many left.
  */
@@ -1507,8 +1536,10 @@ internal fun MusicService.startSeedArtistStudy(
             if (seed != null && seedId != null) {
                 // Row 1410: next to the page, the seed artist's SUB-GENRE by its MusicBrainz tags (iTunes files many only as «Tropical»,
                 // «Latin»: a family, no style), in the same job so every bounded wait on the study waits for it too. Cached per artist.
+                // The song the user started from (never a filler playing now, row 1465), for the lock when the study ends.
+                val studiedAnchor = anchor?.takeIf { !collection && it.id == radioAnchorMetadata?.id }?.trackText()
                 st.seedStudy = scope.launch(Dispatchers.IO + SilentHandler) {
-                    if (queueExternalSourcesHint && !dataStore.get(iad1tya.echo.music.constants.DataSaverEnabledKey, false)) {
+                    val styleLookup = if (queueExternalSourcesHint && !dataStore.get(iad1tya.echo.music.constants.DataSaverEnabledKey, false)) {
                         launch {
                             runCatching {
                                 iad1tya.echo.music.reco.ListenBrainzSimilar.ensureStyles(this@startSeedArtistStudy, listOf(seed.name)) {
@@ -1516,8 +1547,12 @@ internal fun MusicService.startSeedArtistStudy(
                                 }
                             }
                         }
+                    } else {
+                        null
                     }
                     studySeedArtist(seed.name, seedId, generation)
+                    styleLookup?.join()
+                    if (studiedAnchor != null) lockAnchorStyleAndDrop(generation, studiedAnchor)
                 }
             }
         }
