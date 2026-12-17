@@ -89,6 +89,9 @@ class ManualFadeInHoldGuardTest {
         assertTrue(u.contains("for ((slot, clientIndex) in orderedSlots.withIndex()) {"))
         assertTrue(u.contains("if (slot > 0 && gateRetrySlots > 0) {"))
         assertTrue(u.contains("healthy + -1 + (clientSlots.drop(1) - healthy.toSet())"))
+        // Row 1596: with every SimpMusic client demoted, the first last resort is asked first and the others still follow.
+        assertTrue(u.contains("firstResort in clientSlots && !ClientRefusals.demoted(fallbackClients[firstResort].clientName) ->"))
+        assertTrue(u.contains("listOf(firstResort) + (clientSlots - firstResort)"))
         assertTrue(u.contains("gateRetrySlots == 0 && usedAgeRestrictedClient == null && clientSlots.firstOrNull() == -1"))
         assertTrue(u.contains("if (mainMovedLast && clientIndex == -1 && verdictBeforeMain != null) simpMusicPlayerResponse = verdictBeforeMain"))
     }

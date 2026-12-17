@@ -9,6 +9,7 @@ import android.view.SurfaceView
 import android.view.View
 import androidx.compose.foundation.Image
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -25,6 +26,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -48,9 +50,14 @@ import kotlinx.coroutines.launch
  * greys were taken down to black and its edges feathered into it), so nothing marks where the square video ends.
  */
 private val IntroGround = Color.Black
-private const val INTRO_MAX_MS = 1_400L
+/** Row 1595 (owner: «se corta aveces o se traba»): room for a clip slowed by a busy cold start; it still ends by itself at 1.07 s. */
+private const val INTRO_MAX_MS = 2_000L
 private const val INTRO_START_MS = 6_000L
-private const val INTRO_FADE_MS = 400
+private const val INTRO_FADE_MS = 600
+/** Row 1595: the fade waits (at most this long) for the app underneath to draw smoothly, so it never plays in jumps. */
+private const val INTRO_SETTLE_MAX_MS = 700L
+/** A frame drawn within this time counts as smooth (a 60 Hz frame is 16.7 ms). */
+private const val INTRO_SMOOTH_FRAME_NS = 24_000_000L
 
 
 /**
@@ -63,6 +70,10 @@ private const val INTRO_FADE_MS = 400
  * Row 1589 (owner, beta 4: «se corta, no termina … queda en el destello»): the clip no longer stops on the second beat's
  * bright peak. It plays the two beats, lets the logo settle and fades it to black inside the video itself (1.17 s), so the
  * ending is smooth even while the app is starting; then the black overlay fades away onto the app.
+ * Row 1595 (owner, beta 5: «al final queda una pantalla negra y luego de golpe muestra la app … debe terminar la animación y
+ * desvanecerse … de la manera más fluida»): no fade to black any more. The clip (1.07 s, silent) ends on the settled logo,
+ * its last frame (the poster) stands in for the hidden video, and the logo and its ground dissolve together into the app
+ * over [INTRO_FADE_MS], once the app underneath draws smoothly (two quick frames in a row, at most [INTRO_SETTLE_MAX_MS]).
  * [content] is the app, drawn underneath from the start; the intro covers it, then fades away when the
  * video ends (or at [INTRO_MAX_MS], or on a tap, or at once if the video cannot play). The square video keeps its proportions in
  * portrait and landscape (the shorter side), its edges blend into [IntroGround] around it. A SurfaceView, so the frames reach the screen in step with
@@ -85,13 +96,20 @@ private fun IntroOverlay(onDone: () -> Unit) {
     val scope = rememberCoroutineScope()
     var ending by remember { mutableStateOf(false) }
     var playing by remember { mutableStateOf(false) }
-    // Row 1589: the clip ended on its own black frame, so nothing stands in for it during the fade.
-    var completed by remember { mutableStateOf(false) }
     val finish: () -> Unit = {
         if (!ending) {
             ending = true
             scope.launch {
-                alpha.animateTo(0f, tween(INTRO_FADE_MS))
+                // Row 1595: wait for two smooth frames in a row (the app underneath done with its first heavy frames).
+                val start = System.nanoTime()
+                var last = withFrameNanos { it }
+                var smooth = 0
+                while (smooth < 2 && System.nanoTime() - start < INTRO_SETTLE_MAX_MS * 1_000_000L) {
+                    val now = withFrameNanos { it }
+                    smooth = if (now - last < INTRO_SMOOTH_FRAME_NS) smooth + 1 else 0
+                    last = now
+                }
+                alpha.animateTo(0f, tween(INTRO_FADE_MS, easing = FastOutSlowInEasing))
                 onDone()
             }
         }
@@ -157,7 +175,7 @@ private fun IntroOverlay(onDone: () -> Unit) {
                                     it.start()
                                     playing = true
                                 }
-                                player.setOnCompletionListener { completed = true; finish() }
+                                player.setOnCompletionListener { finish() }
                                 player.setOnErrorListener { _, _, _ -> finish(); true }
                                 player.prepareAsync()
                             }.onFailure { finish() }
@@ -176,10 +194,10 @@ private fun IntroOverlay(onDone: () -> Unit) {
                 .size(side)
                 .introEdges(),
         )
-        // After the end only: the video's own final frame stands in for the hidden SurfaceView during the fade. Never before
+        // After the end only: the video's own final frame (row 1595: the settled logo) stands in for the hidden SurfaceView during the fade. Never before
         // the first frame (row 1356, review): its removal would wait for the busy main thread while the sound already plays.
         if (ending) {
-            if (!completed) Image(
+            Image(
                 painter = painterResource(R.drawable.aura_intro_poster),
                 contentDescription = null,
                 contentScale = ContentScale.Fit,

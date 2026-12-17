@@ -1333,9 +1333,20 @@ object YTPlayerUtils {
         // Row 1585: a main client refused on several songs just now goes after the other SimpMusic client (never removed).
         val orderedSlots = if (!preferVideo && gateRetrySlots == 0 && usedAgeRestrictedClient == null && clientSlots.firstOrNull() == -1 && ClientRefusals.demoted(MAIN_CLIENT.clientName)) {
             val healthy = clientSlots.drop(1).filter { it < STREAM_FALLBACK_CLIENTS.size && !ClientRefusals.demoted(fallbackClients[it].clientName) }
-            if (healthy.isEmpty()) clientSlots else {
-                Timber.tag(TAG).i("CLIENT_ORDER id=%s c=%s last (demoted)", videoId, MAIN_CLIENT.clientName)
-                healthy + -1 + (clientSlots.drop(1) - healthy.toSet())
+            val firstResort = STREAM_FALLBACK_CLIENTS.size
+            when {
+                healthy.isNotEmpty() -> {
+                    Timber.tag(TAG).i("CLIENT_ORDER id=%s c=%s last (demoted)", videoId, MAIN_CLIENT.clientName)
+                    healthy + -1 + (clientSlots.drop(1) - healthy.toSet())
+                }
+                // Row 1596 (owner, beta 5: songs taking up to 9 s to start): every SimpMusic client is failing on several songs
+                // just now, so the owner's first last resort (VISIONOS, «solo cuando las de SimpMusic fallen») is asked first;
+                // the SimpMusic clients still follow it, then the rest.
+                firstResort in clientSlots && !ClientRefusals.demoted(fallbackClients[firstResort].clientName) -> {
+                    Timber.tag(TAG).i("CLIENT_ORDER id=%s c=%s first (simpmusic demoted)", videoId, fallbackClients[firstResort].clientName)
+                    listOf(firstResort) + (clientSlots - firstResort)
+                }
+                else -> clientSlots
             }
         } else clientSlots
         val mainMovedLast = orderedSlots !== clientSlots

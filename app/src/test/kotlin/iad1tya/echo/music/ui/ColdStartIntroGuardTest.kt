@@ -34,7 +34,7 @@ class ColdStartIntroGuardTest {
         assertTrue(intro.contains("val side = if (maxWidth < maxHeight) maxWidth else maxHeight"))
         assertTrue(intro.contains(".size(side)"))
         assertTrue(intro.contains(".background(IntroGround)"))
-        assertTrue(intro.contains("player.setOnCompletionListener { completed = true; finish() }")) // row 1589
+        assertTrue(intro.contains("player.setOnCompletionListener { finish() }")) // row 1595
         assertTrue(intro.contains("player.setOnErrorListener { _, _, _ -> finish(); true }"))
                 assertTrue(intro.contains("runCatching { player.release() }"))
         assertTrue(intro.contains("abandonAudioFocusRequest(focus)"))
@@ -76,19 +76,23 @@ class ColdStartIntroGuardTest {
         val intro = File(root, "app/src/main/kotlin/com/music/echo/ui/screens/AuraColdStartIntro.kt").readText()
         assertTrue(!intro.contains("requestAudioFocus"))
         val cap = Regex("INTRO_MAX_MS = ([0-9_]+)L").find(intro)!!.groupValues[1].replace("_", "").toLong()
-        assertTrue(cap <= 1_400L)
+        assertTrue("row 1595: room for a slow cold start, still short", cap <= 2_000L)
         val clip = File(root, "app/src/main/res/raw/aura_intro.mp4").readBytes()
         assertTrue("the clip carries a sound track", String(clip, Charsets.ISO_8859_1).indexOf("soun") < 0)
     }
 
     @Test
     fun intro_opens_onto_the_app() {
-        // Row 1589 (owner, beta 4: «se corta, no termina»; replaces row 1581's grow): the clip fades to black inside the video
-        // and, once it ended on its own, no poster comes back over the fade.
+        // Row 1595 (owner, beta 5: «al final queda una pantalla negra y luego de golpe muestra la app»; replaces row 1589's
+        // fade to black): the clip ends on the settled logo, its last frame stands in for the video, and both dissolve into
+        // the app once it draws smoothly.
         val intro = File(root, "app/src/main/kotlin/com/music/echo/ui/screens/AuraColdStartIntro.kt").readText()
         assertFalse(intro.contains("INTRO_REVEAL_SCALE"))
-        assertTrue(intro.contains("player.setOnCompletionListener { completed = true; finish() }"))
-        assertTrue(intro.contains("if (!completed) Image("))
+        assertFalse(intro.contains("completed"))
+        assertTrue(intro.contains("player.setOnCompletionListener { finish() }"))
+        assertTrue(intro.contains("        if (ending) {\n            Image("))
+        assertTrue(intro.contains("smooth = if (now - last < INTRO_SMOOTH_FRAME_NS) smooth + 1 else 0"))
+        assertTrue(intro.contains("alpha.animateTo(0f, tween(INTRO_FADE_MS, easing = FastOutSlowInEasing))"))
         assertTrue(File(root, "app/src/main/res/raw/aura_intro.mp4").length() < 120_000L)
     }
 }
