@@ -335,7 +335,7 @@ class MusicService :
     // (startEarlyOutgoingFade); the swap continues this same ramp instead of starting over.
     internal var earlyOutJob: Job? = null
     internal var earlyOutMediaId: String? = null
-    internal var earlyOutElapsedMs = 0L
+    internal var earlyOutProgress = 0f
     internal var earlyOutDurMs = 0L
     internal var earlyOutToSilence = false
     internal var earlyOutHandover = false
@@ -2066,7 +2066,7 @@ class MusicService :
                 val left = deadline - android.os.SystemClock.elapsedRealtime()
                 if (left <= 0L) break
                 sleepFadeGain = SleepTimerMath.stepGain(step)
-                if (!isCrossfading && manualFadeInJob?.isActive != true) {
+                if (!isCrossfading && manualFadeInJob?.isActive != true && earlyOutJob?.isActive != true) {
                     val base = if (!playerVolumeInitialized) fallbackVolume else if (isMuted.value) 0f else playerVolume.value
                     player.volume = base * sleepFadeGain
                 }
@@ -2075,7 +2075,7 @@ class MusicService :
             fireSleepTimer()
         } finally {
             sleepFadeGain = 1f
-            if (playerVolumeInitialized && !isCrossfading && manualFadeInJob?.isActive != true) {
+            if (playerVolumeInitialized && !isCrossfading && manualFadeInJob?.isActive != true && earlyOutJob?.isActive != true) {
                 runCatching { player.volume = if (isMuted.value) 0f else playerVolume.value }
             }
         }

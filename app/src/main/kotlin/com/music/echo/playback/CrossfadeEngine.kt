@@ -864,7 +864,7 @@ internal fun MusicService.startEarlyOutgoingFade(targetMediaId: String?) {
     earlyOutJob?.cancel()
     val dur = player.duration
     earlyOutMediaId = targetMediaId
-    earlyOutElapsedMs = 0L
+    earlyOutProgress = 0f
     earlyOutToSilence = false
     earlyOutDurMs = CrossfadePlanning.outgoingFadeDurationMs(
         crossfadeDuration.toLong(),
@@ -880,6 +880,7 @@ internal fun MusicService.startEarlyOutgoingFade(targetMediaId: String?) {
         var lastPos = outPlayer.currentPosition
         var fadeInNext = false
         var restore = true
+        var pausedMs = 0L
         try {
             while (isActive) {
                 if (isCrossfading || player !== outPlayer || manualFadeInJob?.isActive == true) { restore = false; break }
@@ -888,13 +889,27 @@ internal fun MusicService.startEarlyOutgoingFade(targetMediaId: String?) {
                     fadeInNext = earlyOutToSilence
                     break
                 }
-                if (!outPlayer.isPlaying) break
-                if (!earlyOutToSilence && crossfadeReadyJob?.isActive != true && crossfadeTriggerJob?.isActive != true) break
                 val now = android.os.SystemClock.elapsedRealtime()
-                earlyOutElapsedMs += (now - lastT).coerceAtLeast(0L)
+                val dt = (now - lastT).coerceAtLeast(0L)
                 lastT = now
                 lastPos = pos
-                val outP = (earlyOutElapsedMs / earlyOutDurMs.coerceAtLeast(1L).toFloat()).coerceAtMost(1f)
+                // Review 1: paused, rebuffering or held by audio focus, the ramp FREEZES where it is (as the swap loop's
+                // does) instead of giving the volume back; the play that follows re-arms the fade and it goes on from here.
+                if (!outPlayer.isPlaying) {
+                    pausedMs += dt
+                    if (pausedMs > 2 * 60_000L) break // a long pause: give the volume back, a later play starts a new fade
+                    delay(250L) // bounded to 2 min and to this last stretch of a song; short so a resume never plays loud
+                    continue
+                }
+                pausedMs = 0L
+                if (!earlyOutToSilence && crossfadeReadyJob?.isActive != true && crossfadeTriggerJob?.isActive != true) break
+                // Review 2: progress, not elapsed time — what is left of the ramp always fits in what is left of the song
+                // (a seek forward, a SponsorBlock jump), so it reaches silence before the end without a jump in level.
+                val dur = outPlayer.duration
+                val songLeftMs = if (dur == C.TIME_UNSET) Long.MAX_VALUE else (dur - pos).coerceAtLeast(0L)
+                val rampLeftMs = CrossfadePlanning.outgoingFadeDurationMs(((1f - earlyOutProgress) * earlyOutDurMs).toLong(), songLeftMs)
+                if (rampLeftMs > 0L) earlyOutProgress += (1f - earlyOutProgress) * (dt.toFloat() / rampLeftMs).coerceAtMost(1f)
+                val outP = earlyOutProgress.coerceIn(0f, 1f)
                 outPlayer.volume = startVolume * crossfadeGains(curve, outP).second * sleepFadeGain
                 // «Transición DJ»: the outgoing's low-pass on the same progress the swap loop continues (no jump there).
                 if (djOn) djOut?.sweep(CrossfadeDjFilterAudioProcessor.FilterType.LOW_PASS, CrossfadeDjSweep.lowPassCutoffHz(CrossfadeMath.djOutgoingSweepProgress(curve, outP)))
@@ -905,7 +920,7 @@ internal fun MusicService.startEarlyOutgoingFade(targetMediaId: String?) {
             if (djOn && !isCrossfading && player === outPlayer) runCatching { djOut?.stop() }
             // Cancelled by the swap (isCrossfading) or by a newer early fade: the volume is theirs.
             if (restore && !isCrossfading && player === outPlayer && manualFadeInJob?.isActive != true &&
-                earlyOutJob === coroutineContext[Job]
+                earlyOutJob === coroutineContext[Job] && earlyOutProgress > 0f
             ) {
                 runCatching {
                     if (fadeInNext) {
@@ -1457,9 +1472,19 @@ internal fun MusicService.performCrossfadeSwap() {
     syncAudioEffectSessions()
     runCatching { writeMemoryLine("xfade-swap") } // row 949: both players alive, counts only
 
-    // Owner 2026-12-17: the outgoing's early decay (startEarlyOutgoingFade), taken once, before the fade job starts.
-    val outStartElapsedMs = if (earlyOutHandover) earlyOutElapsedMs else 0L
-    val outDurMs = if (earlyOutHandover) earlyOutDurMs else null
+    // Owner 2026-12-17: the outgoing's early decay (startEarlyOutgoingFade), taken once, before the fade job starts. The ramp goes on
+    // at the progress it reached (no jump in level); what is left of it is capped to what is left of the song (review 2), so the
+    // length the loop runs on is that remainder stretched back over the whole ramp.
+    val earlyP = if (earlyOutHandover) earlyOutProgress.coerceIn(0f, 1f) else 0f
+    val earlyLeftMs = if (earlyOutHandover) {
+        val fp = fadingPlayer
+        val left = fp?.let { val d = it.duration; if (d == C.TIME_UNSET) null else (d - it.currentPosition).coerceAtLeast(0L) }
+        CrossfadePlanning.outgoingFadeDurationMs(((1f - earlyP) * earlyOutDurMs).toLong(), left)
+    } else 0L
+    val outDurMs = if (earlyOutHandover) {
+        if (earlyP >= 0.999f) earlyOutDurMs.coerceAtLeast(1L) else (earlyLeftMs / (1f - earlyP)).toLong().coerceAtLeast(1L)
+    } else null
+    val outStartElapsedMs = if (outDurMs != null) (earlyP * outDurMs).toLong() else 0L
     earlyOutHandover = false
 
     crossfadeJob = scope.launch {
