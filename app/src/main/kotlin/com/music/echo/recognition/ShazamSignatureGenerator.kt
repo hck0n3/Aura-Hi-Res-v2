@@ -33,6 +33,31 @@ internal object ShazamSignatureGenerator {
         0.5 * (1.0 - cos(2.0 * PI * (i + 1).toDouble() / 2049.0))
     }
 
+    private val OTHER_OFFSETS = intArrayOf(-53, -45, 165, 172, 179, 186, 193, 200, 214, 221, 228, 235, 242, 249)
+    private val NEIGHBOR_OFFSETS = intArrayOf(-10, -7, -4, -3, 1, 2, 5, 8)
+
+    private val TWIDDLE_RE = DoubleArray(FFT_SIZE)
+    private val TWIDDLE_IM = DoubleArray(FFT_SIZE)
+
+    init {
+        var halfLen = 1
+        while (halfLen < FFT_SIZE) {
+            val ang = -PI / halfLen
+            val wBaseRe = cos(ang)
+            val wBaseIm = kotlin.math.sin(ang)
+            var wRe = 1.0
+            var wIm = 0.0
+            for (k in 0 until halfLen) {
+                TWIDDLE_RE[halfLen + k] = wRe
+                TWIDDLE_IM[halfLen + k] = wIm
+                val newWRe = wRe * wBaseRe - wIm * wBaseIm
+                wIm = wRe * wBaseIm + wIm * wBaseRe
+                wRe = newWRe
+            }
+            halfLen = halfLen shl 1
+        }
+    }
+
     
     fun fromI16(samples: ByteArray): String = fingerprint(samples).first
 
@@ -70,6 +95,9 @@ internal object ShazamSignatureGenerator {
         var totalPeaks = 0
             private set
 
+        private val fftRe = DoubleArray(FFT_SIZE)
+        private val fftIm = DoubleArray(FFT_SIZE)
+
         fun process(pcm: ShortArray): String {
             var offset = 0
             while (offset + 128 <= pcm.size) {
@@ -95,11 +123,11 @@ internal object ShazamSignatureGenerator {
 
         private fun doFFT() {
             
-            val windowed = DoubleArray(FFT_SIZE) { i ->
-                samplesRing[(samplesPos + i) % FFT_SIZE].toDouble() * HANNING[i]
+            for (i in 0 until FFT_SIZE) {
+                fftRe[i] = samplesRing[(samplesPos + i) % FFT_SIZE].toDouble() * HANNING[i]
             }
-            val result = computeRfft(windowed)
-            result.copyInto(fftOutputs[fftPos])
+            fftIm.fill(0.0)
+            computeRfft(fftRe, fftIm, fftOutputs[fftPos])
             fftPos = (fftPos + 1) % RING_BUF_SIZE
             fftNumWritten++
         }
@@ -114,7 +142,8 @@ internal object ShazamSignatureGenerator {
         private fun doPeakSpreading() {
             
             val lastFftIdx = (fftPos - 1 + RING_BUF_SIZE) % RING_BUF_SIZE
-            val spread = fftOutputs[lastFftIdx].copyOf()
+            val spread = spreadFfts[spreadPos]
+            fftOutputs[lastFftIdx].copyInto(spread)
 
             
             for (pos in 0 until FFT_OUTPUT_SIZE - 2) {
@@ -123,20 +152,22 @@ internal object ShazamSignatureGenerator {
 
             
             
+            val back1 = spreadFfts[(spreadPos - 1 + RING_BUF_SIZE) % RING_BUF_SIZE]
+            val back3 = spreadFfts[(spreadPos - 3 + RING_BUF_SIZE) % RING_BUF_SIZE]
+            val back6 = spreadFfts[(spreadPos - 6 + RING_BUF_SIZE) % RING_BUF_SIZE]
             for (pos in 0 until FFT_OUTPUT_SIZE) {
                 var maxVal = spread[pos]
-                for (offset in intArrayOf(-1, -3, -6)) {
-                    val idx = ((spreadPos + offset) % RING_BUF_SIZE + RING_BUF_SIZE) % RING_BUF_SIZE
-                    val oldVal = spreadFfts[idx][pos]
-                    if (oldVal > maxVal) maxVal = oldVal
-                    spreadFfts[idx][pos] = maxVal
-                }
+                if (back1[pos] > maxVal) maxVal = back1[pos]
+                back1[pos] = maxVal
+                if (back3[pos] > maxVal) maxVal = back3[pos]
+                back3[pos] = maxVal
+                if (back6[pos] > maxVal) maxVal = back6[pos]
+                back6[pos] = maxVal
                 
                 
                 
             }
 
-            spread.copyInto(spreadFfts[spreadPos])
             spreadPos = (spreadPos + 1) % RING_BUF_SIZE
             spreadNumWritten++
         }
@@ -145,7 +176,7 @@ internal object ShazamSignatureGenerator {
             val fftMinus46 = fftOutputs[(fftPos - 46 + RING_BUF_SIZE * 2) % RING_BUF_SIZE]
             val spreadMinus49 = spreadFfts[(spreadPos - 49 + RING_BUF_SIZE * 2) % RING_BUF_SIZE]
 
-            val otherOffsets = intArrayOf(-53, -45, 165, 172, 179, 186, 193, 200, 214, 221, 228, 235, 242, 249)
+            val otherOffsets = OTHER_OFFSETS
 
             for (binPos in 10 until FFT_OUTPUT_SIZE - 8) {
                 val fftVal = fftMinus46[binPos]
@@ -153,7 +184,7 @@ internal object ShazamSignatureGenerator {
 
                 
                 var maxNeighborSpread49 = 0.0
-                for (neighborOffset in intArrayOf(-10, -7, -4, -3, 1, 2, 5, 8)) {
+                for (neighborOffset in NEIGHBOR_OFFSETS) {
                     val v = spreadMinus49[binPos + neighborOffset]
                     if (v > maxNeighborSpread49) maxNeighborSpread49 = v
                 }
@@ -299,10 +330,8 @@ internal object ShazamSignatureGenerator {
     }
 
     
-    private fun computeRfft(windowed: DoubleArray): DoubleArray {
-        val n = windowed.size  
-        val re = windowed.copyOf()
-        val im = DoubleArray(n)
+    private fun computeRfft(re: DoubleArray, im: DoubleArray, into: DoubleArray) {
+        val n = re.size  
 
         
         var j = 0
@@ -323,14 +352,11 @@ internal object ShazamSignatureGenerator {
         var len = 2
         while (len <= n) {
             val halfLen = len ushr 1
-            val ang = -PI / halfLen       
-            val wBaseRe = cos(ang)
-            val wBaseIm = kotlin.math.sin(ang)
             var i = 0
             while (i < n) {
-                var wRe = 1.0
-                var wIm = 0.0
                 for (k in 0 until halfLen) {
+                    val wRe = TWIDDLE_RE[halfLen + k]
+                    val wIm = TWIDDLE_IM[halfLen + k]
                     val u = i + k
                     val v = u + halfLen
                     val evenRe = re[u]
@@ -341,9 +367,6 @@ internal object ShazamSignatureGenerator {
                     im[u] = evenIm + oddIm
                     re[v] = evenRe - oddRe
                     im[v] = evenIm - oddIm
-                    val newWRe = wRe * wBaseRe - wIm * wBaseIm
-                    wIm = wRe * wBaseIm + wIm * wBaseRe
-                    wRe = newWRe
                 }
                 i += len
             }
@@ -353,11 +376,11 @@ internal object ShazamSignatureGenerator {
         
         val scaleFactor = 1.0 / (1 shl 17)
         val minVal = 1e-10
-        return DoubleArray(FFT_OUTPUT_SIZE) { idx ->
+        for (idx in 0 until FFT_OUTPUT_SIZE) {
             val r = re[idx]
             val img = im[idx]
             val mag = (r * r + img * img) * scaleFactor
-            if (mag < minVal) minVal else mag
+            into[idx] = if (mag < minVal) minVal else mag
         }
     }
 }
