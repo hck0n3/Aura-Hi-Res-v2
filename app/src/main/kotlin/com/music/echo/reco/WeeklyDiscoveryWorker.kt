@@ -160,10 +160,14 @@ class WeeklyDiscoveryWorker(
                 database.recentEventsWithSong(TASTE_EVENTS).first(),
                 disliked,
                 artistGenres = GenreCache.snapshot(context),
+                // An artist the user saved or follows is not «new» because the last events do not play them.
+                librarySongs = runCatching { database.librarySongsForTaste(AffinityEngine.MAX_LIBRARY).first() }.getOrDefault(emptyList()),
+                followedArtists = runCatching { database.artistsBookmarkedByCreateDateAsc().first().map { it.artist } }
+                    .getOrDefault(emptyList()),
             )
         }.getOrNull()
         val isKnownArtist: (String) -> Boolean = { name ->
-            taste != null && MusicRequestFocusFilter.artistVariants(name).any { taste.isKnownArtist(it) }
+            taste != null && MusicRequestFocusFilter.artistVariants(name).any { taste.hasHeardArtist(it) }
         }
 
         // Row 1412 (owner 2026-12-16: «todas las funciones que tengan que ver con música actúen inteligente así mismo»): what a seed

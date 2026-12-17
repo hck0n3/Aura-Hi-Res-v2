@@ -68,6 +68,28 @@ class AffinityEngineQuickSkipTest {
     }
 
     @Test
+    fun `an artist only ever skipped or marked is heard, not known - the weekly discovery does not call it new`() {
+        val onlySkipped = runBlocking {
+            AffinityEngine.buildProfile(
+                events = listOf(play(loved, 10)), disliked = DislikeStore.Disliked(), now = now, quickSkips = listOf(skip(skipped)),
+            )
+        }
+        assertTrue(!onlySkipped.isKnownArtist("Artista Saltado"))
+        assertTrue(onlySkipped.hasHeardArtist("Artista Saltado"))
+        assertTrue(onlySkipped.hasHeardArtist("Artista Querido") && onlySkipped.isKnownArtist("Artista Querido"))
+        assertTrue(!onlySkipped.hasHeardArtist("Nunca Oído") && !onlySkipped.hasHeardArtist(""))
+        // A followed artist with no play is heard too; an artist with «No me gusta» is not new either.
+        val followed = runBlocking {
+            AffinityEngine.buildProfile(
+                events = events, disliked = DislikeStore.Disliked(artists = setOf("a2")), now = now,
+                followedArtists = listOf(ArtistEntity(id = "a3", name = "Artista Seguido")),
+            )
+        }
+        assertTrue(followed.hasHeardArtist("Artista Seguido"))
+        assertTrue(followed.hasHeardArtist("Artista Saltado") && !followed.isKnownArtist("Artista Saltado"))
+    }
+
+    @Test
     fun `quick skips pull their artist below one heard just as much, by name and by id`() {
         val p = profile(listOf(skip(skipped), skip(skipped)))
         assertTrue(p.named(skipped) < p.named(loved))

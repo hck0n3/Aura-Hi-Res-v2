@@ -371,6 +371,17 @@ class TasteProfile internal constructor(
         return (artistWeightByName[name.lowercase()] ?: 0.0) > 0.0
     }
 
+    /**
+     * True when [name]'s artist left any trace in the profile: played, saved, followed, or only skipped or marked (a negative
+     * weight, or «No me gusta»). The weekly discovery's «new artist» is one with none; [isKnownArtist] stays the positive-weight
+     * rule of the exploration quota and «Conocido» (row 411).
+     */
+    fun hasHeardArtist(name: String): Boolean {
+        if (name.isBlank()) return false
+        if (name.trim().lowercase() in dislikedArtistNames) return true
+        return (artistWeightByName[name.lowercase()] ?: 0.0) != 0.0
+    }
+
     /** Row 721 — what «Menos de esto» takes from a Home candidate ([SoftDislikeRank]); 0 when nothing of it was marked. */
     fun softPenalty(songId: String?, artistIds: List<String?>, artistNames: List<String>): Double =
         if (SoftDislikeRank.matches(disliked, songId, artistIds, artistNames)) SoftDislikeRank.HOME_PENALTY else 0.0
