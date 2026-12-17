@@ -1,8 +1,17 @@
-# Aura Hi-Res v2.0.76-beta6 — Mezclas sin cortes y canciones que empiezan antes
+# Aura Hi-Res v2.0.76-beta7 — «No me gusta» a la vista y «No recomendar»
 
 Sobre la 2.0.75. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Beta 6 — lo nuevo
+## Beta 7 — lo nuevo
+
+- 1. **«No me gusta» a la vista:** un pulgar abajo junto al corazón del reproductor; al tocarlo eliges entre «No me gusta» (solo esa canción) y «No recomendar» (el artista), con lo que hace cada uno.
+- 2. **«No recomendar»:** desde el reproductor o la página del artista; te avisa antes y luego deja de recomendarte ese artista, quita sus me gusta y te desuscribe en Aura y en tu cuenta de YouTube.
+- 3. **Lo que ocultas se guarda:** va también en tus copias de seguridad, para que al restaurar no vuelva a salir.
+- 4. **Tu foto en Ajustes:** la tarjeta de tu cuenta muestra la foto de tu cuenta de Google en vez de la inicial.
+- 5. **Inicio más ágil:** la animación del logo se desvanece en cuanto el logo deja de moverse.
+- 6. **Efectos DJ menos repetitivos:** los efectos se reparten mejor y hay más variedad en canciones de género desconocido.
+
+## Beta 6
 
 - 1. **Final de las mezclas sin corte:** la canción que se va baja poco a poco hasta el silencio, sin caída brusca al final.
 - 2. **Canciones que empiezan antes:** cuando YouTube rechaza las vías de siempre, Aura prueba primero la que sí funciona y ya no tarda hasta 9 segundos.
