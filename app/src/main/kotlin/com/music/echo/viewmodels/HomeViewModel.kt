@@ -21,6 +21,7 @@ import com.music.innertube.models.filterYoutubeShorts
 import com.music.innertube.pages.ExplorePage
 import com.music.innertube.pages.HomePage
 import com.music.innertube.utils.completed
+import iad1tya.echo.music.constants.AccountNameKey
 import iad1tya.echo.music.constants.HideExplicitKey
 import iad1tya.echo.music.constants.HideVideoSongsKey
 import iad1tya.echo.music.constants.HideYoutubeShortsKey
@@ -1842,6 +1843,9 @@ class HomeViewModel @Inject constructor(
     }
 
     companion object {
+        /** The account request's waits between tries (null: the last try), owner 2026-12-17 («solo dice Guest»). */
+        private val ACCOUNT_INFO_RETRY_MS: List<Long?> = listOf(3_000L, 10_000L, 30_000L, 60_000L, null)
+
         /** Row 1434: how long Inicio's fit knowledge and taste ([homeFitBase]) are reused before they are read again. */
         private const val HOME_FIT_TTL_MS = 15 * 60_000L
 
@@ -2187,11 +2191,11 @@ class HomeViewModel @Inject constructor(
                 // Audit phase 2 (2026-12-17): every DataStore write (volume, shuffle, any setting) re-emitted the same
                 // cookie and fired an account request; only a changed cookie needs one.
                 .distinctUntilChanged()
-                .collect { cookie ->
-                    
-                    if (isProcessingAccountData) return@collect
+                // Owner 2026-12-17 (stable 2.0.76: «me dejó a todos como invitados… solo dice Guest, pero en Cuentas sale
+                // logueado»): with one request per cookie, a first request that failed (no network yet at launch) left
+                // «Guest» for good. The stored name shows at once, the request is retried, and a new cookie cancels it.
+                .collectLatest { cookie ->
 
-                    
                     lastProcessedCookie = cookie
                     isProcessingAccountData = true
 
@@ -2201,12 +2205,23 @@ class HomeViewModel @Inject constructor(
                             
                             YouTube.cookie = cookie
 
-                            
-                            YouTube.accountInfo().onSuccess { info ->
-                                accountName.value = info.name
-                                accountImageUrl.value = info.thumbnailUrl
-                            }.onFailure {
-                                reportException(it)
+                            if (accountName.value == "Guest") {
+                                runCatching { context.dataStore.get(AccountNameKey, "") }.getOrDefault("")
+                                    .takeIf { it.isNotBlank() }?.let { accountName.value = it }
+                            }
+                            for (wait in ACCOUNT_INFO_RETRY_MS) {
+                                val result = YouTube.accountInfo()
+                                result.onSuccess { info ->
+                                    accountName.value = info.name
+                                    accountImageUrl.value = info.thumbnailUrl
+                                }
+                                if (result.isSuccess) break
+                                result.exceptionOrNull()?.let { if (it is kotlinx.coroutines.CancellationException) throw it }
+                                if (wait == null) {
+                                    result.exceptionOrNull()?.let { reportException(it) }
+                                    break
+                                }
+                                delay(wait)
                             }
                         } else {
                             accountName.value = "Guest"
