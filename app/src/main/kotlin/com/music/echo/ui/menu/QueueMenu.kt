@@ -108,6 +108,9 @@ fun QueueMenu(
     val syncUtils = LocalSyncUtils.current
 
     val librarySong by database.songWithEquivalent(mediaMetadata.id, mediaMetadata.title, mediaMetadata.artists.firstOrNull()?.name).collectAsState(initial = null)
+    // Audit phase 2 (2026-12-17): songWithEquivalent may return ANOTHER row with the same title and artist (another video id,
+    // a phone file). It may feed the album/artist lookups, but like / library state and actions use only this song's own row.
+    val ownSong = librarySong?.takeIf { it.id == mediaMetadata.id }
     val downloadUtil = LocalDownloadUtil.current
     val download by downloadUtil.getDownload(mediaMetadata.id)
         .collectAsState(initial = null)
@@ -223,12 +226,12 @@ fun QueueMenu(
         thumbnail = { MenuHeaderCover(thumbnailUrl = mediaMetadata.thumbnailUrl) },
         trailing = {
             MenuLikeButton(
-                liked = librarySong?.song?.liked == true,
+                liked = ownSong?.song?.liked == true,
                 onClick = {
                     ActionLog.tap(ActionId.QMENU_LIBRARY_TOGGLE)
                     coroutineScope.launch(Dispatchers.IO) {
                         database.transaction {
-                            if (librarySong == null) {
+                            if (ownSong == null) {
                                 insert(mediaMetadata)
                             }
                         }
@@ -335,7 +338,7 @@ fun QueueMenu(
                         onClick = {
                             ActionLog.tap(ActionId.QMENU_PLAY_NEXT)
                             onDismiss()
-                            librarySong?.let {
+                            ownSong?.let {
                                 playerConnection.playNext(it.toMediaItem())
                             } ?: run {
                                 playerConnection.playNext(mediaMetadata.toMediaItem())
@@ -353,7 +356,7 @@ fun QueueMenu(
                         onClick = {
                             ActionLog.tap(ActionId.QMENU_ADD_TO_QUEUE)
                             onDismiss()
-                            librarySong?.let {
+                            ownSong?.let {
                                 playerConnection.addToQueue(it.toMediaItem())
                             } ?: run {
                                 playerConnection.addToQueue(mediaMetadata.toMediaItem())
@@ -595,7 +598,7 @@ fun QueueMenu(
                                         val newSong = it.firstOrNull()
                                         // Captured before the transaction: its lambda runs later on the DB
                                         // executor, where a now-null librarySong meant an NPE (`!!`).
-                                        val currentSong = librarySong
+                                        val currentSong = ownSong
                                         if (newSong != null && currentSong != null) {
                                             database.transaction {
                                                 update(currentSong, newSong.toMediaMetadata())

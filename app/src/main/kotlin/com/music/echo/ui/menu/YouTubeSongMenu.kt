@@ -115,6 +115,9 @@ fun YouTubeSongMenu(
     val database = LocalDatabase.current
     val playerConnection = LocalPlayerConnection.current ?: return
     val librarySong by database.songWithEquivalent(song.id, song.title, song.artists.firstOrNull()?.name).collectAsState(initial = null)
+    // Audit phase 2 (2026-12-17): songWithEquivalent may return ANOTHER row with the same title and artist (another video id,
+    // a phone file). It may feed the album/artist lookups, but like / library state and actions use only this song's own row.
+    val ownSong = librarySong?.takeIf { it.id == song.id }
     val download by LocalDownloadUtil.current.getDownload(song.id).collectAsState(initial = null)
     val coroutineScope = rememberCoroutineScope()
     val syncUtils = LocalSyncUtils.current
@@ -249,17 +252,17 @@ fun YouTubeSongMenu(
         thumbnail = { MenuHeaderCover(thumbnailUrl = song.thumbnail, isVideo = song.isVideoSong) },
         trailing = {
             MenuLikeButton(
-                liked = librarySong?.song?.liked == true,
+                liked = ownSong?.song?.liked == true,
                 onClick = {
                     ActionLog.tap(ActionId.YTSONGMENU_LIKE)
                     database.transaction {
-                        librarySong.let { librarySong ->
+                        ownSong.let { ownSong ->
                             val s: SongEntity
-                            if (librarySong == null) {
+                            if (ownSong == null) {
                                 insert(song.toMediaMetadata(), SongEntity::toggleLike)
                                 s = song.toMediaMetadata().toSongEntity().let(SongEntity::toggleLike)
                             } else {
-                                s = librarySong.song.toggleLike()
+                                s = ownSong.song.toggleLike()
                                 upsert(s) // insert-or-update so the like persists for not-yet-saved songs
                             }
                             syncUtils.likeSong(s)
@@ -488,17 +491,17 @@ fun YouTubeSongMenu(
                     add(
                         Material3MenuItemData(
                             title = {
-                                Text(text = if (librarySong?.song?.inLibrary != null) stringResource(R.string.remove_from_library) else stringResource(R.string.add_to_library))
+                                Text(text = if (ownSong?.song?.inLibrary != null) stringResource(R.string.remove_from_library) else stringResource(R.string.add_to_library))
                             },
                             icon = {
                                 Icon(
-                                    painter = painterResource(if (librarySong?.song?.inLibrary != null) R.drawable.library_add_check else R.drawable.library_add),
+                                    painter = painterResource(if (ownSong?.song?.inLibrary != null) R.drawable.library_add_check else R.drawable.library_add),
                                     contentDescription = null,
                                 )
                             },
                             onClick = {
                                 ActionLog.tap(ActionId.YTSONGMENU_LIBRARY_TOGGLE)
-                                val isInLibrary = librarySong?.song?.inLibrary != null
+                                val isInLibrary = ownSong?.song?.inLibrary != null
 
                                 
                                 coroutineScope.launch {

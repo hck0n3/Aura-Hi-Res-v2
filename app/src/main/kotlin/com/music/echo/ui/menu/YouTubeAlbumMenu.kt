@@ -710,7 +710,7 @@ fun YouTubeAlbumMenu(
                             onDismiss()
                         }
                     ),
-                    albumItem.artists?.let { artists ->
+                    albumItem.artists?.takeIf { it.isNotEmpty() }?.let { artists ->
                         Material3MenuItemData(
                             title = { Text(text = stringResource(R.string.view_artist)) },
                             description = { Text(text = artists.joinToString { it.name }, maxLines = 1, overflow = TextOverflow.Ellipsis) },

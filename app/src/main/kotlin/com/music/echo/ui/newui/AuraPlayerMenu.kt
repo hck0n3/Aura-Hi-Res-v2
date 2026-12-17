@@ -201,6 +201,9 @@ fun AuraPlayerMenu(
             mediaMetadata.artists.firstOrNull()?.name,
         )
         .collectAsState(initial = null)
+    // Audit phase 2 (2026-12-17): songWithEquivalent may return ANOTHER row with the same title and artist (another video id,
+    // a phone file). It may feed the album/artist lookups, but like / library state and actions use only this song's own row.
+    val ownSong = librarySong?.takeIf { it.id == mediaMetadata.id }
     val repeatMode by playerConnection.repeatMode.collectAsState()
     val shuffleModeEnabled by playerConnection.shuffleModeEnabled.collectAsState()
     // «Mezcla inteligente»: which suggestions are still pending, for the shuffle switch below.
@@ -353,7 +356,7 @@ fun AuraPlayerMenu(
         }
     }
 
-    val isInLibrary = librarySong?.song?.inLibrary != null
+    val isInLibrary = ownSong?.song?.inLibrary != null
     // Owner 2026-10-20: no «Canción» way out for a video whose song audio is refused (SongModePlanning).
     val songBlockedIds by SongModeAvailability.blocked.collectAsState()
     val videoChipOnPlayer = (mediaMetadata.hasCompatibleVideo &&

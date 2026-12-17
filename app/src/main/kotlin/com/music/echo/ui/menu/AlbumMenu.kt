@@ -609,8 +609,9 @@ fun AlbumMenu(
 
         item {
             Material3MenuGroup(
-                items = listOf(
-                    Material3MenuItemData(
+                items = listOfNotNull(
+                    // Audit phase 2 (2026-12-17): an album with no artist opened an empty «choose an artist» dialog.
+                    if (album.artists.isEmpty()) null else Material3MenuItemData(
                         title = { Text(text = stringResource(R.string.view_artist)) },
                         description = { Text(text = album.artists.joinToString { it.name }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         showChevron = true,
