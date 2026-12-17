@@ -10045,12 +10045,15 @@ class MusicService :
     internal fun toggleCastPlaybackIfCasting(): Boolean {
         val cast = castConnectionHandler ?: return false
         if (cast.isCasting.value != true) return false
-        if (cast.castIsPlaying.value) {
-            cast.pause()
-        } else if (!iad1tya.echo.music.license.LicenseManager.playbackBlocked(this)) {
-            cast.play()
+        val action = when {
+            cast.castIsPlaying.value -> { cast.pause(); "pause" }
+            iad1tya.echo.music.license.LicenseManager.playbackBlocked(this) -> {
+                runCatching { Toast.makeText(this, R.string.license_playback_blocked, Toast.LENGTH_LONG).show() }
+                "blocked_license"
+            }
+            else -> { cast.play(); "play" }
         }
-        Timber.tag(TAG).i("START_CAUSE=external_cast_toggle")
+        Timber.tag(TAG).i("START_CAUSE=external_cast_%s", action)
         return true
     }
 

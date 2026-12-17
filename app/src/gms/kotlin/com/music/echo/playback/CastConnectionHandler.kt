@@ -778,11 +778,21 @@ class CastConnectionHandler(
         
         return MediaInfo.Builder(streamUrl)
             .setStreamType(MediaInfo.STREAM_TYPE_BUFFERED)
-            .setContentType(if (isDirectUrl && !Uri.parse(streamUrl).path.orEmpty().endsWith(".m4a", ignoreCase = true)) "audio/mpeg" else "audio/mp4")
+            .setContentType(if (isDirectUrl) directAudioContentType(streamUrl) else "audio/mp4")
             .setMetadata(castMetadata)
             .setCustomData(org.json.JSONObject().put("mediaId", metadata.id).put("video", false))
             .build()
     }
+
+    /** A podcast episode's MIME type from its URL's extension; mp3 (by far the most common) when it has none. */
+    private fun directAudioContentType(url: String): String =
+        when (Uri.parse(url).path.orEmpty().substringAfterLast('.', "").lowercase()) {
+            "m4a", "mp4", "aac" -> "audio/mp4"
+            "ogg", "oga", "opus" -> "audio/ogg"
+            "wav" -> "audio/wav"
+            "flac" -> "audio/flac"
+            else -> "audio/mpeg"
+        }
 
     /**
      * The TV could not play the video it was given (it went IDLE with an error, or skipped on to the next item before the

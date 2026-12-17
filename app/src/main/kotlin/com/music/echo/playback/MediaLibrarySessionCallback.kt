@@ -147,12 +147,6 @@ constructor(
         ) {
             return SessionResult.RESULT_ERROR_PERMISSION_DENIED
         }
-        // Audit phase 1 (2026-12-17): while casting, an external Play/Pause goes to the TV, not to the local mirror.
-        if (playerCommand == androidx.media3.common.Player.COMMAND_PLAY_PAUSE && this::service.isInitialized &&
-            service.toggleCastPlaybackIfCasting()
-        ) {
-            return SessionResult.RESULT_ERROR_PERMISSION_DENIED
-        }
         if (PHANTOM_PLAY_VETO_ENABLED &&
             playerCommand == androidx.media3.common.Player.COMMAND_PLAY_PAUSE &&
             this::service.isInitialized &&
@@ -179,6 +173,17 @@ constructor(
                 "from=${controller.packageName}",
             )
             timber.log.Timber.tag("PLAYBACK").i("START_CAUSE=external_play_rejected_echo from=%s", controller.packageName)
+            return SessionResult.RESULT_ERROR_PERMISSION_DENIED
+        }
+        // Audit phase 1 (2026-12-17): while casting, an external Play/Pause goes to the TV, not to the local mirror. After the
+        // #27 and 422 vetoes; and COMMAND_PLAY_PAUSE does not say play or pause (it toggles), so a press from another app
+        // within the reconnect shield (a headset or car replaying PLAY/PAUSE as it connects) is dropped, never toggled.
+        if (playerCommand == androidx.media3.common.Player.COMMAND_PLAY_PAUSE && this::service.isInitialized &&
+            service.castConnectionHandler?.isCasting?.value == true
+        ) {
+            val echo = controller.packageName != service.packageName &&
+                System.currentTimeMillis() - service.lastRouteConnectedAtMs < DeliberatePausePolicy.EXTERNAL_PLAY_SHIELD_MS
+            if (!echo) service.toggleCastPlaybackIfCasting()
             return SessionResult.RESULT_ERROR_PERMISSION_DENIED
         }
         // Owner 2026-11-22 (registry 556: «two local External PLAY with remote control on»): while another device is controlled from
@@ -615,7 +620,7 @@ constructor(
             // mediaId and the words in requestMetadata.searchQuery. It fell to `else -> defaultResult` (nothing played, and the
             // empty list replaced the queue). It now runs the same search as a tapped search result, starting at result #0.
             val voiceQuery = mediaItems.firstOrNull()?.takeIf { it.mediaId.isBlank() }
-                ?.requestMetadata?.searchQuery?.trim()?.takeIf { it.isNotEmpty() }
+                ?.requestMetadata?.searchQuery?.trim()?.trimEnd('/')?.takeIf { it.isNotBlank() }
             val firstMediaId = voiceQuery?.let { "${MusicService.SEARCH}/$it/" } ?: mediaItems.firstOrNull()?.mediaId
             val path = firstMediaId?.let(AutoBrowsePath::segments)
                 ?: return@future defaultResult
