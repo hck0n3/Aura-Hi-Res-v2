@@ -543,8 +543,12 @@ val PreventDuplicateTracksInQueueKey = booleanPreferencesKey("preventDuplicateTr
 val CrossfadeEnabledKey = booleanPreferencesKey("crossfadeEnabled")
 val CrossfadeDurationKey = floatPreferencesKey("crossfadeDuration")
 
-/** Fila 362 (dueño 2026-10-09: "el fundido cruzado lo quiero por default en 6 segundos"). Every read default. */
-const val CrossfadeDefaultSeconds = 6f
+/**
+ * Every read default and the fresh-install seed. Fila 362 set 6 s (2026-10-09); the owner moved new installs to
+ * 8 s on 2026-12-17 («8 s con Transición DJ», which already defaults ON). Existing users keep what they have:
+ * migrateCrossfade6s20261009 is a one-shot that has already run for them.
+ */
+const val CrossfadeDefaultSeconds = 8f
 
 /** Fila 362 — one-shot: puts everyone's crossfade on [CrossfadeDefaultSeconds] once. */
 val CrossfadeDefault6AppliedKey = booleanPreferencesKey("crossfade_default_6s_20261009_applied")
