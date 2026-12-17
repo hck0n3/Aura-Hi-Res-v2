@@ -1425,6 +1425,38 @@ class HomeViewModel @Inject constructor(
     }
 
     
+    private fun Song.dislikedIn(d: iad1tya.echo.music.dislike.DislikeStore.Disliked): Boolean =
+        d.songDisliked(id, song.title, artists.firstOrNull()?.name) ||
+            (song.albumId != null && song.albumId in d.albums) || artists.any { it.id in d.artists }
+
+    private fun LocalItem.dislikedIn(d: iad1tya.echo.music.dislike.DislikeStore.Disliked): Boolean = when (this) {
+        is Song -> dislikedIn(d)
+        is iad1tya.echo.music.db.entities.Album -> id in d.albums || artists.any { it.id in d.artists }
+        is iad1tya.echo.music.db.entities.Artist -> id in d.artists
+        is iad1tya.echo.music.db.entities.Playlist -> id in d.playlists
+    }
+
+    /** Owner 2026-12-17: what Home shows now, without what [d] dislikes (a shelf left empty is dropped). */
+    private fun pruneDisliked(d: iad1tya.echo.music.dislike.DislikeStore.Disliked) {
+        quickPicks.value = quickPicks.value?.filterNot { it.dislikedIn(d) }
+        recentlyPlayed.value = recentlyPlayed.value?.filterNot { it.dislikedIn(d) }
+        forgottenFavorites.value = forgottenFavorites.value?.filterNot { it.dislikedIn(d) }
+        keepListening.value = keepListening.value?.filterNot { it.dislikedIn(d) }
+        timeOfDayMix.value = timeOfDayMix.value?.let { it.copy(songs = it.songs.filterNot { s -> s.dislikedIn(d) }) }
+        genreMix.value = genreMix.value?.let { it.copy(songs = it.songs.filterNot { s -> s.dislikedIn(d) }) }
+        similarRecommendations.value = similarRecommendations.value
+            ?.filterNot { it.title.dislikedIn(d) }
+            ?.map { it.copy(items = it.items.filterDisliked(d)) }
+            ?.filter { it.items.isNotEmpty() }
+        homePage.value = homePage.value?.let { page ->
+            page.copy(sections = page.sections.map { it.copy(items = it.items.filterDisliked(d)) }.filter { it.items.isNotEmpty() })
+        }
+        newFromArtists.value = newFromArtists.value?.filterDisliked(d)?.filterIsInstance<AlbumItem>()
+        musicVideos.value = musicVideos.value?.filterDisliked(d)?.filterIsInstance<SongItem>()
+        accountPlaylists.value = accountPlaylists.value?.filterNot { it.id in d.playlists }
+        communityPlaylists.value = communityPlaylists.value?.filterNot { it.playlist.id in d.playlists }
+    }
+
     /** Drop anything the user marked "No me gusta" (the song, its artist, its album, or the item id). */
     private fun List<com.music.innertube.models.YTItem>.filterDisliked(
         d: iad1tya.echo.music.dislike.DislikeStore.Disliked,
@@ -1961,6 +1993,12 @@ class HomeViewModel @Inject constructor(
         // Runs on BOTH paths (snapshot restore and cold load): the stale-tile fix must not depend
         // on which way the home came up.
         refreshSpeedDialThumbnails()
+
+        // Owner 2026-12-17 («soluciónalo también»): a «No me gusta» takes its song, album, artist or list off Home at
+        // once, from what is already on screen (no reload, no network).
+        viewModelScope.launch {
+            dislikeStore.disliked.distinctUntilChanged().collect { d -> if (!d.isEmpty) pruneDisliked(d) }
+        }
 
         val restored = snapshot?.takeIf { it.isSameLocalDay() }
         if (restored != null) {
