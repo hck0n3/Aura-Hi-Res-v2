@@ -744,6 +744,8 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
         // SEPARATE, LAST WORD on the crossfade length: fila 362 (owner 2026-10-09) — 6 s for everyone, once,
         // after every older writer (8 s directives) so none of them can undo it.
         migrateCrossfade6s20261009(settings)
+        // SEPARATE, LAST WORD on the crossfade: owner 2026-12-17 — the smooth transition, 8 s, ON for everyone, once.
+        migrateCrossfadeSmooth8s20261217(settings)
         // SEPARATE: row 799 (owner decision H16, 2026-11-24) — the glue compressor OFF once, even if saved ON.
         migrateGlueCompressorOff20261124(settings)
 
@@ -1552,6 +1554,23 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
      * "sí o sí" contract as the 8 s directive (CrossfadeDefault8) it replaces. The on/off switch and the curve
      * are untouched; changing the length afterwards in Ajustes wins forever.
      */
+    /**
+     * One-time (owner 2026-12-17, stable 2.0.76: «por default la transición suave esté sí o sí para todos los que reciban
+     * la actualización en 8 segundos»): crossfade ON, curve 4 «Cruce natural» (the former «Suave»: same gains) and
+     * [iad1tya.echo.music.constants.CrossfadeDefaultSeconds] for everyone, once. Changing them afterwards in Ajustes wins.
+     */
+    private suspend fun migrateCrossfadeSmooth8s20261217(settings: androidx.datastore.preferences.core.Preferences) {
+        if (settings[iad1tya.echo.music.constants.CrossfadeSmooth8sStableAppliedKey] == true) return
+        runCatching {
+            dataStore.edit {
+                it[iad1tya.echo.music.constants.CrossfadeEnabledKey] = true
+                it[iad1tya.echo.music.constants.CrossfadeCurveKey] = 4
+                it[iad1tya.echo.music.constants.CrossfadeDurationKey] = iad1tya.echo.music.constants.CrossfadeDefaultSeconds
+                it[iad1tya.echo.music.constants.CrossfadeSmooth8sStableAppliedKey] = true
+            }
+        }.onFailure { reportException(it) }
+    }
+
     private suspend fun migrateCrossfade6s20261009(settings: androidx.datastore.preferences.core.Preferences) {
         if (settings[iad1tya.echo.music.constants.CrossfadeDefault6AppliedKey] == true) return
         runCatching {

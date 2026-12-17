@@ -554,6 +554,8 @@ const val CrossfadeDefaultSeconds = 8f
 
 /** Fila 362 — one-shot: puts everyone's crossfade on [CrossfadeDefaultSeconds] once. */
 val CrossfadeDefault6AppliedKey = booleanPreferencesKey("crossfade_default_6s_20261009_applied")
+/** Owner 2026-12-17 («por default la transición suave sí o sí para todos … en 8 segundos»): one-shot, see App. */
+val CrossfadeSmooth8sStableAppliedKey = booleanPreferencesKey("crossfade_smooth_8s_20261217_applied")
 val CrossfadeGaplessKey = booleanPreferencesKey("crossfadeGapless")
 // Transition curve: 0 = Linear, 1 = Smooth/equal-power (default, no volume dip), 2 = Long S-curve,
 // 3 = Exponential (quick). (Matches CrossfadeMath.getGains + the PlayerSettings labels.)
