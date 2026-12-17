@@ -222,10 +222,11 @@ object GenreCache {
     }
 
     /**
-     * Owner 2026-12-17: the artists' own iTunes records ([artistSnapshot]) for [artistNames] whose album search gave an id and whose
-     * record is not known yet — inside the same burst as [enrich]: at most [room] lookups (what its searches left of [MAX_BATCH]),
-     * one at a time, the ones whose albums say Christian first (the case a salsero's one Christian album decided before). Stops
-     * after [MAX_CONSECUTIVE_FAILURES] failures in a row; a failure is not stored.
+     * Owner 2026-12-17: the artists' own iTunes records ([artistSnapshot]) for [artistNames] whose albums say Christian (the case a
+     * salsero's Christian albums decided before), whose album search gave an id and whose record is not known yet — inside the same
+     * burst as [enrich]: at most [room] lookups (what its searches left of [MAX_BATCH]), one at a time, so a secular artist costs no
+     * request and the wait before a queue's first batch grows only for those. Stops after [MAX_CONSECUTIVE_FAILURES] failures in a
+     * row; a failure is not stored.
      */
     private suspend fun enrichRecords(context: Context, artistNames: List<String>, room: Int) {
         if (room <= 0) return
@@ -234,8 +235,8 @@ object GenreCache {
         val albums = prefs(context)
         val pending = artistNames.map { it.trim().lowercase() }.distinct()
             .filter { it.isNotBlank() && !records.contains(it) && it !in recordFailedThisSession }
+            .filter { key -> albums.getString(key, null)?.let { it.isNotBlank() && GenreLane.isChristianGenre(it) } == true }
             .mapNotNull { key -> ids.getString(key, null)?.takeIf { it.isNotBlank() }?.let { key to it } }
-            .sortedByDescending { (key, _) -> albums.getString(key, null)?.let { it.isNotBlank() && GenreLane.isChristianGenre(it) } == true }
             .take(room)
         var failures = 0
         for ((key, id) in pending) {
