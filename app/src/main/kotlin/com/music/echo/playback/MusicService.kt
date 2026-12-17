@@ -9114,6 +9114,7 @@ class MusicService :
         // were, and dropping the preload there rebuilt it seconds before the fade: a late, short blend.
         lastTimelineChangeReason = reason
         if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) timelineVersion++
+        if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) schedulePreloadAfterQueueChange()
     }
 
     /** Consecutive automatic-radio NO_MUSIC skips; see the skip-storm guard in [onMediaItemTransition]. */
@@ -14752,6 +14753,27 @@ class MusicService :
 
     private var preloadJob: kotlinx.coroutines.Job? = null
 
+    /** Main thread. The next songs (play order) the last preload pass started from. */
+    private var preloadedUpcoming: List<String> = emptyList()
+
+    /** How many of [preloadedUpcoming] the last pass could use (the user's limit); the whole lookahead until one ran. */
+    @Volatile private var preloadedLimit = PreloadPlanning.MAX_LOOKAHEAD
+    private var preloadQueueChangeJob: Job? = null
+
+    /**
+     * Main thread, from [onTimelineChanged]: a queue change (reorder, remove, insert) that changes the next songs to play
+     * runs the preload again; one that leaves them as they were (an append further on) does nothing. An event and one
+     * short wait for a burst of changes, no polling.
+     */
+    private fun schedulePreloadAfterQueueChange() {
+        preloadQueueChangeJob?.cancel()
+        preloadQueueChangeJob = scope.launch {
+            delay(300)
+            val limit = preloadedLimit
+            if (upcomingInPlayOrder(limit) != preloadedUpcoming.take(limit)) preloadUpcomingItems()
+        }
+    }
+
     /** T21/980: main thread. The current song whose next-songs preload waits for its first READY; null = nothing waits. */
     @Volatile private var preloadAwaitsReadyId: String? = null
 
@@ -14786,6 +14808,7 @@ class MusicService :
         // songUrlCache with a wrong-container URL.
         // The songs that PLAY next (the shuffle order when shuffle is on), not the next queue positions.
         val upcomingAll = upcomingInPlayOrder(PreloadPlanning.MAX_LOOKAHEAD)
+        preloadedUpcoming = upcomingAll
 
         preloadJob?.cancel()
         preloadJob = scope.launch(kotlinx.coroutines.Dispatchers.IO) {
@@ -14821,6 +14844,7 @@ class MusicService :
                 powerSave = powerSave,
                 configuredLimit = dataStore.get(iad1tya.echo.music.constants.PreloadNextSongLimitKey, 2),
             )
+            preloadedLimit = preloadLimit.coerceIn(0, PreloadPlanning.MAX_LOOKAHEAD)
             val preloadLyrics = dataStore.get(iad1tya.echo.music.constants.PreloadLyricsEnabledKey, true)
             // Registry 811: read the network once per preload pass, and only if an entry's tier has to be checked.
             val preloadSaverNow by lazy(LazyThreadSafetyMode.NONE) { NetworkStreamQuality.saverForCurrentNetwork(connectivityManager) }
