@@ -2566,7 +2566,7 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
                         // real device locale, which also keeps search gl/hl on the device locale.
                         .putString("app_language", appLanguage?.takeUnless { it == SYSTEM_DEFAULT } ?: SYSTEM_DEFAULT)
                         .apply()
-                    val systemLocale = Locale.getDefault()
+                    val systemLocale = android.content.res.Resources.getSystem().configuration.locales[0] // audit phase 5: not the overwritten default
                     val effectiveAppLocale = appLanguage
                         ?.takeUnless { it == SYSTEM_DEFAULT }
                         ?.let { Locale.forLanguageTag(it) }

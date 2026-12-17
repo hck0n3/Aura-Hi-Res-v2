@@ -70,13 +70,7 @@ object ListenBrainzManager {
                     if (success) {
                         Timber.tag(logTag).d("playing_now submitted for %s", title)
                     } else {
-                        val respBody =
-                            try {
-                                resp.body?.string() ?: ""
-                            } catch (e: Exception) {
-                                "<unable to read>"
-                            }
-                        Timber.tag(logTag).w("playing_now submit failed: %s - %s", resp.code, respBody)
+                        Timber.tag(logTag).w("playing_now submit failed: %s", resp.code)  // AGENTS rule 4: no response body in the shared log
                     }
                     success
                 }
@@ -133,13 +127,7 @@ object ListenBrainzManager {
                     if (success) {
                         Timber.tag(logTag).d("finished listen submitted for %s", title)
                     } else {
-                        val respBody =
-                            try {
-                                resp.body?.string() ?: ""
-                            } catch (e: Exception) {
-                                "<unable to read>"
-                            }
-                        Timber.tag(logTag).w("finished listen submit failed: %s - %s", resp.code, respBody)
+                        Timber.tag(logTag).w("finished listen submit failed: %s", resp.code)  // AGENTS rule 4: no response body in the shared log
                     }
                     success
                 }

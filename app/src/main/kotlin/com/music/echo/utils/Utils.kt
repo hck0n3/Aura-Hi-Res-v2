@@ -162,7 +162,9 @@ fun resolveAppLanguageTag(context: Context): String =
     context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
         .getString("app_language", null)
         ?.takeUnless { it == SYSTEM_DEFAULT }
-        ?: Locale.getDefault().toLanguageTag()
+        // Audit phase 5 (2026-12-17): the device's language, not Locale.getDefault() — localeAwareContext overwrites that
+        // with the in-app choice, so «Predeterminado del sistema» stayed on the previous language until a process restart.
+        ?: android.content.res.Resources.getSystem().configuration.locales[0].toLanguageTag()
 
 /**
  * Wraps [base] with a configuration forced to the resolved app language so every component
