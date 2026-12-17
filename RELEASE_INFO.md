@@ -1,8 +1,15 @@
-# Aura Hi-Res v2.0.76-beta5 — Mezclas más largas y con efectos variados
+# Aura Hi-Res v2.0.76-beta6 — Mezclas sin cortes y canciones que empiezan antes
 
 Sobre la 2.0.75. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Beta 5 — lo nuevo
+## Beta 6 — lo nuevo
+
+- 1. **Final de las mezclas sin corte:** la canción que se va baja poco a poco hasta el silencio, sin caída brusca al final.
+- 2. **Canciones que empiezan antes:** cuando YouTube rechaza las vías de siempre, Aura prueba primero la que sí funciona y ya no tarda hasta 9 segundos.
+- 3. **Animación de inicio:** termina en el logo y se desvanece suave hacia la app, sin pantalla negra.
+- 4. **Más efectos DJ:** los efectos llamativos, como la frenada de disco, salen más a menudo y también en canciones con ritmo rápido aunque no se conozca su género.
+
+## Beta 5
 
 - 1. **Mezclas automáticas más largas:** cuando una canción termina bajando poco a poco el volumen, la siguiente entra antes y la mezcla dura más; los finales suaves siguen sonando completos.
 - 2. **Efectos DJ variados:** cada cambio de canción usa un efecto distinto (oscurecer, aclarar, eco, reverb, frenada de disco o repetición del último golpe) en vez de siempre el mismo.
