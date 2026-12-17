@@ -3,7 +3,6 @@
 package iad1tya.echo.music.utils
 
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 
 private const val ConnectedCornerRadius = 4
@@ -24,11 +23,3 @@ fun endItemShape(): RoundedCornerShape = RoundedCornerShape(
     bottomStart = EndCornerRadius.dp,
     bottomEnd = EndCornerRadius.dp
 )
-
-fun getGroupedShape(index: Int, count: Int): Shape {
-    return when {
-        index == 0 -> leadingItemShape()
-        index == count - 1 -> endItemShape()
-        else -> middleItemShape()
-    }
-}

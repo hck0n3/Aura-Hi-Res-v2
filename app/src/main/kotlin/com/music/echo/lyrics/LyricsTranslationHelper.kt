@@ -363,21 +363,6 @@ object LyricsTranslationHelper {
         return translationCache[key]
     }
 
-    fun applyCachedTranslations(lyrics: List<LyricsEntry>, mode: String, language: String): Boolean {
-        val cached = getCachedTranslations(lyrics, mode, language) ?: return false
-        val nonEmptyEntries = lyrics.mapIndexedNotNull { index, entry ->
-            if (entry.text.isNotBlank()) index to entry else null
-        }
-
-        if (cached.size >= nonEmptyEntries.size) {
-            nonEmptyEntries.forEachIndexed { idx, (originalIndex, _) ->
-                lyrics[originalIndex].translatedTextFlow.value = cached[idx]
-            }
-            return true
-        }
-        return false
-    }
-
     fun triggerManualTranslation() {
         _manualTrigger.tryEmit(Unit)
     }

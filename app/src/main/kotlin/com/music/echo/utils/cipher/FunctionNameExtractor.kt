@@ -644,41 +644,6 @@ object FunctionNameExtractor {
         }
     }
 
-    /**
-     * Safe wrapper for signature function extraction — never throws, logs at DEBUG only.
-     * Returns null on any failure so caller can fall back to hardcoded/remote config.
-     */
-    fun extractSigFunctionInfoSafe(playerJs: String, knownHash: String? = null): SigFunctionInfo? {
-        return runCatching { extractSigFunctionInfo(playerJs, knownHash) }
-            .getOrElse { e ->
-                Timber.tag(TAG).d("Sig extraction failed (defensive): ${e.message}")
-                null
-            }
-    }
-
-    /**
-     * Safe wrapper for N-function extraction — never throws, logs at DEBUG only.
-     * Returns null on any failure so caller can fall back to hardcoded/remote config.
-     */
-    fun extractNFunctionInfoSafe(playerJs: String, knownHash: String? = null): NFunctionInfo? {
-        return runCatching { extractNFunctionInfo(playerJs, knownHash) }
-            .getOrElse { e ->
-                Timber.tag(TAG).d("N-func extraction failed (defensive): ${e.message}")
-                null
-            }
-    }
-
-    /**
-     * Safe wrapper for signature timestamp extraction — never throws.
-     */
-    fun extractSignatureTimestampSafe(playerJs: String): Int? {
-        return runCatching { extractSignatureTimestamp(playerJs) }
-            .getOrElse { e ->
-                Timber.tag(TAG).d("STS extraction failed (defensive): ${e.message}")
-                null
-            }
-    }
-
     data class PlayerAnalysis(
         val playerHash: String?,
         val hasQArrayObfuscation: Boolean,

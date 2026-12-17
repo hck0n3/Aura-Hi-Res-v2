@@ -3,7 +3,6 @@ package iad1tya.echo.music.utils
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.core.content.getSystemService
@@ -15,24 +14,6 @@ import androidx.core.content.getSystemService
  * optimization; OEM "autostart" must still be enabled by hand (no public API exists for it).
  */
 object BackgroundReliability {
-
-    /**
-     * OEM skins known to aggressively freeze/kill backgrounded services (which breaks background playback and
-     * makes the app "aparecer y desaparecer" in Android Auto). For these we proactively offer the battery
-     * exemption + autostart shortcut once; on stock Android the OS already keeps a media service alive.
-     */
-    fun isAggressiveOem(): Boolean {
-        val m = Build.MANUFACTURER.lowercase()
-        val b = Build.BRAND.lowercase()
-        return AGGRESSIVE_OEMS.any { m.contains(it) || b.contains(it) }
-    }
-
-    private val AGGRESSIVE_OEMS = listOf(
-        "xiaomi", "redmi", "poco", "huawei", "honor", "oppo", "realme", "oneplus",
-        "vivo", "iqoo", "meizu", "samsung", "asus", "lenovo", "tecno", "infinix", "itel",
-        "motorola", "moto", "nokia", "nothing", "tcl", "sharp", "sony", "lge", "lg",
-        "zte", "nubia", "blackview", "doogee", "cubot",
-    )
 
     fun isIgnoringBatteryOptimizations(context: Context): Boolean {
         val pm = context.getSystemService<PowerManager>() ?: return true

@@ -428,27 +428,6 @@ fun AuraSectionLabel(
     )
 }
 
-/** A group header inside the merged player menu: "REPRODUCCIÓN", "BIBLIOTECA", "IR A", "MÁS". */
-@Composable
-fun AuraMenuGroupLabel(
-    text: String,
-    modifier: Modifier = Modifier,
-) {
-    Text(
-        text = text,
-        style = AuraType.MenuGroupLabel,
-        color = AuraPalette.OnGroundGhost,
-        maxLines = 1,
-        overflow = AuraDefaultOverflow,
-        modifier = modifier.padding(
-            start = AuraSpacing.Gutter,
-            end = AuraSpacing.Gutter,
-            top = 15.dp,
-            bottom = 7.dp,
-        ),
-    )
-}
-
 /** Technical data in monospace at low opacity: "FLAC", "24 BIT", "96 kHz", "−1.0 dBFS", "◆ HI-RES". */
 @Composable
 fun AuraTechnicalText(

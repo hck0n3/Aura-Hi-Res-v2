@@ -108,21 +108,6 @@ object MusicRequestRegion {
     /** The region a folded [word] or phrase names, or null. */
     fun regionOf(word: String): Region? = byWord[fold(word)]
 
-    /** Every region [text] names (whole words / phrases, longest phrase first, each consumed once). */
-    fun regionsIn(text: String?): List<Region> {
-        if (text.isNullOrBlank()) return emptyList()
-        var padded = " ${fold(text)} "
-        val found = LinkedHashSet<Region>()
-        for ((phrase, region) in byWord.entries.sortedByDescending { it.key.length }.map { it.key to it.value }) {
-            val needle = " $phrase "
-            if (padded.contains(needle)) {
-                found += region
-                padded = padded.replace(needle, " | ")
-            }
-        }
-        return found.toList()
-    }
-
     /**
      * Every way a list title can PROVE the qualifier [word]: for a country, its name and demonyms plus the genres that give
      * it away on their own ("Cumbia Villera" ⇒ Argentina); for any other word, just that word. Folded.

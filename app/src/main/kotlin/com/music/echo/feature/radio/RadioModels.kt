@@ -47,12 +47,6 @@ data class RadioStation(
         ).joinToString(" / ")
 }
 
-data class RadioDirectoryEntry(
-    val name: String,
-    val code: String = "",
-    val stationCount: Int,
-)
-
 data class RadioFilter(
     val category: RadioCategory = RadioCategory.Popular,
     val countryCode: String? = null,

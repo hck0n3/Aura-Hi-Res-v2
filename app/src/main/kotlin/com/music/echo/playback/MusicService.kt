@@ -379,27 +379,6 @@ class MusicService :
     // cancel the whole service scope. Matches the app's applicationScope convention.
     internal var scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
 
-    /**
-     * Coroutine launch that catches and logs a crashing exception instead of letting it escape.
-     * Available for call sites that want that safety net; existing scope.launch call sites are
-     * unaffected (the top-level SupervisorJob + AppModule's CoroutineExceptionHandler already
-     * stop an uncaught exception from taking down the service).
-     */
-    private fun CoroutineScope.safeLaunch(
-        context: kotlin.coroutines.CoroutineContext = kotlin.coroutines.EmptyCoroutineContext,
-        block: suspend kotlinx.coroutines.CoroutineScope.() -> Unit,
-    ): kotlinx.coroutines.Job = launch(context) {
-        try {
-            block()
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            // Expected during shutdown/scope cancellation — re-throw to properly cancel children
-            throw e
-        } catch (e: Exception) {
-            Timber.tag(TAG).e(e, "Coroutine crashed: ${e.javaClass.simpleName}")
-            reportException(e)
-        }
-    }
-
     private val binder = MusicBinder()
 
     inner class MusicBinder : Binder() {
@@ -4512,10 +4491,6 @@ class MusicService :
         runCatching { filesDir.resolve(PERSISTENT_OFFLINE_SWAP_PROGRESS_FILE).delete() }
     }
 
-    fun hasAudioFocusForPlayback(): Boolean {
-        return hasAudioFocus
-    }
-
     private fun waitOnNetworkError() {
         if (waitingForNetworkConnection.value) return
 
@@ -7675,16 +7650,6 @@ class MusicService :
         Timber.tag(TAG).i("TASTE_REACT reordered=%d dropped=%d", plan.reordered, plan.dropped)
         val nextAfter = indicesInPlayOrder(forward = true)?.firstOrNull()?.let { player.getMediaItemAt(it).mediaId }
         if (nextAfter != nextBefore) scheduleCrossfade()
-    }
-
-    fun getAutomixAlbum(albumId: String) {
-        scope.launch(SilentHandler) {
-            YouTube
-                .album(albumId)
-                .onSuccess {
-                    getAutomix(it.album.playlistId)
-                }
-        }
     }
 
     /**

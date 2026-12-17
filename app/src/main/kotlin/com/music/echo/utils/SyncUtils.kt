@@ -1019,18 +1019,6 @@ class SyncUtils @Inject constructor(
         }
     }
 
-    fun syncAllArtists() {
-        syncScope.launch {
-            syncChannel.send(SyncOperation.ArtistsSubscriptions)
-        }
-    }
-
-    fun cleanupDuplicatePlaylists() {
-        syncScope.launch {
-            syncChannel.send(SyncOperation.CleanupDuplicates)
-        }
-    }
-
     fun clearAllSyncedContent() {
         syncScope.launch {
             syncChannel.send(SyncOperation.ClearAllSynced)
@@ -1049,17 +1037,7 @@ class SyncUtils @Inject constructor(
     suspend fun syncArtistsSubscriptionsSuspend() = singleFlightOp(OP_ARTISTS) { executeSyncArtistsSubscriptions() }
     suspend fun syncSavedPlaylistsSuspend() = singleFlightOp(OP_SAVED_PLAYLISTS) { executeSyncSavedPlaylists() }
     suspend fun syncAutoSyncPlaylistsSuspend() = singleFlightOp(OP_AUTO_SYNC_PLAYLISTS) { executeSyncAutoSyncPlaylists() }
-    suspend fun cleanupDuplicatePlaylistsSuspend() = executeCleanupDuplicatePlaylists()
     suspend fun clearAllSyncedContentSuspend() = executeClearAllSyncedContent()
-
-    suspend fun syncAllAlbumsSuspend() {
-        syncLikedAlbumsSuspend()
-        syncUploadedAlbumsSuspend()
-    }
-
-    suspend fun syncAllArtistsSuspend() {
-        syncArtistsSubscriptionsSuspend()
-    }
 
     
 
@@ -2194,11 +2172,5 @@ class SyncUtils @Inject constructor(
             Timber.e(e, "clearAllSyncedContent: Error during cleanup")
             updateState { copy(overallStatus = SyncStatus.Error(e.message ?: "Unknown error"), currentOperation = "") }
         }
-    }
-
-    fun cancelAllSyncs() {
-        processingJob?.cancel()
-        startProcessingQueue()
-        updateState { SyncState() }
     }
 }

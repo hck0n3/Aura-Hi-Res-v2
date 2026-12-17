@@ -105,9 +105,6 @@ object AiPlaylistService {
     class UnsupportedProviderException(val providerName: String) :
         Exception("Provider not supported for AI playlists: $providerName")
 
-    /** Kept for compatibility; no longer reachable from [generate] (blank key now uses the keyless chain). */
-    class MissingApiKeyException : Exception("AI API key is not set")
-
     /** Every keyless endpoint (Aura Worker + fallback) failed; the user should simply retry later. */
     class AiServiceUnavailableException(cause: Throwable? = null) :
         Exception("Keyless AI endpoints are unavailable", cause)

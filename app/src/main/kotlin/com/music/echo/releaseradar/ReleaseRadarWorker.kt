@@ -2072,16 +2072,6 @@ class ReleaseRadarWorker(
             return System.currentTimeMillis() - prefs.getLong(LAST_RUN_KEY, 0L) >= AUTO_REFRESH_MIN_INTERVAL_MS
         }
 
-        /**
-         * Start of the current weekly window: the most recent Friday at 00:00 local time. The screen
-         * ([iad1tya.echo.music.viewmodels.ReleaseRadarViewModel]) keys its "this week's drop" filter off this.
-         */
-        fun currentWindowStart(): LocalDateTime {
-            return LocalDate.now()
-                .with(TemporalAdjusters.previousOrSame(java.time.DayOfWeek.FRIDAY))
-                .atStartOfDay()
-        }
-
         /** Milliseconds from now until the next Friday at 08:00 local time. */
         private fun initialDelayToNextFridayMorning(): Long {
             val zone = ZoneId.systemDefault()

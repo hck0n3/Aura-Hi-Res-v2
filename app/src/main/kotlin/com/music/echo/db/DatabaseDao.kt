@@ -332,25 +332,6 @@ interface DatabaseDao {
 
     @Transaction
     @Query(
-        """SELECT song.* FROM song_artist_map
-        JOIN song ON song_artist_map.songId = song.id
-        WHERE artistId = :artistId
-          AND (
-            song.inLibrary IS NOT NULL
-            OR song.liked = 1
-            OR song.isDownloaded = 1
-            OR song.isLocal = 1
-            OR EXISTS (SELECT 1 FROM playlist_song_map WHERE playlist_song_map.songId = song.id)
-          )
-        LIMIT :previewSize""",
-    )
-    fun artistSongsPreview(
-        artistId: String,
-        previewSize: Int = 3,
-    ): Flow<List<Song>>
-
-    @Transaction
-    @Query(
         """
         SELECT song.*
         FROM (SELECT *, COUNT(1) AS referredCount
@@ -398,34 +379,6 @@ interface DatabaseDao {
     """,
     )
     fun recentlyPlayedSongs(limit: Int = 15): Flow<List<Song>>
-
-    @Transaction
-    @Query(
-        """
-        SELECT
-            song.*
-        FROM
-            event
-        JOIN
-            song ON event.songId = song.id
-        WHERE
-            event.timestamp > (:now - 86400000 * 7 * 2)
-        GROUP BY
-            song.albumId
-        HAVING
-            song.albumId IS NOT NULL
-        ORDER BY
-            sum(event.playTime) DESC
-        LIMIT :limit
-        OFFSET :offset
-
-        """,
-    )
-    fun getRecommendationAlbum(
-        now: Long = System.currentTimeMillis(),
-        limit: Int = 5,
-        offset: Int = 0,
-    ): Flow<List<Song>>
 
     @Transaction
     @Query(
@@ -669,12 +622,6 @@ interface DatabaseDao {
     )
     fun artistAlbumsPreview(artistId: String, previewSize: Int = 6): Flow<List<Album>>
 
-    @Query("SELECT sum(count) from playCount WHERE song = :songId")
-    fun getLifetimePlayCount(songId: String?): Flow<Int>
-
-    @Query("SELECT sum(count) from playCount WHERE song = :songId AND year = :year")
-    fun getPlayCountByYear(songId: String?, year: Int): Flow<Int>
-
     @Transaction
     @Query(
         """
@@ -692,27 +639,6 @@ interface DatabaseDao {
     """
     )
     fun forgottenFavorites(now: Long = System.currentTimeMillis()): Flow<List<Song>>
-
-    @Transaction
-    @Query(
-        """
-        SELECT song.*
-        FROM event
-                 JOIN
-             song ON event.songId = song.id
-        WHERE event.timestamp > (:now - 86400000 * 7 * 2)
-        GROUP BY song.albumId
-        HAVING song.albumId IS NOT NULL
-        ORDER BY sum(event.playTime) DESC
-        LIMIT :limit
-        OFFSET :offset
-        """,
-    )
-    fun recommendedAlbum(
-        now: Long = System.currentTimeMillis(),
-        limit: Int = 5,
-        offset: Int = 0,
-    ): Flow<List<Song>>
 
     @Transaction
     @Query("SELECT * FROM song WHERE id = :songId")
@@ -1228,10 +1154,6 @@ interface DatabaseDao {
     fun playlistsByNameAsc(): Flow<List<Playlist>>
 
     @Transaction
-    @Query("SELECT *, (SELECT COUNT(*) FROM playlist_song_map WHERE playlistId = playlist.id) AS songCount FROM playlist WHERE isEditable AND bookmarkedAt IS NOT NULL ORDER BY name")
-    fun editablePlaylistsByNameAsc(): Flow<List<Playlist>>
-
-    @Transaction
     @Query("SELECT *, (SELECT COUNT(*) FROM playlist_song_map WHERE playlistId = playlist.id) AS songCount FROM playlist WHERE bookmarkedAt IS NOT NULL ORDER BY songCount")
     fun playlistsBySongCountAsc(): Flow<List<Playlist>>
 
@@ -1256,9 +1178,6 @@ interface DatabaseDao {
     fun playlist(playlistId: String): Flow<Playlist?>
     @Query("SELECT *, (SELECT COUNT(*) FROM playlist_song_map WHERE playlistId = playlist.id) AS songCount FROM playlist WHERE id = :playlistId")
     suspend fun getPlaylistById(playlistId: String): Playlist?
-
-    @Query("SELECT *, (SELECT COUNT(*) FROM playlist_song_map WHERE playlistId = playlist.id) AS songCount FROM playlist WHERE id = :playlistId")
-    fun getPlaylistByIdBlocking(playlistId: String): Playlist?
 
     @Transaction
     @Query("SELECT *, (SELECT COUNT(*) FROM playlist_song_map WHERE playlistId = playlist.id) AS songCount FROM playlist WHERE isEditable AND bookmarkedAt IS NOT NULL ORDER BY bookmarkedAt, rowId")
@@ -1295,13 +1214,6 @@ interface DatabaseDao {
     @Transaction
     @Query("SELECT *, (SELECT COUNT(*) FROM playlist_song_map WHERE playlistId = playlist.id) AS songCount FROM playlist WHERE browseId IS NOT NULL ORDER BY rowId")
     fun playlistsWithBrowseIdBlocking(): List<Playlist>
-
-    @Transaction
-    @Query("SELECT COUNT(*) from playlist_song_map WHERE playlistId = :playlistId AND songId = :songId LIMIT 1")
-    fun checkInPlaylist(
-        playlistId: String,
-        songId: String,
-    ): Int
 
     /**
      * The playlists that ALREADY contain any of [songIds].
@@ -1756,24 +1668,12 @@ interface DatabaseDao {
     fun recognitionHistory(): Flow<List<RecognitionHistory>>
 
     @Transaction
-    @Query("SELECT * FROM recognition_history WHERE id = :id")
-    fun recognitionHistoryById(id: Long): Flow<RecognitionHistory?>
-
-    @Transaction
-    @Query("SELECT * FROM recognition_history WHERE title LIKE '%' || :query || '%' OR artist LIKE '%' || :query || '%' ORDER BY recognizedAt DESC")
-    fun searchRecognitionHistory(query: String): Flow<List<RecognitionHistory>>
-
-    @Transaction
     @Query("DELETE FROM recognition_history")
     fun clearRecognitionHistory()
 
     @Transaction
     @Query("DELETE FROM recognition_history WHERE id = :id")
     fun deleteRecognitionHistoryById(id: Long)
-
-    @Transaction
-    @Query("UPDATE recognition_history SET liked = :liked WHERE id = :id")
-    fun updateRecognitionHistoryLiked(id: Long, liked: Boolean)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     fun insert(recognitionHistory: RecognitionHistory): Long
@@ -2164,9 +2064,6 @@ interface DatabaseDao {
 
     @Query("SELECT COUNT(*) FROM playlist WHERE browseId IS NOT NULL AND bookmarkedAt IS NOT NULL AND isLocal = 0")
     suspend fun countPlaylistsLinkedToYtm(): Int
-
-    @Query("SELECT COUNT(*) FROM song WHERE liked = 1 AND isLocal = 0")
-    suspend fun countLikedSongsSyncable(): Int
 
     @Query("SELECT id FROM song WHERE liked = 1 AND isLocal = 0")
     suspend fun likedSongIdsSyncable(): List<String>
@@ -2559,9 +2456,6 @@ interface DatabaseDao {
     @Delete
     fun delete(playlistSongMap: PlaylistSongMap)
 
-    @Query("DELETE FROM playlist WHERE browseId = :browseId")
-    fun deletePlaylistById(browseId: String)
-
     @Delete
     fun delete(lyrics: LyricsEntity)
 
@@ -2619,14 +2513,6 @@ interface DatabaseDao {
     @Query("UPDATE release_radar SET type = :type WHERE playId = :albumId AND type = 'Release'")
     suspend fun fillRadarReleaseType(albumId: String, type: String)
 
-    /** Releases first seen on/after [since] (the current Friday weekly-window start), newest first. */
-    @Query("SELECT * FROM release_radar WHERE fetchedAt >= :since ORDER BY releaseDate DESC")
-    fun releasesSince(since: LocalDateTime): Flow<List<ReleaseRadarItem>>
-
-    /** Drop releases first seen before [threshold] so previous weeks' drops disappear (Friday refresh). */
-    @Query("DELETE FROM release_radar WHERE fetchedAt < :threshold")
-    suspend fun pruneReleasesBefore(threshold: LocalDateTime)
-
     @Query("UPDATE release_radar SET seen = 1 WHERE seen = 0")
     suspend fun markAllReleasesSeen()
 
@@ -2636,9 +2522,6 @@ interface DatabaseDao {
     /** YouTube-fallback rows a Spotify row replaced (`ReleaseRadarRetention.upgradeYtRows`). */
     @Query("DELETE FROM release_radar WHERE id IN (:ids)")
     suspend fun deleteReleasesByIds(ids: List<String>)
-
-    @Query("SELECT COUNT(*) FROM release_radar WHERE seen = 0")
-    fun unseenReleaseCount(): Flow<Int>
 
     /**
      * Cumulative radar (owner 2026-11-23): a release leaves Novedades once it was SEEN there and at least one of its
@@ -2716,10 +2599,6 @@ interface DatabaseDao {
     @Query("SELECT songId, playedAt FROM enhanced_shuffle_played WHERE contextId = :contextId")
     suspend fun playedAtForContext(contextId: String): List<iad1tya.echo.music.db.entities.EnhancedPlayedAt>
 
-    /** How many songs of [contextId] have already played this cycle. */
-    @Query("SELECT COUNT(*) FROM enhanced_shuffle_played WHERE contextId = :contextId")
-    suspend fun countPlayedForContext(contextId: String): Int
-
     /**
      * Reactive played-set for [contextId] (UI: per-song "ya reproducida" dim/check + the X/Y counter chip).
      * Emits a fresh list on every insert (song played) or clear (cycle reset), so the playlist screen updates
@@ -2753,10 +2632,6 @@ interface DatabaseDao {
     /** Ensure a context cursor row exists without clobbering an existing one (IGNORE on conflict). */
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertEnhancedContextIgnore(entity: EnhancedShuffleContextEntity)
-
-    /** Update just the resume cursor (never touches cycleCount). */
-    @Query("UPDATE enhanced_shuffle_context SET lastSongId = :lastSongId, lastPositionMs = :positionMs, updatedAt = :updatedAt WHERE contextId = :contextId")
-    suspend fun updateEnhancedContextCursor(contextId: String, lastSongId: String?, positionMs: Long, updatedAt: Long)
 
     /** Cycle completed for a context: bump the counter (played-set cleared separately). */
     @Query("UPDATE enhanced_shuffle_context SET cycleCount = cycleCount + 1, updatedAt = :updatedAt WHERE contextId = :contextId")
@@ -2964,14 +2839,8 @@ interface DatabaseDao {
     @Query("SELECT COUNT(*) FROM album WHERE id = :id")
     suspend fun syncAlbumExists(id: String): Int
 
-    @Query("SELECT bookmarkedAt IS NOT NULL FROM album WHERE id = :id")
-    suspend fun syncIsAlbumSaved(id: String): Boolean?
-
     @Query("UPDATE album SET bookmarkedAt = :date WHERE id = :id")
     suspend fun syncSetAlbumSaved(id: String, date: java.time.LocalDateTime?)
-
-    @Query("SELECT playlistId FROM album WHERE id = :id")
-    suspend fun syncAlbumPlaylistId(id: String): String?
 
     // Listening history (the History screen): the last plays, and whether one is already here (to the second).
     @Query("SELECT songId, timestamp FROM event ORDER BY timestamp DESC LIMIT :limit")
@@ -2979,10 +2848,6 @@ interface DatabaseDao {
 
     @Query("SELECT COUNT(*) FROM event WHERE songId = :songId AND timestamp >= :from AND timestamp < :to")
     suspend fun syncPlayCount(songId: String, from: LocalDateTime, to: LocalDateTime): Int
-
-    /** Whether the song is liked here right now (null = no such song). */
-    @Query("SELECT liked FROM song WHERE id = :id")
-    suspend fun syncIsLiked(id: String): Boolean?
 
     @Query(
         """

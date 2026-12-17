@@ -519,18 +519,4 @@ object CipherDeobfuscator {
         Timber.tag(TAG).v("parseQueryParams: ${result.keys.joinToString()}")
         return result
     }
-
-    /**
-     * Debug method: Get current state information
-     */
-    fun getDebugInfo(): Map<String, Any?> {
-        return mapOf(
-            "hasWebView" to (cipherWebView != null),
-            "playerHash" to currentPlayerHash,
-            "nFunctionAvailable" to cipherWebView?.nFunctionAvailable,
-            "sigFunctionAvailable" to cipherWebView?.sigFunctionAvailable,
-            "discoveredNFuncName" to cipherWebView?.discoveredNFuncName,
-            "usingHardcodedMode" to cipherWebView?.usingHardcodedMode,
-        )
-    }
 }

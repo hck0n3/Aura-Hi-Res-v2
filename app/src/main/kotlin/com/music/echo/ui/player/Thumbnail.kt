@@ -341,24 +341,6 @@ object CanvasArtworkPlaybackCache {
     fun clear() {
         map.clear()
     }
-
-    @Synchronized
-    fun setMaxSize(value: Int) {
-        maxSize = value.coerceAtLeast(0)
-        if (maxSize == 0) {
-            map.clear()
-            return
-        }
-        while (map.size > maxSize) {
-            val it = map.entries.iterator()
-            if (it.hasNext()) {
-                it.next()
-                it.remove()
-            } else {
-                break
-            }
-        }
-    }
 }
 
 /**
@@ -453,16 +435,6 @@ fun Thumbnail(
     val currentMediaIndex = mediaItemsData.currentIndex
 
     
-    val thumbnailSnapLayoutInfoProvider = remember(thumbnailLazyGridState) {
-        ThumbnailSnapLayoutInfoProvider(
-            lazyGridState = thumbnailLazyGridState,
-            positionInLayout = { layoutSize, itemSize ->
-                (layoutSize / 2f - itemSize / 2f)
-            },
-            velocityThreshold = 500f
-        )
-    }
-
     
     val currentItem by remember { derivedStateOf { thumbnailLazyGridState.firstVisibleItemIndex } }
     val itemScrollOffset by remember { derivedStateOf { thumbnailLazyGridState.firstVisibleItemScrollOffset } }

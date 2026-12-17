@@ -100,16 +100,6 @@ object SpotifyMapper {
     }
 
     /**
-     * Returns the best thumbnail URL from a Spotify track's album art.
-     */
-    fun getTrackThumbnail(track: SpotifyTrack): String? {
-        return track.album?.images?.let { images ->
-            images.firstOrNull { it.width in 200..400 }?.url
-                ?: images.firstOrNull()?.url
-        }
-    }
-
-    /**
      * Computes a match confidence score (0.0 - 1.0) between a Spotify track and
      * a candidate result based on title, artist, and duration similarity.
      */

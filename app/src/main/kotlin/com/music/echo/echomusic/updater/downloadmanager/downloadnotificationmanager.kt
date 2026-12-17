@@ -76,15 +76,6 @@ object DownloadNotificationManager {
     }
 
     
-    fun updateDownloadProgress(progress: Int, version: String) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
-            updateDownloadProgressModern(progress, version)
-        } else {
-            updateDownloadProgressLegacy(progress, version)
-        }
-    }
-
-    
     fun showDownloadComplete(version: String, filePath: String) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
             showDownloadCompleteModern(version, filePath)
@@ -187,45 +178,6 @@ object DownloadNotificationManager {
     }
 
     @RequiresApi(Build.VERSION_CODES.BAKLAVA)
-    private fun updateDownloadProgressModern(progress: Int, version: String) {
-        val progressStyle = Notification.ProgressStyle()
-            .also {
-                
-                for (i in 0 until 4) {
-                    it.addProgressSegment(
-                        Notification.ProgressStyle.Segment(25)
-                            .setColor(
-                                if (i % 2 == 0) {
-                                    "#4285F4".toColorInt() 
-                                } else {
-                                    "#8E24AA".toColorInt() 
-                                }
-                            )
-                    )
-                }
-            }
-            .setProgress(progress)
-
-        val builder = Notification.Builder(appContext, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_stat_aura) 
-            .setContentTitle(appContext.getString(R.string.downloading_update))
-            .setContentText(appContext.getString(R.string.version_progress, version, progress))
-            .setContentIntent(updateScreenIntent())
-            .setOngoing(progress < 100)
-            .setOnlyAlertOnce(true)
-            .setStyle(progressStyle)
-            .setVisibility(Notification.VISIBILITY_PUBLIC)
-            .setCategory(Notification.CATEGORY_PROGRESS)
-            .setWhen(System.currentTimeMillis())
-
-
-        setRequestPromotedOngoingSafely(builder, progress < 100)
-        setShortCriticalTextSafely(builder, "$progress%")
-
-        notificationManager.notify(NOTIFICATION_ID, builder.build())
-    }
-
-    @RequiresApi(Build.VERSION_CODES.BAKLAVA)
     private fun showDownloadCompleteModern(version: String, filePath: String) {
         val installIntent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(
@@ -317,23 +269,6 @@ object DownloadNotificationManager {
             .setContentText(appContext.getString(R.string.version_file_size, version, fileSize))
             .setProgress(100, 0, false)
             .setOngoing(true)
-            .setOnlyAlertOnce(true)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
-            .setContentIntent(updateScreenIntent())
-            .build()
-
-        notificationManager.notify(NOTIFICATION_ID, notification)
-    }
-
-    private fun updateDownloadProgressLegacy(progress: Int, version: String) {
-        val notification = NotificationCompat.Builder(appContext, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_stat_aura) 
-            .setContentTitle(appContext.getString(R.string.downloading_update))
-            .setContentText(appContext.getString(R.string.version_progress, version, progress))
-            .setProgress(100, progress, false)
-            .setOngoing(progress < 100)
             .setOnlyAlertOnce(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)

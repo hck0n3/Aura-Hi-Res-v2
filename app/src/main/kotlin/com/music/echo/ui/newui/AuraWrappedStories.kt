@@ -88,7 +88,6 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -686,21 +685,6 @@ private fun Modifier.auraWrappedFitRoom(): Modifier = this.layout { measurable, 
 
 /** The opening collage's year (style B: the heavy display cut). */
 private val AuraWrappedHuge: TextStyle get() = AuraWrappedGiantStyle.copy(fontSize = 64.sp, lineHeight = 68.sp)
-
-/**
- * The colours of [coverUrl]'s artwork — the extraction the rest of the app uses, cached per cover ([AuraBloomCache]) — or
- * null while it has none or they are not in yet. Asked once per cover, through the very request the story's artwork
- * makes (row 910: nothing else goes out); nothing is sampled or drawn per frame.
- */
-@Composable
-internal fun rememberAuraWrappedColors(coverUrl: String?): AuraBloomEntry? {
-    val request = coverUrl?.takeIf { it.isNotBlank() }?.let(::auraWrappedShareArtRequest)
-    val context = LocalContext.current
-    LaunchedEffect(request) {
-        if (request != null) AuraBloomCache.ensure(context, AuraCoverFocus.keyOf(request), request)
-    }
-    return AuraBloomCache.entry(request?.let { AuraCoverFocus.keyOf(it) })
-}
 
 /** The song that is sounding under the stories: its name and its artist on one line; empty, same height, when none is. */
 @Composable

@@ -1152,18 +1152,6 @@ object ArtistExtraSources {
     internal fun isAltVersion(title: String): Boolean = ALT_VERSION.containsMatchIn(ArtistDiscography.fold(title))
 
     /**
-     * Round 5: a playlist's title may be one of the Apple release [appleTitle] by [artistName]: it holds the release's title (edition
-     * words and brackets aside) and, unless its author is the artist, the artist's name; a live one only for a live release.
-     */
-    internal fun playlistTitleFits(appleTitle: String, artistName: String, candidate: PlaylistItem): Boolean {
-        val title = ArtistDiscography.fold(candidate.title)
-        if (!hasWords(title, albumKey(displayTitle(appleTitle)))) return false
-        if (isLive(candidate.title) != isLive(appleTitle)) return false
-        val artist = ArtistDiscography.fold(artistName)
-        return hasWords(title, artist) || ArtistDiscography.fold(candidate.author?.name.orEmpty()) == artist
-    }
-
-    /**
      * Round 7 (owner: «búscalo como yo, por el título del álbum, en las listas de la comunidad»): a playlist worth opening for the
      * release [appleTitle] — its title holds the release's title (the artist need not be in it: «lenguaje de amor» by a user), never
      * another version ([isAltVersion]), live only for a live release. Whether it IS the release is [acceptPlaylist]'s call.

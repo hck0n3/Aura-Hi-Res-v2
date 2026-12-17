@@ -49,25 +49,6 @@ object BotDetectionMitigator {
     )
 
     
-    private val BOT_ERROR_SIGNATURES = listOf(
-        "Sign in to confirm",
-        "confirm you're not a bot",
-        "automated queries",
-        "Error 2000",
-        "403",
-        "This content isn't available on this device",
-    )
-
-    
-    fun notifyPlaybackFailure(isLoggedIn: Boolean, errorMessage: String? = null): Boolean {
-        if (isLoggedIn) return false
-        if (isGeoError(errorMessage)) return false
-
-        failureCount.incrementAndGet()
-        return true
-    }
-
-    
     fun notifyPlaybackSuccess() {
         failureCount.set(0)
     }
@@ -123,12 +104,6 @@ object BotDetectionMitigator {
         return GEO_ERROR_SIGNATURES.any { lower.contains(it.lowercase()) }
     }
 
-    
-    fun isBotDetectionError(message: String?): Boolean {
-        if (message == null) return false
-        val lower = message.lowercase()
-        return BOT_ERROR_SIGNATURES.any { lower.contains(it.lowercase()) }
-    }
 
     fun reset() {
         failureCount.set(0)

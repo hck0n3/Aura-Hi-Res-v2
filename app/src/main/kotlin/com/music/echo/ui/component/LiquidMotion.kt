@@ -131,13 +131,6 @@ class DampedDragAnimation(
         }
     }
 
-    fun updateValue(value: Float) {
-        val target = value.coerceIn(valueRange.start, valueRange.endInclusive)
-        animationScope.launch {
-            valueAnimation.animateTo(target, valueAnimationSpec) { updateVelocity() }
-        }
-    }
-
     fun animateToValue(value: Float) {
         animationScope.launch {
             mutatorMutex.mutate {
