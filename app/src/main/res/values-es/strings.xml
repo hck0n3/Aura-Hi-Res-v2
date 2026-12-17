@@ -147,6 +147,9 @@
     <string name="do_not_recommend_playlist_desc">Ocultar esta lista de tus recomendaciones</string>
     <string name="do_not_recommend_artist_desc">Ocultar este artista de tus recomendaciones</string>
     <string name="do_not_recommend_album_desc">Ocultar este álbum de tus recomendaciones</string>
+    <string name="dislike_choice_title">¿Qué quieres hacer?</string>
+    <string name="dislike_choice_song_desc">Salta esta canción, la quita de tus Me gusta y no vuelve a sonar. El artista se te sigue recomendando.</string>
+    <string name="dislike_choice_artist_desc">Oculta a %1$s de tus recomendaciones para siempre, quita sus Me gusta y álbumes guardados, y dejas de seguirlo en Aura y en YouTube.</string>
     <plurals name="do_not_recommend_drop_artist">
         <item quantity="one">También se quitará tu %1$d me gusta de canciones de %2$s y sus álbumes guardados, y dejarás de seguirlo en Aura y en tu cuenta de Google. ¿Continuar?</item>
         <item quantity="other">También se quitarán tus %1$d me gusta de canciones de %2$s y sus álbumes guardados, y dejarás de seguirlo en Aura y en tu cuenta de Google. ¿Continuar?</item>

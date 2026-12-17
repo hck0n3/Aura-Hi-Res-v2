@@ -191,6 +191,9 @@
     <string name="do_not_recommend_playlist_desc">Hide this playlist from your recommendations</string>
     <string name="do_not_recommend_artist_desc">Hide this artist from your recommendations</string>
     <string name="do_not_recommend_album_desc">Hide this album from your recommendations</string>
+    <string name="dislike_choice_title">What do you want to do?</string>
+    <string name="dislike_choice_song_desc">Skips this song, takes it out of your likes and never plays it again. The artist is still recommended to you.</string>
+    <string name="dislike_choice_artist_desc">Hides %1$s from your recommendations for good, removes their likes and saved albums, and unfollows them in Aura and on YouTube.</string>
     <plurals name="do_not_recommend_drop_artist">
         <item quantity="one">This also removes your %1$d like of songs by %2$s and their saved albums, and unfollows them in Aura and on your Google account. Continue?</item>
         <item quantity="other">This also removes your %1$d likes of songs by %2$s and their saved albums, and unfollows them in Aura and on your Google account. Continue?</item>

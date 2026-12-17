@@ -1033,10 +1033,26 @@ private fun AuraPlayerShape(
     // Row 1035: the artist (and the song) whose «¿Dejar de seguir a …?» the cover's ⭐ opened.
     var pendingUnfollow by remember { mutableStateOf<Pair<String, MediaMetadata.Artist>?>(null) }
     var pendingDrop by remember { mutableStateOf<PlayerArtistDrop?>(null) }
+    // Row 1607 (owner 2026-12-17): the 👎 asks «No me gusta» (the song) or «No recomendar» (the artist); the song it asked for.
+    var dislikeChoiceFor by remember { mutableStateOf<String?>(null) }
+    // Row 1604: the song's first artist with a YouTube channel id — the only ids recommendations and the account know.
+    val dropArtistOf: (MediaMetadata) -> MediaMetadata.Artist? = { m ->
+        if (m.id.isLocalMediaId() || currentSong?.song?.isLocal == true) null
+        else m.artists.firstOrNull { it.id?.startsWith("UC") == true }
+    }
+    // Row 1604: counts the artist's likes, then opens the warning (only if the song is still the one asked for).
+    val askArtistDrop: (MediaMetadata, MediaMetadata.Artist) -> Unit = { m, artist ->
+        val artistId = artist.id.orEmpty()
+        coroutineScope.launch {
+            val liked = iad1tya.echo.music.dislike.ArtistDrop.likedSongCount(database, artistId, artist.name)
+            if (mediaMetadata?.id == m.id) pendingDrop = PlayerArtistDrop(m.id, artistId, artist.name, liked)
+        }
+    }
     LaunchedEffect(mediaMetadata?.id) {
         pendingFollow = null
         pendingUnfollow = null
         pendingDrop = null
+        dislikeChoiceFor = null
     }
     val followArtistFromPlayer: (MediaMetadata.Artist, Boolean) -> Unit = { artist, shownFollowed ->
         ActionLog.tap(ActionId.PLR_SUBSCRIBE)
@@ -1289,6 +1305,39 @@ private fun AuraPlayerShape(
                         .wrapContentHeight(Alignment.CenterVertically)
                         .padding(horizontal = 16.dp, vertical = 14.dp),
                 )
+            }
+        }
+    }
+    // Row 1607 (owner 2026-12-17): «al presionar el botón no me gusta … salgan las dos opciones a elegir … con su explicación».
+    mediaMetadata?.takeIf { it.id == dislikeChoiceFor }?.let { m ->
+        val artist = dropArtistOf(m)
+        DefaultDialog(
+            onDismiss = { dislikeChoiceFor = null },
+            title = { Text(text = stringResource(R.string.dislike_choice_title)) },
+            buttons = {
+                TextButton(onClick = { dislikeChoiceFor = null }) {
+                    Text(text = stringResource(android.R.string.cancel))
+                }
+            },
+        ) {
+            DislikeChoiceRow(
+                icon = AuraIcons.ThumbDown,
+                title = stringResource(R.string.action_dislike),
+                description = stringResource(R.string.dislike_choice_song_desc),
+            ) {
+                dislikeChoiceFor = null
+                playerConnection.toggleDislikeCurrentSong()
+            }
+            if (artist != null) {
+                DislikeChoiceRow(
+                    icon = AuraIcons.Block,
+                    title = stringResource(R.string.do_not_recommend),
+                    description = stringResource(R.string.dislike_choice_artist_desc, artist.name),
+                ) {
+                    dislikeChoiceFor = null
+                    ActionLog.tap(ActionId.PLR_DO_NOT_RECOMMEND)
+                    askArtistDrop(m, artist)
+                }
             }
         }
     }
@@ -2194,7 +2243,12 @@ private fun AuraPlayerShape(
                         AuraIconButton(
                             icon = if (disliked) AuraIcons.ThumbDownFilled else AuraIcons.ThumbDown,
                             contentDescription = stringResource(R.string.action_dislike),
-                            onClick = { ActionLog.tap(ActionId.PLR_DISLIKE); playerConnection.toggleDislikeCurrentSong() },
+                            onClick = {
+                                ActionLog.tap(ActionId.PLR_DISLIKE)
+                                // Row 1607: undoing never asks; a song with an artist to hide asks which one is meant.
+                                if (!disliked && dropArtistOf(meta) != null) dislikeChoiceFor = meta.id
+                                else playerConnection.toggleDislikeCurrentSong()
+                            },
                             firstTap = true,
                             size = heartGlyph,
                             tint = if (disliked) transportAccent else tidalInk(1f),
@@ -3371,15 +3425,11 @@ private fun AuraPlayerShape(
             }
             // «No me gusta» is the 👎 next to the ❤ (row 1603: not repeated here).
             // Row 1604 (owner 2026-12-17): «No recomendar» — the song's first artist with an id, online songs only. Asks first.
-            val dropArtist = meta.artists.firstOrNull { it.id?.startsWith("UC") == true }
-            if (dropArtist != null && !meta.id.isLocalMediaId() && currentSong?.song?.isLocal != true) {
+            val dropArtist = dropArtistOf(meta)
+            if (dropArtist != null) {
                 song += AuraPlayerMenuRow(AuraIcons.Block, stringResource(R.string.do_not_recommend)) {
                     ActionLog.tap(ActionId.PLR_DO_NOT_RECOMMEND)
-                    val artistId = dropArtist.id.orEmpty()
-                    coroutineScope.launch {
-                        val liked = iad1tya.echo.music.dislike.ArtistDrop.likedSongCount(database, artistId, dropArtist.name)
-                        if (mediaMetadata?.id == meta.id) pendingDrop = PlayerArtistDrop(meta.id, artistId, dropArtist.name, liked)
-                    }
+                    askArtistDrop(meta, dropArtist)
                 }
             }
             // «Añadir a una lista» is the «+» next to the ❤ (row 1152: not repeated here).
@@ -5245,6 +5295,26 @@ internal fun tidalSkipInk(enabled: Boolean): Color =
     tidalInk(if (enabled) 1f else TIDAL_DISABLED_ALPHA / AURA_ICON_DISABLED_DIM)
 
 // ── Title-row heart ───────────────────────────────────────────────────────────────────────────────
+
+/** Row 1607: one choice of the 👎 — icon, name and what it does, the whole row a tap. */
+@Composable
+private fun DislikeChoiceRow(icon: ImageVector, title: String, description: String, onClick: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 14.dp),
+    ) {
+        androidx.compose.material3.Icon(imageVector = icon, contentDescription = null, tint = AuraPalette.OnGround, modifier = Modifier.size(24.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = title, style = MaterialTheme.typography.titleMedium, color = AuraPalette.OnGround)
+            Text(text = description, style = MaterialTheme.typography.bodyMedium, color = AuraPalette.OnGround.copy(alpha = 0.7f))
+        }
+    }
+}
 
 /** Row 1604: the «No recomendar» confirmation's target — shown only while [songId] is still the playing song. */
 private data class PlayerArtistDrop(val songId: String, val artistId: String, val artistName: String, val likedCount: Int)
