@@ -113,6 +113,7 @@ import iad1tya.echo.music.utils.rememberLibraryPins
 import iad1tya.echo.music.utils.rememberPreference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import iad1tya.echo.music.ui.utils.auraTvRing
@@ -308,6 +309,8 @@ private class PaneMoreRow(
     val label: String,
     val detail: String? = null,
     val chevron: Boolean = false,
+    /** Owner 2026-12-17: a row that is switched on (e.g. «No recomendado») shows it in the accent colour. */
+    val active: Boolean = false,
     val onClick: () -> Unit,
 )
 
@@ -533,12 +536,12 @@ private fun PaneMoreGroup(rows: List<PaneMoreRow>) {
                     .auraClickableInternal(onClick = row.onClick, contentDescription = row.label)
                     .padding(horizontal = 14.dp, vertical = 8.dp),
             ) {
-                AuraIconGlyph(icon = row.icon, contentDescription = null, size = 20.dp, tint = AuraPalette.OnGroundMuted)
+                AuraIconGlyph(icon = row.icon, contentDescription = null, size = 20.dp, tint = if (row.active) AuraPalette.Teal else AuraPalette.OnGroundMuted)
                 Column(Modifier.weight(1f)) {
                     Text(
                         text = row.label,
                         style = AuraType.MenuLabel,
-                        color = AuraPalette.OnGround,
+                        color = if (row.active) AuraPalette.Teal else AuraPalette.OnGround,
                         maxLines = 1,
                         overflow = AuraDefaultOverflow,
                     )
@@ -1069,6 +1072,10 @@ private fun PaneYtArtist(env: PaneEnv, pick: AuraSearchPick, item: ArtistItem, l
     val subscribed by remember(artist.id) { env.database.isAnyArtistFollowed(ArtistSyncPolicy.aliasIds(artist.id)) }
         .collectAsState(initial = false)
     val followInFlight = remember(artist.id) { java.util.concurrent.atomic.AtomicBoolean(false) }
+    // Owner 2026-12-17: whether this artist is in «No recomendar» (live), for the row's on state and its undo.
+    val notRecommended by remember(artist.id) {
+        iad1tya.echo.music.dislike.DislikeStoreEntryPoint.get(env.context).disliked.map { artist.id in it.artists }
+    }.collectAsState(initial = false)
     val sections = remember(page, env.hideVideos) {
         page?.sections.orEmpty()
             .map { s -> s.copy(items = s.items.distinctBy { it.id }.filterNot { env.hideVideos && it is SongItem && it.isVideoSong }) }
@@ -1089,6 +1096,7 @@ private fun PaneYtArtist(env: PaneEnv, pick: AuraSearchPick, item: ArtistItem, l
     val radioEndpoint = artist.radioEndpoint ?: item.radioEndpoint
     val subscribeLabel = stringResource(if (subscribed) R.string.subscribed else R.string.subscribe)
     val dislikeDone = stringResource(R.string.aura_pane_dislike_done)
+    val undoneText = stringResource(R.string.do_not_recommend_undone)
 
     val tiles = buildList {
         add(playTile(env, active = false, enabled = topSongs.isNotEmpty() || playEndpoint != null) {
@@ -1152,9 +1160,19 @@ private fun PaneYtArtist(env: PaneEnv, pick: AuraSearchPick, item: ArtistItem, l
             env.share(ShareLinks.artistShareText(artist.id, artist.title))
         },
         pinRow(env, LibraryPin(LibraryPinKind.ARTIST, artist.id, artist.title, thumbnailUrl = artist.thumbnail)),
-        PaneMoreRow(AuraIcons.ThumbDown, stringResource(R.string.do_not_recommend), stringResource(R.string.do_not_recommend_artist_desc)) {
-            env.scope.launch { iad1tya.echo.music.dislike.DislikeStoreEntryPoint.get(env.context).dislikeArtist(artist.id) }
-            Toast.makeText(env.context, dislikeDone, Toast.LENGTH_SHORT).show()
+        // Owner 2026-12-17: on like «Suscrito», and a second tap undoes it.
+        PaneMoreRow(
+            AuraIcons.ThumbDown,
+            stringResource(if (notRecommended) R.string.do_not_recommend_active else R.string.do_not_recommend),
+            stringResource(if (notRecommended) R.string.do_not_recommend_artist_active_desc else R.string.do_not_recommend_artist_desc),
+            active = notRecommended,
+        ) {
+            val wasOn = notRecommended
+            env.scope.launch {
+                val store = iad1tya.echo.music.dislike.DislikeStoreEntryPoint.get(env.context)
+                if (wasOn) store.undislikeArtist(artist.id) else store.dislikeArtist(artist.id)
+            }
+            Toast.makeText(env.context, if (wasOn) undoneText else dislikeDone, Toast.LENGTH_SHORT).show()
         },
         allOptionsRow(env, pick),
     )

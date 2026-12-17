@@ -185,6 +185,10 @@
     <string name="do_not_recommend_playlist_desc">Hide this playlist from your recommendations</string>
     <string name="do_not_recommend_artist_desc">Hide this artist from your recommendations</string>
     <string name="do_not_recommend_album_desc">Hide this album from your recommendations</string>
+    <string name="do_not_recommend_active">Not recommended</string>
+    <string name="do_not_recommend_artist_active_desc">On: not recommended or played. Tap to undo</string>
+    <string name="do_not_recommend_undone">Will be recommended again</string>
+    <string name="do_not_recommend_artist_blocked">Can\'t play: this artist is in «Do not recommend». Turn it off on their page to listen.</string>
     <plurals name="do_not_recommend_drop_artist">
         <item quantity="one">This also removes your %1$d like of songs by %2$s and their saved albums, and unfollows them in Aura. Continue?</item>
         <item quantity="other">This also removes your %1$d likes of songs by %2$s and their saved albums, and unfollows them in Aura. Continue?</item>

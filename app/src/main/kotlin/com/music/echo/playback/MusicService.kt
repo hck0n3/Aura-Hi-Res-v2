@@ -8228,6 +8228,39 @@ class MusicService :
         startRadioSeamlessly()
     }
 
+    private var notRecommendedToastAtMs = 0L
+
+    /**
+     * Owner 2026-12-17: «que a los artistas que se le dio no recomendar … cuando lo quiera reproducir diga que no se puede ya
+     * que está agregado al filtro de no recomendar y que para sacarlo de allí tiene que volver a habilitarlo». Their page and
+     * content stay viewable; when one of their songs becomes the current one (a tap, a list, an advance), it moves on to the next
+     * song of the queue by an artist not in the filter, or pauses if there is none, and a short notice says why (at most one
+     * every 3 s, so a list of only that artist shows it once). Reads the live set the taste watcher keeps ([tasteReactDisliked]):
+     * no store read on the player thread. Player thread.
+     */
+    private fun skipNotRecommendedArtist() {
+        val artists = tasteReactDisliked.artists
+        if (artists.isEmpty()) return
+        fun blocked(mi: MediaItem?) = mi?.metadata?.artists?.any { it.id != null && it.id in artists } == true
+        if (!blocked(player.currentMediaItem)) return
+        val timeline = player.currentTimeline
+        val mode = if (player.repeatMode == REPEAT_MODE_ONE) Player.REPEAT_MODE_OFF else player.repeatMode
+        var idx = player.currentMediaItemIndex
+        var target = C.INDEX_UNSET
+        repeat(player.mediaItemCount) {
+            if (target != C.INDEX_UNSET || idx == C.INDEX_UNSET || timeline.isEmpty) return@repeat
+            idx = timeline.getNextWindowIndex(idx, mode, player.shuffleModeEnabled)
+            if (idx != C.INDEX_UNSET && idx != player.currentMediaItemIndex && !blocked(player.getMediaItemAt(idx))) target = idx
+        }
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - notRecommendedToastAtMs > 3_000L) {
+            notRecommendedToastAtMs = now
+            runCatching { Toast.makeText(this, R.string.do_not_recommend_artist_blocked, Toast.LENGTH_LONG).show() }
+        }
+        Timber.tag(TAG).i("NOT_RECOMMENDED_SKIP id=%s next=%d", player.currentMediaItem?.mediaId, target)
+        if (target != C.INDEX_UNSET) player.seekTo(target, 0L) else player.pause()
+    }
+
     /**
      * "No me gusta" for the current song: remembers the dislike (so it's filtered out of every
      * recommendation surface and never auto-plays again), removes it from the rest of this queue, and
@@ -8813,6 +8846,8 @@ class MusicService :
         if (trackChanged) streamTierOpens.trackChanged(mediaItem?.mediaId)
         // Owner 2026-12-01: a trial that ends during a listening session stops at the next song.
         if (trackChanged && player.playWhenReady) refuseUnlicensedPlayback()
+        // Owner 2026-12-17: a song by an artist in «No recomendar» does not play here; it says why.
+        if (trackChanged && !onlyShowingMirror && !inListenRoom) scope.launch { skipNotRecommendedArtist() }
         // A stale offline refusal earns one re-prepare per item: a new item starts with its own.
         if (trackChanged) staleRejectionRetryId = null
         // Row 988: the queue moved past the song it started on — «Anterior» no longer goes back to the song from before it.
@@ -9584,6 +9619,8 @@ class MusicService :
      * cache all silently stopped working in the app's default configuration.
      */
     internal fun applyAutoAdvanceSideEffects() {
+        // Owner 2026-12-17: the same rule after a crossfade swap (it never fires onMediaItemTransition), once the swap is done.
+        if (!onlyShowingMirror && !inListenRoom) scope.launch { skipNotRecommendedArtist() }
         // A soft video item belongs to the track the user was watching: once another track is current (or the
         // crossfade swap replaced the player) it is rebuilt as plain audio — the old exit, off the playing track.
         softVideoId?.let { soft ->

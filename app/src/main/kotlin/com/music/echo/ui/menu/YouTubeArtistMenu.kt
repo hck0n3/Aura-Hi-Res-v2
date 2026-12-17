@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import kotlinx.coroutines.flow.map
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -69,6 +70,10 @@ fun YouTubeArtistMenu(
     val listenTogetherManager = LocalListenTogetherManager.current
     val isGuest = listenTogetherManager?.isInRoom == true && !listenTogetherManager.isHost
     val isPinned by database.speedDialDao.isPinned(artist.id).collectAsState(initial = false)
+    // Owner 2026-12-17: whether this artist is in «No recomendar» (live), for the row's on state and its undo.
+    val isDisliked by remember(artist.id) {
+        iad1tya.echo.music.dislike.DislikeStoreEntryPoint.get(context).disliked.map { artist.id in it.artists }
+    }.collectAsState(initial = false)
     val coroutineScope = rememberCoroutineScope()
 
     MenuHeader(
@@ -187,19 +192,39 @@ fun YouTubeArtistMenu(
                             }
                         }
                     ),
+                    // Owner 2026-12-17: shows when it is on (like «Suscrito») and a second tap undoes it.
                     Material3MenuItemData(
-                        title = { Text(text = stringResource(R.string.do_not_recommend)) },
-                        description = { Text(text = stringResource(R.string.do_not_recommend_artist_desc)) },
+                        title = {
+                            Text(text = stringResource(if (isDisliked) R.string.do_not_recommend_active else R.string.do_not_recommend))
+                        },
+                        description = {
+                            Text(
+                                text = stringResource(
+                                    if (isDisliked) R.string.do_not_recommend_artist_active_desc else R.string.do_not_recommend_artist_desc,
+                                ),
+                            )
+                        },
                         icon = {
                             Icon(
                                 painter = painterResource(R.drawable.thumb_down),
                                 contentDescription = null,
+                                tint = if (isDisliked) MaterialTheme.colorScheme.primary else androidx.compose.material3.LocalContentColor.current,
                             )
+                        },
+                        cardColors = if (isDisliked) {
+                            androidx.compose.material3.CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                        } else {
+                            null
                         },
                         onClick = {
                             ActionLog.tap(ActionId.YTARTMENU_DO_NOT_RECOMMEND)
+                            val wasDisliked = isDisliked
                             coroutineScope.launch {
-                                iad1tya.echo.music.dislike.DislikeStoreEntryPoint.get(context).dislikeArtist(artist.id)
+                                val store = iad1tya.echo.music.dislike.DislikeStoreEntryPoint.get(context)
+                                if (wasDisliked) store.undislikeArtist(artist.id) else store.dislikeArtist(artist.id)
                             }
                             onDismiss()
                         }
