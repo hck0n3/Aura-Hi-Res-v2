@@ -356,6 +356,43 @@ internal fun MusicService.djMixOnPrepareSecondary(sec: Player, incomingId: Strin
 }
 
 /**
+ * Owner 2026-12-17, from [MusicService.onMediaItemTransition] (a crossfade swap never fires it): the intro tempo and beat
+ * of a song that starts on the main player, so the beat match works the next time a crossfade brings it in. Same probe,
+ * same facts and same gates as [djMixOnPrepareSecondary]; when to measure is [DjMixPlanning.measureIntroOnMainPlayer].
+ * An intro measure still armed on this player is taken if it finished and dropped otherwise, at every song change: it
+ * is never credited with another song's audio.
+ */
+internal fun MusicService.djMixOnMainTransition(id: String?, reason: Int) {
+    val p = player
+    val probe = playerDjFilters[p]?.probe ?: return
+    djMixCollect(p)
+    djMixDropMainIntro()
+    djMixEnsureLoaded()
+    if (id == null || !djMixActive() || !djMix.factsLoaded || _videoMode.value) return
+    val measure = DjMixPlanning.measureIntroOnMainPlayer(
+        flushedStart = p.playWhenReady &&
+            (reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK || reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED),
+        positionMs = p.currentPosition,
+        naturalSpeed = p.playbackParameters == PlaybackParameters.DEFAULT,
+        bpmA = djMix.facts[id]?.bpmA,
+    )
+    if (!measure || !djAnalysisAllowed()) return
+    probe.arm(DjAudioProbe.Mode.INTRO, withBeats = true)
+    djMix.armed[p] = DjMixState.Armed(id, probe.generation, DjAudioProbe.Mode.INTRO)
+}
+
+/**
+ * An intro measure armed on the main player is dropped: after a song change or a seek inside the song it would not
+ * begin on the song's first frame (one already running is ended by the flush itself, [DjAudioProbe.onFlush]).
+ */
+internal fun MusicService.djMixDropMainIntro() {
+    val p = player
+    if (djMix.armed[p]?.mode != DjAudioProbe.Mode.INTRO) return
+    playerDjFilters[p]?.probe?.arm(DjAudioProbe.Mode.OFF)
+    djMix.armed.remove(p)
+}
+
+/**
  * From [cleanupCrossfade], before the outgoing player stops: keep what both players measured, and give the tail memory
  * the song's measured music end when it is longer than its exact silent tail ([trailingUs], -1 = unknown).
  */

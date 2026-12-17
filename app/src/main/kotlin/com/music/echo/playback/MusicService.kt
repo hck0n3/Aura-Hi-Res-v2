@@ -9150,6 +9150,7 @@ class MusicService :
         if (trackChanged && !onlyShowingMirror && !inListenRoom) scope.launch { skipNotRecommendedArtist() }
         // A stale offline refusal earns one re-prepare per item: a new item starts with its own.
         if (trackChanged) staleRejectionRetryId = null
+        if (!onlyShowingMirror) djMixOnMainTransition(mediaItem?.mediaId, reason) // owner 2026-12-17: intro tempo of a song started without a crossfade
         // Row 988: the queue moved past the song it started on — «Anterior» no longer goes back to the song from before it.
         if (songBeforeQueueAnchorId != null && mediaItem?.mediaId != songBeforeQueueAnchorId) dropSongBeforeQueue()
         // Row 854: once another song starts with the «Sin conexión» sign on, it no longer says «esta canción sigue desde lo cargado».
@@ -14507,6 +14508,7 @@ class MusicService :
             scheduleCrossfade()
             recordQuickSkip(oldPosition, newPosition)
             if (currentSongWasReady && oldPosition.mediaItemIndex == newPosition.mediaItemIndex) readyFollowsSeekInSong = true
+            if (oldPosition.mediaItemIndex == newPosition.mediaItemIndex) djMixDropMainIntro()
         }
     }
 

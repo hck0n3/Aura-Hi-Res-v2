@@ -88,4 +88,15 @@ class DjMixPlanningTest {
         assertTrue(!DjMixPlanning.sameStream(213_600L, 0))
         assertTrue("not measured", !DjMixPlanning.sameStream(0L, 214))
     }
+
+    @Test
+    fun `the intro beats of a song started on the main player are measured once, only from its first frame`() {
+        assertTrue(DjMixPlanning.measureIntroOnMainPlayer(flushedStart = true, positionMs = 0L, naturalSpeed = true, bpmA = null))
+        assertTrue(DjMixPlanning.measureIntroOnMainPlayer(flushedStart = true, positionMs = 0L, naturalSpeed = true, bpmA = -1.0))
+        assertTrue("measured, a tempo found", !DjMixPlanning.measureIntroOnMainPlayer(true, 0L, true, 128.0))
+        assertTrue("measured, no steady beat", !DjMixPlanning.measureIntroOnMainPlayer(true, 0L, true, 0.0))
+        assertTrue("an automatic advance does not flush", !DjMixPlanning.measureIntroOnMainPlayer(false, 0L, true, null))
+        assertTrue("resumed mid-song", !DjMixPlanning.measureIntroOnMainPlayer(true, 45_000L, true, null))
+        assertTrue("the user's speed is not 1.0", !DjMixPlanning.measureIntroOnMainPlayer(true, 0L, false, null))
+    }
 }

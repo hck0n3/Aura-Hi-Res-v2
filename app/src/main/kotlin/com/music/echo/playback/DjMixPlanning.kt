@@ -57,6 +57,16 @@ internal object DjMixPlanning {
         learntMs > 0L && itemSeconds != null && itemSeconds > 0 &&
             kotlin.math.abs(learntMs - itemSeconds * 1_000L) <= ITEM_DURATION_TOLERANCE_MS
 
+    /**
+     * Owner 2026-12-17: a song that starts on the main player (no crossfade brought it in) has its intro tempo and beat
+     * measured there, once. Only where the measure begins on the song's first frame: a start the player flushes its audio
+     * chain for and that plays at once ([flushedStart]: a skip, a tap or a new queue; an automatic advance does not
+     * flush), from position 0, at natural speed, and only while its intro beats were never measured ([bpmA] < 0 or no
+     * facts).
+     */
+    fun measureIntroOnMainPlayer(flushedStart: Boolean, positionMs: Long, naturalSpeed: Boolean, bpmA: Double?): Boolean =
+        flushedStart && positionMs == 0L && naturalSpeed && (bpmA ?: -1.0) < 0.0
+
     /** Row 1475: under this, a trailing silence read on a player whose speed the engine changed is a drain artefact. */
     const val DRAINED_TRAILING_MAX_US = 2_000_000L
 
