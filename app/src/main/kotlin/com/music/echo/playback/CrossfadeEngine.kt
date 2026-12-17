@@ -785,6 +785,13 @@ internal fun MusicService.startCrossfade() {
         player.nextMediaItemIndex
     )
     if (targetIndex == C.INDEX_UNSET) return
+    // Owner 2026-12-17 (review): never blend INTO a song by an artist in «No recomendar» — it would be heard starting. The
+    // outgoing falls to silence instead; media3's own advance lands on it, it is skipped at once and the next one fades in.
+    if (isNotRecommendedArtistItem(runCatching { player.getMediaItemAt(targetIndex) }.getOrNull())) {
+        startEarlyOutgoingFade(player.currentMediaItem?.mediaId)
+        earlyOutToSilence = true
+        return
+    }
 
     // Reuse the player we preloaded (already buffering ahead) if present; otherwise build it now.
     val builtLate = secondaryPlayer == null
@@ -898,7 +905,9 @@ internal fun MusicService.startEarlyOutgoingFade(targetMediaId: String?) {
                 if (!outPlayer.isPlaying) {
                     pausedMs += dt
                     if (pausedMs > 2 * 60_000L) break // a long pause: give the volume back, a later play starts a new fade
-                    delay(250L) // bounded to 2 min and to this last stretch of a song; short so a resume never plays loud
+                    // Review: a focus regain writes the user's volume just before play resumes; keep the frozen level.
+                    outPlayer.volume = startVolume * crossfadeGains(curve, earlyOutProgress.coerceIn(0f, 1f)).second * sleepFadeGain
+                    delay(100L) // bounded to 2 min and to this last stretch of a song; short so a resume never plays loud
                     continue
                 }
                 pausedMs = 0L

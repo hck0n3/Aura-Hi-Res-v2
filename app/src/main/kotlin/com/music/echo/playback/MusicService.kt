@@ -2066,7 +2066,7 @@ class MusicService :
                 val left = deadline - android.os.SystemClock.elapsedRealtime()
                 if (left <= 0L) break
                 sleepFadeGain = SleepTimerMath.stepGain(step)
-                if (!isCrossfading && manualFadeInJob?.isActive != true && earlyOutJob?.isActive != true) {
+                if (!isCrossfading && manualFadeInJob?.isActive != true) {
                     val base = if (!playerVolumeInitialized) fallbackVolume else if (isMuted.value) 0f else playerVolume.value
                     player.volume = base * sleepFadeGain
                 }
@@ -2075,7 +2075,7 @@ class MusicService :
             fireSleepTimer()
         } finally {
             sleepFadeGain = 1f
-            if (playerVolumeInitialized && !isCrossfading && manualFadeInJob?.isActive != true && earlyOutJob?.isActive != true) {
+            if (playerVolumeInitialized && !isCrossfading && manualFadeInJob?.isActive != true) {
                 runCatching { player.volume = if (isMuted.value) 0f else playerVolume.value }
             }
         }
@@ -8230,16 +8230,26 @@ class MusicService :
 
     private var notRecommendedToastAtMs = 0L
 
+    /** Owner 2026-12-17: [item] is by an artist in «No recomendar» (the live set; main thread, no store read). */
+    internal fun isNotRecommendedArtistItem(item: MediaItem?): Boolean {
+        val artists = tasteReactDisliked.artists
+        return artists.isNotEmpty() && item?.metadata?.artists?.any { it.id != null && it.id in artists } == true
+    }
+
     /**
      * Owner 2026-12-17: «que a los artistas que se le dio no recomendar … cuando lo quiera reproducir diga que no se puede ya
      * que está agregado al filtro de no recomendar y que para sacarlo de allí tiene que volver a habilitarlo». Their page and
      * content stay viewable; when one of their songs becomes the current one (a tap, a list, an advance), it moves on to the next
      * song of the queue by an artist not in the filter, or pauses if there is none, and a short notice says why (at most one
-     * every 3 s, so a list of only that artist shows it once). Reads the live set the taste watcher keeps ([tasteReactDisliked]):
-     * no store read on the player thread. Player thread.
+     * every 3 s, so a list of only that artist shows it once). Also on Play (review: a paused song of theirs, or one restored at
+     * start, must not play either). Reads the store itself (suspending, not blocking), so it holds before the taste watcher's first
+     * value too. Player thread.
      */
-    private fun skipNotRecommendedArtist() {
-        val artists = tasteReactDisliked.artists
+    private suspend fun skipNotRecommendedArtist() {
+        val artists = runCatching { dislikeStore.snapshot().artists }.getOrElse {
+            if (it is CancellationException) throw it
+            tasteReactDisliked.artists
+        }
         if (artists.isEmpty()) return
         fun blocked(mi: MediaItem?) = mi?.metadata?.artists?.any { it.id != null && it.id in artists } == true
         if (!blocked(player.currentMediaItem)) return
@@ -10098,6 +10108,8 @@ class MusicService :
         // Owner 2026-12-01: once the trial is over nothing plays — the notification, Bluetooth, Android Auto and the widgets
         // reached this player without the screen's license gate. Local check, no network (LicenseManager.playbackBlocked).
         if (playWhenReady && refuseUnlicensedPlayback()) return
+        // Owner 2026-12-17: Play on a song by an artist in «No recomendar» moves on (or pauses) and says why.
+        if (playWhenReady && !onlyShowingMirror && !inListenRoom) scope.launch { skipNotRecommendedArtist() }
         // While another of the user's devices is controlled from here, this player only holds its mirror: like the cast guard
         // above, nothing may start it locally unless the device-sync engine granted it (take-over, an order from that device).
         if (playWhenReady && !remoteRedirectBypass && !inListenRoom && iad1tya.echo.music.devicesync.RemotePlayback.blocksLocalStartNow()) {
