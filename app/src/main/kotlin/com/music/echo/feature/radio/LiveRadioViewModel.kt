@@ -215,7 +215,8 @@ class LiveRadioViewModel @Inject constructor(
                 }
                 .onFailure { error ->
                     if (error is CancellationException) throw error
-                    _state.update { it.copy(loadingMore = false, error = true) }
+                    // Audit phase 2 (2026-12-17): same as a failed search page, no endless near-end retry.
+                    _state.update { it.copy(loadingMore = false, error = true, canLoadMore = false) }
                 }
         }
     }

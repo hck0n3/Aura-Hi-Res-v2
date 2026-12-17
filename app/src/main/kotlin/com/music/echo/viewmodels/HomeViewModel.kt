@@ -1740,6 +1740,8 @@ class HomeViewModel @Inject constructor(
 
     fun refresh() {
         if (isRefreshing.value) return
+        // Audit phase 2 (2026-12-17): a failed first chip tap leaves its message on the normal home; a refresh clears it.
+        if (selectedChip.value == null) chipError.value = null
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 isRefreshing.value = true
