@@ -86,14 +86,18 @@ class SeasonalHomeViewModel @Inject constructor(
     }
 
     private suspend fun today(today: LocalDate): Shelf? = cacheMutex.withLock {
-        val season = SeasonalShelf.seasonOf(today)
+        // South of the equator the seasons are the opposite ones: by the content country the rest of Inicio uses (kept 12 h).
+        val southern = SeasonalShelf.isSouthern(DiscoveryRepository.contentCountry(context))
+        val season = SeasonalShelf.seasonOf(today, southern)
+        // The day's file is kept per language and hemisphere, so a change of country never shows the other half's lists.
         val language = DiscoveryRepository.appLanguage()
-        readDaily(today, language)?.let { return@withLock Shelf(season, it) }
+        val key = if (southern) "$language-south" else language
+        readDaily(today, key)?.let { return@withLock Shelf(season, it) }
         val queries = SeasonalShelf.queries(season, taste(), spanish = language == "es")
         val picked = SeasonalShelf.interleave(queries.map { search(it) }, { it.id })
         Timber.tag(TAG).i("SEASONAL lists=%d", picked.size)
         if (picked.isEmpty()) return@withLock null
-        writeDaily(today, language, picked)
+        writeDaily(today, key, picked)
         Shelf(season, picked)
     }
 

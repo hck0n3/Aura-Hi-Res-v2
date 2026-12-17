@@ -23,6 +23,33 @@ class SeasonalShelfTest {
     }
 
     @Test
+    fun `south of the equator the four seasons are the opposite ones and the dated celebrations stay`() {
+        fun s(date: String) = SeasonalShelf.seasonOf(LocalDate.parse(date), southern = true)
+        assertEquals(Season.SUMMER, s("2027-01-07"))
+        assertEquals(Season.SUMMER, s("2027-02-15"))
+        assertEquals(Season.AUTUMN, s("2026-04-07"))
+        assertEquals(Season.AUTUMN, s("2026-06-20"))
+        assertEquals(Season.WINTER, s("2026-06-21"))
+        assertEquals(Season.WINTER, s("2026-09-22"))
+        assertEquals(Season.SPRING, s("2026-09-23"))
+        assertEquals(Season.SPRING, s("2026-11-30"))
+        // Christmas, New Year, Valentine, Holy Week and Mother's Day are dates, not weather.
+        for (date in listOf("2026-12-01", "2026-12-25", "2026-12-26", "2027-01-06", "2027-02-14", "2026-03-27", "2026-04-06", "2026-05-10")) {
+            assertEquals(date, SeasonalShelf.seasonOf(LocalDate.parse(date)), s(date))
+        }
+        // Every day of a year: the same as the north, or its opposite.
+        val opposite = mapOf(Season.WINTER to Season.SUMMER, Season.SUMMER to Season.WINTER, Season.SPRING to Season.AUTUMN, Season.AUTUMN to Season.SPRING)
+        var day = LocalDate.parse("2028-01-01")
+        while (day.year == 2028) {
+            val north = SeasonalShelf.seasonOf(day)
+            assertEquals("$day", opposite[north] ?: north, SeasonalShelf.seasonOf(day, southern = true))
+            day = day.plusDays(1)
+        }
+        for (code in listOf("AR", "ar", " cl ", "UY", "PY", "BO", "PE", "BR", "AU", "NZ", "ZA")) assertTrue(code, SeasonalShelf.isSouthern(code))
+        for (code in listOf("US", "MX", "ES", "CO", "EC", "DO", "IN", "", null)) assertTrue("$code", !SeasonalShelf.isSouthern(code))
+    }
+
+    @Test
     fun `every day of the year has its season, Holy Week moving with Easter`() {
         fun s(date: String) = SeasonalShelf.seasonOf(LocalDate.parse(date))
         assertEquals(Season.CHRISTMAS, s("2026-12-01"))

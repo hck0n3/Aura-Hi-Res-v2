@@ -45,10 +45,36 @@ object SeasonalShelf {
     }
 
     /**
+     * Content countries (ISO 3166-1 alpha-2) that lie south of the equator (Brazil almost wholly), where the seasons of the year are
+     * the opposite of the northern ones. Countries the equator crosses or tropical ones in doubt are left out: they keep the
+     * northern calendar, as before.
+     */
+    private val SOUTHERN_COUNTRIES = setOf(
+        "AR", "CL", "UY", "PY", "BO", "PE", "BR", "AU", "NZ", "ZA", "NA", "BW", "ZW", "MZ", "LS", "SZ", "MG",
+    )
+
+    /** Whether [country] (a two-letter code, any case) has the southern seasons; null or unknown = northern. */
+    fun isSouthern(country: String?): Boolean = country?.trim()?.uppercase(java.util.Locale.ROOT) in SOUTHERN_COUNTRIES
+
+    /**
      * The season [date] is in. Holy Week runs from the Friday nine days before Easter Sunday to Easter Monday and wins over the
      * calendar windows; every other day of the year falls in exactly one window (month × 100 + day, both ends included).
+     * With [southern] the four seasons of the year are the opposite ones (winter ↔ summer, spring ↔ autumn); the dated
+     * celebrations (New Year, Valentine, Holy Week, Mother's Day, Christmas) stay where they are.
      */
-    fun seasonOf(date: LocalDate): Season {
+    fun seasonOf(date: LocalDate, southern: Boolean = false): Season {
+        val season = northernSeasonOf(date)
+        if (!southern) return season
+        return when (season) {
+            Season.WINTER -> Season.SUMMER
+            Season.SUMMER -> Season.WINTER
+            Season.SPRING -> Season.AUTUMN
+            Season.AUTUMN -> Season.SPRING
+            else -> season
+        }
+    }
+
+    private fun northernSeasonOf(date: LocalDate): Season {
         val easter = easterSunday(date.year)
         if (!date.isBefore(easter.minusDays(9)) && !date.isAfter(easter.plusDays(1))) return Season.HOLY_WEEK
         val md = date.monthValue * 100 + date.dayOfMonth
