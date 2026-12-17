@@ -679,13 +679,12 @@ fun SelectionMediaMetadataMenu(
                                 onClick = {
                                     ActionLog.tap(ActionId.SELQMENU_REMOVE_FROM_QUEUE)
                                     onDismiss()
-                                    var i = 0
-                                    currentItems.forEach { cur ->
-                                        if (playerConnection.player.availableCommands.contains(
-                                                Player.COMMAND_CHANGE_MEDIA_ITEMS
-                                            )
-                                        ) {
-                                            playerConnection.player.removeMediaItem(cur.firstPeriodIndex - i++)
+                                    // Audit phase 1 (2026-12-17): the selection comes in play order (shuffle order when
+                                    // shuffled), so the old "index - i" offset removed the wrong songs or went negative
+                                    // (crash). Removing from the highest index down needs no offset.
+                                    if (playerConnection.player.availableCommands.contains(Player.COMMAND_CHANGE_MEDIA_ITEMS)) {
+                                        currentItems.map { it.firstPeriodIndex }.distinct().sortedDescending().forEach { index ->
+                                            playerConnection.player.removeMediaItem(index)
                                         }
                                     }
                                     clearAction()

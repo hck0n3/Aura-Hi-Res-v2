@@ -7863,7 +7863,9 @@ class MusicService :
         // Row 809 (H24): while another device is controlled from here, THAT device queues the songs.
         if (deviceSync?.queueOnRemote(items, insertNext = true) == true) return
         if (refuseQueueEditInRemoteMode()) return
-        if (player.mediaItemCount == 0 || player.playbackState == STATE_IDLE) {
+        // Audit phase 1 (2026-12-17): IDLE with songs and an error is a queue waiting for the network (onPlayerError), not an
+        // empty player: replacing it lost the whole queue. Only a real empty/idle player starts a new queue here.
+        if (player.mediaItemCount == 0 || (player.playbackState == STATE_IDLE && player.playerError == null)) {
             // Con el reproductor vacío esto NO es un "poner a continuación": construye una cola nueva
             // entera, así que la cola anterior tiene que dejar de mandar. Sin esto, el servicio le
             // paginaba encima la colección que estuviera puesta antes — ver [adoptDirectQueue].
@@ -7933,15 +7935,19 @@ class MusicService :
                 }
                 prevList.reverse() 
 
-                val existingOrder = (prevList + orderAfter).filter { it != currentIndex && it !in newIndices }
+                // Audit phase 1 (2026-12-17): the songs already heard stay BEFORE the current one. Putting the current song
+                // at slot 0 replayed all of them right after the inserted block and left «Anterior» with nothing behind it.
+                val heardBefore = prevList.filter { it != currentIndex && it !in newIndices }
+                val comingAfter = orderAfter.filter { it != currentIndex && it !in newIndices }
 
                 
                 val nextBlock = (insertIndex until (insertIndex + items.size)).toList()
                 val finalOrder = IntArray(size)
                 var pos = 0
-                finalOrder[pos++] = currentIndex
-                nextBlock.forEach { if (it in 0 until size) finalOrder[pos++] = it }
-                existingOrder.forEach { if (pos < size) finalOrder[pos++] = it }
+                heardBefore.forEach { if (pos < size) finalOrder[pos++] = it }
+                if (pos < size) finalOrder[pos++] = currentIndex
+                nextBlock.forEach { if (it in 0 until size && pos < size) finalOrder[pos++] = it }
+                comingAfter.forEach { if (pos < size) finalOrder[pos++] = it }
 
                 
                 if (pos < size) {

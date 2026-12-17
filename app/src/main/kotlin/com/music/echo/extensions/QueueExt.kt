@@ -98,7 +98,9 @@ fun PersistQueue.toQueue(): Queue {
                 title = title,
                 items = items.map { it.toMediaItem() },
                 startIndex = mediaItemIndex,
-                position = position
+                position = position,
+                // Audit phase 1 (2026-12-17): toPersistQueue stores the context for every type; give it back.
+                contextId = contextId,
             )
         }
         is QueueType.YOUTUBE_ALBUM_RADIO -> {
@@ -108,6 +110,8 @@ fun PersistQueue.toQueue(): Queue {
                 items = items.map { it.toMediaItem() },
                 startIndex = mediaItemIndex,
                 position = position,
+                // Audit phase 1 (2026-12-17): the album's shuffle memory and radio origin survive a restart too.
+                contextId = contextId,
                 // Row 1039 (review 8): an album opened as itself keeps its «Reproduciendo desde» page across a restart.
                 sourceRoute = sourceRoute,
             )
