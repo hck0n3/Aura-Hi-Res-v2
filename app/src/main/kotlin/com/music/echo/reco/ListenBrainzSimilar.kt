@@ -83,6 +83,33 @@ object ListenBrainzSimilar {
 
     private fun stylePrefs(context: Context) = context.getSharedPreferences(STYLE_PREFS, Context.MODE_PRIVATE)
 
+    /**
+     * Owner 2026-12-17 («investigar de todas las fuentes posibles»): whether the artist's MusicBrainz tags say Christian ("c") or
+     * secular ("s"), read from the same artist search as the style (no extra request); "" = the tags say neither.
+     */
+    private const val FAITH_PREFS = "musicbrainz_artist_faith"
+
+    private fun faithPrefs(context: Context) = context.getSharedPreferences(FAITH_PREFS, Context.MODE_PRIVATE)
+
+    /** artist key → true Christian / false secular by its MusicBrainz tags; artists not asked or with nothing to say are left out. */
+    fun faithSnapshot(context: Context): Map<String, Boolean> =
+        faithPrefs(context).all.mapNotNull { (k, v) ->
+            when (v as? String) {
+                "c" -> k to true
+                "s" -> k to false
+                else -> null
+            }
+        }.toMap()
+
+    private fun storeFaith(context: Context, artistName: String, body: String) {
+        val faith = when (parseFaith(body, artistName)) {
+            true -> "c"
+            false -> "s"
+            null -> ""
+        }
+        faithPrefs(context).edit().putString(DeezerRelated.key(artistName), faith).apply()
+    }
+
     /** artist key → style id, from what is already stored. No network; off the main thread. */
     fun styleSnapshot(context: Context): Map<String, String> =
         stylePrefs(context).all.mapNotNull { (k, v) -> (v as? String)?.takeIf { it.isNotBlank() }?.let { k to it } }.toMap()
@@ -101,6 +128,7 @@ object ListenBrainzSimilar {
     fun clear(context: Context) {
         prefs(context).edit().clear().apply()
         stylePrefs(context).edit().clear().apply()
+        faithPrefs(context).edit().clear().apply()
         failedThisSession.clear()
     }
 
@@ -119,7 +147,10 @@ object ListenBrainzSimilar {
         val mine = pending.filter { inFlight.add(DeezerRelated.key(it)) }
         try {
             for (name in mine) {
-                val related = fetch(name) { style -> styles.edit().putString(DeezerRelated.key(name), style).apply() }
+                val related = fetch(name) { body ->
+                    styles.edit().putString(DeezerRelated.key(name), parseStyle(body, name).orEmpty()).apply()
+                    storeFaith(context, name, body)
+                }
                 if (related == null) {
                     failedThisSession.add(DeezerRelated.key(name))
                     return@withContext
@@ -162,6 +193,7 @@ object ListenBrainzSimilar {
                 }
                 val style = parseStyle(body, name).orEmpty()
                 styles.edit().putString(DeezerRelated.key(name), style).apply()
+                storeFaith(context, name, body)
                 if (style.isNotEmpty()) learned++
             }
         } finally {
@@ -173,11 +205,16 @@ object ListenBrainzSimilar {
     /**
      * Row 1418 — which of [artistNames] (trimmed, one per artist) [ensureStyles] would still ask about: not answered yet — an artist
      * MusicBrainz answered with no style («» stored) counts as answered — and not failed this session. Reads stored data only.
+     * Owner 2026-12-17: an artist whose style was stored before the faith was read is asked once more, within the same budgets.
      */
     fun unansweredStyles(context: Context, artistNames: Collection<String>): List<String> {
         val styles = stylePrefs(context)
+        val faith = faithPrefs(context)
         return artistNames.map { it.trim() }
-            .filter { it.isNotBlank() && !styles.contains(DeezerRelated.key(it)) && DeezerRelated.key(it) !in failedThisSession }
+            .filter {
+                it.isNotBlank() && (!styles.contains(DeezerRelated.key(it)) || !faith.contains(DeezerRelated.key(it))) &&
+                    DeezerRelated.key(it) !in failedThisSession
+            }
             .distinctBy { DeezerRelated.key(it) }
     }
 
@@ -202,9 +239,9 @@ object ListenBrainzSimilar {
         }
 
     /** Null = a request failed (store nothing); empty = both answered and know no such artist or no similar ones. */
-    private suspend fun fetch(artistName: String, onStyle: (String) -> Unit): List<String>? = runCatching {
+    private suspend fun fetch(artistName: String, onSearch: (String) -> Unit): List<String>? = runCatching {
         val body = searchBody(artistName) ?: return@runCatching null
-        onStyle(parseStyle(body, artistName).orEmpty())
+        onSearch(body)
         val found = parseSearch(body, artistName) ?: return@runCatching null
         val mbid = found.ifEmpty { return@runCatching emptyList() }.first()
         val similar = client.get("https://labs.api.listenbrainz.org/similar-artists/json") {
@@ -256,6 +293,60 @@ object ListenBrainzSimilar {
         val concrete = votes.filterKeys { it !in MusicStyle.YIELDING }
         val best = concrete.maxOfOrNull { it.value } ?: return null
         return concrete.filterValues { it == best }.keys.singleOrNull()
+    }
+
+    /**
+     * Owner 2026-12-17: MusicBrainz tag names (folded: «praise & worship» is «praise worship») that name Christian music. Only whole tag names count: a tag «christian nodal»
+     * (a name) is none of them (row 41).
+     */
+    private val FAITH_TAGS = setOf(
+        "christian", "gospel", "worship", "ccm", "contemporary christian", "christian rock", "christian rap", "christian hip hop",
+        "christian pop", "christian metal", "christian music", "praise worship", "praise and worship",
+        "alabanza", "cristiana", "cristiano", "adoracion", "musica cristiana",
+    )
+
+    /** A faith tag holding at least this share of the tag votes says Christian even when it is not the top tag. */
+    private const val FAITH_TAG_SHARE = 0.4
+
+    /**
+     * The faith of [artistName] by its tags in an artist-search body (the hit [parseStyle] reads): Christian when a faith tag
+     * ([FAITH_TAGS]) has more votes than any other tag or the faith tags hold [FAITH_TAG_SHARE] of all votes; secular when no tag is
+     * a faith tag and at least two tags name a music style ([MusicStyle.fromText]); else null. Never the artist's name. Pure.
+     */
+    internal fun parseFaith(body: String, artistName: String): Boolean? {
+        val artists = runCatching { json.parseToJsonElement(body).jsonObject["artists"]?.jsonArray }.getOrNull() ?: return null
+        val wanted = DeezerRelated.key(artistName)
+        val hit = artists.firstOrNull { h ->
+            runCatching { h.jsonObject["name"]?.jsonPrimitive?.contentOrNull }.getOrNull()?.let(DeezerRelated::key) == wanted &&
+                runCatching { h.jsonObject["id"]?.jsonPrimitive?.contentOrNull }.getOrNull()?.isNotBlank() == true
+        } ?: return null
+        val tags = runCatching { hit.jsonObject["tags"]?.jsonArray }.getOrNull() ?: return null
+        var total = 0
+        var faithVotes = 0
+        var topFaith = 0
+        var topOther = 0
+        val styles = HashSet<String>()
+        var anyFaith = false
+        for (tag in tags) {
+            val o = runCatching { tag.jsonObject }.getOrNull() ?: continue
+            val count = o["count"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: continue
+            val name = o["name"]?.jsonPrimitive?.contentOrNull?.let { MusicStyle.fold(it).trim() } ?: continue
+            if (count <= 0 || name.isEmpty()) continue
+            total += count
+            if (name in FAITH_TAGS) {
+                anyFaith = true
+                faithVotes += count
+                topFaith = maxOf(topFaith, count)
+            } else {
+                topOther = maxOf(topOther, count)
+                MusicStyle.fromText(name)?.let { styles += it }
+            }
+        }
+        return when {
+            anyFaith && (topFaith > topOther || faithVotes >= FAITH_TAG_SHARE * total) -> true
+            !anyFaith && styles.size >= 2 -> false
+            else -> null
+        }
     }
 
     /** Lowercased names of the first [SIMILAR_LIMIT] artists of a similar-artists body (most similar first); null when it is not a list. */
