@@ -3610,8 +3610,8 @@ Pantalla con dos sub-vistas (`BackupSubScreen.MAIN` / `BackupSubScreen.IMPORT`) 
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
 |---|---|---|---|---|---|
 | Importar desde Spotify (hardcoded) | Ajustes > Copias de seguridad > Import | BackupAndRestore.kt:258 | navegación | rara | solo en `BackupSubScreen.IMPORT` |
-| Migrar playlists (Tidal, Deezer, archivo) (hardcoded) — desc. «Inicia sesión en Tidal para traer toda tu biblioteca, o importa por enlace/archivo» (hardcoded) | Ajustes > Copias de seguridad > Import | BackupAndRestore.kt:267 | navegación | rara | solo en IMPORT |
-| Sincronizar desde tu cuenta de Google (hardcoded) — desc. «Trae tu me gusta, álbumes, artistas, suscripciones y playlists de tu cuenta» (hardcoded) | Ajustes > Copias de seguridad > Import | BackupAndRestore.kt:273 | navegación (`settings/ytm_sync`) | rara | solo en IMPORT |
+| Migrar playlists (Tidal, Deezer, archivo) (hardcoded) — desc. «Inicia sesión en Tidal para traer toda tu biblioteca, o importa por enlace/archivo» (hardcoded) | Ajustes > Copias de seguridad > Import | BackupAndRestore.kt:267 | navegación | rara | solo en IMPORT | 🗑️ quitada de Copias ▸ Importar el 2026-12-17 (fase 0: repetía la fila del índice de Ajustes, que sigue) |
+| Sincronizar desde tu cuenta de Google (hardcoded) — desc. «Trae tu me gusta, álbumes, artistas, suscripciones y playlists de tu cuenta» (hardcoded) | Ajustes > Copias de seguridad > Import | BackupAndRestore.kt:273 | navegación (`settings/ytm_sync`) | rara | solo en IMPORT | 🗑️ quitada de Copias ▸ Importar el 2026-12-17 (fase 0: repetía la fila del índice de Ajustes, que sigue) |
 | Importar desde archivo local (hardcoded) | Ajustes > Copias de seguridad > Import | BackupAndRestore.kt:279 | acción primaria (selector SAF) | rara | solo en IMPORT |
 | Importar lista 'm3u' (hardcoded) | Ajustes > Copias de seguridad > Import | BackupAndRestore.kt:289 | acción primaria (selector SAF) | rara | solo en IMPORT |
 | Importar lista 'csv' (hardcoded) | Ajustes > Copias de seguridad > Import | BackupAndRestore.kt:296 | acción primaria (selector SAF) | rara | solo en IMPORT |

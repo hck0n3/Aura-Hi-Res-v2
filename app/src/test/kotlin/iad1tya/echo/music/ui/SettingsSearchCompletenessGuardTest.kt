@@ -129,7 +129,7 @@ class SettingsSearchCompletenessGuardTest {
             .forEach { assertTrue("AI provider «$it» is not a provider of AiSettings.kt", ai.contains("\"$it\" to ")) }
         val backup = src("ui/screens/settings/BackupAndRestore.kt")
         listOf(
-            "Importar desde Spotify", "Migrar playlists (Tidal, Deezer, archivo)", "Importar desde archivo local",
+            "Importar desde Spotify", "Importar desde archivo local",
             "Importar lista 'm3u'", "Importar lista 'csv'", "Importar lista de Aura Hi-Res Player",
             "Importar migración selectiva (Aura)",
         ).forEach { assertTrue("import row «$it» is not in BackupAndRestore.kt", backup.contains("\"$it\"")) }

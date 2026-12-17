@@ -357,14 +357,6 @@ fun AboutScreen(
                         onClick = { navController.navigate("settings/privacy_policy") },
                     )
                     AboutDivider(skin)
-                    AboutFeatureRow(
-                        icon = painterResource(R.drawable.bug_report),
-                        title = stringResource(R.string.feedback_title),
-                        subtitle = stringResource(R.string.feedback_settings_desc, "aurahires@gmail.com"),
-                        skin = skin,
-                        onClick = { ActionLog.tap(ActionId.ABOUT_FEEDBACK); navController.navigate("settings/feedback") },
-                    )
-                    AboutDivider(skin)
                     SuperpoweredAttributionRow(skin)
                 }
             }
