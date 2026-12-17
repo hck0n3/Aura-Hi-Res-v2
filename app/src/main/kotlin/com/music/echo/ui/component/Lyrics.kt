@@ -83,6 +83,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -195,6 +196,7 @@ import iad1tya.echo.music.utils.rememberEnumPreference
 import iad1tya.echo.music.utils.rememberPreference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -931,7 +933,9 @@ fun Lyrics(
             currentLineIndex = findCurrentLineIndex(lines, position + lyricsOffset)
         }
         while (isActive) {
-            if (perfOn) {
+            if (isAppMinimized) {
+                snapshotFlow { isAppMinimized }.first { !it }
+            } else if (perfOn) {
                 tick()
                 delay(120)
             } else if (!playerConnection.player.isPlaying) {

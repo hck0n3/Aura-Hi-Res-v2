@@ -34,6 +34,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
@@ -78,32 +81,35 @@ fun UptimeScreen(
         )
     }
 
+    val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(Unit) {
-        while (isActive) {
-            listOf(musicServices, canvasServices).forEach { list ->
-                list.forEachIndexed { index, service ->
-                    list[index] = service.copy(status = ServiceStatus.Status.CHECKING, latencyMs = null)
-                    
-                    var latency: Long? = null
-                    val isOnline = withContext(Dispatchers.IO) {
-                        try {
-                            val startTime = System.currentTimeMillis()
-                            val request = Request.Builder().url(service.url()).head().build()
-                            client.newCall(request).execute().use { response ->
-                                latency = System.currentTimeMillis() - startTime
-                                response.isSuccessful || response.isRedirect || response.code in 200..405
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (isActive) {
+                listOf(musicServices, canvasServices).forEach { list ->
+                    list.forEachIndexed { index, service ->
+                        list[index] = service.copy(status = ServiceStatus.Status.CHECKING, latencyMs = null)
+                        
+                        var latency: Long? = null
+                        val isOnline = withContext(Dispatchers.IO) {
+                            try {
+                                val startTime = System.currentTimeMillis()
+                                val request = Request.Builder().url(service.url()).head().build()
+                                client.newCall(request).execute().use { response ->
+                                    latency = System.currentTimeMillis() - startTime
+                                    response.isSuccessful || response.isRedirect || response.code in 200..405
+                                }
+                            } catch (e: Exception) {
+                                false
                             }
-                        } catch (e: Exception) {
-                            false
                         }
+                        list[index] = service.copy(
+                            status = if (isOnline) ServiceStatus.Status.ONLINE else ServiceStatus.Status.OFFLINE,
+                            latencyMs = if (isOnline) latency else null
+                        )
                     }
-                    list[index] = service.copy(
-                        status = if (isOnline) ServiceStatus.Status.ONLINE else ServiceStatus.Status.OFFLINE,
-                        latencyMs = if (isOnline) latency else null
-                    )
                 }
+                delay(60_000L) // 1 minute
             }
-            delay(60_000L) // 1 minute
         }
     }
 
