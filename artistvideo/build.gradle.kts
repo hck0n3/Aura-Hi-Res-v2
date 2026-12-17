@@ -37,7 +37,6 @@ dependencies {
     implementation(libs.compose.runtime)
     implementation(libs.compose.foundation)
     implementation(libs.compose.ui)
-    implementation(libs.compose.animation)
     implementation(libs.material3)
     
     // ExoPlayer for playing the artist video

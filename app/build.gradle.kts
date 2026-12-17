@@ -17,7 +17,6 @@ plugins {
     alias(libs.plugins.kotlin.ksp)
     alias(libs.plugins.compose.compiler)
     alias(libs.plugins.kotlin.serialization)
-    alias(libs.plugins.protobufPlugin)
 }
 
 val hasGoogleServicesConfig = file("google-services.json").exists()
@@ -521,24 +520,6 @@ android {
     }
 }
 
-protobuf {
-    protoc {
-        artifact = "com.google.protobuf:protoc:${libs.versions.protobuf.get()}"
-    }
-    generateProtoTasks {
-        all().forEach { task ->
-            task.builtins {
-                create("java") {
-                    option("lite")
-                }
-                create("kotlin") {
-                    option("lite")
-                }
-            }
-        }
-    }
-}
-
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
 }
@@ -689,7 +670,6 @@ dependencies {
     implementation(libs.haze)
     implementation(libs.guava)
     implementation(libs.coroutines.guava)
-    implementation(libs.concurrent.futures)
 
     implementation(libs.activity)
     implementation(libs.hilt.navigation)
@@ -704,7 +684,6 @@ dependencies {
     // HALLAZGO-025 (FASE 22): ui-tooling arrastraba PreviewActivity exportada al APK release sin
     // ningún uso en producción; solo hace falta en debug para los @Preview del IDE.
     debugImplementation(libs.compose.ui.tooling)
-    implementation(libs.compose.animation)
     implementation(libs.compose.reorderable)
 
     implementation(libs.viewmodel)
@@ -787,7 +766,6 @@ dependencies {
     // Protobuf-javalite stays: other modules (innertube, PipePipeExtractor bridge) still read
     // protobuf through it. The Listen Together port does NOT use it anymore.
     implementation(libs.protobuf.javalite)
-    implementation(libs.protobuf.kotlin.lite)
 
     coreLibraryDesugaring(libs.desugaring)
     implementation(libs.timber)
@@ -796,12 +774,9 @@ dependencies {
     // Row 899 (plan phase 7): JankStats frame/jank COUNTS per screen, started in DEBUG builds only (utils/JankReport.kt).
     // NEW dependency: app/gradle.lockfile must be regenerated (test-build.yml with write_locks) before this builds.
     implementation(libs.androidx.metrics.performance)
-    // Reliable cold app-restart (used after Google login) — replaces the flaky AlarmManager relaunch.
-    implementation("com.jakewharton:process-phoenix:3.0.0")
     // In-app browser (Chrome Custom Tabs) for the in-app Gumroad checkout (no leaving the app).
     implementation("androidx.browser:browser:1.10.0")
     implementation(libs.smoothCorner)
-    implementation(libs.lottie.compose)
     implementation("androidx.compose.material:material-icons-extended:1.7.8")
     implementation(libs.work.runtime.ktx)
     implementation(libs.androidx.core.splashscreen)

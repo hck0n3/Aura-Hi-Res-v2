@@ -28,7 +28,6 @@ dependencies {
     implementation(libs.ktor.client.content.negotiation)
     implementation(libs.ktor.serialization.json)
     implementation(libs.ktor.client.encoding)
-    implementation(libs.brotli)
     // SimpMusic's own extractor fork (maxrave-dev/PipePipeExtractor). Its extraction client is
     // ANDROID_VR, which is NOT burned by YouTube's bot-check, so it returns full adaptive
     // video/audio formats where stock TeamNewPipe only yields muxed itag 18 (360p). protobuf-java

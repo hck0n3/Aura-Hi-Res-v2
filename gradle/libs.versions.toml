@@ -23,7 +23,6 @@ coil = "3.6.3"
 ucrop = "2.2.11"
 guava = "33.8.0-jre"
 coroutinesGuava = "1.11.0"
-concurrentFutures = "1.3.0"
 activity = "1.13.0"
 hiltNavigation = "1.4.0"
 # navigation-compose 2.9.0 (pulled in by hilt-navigation-compose) crashes on the predictive back gesture
@@ -35,7 +34,6 @@ shimmer = "1.5.0"
 palette = "1.1.0"
 documentfile = "1.1.0"
 apacheLang3 = "3.22.0"
-brotli = "0.1.2"
 desugaring = "2.1.5"
 junit = "4.13.2"
 timber = "5.0.1"
@@ -47,9 +45,7 @@ pipepipeextractor = "bba8d84453"
 bravenewpipeextractor = "991b158fee"
 pinyin4j = "2.5.1"
 protobuf = "4.36.2"
-protobufPlugin = "0.10.1"
 smoothCorner = "v1.0.0"
-lottie = "6.7.1"
 work = "2.12.0"
 coreSplashscreen = "1.2.0"
 ffmpegKitAudio = "2.2.3"
@@ -61,7 +57,6 @@ ffmpegKitAudio = "2.2.3"
 haze = { module = "dev.chrisbanes.haze:haze", version.ref = "haze" }
 guava = { module = "com.google.guava:guava", version.ref = "guava" }
 coroutines-guava = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-guava", version.ref = "coroutinesGuava" }
-concurrent-futures = { module = "androidx.concurrent:concurrent-futures-ktx", version.ref = "concurrentFutures" }
 
 gradle = { module = "com.android.tools.build:gradle", version.ref = "androidGradlePlugin" }
 activity = { module = "androidx.activity:activity-compose", version.ref = "activity" }
@@ -76,7 +71,6 @@ compose-material-ripple = { module = "androidx.compose.material:material-ripple"
 compose-ui = { module = "androidx.compose.ui:ui", version.ref = "compose" }
 compose-ui-util = { module = "androidx.compose.ui:ui-util", version.ref = "compose" }
 compose-ui-tooling = { module = "androidx.compose.ui:ui-tooling", version.ref = "compose" }
-compose-animation = { module = "androidx.compose.animation:animation-graphics", version.ref = "compose" }
 compose-reorderable = { module = "sh.calvin.reorderable:reorderable", version.ref = "composeReorderable" }
 
 viewmodel = { module = "androidx.lifecycle:lifecycle-viewmodel-ktx", version.ref = "lifecycle" }
@@ -126,7 +120,6 @@ ktor-client-okhttp = { module = "io.ktor:ktor-client-okhttp", version.ref = "kto
 ktor-client-content-negotiation = { module = "io.ktor:ktor-client-content-negotiation", version.ref = "ktor" }
 ktor-client-encoding = { module = "io.ktor:ktor-client-encoding", version.ref = "ktor" }
 ktor-serialization-json = { module = "io.ktor:ktor-serialization-kotlinx-json", version.ref = "ktor" }
-ktor-client-logging = { module = "io.ktor:ktor-client-logging-jvm", version.ref = "ktor" }
 # Listen Together (SimpMusic port): the metroproto wire format is protobuf, encoded with
 # kotlinx-serialization-protobuf instead of protoc-generated classes (same bytes, no JVM-only
 # generated sources — the whole point of the upstream design).
@@ -137,7 +130,6 @@ ktor-client-websockets = { module = "io.ktor:ktor-client-websockets", version.re
 
 jsoup = { module = "org.jsoup:jsoup", version.ref = "jsoup" }
 
-brotli = { module = "org.brotli:dec", version.ref = "brotli" }
 
 desugaring = { module = "com.android.tools:desugar_jdk_libs_nio", version.ref = "desugaring" }
 
@@ -154,9 +146,7 @@ kuromoji-ipadic = { module = "com.atilika.kuromoji:kuromoji-ipadic", version.ref
 pinyin4j = { module = "com.belerweb:pinyin4j", version.ref = "pinyin4j" }
 
 protobuf-javalite = { module = "com.google.protobuf:protobuf-javalite", version.ref = "protobuf" }
-protobuf-kotlin-lite = { module = "com.google.protobuf:protobuf-kotlin-lite", version.ref = "protobuf" }
 smoothCorner = { module = "com.github.racra:smooth-corner-rect-android-compose", version.ref = "smoothCorner" }
-lottie-compose = { module = "com.airbnb.android:lottie-compose", version.ref = "lottie" }
 work-runtime-ktx = { module = "androidx.work:work-runtime-ktx", version.ref = "work" }
 androidx-core-splashscreen = { group = "androidx.core", name = "core-splashscreen", version.ref = "coreSplashscreen" }
 ffmpeg-kit-audio = { module = "com.antonkarpenko:ffmpeg-kit-audio", version.ref = "ffmpegKitAudio" }
@@ -166,7 +156,6 @@ compose-compiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "
 hilt = { id = "com.google.dagger.hilt.android", version.ref = "hilt" }
 kotlin-ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
-protobufPlugin = { id = "com.google.protobuf", version.ref = "protobufPlugin" }
 # HALLAZGO-012 (FASE 22): the youtubedlAndroid bundle and its [bundles] section were removed —
 # zero references anywhere in the build. Same for compose-material-icons-*, ktor-client-retry and
 # org.json (the app pins material-icons-extended 1.7.8 directly where it needs it).
