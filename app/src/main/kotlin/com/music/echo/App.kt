@@ -1025,8 +1025,6 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
             p[iad1tya.echo.music.constants.CrossfadeEnabledKey] = true
             p[iad1tya.echo.music.constants.CrossfadeDurationKey] = 5f
             p[iad1tya.echo.music.constants.CrossfadeCurveKey] = 4
-            p[iad1tya.echo.music.constants.SkipSilenceKey] = true
-            p[iad1tya.echo.music.constants.SkipSilenceInstantKey] = true
 
             // Appearance follows the SYSTEM theme by default (user request): light/dark AUTO and the
             // system dynamic (Material You) colour theme ON — so a fresh install has ONLY the automatic
@@ -1122,8 +1120,6 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
         // V2 — initial playback defaults (once).
         if (settings[iad1tya.echo.music.constants.PlaybackDefaultsV2AppliedKey] != true) {
             p[iad1tya.echo.music.constants.CrossfadeEnabledKey] = true
-            p[iad1tya.echo.music.constants.SkipSilenceKey] = true
-            p[iad1tya.echo.music.constants.SkipSilenceInstantKey] = true
             p[iad1tya.echo.music.constants.PlaybackDefaultsV1AppliedKey] = true
             p[iad1tya.echo.music.constants.PlaybackDefaultsV2AppliedKey] = true
         }

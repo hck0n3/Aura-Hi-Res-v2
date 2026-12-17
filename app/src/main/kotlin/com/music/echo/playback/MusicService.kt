@@ -3494,11 +3494,6 @@ class MusicService :
             }
         }
         scope.launch {
-            dataStore.data.map { it[iad1tya.echo.music.constants.LastFMUseSendLikes] ?: false }.distinctUntilChanged().collect {
-                scrobbleManager?.useSendLikes = it
-            }
-        }
-        scope.launch {
             dataStore.data.map { it[iad1tya.echo.music.constants.LastFMSessionKey] }.distinctUntilChanged().collect { sessionKey ->
                 iad1tya.echo.music.utils.lastfm.LastFM.sessionKey = sessionKey?.takeIf { it.isNotBlank() }
             }

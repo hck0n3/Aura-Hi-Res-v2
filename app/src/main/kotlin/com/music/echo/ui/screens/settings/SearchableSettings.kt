@@ -67,15 +67,12 @@ import iad1tya.echo.music.utils.OpenLinkServices
 //
 // ---------------------------------------------------------------------------------------------------
 // ORPHAN RULE: this index is a SECOND DOOR into every settings destination. The GHOST-ENTRY RULE above
-// says a row is a promise that the text is usable on the destination, so the filter at the end of this
-// function drops the one row the destination cannot keep: "Tema del sistema" on settings/appearance/theme,
-// whose card ThemeScreen greys out because Aura is drawn dark-only (it explains why in a line of prose; a
-// SEARCH hit would promise a control that cannot be operated). Liquid Glass and the mini-player background
-// rows are live and stay indexed.
+// says a row is a promise that the text is usable on the destination; the dead "Tema del sistema" row was
+// removed from the list itself (2026-12-17 cleanup). Liquid Glass and the mini-player background rows are
+// live and stay indexed.
 @Composable
 fun getAllSearchableSettings(): List<Triple<String, String, String>> {
     val liquidGlassTitle = stringResource(R.string.liquid_glass)
-    val followSystemThemeTitle = stringResource(R.string.dark_theme_follow_system)
 
     val all = listOf(
             // --- Cuentas / fork-only screens (hardcoded labels; these screens use literal titles) ---
@@ -252,7 +249,6 @@ fun getAllSearchableSettings(): List<Triple<String, String, String>> {
             Triple(stringResource(R.string.palette_blue_grey), "Tema", "settings/appearance/theme"),
             Triple(stringResource(R.string.theme_colors), "Tema", "settings/appearance/theme"),
             Triple(stringResource(R.string.theme_mode), "Tema", "settings/appearance/theme"),
-            Triple(stringResource(R.string.dark_theme_follow_system), "Tema", "settings/appearance/theme"),
             Triple(stringResource(R.string.color_palette), "Tema", "settings/appearance/theme"),
             Triple(stringResource(R.string.theme_reset), "Tema", "settings/appearance/theme"),
             Triple(stringResource(R.string.theme_reset_desc), "Tema", "settings/appearance/theme"),
@@ -877,17 +873,7 @@ fun getAllSearchableSettings(): List<Triple<String, String, String>> {
             Triple("Aplicar automáticamente", "EQ por dispositivo", "settings/equalizer"),
     )
 
-    // Drop the one orphaned row. `filterNot` preserves the order of everything it keeps.
-    //
-    // The theme match is ALSO pinned to its route: it is only on THAT screen that the string is dead,
-    // so a row carrying the same text under any other destination is not a ghost and must survive.
-    // Matching on title alone would have been a filter wider than the leak.
-    //
-    // The Liquid Glass route is NOT filtered (owner directive 2026-08-29): its master switch governs
-    // the shell haze source, so the real settings/appearance/liquidglass route stays indexed.
-    return all.filterNot { (title, _, route) ->
-        route == THEME_ROUTE && title == followSystemThemeTitle
-    }
+    return all
 }
 
 /**

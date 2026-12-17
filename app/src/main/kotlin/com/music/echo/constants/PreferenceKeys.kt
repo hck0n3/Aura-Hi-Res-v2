@@ -394,7 +394,6 @@ val AccentVividnessKey = stringPreferencesKey("accentVividness")
 val AppThemePresetKey = stringPreferencesKey("appThemePreset")
 val DarkModeKey = stringPreferencesKey("darkMode")
 val PureBlackKey = booleanPreferencesKey("pureBlack")
-val PureBlackMiniPlayerKey = booleanPreferencesKey("pureBlackMiniPlayer")
 val DefaultOpenTabKey = stringPreferencesKey("defaultOpenTab")
 val GridItemsSizeKey = stringPreferencesKey("gridItemSize")
 val SliderStyleKey = stringPreferencesKey("sliderStyle")
@@ -647,12 +646,10 @@ val LastFMUsernameKey = stringPreferencesKey("lastfmUsername")
 val EnableLastFMScrobblingKey = booleanPreferencesKey("lastfmScrobblingEnable")
 val LastFMUseNowPlaying = booleanPreferencesKey("lastfmUseNowPlaying")
 
-val LastFMUseSendLikes = booleanPreferencesKey("lastfmUseSendLikes")
 
 // Last.fm taste import (opt-in, SECONDARY signal). When ON for a logged-in Last.fm user, a daily worker caches
 // the user's Last.fm top artists + loved tracks and the on-device AffinityEngine folds them into per-NAME
 // affinity ONLY as a capped, cross-app seed — real local plays always stay primary. Default OFF => zero change.
-val UseLastFmTasteKey = booleanPreferencesKey("lastfmTasteEnabled")
 val LastFmTasteCacheKey = stringPreferencesKey("lastfmTasteCache")
 val LastFmTasteFetchedAtKey = longPreferencesKey("lastfmTasteFetchedAt")
 

@@ -92,7 +92,6 @@ import iad1tya.echo.music.constants.CustomSurfaceColorKey
 import iad1tya.echo.music.constants.DarkModeKey
 import iad1tya.echo.music.constants.DynamicThemeKey
 import iad1tya.echo.music.constants.PureBlackKey
-import iad1tya.echo.music.constants.PureBlackMiniPlayerKey
 import iad1tya.echo.music.constants.SelectedThemeColorKey
 import iad1tya.echo.music.ui.component.ColorPickerConversions
 import iad1tya.echo.music.ui.component.ColorPickerDialog
@@ -216,14 +215,9 @@ fun ThemeScreen(
     // black and the player behind it stayed blue-black, in one gesture. `AuraPalette.Ground` now reads
     // PureBlackKey too (`AuraPaletteSync`, ui/newui/AuraPalette.kt), so this card repaints everything.
     val (pureBlack, onPureBlackChangeRaw) = rememberPreference(PureBlackKey, defaultValue = false)
-    val (_, onPureBlackMiniPlayerChange) = rememberPreference(
-        PureBlackMiniPlayerKey,
-        defaultValue = false
-    )
 
     val onPureBlackChange: (Boolean) -> Unit = { enabled ->
         onPureBlackChangeRaw(enabled)
-        onPureBlackMiniPlayerChange(enabled)
     }
     val (selectedThemeColorInt, onSelectedThemeColorChange) = rememberPreference(
         SelectedThemeColorKey,
@@ -298,9 +292,7 @@ fun ThemeScreen(
     /**
      * Every theme preference this screen can write, back to the value a fresh install has (the same
      * ones App.kt seeds). Routed through [handleColorSelection] for the colour trio so a reset cannot
-     * drift from a normal selection, and through [onPureBlackChange] for AMOLED because pure black and
-     * the mini player's pure black MUST move together — writing only [PureBlackKey] would leave the
-     * mini player permanently black on a restored theme.
+     * drift from a normal selection, and through [onPureBlackChange] for AMOLED.
      */
     val resetThemeToDefaults: () -> Unit = {
         handleColorSelection(DefaultThemeColor, ThemePreset.NONE, true)

@@ -62,8 +62,6 @@ import iad1tya.echo.music.constants.RememberShuffleAndRepeatKey
 import iad1tya.echo.music.constants.ResumeOnBluetoothConnectKey
 import iad1tya.echo.music.constants.ShufflePlaylistFirstKey
 import iad1tya.echo.music.constants.SimilarContent
-import iad1tya.echo.music.constants.SkipSilenceInstantKey
-import iad1tya.echo.music.constants.SkipSilenceKey
 import iad1tya.echo.music.constants.SponsorBlockEnabledKey
 import iad1tya.echo.music.constants.StopMusicOnTaskClearKey
 
@@ -132,14 +130,6 @@ fun PlayerSettings(
     val (persistentQueue, onPersistentQueueChange) = rememberPreference(
         PersistentQueueKey,
         defaultValue = true
-    )
-    val (skipSilence, onSkipSilenceChange) = rememberPreference(
-        SkipSilenceKey,
-        defaultValue = false
-    )
-    val (skipSilenceInstant, onSkipSilenceInstantChange) = rememberPreference(
-        SkipSilenceInstantKey,
-        defaultValue = false
     )
     // Audio/EQ/DSP settings moved to the dedicated SoundSettings screen ("settings/sound").
 

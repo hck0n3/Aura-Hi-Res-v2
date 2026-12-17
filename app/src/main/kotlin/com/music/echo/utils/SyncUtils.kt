@@ -16,7 +16,6 @@ import com.music.innertube.utils.completed
 import com.music.innertube.utils.completedStreaming
 import com.music.innertube.utils.parseCookieString
 import iad1tya.echo.music.constants.InnerTubeCookieKey
-import iad1tya.echo.music.constants.LastFMUseSendLikes
 import iad1tya.echo.music.constants.LastFullSyncKey
 import iad1tya.echo.music.constants.SuppressedPlaylistIdsKey
 import iad1tya.echo.music.constants.YtmAutoSyncFreqDaysKey
@@ -215,7 +214,6 @@ class SyncUtils @Inject constructor(
     private val _syncState = MutableStateFlow(SyncState())
     val syncState: StateFlow<SyncState> = _syncState.asStateFlow()
 
-    private var lastfmSendLikes = false
 
     companion object {
         private const val MAX_RETRIES = 3
@@ -265,13 +263,6 @@ class SyncUtils @Inject constructor(
     }
 
     init {
-        context.dataStore.data
-            .map { it[LastFMUseSendLikes] ?: false }
-            .distinctUntilChanged()
-            .collectLatest(syncScope) {
-                lastfmSendLikes = it
-            }
-
         startProcessingQueue()
     }
 

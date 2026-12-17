@@ -27,7 +27,6 @@ class ScrobbleManager(
 ) {
     var useNowPlaying = true
     var enableScrobbling = false
-    var useSendLikes = false
 
     // ListenBrainz is routed through the same play-tracking so MusicService needs only one wiring point.
     var listenBrainzEnabled = false
