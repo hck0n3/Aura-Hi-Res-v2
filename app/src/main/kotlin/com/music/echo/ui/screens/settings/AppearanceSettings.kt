@@ -64,7 +64,6 @@ import iad1tya.echo.music.ui.newui.rememberAuraBloom
 import iad1tya.echo.music.R
 import iad1tya.echo.music.constants.AlbumCanvasEnabledKey
 import iad1tya.echo.music.constants.CanvasThumbnailAnimationKey
-import iad1tya.echo.music.constants.ChipSortTypeKey
 import iad1tya.echo.music.constants.CropAlbumArtKey
 import iad1tya.echo.music.constants.DefaultOpenTabKey
 import iad1tya.echo.music.constants.DynamicThemeKey
@@ -73,7 +72,6 @@ import iad1tya.echo.music.constants.EnableLyricsThumbnailPlayPauseKey
 import iad1tya.echo.music.constants.GridItemSize
 import iad1tya.echo.music.constants.GridItemsSizeKey
 import iad1tya.echo.music.constants.HidePlayerThumbnailKey
-import iad1tya.echo.music.constants.LibraryFilter
 import iad1tya.echo.music.constants.ListenTogetherInTopBarKey
 import iad1tya.echo.music.constants.LyricsAnimationStyle
 import iad1tya.echo.music.constants.LyricsAnimationStyleKey
@@ -345,11 +343,6 @@ fun AppearanceSettings(
         if (miniPlayerBackground == PlayerBackgroundStyle.LIQUID_GLASS) PlayerBackgroundStyle.GLOW_ANIMATED else miniPlayerBackground
 
 
-
-    val (defaultChip, onDefaultChipChange) = rememberEnumPreference(
-        key = ChipSortTypeKey,
-        defaultValue = LibraryFilter.LIBRARY
-    )
 
     var showSliderOptionDialog by rememberSaveable {
         mutableStateOf(false)
@@ -677,33 +670,6 @@ fun AppearanceSettings(
             current = deviceFormChoice,
             values = iad1tya.echo.music.utils.DeviceFormChoice.entries,
             valueText = { deviceFormChoiceText(it, detectedDeviceForm) },
-        )
-    }
-
-    var showDefaultChipDialog by rememberSaveable {
-        mutableStateOf(false)
-    }
-
-    if (showDefaultChipDialog) {
-        EnumDialog(
-            onDismiss = { showDefaultChipDialog = false },
-            onSelect = {
-                onDefaultChipChange(it)
-                showDefaultChipDialog = false
-            },
-            title = stringResource(R.string.default_lib_chips),
-            current = defaultChip,
-            values = LibraryFilter.values().toList(),
-            valueText = {
-                when (it) {
-                    LibraryFilter.SONGS -> stringResource(R.string.songs)
-                    LibraryFilter.ARTISTS -> stringResource(R.string.artists)
-                    LibraryFilter.ALBUMS -> stringResource(R.string.albums)
-                    LibraryFilter.PLAYLISTS -> stringResource(R.string.playlists)
-                    LibraryFilter.LIBRARY -> stringResource(R.string.filter_library)
-                    LibraryFilter.LOCAL -> stringResource(R.string.filter_local)
-                }
-            }
         )
     }
 
@@ -1975,23 +1941,6 @@ fun AppearanceSettings(
                         }
                     },
                     onClick = { ActionLog.tap(ActionId.SETAPP_DEVICE_FORM); showDeviceFormDialog = true }
-                ),
-                Material3SettingsItem(
-                    icon = painterResource(R.drawable.tab),
-                    title = { Text(stringResource(R.string.default_lib_chips)) },
-                    description = {
-                        Text(
-                            when (defaultChip) {
-                                LibraryFilter.SONGS -> stringResource(R.string.songs)
-                                LibraryFilter.ARTISTS -> stringResource(R.string.artists)
-                                LibraryFilter.ALBUMS -> stringResource(R.string.albums)
-                                LibraryFilter.PLAYLISTS -> stringResource(R.string.playlists)
-                                LibraryFilter.LIBRARY -> stringResource(R.string.filter_library)
-                                LibraryFilter.LOCAL -> stringResource(R.string.filter_local)
-                            }
-                        )
-                    },
-                    onClick = { ActionLog.tap(ActionId.SETAPP_DEFAULT_LIB_CHIPS); showDefaultChipDialog = true }
                 ),
                 Material3SettingsItem(
                     icon = painterResource(R.drawable.swipe),

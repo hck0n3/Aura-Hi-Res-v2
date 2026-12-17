@@ -1299,7 +1299,6 @@ enum class ActionId(val code: String) {
     SETAPP_DEFAULT_OPEN_TAB("UI.SETAPP.DEFAULT_OPEN_TAB"),
     // Registry row 895: «Tipo de aparato» (the choice itself is logged as UI.SET.CHOICE).
     SETAPP_DEVICE_FORM("UI.SETAPP.DEVICE_FORM"),
-    SETAPP_DEFAULT_LIB_CHIPS("UI.SETAPP.DEFAULT_LIB_CHIPS"),
     SETAPP_GRID_CELL_SIZE("UI.SETAPP.GRID_CELL_SIZE"),
     SETAPP_BACK("UI.SETAPP.BACK"),
 

@@ -3029,7 +3029,7 @@ Las cuatro pantallas donde viven los ajustes de letras se enlazan entre sí; **n
 |---|---|---|---|---|---|
 | Pestaña abierta predeterminada | Ajustes > Apariencia | AppearanceSettings.kt:1745 | navegación (diálogo enum: Inicio/Buscar/Biblioteca…) | rara | siempre |
 | Tipo de aparato — desc. «Automático (ahora: Tablet)» o la forma elegida *(NUEVO 2026-11-26, fila 895)* | Ajustes > Apariencia | AppearanceSettings.kt (`deviceFormChoiceText`) | navegación (diálogo enum: Automático/Móvil/Tablet/Plegable/TV) | rara | siempre; también en la búsqueda de Ajustes |
-| Cambiar chip de biblioteca predeterminado | Ajustes > Apariencia | AppearanceSettings.kt:1759 | navegación (diálogo enum: Álbumes/Artistas/Listas/Canciones/Local) | rara | siempre |
+| ~~Cambiar chip de biblioteca predeterminado~~ | Ajustes > Apariencia | — | 🗑️ quitado 2026-12-17 (fase 0, elegido por el dueño): no era un predeterminado, la Biblioteca recuerda la última pestaña abierta con la misma clave | — | — |
 | Deslizar la canción a la derecha para reproducirla a continuación o a la izquierda para añadirla a la cola | Ajustes > Apariencia | AppearanceSettings.kt:1776 | conmutador | rara | siempre |
 | Deslizar la canción para quitarla de la lista de reproducción | Ajustes > Apariencia | AppearanceSettings.kt:1796 | conmutador | rara | siempre |
 | Escuchar juntos en la barra superior — desc. «Mostrar Escuchar juntos en la barra superior en lugar de en la barra de navegación» | Ajustes > Apariencia | AppearanceSettings.kt:1816 | conmutador | rara | siempre |
@@ -4588,7 +4588,7 @@ Los diálogos del **reproductor** están en §3.8, §4.3, §5.1, §5.2, §7.1 y 
 | Diálogo de tamaño del texto de la letra (slider) | Apariencia | AppearanceSettings.kt:1622 |
 | Diálogo de interlineado (slider) | Apariencia | AppearanceSettings.kt:1628 |
 | Selector enum de pestaña predeterminada | Apariencia | AppearanceSettings.kt:1745 |
-| Selector enum de chip de biblioteca | Apariencia | AppearanceSettings.kt:1759 |
+| Selector enum de chip de biblioteca | Apariencia | AppearanceSettings.kt:1759 | 🗑️ quitado 2026-12-17 |
 | Selector enum de tamaño de celda | Apariencia | AppearanceSettings.kt:1837 |
 | Selector de densidad + diálogo «Reinicio necesario» / «Reiniciar» | Apariencia | AppearanceSettings.kt:1850 |
 | 5 diálogos de slider de Liquid Glass | Apariencia > Liquid Glass | GlassEffectSettings.kt:383, 402, 421, 440, 455 |

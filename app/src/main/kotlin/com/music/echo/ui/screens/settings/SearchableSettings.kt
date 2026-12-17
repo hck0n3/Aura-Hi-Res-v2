@@ -164,7 +164,6 @@ fun getAllSearchableSettings(): List<Triple<String, String, String>> {
             Triple(stringResource(R.string.home), "Apariencia", "settings/appearance"),
             Triple(stringResource(R.string.search), "Apariencia", "settings/appearance"),
             Triple(stringResource(R.string.filter_library), "Apariencia", "settings/appearance"),
-            Triple(stringResource(R.string.default_lib_chips), "Apariencia", "settings/appearance"),
             Triple(stringResource(R.string.songs), "Apariencia", "settings/appearance"),
             Triple(stringResource(R.string.artists), "Apariencia", "settings/appearance"),
             Triple(stringResource(R.string.albums), "Apariencia", "settings/appearance"),
@@ -965,14 +964,6 @@ fun getSearchableSettingSubmenus(): List<SettingsSearchSubmenu> = listOf(
         stringResource(R.string.default_open_tab),
         "settings/appearance",
         listOf(stringResource(R.string.home), stringResource(R.string.search), stringResource(R.string.filter_library)),
-    ),
-    SettingsSearchSubmenu(
-        stringResource(R.string.default_lib_chips),
-        "settings/appearance",
-        listOf(
-            stringResource(R.string.songs), stringResource(R.string.artists), stringResource(R.string.albums),
-            stringResource(R.string.playlists), stringResource(R.string.filter_local),
-        ),
     ),
     SettingsSearchSubmenu(
         stringResource(R.string.grid_cell_size),
