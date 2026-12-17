@@ -8450,6 +8450,7 @@ class MusicService :
                 withContext(Dispatchers.Main) {
                     if (!onlyShowingMirror && !inListenRoom) skipNotRecommendedArtist()
                 }
+                scheduleNotRecommendedSweep()
             }
         }
     }
@@ -8459,6 +8460,34 @@ class MusicService :
     }
 
     private var notRecommendedToastAtMs = 0L
+    private var notRecommendedSweepJob: Job? = null
+
+    /**
+     * Owner 2026-12-17 («el de no recomendar no vuelva a salir nunca, ni en cola ni en sugerencia»): every song in the queue by
+     * an artist in «No recomendar» goes, except the current one (that one is [skipNotRecommendedArtist]'s: it says why and moves
+     * on). Runs after any change of the queue (a radio page, a list, an added song) and when an artist is added, so whatever path
+     * filled the queue, none of theirs stays in it. Not in a Listen Together room or while mirroring (the host's queue).
+     */
+    internal fun scheduleNotRecommendedSweep() {
+        notRecommendedSweepJob?.cancel()
+        notRecommendedSweepJob = scope.launch {
+            delay(300) // one pass for a burst of additions
+            val artists = runCatching { dislikeStore.snapshot().artists }.getOrElse {
+                if (it is CancellationException) throw it
+                tasteReactDisliked.artists
+            }
+            if (artists.isEmpty() || onlyShowingMirror || inListenRoom) return@launch
+            val current = player.currentMediaItemIndex
+            var dropped = 0
+            for (i in player.mediaItemCount - 1 downTo 0) {
+                if (i != current && player.getMediaItemAt(i).metadata?.artists?.any { it.id != null && it.id in artists } == true) {
+                    player.removeMediaItem(i)
+                    dropped++
+                }
+            }
+            if (dropped > 0) Timber.tag(TAG).i("NOT_RECOMMENDED_QUEUE_DROP dropped=%d", dropped)
+        }
+    }
 
     /** Owner 2026-12-17: [item] is by an artist in «No recomendar» (the live set; main thread, no store read). */
     internal fun isNotRecommendedArtistItem(item: MediaItem?): Boolean {
@@ -8984,6 +9013,7 @@ class MusicService :
     }
 
     override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
+        if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED && !timeline.isEmpty) scheduleNotRecommendedSweep()
         // Row 795: a new queue (new generation) is no longer the parked one; the sign follows.
         publishOfflineQueueParked()
         // Self-inflicted shuffle-order re-applies change NOTHING the queue file stores (timeline order)
