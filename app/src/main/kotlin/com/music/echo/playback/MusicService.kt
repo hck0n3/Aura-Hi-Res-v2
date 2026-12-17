@@ -5509,7 +5509,7 @@ class MusicService :
      * new default network (Wi-Fi ↔ mobile, a VPN) every link resolved before is refused for that reason alone. What the client
      * refusals learnt on the old network is forgotten, and so are the cached links of every song but the one loaded now (its
      * entry is its container lock, as on a quality change; a refusal of it no longer marks its client, see
-     * [CachedStream.networkEpoch]). The next songs resolve on the new network. Once per network change, no request of its own.
+     * [CachedStream.networkEpoch]). The next songs resolve on the new network ([preloadUpcomingItems]). Once per network change.
      */
     private fun forgetLinksOfOldNetwork() {
         // Row 1544: only a real change of default network. The first callback after a cold start, an unblock on the same network
@@ -5526,6 +5526,8 @@ class MusicService :
         songUrlCache.keys.removeAll { it != keep && it != "yt-video-$keep" }
         if (songUrlCache.size != before) persistSongUrlCache()
         Timber.tag(TAG).i("NET_CHANGED links_forgotten=%d", before - songUrlCache.size)
+        // The next songs get their links again on the new network now, not at the next song change (the preload's own gates apply).
+        preloadUpcomingItems()
     }
 
     /**
