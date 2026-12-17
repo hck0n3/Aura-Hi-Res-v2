@@ -15,6 +15,9 @@
     <string name="welcome_permission_microphone_reason">To recognise the song that is playing, search by voice and let the visualizer follow the music.</string>
     <string name="welcome_permission_bluetooth">Bluetooth devices</string>
     <string name="welcome_permission_bluetooth_reason">To show your Bluetooth headphones and speakers in the list of audio outputs.</string>
+    <string name="welcome_permission_song_links">Open song.link links with Aura</string>
+    <string name="welcome_permission_song_links_reason">Required. Tap «Allow», turn on «Open supported links» and tick song.link, album.link and odesli.co, so the music links people send you open in Aura.</string>
+    <string name="welcome_permission_song_links_needed">Turn on the song.link links to continue.</string>
     <string name="welcome_permission_battery">Keep the music playing</string>
     <string name="welcome_permission_battery_reason">Lets Aura keep playing with the screen off, so Android does not close it to save battery.</string>
     <string name="welcome_permission_local_network">Devices on your network</string>

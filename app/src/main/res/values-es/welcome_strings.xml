@@ -15,6 +15,9 @@
     <string name="welcome_permission_microphone_reason">Para reconocer la canción que suena, buscar por voz y que el visualizador siga la música.</string>
     <string name="welcome_permission_bluetooth">Dispositivos Bluetooth</string>
     <string name="welcome_permission_bluetooth_reason">Para mostrar tus auriculares y altavoces Bluetooth en la lista de salidas de audio.</string>
+    <string name="welcome_permission_song_links">Abrir los enlaces de song.link con Aura</string>
+    <string name="welcome_permission_song_links_reason">Obligatorio. Toca «Permitir», activa «Abrir enlaces compatibles» y marca song.link, album.link y odesli.co, para que los enlaces de música que te compartan se abran en Aura.</string>
+    <string name="welcome_permission_song_links_needed">Activa los enlaces de song.link para continuar.</string>
     <string name="welcome_permission_battery">Que la música no se corte</string>
     <string name="welcome_permission_battery_reason">Permite que Aura siga sonando con la pantalla apagada, sin que Android la cierre para ahorrar batería.</string>
     <string name="welcome_permission_local_network">Dispositivos de tu red</string>
