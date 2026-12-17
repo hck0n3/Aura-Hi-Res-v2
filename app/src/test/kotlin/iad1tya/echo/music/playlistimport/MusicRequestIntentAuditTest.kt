@@ -51,4 +51,20 @@ class MusicRequestIntentAuditTest {
         assertTrue(i.excludedStyles.isEmpty())
         assertEquals(listOf("villera"), i.excludedTerms)
     }
+
+    @Test
+    fun `a two-digit decade is never in the future`() {
+        assertEquals(MusicRequestEra.Range(1940, 1949), intent("boleros de los 40").eraRange)
+        assertEquals(MusicRequestEra.Range(1940, 1949), intent("musica de los años 40").eraRange)
+        assertEquals(MusicRequestEra.Range(1930, 1939), intent("musica de los 30").eraRange)
+        assertEquals(MusicRequestEra.Range(2020, 2029), intent("musica de los 20").eraRange)
+    }
+
+    @Test
+    fun `decades in words and del 90 are a year range too`() {
+        assertEquals(MusicRequestEra.Range(1990, 1999), intent("salsa de los noventa").eraRange)
+        assertEquals(MusicRequestEra.Range(1980, 1989), intent("musica de los ochentas en ingles").eraRange)
+        assertEquals(MusicRequestEra.Range(1990, 1999), intent("salsa del 90").eraRange)
+        assertEquals(null, intent("canciones del 10 de mayo").eraRange)
+    }
 }

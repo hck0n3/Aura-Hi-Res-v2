@@ -69,11 +69,24 @@ object MusicRequestEra {
         "alabanzas", "coros", "himnos", "cantos",
     )
 
+    // «salsa de los noventa», «los ochentas», «the eighties»: a decade said in words (the same words MusicRequestQuery reads).
+    private val DECADE_WORDS = mapOf(
+        "sesenta" to 6, "sesentas" to 6, "sixties" to 6, "setenta" to 7, "setentas" to 7, "seventies" to 7,
+        "ochenta" to 8, "ochentas" to 8, "eighties" to 8, "noventa" to 9, "noventas" to 9, "nineties" to 9,
+    )
+
+    private val MONTHS = setOf(
+        "enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "setiembre", "octubre",
+        "noviembre", "diciembre",
+    )
+
     private data class Element(val from: Int, val to: Int, val index: Int, val isYear: Boolean)
 
-    private fun twoDigitDecade(digit: Int): Int = if (digit * 10 >= 50) 1900 + digit * 10 else 2000 + digit * 10
+    // Owner audit 2026-12-17: «boleros de los 40» read as the 2040s. A two-digit decade is the latest one that is not in the future.
+    private fun twoDigitDecade(digit: Int, currentYear: Int): Int =
+        if (2000 + digit * 10 > currentYear) 1900 + digit * 10 else 2000 + digit * 10
 
-    private fun elementAt(folded: List<String>, blocked: BooleanArray, i: Int, chained: Boolean): Element? {
+    private fun elementAt(folded: List<String>, blocked: BooleanArray, i: Int, chained: Boolean, currentYear: Int): Element? {
         if (i !in folded.indices || blocked[i]) return null
         val t = folded[i]
         val prev = folded.getOrNull(i - 1)
@@ -84,18 +97,28 @@ object MusicRequestEra {
             return if (decadeLike) Element(y, y + 9, i, isYear = false) else Element(y, y, i, isYear = true)
         }
         DECADE_S.matchEntire(t)?.let { m ->
-            val start = m.groupValues[2].takeIf { it.isNotEmpty() }?.toInt() ?: twoDigitDecade(m.groupValues[1].toInt())
+            val start = m.groupValues[2].takeIf { it.isNotEmpty() }?.toInt() ?: twoDigitDecade(m.groupValues[1].toInt(), currentYear)
             return Element(start, start + 9, i, isYear = false)
         }
         if (DECADE_FOUR.matches(t) && (prev in DECADE_CUES)) {
             val y = t.toInt()
             return Element(y, y + 9, i, isYear = false)
         }
-        // "70" / "80": a decade only with a cue before it ("años 70", "de los 80") or chained to a decade ("70 y 80").
+        // "70" / "80": a decade only with a cue before it ("años 70", "de los 80", "del 90") or chained to a decade ("70 y 80").
+        // «del 10 de mayo» is a date, not the 2010s.
         DECADE_TWO.matchEntire(t)?.let { m ->
             if (folded.getOrNull(i + 1) in QUANTITY_NEXT) return null
-            if (chained || prev in DECADE_CUES) {
-                val start = twoDigitDecade(m.groupValues[1].toInt())
+            val del = prev == "del" && folded.getOrNull(i + 1) != "de" && folded.getOrNull(i + 1) !in MONTHS
+            if (chained || prev in DECADE_CUES || del) {
+                val start = twoDigitDecade(m.groupValues[1].toInt(), currentYear)
+                return Element(start, start + 9, i, isYear = false)
+            }
+        }
+        // «los ochentas», «años noventa»: a plural or an English word says the decade alone; a bare «noventa» needs its cue.
+        DECADE_WORDS[t]?.let { digit ->
+            if (folded.getOrNull(i + 1) in QUANTITY_NEXT) return null
+            if (chained || prev in DECADE_CUES || prev == "del" || t.endsWith("s")) {
+                val start = 1900 + digit * 10
                 return Element(start, start + 9, i, isYear = false)
             }
         }
@@ -116,7 +139,7 @@ object MusicRequestEra {
     fun find(folded: List<String>, blocked: BooleanArray, currentYear: Int): Hit? {
         var i = 0
         while (i < folded.size) {
-            val first = elementAt(folded, blocked, i, chained = false)
+            val first = elementAt(folded, blocked, i, chained = false, currentYear = currentYear)
             if (first == null) {
                 i++
                 continue
@@ -129,11 +152,11 @@ object MusicRequestEra {
                 if (conn >= folded.size || blocked[conn] || folded[conn] !in CONNECTORS) break
                 var k = conn + 1
                 val fillers = ArrayList<Int>()
-                while (k < folded.size && !blocked[k] && folded[k] in FILLERS && elementAt(folded, blocked, k, true) == null) {
+                while (k < folded.size && !blocked[k] && folded[k] in FILLERS && elementAt(folded, blocked, k, true, currentYear) == null) {
                     fillers += k
                     k++
                 }
-                val next = elementAt(folded, blocked, k, chained = !elements.last().isYear) ?: break
+                val next = elementAt(folded, blocked, k, chained = !elements.last().isYear, currentYear = currentYear) ?: break
                 // A year chains with a year, a decade with a decade: "80 y 2004" is not one range.
                 if (next.isYear != elements.last().isYear) break
                 consumed += conn
