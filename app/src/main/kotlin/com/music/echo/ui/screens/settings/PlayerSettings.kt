@@ -810,7 +810,7 @@ fun PlayerSettings(
                         icon = painterResource(R.drawable.cast),
                         title = { Text(stringResource(R.string.google_cast)) },
                         // Phase 0 cleanup (owner 2026-12-17): Cast is set up once per service start (initializeCast).
-                        description = { Text(stringResource(R.string.google_cast_description) + "\n" + stringResource(R.string.applies_next_launch)) },
+                        description = { Text(stringResource(R.string.google_cast_description) + "\n" + stringResource(R.string.cast_applies_after_restart)) },
                         trailingContent = {
                             Switch(
                                 checked = enableGoogleCast,

@@ -109,6 +109,7 @@
     <string name="tertiary_color_style">Tertiary color</string>
     <string name="restart">Restart</string>
     <string name="applies_next_launch">Applies the next time you open Aura</string>
+    <string name="cast_applies_after_restart">Applies after you close Aura completely (music included) and play again</string>
     <string name="wavy">Wavy</string>
     <string name="enable_swipe_thumbnail">Enable swipe to change song</string>
     <string name="swipe_song_to_add">Swipe song to the left to add it to the queue or to the right to play it next</string>
