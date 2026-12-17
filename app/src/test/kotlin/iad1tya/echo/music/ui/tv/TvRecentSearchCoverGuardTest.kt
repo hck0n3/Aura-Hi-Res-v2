@@ -7,6 +7,7 @@ import com.music.innertube.models.SongItem
 import com.music.innertube.pages.SearchSummary
 import java.io.File
 import java.net.URLDecoder
+import iad1tya.echo.music.utils.searchRouteArg
 import java.net.URLEncoder
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -85,14 +86,15 @@ class TvRecentSearchCoverGuardTest {
             try { URLDecoder.decode(argument, "UTF-8") } catch (e: IllegalArgumentException) { argument }
         val typed = listOf("Bad Bunny", "Florence + The Machine", "C++", "K+", "100% pure", "50%", "%41", "AC/DC", "Beyoncé", "a#b?c&d=e")
         for (query in typed) {
-            val searched = viewModelQuery(navigationDecode(URLEncoder.encode(query, "UTF-8")))
+            val searched = viewModelQuery(navigationDecode(searchRouteArg(query)))
             assertEquals(query, searched, tvSearchedAs(query))
+            // Owner 2026-12-17 («soluciona eso»): what is searched is what was typed, a '+' included.
+            assertEquals(query, searched)
         }
-        // The reported case: the row says «Florence + The Machine», the results screen searched it with three spaces.
-        assertEquals("Florence   The Machine", tvSearchedAs("Florence + The Machine"))
+        assertEquals("Florence + The Machine", tvSearchedAs("Florence + The Machine"))
         assertEquals("Bad Bunny", tvSearchedAs("Bad Bunny"))
-        // The chain stays the one mirrored above: the TV encodes with URLEncoder, the view model decodes with URLDecoder.
-        assertTrue(main("ui/newui/AuraSearchScreen.kt").contains("navigateToResults(URLEncoder.encode(rawQuery, \"UTF-8\"))"))
+        // The chain stays the one mirrored above: the query is encoded twice, the view model decodes with URLDecoder.
+        assertTrue(main("ui/newui/AuraSearchScreen.kt").contains("navigateToResults(searchRouteArg(rawQuery))"))
         assertTrue(main("ui/tv/TvSearchScreens.kt").contains("navigateToResults = { encoded -> navController.navigate(\"search/\$encoded\") },"))
         assertTrue(main("viewmodels/OnlineSearchViewModel.kt").contains("URLDecoder.decode(savedStateHandle.get<String>(\"query\")!!, \"UTF-8\")"))
     }

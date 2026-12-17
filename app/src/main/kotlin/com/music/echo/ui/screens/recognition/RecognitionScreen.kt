@@ -2,6 +2,7 @@
 
 package iad1tya.echo.music.ui.screens.recognition
 
+import iad1tya.echo.music.utils.searchRouteArg
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -339,7 +340,7 @@ private fun RecognitionWindow(
             // the floating window, so the window goes first.
             val searchQuery = "${result.title} ${result.artist}"
             RecognitionWindowState.close()
-            navController.navigate("search/${java.net.URLEncoder.encode(searchQuery, "UTF-8")}")
+            navController.navigate("search/${searchRouteArg(searchQuery)}")
             return
         }
         coroutineScope.launch {

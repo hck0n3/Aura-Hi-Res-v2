@@ -2,6 +2,7 @@
 
 package iad1tya.echo.music.ui.menu
 
+import iad1tya.echo.music.utils.searchRouteArg
 import iad1tya.echo.music.ui.newui.navigateOnce
 import iad1tya.echo.music.utils.makeTimeString
 import iad1tya.echo.music.utils.joinByBullet
@@ -183,7 +184,7 @@ fun QueueMenu(
                             if (artist.id != null) {
                                 navController.navigate("artist/${artist.id}")
                             } else {
-                                navController.navigate("search/${java.net.URLEncoder.encode(artist.name, "UTF-8")}")
+                                navController.navigate("search/${searchRouteArg(artist.name)}")
                             }
                             showSelectArtistDialog = false
                             playerBottomSheetState.collapseAfterNavigate()
@@ -518,7 +519,7 @@ fun QueueMenu(
                                         if (resolvedArtistId != null) {
                                             navController.navigate("artist/${resolvedArtistId}")
                                         } else {
-                                            navController.navigate("search/${java.net.URLEncoder.encode(artists[0].name, "UTF-8")}")
+                                            navController.navigate("search/${searchRouteArg(artists[0].name)}")
                                         }
                                         playerBottomSheetState.collapseAfterNavigate()
                                         onDismiss()

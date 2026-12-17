@@ -1,5 +1,6 @@
 package iad1tya.echo.music.ui.newui
 
+import iad1tya.echo.music.utils.searchRouteArg
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -172,7 +173,7 @@ fun AuraSearchResultScreen(
             pauseSearchHistory = pauseSearchHistory,
             navigateToResults = { encoded ->
                 navController.navigate("search/$encoded") {
-                    popUpTo("search/${URLEncoder.encode(decodedQuery, "UTF-8")}") {
+                    popUpTo("search/${searchRouteArg(decodedQuery)}") {
                         inclusive = true
                     }
                 }

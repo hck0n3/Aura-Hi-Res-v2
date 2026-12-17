@@ -5,6 +5,7 @@
 @file:OptIn(androidx.compose.animation.ExperimentalSharedTransitionApi::class)
 
 package iad1tya.echo.music
+import iad1tya.echo.music.utils.searchRouteArg
 import iad1tya.echo.music.ui.screens.settings.RingtoneViewModel
 import iad1tya.echo.music.ui.component.RingtoneTrimmerDialog
 import iad1tya.echo.music.ui.component.RingtoneProgressDialog
@@ -1214,7 +1215,7 @@ class MainActivity : ComponentActivity() {
                 val onSearch: (String) -> Unit = remember {
                     { searchQuery ->
                         if (searchQuery.isNotEmpty()) {
-                            navController.navigate("search/${URLEncoder.encode(searchQuery, "UTF-8")}")
+                            navController.navigate("search/${searchRouteArg(searchQuery)}")
 
                             if (dataStore[PauseSearchHistoryKey] != true) {
                                 lifecycleScope.launch(Dispatchers.IO) {
@@ -3438,7 +3439,7 @@ class MainActivity : ComponentActivity() {
             suspend fun notFound(query: String?) = withContext(Dispatchers.Main) {
                 Timber.tag("MainActivity").i("EXTERNAL_LINK final=not_found")
                 android.widget.Toast.makeText(this@MainActivity, R.string.external_link_not_found, android.widget.Toast.LENGTH_LONG).show()
-                if (!query.isNullOrBlank()) runCatching { navController.navigate("search/${URLEncoder.encode(query, "UTF-8")}") }
+                if (!query.isNullOrBlank()) runCatching { navController.navigate("search/${searchRouteArg(query)}") }
             }
             // Registry row 846: an album is the shared one only by the Spotify import's rule (row 830): equal normalized title AND
             // one of the same artists. A title that merely contained the wanted one opened other artists' albums.
@@ -3497,7 +3498,7 @@ class MainActivity : ComponentActivity() {
                     // Only the page title is known (no separate artist), so no album can be confirmed: search for it instead.
                     iad1tya.echo.music.utils.ExternalMusicLinks.Kind.ALBUM -> notFound(resolved.text)
                     iad1tya.echo.music.utils.ExternalMusicLinks.Kind.PLAYLIST -> withContext(Dispatchers.Main) {
-                        runCatching { navController.navigate("search/${URLEncoder.encode(resolved.text, "UTF-8")}") }
+                        runCatching { navController.navigate("search/${searchRouteArg(resolved.text)}") }
                     }
                 }
             }
@@ -3592,7 +3593,7 @@ class MainActivity : ComponentActivity() {
                     recognizedArtist?.takeIf { it.isNotBlank() },
                 ).joinToString(" ")
                 runCatching {
-                    navController.navigate("search/${URLEncoder.encode(searchQuery, "UTF-8")}") {
+                    navController.navigate("search/${searchRouteArg(searchQuery)}") {
                         launchSingleTop = true
                     }
                 }
@@ -3843,12 +3844,12 @@ class MainActivity : ComponentActivity() {
             // /c/NAME and /user/NAME are *custom* URLs, NOT browseIds — the artist screen can't load them,
             // so fall back to a search on the name instead of dropping the link.
             "c", "user" -> uri.lastPathSegment?.let { name ->
-                navController.navigate("search/${URLEncoder.encode(name, "UTF-8")}")
+                navController.navigate("search/${searchRouteArg(name)}")
             }
 
             "search" -> {
                 uri.getQueryParameter("q")?.let {
-                    navController.navigate("search/${URLEncoder.encode(it, "UTF-8")}")
+                    navController.navigate("search/${searchRouteArg(it)}")
                 }
             }
 
@@ -3869,7 +3870,7 @@ class MainActivity : ComponentActivity() {
                 when {
                     // /@handle — a channel handle can't be resolved to a browseId offline; search for it.
                     path != null && path.startsWith("@") ->
-                        navController.navigate("search/${URLEncoder.encode(path.removePrefix("@"), "UTF-8")}")
+                        navController.navigate("search/${searchRouteArg(path.removePrefix("@"))}")
 
                     // youtu.be/<id> (id is the first path segment); carries an optional &list= context.
                     uri.host == "youtu.be" && !path.isNullOrBlank() -> playVideo(path, playlistId)

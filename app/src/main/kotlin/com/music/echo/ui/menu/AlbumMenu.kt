@@ -2,6 +2,7 @@
 
 package iad1tya.echo.music.ui.menu
 
+import iad1tya.echo.music.utils.searchRouteArg
 import androidx.compose.ui.res.pluralStringResource
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
@@ -289,7 +290,7 @@ fun AlbumMenu(
                             if (artist.id != null) {
                                 navController.navigate("artist/${artist.id}")
                             } else {
-                                navController.navigate("search/${java.net.URLEncoder.encode(artist.name, "UTF-8")}")
+                                navController.navigate("search/${searchRouteArg(artist.name)}")
                             }
                             showSelectArtistDialog = false
                             onDismiss()
@@ -627,7 +628,7 @@ fun AlbumMenu(
                                 if (album.artists[0].id != null) {
                                     navController.navigate("artist/${album.artists[0].id}")
                                 } else {
-                                    navController.navigate("search/${java.net.URLEncoder.encode(album.artists[0].name, "UTF-8")}")
+                                    navController.navigate("search/${searchRouteArg(album.artists[0].name)}")
                                 }
                                 onDismiss()
                             } else {

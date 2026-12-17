@@ -1,5 +1,6 @@
 package iad1tya.echo.music.ui.newui
 
+import iad1tya.echo.music.utils.searchRouteArg
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -1226,7 +1227,7 @@ private fun AuraPlayerShape(
                                     navController.navigateOnce("artist/$browseId")
                                 } else {
                                     navController.navigate(
-                                        "search/${URLEncoder.encode(artist.name, "UTF-8")}"
+                                        "search/${searchRouteArg(artist.name)}"
                                     )
                                 }
                                 state.collapseAfterNavigate()
@@ -1677,7 +1678,7 @@ private fun AuraPlayerShape(
                     navigateFromPlayer("artist/$browseId")
                 } else {
                     navController.navigate(
-                        "search/${URLEncoder.encode(artist.name, "UTF-8")}"
+                        "search/${searchRouteArg(artist.name)}"
                     )
                     state.collapseAfterNavigate()
                 }
@@ -2196,7 +2197,7 @@ private fun AuraPlayerShape(
                                     navigateFromPlayer("album/$browseId")
                                 } else if (album.title.isNotBlank()) {
                                     navController.navigate(
-                                        "search/${URLEncoder.encode(album.title, "UTF-8")}"
+                                        "search/${searchRouteArg(album.title)}"
                                     )
                                     state.collapseAfterNavigate()
                                 }
@@ -2342,7 +2343,7 @@ private fun AuraPlayerShape(
                                                 state.collapseAfterNavigate()
                                             } else if (album.title.isNotBlank()) {
                                                 navController.navigate(
-                                                    "search/${URLEncoder.encode(album.title, "UTF-8")}"
+                                                    "search/${searchRouteArg(album.title)}"
                                                 )
                                                 state.collapseAfterNavigate()
                                             }

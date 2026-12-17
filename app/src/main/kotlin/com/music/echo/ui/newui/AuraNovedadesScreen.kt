@@ -1,5 +1,6 @@
 package iad1tya.echo.music.ui.newui
 
+import iad1tya.echo.music.utils.searchRouteArg
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
@@ -666,7 +667,7 @@ fun AuraNovedadesScreen(
                         val onHeroArtist: (() -> Unit)? = hero.artists?.firstOrNull()?.let { artist ->
                             val route = artist.id?.let { "artist/$it" }
                                 ?: artist.name.takeIf { it.isNotBlank() }
-                                    ?.let { "search/${java.net.URLEncoder.encode(it, "UTF-8")}" }
+                                    ?.let { "search/${searchRouteArg(it)}" }
                             route?.let { r -> { navController.navigate(r) } }
                         }
                         val onHeroPlay: () -> Unit = {
@@ -1449,7 +1450,7 @@ private val UPCOMING_LABEL_MIN_WIDTH = 94.dp
  */
 internal fun upcomingArtistRoute(item: UpcomingReleaseEntity): String? = when {
     iad1tya.echo.music.releaseradar.AppleReleases.isAppleUpcoming(item) && item.artistId.isNotBlank() -> "artist/${item.artistId}"
-    item.artistName.isNotBlank() -> "search/${java.net.URLEncoder.encode(item.artistName, "UTF-8")}"
+    item.artistName.isNotBlank() -> "search/${searchRouteArg(item.artistName)}"
     else -> null
 }
 

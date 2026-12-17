@@ -2,6 +2,7 @@
 
 package iad1tya.echo.music.ui.menu
 
+import iad1tya.echo.music.utils.searchRouteArg
 import iad1tya.echo.music.ui.newui.navigateOnce
 import iad1tya.echo.music.ui.component.MenuLikeButton
 import iad1tya.echo.music.ui.component.MenuHeaderCover
@@ -373,7 +374,7 @@ fun SongMenu(
                                     navController.navigate("artist/$browseId")
                                 } else {
                                     navController.navigate(
-                                        "search/${URLEncoder.encode(artist.name, "UTF-8")}"
+                                        "search/${searchRouteArg(artist.name)}"
                                     )
                                 }
                                 showSelectArtistDialog = false
@@ -1020,7 +1021,7 @@ fun SongMenu(
                                             navController.navigate("artist/$browseId")
                                         } else {
                                             navController.navigate(
-                                                "search/${URLEncoder.encode(only.name, "UTF-8")}"
+                                                "search/${searchRouteArg(only.name)}"
                                             )
                                         }
                                         onDismiss()
@@ -1067,7 +1068,7 @@ fun SongMenu(
                                             navController.navigateOnce("album/$browseId")
                                         } else if (album.title.isNotBlank()) {
                                             navController.navigate(
-                                                "search/${URLEncoder.encode(album.title, "UTF-8")}"
+                                                "search/${searchRouteArg(album.title)}"
                                             )
                                         }
                                         onDismiss()

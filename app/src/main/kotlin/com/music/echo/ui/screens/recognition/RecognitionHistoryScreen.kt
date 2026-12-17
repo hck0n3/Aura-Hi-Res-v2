@@ -2,6 +2,7 @@
 
 package iad1tya.echo.music.ui.screens.recognition
 
+import iad1tya.echo.music.utils.searchRouteArg
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -413,7 +414,7 @@ fun RecognitionHistoryScreen(
                                         onClick = {
                                             ActionLog.tap(ActionId.RECHIST_ITEM)
                                             val searchQuery = "${item.title} ${item.artist}"
-                                            navController.navigate("search/${java.net.URLEncoder.encode(searchQuery, "UTF-8")}")
+                                            navController.navigate("search/${searchRouteArg(searchQuery)}")
                                         },
                                         onDelete = {
                                             itemToDelete = item
@@ -433,7 +434,7 @@ fun RecognitionHistoryScreen(
                                     onClick = {
                                         ActionLog.tap(ActionId.RECHIST_ITEM_SEARCH)
                                         val searchQuery = "${item.title} ${item.artist}"
-                                        navController.navigate("search/${java.net.URLEncoder.encode(searchQuery, "UTF-8")}")
+                                        navController.navigate("search/${searchRouteArg(searchQuery)}")
                                     },
                                     onDelete = {
                                         itemToDelete = item
@@ -543,7 +544,7 @@ private fun RecognitionHistoryPhone(
 ) {
     fun openSearch(item: RecognitionHistory) {
         val searchQuery = "${item.title} ${item.artist}"
-        navController.navigate("search/${java.net.URLEncoder.encode(searchQuery, "UTF-8")}")
+        navController.navigate("search/${searchRouteArg(searchQuery)}")
     }
 
     Scaffold(

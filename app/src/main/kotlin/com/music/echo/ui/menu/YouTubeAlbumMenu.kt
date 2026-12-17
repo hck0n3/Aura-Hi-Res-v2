@@ -2,6 +2,7 @@
 
 package iad1tya.echo.music.ui.menu
 
+import iad1tya.echo.music.utils.searchRouteArg
 import iad1tya.echo.music.ui.component.MenuLikeButton
 import iad1tya.echo.music.ui.component.MenuHeaderCover
 import iad1tya.echo.music.ui.component.MenuHeader
@@ -299,7 +300,7 @@ fun YouTubeAlbumMenu(
                             if (artist.id != null) {
                                 navController.navigate("artist/${artist.id}")
                             } else {
-                                navController.navigate("search/${java.net.URLEncoder.encode(artist.name, "UTF-8")}")
+                                navController.navigate("search/${searchRouteArg(artist.name)}")
                             }
                             showSelectArtistDialog = false
                             onDismiss()
@@ -318,7 +319,7 @@ fun YouTubeAlbumMenu(
                                 if (artist.id != null) {
                                     navController.navigate("artist/${artist.id}")
                                 } else {
-                                    navController.navigate("search/${java.net.URLEncoder.encode(artist.name, "UTF-8")}")
+                                    navController.navigate("search/${searchRouteArg(artist.name)}")
                                 }
                             }
                             .padding(horizontal = 24.dp),
@@ -727,7 +728,7 @@ fun YouTubeAlbumMenu(
                                     if (artists[0].id != null) {
                                         navController.navigate("artist/${artists[0].id}")
                                     } else {
-                                        navController.navigate("search/${java.net.URLEncoder.encode(artists[0].name, "UTF-8")}")
+                                        navController.navigate("search/${searchRouteArg(artists[0].name)}")
                                     }
                                     onDismiss()
                                 } else {

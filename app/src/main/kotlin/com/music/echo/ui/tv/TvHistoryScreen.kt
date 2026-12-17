@@ -1,5 +1,6 @@
 package iad1tya.echo.music.ui.tv
 
+import iad1tya.echo.music.utils.searchRouteArg
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
@@ -377,7 +378,7 @@ internal fun TvRecognitionHistoryScreen(navController: NavController) {
                             ActionLog.tap(ActionId.RECHIST_ITEM)
                             memory.key = rowKey
                             val searchQuery = "${item.title} ${item.artist}"
-                            navController.navigate("search/${java.net.URLEncoder.encode(searchQuery, "UTF-8")}")
+                            navController.navigate("search/${searchRouteArg(searchQuery)}")
                         },
                         onLongClick = {
                             ActionLog.tap(ActionId.RECHIST_ITEM_DELETE)

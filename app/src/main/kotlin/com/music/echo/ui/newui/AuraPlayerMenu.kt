@@ -1,5 +1,6 @@
 package iad1tya.echo.music.ui.newui
 
+import iad1tya.echo.music.utils.searchRouteArg
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -332,7 +333,7 @@ fun AuraPlayerMenu(
                                     navController.navigateOnce("artist/$browseId")
                                 } else {
                                     navController.navigate(
-                                        "search/${URLEncoder.encode(artist.name, "UTF-8")}"
+                                        "search/${searchRouteArg(artist.name)}"
                                     )
                                 }
                                 showSelectArtistDialog = false
@@ -392,7 +393,7 @@ fun AuraPlayerMenu(
                                 navController.navigateOnce("artist/$browseId")
                             } else {
                                 navController.navigate(
-                                    "search/${URLEncoder.encode(only.name, "UTF-8")}"
+                                    "search/${searchRouteArg(only.name)}"
                                 )
                             }
                             playerBottomSheetState.collapseAfterNavigate()
@@ -467,7 +468,7 @@ fun AuraPlayerMenu(
                             navController.navigateOnce("album/$browseId")
                         } else if (album.title.isNotBlank()) {
                             navController.navigate(
-                                "search/${URLEncoder.encode(album.title, "UTF-8")}"
+                                "search/${searchRouteArg(album.title)}"
                             )
                         }
                         playerBottomSheetState.collapseAfterNavigate()

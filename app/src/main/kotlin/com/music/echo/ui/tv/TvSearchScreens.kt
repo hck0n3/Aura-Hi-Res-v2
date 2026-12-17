@@ -405,17 +405,10 @@ internal fun tvRecentSearchCover(summaries: List<SearchSummary>): String? =
     summaries.firstNotNullOfOrNull { it.items.firstOrNull()?.thumbnail?.takeIf { url -> url.isNotBlank() } }
 
 /**
- * What the results screen searches for a typed [historyQuery]: [auraRunSearch] URL-encodes it, Navigation decodes the route
- * with `Uri.decode` (a '+' stays a '+') and [OnlineSearchViewModel] URL-decodes it again. Pure, for test.
+ * What the results screen searches for a typed [historyQuery]: [auraRunSearch] encodes it with [searchRouteArg] (twice), Navigation
+ * decodes the route once and [OnlineSearchViewModel] URL-decodes it again, so it is the query itself («C++» stays «C++»). Pure, for test.
  */
-internal fun tvSearchedAs(historyQuery: String): String {
-    val route = historyQuery.replace(' ', '+')
-    return try {
-        URLDecoder.decode(route, "UTF-8")
-    } catch (e: IllegalArgumentException) {
-        route
-    }
-}
+internal fun tvSearchedAs(historyQuery: String): String = historyQuery
 
 /** 981: how many recent searches Buscar looks a missing cover up for — the first cards of the shelf. */
 internal const val TV_RECENT_COVER_LOOKUPS = 8

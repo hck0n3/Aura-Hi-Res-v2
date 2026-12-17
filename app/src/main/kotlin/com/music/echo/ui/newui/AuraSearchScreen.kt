@@ -1,5 +1,6 @@
 package iad1tya.echo.music.ui.newui
 
+import iad1tya.echo.music.utils.searchRouteArg
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.ime
@@ -1715,7 +1716,7 @@ internal fun auraRunSearch(
             navController.navigateOnce("artist/${parsed.id}")
 
         null -> if (!offlineMode) {
-            navigateToResults(URLEncoder.encode(rawQuery, "UTF-8"))
+            navigateToResults(searchRouteArg(rawQuery))
         }
     }
 
