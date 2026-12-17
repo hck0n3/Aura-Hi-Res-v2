@@ -34,7 +34,7 @@ class ColdStartIntroGuardTest {
         assertTrue(intro.contains("val side = if (maxWidth < maxHeight) maxWidth else maxHeight"))
         assertTrue(intro.contains(".size(side)"))
         assertTrue(intro.contains(".background(IntroGround)"))
-        assertTrue(intro.contains("player.setOnCompletionListener { finish() }"))
+        assertTrue(intro.contains("player.setOnCompletionListener { completed = true; finish() }")) // row 1589
         assertTrue(intro.contains("player.setOnErrorListener { _, _, _ -> finish(); true }"))
                 assertTrue(intro.contains("runCatching { player.release() }"))
         assertTrue(intro.contains("abandonAudioFocusRequest(focus)"))
