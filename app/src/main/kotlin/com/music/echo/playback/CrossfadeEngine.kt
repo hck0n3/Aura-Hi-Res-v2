@@ -807,6 +807,8 @@ internal fun MusicService.startCrossfade() {
         return
     }
     val targetMediaId = player.currentMediaItem?.mediaId
+    // Owner 2026-12-17: the outgoing starts falling NOW, on time, while the incoming is still loading.
+    startEarlyOutgoingFade(targetMediaId)
     crossfadeReadyJob?.cancel()
     crossfadeReadyJob = scope.launch {
         // DYNAMIC bound (owner: "algunas transiciones las corta"): the old fixed 2.5s gave up long
@@ -836,6 +838,83 @@ internal fun MusicService.startCrossfade() {
         } else {
             // Single-player path will hard-cut — make the failure VISIBLE in the shareable log.
             traceCrossfade("cut-not-ready", "waited=${waited}ms incoming never READY (slow resolve/buffer)")
+            // Owner 2026-12-17: no cut — the outgoing keeps falling to silence and the song after it fades in.
+            if (earlyOutJob?.isActive == true && earlyOutMediaId == targetMediaId) earlyOutToSilence = true
+        }
+    }
+}
+
+/**
+ * Owner 2026-12-17: «Todavía se siente que la canción que va de salida la corta antes… necesito que vaya bajando el
+ * volumen de la canción de salida hasta llegar al silencio y que no se escuche el corte».
+ *
+ * When the fade is due but the incoming is still loading, the outgoing used to hold full volume through the whole
+ * wait and then fall in what was left (down to 600 ms, heard as a cut), or the incoming never got ready and the song
+ * ended at full volume (a hard cut). This starts the outgoing's decay on time instead: the swap loop's own ramp (same
+ * curve, its length capped to the time left, on the outgoing's playback clock), which the swap then continues from
+ * where it is ([beginCrossfadeSwap]). The volume is never left down:
+ *  • the swap took over ([isCrossfading]) or a manual fade-in owns the volume (the user skipped) → left to them;
+ *  • the song after the silent ending of a fade that could not swap started (media3's own advance, or a repeat
+ *    starting over) → it fades in;
+ *  • another song, paused, seeked back, or nothing is going to blend any more (no wait, no trigger, not falling to
+ *    silence) → the user's volume comes back.
+ */
+internal fun MusicService.startEarlyOutgoingFade(targetMediaId: String?) {
+    if (earlyOutJob?.isActive == true && earlyOutMediaId == targetMediaId) return
+    earlyOutJob?.cancel()
+    val dur = player.duration
+    earlyOutMediaId = targetMediaId
+    earlyOutElapsedMs = 0L
+    earlyOutToSilence = false
+    earlyOutDurMs = CrossfadePlanning.outgoingFadeDurationMs(
+        crossfadeDuration.toLong(),
+        if (dur == C.TIME_UNSET) null else (dur - player.currentPosition).coerceAtLeast(0L),
+    )
+    val outPlayer = player
+    earlyOutJob = scope.launch {
+        val curve = try { dataStore.get(CrossfadeCurveKey, 4) } catch (e: Exception) { 4 }
+        val startVolume = if (playerVolumeInitialized) { if (isMuted.value) 0f else playerVolume.value } else outPlayer.volume
+        val djOn = crossfadeDjHint && !fidelityModeHint
+        val djOut = playerDjFilters[outPlayer]
+        var lastT = android.os.SystemClock.elapsedRealtime()
+        var lastPos = outPlayer.currentPosition
+        var fadeInNext = false
+        var restore = true
+        try {
+            while (isActive) {
+                if (isCrossfading || player !== outPlayer || manualFadeInJob?.isActive == true) { restore = false; break }
+                val pos = outPlayer.currentPosition
+                if (outPlayer.currentMediaItem?.mediaId != targetMediaId || pos + 1_000L < lastPos) {
+                    fadeInNext = earlyOutToSilence
+                    break
+                }
+                if (!outPlayer.isPlaying) break
+                if (!earlyOutToSilence && crossfadeReadyJob?.isActive != true && crossfadeTriggerJob?.isActive != true) break
+                val now = android.os.SystemClock.elapsedRealtime()
+                earlyOutElapsedMs += (now - lastT).coerceAtLeast(0L)
+                lastT = now
+                lastPos = pos
+                val outP = (earlyOutElapsedMs / earlyOutDurMs.coerceAtLeast(1L).toFloat()).coerceAtMost(1f)
+                outPlayer.volume = startVolume * crossfadeGains(curve, outP).second * sleepFadeGain
+                // «Transición DJ»: the outgoing's low-pass on the same progress the swap loop continues (no jump there).
+                if (djOn) djOut?.sweep(CrossfadeDjFilterAudioProcessor.FilterType.LOW_PASS, CrossfadeDjSweep.lowPassCutoffHz(CrossfadeMath.djOutgoingSweepProgress(curve, outP)))
+                delay(40)
+            }
+        } finally {
+            // The song keeps no low-pass once this decay lets go, unless the swap's fade loop now owns that filter.
+            if (djOn && !isCrossfading && player === outPlayer) runCatching { djOut?.stop() }
+            // Cancelled by the swap (isCrossfading) or by a newer early fade: the volume is theirs.
+            if (restore && !isCrossfading && player === outPlayer && manualFadeInJob?.isActive != true &&
+                earlyOutJob === coroutineContext[Job]
+            ) {
+                runCatching {
+                    if (fadeInNext) {
+                        fadeInOnManualChange()
+                    } else if (playerVolumeInitialized) {
+                        outPlayer.volume = (if (isMuted.value) 0f else playerVolume.value) * sleepFadeGain
+                    }
+                }
+            }
         }
     }
 }
@@ -851,7 +930,11 @@ internal fun MusicService.beginCrossfadeSwap(
     if (isCrossfading) return
     secPlayer.playWhenReady = true
 
+    // Owner 2026-12-17: an outgoing already falling since the fade was due keeps that same ramp through the swap.
+    earlyOutHandover = earlyOutJob?.isActive == true && earlyOutMediaId == player.currentMediaItem?.mediaId
     performCrossfadeSwap()
+    earlyOutHandover = false
+    earlyOutJob?.cancel()
 
     // The fade COMMITTED — kill the file-end-anchored jobs NOW. They deliberately survive the
     // can't-start paths (secondary missed READY, pause during the bounded wait) as the fallback, but
@@ -1374,6 +1457,11 @@ internal fun MusicService.performCrossfadeSwap() {
     syncAudioEffectSessions()
     runCatching { writeMemoryLine("xfade-swap") } // row 949: both players alive, counts only
 
+    // Owner 2026-12-17: the outgoing's early decay (startEarlyOutgoingFade), taken once, before the fade job starts.
+    val outStartElapsedMs = if (earlyOutHandover) earlyOutElapsedMs else 0L
+    val outDurMs = if (earlyOutHandover) earlyOutDurMs else null
+    earlyOutHandover = false
+
     crossfadeJob = scope.launch {
         val configured = crossfadeDuration.toLong()
         // OUTGOING decay must COMPLETE within the fading track's audible life (owner: "la que sale
@@ -1385,7 +1473,8 @@ internal fun MusicService.performCrossfadeSwap() {
             val d = fp.duration
             if (d == C.TIME_UNSET) null else (d - fp.currentPosition).coerceAtLeast(0L)
         }
-        val durOut = CrossfadePlanning.outgoingFadeDurationMs(configured, fpRemaining)
+        // Owner 2026-12-17: an outgoing that already started falling during the ready-wait keeps that same ramp.
+        val durOut = outDurMs ?: CrossfadePlanning.outgoingFadeDurationMs(configured, fpRemaining)
         val durIn = configured
         val curve = try { dataStore.get(CrossfadeCurveKey, 4) } catch (e: Exception) { 4 }
         // NIVEL BASE DEL BLEND = el volumen DEL USUARIO, no el que tuviera el reproductor saliente.
@@ -1418,7 +1507,7 @@ internal fun MusicService.performCrossfadeSwap() {
             //    audible, always completes before its content ends, freezes correctly on user pause;
             //  • INCOMING advances only while the new player renders → a buffering start can neither
             //    freeze the outgoing nor slam the incoming in at mid-level.
-            var outElapsed = 0L
+            var outElapsed = outStartElapsedMs.coerceIn(0L, durOut)
             var inElapsed = 0L
             var lastT = android.os.SystemClock.elapsedRealtime()
             var safety = 0L

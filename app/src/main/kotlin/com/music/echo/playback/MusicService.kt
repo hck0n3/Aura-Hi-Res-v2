@@ -331,6 +331,14 @@ class MusicService :
     // Waits (bounded) for the incoming player to reach STATE_READY at position 0 before the fade actually
     // swaps, so a LATE-ARMED / not-yet-buffered secondary never fades in half-buffered (clipped first ms).
     internal var crossfadeReadyJob: Job? = null
+    // Owner 2026-12-17: the outgoing's decay that starts on time while the incoming is still loading
+    // (startEarlyOutgoingFade); the swap continues this same ramp instead of starting over.
+    internal var earlyOutJob: Job? = null
+    internal var earlyOutMediaId: String? = null
+    internal var earlyOutElapsedMs = 0L
+    internal var earlyOutDurMs = 0L
+    internal var earlyOutToSilence = false
+    internal var earlyOutHandover = false
 
     // TAIL-DETECTION jobs (see scheduleCrossfade / onTailSilenceDetected): arms the silence detector for
     // the final stretch of the current track, and re-checks a too-early "musical end" fire at the moment
