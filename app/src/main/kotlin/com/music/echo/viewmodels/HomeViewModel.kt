@@ -824,7 +824,7 @@ class HomeViewModel @Inject constructor(
                 } else {
                     // Last play may be local — walk recent events for a YouTube-seedable id.
                     runCatching {
-                        database.events().first()
+                        database.recentEventsWithSong(200).first()
                             .asSequence()
                             .map { it.song }
                             .firstOrNull { it.isYouTubeSeedable() }
