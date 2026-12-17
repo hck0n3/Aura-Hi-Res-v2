@@ -24,6 +24,7 @@ import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.content.getSystemService
 import androidx.core.net.toUri
+import androidx.datastore.preferences.core.edit
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -79,6 +80,7 @@ import iad1tya.echo.music.MainActivity
 import iad1tya.echo.music.R
 import iad1tya.echo.music.constants.AudioNormalizationKey
 import iad1tya.echo.music.constants.AudioOffload
+import iad1tya.echo.music.constants.AudioQualityKey
 import iad1tya.echo.music.constants.AutoDownloadOnLikeKey
 import iad1tya.echo.music.constants.AutoSkipNextOnErrorKey
 import iad1tya.echo.music.constants.CrossfadeCurveKey
@@ -164,6 +166,7 @@ import iad1tya.echo.music.extensions.findNextMediaItemById
 import iad1tya.echo.music.extensions.mediaItems
 import iad1tya.echo.music.extensions.metadata
 import iad1tya.echo.music.extensions.setOffloadEnabled
+import iad1tya.echo.music.extensions.toEnum
 import iad1tya.echo.music.extensions.toMediaItem
 import iad1tya.echo.music.extensions.toPersistQueue
 import iad1tya.echo.music.extensions.toQueue
@@ -283,6 +286,36 @@ internal fun MusicService.persistSongUrlCache() {
 }
 
 /**
+ * FIX B1 (disabled 2026-08-23): persist the (non-expired, LRU-bounded) songUrlCache to DataStore so
+ * a resolved stream URL survives a process restart / app update. See persistSongUrlCache().
+ */
+@Suppress("unused")
+internal fun MusicService.persistSongUrlCacheDisabled() {
+    scope.launch(Dispatchers.IO) {
+        runCatching {
+            val now = System.currentTimeMillis()
+            val entries = songUrlCache.entries
+                .filter { it.value.expiresAt > now }
+                .sortedByDescending { it.value.expiresAt } // freshest-expiring first ≈ most-recent (LRU proxy)
+                .take(SONG_URL_CACHE_PERSIST_MAX)
+            val json = org.json.JSONObject()
+            for (e in entries) {
+                val o = org.json.JSONObject()
+                    .put("u", e.value.url)
+                    .put("e", streamUrlExpiryMillis(e.value.url, e.value.expiresAt))
+                // "q"  = what was DELIVERED (the container guard's input).
+                // "rq" = what was REQUESTED (staleness only — see [CachedStream]).
+                // Both omitted when unknown; an absent field reads back as null = unknown, never as a pin.
+                e.value.delivered?.let { q -> o.put("q", q.name) }
+                e.value.requested?.let { q -> o.put("rq", q.name) }
+                json.put(e.key, o)
+            }
+            dataStore.edit { it[iad1tya.echo.music.constants.SongUrlCacheBlobKey] = json.toString() }
+        }.onFailure { Timber.tag(TAG).d(it, "persistSongUrlCache failed (non-fatal)") }
+    }
+}
+
+/**
  * FIX B1: on cold start, load the persisted songUrlCache. Only NON-expired entries (with a 60s safety
  * margin) are restored, so we never serve a stale URL; putIfAbsent never clobbers a fresher live resolve.
  * Best-effort, off the main thread; never throws.
@@ -292,6 +325,60 @@ internal fun MusicService.loadPersistedSongUrlCache() {
     // previous (burnt) sessions were served on cold start and produced the first-play 403s before
     // the fresh resolver even ran. SimpMusic always resolves fresh; we do the same.
     Timber.tag(TAG).i("Persisted stream URL restoration disabled (SimpMusic-model: fresh resolve)")
+}
+
+/**
+ * FIX B1 (disabled 2026-08-23): on cold start, load the persisted songUrlCache. See
+ * loadPersistedSongUrlCache().
+ */
+@Suppress("unused")
+internal fun MusicService.loadPersistedSongUrlCacheDisabled() {
+    scope.launch(Dispatchers.IO) {
+        runCatching {
+            val prefs = dataStore.data.first()
+            val blob = prefs[iad1tya.echo.music.constants.SongUrlCacheBlobKey]
+                ?.takeIf { it.isNotBlank() } ?: return@runCatching
+            // The global quality, read from the SAME snapshot as the blob (so it can't race the quality
+            // collector, whose first emit deliberately returns early). It is compared ONLY against what was
+            // REQUESTED ("rq"), never against what was delivered: changing the quality while the service is
+            // dead must drop those entries (nothing clears them otherwise), but a fallback entry — requested
+            // LOSSLESS, delivered Opus — is perfectly good and must SURVIVE. Comparing the delivered quality
+            // here would bin nearly every entry a Hi-Res user has on every cold start = #28's slow first play.
+            // DATA SAVER: compare against the EFFECTIVE quality (forced Opus while ON), so entries
+            // requested at a higher tier are dropped exactly like after a manual quality change —
+            // otherwise a cached Hi-Res URL would keep serving Hi-Res bytes past the switch.
+            val globalQuality = if (prefs[iad1tya.echo.music.constants.DataSaverEnabledKey] == true) {
+                iad1tya.echo.music.constants.AudioQuality.OPUS
+            } else {
+                prefs[AudioQualityKey].toEnum(iad1tya.echo.music.constants.AudioQuality.OPUS)
+            }
+            val json = org.json.JSONObject(blob)
+            val safeNow = System.currentTimeMillis() + 60_000L
+            val keys = json.keys()
+            var restored = 0
+            while (keys.hasNext()) {
+                val k = keys.next()
+                val o = json.optJSONObject(k) ?: continue
+                val u = o.optString("u", "")
+                val e = o.optLong("e", 0L)
+                // A blob written by an older version has neither field: keep them null (UNKNOWN) rather than
+                // guessing. The resolver then falls back to the global audioQuality and the dbFormat container
+                // guard decides — so an OLD blob still serves its URLs (#28 fast path) and can never pin a
+                // replay to a stale quality. No migration, no crash: an unparsable name also degrades to null.
+                val q = o.parseQuality("q")
+                val rq = o.parseQuality("rq")
+                // Drop ONLY what we know was REQUESTED at a quality the user no longer wants. Unknown is kept
+                // on purpose: dropping it would wipe every existing user's cache on the upgrade to this
+                // version and re-create the exact slow-first-play complaint of #28.
+                if (rq != null && rq != globalQuality) continue
+                if (u.isNotEmpty() && e > safeNow) {
+                    songUrlCache.putIfAbsent(k, CachedStream(u, e, delivered = q, requested = rq))
+                    restored++
+                }
+            }
+            Timber.tag(TAG).d("Restored $restored persisted stream URL(s) from DataStore")
+        }.onFailure { Timber.tag(TAG).d(it, "loadPersistedSongUrlCache failed (non-fatal)") }
+    }
 }
 
 /**

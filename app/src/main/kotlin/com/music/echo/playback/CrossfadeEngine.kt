@@ -1548,8 +1548,9 @@ internal fun MusicService.performCrossfadeSwap() {
         }
         // Row 1586: the configured fade, or the stretched blend of a fade-out tier fire (a manual change never stretches).
         val configured = CrossfadePlanning.automaticBlendMs(crossfadeDuration.toLong(), fpRemaining, fadeOutTier = fadeOutBlend)
+        var durOut = CrossfadePlanning.outgoingFadeDurationMs(configured, fpRemaining)
         // Owner 2026-12-17: an outgoing that already started falling during the ready-wait keeps that same ramp.
-        var durOut = outDurMs ?: CrossfadePlanning.outgoingFadeDurationMs(configured, fpRemaining)
+        if (outDurMs != null) durOut = outDurMs
         val durIn = configured
         val curve = try { dataStore.get(CrossfadeCurveKey, 4) } catch (e: Exception) { 4 }
         // NIVEL BASE DEL BLEND = el volumen DEL USUARIO, no el que tuviera el reproductor saliente.
