@@ -15005,10 +15005,13 @@ class MusicService :
             dataSaver = dataSaverEnabled,
             urlOnlyPreload = urlOnlyPreload,
             offline = PlaybackOfflineSession.isActive || dataStore.get(OfflineModeKey, false),
-            networkValidated = runCatching {
-                connectivityManager.activeNetwork?.let { connectivityManager.getNetworkCapabilities(it) }
-                    ?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
-            }.getOrDefault(false),
+            // A VPN or an IPv6-only network carries traffic and never reports VALIDATED (row 284): the screens' reading.
+            networkValidated = iad1tya.echo.music.utils.AutoOfflinePolicy.reachable(
+                online = iad1tya.echo.music.utils.NetworkState.online.value,
+                lackedInternetEpoch = iad1tya.echo.music.utils.NetworkState.lackedInternetEpoch.value,
+                epoch = iad1tya.echo.music.utils.NetworkState.epoch.value,
+                validated = iad1tya.echo.music.utils.NetworkState.validated.value,
+            ),
             videoMode = _videoMode.value,
             songCacheDisabled = iad1tya.echo.music.App.songCacheSizeMb(this) == 0,
         )
