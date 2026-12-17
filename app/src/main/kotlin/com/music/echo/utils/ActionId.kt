@@ -168,6 +168,8 @@ enum class ActionId(val code: String) {
 
     // ── Artist subscribe buttons (the subscribe code itself is not touched here) ──
     ART_SUBSCRIBE("UI.ART.SUBSCRIBE"),
+    ART_DO_NOT_RECOMMEND("UI.ART.NO_RECOMMEND"),
+    ART_DO_NOT_RECOMMEND_CONFIRM("UI.ART.NO_RECOMMEND_OK"),
     ARTMENU_SUBSCRIBE("UI.ARTMENU.SUBSCRIBE"),
     YTARTMENU_SUBSCRIBE("UI.YTARTMENU.SUBSCRIBE"),
     PANE_ARTIST_SUBSCRIBE("UI.PANE.ARTIST_SUBSCRIBE"),

@@ -1,5 +1,9 @@
 package iad1tya.echo.music.ui.newui
 
+import iad1tya.echo.music.ui.component.DefaultDialog
+import androidx.compose.material3.TextButton
+import iad1tya.echo.music.applicationScope
+import kotlinx.coroutines.launch
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
 import iad1tya.echo.music.utils.rememberLeanMode
@@ -976,6 +980,10 @@ fun AuraArtistScreen(
                                     ),
                                 )
                             } else emptyList()
+                            // Row 1608 (owner 2026-12-17): «No recomendar» on a YouTube artist — warns first (the player's
+                            // warning, row 1604), then hides the artist for good and takes back its likes, albums and follow.
+                            var dropLiked by remember { mutableStateOf<Int?>(null) }
+                            val dropId = viewModel.artistId.takeIf { it.startsWith("UC") && !isGuest }
                             AuraArtistEditorialActions(
                                 actions = actions,
                                 subscribed = subscribed,
@@ -983,7 +991,47 @@ fun AuraArtistScreen(
                                     ActionLog.tap(ActionId.ART_SUBSCRIBE)
                                     viewModel.toggleSubscription()
                                 },
+                                onDoNotRecommend = dropId?.let { id ->
+                                    {
+                                        ActionLog.tap(ActionId.ART_DO_NOT_RECOMMEND)
+                                        coroutineScope.launch {
+                                            dropLiked = iad1tya.echo.music.dislike.ArtistDrop.likedSongCount(database, id, artistName.orEmpty())
+                                        }
+                                    }
+                                },
                             )
+                            if (dropId != null) dropLiked?.let { liked ->
+                                DefaultDialog(
+                                    onDismiss = { dropLiked = null },
+                                    title = { Text(text = stringResource(R.string.do_not_recommend)) },
+                                    content = {
+                                        Text(
+                                            text = stringResource(R.string.do_not_recommend_artist_desc) + ". " +
+                                                pluralStringResource(R.plurals.do_not_recommend_drop_artist, liked, liked, artistName.orEmpty()),
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            modifier = Modifier.padding(horizontal = 18.dp),
+                                        )
+                                    },
+                                    buttons = {
+                                        TextButton(onClick = { dropLiked = null }) {
+                                            Text(text = stringResource(android.R.string.cancel))
+                                        }
+                                        TextButton(
+                                            onClick = {
+                                                ActionLog.tap(ActionId.ART_DO_NOT_RECOMMEND_CONFIRM)
+                                                dropLiked = null
+                                                val name = artistName.orEmpty()
+                                                context.applicationScope.launch {
+                                                    iad1tya.echo.music.dislike.DislikeStoreEntryPoint.get(context).dislikeArtist(dropId)
+                                                    iad1tya.echo.music.dislike.ArtistDrop.apply(database, dropId, name)
+                                                }
+                                            },
+                                        ) {
+                                            Text(text = stringResource(android.R.string.ok))
+                                        }
+                                    },
+                                )
+                            }
                         } else Row(
                             modifier = Modifier
                                 .fillMaxWidth()

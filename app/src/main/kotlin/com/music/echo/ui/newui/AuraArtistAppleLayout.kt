@@ -1,5 +1,7 @@
 package iad1tya.echo.music.ui.newui
 
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -306,6 +308,8 @@ internal fun AuraArtistEditorialActions(
     subscribed: Boolean,
     onSubscribe: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Row 1608 (owner 2026-12-17): the round «No recomendar» after Suscribirme; null = not offered. */
+    onDoNotRecommend: (() -> Unit)? = null,
 ) {
     val star = if (subscribed) Icons.Rounded.Star else Icons.Rounded.StarBorder
     val subscribeLabel = stringResource(if (subscribed) R.string.subscribed else R.string.subscribe)
@@ -315,18 +319,36 @@ internal fun AuraArtistEditorialActions(
                 AuraArtistEditorialButton(action.icon, action.label, action.accent, action.onClick, Modifier.fillMaxWidth())
             }
             AuraArtistEditorialButton(star, subscribeLabel, false, onSubscribe, Modifier.fillMaxWidth(), checked = subscribed)
+            if (onDoNotRecommend != null) {
+                AuraArtistEditorialButton(AuraIcons.Block, stringResource(R.string.do_not_recommend), false, onDoNotRecommend, Modifier.fillMaxWidth())
+            }
         }
     } else {
         BoxWithConstraints(modifier.fillMaxWidth()) {
             // A narrow button (a 360 dp phone) drops its icon, so «Suscribirme» keeps the whole word.
             val count = actions.size + 1
-            val buttonWidth = (maxWidth - 8.dp * (count - 1)) / count
+            val roundWidth = if (onDoNotRecommend != null) AuraSpacing.MinTouchTarget + 8.dp else 0.dp
+            val buttonWidth = (maxWidth - roundWidth - 8.dp * (count - 1)) / count
             val showIcon = buttonWidth >= 112.dp * LocalDensity.current.fontScale
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (action in actions) {
                     AuraArtistEditorialButton(action.icon, action.label, action.accent, action.onClick, Modifier.weight(1f), showIcon = showIcon)
                 }
                 AuraArtistEditorialButton(star, subscribeLabel, false, onSubscribe, Modifier.weight(1f), checked = subscribed, showIcon = showIcon)
+                if (onDoNotRecommend != null) {
+                    // Row 1608: a 48 dp circle, the same solid fill; its name is spoken, not written.
+                    val label = stringResource(R.string.do_not_recommend)
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(AuraSpacing.MinTouchTarget)
+                            .clip(CircleShape)
+                            .background(AuraSearchSolidFill)
+                            .clickable(role = Role.Button, onClickLabel = label, onClick = onDoNotRecommend),
+                    ) {
+                        AuraIconGlyph(icon = AuraIcons.Block, contentDescription = label, size = 20.dp, tint = AuraPalette.OnGround)
+                    }
+                }
             }
         }
     }
