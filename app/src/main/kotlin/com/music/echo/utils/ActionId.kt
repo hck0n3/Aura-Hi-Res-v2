@@ -978,11 +978,6 @@ enum class ActionId(val code: String) {
     MOODS_BACK("UI.MOODS.BACK"),
     MOODS_RETRY("UI.MOODS.RETRY"),
 
-    // ── New releases ──
-    NEWREL_ITEM("UI.NEWREL.ITEM"),
-    NEWREL_ITEM_MENU("UI.NEWREL.ITEM_MENU"),
-    NEWREL_BACK("UI.NEWREL.BACK"),
-
     // ── Offline Home ──
     OFFHOME_PLAY_ALL("UI.OFFHOME.PLAY_ALL"),
     OFFHOME_SHUFFLE("UI.OFFHOME.SHUFFLE"),
@@ -1008,14 +1003,6 @@ enum class ActionId(val code: String) {
     ONBGEN_CONTINUE("UI.ONBGEN.CONTINUE"),
     ONBGEN_SKIP("UI.ONBGEN.SKIP"),
     ONBGEN_GENRE("UI.ONBGEN.GENRE"),
-
-    // ── Welcome: Spotify ──
-    ONBSPOT_CONNECT("UI.ONBSPOT.CONNECT"),
-    ONBSPOT_NEXT("UI.ONBSPOT.NEXT"),
-
-    // ── Welcome: Google account ──
-    ONBYT_SYNC("UI.ONBYT.SYNC"),
-    ONBYT_START("UI.ONBYT.START"),
 
     // ── Welcome: permissions (row 872) ──
     WELCOME_PERM_ALLOW("UI.WELCOME.PERM_ALLOW"),
