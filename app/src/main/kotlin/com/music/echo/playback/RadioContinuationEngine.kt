@@ -566,12 +566,6 @@ fun MusicService.startRadioSeamlessly(
                     }
                 }
             }
-            // Recompute the index from the LIVE player at append time (not a stale value captured before the
-            // network fetch), so we never remove items relative to a position that has since moved.
-            // Row 503: an early prime appends after the LAST item (the playing song is the one before it); a normal seed
-            // appends after the playing song, which IS the last.
-            val liveIndex = if (earlyPrime) player.mediaItemCount - 1 else player.currentMediaItemIndex
-            val itemCount = player.mediaItemCount
             // Order FIRST, then decide. orderedByTaste() can return an EMPTY list (e.g. every candidate is a
             // hard-disliked artist), and the old order — remove-then-append — truncated the queue to the
             // current track and appended nothing, leaving the resume seekTo() pointing past the end. Never
@@ -814,6 +808,14 @@ fun MusicService.startRadioSeamlessly(
                 Timber.tag(TAG).i("QUEUE_RACE_GUARD appendSeed aborted stale mine=%d now=%d", seedGeneration, queueGeneration)
                 return false
             }
+            // Recompute the index from the LIVE player at append time (not a stale value captured before the
+            // network fetch), so we never remove items relative to a position that has since moved.
+            // Row 503: an early prime appends after the LAST item (the playing song is the one before it); a normal seed
+            // appends after the playing song, which IS the last.
+            // Read HERE, after the last suspension above (the genre wait, the style gate, the taste order): the song or the queue
+            // may have moved while they ran.
+            val liveIndex = if (earlyPrime) player.mediaItemCount - 1 else player.currentMediaItemIndex
+            val itemCount = player.mediaItemCount
             // Truncate the tail ONLY when playing in order. `liveIndex` is a TIMELINE index, but under
             // shuffle playback follows the shuffle order, so "everything after liveIndex" is an arbitrary
             // slice — not the played tail. Starting a radio from the middle of a shuffled 50-track queue
