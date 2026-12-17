@@ -682,7 +682,8 @@ internal suspend fun MusicService.exactStyleFilter(
         ?: (if (sessionStyles != null) detected.copy(styles = sessionStyles) else detected).copy(excluded = requestTarget?.excluded.orEmpty())
     val override = st.override
     // Owner 2026-12-17: the user's faith correction, else a request for secular music («salsa secular»).
-    val faithOverride = st.faithOverride ?: if (requestTarget?.secular == true) false else null
+    val userFaith = st.faithOverride
+    val faithOverride = userFaith ?: if (requestTarget?.secular == true) false else null
     val target = StyleContinuity.applyOverride(base, override).let { if (faithOverride != null) it.copy(christian = faithOverride) else it }
     // Review 2026-12-17: «No es cristiana» (or a request for secular music) still holds where the gate would stand down because the
     // queue knows neither style nor language — the songs proven Christian leave, as under [secularContext]; nothing else is judged.
@@ -696,7 +697,9 @@ internal suspend fun MusicService.exactStyleFilter(
         st.follow.value = StyleContinuity.Follow(
             detected = base.styles.orEmpty().sorted(),
             applied = target.styles.orEmpty().sorted(),
-            christian = target.christian,
+            // Review 2026-12-17: a correction made or taken back while this batch was working is not undone by it — the batch then
+            // writes nothing about the faith (checked again at every write).
+            christian = if (st.faithOverride == userFaith) target.christian else st.faithOverride ?: st.follow.value?.christian ?: target.christian,
             language = target.language,
             override = override,
         )
@@ -800,8 +803,10 @@ internal suspend fun MusicService.exactStyleFilter(
         ))
     st.writeFor(generation) {
         // Owner 2026-12-17: a batch that started before the user's «No es cristiana» does not bring the faith back.
-        if (faithOverride == false) st.faithSeen = false
-        if (contextFaith) st.faithSeen = true
+        if (st.faithOverride == userFaith) {
+            if (faithOverride == false) st.faithSeen = false
+            if (contextFaith) st.faithSeen = true
+        }
     }
     val batchFaith = items.isNotEmpty() && items.count { provenChristian(it.trackText()) } * 2 >= items.size
     // Row 999 (owner 2026-12-06): only a seed KNOWN to be secular (most of the context's songs, or the song it continues) is secular;
@@ -825,9 +830,13 @@ internal suspend fun MusicService.exactStyleFilter(
         (seedSecular || seedPageSecular) || faithOverride == false
     // Owner 2026-12-16: what the taste order needs to know of the seed (a request keeps its own rules: nothing is recorded).
     if (requested == null) {
-        st.writeFor(generation) { st.seedFaith = if (st.faithSeen) true else if (seedSecular || seedPageSecular) false else st.seedFaith }
-        // Owner 2026-12-17: the user's faith correction stands for the taste order too.
-        if (faithOverride != null) st.writeFor(generation) { st.seedFaith = faithOverride }
+        st.writeFor(generation) {
+            if (st.faithOverride == userFaith) {
+                st.seedFaith = if (st.faithSeen) true else if (seedSecular || seedPageSecular) false else st.seedFaith
+                // Owner 2026-12-17: the user's faith correction stands for the taste order too.
+                if (faithOverride != null) st.seedFaith = faithOverride
+            }
+        }
     }
     // Flags and counts only (AGENTS.md rule 4): why the secular rule did or did not act on this batch.
     Timber.tag(TAG).i(
@@ -1892,9 +1901,12 @@ internal fun MusicService.setExactStyleOverride(override: StyleContinuity.Overri
  */
 internal fun MusicService.setExactFaithOverride(christian: Boolean) {
     val st = exactStyle
-    st.faithOverride = christian
-    st.faithSeen = christian
-    st.seedFaith = christian
-    st.follow.value = st.follow.value?.copy(christian = christian)
+    // Under the gate's own lock ([ExactStyleState.writeFor]): a batch at work writes before all of this or after it, never in between.
+    synchronized(st) {
+        st.faithOverride = christian
+        st.faithSeen = christian
+        st.seedFaith = christian
+        st.follow.value = st.follow.value?.copy(christian = christian)
+    }
     setExactStyleOverride(st.override, teach = false)
 }
