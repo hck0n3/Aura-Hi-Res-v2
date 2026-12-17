@@ -59,6 +59,24 @@ object GenreCache {
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
+    /**
+     * Owner 2026-12-17 («investigar de todas las fuentes posibles»): the genre of the artist's OWN iTunes record
+     * ([iTunesDiscography.fetchArtistRecordGenre]) — a second iTunes opinion for [ArtistFaith] — and the iTunes id it is read by,
+     * kept from the album search. Same keys as [PREFS]; "" = a definitive miss; failures are never stored.
+     */
+    private const val RECORD_PREFS = "artist_itunes_record_genre"
+    private const val ID_PREFS = "artist_itunes_id"
+
+    private fun recordPrefs(context: Context) = context.getSharedPreferences(RECORD_PREFS, Context.MODE_PRIVATE)
+    private fun idPrefs(context: Context) = context.getSharedPreferences(ID_PREFS, Context.MODE_PRIVATE)
+
+    /** Artists whose record lookup FAILED this process; asked again in the next session, like [failedThisSession]. */
+    private val recordFailedThisSession: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    /** artist key → the genre of its own iTunes record; artists not looked up or with none are left out. Off the main thread. */
+    fun artistSnapshot(context: Context): Map<String, String> =
+        recordPrefs(context).all.mapNotNull { (k, v) -> (v as? String)?.takeIf { it.isNotBlank() }?.let { k to it } }.toMap()
+
     private fun healChristianOnce(context: Context) {
         val p = prefs(context)
         if (p.getBoolean(MAJORITY_RULE_HEALED, false)) return
@@ -161,7 +179,10 @@ object GenreCache {
             .filter { it.isNotBlank() && !has(context, it.lowercase()) && it.lowercase() !in failedThisSession }
             .distinctBy { it.lowercase() }
             .take(MAX_BATCH)
-        if (pending.isEmpty()) return@withContext
+        if (pending.isEmpty()) {
+            enrichRecords(context, artistNames, MAX_BATCH)
+            return@withContext
+        }
 
         val sem = Semaphore(4)
         val consecutiveFailures = AtomicInteger(0)
@@ -173,25 +194,60 @@ object GenreCache {
                         // throttle tell. Skipped artists are NOT marked failed: they were never tried.
                         if (consecutiveFailures.get() >= MAX_CONSECUTIVE_FAILURES) return@withPermit null
                         val key = name.lowercase()
-                        val genre = iTunesDiscography.fetchArtistGenre(name)
-                        if (genre == null) {
+                        val answer = iTunesDiscography.fetchArtistGenreAndId(name)
+                        if (answer == null) {
                             failedThisSession.add(key)
                             consecutiveFailures.incrementAndGet()
                             null
                         } else {
                             consecutiveFailures.set(0)
-                            key to genre
+                            Triple(key, answer.genre, answer.artistId)
                         }
                     }
                 }
             }.awaitAll().filterNotNull()
         }
-        if (results.isEmpty()) return@withContext
-        // Persist ALL results in ONE SharedPreferences commit instead of one apply() fsync per artist.
-        // Blank values are DEFINITIVE misses cached as "unknown" so they aren't refetched; failures never
-        // reach this point.
-        prefs(context).edit().also { e ->
-            results.forEach { (key, genre) -> e.putString(key, genre) }
-        }.apply()
+        if (results.isNotEmpty()) {
+            // Persist ALL results in ONE SharedPreferences commit instead of one apply() fsync per artist.
+            // Blank values are DEFINITIVE misses cached as "unknown" so they aren't refetched; failures never
+            // reach this point.
+            prefs(context).edit().also { e ->
+                results.forEach { (key, genre, _) -> e.putString(key, genre) }
+            }.apply()
+            idPrefs(context).edit().also { e ->
+                results.forEach { (key, _, id) -> if (id != null) e.putString(key, id) }
+            }.apply()
+        }
+        enrichRecords(context, artistNames, MAX_BATCH - pending.size)
+    }
+
+    /**
+     * Owner 2026-12-17: the artists' own iTunes records ([artistSnapshot]) for [artistNames] whose album search gave an id and whose
+     * record is not known yet — inside the same burst as [enrich]: at most [room] lookups (what its searches left of [MAX_BATCH]),
+     * one at a time, the ones whose albums say Christian first (the case a salsero's one Christian album decided before). Stops
+     * after [MAX_CONSECUTIVE_FAILURES] failures in a row; a failure is not stored.
+     */
+    private suspend fun enrichRecords(context: Context, artistNames: List<String>, room: Int) {
+        if (room <= 0) return
+        val ids = idPrefs(context)
+        val records = recordPrefs(context)
+        val albums = prefs(context)
+        val pending = artistNames.map { it.trim().lowercase() }.distinct()
+            .filter { it.isNotBlank() && !records.contains(it) && it !in recordFailedThisSession }
+            .mapNotNull { key -> ids.getString(key, null)?.takeIf { it.isNotBlank() }?.let { key to it } }
+            .sortedByDescending { (key, _) -> albums.getString(key, null)?.let { it.isNotBlank() && GenreLane.isChristianGenre(it) } == true }
+            .take(room)
+        var failures = 0
+        for ((key, id) in pending) {
+            if (failures >= MAX_CONSECUTIVE_FAILURES) return
+            val genre = iTunesDiscography.fetchArtistRecordGenre(id)
+            if (genre == null) {
+                recordFailedThisSession.add(key)
+                failures++
+            } else {
+                failures = 0
+                records.edit().putString(key, genre).apply()
+            }
+        }
     }
 }

@@ -207,6 +207,16 @@ object iTunesDiscography {
      *                         genre".
      */
     suspend fun fetchArtistGenre(artistName: String, country: String = "us"): String? =
+        fetchArtistGenreAndId(artistName, country)?.genre
+
+    /**
+     * Owner 2026-12-17 («investigar de todas las fuentes posibles»): [fetchArtistGenre]'s answer ([genre], same contract) and the iTunes
+     * id of the artist those albums belong to ([artistId]: the one [majorityArtistId] finds; null when none), from the same request,
+     * so the artist's own record can be read later ([fetchArtistRecordGenre]). Null = FAILURE, as [fetchArtistGenre].
+     */
+    data class ArtistGenreAnswer(val genre: String, val artistId: String?)
+
+    suspend fun fetchArtistGenreAndId(artistName: String, country: String = "us"): ArtistGenreAnswer? =
         runCatching {
             val response = client.get("https://itunes.apple.com/search") {
                 parameter("term", artistName)
@@ -232,9 +242,45 @@ object iTunesDiscography {
                     primaryGenre = o["primaryGenreName"]?.jsonPrimitive?.contentOrNull,
                 )
             }
-            majorityGenre(filterHomonyms(hits))
-                ?: "" // iTunes genuinely answered and knows no genre of THIS artist -> definitive miss
+            val own = filterHomonyms(hits)
+            ArtistGenreAnswer(
+                majorityGenre(own)
+                    ?: "", // iTunes genuinely answered and knows no genre of THIS artist -> definitive miss
+                majorityArtistId(own),
+            )
         }.getOrNull()
+
+    /** The iTunes artist id most of [hits] carry; null when none carries one or two share the most (never a guess). Pure. */
+    internal fun majorityArtistId(hits: List<ItunesAlbumHit>): String? {
+        val counts = hits.mapNotNull { it.artistId?.takeIf(String::isNotBlank) }.groupingBy { it }.eachCount()
+        val top = counts.values.maxOrNull() ?: return null
+        return counts.filterValues { it == top }.keys.singleOrNull()
+    }
+
+    /**
+     * Owner 2026-12-17: the primary genre of the artist's OWN iTunes record (`lookup?id=`), a second iTunes opinion next to the
+     * albums' majority — measured 2026-12-17: Elvis Crespo's record says «Latin». Same contract as [fetchArtistGenre]: a genre;
+     * "" when iTunes answered and has no such artist or no genre for it; null on a FAILURE (never cache null).
+     */
+    suspend fun fetchArtistRecordGenre(artistId: String, country: String = "us"): String? =
+        runCatching {
+            val response = client.get("https://itunes.apple.com/lookup") {
+                parameter("id", artistId)
+                parameter("country", country)
+            }
+            if (!response.status.isSuccess()) return@runCatching null
+            parseArtistRecordGenre(response.bodyAsText(), artistId)
+        }.getOrNull()
+
+    /** Pure: the artist record's genre in a lookup body ("" when none); null when the body has no `results` array. */
+    internal fun parseArtistRecordGenre(body: String, artistId: String): String? {
+        val results = runCatching { json.parseToJsonElement(body).jsonObject["results"]?.jsonArray }.getOrNull() ?: return null
+        val record = results.firstOrNull { el ->
+            val o = runCatching { el.jsonObject }.getOrNull()
+            o?.get("wrapperType")?.jsonPrimitive?.contentOrNull == "artist" && o["artistId"]?.jsonPrimitive?.contentOrNull == artistId
+        } ?: return ""
+        return record.jsonObject["primaryGenreName"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+    }
 
     /**
      * The genre most of [hits] carry, null when none carries one. On a tie a non-Christian genre wins ([GenreLane.isChristianGenre]),
