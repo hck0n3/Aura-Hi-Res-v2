@@ -208,7 +208,7 @@ class BackupRestoreViewModel @Inject constructor(
         // process never keeps running with a closed, unusable database.
         var dbClosedForRestore = false
         runCatching {
-            Timber.tag("RESTORE").i("Starting restore from URI: $uri")
+            Timber.tag("RESTORE").i("Starting restore from URI: %s://%s", uri.scheme, uri.authority) // no file path/name in the shared log
 
             // ---- 1. EXTRACT every entry to a private temp file (nothing live is touched yet) ----
             context.applicationContext.contentResolver.openInputStream(uri)?.use { raw ->
