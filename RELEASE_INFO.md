@@ -1,8 +1,12 @@
-# Aura Hi-Res v2.0.76-beta7 — «No me gusta» a la vista y «No recomendar»
+# Aura Hi-Res v2.0.76-beta8 — Aura abre y responde más rápido
 
 Sobre la 2.0.75. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Beta 7 — lo nuevo
+## Beta 8 — lo nuevo
+
+- 1. **Más rápida desde el primer toque:** Aura trae una guía que le dice a tu móvil qué partes preparar de antemano, así el inicio, el reproductor, la búsqueda y Ajustes responden más fluidos desde la primera vez.
+
+## Beta 7
 
 - 1. **«No me gusta» a la vista:** un pulgar abajo junto al corazón del reproductor; al tocarlo eliges entre «No me gusta» (solo esa canción) y «No recomendar» (el artista), con lo que hace cada uno.
 - 2. **«No recomendar»:** desde el reproductor o la página del artista; te avisa antes y luego deja de recomendarte ese artista, quita sus me gusta y te desuscribe en Aura y en tu cuenta de YouTube.
