@@ -26,16 +26,33 @@ object SeedArtistStudy {
 
     private fun prefs(context: Context) = context.getSharedPreferences(iad1tya.echo.music.utils.GuestProfile.prefsName(PREFS), Context.MODE_PRIVATE)
 
+    /**
+     * Review 2026-12-17 (row 1616): a Christian mark written before the whole-word and four-title rules lasted [CHRISTIAN_TTL_MS], and a
+     * later reading that says nothing never removes one ([record]). Once per profile those marks and the reading times are dropped, so
+     * each seed artist's page is read again under the current rules. A Boolean: every other value here is a Long.
+     */
+    private const val RULES_HEALED = "#christian_rules_v1"
+
+    @Synchronized
+    private fun healed(context: Context): android.content.SharedPreferences {
+        val p = prefs(context)
+        if (!p.getBoolean(RULES_HEALED, false)) {
+            p.edit().also { e -> p.all.keys.filter { it.startsWith(CHRISTIAN) || it.startsWith(READ_AT) }.forEach { e.remove(it) } }
+                .putBoolean(RULES_HEALED, true).apply()
+        }
+        return p
+    }
+
     /** Pure: whether something stored at [at] is still younger than [ttl] at [now]. */
     fun fresh(at: Long?, now: Long, ttl: Long = TTL_MS): Boolean = at != null && now - at in 0 until ttl
 
     /** Whether [browseId]'s page was read less than [TTL_MS] ago. Off the main thread. */
     fun isFresh(context: Context, browseId: String, now: Long = System.currentTimeMillis()): Boolean =
-        fresh(prefs(context).getLong(READ_AT + browseId, -1L).takeIf { it >= 0 }, now)
+        fresh(healed(context).getLong(READ_AT + browseId, -1L).takeIf { it >= 0 }, now)
 
     /** artist key → true for the seed artists whose page said, less than [CHRISTIAN_TTL_MS] ago, that they are Christian. */
     fun christianSnapshot(context: Context, now: Long = System.currentTimeMillis()): Map<String, Boolean> =
-        prefs(context).all.mapNotNull { (k, v) ->
+        healed(context).all.mapNotNull { (k, v) ->
             if (k.startsWith(CHRISTIAN) && fresh(v as? Long, now, CHRISTIAN_TTL_MS)) k.removePrefix(CHRISTIAN) to true else null
         }.toMap()
 
@@ -44,7 +61,7 @@ object SeedArtistStudy {
      * (owner 2026-12-16, Elvis Crespo → música cristiana): a secular seed known from its own page, not only from iTunes.
      */
     fun secularSnapshot(context: Context, now: Long = System.currentTimeMillis()): Map<String, Boolean> =
-        prefs(context).all.mapNotNull { (k, v) ->
+        healed(context).all.mapNotNull { (k, v) ->
             if (k.startsWith(SECULAR) && fresh(v as? Long, now, CHRISTIAN_TTL_MS)) k.removePrefix(SECULAR) to true else null
         }.toMap()
 
@@ -55,11 +72,11 @@ object SeedArtistStudy {
      */
     @Synchronized
     fun record(context: Context, browseId: String, artist: String, christian: Boolean?, now: Long = System.currentTimeMillis()) {
-        val p = prefs(context)
+        val p = healed(context)
         val edit = p.edit()
         p.all.forEach { (k, v) ->
             val ttl = if (k.startsWith(CHRISTIAN) || k.startsWith(SECULAR)) CHRISTIAN_TTL_MS else TTL_MS
-            if (!fresh(v as? Long, now, ttl)) edit.remove(k)
+            if (k != RULES_HEALED && !fresh(v as? Long, now, ttl)) edit.remove(k)
         }
         edit.putLong(READ_AT + browseId, now)
         if (christian != null) ArtistStyleMemory.key(artist)?.let { key ->
