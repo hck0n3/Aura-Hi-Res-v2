@@ -311,6 +311,8 @@ class MainActivity : ComponentActivity() {
     companion object {
         /** Fresh review (row 1096): the longest a fling holds the high refresh rate without reporting its end. */
         private const val FLING_HOLD_MAX_MS = 8_000L
+        /** Owner 2026-12-17: how long the launch image takes to fade out over the app's first frame. */
+        private const val SPLASH_EXIT_FADE_MS = 350L
         private const val ACTION_SEARCH = "iad1tya.echo.music.action.SEARCH"
         private const val ACTION_LIBRARY = "iad1tya.echo.music.action.LIBRARY"
         // Quick Settings recognition tile opens the app straight to the Recognition screen.
@@ -767,7 +769,20 @@ class MainActivity : ComponentActivity() {
     @SuppressLint("UnusedMaterial3ScaffoldPaddingParameter")
     @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
-        installSplashScreen()
+        // Owner 2026-12-17: the launch image must not hang and then vanish; it fades out over the app's first frame,
+        // so the app comes in while the image goes. remove() runs on end and on cancel (a cancel also ends).
+        installSplashScreen().setOnExitAnimationListener { provider ->
+            var removed = false
+            provider.view.animate()
+                .alpha(0f)
+                .setDuration(SPLASH_EXIT_FADE_MS)
+                .setListener(object : android.animation.AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(animation: android.animation.Animator) {
+                        if (!removed) { removed = true; provider.remove() }
+                    }
+                })
+                .start()
+        }
         super.onCreate(savedInstanceState)
         iad1tya.echo.music.utils.MemoryReport.onActivityCreated(this) // row 949: weak count of instances, for the MEM line
         pendingListenInvite = savedInstanceState?.getString(STATE_PENDING_LISTEN_INVITE)
