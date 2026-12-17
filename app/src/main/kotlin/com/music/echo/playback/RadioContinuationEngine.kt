@@ -437,6 +437,10 @@ fun MusicService.startRadioSeamlessly(
         // whole gate; session no-repeat, dislikes and the genre/language ordering (which only sinks) stay on at
         // every level.
         var relaxLevel = 0
+        // A source that threw or got no answer, and a source that handed over songs our own filters then emptied: only the
+        // first is worth the timed retries below (waiting does not change what our filters remove).
+        var sourceFailed = false
+        var sourceAnswered = false
         suspend fun appendSeed(
             rawItems: List<MediaItem>,
             // Owner log 2026-10-05 — candidate id → the lane of the pattern seed that brought it
@@ -448,6 +452,7 @@ fun MusicService.startRadioSeamlessly(
             // would only fail, toast and skip. An empty result is the normal "this source gave nothing".
             val playableItems = rawItems.filterNot { iad1tya.echo.music.utils.UnavailableSongs.isUnavailable(it.mediaId) }
             if (playableItems.isEmpty()) return false
+            sourceAnswered = true
             // Ronda 10 — see [radioOriginContextId]'s own doc comment. Hard-drop, same strength as
             // maybeLoadMoreQueuePages' own sessionPlayedIds filter: a persistent, cross-restart
             // "already served after THIS collection" memory. Never below 1 candidate collapses the
@@ -872,6 +877,7 @@ fun MusicService.startRadioSeamlessly(
         // without its message (it can carry a URL / video id — AGENTS.md rule 4) and falls through as before.
         fun radioSourceFailed(source: String, e: Throwable): Boolean {
             if (e is CancellationException) throw e
+            sourceFailed = true
             Timber.tag(TAG).w("RADIO_SOURCE %s failed: %s", source, privacySafeSummary(e))
             return false
         }
@@ -946,8 +952,10 @@ fun MusicService.startRadioSeamlessly(
             val nextResult = withContext(Dispatchers.IO) {
                 YouTube.next(WatchEndpoint(videoId = seed)).getOrNull()
             }
+            if (nextResult == null) sourceFailed = true
             val relatedEndpoint = nextResult?.relatedEndpoint ?: return@runCatching false
             val relatedPage = withContext(Dispatchers.IO) { YouTube.related(relatedEndpoint).getOrNull() }
+            if (relatedPage == null) sourceFailed = true
             val items = relatedPage?.songs.orEmpty()
                 .filter { it.id != seed && it.id != currentMediaId }
                 .map { it.toMediaItem() }
@@ -987,7 +995,10 @@ fun MusicService.startRadioSeamlessly(
             contextSteerActive = false
             val page = withContext(Dispatchers.IO) {
                 YouTube.home(params = moodParams).getOrNull()
-            } ?: return@runCatching false
+            } ?: run {
+                sourceFailed = true
+                return@runCatching false
+            }
             val items = page.sections
                 .flatMap { it.items }
                 .filterIsInstance<SongItem>()
@@ -1193,9 +1204,9 @@ fun MusicService.startRadioSeamlessly(
                     runCatching {
                         YouTubeQueue(endpoint = WatchEndpoint(videoId = sv)).getInitialStatus()
                             .items.filter { it.mediaId != sv && it.mediaId != currentMediaId }.take(perSeedCap)
-                    }.getOrDefault(emptyList())
+                    }.getOrNull()
                 }
-            }
+            }.also { pages -> if (pages.any { it == null }) sourceFailed = true }.map { it.orEmpty() }
             // Round-robin MERGE so no single seed dominates; dedupe by id. Visit EVERY position up to the
             // longest page (never break early on a no-add pass) so a unique item after an intra-page duplicate
             // is not stranded. mediaId is non-null (media3 @NonNull).
@@ -1393,13 +1404,19 @@ fun MusicService.startRadioSeamlessly(
             if (!appended) relaxLevel = 0
         }
         if (!appended) appended = trySources()
+        // The waits are for a source that failed or went unanswered. When the sources answered and our own filters emptied
+        // every batch, the same round after 2.5 s and 5 s gives the same nothing: the relaxed rounds run at once.
         if (!appended && !artistLockExhausted) {
-            kotlinx.coroutines.delay(2500)
-            appended = trySources()
+            if (sourceFailed || !sourceAnswered) {
+                kotlinx.coroutines.delay(2500)
+                appended = trySources()
+            }
         }
         if (!appended && !artistLockExhausted) {
-            kotlinx.coroutines.delay(5000)
-            appended = trySources()
+            if (sourceFailed || !sourceAnswered) {
+                kotlinx.coroutines.delay(5000)
+                appended = trySources()
+            }
         }
         // Nothing worked with every filter on: loosen OUR OWN filters step by step (see [relaxLevel]) before
         // giving up, so the smart queue still continues the list instead of ending it.
