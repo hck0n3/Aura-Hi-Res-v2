@@ -46,6 +46,7 @@ adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d "file
 adb logcat -c || true
 # Row 1613: the 2026-12-17 run lost the emulator ~1 min into the journey; `adb logcat -d` then waited for the device until the
 # job's 180-min limit, with no log. The log is now written live, and every adb call after the journey has its own limit.
+free -m || true
 adb logcat -v threadtime > "$OUT/logcat-live.txt" 2>&1 &
 LOGCAT_PID=$!
 timeout 5400 adb shell am instrument -w \
@@ -57,7 +58,10 @@ cat "$OUT/instrument.txt"
 kill "$LOGCAT_PID" 2>/dev/null || true
 if ! timeout 60 adb wait-for-device; then
   echo "::error::the emulator went away during the capture (see logcat-live.txt)"
-  tail -n 80 "$OUT/logcat-live.txt" || true
+  tail -n 20 "$OUT/logcat-live.txt" || true
+  # Row 1613: the emulator's own process ended (port 5554 refused); the host's memory and kernel say whether it was killed.
+  free -m || true
+  sudo dmesg 2>/dev/null | grep -iE "oom|killed process|qemu|emulator" | tail -n 20 || true
   exit 1
 fi
 timeout 120 adb logcat -d -v threadtime > "$OUT/logcat.txt" 2>&1 || true
