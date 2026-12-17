@@ -404,7 +404,7 @@ internal fun MusicService.radioSeedTitleIsChristian(): Boolean {
         runCatching { iad1tya.echo.music.playlistimport.MusicRequestIntent.parse(title) }.getOrNull()
     }
     return if (intent == null || (intent.excludedStyles.isEmpty() && intent.excludedTerms.none { GenreLane.laneOf(it) == GenreLane.CHRISTIAN })) {
-        GenreLane.laneOf(title) == GenreLane.CHRISTIAN
+        iad1tya.echo.music.reco.SeedArtistStudy.ownWordsChristian(title)
     } else {
         intent.christian
     }

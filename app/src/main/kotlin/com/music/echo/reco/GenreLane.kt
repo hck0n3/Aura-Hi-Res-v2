@@ -31,6 +31,22 @@ object GenreLane {
         "el culto", "coritos", "avivamiento", "pentecostal", "gloria a dios", "gloria e' dios", "gloria e’ dios",
     )
 
+    // Owner (2026-12-17, «Palabras completas»): a marker starts at a word start («Adiós es» is not «dios es», «Cristopher» is not
+    // «cristo»); these stems also match the words they begin («cristiana», «evangélico», «Dios está»). Every other marker is a whole
+    // word or phrase, plural allowed («salmos», not «salmón»).
+    private val CHRISTIAN_PREFIX_MARKERS = setOf("cristian", "christian", "evangélic", "evangelic", "dios es")
+
+    // Owner (2026-12-17, «Solo con otra señal»): words secular songs also sing (Cohen's «Hallelujah», «Aleluya», «tu presencia» in a
+    // love song) count only with another Christian marker — which already decides alone, so they are left out of the match.
+    private val CHRISTIAN_AMBIGUOUS_MARKERS = setOf("aleluya", "hallelujah", "tu presencia")
+
+    private val CHRISTIAN_MARKER_PATTERN = Regex(
+        CHRISTIAN_MARKERS.map { it.trim() }.filter { it !in CHRISTIAN_AMBIGUOUS_MARKERS }.distinct()
+            .joinToString("|", prefix = "(?<![\\p{L}\\p{N}])(?:", postfix = ")") { m ->
+                Regex.escape(m) + if (m in CHRISTIAN_PREFIX_MARKERS) "" else "(?:s|es)?(?![\\p{L}\\p{N}])"
+            },
+    )
+
     /**
      * Ronda 11 (dueño, 2026-09-27): *"si el artista que estoy escuchando es cristiano, que también se
      * mantenga el género más su religión; y si no tiene religión, que se mantenga con música de acuerdo
@@ -74,7 +90,7 @@ object GenreLane {
     fun laneOf(vararg parts: String?): String? {
         val t = normalize(parts.joinToString(" "))
         if (t.isBlank()) return null
-        if (CHRISTIAN_MARKERS.any { t.contains(it) }) return CHRISTIAN
+        if (CHRISTIAN_MARKER_PATTERN.containsMatchIn(t)) return CHRISTIAN
         return null
     }
 

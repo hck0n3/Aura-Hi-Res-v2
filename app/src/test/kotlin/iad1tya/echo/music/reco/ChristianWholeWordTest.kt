@@ -1,0 +1,50 @@
+package iad1tya.echo.music.reco
+
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Owner (2026-12-17): a secular salsa seed showed «Siguiendo: Salsa · cristiana». Approved fixes: «Palabras completas» (a Christian
+ * marker never matches inside another word) and «Solo con otra señal» (aleluya / hallelujah / tu presencia alone prove nothing).
+ */
+class ChristianWholeWordTest {
+
+    @Test
+    fun `a marker inside another word is not Christian`() {
+        assertNull(GenreLane.laneOf("Adiós es lo que queda"))
+        assertNull(GenreLane.laneOf("Salmón"))
+        assertNull(GenreLane.laneOf("Cristopher"))
+    }
+
+    @Test
+    fun `whole words, plurals and stems still are`() {
+        assertEquals(GenreLane.CHRISTIAN, GenreLane.laneOf("Salmo 23"))
+        assertEquals(GenreLane.CHRISTIAN, GenreLane.laneOf("Salmos"))
+        assertEquals(GenreLane.CHRISTIAN, GenreLane.laneOf("Dios es bueno"))
+        assertEquals(GenreLane.CHRISTIAN, GenreLane.laneOf("Salsa cristiana"))
+        assertEquals(GenreLane.CHRISTIAN, GenreLane.laneOf("Música evangélica"))
+        assertEquals(GenreLane.CHRISTIAN, GenreLane.laneOf("Jesús es mi rey"))
+    }
+
+    @Test
+    fun `an ambiguous word counts only with another Christian signal`() {
+        assertNull(GenreLane.laneOf("Aleluya"))
+        assertNull(GenreLane.laneOf("Hallelujah"))
+        assertNull(GenreLane.laneOf("En tu presencia"))
+        assertEquals(GenreLane.CHRISTIAN, GenreLane.laneOf("Aleluya, Cristo vive"))
+    }
+
+    @Test
+    fun `a queue title that only names an artist does not make the queue Christian`() {
+        assertFalse(SeedArtistStudy.ownWordsChristian("Éxitos de Christian Nodal"))
+        assertTrue(SeedArtistStudy.ownWordsChristian("Éxitos de salsa cristiana"))
+        val gate = File("src/main/kotlin/com/music/echo/playback/ExactStyleGate.kt").readText()
+        val body = gate.substringAfter("fun MusicService.radioSeedTitleIsChristian(): Boolean {").substringBefore("\n}\n")
+        assertTrue(body.contains("SeedArtistStudy.ownWordsChristian(title)"))
+        assertFalse(body.contains("GenreLane.laneOf(title)"))
+    }
+}
