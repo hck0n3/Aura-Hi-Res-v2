@@ -496,6 +496,17 @@ object CipherDeobfuscator {
         return true
     }
 
+    /**
+     * Playback rescue (owner 2026-12-17, only on the user's tap): drops the cipher WebView and what was learnt about it
+     * (the renderer-death backoff and row 945's proven-unusable skip). Builds nothing (rows 330/337): the next song that
+     * needs sig/n builds it, as on a cold start.
+     */
+    suspend fun resetForRescue() = deobfuscateMutex.withLock {
+        closeWebView()
+        rendererRecoveryPolicy.onSuccess()
+        unusableCipher.clear()
+    }
+
     private suspend fun closeWebView() {
         Timber.tag(TAG).d("closeWebView: existing=${cipherWebView != null}")
         withContext(Dispatchers.Main) {

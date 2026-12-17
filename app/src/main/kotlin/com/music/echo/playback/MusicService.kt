@@ -5542,6 +5542,37 @@ class MusicService :
     }
 
     /**
+     * Playback rescue (owner 2026-12-17, «botón de pánico»). Main thread, only on the user's tap. As [forgetLinksOfOldNetwork]:
+     * the cached links of every song but the loaded one are forgotten (its entry is its container lock, rows 40 and 828), with
+     * the refusals kept here, and every song gets its retries back. The bytes, the downloads and the unavailable-songs list are
+     * not touched. Returns the last song that failed (else the loaded one) for the rescue's test.
+     */
+    fun forgetLinksForRescue(): String? {
+        freshLinkRefusals.clear()
+        val keep = player.currentMediaItem?.mediaId
+        val before = songUrlCache.size
+        songUrlCache.keys.removeAll { it != keep && it != "yt-video-$keep" }
+        if (songUrlCache.size != before) persistSongUrlCache()
+        currentMediaIdRetryCount.clear()
+        Timber.tag(TAG).i("RESCUE links_forgotten=%d", before - songUrlCache.size)
+        return recentlyFailedSongs.lastOrNull() ?: keep
+    }
+
+    /**
+     * Playback rescue, main thread, after its test song played: the loaded song had stopped on an error, so its link is dropped
+     * and it is prepared again, as row 828's retry does (the bytes stay). False when it was not in error. Play/pause is left
+     * as it was.
+     */
+    fun reloadFailedSongForRescue(): Boolean {
+        if (player.playerError == null) return false
+        val id = player.currentMediaItem?.mediaId ?: return false
+        songUrlCache.remove(id)
+        player.prepare()
+        Timber.tag(TAG).i("RESCUE reloaded=true")
+        return true
+    }
+
+    /**
      * Main thread. Real proof the network works while the queue is parked (no session to end): the queue goes back — not while
      * the manual switch is on (owner 2026-12-06: it stays parked until the switch goes off, [onManualOfflineSwitchedOff]).
      */

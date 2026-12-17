@@ -28,6 +28,9 @@ class PoTokenGenerator {
     }
     private var webViewBadImpl = false // whether the system has a bad WebView implementation
 
+    /** Playback rescue (owner 2026-12-17): the WebView was found broken, which lasts until the app is closed. Read only. */
+    val webViewBroken: Boolean get() = webViewBadImpl
+
     private val webPoTokenGenLock = Mutex()
     private var webPoTokenSessionId: String? = null
     private var webPoTokenStreamingPot: String? = null

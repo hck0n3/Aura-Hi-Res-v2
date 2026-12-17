@@ -185,6 +185,12 @@ object EjsNTransformSolver {
         }
     }
 
+    /** Playback rescue (owner 2026-12-17, only on the user's tap): the solver is closed and may be built again at once. */
+    suspend fun resetForRescue() {
+        close()
+        lastCreateFailureAtMs = -CREATE_FAILURE_BACKOFF_MS
+    }
+
     // ── Idle release (audit 2026-10-20, battery/heat) ─────────────────────────────────────────────────────────
     // A working solver used to live up to SOLVER_MAX_AGE_MS (6 h) after its last use: a WebView with the multi-MB
     // preprocessed player.js loaded plus its share of the Chromium renderer process, kept resident for hours of

@@ -459,8 +459,32 @@ object YTPlayerUtils {
      * immediately, never throws. The video id is arbitrary (the sts is a per-player-version constant).
      */
     fun prewarmSignatureTimestamp() {
-        runCatching { signatureTimestampAsync("dQw4w9WgXcQ") }
+        runCatching { signatureTimestampAsync(PLACEHOLDER_VIDEO_ID) }
     }
+
+    /** The id [prewarmSignatureTimestamp] asks with; also the playback rescue's test song when no song of the user's is at hand. */
+    internal const val PLACEHOLDER_VIDEO_ID = "dQw4w9WgXcQ"
+
+    // ==================== PLAYBACK RESCUE (owner 2026-12-17, «botón de pánico») ====================
+    // Only on the user's tap (PlaybackRescueRunner). Nothing here touches the account, a cookie, the unavailable-songs list,
+    // the song cache or a download.
+
+    /** What this process learnt about refused links is forgotten: the next resolve of every song asks every source again. */
+    fun forgetRefusalsForRescue() {
+        ClientRefusals.clearAll()
+        NewPipeRefusals.forgetAll()
+        synchronized(newPipeMemo) { newPipeMemo.clear() }
+    }
+
+    /** The system WebView was found broken ([PoTokenGenerator]): web tokens stay off until the app is closed and opened again. */
+    val webViewBrokenForProcess: Boolean get() = poTokenGenerator.webViewBroken
+
+    /**
+     * The link of a resolve, asked for the way the player asks ([validateStatus]). True only when the media bytes came:
+     * a resolve also succeeds on a check the network left in doubt (row 1540) and on the extractor rescue, which is not checked.
+     * Blocking: off the main thread.
+     */
+    fun linkPlays(data: PlaybackData): Boolean = validateStatus(data.streamUrl, MAIN_CLIENT.userAgent) == LinkCheck.OK
 
     
     // 2026-08-23: rebuilt on the working SimpMusic fingerprint (see YouTubeClient.kt). The old
@@ -2403,6 +2427,14 @@ object YTPlayerUtils {
         /** Row 1584: a new network gives a new IP; what was learnt on the old one is forgotten. */
         fun forgetDemotion() {
             demotedUntil = 0L
+        }
+
+        /** Playback rescue (owner 2026-12-17, the user's tap): every refusal kept here is forgotten. */
+        fun forgetAll() {
+            demotedUntil = 0L
+            lastRefusalAt.clear()
+            skipUntil.clear()
+            retrySkipUntil.clear()
         }
 
         fun note(videoId: String, nowMs: Long = SystemClock.elapsedRealtime()) {
