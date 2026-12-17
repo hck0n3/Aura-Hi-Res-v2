@@ -1159,7 +1159,9 @@ internal suspend fun MusicService.exactStyleFilter(
                 iad1tya.echo.music.edge.EdgeJudge.Song(title, t.primary.orEmpty())
             }
         val asked = doubtful.map { i -> all[i].let { mi -> iad1tya.echo.music.edge.EdgeJudge.Song(mi.metadata?.title ?: mi.mediaMetadata.title?.toString().orEmpty(), mi.trackText().primary.orEmpty()) } }
-        val kept = iad1tya.echo.music.edge.EdgeClient.judgeQueue(
+        // Not while the music is stopped at the end of the queue waiting for this batch (or the user pressed Next into it): the
+        // AI's answer can take seconds, and the local second opinion below stands in for it.
+        val kept = if (resumeAfterSeed || advanceIntoRadioRequested) null else iad1tya.echo.music.edge.EdgeClient.judgeQueue(
             context, asked, gateTarget.styles.orEmpty().sorted(), gateTarget.language, gateTarget.christian,
         )
         if (kept == null) {
