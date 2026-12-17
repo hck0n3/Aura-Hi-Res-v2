@@ -42,6 +42,7 @@ import javax.inject.Inject
 class SeasonalHomeViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val database: MusicDatabase,
+    private val dislikeStore: iad1tya.echo.music.dislike.DislikeStore,
 ) : ViewModel() {
 
     class Shelf(val season: SeasonalShelf.Season, val playlists: List<PlaylistItem>)
@@ -59,7 +60,7 @@ class SeasonalHomeViewModel @Inject constructor(
         if (loading?.isActive == true || loadedDay == day) return
         loading = viewModelScope.launch(Dispatchers.IO) {
             _shelf.value = try {
-                today(day).also { loadedDay = day }
+                today(day).also { loadedDay = day }?.let { withoutDisliked(it) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -67,6 +68,21 @@ class SeasonalHomeViewModel @Inject constructor(
                 null
             }
         }
+    }
+
+    /** A list with «No recomendar» (or by an artist with it) stays off the shelf, also when it comes back from the day's file. */
+    private suspend fun withoutDisliked(shelf: Shelf): Shelf? {
+        val disliked = try {
+            dislikeStore.snapshot()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return shelf
+        }
+        val kept = shelf.playlists.filterNot { list ->
+            list.id in disliked.playlists || list.author?.id?.let { it in disliked.artists } == true
+        }
+        return if (kept.isEmpty()) null else Shelf(shelf.season, kept)
     }
 
     private suspend fun today(today: LocalDate): Shelf? = cacheMutex.withLock {

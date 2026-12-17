@@ -428,7 +428,13 @@ internal object AuraTopPicksSource {
             async {
                 runCatching { YouTube.next(WatchEndpoint(playlistId = item.id.removePrefix("VL"))).getOrNull()?.items }.getOrNull().orEmpty()
             }
-        }.awaitAll().flatten().distinctBy { it.id }
+        }.awaitAll().flatten().distinctBy { it.id }.let { songs ->
+            // «No me gusta» / «No recomendar» (the song, its artists, its album) never plays from a mood either.
+            val disliked = appContext?.let { runCatching { DislikeStoreEntryPoint.get(it).snapshot() }.getOrNull() } ?: return@let songs
+            songs.filterNot { song ->
+                DislikeMatch.isDisliked(disliked, song.id, song.artists.map { it.id }, song.album?.id, song.title, song.artists.firstOrNull()?.name)
+            }
+        }
         val fitting = tasteFitting(found, database)
         val songs = (if (fitting.size >= MIN_FILTERED_QUEUE) fitting else found).shuffled().take(MOOD_QUEUE)
         if (songs.isEmpty()) null else ListQueue(title = title, items = songs.map { it.toMediaItem() })
