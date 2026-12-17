@@ -1839,6 +1839,7 @@ class HomeViewModel @Inject constructor(
             ytmShelves = ytmShelves.value,
             allLocalItems = allLocalItems.value,
             allYtItems = allYtItems.value,
+            tasteProfile = tasteProfile,
         )
     }
 
@@ -1888,6 +1889,7 @@ class HomeViewModel @Inject constructor(
             val ytmShelves: YtmHomeShelves?,
             val allLocalItems: List<LocalItem>,
             val allYtItems: List<YTItem>,
+            val tasteProfile: iad1tya.echo.music.reco.TasteProfile?,
         ) {
             fun isSameLocalDay(nowMs: Long = System.currentTimeMillis()): Boolean {
                 val zone = ZoneId.systemDefault()
@@ -2041,6 +2043,7 @@ class HomeViewModel @Inject constructor(
             feedLoadedAtMs = restored.savedAtMs
             allLocalItems.value = restored.allLocalItems
             allYtItems.value = restored.allYtItems
+            tasteProfile = restored.tasteProfile
             // Stale process snapshot may still hold onboarding-seeded taste from before cold-home.
             // Re-check lastEvent: no history → wipe taste shelves (keep account/speed-dial bits).
             viewModelScope.launch(Dispatchers.IO) {
@@ -2070,6 +2073,7 @@ class HomeViewModel @Inject constructor(
                             ytmShelves = ytmShelves.value,
                             allLocalItems = allLocalItems.value,
                             allYtItems = allYtItems.value,
+                            tasteProfile = tasteProfile,
                         )
                     } else if (similarRecommendations.value.isNullOrEmpty()) {
                         snapshot = null
