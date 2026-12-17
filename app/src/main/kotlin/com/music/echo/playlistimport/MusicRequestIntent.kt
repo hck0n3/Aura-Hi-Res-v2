@@ -135,6 +135,8 @@ object MusicRequestIntent {
         "lo mejor", "las mejores", "los mejores", "mejores", "exitos", "top", "hits", "mas escuchadas",
         "mas populares", "populares", "best", "de todos los tiempos", "of all time", "de la historia",
     )
+    private val ALBUM_DETERMINERS = setOf("el", "un", "su", "ultimo", "nuevo", "mi", "este", "ese", "the", "new", "latest")
+    private val DECADE_CUES = setOf("los", "las", "anos", "ano")
     private val YEAR = Regex("^(19[5-9]\\d|20[0-4]\\d)$")
     private val NUMBER = Regex("^\\d{1,3}$")
 
@@ -154,6 +156,14 @@ object MusicRequestIntent {
         val drop = BooleanArray(tokens.size)
         val excludedStyles = LinkedHashSet<String>()
         val excludedTerms = ArrayList<String>()
+        // Owner audit 2026-12-17: «el último disco de Bad Bunny» is an album, not disco music («disco de los 70» still is).
+        val albumWord = BooleanArray(tokens.size) { k ->
+            folded[k] == "disco" && (
+                folded.getOrNull(k - 1) in ALBUM_DETERMINERS ||
+                    (folded.getOrNull(k + 1) in setOf("de", "del") &&
+                        folded.getOrNull(k + 2).let { it != null && it !in DECADE_CUES && !it.all { c -> c.isDigit() } })
+                )
+        }
 
         fun phraseAt(i: Int, phrase: String): Boolean {
             val words = phrase.split(' ')
@@ -178,9 +188,11 @@ object MusicRequestIntent {
 
         // The request asks for something before [at]: a style, its family, the faith or a framing word («música», «canciones»).
         fun requestableBefore(at: Int): Boolean = (0 until at).any { k ->
-            folded[k] in FRAMING || folded[k] in CHRISTIAN_WORDS || MusicStyle.stylesIn(folded[k]).isNotEmpty() ||
-                (k + 1 < at && MusicStyle.stylesIn("${folded[k]} ${folded[k + 1]}").isNotEmpty()) ||
-                MusicStyle.umbrellaStylesIn(folded[k]).isNotEmpty()
+            !albumWord[k] && (
+                folded[k] in FRAMING || folded[k] in CHRISTIAN_WORDS || MusicStyle.stylesIn(folded[k]).isNotEmpty() ||
+                    (k + 1 < at && !albumWord[k + 1] && MusicStyle.stylesIn("${folded[k]} ${folded[k + 1]}").isNotEmpty()) ||
+                    MusicStyle.umbrellaStylesIn(folded[k]).isNotEmpty()
+                )
         }
 
         // A guarded negation at [at] whose object starts at [objectAt]: «rock sin reggaeton», «salsa pero no de Marc Anthony»,
@@ -371,7 +383,7 @@ object MusicRequestIntent {
         val cleanFolded = " ${fold(clean)} "
         val fullFolded = " ${fold(prompt)} "
 
-        val concrete = MusicStyle.stylesIn(clean)
+        val concrete = MusicStyle.stylesIn(tokens.filterIndexed { k, _ -> !drop[k] && !albumWord[k] }.joinToString(" "))
         // «música urbana sin reguetón ni trap» pide la familia entera menos lo excluido; «salsa tropical» sigue siendo salsa.
         val styles = (concrete.ifEmpty { MusicStyle.umbrellaStylesIn(clean) }) - excludedStyles
         // «rancheras de Christian Nodal», «Cristian Castro»: a first name is not the faith.

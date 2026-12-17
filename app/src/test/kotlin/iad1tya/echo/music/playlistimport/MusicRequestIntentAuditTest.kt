@@ -102,4 +102,14 @@ class MusicRequestIntentAuditTest {
         assertTrue(intent("christian music").christian)
         assertTrue(MusicRequestMoods.requiresChristianContent("christian hip hop"))
     }
+
+    @Test
+    fun `disco after a determiner or before de a name is an album, not disco music`() {
+        assertTrue(intent("el último disco de Bad Bunny").styles.isEmpty())
+        val a = intent("el disco Un Verano Sin Ti")
+        assertTrue(a.styles.isEmpty())
+        assertEquals("el disco Un Verano Sin Ti", a.cleanPrompt)
+        assertEquals(setOf("disco"), intent("disco de los 70").styles)
+        assertEquals(setOf("disco"), intent("musica disco").styles)
+    }
 }

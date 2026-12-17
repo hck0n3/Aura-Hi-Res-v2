@@ -388,11 +388,14 @@ constructor(
             // sonar, el relleno no se mete ahí.
             val contextId = "MR:" + UUID.randomUUID()
             // Fila 361: the smart queue that continues this request keeps exactly what was asked.
-            if (intent.styles.isNotEmpty() || intent.language != null || intent.eraRange != null || intent.excludedStyles.isNotEmpty() || intent.secular) {
+            // Owner audit 2026-12-17: with ONE artist locked («música de Daft Punk», «el último disco de Bad Bunny») a style word is
+            // part of a name; the artist lock (row 651) keeps the queue, a style read from the name would turn the artist's songs away.
+            val queueStyles = if (produced.lockedArtist != null) emptySet() else intent.styles
+            if (queueStyles.isNotEmpty() || intent.language != null || intent.eraRange != null || intent.excludedStyles.isNotEmpty() || intent.secular) {
                 iad1tya.echo.music.reco.RequestStyleTargets.put(
                     contextId,
                     iad1tya.echo.music.reco.StyleContinuity.Target(
-                        styles = intent.styles.ifEmpty { null },
+                        styles = queueStyles.ifEmpty { null },
                         language = intent.language,
                         christian = intent.christian,
                         // Row 435: the queue that continues the request keeps the YEARS too (it used to drift to any year).
