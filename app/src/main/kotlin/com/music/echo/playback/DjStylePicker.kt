@@ -30,7 +30,8 @@ internal object DjGenreTable {
         GenreClass.ENERGETIC to ALL,
         GenreClass.ROCK to setOf(DjOutStyle.LOW_PASS, DjOutStyle.HIGH_PASS, DjOutStyle.ECHO, DjOutStyle.LOW_PASS_ECHO, DjOutStyle.REVERB),
         GenreClass.SOFT to setOf(DjOutStyle.CLEAN, DjOutStyle.LOW_PASS, DjOutStyle.REVERB, DjOutStyle.ECHO),
-        GenreClass.UNKNOWN to setOf(DjOutStyle.LOW_PASS, DjOutStyle.HIGH_PASS, DjOutStyle.CLEAN, DjOutStyle.ECHO, DjOutStyle.REVERB),
+        // Row 1602: most of the owner's songs have no known genre; the dark sweep with echo joins their set.
+        GenreClass.UNKNOWN to setOf(DjOutStyle.LOW_PASS, DjOutStyle.HIGH_PASS, DjOutStyle.CLEAN, DjOutStyle.ECHO, DjOutStyle.REVERB, DjOutStyle.LOW_PASS_ECHO),
     )
 
     /** Styles (MusicStyle ids) that decide on their own, whatever their family says. */
@@ -96,8 +97,8 @@ internal object DjGenreTable {
  * Row 1588: picks each DJ transition's outgoing style so that even two hours of one genre never feel repetitive or tiring.
  * Pure, in memory only; [random] is injected for the tests. The numbers are design choices kept in the companion.
  *  - Tiers: [Tier.BASE] (low-pass, clean, high-pass), [Tier.ACCENT] (echo, reverb, low-pass+echo), [Tier.SHOW] (loop roll,
- *    tape stop). A weighted draw over the styles the genres allow: each tier gets [TIER_WEIGHT], shared by its styles, so
- *    about two BASE transitions for one other.
+ *    tape stop). A weighted draw over the styles the genres allow: each tier gets [TIER_WEIGHT], shared by its styles. Row 1602 (owner,
+ *    beta 6: «siento los efectos muy repetitivos»): BASE and ACCENT weigh the same, so every style comes up about as often.
  *  - Never the previous style; one used in the last [RECENT_NEAR] transitions weighs [RECENT_NEAR_FACTOR], in the last
  *    [HISTORY] [RECENT_FAR_FACTOR].
  *  - Cooldowns in transitions: tape stop [TAPE_STOP_GAP] apart, loop roll [LOOP_ROLL_GAP], any SHOW [SHOW_GAP] after
@@ -169,7 +170,7 @@ internal class DjStylePicker(private val random: kotlin.random.Random = kotlin.r
     }
 
     companion object {
-        val TIER_WEIGHT = mapOf(Tier.BASE to 2.6, Tier.ACCENT to 0.8, Tier.SHOW to 0.5) // row 1598: showy ones about 1 transition in 7
+        val TIER_WEIGHT = mapOf(Tier.BASE to 1.5, Tier.ACCENT to 1.5, Tier.SHOW to 0.6) // row 1602: base ~half, showy ~1 in 6
         const val HISTORY = 6
         const val RECENT_NEAR = 3
         const val RECENT_NEAR_FACTOR = 0.2
@@ -177,7 +178,7 @@ internal class DjStylePicker(private val random: kotlin.random.Random = kotlin.r
         const val TAPE_STOP_GAP = 8
         const val LOOP_ROLL_GAP = 5
         const val SHOW_GAP = 3
-        const val MAX_NON_BASE_RUN = 2
+        const val MAX_NON_BASE_RUN = 3 // row 1602 (was 2)
         const val RAPID_MANUAL_MS = 10_000L // row 1598 (was 20 s)
 
         /** Row 1587: an energetic song is mixed clean less often (it loses the most without an effect). */

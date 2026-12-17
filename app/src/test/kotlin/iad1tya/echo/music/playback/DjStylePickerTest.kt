@@ -32,13 +32,14 @@ class DjStylePickerTest {
             assertTrue("any show ${DjStylePicker.SHOW_GAP} apart", gaps { DjStylePicker.tierOf(it) == Tier.SHOW }.all { it >= DjStylePicker.SHOW_GAP })
             for (i in DjStylePicker.MAX_NON_BASE_RUN until picks.size) {
                 val run = picks.subList(i - DjStylePicker.MAX_NON_BASE_RUN, i + 1)
-                assertTrue("never three non-plain in a row (seed $seed at $i)", run.any { DjStylePicker.tierOf(it) == Tier.BASE })
+                assertTrue("never more than ${DjStylePicker.MAX_NON_BASE_RUN} non-plain in a row (seed $seed at $i)", run.any { DjStylePicker.tierOf(it) == Tier.BASE })
             }
             val show = picks.count { DjStylePicker.tierOf(it) == Tier.SHOW } / 200.0
             val base = picks.count { DjStylePicker.tierOf(it) == Tier.BASE } / 200.0
             // Row 1598 (owner: «más seguido, con criterio»): the showy ones about 1 transition in 7, still mostly plain.
             assertTrue("show share $show (seed $seed)", show in 0.05..0.22)
-            assertTrue("base share $base (seed $seed)", base > 0.5)
+            // Row 1602 (owner, beta 6: «siento los efectos muy repetitivos»): the plain ones about half, no longer most.
+            assertTrue("base share $base (seed $seed)", base in 0.3..0.55)
             assertEquals("every style shows up (seed $seed)", DjOutStyle.values().toSet(), picks.toSet())
         }
     }
@@ -126,5 +127,19 @@ class DjStylePickerTest {
         assertFalse(DjOutStyle.TAPE_STOP in DjGenreTable.eligible(GenreClass.UNKNOWN, GenreClass.UNKNOWN))
         assertFalse(DjOutStyle.TAPE_STOP in DjGenreTable.eligible(GenreClass.SOFT, GenreClass.UNKNOWN))
         assertEquals(10_000L, DjStylePicker.RAPID_MANUAL_MS)
+    }
+
+    @Test
+    fun `row 1602 - songs of unknown genre get six styles, each about as often, never the showy ones`() {
+        val unknown = DjGenreTable.eligible(GenreClass.UNKNOWN, GenreClass.UNKNOWN)
+        assertTrue(DjOutStyle.LOW_PASS_ECHO in unknown)
+        for (seed in listOf(1, 7, 42)) {
+            val picks = run(DjStylePicker(Random(seed)), 600, unknown)
+            assertTrue(picks.none { DjStylePicker.tierOf(it) == Tier.SHOW })
+            for (style in unknown) {
+                val share = picks.count { it == style } / 600.0
+                assertTrue("$style share $share (seed $seed)", share in 0.10..0.24)
+            }
+        }
     }
 }
