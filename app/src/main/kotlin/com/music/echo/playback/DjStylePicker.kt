@@ -67,13 +67,18 @@ internal object DjGenreTable {
     /**
      * Row 1598 (owner, beta 5: «la frenada de disco no la he escuchado … más de 20 canciones»; most of his songs have no
      * known genre): a song whose genre Aura does not know but whose tempo it measured in [ENERGETIC_BPM] is mixed as
-     * energetic. A slow or unmeasured one stays unknown.
+     * energetic. A slow or unmeasured one stays unknown. Review: the detector searches 70–180 BPM, so the range starts at
+     * 105 (quiet pop, R&B and worship around 90–100 stay out) and two readings of the same song must agree
+     * ([TEMPO_AGREE]); a slow ballad read at double tempo can still pass [NO VERIFICADO on real songs].
      */
-    val ENERGETIC_BPM = 90.0..200.0
+    val ENERGETIC_BPM = 105.0..180.0
+    const val TEMPO_AGREE = 0.04
 
     fun fromMeasuredTempo(bpmZ: Double?, bpmA: Double?): GenreClass {
-        val bpm = listOfNotNull(bpmZ, bpmA).firstOrNull { it > 0.0 } ?: return GenreClass.UNKNOWN
-        return if (bpm in ENERGETIC_BPM) GenreClass.ENERGETIC else GenreClass.UNKNOWN
+        val bpms = listOfNotNull(bpmZ, bpmA).filter { it > 0.0 }
+        if (bpms.isEmpty()) return GenreClass.UNKNOWN
+        if (bpms.size == 2 && kotlin.math.abs(bpms[0] - bpms[1]) > TEMPO_AGREE * bpms.max()) return GenreClass.UNKNOWN
+        return if (bpms.all { it in ENERGETIC_BPM }) GenreClass.ENERGETIC else GenreClass.UNKNOWN
     }
 
     /**

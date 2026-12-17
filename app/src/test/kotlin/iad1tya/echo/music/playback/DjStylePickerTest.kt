@@ -114,8 +114,11 @@ class DjStylePickerTest {
 
     @Test
     fun `row 1598 - a measured fast tempo counts as energetic and an unknown new song does not narrow the set`() {
-        assertEquals(GenreClass.ENERGETIC, DjGenreTable.fromMeasuredTempo(96.0, null))
+        assertEquals(GenreClass.ENERGETIC, DjGenreTable.fromMeasuredTempo(126.0, null))
         assertEquals(GenreClass.ENERGETIC, DjGenreTable.fromMeasuredTempo(-1.0, 128.0))
+        assertEquals(GenreClass.ENERGETIC, DjGenreTable.fromMeasuredTempo(127.0, 128.0))
+        assertEquals("quiet pop around 96 stays unknown", GenreClass.UNKNOWN, DjGenreTable.fromMeasuredTempo(96.0, null))
+        assertEquals("readings that disagree", GenreClass.UNKNOWN, DjGenreTable.fromMeasuredTempo(64.0, 128.0))
         assertEquals(GenreClass.UNKNOWN, DjGenreTable.fromMeasuredTempo(72.0, null))
         assertEquals(GenreClass.UNKNOWN, DjGenreTable.fromMeasuredTempo(0.0, -1.0))
         assertEquals(GenreClass.UNKNOWN, DjGenreTable.fromMeasuredTempo(null, null))

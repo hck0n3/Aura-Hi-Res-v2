@@ -22,6 +22,24 @@ object CrossfadeMath {
         return if (worst > 1f) 1f / worst else 1f
     }
 
+    /** Row 1597: where the leaving song's soft landing starts, as a share of its fade. */
+    const val LANDING_START = 0.6f
+
+    /**
+     * Row 1597 (owner, beta 5: «al final de cada transición las canciones se escuchan cortadas … no la termina de bajar del
+     * todo y se siente el corte»): an equal-power fade-out (curve 4: cos) is still at about −13 dB at 85 % of its fade and
+     * falls fastest right at its end, which the ear hears as a cut. From [LANDING_START] on, the leaving song's gain [g] is
+     * eased into g·g (the equal-gain landing of curve 8), so it reaches silence gradually, with a flat landing. Before
+     * [LANDING_START] nothing changes; the incoming song's curve never changes.
+     */
+    fun softLanding(g: Float, p: Float): Float {
+        if (p <= LANDING_START) return g
+        val x = ((p - LANDING_START) / (1f - LANDING_START)).coerceIn(0f, 1f)
+        val ease = x * x * (3f - 2f * x)
+        val c = g.coerceIn(0f, 1f)
+        return c * (1f - ease + ease * c)
+    }
+
     /**
      * Gain pair (incoming, outgoing) for crossfade progress [p] in 0..1, per the selected style.
      *  0 = Linear: straight amplitude ramp (1 - p); amplitude sum never exceeds 1.0.
@@ -55,24 +73,6 @@ object CrossfadeMath {
      *      uncorrelated songs it has a soft −3dB power valley mid-blend. The equal-gain sibling of
      *      curve 2's equal-power S — the most educational A/B in the set.
      */
-    /** Row 1597: where the leaving song's soft landing starts, as a share of its fade. */
-    const val LANDING_START = 0.6f
-
-    /**
-     * Row 1597 (owner, beta 5: «al final de cada transición las canciones se escuchan cortadas … no la termina de bajar del
-     * todo y se siente el corte»): an equal-power fade-out (curve 4: cos) is still at about −13 dB at 85 % of its fade and
-     * falls fastest right at its end, which the ear hears as a cut. From [LANDING_START] on, the leaving song's gain [g] is
-     * eased into g·g (the equal-gain landing of curve 8), so it reaches silence gradually, with a flat landing. Before
-     * [LANDING_START] nothing changes; the incoming song's curve never changes.
-     */
-    fun softLanding(g: Float, p: Float): Float {
-        if (p <= LANDING_START) return g
-        val x = ((p - LANDING_START) / (1f - LANDING_START)).coerceIn(0f, 1f)
-        val ease = x * x * (3f - 2f * x)
-        val c = g.coerceIn(0f, 1f)
-        return c * (1f - ease + ease * c)
-    }
-
     fun getGains(curve: Int, p: Float): Pair<Float, Float> {
         val half = (Math.PI / 2.0).toFloat()
         return when (curve) {
