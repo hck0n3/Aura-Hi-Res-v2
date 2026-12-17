@@ -188,4 +188,21 @@ class DiscoveryRulesTest {
         // Known and kept (review of 39f91e96): one half of a duo counts as that artist.
         assertEquals(listOf("Thelma & James"), DiscoveryRules.byFollowedArtists(listOf("Thelma & James"), setOf("james")) { it })
     }
+
+    @Test
+    fun `the similar-artist seeds are a weighted draw among the top ten, the same for the same seed`() {
+        val ranked = (1..20).map { "a$it" }
+        val draw = DiscoveryRules.weightedSample(ranked, count = 4, pool = 10, random = kotlin.random.Random(20_000L))
+        assertEquals(4, draw.size)
+        assertEquals("each once", 4, draw.toSet().size)
+        assertTrue("only the first ten", draw.all { it in ranked.take(10) })
+        assertEquals("the same seed draws the same", draw, DiscoveryRules.weightedSample(ranked, 4, 10, kotlin.random.Random(20_000L)))
+        val draws = (0L until 400L).map { DiscoveryRules.weightedSample(ranked, 4, 10, kotlin.random.Random(it)) }
+        assertTrue("not always the same four", draws.toSet().size > 50)
+        assertTrue("the first is drawn more than the tenth", draws.count { "a1" in it } > draws.count { "a10" in it })
+        assertTrue("the eleventh never", draws.none { "a11" in it })
+        // Fewer than asked: all of them; none: none.
+        assertEquals(setOf("x", "y"), DiscoveryRules.weightedSample(listOf("x", "y"), 4, 10, kotlin.random.Random(1L)).toSet())
+        assertTrue(DiscoveryRules.weightedSample(emptyList<String>(), 4, 10, kotlin.random.Random(1L)).isEmpty())
+    }
 }

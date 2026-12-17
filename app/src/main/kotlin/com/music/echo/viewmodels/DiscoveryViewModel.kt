@@ -181,7 +181,12 @@ class DiscoveryViewModel @Inject constructor(
         val genres = runCatching { GenreCache.snapshot(context) }.getOrDefault(emptyMap())
         Taste(
             topGenres = DiscoveryRules.topGenres(top.map { it.artist.name to (it.timeListened ?: 0).toLong() }, genres),
-            seeds = top.map { it.artist.name }.filter { it.isNotBlank() }.take(SIMILAR_SEEDS),
+            // Not always the same top artists: a weighted draw among the first SIMILAR_SEED_POOL, the same one all day (no new
+            // requests on every return to Inicio), another the next day.
+            seeds = DiscoveryRules.weightedSample(
+                top.map { it.artist.name }.filter { it.isNotBlank() }, SIMILAR_SEEDS, SIMILAR_SEED_POOL,
+                kotlin.random.Random(LocalDate.now().toEpochDay()),
+            ),
         )
     }
 
@@ -569,6 +574,7 @@ class DiscoveryViewModel @Inject constructor(
 
         /** Seed artists (each: one Spotify search and one overview, or Apple's page instead) and new artists looked for. */
         private const val SIMILAR_SEEDS = 4
+        private const val SIMILAR_SEED_POOL = 10
         const val SIMILAR_CANDIDATES = 10
         private const val SEARCH_CONCURRENCY = 3
 

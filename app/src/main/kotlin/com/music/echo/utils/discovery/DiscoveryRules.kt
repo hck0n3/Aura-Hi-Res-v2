@@ -5,6 +5,7 @@ import java.time.LocalDate
 import java.util.Locale
 import kotlin.math.ln
 import kotlin.math.roundToInt
+import kotlin.random.Random
 
 /**
  * The pure decisions of the discovery shelves (owner 2026-12-03): what the user's genres are, which new releases and categories
@@ -329,6 +330,23 @@ object DiscoveryRules {
     }
 
     // ── «Descubre por artistas parecidos» ──────────────────────────────────────────────────────────────────────────
+
+    /**
+     * [count] of the first [pool] of [ranked] drawn with [random], the higher one sits the likelier (the weights of Top Picks'
+     * `weightedSample`: first of ten weighs 10, last 1), each once, in the order drawn. Pure but for [random].
+     */
+    fun <T> weightedSample(ranked: List<T>, count: Int, pool: Int, random: Random): List<T> {
+        val top = ranked.take(pool)
+        val left = top.withIndex().toMutableList()
+        val picked = ArrayList<T>()
+        while (picked.size < count && left.isNotEmpty()) {
+            val weights = left.map { (top.size - it.index).toDouble() }
+            var roll = random.nextDouble() * weights.sum()
+            val index = weights.indexOfFirst { roll -= it; roll <= 0 }.coerceAtLeast(0)
+            picked += left.removeAt(index).value
+        }
+        return picked
+    }
 
     /**
      * The artists similar to the user's [seeds] (each seed's list in its service's order) that the user does not know yet: not
