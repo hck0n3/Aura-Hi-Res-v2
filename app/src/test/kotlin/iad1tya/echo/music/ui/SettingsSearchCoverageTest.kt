@@ -67,6 +67,9 @@ class SettingsSearchCoverageTest {
             // Registry row 890: the top bar of «Nube (OneDrive y Dropbox)»; the Ajustes index row with the same title
             // is what search finds, and its rows are indexed under it.
             "cloud_title",
+            // Phase 0 (2026-12-17, textos honestos): the «applies next launch» note under «Activar proxy»; the proxy
+            // rows are indexed, and a search hit for a generic note would lead nowhere.
+            "applies_next_launch",
         )
     }
 }
