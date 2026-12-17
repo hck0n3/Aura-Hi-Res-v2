@@ -1695,7 +1695,16 @@ class HomeViewModel @Inject constructor(
                 homePage.value?.sections?.flatMap { it.items }.orEmpty()
     }
 
+    // The activity (and the accounts screen) hold their own instance only for the account name and photo: it never draws a shelf,
+    // yet it ran this whole load beside Inicio's on every cold start. The shelves load once a screen collects them.
+    @Volatile
+    private var shelvesShown = false
+
     private suspend fun load() {
+        if (!shelvesShown) {
+            quickPicks.subscriptionCount.first { it > 0 }
+            shelvesShown = true
+        }
         loadRunning.value = true
         try {
             loadFeed()
