@@ -1810,6 +1810,9 @@ class MusicService :
     @Volatile private var heardFilterEmptiedGeneration = -1
     // Row 655: the queue generation that already told the user the smart queue found nothing new (one notice per queue).
     @Volatile internal var smartQueueEndNoticeGeneration = -1
+    // The last continuation that found nothing although its sources answered: the crossfade's early seed does not launch the
+    // whole cascade again at every pause or seek on that same last song (rule 7). In memory only; see [EmptySeedMemory].
+    @Volatile internal var emptySeedMemory: EmptySeedMemory? = null
     // True when a radio seed was started from the STATE_ENDED safety net (the queue truly ended): once the
     // seed appends items, advance+play into them so predictive infinite playback resumes with no manual action.
     @Volatile internal var resumeAfterSeed = false

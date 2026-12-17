@@ -445,7 +445,8 @@ internal fun MusicService.scheduleCrossfade() {
         // is why the infinite queue used to continue with a hard cut. appendSeed() re-arms scheduleCrossfade()
         // once the items land, so the fade then targets the freshly-appended next song.
         if (!radioSeedInFlight && autoLoadMoreHint &&
-            player.currentMediaItem?.mediaId != null
+            player.currentMediaItem?.mediaId != null &&
+            emptySeedMemory?.holds(queueGeneration, player.currentMediaItem?.mediaId, android.os.SystemClock.elapsedRealtime()) != true
         ) {
             startRadioSeamlessly()
         }

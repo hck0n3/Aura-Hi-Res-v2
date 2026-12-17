@@ -1471,6 +1471,11 @@ fun MusicService.startRadioSeamlessly(
                 tryContinuationSearch() || tryYouTubeAutoplay(level = 1) || tryYouTubeAutoplay(level = 2)
             Timber.tag(TAG).i("STYLE_GATE steer fallback chip=%b landed=%b", chipWas, appended)
         }
+        // Nothing landed although the sources answered: remembered for this queue and song, so the crossfade's early seed does not
+        // run the whole cascade again at each pause or seek on it (rule 7). A failed source (network) is asked again as before.
+        if (!appended && !sourceFailed && queueGeneration == seedGeneration) {
+            emptySeedMemory = EmptySeedMemory(seedGeneration, currentMediaId, android.os.SystemClock.elapsedRealtime())
+        }
         // Autoplay chips: the seed just landed (appendSeed ran) → refresh the queue-footer
         // suggestions for THIS seed. Bounded: no-ops if this seed's chips are already loaded.
         if (appended) seedVideoId?.let { refreshAutoplaySuggestions(it) }
@@ -1506,4 +1511,13 @@ fun MusicService.startRadioSeamlessly(
             advanceIntoRadioRequested = false
         }
     }
+}
+
+/** How long an empty continuation is remembered for its queue and song. */
+internal const val EMPTY_SEED_MEMORY_MS = 3 * 60_000L
+
+/** A continuation that ended with nothing for one queue ([generation]) and song ([mediaId]) at [atMs] (elapsed realtime). */
+internal class EmptySeedMemory(val generation: Int, val mediaId: String, val atMs: Long) {
+    fun holds(generation: Int, mediaId: String?, nowMs: Long): Boolean =
+        generation == this.generation && mediaId == this.mediaId && nowMs - atMs in 0 until EMPTY_SEED_MEMORY_MS
 }
