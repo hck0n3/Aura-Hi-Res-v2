@@ -1929,6 +1929,8 @@ class MusicService :
     // order; cleared the moment playback starts. Read by Listen Together: such a pause does not keep a guest out of the room.
     @Volatile
     internal var pausedByPlaybackFailure: Boolean = false
+    /** Owner 2026-12-17: [giveUpUnresolvableSong] already said «no disponible», so [skipOnError] does not say it twice. */
+    internal var songUnavailableNoticeShown = false
         private set
 
     // Registry 821: that failure pause was the system refusing the foreground start. Set and cleared with pausedByPlaybackFailure.
@@ -4732,6 +4734,9 @@ class MusicService :
         if (revertsHeldManualChangeOnFailure()) { consecutivePlaybackErr = 0; return } // row 1592
         if (SongModePlanning.skipChainExhausted(consecutivePlaybackErr, MAX_CONSECUTIVE_ERR)) {
             runCatching { Toast.makeText(this, R.string.skip_chain_stopped, Toast.LENGTH_LONG).show() }
+        } else if (nextWindowIndex == C.INDEX_UNSET && !songUnavailableNoticeShown) {
+            // Owner 2026-12-17: the last song of the queue failing used to stop in silence; it says it is not available.
+            runCatching { Toast.makeText(this, R.string.song_unavailable_notice, Toast.LENGTH_SHORT).show() }
         }
         Timber.tag(TAG).i("START_CAUSE=error_skip_chain_pause")
         if (player.playWhenReady) pausedByPlaybackFailure = true

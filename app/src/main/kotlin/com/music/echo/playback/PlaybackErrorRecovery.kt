@@ -581,5 +581,6 @@ private fun MusicService.giveUpUnresolvableSong(mediaId: String?, reason: String
     val msg = if (clean != null) "$base: $clean" else base
     runCatching { Toast.makeText(this, msg, Toast.LENGTH_SHORT).show() }
     if (mediaId != null) markSongAsFailed(mediaId)
-    skipOnError()
+    songUnavailableNoticeShown = true
+    try { skipOnError() } finally { songUnavailableNoticeShown = false }
 }
