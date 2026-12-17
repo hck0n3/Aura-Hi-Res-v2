@@ -8192,6 +8192,20 @@ class MusicService :
                 }
             }
         }
+        // Owner 2026-12-17: «cuando le dé no recomendar desde el reproductor también quite la canción». An artist added to
+        // «No recomendar» (from the player, the artist page, search or another device) moves the current song on at once
+        // if it is theirs, the same rule as when one of their songs starts (skipNotRecommendedArtist).
+        scope.launch {
+            var knownArtists: Set<String>? = null
+            dislikeStore.disliked.map { it.artists }.distinctUntilChanged().collect { now ->
+                val before = knownArtists
+                knownArtists = now
+                if (before == null || (now - before).isEmpty()) return@collect
+                withContext(Dispatchers.Main) {
+                    if (!onlyShowingMirror && !inListenRoom) skipNotRecommendedArtist()
+                }
+            }
+        }
     }
 
     fun toggleStartRadio() {
