@@ -1,6 +1,7 @@
 package iad1tya.echo.music.playback
 
 import java.io.File
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -54,12 +55,22 @@ class SmartQueueNoRepeatGuardTest {
         assertTrue(service.contains("scope.launch(Dispatchers.IO) {\n            loadPersistedNoRepeat()\n            recentlyPlayedIds()\n            everPlayedIds()\n            everPlayedKeys()\n        }"))
     }
 
-    /** Row 650: the whole play history counts, by id AND by title+artist, in the strict path and in the gate's fill. */
+    /**
+     * Row 650, changed by the owner on 2026-12-17 (row 1617: «Que la cola pueda repetir lo oído hace más de 90 días»): the play
+     * history of the last 90 days counts, by id AND by title+artist, in the strict path and in the gate's fill.
+     */
     @Test
-    fun `the smart queue never brings back anything in the whole play history`() {
-        assertTrue(service.contains("private const val NO_REPEAT_HISTORY_LIMIT = Int.MAX_VALUE"))
+    fun `the smart queue never brings back anything heard in the last 90 days`() {
+        assertEquals(90L, NoRepeatKey.HISTORY_WINDOW_DAYS)
+        val now = java.time.LocalDateTime.of(2026, 12, 17, 12, 0)
+        assertEquals(now.minusDays(90).toInstant(java.time.ZoneOffset.UTC).toEpochMilli(), NoRepeatKey.historySince(now))
+        assertFalse("no unbounded history any more", service.contains("NO_REPEAT_HISTORY_LIMIT"))
+        assertTrue(service.contains("private fun noRepeatHistorySince(): Long = NoRepeatKey.historySince(java.time.LocalDateTime.now())"))
+        val dao = main("db/DatabaseDao.kt")
+        assertTrue(dao.contains("@Query(\"SELECT songId FROM event WHERE timestamp > :since GROUP BY songId\")\n    suspend fun playedSongIdsSince(since: Long): List<String>"))
+        assertTrue(dao.contains("WHERE song.id IN (SELECT songId FROM event WHERE timestamp > :since GROUP BY songId)"))
         val keys = body(service, "private suspend fun everPlayedKeys(): Set<String> {")
-        assertTrue(keys.contains("database.recentPlayedTitleArtists(NO_REPEAT_HISTORY_LIMIT)"))
+        assertTrue(keys.contains("database.playedTitleArtistsSince(noRepeatHistorySince())"))
         assertTrue(keys.contains("NoRepeatKey.queueOf(it.title, it.artist)"))
         assertTrue("cached like everPlayedIds", keys.contains("now - cachedEverPlayedKeysAt < 5 * 60_000L"))
 
@@ -81,13 +92,13 @@ class SmartQueueNoRepeatGuardTest {
         assertTrue(gate.contains("val tiers = styleTiers.mapIndexed { i, t -> if (eraLeads) eraTier(t, outsideEra(i)) else t }"))
     }
 
-    /** Row 655: the unbounded history is built off the main thread and never copied there. */
+    /** Row 655: the history (row 1617: its last 90 days) is built off the main thread and never copied there. */
     @Test
     fun `the whole history is mapped on IO and not copied on the caller's thread`() {
         val keys = body(service, "private suspend fun everPlayedKeys(): Set<String> {")
-        assertTrue(keys.contains("withContext(Dispatchers.IO) {\n                database.recentPlayedTitleArtists(NO_REPEAT_HISTORY_LIMIT).mapTo(HashSet<String>()) { NoRepeatKey.queueOf(it.title, it.artist) }\n            }"))
+        assertTrue(keys.contains("withContext(Dispatchers.IO) {\n                database.playedTitleArtistsSince(noRepeatHistorySince()).mapTo(HashSet<String>()) { NoRepeatKey.queueOf(it.title, it.artist) }\n            }"))
         val ids = body(service, "private suspend fun everPlayedIds(): Set<String> {")
-        assertTrue(ids.contains("withContext(Dispatchers.IO) { database.recentPlayedSongIds(NO_REPEAT_HISTORY_LIMIT).toHashSet() }"))
+        assertTrue(ids.contains("withContext(Dispatchers.IO) { database.playedSongIdsSince(noRepeatHistorySince()).toHashSet() }"))
         assertFalse(service.contains("recentlyPlayedIds() + everPlayedIds()"))
         assertTrue(service.contains("val everPlayed = if (strictNoRepeat) everPlayedIds() else emptySet()"))
         assertTrue(service.contains("m.id in playedHistory || m.id in everPlayed ||"))

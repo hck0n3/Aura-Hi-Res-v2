@@ -7325,17 +7325,19 @@ class MusicService :
         return ids
     }
 
+    private fun noRepeatHistorySince(): Long = NoRepeatKey.historySince(java.time.LocalDateTime.now())
+
     /**
-     * The LONG memory the smart queue's no-repeat rule uses: every distinct song id the user has played,
-     * newest first, up to [NO_REPEAT_HISTORY_LIMIT]. [recentlyPlayedIds] only reaches back 600 plays; the
-     * owner asked that the smart queue never bring back ANY song he has heard. One id-only query (no
+     * The LONG memory the smart queue's no-repeat rule uses: every distinct song id the user has played in the
+     * last [NoRepeatKey.HISTORY_WINDOW_DAYS] days (owner 2026-12-17: what was last heard longer ago may come back;
+     * before, the whole history). [recentlyPlayedIds] only reaches back 600 plays. One id-only query (no
      * relations materialised), cached ~5 min like its sibling, O(1) membership at append time.
      */
     private suspend fun everPlayedIds(): Set<String> {
         val now = System.currentTimeMillis()
         cachedEverPlayedIds?.let { if (now - cachedEverPlayedIdsAt < 5 * 60_000L) return it }
         val ids = runCatching {
-            withContext(Dispatchers.IO) { database.recentPlayedSongIds(NO_REPEAT_HISTORY_LIMIT).toHashSet() }
+            withContext(Dispatchers.IO) { database.playedSongIdsSince(noRepeatHistorySince()).toHashSet() }
         }.getOrDefault(emptySet())
         cachedEverPlayedIds = ids
         cachedEverPlayedIdsAt = now
@@ -7343,7 +7345,7 @@ class MusicService :
     }
 
     /**
-     * Row 650: [NoRepeatKey]s (title + first artist) of every distinct song in the play history, cached like
+     * Row 650: [NoRepeatKey]s (title + first artist) of every distinct song in the play history's window, cached like
      * [everPlayedIds] — another upload of a song heard on another day has another id but the same key.
      */
     private suspend fun everPlayedKeys(): Set<String> {
@@ -7351,7 +7353,7 @@ class MusicService :
         cachedEverPlayedKeys?.let { if (now - cachedEverPlayedKeysAt < 5 * 60_000L) return it }
         val keys = runCatching {
             withContext(Dispatchers.IO) {
-                database.recentPlayedTitleArtists(NO_REPEAT_HISTORY_LIMIT).mapTo(HashSet<String>()) { NoRepeatKey.queueOf(it.title, it.artist) }
+                database.playedTitleArtistsSince(noRepeatHistorySince()).mapTo(HashSet<String>()) { NoRepeatKey.queueOf(it.title, it.artist) }
             }
         }.getOrDefault(emptySet())
         cachedEverPlayedKeys = keys
@@ -7368,7 +7370,7 @@ class MusicService :
         cachedEverPlayedVersionKeys?.let { if (now - cachedEverPlayedVersionKeysAt < 5 * 60_000L) return it }
         val keys = runCatching {
             withContext(Dispatchers.IO) {
-                database.recentPlayedTitleArtists(NO_REPEAT_HISTORY_LIMIT)
+                database.playedTitleArtistsSince(noRepeatHistorySince())
                     .mapNotNullTo(HashSet<String>()) { NoRepeatKey.versionOrNull(it.title, it.artist) }
             }
         }.getOrDefault(emptySet())
@@ -14688,12 +14690,6 @@ class MusicService :
          *    very items (resumeAfterSeed) — skips the wait entirely.
          */
         internal const val ENRICH_BEFORE_SCORE_MS = 1500L
-
-        /**
-         * How many distinct played songs the smart queue's no-repeat rule remembers (see everPlayedIds). Row 650: the
-         * whole play history (owner: never bring back anything ever played); the query scans every event either way.
-         */
-        private const val NO_REPEAT_HISTORY_LIMIT = Int.MAX_VALUE
 
         /**
          * Row 1218: how long a burst of like / dislike / «Menos de esto» taps waits before the upcoming smart songs are re-ranked

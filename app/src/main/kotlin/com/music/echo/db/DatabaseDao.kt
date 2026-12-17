@@ -1539,6 +1539,22 @@ interface DatabaseDao {
     )
     suspend fun recentPlayedTitleArtists(limit: Int): List<PlayedTitleArtist>
 
+    /** Distinct song ids played after [since] (an `event.timestamp` value, epoch ms). Id-only; uses the timestamp index. */
+    @Query("SELECT songId FROM event WHERE timestamp > :since GROUP BY songId")
+    suspend fun playedSongIdsSince(since: Long): List<String>
+
+    /** Title + first artist of every distinct song played after [since], as [recentPlayedTitleArtists] gives them. */
+    @Query(
+        """
+        SELECT song.title AS title,
+               (SELECT artist.name FROM song_artist_map JOIN artist ON artist.id = song_artist_map.artistId
+                WHERE song_artist_map.songId = song.id ORDER BY song_artist_map.position LIMIT 1) AS artist
+        FROM song
+        WHERE song.id IN (SELECT songId FROM event WHERE timestamp > :since GROUP BY songId)
+        """,
+    )
+    suspend fun playedTitleArtistsSince(since: Long): List<PlayedTitleArtist>
+
     @Transaction
     @Query("SELECT * FROM event ORDER BY rowId ASC LIMIT 1")
     fun firstEvent(): Flow<EventWithSong?>

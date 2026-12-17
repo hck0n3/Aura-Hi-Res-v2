@@ -44,6 +44,19 @@ object NoRepeatKey {
     private val topicSuffix = Regex("""\s*-\s*topic$""")
     private val vevoSuffix = Regex("""vevo$""")
 
+    /**
+     * Owner 2026-12-17 («Que la cola pueda repetir lo oído hace más de 90 días»): how far back the smart queue's play-history
+     * memory reaches. A song heard within this window never comes back; one last heard before it may.
+     */
+    const val HISTORY_WINDOW_DAYS = 90L
+
+    /**
+     * The oldest `event.timestamp` that still counts as heard at [now]. The column stores the device's local date-time read as
+     * UTC (db.Converters), so the cut is computed the same way.
+     */
+    fun historySince(now: java.time.LocalDateTime): Long =
+        now.minusDays(HISTORY_WINDOW_DAYS).toInstant(java.time.ZoneOffset.UTC).toEpochMilli()
+
     /** Normalised song identity: `title|primaryArtist`, both folded and stripped of packaging. */
     fun of(title: String, primaryArtist: String?): String =
         "${normalizeTitle(title)}|${normalizeArtist(primaryArtist)}"
