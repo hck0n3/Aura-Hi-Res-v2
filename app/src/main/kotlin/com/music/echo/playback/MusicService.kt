@@ -14948,6 +14948,9 @@ class MusicService :
                                 Timber.tag(TAG).w(e, "Preload: failed to cache format/loudness for $mediaId")
                             }
                         }
+                    }.onFailure { e ->
+                        if (e is CancellationException) throw e
+                        Timber.tag(TAG).w("Preload: failed to resolve stream for $mediaId (${e.javaClass.simpleName})")
                     }
                 }
 
