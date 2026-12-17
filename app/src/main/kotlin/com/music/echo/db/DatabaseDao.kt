@@ -1668,6 +1668,10 @@ interface DatabaseDao {
     fun recognitionHistory(): Flow<List<RecognitionHistory>>
 
     @Transaction
+    @Query("SELECT * FROM recognition_history WHERE id = :id")
+    fun recognitionHistoryById(id: Long): Flow<RecognitionHistory?>
+
+    @Transaction
     @Query("DELETE FROM recognition_history")
     fun clearRecognitionHistory()
 
