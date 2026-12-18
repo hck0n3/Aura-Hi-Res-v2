@@ -1435,6 +1435,8 @@ class MusicService :
     // Fila 354 — state of the exact-style gate (ExactStyleGate.kt): the chip-steer stand-down and the
     // style search's page cursor.
     internal val exactStyle = ExactStyleState { queueGeneration }
+    // Row 1676: what ListenLearning.kt remembers between song changes (the chains the user makes).
+    internal val listenLearning = ListenLearningState()
     private var musicRequestFillJob: Job? = null
 
     /**
@@ -7527,6 +7529,15 @@ class MusicService :
         // liked-song anchors YouTube says it's related to. Empty on cold start / until the WiFi-gated graph fills.
         val coRelCounts = coRelMap()
         val queueOutcomes = queueOutcomes()
+        // Row 1676 (owner 2026-12-18, «Después de X sueles poner Y»): what the user himself put after the playing song, and after its
+        // artist, at least twice ([iad1tya.echo.music.reco.SongChainMemory]). The infinite queue's own batches only; two key reads.
+        val chained = if (!strictNoRepeat || keepOrder) iad1tya.echo.music.reco.SongChainMemory.Learned.EMPTY else runCatching {
+            val playing = currentMediaMetadata.value
+            withContext(Dispatchers.IO) {
+                iad1tya.echo.music.reco.SongChainMemory.learnedAfter(this@MusicService, playing?.id, playing?.artists?.firstOrNull()?.name)
+            }
+        }.getOrDefault(iad1tya.echo.music.reco.SongChainMemory.Learned.EMPTY)
+        var chainLifted = 0
         // Deezer's second opinion ([iad1tya.echo.music.reco.DeezerRelated]), for the infinite queue only: what is
         // stored is read once per batch; what is missing is asked for in the background and counts from the next batch.
         // The artist the queue STARTED from, not whoever plays now: seeding from each new song walked the votes
@@ -7653,6 +7664,10 @@ class MusicService :
                 related.isNotEmpty() && m.artists.any { iad1tya.echo.music.reco.DeezerRelated.key(it.name) in related }
             }
             val pull = TailRerank.pull(taste, coRel).let { if (offFaith) it.coerceAtMost(0.0) else it }
+            // Row 1676: never for a song the genre steer or the seed's faith holds back; inside the pull's cap like the votes below.
+            val chainLift = if (m == null || offGenre || offFaith) 0.0
+            else iad1tya.echo.music.reco.SongChainMemory.ranks(chained, m.id, m.artists.map { it.name })
+            if (chainLift > 0.0) chainLifted++
             // See [deprioritized]: dominates every other term so a sunk off-context candidate can never be
             // lifted back into the head by the pull cap or the exploration quota.
             val sunk = if (m != null && m.id in deprioritized) 1000.0 else 0.0
@@ -7671,7 +7686,7 @@ class MusicService :
             else SmartQueueFocus.term(focus, SmartQueueFocus.isKnown(m.artists.map { it.name }, p::isKnownArtist))
             // What these two bring forward shares the pull's cap: together they never move a song further than before.
             val lift = (learned.coerceAtLeast(0.0) * iad1tya.echo.music.reco.QueueOutcomes.OUTCOME_RANKS +
-                deezerVote * TailRerank.CO_REL_WEIGHT).coerceAtMost((TailRerank.PULL_CAP - pull).coerceAtLeast(0.0))
+                deezerVote * TailRerank.CO_REL_WEIGHT + chainLift).coerceAtMost((TailRerank.PULL_CAP - pull).coerceAtLeast(0.0))
             val key = index.toDouble() - pull + soft + jitter + ctx + sunk + skipDemotion + versionDemotion + focusTerm -
                 lift - learned.coerceAtMost(0.0) * iad1tya.echo.music.reco.QueueOutcomes.OUTCOME_RANKS
             // NO-REPEAT: "heard" is now SESSION-WIDE ([sessionPlayedIds] — everything played OR appended this
@@ -7715,6 +7730,10 @@ class MusicService :
         // (relatedness backbone + taste/context steer); only the artist-spacing pass runs.
         // A batch never carries the same song twice either (two uploads of one song, or YouTube returning
         // the same id on two continuation slots): keep the best-ranked copy, by id AND by NoRepeatKey.
+        if (chainLifted > 0) {
+            // Row 1676. Counts only (AGENTS.md rule 4).
+            Timber.tag(TAG).i("CHAIN learned lift=%d of %d candidates", chainLifted, filtered.size)
+        }
         if (skipDemoted > 0 || versionDemoted > 0) {
             // Counts only (AGENTS.md rule 4): no titles, artists or ids.
             Timber.tag(TAG).i(
@@ -9312,6 +9331,16 @@ class MusicService :
         }
         // Fila 356, punto 3 — the exact-style gate learns from quick skips / full listens (no I/O).
         exactStyleOnTransition(mediaItem, reason)
+        // Row 1676 (owner 2026-12-18, «Después de X sueles poner Y»): the songs the user himself puts after a song. Field reads only.
+        learnListening(
+            mediaItem,
+            reason,
+            allowed = !pauseListenHistoryHint && castConnectionHandler?.isCasting?.value != true &&
+                !(::listenTogetherManager.isInitialized && listenTogetherManager.isInRoom && !listenTogetherManager.isHost),
+            appMovedOn = consecutivePlaybackErr > 0 || consecutiveNoMusicSkips > 0 || player.playerError != null ||
+                PlaybackOfflineSession.isActive ||
+                (previousMediaId != null && (previousMediaId in recentlyFailedSongs || previousMediaId in dislikeHandledHere)),
+        )
         // Row 1201: keeps the song that ended naturally (when ≥ 98 % was heard); the sink tap finds the songs' edges itself.
         iad1tya.echo.music.playback.waveseek.WaveSeekRuntime.onMediaItemTransition(this, player, previousMediaId, reason)
         // Metrics session net (SimpMusic sendBackToGoogle): a new track means the previous listen is

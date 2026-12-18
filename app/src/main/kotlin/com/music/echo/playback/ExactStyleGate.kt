@@ -1619,12 +1619,23 @@ private suspend fun MusicService.laneFillPage(
             artistPage.sections.firstOrNull { s -> s.items.isNotEmpty() && s.items.all { it is ArtistItem } }
                 ?.items?.filterIsInstance<ArtistItem>()?.let { related.addAll(it) }
         }
-        val neighbours = related
-            .filter { it.id.startsWith("UC") && relatedOk(it.title) }
-            .distinctBy { it.id }
+        // Row 1676 (owner 2026-12-18, «Después de X sueles poner Y»): the artists the user himself put after the playing song's artist
+        // (at least twice) come before YouTube's neighbours, inside the same pages ([LANE_FILL_RELATED_ARTISTS] per call, the queue's
+        // [LANE_FILL_REQUEST_BUDGET]): no request more. Never one he marked «No recomendar»; their songs are judged like any other.
+        val seedIds = seedArtists.mapNotNull { it.second }.toHashSet()
+        val playing = currentMediaMetadata.value
+        val chained = runCatching {
+            iad1tya.echo.music.reco.SongChainMemory.learnedAfter(this, playing?.id, playing?.artists?.firstOrNull()?.name).artistIds
+        }.getOrDefault(emptyList())
+        val blocked = if (chained.isEmpty()) emptySet() else runCatching { dislikeStore.snapshot().artists }.getOrDefault(emptySet())
+        val neighbours = (
+            chained.filter { (name, id) -> id.startsWith("UC") && id !in seedIds && id !in blocked && relatedOk(name) }.map { it.second } +
+                related.filter { it.id.startsWith("UC") && relatedOk(it.title) }.map { it.id }
+            )
+            .distinct()
             .take(LANE_FILL_RELATED_ARTISTS)
-        for (artist in neighbours) {
-            val artistPage = page(artist.id) ?: break
+        for (artistId in neighbours) {
+            val artistPage = page(artistId) ?: break
             st.writeFor(generation) { artistPage.songs().forEach { st.laneFillPool.add(it.toMediaItem()) } }
         }
     }

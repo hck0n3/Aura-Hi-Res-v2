@@ -1,0 +1,62 @@
+package iad1tya.echo.music.playback
+
+import android.os.SystemClock
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import iad1tya.echo.music.extensions.metadata
+import iad1tya.echo.music.reco.QuickSkipLog
+import iad1tya.echo.music.reco.SongChainMemory
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+
+/** What [learnListening] remembers between song changes. Player (main) thread only. */
+internal class ListenLearningState {
+    /** The song playing now and, read when it started, whether the smart queue had added it and the queue it started in. */
+    var current: iad1tya.echo.music.models.MediaMetadata? = null
+    var currentSmart = false
+    var currentRequest = false
+    var startedAt = 0L
+
+    /** The last song the user HEARD (an early skip after it does not replace it): X of the next pair. */
+    var lastHeard: iad1tya.echo.music.models.MediaMetadata? = null
+}
+
+/**
+ * Row 1676 — learns, at each song change, the pair «last heard song → the song that just ended» when the user chose the latter
+ * ([SongChainMemory.counts]). Field reads on the player thread; the small write runs on IO, once per song change at most. [allowed]:
+ * history not paused, not casting, not a Listen Together guest; [appMovedOn]: an error, a failed song, a «No me gusta» skip or the
+ * offline session moved on, not the user. Nothing is logged here (ids and names stay in the private store).
+ */
+internal fun MusicService.learnListening(newItem: MediaItem?, reason: Int, allowed: Boolean, appMovedOn: Boolean) {
+    val s = listenLearning
+    val now = SystemClock.elapsedRealtime()
+    val ended = s.current
+    val heardMs = now - s.startedAt
+    val endedSmart = s.currentSmart
+    val endedRequest = s.currentRequest
+    val newId = newItem?.mediaId
+    s.current = newItem?.metadata
+    s.currentSmart = newId != null && (newId in queueAddedIds || newId in exactStyle.gatedIds)
+    s.currentRequest = QuickSkipLog.isMusicRequestContext(radioOriginContextId)
+    s.startedAt = now
+    if (ended == null || ended.id == newId) return
+    if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_AUTO &&
+        reason != Player.MEDIA_ITEM_TRANSITION_REASON_SEEK &&
+        reason != Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED
+    ) return
+    val step = SongChainMemory.Step(
+        heardMs = heardMs,
+        endedNaturally = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO,
+        userChosen = !endedSmart,
+        allowed = allowed && !appMovedOn && !endedRequest,
+    )
+    if (!step.allowed || !SongChainMemory.heard(step)) return
+    val x = s.lastHeard
+    s.lastHeard = ended
+    if (x == null || !SongChainMemory.counts(step)) return
+    val xArtist = x.artists.firstOrNull()?.name
+    val yArtist = ended.artists.firstOrNull()
+    scope.launch(Dispatchers.IO) {
+        runCatching { SongChainMemory.record(this@learnListening, x.id, xArtist, ended.id, yArtist?.name, yArtist?.id) }
+    }
+}

@@ -97,6 +97,8 @@ fun PrivacySettings(
                             iad1tya.echo.music.reco.QuickSkipLog.clear(context)
                             iad1tya.echo.music.reco.DeezerRelated.clear(context)
                             iad1tya.echo.music.reco.ListenBrainzSimilar.clear(context)
+                            // Row 1676: the songs he puts after a song are listening history too.
+                            iad1tya.echo.music.reco.SongChainMemory.clear(context)
                         }
                     },
                 ) {
