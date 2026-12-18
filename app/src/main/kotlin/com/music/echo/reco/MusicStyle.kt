@@ -109,7 +109,9 @@ object MusicStyle {
             latinNative = true, feminine = true),
         // ── Urbano ──────────────────────────────────────────────────────────────────────────────────
         Style("reggaeton", FAMILY_URBAN, listOf("reggaeton", "regueton", "reggaetton", "reguetton", "perreo",
-            "reggaeton cristiano", "reggaeton viejo", "neoperreo", "rkt"), "reggaeton", latinNative = true),
+            "reggaeton cristiano", "reggaeton viejo", "neoperreo", "rkt"), "reggaeton", latinNative = true,
+            // Owner audit 2026-12-17: how «reggaetón» is often typed.
+            requestWords = listOf("reggeaton", "regaeton")),
         Style("trap", FAMILY_URBAN, listOf("trap", "trap latino", "trap cristiano"), "trap"),
         Style("rap", FAMILY_URBAN, listOf("rap", "hip hop", "hiphop", "rap cristiano", "drill", "boom bap", "grime"), "rap"),
         Style("dembow", FAMILY_URBAN, listOf("dembow", "dembo"), "dembow", latinNative = true),

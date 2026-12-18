@@ -150,4 +150,9 @@ class MusicRequestIntentAuditTest {
         // A length of something is still a number of songs.
         assertEquals(10, intent("pon 30 minutos de salsa").count)
     }
+
+    @Test
+    fun `reggaeton as it is often typed`() {
+        for (text in listOf("reggeaton", "regaeton viejo", "regueton")) assertEquals(text, setOf("reggaeton"), intent(text).styles)
+    }
 }
