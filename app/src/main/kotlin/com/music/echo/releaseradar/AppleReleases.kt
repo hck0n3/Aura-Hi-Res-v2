@@ -405,10 +405,13 @@ object AppleReleases {
     /**
      * The iTunes requests of ONE radar pass: in [store], then `us` when that store does not answer. The first rate-limit answer
      * ([isRateLimited]) stops every later request of the pass ([limited]): the rest would only fail too; the next pass asks again.
+     * Row 1664: a background pass shares the genre cache's per-minute iTunes budget; a request over it is not made (as unanswered).
      */
     class ItunesSession(
         private val store: String,
-        private val fetch: suspend (String, Map<String, String>) -> Pair<Int, String?>? = { url, params -> AppleMusicAlbumPage.getWithStatus(url, params) },
+        private val fetch: suspend (String, Map<String, String>) -> Pair<Int, String?>? = { url, params ->
+            if (iad1tya.echo.music.reco.GenreCache.tryTakeItunesRequest()) AppleMusicAlbumPage.getWithStatus(url, params) else null
+        },
     ) {
         var limited = false
             private set
