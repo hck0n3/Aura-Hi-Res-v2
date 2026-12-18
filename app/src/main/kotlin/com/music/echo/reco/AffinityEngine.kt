@@ -167,7 +167,7 @@ object AffinityEngine {
                     }
                 }
             }
-            GenreLane.laneOf(song.song.title, song.artists.joinToString(" ") { it.name })?.let { l ->
+            GenreLane.laneOf(song.song.title, GenreLane.faithArtistText(song.artists.joinToString(" ") { it.name }))?.let { l ->
                 lane.merge(l, w, Double::plus)
             }
         }
@@ -233,7 +233,7 @@ object AffinityEngine {
                         }
                     }
                 }
-                GenreLane.laneOf(s.song.title, s.artists.joinToString(" ") { it.name })?.let { l ->
+                GenreLane.laneOf(s.song.title, GenreLane.faithArtistText(s.artists.joinToString(" ") { it.name }))?.let { l ->
                     libLane.merge(l, w, Double::plus)
                 }
             }
@@ -395,7 +395,7 @@ class TasteProfile internal constructor(
     }
 
     private fun laneFits(title: String?, artistText: String): Boolean {
-        val l = GenreLane.laneOf(title, artistText) ?: return false
+        val l = GenreLane.laneOf(title, GenreLane.faithArtistText(artistText)) ?: return false
         return (laneWeight[l] ?: 0.0) > 0
     }
 

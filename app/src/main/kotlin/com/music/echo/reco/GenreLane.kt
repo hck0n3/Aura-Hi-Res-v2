@@ -123,9 +123,19 @@ object GenreLane {
             return laneOf(title, album) ?: cached
         }
         // Unknown artist: keywords first — that is exactly what they are for (a Christian track whose artist
-        // has no cached genre yet).
-        laneOf(title, artistName, album)?.let { return it }
+        // has no cached genre yet). Row 1660: never a first name in the artist field ([faithArtistText]).
+        laneOf(title, faithArtistText(artistName), album)?.let { return it }
         return cached
+    }
+
+    /**
+     * Rows 1626/1660 (owner 2026-12-18): [artistName] as the keyword classifier may read it — every first name that is also a faith
+     * word («Christian Nodal», «Cristian Castro») blanked, as «Pedir música» does; «Christian Worship», «Christian Rap» keep it.
+     * One helper so every place that reads the artist field for the faith applies the same rule.
+     */
+    fun faithArtistText(artistName: String?): String? = artistName?.let { a ->
+        val folded = fold(a)
+        iad1tya.echo.music.playlistimport.MusicRequestMoods.withoutFaithNames(folded).takeIf { it != folded } ?: a
     }
 
     /**
@@ -139,7 +149,7 @@ object GenreLane {
      * lane Christian (see [laneOfTrack] — "Christian Nodal" is Latin).
      */
     fun isKeywordChristian(title: String?, artistName: String?, album: String? = null): Boolean =
-        laneOf(title, artistName, album) == CHRISTIAN
+        laneOf(title, faithArtistText(artistName), album) == CHRISTIAN
 
     /**
      * Look the artist up in the cache: the full name first (how GenreCache is keyed when we enrich from the
@@ -236,10 +246,7 @@ object GenreLane {
     fun anchorOf(genres: Map<String, String>, artistName: String?, title: String?, album: String? = null): Anchor {
         // Owner 2026-12-18: a person's name («Christian Nodal», «Cristian Castro») never makes the queue Christian; the artist's genre
         // and the song's own words still do. The first name is blanked as «Pedir música» does (MusicRequestMoods.withoutFaithNames).
-        val faithArtist = artistName?.let { a ->
-            val folded = fold(a)
-            iad1tya.echo.music.playlistimport.MusicRequestMoods.withoutFaithNames(folded).takeIf { it != folded } ?: a
-        }
+        val faithArtist = faithArtistText(artistName)
         val lane = laneOfTrack(genres, artistName, title, album).let { found ->
             val nameOnly = found == CHRISTIAN && lookupGenre(genres, artistName) == null && laneOf(title, faithArtist, album) != CHRISTIAN
             if (nameOnly) null else found
