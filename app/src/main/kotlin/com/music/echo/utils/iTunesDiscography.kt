@@ -244,8 +244,15 @@ object iTunesDiscography {
                 )
             }
             val own = filterHomonyms(hits)
+            // Row 1668: the albums where the artist is a co-credit but not the lead («Alex Zurdo & Jay Kalyl»), for the Christian count only.
+            val featuredGenres = results.mapNotNull { el ->
+                val o = el.jsonObject
+                val resultArtist = o["artistName"]?.jsonPrimitive?.contentOrNull ?: ""
+                if (creditedTo(resultArtist, artistName) || !coCredited(resultArtist, artistName)) return@mapNotNull null
+                o["primaryGenreName"]?.jsonPrimitive?.contentOrNull
+            }
             ArtistGenreAnswer(
-                majorityGenre(own)
+                artistGenre(own, featuredGenres)
                     ?: "", // iTunes genuinely answered and knows no genre of THIS artist -> definitive miss
                 majorityArtistId(own),
             )
@@ -288,6 +295,33 @@ object iTunesDiscography {
      * so as many Christian albums as secular ones never make a secular artist Christian; otherwise the tie goes to the first in
      * iTunes' order. An artist whose albums are mostly Christian stays Christian.
      */
+    /**
+     * Row 1668 (owner 2026-12-18: Marc Anthony's «Viviendo» was followed by Jay Kalyl, a Christian singer most of whose iTunes albums
+     * say «Latin»; option «2 o más discos cristianos»): an artist with at least [MIN_CHRISTIAN_ALBUMS] Christian albums — its own,
+     * plus those it is co-credited on ([featuredGenres]) — is Christian whatever the majority says; else [majorityGenre] of [own].
+     * Measured 2026-12-18: Marc Anthony, Tito Nieves, Rey Ruiz, Elvis Crespo, Jerry Rivera, Tony Vega, Eddie Santiago, Víctor Manuelle,
+     * Gilberto Santa Rosa, Daddy Yankee and Juan Luis Guerra have none; Jay Kalyl, Redimi2 and Indiomar have 2 or more. Pure.
+     */
+    internal fun artistGenre(own: List<ItunesAlbumHit>, featuredGenres: List<String?>): String? {
+        val christian = (own.map { it.primaryGenre } + featuredGenres)
+            .mapNotNull { it?.trim()?.takeIf { g -> g.isNotEmpty() && GenreLane.isChristianGenre(g) } }
+        if (christian.size >= MIN_CHRISTIAN_ALBUMS) {
+            val counts = christian.groupingBy { it }.eachCount()
+            val top = counts.values.max()
+            return christian.first { counts[it] == top }
+        }
+        return majorityGenre(own)
+    }
+
+    internal const val MIN_CHRISTIAN_ALBUMS = 2
+
+    /** Row 1668: [artistName] is one of the names of a co-credit («Alex Zurdo & Jay Kalyl»), accents folded. Pure. */
+    internal fun coCredited(credit: String, artistName: String): Boolean {
+        val wanted = nameWords(artistName)
+        if (wanted.isEmpty()) return false
+        return credit.split(CO_CREDIT).any { part -> nameWords(part) == wanted }
+    }
+
     internal fun majorityGenre(hits: List<ItunesAlbumHit>): String? {
         val genres = hits.mapNotNull { hit -> hit.primaryGenre?.takeIf { it.isNotBlank() } }
         if (genres.isEmpty()) return null

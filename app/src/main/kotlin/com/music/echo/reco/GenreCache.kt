@@ -92,6 +92,20 @@ object GenreCache {
     }
 
     /**
+     * Row 1668: genres cached before [iTunesDiscography.artistGenre] counted the Christian albums can be a Christian artist's «Latin».
+     * Once per install the non-Christian entries are dropped (the Christian ones and the blanks cannot change by that rule), and each
+     * is asked again when its artist next comes up, inside [enrich]'s usual [MAX_BATCH] and the iTunes budget.
+     */
+    private const val CHRISTIAN_FLOOR_HEALED = "#itunes_christian_floor_v1"
+
+    private fun healChristianFloorOnce(context: Context) {
+        val p = prefs(context)
+        if (p.getBoolean(CHRISTIAN_FLOOR_HEALED, false)) return
+        val stale = p.all.filter { (_, v) -> (v as? String)?.let { it.isNotBlank() && !GenreLane.isChristianGenre(it) } == true }.keys
+        p.edit().also { e -> stale.forEach { e.remove(it) } }.putBoolean(CHRISTIAN_FLOOR_HEALED, true).apply()
+    }
+
+    /**
      * Review 2026-12-17: [iTunesDiscography.creditedTo] compared names without folding accents («Hector Lavoe» / «Héctor Lavoe»), so
      * no album was the artist's and "" was cached as «no genre» for good. Once per install the cached blanks are dropped; each is
      * asked again when its artist next comes up, inside [enrich]'s usual [MAX_BATCH].
@@ -190,6 +204,7 @@ object GenreCache {
         // load — neither belongs on the playback thread, whatever the caller passes.
         healChristianOnce(context)
         healBlankOnce(context)
+        healChristianFloorOnce(context)
         if (onlyWifi && !isWifi(context)) {
             // Not on WiFi: proceed unless the user turned mobile-data enrichment OFF, and only if there
             // is actually a network to talk to. (DataStore read is suspend + we're already on IO.)
