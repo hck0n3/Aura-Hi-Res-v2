@@ -7550,10 +7550,13 @@ class MusicService :
         val ctxGenres: Map<String, String> = if (ctxProfile == null) emptyMap() else runCatching {
             withContext(Dispatchers.IO) { iad1tya.echo.music.reco.GenreCache.snapshot(this@MusicService) }
         }.getOrDefault(emptyMap())
-        // EXPLORATION GUARD (the amplifier behind the owner's "una de un género, otra de otro"):
-        // withExplorationQuota runs AFTER the sort and hands a reserved slot (1 in 15 hoy; el "1 de cada 5"
-        // es de dos cadencias atrás) to an artist the taste profile does not know — and a candidate we have no genre for is "fresh" almost by definition, so the
-        // quota lifted exactly the candidates the steer had just pushed back, straight to the front. That
+        // EXPLORATION GUARD (the amplifier behind the owner's "una de un género, otra de otro"). Row 1655: since the owner's order of
+        // 2026-09-13 ("que la cola infinita no cambie ni improvise", see NO IMPROVISATION below) the quota is NOT applied here any
+        // more, so [explorationBlocked] only feeds the CTX_GENRE log line (`blockedFromExploration`); the same rule
+        // ([iad1tya.echo.music.reco.ContextProfile.blocksExploration]) still decides `offGenre` below. Kept as written (rows 23/113/116)
+        // for the day the quota returns. History: withExplorationQuota ran AFTER the sort and handed a reserved slot (1 in 15; el
+        // "1 de cada 5" es de dos cadencias atrás) to an artist the taste profile does not know — and a candidate we have no genre
+        // for is "fresh" almost by definition, so the quota lifted exactly the candidates the steer had just pushed back, straight to the front. That
         // is the ~1-in-5 cadence he described. The codebase already knew this hazard for the CTX_SINK
         // group (the +1000 offset below exists because of it) and simply never closed it for the ordinary
         // steer. ONE rule covers both, and it is deliberately NARROW
@@ -7623,8 +7626,8 @@ class MusicService :
                 iad1tya.echo.music.reco.ContextProfile.steerTerm(ctxProfile, m.artists.map { it.name }, lane)
             }.getOrDefault(0.0)
             // See [explorationBlocked]: a candidate the steer pushed back for a KNOWN off-context genre
-            // must not be pulled to the front by the quota that runs after the sort. An unknown genre is
-            // NOT a reason (#39/#41). Membership only — position and eligibility unchanged.
+            // would not be pulled to the front by the quota (not applied since 2026-09-13; row 1655: only counted for
+            // the log). An unknown genre is NOT a reason (#39/#41). Membership only — position and eligibility unchanged.
             if (iad1tya.echo.music.reco.ContextProfile.blocksExploration(ctx, ctxLane)) {
                 mi.mediaId?.let { explorationBlocked.add(it) }
             }

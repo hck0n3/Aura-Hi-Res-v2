@@ -67,8 +67,9 @@ object ContextProfile {
     const val UNKNOWN_GENRE_PUSH = 1.0
 
     /**
-     * May a candidate the steer pushed BACK be kept out of the exploration reserve (MusicService's
-     * `withExplorationQuota`, ~1 slot in 10 held for an artist the taste profile does not know)?
+     * May a candidate the steer pushed BACK be kept out of the exploration reserve ([iad1tya.echo.music.playback.RadioQueueShaping]
+     * `withExplorationQuota`, 1 slot in 15 held for an artist the taste profile does not know; row 1655: that quota is not applied
+     * since 2026-09-13, and this rule now decides `offGenre` in MusicService.orderedByTaste)?
      * ONLY when we actually KNOW its genre and know it to be off-context — [steerTerm] > 0 with a
      * non-null [candidateGenre].
      *

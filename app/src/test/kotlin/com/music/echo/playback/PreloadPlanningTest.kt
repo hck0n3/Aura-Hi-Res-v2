@@ -9,7 +9,8 @@ import org.junit.Test
  * Characterization of the upcoming-track preload decisions extracted verbatim from
  * MusicService.preloadUpcomingItems into PreloadPlanning (HALLAZGO-021 split, phase B).
  *
- * Pinned facts: the lookahead is capped at 10 and clamps to zero at the queue's end; battery saver
+ * Pinned facts: the lookahead is capped at 10 (row 1655: the service reads [PreloadPlanning.MAX_LOOKAHEAD] through
+ * upcomingInPlayOrder, which stops at the queue's end; the unused upcomingLookahead helper is gone); battery saver
  * forces limit 1; url-only mode is powerSave OR performanceMode; `take(limit)` happens BEFORE
  * `distinct()` (limit 2 over [a, a, b] preloads ONLY [a]); a fully-downloaded id drops out entirely
  * (no URL AND no lyrics); local ids and already-cached URLs never resolve but still preload lyrics;
@@ -22,14 +23,7 @@ class PreloadPlanningTest {
 
     @Test
     fun lookaheadIsCappedAtTen() {
-        assertEquals(10, PreloadPlanning.upcomingLookahead(mediaItemCount = 50, currentIndex = 0))
-    }
-
-    @Test
-    fun lookaheadShrinksNearQueueEnd() {
-        assertEquals(2, PreloadPlanning.upcomingLookahead(mediaItemCount = 4, currentIndex = 1))
-        assertEquals(0, PreloadPlanning.upcomingLookahead(mediaItemCount = 1, currentIndex = 0))
-        assertEquals(0, PreloadPlanning.upcomingLookahead(mediaItemCount = 5, currentIndex = 4))
+        assertEquals(10, PreloadPlanning.MAX_LOOKAHEAD)
     }
 
     // ------------------------------------------------------------------ gates

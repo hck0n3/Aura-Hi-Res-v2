@@ -113,6 +113,10 @@ object RadioQueueShaping {
      * A blocked candidate is only moved OUT of the fresh partition: it keeps its sorted position, is
      * never dropped, and if every fresh candidate is blocked the interleave no-ops (order unchanged).
      * Empty [blocked] (the steer is off) → byte-identical to before.
+     *
+     * Row 1655: NOT called from production since the owner's order of 2026-09-13 («que la cola infinita no cambie ni
+     * improvise»; MusicService.orderedByTaste, «NO IMPROVISATION»). Kept with its tests because registry rows 23/113/116
+     * describe it as part of the queue's design.
      */
     fun withExplorationQuota(
         items: List<MediaItem>,

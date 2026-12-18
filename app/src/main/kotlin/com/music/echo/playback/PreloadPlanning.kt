@@ -29,14 +29,6 @@ object PreloadPlanning {
         val preloadLyrics: Boolean,
     )
 
-    /**
-     * How many items AFTER [currentIndex] the lookahead collects: capped at [MAX_LOOKAHEAD] and never
-     * negative at the end of the queue. The real limit (the user's slider, or 1 under battery saver)
-     * is applied later by [planItems].
-     */
-    fun upcomingLookahead(mediaItemCount: Int, currentIndex: Int): Int =
-        kotlin.math.min(MAX_LOOKAHEAD, mediaItemCount - currentIndex - 1)
-
     /** Battery saver preloads only the single next URL; otherwise the user's configured limit stands. */
     fun effectiveLimit(powerSave: Boolean, configuredLimit: Int): Int =
         if (powerSave) 1 else configuredLimit
