@@ -27,16 +27,22 @@ class QueueHitStatsWiringTest {
         assertTrue(block.contains("val liftFlags = iad1tya.echo.music.reco.QueueHitStats.flags("))
         assertTrue(block.contains("hour = hourLift > 0.0, chain = chainLift > 0.0 && lift > 0.0, route = routeLift > 0.0 && lift > 0.0,"))
         assertTrue(block.contains("outcome = learned > 0.0 && lift > 0.0, taste = !keepOrder && pull > 0.0, genre = !keepOrder && ctx < 0.0,"))
-        assertTrue(block.contains("batchLifts[mi.mediaId] = if (tuneProbed) iad1tya.echo.music.reco.QueueHitStats.withArms(liftFlags, tuneUpLifts) else liftFlags"))
+        assertTrue(block.contains("batchLifts[mi.mediaId] = liftFlags"))
         val stamps = ordered.substringAfter("if (strictNoRepeat) {\n            if (smartOrderStartedAt.size").substringBefore("return if (unheard.isNotEmpty()")
         assertFalse("never wipes the flags of songs still queued at the normal limit", stamps.contains("if (smartLiftFlags.size > PERSISTED_NO_REPEAT_LIMIT) smartLiftFlags.clear()"))
         val tail = service.substringAfter("internal fun rememberSmartTail(").substringBefore("\n    /** Row 1218: a song the user dragged")
         assertTrue(tail.contains("smartLiftFlags.keys.retainAll(live)"))
-        assertTrue(stamps.contains("smartLiftPending[mi.mediaId] = if (unheard !== shaped && shaped.getOrNull(i)?.mediaId != mi.mediaId) f or energy else f"))
+        assertTrue(stamps.contains("val flags = if (unheard !== shaped && shaped.getOrNull(i)?.mediaId != mi.mediaId) f or energy else f"))
+        // third fresh review: each song's batch and place go with it; pending is keyed by batch and evicts its oldest, never cleared
+        assertTrue(stamps.contains("batchPending[mi.mediaId] = SmartLift(flags, orderStartedAt, i, tuneUpMask, tuneProbed)"))
+        assertTrue(stamps.contains("synchronized(smartLiftPending) { smartLiftPending[orderStartedAt] = batchPending }"))
+        assertFalse(service.contains("smartLiftPending.clear()"))
+        assertTrue(service.contains("override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, HashMap<String, SmartLift>>?) = size > SMART_LIFT_BATCHES"))
+        assertTrue(service.contains("internal const val SMART_LIFT_BATCHES = 8"))
         // second fresh review: the live flags are written only where the batch is appended (player thread), before the trim
         assertFalse(stamps.contains("smartLiftFlags["))
-        assertTrue(tail.contains("items.forEach { mi -> smartLiftPending.remove(mi.mediaId)?.let { smartLiftFlags[mi.mediaId] = it } }"))
-        assertTrue(tail.indexOf("smartLiftPending.remove(") < tail.indexOf("smartLiftFlags.keys.retainAll(live)"))
+        assertTrue(tail.contains("batch.value.remove(mi.mediaId)?.let { smartLiftFlags[mi.mediaId] = it }"))
+        assertTrue(tail.indexOf("batch.value.remove(mi.mediaId)") < tail.indexOf("smartLiftFlags.keys.retainAll(live)"))
         assertFalse(Regex("Timber[^\\n]*(smartLiftFlags|batchLifts)").containsMatchIn(service))
     }
 
@@ -44,12 +50,12 @@ class QueueHitStatsWiringTest {
     fun `a queue song counts when it ends, heard or skipped early, under the learning rules`() {
         val learning = main("playback/ListenLearning.kt")
         val learn = learning.substringAfter("internal fun MusicService.learnListening(").substringBefore("\n}\n")
-        assertTrue(learn.contains("s.currentLifts = (if (newId != null) smartLiftFlags.remove(newId) else null)?.takeIf { s.currentSmart } ?: 0"))
-        assertTrue(learn.contains("val endedLifts = s.currentLifts"))
-        assertTrue(learn.indexOf("val endedLifts = s.currentLifts") < learn.indexOf("s.currentLifts = "))
+        assertTrue(learn.contains("s.currentLift = (if (newId != null) smartLiftFlags.remove(newId) else null)?.takeIf { s.currentSmart }"))
+        assertTrue(learn.contains("val endedLift = s.currentLift"))
+        assertTrue(learn.indexOf("val endedLift = s.currentLift") < learn.indexOf("s.currentLift = "))
         assertTrue(learn.contains("if (endedSmart && (SongChainMemory.heard(step) || early)) {"))
         assertTrue(learn.indexOf("if (!step.allowed) return") < learn.indexOf("QueueHitStats.record("))
-        assertTrue(learn.contains("scope.launch(Dispatchers.IO) { runCatching { QueueHitStats.record(this@learnListening, hit, endedLifts, endedReason) } }"))
+        assertTrue(learn.contains("scope.launch(Dispatchers.IO) { runCatching { QueueHitStats.record(this@learnListening, hit, endedLift?.flags ?: 0, endedReason) } }"))
         assertFalse("counts only, nothing logged here", learn.contains("Timber"))
     }
 

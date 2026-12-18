@@ -1327,11 +1327,17 @@ class MusicService :
     private val smartReasonPending = java.util.concurrent.ConcurrentHashMap<String, QueueReason>()
     private val _queueReasons = MutableStateFlow<Map<String, QueueReason>>(emptyMap())
     internal val queueReasons: kotlinx.coroutines.flow.StateFlow<Map<String, QueueReason>> = _queueReasons.asStateFlow()
-    // Row 1688 («Medir si acierta»): what lifted each smart batch's song and the arms its batch drew ([iad1tya.echo.music.reco.
-    // QueueHitStats.flags]); kept as pending until the batch is appended ([rememberSmartTail], player thread, like the reasons), then
-    // read and removed when the song starts playing ([learnListening]). Memory only, capped.
-    private val smartLiftPending = java.util.concurrent.ConcurrentHashMap<String, Int>()
-    internal val smartLiftFlags = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    // Row 1688 («Medir si acierta»): what lifted each smart batch's song, its batch, its place in it and the arms the batch drew
+    // ([SmartLift]); kept as pending, per batch, until the batch is appended ([rememberSmartTail], player thread, like the reasons),
+    // then read and removed when the song starts playing ([learnListening]). Memory only, capped.
+    // Third fresh review: keyed by batch, the last [SMART_LIFT_BATCHES] batches at most (the oldest goes first), never cleared whole.
+    private val smartLiftPending = object : LinkedHashMap<Long, HashMap<String, SmartLift>>() {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, HashMap<String, SmartLift>>?) = size > SMART_LIFT_BATCHES
+    }
+    internal val smartLiftFlags = java.util.concurrent.ConcurrentHashMap<String, SmartLift>()
+    // Row 1689 (third fresh review): shuffle on or off, mirrored for the queue's builders off the player thread (a batch built while
+    // shuffle is on draws no arms: its order is chance).
+    @Volatile internal var shuffleOnNow = false
     // Review 2026-12-18: the queue [_queueReasons] belongs to; the offline swap moves it along (the same queue goes on).
     private var queueReasonsGeneration = 0
 
@@ -1801,7 +1807,13 @@ class MusicService :
         }
         // Row 1688 (second fresh review): flags go in only when their batch is appended, here on the player thread, so the trim below
         // can never remove the flags of a batch ordered but not yet appended.
-        items.forEach { mi -> smartLiftPending.remove(mi.mediaId)?.let { smartLiftFlags[mi.mediaId] = it } }
+        synchronized(smartLiftPending) {
+            items.forEach { mi ->
+                val batch = smartLiftPending.entries.reversed().firstOrNull { mi.mediaId in it.value } ?: return@forEach
+                batch.value.remove(mi.mediaId)?.let { smartLiftFlags[mi.mediaId] = it }
+                if (batch.value.isEmpty()) smartLiftPending.remove(batch.key)
+            }
+        }
         if (smartLiftFlags.size > PERSISTED_NO_REPEAT_LIMIT) {
             val live = (0 until player.mediaItemCount).mapNotNullTo(HashSet()) { i -> runCatching { player.getMediaItemAt(i).mediaId }.getOrNull() }
             smartLiftFlags.keys.retainAll(live)
@@ -7615,14 +7627,15 @@ class MusicService :
         var momentLifted = 0
         // Row 1689 (owner 2026-12-18, «Que esos números se ajusten solos a ti»): this user's multipliers of the hour, chain, route and
         // outcome weights ([iad1tya.echo.music.reco.QueueTuning], half to double, moved at most once a week). Read once per batch.
-        // Fresh review: this batch tries each weight a little UP or DOWN at random (the arm), so the weekly step compares the two arms.
-        val tuneProbed = strictNoRepeat && !keepOrder
-        val tuneBase = if (!tuneProbed) iad1tya.echo.music.reco.QueueTuning.FACTORY else runCatching {
+        // Fresh review: this batch tries each weight a little UP or DOWN at random (the arm), so the weekly look compares the two arms.
+        // Third fresh review: a batch built while shuffle is on uses the user's multipliers as they are and draws no arms.
+        val tuneProbed = strictNoRepeat && !keepOrder && !shuffleOnNow
+        val tuneBase = if (!strictNoRepeat || keepOrder) iad1tya.echo.music.reco.QueueTuning.FACTORY else runCatching {
             withContext(Dispatchers.IO) { iad1tya.echo.music.reco.QueueTuning.current(this@MusicService) }
         }.getOrDefault(iad1tya.echo.music.reco.QueueTuning.FACTORY)
         val tuneUp = if (!tuneProbed) emptySet() else iad1tya.echo.music.reco.QueueTuning.Weight.entries.filterTo(HashSet()) { kotlin.random.Random.nextBoolean() }
         val tune = if (!tuneProbed) tuneBase else iad1tya.echo.music.reco.QueueTuning.probed(tuneBase, tuneUp)
-        val tuneUpLifts = tuneUp.mapTo(HashSet()) { it.lift }
+        val tuneUpMask = iad1tya.echo.music.reco.QueueTuning.upMask(tuneUp)
         // Deezer's second opinion ([iad1tya.echo.music.reco.DeezerRelated]), for the infinite queue only: what is
         // stored is read once per batch; what is missing is asked for in the background and counts from the next batch.
         // The artist the queue STARTED from, not whoever plays now: seeding from each new song walked the votes
@@ -7830,12 +7843,12 @@ class MusicService :
                 )
                 // Row 1688: the terms that gave it a positive lift while some of the shared cap was left (the cap may have cut them:
                 // an indication for «Mi gusto», not a measure; tuning does not read these); a page ordered by its queue (keepOrder)
-                // never reads the taste or the genre. Row 1689: and the four arms its batch drew.
+                // never reads the taste or the genre. Row 1689: the arms and the song's place go in with them below.
                 val liftFlags = iad1tya.echo.music.reco.QueueHitStats.flags(
                     hour = hourLift > 0.0, chain = chainLift > 0.0 && lift > 0.0, route = routeLift > 0.0 && lift > 0.0,
                     outcome = learned > 0.0 && lift > 0.0, taste = !keepOrder && pull > 0.0, genre = !keepOrder && ctx < 0.0,
                 )
-                batchLifts[mi.mediaId] = if (tuneProbed) iad1tya.echo.music.reco.QueueHitStats.withArms(liftFlags, tuneUpLifts) else liftFlags
+                batchLifts[mi.mediaId] = liftFlags
             }
             Triple(mi, orderKey, heard)
         }
@@ -7973,13 +7986,16 @@ class MusicService :
             if (smartReasonPending.size > PERSISTED_NO_REPEAT_LIMIT) smartReasonPending.clear()
             unheard.forEach { mi -> batchReasons[mi.mediaId]?.let { smartReasonPending[mi.mediaId] = it } }
             // Row 1688: and what lifted each song; a song the energy pass moved from the place the order gave it counts as ENERGY.
-            // Pending until the batch is appended ([rememberSmartTail]); bounded like the reasons above.
-            if (smartLiftPending.size > PERSISTED_NO_REPEAT_LIMIT) smartLiftPending.clear()
+            // Pending, under this batch, until it is appended ([rememberSmartTail]); with its place in the batch (row 1689: the first
+            // [iad1tya.echo.music.reco.QueueTuning.FIRST_K] places measure the arms) and the arms it drew.
             val energy = iad1tya.echo.music.reco.QueueHitStats.bit(iad1tya.echo.music.reco.QueueHitStats.Lift.ENERGY)
+            val batchPending = HashMap<String, SmartLift>()
             unheard.forEachIndexed { i, mi ->
                 val f = batchLifts[mi.mediaId] ?: return@forEachIndexed
-                smartLiftPending[mi.mediaId] = if (unheard !== shaped && shaped.getOrNull(i)?.mediaId != mi.mediaId) f or energy else f
+                val flags = if (unheard !== shaped && shaped.getOrNull(i)?.mediaId != mi.mediaId) f or energy else f
+                batchPending[mi.mediaId] = SmartLift(flags, orderStartedAt, i, tuneUpMask, tuneProbed)
             }
+            if (batchPending.isNotEmpty()) synchronized(smartLiftPending) { smartLiftPending[orderStartedAt] = batchPending }
         }
         return if (unheard.isNotEmpty() || strictNoRepeat) unheard else heardTail
     }
@@ -11002,6 +11018,7 @@ class MusicService :
     }
 
     override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+        shuffleOnNow = shuffleModeEnabled // Row 1689 (third fresh review)
         // Registry 849: a Listen Together guest never shuffles, whichever door turned it on (a synced device's order, the car's
         // «Aleatorio» item, a list's shuffle start): straight back off, posted out of this flush, with no lap started and nothing
         // saved as the user's choice. The back-off fires this callback again and does the rest.
@@ -15149,6 +15166,8 @@ class MusicService :
         const val PERSISTENT_OFFLINE_SWAP_PROGRESS_FILE = "persistent_offline_swap_progress.data"
         const val PERSISTENT_NO_REPEAT_FILE = "persistent_no_repeat.data"
         const val PERSISTED_NO_REPEAT_LIMIT = 4000
+        /** Row 1688 (third fresh review): smart batches whose lifts wait to be appended, at most (the oldest goes first). */
+        internal const val SMART_LIFT_BATCHES = 8
         const val MAX_CONSECUTIVE_ERR = 5
         const val MAX_RETRY_COUNT = 10
         // Auto-resume after a network dead-end only if reconnection happens within this window, so a

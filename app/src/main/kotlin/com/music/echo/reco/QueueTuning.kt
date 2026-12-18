@@ -2,35 +2,37 @@ package iad1tya.echo.music.reco
 
 import android.content.Context
 import java.time.LocalDate
+import kotlin.math.abs
 import kotlin.math.sqrt
 import timber.log.Timber
 
 /**
  * Row 1689 (owner 2026-12-18, «Que esos números se ajusten solos a ti: si los saltos bajan cuando la hora pesa más, que pese más, y
  * si no, menos. Cada persona acabaría con su propio ajuste»; asked how far: «Hasta la mitad o el doble»): per user, how much each lift
- * of the infinite queue weighs, learned from [QueueHitStats] (row 1688).
+ * of the infinite queue weighs.
  *
  * Four weights ([Weight]): the hour (`TimeOfDayTaste.QUEUE_RANKS`), the chain (`SongChainMemory.SONG_RANKS` / `ARTIST_RANKS`), the
  * kind of output (`RouteTaste.QUEUE_RANKS`) and how the queue's own picks fared (`QueueOutcomes.OUTCOME_RANKS`). Each is the factory
  * value times a multiplier in [[MIN], [MAX]], 1 out of the box.
  *
- * Fresh reviews 2026-12-18: comparing songs WITH a lift against songs WITHOUT it only climbed (the lifted songs are the ones he
- * already likes: a placebo), and comparing only lifted songs between arms compared like with like. Now it is a randomised factorial
- * comparison of the whole queue: each batch of the infinite queue draws, for each weight, an ARM at random ([probed]): UP uses the
- * multiplier × (1 + [PROBE]), DOWN × (1 − [PROBE]); EVERY play of that batch, heard or skipped, counts under the four arms it drew
- * ([QueueHitStats.withArms]). The arms differ only by chance, so «se salta menos cuando la hora pesa más» is UP's hit rate against
- * DOWN's.
- *
- * At most once per ISO week ([current], read lazily by the first batch of a new week), per weight, over the complete weeks AFTER that
- * weight last moved or was reset ([window] with its `since` week: a step consumes its evidence), each arm with at least [MIN_SAMPLES]
- * plays: when the two-proportion z-score ([zScore]) says UP is heard more by at least [Z_MIN], the multiplier goes one [STEP] up;
- * DOWN by [Z_MIN], one step down; otherwise it stays. With no real difference each weekly check moves it by chance about 5 % of the
- * time; since the evidence keeps adding up until a move, over many weeks a chance step of 0.1 can happen, and later evidence can
- * take it back. How long a real move takes: at about 100 queue songs a week (about 50 plays per arm: each play counts in one arm of
- * each weight), a 10-point difference needs some 170 plays per arm (3–4 weeks), a 5-point one some 670 (about 3 months); a ±20 %
- * change of one weight likely makes a small difference, so most weights will move rarely. Everything still sits under the pull's cap (`TailRerank.PULL_CAP`) where the queue reads
- * it. «Volver a los valores de fábrica» in «Mi gusto» puts every multiplier back to 1 and discards the evidence gathered so far
- * ([reset]). Always on, no switch (owner). Guest mode keeps its own store; the log carries the multipliers and counts only.
+ * How it learns (three fresh reviews, 2026-12-18). A weight only reorders the songs of a batch, so what it can change is which songs
+ * come FIRST: the honest question is «con la hora pesando más, ¿se saltan menos las primeras que te pone?». So:
+ *  · each batch of the infinite queue (not in shuffle) draws, for each weight, an ARM at random ([probed]): UP uses the multiplier
+ *    × (1 + [PROBE]), DOWN × (1 − [PROBE]);
+ *  · the BATCH is the unit: among its first [FIRST_K] songs, the ones that were played (heard or skipped early), if at least
+ *    [MIN_BATCH_PLAYS], give one rate = heard / played ([recordFirstPlay], [Open], [finish]); that rate is added to each weight's
+ *    UP or DOWN [Agg] (count, sum, sum of squares), as its batch drew it;
+ *  · at most once per ISO week ([current]), a weight whose two arms both hold at least [MIN_BATCHES] batches is looked at ONCE:
+ *    Welch's t on the batch rates ([welchT]); |t| ≥ [T_MIN] moves the multiplier one [STEP] towards the better arm; then, moved or
+ *    not, that weight's evidence is emptied, so the same batches are never looked at twice ([weeklyCheck]).
+ * 24 batches, 3.0, 5 songs, 2 plays, ±20 % and 0.1 are chosen values, not measured. In a simulation (5 batches a week, a batch effect
+ * of ±15 points, same true rate in both arms) the chance that any of the four weights moves in half a year is about 4 %; with UP
+ * really 20 points better, the hour moves within half a year in about 9 runs of 10 (median 11 weeks); with 10 points, in about 7 of
+ * 10 within two years (median 42 weeks); with 5 points, rarely. A ±20 % change of one weight likely makes a smaller difference than
+ * that, so in practice the weights will move rarely, and maybe never for someone who listens to the queue little.
+ * Everything still sits under the pull's cap (`TailRerank.PULL_CAP`) where the queue reads it. «Volver a los valores de fábrica» in
+ * «Mi gusto» puts every multiplier back to 1 and discards all evidence ([reset]). Always on, no switch (owner). Guest mode keeps its
+ * own store; the log carries the multipliers and counts only.
  */
 object QueueTuning {
     const val PREFS = "queue_tuning"
@@ -39,17 +41,29 @@ object QueueTuning {
     const val MIN = 0.5
     const val MAX = 2.0
 
-    /** One step a week at most (a tenth of the factory value). A chosen value. */
+    /** One step per decision (a tenth of the factory value). A chosen value. */
     const val STEP = 0.1
 
     /** How far each arm tries the weight from its multiplier (±20 %). A chosen value, not measured. */
     const val PROBE = 0.2
 
-    /** Plays each arm (UP / DOWN) needs in the window before the weight may move. A chosen value, not measured. */
-    const val MIN_SAMPLES = 40
+    /** The first songs of a batch whose plays measure it (what a reorder changes). A chosen value. */
+    const val FIRST_K = 5
 
-    /** The two-proportion z-score a difference between the arms needs to move a weight (about 95 % two-sided). Not measured. */
-    const val Z_MIN = 2.0
+    /** Plays among those a batch needs to give a rate. A chosen value. */
+    const val MIN_BATCH_PLAYS = 2
+
+    /** Batches each arm needs before a weight is looked at. A chosen value (see the simulation above). */
+    const val MIN_BATCHES = 24
+
+    /** Welch's |t| that moves a weight. A chosen value (see the simulation above). */
+    const val T_MIN = 3.0
+
+    /** A batch still open this long after its last play is closed. */
+    const val OPEN_MAX_AGE_MS = 24L * 60 * 60 * 1000
+
+    /** Open batches kept at most (the oldest is closed first). */
+    const val MAX_OPEN = 8
 
     enum class Weight(val lift: QueueHitStats.Lift) {
         HOUR(QueueHitStats.Lift.HOUR),
@@ -88,63 +102,108 @@ object QueueTuning {
     fun probed(base: Multipliers, up: Set<Weight>): Multipliers =
         Weight.entries.fold(base) { acc, w -> acc.with(w, armValue(base.of(w), w in up)) }
 
-    /** Pure: the two-proportion z-score of [up]'s hit rate against [down]'s (pooled); 0 when either is empty or all rates agree. */
-    fun zScore(up: QueueHitStats.Tally, down: QueueHitStats.Tally): Double {
-        if (up.total == 0 || down.total == 0) return 0.0
-        val pooled = (up.hits + down.hits).toDouble() / (up.total + down.total)
-        val se = sqrt(pooled * (1 - pooled) * (1.0 / up.total + 1.0 / down.total))
+    /** Pure: one bit per weight drawn UP. */
+    fun upMask(up: Set<Weight>): Int = up.fold(0) { acc, w -> acc or (1 shl w.ordinal) }
+
+    fun isUp(mask: Int, w: Weight): Boolean = mask and (1 shl w.ordinal) != 0
+
+    /** Batch rates of one arm: how many, their sum and the sum of their squares. */
+    data class Agg(val n: Int = 0, val sum: Double = 0.0, val sumSq: Double = 0.0) {
+        fun plus(rate: Double) = Agg(n + 1, sum + rate, sumSq + rate * rate)
+        val mean: Double get() = if (n == 0) 0.0 else sum / n
+        val variance: Double get() = if (n < 2) 0.0 else ((sumSq - sum * sum / n) / (n - 1)).coerceAtLeast(0.0)
+
+        fun encode(): String = "$n,$sum,$sumSq"
+
+        companion object {
+            fun decode(v: String?): Agg? {
+                val p = v?.split(',') ?: return null
+                if (p.size != 3) return null
+                return Agg(p[0].toIntOrNull() ?: return null, p[1].toDoubleOrNull() ?: return null, p[2].toDoubleOrNull() ?: return null)
+            }
+        }
+    }
+
+    /** Pure: Welch's t of [up]'s batch rates against [down]'s; 0 when it cannot be computed. */
+    fun welchT(up: Agg, down: Agg): Double {
+        if (up.n < 2 || down.n < 2) return 0.0
+        val se = sqrt(up.variance / up.n + down.variance / down.n)
         if (se <= 0.0) return 0.0
-        return (up.hits.toDouble() / up.total - down.hits.toDouble() / down.total) / se
+        return (up.mean - down.mean) / se
     }
 
-    /** Pure: [current] after one weekly check, from every play under the UP arm and under the DOWN arm. */
-    fun step(current: Double, up: QueueHitStats.Tally, down: QueueHitStats.Tally): Double {
-        if (up.total < MIN_SAMPLES || down.total < MIN_SAMPLES) return clamp(current)
-        val z = zScore(up, down)
-        return when {
-            z >= Z_MIN -> clamp(current + STEP)
-            z <= -Z_MIN -> clamp(current - STEP)
-            else -> clamp(current)
+    fun aggKey(w: Weight, up: Boolean): String = w.name + if (up) ".UP" else ".DOWN"
+
+    /** Pure: [stats] with one more batch [rate] under the arm [mask] drew for each weight. */
+    fun addBatch(stats: Map<String, Agg>, mask: Int, rate: Double): Map<String, Agg> {
+        val out = HashMap(stats)
+        for (w in Weight.entries) {
+            val k = aggKey(w, isUp(mask, w))
+            out[k] = (out[k] ?: Agg()).plus(rate)
         }
+        return out
     }
-
-    /** Pure: [w]'s new multiplier from [window]'s arms (weeks without arms add nothing). */
-    fun stepped(current: Multipliers, w: Weight, window: QueueHitStats.Week): Double = step(
-        current.of(w),
-        window.arms[QueueHitStats.armKey(w.lift, up = true)] ?: QueueHitStats.Tally(),
-        window.arms[QueueHitStats.armKey(w.lift, up = false)] ?: QueueHitStats.Tally(),
-    )
-
-    /** Pure: the complete weeks before [today]'s that come after the week [since] (null = all of them), summed. */
-    fun window(weeks: Map<String, QueueHitStats.Week>, today: LocalDate, since: String?): QueueHitStats.Week =
-        weeks.entries.fold(QueueHitStats.Week()) { acc, (k, w) ->
-            val ago = QueueHitStats.weeksAgo(k, today) ?: return@fold acc
-            if (ago >= 1 && (since == null || k > since)) acc + w else acc
-        }
 
     /**
-     * Pure: one weekly check. Each weight reads the weeks after its own `since`; a weight that moves gets `since` = last week (the
-     * evidence it moved on is used up). Returns the new multipliers and the new `since` of the weights that moved.
+     * Pure: one weekly look. A weight whose two arms both hold [MIN_BATCHES] is decided ([T_MIN]) and its evidence emptied, moved or
+     * not. Returns the new multipliers, the stats left, and the weights that were looked at.
      */
-    fun weekly(
-        current: Multipliers,
-        weeks: Map<String, QueueHitStats.Week>,
-        today: LocalDate,
-        since: Map<Weight, String?>,
-    ): Pair<Multipliers, Map<Weight, String>> {
+    fun weeklyCheck(current: Multipliers, stats: Map<String, Agg>): Triple<Multipliers, Map<String, Agg>, Set<Weight>> {
         var m = current
-        val moved = HashMap<Weight, String>()
-        val lastWeek = QueueHitStats.weekKey(today.minusWeeks(1))
+        val left = HashMap(stats)
+        val looked = HashSet<Weight>()
         for (w in Weight.entries) {
-            val next = stepped(current, w, window(weeks, today, since[w]))
-            if (next != current.of(w)) moved[w] = lastWeek
-            m = m.with(w, next)
+            val up = stats[aggKey(w, true)] ?: Agg()
+            val down = stats[aggKey(w, false)] ?: Agg()
+            if (up.n < MIN_BATCHES || down.n < MIN_BATCHES) continue
+            val t = welchT(up, down)
+            if (abs(t) >= T_MIN) m = m.with(w, clamp(m.of(w) + if (t > 0) STEP else -STEP))
+            left.remove(aggKey(w, true))
+            left.remove(aggKey(w, false))
+            looked.add(w)
         }
-        return m to moved
+        return Triple(m, left, looked)
+    }
+
+    /** Pure: whether the weekly look is due ([lastWeek] = the ISO week of the last one). */
+    fun due(lastWeek: String?, today: LocalDate): Boolean = lastWeek != QueueHitStats.weekKey(today)
+
+    /** One batch still being played: the arms it drew, its first-[FIRST_K] songs played and heard, and when the last one ended. */
+    data class Open(val mask: Int, val plays: Int, val hits: Int, val lastMs: Long) {
+        fun encode() = "$mask,$plays,$hits,$lastMs"
+
+        companion object {
+            fun decode(v: String?): Open? {
+                val p = v?.split(',') ?: return null
+                if (p.size != 4) return null
+                return Open(
+                    p[0].toIntOrNull() ?: return null, p[1].toIntOrNull() ?: return null,
+                    p[2].toIntOrNull() ?: return null, p[3].toLongOrNull() ?: return null,
+                )
+            }
+        }
+    }
+
+    /** Pure: the rate a closed batch gives, or null below [MIN_BATCH_PLAYS]. */
+    fun finish(o: Open): Double? = if (o.plays < MIN_BATCH_PLAYS) null else o.hits.toDouble() / o.plays
+
+    /**
+     * Pure: which open batches to close now, given the one [currentBatch] just played (null on the weekly look): every older batch,
+     * any batch idle for [OPEN_MAX_AGE_MS], and the oldest beyond [MAX_OPEN].
+     */
+    fun toClose(open: Map<Long, Open>, currentBatch: Long?, now: Long): Set<Long> {
+        val out = HashSet<Long>()
+        for ((id, o) in open) {
+            if ((currentBatch != null && id < currentBatch) || now - o.lastMs >= OPEN_MAX_AGE_MS) out.add(id)
+        }
+        val kept = open.keys.filterNot { it in out }.sorted()
+        if (kept.size > MAX_OPEN) out.addAll(kept.take(kept.size - MAX_OPEN))
+        return out
     }
 
     private const val KEY_WEEK = "adjusted_week"
-    private const val SINCE = "since."
+    private const val AGG = "s."
+    private const val OPEN = "o."
 
     private val lock = Any()
 
@@ -159,11 +218,58 @@ object QueueTuning {
     private fun read(p: android.content.SharedPreferences): Multipliers =
         Weight.entries.fold(FACTORY) { acc, w -> acc.with(w, clamp(p.getString(w.name, null)?.toDoubleOrNull() ?: 1.0)) }
 
+    private fun readStats(p: android.content.SharedPreferences): Map<String, Agg> =
+        p.all.mapNotNull { (k, v) -> if (!k.startsWith(AGG)) null else Agg.decode(v as? String)?.let { k.removePrefix(AGG) to it } }.toMap()
+
+    private fun readOpen(p: android.content.SharedPreferences): Map<Long, Open> =
+        p.all.mapNotNull { (k, v) ->
+            if (!k.startsWith(OPEN)) null else k.removePrefix(OPEN).toLongOrNull()?.let { id -> Open.decode(v as? String)?.let { id to it } }
+        }.toMap()
+
+    /** Closes [ids]: each one's rate joins the stats in [editor]; returns the stats after. */
+    private fun close(
+        editor: android.content.SharedPreferences.Editor,
+        stats: Map<String, Agg>,
+        open: Map<Long, Open>,
+        ids: Set<Long>,
+    ): Map<String, Agg> {
+        var s = stats
+        for (id in ids) {
+            val o = open[id] ?: continue
+            finish(o)?.let { s = addBatch(s, o.mask, it) }
+            editor.remove(OPEN + id)
+        }
+        return s
+    }
+
+    private fun writeStats(editor: android.content.SharedPreferences.Editor, before: Map<String, Agg>, after: Map<String, Agg>) {
+        for (k in before.keys - after.keys) editor.remove(AGG + k)
+        for ((k, a) in after) editor.putString(AGG + k, a.encode())
+    }
+
     /**
-     * The multipliers to use now. Off the main thread. The first call of a new ISO week runs [weekly] once and saves the result;
-     * every other call is a memory read.
+     * One play, heard ([hit]) or skipped early, of a song among the first [FIRST_K] of the probed batch [batchId] (which drew [mask]).
+     * Off the main thread; one small write per song change at most.
      */
-    fun current(context: Context, today: LocalDate = LocalDate.now()): Multipliers {
+    fun recordFirstPlay(context: Context, batchId: Long, mask: Int, hit: Boolean, now: Long = System.currentTimeMillis()) {
+        synchronized(lock) {
+            val p = prefs(context)
+            val open = readOpen(p)
+            val mine = open[batchId] ?: Open(mask, 0, 0, now)
+            val updated = mine.copy(plays = mine.plays + 1, hits = mine.hits + if (hit) 1 else 0, lastMs = now)
+            val editor = p.edit().putString(OPEN + batchId, updated.encode())
+            val all = open + (batchId to updated)
+            val stats = readStats(p)
+            writeStats(editor, stats, close(editor, stats, all, toClose(all, batchId, now)))
+            editor.apply()
+        }
+    }
+
+    /**
+     * The multipliers to use now. Off the main thread. The first call of a new ISO week closes idle batches and runs [weeklyCheck]
+     * once, then saves; every other call is a memory read.
+     */
+    fun current(context: Context, today: LocalDate = LocalDate.now(), now: Long = System.currentTimeMillis()): Multipliers {
         val week = QueueHitStats.weekKey(today)
         val cacheKey = iad1tya.echo.music.utils.GuestProfile.prefsName(PREFS) + "|" + week
         cache?.takeIf { it.first == cacheKey }?.let { return it.second }
@@ -171,18 +277,20 @@ object QueueTuning {
             cache?.takeIf { it.first == cacheKey }?.let { return it.second }
             val p = prefs(context)
             var m = read(p)
-            if (p.getString(KEY_WEEK, null) != week) {
-                val since = Weight.entries.associateWith { p.getString(SINCE + it.name, null) }
-                val (next, moved) = weekly(m, QueueHitStats.weeks(context), today, since)
-                m = next
+            if (due(p.getString(KEY_WEEK, null), today)) {
                 val editor = p.edit().putString(KEY_WEEK, week)
+                val open = readOpen(p)
+                val stats = readStats(p)
+                val closed = close(editor, stats, open, toClose(open, null, now))
+                val (next, left, looked) = weeklyCheck(m, closed)
+                m = next
+                writeStats(editor, stats, left)
                 Weight.entries.forEach { editor.putString(it.name, m.of(it).toString()) }
-                moved.forEach { (w, k) -> editor.putString(SINCE + w.name, k) }
                 editor.apply()
                 // Multipliers and counts only (AGENTS.md rule 4).
                 Timber.tag("QueueTuning").i(
-                    "QUEUE tuning week=%s moved=%d hour=%.1f chain=%.1f route=%.1f outcome=%.1f",
-                    week, moved.size, m.hour, m.chain, m.route, m.outcome,
+                    "QUEUE tuning week=%s looked=%d hour=%.1f chain=%.1f route=%.1f outcome=%.1f",
+                    week, looked.size, m.hour, m.chain, m.route, m.outcome,
                 )
             }
             cache = cacheKey to m
@@ -190,16 +298,10 @@ object QueueTuning {
         }
     }
 
-    /**
-     * «Volver a los valores de fábrica»: every multiplier back to 1, and every weight only reads weeks after this one (nothing gathered
-     * before the reset counts); the next check waits for next week. Off the main thread.
-     */
+    /** «Volver a los valores de fábrica»: every multiplier back to 1 and all evidence discarded; the next look waits for next week. */
     fun reset(context: Context, today: LocalDate = LocalDate.now()) {
-        val week = QueueHitStats.weekKey(today)
         synchronized(lock) {
-            val editor = prefs(context).edit().clear().putString(KEY_WEEK, week)
-            Weight.entries.forEach { editor.putString(SINCE + it.name, week) }
-            editor.apply()
+            prefs(context).edit().clear().putString(KEY_WEEK, QueueHitStats.weekKey(today)).apply()
             cache = null
         }
     }

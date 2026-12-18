@@ -1231,7 +1231,7 @@
     <string name="my_taste_weeks_ago">Hace %1$d semanas</string>
     <string name="my_taste_queue_hits_count">%1$d%% · %2$d de %3$d</string>
     <string name="my_taste_reset_tuning">Volver a los valores de fábrica</string>
-    <string name="my_taste_reset_tuning_note">Cada semana Aura ajusta cuánto pesan en la cola la hora, las canciones que encadenas, dónde escuchas y lo que ya funcionó. Esto deshace esos ajustes.</string>
+    <string name="my_taste_reset_tuning_note">Poco a poco, y solo cuando está claro que ayuda, Aura ajusta cuánto pesan en la cola la hora, las canciones que encadenas, dónde escuchas y lo que ya funcionó. Esto deshace esos ajustes.</string>
     <string name="my_taste_reset_tuning_done">Valores de fábrica restaurados</string>
     <!-- Fila 1685: el paso de artistas de la bienvenida, artistas de los géneros elegidos -->
     <string name="onboarding_artists_from_genres">Artistas de los géneros que elegiste</string>

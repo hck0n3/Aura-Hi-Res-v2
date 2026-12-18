@@ -24,8 +24,10 @@ class QueueTuningWiringTest {
     fun `read once per batch and applied to the four weights, inside the existing cap`() {
         val service = main("playback/MusicService.kt")
         val ordered = service.substringAfter("internal suspend fun List<MediaItem>.orderedByTaste(").substringBefore("// Artist spacing and the exploration quota moved")
-        assertTrue(ordered.contains("val tuneProbed = strictNoRepeat && !keepOrder"))
-        assertTrue(ordered.contains("val tuneBase = if (!tuneProbed) iad1tya.echo.music.reco.QueueTuning.FACTORY else runCatching {"))
+        // third fresh review: a batch built in shuffle draws no arms but still uses the user's multipliers
+        assertTrue(ordered.contains("val tuneProbed = strictNoRepeat && !keepOrder && !shuffleOnNow"))
+        assertTrue(ordered.contains("val tuneBase = if (!strictNoRepeat || keepOrder) iad1tya.echo.music.reco.QueueTuning.FACTORY else runCatching {"))
+        assertTrue(service.contains("shuffleOnNow = shuffleModeEnabled // Row 1689 (third fresh review)"))
         // fresh review: a randomised arm per weight per batch, not a with-vs-without comparison
         assertTrue(ordered.contains("QueueTuning.Weight.entries.filterTo(HashSet()) { kotlin.random.Random.nextBoolean() }"))
         assertTrue(ordered.contains("val tune = if (!tuneProbed) tuneBase else iad1tya.echo.music.reco.QueueTuning.probed(tuneBase, tuneUp)"))
@@ -45,20 +47,31 @@ class QueueTuningWiringTest {
     @Test
     fun `at most once a week, per profile, in the backup, no switch`() {
         val store = main("reco/QueueTuning.kt")
-        assertTrue(store.contains("if (p.getString(KEY_WEEK, null) != week) {"))
-        val stepped = store.substringAfter("fun stepped(").substringBefore("\n    )\n")
-        assertTrue(stepped.contains("window.arms[QueueHitStats.armKey(w.lift, up = true)]"))
-        assertFalse("never with-vs-without", store.contains("window.lifts"))
-        // second fresh review: significance, and only the evidence after the last move or reset
-        assertTrue(store.contains("z >= Z_MIN -> clamp(current + STEP)"))
-        assertTrue(store.contains("val since = Weight.entries.associateWith { p.getString(SINCE + it.name, null) }"))
-        assertTrue(store.contains("moved.forEach { (w, k) -> editor.putString(SINCE + w.name, k) }"))
+        assertTrue(store.contains("if (due(p.getString(KEY_WEEK, null), today)) {"))
+        // third fresh review: the batch is the unit, its first songs measure it, Welch's t decides, the evidence is used up
+        assertTrue(store.contains("const val FIRST_K = 5"))
+        assertTrue(store.contains("const val MIN_BATCHES = 24"))
+        assertTrue(store.contains("const val T_MIN = 3.0"))
+        val check = store.substringAfter("fun weeklyCheck(").substringBefore("\n    }\n")
+        assertTrue(check.contains("if (up.n < MIN_BATCHES || down.n < MIN_BATCHES) continue"))
+        assertTrue(check.contains("if (abs(t) >= T_MIN) m = m.with(w, clamp(m.of(w) + if (t > 0) STEP else -STEP))"))
+        assertTrue(check.indexOf("left.remove(aggKey(w, true))") > check.indexOf("if (abs(t) >= T_MIN)"))
+        assertFalse("never with-vs-without", store.contains("lifts["))
         assertTrue(store.contains("iad1tya.echo.music.utils.GuestProfile.prefsName(PREFS)"))
         val reset = store.substringAfter("fun reset(").substringBefore("\n    }\n")
-        assertTrue(reset.contains("prefs(context).edit().clear().putString(KEY_WEEK, week)"))
-        assertTrue(reset.contains("Weight.entries.forEach { editor.putString(SINCE + it.name, week) }"))
+        assertTrue(reset.contains("prefs(context).edit().clear().putString(KEY_WEEK, QueueHitStats.weekKey(today)).apply()"))
         assertFalse("always on", store.contains("dataStore") || store.contains("Enabled"))
         assertTrue("queue_tuning" in LearnedBackup.PREFS)
+    }
+
+    @Test
+    fun `only the first songs of a batch that drew arms, not played in shuffle, count for the tuning`() {
+        val learning = main("playback/ListenLearning.kt")
+        val learn = learning.substringAfter("internal fun MusicService.learnListening(").substringBefore("\n}\n")
+        assertTrue(learn.contains("if (endedLift != null && endedLift.probed && endedLift.position < QueueTuning.FIRST_K && !endedShuffled) {"))
+        assertTrue(learn.contains("QueueTuning.recordFirstPlay(this@learnListening, endedLift.batch, endedLift.upMask, hit)"))
+        assertTrue(learn.indexOf("if (!step.allowed) return") < learn.indexOf("QueueTuning.recordFirstPlay("))
+        assertTrue(learn.contains("shuffleOnNow = s.currentShuffled"))
     }
 
     @Test

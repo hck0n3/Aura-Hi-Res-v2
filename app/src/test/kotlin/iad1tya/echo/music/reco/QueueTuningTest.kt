@@ -1,19 +1,20 @@
 package iad1tya.echo.music.reco
 
 import java.time.LocalDate
+import kotlin.random.Random
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Registry row 1689 — «Que esos números se ajusten solos a ti»: each batch tries each weight a little UP or DOWN at random and every
- * play counts under its batch's arms; once a week a weight takes one small step only when one arm is heard significantly more, on the
- * evidence gathered after its last move or reset, half to double.
+ * Registry row 1689 — «Que esos números se ajusten solos a ti»: each batch tries each weight a little UP or DOWN at random; a batch's
+ * rate is how many of its first songs played were heard; once a week a weight whose arms both hold enough batches is looked at once
+ * (Welch's t on the batch rates), moves one small step only on a clear difference, and its evidence is used up either way.
  */
 class QueueTuningTest {
-    private fun t(hits: Int, skips: Int) = QueueHitStats.Tally(hits, skips)
-
-    private val today: LocalDate = LocalDate.of(2026, 12, 18) // 2026-W51
+    private val all = QueueTuning.Weight.entries.toSet()
 
     @Test
     fun `the owner's bounds and a small step`() {
@@ -34,97 +35,130 @@ class QueueTuningTest {
         assertEquals("never past double", 2.0, b.chain, 1e-9)
         assertEquals("never under half", 0.5, b.route, 1e-9)
         assertEquals(1.2, b.outcome, 1e-9)
+        val mask = QueueTuning.upMask(setOf(QueueTuning.Weight.HOUR, QueueTuning.Weight.OUTCOME))
+        assertTrue(QueueTuning.isUp(mask, QueueTuning.Weight.HOUR))
+        assertFalse(QueueTuning.isUp(mask, QueueTuning.Weight.CHAIN))
+        assertTrue(QueueTuning.isUp(mask, QueueTuning.Weight.OUTCOME))
     }
 
     @Test
-    fun `only a significant difference moves a weight`() {
-        assertEquals(2.0, QueueTuning.Z_MIN, 0.0)
-        assertEquals(40, QueueTuning.MIN_SAMPLES)
-        // 80 % against 60 % over 100 plays each: z ≈ 3.1
-        assertEquals(1.1, QueueTuning.step(1.0, up = t(80, 20), down = t(60, 40)), 1e-9)
-        assertEquals(0.9, QueueTuning.step(1.0, up = t(60, 40), down = t(80, 20)), 1e-9)
-        // 70 % against 64 %: a 6-point gap is noise at 100 plays each (z ≈ 0.9)
-        assertEquals(1.0, QueueTuning.step(1.0, up = t(70, 30), down = t(64, 36)), 1e-9)
-        assertEquals(2.0, QueueTuning.step(2.0, up = t(100, 0), down = t(0, 100)), 1e-9)
-        assertEquals(0.5, QueueTuning.step(0.5, up = t(0, 100), down = t(100, 0)), 1e-9)
-        assertEquals(0.0, QueueTuning.zScore(t(10, 0), t(10, 0)), 0.0)
+    fun `a batch gives one rate from its first songs, from two plays up`() {
+        assertEquals(5, QueueTuning.FIRST_K)
+        assertNull(QueueTuning.finish(QueueTuning.Open(0, plays = 1, hits = 1, lastMs = 0)))
+        assertEquals(0.5, QueueTuning.finish(QueueTuning.Open(0, plays = 2, hits = 1, lastMs = 0))!!, 1e-9)
+        val o = QueueTuning.Open(5, 3, 2, 123L)
+        assertEquals(o, QueueTuning.Open.decode(o.encode()))
+        val s = QueueTuning.addBatch(emptyMap(), QueueTuning.upMask(setOf(QueueTuning.Weight.HOUR)), 0.75)
+        assertEquals(QueueTuning.Agg(1, 0.75, 0.5625), s["HOUR.UP"])
+        assertEquals(QueueTuning.Agg(1, 0.75, 0.5625), s["CHAIN.DOWN"])
+        assertEquals("one arm per weight", 4, s.size)
+        assertEquals(s["HOUR.UP"], QueueTuning.Agg.decode(s["HOUR.UP"]!!.encode()))
     }
 
     @Test
-    fun `too few plays in either arm moves nothing`() {
-        assertEquals(1.0, QueueTuning.step(1.0, up = t(39, 0), down = t(0, 80)), 0.0)
-        assertEquals(1.0, QueueTuning.step(1.0, up = t(80, 0), down = t(0, 39)), 0.0)
+    fun `open batches close when a newer one plays, when idle a day, and beyond eight`() {
+        val now = 10L * QueueTuning.OPEN_MAX_AGE_MS
+        val open = (1L..10L).associateWith { QueueTuning.Open(0, 1, 1, now - 1000) }
+        assertEquals("the oldest beyond eight", setOf(1L, 2L), QueueTuning.toClose(open, null, now))
+        assertEquals("every older batch", (1L..4L).toSet(), QueueTuning.toClose(open, 5L, now))
+        val idle = mapOf(7L to QueueTuning.Open(0, 1, 1, now - QueueTuning.OPEN_MAX_AGE_MS))
+        assertEquals(setOf(7L), QueueTuning.toClose(idle, null, now))
+        assertTrue(QueueTuning.toClose(mapOf(7L to QueueTuning.Open(0, 1, 1, now)), 7L, now).isEmpty())
     }
 
     @Test
-    fun `with no real difference between the arms it does not move in the common case`() {
-        val rnd = java.util.Random(1688)
-        var moved = 0
-        val trials = 1000
-        repeat(trials) {
-            fun arm(n: Int): QueueHitStats.Tally {
-                var h = 0
-                repeat(n) { if (rnd.nextDouble() < 0.7) h++ }
-                return t(h, n - h)
+    fun `Welch's t, and nothing when it cannot be computed`() {
+        fun agg(vararg r: Double) = r.fold(QueueTuning.Agg()) { a, x -> a.plus(x) }
+        assertEquals(0.0, QueueTuning.welchT(agg(0.5), agg(0.1, 0.2)), 0.0)
+        assertEquals(0.0, QueueTuning.welchT(agg(0.5, 0.5), agg(0.5, 0.5)), 0.0)
+        val up = agg(0.8, 0.9, 1.0)
+        val down = agg(0.4, 0.5, 0.6)
+        // means 0.9 and 0.5, variances 0.01 each: t = 0.4 / sqrt(0.01/3 + 0.01/3)
+        assertEquals(0.4 / Math.sqrt(0.02 / 3), QueueTuning.welchT(up, down), 1e-9)
+        assertTrue(QueueTuning.welchT(down, up) < 0)
+    }
+
+    private fun stats(w: QueueTuning.Weight, n: Int, upRate: (Int) -> Double, downRate: (Int) -> Double): Map<String, QueueTuning.Agg> {
+        var up = QueueTuning.Agg()
+        var down = QueueTuning.Agg()
+        repeat(n) { up = up.plus(upRate(it)); down = down.plus(downRate(it)) }
+        return mapOf(QueueTuning.aggKey(w, true) to up, QueueTuning.aggKey(w, false) to down)
+    }
+
+    @Test
+    fun `a look needs enough batches in both arms, and uses the evidence up either way`() {
+        val h = QueueTuning.Weight.HOUR
+        val few = stats(h, QueueTuning.MIN_BATCHES - 1, { if (it % 2 == 0) 1.0 else 0.8 }, { if (it % 2 == 0) 0.2 else 0.0 })
+        val (m0, left0, looked0) = QueueTuning.weeklyCheck(QueueTuning.FACTORY, few)
+        assertEquals(QueueTuning.FACTORY, m0)
+        assertEquals("kept for later", few, left0)
+        assertTrue(looked0.isEmpty())
+
+        val clear = stats(h, QueueTuning.MIN_BATCHES, { if (it % 2 == 0) 1.0 else 0.8 }, { if (it % 2 == 0) 0.2 else 0.0 })
+        val (m1, left1, looked1) = QueueTuning.weeklyCheck(QueueTuning.FACTORY, clear)
+        assertEquals(1.1, m1.hour, 1e-9)
+        assertEquals(1.0, m1.chain, 0.0)
+        assertTrue("used up", left1.isEmpty())
+        assertEquals(setOf(h), looked1)
+
+        val same = stats(h, QueueTuning.MIN_BATCHES, { if (it % 2 == 0) 0.8 else 0.6 }, { if (it % 2 == 1) 0.8 else 0.6 })
+        val (m2, left2, looked2) = QueueTuning.weeklyCheck(QueueTuning.FACTORY, same)
+        assertEquals("no clear difference: no move", QueueTuning.FACTORY, m2)
+        assertTrue("but used up all the same: the same batches are never looked at twice", left2.isEmpty())
+        assertEquals(setOf(h), looked2)
+
+        val down = stats(h, QueueTuning.MIN_BATCHES, { if (it % 2 == 0) 0.2 else 0.0 }, { if (it % 2 == 0) 1.0 else 0.8 })
+        assertEquals(0.5, QueueTuning.weeklyCheck(QueueTuning.FACTORY.copy(hour = 0.5), down).first.hour, 1e-9)
+    }
+
+    /** One simulated user: [weeks] weeks of [perWeek] batches, [plays] first-K plays each, a shared ±15-point batch effect. */
+    private fun simulate(seed: Int, weeks: Int, perWeek: Int, plays: Int, upBonus: Double): Pair<QueueTuning.Multipliers, Int> {
+        val rnd = Random(seed)
+        var m = QueueTuning.FACTORY
+        var stats = emptyMap<String, QueueTuning.Agg>()
+        var moves = 0
+        repeat(weeks) {
+            repeat(perWeek) {
+                val up = all.filterTo(HashSet()) { rnd.nextBoolean() }
+                val batch = (rnd.nextDouble() * 2 - 1) * 0.15
+                val p = (0.7 + batch + if (QueueTuning.Weight.HOUR in up) upBonus / 2 else -upBonus / 2).coerceIn(0.0, 1.0)
+                val hits = (0 until plays).count { rnd.nextDouble() < p }
+                QueueTuning.finish(QueueTuning.Open(QueueTuning.upMask(up), plays, hits, 0))?.let {
+                    stats = QueueTuning.addBatch(stats, QueueTuning.upMask(up), it)
+                }
             }
-            if (QueueTuning.step(1.0, arm(200), arm(200)) != 1.0) moved++
+            val before = m
+            val (next, left, _) = QueueTuning.weeklyCheck(m, stats)
+            m = next
+            stats = left
+            moves += all.count { before.of(it) != m.of(it) }
         }
-        assertTrue("moved $moved of $trials", moved < trials / 10)
+        return m to moves
     }
 
     @Test
-    fun `liked songs everywhere do not ratchet the weight up`() {
-        // The first placebo: songs with the lift were always heard more than the rest. Under the arms both sides are the same queue.
-        val week = QueueHitStats.Week(
-            all = t(120, 80),
-            lifts = mapOf(QueueHitStats.Lift.HOUR to t(70, 10)),
-            arms = mapOf("HOUR.UP" to t(60, 40), "HOUR.DOWN" to t(60, 40)),
-        )
-        val (m, moved) = QueueTuning.weekly(QueueTuning.FACTORY, mapOf("2026-W50" to week), today, emptyMap())
-        assertEquals(QueueTuning.FACTORY, m)
-        assertTrue(moved.isEmpty())
+    fun `with the same true rate in both arms, half a year rarely moves anything`() {
+        val runs = 400
+        val moved = (0 until runs).count { simulate(it, weeks = 26, perWeek = 5, plays = 5, upBonus = 0.0).second > 0 }
+        assertTrue("false moves $moved / $runs", moved < runs / 10)
     }
 
     @Test
-    fun `a step uses up its evidence, each weight on its own`() {
-        val week = QueueHitStats.Week(
-            all = t(140, 60),
-            arms = mapOf("HOUR.UP" to t(80, 20), "HOUR.DOWN" to t(60, 40), "ROUTE.UP" to t(70, 30), "ROUTE.DOWN" to t(70, 30)),
-        )
-        val weeks = mapOf("2026-W50" to week)
-        val (m, moved) = QueueTuning.weekly(QueueTuning.FACTORY, weeks, today, emptyMap())
-        assertEquals(1.1, m.hour, 1e-9)
-        assertEquals(1.0, m.route, 0.0)
-        assertEquals(mapOf(QueueTuning.Weight.HOUR to "2026-W50"), moved)
-        // next week, with nothing new: the hour does not move again on the same evidence
-        val (m2, moved2) = QueueTuning.weekly(m, weeks, today.plusWeeks(1), moved)
-        assertEquals(1.1, m2.hour, 1e-9)
-        assertTrue(moved2.isEmpty())
+    fun `a large real difference does move the weight, the right way`() {
+        val runs = 200
+        val results = (0 until runs).map { simulate(1000 + it, weeks = 26, perWeek = 5, plays = 5, upBonus = 0.2).first }
+        assertTrue("moved up ${results.count { it.hour > 1.0 }} / $runs", results.count { it.hour > 1.0 } >= runs * 3 / 4)
+        assertTrue("never down", results.none { it.hour < 1.0 })
     }
 
     @Test
-    fun `after a reset only the weeks after it count`() {
-        val before = QueueHitStats.Week(t(80, 20), arms = mapOf("HOUR.UP" to t(80, 20), "HOUR.DOWN" to t(40, 60)))
-        val weeks = mapOf("2026-W50" to before)
-        // reset during W51: every weight's since = W51
-        val since = QueueTuning.Weight.entries.associateWith { "2026-W51" }
-        val (m, moved) = QueueTuning.weekly(QueueTuning.FACTORY, weeks, today.plusWeeks(1), since)
-        assertEquals(QueueTuning.FACTORY, m)
-        assertTrue(moved.isEmpty())
-        assertEquals(t(0, 0), QueueTuning.window(weeks, today.plusWeeks(1), "2026-W51").all)
-    }
-
-    @Test
-    fun `the window is the complete weeks before this one, after since`() {
-        val weeks = mapOf(
-            "2026-W51" to QueueHitStats.Week(t(100, 0)), // this week: not yet
-            "2026-W50" to QueueHitStats.Week(t(1, 1), arms = mapOf("HOUR.UP" to t(1, 0))),
-            "2026-W47" to QueueHitStats.Week(t(2, 0), arms = mapOf("HOUR.UP" to t(1, 1))),
-            "2026-W40" to QueueHitStats.Week(t(50, 0)),
-        )
-        assertEquals(t(53, 1), QueueTuning.window(weeks, today, null).all)
-        val w = QueueTuning.window(weeks, today, "2026-W46")
-        assertEquals(t(3, 1), w.all)
-        assertEquals(t(2, 1), w.arms["HOUR.UP"])
+    fun `once per ISO week, across the year change`() {
+        assertEquals("2026-W53", QueueHitStats.weekKey(LocalDate.of(2027, 1, 1)))
+        assertEquals("2027-W01", QueueHitStats.weekKey(LocalDate.of(2027, 1, 4)))
+        assertTrue(QueueTuning.due(null, LocalDate.of(2026, 12, 18)))
+        assertFalse(QueueTuning.due("2026-W53", LocalDate.of(2027, 1, 1)))
+        assertFalse(QueueTuning.due("2026-W53", LocalDate.of(2027, 1, 3)))
+        assertTrue(QueueTuning.due("2026-W53", LocalDate.of(2027, 1, 4)))
+        assertFalse(QueueTuning.due("2027-W01", LocalDate.of(2027, 1, 10)))
     }
 }

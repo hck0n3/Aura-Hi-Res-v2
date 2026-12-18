@@ -6,12 +6,20 @@ import androidx.media3.common.Player
 import iad1tya.echo.music.extensions.metadata
 import iad1tya.echo.music.playback.MusicService.Companion.TAG
 import iad1tya.echo.music.reco.QueueHitStats
+import iad1tya.echo.music.reco.QueueTuning
 import iad1tya.echo.music.reco.QuickSkipLog
 import iad1tya.echo.music.reco.RouteTaste
 import iad1tya.echo.music.reco.SongChainMemory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import timber.log.Timber
+
+/**
+ * Row 1688/1689: what one smart batch's song carries until it plays: what lifted it ([QueueHitStats.flags]), the batch it came in
+ * ([batch], when it was ordered), its place in that batch ([position], from 0), the arms the batch drew ([upMask],
+ * [iad1tya.echo.music.reco.QueueTuning.upMask]) and whether the batch drew them at all ([probed]: not in shuffle).
+ */
+internal class SmartLift(val flags: Int, val batch: Long, val position: Int, val upMask: Int, val probed: Boolean)
 
 /** What [learnListening] remembers between song changes. Player (main) thread only. */
 internal class ListenLearningState {
@@ -27,8 +35,8 @@ internal class ListenLearningState {
     /** Row 1677: the kind of output when the song playing now started. */
     var currentRoute: RouteTaste.Route? = null
 
-    /** Row 1688: what lifted the song playing now in its batch ([QueueHitStats.flags]) and its «¿Por qué suena esta?» kind. */
-    var currentLifts = 0
+    /** Row 1688: what lifted the song playing now in its batch ([SmartLift]) and its «¿Por qué suena esta?» kind. */
+    var currentLift: SmartLift? = null
     var currentReason: String? = null
 
     /** The last song the user HEARD (an early skip after it does not replace it): X of the next pair. */
@@ -53,7 +61,7 @@ internal fun MusicService.learnListening(newItem: MediaItem?, reason: Int, allow
     val endedRequest = s.currentRequest
     val endedRoute = s.currentRoute
     val endedShuffled = s.currentShuffled
-    val endedLifts = s.currentLifts
+    val endedLift = s.currentLift
     val endedReason = s.currentReason
     val newId = newItem?.mediaId
     // The same song again (the crossfade path after the transition, a rebuilt item): nothing changes, its start time stays.
@@ -61,11 +69,12 @@ internal fun MusicService.learnListening(newItem: MediaItem?, reason: Int, allow
     s.current = newItem?.metadata
     s.currentSmart = newId != null && (newId in queueAddedIds || newId in exactStyle.gatedIds)
     // Row 1688 (fresh review): read once and removed, so the map only holds songs not yet started.
-    s.currentLifts = (if (newId != null) smartLiftFlags.remove(newId) else null)?.takeIf { s.currentSmart } ?: 0
+    s.currentLift = (if (newId != null) smartLiftFlags.remove(newId) else null)?.takeIf { s.currentSmart }
     s.currentReason = if (s.currentSmart && newId != null) queueReasons.value[newId]?.kind?.name else null
     s.currentRequest = QuickSkipLog.isMusicRequestContext(radioOriginContextId)
     s.currentRoute = RouteTaste.current
     s.currentShuffled = player.shuffleModeEnabled
+    shuffleOnNow = s.currentShuffled
     s.startedAt = now
     if (ended == null) return
     if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_AUTO &&
@@ -90,7 +99,13 @@ internal fun MusicService.learnListening(newItem: MediaItem?, reason: Int, allow
     // Row 1688: a song the queue added, listened to (heard, as below) or skipped early; counts only, per week.
     if (endedSmart && (SongChainMemory.heard(step) || early)) {
         val hit = SongChainMemory.heard(step)
-        scope.launch(Dispatchers.IO) { runCatching { QueueHitStats.record(this@learnListening, hit, endedLifts, endedReason) } }
+        scope.launch(Dispatchers.IO) { runCatching { QueueHitStats.record(this@learnListening, hit, endedLift?.flags ?: 0, endedReason) } }
+        // Row 1689 (third fresh review): one of the first songs of a batch that drew arms, not played in shuffle: its batch's rate.
+        if (endedLift != null && endedLift.probed && endedLift.position < QueueTuning.FIRST_K && !endedShuffled) {
+            scope.launch(Dispatchers.IO) {
+                runCatching { QueueTuning.recordFirstPlay(this@learnListening, endedLift.batch, endedLift.upMask, hit) }
+            }
+        }
     }
     if (!SongChainMemory.heard(step)) return
     val x = s.lastHeard
