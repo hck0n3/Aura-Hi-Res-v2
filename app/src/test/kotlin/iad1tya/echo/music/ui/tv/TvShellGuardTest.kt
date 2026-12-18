@@ -310,7 +310,8 @@ class TvShellGuardTest {
         assertTrue(home.contains("auraPlayAllSongs(playerConnection, title, songs)") && home.contains("auraPlayAllYtSongs(playerConnection, title, items)"))
         assertEquals("the four YouTube shelves with «Reproducir todo»", 4, Regex("""playAllYt\(""").findAll(home).count())
         // Row 1001 (owner 2026-12-06): the AI list's shelf (and its «Reproducir todo») left Inicio; the list page keeps its own.
-        assertEquals("the Aura Inicio's eight «Reproducir todo»", 8, Regex("""onPlayAll = """).findAll(main("ui/newui/AuraHomeScreen.kt")).count())
+        // Rows 1679/1680 (owner 2026-12-18): the named day mix and the two time-capsule shelves bring their own «Reproducir todo».
+        assertEquals("the Aura Inicio's ten «Reproducir todo»", 10, Regex("""onPlayAll = """).findAll(main("ui/newui/AuraHomeScreen.kt")).count())
         assertTrue(nov.contains("novedadesPlayRelease(featured, scope, context, playerConnection)"))
         assertTrue(main("ui/newui/AuraNovedadesScreen.kt").contains("novedadesPlayRelease(album, scope, context, playerConnection)"))
     }

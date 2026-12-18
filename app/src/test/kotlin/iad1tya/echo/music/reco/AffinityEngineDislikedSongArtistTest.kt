@@ -89,10 +89,10 @@ class AffinityEngineDislikedSongArtistTest {
         val read = "disliked.songs.toList().chunked(900).flatMap { database.getSongsByIds(it) }"
         val taste = main("playback/MusicService.kt").substringAfter("internal suspend fun tasteProfile()").substringBefore("cachedTaste = it")
         assertTrue(taste.contains(read))
-        assertTrue(taste.contains("dislikedSongs = dislikedSongs)"))
+        assertTrue(taste.contains("dislikedSongs = dislikedSongs, softLikes = softLikes)")) // row 1675 adds the soft likes after it
         val refresh = main("viewmodels/HomeViewModel.kt").substringAfter("private suspend fun refreshTasteProfile()")
             .substringBefore("private fun List<Song>.rankedByTaste()")
         assertTrue(refresh.contains(read))
-        assertTrue(refresh.contains("dislikedSongs = dislikedSongs)"))
+        assertTrue(refresh.contains("dislikedSongs = dislikedSongs, softLikes = softLikes)")) // row 1675
     }
 }

@@ -39,7 +39,7 @@ class SkipRunStyleWiringTest {
         assertTrue(exclude.contains("st.writeFor(generation) { queueGeneration == generation && st.skipRunStyles.add(style) }"))
         assertTrue(exclude.contains("dropQueuedOffStyle(generation, seed.flatMap { it.artists }.map { it.name.trim().lowercase() }.toHashSet(), skipped = setOf(style))"))
         // A style id and a count only.
-        assertTrue(exclude.contains("\"STYLE_GATE two skips in a row: style=%s out for this queue (out=%d)\", style, st.skipRunStyles.size)"))
+        assertTrue(exclude.contains("\"STYLE_GATE two skips in a row: style=%s out for this queue (out=%d)\", MusicStyle.logId(style), st.skipRunStyles.size)"))  // row 1670 review: a learned style logs as «new»
         val drop = gate.substringAfter("private suspend fun MusicService.dropQueuedOffStyle(").substringBefore("\n}\n")
         // For the skips, only the style put out leaves: the session's own off-style rule is not run under a request or a chip.
         assertTrue(drop.contains("val styles = if (skipped != null) null else StyleContinuity.applyOverride("))

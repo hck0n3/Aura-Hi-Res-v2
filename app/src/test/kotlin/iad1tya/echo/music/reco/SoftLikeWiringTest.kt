@@ -52,12 +52,12 @@ class SoftLikeWiringTest {
         val player = main("ui/newui/AuraPlayer.kt")
         val open = player.substringAfter("LaunchedEffect(showInlineLyrics) {\n        if (!showInlineLyrics) lyricsFullFromCard = false").substringBefore("\n    }\n")
         assertTrue(open.contains("if (showInlineLyrics && !lyricsOpenSeen) mediaMetadata?.let"))
-        assertTrue(open.contains("var lyricsOpenSeen by remember { mutableStateOf(showInlineLyrics) }"))
+        assertTrue(player.contains("var lyricsOpenSeen by remember { mutableStateOf(showInlineLyrics) }"))
         assertTrue(open.contains("SoftLikeLog.Source.LYRICS"))
         assertEquals(1, count(player, "SoftLikeLog.Source.LYRICS"))
         val tv = main("ui/tv/TvNowPlaying.kt").substringAfter("LaunchedEffect(showLyrics) {").substringBefore("\n    }\n")
         assertTrue(tv.contains("if (showLyrics && !lyricsOpenSeen) mediaMetadata?.let"))
-        assertTrue(tv.contains("var lyricsOpenSeen by remember { mutableStateOf(showLyrics) }"))
+        assertTrue(main("ui/tv/TvNowPlaying.kt").contains("var lyricsOpenSeen by remember { mutableStateOf(showLyrics) }"))
         assertTrue(tv.contains("SoftLikeLog.Source.LYRICS"))
     }
 

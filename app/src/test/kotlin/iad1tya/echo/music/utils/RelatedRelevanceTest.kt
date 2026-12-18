@@ -459,7 +459,7 @@ class RelatedRelevanceTest {
         assertTrue(mixes.contains("val recommendations = page.songs.filterDisliked(dislikedNow).filterIsInstance<SongItem>()"))
         val picks = home.substringAfter("private suspend fun getQuickPicks() {").substringBefore("private suspend fun communityWanted()")
         assertTrue(picks.contains("val relatedSongs = database.quickPicks().first().filterVideoSongs(hideVideoSongs).withoutDisliked()"))
-        assertTrue(picks.contains("val ytSimilar = ytSimilarSongs.withoutDisliked()"))
+        assertTrue(picks.contains("val ytSimilar = ytSimilarSongs.withoutDisliked().rested(\"quickPicksSimilar\") { it.id }")) // row 1674: tired songs rest
         assertTrue(picks.contains("val combinedPool = (relatedSongs + forgotten + ytSimilar)"))
         assertTrue(picks.contains(".filterVideoSongs(hideVideoSongs)\n                        .withoutDisliked()\n                        .shuffled(Random(daySeed))"))
         // The player: one try per song and day, through the same cache.
