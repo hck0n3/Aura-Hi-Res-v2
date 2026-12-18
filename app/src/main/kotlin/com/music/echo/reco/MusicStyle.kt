@@ -720,11 +720,17 @@ object MusicStyle {
 
     const val LEARNED_PREFIX = "new:"
 
+    /** Row 1670 (fresh review): a style id fit for the shared log — a learned one is folded genre text, so it logs as «new». */
+    fun logId(id: String): String = if (isLearned(id)) "new" else id
+
     // Row 1670: labels iTunes gives to artists of many styles (the ones [fromGenre] lists as too broad, their Spanish forms, and the
     // Apple names [iad1tya.echo.music.utils.discovery.GenreTileArt] maps for moments and families). A genre holding one stays unknown.
     private val UMBRELLA_GENRE_WORDS = listOf(
         "pop", "latin", "latino", "latina", "world", "mundo", "singer", "songwriter", "cantautor", "cantautora", "cantautores",
         "soundtrack", "film", "holiday", "christmas", "navidad", "kids", "family", "familia", "oldies", "acoustic", "fitness",
+        // Fresh review: more iTunes umbrellas (and their Spanish forms) that span many styles.
+        "brazilian", "brasil", "brasileno", "brasilena", "brasilenos", "vocal", "instrumental", "adult contemporary", "comedy", "comedia",
+        "spoken word", "karaoke", "easy listening", "inspirational", "children s music", "infantil", "musica infantil",
     )
 
     /**

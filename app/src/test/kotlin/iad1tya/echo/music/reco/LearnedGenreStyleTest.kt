@@ -52,6 +52,15 @@ class LearnedGenreStyleTest {
     }
 
     @Test
+    fun `more iTunes umbrellas stay unknown and a learned id logs as new`() {
+        for (g in listOf("Brazilian", "Vocal", "Instrumental", "Adult Contemporary", "Comedy", "Spoken Word", "Karaoke", "Easy Listening")) {
+            assertNull(g, MusicStyle.learnedFromGenre(g))
+        }
+        assertEquals("new", MusicStyle.logId(MusicStyle.LEARNED_PREFIX + "hyperpop"))
+        assertEquals("salsa", MusicStyle.logId("salsa"))
+    }
+
+    @Test
     fun `no learned id collides with a known style`() {
         MusicStyle.ALL.forEach { assertFalse(it.id, MusicStyle.isLearned(it.id)) }
     }
@@ -102,7 +111,15 @@ class LearnedGenreStyleTest {
             .firstOrNull { File(it, "settings.gradle.kts").isFile } ?: error("repo root not found")
         val gate = File(root, "app/src/main/kotlin/com/music/echo/playback/ExactStyleGate.kt").readText()
         assertTrue(gate.contains("fun styleOrLearned(t: TrackText): String? = styleOf(t) ?: MusicStyle.learnedFromGenre(GenreLane.lookupGenre(genres, t.primary))"))
-        assertTrue(gate.contains("val trackStyles = poolTexts.map { styleOrLearned(it) }"))
+        // Fresh review: a learned style counts only where the known styles decide nothing (a list or session of a known style is
+        // judged as before), the logs carry «new» instead of genre text, and a chip or a mood puts nothing out.
+        assertTrue(gate.contains("val knownTrackStyles = poolTexts.map { styleOf(it) }"))
+        assertTrue(gate.contains("val trackStyles = if ((StyleContinuity.collectionStyles(knownTrackStyles, nameStyle) ?: ContextLane.fewKnownStyles(knownTrackStyles)) != null) {"))
+        assertTrue(gate.contains("val followsLearned = (st.lockedStyles.orEmpty() + detected.styles.orEmpty()).any { MusicStyle.isLearned(it) }"))
+        assertTrue(gate.contains("val style = if (followsLearned) styleOrLearned(t) else styleOf(t)"))
+        assertTrue(gate.contains("gateTarget.styles?.map { MusicStyle.logId(it) }?.sorted()?.joinToString(\"+\") ?: \"unknown\","))
+        assertTrue(gate.contains("out for this queue (out=%d)\", MusicStyle.logId(style), st.skipRunStyles.size)"))
+        assertTrue(gate.contains("val chipAsked = if (styleFree) st.skipRunStyles.toList() else listOfNotNull("))
         assertTrue(gate.contains("styles = styleOrLearned(t)?.let { setOf(it) },"))
         assertTrue(gate.contains("if (g.style == null && g.family == null) MusicStyle.GenreInfo(MusicStyle.learnedFromGenre(GenreLane.lookupGenre(genres, t.primary)), null) else g"))
         // MusicBrainz still asks about an anchor whose style is only learned (row 1463), and its known answer replaces the learned lock.

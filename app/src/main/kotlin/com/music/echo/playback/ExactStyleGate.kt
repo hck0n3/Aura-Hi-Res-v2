@@ -592,7 +592,14 @@ internal suspend fun MusicService.exactStyleFilter(
         // of the title/album. A Christian rapper whose song titles say nothing about it made the target «not Christian», and the
         // queue drifted to secular rap (owner log 2026-10-30).
         val christianTracks = poolTexts.count { seedEvidenceChristian(it) }
-        val trackStyles = poolTexts.map { styleOrLearned(it) }
+        // Row 1670 (fresh review): a style learned from a genre counts only when the songs' KNOWN styles decide nothing, so a list
+        // that follows a known style is judged exactly as before.
+        val knownTrackStyles = poolTexts.map { styleOf(it) }
+        val trackStyles = if ((StyleContinuity.collectionStyles(knownTrackStyles, nameStyle) ?: ContextLane.fewKnownStyles(knownTrackStyles)) != null) {
+            knownTrackStyles
+        } else {
+            poolTexts.map { styleOrLearned(it) }
+        }
         // Row 459: a SHORT collection (a single, an EP) has fewer than the 3 known styles / 4 decided titles the
         // collection rules need, so its target used to be empty; the language also reads what is learned of the artists.
         val votes = poolTexts.map { languageEvidence(it) } +
@@ -658,9 +665,11 @@ internal suspend fun MusicService.exactStyleFilter(
     // «y si hay varios géneros también»): the session's clusters are the seed's styles plus every style the user KEPT playing often
     // enough ([iad1tya.echo.music.reco.SessionStyle.joined]); a candidate must fit one of them, never an in-between genre. Not under a
     // request, an override, a chip or a mood: those choose the styles. What is known of each song is read with this batch's snapshots.
+    // Row 1670 (fresh review): a learned style joins the session only in a queue that already follows one.
+    val followsLearned = (st.lockedStyles.orEmpty() + detected.styles.orEmpty()).any { MusicStyle.isLearned(it) }
     val sessionPlays = st.recentPlays.map { (m, kept, chosen) ->
         val t = m.trackText()
-        val style = styleOrLearned(t)
+        val style = if (followsLearned) styleOrLearned(t) else styleOf(t)
         iad1tya.echo.music.reco.SessionStyle.Play(m.id, ArtistStyleMemory.key(t.primary), style, familyFor(t, style), kept, chosen)
     }
     // Row 599 (owner 2026-10-31: «la cola cambia después de las 10 canciones»): the styles that lead the queue are decided once and then kept,
@@ -687,7 +696,7 @@ internal suspend fun MusicService.exactStyleFilter(
     if (joinedStyles.isNotEmpty()) {
         st.writeFor(generation) { st.lockedStyles = sessionStyles }
         // Style ids only (AGENTS.md rule 4).
-        Timber.tag(TAG).i("STYLE_GATE session follows the listener: styles=%s", sessionStyles.orEmpty().sorted().joinToString("+"))
+        Timber.tag(TAG).i("STYLE_GATE session follows the listener: styles=%s", sessionStyles.orEmpty().map { MusicStyle.logId(it) }.sorted().joinToString("+"))
     }
     if (stylesUnknownBefore && st.lockedStyles != null && !styleFree && requested == null) scope.launch(Dispatchers.IO + SilentHandler) { dropQueuedOffStyle(generation, ownArtists) }
     val base = requested
@@ -698,14 +707,15 @@ internal suspend fun MusicService.exactStyleFilter(
     val faithOverride = userFaith ?: if (requestTarget?.secular == true) false else null
     val target = StyleContinuity.applyOverride(base, override).let { if (faithOverride != null) it.copy(christian = faithOverride) else it }
     // Row 1672: the style a chip the user chose names in its own words (none for «Relacionado» or an artist).
-    val chipAsked = listOfNotNull(st.chipTitle?.takeIf { st.chipSteered }?.let { MusicStyle.fromText(it) })
+    // Under a chip or a mood (an artist chip, «Relacionado», a mood title) the user is choosing the styles: nothing stays out then.
+    val chipAsked = if (styleFree) st.skipRunStyles.toList() else listOfNotNull(st.chipTitle?.takeIf { st.chipSteered }?.let { MusicStyle.fromText(it) })
     // Row 1672: where the gate stands down, a style two early skips in a row put out of this queue still stays out (never one the
     // user asked for, never the context's own artists); with none put out, the gate stands down exactly as before.
     fun withoutSkipRunStyles(kept: List<MediaItem>?): List<MediaItem>? {
         if (st.skipRunStyles.isEmpty()) return kept
         val left = (kept ?: items).filter { mi ->
             val t = mi.trackText()
-            !iad1tya.echo.music.reco.SkipRunStyle.keepsOut(styleOf(t), st.skipRunStyles, target.styles.orEmpty() + chipAsked) ||
+            !iad1tya.echo.music.reco.SkipRunStyle.keepsOut(styleOrLearned(t), st.skipRunStyles, target.styles.orEmpty() + chipAsked) ||
                 t.artists.any { it.trim().lowercase() in ownArtists }
         }
         return if (kept == null && left.size == items.size) null else left
@@ -1391,7 +1401,7 @@ internal suspend fun MusicService.exactStyleFilter(
         kept.forEach { st.gatedIds.add(it.mediaId) }
         if (st.admissions.size > GATED_IDS_CAP) st.admissions.clear()
         kept.forEach { st.admissions[it.mediaId] = "t${tierById[it.mediaId] ?: "-"}/${basisById[it.mediaId] ?: "?"}" }
-        st.lastTarget = "styles=${gateTarget.styles?.sorted()?.joinToString("+") ?: "unknown"} lang=${gateTarget.language ?: "unknown"} christian=${gateTarget.christian}"
+        st.lastTarget = "styles=${gateTarget.styles?.map { MusicStyle.logId(it) }?.sorted()?.joinToString("+") ?: "unknown"} lang=${gateTarget.language ?: "unknown"} christian=${gateTarget.christian}"
     }
     // Counts and style/family ids only — never a title, artist or id (AGENTS.md rule 4).
     Timber.tag(TAG).i("STYLE_GATE_BASIS %s: kept by %s", site, kept.groupingBy { basisById[it.mediaId] ?: "?" }.eachCount().entries.sortedBy { it.key }.joinToString(" ") { "${it.key}=${it.value}" }.ifEmpty { "nothing" })
@@ -1399,7 +1409,7 @@ internal suspend fun MusicService.exactStyleFilter(
         "STYLE_GATE %s: styles=%s lang=%s christian=%b override=%s match=%d unknown=%d off=%d fetched=%d kept=%d " +
             "mixed=%b families=%s steps=%s never=%d only=%b",
         site,
-        gateTarget.styles?.sorted()?.joinToString("+") ?: "unknown",
+        gateTarget.styles?.map { MusicStyle.logId(it) }?.sorted()?.joinToString("+") ?: "unknown",
         gateTarget.language ?: "unknown",
         gateTarget.christian,
         override?.let { it::class.simpleName } ?: "none",
@@ -1500,7 +1510,9 @@ private suspend fun MusicService.excludeSkipRunStyle(generation: Int, run: List<
     fun styleOf(t: TrackText): String? {
         val key = ArtistStyleMemory.key(t.primary)
         val learned = key?.let { tags[it] } ?: ArtistStyleMemory.styleOf(memory, t.primary) ?: key?.let { tagStyles[it] }
+        // Row 1670: a style learned from an unknown genre counts like a known one here.
         return StyleContinuity.trackStyle(t.text, learned, GenreLane.lookupGenre(genres, t.primary))
+            ?: MusicStyle.learnedFromGenre(GenreLane.lookupGenre(genres, t.primary))
     }
     val seed = listOfNotNull(radioAnchorMetadata) + radioSeedPool
     val requested = iad1tya.echo.music.reco.RequestStyleTargets.get(radioOriginContextId)
@@ -1510,7 +1522,7 @@ private suspend fun MusicService.excludeSkipRunStyle(generation: Int, run: List<
     val style = iad1tya.echo.music.reco.SkipRunStyle.excluded(run.map { styleOf(it.trackText()) }, kept) ?: return
     if (st.writeFor(generation) { queueGeneration == generation && st.skipRunStyles.add(style) } != true) return
     // A style id and a count only (AGENTS.md rule 4).
-    Timber.tag(TAG).i("STYLE_GATE two skips in a row: style=%s out for this queue (out=%d)", style, st.skipRunStyles.size)
+    Timber.tag(TAG).i("STYLE_GATE two skips in a row: style=%s out for this queue (out=%d)", MusicStyle.logId(style), st.skipRunStyles.size)
     dropQueuedOffStyle(generation, seed.flatMap { it.artists }.map { it.name.trim().lowercase() }.toHashSet(), skipped = setOf(style))
 }
 
