@@ -33,7 +33,7 @@ class InicioFreshReviewWiringTest {
         assertTrue(feed.contains(
             "val named = iad1tya.echo.music.reco.DayMixName.named(mix.slot, mix.songs.filter { it.id !in shown }.distinctBy { it.id }) { it.id }",
         ))
-        assertTrue(feed.contains("return shown.claim(named.songs) { it.id }?.let { iad1tya.echo.music.reco.DayMixName.Named(named.label, it) }"))
+        assertTrue(feed.contains("return shown.claim(named.songs) { it.id }?.let { dayMixClaimed = true; iad1tya.echo.music.reco.DayMixName.Named(named.label, it) }"))
         assertTrue(feed.contains("?: claimDayMix()?.also { heroKind = AuraHeroKind.TIME_OF_DAY; heroDayMix = it }?.songs"))
         assertFalse("the whole mix is never claimed as it is", feed.contains("shown.claim(timeOfDayMix?.songs)"))
         assertTrue(home.contains("heroDayMixLabel = heroDayMix?.label,") && home.contains("dayMixLabel = dayMixShown?.label,"))

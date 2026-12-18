@@ -126,7 +126,7 @@ class AuraHomeLayoutTest {
     fun `in the new design the song blocks are pages of four, and the previous design keeps the two columns`() {
         val home = main("ui/newui/AuraHomeScreen.kt")
         assertTrue(home.contains("val newHomeScale: Float? = if (newDesignOn && !rememberIsTvOrCar()) {"))
-        val paged = Regex("""if \(newHome\) \{\s*AuraSongPages\(itemCount = songRows\.size, itemContent = songRow\)\s*\} else \{\s*AuraRowsInColumns\(""")
+        val paged = Regex("""if \(newHome\) \{\s*AuraSongPages\(itemCount = songRows\.size, (seenIds = songRows\.map \{ it\.id \}, )?itemContent = songRow\)\s*\} else \{\s*AuraRowsInColumns\(""")
         assertEquals("the same three blocks, each with both paths", 3, paged.findAll(home).count())
         // Every card at one size and one row; the previous sizes untouched when the switch is off.
         assertEquals(150.dp, auraNewHomeCardWidth(AuraContentKind.Album, 1f))
