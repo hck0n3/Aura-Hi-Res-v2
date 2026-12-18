@@ -32,6 +32,28 @@ class MusicRequestLiveTest {
     }
 
     @Test
+    fun `every way of saying no is read, a no after the live words too`() {
+        for (p in listOf(
+            "salsa ninguna en vivo", "merengue en vivo no", "bachata, en vivo tampoco", "rock en vivo para nada",
+            "pon salsa y que no haya nada en vivo", "evita las canciones en vivo", "odio las versiones en vivo",
+            "don't play live songs", "rock but no live songs", "pop without live versions",
+        )) assertEquals(p, MusicRequestLive.Pref.NO_LIVE, MusicRequestLive.preference(p))
+        assertEquals("salsa", MusicRequestLive.searchPrompt("salsa en vivo no"))
+        assertEquals("pon salsa", MusicRequestLive.searchPrompt("pon salsa y que no haya nada en vivo"))
+        assertEquals("bachata", MusicRequestLive.searchPrompt("bachata, en vivo tampoco"))
+    }
+
+    @Test
+    fun `a negation of something else is not a refusal of live, and titles stay as said`() {
+        assertEquals(MusicRequestLive.Pref.LIVE, MusicRequestLive.preference("sin reggaeton salsa en vivo"))
+        assertEquals("sin reggaeton salsa en vivo", MusicRequestLive.searchPrompt("sin reggaeton salsa en vivo"))
+        assertNull(MusicRequestLive.preference("pon Ya No Vivo Por Vivir"))
+        assertNull(MusicRequestLive.preference("pon Sin Ti No Vivo"))
+        assertNull(MusicRequestLive.preference("Concierto de Aranjuez"))
+        assertNull(MusicRequestLive.preference("Oasis Live Forever"))
+    }
+
+    @Test
     fun `asking for live keeps the words, titles are not read as a wish`() {
         assertEquals(MusicRequestLive.Pref.LIVE, MusicRequestLive.preference("salsa en vivo"))
         assertEquals("salsa en vivo", MusicRequestLive.searchPrompt("salsa en vivo"))
@@ -62,5 +84,7 @@ class MusicRequestLiveTest {
         assertTrue(svc.contains("if (trackChanged && mediaItem != null) noteLiveListen(mediaItem)"))
         assertTrue(svc.contains("val liveMode = if (strictNoRepeat) iad1tya.echo.music.reco.LiveVersion.modeOf(recentLiveListens) else null"))
         assertTrue(svc.contains("val kept = iad1tya.echo.music.reco.LiveVersion.keep(liveMode, all) { it.isLiveRecording() }"))
+        assertTrue(svc.contains("recentLiveListens = emptyList() // Row 1692"))
+        assertTrue(svc.contains("val tappedMode = if (laneStatus.items[split - 1].isLiveRecording())"))
     }
 }

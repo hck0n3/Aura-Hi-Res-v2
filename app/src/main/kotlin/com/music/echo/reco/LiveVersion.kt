@@ -6,9 +6,10 @@ import java.text.Normalizer
  * Owner 2026-12-18 (a user's complaint: he wanted studio songs, the queue mixed in only live ones, and asking «Pedir música» for
  * nothing live brought more live): which recordings are LIVE, and what a listening session is following. Pure, no network.
  *
- *  · [isLive] — «(En Vivo)», «[Live]», «- Live at Wembley», «Ao Vivo», «En Directo», «En Concierto», «Unplugged», or an album
- *    such as «Live at …» / «MTV Unplugged». An English «live» counts only in a bracket, after a dash or as an album's opening
- *    word, so «Live Your Life» or «Live and Let Die» are not live recordings.
+ *  · [isLive] — «(En Vivo)», «[Live]», «(Directo)», «- Live at Wembley», «Ao Vivo», «En Directo», «En Concierto», «Unplugged»,
+ *    or an album such as «Live at …», «Live» or «MTV Unplugged». A bare «live» / «vivo» / «directo» counts only in a bracket or
+ *    as a whole dash tail («- Live», «- Live at …»), so «Live Your Life», «Oasis - Live Forever», «Wings - Live And Let Die» and
+ *    the album «Live Through This» are studio recordings.
  *  · [modeOf] — the session's style from the songs just played: [Mode.LIVE] when most of them were live, else [Mode.STUDIO].
  *  · [keep] — the infinite queue's candidates for that mode: in STUDIO no live recording ever; in LIVE only live recordings when
  *    there are at least [LIVE_MIN] of them (so the queue never dead-ends), else the batch as it came.
@@ -25,21 +26,22 @@ object LiveVersion {
 
     private val combiningMarks = Regex("""\p{M}+""")
     private val anywhere = Regex("""(?<![\p{L}\p{N}])(en vivo|ao vivo|en directo|en concierto|unplugged|live session|live sessions)(?![\p{L}\p{N}])""")
-    private val liveWord = Regex("""(?<![\p{L}\p{N}])live(?![\p{L}\p{N}])""")
+    private val liveWord = Regex("""(?<![\p{L}\p{N}])(live|vivo|directo)(?![\p{L}\p{N}])""")
     private val brackets = Regex("""[(\[]([^)\]]*)[)\]]""")
-    private val dashTail = Regex("""\s[-–—|]\s(.*)$""")
-    private val albumLive = Regex("""^live(?![\p{L}\p{N}])|(?<![\p{L}\p{N}])live (at|in|from|on|en|desde)(?![\p{L}\p{N}])""")
+    /** A dash tail that IS the version: «Live», «Live at …», «Live 2019», «Vivo», «Directo» — not «Live Forever». */
+    private val tailLive = Regex("""^(live|vivo|directo)((\s+(at|in|from|on|en|desde|version|session|sessions|acoustic|\d.*))(\s.*)?)?$""")
+    private val albumLive = Regex("""^live$|^live\s+(at|in|from|on|en|desde|\d)|(?<![\p{L}\p{N}])live (at|in|from|on|en|desde)(?![\p{L}\p{N}])|\(live\)""")
 
     private fun fold(s: String): String = Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD).replace(combiningMarks, "")
-
-    /** The parts of [folded] that name a version: what is in brackets and what follows a spaced dash. */
-    private fun tails(folded: String): List<String> =
-        brackets.findAll(folded).map { it.groupValues[1] }.toList() + listOfNotNull(dashTail.find(folded)?.groupValues?.get(1))
 
     fun isLiveText(text: String?): Boolean {
         if (text.isNullOrBlank()) return false
         val f = fold(text)
-        return anywhere.containsMatchIn(f) || tails(f).any { liveWord.containsMatchIn(it) }
+        if (anywhere.containsMatchIn(f)) return true
+        if (brackets.findAll(f).any { liveWord.containsMatchIn(it.groupValues[1]) }) return true
+        // Every spaced dash: «Song - Live», «Artist - Song - Live at X» (the last part), never «Oasis - Live Forever».
+        val parts = f.split(Regex("""\s[-–—|]\s""")).drop(1)
+        return parts.any { tailLive.matches(it.trim()) }
     }
 
     fun isLive(title: String?, album: String?): Boolean =

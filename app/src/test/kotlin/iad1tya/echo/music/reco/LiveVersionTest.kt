@@ -21,6 +21,10 @@ class LiveVersionTest {
         assertFalse(LiveVersion.isLive("Live and Let Die", "Red Rose Speedway"))
         assertFalse(LiveVersion.isLive("Vivo", "Vida"))
         assertFalse(LiveVersion.isLive("Despacito", null))
+        assertFalse(LiveVersion.isLive("Oasis - Live Forever", null))
+        assertFalse(LiveVersion.isLive("Doll Parts", "Live Through This"))
+        assertTrue(LiveVersion.isLive("Tu Amor (Directo)", null))
+        assertTrue(LiveVersion.isLive("Song - Live", null))
     }
 
     @Test

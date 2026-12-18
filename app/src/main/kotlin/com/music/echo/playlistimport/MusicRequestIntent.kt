@@ -61,16 +61,25 @@ object MusicRequestIntent {
 
     private val NEGATIONS = setOf("sin", "excepto", "menos", "without", "except", "salvo")
     private val FRAMING = setOf("musica", "canciones", "cancion", "temas", "tema", "songs", "music")
-    private val NEGATIONS_EXTRA = setOf("evita", "evitar", "quita", "quitando", "ignora")
+    private val NEGATIONS_EXTRA = setOf(
+        "evita", "evitar", "quita", "quitando", "ignora",
+        // Owner 2026-12-18: «que entienda de todas las maneras que uno dice que no».
+        "quitale", "quitales", "quitame", "sacale", "sacame", "excluye", "excluyendo", "excluir", "omite", "omitiendo", "descarta",
+        "descartando", "elimina", "eliminando", "exclude", "excluding", "avoid", "skip", "minus", "don t", "dont", "exceto",
+    )
     private val NEGATION_PAIRS = setOf(
         "nada de", "no quiero", "que no sea", "que no sean", "no me pongas",
         // Dueño (2026-10-19): el lenguaje natural dice lo mismo de muchas maneras.
         "que no tenga", "que no tengan", "que no lleve", "que no lleven", "no incluyas", "no pongas", "no metas",
         "sin nada de", "no quiero nada de", "nada que sea",
+        "no me gusta", "no me gustan", "no soporto", "ya no quiero", "no quiero mas", "no mas", "basta de", "harto de", "harta de",
+        "cansado de", "cansada de", "que no haya", "que no suene", "que no suenen", "que no salga", "que no salgan",
+        "que no aparezca", "que no aparezcan", "sin ningun", "sin ninguna", "do not", "no more", "nao quero", "detesto el",
+        "detesto la", "detesto los", "detesto las", "odio el", "odio la", "odio los", "odio las", "olvidate de", "olvidate del",
     )
     // Owner audit 2026-12-17: these also open names and titles («Sin Bandera», «Un Verano Sin Ti», «Menos Mal», «No Me Doy Por
     // Vencido»): they rule something out only before a style, or after something the request asks for ([negatesAt]).
-    private val GUARDED_NEGATIONS = setOf("sin", "menos", "no", "not")
+    private val GUARDED_NEGATIONS = setOf("sin", "menos", "no", "not", "nunca", "jamas", "cero", "odio", "detesto", "never", "nao", "sem")
     private val GUARDED_NEGATION_PAIRS = setOf("pero no", "but not", "but no", "no de")
     // «canciones de Sin Bandera», «la canción Sin Ti»: the word right before makes it a name.
     private val NAME_GLUE = setOf("de", "del", "el", "la", "los", "las", "un", "una", "cancion", "tema", "song")
@@ -146,7 +155,9 @@ object MusicRequestIntent {
         if (folded.getOrNull(i) in setOf("el", "la", "los", "las", "un", "una")) i++
         val one = folded.getOrNull(i) ?: return false
         val two = folded.getOrNull(i + 1)?.let { "$one $it" }
-        return MusicStyle.stylesIn(one).isNotEmpty() || (two != null && MusicStyle.stylesIn(two).isNotEmpty())
+        // «y pon salsa»: a style only in the second word starts there, not here (the list of what is refused ends at «pon»).
+        return MusicStyle.stylesIn(one).isNotEmpty() ||
+            (two != null && MusicStyle.stylesIn(two).isNotEmpty() && MusicStyle.stylesIn(folded[i + 1]).isEmpty())
     }
 
     fun parse(prompt: String, currentYear: Int = java.time.Year.now().value): Intent {
@@ -209,7 +220,7 @@ object MusicRequestIntent {
         // ── Negations: "sin reggaeton", "nada de trap ni dembow", "excepto Bad Bunny" ──
         var i = 0
         while (i < folded.size) {
-            var pairLen = NEGATION_PAIRS.firstOrNull { phraseAt(i, it) }?.split(' ')?.size
+            var pairLen = NEGATION_PAIRS.filter { phraseAt(i, it) }.maxOfOrNull { it.split(' ').size }
             var isNeg = pairLen != null || folded[i] in NEGATIONS_EXTRA ||
                 (folded[i] in NEGATIONS && folded[i] !in GUARDED_NEGATIONS)
             if (!isNeg && !drop[i]) {
@@ -259,7 +270,7 @@ object MusicRequestIntent {
                 if (w in STOP && item.isNotEmpty()) break
                 // «evita el trap música urbana»: la palabra que enmarca la petición cierra lo que NO se quiere.
                 if (w in FRAMING && item.isNotEmpty()) break
-                if (w == "de" || w == "el" || w == "la" || w == "los" || w == "las") {
+                if (w == "de" || w == "el" || w == "la" || w == "los" || w == "las" || w == "nada" || w == "del" || w == "a") {
                     if (item.isEmpty()) {
                         j++
                         continue

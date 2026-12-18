@@ -244,6 +244,18 @@ class MusicRequestStyleGateTest {
     }
 
     @Test
+    fun `no is understood however it is said`() {
+        for ((p, style) in listOf(
+            "odio el reggaeton, pon salsa" to "reggaeton", "no me gusta el trap, ponme rap" to "trap",
+            "olvídate del reggaeton" to "reggaeton", "jamás reggaeton" to "reggaeton", "salsa, cero reggaeton" to "reggaeton",
+            "quítale el reggaeton" to "reggaeton", "no quiero más trap, pon bachata" to "trap", "que no suene nada de dembow" to "dembow",
+        )) assertTrue(p, style in MusicRequestIntent.parse(p).excludedStyles)
+        val y = MusicRequestIntent.parse("quítale el reggaeton y pon salsa")
+        assertEquals(setOf("reggaeton"), y.excludedStyles)
+        assertEquals(listOf("bad bunny"), MusicRequestIntent.parse("reggaeton excluyendo a Bad Bunny").excludedTerms.toList())
+    }
+
+    @Test
     fun `lo nuevo de an artist asks for the newest`() {
         assertEquals(MusicRequestIntent.Era.NEW, MusicRequestIntent.parse("lo nuevo de Karol G").era)
         assertEquals(MusicRequestIntent.Era.NEW, MusicRequestIntent.parse("lo más reciente de Juanes").era)

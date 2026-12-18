@@ -6335,6 +6335,7 @@ class MusicService :
         // seed cache also re-allows one refresh for the NEXT radio seed (still once-per-seed bounded).
         _autoplayChips.value = emptyList()
         _queueReasons.value = emptyMap() // Row 1681: a new queue starts without the old queue's reasons
+        recentLiveListens = emptyList() // Row 1692: live or studio is read again from what this queue plays
         _autoplaySelectedChip.value = null
         autoplayChipsSeedId = null
         if (!scope.isActive) scope = CoroutineScope(Dispatchers.Main) + Job()
@@ -6628,11 +6629,20 @@ class MusicService :
                 val tail = laneStatus.items.subList(split, laneStatus.items.size)
                 val seenIds = laneStatus.items.subList(0, split).mapTo(HashSet()) { it.mediaId }
                 val seenKeys = laneStatus.items.subList(0, split).mapNotNullTo(HashSet()) { it.noRepeatLookupKey() }
-                val kept = tail.filterNot { it.isHeardForSmartQueue(null) }.filter { item ->
-                    val key = item.noRepeatLookupKey()
-                    item.mediaId !in seenIds && (key == null || key !in seenKeys) &&
-                        seenIds.add(item.mediaId) && (key == null || seenKeys.add(key))
+                // Row 1692: the radio of a studio song brings studio songs, of a live one live songs.
+                val tappedMode = if (laneStatus.items[split - 1].isLiveRecording()) {
+                    iad1tya.echo.music.reco.LiveVersion.Mode.LIVE
+                } else {
+                    iad1tya.echo.music.reco.LiveVersion.Mode.STUDIO
                 }
+                val kept = iad1tya.echo.music.reco.LiveVersion.keep(
+                    tappedMode,
+                    tail.filterNot { it.isHeardForSmartQueue(null) }.filter { item ->
+                        val key = item.noRepeatLookupKey()
+                        item.mediaId !in seenIds && (key == null || key !in seenKeys) &&
+                            seenIds.add(item.mediaId) && (key == null || seenKeys.add(key))
+                    },
+                ) { it.isLiveRecording() }
                 if (kept.isEmpty() && tail.isNotEmpty()) heardFilterEmptiedGeneration = myGeneration
                 if (kept.size == tail.size) laneStatus else laneStatus.copy(items = laneStatus.items.subList(0, split) + kept)
             } else {
