@@ -1059,6 +1059,7 @@
     <string name="queue_reason_liked_artist">Porque te gusta %1$s</string>
     <string name="queue_reason_chain_song">Sueles ponerla después de lo que estaba sonando</string>
     <string name="queue_reason_chain_artist">Sueles poner a %1$s después de lo que estaba sonando</string>
+    <string name="queue_reason_hour_artist">Sueles escuchar a %1$s a esta hora</string>
     <string name="queue_reason_similar">Parecida a lo que pusiste</string>
     <string name="queue_reason_discover">Para descubrir</string>
     <string name="header_actions_show">Mostrar accesos rápidos</string>

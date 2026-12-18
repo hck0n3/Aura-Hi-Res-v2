@@ -1157,6 +1157,7 @@
     <string name="queue_reason_liked_artist">Because you like %1$s</string>
     <string name="queue_reason_chain_song">You often play it after what was playing</string>
     <string name="queue_reason_chain_artist">You often play %1$s after what was playing</string>
+    <string name="queue_reason_hour_artist">You often play %1$s at this time of day</string>
     <string name="queue_reason_similar">Similar to what you played</string>
     <string name="queue_reason_discover">To discover</string>
     <string name="header_actions_show">Show quick actions</string>

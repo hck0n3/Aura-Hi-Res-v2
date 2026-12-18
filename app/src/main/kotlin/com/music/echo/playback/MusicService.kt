@@ -7595,6 +7595,10 @@ class MusicService :
             withContext(Dispatchers.IO) { iad1tya.echo.music.reco.RouteTaste.biasNow(this@MusicService) }
         }.getOrNull()
         var routeNudged = 0
+        // Row 1683 (owner 2026-12-18, «Que la cola mire la hora»): the primary artists of what he plays most at this part of the day
+        // ([iad1tya.echo.music.reco.TimeOfDayTaste], read once per part of the day). The infinite queue's own batches only.
+        val hourArtists = if (!strictNoRepeat || keepOrder) emptySet() else hourArtistsNow()
+        var hourLifted = 0
         // Deezer's second opinion ([iad1tya.echo.music.reco.DeezerRelated]), for the infinite queue only: what is
         // stored is read once per batch; what is missing is asked for in the background and counts from the next batch.
         // The artist the queue STARTED from, not whoever plays now: seeding from each new song walked the votes
@@ -7752,8 +7756,14 @@ class MusicService :
             // What these two bring forward shares the pull's cap: together they never move a song further than before.
             val lift = (learned.coerceAtLeast(0.0) * iad1tya.echo.music.reco.QueueOutcomes.OUTCOME_RANKS +
                 deezerVote * TailRerank.CO_REL_WEIGHT + chainLift + routeLift).coerceAtMost((TailRerank.PULL_CAP - pull).coerceAtLeast(0.0))
+            // Row 1683: what is left of the same cap, never for a song the genre steer or the seed's faith holds back.
+            val hourLift = if (m == null || offGenre || offFaith ||
+                iad1tya.echo.music.reco.TimeOfDayTaste.artistKey(m.artists.firstOrNull()?.name) !in hourArtists
+            ) 0.0 else iad1tya.echo.music.reco.TimeOfDayTaste.QUEUE_RANKS
+                .coerceAtMost(((TailRerank.PULL_CAP - pull).coerceAtLeast(0.0) - lift).coerceAtLeast(0.0))
+            if (hourLift > 0.0) hourLifted++
             val key = index.toDouble() - pull + soft + jitter + ctx + sunk + skipDemotion + versionDemotion + focusTerm + routeDemotion -
-                lift - learned.coerceAtMost(0.0) * iad1tya.echo.music.reco.QueueOutcomes.OUTCOME_RANKS
+                lift - hourLift - learned.coerceAtMost(0.0) * iad1tya.echo.music.reco.QueueOutcomes.OUTCOME_RANKS
             // NO-REPEAT: "heard" is now SESSION-WIDE ([sessionPlayedIds] — everything played OR appended this
             // session), broadened beyond the last-~120 [recentSnapshot] and the ~5-min DB [playedHistory].
             // Ronda 10: also caught by TITLE+artist ([sessionPlayedDedupKeys]) so a different upload of a
@@ -7786,6 +7796,7 @@ class MusicService :
                     likedArtist = likedArtist,
                     discover = focus == SmartQueueFocus.DISCOVER && p != null &&
                         !SmartQueueFocus.isKnown(m.artists.map { it.name }, p::isKnownArtist),
+                    hourArtist = if (hourLift > 0.0) m.artists.firstOrNull()?.name else null, // Row 1683
                 )
             }
             Triple(mi, orderKey, heard)
@@ -7817,6 +7828,10 @@ class MusicService :
         if (chainLifted > 0) {
             // Row 1676. Counts only (AGENTS.md rule 4).
             Timber.tag(TAG).i("CHAIN learned lift=%d of %d candidates", chainLifted, filtered.size)
+        }
+        if (hourLifted > 0) {
+            // Row 1683. Counts only (AGENTS.md rule 4).
+            Timber.tag(TAG).i("TASTE hour lift=%d of %d candidates", hourLifted, filtered.size)
         }
         if (routeBias != null) {
             // Row 1677. The kind of output and counts only (AGENTS.md rule 4).
@@ -7919,6 +7934,33 @@ class MusicService :
     }
 
     // Artist spacing and the exploration quota moved to RadioQueueShaping (HALLAZGO-021 split, phase A).
+
+    /** Row 1683: [hourArtistsNow]'s last answer and the day and part of the day it was read for. */
+    @Volatile private var hourArtistsCache: Pair<String, Set<String>>? = null
+
+    /**
+     * Row 1683 (owner 2026-12-18, «Que la cola mire la hora»): the primary artists of the songs he played most at this part of the
+     * day over the last [iad1tya.echo.music.reco.TimeOfDayTaste.DAYS] days, as Inicio's mix reads them (row 1622): one read of that
+     * window of `event` and one of at most [iad1tya.echo.music.reco.TimeOfDayTaste.CANDIDATES] songs' artists, kept for the rest of
+     * that part of the day (a few reads a day: one per part of the day, and again after midnight). Nothing logged; empty on a failure (read again at the next batch).
+     */
+    private suspend fun hourArtistsNow(): Set<String> {
+        val now = java.time.LocalDateTime.now()
+        val bucket = iad1tya.echo.music.reco.TimeOfDayTaste.bucketOf(now.hour)
+        val key = "${now.toLocalDate()}:$bucket"
+        hourArtistsCache?.takeIf { it.first == key }?.let { return it.second }
+        val artists = runCatching {
+            withContext(Dispatchers.IO) {
+                val from = iad1tya.echo.music.stats.ListeningStats.storedMillis(now.minusDays(iad1tya.echo.music.reco.TimeOfDayTaste.DAYS))
+                val plays = database.statsPlaysInRange(from, iad1tya.echo.music.stats.ListeningStats.ALL_TIME.endStored)
+                val ids = iad1tya.echo.music.reco.TimeOfDayTaste.topIds(plays, bucket)
+                if (ids.size < iad1tya.echo.music.reco.TimeOfDayTaste.MIN_SONGS) emptySet()
+                else iad1tya.echo.music.reco.TimeOfDayTaste.hourArtists(ids, database.syncSongRows(ids).associate { it.id to it.artist })
+            }
+        }.getOrNull() ?: return emptySet()
+        hourArtistsCache = key to artists
+        return artists
+    }
 
     /** Row 1682 review: [artistTypicalTempos]'s last answer and the measured tempos it was read for. */
     @Volatile private var artistTempoCache: Pair<Map<String, Double>, Map<String, Double>>? = null

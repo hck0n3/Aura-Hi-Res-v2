@@ -51,6 +51,25 @@ object TimeOfDayTaste {
     }
 
     /**
+     * Row 1683 (owner 2026-12-18, «Que la cola mire la hora»): the places an infinite-queue song of an artist he plays at this
+     * part of the day moves up, inside the same cap as the other lifts (`TailRerank.PULL_CAP`). Below the learned chain
+     * (`SongChainMemory`: 2.5 for an artist, 3 for a song) and the route (`RouteTaste.QUEUE_RANKS`, 3): a small nudge. Not measured.
+     */
+    const val QUEUE_RANKS = 2.0
+
+    /** The key [hourArtists] and its readers share: a primary artist's name, trimmed and lowercase; null when blank. */
+    fun artistKey(name: String?): String? = name?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+
+    /**
+     * Row 1683: the primary artists of [topIds] (the hour's most played songs, from [topIds]), by [artistOf] song id. Empty with fewer
+     * than [MIN_SONGS] songs, the floor under which the mix is also as before.
+     */
+    fun hourArtists(topIds: List<String>, artistOf: Map<String, String?>): Set<String> {
+        if (topIds.distinct().size < MIN_SONGS) return emptySet()
+        return topIds.mapNotNullTo(HashSet()) { artistKey(artistOf[it]) }
+    }
+
+    /**
      * The mix: up to [HOUR_SHARE] of [hourSongs] (the hour's most played, picked by [seed]), then [pool] (taken as before, by
      * [seed]) up to [SIZE] with no song twice, in an order set by [seed]. Null when [hourSongs] has fewer than [MIN_SONGS]: the
      * caller then builds the mix as before.

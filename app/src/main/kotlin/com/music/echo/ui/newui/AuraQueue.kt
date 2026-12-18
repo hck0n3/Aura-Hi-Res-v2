@@ -2041,6 +2041,7 @@ private fun auraQueueReasonText(reason: QueueReason?): String? {
     return when (reason.kind) {
         QueueReason.Kind.CHAIN_SONG -> stringResource(R.string.queue_reason_chain_song)
         QueueReason.Kind.CHAIN_ARTIST -> stringResource(R.string.queue_reason_chain_artist, reason.artist.orEmpty())
+        QueueReason.Kind.HOUR_ARTIST -> stringResource(R.string.queue_reason_hour_artist, reason.artist.orEmpty()) // Row 1683
         QueueReason.Kind.LIKED_ARTIST -> stringResource(R.string.queue_reason_liked_artist, reason.artist.orEmpty())
         QueueReason.Kind.DISCOVER -> stringResource(R.string.queue_reason_discover)
         QueueReason.Kind.SIMILAR -> stringResource(R.string.queue_reason_similar)
