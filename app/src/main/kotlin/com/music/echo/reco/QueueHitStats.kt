@@ -29,15 +29,15 @@ object QueueHitStats {
     /** Weeks «Mi gusto» lists. */
     const val WEEKS_SHOWN = 8
 
-    /** What lifted (or moved) a song in the batch that brought it. */
-    enum class Lift { HOUR, CHAIN, ROUTE, OUTCOME, ENERGY, TASTE, GENRE }
+    /** What lifted (or moved) a song in the batch that brought it. SOUND (row 1691) last: stored weeks keep their names. */
+    enum class Lift { HOUR, CHAIN, ROUTE, OUTCOME, ENERGY, TASTE, GENRE, SOUND }
 
     fun bit(lift: Lift): Int = 1 shl lift.ordinal
 
     fun has(flags: Int, lift: Lift): Boolean = flags and bit(lift) != 0
 
     /** Pure: the flags of one song from the terms `orderedByTaste` gave it. */
-    fun flags(hour: Boolean, chain: Boolean, route: Boolean, outcome: Boolean, taste: Boolean, genre: Boolean): Int {
+    fun flags(hour: Boolean, chain: Boolean, route: Boolean, outcome: Boolean, taste: Boolean, genre: Boolean, sound: Boolean = false): Int {
         var f = 0
         if (hour) f = f or bit(Lift.HOUR)
         if (chain) f = f or bit(Lift.CHAIN)
@@ -45,6 +45,7 @@ object QueueHitStats {
         if (outcome) f = f or bit(Lift.OUTCOME)
         if (taste) f = f or bit(Lift.TASTE)
         if (genre) f = f or bit(Lift.GENRE)
+        if (sound) f = f or bit(Lift.SOUND)
         return f
     }
 

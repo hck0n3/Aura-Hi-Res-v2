@@ -11,9 +11,10 @@ import timber.log.Timber
  * si no, menos. Cada persona acabaría con su propio ajuste»; asked how far: «Hasta la mitad o el doble»): per user, how much each lift
  * of the infinite queue weighs.
  *
- * Four weights ([Weight]): the hour (`TimeOfDayTaste.QUEUE_RANKS`), the chain (`SongChainMemory.SONG_RANKS` / `ARTIST_RANKS`), the
- * kind of output (`RouteTaste.QUEUE_RANKS`) and how the queue's own picks fared (`QueueOutcomes.OUTCOME_RANKS`). Each is the factory
- * value times a multiplier in [[MIN], [MAX]], 1 out of the box.
+ * Five weights ([Weight]): the hour (`TimeOfDayTaste.QUEUE_RANKS`), the chain (`SongChainMemory.SONG_RANKS` / `ARTIST_RANKS`), the
+ * kind of output (`RouteTaste.QUEUE_RANKS`), how the queue's own picks fared (`QueueOutcomes.OUTCOME_RANKS`) and, row 1691, how the
+ * songs sound (`SoundVectors.QUEUE_RANKS`; the mix of its two models stays fixed). Each is the factory value times a multiplier in
+ * [[MIN], [MAX]], 1 out of the box.
  *
  * How it learns (three fresh reviews, 2026-12-18). A weight only reorders the songs of a batch, so what it can change is which songs
  * come FIRST: the honest question is «con la hora pesando más, ¿se saltan menos las primeras que te pone?». So:
@@ -26,7 +27,8 @@ import timber.log.Timber
  *    Welch's t on the batch rates ([welchT]); |t| ≥ [T_MIN] moves the multiplier one [STEP] towards the better arm; then, moved or
  *    not, that weight's evidence is emptied, so the same batches are never looked at twice ([weeklyCheck]).
  * 24 batches, 3.0, 5 songs, 2 plays, ±20 % and 0.1 are chosen values, not measured. In a simulation (5 batches a week, a batch effect
- * of ±15 points, same true rate in both arms) the chance that any of the four weights moves in half a year is about 4 %; with UP
+ * of ±15 points, same true rate in both arms) the chance that any of the four weights moves in half a year is about 4 % (measured
+ * before SOUND; with five, `QueueTuningTest` still checks it stays under 10 %); with UP
  * really 20 points better, the hour moves within half a year in about 9 runs of 10 (median 11 weeks); with 10 points, in about 7 of
  * 10 within two years (median 42 weeks); with 5 points, rarely. A ±20 % change of one weight likely makes a smaller difference than
  * that, so in practice the weights will move rarely, and maybe never for someone who listens to the queue little.
@@ -70,14 +72,24 @@ object QueueTuning {
         CHAIN(QueueHitStats.Lift.CHAIN),
         ROUTE(QueueHitStats.Lift.ROUTE),
         OUTCOME(QueueHitStats.Lift.OUTCOME),
+
+        /** Row 1691: the sound lift (added after the first four; a store without it reads 1). */
+        SOUND(QueueHitStats.Lift.SOUND),
     }
 
-    data class Multipliers(val hour: Double = 1.0, val chain: Double = 1.0, val route: Double = 1.0, val outcome: Double = 1.0) {
+    data class Multipliers(
+        val hour: Double = 1.0,
+        val chain: Double = 1.0,
+        val route: Double = 1.0,
+        val outcome: Double = 1.0,
+        val sound: Double = 1.0,
+    ) {
         fun of(w: Weight): Double = when (w) {
             Weight.HOUR -> hour
             Weight.CHAIN -> chain
             Weight.ROUTE -> route
             Weight.OUTCOME -> outcome
+            Weight.SOUND -> sound
         }
 
         fun with(w: Weight, v: Double): Multipliers = when (w) {
@@ -85,6 +97,7 @@ object QueueTuning {
             Weight.CHAIN -> copy(chain = v)
             Weight.ROUTE -> copy(route = v)
             Weight.OUTCOME -> copy(outcome = v)
+            Weight.SOUND -> copy(sound = v)
         }
 
         val isFactory: Boolean get() = Weight.entries.all { of(it) == 1.0 }
@@ -106,6 +119,12 @@ object QueueTuning {
     fun upMask(up: Set<Weight>): Int = up.fold(0) { acc, w -> acc or (1 shl w.ordinal) }
 
     fun isUp(mask: Int, w: Weight): Boolean = mask and (1 shl w.ordinal) != 0
+
+    /** Row 1691: the weights a batch drew arms for — every one now. */
+    val ALL_DRAWN: Int = upMask(Weight.entries.toSet())
+
+    /** Row 1691: what a batch saved before SOUND existed drew (its 4-field record): the first four, never SOUND. */
+    val BEFORE_SOUND: Int = upMask(setOf(Weight.HOUR, Weight.CHAIN, Weight.ROUTE, Weight.OUTCOME))
 
     /** Batch rates of one arm: how many, their sum and the sum of their squares. */
     data class Agg(val n: Int = 0, val sum: Double = 0.0, val sumSq: Double = 0.0) {
@@ -134,10 +153,11 @@ object QueueTuning {
 
     fun aggKey(w: Weight, up: Boolean): String = w.name + if (up) ".UP" else ".DOWN"
 
-    /** Pure: [stats] with one more batch [rate] under the arm [mask] drew for each weight. */
-    fun addBatch(stats: Map<String, Agg>, mask: Int, rate: Double): Map<String, Agg> {
+    /** Pure: [stats] with one more batch [rate] under the arm [mask] drew for each weight it drew one for ([drawn]). */
+    fun addBatch(stats: Map<String, Agg>, mask: Int, rate: Double, drawn: Int = ALL_DRAWN): Map<String, Agg> {
         val out = HashMap(stats)
         for (w in Weight.entries) {
+            if (!isUp(drawn, w)) continue
             val k = aggKey(w, isUp(mask, w))
             out[k] = (out[k] ?: Agg()).plus(rate)
         }
@@ -168,17 +188,21 @@ object QueueTuning {
     /** Pure: whether the weekly look is due ([lastWeek] = the ISO week of the last one). */
     fun due(lastWeek: String?, today: LocalDate): Boolean = lastWeek != QueueHitStats.weekKey(today)
 
-    /** One batch still being played: the arms it drew, its first-[FIRST_K] songs played and heard, and when the last one ended. */
-    data class Open(val mask: Int, val plays: Int, val hits: Int, val lastMs: Long) {
-        fun encode() = "$mask,$plays,$hits,$lastMs"
+    /**
+     * One batch still being played: the arms it drew, its first-[FIRST_K] songs played and heard, when the last one ended, and (row
+     * 1691) which weights it drew arms for ([drawn]; a record saved before SOUND existed has four fields and drew [BEFORE_SOUND]).
+     */
+    data class Open(val mask: Int, val plays: Int, val hits: Int, val lastMs: Long, val drawn: Int = ALL_DRAWN) {
+        fun encode() = "$mask,$plays,$hits,$lastMs,$drawn"
 
         companion object {
             fun decode(v: String?): Open? {
                 val p = v?.split(',') ?: return null
-                if (p.size != 4) return null
+                if (p.size != 4 && p.size != 5) return null
                 return Open(
                     p[0].toIntOrNull() ?: return null, p[1].toIntOrNull() ?: return null,
                     p[2].toIntOrNull() ?: return null, p[3].toLongOrNull() ?: return null,
+                    if (p.size == 5) p[4].toIntOrNull() ?: return null else BEFORE_SOUND,
                 )
             }
         }
@@ -253,7 +277,7 @@ object QueueTuning {
         var s = stats
         for (id in ids) {
             val o = open[id] ?: continue
-            finish(o)?.let { s = addBatch(s, o.mask, it) }
+            finish(o)?.let { s = addBatch(s, o.mask, it, o.drawn) }
             editor.remove(OPEN + id)
         }
         closedUpTo(closedBefore, ids)?.let { editor.putString(KEY_CLOSED, it.toString()) }
@@ -312,8 +336,8 @@ object QueueTuning {
                 editor.apply()
                 // Multipliers and counts only (AGENTS.md rule 4).
                 Timber.tag("QueueTuning").i(
-                    "QUEUE tuning week=%s looked=%d hour=%.1f chain=%.1f route=%.1f outcome=%.1f",
-                    week, looked.size, m.hour, m.chain, m.route, m.outcome,
+                    "QUEUE tuning week=%s looked=%d hour=%.1f chain=%.1f route=%.1f outcome=%.1f sound=%.1f",
+                    week, looked.size, m.hour, m.chain, m.route, m.outcome, m.sound,
                 )
             }
             cache = cacheKey to m

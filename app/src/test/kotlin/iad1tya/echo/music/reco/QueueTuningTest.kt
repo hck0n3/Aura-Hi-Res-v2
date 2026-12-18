@@ -51,8 +51,36 @@ class QueueTuningTest {
         val s = QueueTuning.addBatch(emptyMap(), QueueTuning.upMask(setOf(QueueTuning.Weight.HOUR)), 0.75)
         assertEquals(QueueTuning.Agg(1, 0.75, 0.5625), s["HOUR.UP"])
         assertEquals(QueueTuning.Agg(1, 0.75, 0.5625), s["CHAIN.DOWN"])
-        assertEquals("one arm per weight", 4, s.size)
+        // Row 1691: five weights now (SOUND added), still one arm per weight.
+        assertEquals("one arm per weight", QueueTuning.Weight.entries.size, s.size)
+        assertEquals(5, QueueTuning.Weight.entries.size)
         assertEquals(s["HOUR.UP"], QueueTuning.Agg.decode(s["HOUR.UP"]!!.encode()))
+    }
+
+    @Test
+    fun `the sound weight is a fifth arm, and a batch saved before it never counts for it`() {
+        val m = QueueTuning.Multipliers(sound = 1.5)
+        assertEquals(1.5, m.of(QueueTuning.Weight.SOUND), 0.0)
+        assertFalse(m.isFactory)
+        assertEquals(0.5, m.with(QueueTuning.Weight.SOUND, 0.5).sound, 0.0)
+        assertEquals(1.8, QueueTuning.probed(m, setOf(QueueTuning.Weight.SOUND)).sound, 1e-9)
+        assertEquals(1.2, QueueTuning.probed(m, emptySet()).sound, 1e-9)
+        assertEquals(QueueHitStats.Lift.SOUND, QueueTuning.Weight.SOUND.lift)
+        // A record of four fields (saved before SOUND existed) reads, and its rate never reaches the SOUND arms.
+        val old = QueueTuning.Open.decode("16,3,2,123")!!
+        assertEquals(QueueTuning.BEFORE_SOUND, old.drawn)
+        val s = QueueTuning.addBatch(emptyMap(), old.mask, QueueTuning.finish(old)!!, old.drawn)
+        assertEquals(4, s.size)
+        assertNull(s["SOUND.UP"])
+        assertNull(s["SOUND.DOWN"])
+        // A new record draws all five.
+        val new = QueueTuning.Open(16, 3, 2, 123L)
+        assertEquals(new, QueueTuning.Open.decode(new.encode()))
+        assertTrue(QueueTuning.addBatch(emptyMap(), new.mask, 0.5, new.drawn).containsKey("SOUND.UP"))
+        assertNull(QueueTuning.Open.decode("1,2,3"))
+        // Its arms decide it like any other weight.
+        val sound = stats(QueueTuning.Weight.SOUND, QueueTuning.MIN_BATCHES, { if (it % 2 == 0) 1.0 else 0.8 }, { if (it % 2 == 0) 0.2 else 0.0 })
+        assertEquals(1.1, QueueTuning.weeklyCheck(QueueTuning.FACTORY, sound).first.sound, 1e-9)
     }
 
     @Test

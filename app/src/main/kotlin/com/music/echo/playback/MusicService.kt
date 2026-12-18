@@ -7643,8 +7643,9 @@ class MusicService :
                 }
             }
         }
-        // Row 1689 (owner 2026-12-18, «Que esos números se ajusten solos a ti»): this user's multipliers of the hour, chain, route and
-        // outcome weights ([iad1tya.echo.music.reco.QueueTuning], half to double, moved at most once a week). Read once per batch.
+        // Row 1689 (owner 2026-12-18, «Que esos números se ajusten solos a ti»): this user's multipliers of the hour, chain, route,
+        // outcome and (row 1691) sound weights ([iad1tya.echo.music.reco.QueueTuning], half to double, moved at most once a week). Read
+        // once per batch.
         // Fresh review: this batch tries each weight a little UP or DOWN at random (the arm), so the weekly look compares the two arms.
         // Third fresh review: a batch built while shuffle is on uses the user's multipliers as they are and draws no arms.
         val tuneProbed = strictNoRepeat && !keepOrder && !shuffleOnNow
@@ -7824,8 +7825,11 @@ class MusicService :
                 SessionMoment.QUEUE_RANKS).coerceAtMost(((TailRerank.PULL_CAP - pull).coerceAtLeast(0.0) - lift - hourLift).coerceAtLeast(0.0))
             if (momentLift > 0.0) momentLifted++
             // Row 1691: a song that sounds like what he likes takes what is left of the same cap; unknown sound or a held-back song, nothing.
+            // Its strength is this user's SOUND weight (row 1689: tuned like the hour's, half to double; this batch's arm).
             val soundLift = if (soundSnap == null || soundTaste == null || m == null || offGenre || offFaith || soft > 0.0) 0.0
-            else iad1tya.echo.music.sound.SoundVectors.ranks(iad1tya.echo.music.sound.SoundVectors.score(soundTaste, soundSnap.index, m.id))
+            else iad1tya.echo.music.sound.SoundVectors.ranks(
+                iad1tya.echo.music.sound.SoundVectors.score(soundTaste, soundSnap.index, m.id), strength = tune.sound,
+            )
                 .coerceAtMost(((TailRerank.PULL_CAP - pull).coerceAtLeast(0.0) - lift - hourLift - momentLift).coerceAtLeast(0.0))
             if (soundLift > 0.0) soundLifted++
             val key = index.toDouble() - pull + soft + jitter + ctx + sunk + skipDemotion + versionDemotion + focusTerm + routeDemotion -
@@ -7872,6 +7876,7 @@ class MusicService :
                 val liftFlags = iad1tya.echo.music.reco.QueueHitStats.flags(
                     hour = hourLift > 0.0, chain = chainLift > 0.0 && lift > 0.0, route = routeLift > 0.0 && lift > 0.0,
                     outcome = learned > 0.0 && lift > 0.0, taste = !keepOrder && pull > 0.0, genre = !keepOrder && ctx < 0.0,
+                    sound = soundLift > 0.0, // Row 1691
                 )
                 batchLifts[mi.mediaId] = liftFlags
             }

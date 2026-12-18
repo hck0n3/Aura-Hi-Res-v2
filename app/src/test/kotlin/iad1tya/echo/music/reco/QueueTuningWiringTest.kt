@@ -42,6 +42,22 @@ class QueueTuningWiringTest {
         assertTrue(keyed.contains("val lift = (learned.coerceAtLeast(0.0) * iad1tya.echo.music.reco.QueueOutcomes.OUTCOME_RANKS * tune.outcome +"))
         assertTrue(keyed.contains("learned.coerceAtMost(0.0) * iad1tya.echo.music.reco.QueueOutcomes.OUTCOME_RANKS * tune.outcome"))
         assertTrue(keyed.contains("chainLift + routeLift).coerceAtMost((TailRerank.PULL_CAP - pull).coerceAtLeast(0.0))"))
+        // Row 1691: the fifth weight, the sound lift's strength, read from the same per-batch `tune`, still under what is left of the cap.
+        assertTrue(keyed.contains("iad1tya.echo.music.sound.SoundVectors.score(soundTaste, soundSnap.index, m.id), strength = tune.sound,"))
+        assertTrue(keyed.contains(".coerceAtMost(((TailRerank.PULL_CAP - pull).coerceAtLeast(0.0) - lift - hourLift - momentLift).coerceAtLeast(0.0))"))
+        assertTrue(keyed.contains("sound = soundLift > 0.0, // Row 1691\n                )"))
+    }
+
+    @Test
+    fun `the sound weight joins the store like the others, and old records still read`() {
+        val store = main("reco/QueueTuning.kt")
+        assertTrue(store.contains("SOUND(QueueHitStats.Lift.SOUND),"))
+        assertTrue(store.contains("finish(o)?.let { s = addBatch(s, o.mask, it, o.drawn) }"))
+        assertTrue(store.contains("if (p.size == 5) p[4].toIntOrNull() ?: return null else BEFORE_SOUND,"))
+        assertTrue(store.contains("acc.with(w, clamp(p.getString(w.name, null)?.toDoubleOrNull() ?: 1.0))"))
+        assertTrue(store.contains("outcome=%.1f sound=%.1f"))
+        val hits = main("reco/QueueHitStats.kt")
+        assertTrue(hits.contains("enum class Lift { HOUR, CHAIN, ROUTE, OUTCOME, ENERGY, TASTE, GENRE, SOUND }"))
     }
 
     @Test
