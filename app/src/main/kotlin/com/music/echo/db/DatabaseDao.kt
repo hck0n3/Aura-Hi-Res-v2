@@ -459,6 +459,34 @@ interface DatabaseDao {
         toTimeStamp: Long? = LocalDateTime.now().toInstant(ZoneOffset.UTC).toEpochMilli(),
     ): Flow<List<Song>>
 
+    /**
+     * Owner 2026-12-18 («en el top 50 que está en el inicio … el orden de las más escuchadas arriba»): «Mi top» ranks by how many
+     * times each song was played (one event per counted listen), then by the time listened. [mostPlayedSongs] ranks by time only
+     * and feeds the taste features, so it stays as it is.
+     */
+    @Transaction
+    @RewriteQueriesToDropUnusedColumns
+    @Query(
+        """
+        SELECT song.*
+        FROM song
+        JOIN (SELECT songId, COUNT(1) AS plays, SUM(playTime) AS rangePlayTime
+                     FROM event
+                     WHERE timestamp > :fromTimeStamp
+                     AND timestamp <= :toTimeStamp
+                     GROUP BY songId
+                     ORDER BY plays DESC, rangePlayTime DESC
+                     LIMIT :limit)
+        ON song.id = songId
+        ORDER BY plays DESC, rangePlayTime DESC
+        """,
+    )
+    fun topSongsByPlays(
+        fromTimeStamp: Long,
+        limit: Int,
+        toTimeStamp: Long? = LocalDateTime.now().toInstant(ZoneOffset.UTC).toEpochMilli(),
+    ): Flow<List<Song>>
+
     @Transaction
     @SuppressWarnings(RoomWarnings.QUERY_MISMATCH)
     @Query(
