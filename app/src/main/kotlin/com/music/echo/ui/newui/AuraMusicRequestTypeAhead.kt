@@ -39,6 +39,8 @@ import iad1tya.echo.music.dislike.DislikeStoreEntryPoint
 import iad1tya.echo.music.releaseradar.dislikedArtistNames
 import iad1tya.echo.music.utils.UnavailableSongs
 import iad1tya.echo.music.playlistimport.MusicRequestTypeAhead
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
 import iad1tya.echo.music.utils.rememberPreference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -117,7 +119,7 @@ internal fun AuraMusicRequestTypeAhead(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = AuraSpacing.MinTouchTarget)
-                    .auraClickableInternal(onClick = { onPick(f, pickName) }, contentDescription = pickName)
+                    .auraClickableInternal(onClick = { ActionLog.tap(ActionId.REQ_TYPE_AHEAD); onPick(f, pickName) }, contentDescription = pickName)
                     .padding(horizontal = 12.dp, vertical = 6.dp),
             ) {
                 AuraStableCoverImage(

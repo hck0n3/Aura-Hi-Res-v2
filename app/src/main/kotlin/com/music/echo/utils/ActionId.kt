@@ -165,6 +165,7 @@ enum class ActionId(val code: String) {
     REQ_ALT_PLAY("UI.REQ.ALT_PLAY"),
     REQ_ALT_SAVE("UI.REQ.ALT_SAVE"),
     REQ_OTHER_OPTION("UI.REQ.OTHER_OPTION"),
+    REQ_TYPE_AHEAD("UI.REQ.TYPE_AHEAD"),
 
     // ── Artist subscribe buttons (the subscribe code itself is not touched here) ──
     ART_SUBSCRIBE("UI.ART.SUBSCRIBE"),

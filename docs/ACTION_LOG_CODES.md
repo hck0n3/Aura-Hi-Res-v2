@@ -198,6 +198,7 @@ los nuevos se añaden. Fuente: `app/src/main/kotlin/com/music/echo/utils/ActionI
 | `UI.REQ.ALT_PLAY` | Pedir música, 2.ª opción: reproducir |
 | `UI.REQ.ALT_SAVE` | Pedir música, 2.ª opción: guardar |
 | `UI.REQ.OTHER_OPTION` | Pedir música en la TV: pasar a la otra opción o volver a la primera (el mando no puede deslizar) |
+| `UI.REQ.TYPE_AHEAD` | Pedir música: elegir un artista o una canción de la lista que sale mientras se escribe |
 
 ## Página de artista
 
