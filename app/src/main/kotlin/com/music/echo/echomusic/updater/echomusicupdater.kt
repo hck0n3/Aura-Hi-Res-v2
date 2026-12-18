@@ -1126,7 +1126,7 @@ suspend fun checkForUpdate(
  */
 /**
  * Row 1667 (owner 2026-12-18: «el actualizador solo se queda buscando y no da respuesta de nada»): every request of the check
- * gives up after [UPDATE_CHECK_TIMEOUT_MS] without an answer. `URL.openStream()` waits forever on a stalled connection, so the
+ * gives up after [UPDATE_CHECK_TIMEOUT_MS] without an answer. `URL.openStream` waits forever on a stalled connection, so the
  * screen stayed on «Buscando» instead of saying the check failed. A 404 still throws, as before.
  */
 private const val UPDATE_CHECK_TIMEOUT_MS = 10_000
