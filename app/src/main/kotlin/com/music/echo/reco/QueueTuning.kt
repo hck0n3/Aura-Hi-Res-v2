@@ -11,10 +11,16 @@ import timber.log.Timber
  *
  * Four weights ([Weight]): the hour (`TimeOfDayTaste.QUEUE_RANKS`), the chain (`SongChainMemory.SONG_RANKS` / `ARTIST_RANKS`), the
  * kind of output (`RouteTaste.QUEUE_RANKS`) and how the queue's own picks fared (`QueueOutcomes.OUTCOME_RANKS`). Each is the factory
- * value times a multiplier in [[MIN], [MAX]], 1 out of the box. At most once per ISO week ([current], read lazily by the first batch
- * of a new week), each multiplier moves one [STEP] at most: over the [WINDOW_WEEKS] complete weeks before this one, the songs that had
- * that lift against the songs that did not, each side with at least [MIN_SAMPLES] plays; heard to the end more often by at least
- * [MARGIN] → one step up, less often by [MARGIN] → one step down, otherwise it stays. Everything still sits under the pull's cap
+ * value times a multiplier in [[MIN], [MAX]], 1 out of the box.
+ *
+ * Fresh review 2026-12-18: comparing songs WITH a lift against songs WITHOUT it only climbed (the lifted songs are the ones he
+ * already likes, so the gap never closed and every weight walked to double: a placebo). Now it is a randomised comparison: each
+ * batch of the infinite queue draws, for each weight, an ARM at random ([probed]): UP uses the multiplier × (1 + [PROBE]), DOWN
+ * × (1 − [PROBE]). Each song the weight really moved (after the pull's cap) counts under the arm its batch drew
+ * ([QueueHitStats.withArms]). At most once per ISO week ([current], read lazily by the first batch of a new week), over the
+ * [WINDOW_WEEKS] complete weeks before this one, each arm with at least [MIN_SAMPLES] such plays: UP heard more often by at least
+ * [MARGIN] → the multiplier goes one [STEP] up; DOWN heard more often by [MARGIN] → one step down; otherwise it stays. The arms
+ * differ only by chance, so the one heard more says which way the weight should go. Everything still sits under the pull's cap
  * (`TailRerank.PULL_CAP`) where the queue reads it. «Volver a los valores de fábrica» in «Mi gusto» puts every multiplier back to 1
  * ([reset]). Always on, no switch (owner). Guest mode keeps its own store; the log carries the multipliers and a count only.
  */
@@ -28,7 +34,10 @@ object QueueTuning {
     /** One step a week at most (a tenth of the factory value): 10 weeks to reach double, 5 to reach half. A chosen value. */
     const val STEP = 0.1
 
-    /** Plays each side (with the lift / without it) needs in the window before the weight moves. A chosen value. */
+    /** How far each arm tries the weight from its multiplier (±20 %). A chosen value, not measured. */
+    const val PROBE = 0.2
+
+    /** Plays each arm (UP / DOWN, songs the weight really moved) needs in the window before the weight moves. A chosen value. */
     const val MIN_SAMPLES = 20
 
     /** The complete weeks before this one that are compared. A chosen value. */
@@ -67,10 +76,17 @@ object QueueTuning {
     /** Pure: [v] inside the owner's bounds, rounded to the step's grid (no drift from repeated sums). */
     fun clamp(v: Double): Double = (Math.round(v.coerceIn(MIN, MAX) / STEP) * STEP).coerceIn(MIN, MAX)
 
-    /** Pure: [current] after one week, from the plays [with] the lift and [without] it. */
-    fun step(current: Double, with: QueueHitStats.Tally, without: QueueHitStats.Tally): Double {
-        if (with.total < MIN_SAMPLES || without.total < MIN_SAMPLES) return clamp(current)
-        val diff = with.hits.toDouble() / with.total - without.hits.toDouble() / without.total
+    /** Pure: the value one arm of a batch uses: [m] × (1 ± [PROBE]), inside the owner's bounds (not rounded). */
+    fun armValue(m: Double, up: Boolean): Double = (m * if (up) 1.0 + PROBE else 1.0 - PROBE).coerceIn(MIN, MAX)
+
+    /** Pure: the multipliers one batch uses: [base] tried UP for the weights in [up], DOWN for the others. */
+    fun probed(base: Multipliers, up: Set<Weight>): Multipliers =
+        Weight.entries.fold(base) { acc, w -> acc.with(w, armValue(base.of(w), w in up)) }
+
+    /** Pure: [current] after one week, from the plays of the songs the weight moved under the UP arm and under the DOWN arm. */
+    fun step(current: Double, up: QueueHitStats.Tally, down: QueueHitStats.Tally): Double {
+        if (up.total < MIN_SAMPLES || down.total < MIN_SAMPLES) return clamp(current)
+        val diff = up.hits.toDouble() / up.total - down.hits.toDouble() / down.total
         return when {
             diff >= MARGIN -> clamp(current + STEP)
             diff <= -MARGIN -> clamp(current - STEP)
@@ -78,14 +94,12 @@ object QueueTuning {
         }
     }
 
-    /** Pure: every weight after one week, from [window] (the weeks compared, summed). */
+    /** Pure: every weight after one week, from [window]'s arms (the weeks compared, summed; weeks without arms add nothing). */
     fun adjusted(current: Multipliers, window: QueueHitStats.Week): Multipliers =
         Weight.entries.fold(current) { acc, w ->
-            val with = window.lifts[w.lift] ?: QueueHitStats.Tally()
-            val without = QueueHitStats.Tally(
-                (window.all.hits - with.hits).coerceAtLeast(0), (window.all.skips - with.skips).coerceAtLeast(0),
-            )
-            acc.with(w, step(acc.of(w), with, without))
+            val up = window.arms[QueueHitStats.armKey(w.lift, up = true)] ?: QueueHitStats.Tally()
+            val down = window.arms[QueueHitStats.armKey(w.lift, up = false)] ?: QueueHitStats.Tally()
+            acc.with(w, step(acc.of(w), up, down))
         }
 
     /** Pure: the [WINDOW_WEEKS] complete weeks before [today]'s, summed. */
@@ -130,8 +144,8 @@ object QueueTuning {
                 editor.apply()
                 // Multipliers and a count only (AGENTS.md rule 4).
                 Timber.tag("QueueTuning").i(
-                    "QUEUE tuning week=%s plays=%d hour=%.1f chain=%.1f route=%.1f outcome=%.1f",
-                    week, window.all.total, m.hour, m.chain, m.route, m.outcome,
+                    "QUEUE tuning week=%s plays=%d probed=%d hour=%.1f chain=%.1f route=%.1f outcome=%.1f",
+                    week, window.all.total, window.arms.values.sumOf { it.total }, m.hour, m.chain, m.route, m.outcome,
                 )
             }
             cache = cacheKey to m

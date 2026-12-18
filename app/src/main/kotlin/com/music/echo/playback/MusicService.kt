@@ -1797,6 +1797,11 @@ class MusicService :
             val live = (0 until player.mediaItemCount).mapNotNullTo(HashSet()) { i -> runCatching { player.getMediaItemAt(i).mediaId }.getOrNull() }
             smartTailIds.keys.retainAll(live)
         }
+        // Row 1688 (fresh review): batches that were never appended leave flags behind; only songs still queued keep theirs.
+        if (smartLiftFlags.size > PERSISTED_NO_REPEAT_LIMIT) {
+            val live = (0 until player.mediaItemCount).mapNotNullTo(HashSet()) { i -> runCatching { player.getMediaItemAt(i).mediaId }.getOrNull() }
+            smartLiftFlags.keys.retainAll(live)
+        }
     }
 
     /** Row 1218: a song the user dragged to a place is his now; the smart queue no longer moves it. */
@@ -7606,9 +7611,14 @@ class MusicService :
         var momentLifted = 0
         // Row 1689 (owner 2026-12-18, «Que esos números se ajusten solos a ti»): this user's multipliers of the hour, chain, route and
         // outcome weights ([iad1tya.echo.music.reco.QueueTuning], half to double, moved at most once a week). Read once per batch.
-        val tune = if (!strictNoRepeat || keepOrder) iad1tya.echo.music.reco.QueueTuning.FACTORY else runCatching {
+        // Fresh review: this batch tries each weight a little UP or DOWN at random (the arm), so the weekly step compares the two arms.
+        val tuneProbed = strictNoRepeat && !keepOrder
+        val tuneBase = if (!tuneProbed) iad1tya.echo.music.reco.QueueTuning.FACTORY else runCatching {
             withContext(Dispatchers.IO) { iad1tya.echo.music.reco.QueueTuning.current(this@MusicService) }
         }.getOrDefault(iad1tya.echo.music.reco.QueueTuning.FACTORY)
+        val tuneUp = if (!tuneProbed) emptySet() else iad1tya.echo.music.reco.QueueTuning.Weight.entries.filterTo(HashSet()) { kotlin.random.Random.nextBoolean() }
+        val tune = if (!tuneProbed) tuneBase else iad1tya.echo.music.reco.QueueTuning.probed(tuneBase, tuneUp)
+        val tuneUpLifts = tuneUp.mapTo(HashSet()) { it.lift }
         // Deezer's second opinion ([iad1tya.echo.music.reco.DeezerRelated]), for the infinite queue only: what is
         // stored is read once per batch; what is missing is asked for in the background and counts from the next batch.
         // The artist the queue STARTED from, not whoever plays now: seeding from each new song walked the votes
@@ -7814,11 +7824,13 @@ class MusicService :
                         !SmartQueueFocus.isKnown(m.artists.map { it.name }, p::isKnownArtist),
                     hourArtist = if (hourLift > 0.0) m.artists.firstOrNull()?.name else null, // Row 1683
                 )
-                // Row 1688: the terms that lifted it, for the queue's weekly hit count.
-                batchLifts[mi.mediaId] = iad1tya.echo.music.reco.QueueHitStats.flags(
-                    hour = hourLift > 0.0, chain = chainLift > 0.0, route = routeLift > 0.0, outcome = learned > 0.0,
-                    taste = pull > 0.0, genre = ctx < 0.0,
+                // Row 1688: the terms that really moved it (after the pull's cap: `lift` is what the cap let through), for the queue's
+                // weekly hit count; a page ordered by its queue (keepOrder) never reads the taste or the genre. Row 1689: and its arms.
+                val liftFlags = iad1tya.echo.music.reco.QueueHitStats.flags(
+                    hour = hourLift > 0.0, chain = chainLift > 0.0 && lift > 0.0, route = routeLift > 0.0 && lift > 0.0,
+                    outcome = learned > 0.0 && lift > 0.0, taste = !keepOrder && pull > 0.0, genre = !keepOrder && ctx < 0.0,
                 )
+                batchLifts[mi.mediaId] = if (tuneProbed) iad1tya.echo.music.reco.QueueHitStats.withArms(liftFlags, tuneUpLifts) else liftFlags
             }
             Triple(mi, orderKey, heard)
         }
@@ -7956,7 +7968,9 @@ class MusicService :
             if (smartReasonPending.size > PERSISTED_NO_REPEAT_LIMIT) smartReasonPending.clear()
             unheard.forEach { mi -> batchReasons[mi.mediaId]?.let { smartReasonPending[mi.mediaId] = it } }
             // Row 1688: and what lifted each song; a song the energy pass moved from the place the order gave it counts as ENERGY.
-            if (smartLiftFlags.size > PERSISTED_NO_REPEAT_LIMIT) smartLiftFlags.clear()
+            // Read and removed when the song starts ([learnListening]); trimmed to the live queue in [rememberSmartTail]. A last-resort
+            // ceiling only if no smart append ever trims it.
+            if (smartLiftFlags.size > PERSISTED_NO_REPEAT_LIMIT * 4) smartLiftFlags.clear()
             val energy = iad1tya.echo.music.reco.QueueHitStats.bit(iad1tya.echo.music.reco.QueueHitStats.Lift.ENERGY)
             unheard.forEachIndexed { i, mi ->
                 val f = batchLifts[mi.mediaId] ?: return@forEachIndexed

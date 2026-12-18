@@ -60,7 +60,8 @@ internal fun MusicService.learnListening(newItem: MediaItem?, reason: Int, allow
     if (ended != null && ended.id == newId) return
     s.current = newItem?.metadata
     s.currentSmart = newId != null && (newId in queueAddedIds || newId in exactStyle.gatedIds)
-    s.currentLifts = if (s.currentSmart && newId != null) smartLiftFlags[newId] ?: 0 else 0
+    // Row 1688 (fresh review): read once and removed, so the map only holds songs not yet started.
+    s.currentLifts = (if (newId != null) smartLiftFlags.remove(newId) else null)?.takeIf { s.currentSmart } ?: 0
     s.currentReason = if (s.currentSmart && newId != null) queueReasons.value[newId]?.kind?.name else null
     s.currentRequest = QuickSkipLog.isMusicRequestContext(radioOriginContextId)
     s.currentRoute = RouteTaste.current

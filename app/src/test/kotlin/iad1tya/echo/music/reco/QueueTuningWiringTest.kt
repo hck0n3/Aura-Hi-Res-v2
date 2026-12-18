@@ -24,7 +24,13 @@ class QueueTuningWiringTest {
     fun `read once per batch and applied to the four weights, inside the existing cap`() {
         val service = main("playback/MusicService.kt")
         val ordered = service.substringAfter("internal suspend fun List<MediaItem>.orderedByTaste(").substringBefore("// Artist spacing and the exploration quota moved")
-        assertTrue(ordered.contains("val tune = if (!strictNoRepeat || keepOrder) iad1tya.echo.music.reco.QueueTuning.FACTORY else runCatching {"))
+        assertTrue(ordered.contains("val tuneProbed = strictNoRepeat && !keepOrder"))
+        assertTrue(ordered.contains("val tuneBase = if (!tuneProbed) iad1tya.echo.music.reco.QueueTuning.FACTORY else runCatching {"))
+        // fresh review: a randomised arm per weight per batch, not a with-vs-without comparison
+        assertTrue(ordered.contains("QueueTuning.Weight.entries.filterTo(HashSet()) { kotlin.random.Random.nextBoolean() }"))
+        assertTrue(ordered.contains("val tune = if (!tuneProbed) tuneBase else iad1tya.echo.music.reco.QueueTuning.probed(tuneBase, tuneUp)"))
+        // the moment lift still takes what the applied hour lift left of the cap
+        assertTrue(ordered.contains("- lift - hourLift).coerceAtLeast(0.0))"))
         assertTrue(ordered.contains("withContext(Dispatchers.IO) { iad1tya.echo.music.reco.QueueTuning.current(this@MusicService) }"))
         val keyed = ordered.substringAfter("val keyed = filtered.mapIndexed { index, mi ->").substringBefore("Triple(mi, orderKey, heard)")
         assertFalse("never a read per song", keyed.contains("QueueTuning."))
@@ -40,6 +46,9 @@ class QueueTuningWiringTest {
     fun `at most once a week, per profile, in the backup, no switch`() {
         val store = main("reco/QueueTuning.kt")
         assertTrue(store.contains("if (p.getString(KEY_WEEK, null) != week) {"))
+        val adjusted = store.substringAfter("fun adjusted(").substringBefore("\n        }\n")
+        assertTrue(adjusted.contains("window.arms[QueueHitStats.armKey(w.lift, up = true)]"))
+        assertFalse("never with-vs-without", adjusted.contains("window.lifts"))
         assertTrue(store.contains("iad1tya.echo.music.utils.GuestProfile.prefsName(PREFS)"))
         assertTrue(store.contains("prefs(context).edit().clear().putString(KEY_WEEK, QueueHitStats.weekKey(today)).apply()"))
         assertFalse("always on", store.contains("dataStore") || store.contains("Enabled"))

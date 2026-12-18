@@ -11,8 +11,10 @@ import java.util.Locale
  * Row 1688 (owner 2026-12-18, «Medir si acierta: un contador privado en el teléfono con cuántas canciones de la cola oyes enteras y
  * cuántas saltas, semana a semana»): per ISO week, the songs the infinite queue or its style gate added (never one he chose) that
  * he listened to ([hit]: heard to its end or for `SongChainMemory.MIN_HEARD_MS`, the rule Aura already uses for «heard») or skipped
- * early ([skip]: within those same 30 s, the queue's quick-skip rule). Each play also counts under every [Lift] the queue gave that
- * song when it ordered it and under the reason «¿Por qué suena esta?» showed (row 1681), so [QueueTuning] can compare.
+ * early ([skip]: within those same 30 s, the queue's quick-skip rule). Each play also counts under every [Lift] that really moved
+ * the song when the queue ordered it (after the pull's cap) and under the reason «¿Por qué suena esta?» showed (row 1681). Row 1689
+ * (fresh review): for the four tuned weights ([TUNED]) it also counts under the ARM its batch drew (a weight tried a little higher,
+ * UP, or a little lower, DOWN: [withArms]); [QueueTuning] compares the two arms. Older weeks without arms are shown, never tuned on.
  *
  * Counts only: no song, artist or id is stored or logged. At most [WEEKS_KEPT] weeks. Written once per song change at most, off the
  * main thread; history paused, casting, a Listen Together guest and the app's own moves count nothing (the caller's `allowed`).
@@ -33,6 +35,23 @@ object QueueHitStats {
     fun bit(lift: Lift): Int = 1 shl lift.ordinal
 
     fun has(flags: Int, lift: Lift): Boolean = flags and bit(lift) != 0
+
+    /** Row 1689: the lifts [QueueTuning] tunes, each tried UP or DOWN per batch. */
+    val TUNED: List<Lift> = listOf(Lift.HOUR, Lift.CHAIN, Lift.ROUTE, Lift.OUTCOME)
+
+    /** Set on a song whose batch drew arms; without it the arm bits mean nothing (and nothing is counted per arm). */
+    const val PROBED_BIT = 1 shl 15
+
+    fun armBit(lift: Lift): Int = 1 shl (8 + lift.ordinal)
+
+    /** Pure: [flags] of a song whose batch drew arms, with the UP arm marked for each of its lifts in [up] (DOWN otherwise). */
+    fun withArms(flags: Int, up: Set<Lift>): Int {
+        var f = flags or PROBED_BIT
+        for (l in up) if (has(flags, l)) f = f or armBit(l)
+        return f
+    }
+
+    fun armKey(lift: Lift, up: Boolean): String = lift.name + if (up) ".UP" else ".DOWN"
 
     /** Pure: the flags of one song from the terms `orderedByTaste` gave it. */
     fun flags(hour: Boolean, chain: Boolean, route: Boolean, outcome: Boolean, taste: Boolean, genre: Boolean): Int {
@@ -58,11 +77,14 @@ object QueueHitStats {
         val all: Tally = Tally(),
         val lifts: Map<Lift, Tally> = emptyMap(),
         val reasons: Map<String, Tally> = emptyMap(),
+        /** Row 1689: per [armKey] (a tuned lift and the arm its batch drew), the songs that lift really moved. */
+        val arms: Map<String, Tally> = emptyMap(),
     ) {
         operator fun plus(o: Week) = Week(
             all + o.all,
             (lifts.keys + o.lifts.keys).associateWith { (lifts[it] ?: Tally()) + (o.lifts[it] ?: Tally()) },
             (reasons.keys + o.reasons.keys).associateWith { (reasons[it] ?: Tally()) + (o.reasons[it] ?: Tally()) },
+            (arms.keys + o.arms.keys).associateWith { (arms[it] ?: Tally()) + (o.arms[it] ?: Tally()) },
         )
     }
 
@@ -74,17 +96,26 @@ object QueueHitStats {
         val reasons = HashMap(base.reasons)
         val r = reason?.takeIf { it.isNotBlank() && it.all { c -> c.isLetterOrDigit() || c == '_' } }
         if (r != null) reasons[r] = (reasons[r] ?: Tally()).plus(hit)
-        return Week(base.all.plus(hit), lifts, reasons)
+        val arms = HashMap(base.arms)
+        if (flags and PROBED_BIT != 0) {
+            for (l in TUNED) if (has(flags, l)) {
+                val k = armKey(l, flags and armBit(l) != 0)
+                arms[k] = (arms[k] ?: Tally()).plus(hit)
+            }
+        }
+        return Week(base.all.plus(hit), lifts, reasons, arms)
     }
 
     private const val ALL = "all"
     private const val LIFT = "l."
     private const val REASON = "r."
+    private const val ARM = "a."
 
     fun encode(w: Week): String = buildList {
         add("$ALL=${w.all.hits},${w.all.skips}")
         for ((l, t) in w.lifts.toSortedMap()) add("$LIFT${l.name}=${t.hits},${t.skips}")
         for ((r, t) in w.reasons.toSortedMap()) add("$REASON$r=${t.hits},${t.skips}")
+        for ((a, t) in w.arms.toSortedMap()) add("$ARM$a=${t.hits},${t.skips}")
     }.joinToString(";")
 
     fun decode(value: String?): Week? {
@@ -92,6 +123,7 @@ object QueueHitStats {
         var all: Tally? = null
         val lifts = HashMap<Lift, Tally>()
         val reasons = HashMap<String, Tally>()
+        val arms = HashMap<String, Tally>()
         for (part in value.split(';')) {
             val name = part.substringBefore('=', "")
             val nums = part.substringAfter('=', "").split(',')
@@ -101,9 +133,10 @@ object QueueHitStats {
                 name == ALL -> all = t
                 name.startsWith(LIFT) -> Lift.entries.firstOrNull { it.name == name.removePrefix(LIFT) }?.let { lifts[it] = t }
                 name.startsWith(REASON) -> reasons[name.removePrefix(REASON)] = t
+                name.startsWith(ARM) -> arms[name.removePrefix(ARM)] = t
             }
         }
-        return Week(all ?: return null, lifts, reasons)
+        return Week(all ?: return null, lifts, reasons, arms)
     }
 
     /** Pure: the ISO week of [date], as «2026-W51» (sorts in time order). */
