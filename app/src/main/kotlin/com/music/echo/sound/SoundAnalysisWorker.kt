@@ -274,13 +274,15 @@ class SoundAnalysisWorker(context: Context, params: WorkerParameters) : Coroutin
                     val analysedIds = added.mapTo(HashSet()) { it.id }
                     // Fourth fresh review: a record past its retry whose song nothing plans any more leaves before the cap.
                     val live = recent.mapTo(HashSet()) { it.id } + pending
-                    val kept = SoundPlan.pruned(failures, System.currentTimeMillis(), live)
+                    // Fifth fresh review: one time for the three steps, so the second cap still sees this run's soft records as new.
+                    val end = System.currentTimeMillis()
+                    val kept = SoundPlan.pruned(failures, end, live)
                     SoundStore.writeFailuresIf(
                         failedFile,
                         SoundPlan.withFailures(
-                            SoundPlan.withSoftAttempts(SoundPlan.withoutFailures(kept, analysedIds), softNow, System.currentTimeMillis()),
+                            SoundPlan.withSoftAttempts(SoundPlan.withoutFailures(kept, analysedIds), softNow, end),
                             failedNow,
-                            System.currentTimeMillis(),
+                            end,
                         ),
                         gen,
                     )

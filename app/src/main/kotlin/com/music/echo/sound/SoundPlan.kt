@@ -41,7 +41,7 @@ object SoundPlan {
     /** After a second (or later) failure. Chosen, not measured. */
     const val RETRY_AGAIN_MS = 30L * 24 * 60 * 60 * 1000
 
-    /** Records kept at most (the ones touched longest ago are forgotten first, after [pruned]). Chosen, not measured. */
+    /** Records kept at most (after [pruned]; [capped] says which go first). Chosen, not measured. */
     const val FAILED_CAP = 1000
 
     /** Runs that may end a song without a result ([withSoftAttempts]) before it counts as failed. Chosen, not measured. */
@@ -49,7 +49,7 @@ object SoundPlan {
 
     /**
      * A song that could not be analysed: [count] failures (each one blocks it until [retryAtMs]), and (third fresh review) [soft]
-     * runs since the last one that ended it without a result; [atMs] (fourth review): when it was last tried, the key [capped]
+     * runs since the last one that ended it without a result; [atMs] (fourth review): when it was last tried, the last key [capped]
      * keeps by. A record with only soft attempts is not blocked ([retryAtMs] = the attempt). Written
      * `id<TAB>count<TAB>retryAt[<TAB>soft[<TAB>at]]`.
      */
