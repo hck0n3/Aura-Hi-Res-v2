@@ -1224,4 +1224,6 @@
     <string name="my_taste_forget">Olvidar</string>
     <string name="my_taste_forget_note">Olvidar: lo que Aura aprendió de este artista hasta ahora deja de contar. Tu historial se queda.</string>
     <string name="my_taste_pins_full">Puedes fijar hasta %1$d artistas</string>
+    <!-- Fila 1685: el paso de artistas de la bienvenida, artistas de los géneros elegidos -->
+    <string name="onboarding_artists_from_genres">Artistas de los géneros que elegiste</string>
 </resources>

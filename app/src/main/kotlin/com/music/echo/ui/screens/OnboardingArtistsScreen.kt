@@ -209,6 +209,7 @@ private fun ArtistResults(
     selected: Set<String>,
     modifier: Modifier,
 ) {
+    val suggested by viewModel.suggested.collectAsState()
     Column(modifier) {
         when {
             viewModel.searching -> {
@@ -232,64 +233,80 @@ private fun ArtistResults(
                         )
                     }
                 }
+                // Row 1685: the artists of the genres picked in the step before, ready to tap.
+                if (viewModel.suggesting) {
+                    Box(Modifier.fillMaxWidth().padding(24.dp), Alignment.Center) { CircularProgressIndicator() }
+                } else if (suggested.isNotEmpty()) {
+                    Spacer(Modifier.height(16.dp))
+                    Text(
+                        stringResource(R.string.onboarding_artists_from_genres),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    ArtistGrid(viewModel, suggested, selected, Modifier.weight(1f).fillMaxWidth())
+                }
             }
-            else -> {
-                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                // Panel-relative columns (split-screen aware): phone / narrow pane keeps 3 circles; a wider pane adds columns.
-                val columns = (maxWidth / 120.dp).toInt().coerceAtLeast(3)
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(columns),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                    modifier = Modifier.fillMaxSize(),
+            else -> ArtistGrid(viewModel, results, selected, Modifier.fillMaxSize())
+        }
+    }
+}
+
+/** The artists to pick, as circles: panel-relative columns (split-screen aware), a phone or narrow pane keeps 3. */
+@Composable
+private fun ArtistGrid(viewModel: OnboardingViewModel, artists: List<ArtistItem>, selected: Set<String>, modifier: Modifier) {
+    BoxWithConstraints(modifier = modifier) {
+        val columns = (maxWidth / 120.dp).toInt().coerceAtLeast(3)
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(columns),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            items(artists, key = { it.id }) { artist ->
+                val isSelected = artist.id in selected
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { ActionLog.tap(ActionId.ONBART_ARTIST); viewModel.toggle(artist) },
                 ) {
-                    items(results, key = { it.id }) { artist ->
-                        val isSelected = artist.id in selected
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
+                    Box(contentAlignment = Alignment.BottomEnd) {
+                        AsyncImage(
+                            model = artist.thumbnail,
+                            contentDescription = null,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { ActionLog.tap(ActionId.ONBART_ARTIST); viewModel.toggle(artist) },
-                        ) {
-                            Box(contentAlignment = Alignment.BottomEnd) {
-                                AsyncImage(
-                                    model = artist.thumbnail,
+                                .aspectRatio(1f)
+                                .clip(CircleShape)
+                                .then(
+                                    if (isSelected) Modifier.border(3.dp, AuraPalette.Teal, CircleShape)
+                                    else Modifier
+                                ),
+                        )
+                        if (isSelected) {
+                            Box(
+                                Modifier.size(26.dp).clip(CircleShape).background(AuraPalette.Teal),
+                                Alignment.Center,
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.check),
                                     contentDescription = null,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .aspectRatio(1f)
-                                        .clip(CircleShape)
-                                        .then(
-                                            if (isSelected) Modifier.border(3.dp, AuraPalette.Teal, CircleShape)
-                                            else Modifier
-                                        ),
+                                    tint = AuraPalette.OnAccent,
+                                    modifier = Modifier.size(16.dp),
                                 )
-                                if (isSelected) {
-                                    Box(
-                                        Modifier.size(26.dp).clip(CircleShape).background(AuraPalette.Teal),
-                                        Alignment.Center,
-                                    ) {
-                                        Icon(
-                                            painter = painterResource(R.drawable.check),
-                                            contentDescription = null,
-                                            tint = AuraPalette.OnAccent,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                    }
-                                }
                             }
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                artist.title,
-                                style = MaterialTheme.typography.bodySmall,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                textAlign = TextAlign.Center,
-                            )
                         }
                     }
-                }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        artist.title,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                    )
                 }
             }
         }

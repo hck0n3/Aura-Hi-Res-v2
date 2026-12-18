@@ -79,16 +79,28 @@ fun OnboardingGenresScreen(
         navController.popBackStack()
     }
 
+    // Row 1685 (owner 2026-12-18, «Artistas en la bienvenida»): opened from «Conecta tu música», the genres lead to the artists of
+    // those genres. The artist step takes this page's place, so it sits right above the welcome (a step of it, row 871) and
+    // «Guardar» / «Cancelar» there go back to «Conecta tu música». Opened from Ajustes, as before.
+    val fromWelcome = remember {
+        navController.previousBackStackEntry?.destination?.route == iad1tya.echo.music.ui.screens.welcome.WELCOME_CONNECT_ROUTE
+    }
+
     fun persistAndContinue() {
         scope.launch {
             context.dataStore.edit { it[OnboardingGenresKey] = selected.joinToString(",") }
-            goBack()
+            if (fromWelcome) {
+                navController.navigate("onboarding_artists") { popUpTo("onboarding_genres") { inclusive = true } }
+            } else {
+                goBack()
+            }
         }
     }
 
     val onSave: () -> Unit = { ActionLog.tap(ActionId.ONBGEN_CONTINUE); persistAndContinue() }
     val onCancel: () -> Unit = { ActionLog.tap(ActionId.ONBGEN_SKIP); goBack() }
-    val saveText = stringResource(R.string.save) + if (selected.isEmpty()) "" else " (${selected.size})"
+    val saveText = stringResource(if (fromWelcome) R.string.welcome_continue else R.string.save) +
+        if (selected.isEmpty()) "" else " (${selected.size})"
     val chips: @Composable () -> Unit = {
         GENRES.forEach { genre ->
             AuraChip(

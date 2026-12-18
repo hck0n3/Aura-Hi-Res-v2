@@ -12,8 +12,10 @@ import com.music.innertube.models.ArtistItem
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import iad1tya.echo.music.constants.OnboardingArtistsDoneKey
+import iad1tya.echo.music.constants.OnboardingGenresKey
 import iad1tya.echo.music.db.MusicDatabase
 import iad1tya.echo.music.db.entities.ArtistEntity
+import iad1tya.echo.music.reco.OnboardingGenres
 import iad1tya.echo.music.utils.dataStore
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -43,7 +45,28 @@ class OnboardingViewModel @Inject constructor(
     var searching by mutableStateOf(false)
         private set
 
+    /** Row 1685: artists of the genres the user picked, shown while the search field is empty. */
+    val suggested = MutableStateFlow<List<ArtistItem>>(emptyList())
+    var suggesting by mutableStateOf(false)
+        private set
+
     init {
+        // Row 1685: one artist search per picked genre (at most 3), the same search the suggestion chips run. Only when genres
+        // were picked; once per screen.
+        viewModelScope.launch {
+            val terms = OnboardingGenres.artistSearchTerms(
+                runCatching { context.dataStore.data.first()[OnboardingGenresKey] }.getOrNull(),
+            )
+            if (terms.isEmpty()) return@launch
+            suggesting = true
+            val lists = terms.map { term ->
+                runCatching { YouTube.search(term, YouTube.SearchFilter.FILTER_ARTIST).getOrNull() }.getOrNull()
+                    ?.items?.filterIsInstance<ArtistItem>().orEmpty()
+            }
+            suggested.value = OnboardingGenres.interleave(lists, { it.id })
+            suggesting = false
+        }
+
         viewModelScope.launch {
             query.debounce(350).collectLatest { q ->
                 if (q.isBlank()) {

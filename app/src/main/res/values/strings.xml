@@ -1279,4 +1279,6 @@
     <string name="my_taste_forget">Forget</string>
     <string name="my_taste_forget_note">Forget: what Aura learned about this artist until now stops counting. Your history stays.</string>
     <string name="my_taste_pins_full">You can pin up to %1$d artists</string>
+    <!-- Row 1685: the welcome's artist step, artists of the genres picked before -->
+    <string name="onboarding_artists_from_genres">Artists from the genres you picked</string>
 </resources>
