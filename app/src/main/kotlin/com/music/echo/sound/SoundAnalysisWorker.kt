@@ -48,7 +48,9 @@ import timber.log.Timber
  * read from there; the rest download the first [SoundClipSource.CLIP_SECONDS] s ([SoundClipSource]).
  *
  * Second fresh review: never while music plays (`AudioManager.isMusicActive`, checked before every song); a failed resolve keeps the
- * song waiting and three in a row end the run ([SoundPlan.ResolveStreak]). Logs start with «SOUND bg».
+ * song waiting and three in a row end the run ([SoundPlan.ResolveStreak]). Logs start with «SOUND bg». Third fresh review: a song a
+ * run ends without a result gets a soft attempt and goes to the end of the plan; the third makes it failed
+ * ([SoundPlan.withSoftAttempts]); YouTube's verdict counts only right after a song that downloaded and analysed fine.
  *
  * Fresh review: a song proven unanalysable ([SoundPlan.songUnavailable], nothing decodable, under 10 s, NaN) waits 7 days, then 30
  * ([SoundPlan.withFailures]); songs of his own files or cloud are
@@ -140,11 +142,13 @@ class SoundAnalysisWorker(context: Context, params: WorkerParameters) : Coroutin
         val pending = SoundStore.readPending(pendingFile)
         val failures = SoundStore.readFailures(failedFile)
         val blocked = SoundPlan.blocked(failures, now)
+        val softTried = SoundPlan.softAttempted(failures, now)
         val plan = SoundPlan.plan(
             tasteNewestFirst = recent.asReversed().filter { it.heard }.map { it.id },
             pending = pending,
             known = known,
             blocked = blocked,
+            softTried = softTried,
             isLocal = isLocal,
             max = MAX_SONGS_PER_RUN,
         )
@@ -176,7 +180,10 @@ class SoundAnalysisWorker(context: Context, params: WorkerParameters) : Coroutin
         var overBudget = false
         // Second fresh review: a failed resolve keeps the song waiting; three in a row end the run ([SoundPlan.ResolveStreak]).
         val streak = SoundPlan.ResolveStreak()
-        var resolvedThisRun = false
+        // Third fresh review: the previous song's clip was downloaded (2xx) and analysed: the only proof a verdict is about the song.
+        var previousOk = false
+        // Third fresh review: songs this run ended without a result; the third such run makes a song failed.
+        val softNow = ArrayList<String>()
         try {
             for (id in plan) {
                 if (isStopped || !allowed(highPerformance)) {
@@ -193,7 +200,6 @@ class SoundAnalysisWorker(context: Context, params: WorkerParameters) : Coroutin
                 } catch (e: Exception) {
                     SoundClipSource.Outcome(SoundClipSource.Kind.TRANSIENT)
                 }
-                if (outcome.resolved) resolvedThisRun = true
                 if (outcome.metered && outcome.bytes > 0) {
                     meteredUsed += outcome.bytes
                     SoundStore.addMetered(budgetFile, day, outcome.bytes)
@@ -212,8 +218,10 @@ class SoundAnalysisWorker(context: Context, params: WorkerParameters) : Coroutin
                     }
                 }
                 val resolveFailure = outcome.kind == SoundClipSource.Kind.RESOLVE_FAILED
-                val songVerdict = resolveFailure && SoundPlan.songUnavailable(outcome.contentLevel, resolvedThisRun)
-                streak.record(resolveFailure && !songVerdict)
+                val songVerdict = resolveFailure && SoundPlan.songUnavailable(outcome.contentLevel, previousOk)
+                val isOnline = online()
+                streak.onSong(analysed = entry != null, resolveFailed = resolveFailure, online = isOnline)
+                previousOk = entry != null && outcome.clip?.fromCache == false
                 when {
                     entry != null -> {
                         added += entry
@@ -224,21 +232,29 @@ class SoundAnalysisWorker(context: Context, params: WorkerParameters) : Coroutin
                         overBudget = true
                         break
                     }
-                    // A broken connection, no network, or a stop: nothing is said about the song; it stays waiting.
-                    outcome.kind == SoundClipSource.Kind.TRANSIENT || modelThrew || isStopped || !online() -> transient++
-                    // No link or nothing served: the session's or YouTube's as likely as the song's; it stays waiting.
-                    resolveFailure && !songVerdict -> {
+                    // No network, or the run was stopped: nothing is said about the song and nothing is counted.
+                    isStopped || !isOnline -> transient++
+                    // YouTube's verdict on the song, right after a song that downloaded and analysed fine: failed now.
+                    songVerdict -> {
+                        failedNow += id
+                        done += id
                         resolveFailed++
-                        if (streak.stop) {
-                            stopped = true
-                            break
-                        }
                     }
-                    // YouTube's verdict on the song, nothing decodable from a clip that was there, under 10 s, or NaN.
+                    // No link or nothing served (the session's or YouTube's as likely as the song's), a broken or stalled connection,
+                    // a throwing clip source or model: it stays waiting, one soft attempt more, and goes to the end of the next plans.
+                    resolveFailure || outcome.kind == SoundClipSource.Kind.TRANSIENT || modelThrew -> {
+                        softNow += id
+                        if (resolveFailure) resolveFailed++ else transient++
+                    }
+                    // Nothing decodable from a clip that was there, under 10 s, or NaN.
                     else -> {
                         failedNow += id
                         done += id
                     }
+                }
+                if (streak.stop) {
+                    stopped = true
+                    break
                 }
                 if (outcome.clip?.fromCache != true) delay(GAP_BETWEEN_SONGS_MS)
             }
@@ -253,14 +269,18 @@ class SoundAnalysisWorker(context: Context, params: WorkerParameters) : Coroutin
                     val analysedIds = added.mapTo(HashSet()) { it.id }
                     SoundStore.writeFailuresIf(
                         failedFile,
-                        SoundPlan.withFailures(SoundPlan.withoutFailures(failures, analysedIds), failedNow, System.currentTimeMillis()),
+                        SoundPlan.withFailures(
+                            SoundPlan.withSoftAttempts(SoundPlan.withoutFailures(failures, analysedIds), softNow, System.currentTimeMillis()),
+                            failedNow,
+                            System.currentTimeMillis(),
+                        ),
                         gen,
                     )
                     SoundStore.removePending(pendingFile, done, gen)
                     Timber.tag(TAG).i(
-                        "SOUND bg run analysed=%d cached=%d failed=%d transient=%d resolveFailed=%d planned=%d store=%d stopped=%b " +
-                            "overBudget=%b resolveStreak=%b kept=%b",
-                        added.size, fromCache, failedNow.size, transient, resolveFailed, plan.size, merged.size, stopped || isStopped,
+                        "SOUND bg run analysed=%d cached=%d failed=%d soft=%d transient=%d resolveFailed=%d planned=%d store=%d " +
+                            "stopped=%b overBudget=%b resolveStreak=%b kept=%b",
+                        added.size, fromCache, failedNow.size, softNow.size, transient, resolveFailed, plan.size, merged.size, stopped || isStopped,
                         overBudget, streak.stop, written,
                     )
                 }

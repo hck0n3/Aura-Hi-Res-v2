@@ -139,18 +139,65 @@ class SoundVectorsTest {
     }
 
     @Test
-    fun `a failed resolve keeps the song waiting unless YouTube judged the song on a proven session, and three in a row stop`() {
-        assertFalse("timeout, refusals, a bad session: not the song", SoundPlan.songUnavailable(contentLevel = false, resolvedThisRun = true))
-        assertFalse("no resolve proved the session yet", SoundPlan.songUnavailable(contentLevel = true, resolvedThisRun = false))
-        assertTrue(SoundPlan.songUnavailable(contentLevel = true, resolvedThisRun = true))
+    fun `YouTube's verdict counts only right after a song that downloaded and analysed fine`() {
+        assertFalse("timeout, refusals, a bad session: not the song", SoundPlan.songUnavailable(contentLevel = false, previousOk = true))
+        assertFalse("the previous song did not prove the session", SoundPlan.songUnavailable(contentLevel = true, previousOk = false))
+        assertTrue(SoundPlan.songUnavailable(contentLevel = true, previousOk = true))
+    }
+
+    @Test
+    fun `every failed resolve online adds to the streak, verdicts included, an analysed song ends it, offline adds nothing`() {
         val s = SoundPlan.ResolveStreak()
-        s.record(true); s.record(true)
+        s.onSong(analysed = false, resolveFailed = true, online = true)
+        s.onSong(analysed = false, resolveFailed = true, online = false)
+        assertEquals("offline adds nothing", 1, s.inARow)
+        s.onSong(analysed = false, resolveFailed = false, online = true)
+        assertEquals("another outcome leaves it", 1, s.inARow)
+        s.onSong(analysed = true, resolveFailed = false, online = true)
+        assertEquals("an analysed song ends it", 0, s.inARow)
+        // A verdict on the song (contentLevel) is a failed resolve too: a burst of UNPLAYABLE still stops after three.
+        repeat(SoundPlan.MAX_RESOLVE_FAILURES_IN_A_ROW - 1) { s.onSong(analysed = false, resolveFailed = true, online = true) }
         assertFalse(s.stop)
-        s.record(false)
-        assertEquals("anything else ends the streak", 0, s.inARow)
-        repeat(SoundPlan.MAX_RESOLVE_FAILURES_IN_A_ROW) { s.record(true) }
+        s.onSong(analysed = false, resolveFailed = true, online = true)
         assertTrue(s.stop)
         assertEquals(3, SoundPlan.MAX_RESOLVE_FAILURES_IN_A_ROW)
+    }
+
+    @Test
+    fun `a song without a result gets a soft attempt, goes last, and the third makes it failed`() {
+        val day = 24L * 60 * 60 * 1000
+        var f = SoundPlan.withSoftAttempts(emptyList(), listOf("s"), 0L)
+        assertEquals(1, f.single().soft)
+        assertEquals("not blocked yet", emptySet<String>(), SoundPlan.blocked(f, 0L))
+        assertEquals(setOf("s"), SoundPlan.softAttempted(f, 0L))
+        val back = SoundPlan.decodeFailure(SoundPlan.encodeFailure(f.single()))!!
+        assertEquals(listOf("s", 0, 0L, 1), listOf(back.id, back.count, back.retryAtMs, back.soft))
+        f = SoundPlan.withSoftAttempts(f, listOf("s"), day)
+        assertEquals(2, f.single().soft)
+        f = SoundPlan.withSoftAttempts(f, listOf("s"), 2 * day)
+        assertEquals("the third: failed, 7 days", 1, f.single().count)
+        assertEquals(0, f.single().soft)
+        assertEquals(9 * day, f.single().retryAtMs)
+        assertEquals(setOf("s"), SoundPlan.blocked(f, 2 * day))
+        // Three more after the block: the second failure, 30 days.
+        repeat(SoundPlan.SOFT_ATTEMPTS_MAX) { f = SoundPlan.withSoftAttempts(f, listOf("s"), 10 * day) }
+        assertEquals(2, f.single().count)
+        assertEquals(40 * day, f.single().retryAtMs)
+        // An analysed song forgets it.
+        assertTrue(SoundPlan.withoutFailures(f, setOf("s")).isEmpty())
+        // Plan: soft-tried songs after every untried one.
+        val plan = SoundPlan.plan(
+            tasteNewestFirst = listOf("t1", "s1"),
+            pending = listOf("p1", "s2", "p2"),
+            known = emptySet(),
+            blocked = emptySet(),
+            isLocal = { false },
+            max = 4,
+            softTried = setOf("s1", "s2"),
+        )
+        assertEquals(listOf("t1", "p1", "p2", "s1"), plan)
+        // The old 3-field line still reads.
+        assertEquals(0, SoundPlan.decodeFailure("a\t1\t5")!!.soft)
     }
 
     @Test

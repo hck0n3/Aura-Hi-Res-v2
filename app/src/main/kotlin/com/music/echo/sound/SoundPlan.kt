@@ -15,6 +15,8 @@ object SoundPlan {
      * Heard to the end or liked (newest first: only the newest [SoundVectors.TASTE_EVENTS] events, the ones the taste reads, so a song
      * the store forgot is not fetched again and again), then the queue's candidates (newest first). Never one already stored, one
      * that failed and waits for its retry ([blocked]) or a song of his own files or cloud ([isLocal]: no catalogue id to fetch).
+     * Third fresh review: songs already tried without a result ([softTried], [softAttempted]) go after every untried one, so they
+     * never starve the backlog.
      */
     fun plan(
         tasteNewestFirst: List<String>,
@@ -23,10 +25,13 @@ object SoundPlan {
         blocked: Set<String>,
         isLocal: (String) -> Boolean,
         max: Int,
-    ): List<String> =
-        (tasteNewestFirst + pending).asSequence()
+        softTried: Set<String> = emptySet(),
+    ): List<String> {
+        val all = (tasteNewestFirst + pending)
             .filter { it.isNotBlank() && it !in known && it !in blocked && !isLocal(it) }
-            .distinct().take(max).toList()
+            .distinct()
+        return (all.filterNot { it in softTried } + all.filter { it in softTried }).take(max)
+    }
 
     // ---- songs that could not be analysed (fresh review) ----
 
@@ -39,16 +44,34 @@ object SoundPlan {
     /** Failed songs remembered at most (the ones whose retry comes soonest are forgotten first). Chosen, not measured. */
     const val FAILED_CAP = 1000
 
-    /** A song that could not be analysed (no stream, too short, not decodable, too slow), [count] times, next tried at [retryAtMs]. */
-    class Failure(val id: String, val count: Int, val retryAtMs: Long)
+    /** Runs that may end a song without a result ([withSoftAttempts]) before it counts as failed. Chosen, not measured. */
+    const val SOFT_ATTEMPTS_MAX = 3
 
-    fun encodeFailure(f: Failure): String = "${f.id}\t${f.count}\t${f.retryAtMs}"
+    /**
+     * A song that could not be analysed: [count] failures (each one blocks it until [retryAtMs]), and (third fresh review) [soft]
+     * runs since the last one that ended it without a result. Written `id<TAB>count<TAB>retryAt[<TAB>soft]`.
+     */
+    class Failure(val id: String, val count: Int, val retryAtMs: Long, val soft: Int = 0)
+
+    fun encodeFailure(f: Failure): String = "${f.id}\t${f.count}\t${f.retryAtMs}\t${f.soft}"
 
     fun decodeFailure(line: String): Failure? {
         val p = line.split('\t')
-        if (p.size != 3 || p[0].isBlank()) return null
-        val count = p[1].toIntOrNull()?.takeIf { it > 0 } ?: return null
-        return Failure(p[0], count, p[2].toLongOrNull() ?: return null)
+        if ((p.size != 3 && p.size != 4) || p[0].isBlank()) return null
+        val count = p[1].toIntOrNull()?.takeIf { it >= 0 } ?: return null
+        val soft = if (p.size == 4) p[3].toIntOrNull()?.takeIf { it >= 0 } ?: return null else 0
+        if (count == 0 && soft == 0) return null
+        return Failure(p[0], count, p[2].toLongOrNull() ?: return null, soft)
+    }
+
+    private fun failed(id: String, before: Failure?, nowMs: Long): Failure {
+        val count = (before?.count ?: 0) + 1
+        return Failure(id, count, nowMs + if (count == 1) RETRY_FIRST_MS else RETRY_AGAIN_MS)
+    }
+
+    private fun capped(byId: Map<String, Failure>, cap: Int): List<Failure> {
+        val all = byId.values.toList()
+        return if (all.size <= cap) all else all.sortedByDescending { it.retryAtMs }.take(cap)
     }
 
     /** [old] with one more failure of each of [ids] at [nowMs]: 7 days after the first, 30 days after any later one. */
@@ -58,12 +81,33 @@ object SoundPlan {
         for (f in old) byId[f.id] = f
         for (id in ids) {
             if (id.isBlank()) continue
-            val count = (byId[id]?.count ?: 0) + 1
-            byId[id] = Failure(id, count, nowMs + if (count == 1) RETRY_FIRST_MS else RETRY_AGAIN_MS)
+            byId[id] = failed(id, byId[id], nowMs)
         }
-        val all = byId.values.toList()
-        return if (all.size <= cap) all else all.sortedByDescending { it.retryAtMs }.take(cap)
+        return capped(byId, cap)
     }
+
+    /**
+     * Third fresh review: [old] after a run that ended each of [ids] without a result (a failed resolve, a broken or stalled
+     * connection, a throwing clip source or model). The [SOFT_ATTEMPTS_MAX]-th such run turns it into a failure ([withFailures]'s
+     * back-off). One per run at most (a run plans a song once).
+     */
+    fun withSoftAttempts(old: List<Failure>, ids: Collection<String>, nowMs: Long, cap: Int = FAILED_CAP): List<Failure> {
+        if (ids.isEmpty()) return old
+        val byId = LinkedHashMap<String, Failure>()
+        for (f in old) byId[f.id] = f
+        for (id in ids) {
+            if (id.isBlank()) continue
+            val before = byId[id]
+            val soft = (before?.soft ?: 0) + 1
+            byId[id] = if (soft >= SOFT_ATTEMPTS_MAX) failed(id, before, nowMs)
+            else Failure(id, before?.count ?: 0, before?.retryAtMs ?: 0L, soft)
+        }
+        return capped(byId, cap)
+    }
+
+    /** The songs tried at least once without a result and not blocked now: [plan] puts them last. */
+    fun softAttempted(failures: List<Failure>, nowMs: Long): Set<String> =
+        failures.filter { it.soft > 0 && it.retryAtMs <= nowMs }.mapTo(HashSet()) { it.id }
 
     /** [old] without [ids] (analysed now). */
     fun withoutFailures(old: List<Failure>, ids: Set<String>): List<Failure> =
@@ -82,18 +126,25 @@ object SoundPlan {
      * Pure: whether a failed resolve says something about the SONG. A background resolve skips the player's recoveries (guest
      * rotation, anonymous retry, web player), so a failure can be the session's, YouTube slowing down, the resolve's own timeout or
      * the player's 30-min refusal of that id: none of those marks the song. Only YouTube's own verdict on the song ([contentLevel],
-     * `StreamResolutionException.contentLevel`: unavailable / not playable), and only once a resolve of this run succeeded (the
-     * session is proven fine: an identity refusal also arrives as UNPLAYABLE).
+     * `StreamResolutionException.contentLevel`: unavailable / not playable), and (third fresh review) only when the PREVIOUS song of
+     * this run ended OK ([previousOk]: its clip downloaded with a 2xx answer and was analysed): an identity refusal also arrives as
+     * UNPLAYABLE, and proof from earlier in the run, a cached clip or a 403 / empty answer does not show the session is fine now.
      */
-    fun songUnavailable(contentLevel: Boolean, resolvedThisRun: Boolean): Boolean = contentLevel && resolvedThisRun
+    fun songUnavailable(contentLevel: Boolean, previousOk: Boolean): Boolean = contentLevel && previousOk
 
-    /** Pure: the resolve-failure streak of a run: [failed] adds one, anything else ends it; [stop] after [MAX_RESOLVE_FAILURES_IN_A_ROW]. */
+    /**
+     * Pure: the resolve-failure streak of a run. Every failed resolve online adds one, YouTube's verdicts on a song included; an
+     * analysed song ends it; offline, or any other outcome, leaves it as it is. [stop] after [MAX_RESOLVE_FAILURES_IN_A_ROW].
+     */
     class ResolveStreak {
         var inARow = 0
             private set
 
-        fun record(failed: Boolean) {
-            inARow = if (failed) inARow + 1 else 0
+        fun onSong(analysed: Boolean, resolveFailed: Boolean, online: Boolean) {
+            when {
+                analysed -> inARow = 0
+                resolveFailed && online -> inARow++
+            }
         }
 
         val stop: Boolean get() = inARow >= MAX_RESOLVE_FAILURES_IN_A_ROW
