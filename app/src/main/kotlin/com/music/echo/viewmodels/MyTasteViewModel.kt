@@ -12,6 +12,7 @@ import iad1tya.echo.music.reco.ArtistTasteEdits
 import iad1tya.echo.music.reco.DayMixName
 import iad1tya.echo.music.reco.MyTaste
 import iad1tya.echo.music.reco.QueueHitStats
+import iad1tya.echo.music.reco.QueueTuning
 import iad1tya.echo.music.reco.RouteTaste
 import iad1tya.echo.music.reco.SoftDislikeRank
 import iad1tya.echo.music.utils.dataStore
@@ -194,6 +195,15 @@ class MyTasteViewModel @Inject constructor(
                 }
             }
             load()
+        }
+    }
+
+    /** Row 1689 — «Volver a los valores de fábrica»: the queue's self-tuned weights go back to 1 ([QueueTuning.reset]). */
+    fun resetTuning(onDone: () -> Unit) {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { QueueTuning.reset(context) }
+            Timber.i("MY_TASTE tuning reset")
+            kotlinx.coroutines.withContext(Dispatchers.Main) { onDone() }
         }
     }
 

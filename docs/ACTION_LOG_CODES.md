@@ -1643,6 +1643,7 @@ Sale al tocar «Descargando» o «Eliminar descarga» en cualquier menú, cabece
 | `UI.MYTASTE.LESS` | Mi gusto: «Poner menos» / «Quitar «menos»» (el «Menos de esto» del artista) |
 | `UI.MYTASTE.FORGET` | Mi gusto: «Olvidar» (Aura deja de contar lo aprendido del artista; el historial no se borra) |
 | `UI.MYTASTE.CLOSE` | Mi gusto: «Cerrar» la ventana del artista |
+| `UI.MYTASTE.RESET_TUNING` | Mi gusto: «Volver a los valores de fábrica» (los pesos de la cola que Aura ajusta sola vuelven a los de fábrica, fila 1689) |
 | `UI.SETAI.PROVIDER` | «Proveedor» |
 | `UI.SETAI.PROVIDER_HELP` | «Obtener Llaves API» |
 | `UI.SETAI.BASE_URL` | «URL base» |

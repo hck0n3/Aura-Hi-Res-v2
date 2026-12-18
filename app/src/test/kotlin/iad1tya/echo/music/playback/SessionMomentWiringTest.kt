@@ -54,7 +54,7 @@ class SessionMomentWiringTest {
         assertTrue(lift.contains("SessionMoment.fit(moment,"))
         assertTrue(lift.contains(".coerceAtMost(((TailRerank.PULL_CAP - pull).coerceAtLeast(0.0) - lift - hourLift).coerceAtLeast(0.0))"))
         assertTrue(keyed.indexOf("val hourLift = ") < keyed.indexOf("val momentLift = "))
-        assertTrue(keyed.contains("QueueOutcomes.OUTCOME_RANKS - momentLift"))
+        assertTrue(keyed.contains("QueueOutcomes.OUTCOME_RANKS * tune.outcome - momentLift"))
         // a lift only: never a filter, and keepOrder's own key never reads it
         assertFalse(ordered.substringAfter("val filtered = this.filter {").substringBefore("val p = tasteProfile()").contains("moment"))
         assertTrue(keyed.contains("val orderKey = if (keepOrder) index.toDouble() + soft + sunk + skipDemotion + versionDemotion else key"))

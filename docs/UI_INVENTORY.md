@@ -3458,6 +3458,10 @@ en vez de saltarlas en los primeros 30 s). Al final, **Artistas** (los que más 
 «Menos»): tocar uno abre una ventana con **Fijar / Quitar fijado** (hasta 20), **Poner menos / Dejar de poner menos** (el «Menos de
 esto» del artista, que también se ve y deshace en «Ocultos»), **Olvidar** (con su nota: el historial se queda) y **Cerrar**. Barra
 superior: título «Mi gusto» y flecha atrás. En la TV es la misma página de Ajustes; las filas de artistas se recorren con el mando.
+Debajo de todo (fila 1689), siempre que no esté cargando, un grupo «Aciertos de la cola» con una sola fila **Volver a los valores de
+fábrica** (icono de restaurar, con la nota «Cada semana Aura ajusta cuánto pesan en la cola la hora, las canciones que encadenas,
+dónde escuchas y lo que ya funcionó. Esto deshace esos ajustes.»): una acción de un toque, no un interruptor; muestra el aviso «Valores
+de fábrica restaurados».
 
 ### Grupo «Otros»
 

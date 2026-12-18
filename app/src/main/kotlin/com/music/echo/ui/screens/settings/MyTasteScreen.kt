@@ -64,6 +64,7 @@ fun MyTasteScreen(
     val pinnedLabel = stringResource(R.string.my_taste_pinned)
     val lessLabel = stringResource(R.string.my_taste_less)
     val pinsFull = stringResource(R.string.my_taste_pins_full, ArtistTasteEdits.MAX_PINS)
+    val resetDone = stringResource(R.string.my_taste_reset_tuning_done)
 
     Column(
         Modifier
@@ -109,6 +110,24 @@ fun MyTasteScreen(
                         onClick = { ActionLog.tap(ActionId.MYTASTE_ARTIST); acting = row },
                     )
                 },
+            )
+            Spacer(modifier = Modifier.height(27.dp))
+        }
+        // Row 1689: a one-time action, not a switch: the queue's self-tuned weights back to their factory values.
+        if (!state.loading) {
+            Material3SettingsGroup(
+                title = stringResource(R.string.my_taste_queue_hits),
+                items = listOf(
+                    Material3SettingsItem(
+                        icon = painterResource(R.drawable.restore),
+                        title = { Text(text = stringResource(R.string.my_taste_reset_tuning)) },
+                        description = { Text(text = stringResource(R.string.my_taste_reset_tuning_note)) },
+                        onClick = {
+                            ActionLog.tap(ActionId.MYTASTE_RESET_TUNING)
+                            viewModel.resetTuning { Toast.makeText(context, resetDone, Toast.LENGTH_SHORT).show() }
+                        },
+                    ),
+                ),
             )
             Spacer(modifier = Modifier.height(27.dp))
         }

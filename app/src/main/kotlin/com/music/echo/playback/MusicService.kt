@@ -7611,6 +7611,11 @@ class MusicService :
         val momentTempos = if (moment == null) emptyMap() else queued?.tempos.orEmpty()
         val momentArtistTempos = if (momentTempos.isEmpty()) emptyMap() else artistTypicalTempos(momentTempos)
         var momentLifted = 0
+        // Row 1689 (owner 2026-12-18, «Que esos números se ajusten solos a ti»): this user's multipliers of the hour, chain, route and
+        // outcome weights ([iad1tya.echo.music.reco.QueueTuning], half to double, moved at most once a week). Read once per batch.
+        val tune = if (!strictNoRepeat || keepOrder) iad1tya.echo.music.reco.QueueTuning.FACTORY else runCatching {
+            withContext(Dispatchers.IO) { iad1tya.echo.music.reco.QueueTuning.current(this@MusicService) }
+        }.getOrDefault(iad1tya.echo.music.reco.QueueTuning.FACTORY)
         // Deezer's second opinion ([iad1tya.echo.music.reco.DeezerRelated]), for the infinite queue only: what is
         // stored is read once per batch; what is missing is asked for in the background and counts from the next batch.
         // The artist the queue STARTED from, not whoever plays now: seeding from each new song walked the votes
@@ -7741,12 +7746,12 @@ class MusicService :
             val pull = TailRerank.pull(taste, coRel).let { if (offFaith) it.coerceAtMost(0.0) else it }
             // Row 1676: never for a song the genre steer or the seed's faith holds back; inside the pull's cap like the votes below.
             val chainLift = if (m == null || offGenre || offFaith) 0.0
-            else iad1tya.echo.music.reco.SongChainMemory.ranks(chained, m.id, m.artists.map { it.name })
+            else iad1tya.echo.music.reco.SongChainMemory.ranks(chained, m.id, m.artists.map { it.name }) * tune.chain
             if (chainLift > 0.0) chainLifted++
             // Row 1677: a nudge of at most RouteTaste.QUEUE_RANKS places; the lift shares the pull's cap and stands down like the
             // others, the demotion never drops a song.
             val routeLean = if (routeBias == null || m == null) 0.0
-            else routeBias.lean(m.artists.firstOrNull()?.name, m.title, m.album?.title) * iad1tya.echo.music.reco.RouteTaste.QUEUE_RANKS
+            else routeBias.lean(m.artists.firstOrNull()?.name, m.title, m.album?.title) * iad1tya.echo.music.reco.RouteTaste.QUEUE_RANKS * tune.route
             val routeLift = if (offGenre || offFaith) 0.0 else routeLean.coerceAtLeast(0.0)
             val routeDemotion = (-routeLean).coerceAtLeast(0.0)
             if (routeLean != 0.0) routeNudged++
@@ -7767,12 +7772,12 @@ class MusicService :
             val focusTerm = if (focus == SmartQueueFocus.BALANCED || m == null || p == null) 0.0
             else SmartQueueFocus.term(focus, SmartQueueFocus.isKnown(m.artists.map { it.name }, p::isKnownArtist))
             // What these two bring forward shares the pull's cap: together they never move a song further than before.
-            val lift = (learned.coerceAtLeast(0.0) * iad1tya.echo.music.reco.QueueOutcomes.OUTCOME_RANKS +
+            val lift = (learned.coerceAtLeast(0.0) * iad1tya.echo.music.reco.QueueOutcomes.OUTCOME_RANKS * tune.outcome +
                 deezerVote * TailRerank.CO_REL_WEIGHT + chainLift + routeLift).coerceAtMost((TailRerank.PULL_CAP - pull).coerceAtLeast(0.0))
             // Row 1683: what is left of the same cap, never for a song the genre steer or the seed's faith holds back.
             val hourLift = if (m == null || offGenre || offFaith || soft > 0.0 ||
                 iad1tya.echo.music.reco.TimeOfDayTaste.artistKey(m.artists.firstOrNull()?.name) !in hourArtists
-            ) 0.0 else iad1tya.echo.music.reco.TimeOfDayTaste.QUEUE_RANKS
+            ) 0.0 else (iad1tya.echo.music.reco.TimeOfDayTaste.QUEUE_RANKS * tune.hour)
                 .coerceAtMost(((TailRerank.PULL_CAP - pull).coerceAtLeast(0.0) - lift).coerceAtLeast(0.0))
             if (hourLift > 0.0) hourLifted++
             // Row 1690: a song whose tempo fits the moment takes what is left of the same cap; unknown tempo or a held-back song, nothing.
@@ -7781,7 +7786,7 @@ class MusicService :
                 SessionMoment.QUEUE_RANKS).coerceAtMost(((TailRerank.PULL_CAP - pull).coerceAtLeast(0.0) - lift - hourLift).coerceAtLeast(0.0))
             if (momentLift > 0.0) momentLifted++
             val key = index.toDouble() - pull + soft + jitter + ctx + sunk + skipDemotion + versionDemotion + focusTerm + routeDemotion -
-                lift - hourLift - learned.coerceAtMost(0.0) * iad1tya.echo.music.reco.QueueOutcomes.OUTCOME_RANKS - momentLift
+                lift - hourLift - learned.coerceAtMost(0.0) * iad1tya.echo.music.reco.QueueOutcomes.OUTCOME_RANKS * tune.outcome - momentLift
             // NO-REPEAT: "heard" is now SESSION-WIDE ([sessionPlayedIds] — everything played OR appended this
             // session), broadened beyond the last-~120 [recentSnapshot] and the ~5-min DB [playedHistory].
             // Ronda 10: also caught by TITLE+artist ([sessionPlayedDedupKeys]) so a different upload of a

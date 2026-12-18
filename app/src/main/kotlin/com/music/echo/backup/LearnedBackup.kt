@@ -39,6 +39,7 @@ object LearnedBackup {
         "release_alerts",             // ReleaseAlerts — the releases «Avisos de lanzamientos» already announced (row 1686)
         "artist_taste_edits",         // ArtistTasteEdits — the artists pinned or forgotten in «Mi gusto» (row 1684)
         "queue_hit_stats",            // QueueHitStats — the queue's songs heard or skipped, week by week (row 1688)
+        "queue_tuning",               // QueueTuning — this user's weights of the queue's lifts, half to double (row 1689)
     )
 
     /** Files in the owner's files dir, as `learned/<name>` in the backup. */
