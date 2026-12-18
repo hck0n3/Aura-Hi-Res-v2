@@ -10128,6 +10128,20 @@ class MusicService :
         // they still pointed at the song BEFORE: the next skip was attributed to the wrong song and timed from
         // the wrong start. Idempotent on the transition path (same item → early return in the hook).
         player.currentMediaItem?.let { exactStyleOnTransition(it, Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) }
+        // Row 1676/1677 (fresh review): the same for what Aura learns of the songs he chains and of each output — with the crossfade
+        // swap no transition arrives, so the song that ended is the one still remembered as playing. Same item → early return.
+        if (!onlyShowingMirror) player.currentMediaItem?.let { item ->
+            val endedId = listenLearning.current?.id
+            learnListening(
+                item,
+                Player.MEDIA_ITEM_TRANSITION_REASON_AUTO,
+                allowed = !pauseListenHistoryHint && castConnectionHandler?.isCasting?.value != true &&
+                    !(::listenTogetherManager.isInitialized && listenTogetherManager.isInRoom && !listenTogetherManager.isHost),
+                appMovedOn = consecutivePlaybackErr > 0 || consecutiveNoMusicSkips > 0 || player.playerError != null ||
+                    PlaybackOfflineSession.isActive ||
+                    (endedId != null && (endedId in recentlyFailedSongs || endedId in dislikeHandledHere)),
+            )
+        }
         checkSleepTimerAfterSong()
         lastPlaybackSpeed = -1.0f
         // T21/980 (owner 2026-12-06 «cuando pongo otra canción cuesta que empiece»): a song still starting gets the next

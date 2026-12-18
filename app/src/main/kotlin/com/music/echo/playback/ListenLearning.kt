@@ -18,6 +18,9 @@ internal class ListenLearningState {
     var current: iad1tya.echo.music.models.MediaMetadata? = null
     var currentSmart = false
     var currentRequest = false
+
+    /** Fresh review: the song started in shuffle — the order was chance, not the user's choice. */
+    var currentShuffled = false
     var startedAt = 0L
 
     /** Row 1677: the kind of output when the song playing now started. */
@@ -41,13 +44,17 @@ internal fun MusicService.learnListening(newItem: MediaItem?, reason: Int, allow
     val endedSmart = s.currentSmart
     val endedRequest = s.currentRequest
     val endedRoute = s.currentRoute
+    val endedShuffled = s.currentShuffled
     val newId = newItem?.mediaId
+    // The same song again (the crossfade path after the transition, a rebuilt item): nothing changes, its start time stays.
+    if (ended != null && ended.id == newId) return
     s.current = newItem?.metadata
     s.currentSmart = newId != null && (newId in queueAddedIds || newId in exactStyle.gatedIds)
     s.currentRequest = QuickSkipLog.isMusicRequestContext(radioOriginContextId)
     s.currentRoute = RouteTaste.current
+    s.currentShuffled = player.shuffleModeEnabled
     s.startedAt = now
-    if (ended == null || ended.id == newId) return
+    if (ended == null) return
     if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_AUTO &&
         reason != Player.MEDIA_ITEM_TRANSITION_REASON_SEEK &&
         reason != Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED
@@ -55,7 +62,7 @@ internal fun MusicService.learnListening(newItem: MediaItem?, reason: Int, allow
     val step = SongChainMemory.Step(
         heardMs = heardMs,
         endedNaturally = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO,
-        userChosen = !endedSmart,
+        userChosen = !endedSmart && !endedShuffled,
         allowed = allowed && !appMovedOn && !endedRequest,
     )
     if (!step.allowed) return
