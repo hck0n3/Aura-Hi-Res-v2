@@ -781,6 +781,7 @@ private fun auraBitChordRank(section: HomeSection): Int = when (section) {
     HomeSection.KeepListening -> 0
     HomeSection.Mixes -> 1
     HomeSection.Seasonal -> 2
+    HomeSection.DayMix -> 2 // Row 1679: after the seasonal shelf (a stable sort keeps the order it was given).
     HomeSection.Discover -> 3
     HomeSection.ForgottenFavorites -> 4
     HomeSection.MonthTop -> 5

@@ -417,7 +417,7 @@ fun AuraHomeScreen(
     val homeSections = remember(
         randomizeHomeOrder, randomSeed, tasteOnlyHome, homeMode, perfOn, ytmShelves, keepListening, newFromArtists, dailyMixes,
         genreMix, similarRecommendations, forgottenFavorites, monthTop, pinnedPodcasts, accountPlaylists,
-        communityPlaylists, homePage?.sections, explorePage?.moodAndGenres, seasonalShelf, newHome, homeDay,
+        communityPlaylists, homePage?.sections, explorePage?.moodAndGenres, seasonalShelf, newHome, homeDay, timeOfDayMix,
     ) {
         val used = ytmShelves?.usedSections.orEmpty()
         // TASTE («Solo mi gusto»): Descubre is only the taste fallback («Similares a…»), never YTM leftover shelves.
@@ -443,6 +443,7 @@ fun AuraHomeScreen(
             homePageSectionIndexes = homePage?.sections.orEmpty().indices.filter { it !in used },
             hasMoodAndGenres = explorePage?.moodAndGenres != null,
             hasSeasonal = !seasonalShelf?.playlists.isNullOrEmpty(),
+            hasDayMix = !timeOfDayMix?.songs.isNullOrEmpty(),
         ).let { sections ->
             // Row 1031 (owner 2026-12-09): the new design follows BitChord's order; «Orden aleatorio» still shuffles it.
             if (newHome && !randomizeHomeOrder) auraBitChordHomeOrder(sections) else sections
@@ -1104,13 +1105,7 @@ fun AuraHomeScreen(
                         val heroIsRecents = feed.heroKind == AuraHeroKind.RECENTS
                         val forYouTitle = when (feed.heroKind) {
                             AuraHeroKind.RECENTS -> stringResource(R.string.home_recently_played)
-                            AuraHeroKind.TIME_OF_DAY -> stringResource(
-                                when (timeOfDayMix?.bucket) {
-                                    0 -> R.string.home_mix_morning
-                                    1 -> R.string.home_mix_afternoon
-                                    else -> R.string.home_mix_night
-                                },
-                            )
+                            AuraHeroKind.TIME_OF_DAY -> auraDayMixTitle(timeOfDayMix)
                             else -> stringResource(R.string.home_for_you)
                         }
                         val distinctQuickPicks = remember(heroCarouselSongs) { heroCarouselSongs.distinctBy { it.id } }
@@ -1690,6 +1685,42 @@ fun AuraHomeScreen(
                             }
                         }
 
+                        // Row 1679: the time-of-day mix under its day's name, when the hero did not take it.
+                        HomeSection.DayMix -> {
+                            feed.dayMix?.let { songs ->
+                                item(key = "aura_day_mix", contentType = "aura_day_mix") {
+                                    AuraHomeShownEffect(homeVisit, songs.map { it.id })
+                                    val dayMixTitle = auraDayMixTitle(timeOfDayMix)
+                                    Column(Modifier.animateItem()) {
+                                        AuraSectionHeader(
+                                            title = dayMixTitle,
+                                            onPlayAll = { playAllSongs(dayMixTitle, songs) },
+                                        )
+                                        if (newHome) {
+                                            AuraHomeLocalSongPages(
+                                                songs = songs,
+                                                activeId = mediaMetadata?.id,
+                                                isPlaying = isPlaying,
+                                                onClick = playSong,
+                                                onLongClick = songMenu,
+                                            )
+                                        } else AuraShelf {
+                                            items(songs, key = { it.id }) { song ->
+                                                AuraSongShelfCard(
+                                                    song = song,
+                                                    cardScale = cardScale,
+                                                    isActive = song.id == mediaMetadata?.id,
+                                                    isPlaying = isPlaying,
+                                                    onClick = { playSong(song) },
+                                                    onLongClick = { songMenu(song) },
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
                         HomeSection.ForgottenFavorites -> {
                             feed.forgotten?.let { favorites ->
                                 item(key = "aura_forgotten_favorites", contentType = "aura_forgotten_favorites") {
@@ -2156,6 +2187,8 @@ internal class AuraHomeFeed(
     val pins: List<YTItem> = emptyList(),
     /** Owner 2026-12-08: the season's playlists ([SeasonalHomeViewModel]). */
     val seasonal: List<PlaylistItem>? = null,
+    /** Row 1679: the time-of-day mix as its own shelf, under its day's name. */
+    val dayMix: List<Song>? = null,
 )
 
 /** Local mixes «Tus mixes» shows at most (one in perf mode, as the old daily-mix cap). */
@@ -2278,6 +2311,7 @@ internal fun buildAuraHomeFeed(
     var accountShown: List<PlaylistItem>? = null
     var communityShown: List<iad1tya.echo.music.viewmodels.CommunityPlaylistItem>? = null
     var seasonalShown: List<PlaylistItem>? = null
+    var dayMixShown: List<Song>? = null
     val raw = HashMap<Int, List<YTItem>>()
 
     for (section in sections) {
@@ -2305,6 +2339,8 @@ internal fun buildAuraHomeFeed(
             }
             // Claimed after every other shelf (below): it arrives late, and must not take lists from a shelf already on screen.
             HomeSection.Seasonal -> Unit
+            // Row 1679: what the hero did not take of the time-of-day mix (all of it is already shown when the mix is the hero).
+            HomeSection.DayMix -> dayMixShown = shown.claim(timeOfDayMix?.songs) { it.id }
             HomeSection.Discover -> {
                 if (!tasteDiscoverOnly) {
                     ytm?.discover.orEmpty().forEach { shelf -> shown.claim(shelf) { it.id }?.let { discoverYt += it } }
@@ -2346,7 +2382,40 @@ internal fun buildAuraHomeFeed(
         rawSections = raw,
         pins = pins,
         seasonal = seasonalShown,
+        dayMix = dayMixShown,
     )
+}
+
+/**
+ * Row 1679 (owner 2026-12-18, «Mixes del día con nombre»): «Viernes por la noche: dembow», «Domingo por la mañana: alabanza en calma»,
+ * or just «Viernes por la noche» when no style is clear; with too few plays in the slot, the old «Mix de la mañana / tarde / noche».
+ */
+@Composable
+internal fun auraDayMixTitle(mix: iad1tya.echo.music.viewmodels.TimeOfDayMix?): String {
+    val label = mix?.label ?: return stringResource(
+        when (mix?.bucket) {
+            0 -> R.string.home_mix_morning
+            1 -> R.string.home_mix_afternoon
+            else -> R.string.home_mix_night
+        },
+    )
+    val locale = java.util.Locale.getDefault()
+    val weekday = label.day.getDisplayName(java.time.format.TextStyle.FULL, locale).replaceFirstChar { it.titlecase(locale) }
+    val slot = stringResource(
+        when (label.part) {
+            iad1tya.echo.music.reco.DayMixName.Part.MORNING -> R.string.home_day_mix_morning
+            iad1tya.echo.music.reco.DayMixName.Part.AFTERNOON -> R.string.home_day_mix_afternoon
+            iad1tya.echo.music.reco.DayMixName.Part.NIGHT -> R.string.home_day_mix_night
+            iad1tya.echo.music.reco.DayMixName.Part.LATE_NIGHT -> R.string.home_day_mix_late_night
+        },
+        weekday,
+    )
+    val word = when {
+        label.praise -> stringResource(R.string.home_day_mix_praise)
+        label.style != null -> iad1tya.echo.music.reco.MusicStyle.displayName(label.style)
+        else -> return slot
+    }
+    return stringResource(R.string.home_day_mix_named, slot, if (label.calm) stringResource(R.string.home_day_mix_calm, word) else word)
 }
 
 /** Row 1678: the items of a shelf Inicio composed, counted once per [visit] (on composition, never per frame). */

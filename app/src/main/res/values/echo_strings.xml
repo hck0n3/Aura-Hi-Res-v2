@@ -287,6 +287,15 @@
     <string name="home_mix_morning">Morning mix</string>
     <string name="home_mix_afternoon">Afternoon mix</string>
     <string name="home_mix_night">Night mix</string>
+    <!-- Row 1679: the time-of-day mix named after its day of the week and part of the day. %1$s = the weekday. -->
+    <string name="home_day_mix_morning">%1$s morning</string>
+    <string name="home_day_mix_afternoon">%1$s afternoon</string>
+    <string name="home_day_mix_night">%1$s night</string>
+    <string name="home_day_mix_late_night">%1$s late night</string>
+    <!-- %1$s = «Friday night», %2$s = the style («Dembow», «praise», «calm praise»). -->
+    <string name="home_day_mix_named">%1$s: %2$s</string>
+    <string name="home_day_mix_praise">praise</string>
+    <string name="home_day_mix_calm">calm %1$s</string>
     <string name="home_your_podcasts">Your podcasts</string>
     <string name="home_for_you">For you</string>
     <string name="aura_top_pick_new_from">New from %1$s</string>

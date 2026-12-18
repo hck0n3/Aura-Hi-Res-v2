@@ -98,6 +98,8 @@ data class TimeOfDayMix(
     val byHour: Boolean = false,
     /** The day of year it was built for: a restored mix leaned on the hour is kept only on that same day. */
     val day: Int = LocalDate.now().dayOfYear,
+    /** Row 1679: the name of its day-of-week + part-of-day slot; null = the old title (too few plays in the slot). */
+    val label: iad1tya.echo.music.reco.DayMixName.Label? = null,
 )
 
 /**
@@ -245,6 +247,10 @@ class HomeViewModel @Inject constructor(
     // read once per Inicio load ([refreshTiredSongs]); the suggestion shelves leave them out ([rested]).
     @Volatile
     private var tiredIds: Set<String> = emptySet()
+
+    // Row 1679: the name [hourFavorites] found for the songs it returned last (null: they are the hour's, not the slot's).
+    @Volatile
+    private var hourLabel: iad1tya.echo.music.reco.DayMixName.Label? = null
 
     /** Event timestamps are local wall-clock time, so they are compared with the local now. */
     private fun played48hFrom(events: List<iad1tya.echo.music.db.entities.EventWithSong>): Set<String> {
@@ -1260,7 +1266,7 @@ class HomeViewModel @Inject constructor(
         val bucket = iad1tya.echo.music.reco.TimeOfDayTaste.bucketOf(hour)
         val seed = (LocalDate.now().dayOfYear * 10 + bucket).toLong()
         iad1tya.echo.music.reco.TimeOfDayTaste.mix(hourSongs, pool, seed) { it.id }?.let { songs ->
-            timeOfDayMix.value = TimeOfDayMix(bucket = bucket, songs = songs, byHour = true)
+            timeOfDayMix.value = TimeOfDayMix(bucket = bucket, songs = songs, byHour = true, label = hourLabel)
             return
         }
         if (pool.size < 4) return // too little history for a meaningful mix — shelf stays hidden
@@ -1277,22 +1283,74 @@ class HomeViewModel @Inject constructor(
      * Suspends on Room's own threads, never blocks the main thread. Nothing is logged.
      */
     private suspend fun hourFavorites(hour: Int): List<Song> = try {
+        hourLabel = null
         val from = iad1tya.echo.music.stats.ListeningStats.storedMillis(
             java.time.LocalDateTime.now().minusDays(iad1tya.echo.music.reco.TimeOfDayTaste.DAYS),
         )
         val plays = database.statsPlaysInRange(from, iad1tya.echo.music.stats.ListeningStats.ALL_TIME.endStored)
-        val ids = iad1tya.echo.music.reco.TimeOfDayTaste.topIds(plays, iad1tya.echo.music.reco.TimeOfDayTaste.bucketOf(hour))
+        // Row 1679: this day of the week at this part of the day first, when it has enough songs; else the hour's part, as before.
+        val weekday = LocalDate.now().dayOfWeek
+        val part = iad1tya.echo.music.reco.DayMixName.partOf(hour)
+        val slot = iad1tya.echo.music.reco.DayMixName.slotIds(plays, weekday, part)
+        val bySlot = slot.size >= iad1tya.echo.music.reco.TimeOfDayTaste.MIN_SONGS
+        val ids = if (bySlot) slot else iad1tya.echo.music.reco.TimeOfDayTaste.topIds(plays, iad1tya.echo.music.reco.TimeOfDayTaste.bucketOf(hour))
         if (ids.size < iad1tya.echo.music.reco.TimeOfDayTaste.MIN_SONGS) {
             emptyList()
         } else {
             val byId = database.getSongsByIds(ids).associateBy { it.id }
             ids.mapNotNull { byId[it] }.filterVideoSongs(context.dataStore.get(HideVideoSongsKey, false)).withoutDisliked()
                 .rested("timeOfDayHour") { it.id }
+                .also { songs ->
+                    if (bySlot && songs.size >= iad1tya.echo.music.reco.TimeOfDayTaste.MIN_SONGS) hourLabel = dayMixLabel(weekday, part, songs)
+                }
         }
     } catch (e: kotlinx.coroutines.CancellationException) {
         throw e
     } catch (_: Exception) {
         emptyList()
+    }
+
+    /**
+     * Row 1679: the slot's name from what is stored about [songs] — each one's style as the smart queue reads it (its own words, the
+     * artist's learned style, the iTunes genre), its artist's faith ([iad1tya.echo.music.reco.ArtistFaith]) and the DJ transition's
+     * tempo readings ([iad1tya.echo.music.playback.DjTrackFactsStore]). Disk only, off the main thread; null on a failure. Nothing logged.
+     */
+    private suspend fun dayMixLabel(
+        weekday: java.time.DayOfWeek,
+        part: iad1tya.echo.music.reco.DayMixName.Part,
+        songs: List<Song>,
+    ): iad1tya.echo.music.reco.DayMixName.Label? = try {
+        kotlinx.coroutines.withContext(Dispatchers.IO) {
+            val genres = iad1tya.echo.music.reco.GenreCache.snapshot(context)
+            val tags = iad1tya.echo.music.reco.ArtistTagStyles.snapshot(context)
+            val memory = iad1tya.echo.music.reco.ArtistStyleMemory.snapshot(context)
+            val tagStyles = iad1tya.echo.music.reco.ListenBrainzSimilar.styleSnapshot(context)
+            val faith = iad1tya.echo.music.reco.ArtistFaith.stored(context, genres)
+            val lastFm = iad1tya.echo.music.reco.ArtistTagStyles.christianSnapshot(context)
+            val tempo = iad1tya.echo.music.playback.DjTrackFactsStore.read(
+                context.filesDir.resolve(iad1tya.echo.music.playback.DjTrackFactsStore.FILE_NAME),
+            )
+            val facts = songs.map { s ->
+                val artist = s.artists.firstOrNull()?.name
+                val key = iad1tya.echo.music.reco.ArtistStyleMemory.key(artist)
+                val learned = key?.let { tags[it] } ?: iad1tya.echo.music.reco.ArtistStyleMemory.styleOf(memory, artist)
+                    ?: key?.let { tagStyles[it] }
+                val genre = iad1tya.echo.music.reco.GenreLane.lookupGenre(genres, artist)
+                val text = listOfNotNull(s.song.title, s.album?.title).joinToString(" ")
+                val measured = tempo[s.id]
+                iad1tya.echo.music.reco.DayMixName.SongFacts(
+                    style = iad1tya.echo.music.reco.StyleContinuity.trackStyle(text, learned, genre)
+                        ?: iad1tya.echo.music.reco.MusicStyle.learnedFromGenre(genre),
+                    christian = iad1tya.echo.music.reco.ArtistFaith.of(faith, lastFm, artist),
+                    slow = measured != null && iad1tya.echo.music.reco.DayMixName.isSlow(measured.bpmA, measured.bpmZ),
+                )
+            }
+            iad1tya.echo.music.reco.DayMixName.label(weekday, part, facts)
+        }
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
     }
 
     /**

@@ -153,7 +153,7 @@ internal fun auraHomeFeedKeys(feed: AuraHomeFeed): Set<String> {
             else -> Unit
         }
     }
-    listOfNotNull(feed.hero, feed.forgotten, feed.monthTop).flatten().forEach(::song)
+    listOfNotNull(feed.hero, feed.forgotten, feed.monthTop, feed.dayMix).flatten().forEach(::song)
     (listOfNotNull(feed.keepListeningYt, feed.mixesYt, feed.newFromArtists) + feed.discoverYt + feed.rawSections.values +
         feed.discoverLocal.map { it.items } + listOf(feed.pins)).flatten().forEach(::yt)
     feed.keepListeningLocal.orEmpty().forEach(::local)

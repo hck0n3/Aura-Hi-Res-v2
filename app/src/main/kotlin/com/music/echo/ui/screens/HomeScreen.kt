@@ -207,6 +207,8 @@ sealed class HomeSection(val id: String) {
     data object Mixes : HomeSection("mixes")
     // Owner 2026-12-08: playlists for the season of the year, Christian, secular or both by the user's listening (`SeasonalShelf`).
     data object Seasonal : HomeSection("seasonal")
+    // Row 1679 (owner 2026-12-18): the time-of-day mix under its day's name («Viernes por la noche: dembow») when it is not the hero.
+    data object DayMix : HomeSection("day_mix")
     // «Descubre»: up to two other feed shelves, or up to two «Similares a…» rows.
     data object Discover : HomeSection("discover")
     data object ForgottenFavorites : HomeSection("forgotten_favorites")
@@ -247,6 +249,7 @@ internal fun computeHomeSections(
     homePageSectionIndexes: List<Int>,
     hasMoodAndGenres: Boolean,
     hasSeasonal: Boolean = false,
+    hasDayMix: Boolean = false,
 ): List<HomeSection> {
     // Perf mode (ULTRA): cap the home to the light shelves (the quick access and the hero above, and the first mix) so a
     // weak / TV / car GPU doesn't choke scrolling a long tail of carousels.
@@ -259,6 +262,7 @@ internal fun computeHomeSections(
         if (hasNewFromArtists) add(HomeSection.NewFromArtists)
         if (hasMixes) add(HomeSection.Mixes)
         if (hasSeasonal) add(HomeSection.Seasonal)
+        if (hasDayMix) add(HomeSection.DayMix)
         if (hasDiscover) add(HomeSection.Discover)
         if (hasForgottenFavorites) add(HomeSection.ForgottenFavorites)
         if (hasMonthTop) add(HomeSection.MonthTop)

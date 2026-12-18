@@ -7734,3 +7734,10 @@ abre la fila «Pedir música» de Inicio B (fila 1123).
 |---|---|---|
 | Orden de los estantes libres (Tus mixes, Descubre, Favoritos olvidados, En repetición, Tus podcasts, listas de la cuenta) | Inicio (teléfono, ambos diseños, y TV) | Cambia una vez al día y es el mismo todo el día. «Seguir escuchando», «Estado de ánimo y géneros», «Novedades de tus artistas», la comunidad y los estantes del feed siguen en su sitio; el estacional sigue tras «Tus mixes». Con «Orden aleatorio» encendido manda ese orden. |
 | Elementos de cada estante | Inicio (teléfono y TV) | Lo que Inicio mostró 5 veces en 3 días distintos sin que lo tocaras pasa al final de su estante (sigue ahí). Tocarlo lo devuelve a su sitio. |
+
+## Anexo 2026-12-18 (fila 1679): mixes del día con nombre — orden del dueño (no se quitó ni se ocultó nada)
+
+| Elemento | Dónde | Qué hace |
+|---|---|---|
+| Estante **«<Día> por la <parte del día>: <estilo>»** (p. ej. «Viernes por la noche: Dembow», «Domingo por la mañana: alabanza en calma», o solo «Viernes por la noche»; nuevo) | Inicio (teléfono, ambos diseños, y TV), sección `HomeSection.DayMix` (`aura_day_mix` / `tv_day_mix`), libre en la rotación diaria | El mix según la hora, aprendido por día de la semana y parte del día; un toque pone esa canción (con su radio, como «Tu mix de…»), mantener pulsado abre su menú, «Reproducir todo» pone el mix. Se oculta si el héroe ya mostró sus canciones. Con pocas escuchas en esa casilla lleva el título de siempre («Mix de la mañana / de la tarde / de la noche»). |
+| Título del héroe cuando el héroe es el mix según la hora | Inicio (teléfono) | El mismo nombre que el estante. |

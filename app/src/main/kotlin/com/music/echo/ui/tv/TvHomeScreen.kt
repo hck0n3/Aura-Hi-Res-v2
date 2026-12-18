@@ -186,7 +186,7 @@ internal fun TvHomeScreen(
     val homeSections = remember(
         randomizeHomeOrder, randomSeed, tasteOnlyHome, homeMode, perfOn, ytmShelves, keepListening, newFromArtists, dailyMixes,
         genreMix, similarRecommendations, forgottenFavorites, monthTop, pinnedPodcasts, accountPlaylists,
-        communityPlaylists, homePage?.sections, explorePage?.moodAndGenres, seasonalShelf, homeDay,
+        communityPlaylists, homePage?.sections, explorePage?.moodAndGenres, seasonalShelf, homeDay, timeOfDayMix,
     ) {
         val used = ytmShelves?.usedSections.orEmpty()
         val hasDiscover = if (homeMode == AuraHomeMode.TASTE) {
@@ -211,6 +211,7 @@ internal fun TvHomeScreen(
             homePageSectionIndexes = homePage?.sections.orEmpty().indices.filter { it !in used },
             hasMoodAndGenres = explorePage?.moodAndGenres != null,
             hasSeasonal = !seasonalShelf?.playlists.isNullOrEmpty(),
+            hasDayMix = !timeOfDayMix?.songs.isNullOrEmpty(),
         ).let { sections ->
             // Row 1678: the free shelves change order once a day; «Orden aleatorio» keeps its own.
             if (randomizeHomeOrder) sections else iad1tya.echo.music.ui.screens.HomeShelfRotation.rotate(sections, homeDay)
@@ -403,6 +404,7 @@ internal fun TvHomeScreen(
     val discoverTitle = stringResource(R.string.home_discover)
     val similarTitle = stringResource(R.string.similar_to)
     val forgottenTitle = stringResource(R.string.forgotten_favorites)
+    val dayMixTitle = iad1tya.echo.music.ui.newui.auraDayMixTitle(timeOfDayMix) // Row 1679
     val monthTitle = stringResource(R.string.home_on_repeat)
     val podcastsTitle = stringResource(R.string.home_your_podcasts)
     val accountTitle = stringResource(R.string.your_youtube_playlists)
@@ -595,6 +597,7 @@ internal fun TvHomeScreen(
                                 ytShelf("tv_similar_$i", "$similarTitle ${rec.title.title}", rec.items, null, playAllYt(rec.title.title, rec.items))
                             }
                         }
+                        HomeSection.DayMix -> feed.dayMix?.let { songShelf("tv_day_mix", dayMixTitle, it, null) }
                         HomeSection.ForgottenFavorites -> feed.forgotten?.let { songShelf("tv_forgotten", forgottenTitle, it, null) }
                         HomeSection.MonthTop -> feed.monthTop?.let { songShelf("tv_month_top", monthTitle, it, null) }
                         HomeSection.Podcasts -> if (pinnedPodcasts.isNotEmpty()) {

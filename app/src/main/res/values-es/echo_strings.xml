@@ -178,6 +178,13 @@
     <string name="home_mix_morning">Mix de la mañana</string>
     <string name="home_mix_afternoon">Mix de la tarde</string>
     <string name="home_mix_night">Mix de la noche</string>
+    <string name="home_day_mix_morning">%1$s por la mañana</string>
+    <string name="home_day_mix_afternoon">%1$s por la tarde</string>
+    <string name="home_day_mix_night">%1$s por la noche</string>
+    <string name="home_day_mix_late_night">%1$s de madrugada</string>
+    <string name="home_day_mix_named">%1$s: %2$s</string>
+    <string name="home_day_mix_praise">alabanza</string>
+    <string name="home_day_mix_calm">%1$s en calma</string>
     <string name="home_your_podcasts">Tus podcasts</string>
     <string name="home_for_you">Para ti</string>
     <string name="aura_top_pick_new_from">Nuevo de %1$s</string>
