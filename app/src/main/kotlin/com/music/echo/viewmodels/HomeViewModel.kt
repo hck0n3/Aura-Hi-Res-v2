@@ -97,6 +97,8 @@ data class TimeOfDayMix(
     val bucket: Int,
     val songs: List<Song>,
     val byHour: Boolean = false,
+    /** The day of year it was built for: a restored mix leaned on the hour is kept only on that same day. */
+    val day: Int = LocalDate.now().dayOfYear,
 )
 
 /**
@@ -2194,7 +2196,9 @@ class HomeViewModel @Inject constructor(
             // seed); otherwise it is rebuilt at once as before, then leaned on the hour's listening once that is read (IO).
             val mixHour = java.time.LocalTime.now().hour
             val restoredMix = restored.timeOfDayMix
-            if (restoredMix?.byHour != true || restoredMix.bucket != iad1tya.echo.music.reco.TimeOfDayTaste.bucketOf(mixHour)) {
+            if (restoredMix?.byHour != true || restoredMix.bucket != iad1tya.echo.music.reco.TimeOfDayTaste.bucketOf(mixHour) ||
+                restoredMix.day != LocalDate.now().dayOfYear
+            ) {
                 buildTimeOfDayMix(hour = mixHour)
                 viewModelScope.launch(Dispatchers.IO) {
                     val hourSongs = hourFavorites(mixHour)
