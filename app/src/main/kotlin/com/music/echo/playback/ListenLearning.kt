@@ -28,6 +28,9 @@ internal class ListenLearningState {
 
     /** The last song the user HEARD (an early skip after it does not replace it): X of the next pair. */
     var lastHeard: iad1tya.echo.music.models.MediaMetadata? = null
+
+    /** Row 1690: the session's moment (exercise, focus, party, relax), read by the queue and its chip. Memory only. */
+    val moment = SessionMoment.Tracker()
 }
 
 /**
@@ -72,6 +75,8 @@ internal fun MusicService.learnListening(newItem: MediaItem?, reason: Int, allow
         val artistName = ended.artists.firstOrNull()?.name
         scope.launch(Dispatchers.IO) { runCatching { RouteTaste.record(this@learnListening, endedRoute, artistName, step.endedNaturally) } }
     }
+    // Row 1690: the same heard-to-its-end / skipped-early song tells the session's moment (memory only, no I/O).
+    if (step.endedNaturally || early) noteMomentSong(ended.id, step.endedNaturally, endedRoute, now)
     if (!SongChainMemory.heard(step)) return
     val x = s.lastHeard
     s.lastHeard = ended

@@ -1154,6 +1154,13 @@
     <string name="smart_queue_focus_familiar">Familiar</string>
     <string name="smart_queue_focus_balanced">Balanced</string>
     <string name="smart_queue_focus_discover">Discover</string>
+    <string name="moment_label">Moment: %1$s</string>
+    <string name="moment_exercise">Workout</string>
+    <string name="moment_focus">Focus</string>
+    <string name="moment_party">Party</string>
+    <string name="moment_relax">Relax</string>
+    <string name="moment_remove">Remove</string>
+    <string name="moment_cd">Change the moment the queue follows</string>
     <string name="queue_reason_liked_artist">Because you like %1$s</string>
     <string name="queue_reason_chain_song">You often play it after what was playing</string>
     <string name="queue_reason_chain_artist">You often play %1$s after what was playing</string>

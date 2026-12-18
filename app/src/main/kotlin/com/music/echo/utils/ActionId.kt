@@ -919,6 +919,10 @@ enum class ActionId(val code: String) {
     STYLE_OPEN("UI.STYLE.OPEN"),
     STYLE_PICK("UI.STYLE.PICK"),
 
+    // ── The session's moment (queue), row 1690 ──
+    MOMENT_OPEN("UI.MOMENT.OPEN"),
+    MOMENT_PICK("UI.MOMENT.PICK"),
+
     // ── Lyrics in the player ──
     LYRINLINE_SEARCH("UI.LYRINLINE.SEARCH"),
 

@@ -416,6 +416,7 @@ fun AuraQueue(
         val automix by playerConnection.service.automixItems.collectAsState()
         val autoplayChips by playerConnection.autoplayChips.collectAsState()
         val styleFollow by playerConnection.styleFollow.collectAsState()
+        val sessionMoment by playerConnection.sessionMoment.collectAsState() // Row 1690
         val autoplaySelectedChip by playerConnection.autoplaySelectedChip.collectAsState()
         val listQueueSize by playerConnection.listQueueSize.collectAsState()
         // Ronda 10: el toggle que apagaba la reproducción infinita se quitó — autoplay queda siempre activo.
@@ -1172,6 +1173,12 @@ fun AuraQueue(
                                                     follow = styleFollow,
                                                     onOverride = { playerConnection.setStyleOverride(it) },
                                                     onFaith = { playerConnection.setFaithOverride(it) },
+                                                    modifier = Modifier.padding(top = 8.dp),
+                                                )
+                                                // Row 1690 — «Momento: Ejercicio», correctable, same chip and menu.
+                                                AuraMomentRow(
+                                                    active = sessionMoment,
+                                                    onPick = { playerConnection.setSessionMoment(it) },
                                                     modifier = Modifier.padding(top = 8.dp),
                                                 )
                                             }

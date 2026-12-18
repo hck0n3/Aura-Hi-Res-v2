@@ -7602,6 +7602,12 @@ class MusicService :
         // ([iad1tya.echo.music.reco.TimeOfDayTaste], read once per part of the day). The infinite queue's own batches only.
         val hourArtists = if (!strictNoRepeat || keepOrder) emptySet() else hourArtistsNow()
         var hourLifted = 0
+        // Row 1690 (owner 2026-12-18, «Detectar el momento»): the moment the session follows (detected, or chosen in the queue's chip).
+        // The infinite queue's own batches only; the measured tempos and each artist's typical one (the energy pass's cache).
+        val moment = if (!strictNoRepeat || keepOrder) null else listenLearning.moment.moment
+        val momentTempos = if (moment == null) emptyMap() else queued?.tempos.orEmpty()
+        val momentArtistTempos = if (momentTempos.isEmpty()) emptyMap() else artistTypicalTempos(momentTempos)
+        var momentLifted = 0
         // Deezer's second opinion ([iad1tya.echo.music.reco.DeezerRelated]), for the infinite queue only: what is
         // stored is read once per batch; what is missing is asked for in the background and counts from the next batch.
         // The artist the queue STARTED from, not whoever plays now: seeding from each new song walked the votes
@@ -7765,8 +7771,13 @@ class MusicService :
             ) 0.0 else iad1tya.echo.music.reco.TimeOfDayTaste.QUEUE_RANKS
                 .coerceAtMost(((TailRerank.PULL_CAP - pull).coerceAtLeast(0.0) - lift).coerceAtLeast(0.0))
             if (hourLift > 0.0) hourLifted++
+            // Row 1690: a song whose tempo fits the moment takes what is left of the same cap; unknown tempo or a held-back song, nothing.
+            val momentLift = if (moment == null || m == null || offGenre || offFaith || soft > 0.0) 0.0
+            else (SessionMoment.fit(moment, momentTempos[m.id] ?: QueueEnergy.artistKey(m.artists.firstOrNull()?.name)?.let { momentArtistTempos[it] }) *
+                SessionMoment.QUEUE_RANKS).coerceAtMost(((TailRerank.PULL_CAP - pull).coerceAtLeast(0.0) - lift - hourLift).coerceAtLeast(0.0))
+            if (momentLift > 0.0) momentLifted++
             val key = index.toDouble() - pull + soft + jitter + ctx + sunk + skipDemotion + versionDemotion + focusTerm + routeDemotion -
-                lift - hourLift - learned.coerceAtMost(0.0) * iad1tya.echo.music.reco.QueueOutcomes.OUTCOME_RANKS
+                lift - hourLift - learned.coerceAtMost(0.0) * iad1tya.echo.music.reco.QueueOutcomes.OUTCOME_RANKS - momentLift
             // NO-REPEAT: "heard" is now SESSION-WIDE ([sessionPlayedIds] — everything played OR appended this
             // session), broadened beyond the last-~120 [recentSnapshot] and the ~5-min DB [playedHistory].
             // Ronda 10: also caught by TITLE+artist ([sessionPlayedDedupKeys]) so a different upload of a
@@ -7836,6 +7847,10 @@ class MusicService :
             // Row 1683. Counts only (AGENTS.md rule 4).
             Timber.tag(TAG).i("TASTE hour lift=%d of %d candidates", hourLifted, filtered.size)
         }
+        if (moment != null) {
+            // Row 1690. The moment id and counts only (AGENTS.md rule 4).
+            Timber.tag(TAG).i("QUEUE moment=%s lift=%d of %d candidates", moment.key, momentLifted, filtered.size)
+        }
         if (routeBias != null) {
             // Row 1677. The kind of output and counts only (AGENTS.md rule 4).
             Timber.tag(TAG).i("TASTE route=%s nudged=%d of %d candidates", routeBias.route.key, routeNudged, filtered.size)
@@ -7899,7 +7914,8 @@ class MusicService :
         // slower first at night. Only tempos «Transición DJ» already measured (captured on the player thread); unknown ones keep their place.
         val energyTempos = queued?.tempos.orEmpty()
         val unheard = if (strictNoRepeat && !keepOrder && !usePattern && energyTempos.isNotEmpty()) {
-            val night = QueueEnergy.isNight(java.time.LocalTime.now().hour)
+            // Row 1690: a fast moment (exercise, party) is not slowed at night; a calm one (focus, relax) puts the slower first all day.
+            val night = (QueueEnergy.isNight(java.time.LocalTime.now().hour) && moment?.fast != true) || moment?.fast == false
             // Review 2026-12-18 (owner's pick «Ritmo típico del artista»): the batch was never heard in 90 days, so a song with no
             // tempo of its own takes its primary artist's typical one; a sunk song never trades places across the sink.
             val artistTempo = artistTypicalTempos(energyTempos)

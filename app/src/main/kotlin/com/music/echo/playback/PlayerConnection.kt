@@ -193,6 +193,19 @@ class PlayerConnection(
         }
     }
 
+    /** Row 1690 — the moment the smart queue follows («Momento: ejercicio»), detected or chosen, or null. */
+    val sessionMoment: kotlinx.coroutines.flow.StateFlow<SessionMoment.Active?> = service.listenLearning.moment.active
+
+    /** Row 1690 — the user's pick in the «Momento» chip; null = «Quitar» (no moment and no detection for the session). */
+    fun setSessionMoment(moment: SessionMoment.Moment?) {
+        if (shouldBlockPlaybackChanges?.invoke() == true) return
+        try {
+            service.chooseSessionMoment(moment)
+        } catch (e: Exception) {
+            Timber.tag(TAG).e(e, "Error in setSessionMoment")
+        }
+    }
+
     /** The chip currently steering the autoplay (default = the "related" chip of the live seed). */
     val autoplaySelectedChip: kotlinx.coroutines.flow.StateFlow<AutoplayChip?> = service.autoplaySelectedChip
 

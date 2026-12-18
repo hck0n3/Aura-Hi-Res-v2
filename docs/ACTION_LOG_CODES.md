@@ -1198,6 +1198,8 @@ Sale al tocar «Descargando» o «Eliminar descarga» en cualquier menú, cabece
 |---|---|
 | `UI.STYLE.OPEN` | Abrir el menú «Seguir el estilo» (cola) |
 | `UI.STYLE.PICK` | Elegir una opción de «Seguir el estilo» |
+| `UI.MOMENT.OPEN` | Abrir el menú «Momento» (cola, fila 1690) |
+| `UI.MOMENT.PICK` | Elegir un momento o «Quitar» en el menú «Momento» |
 
 ### Letra en el reproductor
 
