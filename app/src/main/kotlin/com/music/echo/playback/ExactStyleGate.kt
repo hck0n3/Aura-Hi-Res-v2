@@ -1962,6 +1962,64 @@ internal fun MusicService.setExactFaithOverride(christian: Boolean) {
         st.follow.value = st.follow.value?.copy(christian = christian)
     }
     setExactStyleOverride(st.override, teach = false)
+    // Row 1653: «Es cristiana» removes nothing; «No es cristiana» also reaches what the queue added where the gate stood down.
+    if (!christian) {
+        val generation = queueGeneration
+        scope.launch(Dispatchers.IO + SilentHandler) { dropQueuedProvenChristian(generation) }
+    }
+}
+
+/**
+ * Row 1653 (owner 2026-12-18, audit: «No es cristiana» left the proven-Christian songs already queued until a later batch) — the
+ * songs the smart queue itself added after the current one ([MusicService.queueAddedIds], or let in by this gate) whose artist the
+ * stored sources PROVE Christian ([iad1tya.echo.music.reco.ArtistFaith.of]) leave the queue at once, in play order, as
+ * [dropQueuedOffStyle] does: never the current song, never the next one while the crossfade has it preloaded or is fading into it,
+ * never a song by the context's own artists, never one the user added. [setExactStyleOverride]'s re-judging only reaches the gate's
+ * songs of a batch it judged. Stored data only; counts only in the log.
+ */
+private suspend fun MusicService.dropQueuedProvenChristian(generation: Int) {
+    val st = exactStyle
+    val read = withContext(Dispatchers.Main) {
+        if (queueGeneration != generation || st.faithOverride != false) return@withContext null
+        val spareNext = isCrossfading || fadingPlayer != null || secondaryPlayer != null
+        val tail = indicesInPlayOrder(forward = true).orEmpty().drop(if (spareNext) 1 else 0)
+            .map { player.getMediaItemAt(it) }.filter { it.mediaId in queueAddedIds || it.mediaId in st.gatedIds }
+        val context = if (iad1tya.echo.music.reco.CollectionContinuation.isCollection(radioAnchorId != null, radioSeedPool.size)) {
+            radioSeedPool.flatMap { m -> m.artists.map { it.name } }
+        } else {
+            (radioAnchorMetadata ?: player.currentMetadata)?.artists?.map { it.name }.orEmpty()
+        }
+        tail to context.map { it.trim().lowercase() }.toHashSet()
+    } ?: return
+    val (tail, ownArtists) = read
+    if (tail.isEmpty()) return
+    val service = this
+    val genres = runCatching { GenreCache.snapshot(service) }.getOrDefault(emptyMap())
+    val christianTags = runCatching { ArtistTagStyles.christianSnapshot(service) }.getOrDefault(emptyMap())
+    val faithSources = iad1tya.echo.music.reco.ArtistFaith.stored(service, genres)
+    val drop = tail.filter { mi ->
+        val t = mi.trackText()
+        !t.artists.any { it.trim().lowercase() in ownArtists } &&
+            iad1tya.echo.music.reco.ArtistFaith.of(faithSources, christianTags, t.primary) == true
+    }.mapTo(HashSet()) { it.mediaId }
+    if (drop.isEmpty()) return
+    withContext(Dispatchers.Main) {
+        if (queueGeneration != generation || st.faithOverride != false) return@withContext
+        val nextBefore = indicesInPlayOrder(forward = true)?.firstOrNull()?.let { player.getMediaItemAt(it).mediaId }
+        val removed = removeQueuedAfterCurrent(drop, spareNext = isCrossfading || fadingPlayer != null || secondaryPlayer != null)
+        val nextAfter = indicesInPlayOrder(forward = true)?.firstOrNull()?.let { player.getMediaItemAt(it).mediaId }
+        // Counts only (AGENTS.md rule 4).
+        Timber.tag(TAG).i("STYLE_GATE secular correction: proven-Christian queued songs left the queue: removed=%d of %d", removed, tail.size)
+        // As [dropQueuedOffStyle] (rows 1458/1468).
+        val emptied = removed > 0 && !player.hasNextMediaItem() && player.repeatMode != Player.REPEAT_MODE_ONE
+        if (emptied && currentQueue.hasNextPage()) {
+            maybeLoadMoreQueuePages(isRepeatTransition = false)
+        } else if (emptied) {
+            startRadioSeamlessly()
+        } else if (removed > 0 && nextAfter != nextBefore) {
+            scheduleCrossfade()
+        }
+    }
 }
 
 /**
