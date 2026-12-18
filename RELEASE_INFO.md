@@ -7,6 +7,7 @@ Sobre la 2.0.76. Se instala encima, sin desinstalar nada, y conserva tus datos y
 - 1. **Transición DJ apagada de fábrica:** al actualizar queda apagada para todos; si te gusta, la enciendes desde el botón del altavoz o en Ajustes.
 - 2. **Te enseña dónde está:** la primera vez que abres el reproductor, el altavoz brilla y un globito te dice que ahí se activa o desactiva la Transición DJ.
 - 3. **Pedir música más rápido:** al tocar la portada de lo que suena, vas directo al reproductor.
+- 4. **«En vivo» de verdad:** si pides música en vivo de un artista, solo suena ese artista y solo en vivo, sin rellenar con otras versiones.
 
 ## Beta 3
 

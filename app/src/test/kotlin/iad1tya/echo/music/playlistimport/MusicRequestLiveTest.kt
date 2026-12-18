@@ -73,7 +73,8 @@ class MusicRequestLiveTest {
         val list = listOf(song("1", "Uno"), song("2", "Dos (En Vivo)"), song("3", "Tres", "Live at Wembley"), song("4", "Cuatro"))
         assertEquals(listOf("1", "4"), MusicRequestLive.apply(MusicRequestLive.Pref.NO_LIVE, list).map { it.id })
         assertEquals(listOf("2", "3"), MusicRequestLive.apply(MusicRequestLive.Pref.LIVE, list).map { it.id })
-        assertEquals(listOf("2", "1", "4"), MusicRequestLive.apply(MusicRequestLive.Pref.LIVE, list.filter { it.id != "3" }).map { it.id })
+        // Owner 2026-12-18 («que todas las respuestas sean asertivas a lo que pido»): live only, never studio as filler.
+        assertEquals(listOf("2"), MusicRequestLive.apply(MusicRequestLive.Pref.LIVE, list.filter { it.id != "3" }).map { it.id })
         assertEquals(list, MusicRequestLive.apply(null, list))
     }
 

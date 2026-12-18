@@ -307,7 +307,7 @@ object AiPlaylistGenerator {
             )
             return karaoke
         }
-        val soloArtist = AiPlaylistConstraints.extractSoloArtist(intent.cleanPrompt) ?: lockedArtist
+        val soloArtist = AiPlaylistConstraints.extractSoloArtist(MusicRequestLive.withoutLiveWords(intent.cleanPrompt)) ?: lockedArtist
         val startedAt = System.currentTimeMillis()
         val racedRaw = personalFromHistory(database, prompt, count, taste, context, intent, discoverSeed) ?: produceRacing(
             database, prompt, count, soloArtist, provider, apiKey, baseUrl, model, onResolveProgress, taste,
@@ -1176,6 +1176,8 @@ object AiPlaylistGenerator {
         //    por artista). Ahora va FIJA en el primer puesto, fuera del ranking, y detrás su propia radio
         //    — "más como esto", que es lo que YouTube Music hace al tocar una canción.
         val residual = MusicRequestQuery.residualBeyondCategory(prompt)
+        // Owner 2026-12-18: the live words are no part of an artist's name («música en vivo de David Meece» names David Meece).
+        val artistResidual = MusicRequestQuery.residualBeyondCategory(MusicRequestLive.withoutLiveWords(prompt))
         var pinned: SongItem? = null
         // La misma búsqueda de canciones que el peldaño 3 haría con `query`: se reutiliza, no se repite.
         var songSearchCache: List<SongItem>? = null
@@ -1204,30 +1206,31 @@ object AiPlaylistGenerator {
             // de ese artista (filtro de artista principal, el mismo de "solo X"), y las categorías
             // genéricas del género no se tocan — hip hop de cualquiera no es lo que pidió.
             val candidateArtists = candidates.map { it.artists.firstOrNull()?.name }
-            val confirmedArtist = MusicRequestArtist.confirm(residual, candidateArtists)
+            val confirmedArtist = MusicRequestArtist.confirm(artistResidual, candidateArtists)
                 // Dueño (2026-10-19): un artista cuyo nombre lleva una palabra de género («Pop Smoke», «Rock Hudson») deja
                 // de resto solo «smoke»: se prueba también con la petición entera.
-                ?: MusicRequestArtist.confirm(MusicRequestQuery.withoutLeadIn(prompt), candidateArtists)
-                ?: soloArtist?.takeIf { MusicRequestArtist.sameName(it, residual) }
+                ?: MusicRequestArtist.confirm(MusicRequestQuery.withoutLeadIn(MusicRequestLive.withoutLiveWords(prompt)), candidateArtists)
+                ?: soloArtist?.takeIf { MusicRequestArtist.sameName(it, artistResidual) }
             val residualWords = MusicRequestQuery.residualWords(residual)
+            val artistWords = MusicRequestQuery.residualWords(artistResidual)
             // Fila 503 (dueño 2026-10-29: «pedí lo mejor de Luis Miguel y me puso de Luis Miguel pero luego también de Cristian
             // Castro, nada que ver»): the artist lock above needs TWO songs of that artist in the first page of the search for
             // the WHOLE phrase («lo mejor de luis miguel»), and that page is full of compilations, tributes and covers by
             // other people. Unlocked, every later step (lists «Lo mejor de…», the radio of a pinned song, «más del mismo
             // artista») brings OTHER artists in. When the phrase search could not confirm it, the name is probed ALONE: the
             // search for just «luis miguel», and the artist's own entry — which counts only with a song of theirs there.
-            val probedArtist = if (confirmedArtist == null && residualWords.isNotEmpty() && residualWords.size <= 4 &&
-                residual.length >= 4 && inBudget() &&
-                !residualWords.all { MusicRequestRegion.isRegionWord(it) || iad1tya.echo.music.reco.MusicStyle.isSubStyleWord(it) }
+            val probedArtist = if (confirmedArtist == null && artistWords.isNotEmpty() && artistWords.size <= 4 &&
+                artistResidual.length >= 4 && inBudget() &&
+                !artistWords.all { MusicRequestRegion.isRegionWord(it) || iad1tya.echo.music.reco.MusicStyle.isSubStyleWord(it) }
             ) {
-                val alone = YouTube.search(residual, YouTube.SearchFilter.FILTER_SONG).getOrNull()
+                val alone = YouTube.search(artistResidual, YouTube.SearchFilter.FILTER_SONG).getOrNull()
                     ?.items?.filterIsInstance<SongItem>().orEmpty()
                 val aloneArtists = alone.map { it.artists.firstOrNull()?.name }
-                MusicRequestArtist.confirm(residual, aloneArtists)
-                    ?: aloneArtists.firstOrNull { MusicRequestArtist.sameName(it, residual) }?.let { songArtist ->
-                        YouTube.search(residual, YouTube.SearchFilter.FILTER_ARTIST).getOrNull()
+                MusicRequestArtist.confirm(artistResidual, aloneArtists)
+                    ?: aloneArtists.firstOrNull { MusicRequestArtist.sameName(it, artistResidual) }?.let { songArtist ->
+                        YouTube.search(artistResidual, YouTube.SearchFilter.FILTER_ARTIST).getOrNull()
                             ?.items?.filterIsInstance<com.music.innertube.models.ArtistItem>()
-                            ?.firstOrNull { MusicRequestArtist.sameName(it.title, residual) }
+                            ?.firstOrNull { MusicRequestArtist.sameName(it.title, artistResidual) }
                             ?.let { songArtist }
                     }
             } else {

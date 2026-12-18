@@ -144,10 +144,18 @@ object MusicRequestLive {
     }
 
     /** [prompt] without the refused live words and their negation («pon salsa, nada en vivo» → «pon salsa»); else as given. */
-    fun searchPrompt(prompt: String): String {
+    fun searchPrompt(prompt: String): String = dropping(prompt) { it.refused || it.studio }
+
+    /**
+     * Owner 2026-12-18 («música en vivo de David Meece» must be David Meece, live): [prompt] without ANY live word, so the
+     * artist the request names is read alone («vivo david meece» is no artist); else as given.
+     */
+    fun withoutLiveWords(prompt: String): String = dropping(prompt) { true }
+
+    private fun dropping(prompt: String, which: (Hit) -> Boolean): String {
         val tokens = tokensOf(prompt)
         val drop = BooleanArray(tokens.size)
-        for (h in hits(tokens)) if (h.refused || h.studio) for (k in h.from until h.to) drop[k] = true
+        for (h in hits(tokens)) if (which(h)) for (k in h.from until h.to) drop[k] = true
         if (drop.none { it }) return prompt
         val words = tokens.filterIndexed { k, _ -> !drop[k] }.toMutableList()
         while (words.isNotEmpty() && fold(words.last()) in DANGLING) words.removeAt(words.lastIndex)
@@ -157,13 +165,10 @@ object MusicRequestLive {
 
     fun isLive(mm: MediaMetadata): Boolean = LiveVersion.isLive(mm.title, mm.album?.title)
 
-    /** [songs] for [pref]: NO_LIVE drops every live recording; LIVE keeps only live ones when they are at least half, else first. */
+    /** [songs] for [pref]: NO_LIVE drops every live recording; LIVE keeps only live ones (owner 2026-12-18: what was asked, no filler). */
     fun apply(pref: Pref?, songs: List<MediaMetadata>): List<MediaMetadata> = when (pref) {
         null -> songs
         Pref.NO_LIVE -> songs.filterNot(::isLive)
-        Pref.LIVE -> {
-            val live = songs.filter(::isLive)
-            if (live.size >= LiveVersion.LIVE_MIN && live.size * 2 >= songs.size) live else live + songs.filterNot(::isLive)
-        }
+        Pref.LIVE -> songs.filter(::isLive)
     }
 }
