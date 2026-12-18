@@ -143,6 +143,12 @@ internal class ExactStyleState(private val currentGeneration: () -> Int = { 0 })
     val skippedStyles: ConcurrentHashMap<String, Int> = ConcurrentHashMap()
     val confirmedStyles: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap())
 
+    /** Row 1672 — the songs skipped early one right after another in this queue ([iad1tya.echo.music.reco.SkipRunStyle.next]). Never logged. */
+    @Volatile var skipRun: List<iad1tya.echo.music.models.MediaMetadata> = emptyList()
+
+    /** Row 1672 — the styles two early skips in a row put out for the rest of this queue ([excludeSkipRunStyle]). */
+    val skipRunStyles: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap())
+
     /**
      * Row 1410 — the songs that played in this queue outside its own context, oldest first, with whether each played to its natural
      * end (kept) or was skipped, and whether the user chose it (row 1414: not a song the smart queue added): the session's clusters
@@ -199,6 +205,8 @@ internal class ExactStyleState(private val currentGeneration: () -> Int = { 0 })
         skippedArtists.clear()
         skippedStyles.clear()
         confirmedStyles.clear()
+        skipRun = emptyList()
+        skipRunStyles.clear()
         recentPlays.clear()
         keptSeeds = emptyList()
         styleLookupsAsked.clear()
@@ -685,6 +693,19 @@ internal suspend fun MusicService.exactStyleFilter(
     val userFaith = st.faithOverride
     val faithOverride = userFaith ?: if (requestTarget?.secular == true) false else null
     val target = StyleContinuity.applyOverride(base, override).let { if (faithOverride != null) it.copy(christian = faithOverride) else it }
+    // Row 1672: the style a chip the user chose names in its own words (none for «Relacionado» or an artist).
+    val chipAsked = listOfNotNull(st.chipTitle?.takeIf { st.chipSteered }?.let { MusicStyle.fromText(it) })
+    // Row 1672: where the gate stands down, a style two early skips in a row put out of this queue still stays out (never one the
+    // user asked for, never the context's own artists); with none put out, the gate stands down exactly as before.
+    fun withoutSkipRunStyles(kept: List<MediaItem>?): List<MediaItem>? {
+        if (st.skipRunStyles.isEmpty()) return kept
+        val left = (kept ?: items).filter { mi ->
+            val t = mi.trackText()
+            !iad1tya.echo.music.reco.SkipRunStyle.keepsOut(styleOf(t), st.skipRunStyles, target.styles.orEmpty() + chipAsked) ||
+                t.artists.any { it.trim().lowercase() in ownArtists }
+        }
+        return if (kept == null && left.size == items.size) null else left
+    }
     // Review 2026-12-17: «No es cristiana» (or a request for secular music) still holds where the gate would stand down because the
     // queue knows neither style nor language — the songs proven Christian leave, as under [secularContext]; nothing else is judged.
     fun secularOnly(): List<MediaItem> = items.filter { mi ->
@@ -717,7 +738,7 @@ internal suspend fun MusicService.exactStyleFilter(
         target.neighbourFamilies.isEmpty() && st.lockedFamilies.isNullOrEmpty()
     ) {
         publishFence(StyleContinuity.Fence.NONE)
-        return@withContext if (faithOverride == false) secularOnly() else null
+        return@withContext withoutSkipRunStyles(if (faithOverride == false) secularOnly() else null)
     }
     val gateTarget = when {
         styleFree -> StyleContinuity.Target(null, null, target.christian)
@@ -784,9 +805,9 @@ internal suspend fun MusicService.exactStyleFilter(
         ),
     )
     if (gateOff) {
-        if (faithOverride == false) return@withContext secularOnly()
+        if (faithOverride == false) return@withContext withoutSkipRunStyles(secularOnly())
         Timber.tag(TAG).i("STYLE_GATE %s: style and language unknown, no filter applied", site)
-        return@withContext null
+        return@withContext withoutSkipRunStyles(null)
     }
 
     // Row 435: a request for YEARS ("del 2004 a 2010") is kept by the queue that continues it — the album years of this
@@ -951,6 +972,10 @@ internal suspend fun MusicService.exactStyleFilter(
                 !t.artists.any { it.trim().lowercase() in ownArtists }) ||
             (!languageOnly && known != null && known !in target.styles.orEmpty() && known !in st.confirmedStyles &&
                 (st.skippedStyles[known] ?: 0) >= STYLE_SKIPS_TO_REJECT) ||
+            // Row 1672: a style two early skips in a row put out of this queue — never one the user asked for (a typed request, an
+            // override, a chip's own words), never the context's own artists.
+            (iad1tya.echo.music.reco.SkipRunStyle.keepsOut(known, st.skipRunStyles, target.styles.orEmpty() + chipAsked) &&
+                !t.artists.any { it.trim().lowercase() in ownArtists }) ||
             // «Sin reggaetón»: what is KNOWN to be a style the request ruled out; an unknown one says nothing, and never by family.
             (known != null && known in target.excluded) ||
             (secularContext && provenChristian(t) && !t.artists.any { it.trim().lowercase() in ownArtists })
@@ -1391,14 +1416,15 @@ internal suspend fun MusicService.exactStyleFilter(
  * arrives (a style the user's listening added meanwhile, or their correction, counts), not when the lookup started. The user's own
  * songs are never touched: only ids the gate let in. Runs after a style lookup learned something; stored data only.
  */
-private suspend fun MusicService.dropQueuedOffStyle(generation: Int, ownArtists: Set<String>) {
+private suspend fun MusicService.dropQueuedOffStyle(generation: Int, ownArtists: Set<String>, skipped: Set<String>? = null) {
     val st = exactStyle
     // Row 1424: the user's exact correction judges even before the queue's own styles are known.
-    val styles = StyleContinuity.applyOverride(
+    // Row 1672: called for the styles two skips in a row put out ([skipped]), only those leave (under a request or a chip too).
+    val styles = if (skipped != null) null else StyleContinuity.applyOverride(
         StyleContinuity.Target(st.lockedStyles?.takeIf { it.isNotEmpty() }, null, false),
         st.override,
     ).styles
-    if (styles.isNullOrEmpty()) return
+    if (styles.isNullOrEmpty() && skipped.isNullOrEmpty()) return
     val tail = withContext(Dispatchers.Main) {
         if (queueGeneration != generation) return@withContext null
         // Row 1460: the next song is spared only while the crossfade has it preloaded or is fading into it (as the user's correction).
@@ -1422,7 +1448,8 @@ private suspend fun MusicService.dropQueuedOffStyle(generation: Int, ownArtists:
             t.artists.any { it.trim().lowercase() in ownArtists },
         )
     }
-    val drop = iad1tya.echo.music.reco.SessionStyle.offStyleQueued(queued, styles)
+    val drop = iad1tya.echo.music.reco.SessionStyle.offStyleQueued(queued, styles) +
+        iad1tya.echo.music.reco.SkipRunStyle.queuedOut(queued, skipped.orEmpty())
     if (drop.isEmpty()) return
     withContext(Dispatchers.Main) {
         if (queueGeneration != generation) return@withContext
@@ -1443,6 +1470,38 @@ private suspend fun MusicService.dropQueuedOffStyle(generation: Int, ownArtists:
             scheduleCrossfade()
         }
     }
+}
+
+/**
+ * Row 1672 (owner 2026-12-18, «Saltos que enseñan más rápido») — the styles of [run], songs skipped early one right after another,
+ * read with the stored knowledge. When they are KNOWN and the same, and none of the seed's own styles (the queue's locked ones, the
+ * song or list it started from) nor of what the user asked for (a typed request, an exact or similar correction, a chip's own
+ * words), that style is out for the rest of this queue: the gate keeps it out of later batches ([iad1tya.echo.music.reco.SkipRunStyle.keepsOut])
+ * and the songs of it the gate already queued leave. Stored data only, no network; a style id and counts in the log.
+ */
+private suspend fun MusicService.excludeSkipRunStyle(generation: Int, run: List<iad1tya.echo.music.models.MediaMetadata>) {
+    val st = exactStyle
+    if (queueGeneration != generation) return
+    val service = this
+    val genres = runCatching { GenreCache.snapshot(service) }.getOrDefault(emptyMap())
+    val tags = runCatching { ArtistTagStyles.snapshot(service) }.getOrDefault(emptyMap())
+    val memory = runCatching { ArtistStyleMemory.snapshot(service) }.getOrDefault(emptyMap())
+    val tagStyles = runCatching { iad1tya.echo.music.reco.ListenBrainzSimilar.styleSnapshot(service) }.getOrDefault(emptyMap())
+    fun styleOf(t: TrackText): String? {
+        val key = ArtistStyleMemory.key(t.primary)
+        val learned = key?.let { tags[it] } ?: ArtistStyleMemory.styleOf(memory, t.primary) ?: key?.let { tagStyles[it] }
+        return StyleContinuity.trackStyle(t.text, learned, GenreLane.lookupGenre(genres, t.primary))
+    }
+    val seed = listOfNotNull(radioAnchorMetadata) + radioSeedPool
+    val requested = iad1tya.echo.music.reco.RequestStyleTargets.get(radioOriginContextId)
+    val kept = st.lockedStyles.orEmpty() + seed.mapNotNull { styleOf(it.trackText()) } + requested?.styles.orEmpty() +
+        StyleContinuity.applyOverride(StyleContinuity.Target(st.lockedStyles, null, false), st.override).styles.orEmpty() +
+        listOfNotNull(st.chipTitle?.takeIf { st.chipSteered }?.let { MusicStyle.fromText(it) })
+    val style = iad1tya.echo.music.reco.SkipRunStyle.excluded(run.map { styleOf(it.trackText()) }, kept) ?: return
+    if (st.writeFor(generation) { queueGeneration == generation && st.skipRunStyles.add(style) } != true) return
+    // A style id and a count only (AGENTS.md rule 4).
+    Timber.tag(TAG).i("STYLE_GATE two skips in a row: style=%s out for this queue (out=%d)", style, st.skipRunStyles.size)
+    dropQueuedOffStyle(generation, seed.flatMap { it.artists }.map { it.name.trim().lowercase() }.toHashSet(), skipped = setOf(style))
 }
 
 /**
@@ -1895,6 +1954,20 @@ internal fun MusicService.exactStyleOnTransition(newItem: MediaItem?, reason: In
         val chosen = previous.id !in queueAddedIds && previous.id !in st.gatedIds
         st.recentPlays.add(Triple(previous, reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO, chosen))
         while (st.recentPlays.size > iad1tya.echo.music.reco.SessionStyle.RECENT_PLAYS) st.recentPlays.poll()
+    }
+    // Row 1672 (owner 2026-12-18, «Saltos que enseñan más rápido»): songs skipped early one right after another (an early skip as
+    // above; a song heard to its end or skipped late ends the run) whose style is KNOWN and the same put that style out for the rest
+    // of this queue. Main thread, no I/O: the styles are read in the background.
+    if (previous != null && previous.id != newItem?.mediaId &&
+        (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK)
+    ) {
+        val early = reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK && (now - startedAt) in 0L until QUICK_SKIP_MS
+        val run = iad1tya.echo.music.reco.SkipRunStyle.next(st.skipRun, previous, early)
+        st.skipRun = run
+        if (run.size == iad1tya.echo.music.reco.SkipRunStyle.RUN) {
+            val generation = queueGeneration
+            scope.launch(Dispatchers.IO + SilentHandler) { excludeSkipRunStyle(generation, run) }
+        }
     }
     if (previous == null || previous.id == newItem?.mediaId || previous.id !in st.gatedIds) return
     val t = previous.trackText()
