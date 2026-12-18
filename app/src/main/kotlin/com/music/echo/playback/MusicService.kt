@@ -15123,7 +15123,7 @@ class MusicService :
                                     )
                                 }
                                 Timber.tag(TAG).d("Preloaded lyrics for $mediaId")
-                            }
+                            }.onFailure { if (it is CancellationException) throw it }
                         }
                     }
                 }

@@ -31,4 +31,13 @@ class PreloadCancellationLogGuardTest {
         // The cancellation is the designed one: a new track (or a song still starting) cancels the running preload.
         assertTrue(service.contains("preloadJob?.cancel()\n        preloadJob = scope.launch(kotlinx.coroutines.Dispatchers.IO) {"))
     }
+
+    @Test
+    fun `row 1650 a cancelled lyrics preload is rethrown too`() {
+        val lyricsBlock = service.substringAfter("if (plan.preloadLyrics) {").substringBefore("prefetchUpcomingHeads(")
+        assertTrue(
+            "the lyrics preload swallows the cancellation again",
+            lyricsBlock.contains("Timber.tag(TAG).d(\"Preloaded lyrics for \$mediaId\")\n                            }.onFailure { if (it is CancellationException) throw it }"),
+        )
+    }
 }
