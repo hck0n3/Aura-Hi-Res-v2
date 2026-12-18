@@ -1796,6 +1796,13 @@ fun ContentSettings(
                     },
                     onClick = { onWeeklySummaryChange(!weeklySummary) }
                 ),
+                // Row 1684: what Aura learned (artists, styles, hours, outputs), with «Fijar» / «Poner menos» / «Olvidar».
+                Material3SettingsItem(
+                    icon = painterResource(R.drawable.tune),
+                    title = { Text(stringResource(R.string.my_taste_title)) },
+                    description = { Text(stringResource(R.string.my_taste_entry_desc)) },
+                    onClick = { ActionLog.tap(ActionId.SETCONT_MY_TASTE); navController.navigate("settings/content/my_taste") }
+                ),
                 // Registry 811 (owner H6a): everything hidden from recommendations, with an undo per row.
                 Material3SettingsItem(
                     icon = painterResource(R.drawable.thumb_down),

@@ -1635,6 +1635,12 @@ Sale al tocar «Descargando» o «Eliminar descarga» en cualquier menú, cabece
 | `UI.TASTE.AI_WITHDRAW` | «Retirar el permiso» de la IA (fila 906) |
 | `UI.TASTE.CONSENT_ACCEPT` | «Aceptar» el consentimiento de la IA (fila 906) |
 | `UI.TASTE.CONSENT_DECLINE` | «Ahora no» en el consentimiento de la IA (fila 906) |
+| `UI.MYTASTE.BACK` | Atrás (Mi gusto, fila 1684) |
+| `UI.MYTASTE.ARTIST` | Mi gusto: tocar un artista (abre Fijar / Poner menos / Olvidar) |
+| `UI.MYTASTE.PIN` | Mi gusto: «Fijar» / «Quitar fijado» |
+| `UI.MYTASTE.LESS` | Mi gusto: «Poner menos» / «Quitar «menos»» (el «Menos de esto» del artista) |
+| `UI.MYTASTE.FORGET` | Mi gusto: «Olvidar» (Aura deja de contar lo aprendido del artista; el historial no se borra) |
+| `UI.MYTASTE.CLOSE` | Mi gusto: «Cerrar» la ventana del artista |
 | `UI.SETAI.PROVIDER` | «Proveedor» |
 | `UI.SETAI.PROVIDER_HELP` | «Obtener Llaves API» |
 | `UI.SETAI.BASE_URL` | «URL base» |
@@ -1735,6 +1741,7 @@ Sale al tocar «Descargando» o «Eliminar descarga» en cualquier menú, cabece
 | `UI.SETCONT.HOME_MODE_HYBRID` | «Qué muestra el inicio»: elegir «Híbrido: tu gusto + lo que suena» |
 | `UI.SETCONT.HOME_MODE_ALL` | «Qué muestra el inicio»: elegir «Todo» |
 | `UI.SETCONT.WEEKLY_REFRESH` | «Descubrimiento semanal» ▸ «Actualizar ahora» |
+| `UI.SETCONT.MY_TASTE` | Ajustes ▸ Contenido ▸ «Mi gusto» (fila 1684) |
 
 ### Reporte de errores y sugerencias
 

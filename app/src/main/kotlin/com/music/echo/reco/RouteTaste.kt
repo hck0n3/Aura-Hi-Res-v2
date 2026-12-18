@@ -154,6 +154,20 @@ object RouteTaste {
         return bias(route, entries, genres ?: GenreCache.snapshot(context))
     }
 
+    /** Row 1684 — «Mi gusto» («dónde escuchas»): plays kept per route (heard + skipped) in [all], the store's raw entries. Pure. */
+    fun playsPerRoute(all: Map<String, *>): Map<Route, Int> {
+        val out = HashMap<Route, Int>()
+        for ((k, v) in all) {
+            val route = Route.entries.firstOrNull { k.startsWith(it.key + SEP) } ?: continue
+            val c = decode(v as? String) ?: continue
+            out.merge(route, c.full + c.skip, Int::plus)
+        }
+        return out
+    }
+
+    /** [playsPerRoute] of the profile in use. Off the main thread: one store read. */
+    fun storedPlaysPerRoute(context: Context): Map<Route, Int> = playsPerRoute(prefs(context).all)
+
     /** «Borrar historial de escucha» forgets these too. */
     fun clear(context: Context) {
         synchronized(lock) { prefs(context).edit().clear().apply() }

@@ -1197,4 +1197,31 @@
     <string name="video_quality">Calidad de vídeo</string>
     <string name="video_quality_auto">Automática</string>
     <string name="video_full_screen">Pantalla completa</string>
+    <!-- Fila 1684: «Mi gusto» (Ajustes ▸ Contenido) -->
+    <string name="my_taste_title">Mi gusto</string>
+    <string name="my_taste_entry_desc">Lo que Aura aprendió de ti, y cómo ajustarlo</string>
+    <string name="my_taste_intro">Aprendido en tu móvil de lo que escuchas. Fija un artista para que siempre esté entre tus favoritos, ponlo menos o haz que Aura olvide lo que aprendió de él. Tu historial no se borra.</string>
+    <string name="my_taste_loading">Leyendo tu gusto…</string>
+    <string name="my_taste_empty">Aura aún no conoce tu gusto. Escucha música y vuelve.</string>
+    <string name="my_taste_artists">Artistas</string>
+    <string name="my_taste_styles">Estilos</string>
+    <string name="my_taste_hours">Cuándo escuchas</string>
+    <string name="my_taste_routes">Dónde escuchas</string>
+    <string name="my_taste_share">%1$d %%</string>
+    <string name="my_taste_morning">Mañana</string>
+    <string name="my_taste_afternoon">Tarde</string>
+    <string name="my_taste_night">Noche</string>
+    <string name="my_taste_late_night">Madrugada</string>
+    <string name="my_taste_car">En el carro</string>
+    <string name="my_taste_headphones">Con audífonos</string>
+    <string name="my_taste_speaker">Altavoz o móvil</string>
+    <string name="my_taste_pinned">Fijado</string>
+    <string name="my_taste_less">Menos</string>
+    <string name="my_taste_pin">Fijar</string>
+    <string name="my_taste_unpin">Quitar fijado</string>
+    <string name="my_taste_play_less">Poner menos</string>
+    <string name="my_taste_undo_less">Dejar de poner menos</string>
+    <string name="my_taste_forget">Olvidar</string>
+    <string name="my_taste_forget_note">Olvidar: lo que Aura aprendió de este artista hasta ahora deja de contar. Tu historial se queda.</string>
+    <string name="my_taste_pins_full">Puedes fijar hasta %1$d artistas</string>
 </resources>

@@ -304,6 +304,9 @@ fun getAllSearchableSettings(): List<Triple<String, String, String>> {
             Triple(stringResource(R.string.release_alerts_desc), "Contenido", "settings/content"),
             Triple(stringResource(R.string.weekly_summary_setting_title), "Contenido", "settings/content"),
             Triple(stringResource(R.string.weekly_summary_setting_desc), "Contenido", "settings/content"),
+            // Row 1684: the «Mi gusto» row of Inicio y descubrimiento.
+            Triple(stringResource(R.string.my_taste_title), "Contenido", "settings/content"),
+            Triple(stringResource(R.string.my_taste_entry_desc), "Contenido", "settings/content"),
             // Registry 811 (owner H6a): the «Ocultos» row of Inicio y descubrimiento.
             Triple(stringResource(R.string.hidden_items_title), "Contenido", "settings/content"),
             Triple(stringResource(R.string.hidden_items_desc), "Contenido", "settings/content"),
@@ -782,6 +785,11 @@ fun getAllSearchableSettings(): List<Triple<String, String, String>> {
             Triple("Información legal", stringResource(R.string.about), "settings/about"),
             // Sub-pages: each one by the title of its own top bar, so the result opens the page itself.
             Triple(stringResource(R.string.hidden_items_title), stringResource(R.string.hidden_items_title), "settings/content/hidden"),
+            Triple(stringResource(R.string.my_taste_title), stringResource(R.string.my_taste_title), "settings/content/my_taste"),
+            Triple(stringResource(R.string.my_taste_artists), stringResource(R.string.my_taste_title), "settings/content/my_taste"),
+            Triple(stringResource(R.string.my_taste_styles), stringResource(R.string.my_taste_title), "settings/content/my_taste"),
+            Triple(stringResource(R.string.my_taste_hours), stringResource(R.string.my_taste_title), "settings/content/my_taste"),
+            Triple(stringResource(R.string.my_taste_routes), stringResource(R.string.my_taste_title), "settings/content/my_taste"),
             Triple(stringResource(R.string.taste_title), stringResource(R.string.taste_title), "settings/ai/taste"),
             Triple(stringResource(R.string.taste_ai_title), stringResource(R.string.taste_title), "settings/ai/taste"),
             Triple(stringResource(R.string.sub_cleanup_title), stringResource(R.string.sub_cleanup_title), "settings/accounts/subscription_cleanup"),

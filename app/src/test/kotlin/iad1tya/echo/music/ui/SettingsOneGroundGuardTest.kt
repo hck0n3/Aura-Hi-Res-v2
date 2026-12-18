@@ -124,6 +124,7 @@ class SettingsOneGroundGuardTest {
         "settings/appearance/liquidglass" to listOf("ui/screens/settings/GlassEffectSettings.kt"),
         "settings/content/romanization" to listOf("ui/screens/settings/RomanizationSettings.kt"),
         "settings/content/hidden" to listOf("ui/screens/settings/HiddenItemsScreen.kt"),
+        "settings/content/my_taste" to listOf("ui/screens/settings/MyTasteScreen.kt"),
         "settings/sound/autoeq" to emptyList(), // the equalizer (AGENTS.md rule 6): not touched here
         "settings/accounts/subscription_cleanup" to listOf("ui/screens/settings/SubscriptionCleanupScreen.kt"),
         "settings/accounts/tv_link_receive" to listOf("ui/screens/settings/TvLinkScreens.kt"),

@@ -106,6 +106,8 @@ object AffinityEngine {
         dislikedSongs: List<Song> = emptyList(),
         // Row 1675: the soft likes ([SoftLikeLog]). Empty => zero behavior change.
         softLikes: List<SoftLikeLog.Entry> = emptyList(),
+        // Row 1684: the artists pinned or forgotten in «Mi gusto» ([ArtistTasteEdits]). Empty => zero behavior change.
+        tasteEdits: ArtistTasteEdits.Edits = ArtistTasteEdits.Edits(),
     ): TasteProfile {
         val byId = HashMap<String, Double>()
         val byName = HashMap<String, Double>()
@@ -171,6 +173,8 @@ object AffinityEngine {
             val usableArtists = song.artists.filterNot { isDislikedArtist(it.id, it.name) }
             if (song.artists.isNotEmpty() && usableArtists.isEmpty()) return@forEach
             usableArtists.forEach { a ->
+                // Row 1684: what was learned before «Olvidar» no longer counts (the play stays in the history).
+                if (tasteEdits.forgets(a.id, a.name, playedAt)) return@forEach
                 byId.merge(a.id, w, Double::plus)
                 if (a.name.isNotBlank()) {
                     byName.merge(a.name.lowercase(), w, Double::plus)
@@ -194,6 +198,7 @@ object AffinityEngine {
                 val id = s.artistId?.takeIf { it.isNotBlank() }
                 val name = s.artistName?.takeIf { it.isNotBlank() }
                 if (id != null && isDislikedArtist(id, name.orEmpty())) return@forEach
+                if (tasteEdits.forgets(id, name, s.atMs)) return@forEach
                 val w = quickSkipWeight(s, now, nowHour)
                 if (w >= 0.0) return@forEach
                 id?.let { skipById.merge(it, -w, Double::plus) }
@@ -212,6 +217,7 @@ object AffinityEngine {
                 if (s.song.id !in disliked.songs) return@forEach
                 val a = s.artists.firstOrNull() ?: return@forEach
                 if (isDislikedArtist(a.id, a.name)) return@forEach
+                if (tasteEdits.forgetsUndated(a.id, a.name)) return@forEach
                 dislikeById.merge(a.id, DISLIKED_SONG_ARTIST_WEIGHT, Double::plus)
                 if (a.name.isNotBlank()) dislikeByName.merge(a.name.lowercase(), DISLIKED_SONG_ARTIST_WEIGHT, Double::plus)
             }
@@ -233,6 +239,7 @@ object AffinityEngine {
                 if (isDislikedArtist(id, name.orEmpty())) return@forEach
                 if (id in disliked.softArtists) return@forEach
                 if (name != null && name.trim().lowercase() in disliked.softArtists) return@forEach
+                if (tasteEdits.forgets(id, name, s.atMs)) return@forEach
                 val ageDays = ((now - s.atMs) / 86_400_000.0).coerceAtLeast(0.0)
                 val w = SOFT_LIKE_WEIGHT * exp(-ln2 * ageDays / HALF_LIFE_DAYS)
                 softById.merge(id, w, Double::plus)
@@ -259,7 +266,10 @@ object AffinityEngine {
                 if (s.song.albumId?.let { it in disliked.albums } == true) return@forEach
                 val usable = s.artists.filterNot { isDislikedArtist(it.id, it.name) }
                 if (s.artists.isNotEmpty() && usable.isEmpty()) return@forEach
+                // Row 1684: a song saved after «Olvidar» counts again; one saved before (or with no date) does not.
+                val savedAt = s.song.inLibrary?.let { t -> runCatching { t.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() }.getOrNull() }
                 usable.forEach { a ->
+                    if (if (savedAt != null) tasteEdits.forgets(a.id, a.name, savedAt) else tasteEdits.forgetsUndated(a.id, a.name)) return@forEach
                     libById.merge(a.id, w, Double::plus)
                     if (a.name.isNotBlank()) {
                         libByName.merge(a.name.lowercase(), w, Double::plus)
@@ -287,6 +297,11 @@ object AffinityEngine {
         followedArtists.forEach { a ->
             // Seguido Y marcado: el disgusto es la señal más reciente y explícita de las dos.
             if (isDislikedArtist(a.id, a.name)) return@forEach
+            // Row 1684: a follow from before «Olvidar» is forgotten with the rest; following again counts.
+            val followedAt = (a.followedByUserAt ?: a.bookmarkedAt)?.let { t ->
+                runCatching { t.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() }.getOrNull()
+            }
+            if (if (followedAt != null) tasteEdits.forgets(a.id, a.name, followedAt) else tasteEdits.forgetsUndated(a.id, a.name)) return@forEach
             byId.merge(a.id, FOLLOWED_ARTIST_SEED, Double::plus)
             if (a.name.isNotBlank()) {
                 byName.merge(a.name.lowercase(), FOLLOWED_ARTIST_SEED, Double::plus)
@@ -300,7 +315,10 @@ object AffinityEngine {
         // artist names, not YouTube ids). Capped per key like the library, so maxArtistWeight — computed from
         // byId ONLY (real local plays) — stays the yardstick: with local history these auto-normalize below it
         // (local primary); on a cold start they seed. Mirrors the LIBRARY_KEY_CAP merge shape above.
-        externalArtistWeights.forEach { (k, v) -> byName.merge(k, min(v, LASTFM_KEY_CAP), Double::plus) }
+        externalArtistWeights.forEach { (k, v) ->
+            if (tasteEdits.forgetsUndated(null, k)) return@forEach
+            byName.merge(k, min(v, LASTFM_KEY_CAP), Double::plus)
+        }
 
         // Los artistas marcados salen de los mapas por si algún otro camino los dejó entrar (una
         // colaboración donde el marcado es el secundario, por ejemplo), para que no queden pesos
@@ -309,6 +327,17 @@ object AffinityEngine {
         dislikedArtistNames.forEach { byName.remove(it) }
         val maxW = byId.values.maxOrNull()?.takeIf { it > 0 } ?: 1.0
         val maxG = genre.values.maxOrNull()?.takeIf { it > 0 } ?: 1.0
+        // Row 1684: a pinned artist weighs what the strongest artist weighs (a favourite everywhere taste ranks), measured before
+        // the pins so they never move anyone else's score. «No me gusta», «No recomendar» and «Menos de esto» win over a pin.
+        tasteEdits.pins.forEach { p ->
+            val id = p.id
+            val nameKey = ArtistTasteEdits.nameKey(p.name)
+            if (id != null && id in disliked.artists) return@forEach
+            if (nameKey != null && nameKey in dislikedArtistNames) return@forEach
+            if ((id != null && id in disliked.softArtists) || (nameKey != null && nameKey in disliked.softArtists)) return@forEach
+            if (id != null) byId[id] = maxOf(byId[id] ?: 0.0, maxW)
+            if (nameKey != null) byName[nameKey] = maxOf(byName[nameKey] ?: 0.0, maxW)
+        }
         return TasteProfile(
             byId, byName, lane, genre, artistGenres, disliked, maxW, maxG,
             dislikedArtistNames = dislikedArtistNames,
@@ -425,6 +454,15 @@ class TasteProfile internal constructor(
     fun artistWeight(name: String): Double {
         if (name.isBlank() || name.trim().lowercase() in dislikedArtistNames) return 0.0
         return artistWeightByName[name.lowercase()] ?: 0.0
+    }
+
+    /** Row 1684 — «Mi gusto»: what the model learned of one artist, normalised as [score] reads it (-1..1); 0 when nothing. */
+    fun artistWeight(id: String?, name: String?): Double {
+        if (id != null && id in disliked.artists) return 0.0
+        val key = name?.trim()?.lowercase()
+        if (key != null && key in dislikedArtistNames) return 0.0
+        val raw = id?.let { artistWeightById[it] } ?: key?.let { artistWeightByName[it] } ?: 0.0
+        return norm(raw)
     }
 
     /** Row 721 — what «Menos de esto» takes from a Home candidate ([SoftDislikeRank]); 0 when nothing of it was marked. */

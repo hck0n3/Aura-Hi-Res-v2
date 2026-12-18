@@ -37,6 +37,7 @@ object LearnedBackup {
         "route_taste",                // RouteTaste — what he plays or skips per kind of output (row 1677)
         "home_impressions",           // HomeImpressions — what Inicio showed often and he never touched (row 1678)
         "release_alerts",             // ReleaseAlerts — the releases «Avisos de lanzamientos» already announced (row 1686)
+        "artist_taste_edits",         // ArtistTasteEdits — the artists pinned or forgotten in «Mi gusto» (row 1684)
     )
 
     /** Files in the owner's files dir, as `learned/<name>` in the backup. */

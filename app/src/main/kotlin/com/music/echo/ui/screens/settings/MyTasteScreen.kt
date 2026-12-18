@@ -1,0 +1,196 @@
+package iad1tya.echo.music.ui.screens.settings
+
+import android.widget.Toast
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBarScrollBehavior
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.navigation.NavController
+import iad1tya.echo.music.LocalPlayerAwareWindowInsets
+import iad1tya.echo.music.R
+import iad1tya.echo.music.reco.ArtistTasteEdits
+import iad1tya.echo.music.reco.DayMixName
+import iad1tya.echo.music.reco.MusicStyle
+import iad1tya.echo.music.reco.MyTaste
+import iad1tya.echo.music.reco.RouteTaste
+import iad1tya.echo.music.ui.component.AuraAlertDialog
+import iad1tya.echo.music.ui.component.IconButton
+import iad1tya.echo.music.ui.component.Material3SettingsGroup
+import iad1tya.echo.music.ui.component.Material3SettingsItem
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
+import iad1tya.echo.music.viewmodels.MyTasteViewModel
+
+/**
+ * Row 1684 — Ajustes ▸ Contenido ▸ «Mi gusto»: what Aura learned of the user (styles, hours, outputs, artists) and, per artist,
+ * «Fijar», «Poner menos» («Menos de esto») and «Olvidar». The read-only parts come first and the artists last, so on the TV the
+ * focusable rows are at the bottom and the D-pad scrolls the whole page. Names are shown, never logged (AGENTS rule 4).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MyTasteScreen(
+    navController: NavController,
+    @Suppress("UNUSED_PARAMETER") scrollBehavior: TopAppBarScrollBehavior,
+) {
+    val context = LocalContext.current
+    val viewModel: MyTasteViewModel = hiltViewModel()
+    val state by viewModel.state.collectAsState()
+    var acting by remember { mutableStateOf<MyTaste.ArtistRow?>(null) }
+    val pinnedLabel = stringResource(R.string.my_taste_pinned)
+    val lessLabel = stringResource(R.string.my_taste_less)
+    val pinsFull = stringResource(R.string.my_taste_pins_full, ArtistTasteEdits.MAX_PINS)
+
+    Column(
+        Modifier
+            .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))
+            .verticalScroll(rememberScrollState())
+            .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Bottom))
+            .padding(horizontal = 16.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.my_taste_intro),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+        )
+        when {
+            state.loading -> Text(stringResource(R.string.my_taste_loading), modifier = Modifier.padding(vertical = 24.dp))
+            state.isEmpty -> Text(stringResource(R.string.my_taste_empty), modifier = Modifier.padding(vertical = 24.dp))
+        }
+        if (!state.loading && state.styles.isNotEmpty()) {
+            ShareGroup(stringResource(R.string.my_taste_styles), R.drawable.tune, state.styles.map { MusicStyle.displayName(it.first) to it.second })
+        }
+        state.dayParts?.let { parts ->
+            ShareGroup(stringResource(R.string.my_taste_hours), R.drawable.history, parts.map { dayPartLabel(it.first) to it.second })
+        }
+        state.routes?.let { routes ->
+            ShareGroup(stringResource(R.string.my_taste_routes), R.drawable.headset_applemusic, routes.map { routeLabel(it.first) to it.second })
+        }
+        if (!state.loading && state.artists.isNotEmpty()) {
+            Material3SettingsGroup(
+                title = stringResource(R.string.my_taste_artists),
+                items = state.artists.map { row ->
+                    val status = listOfNotNull(pinnedLabel.takeIf { row.pinned }, lessLabel.takeIf { row.less }).joinToString(" · ")
+                    val statusLine: (@Composable () -> Unit)? = if (status.isEmpty()) null else {
+                        { Text(text = status) }
+                    }
+                    Material3SettingsItem(
+                        icon = painterResource(if (row.pinned) R.drawable.ic_push_pin else R.drawable.artist),
+                        title = { Text(text = row.name) },
+                        description = statusLine,
+                        onClick = { ActionLog.tap(ActionId.MYTASTE_ARTIST); acting = row },
+                    )
+                },
+            )
+            Spacer(modifier = Modifier.height(27.dp))
+        }
+    }
+
+    iad1tya.echo.music.ui.component.AuraTopAppBar(
+        title = { Text(stringResource(R.string.my_taste_title)) },
+        navigationIcon = {
+            IconButton(
+                onClick = { ActionLog.tap(ActionId.MYTASTE_BACK); navController.navigateUp() },
+                onLongClick = null,
+            ) {
+                Icon(painterResource(R.drawable.arrow_back), contentDescription = null)
+            }
+        },
+    )
+
+    acting?.let { row ->
+        AuraAlertDialog(
+            onDismissRequest = { acting = null },
+            title = { Text(row.name) },
+            text = {
+                Column {
+                    TextButton(onClick = {
+                        ActionLog.tap(ActionId.MYTASTE_PIN)
+                        acting = null
+                        viewModel.togglePin(row) { Toast.makeText(context, pinsFull, Toast.LENGTH_SHORT).show() }
+                    }) { Text(stringResource(if (row.pinned) R.string.my_taste_unpin else R.string.my_taste_pin)) }
+                    TextButton(onClick = {
+                        ActionLog.tap(ActionId.MYTASTE_LESS)
+                        acting = null
+                        viewModel.toggleLess(row)
+                    }) { Text(stringResource(if (row.less) R.string.my_taste_undo_less else R.string.my_taste_play_less)) }
+                    TextButton(onClick = {
+                        ActionLog.tap(ActionId.MYTASTE_FORGET)
+                        acting = null
+                        viewModel.forget(row)
+                    }) { Text(stringResource(R.string.my_taste_forget)) }
+                    Text(
+                        text = stringResource(R.string.my_taste_forget_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { ActionLog.tap(ActionId.MYTASTE_CLOSE); acting = null }) { Text(stringResource(R.string.close)) }
+            },
+        )
+    }
+}
+
+/** A read-only group: one row per item with its share. */
+@Composable
+private fun ShareGroup(title: String, icon: Int, items: List<Pair<String, Int>>) {
+    if (items.isEmpty()) return
+    val percent = items.map { stringResource(R.string.my_taste_share, it.second) }
+    Material3SettingsGroup(
+        title = title,
+        items = items.mapIndexed { i, (label, _) ->
+            Material3SettingsItem(
+                icon = painterResource(icon),
+                title = { Text(text = label) },
+                trailingContent = { Text(text = percent[i]) },
+            )
+        },
+    )
+    Spacer(modifier = Modifier.height(27.dp))
+}
+
+@Composable
+private fun dayPartLabel(part: DayMixName.Part): String = stringResource(
+    when (part) {
+        DayMixName.Part.MORNING -> R.string.my_taste_morning
+        DayMixName.Part.AFTERNOON -> R.string.my_taste_afternoon
+        DayMixName.Part.NIGHT -> R.string.my_taste_night
+        DayMixName.Part.LATE_NIGHT -> R.string.my_taste_late_night
+    },
+)
+
+@Composable
+private fun routeLabel(route: RouteTaste.Route): String = stringResource(
+    when (route) {
+        RouteTaste.Route.CAR -> R.string.my_taste_car
+        RouteTaste.Route.HEADPHONES -> R.string.my_taste_headphones
+        RouteTaste.Route.SPEAKER -> R.string.my_taste_speaker
+    },
+)

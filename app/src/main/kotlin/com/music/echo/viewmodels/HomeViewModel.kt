@@ -309,10 +309,12 @@ class HomeViewModel @Inject constructor(
                 disliked.songs.toList().chunked(900).flatMap { database.getSongsByIds(it) }
             }.getOrDefault(emptyList())
             val softLikes = runCatching { iad1tya.echo.music.reco.SoftLikeLog.read(context) }.getOrDefault(emptyList())
+            // Row 1684: the artists pinned or forgotten in «Mi gusto».
+            val tasteEdits = iad1tya.echo.music.reco.ArtistTasteEdits.read(context)
             // buildProfile is CPU-bound (genre/lane scans over events + library) — run it on Default (not the
             // IO dispatcher this is called on) to free IO threads, matching MusicService.tasteProfile().
             tasteProfile = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                iad1tya.echo.music.reco.AffinityEngine.buildProfile(events, disliked, artistGenres = genres, onboardingGenres = onboarding, librarySongs = library, followedArtists = followed, externalArtistWeights = listenBrainz, quickSkips = quickSkips, dislikedSongs = dislikedSongs, softLikes = softLikes)
+                iad1tya.echo.music.reco.AffinityEngine.buildProfile(events, disliked, artistGenres = genres, onboardingGenres = onboarding, librarySongs = library, followedArtists = followed, externalArtistWeights = listenBrainz, quickSkips = quickSkips, dislikedSongs = dislikedSongs, softLikes = softLikes, tasteEdits = tasteEdits)
             }
             routeBias = runCatching { iad1tya.echo.music.reco.RouteTaste.biasNow(context, genres) }.getOrNull()
         }

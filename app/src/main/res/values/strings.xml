@@ -1252,4 +1252,31 @@
     <string name="video_quality">Video quality</string>
     <string name="video_quality_auto">Auto</string>
     <string name="video_full_screen">Full screen</string>
+    <!-- Row 1684: «Mi gusto» (Ajustes ▸ Contenido) -->
+    <string name="my_taste_title">My taste</string>
+    <string name="my_taste_entry_desc">What Aura learned from you, and how to adjust it</string>
+    <string name="my_taste_intro">Learned on your phone from what you play. Pin an artist to keep it among your favourites, play it less, or make Aura forget what it learned about it. Your history is not deleted.</string>
+    <string name="my_taste_loading">Reading your taste…</string>
+    <string name="my_taste_empty">Aura does not know your taste yet. Play some music and come back.</string>
+    <string name="my_taste_artists">Artists</string>
+    <string name="my_taste_styles">Styles</string>
+    <string name="my_taste_hours">When you listen</string>
+    <string name="my_taste_routes">Where you listen</string>
+    <string name="my_taste_share">%1$d%%</string>
+    <string name="my_taste_morning">Morning</string>
+    <string name="my_taste_afternoon">Afternoon</string>
+    <string name="my_taste_night">Night</string>
+    <string name="my_taste_late_night">Late night</string>
+    <string name="my_taste_car">In the car</string>
+    <string name="my_taste_headphones">With headphones</string>
+    <string name="my_taste_speaker">Speaker or phone</string>
+    <string name="my_taste_pinned">Pinned</string>
+    <string name="my_taste_less">Less</string>
+    <string name="my_taste_pin">Pin</string>
+    <string name="my_taste_unpin">Unpin</string>
+    <string name="my_taste_play_less">Play less</string>
+    <string name="my_taste_undo_less">Stop playing less</string>
+    <string name="my_taste_forget">Forget</string>
+    <string name="my_taste_forget_note">Forget: what Aura learned about this artist until now stops counting. Your history stays.</string>
+    <string name="my_taste_pins_full">You can pin up to %1$d artists</string>
 </resources>

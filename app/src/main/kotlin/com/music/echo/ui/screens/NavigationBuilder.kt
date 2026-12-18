@@ -735,6 +735,13 @@ fun NavGraphBuilder.navigationBuilder(
         }
     }
 
+    // Row 1684: «Mi gusto», reached from Ajustes ▸ Contenido ▸ Inicio y descubrimiento.
+    composable("settings/content/my_taste") {
+        AuraSettingsPaneFrame(navController, it) {
+            iad1tya.echo.music.ui.screens.settings.MyTasteScreen(navController, scrollBehavior)
+        }
+    }
+
     composable("settings/ai") {
         AuraSettingsPaneFrame(navController, it) {
             AiSettings(navController, scrollBehavior)

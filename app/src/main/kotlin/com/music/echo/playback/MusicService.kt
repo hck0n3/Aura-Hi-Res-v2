@@ -7313,7 +7313,8 @@ class MusicService :
 
     internal suspend fun tasteProfile(): iad1tya.echo.music.reco.TasteProfile? {
         val now = System.currentTimeMillis()
-        cachedTaste?.let { if (now - cachedTasteAt < 5 * 60_000L && cachedTasteAt > iad1tya.echo.music.reco.QuickSkipLog.clearedAtMs && cachedTasteAt > tasteInvalidatedAt) return it }
+        // Row 1684: a pin or a «Olvidar» in «Mi gusto» rebuilds it too.
+        cachedTaste?.takeIf { cachedTasteAt > iad1tya.echo.music.reco.ArtistTasteEdits.changedAtMs }?.let { if (now - cachedTasteAt < 5 * 60_000L && cachedTasteAt > iad1tya.echo.music.reco.QuickSkipLog.clearedAtMs && cachedTasteAt > tasteInvalidatedAt) return it }
         return runCatching {
             val events = withContext(Dispatchers.IO) { database.recentEventsWithSong(3000).first() }
             val library = withContext(Dispatchers.IO) {
@@ -7346,8 +7347,10 @@ class MusicService :
             val softLikes = withContext(Dispatchers.IO) {
                 runCatching { iad1tya.echo.music.reco.SoftLikeLog.read(this@MusicService) }.getOrDefault(emptyList())
             }
+            // Row 1684: the artists pinned or forgotten in «Mi gusto».
+            val tasteEdits = withContext(Dispatchers.IO) { iad1tya.echo.music.reco.ArtistTasteEdits.read(this@MusicService) }
             withContext(Dispatchers.Default) {
-                iad1tya.echo.music.reco.AffinityEngine.buildProfile(events, disliked, artistGenres = genres, onboardingGenres = onboarding, librarySongs = library, followedArtists = followed, externalArtistWeights = listenBrainz, quickSkips = quickSkips, dislikedSongs = dislikedSongs, softLikes = softLikes)
+                iad1tya.echo.music.reco.AffinityEngine.buildProfile(events, disliked, artistGenres = genres, onboardingGenres = onboarding, librarySongs = library, followedArtists = followed, externalArtistWeights = listenBrainz, quickSkips = quickSkips, dislikedSongs = dislikedSongs, softLikes = softLikes, tasteEdits = tasteEdits)
             }.also {
                 // Row 1218 review: a build whose coroutine was cancelled is never cached (its inner reads may have come back empty).
                 if (!kotlinx.coroutines.currentCoroutineContext().isActive) throw CancellationException("taste build cancelled")

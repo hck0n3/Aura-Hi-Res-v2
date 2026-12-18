@@ -229,6 +229,7 @@ Todas en `app/src/main/kotlin/com/music/echo/ui/screens/NavigationBuilder.kt`.
 | 69 | `settings/commits` | `CommitScreen` | `:548` | ⚠️ **NO — ruta muerta** |
 | 70 | `ambient_mode` | `AmbientModeScreen` | `:553` | sí (menú de la cola) |
 | 71 | `settings/content/hidden` | `HiddenItemsScreen` («Ocultos», fila 811) | `:439` | sí (Ajustes > Contenido > Inicio y descubrimiento) |
+| 71a | `settings/content/my_taste` | `MyTasteScreen` («Mi gusto», fila 1684) | NavigationBuilder | sí (Ajustes > Contenido > Inicio y descubrimiento; en pantalla ancha, en el panel derecho) |
 | 71b | `settings/cloud` | `ui/screens/settings/CloudAccountsScreen.kt` `CloudAccountsScreen` («Nube (OneDrive y Dropbox)», fila 890) | NavigationBuilder | sí (Ajustes ▸ Cuentas y sincronización; en pantalla ancha, en el panel derecho) |
 | 71c | `cloud_library` | `ui/newui/AuraCloudLibraryScreen.kt` `CloudLibraryScreenHost` («Nube» de Biblioteca, fila 1212) | NavigationBuilder | sí (Biblioteca ▸ atajo «Nube», tras «Local») |
 
@@ -3428,6 +3429,7 @@ Las cuatro pantallas donde viven los ajustes de letras se enlazan entre sí; **n
 | **Descubrimiento semanal** — desc. «Una lista en Inicio y en tu Biblioteca con unas 30 canciones que aún no conoces, renovada cada lunes…» *(NUEVO 2026-12-03)* | Ajustes > Contenido | ContentSettings.kt:1602 | conmutador (por defecto ON) | rara | siempre; apagado quita el estante de Inicio y la lista de la Biblioteca (`WeeklyDiscoveryWorker.showInLibrary`, sin borrar sus canciones); al encenderlo la lista vuelve y lanza `WeeklyDiscoveryWorker.runNow(force = false)` |
 | **Actualizar ahora** — desc. «Vuelve a crear la lista de esta semana en segundo plano.» *(NUEVO 2026-12-03)* | Ajustes > Contenido | ContentSettings.kt:1627 | acción secundaria | rara | deshabilitado con «Descubrimiento semanal» apagado |
 | **Guardar en mi Biblioteca los estrenos de los artistas que sigo** — desc. «Cuando un artista que sigues saca un álbum o sencillo nuevo, se guarda en tu Biblioteca. No quita nada ni repite lo que ya tienes. Con «Ahorro de datos», espera al Wi-Fi.» *(NUEVO 2026-12-14, fila 1268)* | Ajustes > Contenido | ContentSettings.kt:1697 (`saveFollowedReleases`) | conmutador (por defecto OFF) | rara | siempre; encendido, cada pasada del radar de Novedades guarda en la Biblioteca (el guardado de «Guardar al estrenarse», sin descargar) los estrenos salidos desde que se encendió; apagado no quita nada de la Biblioteca |
+| **Mi gusto** — desc. «Lo que Aura aprendió de ti, y cómo ajustarlo» *(NUEVO 2026-12-18, fila 1684)* | Ajustes > Contenido | ContentSettings.kt (`SETCONT_MY_TASTE`, justo antes de «Ocultos») | navegación → `settings/content/my_taste` | rara | siempre |
 | **Ocultos** — desc. «Lo que ocultaste con «No me gusta», «No recomendar» o «Menos de esto». Desde aquí lo deshaces» (fila 811) | Ajustes > Contenido | ContentSettings.kt:1279 | navegación → `settings/content/hidden` | rara | siempre |
 | **Artistas favoritos** — desc. «Elige artistas para afinar tu inicio y tus recomendaciones» *(NUEVO 2026-11-25, fila 871: antes solo era el paso 1 de la bienvenida)* | Ajustes > Contenido | ContentSettings.kt:1367 | navegación → `onboarding_artists` | rara | siempre |
 | **Géneros que te gustan** — desc. «Opcional: ayuda a afinar tus recomendaciones» *(NUEVO 2026-11-25, fila 871: antes solo era el paso 2 de la bienvenida)* | Ajustes > Contenido | ContentSettings.kt:1373 | navegación → `onboarding_genres` | rara | siempre |
@@ -3441,6 +3443,17 @@ el nombre que tiene la base local o, si no lo tiene, el identificador con la not
 identificador»; a la derecha, el botón **Deshacer** (quita solo esa entrada; en una canción con «No me gusta» también quita el
 pulgar abajo de la cuenta, como el deshacer del reproductor). Sin nada oculto: «No has ocultado nada». Barra superior: título
 «Ocultos» y flecha atrás.
+
+#### Pantalla «Mi gusto» — `settings/content/my_taste` (fila 1684)
+
+Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/MyTasteScreen.kt`. Arriba, una nota («Aprendido en tu móvil de lo
+que escuchas…»); «Leyendo tu gusto…» mientras carga; sin nada aprendido, «Aura aún no conoce tu gusto. Escucha música y vuelve.».
+Grupos de solo lectura, cada uno solo si hay datos: **Estilos** (hasta 6, con su %), **Cuándo escuchas** (mañana / tarde / noche /
+madrugada, %, últimas 4 semanas, desde 10 escuchas), **Dónde escuchas** (en el carro / con audífonos / altavoz o móvil, %, desde 10
+escuchas). Al final, **Artistas** (los que más pesan en el gusto, hasta 15, y todos los fijados arriba; debajo del nombre «Fijado» y/o
+«Menos»): tocar uno abre una ventana con **Fijar / Quitar fijado** (hasta 20), **Poner menos / Dejar de poner menos** (el «Menos de
+esto» del artista, que también se ve y deshace en «Ocultos»), **Olvidar** (con su nota: el historial se queda) y **Cerrar**. Barra
+superior: título «Mi gusto» y flecha atrás. En la TV es la misma página de Ajustes; las filas de artistas se recorren con el mando.
 
 ### Grupo «Otros»
 

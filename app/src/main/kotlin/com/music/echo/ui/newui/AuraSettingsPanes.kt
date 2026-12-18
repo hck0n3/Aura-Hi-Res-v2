@@ -55,6 +55,7 @@ val AURA_SETTINGS_PANE_CHILDREN: Map<String, String> = mapOf(
     "settings/appearance/liquidglass" to "settings/appearance",
     "settings/content/romanization" to "settings/content",
     "settings/content/hidden" to "settings/content",
+    "settings/content/my_taste" to "settings/content",
     "settings/sound/autoeq" to "settings/sound",
     "settings/accounts/subscription_cleanup" to "settings/accounts",
     "settings/accounts/tv_link_receive" to "settings/accounts",
