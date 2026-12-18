@@ -6,6 +6,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import timber.log.Timber
 
 /**
  * Android-facing orchestrator. Persists [LicenseLogic.State] in SharedPreferences and verifies the
@@ -16,6 +17,7 @@ object LicenseManager {
 
     private const val PREFS = "jr_license"
     private const val KEY_SUB = "subscription_key"
+    private const val KEY_SUB_SEALED = "subscription_key_sealed"
     private const val KEY_LAST_VERIFIED = "last_verified_at"
     private const val KEY_DEMO_STARTED = "demo_started_at"
     private const val KEY_LAST_SEEN = "last_seen_at"
@@ -58,11 +60,74 @@ object LicenseManager {
     private fun load(context: Context): LicenseLogic.State {
         val p = prefs(context)
         return LicenseLogic.State(
-            subscriptionKey = p.getString(KEY_SUB, null)?.takeIf { it.isNotBlank() },
+            subscriptionKey = readKey(p),
             lastVerifiedAt = p.getLong(KEY_LAST_VERIFIED, 0L),
             demoStartedAt = p.getLong(KEY_DEMO_STARTED, 0L),
             lastSeenAt = p.getLong(KEY_LAST_SEEN, 0L),
         )
+    }
+
+    /** Last sealed value opened and its key, so the Keystore is asked once per process and not on every [load]. */
+    private var opened: Pair<String, String>? = null
+
+    @Volatile
+    private var vaultIssueLogged = false
+
+    /** Privacy-safe: a fixed sentence plus the failure's class name, never the key. Once per process. */
+    private fun logVaultIssue(what: String) {
+        if (vaultIssueLogged) return
+        vaultIssueLogged = true
+        Timber.tag("License").w("$what (${LicenseKeyVault.lastFailure ?: "unknown"})")
+    }
+
+    /**
+     * Owner order 2026-12-18 («A. Cifrar la clave en el teléfono»): the ONLY reader of the stored key. The sealed copy wins;
+     * if it cannot be opened, the plain copy (if any) is used as always; with neither, null, and the gate asks for the key again
+     * (FIRST_RUN / DEMO_EXPIRED offer «Ya me suscribí»). A plain key from an older version is sealed here once, and its plain copy
+     * is removed only after the sealed value was written and opened back to the same key.
+     */
+    @Synchronized
+    private fun readKey(p: SharedPreferences): String? {
+        val plain = p.getString(KEY_SUB, null)?.takeIf { it.isNotBlank() }
+        val sealed = p.getString(KEY_SUB_SEALED, null)
+        if (sealed != null) {
+            val key = opened?.takeIf { it.first == sealed }?.second
+                ?: LicenseKeyVault.open(sealed)?.takeIf { it.isNotBlank() }?.also { opened = sealed to it }
+            if (key != null) {
+                if (plain == key) p.edit().remove(KEY_SUB).apply()
+                return key
+            }
+            logVaultIssue(if (plain != null) "Sealed license key unreadable, using the plain copy" else "Sealed license key unreadable, asking for it again")
+            return plain
+        }
+        if (plain != null) migrateToSealed(p, plain)
+        return plain
+    }
+
+    private fun migrateToSealed(p: SharedPreferences, plain: String) {
+        val sealed = LicenseKeyVault.seal(plain) ?: return logVaultIssue("Keystore unavailable, license key kept as before")
+        if (!p.edit().putString(KEY_SUB_SEALED, sealed).commit()) return
+        if (p.getString(KEY_SUB_SEALED, null)?.let(LicenseKeyVault::open) != plain) return
+        opened = sealed to plain
+        p.edit().remove(KEY_SUB).commit()
+    }
+
+    /**
+     * The ONLY writer of the stored key. A null key writes nothing: nothing ever clears the key on purpose, and a sealed copy
+     * that cannot be opened right now must not be erased. When the Keystore cannot seal, the key is kept plain as before.
+     */
+    @Synchronized
+    private fun putKey(p: SharedPreferences, editor: SharedPreferences.Editor, key: String?) {
+        if (key == null) return
+        if (opened?.let { it.second == key && it.first == p.getString(KEY_SUB_SEALED, null) } == true) return
+        val sealed = LicenseKeyVault.seal(key)
+        if (sealed != null) {
+            editor.putString(KEY_SUB_SEALED, sealed).remove(KEY_SUB)
+            opened = sealed to key
+        } else {
+            editor.putString(KEY_SUB, key).remove(KEY_SUB_SEALED)
+            logVaultIssue("Keystore unavailable, license key kept as before")
+        }
     }
 
     /** Key + purchase email when BOTH are stored, else null. Read-only: lets device sync pair the buyer's devices on its own (row 531). */
@@ -113,8 +178,9 @@ object LicenseManager {
     }
 
     private fun save(context: Context, state: LicenseLogic.State) {
-        prefs(context).edit()
-            .putString(KEY_SUB, state.subscriptionKey)
+        val p = prefs(context)
+        p.edit()
+            .also { putKey(p, it, state.subscriptionKey) }
             .putLong(KEY_LAST_VERIFIED, state.lastVerifiedAt)
             .putLong(KEY_DEMO_STARTED, state.demoStartedAt)
             .putLong(KEY_LAST_SEEN, state.lastSeenAt)
