@@ -76,7 +76,6 @@ class SoftLikeWiringTest {
         assertTrue(volume.contains("SoftLikeLog.isUserVolumeRaise("))
         // Fresh review: a new output's level is never a raise; the app's own seeks (Listen Together, the repeat-all wrap) are no replay;
         // «Pausar historial de escucha» stops every soft like.
-        val service = File(root, "app/src/main/kotlin/com/music/echo/playback/MusicService.kt").readText()
         assertTrue(service.split("lastDeviceVolumeSeen = -1 // row 1675 review").size == 3)
         assertTrue(service.contains("appRepeatAllWrapPending = true // row 1675 review"))
         assertTrue(service.contains("if (!appWrap && internalSeekDepth == 0 && iad1tya.echo.music.reco.SoftLikeLog.isUserReplay("))
