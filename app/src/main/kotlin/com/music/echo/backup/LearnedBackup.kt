@@ -35,6 +35,7 @@ object LearnedBackup {
         "deezer_related",             // DeezerRelated
         "song_chain_memory",          // SongChainMemory — the songs the user puts after a song (row 1676)
         "route_taste",                // RouteTaste — what he plays or skips per kind of output (row 1677)
+        "home_impressions",           // HomeImpressions — what Inicio showed often and he never touched (row 1678)
     )
 
     /** Files in the owner's files dir, as `learned/<name>` in the backup. */

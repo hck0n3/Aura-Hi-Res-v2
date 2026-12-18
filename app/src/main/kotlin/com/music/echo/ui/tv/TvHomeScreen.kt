@@ -144,6 +144,22 @@ internal fun TvHomeScreen(
         viewModel.reloadFeedIfStale()
         onPauseOrDispose { }
     }
+    // Row 1678 (owner 2026-12-18, «Inicio que no se repite»), as on the phone: a new visit on each return, the free shelves rotate by
+    // today's date, and what was shown often and never touched is read once per visit, off the main thread.
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var homeDay by remember { mutableStateOf(java.time.LocalDate.now().toEpochDay()) }
+    var homeVisit by remember { mutableStateOf(0) }
+    var sunkIds by remember { mutableStateOf(emptySet<String>()) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        iad1tya.echo.music.reco.HomeImpressions.newVisit()
+        homeDay = java.time.LocalDate.now().toEpochDay()
+        homeVisit++
+        onPauseOrDispose { }
+    }
+    LaunchedEffect(homeVisit) {
+        sunkIds = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { iad1tya.echo.music.reco.HomeImpressions.sunkNow(context) }
+    }
+    LaunchedEffect(mediaMetadata?.id) { iad1tya.echo.music.reco.HomeImpressions.tapped(context, mediaMetadata?.id) }
     LaunchedEffect(selectedChip) {
         val chip = selectedChip
         if (chip != null) playerConnection.setActiveMood(params = chip.endpoint?.params, title = chip.title)
@@ -170,7 +186,7 @@ internal fun TvHomeScreen(
     val homeSections = remember(
         randomizeHomeOrder, randomSeed, tasteOnlyHome, homeMode, perfOn, ytmShelves, keepListening, newFromArtists, dailyMixes,
         genreMix, similarRecommendations, forgottenFavorites, monthTop, pinnedPodcasts, accountPlaylists,
-        communityPlaylists, homePage?.sections, explorePage?.moodAndGenres, seasonalShelf,
+        communityPlaylists, homePage?.sections, explorePage?.moodAndGenres, seasonalShelf, homeDay,
     ) {
         val used = ytmShelves?.usedSections.orEmpty()
         val hasDiscover = if (homeMode == AuraHomeMode.TASTE) {
@@ -195,12 +211,15 @@ internal fun TvHomeScreen(
             homePageSectionIndexes = homePage?.sections.orEmpty().indices.filter { it !in used },
             hasMoodAndGenres = explorePage?.moodAndGenres != null,
             hasSeasonal = !seasonalShelf?.playlists.isNullOrEmpty(),
-        )
+        ).let { sections ->
+            // Row 1678: the free shelves change order once a day; «Orden aleatorio» keeps its own.
+            if (randomizeHomeOrder) sections else iad1tya.echo.music.ui.screens.HomeShelfRotation.rotate(sections, homeDay)
+        }
     }
     val feed = remember(
         homeSections, pins, ytmShelves, quickPicks, timeOfDayMix, aiRecommendedSongs, recentlyPlayed,
         keepListening, newFromArtists, dailyMixes, genreMix, similarRecommendations, forgottenFavorites, monthTop,
-        accountPlaylists, communityPlaylists, homePage?.sections, perfOn, seasonalShelf, homeMode,
+        accountPlaylists, communityPlaylists, homePage?.sections, perfOn, seasonalShelf, homeMode, sunkIds,
     ) {
         buildAuraHomeFeed(
             sections = homeSections,
@@ -223,6 +242,7 @@ internal fun TvHomeScreen(
             perfOn = perfOn,
             seasonal = seasonalShelf?.playlists,
             tasteDiscoverOnly = homeMode == AuraHomeMode.TASTE,
+            sunk = sunkIds,
         )
     }
 
@@ -334,6 +354,7 @@ internal fun TvHomeScreen(
                                 auraPlaySeasonalList(playerConnection, yt)
                             } else {
                                 ActionLog.tap(ActionId.TV_HOME_ITEM)
+                                iad1tya.echo.music.reco.HomeImpressions.tapped(context, yt.id) // Row 1678
                                 actions.openYt(yt)
                             }
                         },
@@ -342,6 +363,7 @@ internal fun TvHomeScreen(
                 }
                 if (seeAll != null) item(key = "see_all") { TvSeeAllCard(onClick = seeAll) }
             }
+            iad1tya.echo.music.ui.newui.AuraHomeShownEffect(homeVisit, list.map { it.id })
         }
     }
     val songShelf: LazyListScope.(String, String, List<Song>, (() -> Unit)?) -> Unit = { key, title, songs, seeAll ->
@@ -364,6 +386,7 @@ internal fun TvHomeScreen(
                 }
                 if (seeAll != null) item(key = "see_all") { TvSeeAllCard(onClick = seeAll) }
             }
+            iad1tya.echo.music.ui.newui.AuraHomeShownEffect(homeVisit, songs.map { it.id })
         }
     }
 
@@ -542,11 +565,12 @@ internal fun TvHomeScreen(
                                                 tile = tile,
                                                 memory = memory,
                                                 onFocused = { focus.value = tile; chosen = true },
-                                                onClick = { ActionLog.tap(ActionId.TV_HOME_ITEM); actions.openLocal(li) },
+                                                onClick = { ActionLog.tap(ActionId.TV_HOME_ITEM); iad1tya.echo.music.reco.HomeImpressions.tapped(context, li.id); actions.openLocal(li) },
                                                 onLongClick = { ActionLog.tap(ActionId.TV_HOME_ITEM_MENU); actions.menuLocal(li) },
                                             )
                                         }
                                     }
+                                    iad1tya.echo.music.ui.newui.AuraHomeShownEffect(homeVisit, local.map { it.id })
                                 }
                             }
                         }

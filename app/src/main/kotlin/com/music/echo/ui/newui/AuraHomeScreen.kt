@@ -385,6 +385,23 @@ fun AuraHomeScreen(
         onPauseOrDispose { }
     }
 
+    // Row 1678 (owner 2026-12-18, «Inicio que no se repite»): each return to Inicio is a new visit (each item counts once as shown),
+    // the free shelves rotate by today's date, and what was shown often and never touched is read once per visit (off the main thread).
+    var homeDay by remember { mutableLongStateOf(java.time.LocalDate.now().toEpochDay()) }
+    var homeVisit by remember { mutableStateOf(0) }
+    var sunkIds by remember { mutableStateOf(emptySet<String>()) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        iad1tya.echo.music.reco.HomeImpressions.newVisit()
+        homeDay = java.time.LocalDate.now().toEpochDay()
+        homeVisit++
+        onPauseOrDispose { }
+    }
+    LaunchedEffect(homeVisit) {
+        sunkIds = withContext(Dispatchers.IO) { iad1tya.echo.music.reco.HomeImpressions.sunkNow(context) }
+    }
+    // Row 1678: a song that starts while Inicio is on screen was played from it.
+    LaunchedEffect(mediaMetadata?.id) { iad1tya.echo.music.reco.HomeImpressions.tapped(context, mediaMetadata?.id) }
+
     // Owner 2026-12-03: the «Tu año en Aura» chip of the chips row, while the recap banner's window is open (hidden banner or not).
     val wrappedChipYear = rememberAuraWrappedChipYear()
     val (aiRecsEnabled) = rememberPreference(AiRecommendedPlaylistKey, true)
@@ -400,7 +417,7 @@ fun AuraHomeScreen(
     val homeSections = remember(
         randomizeHomeOrder, randomSeed, tasteOnlyHome, homeMode, perfOn, ytmShelves, keepListening, newFromArtists, dailyMixes,
         genreMix, similarRecommendations, forgottenFavorites, monthTop, pinnedPodcasts, accountPlaylists,
-        communityPlaylists, homePage?.sections, explorePage?.moodAndGenres, seasonalShelf, newHome,
+        communityPlaylists, homePage?.sections, explorePage?.moodAndGenres, seasonalShelf, newHome, homeDay,
     ) {
         val used = ytmShelves?.usedSections.orEmpty()
         // TASTE («Solo mi gusto»): Descubre is only the taste fallback («Similares a…»), never YTM leftover shelves.
@@ -429,6 +446,9 @@ fun AuraHomeScreen(
         ).let { sections ->
             // Row 1031 (owner 2026-12-09): the new design follows BitChord's order; «Orden aleatorio» still shuffles it.
             if (newHome && !randomizeHomeOrder) auraBitChordHomeOrder(sections) else sections
+        }.let { sections ->
+            // Row 1678: the free shelves change order once a day; «Orden aleatorio» keeps its own.
+            if (randomizeHomeOrder) sections else iad1tya.echo.music.ui.screens.HomeShelfRotation.rotate(sections, homeDay)
         }
     }
 
@@ -438,7 +458,7 @@ fun AuraHomeScreen(
     val feed = remember(
         homeSections, pins, ytmShelves, quickPicks, timeOfDayMix, aiRecommendedSongs, recentlyPlayed,
         keepListening, newFromArtists, dailyMixes, genreMix, similarRecommendations, forgottenFavorites, monthTop,
-        accountPlaylists, communityPlaylists, homePage?.sections, perfOn, seasonalShelf, homeMode,
+        accountPlaylists, communityPlaylists, homePage?.sections, perfOn, seasonalShelf, homeMode, sunkIds,
     ) {
         buildAuraHomeFeed(
             sections = homeSections,
@@ -461,6 +481,7 @@ fun AuraHomeScreen(
             perfOn = perfOn,
             seasonal = seasonalShelf?.playlists,
             tasteDiscoverOnly = homeMode == AuraHomeMode.TASTE,
+            sunk = sunkIds,
         )
     }
     val heroCarouselSongs = feed.hero
@@ -590,6 +611,7 @@ fun AuraHomeScreen(
     }
     val openYtItem: (YTItem) -> Unit = { item ->
         ActionLog.tap(ActionId.HOME_ITEM)
+        iad1tya.echo.music.reco.HomeImpressions.tapped(context, item.id) // Row 1678
         when (item) {
             is SongItem -> playerConnection.playQueue(
                 YouTubeQueue(item.endpoint ?: WatchEndpoint(videoId = item.id), item.toMediaMetadata()),
@@ -1078,6 +1100,7 @@ fun AuraHomeScreen(
                 // was played recently (row 405: Inicio never opens without its hero).
                 if (!heroCarouselSongs.isNullOrEmpty()) {
                     item(key = "aura_quick_picks", contentType = "aura_quick_picks") {
+                        AuraHomeShownEffect(homeVisit, heroCarouselSongs.map { it.id })
                         val heroIsRecents = feed.heroKind == AuraHeroKind.RECENTS
                         val forYouTitle = when (feed.heroKind) {
                             AuraHeroKind.RECENTS -> stringResource(R.string.home_recently_played)
@@ -1243,6 +1266,7 @@ fun AuraHomeScreen(
                             val listenAgain = feed.keepListeningYt
                             if (listenAgain != null) {
                                 item(key = "aura_keep_listening", contentType = "aura_keep_listening") {
+                                    AuraHomeShownEffect(homeVisit, listenAgain.map { it.id })
                                     Column(Modifier.animateItem()) {
                                         AuraSectionHeader(title = stringResource(if (newHome) R.string.home_bc_listen_again else R.string.keep_listening))
                                         // Row 1055: BitChord's lead shelf (HomeScreen.kt `RecentShelf`): rows, four to a column.
@@ -1287,6 +1311,7 @@ fun AuraHomeScreen(
                             } else {
                                 feed.keepListeningLocal?.let { items ->
                                     item(key = "aura_keep_listening", contentType = "aura_keep_listening") {
+                                        AuraHomeShownEffect(homeVisit, items.map { it.id })
                                         val klTitle = stringResource(if (newHome) R.string.home_bc_listen_again else R.string.keep_listening)
                                         Column(Modifier.animateItem()) {
                                             // Albums, playlists and artists only (no single songs): nothing to «play all».
@@ -1318,6 +1343,7 @@ fun AuraHomeScreen(
                                                         isActive = item.id == mediaMetadata?.id,
                                                         isPlaying = isPlaying,
                                                         onClick = {
+                                                            iad1tya.echo.music.reco.HomeImpressions.tapped(context, item.id) // Row 1678
                                                             when (item) {
                                                                 is Song -> playSong(item)
                                                                 is Album -> navController.navigateOnce("album/${item.id}")
@@ -1361,6 +1387,7 @@ fun AuraHomeScreen(
                                                                 isActive = item.id == mediaMetadata?.id,
                                                                 isPlaying = isPlaying,
                                                                 onClick = {
+                                                                    iad1tya.echo.music.reco.HomeImpressions.tapped(context, item.id) // Row 1678
                                                                     when (item) {
                                                                         is Song -> playSong(item)
                                                                         is Album -> navController.navigateOnce("album/${item.id}")
@@ -1418,6 +1445,7 @@ fun AuraHomeScreen(
                                 feed.newFromArtists
                             })?.let { releases ->
                                 item(key = "aura_new_from_artists", contentType = "aura_new_from_artists") {
+                                    AuraHomeShownEffect(homeVisit, releases.map { it.id })
                                     Column(Modifier.animateItem()) {
                                         AuraSectionHeader(title = stringResource(R.string.home_new_from_artists))
                                         AuraShelf {
@@ -1444,6 +1472,7 @@ fun AuraHomeScreen(
                             val feedMixes = if (topPickMixIds.isEmpty()) feed.mixesYt else feed.mixesYt?.filter { it.id !in topPickMixIds }?.takeIf { it.isNotEmpty() }
                             if (feedMixes != null) {
                                 item(key = "aura_mixes", contentType = "aura_mixes") {
+                                    AuraHomeShownEffect(homeVisit, feedMixes.map { it.id })
                                     Column(Modifier.animateItem()) {
                                         AuraSectionHeader(title = stringResource(if (newHome) R.string.home_bc_mixed_for_you else R.string.home_your_mixes))
                                         AuraGroupedYtItemShelves(
@@ -1464,6 +1493,7 @@ fun AuraHomeScreen(
                                     val genreShelf = localMix.genre
                                     if (mix != null) {
                                         item(key = "aura_daily_mix_${localMix.dailyIndex}", contentType = "aura_daily_mix") {
+                                            AuraHomeShownEffect(homeVisit, mix.items.map { it.recommendation.id })
                                             val title = stringResource(R.string.home_daily_mix, localMix.dailyIndex + 1)
                                             val seedLine = stringResource(
                                                 R.string.daily_discover_because_you_listen_to,
@@ -1529,6 +1559,7 @@ fun AuraHomeScreen(
                                         }
                                     } else if (genreShelf != null) {
                                         item(key = "aura_genre_mix", contentType = "aura_genre_mix") {
+                                            AuraHomeShownEffect(homeVisit, genreShelf.songs.map { it.id })
                                             val mix = genreShelf
                                             val mixTitle = stringResource(R.string.home_genre_mix, mix.genre)
                                             Column(Modifier.animateItem()) {
@@ -1569,6 +1600,7 @@ fun AuraHomeScreen(
                             val season = seasonalShelf?.season
                             if (lists != null && season != null) {
                                 item(key = "aura_seasonal", contentType = "aura_seasonal") {
+                                    AuraHomeShownEffect(homeVisit, lists.map { it.id })
                                     Column(Modifier.animateItem()) {
                                         AuraSectionHeader(title = stringResource(auraSeasonTitle(season)))
                                         AuraGroupedYtItemShelves(
@@ -1590,6 +1622,7 @@ fun AuraHomeScreen(
                         HomeSection.Discover -> {
                             if (feed.discoverYt.isNotEmpty()) {
                                 item(key = "aura_discover", contentType = "aura_discover") {
+                                    AuraHomeShownEffect(homeVisit, feed.discoverYt.flatten().map { it.id })
                                     Column(Modifier.animateItem()) {
                                         AuraSectionHeader(title = stringResource(R.string.home_discover))
                                         feed.discoverYt.forEach { shelf ->
@@ -1609,6 +1642,7 @@ fun AuraHomeScreen(
                             } else {
                                 feed.discoverLocal.forEachIndexed { index, recommendation ->
                                     item(key = "aura_similar_$index", contentType = "aura_similar") {
+                                        AuraHomeShownEffect(homeVisit, recommendation.items.map { it.id })
                                         // Only offer a destination that exists — a song with no album falls
                                         // back to its artist; with neither, the header is not clickable.
                                         val similarDest: String? = when (val t = recommendation.title) {
@@ -1659,6 +1693,7 @@ fun AuraHomeScreen(
                         HomeSection.ForgottenFavorites -> {
                             feed.forgotten?.let { favorites ->
                                 item(key = "aura_forgotten_favorites", contentType = "aura_forgotten_favorites") {
+                                    AuraHomeShownEffect(homeVisit, favorites.map { it.id })
                                     val title = stringResource(R.string.forgotten_favorites)
                                     val distinctFavorites = remember(favorites) { favorites.distinctBy { it.id } }
                                     val visibleFavorites = if (forgottenExpanded) {
@@ -1722,6 +1757,7 @@ fun AuraHomeScreen(
                         HomeSection.MonthTop -> {
                             feed.monthTop?.let { shown ->
                                 item(key = "aura_home_month_top", contentType = "aura_home_month_top") {
+                                    AuraHomeShownEffect(homeVisit, shown.map { it.id })
                                     val monthTitle = stringResource(R.string.home_on_repeat)
                                     Column(Modifier.animateItem()) {
                                         AuraSectionHeader(
@@ -1799,6 +1835,7 @@ fun AuraHomeScreen(
                         HomeSection.FromTheCommunity -> {
                             feed.community?.let { playlists ->
                                 item(key = "aura_community", contentType = "aura_community") {
+                                    AuraHomeShownEffect(homeVisit, playlists.map { it.playlist.id })
                                     Column(Modifier.animateItem()) {
                                         AuraSectionHeader(title = stringResource(R.string.from_the_community))
                                         LazyRow(
@@ -1838,6 +1875,7 @@ fun AuraHomeScreen(
                             val sectionData = homePage?.sections?.getOrNull(section.index)
                             if (shelfItems != null && sectionData != null) {
                                 item(key = "aura_yt_section_${section.index}", contentType = "aura_yt_section") {
+                                    AuraHomeShownEffect(homeVisit, shelfItems.map { it.id })
                                     val sectionSongs = shelfItems.filterIsInstance<SongItem>()
                                     val isSongsOnly = shelfItems.all { it is SongItem }
                                     // Video tracks need the 16:9 typed shelf — not the compact song rows.
@@ -2212,8 +2250,11 @@ internal fun buildAuraHomeFeed(
     perfOn: Boolean,
     seasonal: List<PlaylistItem>? = null,
     tasteDiscoverOnly: Boolean = false,
+    /** Row 1678: shown often and never touched ([iad1tya.echo.music.reco.HomeImpressions]): last in their shelf, never hidden. */
+    sunk: Set<String> = emptySet(),
 ): AuraHomeFeed {
     val shown = iad1tya.echo.music.viewmodels.AuraHomeShown()
+    shown.sunk = sunk
     shown.markAll(pins.map { it.id })
 
     var heroKind = AuraHeroKind.FOR_YOU
@@ -2306,6 +2347,13 @@ internal fun buildAuraHomeFeed(
         pins = pins,
         seasonal = seasonalShown,
     )
+}
+
+/** Row 1678: the items of a shelf Inicio composed, counted once per [visit] (on composition, never per frame). */
+@Composable
+internal fun AuraHomeShownEffect(visit: Int, ids: List<String>) {
+    val context = LocalContext.current
+    LaunchedEffect(visit, ids) { iad1tya.echo.music.reco.HomeImpressions.shown(context, ids) }
 }
 
 // ── Home-local pieces ─────────────────────────────────────────────────────────────────────────────

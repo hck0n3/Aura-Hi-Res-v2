@@ -7727,3 +7727,10 @@ abre la fila «Pedir música» de Inicio B (fila 1123).
 | Elemento | Dónde | Qué cambia |
 |---|---|---|
 | Estante **«En repetición»** (en inglés «On repeat»; antes «Lo más escuchado este mes») | Inicio (teléfono, ambos diseños, y TV), en el mismo sitio y con la misma clave de sección (`HomeSection.MonthTop`, `aura_home_month_top`) | Las canciones que repites en los últimos 30 días, ordenadas por escuchas completas, repeticiones, «Me gusta» y lo recientes que son (antes, por minutos sumados); una canción oída una sola vez no sale; sin «No me gusta» / «No recomendar» ni vídeos ocultos. Hasta 25 (antes 12). Mismos toques: tocar una reproduce la lista en su orden desde ella, «Reproducir todo» y pulsación larga → menú. Se calcula al cargar o actualizar Inicio, no en vivo. La baldosa «Top» del Acceso rápido sigue tomando de aquí su portada |
+
+## Anexo 2026-12-18 (fila 1678): «Inicio que no se repite» — orden del dueño (no se quitó ni se ocultó nada)
+
+| Elemento | Dónde | Qué cambia |
+|---|---|---|
+| Orden de los estantes libres (Tus mixes, Descubre, Favoritos olvidados, En repetición, Tus podcasts, listas de la cuenta) | Inicio (teléfono, ambos diseños, y TV) | Cambia una vez al día y es el mismo todo el día. «Seguir escuchando», «Estado de ánimo y géneros», «Novedades de tus artistas», la comunidad y los estantes del feed siguen en su sitio; el estacional sigue tras «Tus mixes». Con «Orden aleatorio» encendido manda ese orden. |
+| Elementos de cada estante | Inicio (teléfono y TV) | Lo que Inicio mostró 5 veces en 3 días distintos sin que lo tocaras pasa al final de su estante (sigue ahí). Tocarlo lo devuelve a su sitio. |

@@ -107,6 +107,12 @@ internal const val AURA_HOME_MIN_SHELF = 3
 internal class AuraHomeShown {
     private val ids = HashSet<String>()
 
+    /**
+     * Row 1678: what Inicio showed often and the user never touched ([iad1tya.echo.music.reco.HomeImpressions]). [claim] picks the
+     * same items as without it and only puts these last in their shelf.
+     */
+    var sunk: Set<String> = emptySet()
+
     operator fun contains(id: String): Boolean = id in ids
 
     /** Marks ids as shown without any size rule (what the user pinned himself). */
@@ -131,7 +137,7 @@ internal class AuraHomeShown {
         }
         if (out.size < min) return null
         ids.addAll(mine)
-        return out
+        return iad1tya.echo.music.reco.HomeImpressions.sinkLast(out, sunk, idOf)
     }
 }
 
