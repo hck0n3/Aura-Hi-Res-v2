@@ -7481,7 +7481,11 @@ class MusicService :
         val tailArtists = ((anchor - 1)..anchor).filter { it in 0 until count }.mapNotNull { i ->
             runCatching { player.getMediaItemAt(i).metadata?.artists?.firstOrNull()?.name?.lowercase() }.getOrNull()
         }
-        return LiveQueueSnapshot(ids, keys, tailArtists)
+        // Row 1682: the tempos «Transición DJ» already measured (at most DjMixState.MAX_FACTS; iterating never reorders its LRU).
+        val tempos = HashMap<String, Double>()
+        if (djMix.factsLoaded) for ((id, f) in djMix.facts) QueueEnergy.tempoOf(f.bpmA, f.bpmZ)?.let { tempos[id] = it }
+        val tailId = anchor.takeIf { it in 0 until count }?.let { i -> runCatching { player.getMediaItemAt(i).mediaId }.getOrNull() }
+        return LiveQueueSnapshot(ids, keys, tailArtists, tailId, tempos)
     }
 
     /**
@@ -7825,7 +7829,7 @@ class MusicService :
             val freshKey = k == null || batchKeys.add(k)
             freshId && freshKey
         }
-        val unheard = if (usePattern && patternLane != null && patternContextArtist != null && ctxProfile != null) {
+        val shaped = if (usePattern && patternLane != null && patternContextArtist != null && ctxProfile != null) {
             // The pattern does its own artist spacing inside each lane (same 2-slot window), so the generic
             // spacing pass is not stacked on top of it — that pass would swap songs ACROSS lanes and undo
             // exactly the order being built here.
@@ -7861,6 +7865,26 @@ class MusicService :
             }
         } else {
             RadioQueueShaping.spacedByArtist(rankedUnheard, queued?.tailArtists.orEmpty())
+        }
+        // Row 1682 (owner 2026-12-18, «Cola con energía suave»): last, only on the infinite queue's own batches (never a page already
+        // ordered by its queue, a list he chose or the collection's pattern), a bounded pass so the measured tempos do not jump, and
+        // slower first at night. Only tempos «Transición DJ» already measured (captured on the player thread); unknown ones keep their place.
+        val energyTempos = queued?.tempos.orEmpty()
+        val unheard = if (strictNoRepeat && !keepOrder && !usePattern && energyTempos.isNotEmpty()) {
+            val night = QueueEnergy.isNight(java.time.LocalTime.now().hour)
+            val smooth = QueueEnergy.arrange(
+                items = shaped,
+                tempoOf = { mi -> energyTempos[mi.mediaId] },
+                artistOf = { mi -> mi.metadata?.artists?.firstOrNull()?.name?.lowercase() },
+                leadingArtists = queued?.tailArtists.orEmpty(),
+                previousTempo = queued?.tailId?.let { energyTempos[it] },
+                night = night,
+            )
+            // Counts only (AGENTS.md rule 4).
+            if (smooth.known >= 2) Timber.tag(TAG).i("QUEUE energy reordered=%d known=%d night=%b", smooth.moved, smooth.known, night)
+            smooth.items
+        } else {
+            shaped
         }
         // No fresh candidates left? Fall back to the ordered already-heard tail rather than dead-ending.
         val heardTail = keyed.filter { it.third }.sortedBy { it.second }.map { it.first }
