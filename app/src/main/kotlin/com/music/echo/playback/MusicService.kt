@@ -6635,14 +6635,11 @@ class MusicService :
                 } else {
                     iad1tya.echo.music.reco.LiveVersion.Mode.STUDIO
                 }
-                val kept = iad1tya.echo.music.reco.LiveVersion.keep(
-                    tappedMode,
-                    tail.filterNot { it.isHeardForSmartQueue(null) }.filter { item ->
-                        val key = item.noRepeatLookupKey()
-                        item.mediaId !in seenIds && (key == null || key !in seenKeys) &&
-                            seenIds.add(item.mediaId) && (key == null || seenKeys.add(key))
-                    },
-                ) { it.isLiveRecording() }
+                val kept = tail.filterNot { it.isHeardForSmartQueue(null) }.filter { item ->
+                    val key = item.noRepeatLookupKey()
+                    item.mediaId !in seenIds && (key == null || key !in seenKeys) &&
+                        seenIds.add(item.mediaId) && (key == null || seenKeys.add(key))
+                }.let { fresh -> iad1tya.echo.music.reco.LiveVersion.keep(tappedMode, fresh) { it.isLiveRecording() } }
                 if (kept.isEmpty() && tail.isNotEmpty()) heardFilterEmptiedGeneration = myGeneration
                 if (kept.size == tail.size) laneStatus else laneStatus.copy(items = laneStatus.items.subList(0, split) + kept)
             } else {

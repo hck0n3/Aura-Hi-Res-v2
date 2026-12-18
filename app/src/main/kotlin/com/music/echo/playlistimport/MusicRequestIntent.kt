@@ -73,7 +73,7 @@ object MusicRequestIntent {
         "que no tenga", "que no tengan", "que no lleve", "que no lleven", "no incluyas", "no pongas", "no metas",
         "sin nada de", "no quiero nada de", "nada que sea",
         "no me gusta", "no me gustan", "no soporto", "ya no quiero", "no quiero mas", "no mas", "basta de", "harto de", "harta de",
-        "cansado de", "cansada de", "que no haya", "que no suene", "que no suenen", "que no salga", "que no salgan",
+        "cansado de", "cansada de", "que no suene", "que no suenen", "que no salga", "que no salgan",
         "que no aparezca", "que no aparezcan", "sin ningun", "sin ninguna", "do not", "no more", "nao quero", "detesto el",
         "detesto la", "detesto los", "detesto las", "odio el", "odio la", "odio los", "odio las", "olvidate de", "olvidate del",
     )
