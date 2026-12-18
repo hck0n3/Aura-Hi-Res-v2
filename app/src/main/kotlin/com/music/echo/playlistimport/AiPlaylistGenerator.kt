@@ -779,7 +779,13 @@ object AiPlaylistGenerator {
         val askCapMs = if (apiKey.isBlank()) keylessAskCapMs(requestCount) else AI_BUDGET_MS
         val spec = withTimeoutOrNull(askCapMs) {
             AiPlaylistService.generate(prompt, requestCount, provider, apiKey, baseUrl, model)
-                .onFailure { timber.log.Timber.w(it, "AI playlist: AI request failed (keyless=%b)", apiKey.isBlank()) }
+                .onFailure {
+                    timber.log.Timber.w(
+                        "AI playlist: AI request failed (keyless=%b): %s",
+                        apiKey.isBlank(),
+                        iad1tya.echo.music.utils.privacySafeSummary(it),
+                    )
+                }
                 .getOrNull()
         } ?: run {
             // Owner report 2026-09-14 ("dice que fue hecha sin IA"): the reason was never logged.
