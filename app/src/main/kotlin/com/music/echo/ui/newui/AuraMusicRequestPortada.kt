@@ -863,7 +863,7 @@ private fun AuraRequestPortadaOptionOne(
                 color = AuraPalette.OnGround.copy(alpha = 0.8f),
             )
             musicRequestUnderstoodLine(last.understood)?.let { line ->
-                Text(text = line, style = AuraType.MiniArtist, color = AuraPalette.OnGround.copy(alpha = 0.6f), maxLines = 2)
+                Text(text = line, style = AuraType.MiniArtist, color = AuraPalette.OnGround.copy(alpha = 0.6f), maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
             // The filter could not be met in full: said, instead of mixing in silence what does not fit.
             if (last.focusRelaxed && last.focus != MusicRequestFocus.All) {

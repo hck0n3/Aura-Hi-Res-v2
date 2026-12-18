@@ -532,7 +532,7 @@ private fun TvMusicRequestContent(
                                     color = TvColors.OnGround,
                                 )
                                 if (page == 0) iad1tya.echo.music.ui.newui.musicRequestUnderstoodLine(last.understood)?.let { line ->
-                                    Text(text = line, style = TvType.CardSubtitle, color = TvColors.OnGroundMuted, maxLines = 2)
+                                    Text(text = line, style = TvType.CardSubtitle, color = TvColors.OnGroundMuted, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                                 }
                                 // The filter could not be fully met: said, instead of mixing in silence what does not fit.
                                 if (page == 0 && last.focusRelaxed && last.focus != MusicRequestFocus.All) {

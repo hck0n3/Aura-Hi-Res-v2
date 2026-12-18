@@ -1048,7 +1048,7 @@ private fun AuraMusicRequestOptionOne(
             },
         )
         musicRequestUnderstoodLine(last.understood)?.let { line ->
-            Text(text = line, style = AuraType.MiniArtist, color = AuraPalette.OnGroundFaint, maxLines = 2)
+            Text(text = line, style = AuraType.MiniArtist, color = AuraPalette.OnGroundFaint, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
         // El filtro no pudo cumplirse del todo: se dice, en vez de mezclar en silencio lo que no encaja.
         if (last.focusRelaxed && last.focus != MusicRequestFocus.All) {
