@@ -525,11 +525,21 @@ internal fun MusicService.handleUnresolvableSong(mediaId: String?, reason: Strin
     // another link (SameSongTwin) and play that in its place; only without one is it skipped as before.
     val meta = player.currentMediaItem?.takeIf { it.mediaId == mediaId }?.metadata
     // Already found this session: the song stays visible (owner 2026-12-15) and plays from its twin at once.
-    val knownTwin = mediaId?.let { sameSongTwins[it] }
+    // Row 1651: after a restart only the twin's id is known (kept on disk); the same song plays under it with this song's
+    // own title, artists, length and cover, so no network call is needed. A twin that already failed this session is not
+    // taken again, and the dead id joins [sameSongTwinTried] so a search for the twin's own twin never hands it back.
+    val knownTwin = mediaId?.let { id ->
+        sameSongTwins[id]?.toMediaItem() ?: meta?.let { m ->
+            sameSongTwinMemory[id]?.takeIf { it !in sameSongTwinTried }?.let {
+                sameSongTwinTried.add(id)
+                twinMetadata(m, it).toMediaItem()
+            }
+        }
+    }
     if (knownTwin != null && meta != null) {
         iad1tya.echo.music.utils.UnavailableSongs.forgetFailure(mediaId)
-        Timber.tag(TAG).i("SAME_SONG_TWIN id=%s -> %s (known)", mediaId, knownTwin.id)
-        player.replaceMediaItem(player.currentMediaItemIndex, knownTwin.toMediaItem())
+        Timber.tag(TAG).i("SAME_SONG_TWIN id=%s -> %s (known)", mediaId, knownTwin.mediaId)
+        player.replaceMediaItem(player.currentMediaItemIndex, knownTwin)
         player.prepare()
         return
     }
@@ -551,6 +561,8 @@ internal fun MusicService.handleUnresolvableSong(mediaId: String?, reason: Strin
                 // Owner 2026-12-15: only a song that plays from NOWHERE is hidden; this one plays from its twin, even if the
                 // listener has moved on (a later tap then plays the twin at once).
                 sameSongTwins[mediaId] = twin
+                sameSongTwinMemory.put(mediaId, twin.id)
+                scope.launch(Dispatchers.IO) { sameSongTwinMemory.save() }
                 iad1tya.echo.music.utils.UnavailableSongs.forgetFailure(mediaId)
             }
             if (twin != null && stillHere) {
@@ -569,6 +581,20 @@ internal fun MusicService.handleUnresolvableSong(mediaId: String?, reason: Strin
     }
     giveUpUnresolvableSong(mediaId, reason)
 }
+
+/** Row 1651: the twin of [dead] under [twinId], the same song: only what describes the song is kept, nothing of the dead link. */
+internal fun twinMetadata(dead: iad1tya.echo.music.models.MediaMetadata, twinId: String) =
+    iad1tya.echo.music.models.MediaMetadata(
+        id = twinId,
+        title = dead.title,
+        artists = dead.artists,
+        duration = dead.duration,
+        thumbnailUrl = dead.thumbnailUrl,
+        album = dead.album,
+        explicit = dead.explicit,
+        suggestedBy = dead.suggestedBy,
+        smartMixSuggestion = dead.smartMixSuggestion,
+    )
 
 private fun MusicService.giveUpUnresolvableSong(mediaId: String?, reason: String?) {
     val base = getString(R.string.song_unavailable_notice)

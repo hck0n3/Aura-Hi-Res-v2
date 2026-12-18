@@ -1922,6 +1922,8 @@ class MusicService :
     internal val sameSongTwinTried: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     /** The twin found for a dead id this session: a later tap on that id plays it at once, with no new search. */
     internal val sameSongTwins = java.util.concurrent.ConcurrentHashMap<String, com.music.innertube.models.SongItem>()
+    /** Row 1651: the twin's id kept across restarts (ids only), so a known dead id does not search again after a start. */
+    internal val sameSongTwinMemory by lazy { SameSongTwinMemory(filesDir.resolve(SameSongTwinMemory.FILE_NAME)) }
 
     // REFRESH-AHEAD guard: at most ONE background URL renewal per mediaId at a time (see
     // refreshUrlIfNearExpiry). ConcurrentHashMap-backed so the loader thread and the IO coroutine
@@ -4148,6 +4150,7 @@ class MusicService :
         loadSongsBeforeFromHistory()
         scope.launch(Dispatchers.IO) {
             loadPersistedNoRepeat()
+            sameSongTwinMemory.load()
             recentlyPlayedIds()
             everPlayedIds()
             everPlayedKeys()
