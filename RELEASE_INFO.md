@@ -1,8 +1,33 @@
-# Aura Hi-Res v2.0.77-beta1 — Botón «Si deja de sonar», cola inteligente más precisa y Android Auto más estable
+# Aura Hi-Res v2.0.77-beta2 — Aura aprende de ti: «Mi gusto», «¿Por qué suena esta?» y mixes con nombre
 
 Sobre la 2.0.76. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Beta 1 — lo nuevo
+## Beta 2 — lo nuevo
+
+- 1. **«Mi gusto»:** en Ajustes ▸ Contenido ves lo que Aura aprendió de ti (artistas, estilos, horas y dónde escuchas) y puedes fijar, poner menos u olvidar un artista.
+- 2. **¿Por qué suena esta?:** cada canción que añade la cola dice su motivo, como «Porque te gusta Romeo Santos» o «Sueles escuchar a Aventura a esta hora».
+- 3. **«En repetición»:** una sección de Inicio con las canciones que más te gustan de verdad este mes.
+- 4. **Canciones que descansan:** si una canción sonó demasiado esta semana, descansa unos días en Inicio y en los mixes.
+- 5. **Mixes del día con nombre:** por ejemplo «Viernes por la noche: Dembow», según el día y la hora.
+- 6. **Cápsula del tiempo:** «Hace un año escuchabas…» y «Tus favoritas de 2025» en Inicio.
+- 7. **Inicio que no se repite:** lo que ves muchas veces y nunca tocas baja al final, y las secciones cambian de orden cada día.
+- 8. **Aura aprende más de ti:** añadir a una lista, descargar, compartir, abrir la letra, repetir o subir el volumen cuentan como «me gusta».
+- 9. **Tu forma de encadenar canciones:** si después de una canción sueles poner otra, la cola lo aprende.
+- 10. **Gusto según dónde escuchas:** Aura distingue lo que te gusta en el carro, con audífonos o con altavoz.
+- 11. **La cola mira la hora:** sube un poco a los artistas que sueles oír a esa hora.
+- 12. **Cola con energía suave:** el ritmo de las siguientes canciones no salta de golpe.
+- 13. **Dos saltos bastan:** si saltas dos canciones seguidas del mismo estilo, la cola deja de ponerlo en esa sesión.
+- 14. **Artistas en la bienvenida:** al empezar eliges también tus artistas, con sugerencias de los géneros que marcaste.
+- 15. **Aviso de lanzamientos:** te avisa cuando sale algo nuevo de tus artistas (se puede apagar).
+- 16. **Resumen semanal:** el domingo por la tarde, un aviso con tus horas y tus artistas de la semana (se puede apagar).
+- 17. **Cantantes cristianos bien reconocidos:** un artista con 2 o más discos cristianos ya no pasa por secular.
+- 18. **Géneros nuevos:** Aura reconoce estilos que aún no conocía y los mantiene juntos en la cola.
+- 19. **Todo lo aprendido, en tu copia de seguridad:** al restaurar, Aura no tiene que volver a aprender tus gustos.
+- 20. **Botón «Suscribirse» en el reproductor:** cambia de color cuando ya estás suscrito al artista.
+- 21. **Actualizador:** ya no se queda buscando sin respuesta.
+- 22. **Registro más útil:** si la cola se equivoca con la fe de una canción, el registro dice qué fuente lo decidió.
+
+## Beta 1
 
 - 1. **Tu nombre y tu foto vuelven:** el menú de tu foto ya no dice «Guest» cuando tu cuenta sigue conectada.
 - 2. **Botón «Si deja de sonar»:** en el menú de tu foto; aplica todas las reparaciones de Aura, te enseña cada paso y te dice qué hacer si aún no suena.
