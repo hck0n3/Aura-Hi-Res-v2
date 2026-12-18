@@ -621,3 +621,69 @@ this component **is** redistributable with the rest of the repository.
 Source: <https://github.com/MetrolistGroup/innertubex> at commit `e4fb0003ce092beb71f3de464c661bf9f3f54c7f` (v0.11.7, GPL-3.0,
 compatible with Aura's GPL-3.0). Rewritten as plain string code with no Ktor dependency. Same licence as Aura, so this component
 **is** redistributable with the rest of the repository.
+
+---
+
+## On-device audio models for «Similitud por sonido» — ISC (musicnn) and MIT (EfficientAT) (registry row 1691)
+
+| Path | Contents |
+| --- | --- |
+| `app/src/main/assets/models/musicnn.tflite` | musicnn `MSD_musicnn` (style and mood: 50 Last.fm tags and a 200-value embedding), converted to TensorFlow Lite from the original checkpoint, float32 |
+| `app/src/main/assets/models/efficientat.tflite` | EfficientAT `mn05_as` (how it sounds: a 480-value embedding and 527 AudioSet classes), converted to TensorFlow Lite, float16 weights |
+| `app/src/main/assets/licenses/sound-models-NOTICES.txt` | Both notices below, shipped inside the APK with the models |
+
+musicnn: <https://github.com/jordipons/musicnn> at commit `516acb2a0ff5ef73f64547898e018e793152c506`, licence ISC
+(`LICENSE.md`). The repository states no separate licence for the checkpoint it ships; the ISC licence is the only one present.
+
+```
+Copyright (c) Music Technology Group, Universitat Pompeu Fabra 2019. Code developed by Jordi Pons (www.jordipons.me).
+
+Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted, provided that the above copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+```
+
+EfficientAT: <https://github.com/fschmid56/EfficientAT> at commit `a425fdce92572e602a1d5634799bd9f1f2efa806`, weights from its
+release `v0.0.1` (`mn05_as_mAP_443.pt`), licence MIT. The model was trained on AudioSet (Google); its class labels are not shipped.
+
+```
+MIT License
+
+Copyright (c) 2022 Florian Schmid
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+The audio front ends in `app/src/main/kotlin/com/music/echo/sound/SoundFrontend.kt` are Aura's own Kotlin code, written from the
+two projects' documented preprocessing (musicnn: librosa's Slaney mel; EfficientAT: `AugmentMelSTFT` with Kaldi mel banks) and
+checked against reference vectors; no source file of either project is copied. Both licences are GPL-3.0 compatible, so these
+files **are** redistributable with the rest of the repository as long as the notices above stay with them.
+
+---
+
+## LiteRT — Apache-2.0 (Maven dependency, not vendored) (registry row 1691)
+
+| Coordinate | Contents |
+| --- | --- |
+| `com.google.ai.edge.litert:litert:2.5.0` and `litert-api:2.5.0` (Google Maven) | The TensorFlow Lite / LiteRT interpreter (`org.tensorflow.lite`, `com.google.ai.edge.litert`) and its native libraries (`libLiteRt.so`, `liblitert_jni.so`) for arm64-v8a, armeabi-v7a, x86_64 |
+
+Licence declared in its POM: The Apache Software License, Version 2.0; the AAR carries its own `LICENSE` and
+`THIRD_PARTY_NOTICE.txt`. Plain Maven, not Google Play services: the FOSS flavour keeps working. Runs the two models above
+(`sound/SoundModels.kt`). It ships no 32-bit x86 library, so the x86 build never analyses (the rest of the app is unaffected).

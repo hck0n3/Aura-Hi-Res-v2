@@ -49,6 +49,9 @@ smoothCorner = "v1.0.0"
 work = "2.12.0"
 coreSplashscreen = "1.2.0"
 ffmpegKitAudio = "2.2.3"
+# Row 1691 («Similitud por sonido», owner 2026-12-18): LiteRT, Apache-2.0, from Google's Maven (com.google.ai.edge.litert), NOT
+# Play Services TFLite (would break the FOSS flavour). 2.5.0 = latest stable on 2026-12-18; its .so files are 16 KB-aligned (0x4000).
+litert = "2.5.0"
 # Removed 2026-09-04 (FASE 3 audit #5): playServicesAuth/googleApiClient/googleDriveApi versions
 # and their library aliases — zero consumers since the dead Drive Sync dependencies left app/build.gradle.kts.
 
@@ -150,6 +153,7 @@ smoothCorner = { module = "com.github.racra:smooth-corner-rect-android-compose",
 work-runtime-ktx = { module = "androidx.work:work-runtime-ktx", version.ref = "work" }
 androidx-core-splashscreen = { group = "androidx.core", name = "core-splashscreen", version.ref = "coreSplashscreen" }
 ffmpeg-kit-audio = { module = "com.antonkarpenko:ffmpeg-kit-audio", version.ref = "ffmpegKitAudio" }
+litert = { module = "com.google.ai.edge.litert:litert", version.ref = "litert" }
 
 [plugins]
 compose-compiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }

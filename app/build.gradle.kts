@@ -503,6 +503,8 @@ android {
 
     androidResources {
         generateLocaleConfig = true
+        // Row 1691: the audio models are memory-mapped from the APK (sound/SoundModels.kt), which needs them stored uncompressed.
+        noCompress += "tflite"
     }
 
     // Private cloud (plan phase 5.1, row 886): the trimmed rclone executable as lib/<abi>/librclone.so, built from
@@ -803,4 +805,7 @@ dependencies {
     // container cannot regenerate, since the proxy blocks Maven. BaselineProfilePackagedTest guards
     // that the transitive never disappears without anyone noticing.
     implementation(libs.ffmpeg.kit.audio)
+    // Row 1691 («Similitud por sonido»): the on-device runtime of the two audio models (sound/SoundModels.kt). NEW dependency:
+    // the gradle.lockfiles must be regenerated (test-build.yml with write_locks) before this builds.
+    implementation(libs.litert)
 }

@@ -219,3 +219,10 @@
     native <methods>;
 }
 
+
+## Row 1691 («Similitud por sonido»): LiteRT (com.google.ai.edge.litert). Its AARs ship consumer rules for the classes they
+## annotate (@UsedByReflection / @UsedByNative); its native code may still reach the Java side by class name, so the classic
+## interpreter package and the LiteRT API are kept whole (≈165 KB of classes). [NO VERIFICADO en release] until a minified
+## build runs the analysis once.
+-keep class org.tensorflow.lite.** { *; }
+-keep class com.google.ai.edge.litert.** { *; }
