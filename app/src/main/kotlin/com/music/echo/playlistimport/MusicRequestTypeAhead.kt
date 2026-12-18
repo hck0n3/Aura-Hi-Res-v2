@@ -18,9 +18,8 @@ object MusicRequestTypeAhead {
     /** Shortest name worth a search. */
     const val MIN_CHARS = 2
 
-    /** Longest text read whole as a name: short, or a bit longer when a joining word may be part of it («Los Tigres del Nor»). */
-    private const val MAX_WHOLE_WORDS = 3
-    private const val MAX_WHOLE_WORDS_WITH_JOIN = 5
+    /** Longest text read whole as a name («Los Tigres del Nor», «Rage Against the Mac»). */
+    private const val MAX_WHOLE_WORDS = 5
 
     private val JOINS = setOf(
         "de", "del", "a", "al", "como", "tipo", "estilo", "parecido", "parecida", "parecidos", "parecidas", "con", "y", "e",
@@ -55,7 +54,7 @@ object MusicRequestTypeAhead {
         val out = ArrayList<Fragment>(2)
         fun add(fromWord: Int) {
             var from = fromWord
-            while (from < words.size && fold(words[from].value) in REQUEST_WORDS) from++
+            while (from < words.size && fold(words[from].value).let { it in REQUEST_WORDS || it in JOINS }) from++
             if (from >= words.size) return
             val named = words.subList(from, words.size).map { fold(it.value) }
             // «de los 90», «la»: nothing that names anything.
@@ -64,14 +63,14 @@ object MusicRequestTypeAhead {
             val name = text.substring(start).trim()
             if (name.length >= MIN_CHARS && out.none { it.start == start }) out.add(Fragment(start, name))
         }
+        // After a pick, only a word right after it adds a name («Marc Anthony y Romeo»); an «y» inside the context
+        // («para bailar y cantar») does not.
         if (base > 0) {
-            val join = words.indexOfFirst { fold(it.value) in ADD_NAME }
-            if (join >= 0) add(join + 1)
+            if (words.size > 1 && fold(words.first().value) in ADD_NAME) add(1)
             return out
         }
         val join = words.indexOfFirst { fold(it.value) in JOINS }
-        val named = words.count { fold(it.value) !in REQUEST_WORDS }
-        if (named <= (if (join >= 0) MAX_WHOLE_WORDS_WITH_JOIN else MAX_WHOLE_WORDS)) add(0)
+        if (words.count { fold(it.value) !in REQUEST_WORDS } <= MAX_WHOLE_WORDS) add(0)
         if (join >= 0) add(join + 1)
         return out
     }

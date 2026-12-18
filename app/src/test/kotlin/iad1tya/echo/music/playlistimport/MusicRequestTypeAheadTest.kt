@@ -22,6 +22,9 @@ class MusicRequestTypeAheadTest {
         assertEquals(listOf("Los Tigres del Nor", "Nor"), cands("Los Tigres del Nor"))
         assertEquals(listOf("la bam"), cands("la bam"))
         assertEquals(listOf("redimi"), cands("pon redimi"))
+        assertEquals(listOf("Red Hot Chili Pe"), cands("Red Hot Chili Pe"))
+        assertEquals(listOf("Paco de Lu"), cands("pon música tranquila parecida a Paco de Lu"))
+        assertEquals(listOf("wisin y yan"), cands("música de wisin y yan"))
     }
 
     @Test
@@ -30,7 +33,7 @@ class MusicRequestTypeAheadTest {
         assertTrue(cands("salsa de marc ").isEmpty())
         assertTrue(cands("salsa de m").isEmpty())
         assertTrue(cands("Romeo y").isEmpty())
-        assertTrue(cands("quiero algo tranquilo para estudiar esta noche").isEmpty())
+        assertTrue(cands("quiero algo tranquilo para estudiar esta noche en casa").isEmpty())
         assertTrue(cands("pon canciones").isEmpty())
         assertEquals(listOf("bachata de los 90"), cands("bachata de los 90"))
         assertTrue(cands("canciones viejas de los 90 de la").isEmpty())
@@ -44,6 +47,8 @@ class MusicRequestTypeAheadTest {
         assertTrue(cands(picked + "de los 90", picked.length).isEmpty())
         assertEquals(listOf("Romeo"), cands(picked + "y Romeo", picked.length))
         assertEquals(listOf("Prince Ro"), cands(picked + "ft Prince Ro", picked.length))
+        assertTrue(cands(picked + "para bailar y cantar", picked.length).isEmpty())
+        assertTrue(cands(picked + "en vivo y en directo", picked.length).isEmpty())
     }
 
     @Test
@@ -53,5 +58,6 @@ class MusicRequestTypeAheadTest {
         assertEquals("salsa de Marc Anthony ", pick("salsa de marc an", "Marc Anthony"))
         assertEquals("Wisin & Yandel ", pick("Wisin y Yan", "Wisin & Yandel"))
         assertEquals("pon Redimi2 ", pick("pon redimi", "Redimi2"))
+        assertEquals("canciones de Wisin & Yandel ", pick("canciones de wisin y yan", "Wisin & Yandel"))
     }
 }

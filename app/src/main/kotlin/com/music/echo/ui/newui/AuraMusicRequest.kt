@@ -579,7 +579,7 @@ private fun AuraMusicRequestSheetBody(
         if (!tv) {
             AuraMusicRequestTypeAhead(
                 // Only for what is typed: the field in use, the text the keyboard left (not an idea, the voice or a pick).
-                candidates = if (working || !fieldFocused || promptTyped.text != prompt || promptValue.selection.end != prompt.length) {
+                candidates = if (working || !fieldFocused || promptTyped.text != prompt || !promptValue.selection.collapsed || promptValue.selection.end != prompt.length) {
                     emptyList()
                 } else {
                     iad1tya.echo.music.playlistimport.MusicRequestTypeAhead.candidates(

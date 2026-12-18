@@ -65,16 +65,23 @@ internal fun AuraMusicRequestTypeAhead(
     val database = LocalDatabase.current
     val hideExplicit by rememberPreference(HideExplicitKey, false)
     val hideVideoSongs by rememberPreference(HideVideoSongsKey, false)
+    // «No recomendar», read once while the list lives, not on every word.
+    val hidden by androidx.compose.runtime.produceState<Pair<DislikeStore.Disliked, Set<String>>?>(null) {
+        value = withContext(Dispatchers.IO) {
+            val disliked = runCatching { DislikeStoreEntryPoint.get(context).snapshot() }.getOrDefault(DislikeStore.Disliked())
+            val names = if (disliked.artists.isEmpty()) emptySet() else runCatching { dislikedArtistNames(database, disliked) }.getOrDefault(emptySet())
+            disliked to names
+        }
+    }
     var shown by remember { mutableStateOf<Pair<MusicRequestTypeAhead.Fragment, List<YTItem>>?>(null) }
-    LaunchedEffect(candidates, hideExplicit, hideVideoSongs) {
+    LaunchedEffect(candidates, hideExplicit, hideVideoSongs, hidden) {
+        val (disliked, names) = hidden ?: return@LaunchedEffect
         if (candidates.isEmpty()) {
             shown = null
             return@LaunchedEffect
         }
         delay(TYPE_AHEAD_WAIT_MS)
         val found = withContext(Dispatchers.IO) {
-            val disliked = runCatching { DislikeStoreEntryPoint.get(context).snapshot() }.getOrDefault(DislikeStore.Disliked())
-            val names = if (disliked.artists.isEmpty()) emptySet() else runCatching { dislikedArtistNames(database, disliked) }.getOrDefault(emptySet())
             candidates.firstNotNullOfOrNull { f ->
                 YouTube.searchSuggestions(f.text).getOrNull()?.recommendedItems.orEmpty()
                     .asSequence()
