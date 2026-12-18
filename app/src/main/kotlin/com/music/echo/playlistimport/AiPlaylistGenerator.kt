@@ -114,6 +114,13 @@ object AiPlaylistGenerator {
     internal const val MUSIC_REQUEST_SEARCH_BUDGET_MS = 20_000L
 
     /**
+     * Owner audit 2026-12-17 (battery, data): the search usually answers in one or two seconds and the keyless Worker almost never
+     * before it, so the keyless AI of a request with nothing to check is only started when the search has not answered after this
+     * long (or answered nothing). With the user's own key the AI still starts at once: it can win the race (the hybrid of row 271).
+     */
+    internal const val MUSIC_REQUEST_AI_HEAD_START_MS = 3_000L
+
+    /**
      * Cuántas listas se miran por filtro antes de elegir. Seis: más allá de eso el buscador ya está
      * devolviendo cosas que solo comparten una palabra con la petición, y mirarlas solo aumenta la
      * probabilidad de aceptar una que no toca.
@@ -493,15 +500,23 @@ object AiPlaylistGenerator {
         // content, a language, an exclusion), the search answers and is checked; the AI — whose titles nobody
         // can verify — is only asked if the search finds nothing. Saves a slow Worker call (battery, data).
         val searchFirst = intent.checkable
+        val aiHeadStart = apiKey.isBlank()
         val aiJob = if (searchFirst) {
             null
         } else {
-            async {
+            async(start = if (aiHeadStart) kotlinx.coroutines.CoroutineStart.LAZY else kotlinx.coroutines.CoroutineStart.DEFAULT) {
                 runCatching {
                     withTimeoutOrNull(MUSIC_REQUEST_AI_LEASH_MS) {
                         aiFlow(database, prompt, target, soloArtist, provider, apiKey, baseUrl, model, onResolveProgress)
                     }
                 }.getOrNull()
+            }
+        }
+        // Started by this timer, or at once by the await below when the search answered nothing.
+        val aiStarter = aiJob?.takeIf { aiHeadStart }?.let { job ->
+            launch {
+                kotlinx.coroutines.delay(MUSIC_REQUEST_AI_HEAD_START_MS)
+                job.start()
             }
         }
         val searchOutcome = try {
@@ -514,6 +529,7 @@ object AiPlaylistGenerator {
             timber.log.Timber.w("MUSIC_REQUEST search failed: %s", iad1tya.echo.music.utils.privacySafeSummary(e))
             null
         }
+        aiStarter?.cancel()
         val search = searchOutcome?.songs.orEmpty()
         if (searchOutcome == null) timber.log.Timber.w("MUSIC_REQUEST search gave no result (timeout or failure)")
         // Row 651: the artist the request named (confirmed by the search, or named by the phrase) holds whichever route
