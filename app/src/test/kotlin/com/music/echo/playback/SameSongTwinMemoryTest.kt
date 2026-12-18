@@ -66,7 +66,8 @@ class SameSongTwinMemoryTest {
     @Test
     fun `the service loads it off the main thread and the known path uses it without a search`() {
         val service = File(root, "app/src/main/kotlin/com/music/echo/playback/MusicService.kt").readText()
-        assertTrue(service.contains("scope.launch(Dispatchers.IO) {\n            loadPersistedNoRepeat()\n            sameSongTwinMemory.load()"))
+        assertTrue(service.contains("scope.launch(Dispatchers.IO) { sameSongTwinMemory.load() }"))
+        assertTrue("the profile's own folder (guest mode)", service.contains("SameSongTwinMemory(profileFilesDir.resolve(SameSongTwinMemory.FILE_NAME))"))
         val recovery = File(root, "app/src/main/kotlin/com/music/echo/playback/PlaybackErrorRecovery.kt").readText()
         val known = recovery.substringAfter("val knownTwin = ").substringBefore("if (mediaId != null && meta != null &&")
         assertTrue(known.contains("sameSongTwinMemory[id]?.takeIf { it !in sameSongTwinTried }"))

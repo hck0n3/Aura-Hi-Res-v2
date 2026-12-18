@@ -1923,7 +1923,7 @@ class MusicService :
     /** The twin found for a dead id this session: a later tap on that id plays it at once, with no new search. */
     internal val sameSongTwins = java.util.concurrent.ConcurrentHashMap<String, com.music.innertube.models.SongItem>()
     /** Row 1651: the twin's id kept across restarts (ids only), so a known dead id does not search again after a start. */
-    internal val sameSongTwinMemory by lazy { SameSongTwinMemory(filesDir.resolve(SameSongTwinMemory.FILE_NAME)) }
+    internal val sameSongTwinMemory by lazy { SameSongTwinMemory(profileFilesDir.resolve(SameSongTwinMemory.FILE_NAME)) }
 
     // REFRESH-AHEAD guard: at most ONE background URL renewal per mediaId at a time (see
     // refreshUrlIfNearExpiry). ConcurrentHashMap-backed so the loader thread and the IO coroutine
@@ -4150,11 +4150,12 @@ class MusicService :
         loadSongsBeforeFromHistory()
         scope.launch(Dispatchers.IO) {
             loadPersistedNoRepeat()
-            sameSongTwinMemory.load()
             recentlyPlayedIds()
             everPlayedIds()
             everPlayedKeys()
         }
+        // Row 1651: the dead-song twins saved by the last run, in the profile's own folder.
+        scope.launch(Dispatchers.IO) { sameSongTwinMemory.load() }
         // Registry 765: one-time repair of Listen Together durations stored in milliseconds (flag-gated, off main).
         scope.launch(Dispatchers.IO) { runCatching { iad1tya.echo.music.listentogether.RoomDurationRepair.runOnce(this@MusicService, database) } }
         // Registry 764: not persistentQueueHint — its collector has not emitted yet here, and a default of true would
