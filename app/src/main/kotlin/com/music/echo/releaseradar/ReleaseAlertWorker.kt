@@ -52,7 +52,9 @@ class ReleaseAlertWorker(
         val context = applicationContext
         if (iad1tya.echo.music.utils.GuestProfile.active) return Result.success()
         if (!enabled(context) || !canNotify(context)) return Result.success()
-        if (!inputData.getBoolean(KEY_ANNOUNCE_ONLY, false)) {
+        // Fresh review (rule 7): the daily radar pass only on an unmetered network; on mobile data it announces what the weekly radar
+        // and Novedades already found, so the radar's traffic stays what it was.
+        if (!inputData.getBoolean(KEY_ANNOUNCE_ONLY, false) && !activeNetworkMetered(context)) {
             runCatching { ReleaseRadarWorker.Pass(context).run(automatic = true) }.onFailure {
                 if (it is kotlin.coroutines.cancellation.CancellationException) throw it
                 Timber.tag(TAG).w("RELEASE_ALERT radar pass failed: %s", privacySafeSummary(it))
@@ -67,6 +69,30 @@ class ReleaseAlertWorker(
         private const val WORK_NAME = "release_alerts_daily"
         private const val WORK_NAME_NOW = "release_alerts_now"
         private const val KEY_ANNOUNCE_ONLY = "announce_only"
+        private const val WORK_NAME_MORNING = "release_alerts_morning"
+
+        private fun activeNetworkMetered(context: Context): Boolean = runCatching {
+            androidx.core.net.ConnectivityManagerCompat.isActiveNetworkMetered(
+                context.getSystemService(android.net.ConnectivityManager::class.java),
+            )
+        }.getOrDefault(true)
+
+        /**
+         * Fresh review: news found in the quiet hours (the Friday 08:00 radar, a late pass) is announced when they end, not dropped:
+         * one waiting announce-only run at 09:05 (KEEP joins one already waiting).
+         */
+        private fun deferToMorning(context: Context) {
+            val zone = ZoneId.systemDefault()
+            val now = LocalDateTime.now(zone)
+            var next = now.withHour(ReleaseAlerts.FIRST_HOUR).withMinute(5).withSecond(0).withNano(0)
+            if (!next.isAfter(now)) next = next.plusDays(1)
+            val delay = (next.atZone(zone).toInstant().toEpochMilli() - now.atZone(zone).toInstant().toEpochMilli()).coerceAtLeast(0L)
+            val request = OneTimeWorkRequestBuilder<ReleaseAlertWorker>()
+                .setInputData(workDataOf(KEY_ANNOUNCE_ONLY to true))
+                .setInitialDelay(delay, TimeUnit.MILLISECONDS)
+                .build()
+            WorkManager.getInstance(context).enqueueUniqueWork(WORK_NAME_MORNING, ExistingWorkPolicy.KEEP, request)
+        }
 
         /** The radar's channel and id: a user who silenced «Release radar» in Android's settings keeps it silenced. */
         private const val CHANNEL_ID = "release_radar"
@@ -91,7 +117,8 @@ class ReleaseAlertWorker(
                 .setRequiredNetworkType(network.networkType)
                 .setRequiresBatteryNotLow(true)
                 .build()
-            val request = PeriodicWorkRequestBuilder<ReleaseAlertWorker>(1, TimeUnit.DAYS, 3, TimeUnit.HOURS)
+            // Fresh review: no flex — with one, WorkManager runs the first time at delay + (interval − flex), i.e. 07:00, in the quiet hours.
+            val request = PeriodicWorkRequestBuilder<ReleaseAlertWorker>(1, TimeUnit.DAYS)
                 .setConstraints(constraints)
                 .setInitialDelay(initialDelayToNextMorning(), TimeUnit.MILLISECONDS)
                 .build()
@@ -110,7 +137,7 @@ class ReleaseAlertWorker(
         suspend fun announce(context: Context): Unit = ANNOUNCE_LOCK.withLock {
             if (iad1tya.echo.music.utils.GuestProfile.active || !enabled(context) || !canNotify(context)) return
             val today = LocalDate.now()
-            if (ReleaseAlerts.isQuietHour(LocalDateTime.now().hour)) return
+            if (ReleaseAlerts.isQuietHour(LocalDateTime.now().hour)) return deferToMorning(context)
             val prefs = context.getSharedPreferences(ReleaseAlerts.PREFS, Context.MODE_PRIVATE)
             if (!ReleaseAlerts.mayPostToday(prefs.getLong(ReleaseAlerts.KEY_LAST_POSTED_DAY, Long.MIN_VALUE), today)) return
             try {

@@ -53,7 +53,7 @@ class WeeklySummaryWiringTest {
         val schedule = worker.substringAfter("fun schedule(context: Context) {").substringBefore("\n        }\n")
         assertTrue(schedule.contains("setRequiresBatteryNotLow(true)"))
         assertFalse(schedule.contains("NetworkType"))
-        assertTrue(schedule.contains("PeriodicWorkRequestBuilder<WeeklySummaryWorker>(7, TimeUnit.DAYS, 3, TimeUnit.HOURS)"))
+        assertTrue(schedule.contains("PeriodicWorkRequestBuilder<WeeklySummaryWorker>(7, TimeUnit.DAYS)\n")) // no flex (fresh review)
         assertTrue(schedule.contains(".setInitialDelay(initialDelayToSundayEvening(), TimeUnit.MILLISECONDS)"))
         assertFalse("local data only", worker.contains("YouTube") || worker.contains("innertube"))
     }

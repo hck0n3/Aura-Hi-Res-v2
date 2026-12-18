@@ -114,14 +114,15 @@ class WeeklySummaryWorker(
                 NotificationManagerCompat.from(context).areNotificationsEnabled()
 
         /**
-         * Weekly, aligned to the next Sunday 19:00 local time (it may run up to 3 h before, WorkManager's flex). No network: only the
+         * Weekly, aligned to the next Sunday 19:00 local time (no flex: with one, WorkManager shifts the first run by interval − flex,
+         * a week late — fresh review). No network: only the
          * phone's own history is read. KEEP: a start does not push the next Sunday back.
          */
         fun schedule(context: Context) {
             val constraints = Constraints.Builder()
                 .setRequiresBatteryNotLow(true)
                 .build()
-            val request = PeriodicWorkRequestBuilder<WeeklySummaryWorker>(7, TimeUnit.DAYS, 3, TimeUnit.HOURS)
+            val request = PeriodicWorkRequestBuilder<WeeklySummaryWorker>(7, TimeUnit.DAYS)
                 .setConstraints(constraints)
                 .setInitialDelay(initialDelayToSundayEvening(), TimeUnit.MILLISECONDS)
                 .setBackoffCriteria(BackoffPolicy.LINEAR, 1, TimeUnit.HOURS)

@@ -42,7 +42,7 @@ class ReleaseAlertsWiringTest {
         val announce = worker.substringAfter("suspend fun announce(context: Context): Unit = ANNOUNCE_LOCK.withLock {")
             .substringBefore("private suspend fun favoriteRank(")
         assertTrue(announce.contains("if (iad1tya.echo.music.utils.GuestProfile.active || !enabled(context) || !canNotify(context)) return"))
-        assertTrue(announce.contains("if (ReleaseAlerts.isQuietHour(LocalDateTime.now().hour)) return"))
+        assertTrue(announce.contains("if (ReleaseAlerts.isQuietHour(LocalDateTime.now().hour)) return deferToMorning(context)")) // deferred, never dropped
         assertTrue(announce.contains("if (!ReleaseAlerts.mayPostToday(prefs.getLong(ReleaseAlerts.KEY_LAST_POSTED_DAY, Long.MIN_VALUE), today)) return"))
         assertTrue(announce.contains("ReleaseRadarRetention.visible("))
         assertTrue(announce.contains(".filterNot { DislikeMatch.isDisliked(disliked, it, dislikedNames) }"))
@@ -76,7 +76,8 @@ class ReleaseAlertsWiringTest {
         assertTrue(main("App.kt").contains("iad1tya.echo.music.releaseradar.ReleaseAlertWorker.schedule(this)"))
         assertTrue(main("utils/BackgroundNetwork.kt").contains("iad1tya.echo.music.releaseradar.ReleaseAlertWorker.schedule(app)"))
         val schedule = worker.substringAfter("fun schedule(context: Context) {").substringBefore("\n        }\n")
-        assertTrue(schedule.contains("PeriodicWorkRequestBuilder<ReleaseAlertWorker>(1, TimeUnit.DAYS, 3, TimeUnit.HOURS)"))
+        assertTrue(schedule.contains("PeriodicWorkRequestBuilder<ReleaseAlertWorker>(1, TimeUnit.DAYS)\n")) // no flex (fresh review)
+        assertTrue(worker.contains("if (!inputData.getBoolean(KEY_ANNOUNCE_ONLY, false) && !activeNetworkMetered(context)) {"))
         assertTrue(schedule.contains("setRequiresBatteryNotLow(true)"))
         val settings = main("ui/screens/settings/ContentSettings.kt")
         assertTrue(settings.contains("iad1tya.echo.music.constants.ReleaseAlertsKey,\n        defaultValue = true"))
