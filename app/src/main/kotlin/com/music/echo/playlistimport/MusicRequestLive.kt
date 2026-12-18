@@ -19,7 +19,7 @@ object MusicRequestLive {
     enum class Pref { LIVE, NO_LIVE }
 
     private val LIVE_PHRASES = listOf(
-        "en vivo", "ao vivo", "en directo", "en concierto", "live", "unplugged", "vivo",
+        "en vivo", "ao vivo", "en directo", "en concierto", "live", "unplugged", "vivo", "vivos",
     )
     private val STUDIO_PHRASES = listOf(
         // Never a bare «de estudio»: «música de estudio» is music to study with.
@@ -116,7 +116,9 @@ object MusicRequestLive {
             when {
                 studio != null -> out += Hit(from, to, refused = !refused, studio = true)
                 // «vivo» alone is also a title («Vivo», «Ya No Vivo Por Vivir»): only «nada de vivo», «sin lo de vivo».
-                live!!.first == "vivo" -> if (refused && f.getOrNull(i - 1) == "de") out += Hit(from, to, true, studio = false)
+                // «sin vivos», «nada de vivo», «ni vivos» count; a bare «vivo» is a title.
+                live!!.first == "vivo" || live.first == "vivos" ->
+                    if (refused && f.getOrNull(i - 1) in setOf("de", "sin", "ni", "cero")) out += Hit(from, to, true, studio = false)
                 // An English «live» is a wish only next to «songs», «music», «version»… or at the end («salsa live»).
                 live.first == "live" && !refused -> {
                     val framed = to == f.size || endsClause(tokens[to - 1]) || f[to] in LIVE_FRAMING || f.getOrNull(i - 1) in LIVE_FRAMING

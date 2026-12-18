@@ -855,6 +855,41 @@ private fun AuraMusicRequestResultCard(
     }
 }
 
+/**
+ * Owner 2026-12-18 («que Pedir música te diga en una línea lo que entendió»): «Entendí: Salsa · 1980–1989 · sin en vivo · sin
+ * Marc Anthony», in the user's language. Null when the request named nothing a reader could take («algo para el carro»).
+ */
+@Composable
+internal fun musicRequestUnderstoodLine(u: iad1tya.echo.music.playlistimport.MusicRequestUnderstood?): String? {
+    if (u == null || u.isEmpty) return null
+    val label = iad1tya.echo.music.playlistimport.MusicRequestUnderstood.Companion::label
+    val parts = buildList {
+        u.styles.forEach { add(label(it)) }
+        if (u.christian) add(stringResource(R.string.music_request_understood_christian))
+        if (u.secular) add(stringResource(R.string.music_request_understood_secular))
+        u.likeArtist?.let { add(stringResource(R.string.music_request_understood_like, it)) }
+        u.language?.let { code ->
+            val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+            add(java.util.Locale(code).getDisplayLanguage(locale).replaceFirstChar { it.titlecase(locale) })
+        }
+        u.years?.let { add(iad1tya.echo.music.playlistimport.MusicRequestUnderstood.years(it)) }
+        when (u.era) {
+            iad1tya.echo.music.playlistimport.MusicRequestIntent.Era.OLD -> add(stringResource(R.string.music_request_understood_old))
+            iad1tya.echo.music.playlistimport.MusicRequestIntent.Era.NEW -> add(stringResource(R.string.music_request_understood_new))
+            null -> Unit
+        }
+        if (u.best) add(stringResource(R.string.music_request_understood_best))
+        when (u.live) {
+            iad1tya.echo.music.playlistimport.MusicRequestLive.Pref.LIVE -> add(stringResource(R.string.music_request_understood_live))
+            iad1tya.echo.music.playlistimport.MusicRequestLive.Pref.NO_LIVE -> add(stringResource(R.string.music_request_understood_no_live))
+            null -> Unit
+        }
+        u.excluded.forEach { add(stringResource(R.string.music_request_understood_without, it)) }
+        u.count?.let { add(pluralStringResource(R.plurals.n_song, it, it)) }
+    }
+    return stringResource(R.string.music_request_understood, parts.joinToString(" · "))
+}
+
 /** La cabecera de una opción: el apilado de portadas, el título y cuántas canciones. */
 @Composable
 private fun AuraMusicRequestOptionHeader(
@@ -1013,6 +1048,9 @@ private fun AuraMusicRequestOptionOne(
                 }
             },
         )
+        musicRequestUnderstoodLine(last.understood)?.let { line ->
+            Text(text = line, style = AuraType.MiniArtist, color = AuraPalette.OnGroundFaint, maxLines = 2)
+        }
         // El filtro no pudo cumplirse del todo: se dice, en vez de mezclar en silencio lo que no encaja.
         if (last.focusRelaxed && last.focus != MusicRequestFocus.All) {
             Text(

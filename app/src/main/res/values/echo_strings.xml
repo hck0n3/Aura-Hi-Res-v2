@@ -1123,6 +1123,16 @@
     <string name="music_request_show_less">Show less</string>
     <string name="music_request_remove_from_save">Leave out of the saved playlist</string>
     <string name="music_request_edit_hint">Tap a song to play from it. ✕ leaves it out of the playlist you save.</string>
+    <string name="music_request_understood">Understood: %1$s</string>
+    <string name="music_request_understood_without">without %1$s</string>
+    <string name="music_request_understood_live">live</string>
+    <string name="music_request_understood_no_live">no live versions</string>
+    <string name="music_request_understood_christian">Christian</string>
+    <string name="music_request_understood_secular">secular</string>
+    <string name="music_request_understood_old">classics</string>
+    <string name="music_request_understood_new">new</string>
+    <string name="music_request_understood_best">hits</string>
+    <string name="music_request_understood_like">like %1$s</string>
     <string name="music_request_relaxed_familiar">Only a few songs by artists you already listen to matched this.</string>
     <string name="music_request_relaxed_discover">Only a few songs and artists new to you matched this.</string>
     <string name="music_request_focus_all">All</string>

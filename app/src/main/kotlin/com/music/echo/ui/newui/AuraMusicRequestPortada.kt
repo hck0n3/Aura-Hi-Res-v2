@@ -862,6 +862,9 @@ private fun AuraRequestPortadaOptionOne(
                 style = AuraType.RowSubtitle.copy(fontWeight = FontWeight.SemiBold),
                 color = AuraPalette.OnGround.copy(alpha = 0.8f),
             )
+            musicRequestUnderstoodLine(last.understood)?.let { line ->
+                Text(text = line, style = AuraType.MiniArtist, color = AuraPalette.OnGround.copy(alpha = 0.6f), maxLines = 2)
+            }
             // The filter could not be met in full: said, instead of mixing in silence what does not fit.
             if (last.focusRelaxed && last.focus != MusicRequestFocus.All) {
                 Text(

@@ -531,6 +531,9 @@ private fun TvMusicRequestContent(
                                     style = TvType.CardTitle,
                                     color = TvColors.OnGround,
                                 )
+                                if (page == 0) iad1tya.echo.music.ui.newui.musicRequestUnderstoodLine(last.understood)?.let { line ->
+                                    Text(text = line, style = TvType.CardSubtitle, color = TvColors.OnGroundMuted, maxLines = 2)
+                                }
                                 // The filter could not be fully met: said, instead of mixing in silence what does not fit.
                                 if (page == 0 && last.focusRelaxed && last.focus != MusicRequestFocus.All) {
                                     Text(

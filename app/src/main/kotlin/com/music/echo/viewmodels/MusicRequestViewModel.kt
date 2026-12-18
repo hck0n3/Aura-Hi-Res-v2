@@ -288,7 +288,7 @@ constructor(
     private val MAX_ALTERNATE_ATTEMPTS = 3
 
     fun request(
-        prompt: String,
+        typed: String,
         provider: String,
         apiKey: String,
         baseUrl: String,
@@ -296,7 +296,9 @@ constructor(
         focus: MusicRequestFocus = MusicRequestFocus.All,
     ) {
         if (job?.isActive == true) return
-        if (prompt.isBlank()) return
+        if (typed.isBlank()) return
+        // Owner 2026-12-18: «q», «pa», «una hora», «este año» read as words and numbers by every reader below.
+        val prompt = iad1tya.echo.music.playlistimport.MusicRequestWords.normalize(typed)
         job = viewModelScope.launch(Dispatchers.IO) {
             _state.value = MusicRequestUiState.Working(0, 0)
             // «Algo diferente / que no haya escuchado» IS the Discover filter and «lo que más escucho» is none, whatever the chip says.
@@ -381,7 +383,7 @@ constructor(
             // siempre (nunca vacío: ver MusicRequestFocusFilter).
             val selected = MusicRequestFocusFilter.select(focus, produced.songs, isFamiliar, isPlayed, familiarity)
             val firstSongs = selected.songs.take(minOf(firstBatchCount, requestedTotal))
-            MusicRequestHistory.record(prompt)
+            MusicRequestHistory.record(typed)
             // Un id propio de ESTE pedido: la cola no lleva contextId todavía (nunca lo necesitó,
             // era una lista suelta), y ahora hace falta para que el relleno de abajo sepa que sigue
             // siendo la MISMA cola antes de sumarle canciones — si mientras tanto puso otra cosa a
@@ -424,6 +426,12 @@ constructor(
             _last.value = LastMusicRequest(
                 produced.name, firstSongs, contextId, fillRunning = fillWillRun,
                 focus = focus, focusRelaxed = selected.relaxed,
+                understood = iad1tya.echo.music.playlistimport.MusicRequestUnderstood.of(
+                    iad1tya.echo.music.playlistimport.MusicRequestIntent.parse(
+                        iad1tya.echo.music.playlistimport.MusicRequestLive.searchPrompt(prompt),
+                    ),
+                    iad1tya.echo.music.playlistimport.MusicRequestLive.preference(prompt),
+                ).takeUnless { it.isEmpty },
             )
             _state.value = MusicRequestUiState.Ready(produced.name, firstSongs, contextId)
 
@@ -530,6 +538,8 @@ data class LastMusicRequest(
     val focusRelaxed: Boolean = false,
     /** Fila 436: la SEGUNDA opción (se desliza la tarjeta); se busca solo cuando se llega a ella. */
     val alternate: AlternateOption = AlternateOption.NotAsked,
+    /** Owner 2026-12-18: what the request was understood as, said in one line under the list (null: nothing to say). */
+    val understood: iad1tya.echo.music.playlistimport.MusicRequestUnderstood? = null,
 )
 
 /**

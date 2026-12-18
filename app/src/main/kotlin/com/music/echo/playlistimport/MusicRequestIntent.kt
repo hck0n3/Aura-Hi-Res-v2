@@ -133,6 +133,8 @@ object MusicRequestIntent {
         "viejitas", "viejitos", "antiguas", "antiguos", "clasicas", "clasicos", "de antes", "old school",
         "retro", "vieja escuela", "de siempre", "del recuerdo", "oldies", "golden oldies", "de colecciones",
     )
+    private val OLD_AFTER_STYLE = setOf("viejo", "vieja", "viejos", "viejas", "old")
+    private val DANGLING = setOf("pero", "y", "e", "o", "ni", "que", "de", "del", "con", "and", "but", "or", "with", "of")
     private val NEW_WORDS = listOf(
         "nuevas", "nuevos", "recientes", "estrenos", "lo ultimo", "lo mas nuevo", "actuales", "de ahora",
         "latest", "novedades", "nuevos lanzamientos", "new releases", "new music", "new songs", "new hits",
@@ -411,8 +413,12 @@ object MusicRequestIntent {
             }
         }
 
-        val keptTokens = tokens.filterIndexed { k, _ -> !drop[k] }
-        val clean = keptTokens.joinToString(" ").trim()
+        // Owner 2026-12-18: what is left once the refused part is out never starts or ends on a loose «pero», «y», «que», «de».
+        val keptTokens = tokens.filterIndexed { k, _ -> !drop[k] }.toMutableList().apply {
+            while (isNotEmpty() && fold(first()) in DANGLING) removeAt(0)
+            while (isNotEmpty() && fold(last()) in DANGLING) removeAt(lastIndex)
+        }
+        val clean = keptTokens.joinToString(" ").trim().trimEnd(',', ';', ':').trim()
         val cleanFolded = " ${fold(clean)} "
         val fullFolded = " ${fold(prompt)} "
 
@@ -434,6 +440,8 @@ object MusicRequestIntent {
         val eraFolded = " ${MusicStyle.withoutStyles(clean)} "
         val era = when {
             OLD_WORDS.any { eraFolded.contains(" $it ") } -> Era.OLD
+            // «bachata vieja», «reggaeton viejo»: right after a style (alone, «El Viejo» is a name).
+            folded.indices.any { k -> k > 0 && folded[k] in OLD_AFTER_STYLE && MusicStyle.stylesIn(folded[k - 1]).isNotEmpty() } -> Era.OLD
             NEW_WORDS.any { eraFolded.contains(" $it ") } -> Era.NEW
             else -> null
         }
