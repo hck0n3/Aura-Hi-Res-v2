@@ -64,11 +64,12 @@ object SoundPlan {
         val soft = if (p.size >= 4) p[3].toIntOrNull()?.takeIf { it >= 0 } ?: return null else 0
         if (count == 0 && soft == 0) return null
         val retryAt = p[2].toLongOrNull() ?: return null
-        // An older line has no last-tried time: rebuild it from the retry date [failed] wrote (7 days after a first failure, 30 after
-        // a later one), so an old hard record never ranks newer in [capped] than one written now (fifth fresh review).
+        // An older line has no last-tried time: a soft attempt wrote it as its retry date, a failure [failed] 7 days (first) or 30
+        // (later) before it, so an old hard record never ranks newer in [capped] than one written now (fifth fresh review). A
+        // damaged value is kept between 0 and the retry date.
         val at = if (p.size == 5) p[4].toLongOrNull() ?: return null
-            else if (count == 0) retryAt else retryAt - if (count == 1) RETRY_FIRST_MS else RETRY_AGAIN_MS
-        return Failure(p[0], count, retryAt, soft, at)
+            else if (soft > 0) retryAt else retryAt - if (count == 1) RETRY_FIRST_MS else RETRY_AGAIN_MS
+        return Failure(p[0], count, retryAt, soft, at.coerceIn(0L, maxOf(retryAt, 0L)))
     }
 
     private fun failed(id: String, before: Failure?, nowMs: Long): Failure {
@@ -76,9 +77,13 @@ object SoundPlan {
         return Failure(id, count, nowMs + if (count == 1) RETRY_FIRST_MS else RETRY_AGAIN_MS, atMs = nowMs)
     }
 
-    private fun capped(byId: Map<String, Failure>, cap: Int): List<Failure> {
+    /** Over [cap]: keeps the records written at [nowMs], then the ones still blocking their song, then the most recently tried. */
+    private fun capped(byId: Map<String, Failure>, cap: Int, nowMs: Long): List<Failure> {
         val all = byId.values.toList()
-        return if (all.size <= cap) all else all.sortedByDescending { it.atMs }.take(cap)
+        return if (all.size <= cap) all
+        else all.sortedWith(
+            compareByDescending<Failure> { it.atMs >= nowMs }.thenByDescending { it.retryAtMs > nowMs }.thenByDescending { it.atMs },
+        ).take(cap)
     }
 
     /** A record not touched for this long, whose song is not [pruned]'s `live`, is forgotten. Chosen, not measured. */
@@ -101,7 +106,7 @@ object SoundPlan {
             if (id.isBlank()) continue
             byId[id] = failed(id, byId[id], nowMs)
         }
-        return capped(byId, cap)
+        return capped(byId, cap, nowMs)
     }
 
     /**
@@ -120,7 +125,7 @@ object SoundPlan {
             byId[id] = if (soft >= SOFT_ATTEMPTS_MAX) failed(id, before, nowMs)
             else Failure(id, before?.count ?: 0, maxOf(before?.retryAtMs ?: 0L, nowMs), soft, atMs = nowMs)
         }
-        return capped(byId, cap)
+        return capped(byId, cap, nowMs)
     }
 
     /** The songs tried at least once without a result and not blocked now: [plan] puts them last. */

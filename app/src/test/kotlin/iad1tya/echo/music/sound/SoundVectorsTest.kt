@@ -209,7 +209,9 @@ class SoundVectorsTest {
         // The last-tried time rides in the line; an older line rebuilds it from its retry date.
         val r = SoundPlan.decodeFailure(SoundPlan.encodeFailure(SoundPlan.Failure("a", 1, 9L, 2, atMs = 7L)))!!
         assertEquals(listOf(1L, 9L, 2L, 7L), listOf(r.count.toLong(), r.retryAtMs, r.soft.toLong(), r.atMs))
-        assertEquals(9 * day - SoundPlan.RETRY_FIRST_MS, SoundPlan.decodeFailure("a\t1\t${9 * day}\t2")!!.atMs)
+        assertEquals(9 * day, SoundPlan.decodeFailure("a\t1\t${9 * day}\t2")!!.atMs)
+        assertEquals(9 * day - SoundPlan.RETRY_FIRST_MS, SoundPlan.decodeFailure("a\t1\t${9 * day}\t0")!!.atMs)
+        assertEquals("a damaged time stays within 0 and the retry date", 0L, SoundPlan.decodeFailure("a\t1\t5\t0\t-99")!!.atMs)
         assertEquals(40 * day - SoundPlan.RETRY_AGAIN_MS, SoundPlan.decodeFailure("a\t2\t${40 * day}")!!.atMs)
         assertEquals(5L, SoundPlan.decodeFailure("a\t0\t5\t1")!!.atMs)
         // So an old file full of hard records never pushes out a soft record written now.
@@ -217,6 +219,9 @@ class SoundVectorsTest {
         val now = 5 * day
         val withSoft = SoundPlan.withSoftAttempts(old, listOf("new"), now, cap = 3)
         assertTrue("new" in withSoft.map { it.id })
+        // Over the cap, a record still blocking its song outlives a more recently tried one that no longer blocks anything.
+        val mixed = listOf(SoundPlan.Failure("blocking", 2, 40 * day, atMs = 10 * day), SoundPlan.Failure("free", 1, 20 * day, atMs = 13 * day))
+        assertEquals(listOf("new2", "blocking"), SoundPlan.withSoftAttempts(mixed, listOf("new2"), 21 * day, cap = 2).map { it.id })
     }
 
     @Test
