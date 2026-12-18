@@ -1327,8 +1327,10 @@ class MusicService :
     private val smartReasonPending = java.util.concurrent.ConcurrentHashMap<String, QueueReason>()
     private val _queueReasons = MutableStateFlow<Map<String, QueueReason>>(emptyMap())
     internal val queueReasons: kotlinx.coroutines.flow.StateFlow<Map<String, QueueReason>> = _queueReasons.asStateFlow()
-    // Row 1688 («Medir si acierta»): what lifted each smart batch's song ([iad1tya.echo.music.reco.QueueHitStats.flags]), read when it
-    // starts playing ([learnListening]). Memory only, capped like the stamps of [orderedByTaste].
+    // Row 1688 («Medir si acierta»): what lifted each smart batch's song and the arms its batch drew ([iad1tya.echo.music.reco.
+    // QueueHitStats.flags]); kept as pending until the batch is appended ([rememberSmartTail], player thread, like the reasons), then
+    // read and removed when the song starts playing ([learnListening]). Memory only, capped.
+    private val smartLiftPending = java.util.concurrent.ConcurrentHashMap<String, Int>()
     internal val smartLiftFlags = java.util.concurrent.ConcurrentHashMap<String, Int>()
     // Review 2026-12-18: the queue [_queueReasons] belongs to; the offline swap moves it along (the same queue goes on).
     private var queueReasonsGeneration = 0
@@ -1797,7 +1799,9 @@ class MusicService :
             val live = (0 until player.mediaItemCount).mapNotNullTo(HashSet()) { i -> runCatching { player.getMediaItemAt(i).mediaId }.getOrNull() }
             smartTailIds.keys.retainAll(live)
         }
-        // Row 1688 (fresh review): batches that were never appended leave flags behind; only songs still queued keep theirs.
+        // Row 1688 (second fresh review): flags go in only when their batch is appended, here on the player thread, so the trim below
+        // can never remove the flags of a batch ordered but not yet appended.
+        items.forEach { mi -> smartLiftPending.remove(mi.mediaId)?.let { smartLiftFlags[mi.mediaId] = it } }
         if (smartLiftFlags.size > PERSISTED_NO_REPEAT_LIMIT) {
             val live = (0 until player.mediaItemCount).mapNotNullTo(HashSet()) { i -> runCatching { player.getMediaItemAt(i).mediaId }.getOrNull() }
             smartLiftFlags.keys.retainAll(live)
@@ -7824,8 +7828,9 @@ class MusicService :
                         !SmartQueueFocus.isKnown(m.artists.map { it.name }, p::isKnownArtist),
                     hourArtist = if (hourLift > 0.0) m.artists.firstOrNull()?.name else null, // Row 1683
                 )
-                // Row 1688: the terms that really moved it (after the pull's cap: `lift` is what the cap let through), for the queue's
-                // weekly hit count; a page ordered by its queue (keepOrder) never reads the taste or the genre. Row 1689: and its arms.
+                // Row 1688: the terms that gave it a positive lift while some of the shared cap was left (the cap may have cut them:
+                // an indication for «Mi gusto», not a measure; tuning does not read these); a page ordered by its queue (keepOrder)
+                // never reads the taste or the genre. Row 1689: and the four arms its batch drew.
                 val liftFlags = iad1tya.echo.music.reco.QueueHitStats.flags(
                     hour = hourLift > 0.0, chain = chainLift > 0.0 && lift > 0.0, route = routeLift > 0.0 && lift > 0.0,
                     outcome = learned > 0.0 && lift > 0.0, taste = !keepOrder && pull > 0.0, genre = !keepOrder && ctx < 0.0,
@@ -7968,13 +7973,12 @@ class MusicService :
             if (smartReasonPending.size > PERSISTED_NO_REPEAT_LIMIT) smartReasonPending.clear()
             unheard.forEach { mi -> batchReasons[mi.mediaId]?.let { smartReasonPending[mi.mediaId] = it } }
             // Row 1688: and what lifted each song; a song the energy pass moved from the place the order gave it counts as ENERGY.
-            // Read and removed when the song starts ([learnListening]); trimmed to the live queue in [rememberSmartTail]. A last-resort
-            // ceiling only if no smart append ever trims it.
-            if (smartLiftFlags.size > PERSISTED_NO_REPEAT_LIMIT * 4) smartLiftFlags.clear()
+            // Pending until the batch is appended ([rememberSmartTail]); bounded like the reasons above.
+            if (smartLiftPending.size > PERSISTED_NO_REPEAT_LIMIT) smartLiftPending.clear()
             val energy = iad1tya.echo.music.reco.QueueHitStats.bit(iad1tya.echo.music.reco.QueueHitStats.Lift.ENERGY)
             unheard.forEachIndexed { i, mi ->
                 val f = batchLifts[mi.mediaId] ?: return@forEachIndexed
-                smartLiftFlags[mi.mediaId] = if (unheard !== shaped && shaped.getOrNull(i)?.mediaId != mi.mediaId) f or energy else f
+                smartLiftPending[mi.mediaId] = if (unheard !== shaped && shaped.getOrNull(i)?.mediaId != mi.mediaId) f or energy else f
             }
         }
         return if (unheard.isNotEmpty() || strictNoRepeat) unheard else heardTail

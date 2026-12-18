@@ -32,7 +32,11 @@ class QueueHitStatsWiringTest {
         assertFalse("never wipes the flags of songs still queued at the normal limit", stamps.contains("if (smartLiftFlags.size > PERSISTED_NO_REPEAT_LIMIT) smartLiftFlags.clear()"))
         val tail = service.substringAfter("internal fun rememberSmartTail(").substringBefore("\n    /** Row 1218: a song the user dragged")
         assertTrue(tail.contains("smartLiftFlags.keys.retainAll(live)"))
-        assertTrue(stamps.contains("if (unheard !== shaped && shaped.getOrNull(i)?.mediaId != mi.mediaId) f or energy else f"))
+        assertTrue(stamps.contains("smartLiftPending[mi.mediaId] = if (unheard !== shaped && shaped.getOrNull(i)?.mediaId != mi.mediaId) f or energy else f"))
+        // second fresh review: the live flags are written only where the batch is appended (player thread), before the trim
+        assertFalse(stamps.contains("smartLiftFlags["))
+        assertTrue(tail.contains("items.forEach { mi -> smartLiftPending.remove(mi.mediaId)?.let { smartLiftFlags[mi.mediaId] = it } }"))
+        assertTrue(tail.indexOf("smartLiftPending.remove(") < tail.indexOf("smartLiftFlags.keys.retainAll(live)"))
         assertFalse(Regex("Timber[^\\n]*(smartLiftFlags|batchLifts)").containsMatchIn(service))
     }
 

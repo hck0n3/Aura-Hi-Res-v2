@@ -36,18 +36,20 @@ class QueueHitStatsTest {
     }
 
     @Test
-    fun `the arm of each tuned lift counts only on a probed song that lift moved`() {
-        val hour = QueueHitStats.bit(QueueHitStats.Lift.HOUR)
+    fun `every probed play counts under the four arms its batch drew, whatever its lifts`() {
         val route = QueueHitStats.bit(QueueHitStats.Lift.ROUTE)
-        val f = QueueHitStats.withArms(hour or route, setOf(QueueHitStats.Lift.HOUR, QueueHitStats.Lift.CHAIN))
+        val f = QueueHitStats.withArms(route, setOf(QueueHitStats.Lift.HOUR, QueueHitStats.Lift.CHAIN, QueueHitStats.Lift.TASTE))
         var w = QueueHitStats.withPlay(null, hit = true, flags = f, reason = null)
-        w = QueueHitStats.withPlay(w, hit = false, flags = f, reason = null)
-        w = QueueHitStats.withPlay(w, hit = true, flags = hour, reason = null) // not probed: no arm
-        assertEquals(QueueHitStats.Tally(1, 1), w.arms["HOUR.UP"])
+        w = QueueHitStats.withPlay(w, hit = false, flags = QueueHitStats.withArms(0, emptySet()), reason = null)
+        w = QueueHitStats.withPlay(w, hit = true, flags = route, reason = null) // not probed: no arm
+        assertEquals(QueueHitStats.Tally(1, 0), w.arms["HOUR.UP"])
+        assertEquals(QueueHitStats.Tally(1, 0), w.arms["CHAIN.UP"])
         assertEquals(QueueHitStats.Tally(1, 1), w.arms["ROUTE.DOWN"])
-        assertNull("the chain did not move it", w.arms["CHAIN.UP"])
-        assertEquals(2, w.arms.size)
-        assertEquals(QueueHitStats.Tally(2, 1), w.lifts[QueueHitStats.Lift.HOUR])
+        assertEquals(QueueHitStats.Tally(1, 1), w.arms["OUTCOME.DOWN"])
+        assertEquals(QueueHitStats.Tally(0, 1), w.arms["HOUR.DOWN"])
+        assertEquals("only the four tuned weights have arms", 6, w.arms.size)
+        assertEquals(QueueHitStats.Tally(2, 0), w.lifts[QueueHitStats.Lift.ROUTE])
+        assertEquals(QueueHitStats.Tally(2, 1), w.all)
         assertEquals(w, QueueHitStats.decode(QueueHitStats.encode(w)))
         assertTrue("an old week has no arms", QueueHitStats.decode("all=3,1;l.HOUR=2,1")!!.arms.isEmpty())
     }

@@ -11,10 +11,12 @@ import java.util.Locale
  * Row 1688 (owner 2026-12-18, «Medir si acierta: un contador privado en el teléfono con cuántas canciones de la cola oyes enteras y
  * cuántas saltas, semana a semana»): per ISO week, the songs the infinite queue or its style gate added (never one he chose) that
  * he listened to ([hit]: heard to its end or for `SongChainMemory.MIN_HEARD_MS`, the rule Aura already uses for «heard») or skipped
- * early ([skip]: within those same 30 s, the queue's quick-skip rule). Each play also counts under every [Lift] that really moved
- * the song when the queue ordered it (after the pull's cap) and under the reason «¿Por qué suena esta?» showed (row 1681). Row 1689
- * (fresh review): for the four tuned weights ([TUNED]) it also counts under the ARM its batch drew (a weight tried a little higher,
- * UP, or a little lower, DOWN: [withArms]); [QueueTuning] compares the two arms. Older weeks without arms are shown, never tuned on.
+ * early ([skip]: within those same 30 s, the queue's quick-skip rule). For «Mi gusto», each play also counts under every [Lift] the
+ * queue gave the song a positive term for when it ordered it (the shared pull's cap may have cut that term; an indication, not a
+ * measure) and under the reason «¿Por qué suena esta?» showed (row 1681). Row 1689 (second fresh review): a play from a batch that
+ * drew arms ([PROBED_BIT]) counts, whatever its lifts, under the arm its batch drew for EACH of the four tuned weights ([TUNED]: a
+ * weight tried a little higher, UP, or a little lower, DOWN; [withArms]), so [QueueTuning] compares the whole queue's hit rate under
+ * each arm. Older weeks without arms are shown, never tuned on.
  *
  * Counts only: no song, artist or id is stored or logged. At most [WEEKS_KEPT] weeks. Written once per song change at most, off the
  * main thread; history paused, casting, a Listen Together guest and the app's own moves count nothing (the caller's `allowed`).
@@ -44,10 +46,10 @@ object QueueHitStats {
 
     fun armBit(lift: Lift): Int = 1 shl (8 + lift.ordinal)
 
-    /** Pure: [flags] of a song whose batch drew arms, with the UP arm marked for each of its lifts in [up] (DOWN otherwise). */
+    /** Pure: [flags] of a song whose batch drew arms, with the UP arm marked for each tuned weight in [up] (DOWN otherwise). */
     fun withArms(flags: Int, up: Set<Lift>): Int {
         var f = flags or PROBED_BIT
-        for (l in up) if (has(flags, l)) f = f or armBit(l)
+        for (l in up) if (l in TUNED) f = f or armBit(l)
         return f
     }
 
@@ -77,7 +79,7 @@ object QueueHitStats {
         val all: Tally = Tally(),
         val lifts: Map<Lift, Tally> = emptyMap(),
         val reasons: Map<String, Tally> = emptyMap(),
-        /** Row 1689: per [armKey] (a tuned lift and the arm its batch drew), the songs that lift really moved. */
+        /** Row 1689: per [armKey] (a tuned weight and the arm its batch drew), every play of a batch that drew arms. */
         val arms: Map<String, Tally> = emptyMap(),
     ) {
         operator fun plus(o: Week) = Week(
@@ -98,7 +100,7 @@ object QueueHitStats {
         if (r != null) reasons[r] = (reasons[r] ?: Tally()).plus(hit)
         val arms = HashMap(base.arms)
         if (flags and PROBED_BIT != 0) {
-            for (l in TUNED) if (has(flags, l)) {
+            for (l in TUNED) {
                 val k = armKey(l, flags and armBit(l) != 0)
                 arms[k] = (arms[k] ?: Tally()).plus(hit)
             }

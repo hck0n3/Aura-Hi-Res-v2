@@ -46,11 +46,17 @@ class QueueTuningWiringTest {
     fun `at most once a week, per profile, in the backup, no switch`() {
         val store = main("reco/QueueTuning.kt")
         assertTrue(store.contains("if (p.getString(KEY_WEEK, null) != week) {"))
-        val adjusted = store.substringAfter("fun adjusted(").substringBefore("\n        }\n")
-        assertTrue(adjusted.contains("window.arms[QueueHitStats.armKey(w.lift, up = true)]"))
-        assertFalse("never with-vs-without", adjusted.contains("window.lifts"))
+        val stepped = store.substringAfter("fun stepped(").substringBefore("\n    )\n")
+        assertTrue(stepped.contains("window.arms[QueueHitStats.armKey(w.lift, up = true)]"))
+        assertFalse("never with-vs-without", store.contains("window.lifts"))
+        // second fresh review: significance, and only the evidence after the last move or reset
+        assertTrue(store.contains("z >= Z_MIN -> clamp(current + STEP)"))
+        assertTrue(store.contains("val since = Weight.entries.associateWith { p.getString(SINCE + it.name, null) }"))
+        assertTrue(store.contains("moved.forEach { (w, k) -> editor.putString(SINCE + w.name, k) }"))
         assertTrue(store.contains("iad1tya.echo.music.utils.GuestProfile.prefsName(PREFS)"))
-        assertTrue(store.contains("prefs(context).edit().clear().putString(KEY_WEEK, QueueHitStats.weekKey(today)).apply()"))
+        val reset = store.substringAfter("fun reset(").substringBefore("\n    }\n")
+        assertTrue(reset.contains("prefs(context).edit().clear().putString(KEY_WEEK, week)"))
+        assertTrue(reset.contains("Weight.entries.forEach { editor.putString(SINCE + it.name, week) }"))
         assertFalse("always on", store.contains("dataStore") || store.contains("Enabled"))
         assertTrue("queue_tuning" in LearnedBackup.PREFS)
     }
