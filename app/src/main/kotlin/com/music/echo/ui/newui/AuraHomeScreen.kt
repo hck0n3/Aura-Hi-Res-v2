@@ -2610,7 +2610,10 @@ internal fun rememberAuraHomeSeen(
     val sink = LocalAuraHomeSeen.current ?: return Modifier
     val place = remember { AuraHomeSeenPlace() }
     // The block's outer width from which AuraRowsInColumns lays two columns (its gutters are inside this modifier).
-    val twoColumnsPx = with(androidx.compose.ui.platform.LocalDensity.current) { (AURA_ROWS_TWO_COLUMNS_MIN_WIDTH + AuraSpacing.Gutter * 2).toPx() }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val twoColumnsPx = with(density) { (AURA_ROWS_TWO_COLUMNS_MIN_WIDTH + AuraSpacing.Gutter * 2).toPx() }
+    // The rows block's own vertical padding (it comes after this modifier), outside every row's band.
+    val rowsPadPx = with(density) { AuraSpacing.SectionGap.toPx() }
     LaunchedEffect(sink, key) {
         // Fresh review 2: read once things settle — after a scroll stops, the shelf's own layout changes, or Inicio moves without a
         // scroll ([AuraHomeSeenSink.layoutEpoch]); a new change cancels the pending look. Never per frame.
@@ -2618,15 +2621,16 @@ internal fun rememberAuraHomeSeen(
             if (!place.placed || sink.outerScrolling() || scrolling()) {
                 null
             } else {
-                sink.layoutEpoch
-                visibleIds()
+                // The epoch travels with the ids: a move alone (same ids) must still emit (snapshotFlow drops equal values).
+                sink.layoutEpoch to visibleIds()
             }
-        }.collectLatest { ids ->
+        }.collectLatest { look ->
+            val ids = look?.second
             if (ids.isNullOrEmpty()) return@collectLatest
             kotlinx.coroutines.delay(AURA_HOME_SEEN_SETTLE_MS)
             val coords = place.coords ?: return@collectLatest
             val onScreen = when {
-                rows -> coords.auraVisibleRowIds(ids, twoColumnsPx)
+                rows -> coords.auraVisibleRowIds(ids, twoColumnsPx, rowsPadPx)
                 coords.auraHalfOnScreen() -> ids
                 else -> emptyList()
             }
@@ -2645,13 +2649,13 @@ internal fun rememberAuraHomeSeen(
 private const val AURA_HOME_SEEN_SETTLE_MS = 500L
 
 /** Fresh review 2: of [ids] (one per row of an [AuraRowsInColumns] block, in order), those whose row is at least half on screen. */
-private fun androidx.compose.ui.layout.LayoutCoordinates.auraVisibleRowIds(ids: List<String>, twoColumnsPx: Float): List<String> {
+private fun androidx.compose.ui.layout.LayoutCoordinates.auraVisibleRowIds(ids: List<String>, twoColumnsPx: Float, padPx: Float): List<String> {
     if (!isAttached || size.height <= 0) return emptyList()
     val bounds = boundsInWindow()
     if (bounds.width <= 0f || bounds.height <= 0f) return emptyList()
     val columns = if (size.width >= twoColumnsPx) 2 else 1
     return iad1tya.echo.music.reco.HomeImpressions.visibleRowIndexes(
-        ids.size, columns, positionInWindow().y, size.height.toFloat(), bounds.top, bounds.bottom,
+        ids.size, columns, positionInWindow().y + padPx, size.height - 2 * padPx, bounds.top, bounds.bottom,
     ).mapNotNull { ids.getOrNull(it) }
 }
 

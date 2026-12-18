@@ -63,9 +63,11 @@ class InicioFreshReviewWiringTest {
         assertTrue(seen.contains("if (!place.placed || sink.outerScrolling() || scrolling()) {"))
         assertTrue(seen.contains("coords.auraHalfOnScreen() -> ids"))
         // Fresh review 2: rows blocks count their rows on screen; a look waits for things to settle, once, never per frame.
-        assertTrue(seen.contains("rows -> coords.auraVisibleRowIds(ids, twoColumnsPx)"))
-        assertTrue(seen.contains("sink.layoutEpoch"))
-        assertTrue(seen.contains("}.collectLatest { ids ->"))
+        assertTrue(seen.contains("rows -> coords.auraVisibleRowIds(ids, twoColumnsPx, rowsPadPx)"))
+        // the epoch is part of the emitted value, or a move with the same ids would be dropped as equal
+        assertTrue(seen.contains("sink.layoutEpoch to visibleIds()"))
+        assertTrue(seen.contains("}.collectLatest { look ->"))
+        assertTrue(home.contains("positionInWindow().y + padPx, size.height - 2 * padPx, bounds.top, bounds.bottom,"))
         assertTrue(seen.contains("kotlinx.coroutines.delay(AURA_HOME_SEEN_SETTLE_MS)"))
         for (gone in listOf("withFrameNanos", "onGloballyPositioned", "while (")) assertFalse(gone, seen.contains(gone))
         assertTrue(home.contains("iad1tya.echo.music.reco.HomeImpressions.mostlyVisible(it.offset, it.size, info.viewportStartOffset, info.viewportEndOffset)"))
