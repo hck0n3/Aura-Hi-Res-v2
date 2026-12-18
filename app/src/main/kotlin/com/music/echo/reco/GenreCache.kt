@@ -112,16 +112,19 @@ object GenreCache {
      * Owner 2026-12-16 (Elvis Crespo → música cristiana, row 309): ONE more lookup for an artist whose lookup failed earlier in this
      * session — the caller allows it once per queue, for the queue's seed artist only. Review 2026-12-16: only when the user's
      * network preference lets a lookup go out now ([mayUseNetwork], as every enrich does), and whatever happens the artist stays
-     * marked failed unless it got an answer, so no later batch asks again.
+     * marked failed unless it got an answer, so no later batch asks again. Row 1663 (owner 2026-12-18): except when the shared
+     * per-minute budget ([itunesBudget]) left no room for the request: one never made is no failure, so a later run may ask.
      */
     suspend fun retryFailed(context: Context, name: String) {
         val key = name.trim().lowercase()
         if (key !in failedThisSession || !mayUseNetwork(context)) return
         failedThisSession.remove(key)
+        val overBudget = HashSet<String>()
         try {
-            enrich(context, listOf(name), onlyWifi = true)
+            enrich(context, listOf(name), onlyWifi = true, overBudget = overBudget)
         } finally {
             if (!has(context, key)) failedThisSession.add(key)
+            if (key in overBudget) failedThisSession.remove(key)
         }
     }
 
@@ -175,7 +178,13 @@ object GenreCache {
      * precisely so the call sites (MusicService, HomeViewModel) keep compiling untouched.
      * `onlyWifi = false` still means "no gate".
      */
-    suspend fun enrich(context: Context, artistNames: List<String>, onlyWifi: Boolean) = withContext(Dispatchers.IO) {
+    suspend fun enrich(
+        context: Context,
+        artistNames: List<String>,
+        onlyWifi: Boolean,
+        // Row 1663: filled with the artists whose album search the budget did not let go out (see [retryFailed]).
+        overBudget: MutableSet<String>? = null,
+    ) = withContext(Dispatchers.IO) {
         // withContext(IO) is a self-defence, not a formality: this is reachable from MusicService's scope, which
         // is Main (the player's looper). The WiFi check is a binder IPC and `has()` can force a synchronous XML
         // load — neither belongs on the playback thread, whatever the caller passes.
@@ -215,7 +224,10 @@ object GenreCache {
                         // With 4-way concurrency "consecutive" is approximate — good enough for a
                         // throttle tell. Skipped artists are NOT marked failed: they were never tried.
                         if (consecutiveFailures.get() >= MAX_CONSECUTIVE_FAILURES) return@withPermit null
-                        if (!itunesBudget.tryTake()) return@withPermit null
+                        if (!itunesBudget.tryTake()) {
+                            overBudget?.let { synchronized(it) { it.add(name.lowercase()) } }
+                            return@withPermit null
+                        }
                         val key = name.lowercase()
                         val answer = iTunesDiscography.fetchArtistGenreAndId(name)
                         if (answer == null) {

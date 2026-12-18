@@ -50,11 +50,18 @@ class GenreLearnBudgetTest {
         val cache = main("reco/GenreCache.kt")
         assertTrue(cache.contains("private const val MAX_BATCH = 15"))
         assertTrue(cache.contains("private val itunesBudget = RequestBudget(limit = MAX_BATCH, windowMs = 60_000L)"))
-        assertTrue(cache.contains("if (!itunesBudget.tryTake()) return@withPermit null\n                        val key = name.lowercase()\n                        val answer = iTunesDiscography.fetchArtistGenreAndId(name)"))
+        // Row 1663 (owner 2026-12-18): the skip now also notes the artist for retryFailed; it is still no request and no failure.
+        assertTrue(
+            cache.contains(
+                "if (!itunesBudget.tryTake()) {\n                            overBudget?.let { synchronized(it) { it.add(name.lowercase()) } }\n" +
+                    "                            return@withPermit null\n                        }\n                        val key = name.lowercase()\n" +
+                    "                        val answer = iTunesDiscography.fetchArtistGenreAndId(name)",
+            ),
+        )
         assertTrue(cache.contains("if (!itunesBudget.tryTake()) return\n            val genre = iTunesDiscography.fetchArtistRecordGenre(id)"))
         assertEquals("every iTunes call of the cache is behind the budget", 2, Regex("= iTunesDiscography\\.fetch").findAll(cache).count())
         // A request over the budget is not a failure: it never reaches failedThisSession.
-        val skip = cache.substringAfter("if (!itunesBudget.tryTake()) return@withPermit null").substringBefore("failedThisSession.add(key)")
+        val skip = cache.substringAfter("if (!itunesBudget.tryTake()) {\n                            overBudget").substringBefore("failedThisSession.add(key)")
         assertTrue(skip.contains("if (answer == null) {"))
     }
 }
