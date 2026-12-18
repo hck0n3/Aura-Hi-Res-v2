@@ -1,8 +1,14 @@
-# Aura Hi-Res v2.0.77-beta3 — Pedir música te entiende mejor y respeta «en vivo»
+# Aura Hi-Res v2.0.77-beta4 — Transición DJ apagada de fábrica y portada que abre el reproductor
 
 Sobre la 2.0.76. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Beta 3 — lo nuevo
+## Beta 4 — lo nuevo
+
+- 1. **Transición DJ apagada de fábrica:** al actualizar queda apagada para todos; si te gusta, la enciendes desde el botón del altavoz o en Ajustes.
+- 2. **Te enseña dónde está:** la primera vez que abres el reproductor, el altavoz brilla y un globito te dice que ahí se activa o desactiva la Transición DJ.
+- 3. **Pedir música más rápido:** al tocar la portada de lo que suena, vas directo al reproductor.
+
+## Beta 3
 
 - 1. **Sin «en vivo» cuando no lo pides:** si pides música sin canciones en vivo, no te pone ninguna; si las pides en vivo, te pone en vivo.
 - 2. **La cola sigue lo que escuchas:** si oyes canciones de estudio sigue con estudio, y si oyes en vivo sigue en vivo.
