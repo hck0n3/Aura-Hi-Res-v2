@@ -975,8 +975,7 @@ suspend fun checkForUpdate(
             // the NEWEST release of all; OFF keeps the stable-only path byte-identical.
             val latestStable = runCatching {
                 JSONObject(
-                    URL("https://api.github.com/repos/hck0n3/Aura-Hi-Res-v2/releases/latest")
-                        .openStream().bufferedReader().use { it.readText() }
+                    readUpdateUrl("https://api.github.com/repos/hck0n3/Aura-Hi-Res-v2/releases/latest")
                 )
             }
             val targetRelease = if (getBetaUpdatesSetting(context)) {
@@ -1008,9 +1007,8 @@ suspend fun checkForUpdate(
                 var description: String? = null
                 var imageUrl: String? = null
                 try {
-                    val changelogUrl =
-                        URL("https://github.com/hck0n3/Aura-Hi-Res-v2/releases/download/$tagWithPrefix/changelog.json")
-                    val changelogJson = changelogUrl.openStream().bufferedReader().use { it.readText() }
+                    val changelogJson =
+                        readUpdateUrl("https://github.com/hck0n3/Aura-Hi-Res-v2/releases/download/$tagWithPrefix/changelog.json")
                     val changelogData = JSONObject(changelogJson)
 
                     description = changelogData.optString("description").takeIf { it.isNotEmpty() }
@@ -1039,8 +1037,7 @@ suspend fun checkForUpdate(
                 // just the latest release's notes. One section per skipped version, newest first.
                 try {
                     val releasesJson =
-                        URL("https://api.github.com/repos/hck0n3/Aura-Hi-Res-v2/releases?per_page=50")
-                            .openStream().bufferedReader().use { it.readText() }
+                        readUpdateUrl("https://api.github.com/repos/hck0n3/Aura-Hi-Res-v2/releases?per_page=50")
                     val releasesArr = org.json.JSONArray(releasesJson)
                     val skipped = ArrayList<Pair<String, ChangelogSection>>()
                     for (i in 0 until releasesArr.length()) {
@@ -1128,6 +1125,24 @@ suspend fun checkForUpdate(
  * a stable `v2.0.40` correctly outranks its own `v2.0.40-beta1`.
  */
 /**
+ * Row 1667 (owner 2026-12-18: «el actualizador solo se queda buscando y no da respuesta de nada»): every request of the check
+ * gives up after [UPDATE_CHECK_TIMEOUT_MS] without an answer. `URL.openStream()` waits forever on a stalled connection, so the
+ * screen stayed on «Buscando» instead of saying the check failed. A 404 still throws, as before.
+ */
+private const val UPDATE_CHECK_TIMEOUT_MS = 10_000
+
+private fun readUpdateUrl(url: String): String {
+    val connection = URL(url).openConnection() as java.net.HttpURLConnection
+    connection.connectTimeout = UPDATE_CHECK_TIMEOUT_MS
+    connection.readTimeout = UPDATE_CHECK_TIMEOUT_MS
+    try {
+        return connection.inputStream.bufferedReader().use { it.readText() }
+    } finally {
+        connection.disconnect()
+    }
+}
+
+/**
  * The first of [UpdateApkFiles.nextReleaseTagsToProbe] that is published (not a draft) and ships an APK this device can
  * install, asked for by tag — a tag that does not exist yet is a 404, which is simply "not out yet".
  */
@@ -1135,8 +1150,7 @@ private fun probeNextRelease(currentVersion: String): JSONObject? {
     for (tag in UpdateApkFiles.nextReleaseTagsToProbe(currentVersion)) {
         val release = runCatching {
             JSONObject(
-                URL("https://api.github.com/repos/hck0n3/Aura-Hi-Res-v2/releases/tags/$tag")
-                    .openStream().bufferedReader().use { it.readText() }
+                readUpdateUrl("https://api.github.com/repos/hck0n3/Aura-Hi-Res-v2/releases/tags/$tag")
             )
         }.getOrNull() ?: continue
         if (release.optBoolean("draft", false)) continue
@@ -1155,8 +1169,7 @@ private fun probeNextRelease(currentVersion: String): JSONObject? {
 
 private fun newestReleaseIncludingBetas(): JSONObject? = runCatching {
     val releases = JSONArray(
-        URL("https://api.github.com/repos/hck0n3/Aura-Hi-Res-v2/releases?per_page=30")
-            .openStream().bufferedReader().use { it.readText() }
+        readUpdateUrl("https://api.github.com/repos/hck0n3/Aura-Hi-Res-v2/releases?per_page=30")
     )
     var best: JSONObject? = null
     for (i in 0 until releases.length()) {
