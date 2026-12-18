@@ -545,6 +545,8 @@ val CrossfadeCurveKey = intPreferencesKey("crossfadeCurve")
 val CrossfadeDjTransitionKey = booleanPreferencesKey("crossfadeDjTransition")
 /** Owner 2026-12-18 («desactivada por default … para todos los usuarios en la futura actualización»): one-shot, see App. */
 val CrossfadeDjOff20261218AppliedKey = booleanPreferencesKey("crossfade_dj_off_20261218_applied")
+/** Owner 2026-12-18: the one-time bubble under the player's speaker («Transición DJ» is there) was shown. */
+val DjSpeakerHintShownKey = booleanPreferencesKey("dj_speaker_hint_shown")
 
 // 0.6.92 Descifrado de YouTube — wall-clock ms of the last user-initiated cipher refresh, for a light
 // UI cooldown on the "Descifrado de YouTube" settings screen. Does not affect cipher behaviour.

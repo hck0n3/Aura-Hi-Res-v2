@@ -3,4 +3,6 @@
     <!-- Fila 1180: «Transición DJ», bajo los ajustes de la transición suave. -->
     <string name="crossfade_dj_transition">Transición DJ</string>
     <string name="crossfade_dj_transition_desc">Durante la transición, y también al cambiar de canción a mano, la canción que termina pierde los agudos y la siguiente entra sin graves, como en una mesa de DJ. Misma velocidad y tono.</string>
+    <!-- Dueño 2026-12-18: globo de una sola vez bajo el altavoz del reproductor. -->
+    <string name="crossfade_dj_speaker_hint">Aquí activas o desactivas la Transición DJ</string>
 </resources>

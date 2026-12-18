@@ -3334,6 +3334,45 @@ private fun AuraPlayerShape(
                     ActionLog.tap(ActionId.QBAR_OUTPUT)
                     showNewDesignAudioOutput = true
                 }
+                // Owner 2026-12-18: once, on the first open of the player, a bubble under the speaker says «Transición DJ» is there
+                // and the speaker glows three times (a finite animation, only while the bubble shows).
+                val (djHintShown, setDjHintShown) = rememberPreference(iad1tya.echo.music.constants.DjSpeakerHintShownKey, false)
+                var djHintVisible by remember { mutableStateOf(false) }
+                val djHintGlow = remember { androidx.compose.animation.core.Animatable(0f) }
+                LaunchedEffect(state.isExpanded, djHintShown, isTvOrCar) {
+                    if (state.isExpanded && !djHintShown && !isTvOrCar) {
+                        setDjHintShown(true)
+                        djHintVisible = true
+                        repeat(3) {
+                            djHintGlow.animateTo(1f, androidx.compose.animation.core.tween(450))
+                            djHintGlow.animateTo(0f, androidx.compose.animation.core.tween(450))
+                        }
+                        delay(4_000)
+                        djHintVisible = false
+                    }
+                }
+                LaunchedEffect(state.isExpanded) { if (!state.isExpanded) djHintVisible = false }
+                if (djHintVisible) {
+                    androidx.compose.ui.window.Popup(
+                        alignment = Alignment.TopEnd,
+                        offset = androidx.compose.ui.unit.IntOffset(0, with(androidx.compose.ui.platform.LocalDensity.current) { (TidalPlayerMetrics.Circle + 8.dp).roundToPx() }),
+                        onDismissRequest = { djHintVisible = false },
+                    ) {
+                        Text(
+                            text = stringResource(R.string.crossfade_dj_speaker_hint),
+                            style = AuraType.MiniArtist,
+                            color = AuraPalette.OnGround,
+                            maxLines = 2,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .widthIn(max = 220.dp)
+                                .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                                .background(AuraPalette.GroundDrawn.copy(alpha = 0.92f))
+                                .clickable { djHintVisible = false }
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                        )
+                    }
+                }
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
@@ -3341,6 +3380,7 @@ private fun AuraPlayerShape(
                         .size(TidalPlayerMetrics.Circle)
                         .clip(CircleShape)
                         .background(tidalCircleFill, CircleShape)
+                        .drawBehind { if (djHintGlow.value > 0f) drawCircle(AuraPalette.Teal.copy(alpha = 0.55f * djHintGlow.value)) }
                         .unstealableClick(openOutput)
                         .clickable(role = Role.Button, onClickLabel = outputLabel, onClick = openOutput)
                         .auraButtonName(outputLabel),
