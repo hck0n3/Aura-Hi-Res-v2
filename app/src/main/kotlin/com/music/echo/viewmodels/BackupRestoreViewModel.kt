@@ -129,7 +129,13 @@ class BackupRestoreViewModel @Inject constructor(
                         val dislikes = runCatching {
                             runBlocking(Dispatchers.IO) { iad1tya.echo.music.dislike.DislikeStoreEntryPoint.get(context).backupJson() }
                         }.getOrNull()
-                        writeEntries(outputStream, dbSnapshot!!, java.io.File(context.dataDir, "shared_prefs"), dislikes)
+                        // Row 1669: what Aura learned, the owner's only (a guest's copy carries none of it).
+                        val owner = !iad1tya.echo.music.utils.GuestProfile.active
+                        writeEntries(
+                            outputStream, dbSnapshot!!, java.io.File(context.dataDir, "shared_prefs"), dislikes,
+                            learnedPrefs = if (owner) iad1tya.echo.music.backup.LearnedBackup.PREFS else emptyList(),
+                            learnedFilesDir = if (owner) context.filesDir else null,
+                        )
                     }
                 }
             } finally {
@@ -148,6 +154,8 @@ class BackupRestoreViewModel @Inject constructor(
             dbSnapshot: java.io.File,
             sharedPrefsDir: java.io.File,
             dislikesJson: String? = null,
+            learnedPrefs: List<String> = emptyList(),
+            learnedFilesDir: java.io.File? = null,
         ) {
             FileInputStream(dbSnapshot.path).use { inputStream ->
                 outputStream.putNextEntry(ZipEntry(InternalDatabase.DB_NAME))
@@ -155,7 +163,7 @@ class BackupRestoreViewModel @Inject constructor(
             }
             // 3) EQ / appearance SharedPreferences the classic backup used to drop, so EQ presets
             //    survive a restore. NEVER the license (jr_license is not in the whitelist).
-            EQ_APPEARANCE_PREFS.forEach { name ->
+            (EQ_APPEARANCE_PREFS + learnedPrefs).forEach { name ->
                 val f = java.io.File(sharedPrefsDir, "$name.xml")
                 // Row 908: the second lock — no session, licence or credential file, whatever the whitelist says.
                 if (f.exists() && iad1tya.echo.music.backup.BackupExclusions.allows("shared_prefs/$name.xml")) {
@@ -166,6 +174,16 @@ class BackupRestoreViewModel @Inject constructor(
             if (!dislikesJson.isNullOrBlank() && iad1tya.echo.music.backup.BackupExclusions.allows(DISLIKES_FILENAME)) {
                 outputStream.putNextEntry(ZipEntry(DISLIKES_FILENAME))
                 outputStream.write(dislikesJson.toByteArray(Charsets.UTF_8))
+            }
+            // Row 1669: the learned files (quick skips, the 90-day no-repeat memory, the twins of dead songs).
+            if (learnedFilesDir != null) {
+                iad1tya.echo.music.backup.LearnedBackup.FILES.forEach { name ->
+                    val f = java.io.File(learnedFilesDir, name)
+                    if (f.isFile && iad1tya.echo.music.backup.BackupExclusions.allows("$LEARNED_ENTRY_DIR/$name")) {
+                        outputStream.putNextEntry(ZipEntry("$LEARNED_ENTRY_DIR/$name"))
+                        f.inputStream().use { it.copyTo(outputStream) }
+                    }
+                }
             }
         }
 
@@ -222,6 +240,10 @@ class BackupRestoreViewModel @Inject constructor(
         var settingsTemp: java.io.File? = null
         var dislikesJson: String? = null
         val prefsTemps = linkedMapOf<String, java.io.File>() // "<name>.xml" -> extracted temp file
+        // Row 1669: what Aura learned is staged in [learnedPart] and handed to the next start (App.attachBaseContext) only once the
+        // restore went through; it is never written live.
+        val learnedPart = java.io.File(context.dataDir, iad1tya.echo.music.backup.LearnedBackup.PENDING_DIR + ".part")
+        var learnedStaged = 0
         // Hoisted so the outer onFailure can tell whether the live DB was already CLOSED for the swap.
         // If a throw escapes AFTER close() (e.g. restartApp itself), onFailure MUST still restart so the
         // process never keeps running with a closed, unusable database.
@@ -230,6 +252,7 @@ class BackupRestoreViewModel @Inject constructor(
             Timber.tag("RESTORE").i("Starting restore from URI: %s://%s", uri.scheme, uri.authority) // no file path/name in the shared log
 
             // ---- 1. EXTRACT every entry to a private temp file (nothing live is touched yet) ----
+            learnedPart.deleteRecursively()
             context.applicationContext.contentResolver.openInputStream(uri)?.use { raw ->
                 raw.zipInputStream().use { inputStream ->
                     var entry = tryOrNull { inputStream.nextEntry }
@@ -260,6 +283,14 @@ class BackupRestoreViewModel @Inject constructor(
                                 }
                                 if (out.size() <= DISLIKES_MAX_BYTES) dislikesJson = out.toString("UTF-8")
                             }
+                            iad1tya.echo.music.backup.LearnedBackup.stagedPath(name) != null -> {
+                                val staged = runCatching {
+                                    iad1tya.echo.music.backup.LearnedBackup.stage(
+                                        learnedPart, iad1tya.echo.music.backup.LearnedBackup.stagedPath(name)!!, inputStream,
+                                    )
+                                }.getOrDefault(false)
+                                if (staged) learnedStaged++
+                            }
                             name.startsWith("shared_prefs/") && name.endsWith(".xml") -> {
                                 // Sanitised basename (blocks zip path traversal) + whitelist so we only
                                 // ever write our own EQ/appearance prefs, never arbitrary files.
@@ -281,7 +312,7 @@ class BackupRestoreViewModel @Inject constructor(
                 }
             } ?: throw java.io.IOException("Could not open the backup file (input stream was null)")
 
-            if (dbTemp == null && settingsTemp == null && prefsTemps.isEmpty() && dislikesJson == null) {
+            if (dbTemp == null && settingsTemp == null && prefsTemps.isEmpty() && dislikesJson == null && learnedStaged == 0) {
                 throw RestoreException.Empty
             }
 
@@ -360,6 +391,7 @@ class BackupRestoreViewModel @Inject constructor(
                     // The DB is CLOSED here. We MUST restart so Room reopens the (rolled-back) DB —
                     // otherwise the process would keep running with a closed, unusable database.
                     cleanupRestoreTemps(dbTemp, settingsTemp, prefsTemps)
+                    runCatching { learnedPart.deleteRecursively() } // Row 1669: rolled back, so none of it is applied
                     restartApp(context) // -> exitProcess(0); guaranteed to run on this failure path
                 }
             }
@@ -415,6 +447,14 @@ class BackupRestoreViewModel @Inject constructor(
             }
 
             cleanupRestoreTemps(dbTemp, settingsTemp, prefsTemps)
+            if (learnedStaged > 0) {
+                runCatching {
+                    val pending = java.io.File(context.dataDir, iad1tya.echo.music.backup.LearnedBackup.PENDING_DIR)
+                    pending.deleteRecursively()
+                    if (!learnedPart.renameTo(pending)) throw java.io.IOException("rename failed")
+                    Timber.tag("RESTORE").i("Staged $learnedStaged learned store(s) for the next start")
+                }.onFailure { Timber.tag("RESTORE").w("Learned stores not staged (${it.javaClass.simpleName})") }
+            }
 
             if (dbClosedForRestore) {
                 withContext(kotlinx.coroutines.NonCancellable) {
@@ -432,6 +472,8 @@ class BackupRestoreViewModel @Inject constructor(
             restartApp(context)
         }.onFailure { e ->
             cleanupRestoreTemps(dbTemp, settingsTemp, prefsTemps)
+            // Row 1669: a restore that failed brings none of what Aura learned either.
+            runCatching { learnedPart.deleteRecursively() }
             reportException(e)
             // If the DB was ALREADY closed for the swap, a throw that reached here (e.g. restartApp itself)
             // must NOT leave the process alive with a closed DB — force the restart so Room reopens the
@@ -901,6 +943,9 @@ class BackupRestoreViewModel @Inject constructor(
 
         /** Row 1605: the hidden lists (DislikeStore's JSON) in the backup ZIP. */
         const val DISLIKES_FILENAME = "aura_dislikes.json"
+
+        /** Row 1669: the backup folder of the learned files ([iad1tya.echo.music.backup.LearnedBackup.FILES]). */
+        const val LEARNED_ENTRY_DIR = iad1tya.echo.music.backup.LearnedBackup.FILES_ENTRY_DIR
         private const val DISLIKES_MAX_BYTES = 4 * 1024 * 1024
 
         /** The file a `shared_prefs/…` backup entry is restored to (its basename), or null when it is not in the whitelist (row 1179, tested). */

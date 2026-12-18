@@ -138,6 +138,7 @@ class CloudConfigAtRestTest {
         assertFalse(backup.contains("cloud/"))
         val entries = Regex("""putNextEntry\(ZipEntry\(([^)]*)\)\)""").findAll(backup).map { it.groupValues[1] }.toList()
         // Row 1605 (owner 2026-12-17): the hidden lists (ids only) ride in the copy too.
-        assertEquals(listOf("InternalDatabase.DB_NAME", "\"shared_prefs/\$name.xml\"", "DISLIKES_FILENAME"), entries)
+        // Row 1669 (owner 2026-12-18, «Meterlo todo»): and the learned files, under learned/ (LearnedBackup.FILES).
+        assertEquals(listOf("InternalDatabase.DB_NAME", "\"shared_prefs/\$name.xml\"", "DISLIKES_FILENAME", "\"\$LEARNED_ENTRY_DIR/\$name\""), entries)
     }
 }

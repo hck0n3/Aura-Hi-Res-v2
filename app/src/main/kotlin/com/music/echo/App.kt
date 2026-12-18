@@ -78,6 +78,16 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
     override fun attachBaseContext(base: Context) {
         // Guest mode: the profile is chosen before any database, DataStore or preference is opened.
         iad1tya.echo.music.utils.GuestProfile.init(base)
+        // Row 1669: what a restore brought of what Aura learned goes into place before any of it is opened (the owner's only).
+        if (!iad1tya.echo.music.utils.GuestProfile.active) {
+            runCatching {
+                iad1tya.echo.music.backup.LearnedBackup.applyPending(
+                    java.io.File(base.dataDir, iad1tya.echo.music.backup.LearnedBackup.PENDING_DIR),
+                    java.io.File(base.dataDir, "shared_prefs"),
+                    base.filesDir,
+                )
+            }
+        }
         super.attachBaseContext(localeAwareContext(base))
     }
 

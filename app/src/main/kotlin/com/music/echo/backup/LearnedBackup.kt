@@ -1,0 +1,128 @@
+package iad1tya.echo.music.backup
+
+import java.io.File
+import java.io.InputStream
+import java.io.ObjectInputStream
+import java.io.ObjectStreamClass
+
+/**
+ * Row 1669 (owner 2026-12-18, «que todo lo que aprende se queda en el cel y en las copias de seguridad», «Meterlo todo»): what
+ * Aura learned rides in the in-app backup (local, cloud and automatic: the same ZIP), so after a restore nothing is relearned.
+ *
+ * The owner's own stores only: the guest's live under `<name>__guest` and `guest_profile/` and are never named here. A restore
+ * never writes them live (the player and the learning code keep them in memory and would save over them before the restart):
+ * it [stage]s them in [PENDING_DIR] and the next start [applyPending]s them before anything opens them. A store the backup lacks
+ * is never touched, so an older backup restores as before. Pure file work, no Android: unit-tested as it is.
+ */
+object LearnedBackup {
+    /** SharedPreferences files (by name) of what Aura learned, as `shared_prefs/<name>.xml` in the backup. */
+    val PREFS: List<String> = listOf(
+        "continuation_skip_memory",   // ContinuationSkipMemory — skips in the smart queue
+        "artist_style_memory",        // ArtistStyleMemory
+        "artist_language_memory",     // ArtistLanguageMemory
+        "seed_artist_study",          // SeedArtistStudy
+        "song_graph",                 // SongGraphCache
+        "artist_genres",              // GenreCache
+        "artist_itunes_record_genre", // GenreCache — the faith of each artist's records
+        "artist_itunes_id",           // GenreCache
+        "listenbrainz_similar",       // ListenBrainzSimilar
+        "musicbrainz_artist_style",   // ListenBrainzSimilar
+        "musicbrainz_artist_faith",   // ListenBrainzSimilar
+        "artist_lastfm_listeners",    // ArtistPopularity
+        "artist_lastfm_style",        // ArtistTagStyles
+        "artist_lastfm_christian",    // ArtistTagStyles
+        "artist_lastfm_lane",         // ArtistTagStyles
+        "deezer_related",             // DeezerRelated
+    )
+
+    /** Files in the owner's files dir, as `learned/<name>` in the backup. */
+    val FILES: List<String> = listOf(
+        "quick_skip_log.tsv",        // QuickSkipLog
+        "persistent_no_repeat.data", // MusicService — the 90-day no-repeat memory
+        "same_song_twins.txt",       // SameSongTwinMemory
+    )
+
+    const val FILES_ENTRY_DIR = "learned"
+
+    /** Under the app's data dir, outside every folder Android's own backup copies. */
+    const val PENDING_DIR = "pending_learned_restore"
+
+    private const val PREFS_SUB = "shared_prefs"
+    private const val FILES_SUB = "files"
+    private const val NO_REPEAT_FILE = "persistent_no_repeat.data"
+
+    /**
+     * Where a backup entry is staged (`shared_prefs/<name>.xml` or `files/<name>`, relative to [PENDING_DIR]), or null when it
+     * is not a learned store. Only the basename counts, so no entry can climb out of its folder.
+     */
+    fun stagedPath(entryName: String): String? {
+        val base = entryName.substringAfterLast('/')
+        return when {
+            entryName.startsWith("$PREFS_SUB/") && base.endsWith(".xml") && base.removeSuffix(".xml") in PREFS -> "$PREFS_SUB/$base"
+            entryName.startsWith("$FILES_ENTRY_DIR/") && base in FILES -> "$FILES_SUB/$base"
+            else -> null
+        }
+    }
+
+    /**
+     * Copies one entry into [pendingDir] at [stagedPath]. The no-repeat memory is a Java-serialised list: one that holds anything
+     * but lists of strings and numbers is refused, so a foreign file can never make the player deserialise other classes.
+     * Returns whether it was staged.
+     */
+    fun stage(pendingDir: File, stagedPath: String, input: InputStream): Boolean {
+        val target = File(pendingDir, stagedPath)
+        target.parentFile?.mkdirs()
+        val temp = File(target.parentFile, target.name + ".tmp")
+        temp.outputStream().use { input.copyTo(it) }
+        if (target.name == NO_REPEAT_FILE && !isPlainNoRepeat(temp)) {
+            temp.delete()
+            return false
+        }
+        if (!temp.renameTo(target)) {
+            temp.copyTo(target, overwrite = true)
+            temp.delete()
+        }
+        return true
+    }
+
+    /**
+     * Moves what a restore staged into place: `shared_prefs/…` into [sharedPrefsDir], `files/…` into [filesDir]. Each one replaces
+     * the store of the same name; no other store is touched. Returns how many were applied; the staging folder is gone after.
+     */
+    fun applyPending(pendingDir: File, sharedPrefsDir: File, filesDir: File): Int {
+        if (!pendingDir.isDirectory) return 0
+        var applied = 0
+        for ((sub, dest, allowed) in listOf(
+            Triple(PREFS_SUB, sharedPrefsDir, PREFS.map { "$it.xml" }),
+            Triple(FILES_SUB, filesDir, FILES),
+        )) {
+            File(pendingDir, sub).listFiles()?.forEach { f ->
+                if (f.isFile && f.name in allowed) {
+                    val ok = runCatching {
+                        dest.mkdirs()
+                        // Android reloads a preference from a leftover `<name>.xml.bak` in place of the file itself.
+                        if (sub == PREFS_SUB) File(dest, f.name + ".bak").delete()
+                        f.copyTo(File(dest, f.name), overwrite = true)
+                    }.isSuccess
+                    if (ok) applied++
+                }
+            }
+        }
+        pendingDir.deleteRecursively()
+        return applied
+    }
+
+    /** True when [file] reads back as a list holding only lists, strings and numbers (what MusicService writes). */
+    internal fun isPlainNoRepeat(file: File): Boolean = runCatching {
+        file.inputStream().buffered().use { raw ->
+            object : ObjectInputStream(raw) {
+                override fun resolveClass(desc: ObjectStreamClass): Class<*> {
+                    if (desc.name !in PLAIN_CLASSES) throw java.io.InvalidClassException(desc.name, "not allowed")
+                    return super.resolveClass(desc)
+                }
+            }.use { it.readObject() is List<*> }
+        }
+    }.getOrDefault(false)
+
+    private val PLAIN_CLASSES = setOf("java.util.ArrayList", "java.lang.String", "java.lang.Long", "java.lang.Number")
+}
