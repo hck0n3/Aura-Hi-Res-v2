@@ -431,6 +431,8 @@ constructor(
                         iad1tya.echo.music.playlistimport.MusicRequestLive.searchPrompt(prompt),
                     ),
                     iad1tya.echo.music.playlistimport.MusicRequestLive.preference(prompt),
+                    prompt = typed,
+                    count = intent.count?.let { requestedTotal },
                 ).takeUnless { it.isEmpty },
             )
             _state.value = MusicRequestUiState.Ready(produced.name, firstSongs, contextId)

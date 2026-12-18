@@ -85,7 +85,7 @@ object MusicRequestIntent {
     )
     // Owner audit 2026-12-17: these also open names and titles («Sin Bandera», «Un Verano Sin Ti», «Menos Mal», «No Me Doy Por
     // Vencido»): they rule something out only before a style, or after something the request asks for ([negatesAt]).
-    private val GUARDED_NEGATIONS = setOf("sin", "menos", "no", "not")
+    private val GUARDED_NEGATIONS = setOf("sin", "menos", "no", "not", "without")
     private val GUARDED_NEGATION_PAIRS = setOf("pero no", "but not", "but no", "no de")
     // «canciones de Sin Bandera», «la canción Sin Ti»: the word right before makes it a name.
     private val NAME_GLUE = setOf("de", "del", "el", "la", "los", "las", "un", "una", "cancion", "tema", "song")
@@ -134,7 +134,8 @@ object MusicRequestIntent {
         "retro", "vieja escuela", "de siempre", "del recuerdo", "oldies", "golden oldies", "de colecciones",
     )
     private val OLD_AFTER_STYLE = setOf("viejo", "vieja", "viejos", "viejas", "old")
-    private val DANGLING = setOf("pero", "y", "e", "o", "ni", "que", "de", "del", "con", "and", "but", "or", "with", "of")
+    private val DANGLING = setOf("pero", "y", "e", "o", "ni", "de", "del", "con", "and", "but", "or", "with", "of")
+    private val LEADING_DANGLING = setOf("pero", "y", "e", "o", "ni", "and", "but", "or")
     private val NEW_WORDS = listOf(
         "nuevas", "nuevos", "recientes", "estrenos", "lo ultimo", "lo mas nuevo", "actuales", "de ahora",
         "latest", "novedades", "nuevos lanzamientos", "new releases", "new music", "new songs", "new hits",
@@ -414,10 +415,13 @@ object MusicRequestIntent {
         }
 
         // Owner 2026-12-18: what is left once the refused part is out never starts or ends on a loose «pero», «y», «que», «de».
-        val keptTokens = tokens.filterIndexed { k, _ -> !drop[k] }.toMutableList().apply {
-            while (isNotEmpty() && fold(first()) in DANGLING) removeAt(0)
-            while (isNotEmpty() && fold(last()) in DANGLING) removeAt(lastIndex)
+        // Only a joining word right next to what was taken out («quítale el reggaeton y pon salsa», «corridos pero nada de X»):
+        // «Con Calma», «With or Without You», «De Música Ligera» are titles and nothing was taken out of them.
+        val keptIdx = tokens.indices.filter { !drop[it] }.toMutableList().apply {
+            while (isNotEmpty() && first() > 0 && drop[first() - 1] && fold(tokens[first()]) in LEADING_DANGLING) removeAt(0)
+            while (isNotEmpty() && last() < tokens.lastIndex && drop[last() + 1] && fold(tokens[last()]) in DANGLING) removeAt(lastIndex)
         }
+        val keptTokens = keptIdx.map { tokens[it] }
         val clean = keptTokens.joinToString(" ").trim().trimEnd(',', ';', ':').trim()
         val cleanFolded = " ${fold(clean)} "
         val fullFolded = " ${fold(prompt)} "
@@ -441,7 +445,9 @@ object MusicRequestIntent {
         val era = when {
             OLD_WORDS.any { eraFolded.contains(" $it ") } -> Era.OLD
             // «bachata vieja», «reggaeton viejo»: right after a style (alone, «El Viejo» is a name).
-            folded.indices.any { k -> k > 0 && folded[k] in OLD_AFTER_STYLE && MusicStyle.stylesIn(folded[k - 1]).isNotEmpty() } -> Era.OLD
+            folded.indices.any { k ->
+                k > 0 && !drop[k] && !drop[k - 1] && folded[k] in OLD_AFTER_STYLE && MusicStyle.stylesIn(folded[k - 1]).isNotEmpty()
+            } -> Era.OLD
             NEW_WORDS.any { eraFolded.contains(" $it ") } -> Era.NEW
             else -> null
         }

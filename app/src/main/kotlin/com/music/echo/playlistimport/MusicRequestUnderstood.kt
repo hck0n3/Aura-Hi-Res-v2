@@ -23,9 +23,16 @@ data class MusicRequestUnderstood(
         get() = this == MusicRequestUnderstood()
 
     companion object {
-        fun of(intent: MusicRequestIntent.Intent, live: MusicRequestLive.Pref?): MusicRequestUnderstood = MusicRequestUnderstood(
-            styles = intent.styles.toList(),
-            excluded = (intent.excludedStyles + intent.excludedTerms).distinct(),
+        /** [prompt] gives back a refused name as it was written («Marc Anthony», not «marc anthony»); [count] as it will play. */
+        fun of(
+            intent: MusicRequestIntent.Intent,
+            live: MusicRequestLive.Pref?,
+            prompt: String = "",
+            count: Int? = intent.count,
+        ): MusicRequestUnderstood = MusicRequestUnderstood(
+            styles = intent.styles.map(iad1tya.echo.music.reco.MusicStyle::displayName),
+            excluded = intent.excludedStyles.map(iad1tya.echo.music.reco.MusicStyle::displayName) +
+                intent.excludedTerms.map { asWritten(it, prompt) },
             live = live,
             christian = intent.christian,
             secular = intent.secular,
@@ -33,12 +40,20 @@ data class MusicRequestUnderstood(
             years = intent.eraRange?.let { it.from..it.to } ?: intent.year?.let { it..it },
             era = intent.era,
             best = intent.best,
-            count = intent.count,
+            count = count,
             likeArtist = intent.likeArtist,
         )
 
-        /** «salsa» → «Salsa»; a name the user wrote keeps its own capitals. */
-        fun label(word: String): String = word.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
+        /** [folded] («marc anthony») as the same words stand in [prompt] («Marc Anthony»), else as it is. */
+        fun asWritten(folded: String, prompt: String): String {
+            val words = prompt.split(Regex("""\s+""")).filter { it.isNotBlank() }
+            val n = folded.split(' ').size
+            for (k in 0..words.size - n) {
+                val slice = words.subList(k, k + n)
+                if (MusicRequestIntent.fold(slice.joinToString(" ")) == folded) return slice.joinToString(" ").trim(',', '.', ';')
+            }
+            return folded
+        }
 
         fun years(range: IntRange): String = if (range.first == range.last) "${range.first}" else "${range.first}–${range.last}"
     }

@@ -12,12 +12,13 @@ import java.time.Year
 object MusicRequestWords {
 
     private const val L = """(?<![\p{L}\p{N}'’-])"""
-    private const val R = """(?![\p{L}\p{N}'’-])"""
+    private const val R = """(?![\p{L}\p{N}'’.-])"""
 
     private val ABBREVIATIONS = listOf(
-        "q" to "que", "k" to "que", "xq" to "porque", "pq" to "porque", "porq" to "porque", "xk" to "porque",
+        "q" to "que", "xq" to "porque", "pq" to "porque", "porq" to "porque", "xk" to "porque",
         "pa" to "para", "tmb" to "también", "tb" to "también", "xfa" to "por favor", "plis" to "por favor", "pls" to "please",
-    ).map { (short, word) -> Regex("$L$short$R", RegexOption.IGNORE_CASE) to word }
+    // Lowercase only: «Pa Salieu», «Q Lazzarus» are names; «k» is never touched («k pop», «K Camp»).
+    ).map { (short, word) -> Regex("$L$short$R") to word }
 
     private val UNITS = mapOf(
         "un" to 1, "una" to 1, "uno" to 1, "dos" to 2, "tres" to 3, "cuatro" to 4, "cinco" to 5, "seis" to 6, "siete" to 7,

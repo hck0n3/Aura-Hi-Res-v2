@@ -862,9 +862,8 @@ private fun AuraMusicRequestResultCard(
 @Composable
 internal fun musicRequestUnderstoodLine(u: iad1tya.echo.music.playlistimport.MusicRequestUnderstood?): String? {
     if (u == null || u.isEmpty) return null
-    val label = iad1tya.echo.music.playlistimport.MusicRequestUnderstood.Companion::label
     val parts = buildList {
-        u.styles.forEach { add(label(it)) }
+        addAll(u.styles)
         if (u.christian) add(stringResource(R.string.music_request_understood_christian))
         if (u.secular) add(stringResource(R.string.music_request_understood_secular))
         u.likeArtist?.let { add(stringResource(R.string.music_request_understood_like, it)) }

@@ -5151,6 +5151,7 @@ cambian pero los nombres de composable siguen siendo válidos.*
 | Botón Cast (`CastButton`) | Zona táctil de 64 dp (`CAST_TOUCH_TARGET`) | 424 |
 | Pedir música — diálogo de voz | Botón «OK» (envía lo dictado ya) además de «Cancelar» | 423 |
 | Pedir música — tarjeta de resultado | Carrusel de dos páginas (esta lista / otra opción), puntos de página, portada en cada fila, apilado de portadas, «Escuchar esta opción», «Guardar como lista» de la 2.ª opción | 436-438 |
+| Pedir música — «Entendí: …» | Una línea bajo la lista (hoja, página de Inicio B y TV) con lo que se entendió: estilos, fe, «parecida a…», idioma, años, clásicas/nuevas, éxitos, en vivo / sin en vivo, lo rechazado y cuántas canciones; no sale si no se entendió nada concreto | 1697 |
 
 ## Anexo 2026-10-19: botón de descarga unificado
 

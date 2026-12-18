@@ -16,6 +16,11 @@ class MusicRequestWordsTest {
         assertEquals("algo para bailar", n("algo pa bailar"))
         assertEquals("salsa porque estoy feliz", n("salsa xq estoy feliz"))
         assertEquals("k-pop", n("k-pop"))
+        // Names and «k pop» stay as written.
+        assertEquals("pon k pop", n("pon k pop"))
+        assertEquals("Pa Salieu", n("Pa Salieu"))
+        assertEquals("K. Michelle", n("K. Michelle"))
+        assertEquals(setOf("kpop"), MusicRequestIntent.parse(n("pon k pop")).styles)
     }
 
     @Test
@@ -43,6 +48,11 @@ class MusicRequestWordsTest {
         assertEquals("corridos tumbados", MusicRequestIntent.parse("corridos tumbados pero nada de Peso Pluma").cleanPrompt)
         assertEquals("pon salsa", MusicRequestIntent.parse("quítale el reggaeton y pon salsa").cleanPrompt)
         assertEquals(MusicRequestLive.Pref.NO_LIVE, MusicRequestLive.preference("regueton sin vivos"))
+        assertEquals(null, MusicRequestIntent.parse("salsa sin bachata vieja").era)
+        // A title that opens or ends with a small word is searched whole when nothing was taken out.
+        for (t in listOf("Con Calma", "With or Without You", "De Música Ligera", "Y Cómo Es Él", "Ni Tú Ni Nadie", "Dime Por Qué")) {
+            assertEquals(t, MusicRequestIntent.parse(t).cleanPrompt)
+        }
     }
 
     @Test
@@ -59,9 +69,10 @@ class MusicRequestWordsTest {
 
     @Test
     fun `understood keeps only what a reader took`() {
-        val u = MusicRequestUnderstood.of(MusicRequestIntent.parse("salsa de los 80 sin Marc Anthony"), MusicRequestLive.Pref.NO_LIVE)
-        assertEquals(listOf("salsa"), u.styles)
-        assertEquals(listOf("marc anthony"), u.excluded)
+        val asked = "salsa de los 80 sin Marc Anthony"
+        val u = MusicRequestUnderstood.of(MusicRequestIntent.parse(asked), MusicRequestLive.Pref.NO_LIVE, prompt = asked)
+        assertEquals(listOf("Salsa"), u.styles)
+        assertEquals(listOf("Marc Anthony"), u.excluded)
         assertEquals(1980..1989, u.years)
         assertTrue(MusicRequestUnderstood.of(MusicRequestIntent.parse("algo para el carro"), null).isEmpty)
         assertEquals("1980–1989", MusicRequestUnderstood.years(1980..1989))
