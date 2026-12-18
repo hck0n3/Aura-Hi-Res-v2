@@ -7,7 +7,8 @@ import org.junit.Test
 /**
  * Registry row 1666 (owner 2026-12-18: «algunos artistas que ya estoy suscrito me salen en la pantalla del reproductor como si
  * no lo estuviera… y el botón no cambia de color»). An artist the song carries without its channel id reads the FOLLOWED artist
- * of exactly that name, and the cover's ⭐ turns teal when every artist is followed.
+ * of exactly that name. The «Suscrito» chips then turn teal on their own (`AuraChip(selected = followed)`); the cover's ⭐ keeps
+ * its white icon (owner 2026-12-18: «no quiero que la estrella cambie»).
  */
 class PlayerFollowByNameGuardTest {
     private val root: File by lazy {
@@ -31,12 +32,9 @@ class PlayerFollowByNameGuardTest {
         assertTrue(block.contains("followChannelIds[key] = followedId"))
         val dao = main("db/DatabaseDao.kt")
         assertTrue(dao.contains("@Query(\"SELECT * FROM artist WHERE name = :name COLLATE NOCASE AND followedByUserAt IS NOT NULL LIMIT 1\")"))
-    }
-
-    @Test
-    fun `the cover star lights up when every artist is followed`() {
+        // The chips that show it: «Suscrito» is the selected (teal) chip.
+        assertTrue(player.contains("selected = followed,"))
         val parts = main("ui/newui/AuraNewDesignPlayerParts.kt")
-        assertTrue(parts.contains("tint = if (star == PlayerArtistFollow.Several.ALL) AuraPalette.Teal else Color.White,"))
-        assertTrue(parts.contains("Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))"))
+        assertTrue(parts.contains("Icon(imageVector = icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))"))
     }
 }

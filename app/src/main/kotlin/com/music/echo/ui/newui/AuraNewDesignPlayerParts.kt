@@ -581,8 +581,6 @@ internal fun AuraCoverCornerButtons(
                 modifier = Modifier.offset(x = left + side - centre * 2, y = top),
                 // Row 836: what reaches the account answers a plain tap only, never a swipe across the cover ending on it.
                 firstTap = false,
-                // Row 1666 (owner 2026-12-18): «Suscrito» lights up, as the ⋮ menu's row does.
-                tint = if (star == PlayerArtistFollow.Several.ALL) AuraPalette.Teal else Color.White,
             )
         }
     }
@@ -595,7 +593,6 @@ private fun CoverCornerButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     firstTap: Boolean = true,
-    tint: Color = Color.White,
 ) {
     Box(
         contentAlignment = Alignment.Center,
@@ -609,7 +606,7 @@ private fun CoverCornerButton(
             contentAlignment = Alignment.Center,
             modifier = Modifier.size(CoverButtonCircle).background(Color.Black.copy(alpha = 0.45f), CircleShape),
         ) {
-            Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
+            Icon(imageVector = icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
         }
     }
 }
