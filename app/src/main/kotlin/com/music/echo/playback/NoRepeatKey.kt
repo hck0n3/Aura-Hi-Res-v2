@@ -57,6 +57,10 @@ object NoRepeatKey {
     fun historySince(now: java.time.LocalDateTime): Long =
         now.minusDays(HISTORY_WINDOW_DAYS).toInstant(java.time.ZoneOffset.UTC).toEpochMilli()
 
+    /** Row 1662: an `event.timestamp` still inside the window that starts at [since] ([historySince]), as the queries' `timestamp > :since`. */
+    fun heardSince(timestamp: java.time.LocalDateTime, since: Long): Boolean =
+        timestamp.toInstant(java.time.ZoneOffset.UTC).toEpochMilli() > since
+
     /** Normalised song identity: `title|primaryArtist`, both folded and stripped of packaging. */
     fun of(title: String, primaryArtist: String?): String =
         "${normalizeTitle(title)}|${normalizeArtist(primaryArtist)}"

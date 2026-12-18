@@ -7342,13 +7342,18 @@ class MusicService :
      * [orderedByTaste] to exclude already-heard songs from the primary radio pool so the infinite queue stops
      * replaying songs heard days/weeks ago (which the last-~120 in-session [recentRadioIds] can't see). One DB
      * read every ~5 min (same TTL as [tasteProfile]); membership is O(1) at append time — no per-append DB hit.
+     * Row 1662: only the plays of the last [NoRepeatKey.HISTORY_WINDOW_DAYS] days count (row 1617), filtered on IO.
      */
     private suspend fun recentlyPlayedIds(): Set<String> {
         val now = System.currentTimeMillis()
         cachedPlayedIds?.let { if (now - cachedPlayedIdsAt < 5 * 60_000L) return it }
+        val since = noRepeatHistorySince()
         val ids = runCatching {
-            withContext(Dispatchers.IO) { database.recentEventsWithSong(600).first() }
-                .mapTo(HashSet<String>()) { it.song.id }
+            withContext(Dispatchers.IO) {
+                database.recentEventsWithSong(600).first()
+                    .filter { NoRepeatKey.heardSince(it.event.timestamp, since) }
+                    .mapTo(HashSet<String>()) { it.song.id }
+            }
         }.getOrDefault(emptySet())
         cachedPlayedIds = ids
         cachedPlayedIdsAt = now
