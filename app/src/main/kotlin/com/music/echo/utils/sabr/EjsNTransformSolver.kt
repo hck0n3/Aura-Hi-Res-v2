@@ -178,10 +178,13 @@ object EjsNTransformSolver {
         solverMutex.withLock {
             idleJob?.cancel()
             idleJob = null
-            withContext(Dispatchers.Main) {
-                solverWebView?.close()
+            // Not cancellable once begun (the rescue bounds this step): a WebView closed but still referenced would stay dead.
+            withContext(NonCancellable) {
+                withContext(Dispatchers.Main) {
+                    solverWebView?.close()
+                }
+                solverWebView = null
             }
-            solverWebView = null
         }
     }
 

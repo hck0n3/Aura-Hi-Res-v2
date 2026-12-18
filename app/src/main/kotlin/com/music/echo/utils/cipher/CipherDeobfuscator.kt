@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.SystemClock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
@@ -509,11 +510,14 @@ object CipherDeobfuscator {
 
     private suspend fun closeWebView() {
         Timber.tag(TAG).d("closeWebView: existing=${cipherWebView != null}")
-        withContext(Dispatchers.Main) {
-            cipherWebView?.close()
+        // Not cancellable once begun (the rescue bounds this step): a WebView closed but still referenced would stay dead.
+        withContext(NonCancellable) {
+            withContext(Dispatchers.Main) {
+                cipherWebView?.close()
+            }
+            cipherWebView = null
+            currentPlayerHash = null
         }
-        cipherWebView = null
-        currentPlayerHash = null
         Timber.tag(TAG).d("CipherWebView closed and cleared")
     }
 
