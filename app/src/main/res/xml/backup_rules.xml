@@ -41,6 +41,10 @@
     <exclude
         domain="file"
         path="persistent_offline_swap_progress.data" />
+    <!-- Row 1665: the ids of a dead song's twin (SameSongTwinMemory) stay on this phone like the queue they repair. -->
+    <exclude
+        domain="file"
+        path="same_song_twins.txt" />
     <!-- NOTE on song.db: it is deliberately NOT excluded. Excluding it would close the
          restored-markers hole outright, but at the cost of every customer losing their whole library
          on a phone transfer — a bigger and far likelier harm. The library travels; the RESTORED data
