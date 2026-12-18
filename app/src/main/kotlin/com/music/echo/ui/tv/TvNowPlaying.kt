@@ -345,6 +345,14 @@ private fun TvNowPlaying(
     // One surface at a time: a video closes the lyrics (as the phone player does).
     LaunchedEffect(showVideo) { if (showVideo) showLyrics = false }
     if (showLyrics) BackHandler { showLyrics = false }
+    // Row 1675: opening the lyrics of the playing song is a soft like.
+    LaunchedEffect(showLyrics) {
+        if (showLyrics) mediaMetadata?.let { m ->
+            iad1tya.echo.music.reco.SoftLikeLog.record(
+                context, m.id, iad1tya.echo.music.reco.SoftLikeLog.Source.LYRICS, m.artists.firstOrNull()?.id, m.artists.firstOrNull()?.name,
+            )
+        }
+    }
 
     // Owner 2026-12-08: the video's chrome fades out after TvVideoChrome.HIDE_AFTER_MS without a key (TvVideoChrome). One wait per
     // key press, nothing polled; with anything over the video, paused, or the player closing, it shows at once.

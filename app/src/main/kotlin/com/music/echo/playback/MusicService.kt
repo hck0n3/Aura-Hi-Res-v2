@@ -320,6 +320,10 @@ class MusicService :
     private var reentrantFocusGain = false
     private var wasPlayingBeforeVolumeMute = false
     private var isPausedByVolumeMute = false
+    // Row 1675: the last media volume seen (-1 = none yet), when the output last changed, and the song the volume already counted for.
+    private var lastDeviceVolumeSeen = -1
+    private var lastOutputChangeAtMs = 0L
+    private var volumeSoftLikedId: String? = null
     var preferredDeviceId: Int? = null 
         private set
 
@@ -2493,6 +2497,7 @@ class MusicService :
     private val audioDeviceCallback = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>?) {
             super.onAudioDevicesAdded(addedDevices)
+            lastOutputChangeAtMs = android.os.SystemClock.elapsedRealtime() // row 1675
             val autoSession = isAndroidAutoControllerConnected()
             val hasPlaybackRoute = addedDevices?.any {
                 when (it.type) {
@@ -2560,6 +2565,7 @@ class MusicService :
 
         override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>?) {
             super.onAudioDevicesRemoved(removedDevices)
+            lastOutputChangeAtMs = android.os.SystemClock.elapsedRealtime() // row 1675
             applyEqForCurrentOutput()
             applySpatialFromPrefs()
             applyMasteringFromPrefs()
@@ -7301,8 +7307,11 @@ class MusicService :
             val dislikedSongs = withContext(Dispatchers.IO) {
                 runCatching { disliked.songs.toList().chunked(900).flatMap { database.getSongsByIds(it) } }.getOrDefault(emptyList())
             }
+            val softLikes = withContext(Dispatchers.IO) {
+                runCatching { iad1tya.echo.music.reco.SoftLikeLog.read(this@MusicService) }.getOrDefault(emptyList())
+            }
             withContext(Dispatchers.Default) {
-                iad1tya.echo.music.reco.AffinityEngine.buildProfile(events, disliked, artistGenres = genres, onboardingGenres = onboarding, librarySongs = library, followedArtists = followed, externalArtistWeights = listenBrainz, quickSkips = quickSkips, dislikedSongs = dislikedSongs)
+                iad1tya.echo.music.reco.AffinityEngine.buildProfile(events, disliked, artistGenres = genres, onboardingGenres = onboarding, librarySongs = library, followedArtists = followed, externalArtistWeights = listenBrainz, quickSkips = quickSkips, dislikedSongs = dislikedSongs, softLikes = softLikes)
             }.also {
                 // Row 1218 review: a build whose coroutine was cancelled is never cached (its inner reads may have come back empty).
                 if (!kotlinx.coroutines.currentCoroutineContext().isActive) throw CancellationException("taste build cancelled")
@@ -9293,6 +9302,11 @@ class MusicService :
         currentPlayingMediaId = mediaItem?.mediaId
         mediaItem?.mediaId?.let { playStartContexts[it] = radioOriginContextId to (it in queueAddedIds) }
         val trackChanged = previousMediaId != mediaItem?.mediaId
+        // Row 1675: repeat-one finishing a loop is a soft like.
+        if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT && iad1tya.echo.music.reco.SoftLikeLog.isUserReplay(
+                repeatLoop = true, sameSong = true, fromMs = 0L, toMs = 0L, facts = softLikeFacts(mediaItem?.mediaId),
+            )
+        ) recordSoftLike(mediaItem, iad1tya.echo.music.reco.SoftLikeLog.Source.REPLAY)
         currentSongWasReady = player.playbackState == Player.STATE_READY
         readyFollowsSeekInSong = false
         if (trackChanged) streamTierOpens.trackChanged(mediaItem?.mediaId)
@@ -11892,6 +11906,23 @@ class MusicService :
 
     override fun onDeviceVolumeChanged(volume: Int, muted: Boolean) {
         super.onDeviceVolumeChanged(volume, muted)
+        // Row 1675: turning the volume up while a song plays is a soft like, once per song.
+        val previousVolume = lastDeviceVolumeSeen
+        lastDeviceVolumeSeen = volume
+        val volumeItem = player.currentMediaItem
+        if (iad1tya.echo.music.reco.SoftLikeLog.isUserVolumeRaise(
+                previous = previousVolume,
+                volume = volume,
+                muted = muted,
+                playing = player.isPlaying,
+                msSinceOutputChange = android.os.SystemClock.elapsedRealtime() - lastOutputChangeAtMs,
+                alreadyCounted = volumeItem != null && volumeItem.mediaId == volumeSoftLikedId,
+                facts = softLikeFacts(volumeItem?.mediaId),
+            )
+        ) {
+            volumeSoftLikedId = volumeItem?.mediaId
+            recordSoftLike(volumeItem, iad1tya.echo.music.reco.SoftLikeLog.Source.VOLUME)
+        }
         val pauseOnMute = dataStore.get(PauseOnMute, false)
 
         if ((volume == 0 || muted) && pauseOnMute) {
@@ -14690,9 +14721,36 @@ class MusicService :
         if (reason == Player.DISCONTINUITY_REASON_SEEK) {
             scheduleCrossfade()
             recordQuickSkip(oldPosition, newPosition)
+            // Row 1675: back to the start of the same song after 30 s («Anterior», a tap on it) is a soft like.
+            if (iad1tya.echo.music.reco.SoftLikeLog.isUserReplay(
+                    repeatLoop = false,
+                    sameSong = oldPosition.mediaItemIndex == newPosition.mediaItemIndex &&
+                        oldPosition.mediaItem?.mediaId != null && oldPosition.mediaItem?.mediaId == newPosition.mediaItem?.mediaId,
+                    fromMs = oldPosition.positionMs,
+                    toMs = newPosition.positionMs,
+                    facts = softLikeFacts(oldPosition.mediaItem?.mediaId),
+                )
+            ) recordSoftLike(oldPosition.mediaItem, iad1tya.echo.music.reco.SoftLikeLog.Source.REPLAY)
             if (currentSongWasReady && oldPosition.mediaItemIndex == newPosition.mediaItemIndex) readyFollowsSeekInSong = true
             if (oldPosition.mediaItemIndex == newPosition.mediaItemIndex) djMixDropMainIntro()
         }
+    }
+
+    /** Row 1675 — who moved the player, for the soft likes of the playing song ([iad1tya.echo.music.reco.SoftLikeLog.PlayerFacts]). */
+    private fun softLikeFacts(mediaId: String?) = iad1tya.echo.music.reco.SoftLikeLog.PlayerFacts(
+        appMovedOn = consecutivePlaybackErr > 0 || player.playerError != null ||
+            (mediaId != null && mediaId in recentlyFailedSongs) || PlaybackOfflineSession.isActive,
+        historyPaused = pauseListenHistoryHint,
+        listenTogetherGuest = ::listenTogetherManager.isInitialized &&
+            listenTogetherManager.isInRoom && !listenTogetherManager.isHost,
+        castingOrMirror = castConnectionHandler?.isCasting?.value == true || onlyShowingMirror,
+    )
+
+    /** Row 1675 — a soft like of [item] with its primary artist; the small file is written on IO ([iad1tya.echo.music.reco.SoftLikeLog.record]). */
+    private fun recordSoftLike(item: MediaItem?, source: iad1tya.echo.music.reco.SoftLikeLog.Source) {
+        val played = item ?: return
+        val artist = played.metadata?.artists?.firstOrNull()
+        iad1tya.echo.music.reco.SoftLikeLog.record(this, played.mediaId, source, artist?.id, artist?.name)
     }
 
     /**

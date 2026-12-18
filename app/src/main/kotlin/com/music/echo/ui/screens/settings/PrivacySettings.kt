@@ -95,6 +95,8 @@ fun PrivacySettings(
                             clearPlayOutcomes()
                             // Row 720: the quick skips are listening history too (Home, radio and shuffle read them).
                             iad1tya.echo.music.reco.QuickSkipLog.clear(context)
+                            // Row 1675: and the soft likes (replays, lyrics, volume… of what he heard).
+                            iad1tya.echo.music.reco.SoftLikeLog.clear(context)
                             iad1tya.echo.music.reco.DeezerRelated.clear(context)
                             iad1tya.echo.music.reco.ListenBrainzSimilar.clear(context)
                             // Row 1676: the songs he puts after a song are listening history too.

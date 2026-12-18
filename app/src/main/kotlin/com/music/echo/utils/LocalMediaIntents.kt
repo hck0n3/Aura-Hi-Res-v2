@@ -50,6 +50,7 @@ fun shareLocalAudio(
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
     context.startActivity(Intent.createChooser(shareIntent, null))
+    iad1tya.echo.music.reco.SoftLikeLog.record(context, mediaId, iad1tya.echo.music.reco.SoftLikeLog.Source.SHARE) // row 1675
     return true
 }
 

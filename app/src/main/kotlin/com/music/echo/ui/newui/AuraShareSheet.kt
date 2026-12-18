@@ -117,6 +117,7 @@ fun AuraShareSheet(request: ShareSongRequest, onDismiss: () -> Unit) {
             putExtra(Intent.EXTRA_TEXT, ShareLinks.songShareText(request.songId, request.title, request.artists))
         }
         context.startActivity(Intent.createChooser(intent, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        iad1tya.echo.music.reco.SoftLikeLog.record(context, request.songId, iad1tya.echo.music.reco.SoftLikeLog.Source.SHARE) // row 1675
         onDismiss()
     }
 
@@ -150,6 +151,7 @@ fun AuraShareSheet(request: ShareSongRequest, onDismiss: () -> Unit) {
     LaunchedEffect(checking) {
         val kind = checking ?: return@LaunchedEffect
         checking = null
+        iad1tya.echo.music.reco.SoftLikeLog.record(context, request.songId, iad1tya.echo.music.reco.SoftLikeLog.Source.SHARE) // row 1675
         val saved = if (kind == ShareKind.Video) videoSaved else mp3Saved
         Timber.tag("SHARE").i("SHARE_CHOICE kind=%s saved=%b", kind, saved)
         if (saved && shareSavedFile(kind)) {

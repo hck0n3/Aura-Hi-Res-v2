@@ -68,6 +68,16 @@ object AffinityEngine {
     internal const val DISLIKED_SONG_ARTIST_WEIGHT = SKIP_PIVOT / (1.0 - SKIP_PIVOT)
     private const val DISLIKED_SONG_KEY_CAP = LIBRARY_KEY_CAP
 
+    /** What a like adds to each play of the liked song (fresh, no hour boost). */
+    internal const val LIKE_PLAY_WEIGHT = 0.5
+
+    /** Row 1675 — a soft like ([SoftLikeLog]: playlist, download, share, lyrics, replay, volume) is worth this share of a like. */
+    internal const val SOFT_LIKE_FRACTION = 0.4
+    internal const val SOFT_LIKE_WEIGHT = LIKE_PLAY_WEIGHT * SOFT_LIKE_FRACTION
+
+    /** Row 1675 — the most soft likes may give one artist id/name: what a library import may give it. */
+    private const val SOFT_LIKE_KEY_CAP = LIBRARY_KEY_CAP
+
     suspend fun buildProfile(
         events: List<EventWithSong>,
         disliked: DislikeStore.Disliked,
@@ -94,6 +104,8 @@ object AffinityEngine {
         // Row 721: the stored rows of the songs in disliked.songs, so a song's «No me gusta» also lowers its primary
         // artist a little. Empty => zero behavior change.
         dislikedSongs: List<Song> = emptyList(),
+        // Row 1675: the soft likes ([SoftLikeLog]). Empty => zero behavior change.
+        softLikes: List<SoftLikeLog.Entry> = emptyList(),
     ): TasteProfile {
         val byId = HashMap<String, Double>()
         val byName = HashMap<String, Double>()
@@ -149,7 +161,7 @@ object AffinityEngine {
             // listen is +1. This turns the play-time we already store into a free "skip" signal.
             val quality = (completion - SKIP_PIVOT) / (1.0 - SKIP_PIVOT)
             var w = decay * quality * timeBoost
-            if (song.song.liked) w += decay * 0.5
+            if (song.song.liked) w += decay * LIKE_PLAY_WEIGHT
 
             // Nada marcado con "No me gusta" alimenta el modelo (ver [dislikedArtistNames]): ni la
             // canción, ni su álbum, ni los artistas marcados — y si TODOS sus artistas lo están, el
@@ -205,6 +217,29 @@ object AffinityEngine {
             }
             dislikeById.forEach { (k, v) -> byId.merge(k, -min(v, DISLIKED_SONG_KEY_CAP), Double::plus) }
             dislikeByName.forEach { (k, v) -> byName.merge(k, -min(v, DISLIKED_SONG_KEY_CAP), Double::plus) }
+        }
+
+        // Row 1675: a soft like adds a fraction of a like to the song's primary artist, decayed like a play, once per song and
+        // day, capped per key. Never for what he marked «No me gusta», «No recomendar» or «Menos de esto».
+        if (softLikes.isNotEmpty()) {
+            val softById = HashMap<String, Double>()
+            val softByName = HashMap<String, Double>()
+            val zone = ZoneId.systemDefault()
+            softLikes.distinctBy { it.songId to SoftLikeLog.dayOf(it.atMs, zone) }.forEach { s ->
+                if (s.songId in disliked.songs || s.songId in disliked.softSongs) return@forEach
+                // «No recomendar» is kept by artist id: without one it cannot be checked, so it adds nothing.
+                val id = s.artistId?.takeIf { it.isNotBlank() } ?: return@forEach
+                val name = s.artistName?.takeIf { it.isNotBlank() }
+                if (isDislikedArtist(id, name.orEmpty())) return@forEach
+                if (id in disliked.softArtists) return@forEach
+                if (name != null && name.trim().lowercase() in disliked.softArtists) return@forEach
+                val ageDays = ((now - s.atMs) / 86_400_000.0).coerceAtLeast(0.0)
+                val w = SOFT_LIKE_WEIGHT * exp(-ln2 * ageDays / HALF_LIFE_DAYS)
+                softById.merge(id, w, Double::plus)
+                name?.let { softByName.merge(it.lowercase(), w, Double::plus) }
+            }
+            softById.forEach { (k, v) -> byId.merge(k, min(v, SOFT_LIKE_KEY_CAP), Double::plus) }
+            softByName.forEach { (k, v) -> byName.merge(k, min(v, SOFT_LIKE_KEY_CAP), Double::plus) }
         }
 
         // B4: seed taste from the saved/imported library. A song you saved but never played is a real

@@ -971,6 +971,12 @@ private fun AuraPlayerShape(
     }
     LaunchedEffect(showInlineLyrics) {
         if (!showInlineLyrics) lyricsFullFromCard = false
+        // Row 1675: opening the lyrics of the playing song is a soft like (the card under the cover only peeks: it does not count).
+        if (showInlineLyrics) mediaMetadata?.let { m ->
+            iad1tya.echo.music.reco.SoftLikeLog.record(
+                context, m.id, iad1tya.echo.music.reco.SoftLikeLog.Source.LYRICS, m.artists.firstOrNull()?.id, m.artists.firstOrNull()?.name,
+            )
+        }
     }
     // Review: the player opens on its cover again, never on the card it was left scrolled to.
     LaunchedEffect(state.isCollapsed) {
@@ -1139,6 +1145,10 @@ private fun AuraPlayerShape(
                 isVideoSong = meta.isVideoSong,
                 deferWhileLiveVideo = videoMode,
             )
+            iad1tya.echo.music.reco.SoftLikeLog.record(
+                context, meta.id, iad1tya.echo.music.reco.SoftLikeLog.Source.DOWNLOAD,
+                meta.artists.firstOrNull()?.id, meta.artists.firstOrNull()?.name,
+            ) // row 1675
         }
     }
     if (showDownloadOrExportDialog && downloadChooserMeta != null) {

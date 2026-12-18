@@ -916,6 +916,10 @@ fun SongMenu(
                                         song.song.title,
                                         song.song.isVideo,
                                     )
+                                    iad1tya.echo.music.reco.SoftLikeLog.record(
+                                        context, song.id, iad1tya.echo.music.reco.SoftLikeLog.Source.DOWNLOAD,
+                                        song.artists.firstOrNull()?.id, song.artists.firstOrNull()?.name,
+                                    ) // row 1675
                                 }
                             )
                         }

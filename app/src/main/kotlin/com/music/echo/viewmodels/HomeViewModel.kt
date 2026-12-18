@@ -302,10 +302,11 @@ class HomeViewModel @Inject constructor(
             val dislikedSongs = runCatching {
                 disliked.songs.toList().chunked(900).flatMap { database.getSongsByIds(it) }
             }.getOrDefault(emptyList())
+            val softLikes = runCatching { iad1tya.echo.music.reco.SoftLikeLog.read(context) }.getOrDefault(emptyList())
             // buildProfile is CPU-bound (genre/lane scans over events + library) — run it on Default (not the
             // IO dispatcher this is called on) to free IO threads, matching MusicService.tasteProfile().
             tasteProfile = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                iad1tya.echo.music.reco.AffinityEngine.buildProfile(events, disliked, artistGenres = genres, onboardingGenres = onboarding, librarySongs = library, followedArtists = followed, externalArtistWeights = listenBrainz, quickSkips = quickSkips, dislikedSongs = dislikedSongs)
+                iad1tya.echo.music.reco.AffinityEngine.buildProfile(events, disliked, artistGenres = genres, onboardingGenres = onboarding, librarySongs = library, followedArtists = followed, externalArtistWeights = listenBrainz, quickSkips = quickSkips, dislikedSongs = dislikedSongs, softLikes = softLikes)
             }
             routeBias = runCatching { iad1tya.echo.music.reco.RouteTaste.biasNow(context, genres) }.getOrNull()
         }

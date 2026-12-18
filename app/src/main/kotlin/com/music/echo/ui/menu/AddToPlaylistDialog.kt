@@ -347,6 +347,7 @@ fun AddToPlaylistDialog(
                                 onDismiss()
                                 database.addSongToPlaylist(playlist, songIds!!)
                                 if (songIds!!.isNotEmpty()) confirmAddedToPlaylist(context, playlist.playlist.name)
+                                iad1tya.echo.music.reco.SoftLikeLog.recordSingle(context, songIds!!, iad1tya.echo.music.reco.SoftLikeLog.Source.PLAYLIST) // row 1675
 
                                 playlist.playlist.browseId?.let { plist ->
                                     val addedIds = songIds.orEmpty()
@@ -402,6 +403,7 @@ fun AddToPlaylistDialog(
                                 addSongToPlaylist(playlist, addedIds)
                             }
                             if (addedIds.isNotEmpty()) confirmAddedToPlaylist(context, playlist.playlist.name)
+                            iad1tya.echo.music.reco.SoftLikeLog.recordSingle(context, addedIds, iad1tya.echo.music.reco.SoftLikeLog.Source.PLAYLIST) // row 1675
                             // Same remote sync as the no-duplicates path above, for the songs actually
                             // added — otherwise resolving a duplicate wrote locally only and the synced
                             // YouTube playlist never received them. On the process scope, as above.
@@ -436,6 +438,7 @@ fun AddToPlaylistDialog(
                                 addSongToPlaylist(playlist, addedIds)
                             }
                             confirmAddedToPlaylist(context, playlist.playlist.name)
+                            iad1tya.echo.music.reco.SoftLikeLog.recordSingle(context, addedIds, iad1tya.echo.music.reco.SoftLikeLog.Source.PLAYLIST) // row 1675
                             // Same remote sync as the no-duplicates path above, on the process scope.
                             playlist.playlist.browseId?.let { plist ->
                                 context.applicationScope.launch(Dispatchers.IO) {

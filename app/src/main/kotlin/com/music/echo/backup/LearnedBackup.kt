@@ -42,6 +42,7 @@ object LearnedBackup {
         "quick_skip_log.tsv",        // QuickSkipLog
         "persistent_no_repeat.data", // MusicService — the 90-day no-repeat memory
         "same_song_twins.txt",       // SameSongTwinMemory
+        "soft_like_log.tsv",         // SoftLikeLog (row 1675)
     )
 
     const val FILES_ENTRY_DIR = "learned"

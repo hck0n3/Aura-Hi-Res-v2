@@ -66,7 +66,9 @@ class LearnedBackupGuardTest {
         assertTrue(main("reco/QuickSkipLog.kt").contains("const val FILE_NAME = \"quick_skip_log.tsv\""))
         assertTrue(main("playback/MusicService.kt").contains("const val PERSISTENT_NO_REPEAT_FILE = \"persistent_no_repeat.data\""))
         assertTrue(main("playback/SameSongTwinMemory.kt").contains("const val FILE_NAME = \"same_song_twins.txt\""))
-        assertEquals(listOf("quick_skip_log.tsv", "persistent_no_repeat.data", "same_song_twins.txt"), LearnedBackup.FILES)
+        // Row 1675: the soft likes (playlist, download, share, lyrics, replay, volume) are learned too.
+        assertTrue(main("reco/SoftLikeLog.kt").contains("const val FILE_NAME = \"soft_like_log.tsv\""))
+        assertEquals(listOf("quick_skip_log.tsv", "persistent_no_repeat.data", "same_song_twins.txt", "soft_like_log.tsv"), LearnedBackup.FILES)
         for (name in LearnedBackup.FILES) assertTrue(name, BackupExclusions.allows("learned/$name"))
         for (name in LearnedBackup.PREFS + LearnedBackup.FILES) {
             assertFalse("never the guest's", name.contains("guest"))
@@ -85,6 +87,7 @@ class LearnedBackupGuardTest {
         File(files, "quick_skip_log.tsv").writeText("a\tb\n")
         File(files, "persistent_no_repeat.data").writeBytes(plainNoRepeat())
         File(files, "same_song_twins.txt").writeText("aaa bbb\n")
+        File(files, "soft_like_log.tsv").writeText("s\tUCa\tA\t1\tshare\n")
         File(files, "guest_profile").mkdirs()
         File(files, "guest_profile/quick_skip_log.tsv").writeText("guest")
 

@@ -192,6 +192,11 @@ fun AuraDownloadSheet(
             onDismiss()
             return
         }
+        // Row 1675: downloading or saving ONE song is a soft like; a whole album or list at once is not.
+        iad1tya.echo.music.reco.SoftLikeLog.singleSong(selection.map { it.id })?.let { id ->
+            val artist = selection.first().metadata?.artists?.firstOrNull()
+            iad1tya.echo.music.reco.SoftLikeLog.record(context, id, iad1tya.echo.music.reco.SoftLikeLog.Source.DOWNLOAD, artist?.id, artist?.name)
+        }
         when (format) {
             ExportFormat.Offline -> {
                 selection.forEach { item ->

@@ -480,6 +480,10 @@ fun QueueMenu(
                                         downloadRequest,
                                         false,
                                     )
+                                    iad1tya.echo.music.reco.SoftLikeLog.record(
+                                        context, mediaMetadata.id, iad1tya.echo.music.reco.SoftLikeLog.Source.DOWNLOAD,
+                                        mediaMetadata.artists.firstOrNull()?.id, mediaMetadata.artists.firstOrNull()?.name,
+                                    ) // row 1675
                                 }
                             )
                         }
