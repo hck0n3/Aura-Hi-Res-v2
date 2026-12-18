@@ -134,6 +134,13 @@ internal fun AuraMusicRequestPortadaPage(
     val model by rememberPreference(OpenRouterModelKey, "google/gemini-2.5-flash-lite")
 
     var prompt by rememberSaveable { mutableStateOf("") }
+    // Owner 2026-12-18: what the keyboard last left (text, cursor, the word being composed). Text set by the app (a picked
+    // suggestion, the voice, an idea) does not match it, so the cursor goes after that text — where the context is typed.
+    var promptTyped by remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue("")) }
+    val promptValue = promptTyped.takeIf { it.text == prompt }
+        ?: androidx.compose.ui.text.input.TextFieldValue(prompt, androidx.compose.ui.text.TextRange(prompt.length))
+    // The text up to the last picked name: the context typed after it is not searched as a name ([MusicRequestTypeAhead]).
+    var typeAheadPicked by rememberSaveable { mutableStateOf("") }
     var mode by rememberSaveable { mutableStateOf(MusicRequestFocus.All) }
     val working = state is MusicRequestUiState.Working
     val focus = remember { FocusRequester() }
@@ -179,15 +186,39 @@ internal fun AuraMusicRequestPortadaPage(
 
     val field: @Composable () -> Unit = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val typeAheadFragment = if (working || promptValue.selection.end != prompt.length) {
+                null
+            } else {
+                iad1tya.echo.music.playlistimport.MusicRequestTypeAhead.fragment(
+                    prompt,
+                    if (typeAheadPicked.isNotEmpty() && prompt.startsWith(typeAheadPicked)) typeAheadPicked.length else 0,
+                )
+            }
+            val typeAhead: @Composable () -> Unit = {
+                AuraMusicRequestTypeAhead(
+                    fragment = typeAheadFragment,
+                    onPick = { fragment, name ->
+                        val text = iad1tya.echo.music.playlistimport.MusicRequestTypeAhead.insert(prompt, fragment, name)
+                        prompt = text
+                        typeAheadPicked = text
+                    },
+                )
+            }
+            if (docked) typeAhead()
             AuraRequestPortadaField(
                 prompt = prompt,
-                onPrompt = { prompt = it },
+                value = promptValue,
+                onPrompt = { value ->
+                    prompt = value.text
+                    promptTyped = value
+                },
                 working = working,
                 focus = focus,
                 listening = voice.active,
                 onVoice = { ActionLog.tap(ActionId.REQ_VOICE); voice.launch() },
                 onSend = { send(prompt) },
             )
+            if (!docked) typeAhead()
             // «No encontré nada para eso…» under the field.
             if (state is MusicRequestUiState.Empty) {
                 Text(
@@ -485,7 +516,8 @@ private fun AuraRequestPortadaTitle(text: String, lines: Int) {
 @Composable
 private fun AuraRequestPortadaField(
     prompt: String,
-    onPrompt: (String) -> Unit,
+    value: androidx.compose.ui.text.input.TextFieldValue,
+    onPrompt: (androidx.compose.ui.text.input.TextFieldValue) -> Unit,
     working: Boolean,
     focus: FocusRequester,
     listening: Boolean,
@@ -503,7 +535,7 @@ private fun AuraRequestPortadaField(
             .padding(start = 6.dp, end = 8.dp),
     ) {
         TextField(
-            value = prompt,
+            value = value,
             onValueChange = onPrompt,
             enabled = !working,
             singleLine = false,

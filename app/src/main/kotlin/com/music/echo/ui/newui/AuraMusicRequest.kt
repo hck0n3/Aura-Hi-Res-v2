@@ -378,6 +378,12 @@ private fun AuraMusicRequestSheetBody(
     val model by rememberPreference(OpenRouterModelKey, "google/gemini-2.5-flash-lite")
 
     var prompt by rememberSaveable { mutableStateOf("") }
+    // Owner 2026-12-18 (the type-ahead, as on the portada page): what the keyboard last left; text set by the app puts the
+    // cursor after it. And the text up to the last picked name, whose context is not searched as a name.
+    var promptTyped by remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue("")) }
+    val promptValue = promptTyped.takeIf { it.text == prompt }
+        ?: androidx.compose.ui.text.input.TextFieldValue(prompt, androidx.compose.ui.text.TextRange(prompt.length))
+    var typeAheadPicked by rememberSaveable { mutableStateOf("") }
     // «Todo / Conocido / Descubrir» — se recuerda mientras la hoja vive.
     var mode by rememberSaveable { mutableStateOf(MusicRequestFocus.All) }
     val working = state is MusicRequestUiState.Working
@@ -491,8 +497,11 @@ private fun AuraMusicRequestSheetBody(
             modifier = Modifier.padding(end = 8.dp),
         ) {
             TextField(
-                value = prompt,
-                onValueChange = { prompt = it },
+                value = promptValue,
+                onValueChange = { value ->
+                    prompt = value.text
+                    promptTyped = value
+                },
                 enabled = !working,
                 readOnly = tv && !tvEditing,
                 singleLine = false,
@@ -564,6 +573,23 @@ private fun AuraMusicRequestSheetBody(
                 }
             }
         }
+        }
+        if (!tv) {
+            AuraMusicRequestTypeAhead(
+                fragment = if (working || promptValue.selection.end != prompt.length) {
+                    null
+                } else {
+                    iad1tya.echo.music.playlistimport.MusicRequestTypeAhead.fragment(
+                        prompt,
+                        if (typeAheadPicked.isNotEmpty() && prompt.startsWith(typeAheadPicked)) typeAheadPicked.length else 0,
+                    )
+                },
+                onPick = { fragment, name ->
+                    val text = iad1tya.echo.music.playlistimport.MusicRequestTypeAhead.insert(prompt, fragment, name)
+                    prompt = text
+                    typeAheadPicked = text
+                },
+            )
         }
 
         // El resultado de la última petición: lo que está sonando, sus tres primeras canciones y guardarlo.
