@@ -148,19 +148,62 @@ class SoundVectorsTest {
     @Test
     fun `every failed resolve online adds to the streak, verdicts included, an analysed song ends it, offline adds nothing`() {
         val s = SoundPlan.ResolveStreak()
-        s.onSong(analysed = false, resolveFailed = true, online = true)
-        s.onSong(analysed = false, resolveFailed = true, online = false)
+        s.onSong(analysed = false, noResult = true, online = true)
+        s.onSong(analysed = false, noResult = true, online = false)
         assertEquals("offline adds nothing", 1, s.inARow)
-        s.onSong(analysed = false, resolveFailed = false, online = true)
+        s.onSong(analysed = false, noResult = false, online = true)
         assertEquals("another outcome leaves it", 1, s.inARow)
-        s.onSong(analysed = true, resolveFailed = false, online = true)
+        s.onSong(analysed = true, noResult = false, online = true)
         assertEquals("an analysed song ends it", 0, s.inARow)
         // A verdict on the song (contentLevel) is a failed resolve too: a burst of UNPLAYABLE still stops after three.
-        repeat(SoundPlan.MAX_RESOLVE_FAILURES_IN_A_ROW - 1) { s.onSong(analysed = false, resolveFailed = true, online = true) }
+        repeat(SoundPlan.MAX_RESOLVE_FAILURES_IN_A_ROW - 1) { s.onSong(analysed = false, noResult = true, online = true) }
         assertFalse(s.stop)
-        s.onSong(analysed = false, resolveFailed = true, online = true)
+        s.onSong(analysed = false, noResult = true, online = true)
         assertTrue(s.stop)
         assertEquals(3, SoundPlan.MAX_RESOLVE_FAILURES_IN_A_ROW)
+    }
+
+    @Test
+    fun `three stalled downloads in a row stop the run, offline ones count nothing`() {
+        val s = SoundPlan.ResolveStreak()
+        repeat(2) { s.onSong(analysed = false, noResult = true, online = true) }
+        s.onSong(analysed = false, noResult = true, online = false)
+        assertFalse(s.stop)
+        s.onSong(analysed = false, noResult = true, online = true)
+        assertTrue(s.stop)
+    }
+
+    @Test
+    fun `with the list full of old records, a new soft record survives, reaches three and blocks`() {
+        val day = 24L * 60 * 60 * 1000
+        val now = 100 * day
+        var f = (0 until SoundPlan.FAILED_CAP).map { SoundPlan.Failure("old$it", 1, now + 5 * day - it, atMs = now - 2 * day - it) }
+        for (run in 0 until SoundPlan.SOFT_ATTEMPTS_MAX) {
+            f = SoundPlan.withSoftAttempts(f, listOf("new"), now + run * day)
+            assertEquals(SoundPlan.FAILED_CAP, f.size)
+            assertTrue("run $run", f.any { it.id == "new" })
+        }
+        val rec = f.single { it.id == "new" }
+        assertEquals(1, rec.count)
+        assertEquals(setOf("new"), SoundPlan.blocked(f, now + 2 * day).intersect(setOf("new")))
+        // A soft record is never blocked by itself and is planned last.
+        val soft = SoundPlan.withSoftAttempts(emptyList(), listOf("x"), now)
+        assertFalse("x" in SoundPlan.blocked(soft, now))
+        assertEquals(setOf("x"), SoundPlan.softAttempted(soft, now))
+    }
+
+    @Test
+    fun `records past their retry whose song nothing plans any more are pruned`() {
+        val f = listOf(
+            SoundPlan.Failure("gone", 1, 10L),
+            SoundPlan.Failure("waiting", 1, 10L),
+            SoundPlan.Failure("blocked", 1, 100L),
+        )
+        assertEquals(listOf("waiting", "blocked"), SoundPlan.pruned(f, 50L, setOf("waiting")).map { it.id })
+        // The last-tried time rides in the line; an older 4-field line reads it as its retry date.
+        val r = SoundPlan.decodeFailure(SoundPlan.encodeFailure(SoundPlan.Failure("a", 1, 9L, 2, atMs = 7L)))!!
+        assertEquals(listOf(1L, 9L, 2L, 7L), listOf(r.count.toLong(), r.retryAtMs, r.soft.toLong(), r.atMs))
+        assertEquals(9L, SoundPlan.decodeFailure("a\t1\t9\t2")!!.atMs)
     }
 
     @Test

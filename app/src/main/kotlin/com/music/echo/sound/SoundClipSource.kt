@@ -81,7 +81,7 @@ object SoundClipSource {
     }
 
     /**
-     * What [clip] got, and the clip bytes it fetched ([metered]: on a metered network). [resolved]: a link was obtained for it;
+     * What [clip] got, and the clip bytes it fetched ([metered]: on a metered network).
      * [contentLevel]: the resolve failed on YouTube's own verdict on the song (`StreamResolutionException.contentLevel`).
      */
     class Outcome(
@@ -89,7 +89,6 @@ object SoundClipSource {
         val clip: Clip? = null,
         val bytes: Long = 0L,
         val metered: Boolean = false,
-        val resolved: Boolean = false,
         val contentLevel: Boolean = false,
     )
 
@@ -120,8 +119,8 @@ object SoundClipSource {
             val fetched = if (fromCache) null else fetch(context, videoId, durationSec, temp, meteredFits)
             if (fetched != null && fetched.kind != Kind.OK) return fetched
             val pcm = decode(temp)
-                ?: return Outcome(Kind.FAILED, bytes = fetched?.bytes ?: 0L, metered = fetched?.metered == true, resolved = fetched != null)
-            return Outcome(Kind.OK, Clip(pcm.first, pcm.second, fromCache), fetched?.bytes ?: 0L, fetched?.metered == true, fetched != null)
+                ?: return Outcome(Kind.FAILED, bytes = fetched?.bytes ?: 0L, metered = fetched?.metered == true)
+            return Outcome(Kind.OK, Clip(pcm.first, pcm.second, fromCache), fetched?.bytes ?: 0L, fetched?.metered == true)
         } finally {
             temp.delete()
         }
@@ -186,8 +185,8 @@ object SoundClipSource {
         var written = 0L
         return try {
             httpClient.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return Outcome(Kind.RESOLVE_FAILED, metered = metered, resolved = true)
-                val body = response.body ?: return Outcome(Kind.RESOLVE_FAILED, metered = metered, resolved = true)
+                if (!response.isSuccessful) return Outcome(Kind.RESOLVE_FAILED, metered = metered)
+                val body = response.body ?: return Outcome(Kind.RESOLVE_FAILED, metered = metered)
                 temp.outputStream().use { out ->
                     body.byteStream().use { input ->
                         val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
@@ -200,11 +199,11 @@ object SoundClipSource {
                         }
                     }
                 }
-                Outcome(if (written > 0) Kind.OK else Kind.RESOLVE_FAILED, bytes = written, metered = metered, resolved = true)
+                Outcome(if (written > 0) Kind.OK else Kind.RESOLVE_FAILED, bytes = written, metered = metered)
             }
         } catch (e: IOException) {
             // A stalled socket included (second fresh review): the network's fault as likely as the song's; it stays waiting.
-            Outcome(Kind.TRANSIENT, bytes = written, metered = metered, resolved = true)
+            Outcome(Kind.TRANSIENT, bytes = written, metered = metered)
         }
     }
 

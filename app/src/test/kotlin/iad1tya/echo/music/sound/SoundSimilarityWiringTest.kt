@@ -119,7 +119,7 @@ class SoundSimilarityWiringTest {
         assertTrue(w.contains(".getOrDefault(emptyList()).filterNot(isLocal)"))
         assertTrue(w.contains("val blocked = SoundPlan.blocked(failures, now)"))
         // Third fresh review: the soft attempts are added first, then the failures of this run.
-        assertTrue(w.contains("SoundPlan.withFailures(\n                            SoundPlan.withSoftAttempts(SoundPlan.withoutFailures(failures, analysedIds), softNow, System.currentTimeMillis()),\n                            failedNow,"))
+        assertTrue(w.contains("SoundPlan.withFailures(\n                            SoundPlan.withSoftAttempts(SoundPlan.withoutFailures(kept, analysedIds), softNow, System.currentTimeMillis()),\n                            failedNow,"))
         // Second fresh review: a model that throws keeps the song waiting too.
         // Third fresh review: offline or stopped counts nothing; a broken connection or a throwing model is a soft attempt.
         assertTrue(w.contains("isStopped || !isOnline -> transient++"))
@@ -154,19 +154,21 @@ class SoundSimilarityWiringTest {
         // Third fresh review: the verdict needs the PREVIOUS song downloaded and analysed; every failed resolve online feeds the streak.
         assertTrue(w.contains("val songVerdict = resolveFailure && SoundPlan.songUnavailable(outcome.contentLevel, previousOk)"))
         assertTrue(w.contains("previousOk = entry != null && outcome.clip?.fromCache == false"))
-        assertTrue(w.contains("streak.onSong(analysed = entry != null, resolveFailed = resolveFailure, online = isOnline)"))
+        assertTrue(w.contains("noResult = resolveFailure || outcome.kind == SoundClipSource.Kind.TRANSIENT || modelThrew,"))
+        assertTrue(w.contains("val kept = SoundPlan.pruned(failures, System.currentTimeMillis(), live)"))
+        assertTrue(w.contains("val live = recent.mapTo(HashSet()) { it.id } + pending"))
         val keep = w.substringAfter("resolveFailure || outcome.kind == SoundClipSource.Kind.TRANSIENT || modelThrew -> {").substringBefore("\n                    }")
         assertTrue(keep.contains("softNow += id"))
         assertFalse("never marked failed directly", keep.contains("failedNow"))
         assertTrue(w.contains("if (streak.stop) {\n                    stopped = true\n                    break"))
-        assertTrue(w.contains("SoundPlan.withSoftAttempts(SoundPlan.withoutFailures(failures, analysedIds), softNow, System.currentTimeMillis())"))
+        assertTrue(w.contains("SoundPlan.withSoftAttempts(SoundPlan.withoutFailures(kept, analysedIds), softNow, System.currentTimeMillis())"))
         assertTrue(w.contains("softTried = softTried,"))
         assertFalse("a throwing clip source is not the song's fault", w.contains("SoundClipSource.Outcome(SoundClipSource.Kind.FAILED)"))
         assertTrue(w.contains("\"SOUND bg run analysed=%d"))
         val c = main("sound/SoundClipSource.kt")
         assertTrue(c.contains("val stream = result.getOrNull() ?: return Outcome(\n            Kind.RESOLVE_FAILED,"))
         assertTrue(c.contains("(result.exceptionOrNull() as? YTPlayerUtils.StreamResolutionException)?.contentLevel == true"))
-        assertTrue(c.contains("if (!response.isSuccessful) return Outcome(Kind.RESOLVE_FAILED, metered = metered, resolved = true)"))
+        assertTrue(c.contains("if (!response.isSuccessful) return Outcome(Kind.RESOLVE_FAILED, metered = metered)"))
         assertFalse("a stalled socket is not the song's fault", c.contains("SocketTimeoutException"))
         assertTrue(main("utils/YTPlayerUtils.kt").contains("any music plays (`AudioManager.isMusicActive`, second fresh review)"))
     }

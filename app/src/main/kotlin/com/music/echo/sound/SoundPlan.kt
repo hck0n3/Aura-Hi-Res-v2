@@ -41,7 +41,7 @@ object SoundPlan {
     /** After a second (or later) failure. Chosen, not measured. */
     const val RETRY_AGAIN_MS = 30L * 24 * 60 * 60 * 1000
 
-    /** Failed songs remembered at most (the ones whose retry comes soonest are forgotten first). Chosen, not measured. */
+    /** Records kept at most (the ones touched longest ago are forgotten first, after [pruned]). Chosen, not measured. */
     const val FAILED_CAP = 1000
 
     /** Runs that may end a song without a result ([withSoftAttempts]) before it counts as failed. Chosen, not measured. */
@@ -49,30 +49,41 @@ object SoundPlan {
 
     /**
      * A song that could not be analysed: [count] failures (each one blocks it until [retryAtMs]), and (third fresh review) [soft]
-     * runs since the last one that ended it without a result. Written `id<TAB>count<TAB>retryAt[<TAB>soft]`.
+     * runs since the last one that ended it without a result; [atMs] (fourth review): when it was last tried, the key [capped]
+     * keeps by. A record with only soft attempts is not blocked ([retryAtMs] = the attempt). Written
+     * `id<TAB>count<TAB>retryAt[<TAB>soft[<TAB>at]]`.
      */
-    class Failure(val id: String, val count: Int, val retryAtMs: Long, val soft: Int = 0)
+    class Failure(val id: String, val count: Int, val retryAtMs: Long, val soft: Int = 0, val atMs: Long = retryAtMs)
 
-    fun encodeFailure(f: Failure): String = "${f.id}\t${f.count}\t${f.retryAtMs}\t${f.soft}"
+    fun encodeFailure(f: Failure): String = "${f.id}\t${f.count}\t${f.retryAtMs}\t${f.soft}\t${f.atMs}"
 
     fun decodeFailure(line: String): Failure? {
         val p = line.split('\t')
-        if ((p.size != 3 && p.size != 4) || p[0].isBlank()) return null
+        if (p.size !in 3..5 || p[0].isBlank()) return null
         val count = p[1].toIntOrNull()?.takeIf { it >= 0 } ?: return null
-        val soft = if (p.size == 4) p[3].toIntOrNull()?.takeIf { it >= 0 } ?: return null else 0
+        val soft = if (p.size >= 4) p[3].toIntOrNull()?.takeIf { it >= 0 } ?: return null else 0
         if (count == 0 && soft == 0) return null
-        return Failure(p[0], count, p[2].toLongOrNull() ?: return null, soft)
+        val retryAt = p[2].toLongOrNull() ?: return null
+        val at = if (p.size == 5) p[4].toLongOrNull() ?: return null else retryAt
+        return Failure(p[0], count, retryAt, soft, at)
     }
 
     private fun failed(id: String, before: Failure?, nowMs: Long): Failure {
         val count = (before?.count ?: 0) + 1
-        return Failure(id, count, nowMs + if (count == 1) RETRY_FIRST_MS else RETRY_AGAIN_MS)
+        return Failure(id, count, nowMs + if (count == 1) RETRY_FIRST_MS else RETRY_AGAIN_MS, atMs = nowMs)
     }
 
     private fun capped(byId: Map<String, Failure>, cap: Int): List<Failure> {
         val all = byId.values.toList()
-        return if (all.size <= cap) all else all.sortedByDescending { it.retryAtMs }.take(cap)
+        return if (all.size <= cap) all else all.sortedByDescending { it.atMs }.take(cap)
     }
+
+    /**
+     * Pure (fourth fresh review): [failures] without the records whose retry date has passed ([nowMs]) and whose song is no longer
+     * wanted ([live]: the taste window and the waiting list): nothing would plan them again, so their counts would only take room.
+     */
+    fun pruned(failures: List<Failure>, nowMs: Long, live: Set<String>): List<Failure> =
+        failures.filter { it.retryAtMs > nowMs || it.id in live }
 
     /** [old] with one more failure of each of [ids] at [nowMs]: 7 days after the first, 30 days after any later one. */
     fun withFailures(old: List<Failure>, ids: Collection<String>, nowMs: Long, cap: Int = FAILED_CAP): List<Failure> {
@@ -100,7 +111,7 @@ object SoundPlan {
             val before = byId[id]
             val soft = (before?.soft ?: 0) + 1
             byId[id] = if (soft >= SOFT_ATTEMPTS_MAX) failed(id, before, nowMs)
-            else Failure(id, before?.count ?: 0, before?.retryAtMs ?: 0L, soft)
+            else Failure(id, before?.count ?: 0, maxOf(before?.retryAtMs ?: 0L, nowMs), soft, atMs = nowMs)
         }
         return capped(byId, cap)
     }
@@ -133,17 +144,18 @@ object SoundPlan {
     fun songUnavailable(contentLevel: Boolean, previousOk: Boolean): Boolean = contentLevel && previousOk
 
     /**
-     * Pure: the resolve-failure streak of a run. Every failed resolve online adds one, YouTube's verdicts on a song included; an
-     * analysed song ends it; offline, or any other outcome, leaves it as it is. [stop] after [MAX_RESOLVE_FAILURES_IN_A_ROW].
+     * Pure: the no-result streak of a run. Every song that ends online without a result adds one: a failed resolve (YouTube's
+     * verdicts on a song included) and, fourth fresh review, a stalled or cut download or a model error ([noResult]); an analysed
+     * song ends it; offline, or any other outcome, leaves it as it is. [stop] after [MAX_RESOLVE_FAILURES_IN_A_ROW].
      */
     class ResolveStreak {
         var inARow = 0
             private set
 
-        fun onSong(analysed: Boolean, resolveFailed: Boolean, online: Boolean) {
+        fun onSong(analysed: Boolean, noResult: Boolean, online: Boolean) {
             when {
                 analysed -> inARow = 0
-                resolveFailed && online -> inARow++
+                noResult && online -> inARow++
             }
         }
 

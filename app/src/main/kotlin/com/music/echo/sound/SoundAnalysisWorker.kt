@@ -220,7 +220,12 @@ class SoundAnalysisWorker(context: Context, params: WorkerParameters) : Coroutin
                 val resolveFailure = outcome.kind == SoundClipSource.Kind.RESOLVE_FAILED
                 val songVerdict = resolveFailure && SoundPlan.songUnavailable(outcome.contentLevel, previousOk)
                 val isOnline = online()
-                streak.onSong(analysed = entry != null, resolveFailed = resolveFailure, online = isOnline)
+                // Fourth fresh review: a stalled or cut download and a model error count like a failed resolve.
+                streak.onSong(
+                    analysed = entry != null,
+                    noResult = resolveFailure || outcome.kind == SoundClipSource.Kind.TRANSIENT || modelThrew,
+                    online = isOnline,
+                )
                 previousOk = entry != null && outcome.clip?.fromCache == false
                 when {
                     entry != null -> {
@@ -267,10 +272,13 @@ class SoundAnalysisWorker(context: Context, params: WorkerParameters) : Coroutin
                     val merged = SoundVectors.merged(touched, added)
                     val written = SoundStore.writeEntriesIf(storeFile, merged, gen)
                     val analysedIds = added.mapTo(HashSet()) { it.id }
+                    // Fourth fresh review: a record past its retry whose song nothing plans any more leaves before the cap.
+                    val live = recent.mapTo(HashSet()) { it.id } + pending
+                    val kept = SoundPlan.pruned(failures, System.currentTimeMillis(), live)
                     SoundStore.writeFailuresIf(
                         failedFile,
                         SoundPlan.withFailures(
-                            SoundPlan.withSoftAttempts(SoundPlan.withoutFailures(failures, analysedIds), softNow, System.currentTimeMillis()),
+                            SoundPlan.withSoftAttempts(SoundPlan.withoutFailures(kept, analysedIds), softNow, System.currentTimeMillis()),
                             failedNow,
                             System.currentTimeMillis(),
                         ),
