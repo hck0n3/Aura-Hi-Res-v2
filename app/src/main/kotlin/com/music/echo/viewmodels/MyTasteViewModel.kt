@@ -11,6 +11,7 @@ import iad1tya.echo.music.reco.AffinityEngine
 import iad1tya.echo.music.reco.ArtistTasteEdits
 import iad1tya.echo.music.reco.DayMixName
 import iad1tya.echo.music.reco.MyTaste
+import iad1tya.echo.music.reco.QueueHitStats
 import iad1tya.echo.music.reco.RouteTaste
 import iad1tya.echo.music.reco.SoftDislikeRank
 import iad1tya.echo.music.utils.dataStore
@@ -46,8 +47,10 @@ class MyTasteViewModel @Inject constructor(
         val styles: List<Pair<String, Int>> = emptyList(),
         val dayParts: List<Pair<DayMixName.Part, Int>>? = null,
         val routes: List<Pair<RouteTaste.Route, Int>>? = null,
+        /** Row 1688: the queue's songs heard / skipped, newest week first. */
+        val queueHits: List<QueueHitStats.Row> = emptyList(),
     ) {
-        val isEmpty: Boolean get() = artists.isEmpty() && styles.isEmpty() && dayParts == null && routes == null
+        val isEmpty: Boolean get() = artists.isEmpty() && styles.isEmpty() && dayParts == null && routes == null && queueHits.isEmpty()
     }
 
     private val _state = MutableStateFlow(UiState())
@@ -147,6 +150,7 @@ class MyTasteViewModel @Inject constructor(
                 .map { iad1tya.echo.music.reco.TimeOfDayTaste.hourOfStored(it.timestamp) }
         }.getOrDefault(emptyList())
         val routes = runCatching { RouteTaste.storedPlaysPerRoute(context) }.getOrDefault(emptyMap())
+        val queueHits = runCatching { QueueHitStats.rows(QueueHitStats.weeks(context), java.time.LocalDate.now()) }.getOrDefault(emptyList())
 
         return UiState(
             loading = false,
@@ -154,6 +158,7 @@ class MyTasteViewModel @Inject constructor(
             styles = styles,
             dayParts = MyTaste.dayParts(hours),
             routes = MyTaste.routes(routes),
+            queueHits = queueHits,
         )
     }
 

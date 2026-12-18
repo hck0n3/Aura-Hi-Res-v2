@@ -1330,6 +1330,9 @@ class MusicService :
     private val smartReasonPending = java.util.concurrent.ConcurrentHashMap<String, QueueReason>()
     private val _queueReasons = MutableStateFlow<Map<String, QueueReason>>(emptyMap())
     internal val queueReasons: kotlinx.coroutines.flow.StateFlow<Map<String, QueueReason>> = _queueReasons.asStateFlow()
+    // Row 1688 («Medir si acierta»): what lifted each smart batch's song ([iad1tya.echo.music.reco.QueueHitStats.flags]), read when it
+    // starts playing ([learnListening]). Memory only, capped like the stamps of [orderedByTaste].
+    internal val smartLiftFlags = java.util.concurrent.ConcurrentHashMap<String, Int>()
     // Review 2026-12-18: the queue [_queueReasons] belongs to; the offline swap moves it along (the same queue goes on).
     private var queueReasonsGeneration = 0
 
@@ -7684,6 +7687,7 @@ class MusicService :
         var skipDemoted = 0
         var versionDemoted = 0
         val batchReasons = HashMap<String, QueueReason>() // Row 1681
+        val batchLifts = HashMap<String, Int>() // Row 1688
         // Precompute the sort key ONCE per item: calling rnd inside the comparator would make it inconsistent
         // between comparisons and crash TimSort ("Comparison method violates contract").
         val keyed = filtered.mapIndexed { index, mi ->
@@ -7811,6 +7815,11 @@ class MusicService :
                     discover = focus == SmartQueueFocus.DISCOVER && p != null &&
                         !SmartQueueFocus.isKnown(m.artists.map { it.name }, p::isKnownArtist),
                     hourArtist = if (hourLift > 0.0) m.artists.firstOrNull()?.name else null, // Row 1683
+                )
+                // Row 1688: the terms that lifted it, for the queue's weekly hit count.
+                batchLifts[mi.mediaId] = iad1tya.echo.music.reco.QueueHitStats.flags(
+                    hour = hourLift > 0.0, chain = chainLift > 0.0, route = routeLift > 0.0, outcome = learned > 0.0,
+                    taste = pull > 0.0, genre = ctx < 0.0,
                 )
             }
             Triple(mi, orderKey, heard)
@@ -7948,6 +7957,13 @@ class MusicService :
             // Row 1681: kept until the batch is appended (rememberSmartTail); bounded like the stamps above.
             if (smartReasonPending.size > PERSISTED_NO_REPEAT_LIMIT) smartReasonPending.clear()
             unheard.forEach { mi -> batchReasons[mi.mediaId]?.let { smartReasonPending[mi.mediaId] = it } }
+            // Row 1688: and what lifted each song; a song the energy pass moved from the place the order gave it counts as ENERGY.
+            if (smartLiftFlags.size > PERSISTED_NO_REPEAT_LIMIT) smartLiftFlags.clear()
+            val energy = iad1tya.echo.music.reco.QueueHitStats.bit(iad1tya.echo.music.reco.QueueHitStats.Lift.ENERGY)
+            unheard.forEachIndexed { i, mi ->
+                val f = batchLifts[mi.mediaId] ?: return@forEachIndexed
+                smartLiftFlags[mi.mediaId] = if (unheard !== shaped && shaped.getOrNull(i)?.mediaId != mi.mediaId) f or energy else f
+            }
         }
         return if (unheard.isNotEmpty() || strictNoRepeat) unheard else heardTail
     }

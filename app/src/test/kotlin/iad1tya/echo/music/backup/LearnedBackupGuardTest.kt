@@ -60,6 +60,7 @@ class LearnedBackupGuardTest {
             "home_impressions" to "reco/HomeImpressions.kt",
             "release_alerts" to "releaseradar/ReleaseAlerts.kt",
             "artist_taste_edits" to "reco/ArtistTasteEdits.kt",
+            "queue_hit_stats" to "reco/QueueHitStats.kt",
         )
         assertEquals(sources.keys.toList(), LearnedBackup.PREFS)
         for ((name, file) in sources) {

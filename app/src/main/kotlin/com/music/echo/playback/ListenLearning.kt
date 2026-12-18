@@ -5,6 +5,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import iad1tya.echo.music.extensions.metadata
 import iad1tya.echo.music.playback.MusicService.Companion.TAG
+import iad1tya.echo.music.reco.QueueHitStats
 import iad1tya.echo.music.reco.QuickSkipLog
 import iad1tya.echo.music.reco.RouteTaste
 import iad1tya.echo.music.reco.SongChainMemory
@@ -25,6 +26,10 @@ internal class ListenLearningState {
 
     /** Row 1677: the kind of output when the song playing now started. */
     var currentRoute: RouteTaste.Route? = null
+
+    /** Row 1688: what lifted the song playing now in its batch ([QueueHitStats.flags]) and its «¿Por qué suena esta?» kind. */
+    var currentLifts = 0
+    var currentReason: String? = null
 
     /** The last song the user HEARD (an early skip after it does not replace it): X of the next pair. */
     var lastHeard: iad1tya.echo.music.models.MediaMetadata? = null
@@ -48,11 +53,15 @@ internal fun MusicService.learnListening(newItem: MediaItem?, reason: Int, allow
     val endedRequest = s.currentRequest
     val endedRoute = s.currentRoute
     val endedShuffled = s.currentShuffled
+    val endedLifts = s.currentLifts
+    val endedReason = s.currentReason
     val newId = newItem?.mediaId
     // The same song again (the crossfade path after the transition, a rebuilt item): nothing changes, its start time stays.
     if (ended != null && ended.id == newId) return
     s.current = newItem?.metadata
     s.currentSmart = newId != null && (newId in queueAddedIds || newId in exactStyle.gatedIds)
+    s.currentLifts = if (s.currentSmart && newId != null) smartLiftFlags[newId] ?: 0 else 0
+    s.currentReason = if (s.currentSmart && newId != null) queueReasons.value[newId]?.kind?.name else null
     s.currentRequest = QuickSkipLog.isMusicRequestContext(radioOriginContextId)
     s.currentRoute = RouteTaste.current
     s.currentShuffled = player.shuffleModeEnabled
@@ -77,6 +86,11 @@ internal fun MusicService.learnListening(newItem: MediaItem?, reason: Int, allow
     }
     // Row 1690: the same heard-to-its-end / skipped-early song tells the session's moment (memory only, no I/O).
     if (step.endedNaturally || early) noteMomentSong(ended.id, step.endedNaturally, endedRoute, now)
+    // Row 1688: a song the queue added, listened to (heard, as below) or skipped early; counts only, per week.
+    if (endedSmart && (SongChainMemory.heard(step) || early)) {
+        val hit = SongChainMemory.heard(step)
+        scope.launch(Dispatchers.IO) { runCatching { QueueHitStats.record(this@learnListening, hit, endedLifts, endedReason) } }
+    }
     if (!SongChainMemory.heard(step)) return
     val x = s.lastHeard
     s.lastHeard = ended

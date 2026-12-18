@@ -36,6 +36,7 @@ import iad1tya.echo.music.reco.ArtistTasteEdits
 import iad1tya.echo.music.reco.DayMixName
 import iad1tya.echo.music.reco.MusicStyle
 import iad1tya.echo.music.reco.MyTaste
+import iad1tya.echo.music.reco.QueueHitStats
 import iad1tya.echo.music.reco.RouteTaste
 import iad1tya.echo.music.ui.component.AuraAlertDialog
 import iad1tya.echo.music.ui.component.IconButton
@@ -89,6 +90,9 @@ fun MyTasteScreen(
         }
         state.routes?.let { routes ->
             ShareGroup(stringResource(R.string.my_taste_routes), R.drawable.headset_applemusic, routes.map { routeLabel(it.first) to it.second })
+        }
+        if (!state.loading && state.queueHits.isNotEmpty()) {
+            QueueHitsGroup(state.queueHits)
         }
         if (!state.loading && state.artists.isNotEmpty()) {
             Material3SettingsGroup(
@@ -174,6 +178,43 @@ private fun ShareGroup(title: String, icon: Int, items: List<Pair<String, Int>>)
         },
     )
     Spacer(modifier = Modifier.height(27.dp))
+}
+
+/** Row 1688 — «Aciertos de la cola»: one row per week, newest first, with a text bar (no chart). Read-only. */
+@Composable
+private fun QueueHitsGroup(rows: List<QueueHitStats.Row>) {
+    val labels = rows.map { r ->
+        when (r.weeksAgo) {
+            0 -> stringResource(R.string.my_taste_week_this)
+            1 -> stringResource(R.string.my_taste_week_last)
+            else -> stringResource(R.string.my_taste_weeks_ago, r.weeksAgo)
+        }
+    }
+    val counts = rows.map { stringResource(R.string.my_taste_queue_hits_count, it.percent, it.hits, it.total) }
+    Text(
+        text = stringResource(R.string.my_taste_queue_hits_note),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+    )
+    Material3SettingsGroup(
+        title = stringResource(R.string.my_taste_queue_hits),
+        items = rows.mapIndexed { i, r ->
+            Material3SettingsItem(
+                icon = painterResource(R.drawable.queue_music),
+                title = { Text(text = labels[i]) },
+                description = { Text(text = textBar(r.percent)) },
+                trailingContent = { Text(text = counts[i]) },
+            )
+        },
+    )
+    Spacer(modifier = Modifier.height(27.dp))
+}
+
+/** Ten blocks, one per 10 %. */
+private fun textBar(percent: Int): String {
+    val full = ((percent.coerceIn(0, 100) + 5) / 10).coerceIn(0, 10)
+    return "\u2588".repeat(full) + "\u2591".repeat(10 - full)
 }
 
 @Composable

@@ -3452,7 +3452,9 @@ Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/MyTasteScreen.k
 que escuchas…»); «Leyendo tu gusto…» mientras carga; sin nada aprendido, «Aura aún no conoce tu gusto. Escucha música y vuelve.».
 Grupos de solo lectura, cada uno solo si hay datos: **Estilos** (hasta 6, con su %), **Cuándo escuchas** (mañana / tarde / noche /
 madrugada, %, últimas 4 semanas, desde 10 escuchas), **Dónde escuchas** (en el carro / con audífonos / altavoz o móvil, %, desde 10
-escuchas). Al final, **Artistas** (los que más pesan en el gusto, hasta 15, y todos los fijados arriba; debajo del nombre «Fijado» y/o
+escuchas), **Aciertos de la cola** (fila 1688: una nota que lo explica y, por semana — «Esta semana», «La semana pasada», «Hace N
+semanas», hasta 8 —, una barra de texto de 10 bloques y «72 % · 18 de 25»: de las canciones que la cola añadió sola, cuántas escuchó
+en vez de saltarlas en los primeros 30 s). Al final, **Artistas** (los que más pesan en el gusto, hasta 15, y todos los fijados arriba; debajo del nombre «Fijado» y/o
 «Menos»): tocar uno abre una ventana con **Fijar / Quitar fijado** (hasta 20), **Poner menos / Dejar de poner menos** (el «Menos de
 esto» del artista, que también se ve y deshace en «Ocultos»), **Olvidar** (con su nota: el historial se queda) y **Cerrar**. Barra
 superior: título «Mi gusto» y flecha atrás. En la TV es la misma página de Ajustes; las filas de artistas se recorren con el mando.
