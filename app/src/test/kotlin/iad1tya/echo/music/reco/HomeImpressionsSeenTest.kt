@@ -33,4 +33,17 @@ class HomeImpressionsSeenTest {
         assertEquals(listOf("b"), HomeImpressions.toCount(countable, linkedSetOf("a", "b"), setOf("a")))
         assertEquals(emptyList<String>(), HomeImpressions.toCount(countable, emptySet(), emptySet()))
     }
+
+    @Test
+    fun `fresh review 2 - a block of rows counts only its rows on screen`() {
+        // 10 rows, one column, 1000 px from y = 0; the screen shows 0..450: rows 0-3 whole, row 4 (400..500) half.
+        assertEquals((0..4).toList(), HomeImpressions.visibleRowIndexes(10, 1, 0f, 1000f, 0f, 450f))
+        // Two columns: 5 rows of 200 px; 0..300 shows row 0 and half of row 1.
+        assertEquals(listOf(0, 1, 2, 3), HomeImpressions.visibleRowIndexes(10, 2, 0f, 1000f, 0f, 300f))
+        // An odd count: the last row has one item.
+        assertEquals(listOf(4), HomeImpressions.visibleRowIndexes(5, 2, 0f, 600f, 400f, 600f))
+        // A block taller than twice the screen still counts what is on screen.
+        assertEquals(listOf(10, 11, 12), HomeImpressions.visibleRowIndexes(40, 1, -1000f, 4000f, 0f, 300f))
+        assertTrue(HomeImpressions.visibleRowIndexes(10, 1, 0f, 1000f, 500f, 500f).isEmpty())
+    }
 }

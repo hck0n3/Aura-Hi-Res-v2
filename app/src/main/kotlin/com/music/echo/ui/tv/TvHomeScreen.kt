@@ -446,6 +446,8 @@ internal fun TvHomeScreen(
         // Inicio's colour is its backdrop's own wash (row 940), never a second one from the playing cover on top of it.
         // Row 1678 (fresh review): only what this visit's shelves really showed counts ([AuraHomeSeenSink]).
         val homeSeen = remember(homeVisit) { iad1tya.echo.music.ui.newui.AuraHomeSeenSink(context) { listState.isScrollInProgress } }
+        // Fresh review 2: the hero folding or a new feed moves the shelves without a scroll; they look again once it settles.
+        LaunchedEffect(homeSeen, heroOpen, feed) { homeSeen.layoutChanged() }
         CompositionLocalProvider(iad1tya.echo.music.ui.newui.LocalAuraHomeSeen provides homeSeen) { Column(Modifier.fillMaxSize()) {
             TvHomeHero(focus, Modifier.tvFoldedHeight(TvHomeHeroHeight) { heroHeight.value })
             LazyColumn(

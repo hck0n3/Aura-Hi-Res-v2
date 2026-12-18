@@ -81,6 +81,24 @@ object HomeImpressions {
         return (minOf(offset + size, end) - maxOf(offset, start)) * 2 >= size
     }
 
+    /**
+     * Pure (fresh review 2): of [count] items laid [columns] a row in a block whose rows share its [height] evenly from [top] (window
+     * pixels), the indexes of the rows at least half inside [[visibleTop], [visibleBottom]) (the block's part on screen).
+     */
+    fun visibleRowIndexes(count: Int, columns: Int, top: Float, height: Float, visibleTop: Float, visibleBottom: Float): List<Int> {
+        if (count <= 0 || columns <= 0 || height <= 0f || visibleBottom <= visibleTop) return emptyList()
+        val rows = (count + columns - 1) / columns
+        val band = height / rows
+        val out = ArrayList<Int>()
+        for (r in 0 until rows) {
+            val start = top + r * band
+            if ((minOf(start + band, visibleBottom) - maxOf(start, visibleTop)) * 2 >= band) {
+                for (i in r * columns until minOf(count, (r + 1) * columns)) out += i
+            }
+        }
+        return out
+    }
+
     /** Pure (fresh review): the ids of [ids] (one per row, in order) on the visible [pages] of [pageSize] rows each. */
     fun pageIds(ids: List<String>, pages: Collection<Int>, pageSize: Int): List<String> = pages.flatMap { page ->
         ids.subList((page * pageSize).coerceIn(0, ids.size), ((page + 1) * pageSize).coerceIn(0, ids.size))

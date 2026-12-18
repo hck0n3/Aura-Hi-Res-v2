@@ -61,7 +61,12 @@ class InicioFreshReviewWiringTest {
         val seen = home.substringAfter("internal fun rememberAuraHomeSeen(").substringBefore("\n}\n")
         assertTrue(seen.contains("val sink = LocalAuraHomeSeen.current ?: return Modifier"))
         assertTrue(seen.contains("if (!place.placed || sink.outerScrolling() || scrolling()) {"))
-        assertTrue(seen.contains("place.coords?.auraHalfOnScreen() == true"))
+        assertTrue(seen.contains("coords.auraHalfOnScreen() -> ids"))
+        // Fresh review 2: rows blocks count their rows on screen; a look waits for things to settle, once, never per frame.
+        assertTrue(seen.contains("rows -> coords.auraVisibleRowIds(ids, twoColumnsPx)"))
+        assertTrue(seen.contains("sink.layoutEpoch"))
+        assertTrue(seen.contains("}.collectLatest { ids ->"))
+        assertTrue(seen.contains("kotlinx.coroutines.delay(AURA_HOME_SEEN_SETTLE_MS)"))
         for (gone in listOf("withFrameNanos", "onGloballyPositioned", "while (")) assertFalse(gone, seen.contains(gone))
         assertTrue(home.contains("iad1tya.echo.music.reco.HomeImpressions.mostlyVisible(it.offset, it.size, info.viewportStartOffset, info.viewportEndOffset)"))
         val sink = home.substringAfter("internal class AuraHomeSeenSink(").substringBefore("\n}\n")
@@ -82,10 +87,10 @@ class InicioFreshReviewWiringTest {
         assertTrue(columns.contains("HomeImpressions.pageIds(seenIds, listState.auraSeenIndexes(), AURA_BITCHORD_SONGS_PER_COLUMN)"))
         assertTrue(main("ui/newui/AuraAlbumScreen.kt").contains("rememberAuraHomeSeen(gridState, { gridState.isScrollInProgress }) { gridState.auraSeenKeys() }"))
         assertTrue(main("ui/newui/AuraTopPicks.kt").contains("key.removePrefix(\"top_pick_song_\").takeIf { it != key }?.substringAfter('_')"))
-        assertTrue(home.contains("listOfNotNull(songs.getOrNull(carouselState.currentItem)?.id)"))
+        assertTrue(home.contains("songs.drop(carouselState.currentItem).take(largeCards).map { it.id }"))
         assertTrue(home.contains(".then(rememberAuraHomeSeen(communityState, { communityState.isScrollInProgress }) { communityState.auraSeenKeys() })"))
         assertEquals("forgotten favourites and feed rows of the old design", 2,
-            Regex(Regex.escape("modifier = rememberAuraHomeSeen(songRows) { songRows.map { it.id } }")).findAll(home).count())
+            Regex(Regex.escape("modifier = rememberAuraHomeSeen(songRows, rows = true) { songRows.map { it.id } }")).findAll(home).count())
         assertTrue(home.contains("LocalAuraSongPagesSeenIds provides newHomeSongs.map { it.id },"))
         for (ids in listOf("listenAgain", "items", "mixSongs")) {
             assertTrue(ids, home.contains("seenIds = $ids.map { it.id }) { index ->"))
@@ -125,5 +130,18 @@ class InicioFreshReviewWiringTest {
         assertTrue(load.contains("if (capsuleGeneration.get() != generation) return"))
         val privacy = main("ui/screens/settings/PrivacySettings.kt")
         assertTrue(privacy.indexOf("iad1tya.echo.music.viewmodels.HomeViewModel.forgetTimeCapsule()") > privacy.indexOf("clearListenHistory()"))
+    }
+
+    @Test
+    fun `fresh review 2 - the day mix once, its facts from the pool shown, shelves look again after a move`() {
+        val home = main("ui/newui/AuraHomeScreen.kt")
+        val claim = home.substringAfter("fun claimDayMix(): iad1tya.echo.music.reco.DayMixName.Named<Song>? {").substringBefore("\n    }\n")
+        assertTrue(claim.contains("if (dayMixClaimed) return null"))
+        assertTrue(claim.contains("?.let { dayMixClaimed = true;"))
+        assertTrue(home.contains("LaunchedEffect(homeSeen, feed) { homeSeen.layoutChanged() }"))
+        assertTrue(main("ui/tv/TvHomeScreen.kt").contains("LaunchedEffect(homeSeen, heroOpen, feed) { homeSeen.layoutChanged() }"))
+        val vm = main("viewmodels/HomeViewModel.kt")
+        assertTrue(vm.contains("buildTimeOfDayMix(pick.songs, hour, slot, slotPool = if (slot != null) pool else null)"))
+        assertTrue(vm.contains("val pool = (slotPool ?: (quickPicks.value.orEmpty() +"))
     }
 }

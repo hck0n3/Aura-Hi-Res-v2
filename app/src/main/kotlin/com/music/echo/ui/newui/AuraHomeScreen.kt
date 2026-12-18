@@ -65,6 +65,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -145,6 +146,7 @@ import iad1tya.echo.music.viewmodels.SeasonalHomeViewModel
 import java.time.LocalTime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -504,6 +506,8 @@ fun AuraHomeScreen(
             lastYearFavorites = lastYearFavorites?.songs,
         )
     }
+    // Fresh review 2: a new feed moves the shelves without a scroll; they look again once it settles.
+    LaunchedEffect(homeSeen, feed) { homeSeen.layoutChanged() }
     val heroCarouselSongs = feed.hero
     // Row 1025: the new design's «Top Picks» (BitChord's) open on the first release of «Novedades de tus artistas», which then
     // leaves that shelf (Inicio repeats nothing, row 928). Null in the previous design.
@@ -1796,7 +1800,7 @@ fun AuraHomeScreen(
                                             AuraRowsInColumns(
                                                 count = songRows.size,
                                                 // Row 1678 (fresh review): the rows drawn (8 until «Ver todo»), not the whole list.
-                                                modifier = rememberAuraHomeSeen(songRows) { songRows.map { it.id } }
+                                                modifier = rememberAuraHomeSeen(songRows, rows = true) { songRows.map { it.id } }
                                                     .padding(horizontal = AuraSpacing.Gutter, vertical = AuraSpacing.SectionGap),
                                                 row = songRow,
                                             )
@@ -2050,7 +2054,7 @@ fun AuraHomeScreen(
                                                 AuraRowsInColumns(
                                                     count = songRows.size,
                                                     // Row 1678 (fresh review): the rows drawn, once on screen.
-                                                    modifier = rememberAuraHomeSeen(songRows) { songRows.map { it.id } }
+                                                    modifier = rememberAuraHomeSeen(songRows, rows = true) { songRows.map { it.id } }
                                                         .padding(horizontal = AuraSpacing.Gutter, vertical = AuraSpacing.SectionGap),
                                                     row = songRow,
                                                 )
@@ -2383,10 +2387,14 @@ internal fun buildAuraHomeFeed(
 
     // Row 1679 (fresh review): the mix as a shelf shows it — what is not on Inicio yet, named from those songs (only Christian ones
     // under «alabanza»), then claimed as before.
+    // Fresh review 2: once the hero or the shelf shows the mix, it is not shown again (under «alabanza» only the Christian songs are
+    // claimed, so the rest must not make a second shelf of the same day and part of the day).
+    var dayMixClaimed = false
     fun claimDayMix(): iad1tya.echo.music.reco.DayMixName.Named<Song>? {
+        if (dayMixClaimed) return null
         val mix = timeOfDayMix ?: return null
         val named = iad1tya.echo.music.reco.DayMixName.named(mix.slot, mix.songs.filter { it.id !in shown }.distinctBy { it.id }) { it.id }
-        return shown.claim(named.songs) { it.id }?.let { iad1tya.echo.music.reco.DayMixName.Named(named.label, it) }
+        return shown.claim(named.songs) { it.id }?.let { dayMixClaimed = true; iad1tya.echo.music.reco.DayMixName.Named(named.label, it) }
     }
 
     var heroKind = AuraHeroKind.FOR_YOU
@@ -2547,6 +2555,14 @@ internal fun AuraHomeShownEffect(visit: Int, ids: List<String>) {
  * last change. Main thread only.
  */
 internal class AuraHomeSeenSink(private val context: android.content.Context, val outerScrolling: () -> Boolean) {
+    /** Fresh review 2: bumped when Inicio's layout moves without a scroll (a new feed, the TV hero folding); shelves look again. */
+    var layoutEpoch by androidx.compose.runtime.mutableIntStateOf(0)
+        private set
+
+    fun layoutChanged() {
+        layoutEpoch++
+    }
+
     private val countable = HashSet<String>()
     private val seen = HashSet<String>()
     private val counted = HashSet<String>()
@@ -2584,15 +2600,38 @@ private class AuraHomeSeenPlace {
  * ([key]: its content). Outside Inicio it is a plain [Modifier].
  */
 @Composable
-internal fun rememberAuraHomeSeen(key: Any?, scrolling: () -> Boolean = { false }, visibleIds: () -> List<String>): Modifier {
+internal fun rememberAuraHomeSeen(
+    key: Any?,
+    scrolling: () -> Boolean = { false },
+    /** Fresh review 2: a block of song rows ([AuraRowsInColumns]): only its rows on screen count, not the whole block. */
+    rows: Boolean = false,
+    visibleIds: () -> List<String>,
+): Modifier {
     val sink = LocalAuraHomeSeen.current ?: return Modifier
     val place = remember { AuraHomeSeenPlace() }
+    // The block's outer width from which AuraRowsInColumns lays two columns (its gutters are inside this modifier).
+    val twoColumnsPx = with(androidx.compose.ui.platform.LocalDensity.current) { (AURA_ROWS_TWO_COLUMNS_MIN_WIDTH + AuraSpacing.Gutter * 2).toPx() }
     LaunchedEffect(sink, key) {
+        // Fresh review 2: read once things settle — after a scroll stops, the shelf's own layout changes, or Inicio moves without a
+        // scroll ([AuraHomeSeenSink.layoutEpoch]); a new change cancels the pending look. Never per frame.
         snapshotFlow {
             if (!place.placed || sink.outerScrolling() || scrolling()) {
                 null
-            } else if (place.coords?.auraHalfOnScreen() == true) visibleIds() else emptyList()
-        }.collect { ids -> if (!ids.isNullOrEmpty()) sink.seen(ids) }
+            } else {
+                sink.layoutEpoch
+                visibleIds()
+            }
+        }.collectLatest { ids ->
+            if (ids.isNullOrEmpty()) return@collectLatest
+            kotlinx.coroutines.delay(AURA_HOME_SEEN_SETTLE_MS)
+            val coords = place.coords ?: return@collectLatest
+            val onScreen = when {
+                rows -> coords.auraVisibleRowIds(ids, twoColumnsPx)
+                coords.auraHalfOnScreen() -> ids
+                else -> emptyList()
+            }
+            if (onScreen.isNotEmpty()) sink.seen(onScreen)
+        }
     }
     return remember(place) {
         Modifier.onPlaced {
@@ -2600,6 +2639,20 @@ internal fun rememberAuraHomeSeen(key: Any?, scrolling: () -> Boolean = { false 
             if (!place.placed) place.placed = true
         }
     }
+}
+
+/** Fresh review 2: how long a shelf waits after a change before it looks (the TV hero folds in TV_FOCUS_ENTER_MS = 300 ms). */
+private const val AURA_HOME_SEEN_SETTLE_MS = 500L
+
+/** Fresh review 2: of [ids] (one per row of an [AuraRowsInColumns] block, in order), those whose row is at least half on screen. */
+private fun androidx.compose.ui.layout.LayoutCoordinates.auraVisibleRowIds(ids: List<String>, twoColumnsPx: Float): List<String> {
+    if (!isAttached || size.height <= 0) return emptyList()
+    val bounds = boundsInWindow()
+    if (bounds.width <= 0f || bounds.height <= 0f) return emptyList()
+    val columns = if (size.width >= twoColumnsPx) 2 else 1
+    return iad1tya.echo.music.reco.HomeImpressions.visibleRowIndexes(
+        ids.size, columns, positionInWindow().y, size.height.toFloat(), bounds.top, bounds.bottom,
+    ).mapNotNull { ids.getOrNull(it) }
 }
 
 /** At least half of this layout's height inside the window, after its parents' clips (Inicio's list). */
@@ -2972,8 +3025,12 @@ private fun AuraQuickPicksCarousel(
                 }
             }
             // Row 1678 (fresh review): on Inicio, the card the carousel rests on counts as shown (no-op elsewhere).
+            // Fresh review 2: on a wide pane the multi-browse carousel shows several large cards side by side; all of them count.
+            val largeCards = if (wideSize != null) {
+                ((maxWidth - AuraSpacing.Gutter * 2 + 8.dp) / (wideSize.width + 8.dp)).toInt().coerceAtLeast(1)
+            } else 1
             val seen = rememberAuraHomeSeen(songs, { carouselState.isScrollInProgress }) {
-                listOfNotNull(songs.getOrNull(carouselState.currentItem)?.id)
+                songs.drop(carouselState.currentItem).take(largeCards).map { it.id }
             }
             val carouselModifier = modifier
                 .then(seen)

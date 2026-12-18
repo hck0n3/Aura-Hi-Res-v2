@@ -1271,10 +1271,12 @@ class HomeViewModel @Inject constructor(
         hourSongs: List<Song> = emptyList(),
         hour: Int = java.time.LocalTime.now().hour,
         slot: iad1tya.echo.music.reco.DayMixName.Slot? = null,
+        /** Fresh review 2: the pool [slot]'s facts were read for, so no song of the mix is left without them. */
+        slotPool: List<Song>? = null,
     ) {
-        val pool = (quickPicks.value.orEmpty() +
+        val pool = (slotPool ?: (quickPicks.value.orEmpty() +
             forgottenFavorites.value.orEmpty() +
-            keepListening.value.orEmpty().filterIsInstance<Song>())
+            keepListening.value.orEmpty().filterIsInstance<Song>()))
             .distinctBy { it.id }
             .rested("timeOfDay") { it.id }
         val bucket = iad1tya.echo.music.reco.TimeOfDayTaste.bucketOf(hour)
@@ -1305,11 +1307,12 @@ class HomeViewModel @Inject constructor(
     private suspend fun buildTimeOfDayMix(pick: HourFavorites, hour: Int) {
         val weekday = pick.weekday
         val part = pick.part
+        // Fresh review 2: the pool is read once, before the suspend read of the facts, and the mix is built from that same pool.
+        val pool = quickPicks.value.orEmpty() + forgottenFavorites.value.orEmpty() + keepListening.value.orEmpty().filterIsInstance<Song>()
         val slot = if (weekday != null && part != null) {
-            val pool = quickPicks.value.orEmpty() + forgottenFavorites.value.orEmpty() + keepListening.value.orEmpty().filterIsInstance<Song>()
             dayMixSlot(weekday, part, (pick.songs + pool).distinctBy { it.id })
         } else null
-        buildTimeOfDayMix(pick.songs, hour, slot)
+        buildTimeOfDayMix(pick.songs, hour, slot, slotPool = if (slot != null) pool else null)
     }
 
     /**
