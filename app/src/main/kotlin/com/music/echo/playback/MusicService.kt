@@ -1666,15 +1666,20 @@ class MusicService :
     }
     @Volatile private var persistedNoRepeatIds: Set<String> = emptySet()
     @Volatile private var persistedNoRepeatKeys: Set<String> = emptySet()
+    // Owner 2026-12-18 («que guarde fechas»): when each saved entry was heard (NoRepeatMemory); only the last 90 days block.
+    @Volatile private var persistedNoRepeatIdsAt: Map<String, Long> = emptyMap()
+    @Volatile private var persistedNoRepeatKeysAt: Map<String, Long> = emptyMap()
+    private val noRepeatSeenAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
     @Volatile private var persistedNoRepeatReady = false
-    private fun noRepeatSnapshot(stored: Set<String>, session: MutableSet<String>, heard: MutableSet<String>): ArrayList<String> {
-        val merged = LinkedHashSet<String>(stored)
-        merged.addAll(synchronized(session) { ArrayList(session) })
+    private fun noRepeatSnapshot(stored: Map<String, Long>, session: MutableSet<String>, heard: MutableSet<String>, now: Long): Pair<ArrayList<String>, ArrayList<Long>> =
         // Heard last, moved to the end, so the cut to the newest entries keeps them.
-        synchronized(heard) { ArrayList(heard) }.forEach { merged.remove(it); merged.add(it) }
-        val all = ArrayList(merged)
-        return if (all.size > PERSISTED_NO_REPEAT_LIMIT) ArrayList(all.subList(all.size - PERSISTED_NO_REPEAT_LIMIT, all.size)) else all
-    }
+        NoRepeatMemory.snapshot(
+            stored = stored,
+            session = synchronized(session) { ArrayList(session) },
+            heard = synchronized(heard) { ArrayList(heard) },
+            seenAt = { noRepeatSeenAt.getOrPut(it) { now } },
+            limit = PERSISTED_NO_REPEAT_LIMIT,
+        )
     /** Guest mode: the saved queue, player state and no-repeat memory are the profile's own (GuestProfile). */
     private val profileFilesDir: java.io.File get() = iad1tya.echo.music.utils.GuestProfile.dir(filesDir)
 
@@ -1687,8 +1692,12 @@ class MusicService :
         runCatching {
             file.inputStream().use { fis -> ObjectInputStream(fis).use { it.readObject() as List<*> } }
         }.onSuccess { stored ->
-            persistedNoRepeatIds = (stored.getOrNull(0) as? List<*>)?.filterIsInstance<String>()?.toCollection(LinkedHashSet()) ?: emptySet()
-            persistedNoRepeatKeys = (stored.getOrNull(1) as? List<*>)?.filterIsInstance<String>()?.toCollection(LinkedHashSet()) ?: emptySet()
+            // Index 2 / 3: the dates (owner 2026-12-18); a file saved before them loads with every entry dated now.
+            val now = System.currentTimeMillis()
+            persistedNoRepeatIdsAt = NoRepeatMemory.load(stored.getOrNull(0), stored.getOrNull(2), now)
+            persistedNoRepeatKeysAt = NoRepeatMemory.load(stored.getOrNull(1), stored.getOrNull(3), now)
+            persistedNoRepeatIds = persistedNoRepeatIdsAt.keys
+            persistedNoRepeatKeys = persistedNoRepeatKeysAt.keys
         }.onFailure {
             Timber.tag(TAG).w("NO_REPEAT memory unreadable, starting empty: %s", privacySafeSummary(it))
             runCatching { file.delete() }
@@ -1705,13 +1714,12 @@ class MusicService :
                 synchronized(persistFileWriteLock) {
                     val current = noRepeatVersion.get()
                     if (current == noRepeatSavedVersion) return@synchronized
-                    writePersistedFileAtomically(
-                        PERSISTENT_NO_REPEAT_FILE,
-                        arrayListOf(
-                            noRepeatSnapshot(persistedNoRepeatIds, sessionPlayedIds, sessionHeardIds),
-                            noRepeatSnapshot(persistedNoRepeatKeys, sessionPlayedDedupKeys, sessionHeardDedupKeys),
-                        ),
-                    )
+                    val now = System.currentTimeMillis()
+                    val (ids, idsAt) = noRepeatSnapshot(persistedNoRepeatIdsAt, sessionPlayedIds, sessionHeardIds, now)
+                    val (keys, keysAt) = noRepeatSnapshot(persistedNoRepeatKeysAt, sessionPlayedDedupKeys, sessionHeardDedupKeys, now)
+                    // Older builds read only indexes 0 and 1, so the dates go after them.
+                    writePersistedFileAtomically(PERSISTENT_NO_REPEAT_FILE, arrayListOf<Any>(ids, keys, idsAt, keysAt))
+                    if (noRepeatSeenAt.size > 4 * PERSISTED_NO_REPEAT_LIMIT) noRepeatSeenAt.keys.retainAll((ids + keys).toHashSet())
                     noRepeatSavedVersion = current
                 }
             }.onFailure {
