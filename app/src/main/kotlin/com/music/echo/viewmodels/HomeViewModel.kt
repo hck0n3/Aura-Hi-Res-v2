@@ -662,6 +662,8 @@ class HomeViewModel @Inject constructor(
      */
     private fun refreshSpeedDialThumbnails() {
         viewModelScope.launch(Dispatchers.IO) {
+            // Row 1652: only in the instance a screen draws (see [shelvesShown]), not in the activity's avatar-only one.
+            quickPicks.subscriptionCount.first { it > 0 }
             runCatching {
                 database.speedDialDao.getAll().first()
                     .filter { it.type == "PLAYLIST" || it.type == "LOCAL_PLAYLIST" }
@@ -2105,6 +2107,8 @@ class HomeViewModel @Inject constructor(
         }
         
         viewModelScope.launch(Dispatchers.IO) {
+            // Row 1652: the activity's instance also refreshes when the network comes back; only a drawn one syncs.
+            quickPicks.subscriptionCount.first { it > 0 }
             syncUtils.tryAutoSync()
         }
     }
@@ -2283,6 +2287,8 @@ class HomeViewModel @Inject constructor(
         }
 
         viewModelScope.launch(Dispatchers.IO) {
+            // Row 1652: only in the instance a screen draws (see [shelvesShown]), not in the activity's avatar-only one.
+            quickPicks.subscriptionCount.first { it > 0 }
             syncUtils.tryAutoSync()
         }
 
