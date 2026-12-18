@@ -23,6 +23,7 @@ object LicenseManager {
     private const val KEY_LAST_SEEN = "last_seen_at"
     private const val KEY_LAST_STATE = "last_state"
     private const val KEY_EMAIL = "purchase_email"
+    private const val KEY_EMAIL_SEALED = "purchase_email_sealed"
     private const val KEY_MASTER = "master_key"
 
     /** Last resolved gate state, cached so re-verification can happen in the background without
@@ -151,14 +152,61 @@ object LicenseManager {
     /** The stored key, to prefill the entry screen when a blocked device is asked for the purchase email. */
     fun storedKey(context: Context): String? = load(context).subscriptionKey
 
-    /** The purchase email typed at activation (row 530), or null. Kept next to the key; never logged. */
-    private fun storedEmail(context: Context): String? =
-        prefs(context).getString(KEY_EMAIL, null)?.takeIf { it.isNotBlank() }
+    /** Last sealed email opened and its value, so the Keystore is asked once per process. */
+    private var openedEmail: Pair<String, String>? = null
 
+    /**
+     * The purchase email typed at activation (row 530), or null. Kept next to the key; never logged. Owner order 2026-12-18
+     * («Cifra el correo»): sealed at rest like the key ([readKey]); a plain email from an older version is sealed once and its
+     * plain copy removed only after the sealed value opened back to it. If the sealed copy cannot be opened, the plain copy is
+     * used, else null (verification then goes by the key alone, as for a key activated before row 530).
+     */
+    @Synchronized
+    private fun storedEmail(context: Context): String? {
+        val p = prefs(context)
+        val plain = p.getString(KEY_EMAIL, null)?.takeIf { it.isNotBlank() }
+        val sealed = p.getString(KEY_EMAIL_SEALED, null)
+        if (sealed != null) {
+            val email = openedEmail?.takeIf { it.first == sealed }?.second
+                ?: LicenseKeyVault.open(sealed)?.takeIf { it.isNotBlank() }?.also { openedEmail = sealed to it }
+            if (email != null) {
+                if (plain == email) p.edit().remove(KEY_EMAIL).apply()
+                return email
+            }
+            logVaultIssue(if (plain != null) "Sealed purchase email unreadable, using the plain copy" else "Sealed purchase email unreadable")
+            return plain
+        }
+        if (plain != null) {
+            val fresh = LicenseKeyVault.seal(plain)
+            if (fresh == null) {
+                logVaultIssue("Keystore unavailable, purchase email kept as before")
+            } else if (p.edit().putString(KEY_EMAIL_SEALED, fresh).commit() &&
+                p.getString(KEY_EMAIL_SEALED, null)?.let(LicenseKeyVault::open) == plain
+            ) {
+                openedEmail = fresh to plain
+                p.edit().remove(KEY_EMAIL).commit()
+            }
+        }
+        return plain
+    }
+
+    @Synchronized
     private fun saveEmail(context: Context, email: String?) {
-        prefs(context).edit().apply {
-            if (email.isNullOrBlank()) remove(KEY_EMAIL) else putString(KEY_EMAIL, email.trim())
-        }.apply()
+        val p = prefs(context)
+        val value = email?.trim()?.takeIf { it.isNotEmpty() }
+        if (value == null) {
+            p.edit().remove(KEY_EMAIL).remove(KEY_EMAIL_SEALED).apply()
+            openedEmail = null
+            return
+        }
+        val sealed = LicenseKeyVault.seal(value)
+        if (sealed != null) {
+            p.edit().putString(KEY_EMAIL_SEALED, sealed).remove(KEY_EMAIL).apply()
+            openedEmail = sealed to value
+        } else {
+            p.edit().putString(KEY_EMAIL, value).remove(KEY_EMAIL_SEALED).apply()
+            logVaultIssue("Keystore unavailable, purchase email kept as before")
+        }
     }
 
     /**

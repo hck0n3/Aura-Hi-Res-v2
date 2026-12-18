@@ -69,4 +69,24 @@ class LicenseKeyAtRestGuardTest {
         // backups still never carry the license preferences
         assertTrue(manager.contains("private const val PREFS = \"jr_license\""))
     }
+
+    @Test
+    fun `the purchase email is sealed too, migrated only after a verified sealed write, and a Keystore failure keeps it plain`() {
+        val manager = read("$main/license/LicenseManager.kt")
+        assertTrue(manager.contains("private const val KEY_EMAIL_SEALED = \"purchase_email_sealed\""))
+        val reader = manager.substringAfter("private fun storedEmail(").substringBefore("\n    }\n")
+        val write = reader.indexOf("p.edit().putString(KEY_EMAIL_SEALED, fresh).commit()")
+        val verify = reader.indexOf("p.getString(KEY_EMAIL_SEALED, null)?.let(LicenseKeyVault::open) == plain")
+        val remove = reader.indexOf("p.edit().remove(KEY_EMAIL).commit()")
+        assertTrue(write in 0 until verify && verify < remove)
+        assertTrue("an unreadable sealed email falls back to the plain copy", reader.contains("return plain"))
+        val writer = manager.substringAfter("private fun saveEmail(").substringBefore("\n    }\n")
+        assertTrue(writer.contains("p.edit().putString(KEY_EMAIL_SEALED, sealed).remove(KEY_EMAIL).apply()"))
+        assertTrue(writer.contains("p.edit().putString(KEY_EMAIL, value).remove(KEY_EMAIL_SEALED).apply()"))
+        assertTrue("clearing the email clears both copies", writer.contains("p.edit().remove(KEY_EMAIL).remove(KEY_EMAIL_SEALED).apply()"))
+        assertEquals(1, Regex("""getString\(KEY_EMAIL, null\)""").findAll(manager).count())
+        File(root, main).walkTopDown().filter { it.extension == "kt" && it.name != "LicenseManager.kt" }.forEach {
+            assertFalse("${it.name} reads the stored email directly", it.readText().contains("\"purchase_email"))
+        }
+    }
 }
