@@ -98,4 +98,20 @@ class ArtistFaithTest {
         assertNull(ArtistFaith.of(ArtistFaith.Sources(), emptyMap(), "Christian Nodal"))
         assertNull(ArtistFaith.of(ArtistFaith.Sources(), emptyMap(), "Cristian Castro"))
     }
+    @Test
+    fun `the seed's sources are written as flags, never as names or genres (row 1671)`() {
+        assertEquals("c", ArtistFaith.flag(true))
+        assertEquals("s", ArtistFaith.flag(false))
+        assertEquals("-", ArtistFaith.flag(null))
+        // The shared log of 2026-12-18: iTunes and MusicBrainz say secular, nothing else is known.
+        assertEquals(
+            "itunesAlbums=s itunesArtist=- study=- musicBrainz=s lastFm=-",
+            ArtistFaith.sourceFlags(e(albums = false, mb = false)),
+        )
+        assertEquals(
+            "itunesAlbums=c itunesArtist=s study=c musicBrainz=- lastFm=s",
+            ArtistFaith.sourceFlags(e(albums = true, artist = false, study = true, lastFm = false)),
+        )
+        assertEquals("itunesAlbums=- itunesArtist=- study=- musicBrainz=- lastFm=-", ArtistFaith.sourceFlags(e()))
+    }
 }

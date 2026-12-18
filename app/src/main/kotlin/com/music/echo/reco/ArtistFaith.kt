@@ -45,6 +45,18 @@ object ArtistFaith {
         }
     }
 
+    /** Row 1671 — one source's answer as the log writes it: «c» Christian, «s» secular, «-» nothing. A flag, never a name. Pure. */
+    fun flag(said: Boolean?): String = when (said) {
+        true -> "c"
+        false -> "s"
+        null -> "-"
+    }
+
+    /** Row 1671 — every source's answer as the log writes it: «itunesAlbums=s itunesArtist=- study=- musicBrainz=s lastFm=-». Pure. */
+    fun sourceFlags(e: FaithEvidence): String =
+        "itunesAlbums=${flag(e.itunesAlbums)} itunesArtist=${flag(e.itunesArtist)} study=${flag(e.study)} " +
+            "musicBrainz=${flag(e.musicBrainz)} lastFm=${flag(e.lastFm)}"
+
     /** Pure: two strong sources disagree ([vote] is then null). For the counts in the log only. */
     fun strongConflict(e: FaithEvidence): Boolean = e.strong.any { it == true } && e.strong.any { it == false }
 

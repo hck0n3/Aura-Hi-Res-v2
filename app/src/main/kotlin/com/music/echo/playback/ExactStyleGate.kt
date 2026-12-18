@@ -874,6 +874,25 @@ internal suspend fun MusicService.exactStyleFilter(
         batchFaithEvidence.count { it.musicBrainz != null },
         batchFaithEvidence.count { it.lastFm != null },
     )
+    // Row 1671 (owner 2026-12-18, «Registro de la fe de la canción»): what each stored source says of the SEED's artist, its vote, whether
+    // the seed's own words read Christian and whether its iTunes genre is known, so a shared log tells which source kept it from being
+    // secular. Flags only, never a name, a title or a genre (AGENTS.md rule 4). A list's seed is its songs: their known faith, counted.
+    if (collection) {
+        Timber.tag(TAG).i(
+            "STYLE_GATE faith seed list: secular=%d christian=%d of %d",
+            poolTexts.count { knownSecular(it) }, poolTexts.count { christianEvidence(it) }, poolTexts.size,
+        )
+    } else if (anchor != null) {
+        val seedText = anchor.trackText()
+        val seedEvidence = iad1tya.echo.music.reco.ArtistFaith.evidence(faithSources, christianTags, seedText.primary)
+        Timber.tag(TAG).i(
+            "STYLE_GATE faith seed: %s vote=%s ownWords=%b itunesGenreKnown=%b",
+            iad1tya.echo.music.reco.ArtistFaith.sourceFlags(seedEvidence),
+            iad1tya.echo.music.reco.ArtistFaith.flag(iad1tya.echo.music.reco.ArtistFaith.vote(seedEvidence)),
+            iad1tya.echo.music.reco.SeedArtistStudy.ownWordsChristian(seedText.text),
+            GenreLane.lookupGenre(genres, seedText.primary) != null,
+        )
+    }
     // Owner 2026-12-02 («también debe evaluar … año»): the era of the context (see [contextEraOf]). Album years are asked once,
     // bounded, and cached; a song whose year is unknown is never judged by it.
     // Decided ONCE per queue from the context it started from (rows 580/599: what leads a queue is not re-voted batch after
