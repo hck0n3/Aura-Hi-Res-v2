@@ -88,9 +88,11 @@ object SoundStore {
         synchronized(lock) { if (file.isFile) file.readLines().mapNotNull(SoundPlan::decodeFailure) else emptyList() }
 
     /** Writes [failures] only when nothing was cleared since [gen]. */
-    fun writeFailuresIf(file: File, failures: List<SoundPlan.Failure>, gen: Int) = synchronized(lock) {
-        if (generation != gen) return
-        writeAtomically(file, failures.joinToString("\n", transform = SoundPlan::encodeFailure).toByteArray())
+    fun writeFailuresIf(file: File, failures: List<SoundPlan.Failure>, gen: Int) {
+        synchronized(lock) {
+            if (generation != gen) return
+            writeAtomically(file, failures.joinToString("\n", transform = SoundPlan::encodeFailure).toByteArray())
+        }
     }
 
     fun readTaste(file: File): List<SoundVectors.Event> =

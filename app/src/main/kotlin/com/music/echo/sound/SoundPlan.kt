@@ -73,6 +73,32 @@ object SoundPlan {
     fun blocked(failures: List<Failure>, nowMs: Long): Set<String> =
         failures.filter { it.retryAtMs > nowMs }.mapTo(HashSet()) { it.id }
 
+    // ---- what a failure says (second fresh review) ----
+
+    /** Resolve failures in a row that end the run (the next periodic run tries again). Chosen, not measured. */
+    const val MAX_RESOLVE_FAILURES_IN_A_ROW = 3
+
+    /**
+     * Pure: whether a failed resolve says something about the SONG. A background resolve skips the player's recoveries (guest
+     * rotation, anonymous retry, web player), so a failure can be the session's, YouTube slowing down, the resolve's own timeout or
+     * the player's 30-min refusal of that id: none of those marks the song. Only YouTube's own verdict on the song ([contentLevel],
+     * `StreamResolutionException.contentLevel`: unavailable / not playable), and only once a resolve of this run succeeded (the
+     * session is proven fine: an identity refusal also arrives as UNPLAYABLE).
+     */
+    fun songUnavailable(contentLevel: Boolean, resolvedThisRun: Boolean): Boolean = contentLevel && resolvedThisRun
+
+    /** Pure: the resolve-failure streak of a run: [failed] adds one, anything else ends it; [stop] after [MAX_RESOLVE_FAILURES_IN_A_ROW]. */
+    class ResolveStreak {
+        var inARow = 0
+            private set
+
+        fun record(failed: Boolean) {
+            inARow = if (failed) inARow + 1 else 0
+        }
+
+        val stop: Boolean get() = inARow >= MAX_RESOLVE_FAILURES_IN_A_ROW
+    }
+
     // ---- data on metered networks (fresh review) ----
 
     /** Clip bytes a day on a metered network (mobile data); none counted or capped on Wi-Fi. Chosen, not measured. */

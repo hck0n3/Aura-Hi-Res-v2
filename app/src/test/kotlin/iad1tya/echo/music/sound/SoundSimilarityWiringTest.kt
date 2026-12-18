@@ -119,7 +119,8 @@ class SoundSimilarityWiringTest {
         assertTrue(w.contains(".getOrDefault(emptyList()).filterNot(isLocal)"))
         assertTrue(w.contains("val blocked = SoundPlan.blocked(failures, now)"))
         assertTrue(w.contains("SoundPlan.withFailures(SoundPlan.withoutFailures(failures, analysedIds), failedNow, System.currentTimeMillis())"))
-        assertTrue(w.contains("outcome.kind == SoundClipSource.Kind.TRANSIENT || isStopped || !online() -> transient++"))
+        // Second fresh review: a model that throws keeps the song waiting too.
+        assertTrue(w.contains("outcome.kind == SoundClipSource.Kind.TRANSIENT || modelThrew || isStopped || !online() -> transient++"))
         assertTrue(w.contains("SoundPlan.fits(meteredUsed, want)"))
         assertTrue(w.contains("SoundStore.addMetered(budgetFile, day, outcome.bytes)"))
         assertTrue("the analysis fails one song only", w.contains("try {\n                        SoundAnalyzer.analyse(models, id, clip, System.currentTimeMillis())"))
@@ -139,6 +140,28 @@ class SoundSimilarityWiringTest {
 
         assertTrue(main("playback/ListenLearning.kt").contains("if (!ended.id.isLocalMediaId()) {\n            scope.launch(Dispatchers.IO) { runCatching { SoundStore.recordTaste("))
         assertTrue(main("playback/MusicService.kt").contains("mi.mediaId.takeIf { it.isNotEmpty() && !it.isLocalMediaId() && soundSnap?.index?.contains(it) != true }"))
+    }
+
+    @Test
+    fun `second fresh review - never while music plays, and a failed resolve keeps the song waiting`() {
+        val w = main("sound/SoundAnalysisWorker.kt")
+        val allowed = w.substringAfter("private suspend fun allowed(highPerformance: Boolean): Boolean {").substringBefore("\n    }")
+        assertTrue(allowed.contains("if (audio?.isMusicActive == true) return false"))
+        assertTrue("checked before every song", w.contains("if (isStopped || !allowed(highPerformance)) {"))
+        assertTrue(w.contains("val songVerdict = resolveFailure && SoundPlan.songUnavailable(outcome.contentLevel, resolvedThisRun)"))
+        assertTrue(w.contains("streak.record(resolveFailure && !songVerdict)"))
+        val keep = w.substringAfter("resolveFailure && !songVerdict -> {").substringBefore("\n                    }")
+        assertTrue(keep.contains("resolveFailed++"))
+        assertFalse("never marked failed", keep.contains("failedNow"))
+        assertTrue(keep.contains("if (streak.stop) {"))
+        assertFalse("a throwing clip source is not the song's fault", w.contains("SoundClipSource.Outcome(SoundClipSource.Kind.FAILED)"))
+        assertTrue(w.contains("\"SOUND bg run analysed=%d"))
+        val c = main("sound/SoundClipSource.kt")
+        assertTrue(c.contains("val stream = result.getOrNull() ?: return Outcome(\n            Kind.RESOLVE_FAILED,"))
+        assertTrue(c.contains("(result.exceptionOrNull() as? YTPlayerUtils.StreamResolutionException)?.contentLevel == true"))
+        assertTrue(c.contains("if (!response.isSuccessful) return Outcome(Kind.RESOLVE_FAILED, metered = metered, resolved = true)"))
+        assertFalse("a stalled socket is not the song's fault", c.contains("SocketTimeoutException"))
+        assertTrue(main("utils/YTPlayerUtils.kt").contains("any music plays (`AudioManager.isMusicActive`, second fresh review)"))
     }
 
     @Test

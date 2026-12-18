@@ -3,6 +3,7 @@ package iad1tya.echo.music.sound
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.media.AudioManager
 import android.os.Build
 import android.os.PowerManager
 import androidx.media3.datasource.cache.SimpleCache
@@ -46,7 +47,11 @@ import timber.log.Timber
  * rule-7 checks of the DJ analysis, `djAnalysisAllowed`), checked again before every song. A song fully downloaded or cached is
  * read from there; the rest download the first [SoundClipSource.CLIP_SECONDS] s ([SoundClipSource]).
  *
- * Fresh review: a song that cannot be analysed waits 7 days, then 30 ([SoundPlan.withFailures]); songs of his own files or cloud are
+ * Second fresh review: never while music plays (`AudioManager.isMusicActive`, checked before every song); a failed resolve keeps the
+ * song waiting and three in a row end the run ([SoundPlan.ResolveStreak]). Logs start with «SOUND bg».
+ *
+ * Fresh review: a song proven unanalysable ([SoundPlan.songUnavailable], nothing decodable, under 10 s, NaN) waits 7 days, then 30
+ * ([SoundPlan.withFailures]); songs of his own files or cloud are
  * never planned; on a metered network the clips stop at [SoundPlan.METERED_BYTES_PER_DAY] a day; «Borrar historial de escucha» in
  * the middle of a run leaves nothing written back ([SoundStore.generation]).
  *
@@ -72,7 +77,7 @@ class SoundAnalysisWorker(context: Context, params: WorkerParameters) : Coroutin
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Timber.tag(TAG).w("SOUND run failed: %s", privacySafeSummary(e))
+            Timber.tag(TAG).w("SOUND bg run failed: %s", privacySafeSummary(e))
         }
         Result.success()
     }
@@ -81,6 +86,10 @@ class SoundAnalysisWorker(context: Context, params: WorkerParameters) : Coroutin
         if (highPerformance) return false
         // Fresh review: «Pausar historial de escucha» turned on in the middle of a run stops it before the next song.
         if (applicationContext.dataStore.data.first()[PauseListenHistoryKey] == true) return false
+        // Second fresh review: never alongside playback (Aura's or another app's). The stream resolution shares state with the
+        // player (extractor breaker and memo, hedge delay, visitorData), and it saves battery and heat.
+        val audio = applicationContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        if (audio?.isMusicActive == true) return false
         val pm = applicationContext.getSystemService(Context.POWER_SERVICE) as? PowerManager
         if (pm?.isPowerSaveMode == true) return false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
@@ -152,7 +161,7 @@ class SoundAnalysisWorker(context: Context, params: WorkerParameters) : Coroutin
         }
         val models = SoundModels.open(ctx)
         if (models == null) {
-            Timber.tag(TAG).i("SOUND run skipped: models unavailable on this device")
+            Timber.tag(TAG).i("SOUND bg run skipped: models unavailable on this device")
             return
         }
         val zone = java.util.TimeZone.getDefault()
@@ -162,8 +171,12 @@ class SoundAnalysisWorker(context: Context, params: WorkerParameters) : Coroutin
         val failedNow = ArrayList<String>()
         var fromCache = 0
         var transient = 0
+        var resolveFailed = 0
         var stopped = false
         var overBudget = false
+        // Second fresh review: a failed resolve keeps the song waiting; three in a row end the run ([SoundPlan.ResolveStreak]).
+        val streak = SoundPlan.ResolveStreak()
+        var resolvedThisRun = false
         try {
             for (id in plan) {
                 if (isStopped || !allowed(highPerformance)) {
@@ -178,22 +191,29 @@ class SoundAnalysisWorker(context: Context, params: WorkerParameters) : Coroutin
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    SoundClipSource.Outcome(SoundClipSource.Kind.FAILED)
+                    SoundClipSource.Outcome(SoundClipSource.Kind.TRANSIENT)
                 }
+                if (outcome.resolved) resolvedThisRun = true
                 if (outcome.metered && outcome.bytes > 0) {
                     meteredUsed += outcome.bytes
                     SoundStore.addMetered(budgetFile, day, outcome.bytes)
                 }
-                // Fresh review: a model that throws, or gives no usable numbers, fails this song only.
+                // Fresh review: a model that throws stops nothing but this song (it stays waiting); a clip under 10 s or a model
+                // giving NaN/∞ (analyse returns null) fails the song.
+                var modelThrew = false
                 val entry = outcome.clip?.let { clip ->
                     try {
                         SoundAnalyzer.analyse(models, id, clip, System.currentTimeMillis())
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
+                        modelThrew = true
                         null
                     }
                 }
+                val resolveFailure = outcome.kind == SoundClipSource.Kind.RESOLVE_FAILED
+                val songVerdict = resolveFailure && SoundPlan.songUnavailable(outcome.contentLevel, resolvedThisRun)
+                streak.record(resolveFailure && !songVerdict)
                 when {
                     entry != null -> {
                         added += entry
@@ -204,8 +224,17 @@ class SoundAnalysisWorker(context: Context, params: WorkerParameters) : Coroutin
                         overBudget = true
                         break
                     }
-                    // A broken connection, or no network at all: nothing is said about the song; it stays waiting.
-                    outcome.kind == SoundClipSource.Kind.TRANSIENT || isStopped || !online() -> transient++
+                    // A broken connection, no network, or a stop: nothing is said about the song; it stays waiting.
+                    outcome.kind == SoundClipSource.Kind.TRANSIENT || modelThrew || isStopped || !online() -> transient++
+                    // No link or nothing served: the session's or YouTube's as likely as the song's; it stays waiting.
+                    resolveFailure && !songVerdict -> {
+                        resolveFailed++
+                        if (streak.stop) {
+                            stopped = true
+                            break
+                        }
+                    }
+                    // YouTube's verdict on the song, nothing decodable from a clip that was there, under 10 s, or NaN.
                     else -> {
                         failedNow += id
                         done += id
@@ -229,8 +258,10 @@ class SoundAnalysisWorker(context: Context, params: WorkerParameters) : Coroutin
                     )
                     SoundStore.removePending(pendingFile, done, gen)
                     Timber.tag(TAG).i(
-                        "SOUND run analysed=%d cached=%d failed=%d transient=%d planned=%d store=%d stopped=%b overBudget=%b kept=%b",
-                        added.size, fromCache, failedNow.size, transient, plan.size, merged.size, stopped || isStopped, overBudget, written,
+                        "SOUND bg run analysed=%d cached=%d failed=%d transient=%d resolveFailed=%d planned=%d store=%d stopped=%b " +
+                            "overBudget=%b resolveStreak=%b kept=%b",
+                        added.size, fromCache, failedNow.size, transient, resolveFailed, plan.size, merged.size, stopped || isStopped,
+                        overBudget, streak.stop, written,
                     )
                 }
             }

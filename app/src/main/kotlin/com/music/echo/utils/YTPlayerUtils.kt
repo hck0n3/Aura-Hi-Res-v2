@@ -618,10 +618,14 @@ object YTPlayerUtils {
     internal val identityRejections = iad1tya.echo.music.utils.IdentityRejectionTracker()
 
     /**
-     * Row 1691 (fresh review): a resolve run in this context (the sound analysis, while charging) learns nothing app-wide and changes
-     * nothing the player shares: no client/extractor refusal, no identity streak or its reset, no guest-session rotation, no
-     * anonymous retry and no web-player fallback. It still reads what the player learnt (a refused client is skipped). Every other
-     * caller runs without it and resolves exactly as before.
+     * Row 1691 (fresh review): a resolve run in this context (the sound analysis, while charging) records no client/extractor
+     * refusal (`ClientRefusals`, `NewPipeRefusals`), neither grows nor resets the identity streak ([identityRejections]), and does
+     * no guest-session rotation, anonymous retry or web-player fallback. It still reads what the player learnt (a refused client is
+     * skipped). It still TOUCHES what any resolve touches: the extractor's memo ([newPipeMemo]) and its leftover early extraction
+     * (`droppedNewPipeStillRunning`), `YouTube.visitorData` when there is none yet (`awaitVisitorDataBriefly`), the cipher decoders'
+     * own state, and the logs (`RESOLVE_TIMING`, `LINK_REFUSED`, the playback log). That is why the sound analysis stops while
+     * any music plays (`AudioManager.isMusicActive`, second fresh review). Every other caller runs without it and resolves exactly
+     * as before.
      */
     class BackgroundResolve : kotlin.coroutines.AbstractCoroutineContextElement(Key) {
         companion object Key : kotlin.coroutines.CoroutineContext.Key<BackgroundResolve>

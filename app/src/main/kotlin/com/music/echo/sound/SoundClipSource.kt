@@ -64,18 +64,34 @@ object SoundClipSource {
         /** [Outcome.clip] is there. */
         OK,
 
-        /** This song cannot be analysed now: no stream, refused, nothing decodable, or the network too slow for it. */
+        /** The clip was there (fetched or cached) and nothing of it decodes: the song's own fault. */
         FAILED,
 
-        /** The connection broke: nothing is said about the song. */
+        /**
+         * No link, or the link served nothing (second fresh review): may be the session, YouTube slowing down or the player's own
+         * refusal of that id, so it says nothing about the song unless [Outcome.contentLevel] (see [SoundPlan.songUnavailable]).
+         */
+        RESOLVE_FAILED,
+
+        /** The connection broke or stalled: nothing is said about the song. */
         TRANSIENT,
 
         /** On a metered network, the clip does not fit today's budget. */
         OVER_BUDGET,
     }
 
-    /** What [clip] got, and the clip bytes it fetched ([metered]: on a metered network). */
-    class Outcome(val kind: Kind, val clip: Clip? = null, val bytes: Long = 0L, val metered: Boolean = false)
+    /**
+     * What [clip] got, and the clip bytes it fetched ([metered]: on a metered network). [resolved]: a link was obtained for it;
+     * [contentLevel]: the resolve failed on YouTube's own verdict on the song (`StreamResolutionException.contentLevel`).
+     */
+    class Outcome(
+        val kind: Kind,
+        val clip: Clip? = null,
+        val bytes: Long = 0L,
+        val metered: Boolean = false,
+        val resolved: Boolean = false,
+        val contentLevel: Boolean = false,
+    )
 
     /** The whole decode of one clip at most. Chosen, not measured. */
     const val DECODE_DEADLINE_MS = 20_000L
@@ -103,8 +119,9 @@ object SoundClipSource {
             val fromCache = copyFromCache(videoId, durationSec, temp, downloadCache, playerCache)
             val fetched = if (fromCache) null else fetch(context, videoId, durationSec, temp, meteredFits)
             if (fetched != null && fetched.kind != Kind.OK) return fetched
-            val pcm = decode(temp) ?: return Outcome(Kind.FAILED, bytes = fetched?.bytes ?: 0L, metered = fetched?.metered == true)
-            return Outcome(Kind.OK, Clip(pcm.first, pcm.second, fromCache), fetched?.bytes ?: 0L, fetched?.metered == true)
+            val pcm = decode(temp)
+                ?: return Outcome(Kind.FAILED, bytes = fetched?.bytes ?: 0L, metered = fetched?.metered == true, resolved = fetched != null)
+            return Outcome(Kind.OK, Clip(pcm.first, pcm.second, fromCache), fetched?.bytes ?: 0L, fetched?.metered == true, fetched != null)
         } finally {
             temp.delete()
         }
@@ -142,14 +159,18 @@ object SoundClipSource {
 
     private suspend fun fetch(context: Context, id: String, durationSec: Int?, temp: File, meteredFits: (Long) -> Boolean): Outcome {
         val cm = context.getSystemService<ConnectivityManager>() ?: return Outcome(Kind.TRANSIENT)
-        val stream = withContext(YTPlayerUtils.BackgroundResolve()) {
+        val result = withContext(YTPlayerUtils.BackgroundResolve()) {
             YTPlayerUtils.playerResponseForPlayback(
                 videoId = id,
                 audioQuality = AudioQuality.OPUS,
                 connectivityManager = cm,
                 preferSmallestAudio = true,
             )
-        }.getOrNull() ?: return Outcome(Kind.FAILED)
+        }
+        val stream = result.getOrNull() ?: return Outcome(
+            Kind.RESOLVE_FAILED,
+            contentLevel = (result.exceptionOrNull() as? YTPlayerUtils.StreamResolutionException)?.contentLevel == true,
+        )
         val httpUrl = stream.streamUrl.toHttpUrlOrNull()
         val ranged = !stream.isSaavnStream && httpUrl?.host?.endsWith("googlevideo.com") == true
         val want = SoundPlan.prefixBytes(stream.format.contentLength, durationSec, stream.format.bitrate) ?: SoundPlan.FALLBACK_BYTES
@@ -165,8 +186,8 @@ object SoundClipSource {
         var written = 0L
         return try {
             httpClient.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return Outcome(Kind.FAILED, metered = metered)
-                val body = response.body ?: return Outcome(Kind.FAILED, metered = metered)
+                if (!response.isSuccessful) return Outcome(Kind.RESOLVE_FAILED, metered = metered, resolved = true)
+                val body = response.body ?: return Outcome(Kind.RESOLVE_FAILED, metered = metered, resolved = true)
                 temp.outputStream().use { out ->
                     body.byteStream().use { input ->
                         val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
@@ -179,13 +200,11 @@ object SoundClipSource {
                         }
                     }
                 }
-                Outcome(if (written > 0) Kind.OK else Kind.FAILED, bytes = written, metered = metered)
+                Outcome(if (written > 0) Kind.OK else Kind.RESOLVE_FAILED, bytes = written, metered = metered, resolved = true)
             }
-        } catch (e: java.net.SocketTimeoutException) {
-            // The source stalls on this song: tried again later, like a song that fails.
-            Outcome(Kind.FAILED, bytes = written, metered = metered)
         } catch (e: IOException) {
-            Outcome(Kind.TRANSIENT, bytes = written, metered = metered)
+            // A stalled socket included (second fresh review): the network's fault as likely as the song's; it stays waiting.
+            Outcome(Kind.TRANSIENT, bytes = written, metered = metered, resolved = true)
         }
     }
 

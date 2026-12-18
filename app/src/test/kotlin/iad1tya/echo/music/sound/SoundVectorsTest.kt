@@ -139,6 +139,21 @@ class SoundVectorsTest {
     }
 
     @Test
+    fun `a failed resolve keeps the song waiting unless YouTube judged the song on a proven session, and three in a row stop`() {
+        assertFalse("timeout, refusals, a bad session: not the song", SoundPlan.songUnavailable(contentLevel = false, resolvedThisRun = true))
+        assertFalse("no resolve proved the session yet", SoundPlan.songUnavailable(contentLevel = true, resolvedThisRun = false))
+        assertTrue(SoundPlan.songUnavailable(contentLevel = true, resolvedThisRun = true))
+        val s = SoundPlan.ResolveStreak()
+        s.record(true); s.record(true)
+        assertFalse(s.stop)
+        s.record(false)
+        assertEquals("anything else ends the streak", 0, s.inARow)
+        repeat(SoundPlan.MAX_RESOLVE_FAILURES_IN_A_ROW) { s.record(true) }
+        assertTrue(s.stop)
+        assertEquals(3, SoundPlan.MAX_RESOLVE_FAILURES_IN_A_ROW)
+    }
+
+    @Test
     fun `a vector with NaN or infinity is not usable`() {
         assertTrue(SoundVectors.finite(floatArrayOf(0f, -1f, 3f)))
         assertFalse(SoundVectors.finite(floatArrayOf(0f, Float.NaN)))

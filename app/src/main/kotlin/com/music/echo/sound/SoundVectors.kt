@@ -42,8 +42,9 @@ object SoundVectors {
 
     /**
      * The most places a song that sounds like what he likes moves up in an infinite-queue batch, inside what is left of
-     * `TailRerank.PULL_CAP` (the same order as `RouteTaste.QUEUE_RANKS`). Fixed for now: its self-tuning weight comes later
-     * (row 1691, pending). Chosen, not measured.
+     * `TailRerank.PULL_CAP` (the same order as `RouteTaste.QUEUE_RANKS`), at the factory strength: the queue multiplies it by this
+     * user's tuned SOUND weight (`QueueTuning.Weight.SOUND`, `strength = tune.sound`, half to double; rows 1689/1691). Chosen, not
+     * measured.
      */
     const val QUEUE_RANKS = 3.0
 
