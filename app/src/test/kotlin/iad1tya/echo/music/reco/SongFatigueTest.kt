@@ -34,8 +34,8 @@ class SongFatigueTest {
         assertEquals(setOf("a"), SongFatigue.tired(rows, durations, now))
         // Listens another device heard (no time here) never tire a song.
         assertEquals(emptySet<String>(), SongFatigue.tired(plays("a", List(10) { 17 }, playMs = 0L), durations, now))
-        // An unknown length: the listens the history kept count.
-        assertEquals(setOf("x"), SongFatigue.tired(plays("x", List(8) { 17 }, playMs = 30_000L), emptyMap(), now))
+        // An unknown length (fresh review): never a full listen — eight 30 s skips of it are not «tired».
+        assertEquals(emptySet<String>(), SongFatigue.tired(plays("x", List(8) { 17 }, playMs = 30_000L), emptyMap(), now))
     }
 
     @Test

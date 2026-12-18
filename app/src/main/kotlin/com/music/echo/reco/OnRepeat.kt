@@ -44,11 +44,12 @@ object OnRepeat {
 
     /**
      * A full listen: at least [FULL_LISTEN_SHARE] of the song. A listen with no listening time (one another device heard) is
-     * never full; with the length unknown, a listen the history kept counts as full (the history only keeps real listens).
+     * never full; with the length unknown it is not full either (fresh review: the history keeps listens from about 30 s on, so
+     * eight skips of a song with no stored length would have made it «tired»). It still counts as a partial listen.
      */
     fun isFullListen(playTimeMs: Long, durationSec: Int): Boolean = when {
         playTimeMs <= 0L -> false
-        durationSec <= 0 -> true
+        durationSec <= 0 -> false
         else -> playTimeMs >= FULL_LISTEN_SHARE * durationSec * 1000.0
     }
 

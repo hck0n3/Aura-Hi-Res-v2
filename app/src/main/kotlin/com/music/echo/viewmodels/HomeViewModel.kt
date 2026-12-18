@@ -58,6 +58,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
@@ -1311,6 +1312,20 @@ class HomeViewModel @Inject constructor(
         null
     }
 
+    /** Row 1673 (fresh review): keeps «En repetición» live — see the call in `init`. */
+    @OptIn(kotlinx.coroutines.FlowPreview::class)
+    private fun watchOnRepeat() {
+        viewModelScope.launch {
+            kotlinx.coroutines.flow.combine(
+                database.eventCount().distinctUntilChanged(),
+                context.dataStore.data.map { it[HideVideoSongsKey] ?: false }.distinctUntilChanged(),
+            ) { count, hideVideos -> count to hideVideos }
+                .distinctUntilChanged()
+                .debounce(ON_REPEAT_REFRESH_DEBOUNCE_MS)
+                .collect { loadOnRepeat(monthPlays()) }
+        }
+    }
+
     /**
      * Row 1673 (owner 2026-12-18, «Canciones en repetición»): «En repetición» — the songs of [plays] the user repeats, in
      * [iad1tya.echo.music.reco.OnRepeat]'s order (full listens, repeats, likes, recency), at most
@@ -2044,6 +2059,9 @@ class HomeViewModel @Inject constructor(
     }
 
     companion object {
+        /** Row 1673: how long «En repetición» waits for the history to settle before it reads it again. */
+        private const val ON_REPEAT_REFRESH_DEBOUNCE_MS = 2_000L
+
         /** The account request's waits between tries (null: the last try), owner 2026-12-17 («solo dice Guest»). */
         private val ACCOUNT_INFO_RETRY_MS: List<Long?> = listOf(3_000L, 10_000L, 30_000L, 60_000L, null)
 
@@ -2211,6 +2229,11 @@ class HomeViewModel @Inject constructor(
     }
 
     init {
+
+        // Row 1673 (fresh review): «En repetición» stays live like the shelf it replaced — recomputed when a listen is added, the
+        // history is cleared or «ocultar vídeos» changes, also after a same-day snapshot restore (which does not reload). One
+        // bounded read per change, debounced; no polling.
+        watchOnRepeat()
 
         // Runs on BOTH paths (snapshot restore and cold load): the stale-tile fix must not depend
         // on which way the home came up.

@@ -23,7 +23,7 @@ class OnRepeatTest {
         assertTrue(OnRepeat.isFullListen(160_000L, 200))
         assertFalse(OnRepeat.isFullListen(159_999L, 200))
         assertFalse("heard on another device: no time here", OnRepeat.isFullListen(0L, 200))
-        assertTrue(OnRepeat.isFullListen(30_000L, -1))
+        assertFalse("length unknown: never a full listen (eight 30 s skips are not «tired»)", OnRepeat.isFullListen(30_000L, -1))
         assertFalse(OnRepeat.isFullListen(0L, -1))
     }
 

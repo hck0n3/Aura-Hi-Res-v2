@@ -38,6 +38,14 @@ class OnRepeatWiringTest {
         assertTrue(vm.contains("monthTop.value = monthTop.value.filterNot { it.dislikedIn(d) }"))
         val cold = vm.substringAfter("private fun clearTasteShelvesForColdHome()").substringBefore("\n    }\n")
         assertTrue(cold.contains("monthTop.value = emptyList()"))
+        // Fresh review: live again — a new listen, a cleared history or «ocultar vídeos» recompute it, also after a same-day
+        // snapshot restore (the «Top» quick-access tile takes its cover from it, rows 1123/1236).
+        assertTrue(vm.contains("        watchOnRepeat()\n"))
+        val watch = vm.substringAfter("private fun watchOnRepeat()").substringBefore("\n    }\n")
+        assertTrue(watch.contains("database.eventCount().distinctUntilChanged(),"))
+        assertTrue(watch.contains("context.dataStore.data.map { it[HideVideoSongsKey] ?: false }.distinctUntilChanged(),"))
+        assertTrue(watch.contains(".debounce(ON_REPEAT_REFRESH_DEBOUNCE_MS)"))
+        assertTrue(watch.contains(".collect { loadOnRepeat(monthPlays()) }"))
     }
 
     @Test
