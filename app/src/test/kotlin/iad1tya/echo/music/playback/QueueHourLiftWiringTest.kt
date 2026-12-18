@@ -69,4 +69,17 @@ class QueueHourLiftWiringTest {
         assertTrue(File(root, "app/src/main/res/values-es/echo_strings.xml").readText()
             .contains("<string name=\"queue_reason_hour_artist\">Sueles escuchar a %1\$s a esta hora</string>"))
     }
+
+    @Test
+    fun `review - steady artists only, «Olvidar» and «Menos de esto» respected`() {
+        val now = service.substringAfter("private suspend fun hourArtistsNow(): Set<String> {").substringBefore("\n    }\n")
+        assertTrue(now.contains("if (hourArtistsReadAt <= iad1tya.echo.music.reco.ArtistTasteEdits.changedAtMs) hourArtistsCache = null"))
+        assertTrue(now.indexOf("hourArtistsCache = null") < now.indexOf("hourArtistsCache?.takeIf"))
+        assertTrue(now.contains("TimeOfDayTaste.steadyArtists(plays, bucket, artistOf)"))
+        assertTrue(now.contains("edits.forgottenAt(null, artist)"))
+        assertTrue(now.contains("TimeOfDayTaste.hourArtists(ids, artistOf).intersect(steady)"))
+        val keyed = ordered.substringAfter("val keyed = filtered.mapIndexed { index, mi ->").substringBefore("Triple(mi, orderKey, heard)")
+        val hour = keyed.substringAfter("val hourLift = ").substringBefore("if (hourLift > 0.0) hourLifted++")
+        assertTrue(hour.contains("if (m == null || offGenre || offFaith || soft > 0.0 ||"))
+    }
 }

@@ -7760,7 +7760,7 @@ class MusicService :
             val lift = (learned.coerceAtLeast(0.0) * iad1tya.echo.music.reco.QueueOutcomes.OUTCOME_RANKS +
                 deezerVote * TailRerank.CO_REL_WEIGHT + chainLift + routeLift).coerceAtMost((TailRerank.PULL_CAP - pull).coerceAtLeast(0.0))
             // Row 1683: what is left of the same cap, never for a song the genre steer or the seed's faith holds back.
-            val hourLift = if (m == null || offGenre || offFaith ||
+            val hourLift = if (m == null || offGenre || offFaith || soft > 0.0 ||
                 iad1tya.echo.music.reco.TimeOfDayTaste.artistKey(m.artists.firstOrNull()?.name) !in hourArtists
             ) 0.0 else iad1tya.echo.music.reco.TimeOfDayTaste.QUEUE_RANKS
                 .coerceAtMost(((TailRerank.PULL_CAP - pull).coerceAtLeast(0.0) - lift).coerceAtLeast(0.0))
@@ -7941,6 +7941,9 @@ class MusicService :
     /** Row 1683: [hourArtistsNow]'s last answer and the day and part of the day it was read for. */
     @Volatile private var hourArtistsCache: Pair<String, Set<String>>? = null
 
+    /** Row 1683 review: when [hourArtistsCache] was read (wall clock), against `ArtistTasteEdits.changedAtMs`. */
+    @Volatile private var hourArtistsReadAt = 0L
+
     /**
      * Row 1683 (owner 2026-12-18, «Que la cola mire la hora»): the primary artists of the songs he played most at this part of the
      * day over the last [iad1tya.echo.music.reco.TimeOfDayTaste.DAYS] days, as Inicio's mix reads them (row 1622): one read of that
@@ -7951,16 +7954,32 @@ class MusicService :
         val now = java.time.LocalDateTime.now()
         val bucket = iad1tya.echo.music.reco.TimeOfDayTaste.bucketOf(now.hour)
         val key = "${now.toLocalDate()}:$bucket"
+        // Row 1683 review: an edit in «Mi gusto» (row 1684) after the last read, and the hour's artists are read again.
+        if (hourArtistsReadAt <= iad1tya.echo.music.reco.ArtistTasteEdits.changedAtMs) hourArtistsCache = null
         hourArtistsCache?.takeIf { it.first == key }?.let { return it.second }
+        val readAt = System.currentTimeMillis()
         val artists = runCatching {
             withContext(Dispatchers.IO) {
                 val from = iad1tya.echo.music.stats.ListeningStats.storedMillis(now.minusDays(iad1tya.echo.music.reco.TimeOfDayTaste.DAYS))
                 val plays = database.statsPlaysInRange(from, iad1tya.echo.music.stats.ListeningStats.ALL_TIME.endStored)
                 val ids = iad1tya.echo.music.reco.TimeOfDayTaste.topIds(plays, bucket)
                 if (ids.size < iad1tya.echo.music.reco.TimeOfDayTaste.MIN_SONGS) emptySet()
-                else iad1tya.echo.music.reco.TimeOfDayTaste.hourArtists(ids, database.syncSongRows(ids).associate { it.id to it.artist })
+                else {
+                    val artistOf = database.syncSongRows(ids).associate { it.id to it.artist }
+                    // Row 1683 review: «sueles» only for an artist of 2+ days at this hour, after any «Olvidar» of him (row 1684).
+                    val edits = iad1tya.echo.music.reco.ArtistTasteEdits.read(this@MusicService)
+                    val steady = iad1tya.echo.music.reco.TimeOfDayTaste.steadyArtists(plays, bucket, artistOf) { artist ->
+                        edits.forgottenAt(null, artist)?.let { at ->
+                            iad1tya.echo.music.stats.ListeningStats.storedMillis(
+                                java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(at), java.time.ZoneId.systemDefault())
+                            )
+                        }
+                    }
+                    iad1tya.echo.music.reco.TimeOfDayTaste.hourArtists(ids, artistOf).intersect(steady)
+                }
             }
         }.getOrNull() ?: return emptySet()
+        hourArtistsReadAt = readAt
         hourArtistsCache = key to artists
         return artists
     }

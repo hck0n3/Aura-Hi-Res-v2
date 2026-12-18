@@ -69,6 +69,34 @@ object TimeOfDayTaste {
         return topIds.mapNotNullTo(HashSet()) { artistKey(artistOf[it]) }
     }
 
+    /** Row 1683 review: on fewer distinct days than this at the part of the day, «Sueles escuchar a X a esta hora» is not true yet. */
+    const val MIN_ARTIST_DAYS = 2
+
+    /**
+     * Row 1683 review (2026-12-18): of [plays], the primary artists (by [artistOf] song id, keyed as [artistKey]) he played at
+     * [bucket]'s hours on at least [MIN_ARTIST_DAYS] different days, counting only the plays after [forgottenAt] (a stored
+     * `event.timestamp`, or null) for that artist («Olvidar» in «Mi gusto», row 1684). A night's day starts at 5 h, so one night
+     * that crosses midnight is one day.
+     */
+    fun steadyArtists(
+        plays: List<StatsPlayRow>,
+        bucket: Int,
+        artistOf: Map<String, String?>,
+        forgottenAt: (String) -> Long?,
+    ): Set<String> {
+        val days = HashMap<String, HashSet<Long>>()
+        for (play in plays) {
+            if (bucketOf(hourOfStored(play.timestamp)) != bucket) continue
+            val artist = artistKey(artistOf[play.songId]) ?: continue
+            val forgotten = forgottenAt(artist)
+            if (forgotten != null && play.timestamp <= forgotten) continue
+            days.getOrPut(artist) { HashSet() }.add(Math.floorDiv(play.timestamp - DAY_START_MS, 86_400_000L))
+        }
+        return days.filterValues { it.size >= MIN_ARTIST_DAYS }.keys
+    }
+
+    private const val DAY_START_MS = 5 * 3_600_000L
+
     /**
      * The mix: up to [HOUR_SHARE] of [hourSongs] (the hour's most played, picked by [seed]), then [pool] (taken as before, by
      * [seed]) up to [SIZE] with no song twice, in an order set by [seed]. Null when [hourSongs] has fewer than [MIN_SONGS]: the
