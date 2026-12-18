@@ -307,7 +307,7 @@ object AiPlaylistGenerator {
             )
             return karaoke
         }
-        val soloArtist = AiPlaylistConstraints.extractSoloArtist(MusicRequestLive.withoutLiveWords(intent.cleanPrompt)) ?: lockedArtist
+        val soloArtist = AiPlaylistConstraints.extractSoloArtist(intent.cleanPrompt) ?: lockedArtist
         val startedAt = System.currentTimeMillis()
         val racedRaw = personalFromHistory(database, prompt, count, taste, context, intent, discoverSeed) ?: produceRacing(
             database, prompt, count, soloArtist, provider, apiKey, baseUrl, model, onResolveProgress, taste,
@@ -1209,6 +1209,7 @@ object AiPlaylistGenerator {
             val confirmedArtist = MusicRequestArtist.confirm(artistResidual, candidateArtists)
                 // Dueño (2026-10-19): un artista cuyo nombre lleva una palabra de género («Pop Smoke», «Rock Hudson») deja
                 // de resto solo «smoke»: se prueba también con la petición entera.
+                ?: MusicRequestArtist.confirm(MusicRequestQuery.withoutLeadIn(prompt), candidateArtists)
                 ?: MusicRequestArtist.confirm(MusicRequestQuery.withoutLeadIn(MusicRequestLive.withoutLiveWords(prompt)), candidateArtists)
                 ?: soloArtist?.takeIf { MusicRequestArtist.sameName(it, artistResidual) }
             val residualWords = MusicRequestQuery.residualWords(residual)
