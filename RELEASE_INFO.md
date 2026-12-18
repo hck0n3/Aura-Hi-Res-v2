@@ -18,14 +18,18 @@ Sobre la 2.0.76. Se instala encima, sin desinstalar nada, y conserva tus datos y
 - 12. **Cola con energía suave:** el ritmo de las siguientes canciones no salta de golpe.
 - 13. **Dos saltos bastan:** si saltas dos canciones seguidas del mismo estilo, la cola deja de ponerlo en esa sesión.
 - 14. **Artistas en la bienvenida:** al empezar eliges también tus artistas, con sugerencias de los géneros que marcaste.
-- 15. **Aviso de lanzamientos:** te avisa cuando sale algo nuevo de tus artistas (se puede apagar).
-- 16. **Resumen semanal:** el domingo por la tarde, un aviso con tus horas y tus artistas de la semana (se puede apagar).
+- 15. **Aviso de lanzamientos:** te avisa cuando sale algo nuevo de tus artistas.
+- 16. **Resumen semanal:** el domingo por la tarde, un aviso con tus horas y tus artistas de la semana.
 - 17. **Cantantes cristianos bien reconocidos:** un artista con 2 o más discos cristianos ya no pasa por secular.
 - 18. **Géneros nuevos:** Aura reconoce estilos que aún no conocía y los mantiene juntos en la cola.
 - 19. **Todo lo aprendido, en tu copia de seguridad:** al restaurar, Aura no tiene que volver a aprender tus gustos.
 - 20. **Botón «Suscribirse» en el reproductor:** cambia de color cuando ya estás suscrito al artista.
 - 21. **Actualizador:** ya no se queda buscando sin respuesta.
 - 22. **Registro más útil:** si la cola se equivoca con la fe de una canción, el registro dice qué fuente lo decidió.
+- 23. **Momento:** la cola nota si estás de fiesta, haciendo ejercicio, concentrado o relajado, y lo sigue. Lo ves en la cola como «Momento: …» y puedes cambiarlo o quitarlo.
+- 24. **Aciertos de la cola:** en «Mi gusto» ves, semana a semana, cuántas canciones de la cola oíste y cuántas saltaste.
+- 25. **Aura se ajusta a ti:** con el tiempo, y solo cuando está claro que ayuda, Aura ajusta cuánto pesa cada pista (la hora, dónde escuchas…). En «Mi gusto» puedes volver a los valores de fábrica.
+- 26. **Todo lo inteligente, siempre encendido:** ya no hay interruptores para la cola inteligente, el descubrimiento semanal, la Lista IA, el aleatorio mejorado, los avisos ni Inicio con tus gustos. La Lista IA usa lo que escuchas para armarse.
 
 ## Beta 1
 
