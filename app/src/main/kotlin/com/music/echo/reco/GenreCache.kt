@@ -49,12 +49,6 @@ object GenreCache {
     private val itunesBudget = RequestBudget(limit = MAX_BATCH, windowMs = 60_000L)
 
     /**
-     * Row 1664 (owner 2026-12-18): the same budget for the app's other BACKGROUND iTunes requests (the release radar), so together
-     * they stay inside it; true and counted when one may go now. Requests a person waits for on screen do not use it.
-     */
-    internal fun tryTakeItunesRequest(): Boolean = itunesBudget.tryTake()
-
-    /**
      * Artists whose genre fetch FAILED this process (exception / non-2xx / garbage body). Deliberately
      * in-memory only: a transient failure must NEVER be persisted (that permanently poisoned the cache
      * as "unknown genre"), but we also must not re-attempt on every enrich trigger — so a failed artist

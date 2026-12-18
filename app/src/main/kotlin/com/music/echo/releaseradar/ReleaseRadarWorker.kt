@@ -756,9 +756,7 @@ class ReleaseRadarWorker(
             artists.map { artist ->
                 async {
                     semaphore.withPermit {
-                        // Row 1664: inside the shared per-minute iTunes budget; a search over it is not made (like no answer).
-                        val found = if (!iad1tya.echo.music.reco.GenreCache.tryTakeItunesRequest()) emptyList()
-                        else iad1tya.echo.music.utils.iTunesDiscography.fetchAlbumMeta(artist.name)
+                        val found = iad1tya.echo.music.utils.iTunesDiscography.fetchAlbumMeta(artist.name)
                         if (found.isNotEmpty()) answered.incrementAndGet()
                         val appleId = AppleReleases.artistIdFromAlbums(artist.name, found.map { it.artistName to it.artistId })
                         appleId?.let { appleIds[AppleReleases.nameKey(artist.name)] = it }
