@@ -4156,6 +4156,9 @@ class MusicService :
         }
         // Row 1651: the dead-song twins saved by the last run, in the profile's own folder.
         scope.launch(Dispatchers.IO) { sameSongTwinMemory.load() }
+        // Row 1639: the first Keystore open of the stored license key (and its one-time migration) happens here, off the main
+        // thread, before a play from the car or a widget asks playbackBlocked on it. Nothing is logged.
+        scope.launch(Dispatchers.IO) { runCatching { iad1tya.echo.music.license.LicenseManager.storedKey(this@MusicService) } }
         // Registry 765: one-time repair of Listen Together durations stored in milliseconds (flag-gated, off main).
         scope.launch(Dispatchers.IO) { runCatching { iad1tya.echo.music.listentogether.RoomDurationRepair.runOnce(this@MusicService, database) } }
         // Registry 764: not persistentQueueHint — its collector has not emitted yet here, and a default of true would
