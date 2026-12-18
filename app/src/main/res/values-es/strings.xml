@@ -1189,6 +1189,9 @@
     <string name="release_alert_title_one">Nuevo de %1$s</string>
     <string name="release_alert_title_two">Nuevo de %1$s y %2$s</string>
     <string name="release_alert_title_more">Nuevo de %1$s y %2$d más</string>
+    <string name="weekly_summary_setting_title">Resumen semanal</string>
+    <string name="weekly_summary_setting_desc">Un aviso el domingo por la tarde con tus horas de música y tus artistas de la semana. Aura necesita permiso para enviar notificaciones.</string>
+    <string name="weekly_summary_title">Tu semana en Aura</string>
     <string name="radar_playlist_title">Radar de novedades</string>
     <string name="radar_playlist_subtitle">Nueva cada viernes</string>
     <string name="video_quality">Calidad de vídeo</string>

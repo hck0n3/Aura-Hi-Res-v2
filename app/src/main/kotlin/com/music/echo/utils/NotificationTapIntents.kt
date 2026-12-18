@@ -25,7 +25,7 @@ import iad1tya.echo.music.MainActivity
  *
  * ROUTES ARE ALLOW-LISTED ([ALLOWED_ROUTES]). MainActivity is exported — it is the launcher activity —
  * so any app on the device can send it this action; an allow-list means the worst a forged intent can
- * do is open one of the same four screens a notification could have opened anyway.
+ * do is open one of the same five screens a notification could have opened anyway.
  */
 object NotificationTapIntents {
     /** Ajustes ▸ Actualizaciones. */
@@ -40,12 +40,15 @@ object NotificationTapIntents {
     /** Biblioteca — donde aparece lo que se acaba de exportar. */
     const val ROUTE_LIBRARY = "library"
 
+    /** Estadísticas, which opens on the last 7 days (row 1687: «Tu semana en Aura»). */
+    const val ROUTE_STATS = "stats"
+
     /**
      * Every route a notification may ask for. Adding a notification means adding its route HERE too,
      * or the tap is ignored (and says so in the log) rather than navigating somewhere unvetted.
      */
     val ALLOWED_ROUTES =
-        setOf(ROUTE_UPDATE, ROUTE_RELEASE_RADAR, ROUTE_SPOTIFY_IMPORT, ROUTE_LIBRARY)
+        setOf(ROUTE_UPDATE, ROUTE_RELEASE_RADAR, ROUTE_SPOTIFY_IMPORT, ROUTE_LIBRARY, ROUTE_STATS)
 
     /**
      * A PendingIntent that opens [route] inside the app.

@@ -307,6 +307,11 @@ fun ContentSettings(
         iad1tya.echo.music.constants.ReleaseAlertsKey,
         defaultValue = true
     )
+    // Row 1687 (owner 2026-12-18): «Resumen semanal», ON by default (WeeklySummaryWorker reads it as `!= false`).
+    val (weeklySummary, onWeeklySummaryChange) = rememberPreference(
+        iad1tya.echo.music.constants.WeeklySummaryKey,
+        defaultValue = true
+    )
     // Default ON: WiFi-only genre learning made GenreCache dead in the car (mobile data), which is where
     // the infinite queue runs — so the genre steer had nothing to steer with. MUST stay in sync with the
     // read-time default in GenreCache.enrich, or the switch would draw OFF while the feature runs.
@@ -1768,6 +1773,28 @@ fun ContentSettings(
                         )
                     },
                     onClick = { onReleaseAlertsChange(!releaseAlerts) }
+                ),
+                // Row 1687: one notice on Sunday evening with the week's hours and artists (local data; no permission: nothing is posted).
+                Material3SettingsItem(
+                    icon = painterResource(R.drawable.stats),
+                    title = { Text(stringResource(R.string.weekly_summary_setting_title)) },
+                    description = { Text(stringResource(R.string.weekly_summary_setting_desc)) },
+                    trailingContent = {
+                        Switch(
+                            checked = weeklySummary,
+                            onCheckedChange = onWeeklySummaryChange,
+                            thumbContent = {
+                                Icon(
+                                    painter = painterResource(
+                                        id = if (weeklySummary) R.drawable.check else R.drawable.close
+                                    ),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(SwitchDefaults.IconSize)
+                                )
+                            }
+                        )
+                    },
+                    onClick = { onWeeklySummaryChange(!weeklySummary) }
                 ),
                 // Registry 811 (owner H6a): everything hidden from recommendations, with an undo per row.
                 Material3SettingsItem(

@@ -956,6 +956,10 @@ val WeeklyDiscoveryAttemptKey = longPreferencesKey("weeklyDiscoveryAttemptMs")
 val SaveFollowedReleasesSinceKey = longPreferencesKey("saveFollowedReleasesSince")
 // Row 1686 (owner 2026-12-18): «Avisos de lanzamientos», ON by default (ReleaseAlertWorker reads it as `!= false`).
 val ReleaseAlertsKey = booleanPreferencesKey("releaseAlerts")
+// Row 1687 (owner 2026-12-18): «Resumen semanal», ON by default (WeeklySummaryWorker reads it as `!= false`), and the epoch day its
+// last notice went out (at most one a week).
+val WeeklySummaryKey = booleanPreferencesKey("weeklySummary")
+val WeeklySummaryLastDayKey = longPreferencesKey("weeklySummaryLastDay")
 val OpenRouterApiKey = stringPreferencesKey("openRouterApiKey")
 val AiProviderKey = stringPreferencesKey("aiProvider")
 val OpenRouterBaseUrlKey = stringPreferencesKey("openRouterBaseUrl")
