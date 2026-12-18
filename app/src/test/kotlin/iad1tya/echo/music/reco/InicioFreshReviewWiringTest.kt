@@ -46,7 +46,7 @@ class InicioFreshReviewWiringTest {
         val vm = main("viewmodels/HomeViewModel.kt")
         val build = fn(vm, "private suspend fun buildTimeOfDayMix(pick: HourFavorites, hour: Int)")
         assertTrue("every song the mix may hold is described", build.contains("dayMixSlot(weekday, part, (pick.songs + pool).distinctBy { it.id })"))
-        assertTrue(build.contains("buildTimeOfDayMix(pick.songs, hour, slot)"))
+        assertTrue(build.contains("buildTimeOfDayMix(pick.songs, hour, slot, slotPool = if (slot != null) pool else null)"))
         val favorites = fn(vm, "private suspend fun hourFavorites(hour: Int)")
         assertTrue(favorites.indexOf("HourFavorites(bySlot, weekday, part)") < favorites.indexOf("TimeOfDayTaste.topIds("))
         assertEquals("one filter for both", 1, Regex(Regex.escape(".rested(\"timeOfDayHour\")")).findAll(favorites).count())

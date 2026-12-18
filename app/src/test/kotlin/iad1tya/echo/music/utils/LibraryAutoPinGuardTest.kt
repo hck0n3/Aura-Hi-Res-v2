@@ -84,7 +84,8 @@ class LibraryAutoPinGuardTest {
             assertTrue("$file: no Library auto-pin any more", !w.contains("autoPinOnce"))
             val kick = w.substringAfter("suspend fun enqueueIfStale(context: Context) {")
             val drop = kick.indexOf("LibraryPinsStore.dropPin(context, LibraryPin.keyOf(LibraryPinKind.PLAYLIST, PLAYLIST_ID))")
-            assertTrue("$file: taken out before the switch's early return", drop >= 0 && drop < kick.indexOf(") return"))
+            // Owner 2026-12-18: the lists have no switch any more, so the pin is taken out at every cold start, unconditionally.
+            assertTrue("$file: taken out at every cold start", drop >= 0)
         }
         val pins = main("utils/LibraryPins.kt")
         assertTrue(!pins.contains("fun autoPinOnce(") && !pins.contains("fun autoPinnedOnce("))
