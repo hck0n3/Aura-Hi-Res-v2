@@ -1005,8 +1005,10 @@ fun androidx.compose.foundation.layout.ColumnScope.AuraPlayerOutputExtras(
     val (djTransition, onDjTransitionChange) = rememberPreference(iad1tya.echo.music.constants.CrossfadeDjTransitionKey, true)
     val djLabel = stringResource(R.string.crossfade_dj_transition)
     AuraGlassSlab {
+        SlabRowsColumn { soundRows(navController, playerBottomSheetState, onDismiss) }
+    }
+    AuraGlassSlab {
         SlabRowsColumn {
-            soundRows(navController, playerBottomSheetState, onDismiss)
             row(
                 icon = AuraIcons.Music,
                 label = djLabel,
