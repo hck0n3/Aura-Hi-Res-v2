@@ -524,6 +524,8 @@ internal fun MusicService.handleUnresolvableSong(mediaId: String?, reason: Strin
     // Owner 2026-12-15 («todo tiene que ser reproducible»): before giving the song up, look once for the SAME song under
     // another link (SameSongTwin) and play that in its place; only without one is it skipped as before.
     val meta = player.currentMediaItem?.takeIf { it.mediaId == mediaId }?.metadata
+    // Row 1651: a saved twin that is dead itself is forgotten on disk too, so every later start does not try it again.
+    if (mediaId != null && sameSongTwinMemory.forgetTwin(mediaId)) scope.launch(Dispatchers.IO) { sameSongTwinMemory.save() }
     // Already found this session: the song stays visible (owner 2026-12-15) and plays from its twin at once.
     // Row 1651: after a restart only the twin's id is known (kept on disk); the same song plays under it with this song's
     // own title, artists, length and cover, so no network call is needed. A twin that already failed this session is not

@@ -10,6 +10,7 @@ import java.io.File
  */
 class SameSongTwinMemory(private val file: File) {
     private val lock = Any()
+    private val writeLock = Any()
     private val twins = LinkedHashMap<String, String>()
     @Volatile private var loaded = false
     @Volatile private var dirty = false
@@ -42,21 +43,32 @@ class SameSongTwinMemory(private val file: File) {
         }
     }
 
+    /** A twin that turned out dead too is forgotten wherever it was saved, so no later start hands it back. True if any was. */
+    fun forgetTwin(twinId: String): Boolean = synchronized(lock) {
+        val dead = twins.filterValues { it == twinId }.keys
+        dead.forEach { twins.remove(it) }
+        if (dead.isNotEmpty()) dirty = true
+        dead.isNotEmpty()
+    }
+
     fun save() {
         load()
-        val text = synchronized(lock) {
-            if (!dirty) return
-            dirty = false
-            format(twins)
-        }
-        runCatching {
-            val temp = File(file.parentFile, file.name + ".tmp")
-            temp.writeText(text)
-            if (!temp.renameTo(file)) {
-                temp.delete()
-                file.writeText(text)
+        // One writer at a time: two saves never share the temp file, so an older snapshot cannot land last.
+        synchronized(writeLock) {
+            val text = synchronized(lock) {
+                if (!dirty) return
+                dirty = false
+                format(twins)
             }
-        }.onFailure { synchronized(lock) { dirty = true } }
+            runCatching {
+                val temp = File(file.parentFile, file.name + ".tmp")
+                temp.writeText(text)
+                if (!temp.renameTo(file)) {
+                    temp.delete()
+                    file.writeText(text)
+                }
+            }.onFailure { synchronized(lock) { dirty = true } }
+        }
     }
 
     companion object {
