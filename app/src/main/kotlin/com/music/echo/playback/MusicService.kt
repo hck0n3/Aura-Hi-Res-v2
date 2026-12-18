@@ -323,6 +323,8 @@ class MusicService :
     // Row 1675: the last media volume seen (-1 = none yet), when the output last changed, and the song the volume already counted for.
     private var lastDeviceVolumeSeen = -1
     private var lastOutputChangeAtMs = 0L
+    // Row 1675 review: the next seek is the app's own repeat-all wrap (STATE_ENDED → 0), not the user replaying.
+    private var appRepeatAllWrapPending = false
     private var volumeSoftLikedId: String? = null
     var preferredDeviceId: Int? = null 
         private set
@@ -2498,6 +2500,7 @@ class MusicService :
         override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>?) {
             super.onAudioDevicesAdded(addedDevices)
             lastOutputChangeAtMs = android.os.SystemClock.elapsedRealtime() // row 1675
+            lastDeviceVolumeSeen = -1 // row 1675 review: the new output's level is not a raise
             val autoSession = isAndroidAutoControllerConnected()
             val hasPlaybackRoute = addedDevices?.any {
                 when (it.type) {
@@ -2566,6 +2569,7 @@ class MusicService :
         override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>?) {
             super.onAudioDevicesRemoved(removedDevices)
             lastOutputChangeAtMs = android.os.SystemClock.elapsedRealtime() // row 1675
+            lastDeviceVolumeSeen = -1 // row 1675 review: the new output's level is not a raise
             applyEqForCurrentOutput()
             applySpatialFromPrefs()
             applyMasteringFromPrefs()
@@ -10464,6 +10468,7 @@ class MusicService :
         if (playbackState == Player.STATE_ENDED) {
             val repeatMode = player.repeatMode  // live value; avoids a blocking disk read on the player thread
             if (repeatMode == REPEAT_MODE_ALL && player.mediaItemCount > 0) {
+                appRepeatAllWrapPending = true // row 1675 review: the app's own wrap, not a replay
                 player.seekTo(0, 0)
                 player.prepare()
                 player.play()
@@ -14721,8 +14726,9 @@ class MusicService :
         if (reason == Player.DISCONTINUITY_REASON_SEEK) {
             scheduleCrossfade()
             recordQuickSkip(oldPosition, newPosition)
+            val appWrap = appRepeatAllWrapPending.also { appRepeatAllWrapPending = false }
             // Row 1675: back to the start of the same song after 30 s («Anterior», a tap on it) is a soft like.
-            if (iad1tya.echo.music.reco.SoftLikeLog.isUserReplay(
+            if (!appWrap && internalSeekDepth == 0 && iad1tya.echo.music.reco.SoftLikeLog.isUserReplay(
                     repeatLoop = false,
                     sameSong = oldPosition.mediaItemIndex == newPosition.mediaItemIndex &&
                         oldPosition.mediaItem?.mediaId != null && oldPosition.mediaItem?.mediaId == newPosition.mediaItem?.mediaId,

@@ -51,11 +51,13 @@ class SoftLikeWiringTest {
     fun `opening the lyrics records it, never the card that only peeks`() {
         val player = main("ui/newui/AuraPlayer.kt")
         val open = player.substringAfter("LaunchedEffect(showInlineLyrics) {\n        if (!showInlineLyrics) lyricsFullFromCard = false").substringBefore("\n    }\n")
-        assertTrue(open.contains("if (showInlineLyrics) mediaMetadata?.let"))
+        assertTrue(open.contains("if (showInlineLyrics && !lyricsOpenSeen) mediaMetadata?.let"))
+        assertTrue(open.contains("var lyricsOpenSeen by remember { mutableStateOf(showInlineLyrics) }"))
         assertTrue(open.contains("SoftLikeLog.Source.LYRICS"))
         assertEquals(1, count(player, "SoftLikeLog.Source.LYRICS"))
         val tv = main("ui/tv/TvNowPlaying.kt").substringAfter("LaunchedEffect(showLyrics) {").substringBefore("\n    }\n")
-        assertTrue(tv.contains("if (showLyrics) mediaMetadata?.let"))
+        assertTrue(tv.contains("if (showLyrics && !lyricsOpenSeen) mediaMetadata?.let"))
+        assertTrue(tv.contains("var lyricsOpenSeen by remember { mutableStateOf(showLyrics) }"))
         assertTrue(tv.contains("SoftLikeLog.Source.LYRICS"))
     }
 
@@ -72,6 +74,14 @@ class SoftLikeWiringTest {
         assertTrue(seek.contains("SoftLikeLog.Source.REPLAY"))
         val volume = service.substringAfter("override fun onDeviceVolumeChanged(volume: Int, muted: Boolean) {").substringBefore("val pauseOnMute")
         assertTrue(volume.contains("SoftLikeLog.isUserVolumeRaise("))
+        // Fresh review: a new output's level is never a raise; the app's own seeks (Listen Together, the repeat-all wrap) are no replay;
+        // «Pausar historial de escucha» stops every soft like.
+        val service = File(root, "app/src/main/kotlin/com/music/echo/playback/MusicService.kt").readText()
+        assertTrue(service.split("lastDeviceVolumeSeen = -1 // row 1675 review").size == 3)
+        assertTrue(service.contains("appRepeatAllWrapPending = true // row 1675 review"))
+        assertTrue(service.contains("if (!appWrap && internalSeekDepth == 0 && iad1tya.echo.music.reco.SoftLikeLog.isUserReplay("))
+        assertTrue(File(root, "app/src/main/kotlin/com/music/echo/reco/SoftLikeLog.kt").readText()
+            .contains("if (app.dataStore.data.first()[iad1tya.echo.music.constants.PauseListenHistoryKey] == true) return@runCatching"))
         assertTrue(volume.contains("volumeSoftLikedId = volumeItem?.mediaId"))
         assertTrue(volume.contains("SoftLikeLog.Source.VOLUME"))
         assertEquals("the output changes reset the volume baseline time", 2, count(service, "lastOutputChangeAtMs = android.os.SystemClock.elapsedRealtime() // row 1675"))

@@ -346,12 +346,15 @@ private fun TvNowPlaying(
     LaunchedEffect(showVideo) { if (showVideo) showLyrics = false }
     if (showLyrics) BackHandler { showLyrics = false }
     // Row 1675: opening the lyrics of the playing song is a soft like.
+    var lyricsOpenSeen by remember { mutableStateOf(showLyrics) }
     LaunchedEffect(showLyrics) {
-        if (showLyrics) mediaMetadata?.let { m ->
+        // Review: only the moment the user opens them — not the lyrics left open when the screen is rebuilt.
+        if (showLyrics && !lyricsOpenSeen) mediaMetadata?.let { m ->
             iad1tya.echo.music.reco.SoftLikeLog.record(
                 context, m.id, iad1tya.echo.music.reco.SoftLikeLog.Source.LYRICS, m.artists.firstOrNull()?.id, m.artists.firstOrNull()?.name,
             )
         }
+        lyricsOpenSeen = showLyrics
     }
 
     // Owner 2026-12-08: the video's chrome fades out after TvVideoChrome.HIDE_AFTER_MS without a key (TvVideoChrome). One wait per

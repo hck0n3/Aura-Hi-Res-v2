@@ -5,7 +5,9 @@ import iad1tya.echo.music.applicationScope
 import java.io.File
 import java.time.Instant
 import java.time.ZoneId
+import iad1tya.echo.music.utils.dataStore
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import timber.log.Timber
 
@@ -98,7 +100,8 @@ object SoftLikeLog {
         alreadyCounted: Boolean,
         facts: PlayerFacts,
     ): Boolean =
-        previous >= 0 && volume > previous && !muted && playing && !alreadyCounted &&
+        // Fresh review: from 0 is the stream un-muted (Android reads 0 while muted), not the user raising the level.
+        previous > 0 && volume > previous && !muted && playing && !alreadyCounted &&
             msSinceOutputChange >= VOLUME_AFTER_OUTPUT_CHANGE_MS && facts.learns
 
     fun encode(e: Entry): String =
@@ -158,6 +161,8 @@ object SoftLikeLog {
         val app = context.applicationContext
         app.applicationScope.launch(Dispatchers.IO) {
             runCatching {
+                // Fresh review: «Pausar historial de escucha» stops every kind of soft like, the UI's ones too.
+                if (app.dataStore.data.first()[iad1tya.echo.music.constants.PauseListenHistoryKey] == true) return@runCatching
                 var id = artistId?.takeIf { it.isNotBlank() }
                 var name = artistName?.takeIf { it.isNotBlank() }
                 if (id == null) {

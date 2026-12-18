@@ -969,14 +969,17 @@ private fun AuraPlayerShape(
         showInlineLyrics = true
         isFullScreen = true
     }
+    var lyricsOpenSeen by remember { mutableStateOf(showInlineLyrics) }
     LaunchedEffect(showInlineLyrics) {
         if (!showInlineLyrics) lyricsFullFromCard = false
         // Row 1675: opening the lyrics of the playing song is a soft like (the card under the cover only peeks: it does not count).
-        if (showInlineLyrics) mediaMetadata?.let { m ->
+        // Review: only the moment the user opens them — not the lyrics left open when the screen is rebuilt.
+        if (showInlineLyrics && !lyricsOpenSeen) mediaMetadata?.let { m ->
             iad1tya.echo.music.reco.SoftLikeLog.record(
                 context, m.id, iad1tya.echo.music.reco.SoftLikeLog.Source.LYRICS, m.artists.firstOrNull()?.id, m.artists.firstOrNull()?.name,
             )
         }
+        lyricsOpenSeen = showInlineLyrics
     }
     // Review: the player opens on its cover again, never on the card it was left scrolled to.
     LaunchedEffect(state.isCollapsed) {

@@ -91,6 +91,7 @@ class SoftLikeLogTest {
         assertFalse("down", raise(volume = 4))
         assertFalse("same", raise(volume = 5))
         assertFalse("unknown previous", raise(previous = -1))
+        assertFalse("un-muting (Android reads 0 while muted)", raise(previous = 0, volume = 7))
         assertFalse("muted", raise(muted = true))
         assertFalse("paused", raise(playing = false))
         assertFalse("already counted for this song", raise(counted = true))
