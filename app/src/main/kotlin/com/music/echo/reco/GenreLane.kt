@@ -130,12 +130,12 @@ object GenreLane {
 
     /**
      * Rows 1626/1660 (owner 2026-12-18): [artistName] as the keyword classifier may read it — every first name that is also a faith
-     * word («Christian Nodal», «Cristian Castro») blanked, as «Pedir música» does; «Christian Worship», «Christian Rap» keep it.
-     * One helper so every place that reads the artist field for the faith applies the same rule.
+     * word («Christian Nodal», «Cristian Castro», and «Jesús Ortiz Paz» by row 1661) blanked, as «Pedir música» does; «Christian
+     * Worship», «Christian Rap» keep it. One helper so every place that reads the artist field for the faith applies the same rule.
      */
     fun faithArtistText(artistName: String?): String? = artistName?.let { a ->
         val folded = fold(a)
-        iad1tya.echo.music.playlistimport.MusicRequestMoods.withoutFaithNames(folded).takeIf { it != folded } ?: a
+        iad1tya.echo.music.playlistimport.MusicRequestMoods.withoutArtistFaithNames(folded).takeIf { it != folded } ?: a
     }
 
     /**

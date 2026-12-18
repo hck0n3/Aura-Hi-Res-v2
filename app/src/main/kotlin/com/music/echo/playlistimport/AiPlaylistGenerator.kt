@@ -920,7 +920,7 @@ object AiPlaylistGenerator {
 
     /** Igual que [MusicRequestMoods.looksChristian] pero sobre un [MediaMetadata] ya resuelto. */
     private fun looksChristianResolved(mm: MediaMetadata): Boolean =
-        MusicRequestMoods.looksChristian(mm.title) || mm.artists.any { MusicRequestMoods.looksChristian(it.name) }
+        MusicRequestMoods.looksChristian(mm.title) || mm.artists.any { MusicRequestMoods.looksChristianArtist(it.name) }
 
     /**
      * Pure orchestration core of [resolveBounded], with every effect injected (the project's
@@ -1113,7 +1113,7 @@ object AiPlaylistGenerator {
             } else {
                 items.filter { item ->
                     val sure = MusicRequestMoods.looksChristian(item.title) ||
-                        item.artists.any { MusicRequestMoods.looksChristian(it.name) || christianArtist(it.name) }
+                        item.artists.any { MusicRequestMoods.looksChristianArtist(it.name) || christianArtist(it.name) }
                     val unknown = !sure && item.artists.any { artist ->
                         iad1tya.echo.music.reco.ArtistStyleMemory.key(artist.name)?.let { it !in christianFlags } == true
                     }

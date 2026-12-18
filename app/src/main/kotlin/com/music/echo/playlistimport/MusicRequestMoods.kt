@@ -235,8 +235,17 @@ object MusicRequestMoods {
         "y", "and", "en", "in", "de", "del", "from", "para", "for", "pero", "but", "sin", "no", "mix", "radio",
     )
 
+    // Row 1661 (owner 2026-12-18): in an ARTIST field «Jesús» is a first name too («Jesús Ortiz Paz»); song titles and requests
+    // keep reading it as the faith («Jesús es mi rey»), so only the artist variant below blanks it.
+    private val ARTIST_FAITH_NAME = Regex("(?<![\\p{L}\\p{N}])(?:christian|cristian|jesus)(?=\\s+(\\p{L}+)(?:\\s+(\\p{L}+))?)")
+
     /** [folded] (lowercase, no accents) with every «Christian»/«Cristian» that is a first name blanked out. */
-    internal fun withoutFaithNames(folded: String): String = FAITH_NAME.replace(folded) { m ->
+    internal fun withoutFaithNames(folded: String): String = blankFaithNames(FAITH_NAME, folded)
+
+    /** [folded] ARTIST name with every «Christian»/«Cristian»/«Jesus» that is a first name blanked out (row 1661). */
+    internal fun withoutArtistFaithNames(folded: String): String = blankFaithNames(ARTIST_FAITH_NAME, folded)
+
+    private fun blankFaithNames(names: Regex, folded: String): String = names.replace(folded) { m ->
         val next = m.groupValues[1]
         val after = m.groupValues[2]
         val faith = next in FAITH_FRAME_NEXT || MusicStyle.stylesIn(next).isNotEmpty() ||
@@ -251,6 +260,12 @@ object MusicRequestMoods {
     /** true si [text] (título, nombre de artista…) muestra una señal cristiana/gospel reconocible. */
     fun looksChristian(text: String): Boolean {
         val t = withoutFaithNames(fold(text))
+        return CHRISTIAN_CONCEPTS.any { containsToken(t, it) }
+    }
+
+    /** [looksChristian] for an ARTIST name: a first name («Christian Nodal», «Jesús Ortiz Paz») never proves the faith (row 1661). */
+    fun looksChristianArtist(name: String): Boolean {
+        val t = withoutArtistFaithNames(fold(name))
         return CHRISTIAN_CONCEPTS.any { containsToken(t, it) }
     }
 
