@@ -115,7 +115,7 @@ class SoundVectorsTest {
         assertEquals(2, twice.single().count)
         assertEquals(37 * day, twice.single().retryAtMs)
         assertEquals(emptyList<String>(), SoundPlan.withoutFailures(twice, setOf("a")).map { it.id })
-        // The cap forgets the songs whose retry comes soonest.
+        // The cap forgets the record tried longest ago.
         val capped = SoundPlan.withFailures(SoundPlan.withFailures(emptyList(), listOf("old"), 0L), listOf("new"), day, cap = 1)
         assertEquals(listOf("new"), capped.map { it.id })
         // The line format round-trips; a broken line is dropped.
@@ -194,16 +194,29 @@ class SoundVectorsTest {
 
     @Test
     fun `records past their retry whose song nothing plans any more are pruned`() {
+        val late = 10L + SoundPlan.FORGET_AFTER_MS + 1
         val f = listOf(
             SoundPlan.Failure("gone", 1, 10L),
             SoundPlan.Failure("waiting", 1, 10L),
-            SoundPlan.Failure("blocked", 1, 100L),
+            SoundPlan.Failure("blocked", 1, late + 100L),
         )
-        assertEquals(listOf("waiting", "blocked"), SoundPlan.pruned(f, 50L, setOf("waiting")).map { it.id })
-        // The last-tried time rides in the line; an older 4-field line reads it as its retry date.
+        assertEquals(listOf("waiting", "blocked"), SoundPlan.pruned(f, late, setOf("waiting")).map { it.id })
+        // A queue-only song dropped from the waiting list keeps its counts until it has gone untouched for FORGET_AFTER_MS.
+        val day = 24L * 60 * 60 * 1000
+        val hard = SoundPlan.withFailures(emptyList(), listOf("q"), 0L)
+        assertEquals(listOf("q"), SoundPlan.pruned(hard, 8 * day, emptySet()).map { it.id })
+        assertEquals(emptyList<String>(), SoundPlan.pruned(hard, SoundPlan.FORGET_AFTER_MS + 1, emptySet()).map { it.id })
+        // The last-tried time rides in the line; an older line rebuilds it from its retry date.
         val r = SoundPlan.decodeFailure(SoundPlan.encodeFailure(SoundPlan.Failure("a", 1, 9L, 2, atMs = 7L)))!!
         assertEquals(listOf(1L, 9L, 2L, 7L), listOf(r.count.toLong(), r.retryAtMs, r.soft.toLong(), r.atMs))
-        assertEquals(9L, SoundPlan.decodeFailure("a\t1\t9\t2")!!.atMs)
+        assertEquals(9 * day - SoundPlan.RETRY_FIRST_MS, SoundPlan.decodeFailure("a\t1\t${9 * day}\t2")!!.atMs)
+        assertEquals(40 * day - SoundPlan.RETRY_AGAIN_MS, SoundPlan.decodeFailure("a\t2\t${40 * day}")!!.atMs)
+        assertEquals(5L, SoundPlan.decodeFailure("a\t0\t5\t1")!!.atMs)
+        // So an old file full of hard records never pushes out a soft record written now.
+        val old = (1..3).map { SoundPlan.decodeFailure("o$it\t1\t${10 * day}")!! }
+        val now = 5 * day
+        val withSoft = SoundPlan.withSoftAttempts(old, listOf("new"), now, cap = 3)
+        assertTrue("new" in withSoft.map { it.id })
     }
 
     @Test

@@ -64,7 +64,10 @@ object SoundPlan {
         val soft = if (p.size >= 4) p[3].toIntOrNull()?.takeIf { it >= 0 } ?: return null else 0
         if (count == 0 && soft == 0) return null
         val retryAt = p[2].toLongOrNull() ?: return null
-        val at = if (p.size == 5) p[4].toLongOrNull() ?: return null else retryAt
+        // An older line has no last-tried time: rebuild it from the retry date [failed] wrote (7 days after a first failure, 30 after
+        // a later one), so an old hard record never ranks newer in [capped] than one written now (fifth fresh review).
+        val at = if (p.size == 5) p[4].toLongOrNull() ?: return null
+            else if (count == 0) retryAt else retryAt - if (count == 1) RETRY_FIRST_MS else RETRY_AGAIN_MS
         return Failure(p[0], count, retryAt, soft, at)
     }
 
@@ -78,12 +81,16 @@ object SoundPlan {
         return if (all.size <= cap) all else all.sortedByDescending { it.atMs }.take(cap)
     }
 
+    /** A record not touched for this long, whose song is not [pruned]'s `live`, is forgotten. Chosen, not measured. */
+    const val FORGET_AFTER_MS = 90L * 24 * 60 * 60 * 1000
+
     /**
-     * Pure (fourth fresh review): [failures] without the records whose retry date has passed ([nowMs]) and whose song is no longer
-     * wanted ([live]: the taste window and the waiting list): nothing would plan them again, so their counts would only take room.
+     * Pure (fourth and fifth fresh reviews): [failures] without the records whose retry date has passed ([nowMs]), whose song is not
+     * wanted now ([live]: the taste window and the waiting list) and that were last tried more than [FORGET_AFTER_MS] ago. The
+     * waiting list drops a blocked song and the infinite queue may add it again later, so a record keeps its counts that long.
      */
     fun pruned(failures: List<Failure>, nowMs: Long, live: Set<String>): List<Failure> =
-        failures.filter { it.retryAtMs > nowMs || it.id in live }
+        failures.filter { it.retryAtMs > nowMs || it.id in live || nowMs - it.atMs <= FORGET_AFTER_MS }
 
     /** [old] with one more failure of each of [ids] at [nowMs]: 7 days after the first, 30 days after any later one. */
     fun withFailures(old: List<Failure>, ids: Collection<String>, nowMs: Long, cap: Int = FAILED_CAP): List<Failure> {
