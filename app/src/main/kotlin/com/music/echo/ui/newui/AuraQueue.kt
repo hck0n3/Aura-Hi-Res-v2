@@ -140,6 +140,7 @@ import iad1tya.echo.music.ui.screens.CommentSheet
 import iad1tya.echo.music.playback.CastConnectionHandler
 import iad1tya.echo.music.playback.PlayerConnection
 import iad1tya.echo.music.playback.SmartMix
+import iad1tya.echo.music.playback.QueueReason
 import iad1tya.echo.music.playback.SmartQueueFocus
 import iad1tya.echo.music.ui.utils.ShowMediaInfo
 import iad1tya.echo.music.ui.utils.tvFocusRestorer
@@ -259,6 +260,8 @@ fun AuraQueue(
     val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
     val currentSong by playerConnection.currentSong.collectAsState(initial = null)
     val shuffleModeEnabled by playerConnection.shuffleModeEnabled.collectAsState()
+    // Row 1681 («¿Por qué suena esta?»): why the infinite queue put each of its own songs here; songs he queued have none.
+    val queueReasons by playerConnection.service.queueReasons.collectAsState()
 
     // Compartir / Ecualizador / Vídeo — relocated here from the player's own quick-access row (owner
     // request: keep only the four "qué opinas y qué guardas" buttons up there; these three join the
@@ -1032,6 +1035,7 @@ fun AuraQueue(
                                                         highlighted = isActive,
                                                         dimmed = entry.radio && !isActive,
                                                         explicit = window.mediaItem.metadata?.explicit == true,
+                                                        note = auraQueueReasonText(queueReasons[window.mediaItem.mediaId]),
                                                         titleBadge = if (smartMixPending) {
                                                             { AuraSmartMixChip() }
                                                         } else null,
@@ -2030,6 +2034,19 @@ private fun auraJumpToQueueWindow(
  * A `LazyColumn` (only visible rows composed), the same static "sonando" bars as the sheet, one
  * `animateScrollToItem` per track change. No ticker, no per-frame work.
  */
+/** Row 1681: the line under a song the infinite queue added itself, from what decided it; null for a song the user chose. */
+@Composable
+private fun auraQueueReasonText(reason: QueueReason?): String? {
+    if (reason == null) return null
+    return when (reason.kind) {
+        QueueReason.Kind.CHAIN_SONG -> stringResource(R.string.queue_reason_chain_song)
+        QueueReason.Kind.CHAIN_ARTIST -> stringResource(R.string.queue_reason_chain_artist, reason.artist.orEmpty())
+        QueueReason.Kind.LIKED_ARTIST -> stringResource(R.string.queue_reason_liked_artist, reason.artist.orEmpty())
+        QueueReason.Kind.DISCOVER -> stringResource(R.string.queue_reason_discover)
+        QueueReason.Kind.SIMILAR -> stringResource(R.string.queue_reason_similar)
+    }
+}
+
 @Composable
 internal fun AuraWideQueuePane(modifier: Modifier = Modifier) {
     val playerConnection = LocalPlayerConnection.current ?: return
@@ -2047,6 +2064,7 @@ internal fun AuraWideQueuePane(modifier: Modifier = Modifier) {
     // answer «¿y después?» with the same facts instead of trailing off at the last row.
     val repeatMode by playerConnection.repeatMode.collectAsState()
     val automix by playerConnection.service.automixItems.collectAsState()
+    val queueReasons by playerConnection.service.queueReasons.collectAsState() // Row 1681
     // Ronda 10: autoplay ya no tiene interruptor — siempre activo.
 
     val listenTogetherManager = LocalListenTogetherManager.current
@@ -2127,6 +2145,7 @@ internal fun AuraWideQueuePane(modifier: Modifier = Modifier) {
                             highlighted = entry.isCurrent,
                             dimmed = entry.radio && !entry.isCurrent,
                             explicit = meta.explicit,
+                            note = auraQueueReasonText(queueReasons[window.mediaItem.mediaId]),
                             titleBadge = if (smartMixSource?.isPending(meta) == true) {
                                 { AuraSmartMixChip() }
                             } else null,

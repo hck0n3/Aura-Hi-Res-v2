@@ -483,6 +483,8 @@ fun AuraRow(
     titleBadge: (@Composable () -> Unit)? = null,
     /** Explicit song: the Apple-style «E» at the START of the title line ([AuraBadgedTitle], registry 978). */
     explicit: Boolean = false,
+    /** Row 1681: one small line under the subtitle (the queue's «¿Por qué suena esta?»). Null = none, the row as before. */
+    note: String? = null,
     /**
      * Replaces the stacked title / subtitle block with the caller's own columns (the wide track lists:
      * title | artist | genre | duration). They are direct children of this row, so they can use
@@ -568,6 +570,15 @@ fun AuraRow(
                     Text(
                         text = subtitle,
                         style = AuraType.RowSubtitle,
+                        color = subtitleColor,
+                        maxLines = 1,
+                        overflow = AuraDefaultOverflow,
+                    )
+                }
+                if (note != null) {
+                    Text(
+                        text = note,
+                        style = AuraType.RowSubtitle.copy(fontSize = 12.sp, lineHeight = 15.sp),
                         color = subtitleColor,
                         maxLines = 1,
                         overflow = AuraDefaultOverflow,

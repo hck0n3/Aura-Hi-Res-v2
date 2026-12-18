@@ -1325,6 +1325,11 @@ class MusicService :
     // taste and the marks at its start), and the time of the latest taste change; only a batch started after it is settled.
     private val smartOrderStartedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
     private var tasteChangedAt = 0L
+    // Row 1681 («¿Por qué suena esta?»): the reason each smart batch's song was decided with ([orderedByTaste]), until the batch is
+    // appended ([rememberSmartTail]); then the queue's own songs' reasons, for the queue list. Memory only, per queue, capped.
+    private val smartReasonPending = java.util.concurrent.ConcurrentHashMap<String, QueueReason>()
+    private val _queueReasons = MutableStateFlow<Map<String, QueueReason>>(emptyMap())
+    internal val queueReasons: kotlinx.coroutines.flow.StateFlow<Map<String, QueueReason>> = _queueReasons.asStateFlow()
 
     private class TasteReactBaseline(
         val taste: iad1tya.echo.music.reco.TasteProfile?,
@@ -1749,6 +1754,7 @@ class MusicService :
         }
         // Row 1218: what the user queues is his, never re-ranked by the smart queue.
         items.forEach { smartTailIds.remove(it.mediaId) }
+        forgetQueueReasons(items.map { it.mediaId }) // Row 1681: and shows no reason
     }
 
     /** [rememberQueuedItems]'s two keys per song, for a caller to build off the main thread (pure: titles and artists only). */
@@ -1763,9 +1769,20 @@ class MusicService :
         if (smartTailGeneration != queueGeneration) {
             smartTailIds.clear()
             smartTailSettled.clear()
+            _queueReasons.value = emptyMap() // Row 1681
             smartTailGeneration = queueGeneration
         }
         items.forEach { if (it.mediaId.isNotEmpty()) smartTailIds[it.mediaId] = keepOrder }
+        // Row 1681: each appended song takes the reason its batch was ordered with; past the cap, only songs still queued keep theirs.
+        val reasons = items.mapNotNull { mi -> smartReasonPending.remove(mi.mediaId)?.let { mi.mediaId to it } }
+        if (reasons.isNotEmpty()) {
+            var next = _queueReasons.value + reasons
+            if (next.size > QueueReason.CAP) {
+                val live = (0 until player.mediaItemCount).mapNotNullTo(HashSet()) { i -> runCatching { player.getMediaItemAt(i).mediaId }.getOrNull() }
+                next = next.filterKeys { it in live }
+            }
+            _queueReasons.value = next
+        }
         // Settled = its batch was ordered with the newest taste; one started before the change is re-ranked like the rest.
         items.forEach { mi ->
             val startedAt = smartOrderStartedAt.remove(mi.mediaId) ?: return@forEach
@@ -1780,6 +1797,13 @@ class MusicService :
     /** Row 1218: a song the user dragged to a place is his now; the smart queue no longer moves it. */
     fun forgetSmartTail(mediaId: String?) {
         if (mediaId != null) smartTailIds.remove(mediaId)
+    }
+
+    /** Row 1681: songs the user queued himself show no reason. */
+    private fun forgetQueueReasons(ids: List<String>) {
+        val current = _queueReasons.value
+        if (current.isEmpty() || ids.none { it in current }) return
+        _queueReasons.value = current - ids.toSet()
     }
     private fun rememberRecentRadioId(id: String?, dedupKey: String? = null) {
         noteOfflineQueueTransition(id)
@@ -6278,6 +6302,7 @@ class MusicService :
         // Fresh user queue → the old autoplay chips no longer describe what will play next. Clearing the
         // seed cache also re-allows one refresh for the NEXT radio seed (still once-per-seed bounded).
         _autoplayChips.value = emptyList()
+        _queueReasons.value = emptyMap() // Row 1681: a new queue starts without the old queue's reasons
         _autoplaySelectedChip.value = null
         autoplayChipsSeedId = null
         if (!scope.isActive) scope = CoroutineScope(Dispatchers.Main) + Job()
@@ -7634,6 +7659,7 @@ class MusicService :
         val faithOff = if (keepOrder) emptySet<String>() else faithMismatchIds(filtered)
         var skipDemoted = 0
         var versionDemoted = 0
+        val batchReasons = HashMap<String, QueueReason>() // Row 1681
         // Precompute the sort key ONCE per item: calling rnd inside the comparator would make it inconsistent
         // between comparisons and crash TimSort ("Comparison method violates contract").
         val keyed = filtered.mapIndexed { index, mi ->
@@ -7732,6 +7758,22 @@ class MusicService :
                     (queued != null && (m.id in queued.ids || dedupKey in queued.keys))
             )
             val orderKey = if (keepOrder) index.toDouble() + soft + sunk + skipDemotion + versionDemotion else key
+            // Row 1681: what decided this song, from the very terms above (the smart queue's own batches only).
+            if (strictNoRepeat && m != null && mi.mediaId.isNotEmpty()) {
+                val chainArtist = if (chainLift <= 0.0) null else m.artists.firstOrNull { a ->
+                    iad1tya.echo.music.reco.SongChainMemory.artistKey(a.name)?.let { it in chained.artists } == true
+                }?.name
+                val likedArtist = if (keepOrder || offFaith || p == null || taste <= 0.0) null else m.artists.firstOrNull { a ->
+                    iad1tya.echo.music.playlistimport.MusicRequestFocusFilter.artistVariants(a.name).any(p::isKnownArtist)
+                }?.name
+                batchReasons[mi.mediaId] = QueueReason.pick(
+                    chainSong = chainLift > 0.0 && m.id in chained.songs,
+                    chainArtist = chainArtist,
+                    likedArtist = likedArtist,
+                    discover = focus == SmartQueueFocus.DISCOVER && p != null &&
+                        !SmartQueueFocus.isKnown(m.artists.map { it.name }, p::isKnownArtist),
+                )
+            }
             Triple(mi, orderKey, heard)
         }
         // Phase B #4 — exploration quota: reserve 1-in-15 slots for a FRESH artist (not yet in the taste profile)
@@ -7829,6 +7871,9 @@ class MusicService :
         if (strictNoRepeat) {
             if (smartOrderStartedAt.size > PERSISTED_NO_REPEAT_LIMIT) smartOrderStartedAt.clear()
             unheard.forEach { if (it.mediaId.isNotEmpty()) smartOrderStartedAt[it.mediaId] = orderStartedAt }
+            // Row 1681: kept until the batch is appended (rememberSmartTail); bounded like the stamps above.
+            if (smartReasonPending.size > PERSISTED_NO_REPEAT_LIMIT) smartReasonPending.clear()
+            unheard.forEach { mi -> batchReasons[mi.mediaId]?.let { smartReasonPending[mi.mediaId] = it } }
         }
         return if (unheard.isNotEmpty() || strictNoRepeat) unheard else heardTail
     }

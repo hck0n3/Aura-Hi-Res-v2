@@ -1142,6 +1142,11 @@
     <string name="smart_queue_focus_familiar">Familiar</string>
     <string name="smart_queue_focus_balanced">Balanced</string>
     <string name="smart_queue_focus_discover">Discover</string>
+    <string name="queue_reason_liked_artist">Because you like %1$s</string>
+    <string name="queue_reason_chain_song">You often play it after this one</string>
+    <string name="queue_reason_chain_artist">You often play %1$s after this one</string>
+    <string name="queue_reason_similar">Similar to what you played</string>
+    <string name="queue_reason_discover">To discover</string>
     <string name="header_actions_show">Show quick actions</string>
     <string name="header_actions_hide">Hide quick actions</string>
     <!-- Offline body: downloaded albums / playlists (registry 425) -->
