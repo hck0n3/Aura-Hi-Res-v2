@@ -342,7 +342,7 @@ object RingtoneHelper {
      * Full-cache check, MusicService pattern: the cache's own ContentMetadata length must be known and
      * the whole [0, length) span cached. Returns the length on a hit, null otherwise.
      */
-    private fun fullyCachedLength(cache: Cache?, mediaId: String): Long? {
+    internal fun fullyCachedLength(cache: Cache?, mediaId: String): Long? {
         if (cache == null) return null
         return try {
             val length = ContentMetadata.getContentLength(cache.getContentMetadata(mediaId))
@@ -475,7 +475,7 @@ object RingtoneHelper {
      * URLs are minted for the client named in their `c=` param and throttle/403 under a mismatched
      * (or missing) User-Agent. Null for non-YouTube hosts (e.g. Saavn) — no UA is forced there.
      */
-    private fun userAgentForStreamUrl(url: HttpUrl): String? {
+    internal fun userAgentForStreamUrl(url: HttpUrl): String? {
         val host = url.host
         val isYt = host.endsWith("googlevideo.com") || host.endsWith("youtube.com") ||
             host.endsWith("googleusercontent.com") || host.endsWith("youtube-nocookie.com") ||

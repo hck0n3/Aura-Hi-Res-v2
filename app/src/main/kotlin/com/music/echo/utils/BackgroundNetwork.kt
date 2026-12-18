@@ -74,6 +74,7 @@ object BackgroundNetwork {
         schedule("release alerts") { iad1tya.echo.music.releaseradar.ReleaseAlertWorker.schedule(app) }
         schedule("recommended") { iad1tya.echo.music.reco.AutoRecoPlaylistWorker.schedule(app) }
         schedule("weekly discovery") { iad1tya.echo.music.reco.WeeklyDiscoveryWorker.schedule(app) }
+        schedule("sound analysis") { iad1tya.echo.music.sound.SoundAnalysisWorker.schedule(app) } // Row 1691
         schedule("listenbrainz") {
             val prefs: Preferences = app.dataStore.data.first()
             if (prefs[UseListenBrainzTasteKey] == true && !prefs[ListenBrainzTokenKey].isNullOrBlank()) {
