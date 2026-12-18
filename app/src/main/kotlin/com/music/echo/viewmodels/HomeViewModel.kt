@@ -240,6 +240,11 @@ class HomeViewModel @Inject constructor(
     @Volatile
     private var played48hIds: Set<String> = emptySet()
 
+    // Row 1674 (owner 2026-12-18, «Cansancio de canciones»): the songs resting now ([iad1tya.echo.music.reco.SongFatigue]),
+    // read once per Inicio load ([refreshTiredSongs]); the suggestion shelves leave them out ([rested]).
+    @Volatile
+    private var tiredIds: Set<String> = emptySet()
+
     /** Event timestamps are local wall-clock time, so they are compared with the local now. */
     private fun played48hFrom(events: List<iad1tya.echo.music.db.entities.EventWithSong>): Set<String> {
         val since = java.time.LocalDateTime.now().minusHours(48)
@@ -744,6 +749,7 @@ class HomeViewModel @Inject constructor(
                             )
                             val recommendations = page.songs.filterDisliked(dislikedNow).filterIsInstance<SongItem>()
                                 .filter { item -> !(hideVideoSongs && item.isVideoSong) }
+                                .rested("dailyMix") { it.id }
                             val fitting = recommendations
                                 .filter { item ->
                                     iad1tya.echo.music.reco.SuggestionFit.fits(
@@ -796,7 +802,9 @@ class HomeViewModel @Inject constructor(
                 // Row 1205 (review 1): «No me gusta» is dropped here too, as in «forgotten» below; the related songs of the user's
                 // plays fill this pool for the first time since the Related tab is found again.
                 val relatedSongs = database.quickPicks().first().filterVideoSongs(hideVideoSongs).withoutDisliked()
+                    .rested("quickPicks") { it.id }
                 val forgottenAll = database.forgottenFavorites().first().filterVideoSongs(hideVideoSongs).withoutDisliked()
+                    .rested("quickPicksForgotten") { it.id }
                 val daySeed = LocalDate.now().toEpochDay()
                 // Row 1434 (review of row 1431): on a first load the shelf is painted from the local lists before the fit is read, so
                 // «Para ti» never waits on it; a shelf already shown stays until the judged one below replaces it.
@@ -888,7 +896,7 @@ class HomeViewModel @Inject constructor(
                             }
                             if (ytSimilarSongs.size >= 18) break
                         }
-                        val ytSimilar = ytSimilarSongs.withoutDisliked()
+                        val ytSimilar = ytSimilarSongs.withoutDisliked().rested("quickPicksSimilar") { it.id }
                         if (ytSimilar.isEmpty()) return@launch
                         val combinedPool = (relatedSongs + forgotten + ytSimilar)
                             .filter { it.id !in heldOut }
@@ -909,6 +917,7 @@ class HomeViewModel @Inject constructor(
                     val related = database.getRelatedSongs(song.id).first()
                         .filterVideoSongs(hideVideoSongs)
                         .withoutDisliked()
+                        .rested("quickPicksLastListen") { it.id }
                         .shuffled(Random(daySeed))
                     // Row 1431: the last song's related keep that song's profile (else the taste's language and faith); never blank.
                     // Row 1434: the taste is read only when the last song says nothing itself.
@@ -1181,6 +1190,7 @@ class HomeViewModel @Inject constructor(
 
         // Build the taste model first so every shelf below can rank by it.
         refreshTasteProfile()
+        refreshTiredSongs()
 
         getQuickPicks()
 
@@ -1245,6 +1255,7 @@ class HomeViewModel @Inject constructor(
             forgottenFavorites.value.orEmpty() +
             keepListening.value.orEmpty().filterIsInstance<Song>())
             .distinctBy { it.id }
+            .rested("timeOfDay") { it.id }
         val bucket = iad1tya.echo.music.reco.TimeOfDayTaste.bucketOf(hour)
         val seed = (LocalDate.now().dayOfYear * 10 + bucket).toLong()
         iad1tya.echo.music.reco.TimeOfDayTaste.mix(hourSongs, pool, seed) { it.id }?.let { songs ->
@@ -1275,6 +1286,7 @@ class HomeViewModel @Inject constructor(
         } else {
             val byId = database.getSongsByIds(ids).associateBy { it.id }
             ids.mapNotNull { byId[it] }.filterVideoSongs(context.dataStore.get(HideVideoSongsKey, false)).withoutDisliked()
+                .rested("timeOfDayHour") { it.id }
         }
     } catch (e: kotlinx.coroutines.CancellationException) {
         throw e
@@ -1324,6 +1336,42 @@ class HomeViewModel @Inject constructor(
     }
 
     /**
+     * Row 1674 (owner 2026-12-18, «Cansancio de canciones»): which songs rest now — one bounded read of the last
+     * [iad1tya.echo.music.reco.SongFatigue.WINDOW_DAYS] days of `event`, then the length of the few songs heard that often (by
+     * id). A failed read keeps the last set. Nothing is logged.
+     */
+    private suspend fun refreshTiredSongs() {
+        try {
+            val now = java.time.LocalDateTime.now()
+            val plays = database.statsPlaysInRange(
+                iad1tya.echo.music.stats.ListeningStats.storedMillis(now.minusDays(iad1tya.echo.music.reco.SongFatigue.WINDOW_DAYS)),
+                iad1tya.echo.music.stats.ListeningStats.ALL_TIME.endStored,
+            )
+            val ids = iad1tya.echo.music.reco.SongFatigue.candidates(plays)
+            val durations = if (ids.isEmpty()) emptyMap() else database.getSongsByIds(ids).associate { it.id to it.song.duration }
+            tiredIds = iad1tya.echo.music.reco.SongFatigue.tired(plays, durations, iad1tya.echo.music.stats.ListeningStats.storedMillis(now))
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // A failed read keeps the last set.
+        }
+    }
+
+    /**
+     * Row 1674: this suggestion shelf's songs without the resting ones ([tiredIds]); when that would leave fewer than half, the
+     * shelf as it was ([iad1tya.echo.music.reco.SongFatigue.rest]) and one INFO line with the shelf's name and counts only.
+     */
+    private fun <T> List<T>.rested(shelf: String, id: (T) -> String): List<T> {
+        val tired = tiredIds
+        val out = iad1tya.echo.music.reco.SongFatigue.rest(this, tired, id)
+        if (out === this && tired.isNotEmpty()) {
+            val resting = count { id(it) in tired }
+            if (resting > 0) Timber.tag("SongFatigue").i("kept %s as it was: %d of %d resting", shelf, resting, size)
+        }
+        return out
+    }
+
+    /**
      * "Tu mix de [Género]" — build a shelf of the user's OWN songs (history + library) from their single
      * top genre, derived on-device via [GenreCache] (artist → genre) and ranked by the taste model. Fully
      * local, no network. Hidden until enough of the user's songs share a known genre (a real cluster).
@@ -1338,6 +1386,7 @@ class HomeViewModel @Inject constructor(
         val candidates = (played + library).distinctBy { it.id }.filterVideoSongs(hideVideoSongs)
             .filter { it.id !in played48hIds }
             .withoutDisliked() // Audit phase 2 (2026-12-17)
+            .rested("genreMix") { it.id }
         if (candidates.isEmpty()) return
         // Group each song under the genre of its first artist we know a genre for.
         val byGenre = HashMap<String, MutableList<Song>>()
@@ -1950,6 +1999,7 @@ class HomeViewModel @Inject constructor(
 
     private suspend fun reloadFeedShelves() {
         played48hIds = played48hFrom(runCatching { database.recentEventsWithSong(3000).first() }.getOrDefault(emptyList()))
+        refreshTiredSongs()
         val lean = iad1tya.echo.music.utils.LeanMode.isOn()
         withTimeoutOrNull(25_000) {
             coroutineScope {
