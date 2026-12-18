@@ -30,6 +30,7 @@ Sobre la 2.0.76. Se instala encima, sin desinstalar nada, y conserva tus datos y
 - 24. **Aciertos de la cola:** en «Mi gusto» ves, semana a semana, cuántas canciones de la cola oíste y cuántas saltaste.
 - 25. **Aura se ajusta a ti:** con el tiempo, y solo cuando está claro que ayuda, Aura ajusta cuánto pesa cada pista (la hora, dónde escuchas…). En «Mi gusto» puedes volver a los valores de fábrica.
 - 26. **Todo lo inteligente, siempre encendido:** ya no hay interruptores para la cola inteligente, el descubrimiento semanal, la Lista IA, el aleatorio mejorado, los avisos ni Inicio con tus gustos. La Lista IA usa lo que escuchas para armarse.
+- 27. **Aura escucha cómo suena tu música:** mientras el móvil se carga, una IA dentro del teléfono escucha trozos de canciones y la cola sube las que suenan parecido a lo que te gusta («Suena parecida a lo que te gusta»). Con datos móviles gasta como máximo 40 MB al día; la app pesa unos 7 MB más.
 
 ## Beta 1
 
