@@ -128,6 +128,8 @@ class SoftDislikeUndoTest {
         val writers = src.walkTopDown()
             .filter { it.isFile && it.extension == "kt" }
             .filterNot { it.parentFile.name == "dislike" || it.name == "LibrarySyncAdapter.kt" }
+            // Row 1684: «Mi gusto»'s «Poner menos» marks an artist (there is no song); its undo is the same row's toggle, pinned below.
+            .filterNot { it.name == "MyTasteViewModel.kt" }
             .filter { f ->
                 val t = f.readText()
                 t.contains("softDislikeSongAndArtist(") || t.contains("softDislikeSong(") || t.contains("softDislikeArtist(") ||
@@ -200,5 +202,17 @@ class SoftDislikeUndoTest {
             val item = src.substringAfter("title = { Text(text = \"Menos de esto\") }").substringBefore("onDismiss()")
             assertTrue(item.contains("iad1tya.echo.music.dislike.SoftDislikeUndoRule.youTubeArtistId(primary?.id),"))
         }
+    }
+
+    @Test
+    fun `Mi gusto's Poner menos marks the artist only and the same toggle undoes it`() {
+        val root = generateSequence(File("").absoluteFile) { it.parentFile }
+            .firstOrNull { File(it, "settings.gradle.kts").isFile } ?: error("repo root not found")
+        val vm = File(root, "app/src/main/kotlin/com/music/echo/viewmodels/MyTasteViewModel.kt").readText()
+        val toggle = vm.substringAfter("fun toggleLess(row: MyTaste.ArtistRow) {").substringBefore("\n    }\n")
+        assertTrue(toggle.contains("dislikeStore.undoSoftDislikeArtist(key)"))
+        assertTrue(toggle.contains("dislikeStore.softDislikeArtist(key)"))
+        assertFalse("never a song half", vm.contains("softDislikeSong("))
+        assertEquals("only «Poner menos» marks here", 1, Regex(Regex.escape("dislikeStore.softDislikeArtist(")).findAll(vm).count())
     }
 }

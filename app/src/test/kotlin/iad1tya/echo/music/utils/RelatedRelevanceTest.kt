@@ -461,7 +461,7 @@ class RelatedRelevanceTest {
         assertTrue(picks.contains("val relatedSongs = database.quickPicks().first().filterVideoSongs(hideVideoSongs).withoutDisliked()"))
         assertTrue(picks.contains("val ytSimilar = ytSimilarSongs.withoutDisliked().rested(\"quickPicksSimilar\") { it.id }")) // row 1674: tired songs rest
         assertTrue(picks.contains("val combinedPool = (relatedSongs + forgotten + ytSimilar)"))
-        assertTrue(picks.contains(".filterVideoSongs(hideVideoSongs)\n                        .withoutDisliked()\n                        .shuffled(Random(daySeed))"))
+        assertTrue(picks.contains(".filterVideoSongs(hideVideoSongs)\n                        .withoutDisliked()\n                        .rested(\"quickPicksLastListen\") { it.id }\n                        .shuffled(Random(daySeed))")) // row 1674: tired songs rest
         // The player: one try per song and day, through the same cache.
         val service = main("playback/MusicService.kt")
         assertTrue(service.contains("if (!isOfflinePlayback && !database.hasRelatedSongs(mediaId) && RelatedLookupMemo.firstToday(mediaId)) {"))
