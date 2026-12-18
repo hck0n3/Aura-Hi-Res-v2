@@ -272,6 +272,10 @@ internal fun AuraMusicRequestPortadaPage(
                         onSave = onSave,
                         onRemoveSong = onRemoveSong,
                         onDismiss = onDismissLast,
+                        onOpenPlayer = {
+                            onDismiss()
+                            PlayerOpenRequest.request()
+                        },
                         onNeedAlternate = onNeedAlternate,
                         onSaveAlternate = onSaveAlternate,
                         contextForAlternate = contextForAlternate,
@@ -674,6 +678,7 @@ private fun AuraRequestPortadaResult(
     onSave: () -> Unit,
     onRemoveSong: (String) -> Unit,
     onDismiss: () -> Unit,
+    onOpenPlayer: () -> Unit,
     onNeedAlternate: () -> Unit,
     onSaveAlternate: () -> Unit,
     contextForAlternate: () -> String?,
@@ -709,7 +714,7 @@ private fun AuraRequestPortadaResult(
             modifier = Modifier.fillMaxWidth(),
         ) { page ->
             if (page == 0) {
-                AuraRequestPortadaOptionOne(last = last, big = big, sizes = sizes, onSave = onSave, onRemoveSong = onRemoveSong, onDismiss = onDismiss)
+                AuraRequestPortadaOptionOne(last = last, big = big, sizes = sizes, onSave = onSave, onRemoveSong = onRemoveSong, onDismiss = onDismiss, onOpenPlayer = onOpenPlayer)
             } else {
                 AuraRequestPortadaOptionTwo(last = last, big = big, sizes = sizes, onSave = onSaveAlternate, contextForAlternate = contextForAlternate)
             }
@@ -750,6 +755,8 @@ private fun AuraRequestPortadaResult(
 @Composable
 private fun AuraRequestPortadaCover(
     song: MediaMetadata?,
+    /** Owner 2026-12-18: a tap on the playing list's cover opens the player. */
+    onCoverClick: (() -> Unit)? = null,
     overlay: @Composable () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
@@ -772,6 +779,7 @@ private fun AuraRequestPortadaCover(
                 Modifier
                     .fillMaxWidth()
                     .aspectRatio(1f)
+                    .then(if (onCoverClick != null) Modifier.auraClickableInternal(onClick = onCoverClick, contentDescription = song.title) else Modifier)
                     .drawWithCache {
                         val ground = AuraPalette.GroundDrawn
                         val fade = if (AuraPalette.FlatGround) {
@@ -810,11 +818,13 @@ private fun AuraRequestPortadaOptionOne(
     onSave: () -> Unit,
     onRemoveSong: (String) -> Unit,
     onDismiss: () -> Unit,
+    onOpenPlayer: () -> Unit,
 ) {
     val playerConnection = LocalPlayerConnection.current
     var expanded by rememberSaveable { mutableStateOf(false) }
     AuraRequestPortadaCover(
         song = last.songs.firstOrNull(),
+        onCoverClick = onOpenPlayer,
         overlay = {
             // ✕ — closes this result (the sheet card's ✕), in the glass circle of what floats, across from ‹.
             val closeLabel = stringResource(R.string.close)
@@ -1116,3 +1126,13 @@ private val AURA_REQUEST_IDEA_HEIGHT = 184.dp
 
 /** Row 1294: where, down the cover, the option's text starts (the mock: 258 of the 412 dp cover, under the status bar's 40). */
 private const val AURA_REQUEST_COVER_TEXT_AT = 0.6f
+
+/** Owner 2026-12-18: «Pedir música»'s cover opens the full player. MainActivity owns the player sheet, so the open is a request it collects. */
+internal object PlayerOpenRequest {
+    private val _requests = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val requests: kotlinx.coroutines.flow.SharedFlow<Unit> = _requests
+
+    fun request() {
+        _requests.tryEmit(Unit)
+    }
+}

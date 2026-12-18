@@ -1707,6 +1707,13 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                LaunchedEffect(Unit) {
+                    iad1tya.echo.music.ui.newui.PlayerOpenRequest.requests.collect {
+                        Timber.tag("MainActivity").i("PLAYER_EXPAND musicRequestCover")
+                        playerBottomSheetState.expandSoft()
+                    }
+                }
+
                 LaunchedEffect(tvShell) {
                     if (tvShell) {
                         iad1tya.echo.music.ui.tv.TvPlayerOpen.requests.collect {
