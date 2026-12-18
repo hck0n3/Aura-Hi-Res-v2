@@ -3309,6 +3309,14 @@ class MusicService :
                         PendingIntent.FLAG_IMMUTABLE,
                     ),
                 ).setBitmapLoader(CoilBitmapLoader(this, scope))
+                // Owner 2026-12-18: on the lock screen the heart took the «next» button's place whenever there was no next song
+                // yet. Both skip places stay theirs: the custom buttons (like, repeat, shuffle, radio) never fill them.
+                .setSessionExtras(
+                    android.os.Bundle().apply {
+                        putBoolean(androidx.media3.session.MediaConstants.EXTRAS_KEY_SLOT_RESERVATION_SEEK_TO_PREV, true)
+                        putBoolean(androidx.media3.session.MediaConstants.EXTRAS_KEY_SLOT_RESERVATION_SEEK_TO_NEXT, true)
+                    },
+                )
                 .build()
 
         // Cold-start: read the whole settings snapshot ONCE instead of firing several separate blocking
