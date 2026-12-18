@@ -294,6 +294,12 @@ private fun MusicService.djMixLearnGenres(p: Player) {
     }
 }
 
+/**
+ * Row 1690: the session's moment reads each song's genre class with or without «Transición DJ» (crossfade off by default), so the
+ * playing and next songs are classed at every song change too. Same cheap reading as row 1588 (stores already on disk, no network).
+ */
+internal fun MusicService.djMixLearnGenresForMoment() = djMixLearnGenres(player)
+
 /** Row 1588: the genre class learned for [id], or UNKNOWN (never looked up on the spot). */
 internal fun MusicService.djMixGenreOf(id: String?): DjGenreTable.GenreClass =
     id?.let { djMix.genreClass[it] }?.takeIf { it != DjGenreTable.GenreClass.UNKNOWN }

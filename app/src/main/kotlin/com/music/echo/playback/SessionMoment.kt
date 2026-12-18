@@ -41,6 +41,9 @@ internal object SessionMoment {
     /** Not measured: a tempo at or below this is calm. */
     const val CALM_BPM = 100.0
 
+    /** Not measured: a calm moment lifts only tempos under the reggaetón/dembow band (~88–105 BPM, energetic though slow). */
+    const val CALM_LIFT_BPM = 85.0
+
     /** Not measured: the last votes that count. */
     const val WINDOW = 6
 
@@ -85,7 +88,7 @@ internal object SessionMoment {
     fun fit(moment: Moment, tempo: Double?): Double = when {
         tempo == null || tempo <= 0.0 -> 0.0
         moment.fast -> if (tempo >= FAST_BPM) 1.0 else 0.0
-        else -> if (tempo <= CALM_BPM) 1.0 else 0.0
+        else -> if (tempo <= CALM_LIFT_BPM) 1.0 else 0.0
     }
 
     /** What the queue shows: the moment and whether the user chose it. */
@@ -123,6 +126,9 @@ internal object SessionMoment {
 
         /** The moment the queue follows now, or null. */
         val moment: Moment? get() = _active.value?.moment
+
+        /** A song started ([nowMs] elapsed realtime): a pause longer than [SESSION_GAP_MS] ends the old session first. */
+        fun touch(nowMs: Long) = newSessionIfIdle(nowMs)
 
         private fun newSessionIfIdle(nowMs: Long) {
             if (lastAtMs != Long.MIN_VALUE && nowMs - lastAtMs > SESSION_GAP_MS) {

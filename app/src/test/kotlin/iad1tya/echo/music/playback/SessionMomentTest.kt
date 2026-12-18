@@ -100,5 +100,15 @@ class SessionMomentTest {
         assertEquals(0.0, SessionMoment.fit(Moment.RELAX, 130.0), 0.0)
         assertEquals(0.0, SessionMoment.fit(Moment.PARTY, null), 0.0)
         assertTrue(SessionMoment.fit(Moment.PARTY, 125.0) * SessionMoment.QUEUE_RANKS <= TailRerank.PULL_CAP)
+        // Review: a calm moment does not lift a reggaetón-band tempo.
+        assertEquals(0.0, SessionMoment.fit(Moment.FOCUS, 95.0), 0.0)
+    }
+
+    @Test
+    fun `a song starting after a long pause ends the old moment before its queue batch`() {
+        val t = SessionMoment.Tracker()
+        t.choose(Moment.PARTY, 0L)
+        t.touch(SessionMoment.SESSION_GAP_MS + 1L)
+        assertNull(t.moment)
     }
 }

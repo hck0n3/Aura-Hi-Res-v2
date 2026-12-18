@@ -9495,6 +9495,11 @@ class MusicService :
         currentSongWasReady = player.playbackState == Player.STATE_READY
         readyFollowsSeekInSong = false
         if (trackChanged) streamTierOpens.trackChanged(mediaItem?.mediaId)
+        // Row 1690: a long pause ends the session's moment before this song's queue batch, and the song's genre class is learnt.
+        if (trackChanged) {
+            listenLearning.moment.touch(android.os.SystemClock.elapsedRealtime())
+            djMixLearnGenresForMoment()
+        }
         // Owner 2026-12-01: a trial that ends during a listening session stops at the next song.
         if (trackChanged && player.playWhenReady) refuseUnlicensedPlayback()
         // Owner 2026-12-17: a song by an artist in «No recomendar» does not play here; it says why.

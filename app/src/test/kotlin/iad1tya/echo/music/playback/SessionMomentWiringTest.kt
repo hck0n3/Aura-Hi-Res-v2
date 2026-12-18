@@ -86,4 +86,15 @@ class SessionMomentWiringTest {
         assertTrue(File(root, "app/src/main/res/values-es/echo_strings.xml").readText().contains("<string name=\"moment_label\">Momento: %1\$s</string>"))
         assertFalse("always on: no preference key", main("constants/PreferenceKeys.kt").contains("Moment"))
     }
+
+    @Test
+    fun `review fixes - public API, genre class without crossfade, long pause`() {
+        val conn = main("playback/PlayerConnection.kt")
+        assertTrue(conn.contains("internal val sessionMoment: kotlinx.coroutines.flow.StateFlow<SessionMoment.Active?>"))
+        assertTrue(conn.contains("internal fun setSessionMoment(moment: SessionMoment.Moment?)"))
+        val svc = main("playback/MusicService.kt")
+        assertTrue(svc.contains("listenLearning.moment.touch(android.os.SystemClock.elapsedRealtime())"))
+        assertTrue(svc.contains("djMixLearnGenresForMoment()"))
+        assertTrue(main("playback/DjMixEngine.kt").contains("internal fun MusicService.djMixLearnGenresForMoment() = djMixLearnGenres(player)"))
+    }
 }
