@@ -87,8 +87,8 @@ object MusicRequestIntent {
         // Owner audit 2026-12-17: «play something like Coldplay» searched «something».
         "something like", "something similar to", "some songs like", "songs like",
     )
-    // «parecido a Marc Anthony de los 90»: the name ends where the years, a purpose or a contrast begin.
-    private val LIKE_NAME_END = setOf("del", "para", "pero", "anos", "ano", "from", "in")
+    // «parecido a Marc Anthony de los 90»: the name ends where the years, a purpose or a contrast begin («Los del Río» stays whole).
+    private val LIKE_NAME_END = setOf("para", "pero", "anos", "ano", "from", "in")
     private val COUNT_NOUNS = setOf(
         "canciones", "cancion", "temas", "tema", "songs", "song", "tracks", "exitos", "rolas", "cantos",
         "alabanzas", "coros", "himnos", "videos",
@@ -296,9 +296,10 @@ object MusicRequestIntent {
             val words = ArrayList<String>()
             while (j < tokens.size && words.size < 4 && !drop[j]) {
                 if (folded[j] in STOP && words.isNotEmpty()) break
-                if (words.isNotEmpty() && (folded[j] in LIKE_NAME_END ||
-                        (folded[j] == "de" && folded.getOrNull(j + 1) in setOf("los", "las")))
-                ) {
+                val yearsStart = (folded[j] == "de" || folded[j] == "del") && folded.subList(j, minOf(j + 3, folded.size)).let { w ->
+                    MusicRequestEra.find(w, BooleanArray(w.size), currentYear) != null
+                }
+                if (words.isNotEmpty() && (folded[j] in LIKE_NAME_END || yearsStart)) {
                     break
                 }
                 words += tokens[j].trim(',', '.', ';', '!', '?')

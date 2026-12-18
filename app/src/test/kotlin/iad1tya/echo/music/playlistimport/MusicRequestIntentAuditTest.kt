@@ -87,6 +87,8 @@ class MusicRequestIntentAuditTest {
         val c = intent("play something like Coldplay")
         assertEquals("Coldplay", c.likeArtist)
         assertEquals("", MusicRequestQuery.build(c.cleanPrompt).query)
+        // «del» inside a name is not the start of the years.
+        assertEquals("Los del Río", intent("parecido a Los del Río").likeArtist)
     }
 
     @Test
