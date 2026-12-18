@@ -241,6 +241,14 @@ class HomeViewModel @Inject constructor(
     @Volatile
     private var tasteProfile: iad1tya.echo.music.reco.TasteProfile? = null
 
+    // Row 1677 (owner 2026-12-18, «Gusto según dónde escuchas»): the lean of the kind of output playing now, read with the taste.
+    @Volatile
+    private var routeBias: iad1tya.echo.music.reco.RouteTaste.Bias? = null
+
+    /** Row 1677: at most [iad1tya.echo.music.reco.RouteTaste.HOME_WEIGHT] of a taste score; 0 with nothing learned on this output. */
+    private fun routeTerm(artistName: String?, title: String?, album: String?): Double =
+        routeBias?.let { it.lean(artistName, title, album) * iad1tya.echo.music.reco.RouteTaste.HOME_WEIGHT } ?: 0.0
+
     // Owner 2026-12-02: the mixes and «Descubre» never offer what was played in the last 48 h.
     @Volatile
     private var played48hIds: Set<String> = emptySet()
@@ -299,6 +307,7 @@ class HomeViewModel @Inject constructor(
             tasteProfile = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                 iad1tya.echo.music.reco.AffinityEngine.buildProfile(events, disliked, artistGenres = genres, onboardingGenres = onboarding, librarySongs = library, followedArtists = followed, externalArtistWeights = listenBrainz, quickSkips = quickSkips, dislikedSongs = dislikedSongs)
             }
+            routeBias = runCatching { iad1tya.echo.music.reco.RouteTaste.biasNow(context, genres) }.getOrNull()
         }
         // Learn the real genres of your FOLLOWED artists too (not just played ones), so a followed artist's
         // genre affinity works even before you play them — WiFi only, same as the events enrichment below.
@@ -353,7 +362,8 @@ class HomeViewModel @Inject constructor(
         // Precompute the key ONCE per item — rnd inside the comparator would be inconsistent between
         // comparisons and crash TimSort ("Comparison method violates its general contract").
         val scored = map {
-            it to (p.score(it) - p.softPenalty(it.id, it.artists.map { a -> a.id }, it.artists.map { a -> a.name }) + rnd.nextDouble() * 0.08)
+            it to (p.score(it) - p.softPenalty(it.id, it.artists.map { a -> a.id }, it.artists.map { a -> a.name }) +
+                routeTerm(it.artists.firstOrNull()?.name, it.title, it.song.albumName) + rnd.nextDouble() * 0.08)
         }.sortedByDescending { it.second }
         // Diversity re-rank (MMR-lite): keep taste order but greedily spread artists so a shelf doesn't tunnel
         // into a single artist/genre (filter-bubble). Each already-placed artist adds a penalty to its next
@@ -385,9 +395,11 @@ class HomeViewModel @Inject constructor(
         val p = tasteProfile ?: return 0.0
         return when (item) {
             is com.music.innertube.models.SongItem -> p.scoreNames(item.artists.map { it.name }, item.title) -
-                p.softPenalty(item.id, item.artists.map { it.id }, item.artists.map { it.name })
+                p.softPenalty(item.id, item.artists.map { it.id }, item.artists.map { it.name }) +
+                routeTerm(item.artists.firstOrNull()?.name, item.title, item.album?.name)
             is com.music.innertube.models.AlbumItem -> p.scoreNames(item.artists?.map { it.name } ?: emptyList(), item.title) -
-                p.softPenalty(null, item.artists?.map { it.id } ?: emptyList(), item.artists?.map { it.name } ?: emptyList())
+                p.softPenalty(null, item.artists?.map { it.id } ?: emptyList(), item.artists?.map { it.name } ?: emptyList()) +
+                routeTerm(item.artists?.firstOrNull()?.name, null, item.title)
             else -> 0.0
         }
     }

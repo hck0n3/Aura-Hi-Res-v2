@@ -2555,6 +2555,7 @@ class MusicService :
             if (lowVolumeLoudnessDelegate.isInitialized()) lowVolumeLoudness.onOutputChanged() // row 918
             speakerVolumeCap.onOutputChanged() // row 1229
             bitPerfectUsb.onAudioDevicesChanged() // row 902: a DAC plugged in
+            refreshListeningRoute(autoSession) // row 1677: the kind of output only
         }
 
         override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>?) {
@@ -2565,6 +2566,7 @@ class MusicService :
             if (lowVolumeLoudnessDelegate.isInitialized()) lowVolumeLoudness.onOutputChanged() // row 918
             speakerVolumeCap.onOutputChanged() // row 1229
             bitPerfectUsb.onAudioDevicesChanged() // row 902: unplugged → cleared
+            refreshListeningRoute(isAndroidAutoControllerConnected()) // row 1677: the kind of output only
         }
     }
 
@@ -7538,6 +7540,12 @@ class MusicService :
             }
         }.getOrDefault(iad1tya.echo.music.reco.SongChainMemory.Learned.EMPTY)
         var chainLifted = 0
+        // Row 1677 (owner 2026-12-18, «Gusto según dónde escuchas»): what the user lets play or skips on the kind of output playing now
+        // ([iad1tya.echo.music.reco.RouteTaste]). The infinite queue's own batches only; null with nothing learned (key as before).
+        val routeBias = if (!strictNoRepeat || keepOrder) null else runCatching {
+            withContext(Dispatchers.IO) { iad1tya.echo.music.reco.RouteTaste.biasNow(this@MusicService) }
+        }.getOrNull()
+        var routeNudged = 0
         // Deezer's second opinion ([iad1tya.echo.music.reco.DeezerRelated]), for the infinite queue only: what is
         // stored is read once per batch; what is missing is asked for in the background and counts from the next batch.
         // The artist the queue STARTED from, not whoever plays now: seeding from each new song walked the votes
@@ -7668,6 +7676,13 @@ class MusicService :
             val chainLift = if (m == null || offGenre || offFaith) 0.0
             else iad1tya.echo.music.reco.SongChainMemory.ranks(chained, m.id, m.artists.map { it.name })
             if (chainLift > 0.0) chainLifted++
+            // Row 1677: a nudge of at most RouteTaste.QUEUE_RANKS places; the lift shares the pull's cap and stands down like the
+            // others, the demotion never drops a song.
+            val routeLean = if (routeBias == null || m == null) 0.0
+            else routeBias.lean(m.artists.firstOrNull()?.name, m.title, m.album?.title) * iad1tya.echo.music.reco.RouteTaste.QUEUE_RANKS
+            val routeLift = if (offGenre || offFaith) 0.0 else routeLean.coerceAtLeast(0.0)
+            val routeDemotion = (-routeLean).coerceAtLeast(0.0)
+            if (routeLean != 0.0) routeNudged++
             // See [deprioritized]: dominates every other term so a sunk off-context candidate can never be
             // lifted back into the head by the pull cap or the exploration quota.
             val sunk = if (m != null && m.id in deprioritized) 1000.0 else 0.0
@@ -7686,8 +7701,8 @@ class MusicService :
             else SmartQueueFocus.term(focus, SmartQueueFocus.isKnown(m.artists.map { it.name }, p::isKnownArtist))
             // What these two bring forward shares the pull's cap: together they never move a song further than before.
             val lift = (learned.coerceAtLeast(0.0) * iad1tya.echo.music.reco.QueueOutcomes.OUTCOME_RANKS +
-                deezerVote * TailRerank.CO_REL_WEIGHT + chainLift).coerceAtMost((TailRerank.PULL_CAP - pull).coerceAtLeast(0.0))
-            val key = index.toDouble() - pull + soft + jitter + ctx + sunk + skipDemotion + versionDemotion + focusTerm -
+                deezerVote * TailRerank.CO_REL_WEIGHT + chainLift + routeLift).coerceAtMost((TailRerank.PULL_CAP - pull).coerceAtLeast(0.0))
+            val key = index.toDouble() - pull + soft + jitter + ctx + sunk + skipDemotion + versionDemotion + focusTerm + routeDemotion -
                 lift - learned.coerceAtMost(0.0) * iad1tya.echo.music.reco.QueueOutcomes.OUTCOME_RANKS
             // NO-REPEAT: "heard" is now SESSION-WIDE ([sessionPlayedIds] — everything played OR appended this
             // session), broadened beyond the last-~120 [recentSnapshot] and the ~5-min DB [playedHistory].
@@ -7733,6 +7748,10 @@ class MusicService :
         if (chainLifted > 0) {
             // Row 1676. Counts only (AGENTS.md rule 4).
             Timber.tag(TAG).i("CHAIN learned lift=%d of %d candidates", chainLifted, filtered.size)
+        }
+        if (routeBias != null) {
+            // Row 1677. The kind of output and counts only (AGENTS.md rule 4).
+            Timber.tag(TAG).i("TASTE route=%s nudged=%d of %d candidates", routeBias.route.key, routeNudged, filtered.size)
         }
         if (skipDemoted > 0 || versionDemoted > 0) {
             // Counts only (AGENTS.md rule 4): no titles, artists or ids.
@@ -10151,6 +10170,7 @@ class MusicService :
         iad1tya.echo.music.utils.PowerTimeline.log(this, if (isPlaying) "play" else "pause", playing = isPlaying)
         if (isPlaying) {
             startPeriodicPersist()
+            refreshListeningRoute(autoConnected) // row 1677: at playback start, never polled
             if ((getSystemService(POWER_SERVICE) as? android.os.PowerManager)?.isPowerSaveMode == true) {
                 // Proven contributor to BT/AA cuts on HyperOS: saver throttles network → underruns.
                 // Also pairs with ScreenOffCPUCheckKill when the OEM demotes the process.

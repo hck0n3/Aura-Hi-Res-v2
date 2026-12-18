@@ -34,6 +34,7 @@ object LearnedBackup {
         "artist_lastfm_lane",         // ArtistTagStyles
         "deezer_related",             // DeezerRelated
         "song_chain_memory",          // SongChainMemory — the songs the user puts after a song (row 1676)
+        "route_taste",                // RouteTaste — what he plays or skips per kind of output (row 1677)
     )
 
     /** Files in the owner's files dir, as `learned/<name>` in the backup. */

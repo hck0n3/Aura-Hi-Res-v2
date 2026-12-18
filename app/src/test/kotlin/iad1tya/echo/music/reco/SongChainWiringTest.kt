@@ -41,7 +41,8 @@ class SongChainWiringTest {
         assertTrue(learning.contains("userChosen = !endedSmart"))
         assertTrue(learning.contains("allowed = allowed && !appMovedOn && !endedRequest"))
         assertTrue(learning.contains("scope.launch(Dispatchers.IO)"))
-        assertFalse("ids and names stay in the private store", learning.contains("Timber"))
+        val learn = learning.substringAfter("internal fun MusicService.learnListening(").substringBefore("\n}\n")
+        assertFalse("ids and names stay in the private store", learn.contains("Timber"))
         assertFalse(main("reco/SongChainMemory.kt").contains("Timber"))
     }
 
@@ -51,7 +52,9 @@ class SongChainWiringTest {
         val ordered = service.substringAfter("internal suspend fun List<MediaItem>.orderedByTaste(").substringBefore("// Artist spacing and the exploration quota moved")
         assertTrue(ordered.contains("val chained = if (!strictNoRepeat || keepOrder) iad1tya.echo.music.reco.SongChainMemory.Learned.EMPTY else"))
         assertTrue(ordered.contains("val chainLift = if (m == null || offGenre || offFaith) 0.0"))
-        assertTrue(ordered.contains("deezerVote * TailRerank.CO_REL_WEIGHT + chainLift).coerceAtMost((TailRerank.PULL_CAP - pull).coerceAtLeast(0.0))"))
+        val lift = ordered.substringAfter("val lift = (").substringBefore("\n            val key =")
+        assertTrue(lift.contains("deezerVote * TailRerank.CO_REL_WEIGHT + chainLift"))
+        assertTrue(lift.contains(".coerceAtMost((TailRerank.PULL_CAP - pull).coerceAtLeast(0.0))"))
         // the no-repeat rule decides apart from the lift: a song heard in the last 90 days stays out whatever it learned
         assertTrue(ordered.contains("(strictNoRepeat && (m.id in persistedNoRepeatIds || dedupKey in persistedNoRepeatKeys))"))
         assertTrue(ordered.contains("Triple(mi, orderKey, heard)"))

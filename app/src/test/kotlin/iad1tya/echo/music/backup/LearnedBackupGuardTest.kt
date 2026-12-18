@@ -56,6 +56,7 @@ class LearnedBackupGuardTest {
             "artist_lastfm_lane" to "reco/ArtistTagStyles.kt",
             "deezer_related" to "reco/DeezerRelated.kt",
             "song_chain_memory" to "reco/SongChainMemory.kt",
+            "route_taste" to "reco/RouteTaste.kt",
         )
         assertEquals(sources.keys.toList(), LearnedBackup.PREFS)
         for ((name, file) in sources) {

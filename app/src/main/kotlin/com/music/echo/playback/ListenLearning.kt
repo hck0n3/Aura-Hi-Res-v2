@@ -4,10 +4,13 @@ import android.os.SystemClock
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import iad1tya.echo.music.extensions.metadata
+import iad1tya.echo.music.playback.MusicService.Companion.TAG
 import iad1tya.echo.music.reco.QuickSkipLog
+import iad1tya.echo.music.reco.RouteTaste
 import iad1tya.echo.music.reco.SongChainMemory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import timber.log.Timber
 
 /** What [learnListening] remembers between song changes. Player (main) thread only. */
 internal class ListenLearningState {
@@ -16,6 +19,9 @@ internal class ListenLearningState {
     var currentSmart = false
     var currentRequest = false
     var startedAt = 0L
+
+    /** Row 1677: the kind of output when the song playing now started. */
+    var currentRoute: RouteTaste.Route? = null
 
     /** The last song the user HEARD (an early skip after it does not replace it): X of the next pair. */
     var lastHeard: iad1tya.echo.music.models.MediaMetadata? = null
@@ -34,10 +40,12 @@ internal fun MusicService.learnListening(newItem: MediaItem?, reason: Int, allow
     val heardMs = now - s.startedAt
     val endedSmart = s.currentSmart
     val endedRequest = s.currentRequest
+    val endedRoute = s.currentRoute
     val newId = newItem?.mediaId
     s.current = newItem?.metadata
     s.currentSmart = newId != null && (newId in queueAddedIds || newId in exactStyle.gatedIds)
     s.currentRequest = QuickSkipLog.isMusicRequestContext(radioOriginContextId)
+    s.currentRoute = RouteTaste.current
     s.startedAt = now
     if (ended == null || ended.id == newId) return
     if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_AUTO &&
@@ -50,7 +58,14 @@ internal fun MusicService.learnListening(newItem: MediaItem?, reason: Int, allow
         userChosen = !endedSmart,
         allowed = allowed && !appMovedOn && !endedRequest,
     )
-    if (!step.allowed || !SongChainMemory.heard(step)) return
+    if (!step.allowed) return
+    // Row 1677: on the output it played on, a song heard to its end or skipped early (in 30 s) — any song, the queue's too.
+    val early = reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK && heardMs in 0L until SongChainMemory.MIN_HEARD_MS
+    if (endedRoute != null && (step.endedNaturally || early)) {
+        val artistName = ended.artists.firstOrNull()?.name
+        scope.launch(Dispatchers.IO) { runCatching { RouteTaste.record(this@learnListening, endedRoute, artistName, step.endedNaturally) } }
+    }
+    if (!SongChainMemory.heard(step)) return
     val x = s.lastHeard
     s.lastHeard = ended
     if (x == null || !SongChainMemory.counts(step)) return
@@ -59,4 +74,18 @@ internal fun MusicService.learnListening(newItem: MediaItem?, reason: Int, allow
     scope.launch(Dispatchers.IO) {
         runCatching { SongChainMemory.record(this@learnListening, x.id, xArtist, ended.id, yArtist?.name, yArtist?.id) }
     }
+}
+
+/**
+ * Row 1677 — reads the kind of output the music goes to ([RouteTaste.routeOf]) on an audio-device event and when playback starts;
+ * never polled. Logs the kind only (`TASTE route=car`), never a device name.
+ */
+internal fun MusicService.refreshListeningRoute(androidAuto: Boolean) {
+    val route = runCatching {
+        RouteTaste.routeOf(iad1tya.echo.music.eq.audio.OutputClassifier.detect(this), androidAuto)
+    }.getOrNull() ?: return
+    if (RouteTaste.current == route) return
+    RouteTaste.current = route
+    if (listenLearning.current != null && listenLearning.currentRoute == null) listenLearning.currentRoute = route
+    Timber.tag(TAG).i("TASTE route=%s", route.key)
 }
