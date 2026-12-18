@@ -88,21 +88,24 @@ data class DailyMix(
     val items: List<DailyDiscoverItem>
 )
 
+/** Row 1680: «Tus favoritas de [year]». */
+data class YearFavorites(val year: Int, val songs: List<Song>)
+
 /**
  * "Mix de la mañana / tarde / noche": bucket 0 = morning (5-11h), 1 = afternoon (12-18h), 2 = night. [byHour]: leaned on what
  * the user plays at those hours (row 1622, [iad1tya.echo.music.reco.TimeOfDayTaste]).
  */
-/** Row 1680: «Tus favoritas de [year]». */
-data class YearFavorites(val year: Int, val songs: List<Song>)
-
 data class TimeOfDayMix(
     val bucket: Int,
     val songs: List<Song>,
     val byHour: Boolean = false,
     /** The day of year it was built for: a restored mix leaned on the hour is kept only on that same day. */
     val day: Int = LocalDate.now().dayOfYear,
-    /** Row 1679: the name of its day-of-week + part-of-day slot; null = the old title (too few plays in the slot). */
-    val label: iad1tya.echo.music.reco.DayMixName.Label? = null,
+    /**
+     * Row 1679: its day-of-week + part-of-day slot and what is known of its songs; null = the old title (too few plays in the slot).
+     * The name is read from the songs a shelf shows ([iad1tya.echo.music.reco.DayMixName.named]).
+     */
+    val slot: iad1tya.echo.music.reco.DayMixName.Slot? = null,
 )
 
 /**
@@ -254,10 +257,6 @@ class HomeViewModel @Inject constructor(
     // read once per Inicio load ([refreshTiredSongs]); the suggestion shelves leave them out ([rested]).
     @Volatile
     private var tiredIds: Set<String> = emptySet()
-
-    // Row 1679: the name [hourFavorites] found for the songs it returned last (null: they are the hour's, not the slot's).
-    @Volatile
-    private var hourLabel: iad1tya.echo.music.reco.DayMixName.Label? = null
 
     /** Event timestamps are local wall-clock time, so they are compared with the local now. */
     private fun played48hFrom(events: List<iad1tya.echo.music.db.entities.EventWithSong>): Set<String> {
@@ -1268,7 +1267,11 @@ class HomeViewModel @Inject constructor(
      * Row 1622 (owner 2026-12-18, «Mix según la hora»): with enough of [hourSongs] (what was played at these hours,
      * [hourFavorites]) most of the mix is those; with too few, the mix is exactly as before.
      */
-    private fun buildTimeOfDayMix(hourSongs: List<Song> = emptyList(), hour: Int = java.time.LocalTime.now().hour) {
+    private fun buildTimeOfDayMix(
+        hourSongs: List<Song> = emptyList(),
+        hour: Int = java.time.LocalTime.now().hour,
+        slot: iad1tya.echo.music.reco.DayMixName.Slot? = null,
+    ) {
         val pool = (quickPicks.value.orEmpty() +
             forgottenFavorites.value.orEmpty() +
             keepListening.value.orEmpty().filterIsInstance<Song>())
@@ -1277,7 +1280,7 @@ class HomeViewModel @Inject constructor(
         val bucket = iad1tya.echo.music.reco.TimeOfDayTaste.bucketOf(hour)
         val seed = (LocalDate.now().dayOfYear * 10 + bucket).toLong()
         iad1tya.echo.music.reco.TimeOfDayTaste.mix(hourSongs, pool, seed) { it.id }?.let { songs ->
-            timeOfDayMix.value = TimeOfDayMix(bucket = bucket, songs = songs, byHour = true, label = hourLabel)
+            timeOfDayMix.value = TimeOfDayMix(bucket = bucket, songs = songs, byHour = true, slot = slot)
             return
         }
         if (pool.size < 4) return // too little history for a meaningful mix — shelf stays hidden
@@ -1287,50 +1290,75 @@ class HomeViewModel @Inject constructor(
         )
     }
 
+    /** Row 1679: what [hourFavorites] found; [weekday] and [part] only when the songs are that day-of-week slot's. */
+    private class HourFavorites(
+        val songs: List<Song>,
+        val weekday: java.time.DayOfWeek? = null,
+        val part: iad1tya.echo.music.reco.DayMixName.Part? = null,
+    )
+
+    /**
+     * Row 1679 (fresh review): the mix of [hour] from [pick]. Leaned on its day-of-week slot, it carries the slot and what is known of
+     * every song it may hold (the slot's and the whole pool's, [dayMixSlot]), read before the mix is shown, so each shelf names it from
+     * the songs it really shows ([iad1tya.echo.music.reco.DayMixName.named]). Nothing is shared between calls.
+     */
+    private suspend fun buildTimeOfDayMix(pick: HourFavorites, hour: Int) {
+        val weekday = pick.weekday
+        val part = pick.part
+        val slot = if (weekday != null && part != null) {
+            val pool = quickPicks.value.orEmpty() + forgottenFavorites.value.orEmpty() + keepListening.value.orEmpty().filterIsInstance<Song>()
+            dayMixSlot(weekday, part, (pick.songs + pool).distinctBy { it.id })
+        } else null
+        buildTimeOfDayMix(pick.songs, hour, slot)
+    }
+
     /**
      * Row 1622: the songs played most at [hour]'s part of the day over the last [iad1tya.echo.music.reco.TimeOfDayTaste.DAYS]
      * days (one read of that window of `event`, then at most [iad1tya.echo.music.reco.TimeOfDayTaste.CANDIDATES] songs by id),
      * with the same filters as the mix's pool (hidden videos, «No me gusta» / «No recomendar»). Empty with too few or on a failure.
      * Suspends on Room's own threads, never blocks the main thread. Nothing is logged.
      */
-    private suspend fun hourFavorites(hour: Int): List<Song> = try {
-        hourLabel = null
+    private suspend fun hourFavorites(hour: Int): HourFavorites = try {
         val from = iad1tya.echo.music.stats.ListeningStats.storedMillis(
             java.time.LocalDateTime.now().minusDays(iad1tya.echo.music.reco.TimeOfDayTaste.DAYS),
         )
         val plays = database.statsPlaysInRange(from, iad1tya.echo.music.stats.ListeningStats.ALL_TIME.endStored)
-        // Row 1679: this day of the week at this part of the day first, when it has enough songs; else the hour's part, as before.
+        suspend fun usable(ids: List<String>): List<Song> {
+            val byId = database.getSongsByIds(ids).associateBy { it.id }
+            return ids.mapNotNull { byId[it] }.filterVideoSongs(context.dataStore.get(HideVideoSongsKey, false)).withoutDisliked()
+                .rested("timeOfDayHour") { it.id }
+        }
+        // Row 1679: this day of the week at this part of the day first, when enough of its songs are left after the filters (fresh
+        // review: not just enough ids); else the hour's part, as before (row 1622).
         val weekday = LocalDate.now().dayOfWeek
         val part = iad1tya.echo.music.reco.DayMixName.partOf(hour)
         val slot = iad1tya.echo.music.reco.DayMixName.slotIds(plays, weekday, part)
-        val bySlot = slot.size >= iad1tya.echo.music.reco.TimeOfDayTaste.MIN_SONGS
-        val ids = if (bySlot) slot else iad1tya.echo.music.reco.TimeOfDayTaste.topIds(plays, iad1tya.echo.music.reco.TimeOfDayTaste.bucketOf(hour))
-        if (ids.size < iad1tya.echo.music.reco.TimeOfDayTaste.MIN_SONGS) {
-            emptyList()
+        val bySlot = if (slot.size >= iad1tya.echo.music.reco.TimeOfDayTaste.MIN_SONGS) {
+            usable(slot).takeIf { it.size >= iad1tya.echo.music.reco.TimeOfDayTaste.MIN_SONGS }
+        } else null
+        if (bySlot != null) {
+            HourFavorites(bySlot, weekday, part)
         } else {
-            val byId = database.getSongsByIds(ids).associateBy { it.id }
-            ids.mapNotNull { byId[it] }.filterVideoSongs(context.dataStore.get(HideVideoSongsKey, false)).withoutDisliked()
-                .rested("timeOfDayHour") { it.id }
-                .also { songs ->
-                    if (bySlot && songs.size >= iad1tya.echo.music.reco.TimeOfDayTaste.MIN_SONGS) hourLabel = dayMixLabel(weekday, part, songs)
-                }
+            val ids = iad1tya.echo.music.reco.TimeOfDayTaste.topIds(plays, iad1tya.echo.music.reco.TimeOfDayTaste.bucketOf(hour))
+            HourFavorites(if (ids.size < iad1tya.echo.music.reco.TimeOfDayTaste.MIN_SONGS) emptyList() else usable(ids))
         }
     } catch (e: kotlinx.coroutines.CancellationException) {
         throw e
     } catch (_: Exception) {
-        emptyList()
+        HourFavorites(emptyList())
     }
 
     /**
-     * Row 1679: the slot's name from what is stored about [songs] — each one's style as the smart queue reads it (its own words, the
-     * artist's learned style, the iTunes genre), its artist's faith ([iad1tya.echo.music.reco.ArtistFaith]) and the DJ transition's
-     * tempo readings ([iad1tya.echo.music.playback.DjTrackFactsStore]). Disk only, off the main thread; null on a failure. Nothing logged.
+     * Row 1679: what is stored about each of [songs] — its style as the smart queue reads it (its own words, the artist's learned
+     * style, the iTunes genre), its artist's faith ([iad1tya.echo.music.reco.ArtistFaith]) and the DJ transition's tempo readings
+     * ([iad1tya.echo.music.playback.DjTrackFactsStore]) — for the slot's name. Disk only, off the main thread; null on a failure (the
+     * mix then keeps its old title). Nothing logged.
      */
-    private suspend fun dayMixLabel(
+    private suspend fun dayMixSlot(
         weekday: java.time.DayOfWeek,
         part: iad1tya.echo.music.reco.DayMixName.Part,
         songs: List<Song>,
-    ): iad1tya.echo.music.reco.DayMixName.Label? = try {
+    ): iad1tya.echo.music.reco.DayMixName.Slot? = try {
         kotlinx.coroutines.withContext(Dispatchers.IO) {
             val genres = iad1tya.echo.music.reco.GenreCache.snapshot(context)
             val tags = iad1tya.echo.music.reco.ArtistTagStyles.snapshot(context)
@@ -1341,7 +1369,7 @@ class HomeViewModel @Inject constructor(
             val tempo = iad1tya.echo.music.playback.DjTrackFactsStore.read(
                 context.filesDir.resolve(iad1tya.echo.music.playback.DjTrackFactsStore.FILE_NAME),
             )
-            val facts = songs.map { s ->
+            val facts = songs.associate { s ->
                 val artist = s.artists.firstOrNull()?.name
                 val key = iad1tya.echo.music.reco.ArtistStyleMemory.key(artist)
                 val learned = key?.let { tags[it] } ?: iad1tya.echo.music.reco.ArtistStyleMemory.styleOf(memory, artist)
@@ -1349,14 +1377,14 @@ class HomeViewModel @Inject constructor(
                 val genre = iad1tya.echo.music.reco.GenreLane.lookupGenre(genres, artist)
                 val text = listOfNotNull(s.song.title, s.album?.title).joinToString(" ")
                 val measured = tempo[s.id]
-                iad1tya.echo.music.reco.DayMixName.SongFacts(
+                s.id to iad1tya.echo.music.reco.DayMixName.SongFacts(
                     style = iad1tya.echo.music.reco.StyleContinuity.trackStyle(text, learned, genre)
                         ?: iad1tya.echo.music.reco.MusicStyle.learnedFromGenre(genre),
                     christian = iad1tya.echo.music.reco.ArtistFaith.of(faith, lastFm, artist),
                     slow = measured != null && iad1tya.echo.music.reco.DayMixName.isSlow(measured.bpmA, measured.bpmZ),
                 )
             }
-            iad1tya.echo.music.reco.DayMixName.label(weekday, part, facts)
+            iad1tya.echo.music.reco.DayMixName.Slot(weekday, part, facts)
         }
     } catch (e: kotlinx.coroutines.CancellationException) {
         throw e
@@ -1393,6 +1421,19 @@ class HomeViewModel @Inject constructor(
                 .debounce(ON_REPEAT_REFRESH_DEBOUNCE_MS)
                 .collect { loadOnRepeat(monthPlays()) }
         }
+        // Row 1680 (fresh review): fewer listens than before (the history, or part of it, was deleted): the capsule's day cache goes
+        // and the capsule is read again, so it never shows what was deleted. One count per change, no polling.
+        viewModelScope.launch(Dispatchers.IO) {
+            var last: Int? = null
+            database.eventCount().distinctUntilChanged().collect { count ->
+                val dropped = last?.let { count < it } == true
+                last = count
+                if (dropped) {
+                    forgetTimeCapsule()
+                    loadTimeCapsule()
+                }
+            }
+        }
     }
 
     /**
@@ -1428,6 +1469,7 @@ class HomeViewModel @Inject constructor(
     private suspend fun loadTimeCapsule() {
         try {
             val today = LocalDate.now()
+            val generation = capsuleGeneration.get()
             val raw = capsuleCache?.takeIf { it.day == today } ?: run {
                 val (aFrom, aTo) = iad1tya.echo.music.reco.TimeCapsule.oneYearAgo(today)
                 val (bFrom, bTo) = iad1tya.echo.music.reco.TimeCapsule.lastYear(today)
@@ -1443,8 +1485,9 @@ class HomeViewModel @Inject constructor(
                         limit = iad1tya.echo.music.reco.TimeCapsule.FETCH,
                         toTimeStamp = iad1tya.echo.music.stats.ListeningStats.storedMillis(bTo) - 1,
                     ).first(),
-                ).also { capsuleCache = it }
+                ).also { read -> synchronized(capsuleLock) { if (capsuleGeneration.get() == generation) capsuleCache = read } }
             }
+            if (capsuleGeneration.get() != generation) return // the history was cleared meanwhile: never shown again from before
             val hide = context.dataStore.get(HideVideoSongsKey, false)
             oneYearAgo.value = iad1tya.echo.music.reco.TimeCapsule.shelf(
                 raw.oneYearAgo.filterVideoSongs(hide).withoutDisliked(), iad1tya.echo.music.reco.TimeCapsule.ONE_YEAR_MIN,
@@ -2092,6 +2135,7 @@ class HomeViewModel @Inject constructor(
         monthTop.value = emptyList() // Row 1673: no history, no «En repetición»
         oneYearAgo.value = emptyList() // Row 1680
         lastYearFavorites.value = null
+        forgetTimeCapsule() // Row 1680 (fresh review): nor refilled from the day's cache
         musicVideos.value = null
         ytmShelves.value = null
         allLocalItems.value = emptyList()
@@ -2206,6 +2250,18 @@ class HomeViewModel @Inject constructor(
 
         @Volatile
         private var capsuleCache: CapsuleCache? = null
+
+        // Row 1680 (fresh review): moves on each [forgetTimeCapsule]; a read begun before it never fills the cache or the shelves.
+        private val capsuleGeneration = java.util.concurrent.atomic.AtomicInteger()
+        private val capsuleLock = Any()
+
+        /** Row 1680 (fresh review): the listening history was cleared (or Inicio emptied for a cold start): the day's capsule goes too. */
+        fun forgetTimeCapsule() {
+            synchronized(capsuleLock) {
+                capsuleGeneration.incrementAndGet()
+                capsuleCache = null
+            }
+        }
 
         private class HomeSnapshot(
             val savedAtMs: Long,
@@ -2441,7 +2497,7 @@ class HomeViewModel @Inject constructor(
                 buildTimeOfDayMix(hour = mixHour)
                 viewModelScope.launch(Dispatchers.IO) {
                     val hourSongs = hourFavorites(mixHour)
-                    if (hourSongs.isNotEmpty()) buildTimeOfDayMix(hourSongs, mixHour)
+                    if (hourSongs.songs.isNotEmpty()) buildTimeOfDayMix(hourSongs, mixHour)
                 }
             }
         } else {

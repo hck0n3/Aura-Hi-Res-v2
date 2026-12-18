@@ -345,6 +345,8 @@ internal fun AuraBitChordSongColumns(
     modifier: Modifier = Modifier,
     /** Row 1107 (Inicio «C · Revista», phone): each column as a glass group (Radio's [auraGlassSegment] rows), a hairline between rows. */
     glass: Boolean = false,
+    /** Row 1678 (fresh review): on Inicio, the id of each row (index-aligned), so only the columns on screen count as shown. */
+    seenIds: List<String>? = null,
     itemContent: @Composable (index: Int) -> Unit,
 ) {
     if (itemCount <= 0) return
@@ -354,12 +356,17 @@ internal fun AuraBitChordSongColumns(
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val columnWidth = auraWideShelfItemWidthDp(widePane, AuraWideItem.SongColumn)?.dp ?: auraBitChordSongColumnWidth(maxWidth)
         val (listState, fling) = rememberAuraShelfFlingBehavior()
+        // Row 1678 (fresh review): on Inicio, the rows of the columns at least half on screen count as shown (no-op elsewhere).
+        val seen = if (seenIds == null) Modifier else rememberAuraHomeSeen(seenIds, { listState.isScrollInProgress }) {
+            iad1tya.echo.music.reco.HomeImpressions.pageIds(seenIds, listState.auraSeenIndexes(), AURA_BITCHORD_SONGS_PER_COLUMN)
+        }
         LazyRow(
             state = listState,
             flingBehavior = fling,
             contentPadding = PaddingValues(horizontal = AURA_BITCHORD_GUTTER),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier
+                .then(seen)
                 .fillMaxWidth()
                 .passVerticalToParent(listState)
                 .tvFocusRestorer(),

@@ -25,15 +25,17 @@ class DayMixWiringTest {
     fun `the slot comes from the same read, with the old behaviour as its fallback`() {
         val vm = main("viewmodels/HomeViewModel.kt")
         val favorites = vm.substringAfter("private suspend fun hourFavorites(hour: Int)").substringBefore("\n    }\n")
-        assertTrue(favorites.contains("hourLabel = null"))
+        // Fresh review: the slot and its songs travel together (no field shared by concurrent loads), and a slot left with too few
+        // songs after the filters falls back to the hour's part as before.
+        assertFalse(vm.contains("hourLabel"))
         assertTrue(favorites.contains("val slot = iad1tya.echo.music.reco.DayMixName.slotIds(plays, weekday, part)"))
-        assertTrue(favorites.contains("val bySlot = slot.size >= iad1tya.echo.music.reco.TimeOfDayTaste.MIN_SONGS"))
+        assertTrue(favorites.contains("usable(slot).takeIf { it.size >= iad1tya.echo.music.reco.TimeOfDayTaste.MIN_SONGS }"))
+        assertTrue(favorites.contains("HourFavorites(bySlot, weekday, part)"))
         assertTrue(favorites.contains(
-            "val ids = if (bySlot) slot else iad1tya.echo.music.reco.TimeOfDayTaste.topIds(plays, iad1tya.echo.music.reco.TimeOfDayTaste.bucketOf(hour))",
+            "val ids = iad1tya.echo.music.reco.TimeOfDayTaste.topIds(plays, iad1tya.echo.music.reco.TimeOfDayTaste.bucketOf(hour))",
         ))
-        assertTrue(favorites.contains("if (bySlot && songs.size >= iad1tya.echo.music.reco.TimeOfDayTaste.MIN_SONGS) hourLabel = dayMixLabel(weekday, part, songs)"))
-        assertTrue(vm.contains("timeOfDayMix.value = TimeOfDayMix(bucket = bucket, songs = songs, byHour = true, label = hourLabel)"))
-        val label = vm.substringAfter("private suspend fun dayMixLabel(").substringBefore("\n    }\n")
+        assertTrue(vm.contains("timeOfDayMix.value = TimeOfDayMix(bucket = bucket, songs = songs, byHour = true, slot = slot)"))
+        val label = vm.substringAfter("private suspend fun dayMixSlot(").substringBefore("\n    }\n")
         assertTrue(label.contains("kotlinx.coroutines.withContext(Dispatchers.IO)"))
         assertTrue(label.contains("iad1tya.echo.music.reco.ArtistFaith.of(faith, lastFm, artist)"))
         assertTrue(label.contains("iad1tya.echo.music.reco.DayMixName.isSlow(measured.bpmA, measured.bpmZ)"))
@@ -44,8 +46,8 @@ class DayMixWiringTest {
     @Test
     fun `the mix is a shelf of its own on the phone and the TV, and the hero says its name`() {
         val home = main("ui/newui/AuraHomeScreen.kt")
-        assertTrue(home.contains("AuraHeroKind.TIME_OF_DAY -> auraDayMixTitle(timeOfDayMix)"))
-        assertTrue(home.contains("HomeSection.DayMix -> dayMixShown = shown.claim(timeOfDayMix?.songs) { it.id }"))
+        assertTrue(home.contains("AuraHeroKind.TIME_OF_DAY -> auraDayMixTitle(timeOfDayMix, feed.heroDayMixLabel)"))
+        assertTrue(home.contains("HomeSection.DayMix -> dayMixShown = claimDayMix()"))
         assertTrue(home.contains("item(key = \"aura_day_mix\", contentType = \"aura_day_mix\") {"))
         assertTrue(home.contains("hasDayMix = !timeOfDayMix?.songs.isNullOrEmpty(),"))
         val title = home.substringAfter("internal fun auraDayMixTitle(").substringBefore("\n}\n")

@@ -13,7 +13,8 @@ import java.time.LocalDate
  * Row 1678 (owner 2026-12-18, «Inicio que no se repite: lo que te muestra muchas veces y nunca tocas va bajando»): what Inicio
  * showed and the user never touched.
  *
- * An item counts as shown once per visit to Inicio ([newVisit]) when its shelf is composed on screen ([shown]), and as touched when
+ * An item counts as shown once per visit to Inicio ([newVisit]) when at least half of it is on screen once nothing scrolls ([shown],
+ * [mostlyVisible]; fresh review: not every item of a composed shelf), and as touched when
  * it is played or opened from Inicio ([tapped]), which forgets its count. Shown at least [SINK_SHOWS] times on at least [SINK_DAYS]
  * different days and never touched, it goes to the end of its shelf ([sinkLast]); it is never removed. At most [CAP] items (the ones
  * shown longest ago leave first), in the app's private preferences (the guest keeps his own, [iad1tya.echo.music.utils.GuestProfile]),
@@ -70,6 +71,24 @@ object HomeImpressions {
         val (down, up) = items.partition { id(it) in sunk }
         return up + down
     }
+
+    /**
+     * Pure (fresh review): at least half of an item ([offset], [size] along its shelf) lies inside the shelf's viewport [[start], [end]).
+     * Only such items count as shown: a shelf's later cards or pages, off screen, never do.
+     */
+    fun mostlyVisible(offset: Int, size: Int, start: Int, end: Int): Boolean {
+        if (size <= 0) return false
+        return (minOf(offset + size, end) - maxOf(offset, start)) * 2 >= size
+    }
+
+    /** Pure (fresh review): the ids of [ids] (one per row, in order) on the visible [pages] of [pageSize] rows each. */
+    fun pageIds(ids: List<String>, pages: Collection<Int>, pageSize: Int): List<String> = pages.flatMap { page ->
+        ids.subList((page * pageSize).coerceIn(0, ids.size), ((page + 1) * pageSize).coerceIn(0, ids.size))
+    }
+
+    /** Pure (fresh review): what to count now: [seen] on screen, held by a shelf Inicio counts ([countable]), not [counted] yet. */
+    fun toCount(countable: Set<String>, seen: Set<String>, counted: Set<String>): List<String> =
+        seen.filter { it in countable && it !in counted }
 
     fun encode(e: Entry): String = "${e.shows},${e.days},${e.lastDay}"
 
@@ -128,7 +147,13 @@ object HomeImpressions {
     }
 
     /** The ids that go last now. Reads the store once per process; call off the main thread. */
-    fun sunkNow(context: Context): Set<String> = synchronized(lock) { sunk(loaded(context.applicationContext)) }
+    fun sunkNow(context: Context): Set<String> =
+        synchronized(lock) { sunk(loaded(context.applicationContext)) }.also { lastSunk = it }
+
+    /** Fresh review: the last [sunkNow], kept for the process, so Inicio's first frame on a return already orders by it. */
+    @Volatile
+    var lastSunk: Set<String> = emptySet()
+        private set
 
     private fun prefs(context: Context) = context.getSharedPreferences(
         iad1tya.echo.music.utils.GuestProfile.prefsName(PREFS), Context.MODE_PRIVATE,

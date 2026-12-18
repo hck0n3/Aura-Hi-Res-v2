@@ -7747,14 +7747,14 @@ abre la fila «Pedir música» de Inicio B (fila 1123).
 | Elemento | Dónde | Qué cambia |
 |---|---|---|
 | Orden de los estantes libres (Tus mixes, Descubre, Favoritos olvidados, En repetición, Tus podcasts, listas de la cuenta) | Inicio (teléfono, ambos diseños, y TV) | Cambia una vez al día y es el mismo todo el día. «Seguir escuchando», «Estado de ánimo y géneros», «Novedades de tus artistas», la comunidad y los estantes del feed siguen en su sitio; el estacional sigue tras «Tus mixes». Con «Orden aleatorio» encendido manda ese orden. |
-| Elementos de cada estante | Inicio (teléfono y TV) | Lo que Inicio mostró 5 veces en 3 días distintos sin que lo tocaras pasa al final de su estante (sigue ahí). Tocarlo lo devuelve a su sitio. |
+| Elementos de cada estante | Inicio (teléfono y TV) | Lo que Inicio mostró 5 veces en 3 días distintos sin que lo tocaras pasa al final de su estante (sigue ahí). Tocarlo lo devuelve a su sitio. Revisión 2026-12-18: solo cuenta lo que estuvo de verdad en pantalla (al menos la mitad, con Inicio quieto), no las tarjetas o páginas de más a la derecha; abrir o poner una lista de temporada o de la comunidad también cuenta como tocarla; al volver a Inicio ya sale en ese orden, sin recolocarse un momento después. |
 
 ## Anexo 2026-12-18 (fila 1679): mixes del día con nombre — orden del dueño (no se quitó ni se ocultó nada)
 
 | Elemento | Dónde | Qué hace |
 |---|---|---|
-| Estante **«<Día> por la <parte del día>: <estilo>»** (p. ej. «Viernes por la noche: Dembow», «Domingo por la mañana: alabanza en calma», o solo «Viernes por la noche»; nuevo) | Inicio (teléfono, ambos diseños, y TV), sección `HomeSection.DayMix` (`aura_day_mix` / `tv_day_mix`), libre en la rotación diaria | El mix según la hora, aprendido por día de la semana y parte del día; un toque pone esa canción (con su radio, como «Tu mix de…»), mantener pulsado abre su menú, «Reproducir todo» pone el mix. Se oculta si el héroe ya mostró sus canciones. Con pocas escuchas en esa casilla lleva el título de siempre («Mix de la mañana / de la tarde / de la noche»). |
-| Título del héroe cuando el héroe es el mix según la hora | Inicio (teléfono) | El mismo nombre que el estante. |
+| Estante **«<Día> por la <parte del día>: <estilo>»** (p. ej. «Viernes por la noche: Dembow», «Domingo por la mañana: alabanza en calma», o solo «Viernes por la noche»; nuevo) | Inicio (teléfono, ambos diseños, y TV), sección `HomeSection.DayMix` (`aura_day_mix` / `tv_day_mix`), libre en la rotación diaria | El mix según la hora, aprendido por día de la semana y parte del día; un toque pone esa canción (con su radio, como «Tu mix de…»), mantener pulsado abre su menú, «Reproducir todo» pone el mix. Se oculta si el héroe ya mostró sus canciones. Con pocas escuchas en esa casilla lleva el título de siempre («Mix de la mañana / de la tarde / de la noche»). Revisión 2026-12-18: el nombre sale de las canciones que el estante (o el héroe) muestra de verdad; bajo «alabanza» solo quedan las cristianas (si quedarían menos de 4, quedan todas y el título no lleva palabra). |
+| Título del héroe cuando el héroe es el mix según la hora | Inicio (teléfono y TV; revisión 2026-12-18: en la TV decía «Para ti») | El mismo nombre que el estante. |
 
 ## Anexo 2026-12-18 (fila 1680): cápsula del tiempo — orden del dueño (no se quitó ni se ocultó nada)
 

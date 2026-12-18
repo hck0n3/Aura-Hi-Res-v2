@@ -88,6 +88,7 @@ import iad1tya.echo.music.ui.newui.AuraInternetProof
 import iad1tya.echo.music.ui.newui.AuraPalette
 import iad1tya.echo.music.ui.newui.auraGroundBrush
 import iad1tya.echo.music.ui.newui.auraListArt
+import iad1tya.echo.music.ui.newui.auraSeenKeys
 import iad1tya.echo.music.ui.newui.auraListArtOver
 import iad1tya.echo.music.ui.newui.auraListArtStored
 import iad1tya.echo.music.ui.newui.rememberAuraListArtWhole
@@ -345,13 +346,17 @@ internal fun TvShelf(
                 }
             }
         }
+        val rowState = rememberLazyListState()
+        // Row 1678 (fresh review): on Inicio, the cards at least half inside the row count as shown (no-op elsewhere).
+        val seen = iad1tya.echo.music.ui.newui.rememberAuraHomeSeen(rowState, { rowState.isScrollInProgress }) { rowState.auraSeenKeys() }
         LazyRow(
-            state = rememberLazyListState(),
+            state = rowState,
             horizontalArrangement = Arrangement.spacedBy(TvSpacing.CardGap),
             // Room for the focused card's pop and outline, so neither is clipped by the row.
             contentPadding = PaddingValues(horizontal = TvSpacing.Edge, vertical = 8.dp),
             modifier = Modifier
                 .fillMaxWidth()
+                .then(seen)
                 .focusRestorer(),
             content = content,
         )

@@ -67,6 +67,27 @@ object DayMixName {
         return Label(day, part, word, praise, calm)
     }
 
+    /** Row 1679 (fresh review): a mix leaned on its slot, and what is known of each song it holds ([SongFacts] by song id). */
+    data class Slot(val day: DayOfWeek, val part: Part, val facts: Map<String, SongFacts>)
+
+    /** What a shelf shows of the mix ([songs]) and its name ([label], null = the old title). */
+    data class Named<T>(val label: Label?, val songs: List<T>)
+
+    /**
+     * Row 1679 (fresh review): the name is read from the songs the shelf really shows ([songs], after Inicio's «already shown» rule),
+     * not from the slot's own: the mix also holds songs of the pool. «alabanza» keeps only the Christian ones (the faith data's
+     * call, as the name); when that would leave fewer than [TimeOfDayTaste.MIN_SONGS], all stay and the name has no word.
+     */
+    fun <T> named(slot: Slot?, songs: List<T>, id: (T) -> String): Named<T> {
+        if (slot == null || songs.isEmpty()) return Named(null, songs)
+        val unknown = SongFacts(style = null, christian = null, slow = false)
+        val shown = label(slot.day, slot.part, songs.map { slot.facts[id(it)] ?: unknown })
+        if (!shown.praise) return Named(shown, songs)
+        val christian = songs.filter { slot.facts[id(it)]?.christian == true }
+        if (christian.size < TimeOfDayTaste.MIN_SONGS) return Named(Label(slot.day, slot.part, null, praise = false, calm = false), songs)
+        return Named(label(slot.day, slot.part, christian.map { slot.facts.getValue(id(it)) }), christian)
+    }
+
     /**
      * Measured slow by the DJ transition ([iad1tya.echo.music.playback.DjTrackFactsStore]): every reading a tempo (> 0), the two
      * readings agreeing as the DJ requires, and all below the range it calls energetic. Unmeasured (-1) or no steady beat (0): not slow.

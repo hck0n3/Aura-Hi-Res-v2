@@ -44,6 +44,7 @@ import androidx.compose.material3.carousel.HorizontalMultiBrowseCarousel
 import androidx.compose.material3.carousel.rememberCarouselState
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -63,6 +64,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
@@ -396,7 +399,8 @@ fun AuraHomeScreen(
     // the free shelves rotate by today's date, and what was shown often and never touched is read once per visit (off the main thread).
     var homeDay by remember { mutableLongStateOf(java.time.LocalDate.now().toEpochDay()) }
     var homeVisit by remember { mutableStateOf(0) }
-    var sunkIds by remember { mutableStateOf(emptySet<String>()) }
+    // Fresh review: the last set read in this process, so the first frame of a return is already in that order (no reorder after).
+    var sunkIds by remember { mutableStateOf(iad1tya.echo.music.reco.HomeImpressions.lastSunk) }
     androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
         iad1tya.echo.music.reco.HomeImpressions.newVisit()
         homeDay = java.time.LocalDate.now().toEpochDay()
@@ -408,6 +412,8 @@ fun AuraHomeScreen(
     }
     // Row 1678: a song that starts while Inicio is on screen was played from it.
     LaunchedEffect(mediaMetadata?.id) { iad1tya.echo.music.reco.HomeImpressions.tapped(context, mediaMetadata?.id) }
+    // Row 1678 (fresh review): this visit's record of what its shelves really showed (only what was on screen counts).
+    val homeSeen = remember(homeVisit) { AuraHomeSeenSink(context) { listState.isScrollInProgress } }
 
     // Owner 2026-12-03: the «Tu año en Aura» chip of the chips row, while the recap banner's window is open (hidden banner or not).
     val wrappedChipYear = rememberAuraWrappedChipYear()
@@ -684,6 +690,7 @@ fun AuraHomeScreen(
     val playSeasonalList: (YTItem) -> Unit = { item ->
         if (item is PlaylistItem) {
             ActionLog.tap(ActionId.HOME_SEASONAL)
+            iad1tya.echo.music.reco.HomeImpressions.tapped(context, item.id) // Row 1678 (fresh review)
             auraPlaySeasonalList(playerConnection, item)
         }
     }
@@ -792,7 +799,7 @@ fun AuraHomeScreen(
                     modifier = if (newHome) Modifier.padding(top = auraTopBarHeight()) else Modifier,
                 )
             },
-        ) { AuraBitChordHomeScope(enabled = newHome, phone = phoneBitChord) {
+        ) { AuraBitChordHomeScope(enabled = newHome, phone = phoneBitChord) { CompositionLocalProvider(LocalAuraHomeSeen provides homeSeen) {
             LazyColumn(
                 state = listState,
                 contentPadding = if (newHome) {
@@ -1118,7 +1125,7 @@ fun AuraHomeScreen(
                         val heroIsRecents = feed.heroKind == AuraHeroKind.RECENTS
                         val forYouTitle = when (feed.heroKind) {
                             AuraHeroKind.RECENTS -> stringResource(R.string.home_recently_played)
-                            AuraHeroKind.TIME_OF_DAY -> auraDayMixTitle(timeOfDayMix)
+                            AuraHeroKind.TIME_OF_DAY -> auraDayMixTitle(timeOfDayMix, feed.heroDayMixLabel)
                             else -> stringResource(R.string.home_for_you)
                         }
                         val distinctQuickPicks = remember(heroCarouselSongs) { heroCarouselSongs.distinctBy { it.id } }
@@ -1279,7 +1286,7 @@ fun AuraHomeScreen(
                                         AuraSectionHeader(title = stringResource(if (newHome) R.string.home_bc_listen_again else R.string.keep_listening))
                                         // Row 1055: BitChord's lead shelf (HomeScreen.kt `RecentShelf`): rows, four to a column.
                                         if (phoneBitChord) {
-                                            AuraSongPages(itemCount = listenAgain.size) { index ->
+                                            AuraSongPages(itemCount = listenAgain.size, seenIds = listenAgain.map { it.id }) { index ->
                                                 val item = listenAgain[index]
                                                 val visual = auraTypeVisual(item)
                                                 AuraSongRow(
@@ -1330,7 +1337,7 @@ fun AuraHomeScreen(
                                             val showKlLabels = klGroups.size > 1
                                             // Row 1055: BitChord's lead shelf (HomeScreen.kt `RecentShelf`): rows, four to a column.
                                             if (phoneBitChord) {
-                                                AuraSongPages(itemCount = items.size) { index ->
+                                                AuraSongPages(itemCount = items.size, seenIds = items.map { it.id }) { index ->
                                                     val item = items[index]
                                                     val visual = auraTypeVisual(item)
                                                     AuraSongRow(
@@ -1517,7 +1524,7 @@ fun AuraHomeScreen(
                                                 )
                                                 val mixSongs = mix.items.map { it.recommendation }.filterIsInstance<SongItem>()
                                                 if (newHome && mixSongs.size == mix.items.size) {
-                                                    AuraSongPages(itemCount = mixSongs.size) { index ->
+                                                    AuraSongPages(itemCount = mixSongs.size, seenIds = mixSongs.map { it.id }) { index ->
                                                         val yt = mixSongs[index]
                                                         AuraSongRow(
                                                             title = yt.title,
@@ -1703,7 +1710,7 @@ fun AuraHomeScreen(
                             feed.dayMix?.let { songs ->
                                 item(key = "aura_day_mix", contentType = "aura_day_mix") {
                                     AuraHomeShownEffect(homeVisit, songs.map { it.id })
-                                    val dayMixTitle = auraDayMixTitle(timeOfDayMix)
+                                    val dayMixTitle = auraDayMixTitle(timeOfDayMix, feed.dayMixLabel)
                                     Column(Modifier.animateItem()) {
                                         AuraSectionHeader(
                                             title = dayMixTitle,
@@ -1784,11 +1791,13 @@ fun AuraHomeScreen(
                                         }
                                         // Owner 2026-12-08: in the new design four rows a page, the rest one swipe away (as an artist's top songs).
                                         if (newHome) {
-                                            AuraSongPages(itemCount = songRows.size, itemContent = songRow)
+                                            AuraSongPages(itemCount = songRows.size, seenIds = songRows.map { it.id }, itemContent = songRow)
                                         } else {
                                             AuraRowsInColumns(
                                                 count = songRows.size,
-                                                modifier = Modifier.padding(horizontal = AuraSpacing.Gutter, vertical = AuraSpacing.SectionGap),
+                                                // Row 1678 (fresh review): the rows drawn (8 until «Ver todo»), not the whole list.
+                                                modifier = rememberAuraHomeSeen(songRows) { songRows.map { it.id } }
+                                                    .padding(horizontal = AuraSpacing.Gutter, vertical = AuraSpacing.SectionGap),
                                                 row = songRow,
                                             )
                                         }
@@ -1934,11 +1943,15 @@ fun AuraHomeScreen(
                                     AuraHomeShownEffect(homeVisit, playlists.map { it.playlist.id })
                                     Column(Modifier.animateItem()) {
                                         AuraSectionHeader(title = stringResource(R.string.from_the_community))
+                                        // Row 1678 (fresh review): the lists at least half inside the row count as shown.
+                                        val communityState = rememberLazyListState()
                                         LazyRow(
+                                            state = communityState,
                                             contentPadding = PaddingValues(horizontal = if (newHome) AURA_BITCHORD_GUTTER else AuraSpacing.Gutter),
                                             horizontalArrangement = Arrangement.spacedBy(if (newHome) 14.dp else 16.dp),
                                             modifier = Modifier
                                                 .padding(top = if (newHome) 0.dp else AuraSpacing.SectionGap, bottom = if (newHome) AURA_BITCHORD_SHELF_BOTTOM else 0.dp)
+                                                .then(rememberAuraHomeSeen(communityState, { communityState.isScrollInProgress }) { communityState.auraSeenKeys() })
                                                 .tvFocusRestorer(),
                                         ) {
                                             items(playlists, key = { it.playlist.id }) { item ->
@@ -1946,11 +1959,13 @@ fun AuraHomeScreen(
                                                     item = item,
                                                     onClick = {
                                                         ActionLog.tap(ActionId.HOME_COMMUNITY)
+                                                        iad1tya.echo.music.reco.HomeImpressions.tapped(context, item.playlist.id) // Row 1678
                                                         navController.navigate(
                                                             "online_playlist/${item.playlist.id.removePrefix("VL")}",
                                                         )
                                                     },
                                                     onSongClick = { song ->
+                                                        iad1tya.echo.music.reco.HomeImpressions.tapped(context, item.playlist.id) // Row 1678
                                                         playerConnection.playQueue(
                                                             YouTubeQueue(
                                                                 song.endpoint ?: WatchEndpoint(videoId = song.id),
@@ -2030,11 +2045,13 @@ fun AuraHomeScreen(
                                             }
                                             // Owner 2026-12-08: in the new design four rows a page, the rest one swipe away (as an artist's top songs).
                                             if (newHome) {
-                                                AuraSongPages(itemCount = songRows.size, itemContent = songRow)
+                                                AuraSongPages(itemCount = songRows.size, seenIds = songRows.map { it.id }, itemContent = songRow)
                                             } else {
                                                 AuraRowsInColumns(
                                                     count = songRows.size,
-                                                    modifier = Modifier.padding(horizontal = AuraSpacing.Gutter, vertical = AuraSpacing.SectionGap),
+                                                    // Row 1678 (fresh review): the rows drawn, once on screen.
+                                                    modifier = rememberAuraHomeSeen(songRows) { songRows.map { it.id } }
+                                                        .padding(horizontal = AuraSpacing.Gutter, vertical = AuraSpacing.SectionGap),
                                                     row = songRow,
                                                 )
                                             }
@@ -2118,7 +2135,7 @@ fun AuraHomeScreen(
                     )
                 }
             }
-        } }
+        } } }
 
         // No internet + the network home never loaded: offer to continue offline (downloads only).
         if (!isLoading && homePage == null &&
@@ -2254,6 +2271,9 @@ internal class AuraHomeFeed(
     val seasonal: List<PlaylistItem>? = null,
     /** Row 1679: the time-of-day mix as its own shelf, under its day's name. */
     val dayMix: List<Song>? = null,
+    /** Row 1679 (fresh review): the names read from the songs the hero / [dayMix] show ([iad1tya.echo.music.reco.DayMixName.named]). */
+    val heroDayMixLabel: iad1tya.echo.music.reco.DayMixName.Label? = null,
+    val dayMixLabel: iad1tya.echo.music.reco.DayMixName.Label? = null,
     /** Row 1680: «Hace un año escuchabas» and «Tus favoritas de <año pasado>». */
     val oneYearAgo: List<Song>? = null,
     val lastYearFavorites: List<Song>? = null,
@@ -2361,11 +2381,20 @@ internal fun buildAuraHomeFeed(
     shown.sunk = sunk
     shown.markAll(pins.map { it.id })
 
+    // Row 1679 (fresh review): the mix as a shelf shows it — what is not on Inicio yet, named from those songs (only Christian ones
+    // under «alabanza»), then claimed as before.
+    fun claimDayMix(): iad1tya.echo.music.reco.DayMixName.Named<Song>? {
+        val mix = timeOfDayMix ?: return null
+        val named = iad1tya.echo.music.reco.DayMixName.named(mix.slot, mix.songs.filter { it.id !in shown }.distinctBy { it.id }) { it.id }
+        return shown.claim(named.songs) { it.id }?.let { iad1tya.echo.music.reco.DayMixName.Named(named.label, it) }
+    }
+
     var heroKind = AuraHeroKind.FOR_YOU
+    var heroDayMix: iad1tya.echo.music.reco.DayMixName.Named<Song>? = null
     val heroFeed = shown.claim(ytm?.forYou) { it.id }
     val hero = heroFeed
         ?: shown.claim(quickPicks) { it.id }
-        ?: shown.claim(timeOfDayMix?.songs) { it.id }?.also { heroKind = AuraHeroKind.TIME_OF_DAY }
+        ?: claimDayMix()?.also { heroKind = AuraHeroKind.TIME_OF_DAY; heroDayMix = it }?.songs
         ?: shown.claim(aiHeroSongs) { it.id }?.also { heroKind = AuraHeroKind.AI }
         // Row 405: Inicio never opens without its hero, so the last resort shows even one or two recent songs.
         ?: shown.claim(recents, min = 1) { it.id }?.also { heroKind = AuraHeroKind.RECENTS }
@@ -2382,7 +2411,7 @@ internal fun buildAuraHomeFeed(
     var accountShown: List<PlaylistItem>? = null
     var communityShown: List<iad1tya.echo.music.viewmodels.CommunityPlaylistItem>? = null
     var seasonalShown: List<PlaylistItem>? = null
-    var dayMixShown: List<Song>? = null
+    var dayMixShown: iad1tya.echo.music.reco.DayMixName.Named<Song>? = null
     var oneYearAgoShown: List<Song>? = null
     var lastYearShown: List<Song>? = null
     val raw = HashMap<Int, List<YTItem>>()
@@ -2413,7 +2442,7 @@ internal fun buildAuraHomeFeed(
             // Claimed after every other shelf (below): it arrives late, and must not take lists from a shelf already on screen.
             HomeSection.Seasonal -> Unit
             // Row 1679: what the hero did not take of the time-of-day mix (all of it is already shown when the mix is the hero).
-            HomeSection.DayMix -> dayMixShown = shown.claim(timeOfDayMix?.songs) { it.id }
+            HomeSection.DayMix -> dayMixShown = claimDayMix()
             HomeSection.Discover -> {
                 if (!tasteDiscoverOnly) {
                     ytm?.discover.orEmpty().forEach { shelf -> shown.claim(shelf) { it.id }?.let { discoverYt += it } }
@@ -2457,7 +2486,9 @@ internal fun buildAuraHomeFeed(
         rawSections = raw,
         pins = pins,
         seasonal = seasonalShown,
-        dayMix = dayMixShown,
+        dayMix = dayMixShown?.songs,
+        heroDayMixLabel = heroDayMix?.label,
+        dayMixLabel = dayMixShown?.label,
         oneYearAgo = oneYearAgoShown,
         lastYearFavorites = lastYearShown,
     )
@@ -2468,8 +2499,12 @@ internal fun buildAuraHomeFeed(
  * or just «Viernes por la noche» when no style is clear; with too few plays in the slot, the old «Mix de la mañana / tarde / noche».
  */
 @Composable
-internal fun auraDayMixTitle(mix: iad1tya.echo.music.viewmodels.TimeOfDayMix?): String {
-    val label = mix?.label ?: return stringResource(
+internal fun auraDayMixTitle(
+    mix: iad1tya.echo.music.viewmodels.TimeOfDayMix?,
+    /** Fresh review: read from the songs the shelf shows ([AuraHomeFeed.heroDayMixLabel], [AuraHomeFeed.dayMixLabel]). */
+    label: iad1tya.echo.music.reco.DayMixName.Label?,
+): String {
+    if (label == null) return stringResource(
         when (mix?.bucket) {
             0 -> R.string.home_mix_morning
             1 -> R.string.home_mix_afternoon
@@ -2495,11 +2530,104 @@ internal fun auraDayMixTitle(mix: iad1tya.echo.music.viewmodels.TimeOfDayMix?): 
     return stringResource(R.string.home_day_mix_named, slot, if (label.calm) stringResource(R.string.home_day_mix_calm, word) else word)
 }
 
-/** Row 1678: the items of a shelf Inicio composed, counted once per [visit] (on composition, never per frame). */
+/**
+ * Row 1678: the items a counted shelf of Inicio holds, registered once per [visit] (never per frame). Fresh review: they count as
+ * shown only once the shelf reports them on screen ([rememberAuraHomeSeen]), not all of them when the shelf is composed.
+ */
 @Composable
 internal fun AuraHomeShownEffect(visit: Int, ids: List<String>) {
-    val context = LocalContext.current
-    LaunchedEffect(visit, ids) { iad1tya.echo.music.reco.HomeImpressions.shown(context, ids) }
+    val seen = LocalAuraHomeSeen.current
+    LaunchedEffect(visit, ids, seen) { seen?.countable(ids) }
+}
+
+/**
+ * Row 1678 (fresh review): what Inicio really showed in one visit. An id a counted shelf holds ([AuraHomeShownEffect]) counts once a
+ * shelf reports it on screen ([rememberAuraHomeSeen]); both sets live in memory for the visit and each id is handed once to
+ * [iad1tya.echo.music.reco.HomeImpressions], which writes once, [iad1tya.echo.music.reco.HomeImpressions.WRITE_DELAY_MS] after the
+ * last change. Main thread only.
+ */
+internal class AuraHomeSeenSink(private val context: android.content.Context, val outerScrolling: () -> Boolean) {
+    private val countable = HashSet<String>()
+    private val seen = HashSet<String>()
+    private val counted = HashSet<String>()
+
+    fun countable(ids: Collection<String>) {
+        if (countable.addAll(ids)) flush()
+    }
+
+    fun seen(ids: Collection<String>) {
+        if (seen.addAll(ids)) flush()
+    }
+
+    private fun flush() {
+        val fresh = iad1tya.echo.music.reco.HomeImpressions.toCount(countable, seen, counted)
+        if (fresh.isEmpty()) return
+        counted += fresh
+        iad1tya.echo.music.reco.HomeImpressions.shown(context, fresh)
+    }
+}
+
+/** Row 1678 (fresh review): the visit's [AuraHomeSeenSink] on Inicio (phone and TV); null anywhere else, where shelves report nothing. */
+internal val LocalAuraHomeSeen = androidx.compose.runtime.compositionLocalOf<AuraHomeSeenSink?> { null }
+
+/** Where a shelf sits: its live coordinates in a plain field (never a state written per frame), and once, that it was placed. */
+private class AuraHomeSeenPlace {
+    var coords: androidx.compose.ui.layout.LayoutCoordinates? = null
+    var placed by mutableStateOf(false)
+}
+
+/**
+ * Row 1678 (fresh review): the modifier of an Inicio shelf that reports what it really shows. [visibleIds] (the items at least half
+ * inside the shelf, [iad1tya.echo.music.reco.HomeImpressions.mostlyVisible]) is read only once nothing scrolls (neither Inicio nor the
+ * shelf, [scrolling]) and while the shelf itself is at least half on screen, so the cards off to the side and a shelf Inicio only
+ * prepared below the fold never count. Nothing per frame: it reads again when a scroll stops or what the shelf lays out changes
+ * ([key]: its content). Outside Inicio it is a plain [Modifier].
+ */
+@Composable
+internal fun rememberAuraHomeSeen(key: Any?, scrolling: () -> Boolean = { false }, visibleIds: () -> List<String>): Modifier {
+    val sink = LocalAuraHomeSeen.current ?: return Modifier
+    val place = remember { AuraHomeSeenPlace() }
+    LaunchedEffect(sink, key) {
+        snapshotFlow {
+            if (!place.placed || sink.outerScrolling() || scrolling()) {
+                null
+            } else if (place.coords?.auraHalfOnScreen() == true) visibleIds() else emptyList()
+        }.collect { ids -> if (!ids.isNullOrEmpty()) sink.seen(ids) }
+    }
+    return remember(place) {
+        Modifier.onPlaced {
+            place.coords = it
+            if (!place.placed) place.placed = true
+        }
+    }
+}
+
+/** At least half of this layout's height inside the window, after its parents' clips (Inicio's list). */
+private fun androidx.compose.ui.layout.LayoutCoordinates.auraHalfOnScreen(): Boolean {
+    if (!isAttached || size.height <= 0) return false
+    val bounds = boundsInWindow()
+    return bounds.width > 0f && bounds.height * 2 >= size.height
+}
+
+private fun androidx.compose.foundation.lazy.LazyListState.auraSeenItems(): List<androidx.compose.foundation.lazy.LazyListItemInfo> {
+    val info = layoutInfo
+    return info.visibleItemsInfo.filter {
+        iad1tya.echo.music.reco.HomeImpressions.mostlyVisible(it.offset, it.size, info.viewportStartOffset, info.viewportEndOffset)
+    }
+}
+
+/** Row 1678 (fresh review): the String keys (Inicio's shelves key their cards by id) of the items at least half inside this row. */
+internal fun androidx.compose.foundation.lazy.LazyListState.auraSeenKeys(): List<String> = auraSeenItems().mapNotNull { it.key as? String }
+
+/** Row 1678 (fresh review): the indexes of the items at least half inside this row (its pages or columns of song rows). */
+internal fun androidx.compose.foundation.lazy.LazyListState.auraSeenIndexes(): List<Int> = auraSeenItems().map { it.index }
+
+/** Row 1678 (fresh review): [auraSeenKeys] of a sideways grid (the two-row shelves). */
+internal fun androidx.compose.foundation.lazy.grid.LazyGridState.auraSeenKeys(): List<String> {
+    val info = layoutInfo
+    return info.visibleItemsInfo.filter {
+        iad1tya.echo.music.reco.HomeImpressions.mostlyVisible(it.offset.x, it.size.width, info.viewportStartOffset, info.viewportEndOffset)
+    }.mapNotNull { it.key as? String }
 }
 
 // ── Home-local pieces ─────────────────────────────────────────────────────────────────────────────
@@ -2568,7 +2696,10 @@ internal fun AuraGroupedYtItemShelves(
             val scale = baseScale * shelfBoost
             val newHomeSongs = if (newHomeScale != null && kind == AuraContentKind.Song) group.filterIsInstance<SongItem>() else null
             when {
-                newHomeSongs != null && newHomeSongs.size == group.size -> {
+                // Row 1678 (fresh review): on Inicio, the ids of its rows, so only the pages on screen count as shown.
+                newHomeSongs != null && newHomeSongs.size == group.size -> CompositionLocalProvider(
+                    LocalAuraSongPagesSeenIds provides newHomeSongs.map { it.id },
+                ) {
                     AuraSongPages(itemCount = newHomeSongs.size) { index ->
                         val song = newHomeSongs[index]
                         AuraSongRow(
@@ -2727,6 +2858,8 @@ internal fun AuraShelf(
     content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit,
 ) {
     val (listState, fling) = rememberAuraShelfFlingBehavior()
+    // Row 1678 (fresh review): on Inicio, the cards at least half inside the row count as shown (no-op elsewhere).
+    val seen = rememberAuraHomeSeen(listState, { listState.isScrollInProgress }) { listState.auraSeenKeys() }
     // Row 1025: the new design's artist page lays its shelves out as BitChord's ([LocalAuraShelfMetrics]); null = Inicio's.
     // Row 1031: the new design's Inicio too ([LocalAuraBitChordHome]), with BitChord's 26 dp under each shelf.
     val metrics = LocalAuraShelfMetrics.current ?: auraBitChordHomeShelfMetrics()
@@ -2742,6 +2875,7 @@ internal fun AuraShelf(
         modifier = modifier
             .padding(top = metrics?.top ?: AuraSpacing.SectionGap)
             .padding(bottom = bottom)
+            .then(seen)
             .passVerticalToParent(listState)
             .tvFocusRestorer(),
         content = content,
@@ -2837,7 +2971,12 @@ private fun AuraQuickPicksCarousel(
                     )
                 }
             }
+            // Row 1678 (fresh review): on Inicio, the card the carousel rests on counts as shown (no-op elsewhere).
+            val seen = rememberAuraHomeSeen(songs, { carouselState.isScrollInProgress }) {
+                listOfNotNull(songs.getOrNull(carouselState.currentItem)?.id)
+            }
             val carouselModifier = modifier
+                .then(seen)
                 .fillMaxWidth()
                 .padding(top = AuraSpacing.SectionGap)
                 .height(wideSize?.height ?: 260.dp)
@@ -3030,7 +3169,7 @@ private fun AuraHomeLocalSongPages(
     onClick: (Song) -> Unit,
     onLongClick: (Song) -> Unit,
 ) {
-    AuraSongPages(itemCount = songs.size) { index ->
+    AuraSongPages(itemCount = songs.size, seenIds = songs.map { it.id }) { index ->
         val song = songs[index]
         AuraSongRow(
             title = song.song.title,

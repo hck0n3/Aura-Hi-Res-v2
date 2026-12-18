@@ -1495,13 +1495,22 @@ private val AuraSongRowSlot = 66.dp
 private val AuraSongRowTextPad = 28.dp
 private val AuraSongDividerInset = 50.dp + AuraSpacing.RowInner
 
+/**
+ * Row 1678 (fresh review): the ids of the rows an Inicio shelf of song pages shows, for a caller that cannot pass [AuraSongPages]'s
+ * `seenIds` (the grouped shelves). Null elsewhere.
+ */
+internal val LocalAuraSongPagesSeenIds = androidx.compose.runtime.compositionLocalOf<List<String>?> { null }
+
 @Composable
 fun AuraSongPages(
     itemCount: Int,
     modifier: Modifier = Modifier,
+    /** Row 1678 (fresh review): on Inicio, the id of each row (index-aligned), so only the pages on screen count as shown. */
+    seenIds: List<String>? = null,
     itemContent: @Composable (index: Int) -> Unit,
 ) {
     if (itemCount <= 0) return
+    val rowIds = seenIds ?: LocalAuraSongPagesSeenIds.current
     // Row 1031: the new design's Inicio lays its songs out as BitChord's Recents (columns of four, 26 dp under them).
     // Row 1107 (owner 2026-12-12, «C · Revista»): on a phone each column of four is one glass group.
     if (LocalAuraBitChordHome.current) {
@@ -1509,6 +1518,7 @@ fun AuraSongPages(
             itemCount = itemCount,
             modifier = modifier.padding(bottom = AURA_BITCHORD_SHELF_BOTTOM),
             glass = auraBitChordHomePhone(),
+            seenIds = rowIds,
             itemContent = itemContent,
         )
         return
@@ -1530,6 +1540,10 @@ fun AuraSongPages(
         val peek = if (scrolls) AuraSongPagePeek else AuraSpacing.Gutter
         val pageWidth = (maxWidth - AuraSpacing.Gutter - peek - AuraSongPageGap * (perView - 1)) / perView
         val (listState, fling) = rememberAuraShelfFlingBehavior()
+        // Row 1678 (fresh review): on Inicio, the rows of the pages at least half on screen count as shown (no-op elsewhere).
+        val seen = if (rowIds == null) Modifier else rememberAuraHomeSeen(rowIds, { listState.isScrollInProgress }) {
+            iad1tya.echo.music.reco.HomeImpressions.pageIds(rowIds, listState.auraSeenIndexes(), AuraSongPageSize)
+        }
         LazyRow(
             state = listState,
             flingBehavior = fling,
@@ -1540,6 +1554,7 @@ fun AuraSongPages(
             ),
             horizontalArrangement = Arrangement.spacedBy(AuraSongPageGap),
             modifier = Modifier
+                .then(seen)
                 .fillMaxWidth()
                 .height(pageHeight + AuraSpacing.SectionGap)
                 .padding(top = AuraSpacing.SectionGap)

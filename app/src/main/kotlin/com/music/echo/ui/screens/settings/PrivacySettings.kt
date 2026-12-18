@@ -103,6 +103,8 @@ fun PrivacySettings(
                             iad1tya.echo.music.reco.SongChainMemory.clear(context)
                             // Row 1677: and what he plays or skips per kind of output.
                             iad1tya.echo.music.reco.RouteTaste.clear(context)
+                            // Row 1680 (fresh review): and Inicio's time capsule of the day, read from that history.
+                            iad1tya.echo.music.viewmodels.HomeViewModel.forgetTimeCapsule()
                         }
                     },
                 ) {

@@ -44,7 +44,8 @@ class HomeImpressionsWiringTest {
         }
         assertTrue(Regex("""AuraHomeShownEffect\(homeVisit, """).findAll(home).count() >= 14)
         val effect = home.substringAfter("internal fun AuraHomeShownEffect(").substringBefore("\n}")
-        assertTrue(effect.contains("LaunchedEffect(visit, ids) { iad1tya.echo.music.reco.HomeImpressions.shown(context, ids) }"))
+        // Fresh review: a composed shelf only registers its ids; they count once really on screen (InicioFreshReviewWiringTest).
+        assertTrue(effect.contains("LaunchedEffect(visit, ids, seen) { seen?.countable(ids) }"))
         assertFalse("never per frame", effect.contains("snapshotFlow") || effect.contains("withFrameNanos"))
     }
 

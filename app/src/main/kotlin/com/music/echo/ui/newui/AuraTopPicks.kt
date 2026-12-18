@@ -200,12 +200,17 @@ internal fun AuraTopPicksShelf(
             val deviceThrottle = rememberDeviceThrottle()
             val albumMotion = albumCanvasPref && !dataSaver && !powerSave && !deviceThrottle
             val songMotion = rememberCanvasAnimationEnabled()
+            // Row 1678 (fresh review): on Inicio, the song cards at least half inside the row count as shown (no-op elsewhere).
+            val seen = rememberAuraHomeSeen(listState, { listState.isScrollInProgress }) {
+                listState.auraSeenKeys().mapNotNull { key -> key.removePrefix("top_pick_song_").takeIf { it != key }?.substringAfter('_') }
+            }
             LazyRow(
                 state = listState,
                 flingBehavior = fling,
                 contentPadding = PaddingValues(horizontal = TopPickGutter),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 modifier = Modifier
+                    .then(seen)
                     .fillMaxWidth()
                     .passVerticalToParent(listState)
                     .tvFocusRestorer(),

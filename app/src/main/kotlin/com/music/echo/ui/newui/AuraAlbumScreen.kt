@@ -2407,6 +2407,8 @@ internal fun AuraDoubleRowShelf(
     val gap = AuraSpacing.ShelfItemGap
     val gridState = rememberLazyGridState()
     val fling = rememberSnapFlingBehavior(lazyGridState = gridState)
+    // Row 1678 (fresh review): on Inicio, the cards at least half inside the grid count as shown (no-op elsewhere).
+    val seen = rememberAuraHomeSeen(gridState, { gridState.isScrollInProgress }) { gridState.auraSeenKeys() }
     BoxWithConstraints(modifier = modifier) {
         val rows = auraShelfRows(itemCount, maxWidth, cardWidth, gap, AuraSpacing.Gutter)
         LazyHorizontalGrid(
@@ -2419,6 +2421,7 @@ internal fun AuraDoubleRowShelf(
             modifier = Modifier
                 .padding(top = AuraSpacing.SectionGap)
                 .height(rowHeight * rows + if (rows > 1) gap else 0.dp)
+                .then(seen)
                 .passVerticalToParent(gridState)
                 .tvFocusRestorer(),
             content = content,

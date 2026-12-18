@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.animation.core.tween
@@ -151,7 +152,8 @@ internal fun TvHomeScreen(
     val context = androidx.compose.ui.platform.LocalContext.current
     var homeDay by remember { mutableStateOf(java.time.LocalDate.now().toEpochDay()) }
     var homeVisit by remember { mutableStateOf(0) }
-    var sunkIds by remember { mutableStateOf(emptySet<String>()) }
+    // Fresh review: the last set read in this process, so the first frame of a return is already in that order (no reorder after).
+    var sunkIds by remember { mutableStateOf(iad1tya.echo.music.reco.HomeImpressions.lastSunk) }
     androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
         iad1tya.echo.music.reco.HomeImpressions.newVisit()
         homeDay = java.time.LocalDate.now().toEpochDay()
@@ -360,6 +362,7 @@ internal fun TvHomeScreen(
                             // Owner 2026-12-08: a list of the seasonal shelf starts playing at once; every other card opens.
                             if (key == TV_SEASONAL_KEY && yt is PlaylistItem) {
                                 ActionLog.tap(ActionId.TV_HOME_SEASONAL)
+                                iad1tya.echo.music.reco.HomeImpressions.tapped(context, yt.id) // Row 1678 (fresh review)
                                 auraPlaySeasonalList(playerConnection, yt)
                             } else {
                                 ActionLog.tap(ActionId.TV_HOME_ITEM)
@@ -399,7 +402,12 @@ internal fun TvHomeScreen(
         }
     }
 
-    val forYouTitle = stringResource(if (feed.heroKind == AuraHeroKind.RECENTS) R.string.home_recently_played else R.string.home_for_you)
+    // Row 1679 (fresh review): the hero that is the day's mix says its name, as on the phone.
+    val forYouTitle = if (feed.heroKind == AuraHeroKind.TIME_OF_DAY) {
+        iad1tya.echo.music.ui.newui.auraDayMixTitle(timeOfDayMix, feed.heroDayMixLabel)
+    } else {
+        stringResource(if (feed.heroKind == AuraHeroKind.RECENTS) R.string.home_recently_played else R.string.home_for_you)
+    }
     val likedTitle = stringResource(R.string.liked)
     val downloadedTitle = stringResource(R.string.offline)
     val topTitle = stringResource(R.string.my_top)
@@ -412,7 +420,7 @@ internal fun TvHomeScreen(
     val discoverTitle = stringResource(R.string.home_discover)
     val similarTitle = stringResource(R.string.similar_to)
     val forgottenTitle = stringResource(R.string.forgotten_favorites)
-    val dayMixTitle = iad1tya.echo.music.ui.newui.auraDayMixTitle(timeOfDayMix) // Row 1679
+    val dayMixTitle = iad1tya.echo.music.ui.newui.auraDayMixTitle(timeOfDayMix, feed.dayMixLabel) // Row 1679
     val monthTitle = stringResource(R.string.home_on_repeat)
     val oneYearAgoTitle = stringResource(R.string.home_one_year_ago) // Row 1680
     val lastYearTitle = stringResource(R.string.home_year_favorites, lastYearFavorites?.year ?: 0)
@@ -436,7 +444,9 @@ internal fun TvHomeScreen(
         // Shown while the remote is on «Tu año en Aura» or on the first row ([topKey]).
         val heroHeight = animateDpAsState(if (heroOpen) TvHomeHeroHeight else 0.dp, tween(TV_FOCUS_ENTER_MS, easing = TvEase), label = "tvHeroHeight")
         // Inicio's colour is its backdrop's own wash (row 940), never a second one from the playing cover on top of it.
-        Column(Modifier.fillMaxSize()) {
+        // Row 1678 (fresh review): only what this visit's shelves really showed counts ([AuraHomeSeenSink]).
+        val homeSeen = remember(homeVisit) { iad1tya.echo.music.ui.newui.AuraHomeSeenSink(context) { listState.isScrollInProgress } }
+        CompositionLocalProvider(iad1tya.echo.music.ui.newui.LocalAuraHomeSeen provides homeSeen) { Column(Modifier.fillMaxSize()) {
             TvHomeHero(focus, Modifier.tvFoldedHeight(TvHomeHeroHeight) { heroHeight.value })
             LazyColumn(
                 state = listState,
@@ -680,7 +690,7 @@ internal fun TvHomeScreen(
                     }
                 }
             }
-        }
+        } }
     }
 }
 
