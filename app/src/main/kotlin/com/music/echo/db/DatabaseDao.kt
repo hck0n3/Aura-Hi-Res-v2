@@ -1801,6 +1801,10 @@ interface DatabaseDao {
     @Query("SELECT * FROM artist WHERE name = :name COLLATE NOCASE AND followedByUserAt IS NOT NULL LIMIT 1")
     fun followedArtistByName(name: String): ArtistEntity?
 
+    /** Row 1666: the player's «Suscrito» for an artist the song carries without its channel id; live, channels only. */
+    @Query("SELECT id FROM artist WHERE name = :name COLLATE NOCASE AND followedByUserAt IS NOT NULL AND (id LIKE 'UC%' OR id LIKE 'MPLAUC%') ORDER BY followedByUserAt DESC LIMIT 1")
+    fun followedChannelIdByName(name: String): Flow<String?>
+
     /** Row 1003: a photo the library already has for an artist of this name, whatever its id ([iad1tya.echo.music.utils.ArtistPhotoByName]). */
     @Query("SELECT thumbnailUrl FROM artist WHERE name = :name COLLATE NOCASE AND thumbnailUrl IS NOT NULL AND thumbnailUrl != '' LIMIT 1")
     fun artistPhotoByName(name: String): String?

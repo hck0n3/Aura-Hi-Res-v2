@@ -26,12 +26,13 @@ class PlayerFollowByNameGuardTest {
         assertTrue("the player has the row 1666 lookup", start >= 0)
         val block = player.substring(start, player.indexOf("val followInFlight", start))
         assertTrue(block.contains("LaunchedEffect(mediaMetadata?.id) {"))
-        // Off the main thread, only a FOLLOWED artist of that name (never a namesake: row 646), only a channel id.
-        assertTrue(block.contains("withContext(Dispatchers.IO) { runCatching { database.followedArtistByName(artist.name)?.id }.getOrNull() }"))
-        assertTrue(block.contains("followedId != null && PlayerArtistFollow.isChannelId(followedId) && followChannelIds[key] == null"))
-        assertTrue(block.contains("followChannelIds[key] = followedId"))
+        // Live (review: the account sync can mark it followed while the song plays), only a FOLLOWED channel of that exact name
+        // (never a namesake: row 646), never over a channel the tap already resolved.
+        assertTrue(block.contains("database.followedChannelIdByName(artist.name.trim()).collect { followedId ->"))
+        assertTrue(block.contains("if (followedId != null && followChannelIds[key] == null) followChannelIds[key] = followedId"))
         val dao = main("db/DatabaseDao.kt")
-        assertTrue(dao.contains("@Query(\"SELECT * FROM artist WHERE name = :name COLLATE NOCASE AND followedByUserAt IS NOT NULL LIMIT 1\")"))
+        assertTrue(dao.contains("@Query(\"SELECT id FROM artist WHERE name = :name COLLATE NOCASE AND followedByUserAt IS NOT NULL AND (id LIKE 'UC%' OR id LIKE 'MPLAUC%') ORDER BY followedByUserAt DESC LIMIT 1\")"))
+        assertTrue(dao.contains("fun followedChannelIdByName(name: String): Flow<String?>"))
         // The chips that show it: «Suscrito» is the selected (teal) chip.
         assertTrue(player.contains("selected = followed,"))
         val parts = main("ui/newui/AuraNewDesignPlayerParts.kt")

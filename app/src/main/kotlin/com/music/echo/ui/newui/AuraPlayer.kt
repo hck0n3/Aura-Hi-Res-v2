@@ -1029,16 +1029,17 @@ private fun AuraPlayerShape(
     // The channel each artist of THIS song resolved to on a tap, so its chip then reads that channel's state.
     val followChannelIds = remember(mediaMetadata?.id) { mutableStateMapOf<String, String>() }
     // Row 1666 (owner 2026-12-18: «me salen como si no estuviera suscrito»): an artist the song carries without its channel id
-    // reads the FOLLOWED artist of exactly that name, so «Suscrito» shows (and a tap unsubscribes that channel) as on its page.
+    // reads, live, the FOLLOWED channel of exactly that name, so «Suscrito» shows (and a tap acts on that channel) as on its page,
+    // also when the account's sync marks it followed while the song plays.
     LaunchedEffect(mediaMetadata?.id) {
         val artists = mediaMetadata?.artists.orEmpty()
         for (artist in artists) {
+            if (artist.name.isBlank() || PlayerArtistFollow.isChannelId(artist.id)) continue
             val key = PlayerArtistFollow.key(artist)
-            if (followChannelIds[key] != null || PlayerArtistFollow.isChannelId(artist.id)) continue
-            if (!PlayerArtistFollow.canResolveByName(artist.name)) continue
-            val followedId = withContext(Dispatchers.IO) { runCatching { database.followedArtistByName(artist.name)?.id }.getOrNull() }
-            if (followedId != null && PlayerArtistFollow.isChannelId(followedId) && followChannelIds[key] == null) {
-                followChannelIds[key] = followedId
+            launch {
+                database.followedChannelIdByName(artist.name.trim()).collect { followedId ->
+                    if (followedId != null && followChannelIds[key] == null) followChannelIds[key] = followedId
+                }
             }
         }
     }
