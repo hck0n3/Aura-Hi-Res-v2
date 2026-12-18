@@ -12,6 +12,7 @@ Sobre la 2.0.76. Se instala encima, sin desinstalar nada, y conserva tus datos y
 - 6. **Te dice lo que entendió:** bajo la lista sale una línea como «Entendí: Salsa · 1980–1989 · sin en vivo».
 - 7. **Mi top 50 en orden:** arriba las canciones que más veces has escuchado.
 - 8. **Pantalla bloqueada:** el corazón ya no ocupa el lugar del botón «siguiente».
+- 9. **Transición DJ más a mano:** se enciende y se apaga desde el botón del altavoz del reproductor.
 
 ## Beta 2
 

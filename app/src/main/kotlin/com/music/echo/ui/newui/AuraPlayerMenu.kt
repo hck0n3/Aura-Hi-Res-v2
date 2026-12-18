@@ -1001,8 +1001,22 @@ fun androidx.compose.foundation.layout.ColumnScope.AuraPlayerOutputExtras(
     playerBottomSheetState: BottomSheetState,
     onDismiss: () -> Unit,
 ) {
+    // Owner 2026-12-18: «Transición DJ» at hand in the speaker's sheet; the same preference as Ajustes ▸ Reproductor (row 1180).
+    val (djTransition, onDjTransitionChange) = rememberPreference(iad1tya.echo.music.constants.CrossfadeDjTransitionKey, true)
+    val djLabel = stringResource(R.string.crossfade_dj_transition)
     AuraGlassSlab {
-        SlabRowsColumn { soundRows(navController, playerBottomSheetState, onDismiss) }
+        SlabRowsColumn {
+            soundRows(navController, playerBottomSheetState, onDismiss)
+            row(
+                icon = AuraIcons.Music,
+                label = djLabel,
+                iconTint = if (djTransition) AuraPalette.Teal else AuraPalette.OnGround.copy(alpha = 0.75f),
+                onClick = { onDjTransitionChange(!djTransition) },
+                trailing = {
+                    AuraSwitch(checked = djTransition, onCheckedChange = onDjTransitionChange, contentDescription = djLabel)
+                },
+            )
+        }
     }
     val pairedBy by iad1tya.echo.music.devicesync.DeviceSyncHub.pairedBy.collectAsState()
     if (pairedBy != iad1tya.echo.music.devicesync.DeviceSyncHub.PairedBy.None) {
