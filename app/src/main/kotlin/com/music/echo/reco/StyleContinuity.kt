@@ -119,7 +119,9 @@ object StyleContinuity {
             return if (c.language != null) Verdict.MATCH else Verdict.UNKNOWN
         }
         if (c.ownArtist) return Verdict.MATCH
-        val known = c.learnedStyle ?: c.genre.style
+        // Row 1670: a style learned from an unknown genre ([MusicStyle.learnedFromGenre]) judges only a context that follows a learned
+        // style too; for a context of known styles it stays what it was before, unknown.
+        val known = (c.learnedStyle ?: c.genre.style)?.takeUnless { MusicStyle.isLearned(it) && styles.none { s -> MusicStyle.isLearned(s) } }
         // Row 440 (owner 2026-10-18, smart queue): a song that arrives from a search or a community playlist of the style
         // was trusted whole — a "drum and bass" playlist added its 100 songs, intruders included. What we KNOW about its
         // artist now counts first when it plainly says another style; a parent/related style or no knowledge stays a match.

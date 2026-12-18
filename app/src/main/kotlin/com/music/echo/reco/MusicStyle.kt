@@ -394,7 +394,7 @@ object MusicStyle {
     /** Row 434: the sub-styles [id] contains ("corridos" → "tumbados"). Empty for a style that has none. */
     fun childrenOf(id: String): Set<String> = ALL.filter { it.parent == id }.map { it.id }.toSet()
 
-    fun displayName(id: String): String = NAMES[id] ?: id.replaceFirstChar { it.uppercase() }
+    fun displayName(id: String): String = NAMES[id] ?: id.removePrefix(LEARNED_PREFIX).replaceFirstChar { it.uppercase() }
 
     // Every (phrase, style) pair, LONGEST phrase first: "pop punk" must be read before "pop" and "punk",
     // and "cumbia nortena" before "norteno". A matched phrase is consumed so its words do not match again.
@@ -697,6 +697,35 @@ object MusicStyle {
             else -> NOTHING
         }
     }
+
+    /**
+     * Row 1670 (owner 2026-12-18: «si sale algo nuevo también lo reconocería?» → «Que aprenda géneros nuevos»): the id of a style
+     * Aura does not know, learned from an artist's iTunes genre that [fromGenre] cannot read and that is neither an umbrella label
+     * ([UMBRELLA_GENRE_WORDS], the Christian ones of [GenreLane.isChristianGenre]) nor a known style's name ([fromText]). Stable
+     * (the folded genre) and prefixed, so it never collides with a known id and never replaces a known style. Null otherwise.
+     */
+    fun learnedFromGenre(genre: String?): String? {
+        if (genre.isNullOrBlank()) return null
+        val info = fromGenre(genre)
+        if (info.style != null || info.family != null || GenreLane.isChristianGenre(genre) || fromText(genre) != null) return null
+        val folded = fold(genre)
+        if (folded.isBlank()) return null
+        val padded = " $folded "
+        if (UMBRELLA_GENRE_WORDS.any { padded.contains(" $it ") }) return null
+        return LEARNED_PREFIX + folded
+    }
+
+    /** Row 1670: whether [id] is a style learned by [learnedFromGenre] rather than one of [ALL]. */
+    fun isLearned(id: String?): Boolean = id != null && id.startsWith(LEARNED_PREFIX)
+
+    const val LEARNED_PREFIX = "new:"
+
+    // Row 1670: labels iTunes gives to artists of many styles (the ones [fromGenre] lists as too broad, their Spanish forms, and the
+    // Apple names [iad1tya.echo.music.utils.discovery.GenreTileArt] maps for moments and families). A genre holding one stays unknown.
+    private val UMBRELLA_GENRE_WORDS = listOf(
+        "pop", "latin", "latino", "latina", "world", "mundo", "singer", "songwriter", "cantautor", "cantautora", "cantautores",
+        "soundtrack", "film", "holiday", "christmas", "navidad", "kids", "family", "familia", "oldies", "acoustic", "fitness",
+    )
 
     /**
      * Row 605 (owner 2026-10-31, tablet: «escuchaba clásica cristiana y pasó a cristiana de niños»): children's music has no style the gate can

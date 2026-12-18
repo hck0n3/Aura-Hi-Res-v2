@@ -535,6 +535,10 @@ internal suspend fun MusicService.exactStyleFilter(
     fun styleOf(t: TrackText): String? =
         StyleContinuity.trackStyle(t.text, artistStyle(t.primary), GenreLane.lookupGenre(genres, t.primary))
 
+    // Row 1670: [styleOf], else the style learned from its artist's iTunes genre when Aura does not know that genre
+    // ([MusicStyle.learnedFromGenre]): what the queue follows and what the user's listening adds, never a lookup's reason to skip.
+    fun styleOrLearned(t: TrackText): String? = styleOf(t) ?: MusicStyle.learnedFromGenre(GenreLane.lookupGenre(genres, t.primary))
+
     // The language we can SAY about a track: its own words, else what is learned of its artist (both strong), else
     // a Spanish hint (Last.fm tags, an iTunes «Latin»/«Urbano» genre) that ranks but never excludes.
     fun languageEvidence(t: TrackText): ContextLane.LangEvidence {
@@ -588,7 +592,7 @@ internal suspend fun MusicService.exactStyleFilter(
         // of the title/album. A Christian rapper whose song titles say nothing about it made the target «not Christian», and the
         // queue drifted to secular rap (owner log 2026-10-30).
         val christianTracks = poolTexts.count { seedEvidenceChristian(it) }
-        val trackStyles = poolTexts.map { styleOf(it) }
+        val trackStyles = poolTexts.map { styleOrLearned(it) }
         // Row 459: a SHORT collection (a single, an EP) has fewer than the 3 known styles / 4 decided titles the
         // collection rules need, so its target used to be empty; the language also reads what is learned of the artists.
         val votes = poolTexts.map { languageEvidence(it) } +
@@ -613,7 +617,7 @@ internal suspend fun MusicService.exactStyleFilter(
         val t = anchor.trackText()
         val contextLanguage = ContextLane.contextLanguage(listOf(languageEvidence(t)), minDecided = 1)
         detected = StyleContinuity.Target(
-            styles = styleOf(t)?.let { setOf(it) },
+            styles = styleOrLearned(t)?.let { setOf(it) },
             language = contextLanguage.code,
             christian = seedEvidenceChristian(t),
         )
@@ -656,7 +660,7 @@ internal suspend fun MusicService.exactStyleFilter(
     // request, an override, a chip or a mood: those choose the styles. What is known of each song is read with this batch's snapshots.
     val sessionPlays = st.recentPlays.map { (m, kept, chosen) ->
         val t = m.trackText()
-        val style = styleOf(t)
+        val style = styleOrLearned(t)
         iad1tya.echo.music.reco.SessionStyle.Play(m.id, ArtistStyleMemory.key(t.primary), style, familyFor(t, style), kept, chosen)
     }
     // Row 599 (owner 2026-10-31: «la cola cambia después de las 10 canciones»): the styles that lead the queue are decided once and then kept,
@@ -963,7 +967,10 @@ internal suspend fun MusicService.exactStyleFilter(
         val t = mi.trackText()
         val textStyle = MusicStyle.fromText(t.text)
         val learned = artistStyle(t.primary)
-        val genre = MusicStyle.fromGenre(GenreLane.lookupGenre(genres, t.primary))
+        val genre = MusicStyle.fromGenre(GenreLane.lookupGenre(genres, t.primary)).let { g ->
+            // Row 1670: nothing Aura knows in the genre → the style learned from it, if any.
+            if (g.style == null && g.family == null) MusicStyle.GenreInfo(MusicStyle.learnedFromGenre(GenreLane.lookupGenre(genres, t.primary)), null) else g
+        }
         val known = textStyle ?: learned ?: genre.style
         val rejected = (!contextKids && MusicStyle.isKidsContent(t.text) && "infantil" !in target.styles.orEmpty() &&
             !t.artists.any { it.trim().lowercase() in ownArtists }) ||
@@ -1117,7 +1124,8 @@ internal suspend fun MusicService.exactStyleFilter(
             return fresh.size
         }
 
-        val styles = gateTarget.styles
+        // Row 1670: a learned style has no search of its own ([StyleContinuity.searchQuery]); a known one of the context is asked.
+        val styles = gateTarget.styles?.filterNot { MusicStyle.isLearned(it) }
         val style = when {
             styles.isNullOrEmpty() -> null
             styles.size == 1 -> styles.first()
@@ -1303,7 +1311,8 @@ internal suspend fun MusicService.exactStyleFilter(
     // iTunes genre: «Tropical», «Latin», «Salsa y Tropical»…) are asked to MusicBrainz in the background, a few per batch and per queue
     // (cached per artist, one request per second, mobile-data switch honoured). The answers judge the next batches, and the songs this
     // gate already queued that turn out to be another sub-genre leave the queue ([dropQueuedOffStyle]).
-    val sessionTarget = target.styles
+    // Row 1670: a learned style is never MusicBrainz's reason to skip the anchor, nor to ask about the fillers.
+    val sessionTarget = target.styles?.filterNotTo(HashSet()) { MusicStyle.isLearned(it) }
     // Row 1463: with the session's style still unknown, the one song the user chose (the anchor of a one-song queue) is asked first,
     // before any filler: once its artist's sub-genre is known, the anchor's style locks the session from the next batch (row 599).
     // Same gates (Data Saver, mobile data inside ensureStyles), same per-queue budget, stops when the user leaves the queue.
@@ -1444,7 +1453,8 @@ private suspend fun MusicService.dropQueuedOffStyle(generation: Int, ownArtists:
         val learned = key?.let { tags[it] } ?: ArtistStyleMemory.styleOf(memory, t.primary) ?: key?.let { tagStyles[it] }
         iad1tya.echo.music.reco.SessionStyle.Queued(
             mi.mediaId,
-            StyleContinuity.trackStyle(t.text, learned, GenreLane.lookupGenre(genres, t.primary)),
+            StyleContinuity.trackStyle(t.text, learned, GenreLane.lookupGenre(genres, t.primary))
+                ?: MusicStyle.learnedFromGenre(GenreLane.lookupGenre(genres, t.primary)),
             t.artists.any { it.trim().lowercase() in ownArtists },
         )
     }
@@ -1515,7 +1525,8 @@ private suspend fun MusicService.lockAnchorStyleAndDrop(generation: Int, anchor:
     val requested = iad1tya.echo.music.reco.RequestStyleTargets.get(radioOriginContextId)
         ?.takeIf { !it.styles.isNullOrEmpty() || it.language != null || it.era != null }
     if (queueGeneration != generation || st.chipSteered || activeMoodParams != null || requested != null) return
-    if (st.lockedStyles == null) {
+    // Row 1670: a learned style gives way to the anchor's known one.
+    if (st.lockedStyles.let { it == null || it.all { s -> MusicStyle.isLearned(s) } }) {
         val service = this
         val genres = runCatching { GenreCache.snapshot(service) }.getOrDefault(emptyMap())
         val tags = runCatching { ArtistTagStyles.snapshot(service) }.getOrDefault(emptyMap())
@@ -1524,7 +1535,7 @@ private suspend fun MusicService.lockAnchorStyleAndDrop(generation: Int, anchor:
         val key = ArtistStyleMemory.key(anchor.primary)
         val learned = key?.let { tags[it] } ?: ArtistStyleMemory.styleOf(memory, anchor.primary) ?: key?.let { tagStyles[it] }
         val style = StyleContinuity.trackStyle(anchor.text, learned, GenreLane.lookupGenre(genres, anchor.primary)) ?: return
-        st.writeFor(generation) { if (st.lockedStyles == null) st.lockedStyles = setOf(style) }
+        st.writeFor(generation) { if (st.lockedStyles.let { it == null || it.all { s -> MusicStyle.isLearned(s) } }) st.lockedStyles = setOf(style) }
     }
     if (st.gatedIds.isEmpty()) return
     dropQueuedOffStyle(generation, anchor.artists.map { it.trim().lowercase() }.toHashSet())
@@ -1784,7 +1795,7 @@ internal fun MusicService.continuationQuery(): String? {
     val language = follow?.language ?: ContextLane.languageOfText(currentMediaMetadata.value?.title)
     val christian = follow?.christian == true
     // One style per queue (the first, in a fixed order): a query that changed at every batch restarted the playlists and the search.
-    val style = follow?.applied?.sorted()?.firstOrNull()
+    val style = follow?.applied?.sorted()?.firstOrNull { !MusicStyle.isLearned(it) }
     // With neither the style nor the family known there is no search for «the same music» (a bare «música cristiana» or the
     // language's hits brings any genre): the queue goes on with YouTube's radio of the song playing instead.
     val base = StyleContinuity.searchQuery(style, language, christian)

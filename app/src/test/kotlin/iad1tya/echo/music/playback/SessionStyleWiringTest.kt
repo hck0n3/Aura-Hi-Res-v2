@@ -331,7 +331,7 @@ class SessionStyleWiringTest {
         assertFalse("no log of a name", block.contains("Timber"))
         // The learned style is read back through the artist's style, and the first styles known lock the queue (row 599).
         assertTrue(gate.contains("?: ArtistStyleMemory.key(artist)?.let { tagStyles[it] }"))
-        assertTrue(gate.contains("styles = styleOf(t)?.let { setOf(it) },"))
+        assertTrue(gate.contains("styles = styleOrLearned(t)?.let { setOf(it) },"))
     }
 
     // Row 1464: the songs admitted while the queue's styles were unknown are judged once, the moment they become known.
