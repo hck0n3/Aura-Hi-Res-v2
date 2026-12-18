@@ -119,10 +119,10 @@ fun PlayerSettings(
         CrossfadeGaplessKey,
         defaultValue = false
     )
-    // Row 1180: «Transición DJ» (default ON, same default as MusicService.crossfadeDjHint).
+    // Row 1180: «Transición DJ» (default OFF since owner 2026-12-18, same default as MusicService.crossfadeDjHint).
     val (crossfadeDj, onCrossfadeDjChange) = rememberPreference(
         iad1tya.echo.music.constants.CrossfadeDjTransitionKey,
-        defaultValue = true
+        defaultValue = false
     )
     // Row 902: «Modo Fidelidad» (Ajustes ▸ Sonido) pauses the crossfade and the soft start; both rows say so.
     val fidelityMode = iad1tya.echo.music.ui.component.rememberFidelityModeOn()

@@ -1002,7 +1002,7 @@ fun androidx.compose.foundation.layout.ColumnScope.AuraPlayerOutputExtras(
     onDismiss: () -> Unit,
 ) {
     // Owner 2026-12-18: «Transición DJ» at hand in the speaker's sheet; the same preference as Ajustes ▸ Reproductor (row 1180).
-    val (djTransition, onDjTransitionChange) = rememberPreference(iad1tya.echo.music.constants.CrossfadeDjTransitionKey, true)
+    val (djTransition, onDjTransitionChange) = rememberPreference(iad1tya.echo.music.constants.CrossfadeDjTransitionKey, false)
     val djLabel = stringResource(R.string.crossfade_dj_transition)
     AuraGlassSlab {
         SlabRowsColumn { soundRows(navController, playerBottomSheetState, onDismiss) }

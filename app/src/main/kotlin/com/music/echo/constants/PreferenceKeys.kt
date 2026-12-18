@@ -541,8 +541,10 @@ val CrossfadeGaplessKey = booleanPreferencesKey("crossfadeGapless")
 // 3 = Exponential (quick). (Matches CrossfadeMath.getGains + the PlayerSettings labels.)
 val CrossfadeCurveKey = intPreferencesKey("crossfadeCurve")
 
-/** Fila 1180 («Transición DJ»): filter sweep during the crossfade. Every read default: ON (acts only with crossfade on). */
+/** Fila 1180 («Transición DJ»): filter sweep during the crossfade. Every read default: OFF (owner 2026-12-18). */
 val CrossfadeDjTransitionKey = booleanPreferencesKey("crossfadeDjTransition")
+/** Owner 2026-12-18 («desactivada por default … para todos los usuarios en la futura actualización»): one-shot, see App. */
+val CrossfadeDjOff20261218AppliedKey = booleanPreferencesKey("crossfade_dj_off_20261218_applied")
 
 // 0.6.92 Descifrado de YouTube — wall-clock ms of the last user-initiated cipher refresh, for a light
 // UI cooldown on the "Descifrado de YouTube" settings screen. Does not affect cipher behaviour.

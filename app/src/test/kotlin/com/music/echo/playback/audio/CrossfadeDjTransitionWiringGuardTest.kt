@@ -46,7 +46,7 @@ class CrossfadeDjTransitionWiringGuardTest {
                     "                                    eqProcessor,",
             ),
         )
-        assertTrue(service.contains("it[iad1tya.echo.music.constants.CrossfadeDjTransitionKey] ?: true"))
+        assertTrue(service.contains("it[iad1tya.echo.music.constants.CrossfadeDjTransitionKey] ?: false"))
     }
 
     @Test
@@ -130,11 +130,11 @@ class CrossfadeDjTransitionWiringGuardTest {
     }
 
     @Test
-    fun `the switch is always visible next to the crossfade settings and defaults on`() {
+    fun `the switch is always visible next to the crossfade settings and defaults off`() {
         val keys = source("app/src/main/kotlin/com/music/echo/constants/PreferenceKeys.kt")
         assertEquals(1, Regex("""val CrossfadeDjTransitionKey = booleanPreferencesKey\("crossfadeDjTransition"\)""").findAll(keys).count())
         val settings = source("app/src/main/kotlin/com/music/echo/ui/screens/settings/PlayerSettings.kt")
-        assertTrue(settings.contains("iad1tya.echo.music.constants.CrossfadeDjTransitionKey,\n        defaultValue = true"))
+        assertTrue(settings.contains("iad1tya.echo.music.constants.CrossfadeDjTransitionKey,\n        defaultValue = false"))
         // Row 1360 (owner order, beta 2.0.76-beta1): it also rules every manual change with «Transición suave» off, so it is
         // reachable outside the crossfade block, right after it.
         val afterCrossfadeBlock = settings.substringAfter("onClick = { onCrossfadeGaplessChange(!crossfadeGapless) }")

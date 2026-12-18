@@ -990,7 +990,7 @@ class MusicService :
     // Row 1180: «Transición DJ» filter per player (weak keys: a released player needs no teardown). Main thread only.
     internal val playerDjFilters = java.util.WeakHashMap<Player, iad1tya.echo.music.playback.audio.CrossfadeDjFilterAudioProcessor>()
     // Row 1180: the «Transición DJ» switch (default ON), read where a fade arms the filters (main thread).
-    @Volatile internal var crossfadeDjHint: Boolean = true
+    @Volatile internal var crossfadeDjHint: Boolean = false
     // Row 1470: the professional «Transición DJ» (DjMixEngine.kt). Main thread only.
     internal val djMix = DjMixState()
     // Row 1200: the «Recuperar agudos» switch, read by each player's processor on the audio thread (per block).
@@ -4200,7 +4200,7 @@ class MusicService :
                 crossfadeDuration = duration * 1000f 
                 crossfadeGapless = gapless
             }
-        dataStore.data.map { it[iad1tya.echo.music.constants.CrossfadeDjTransitionKey] ?: true }
+        dataStore.data.map { it[iad1tya.echo.music.constants.CrossfadeDjTransitionKey] ?: false }
             .distinctUntilChanged()
             .collect(scope) { crossfadeDjHint = it } // row 1180
         // Row 1201: the sink taps feed the «Forma de onda» bar only while that style is the one selected.

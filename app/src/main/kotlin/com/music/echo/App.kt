@@ -765,6 +765,8 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
         migrateCrossfade6s20261009(settings)
         // SEPARATE, LAST WORD on the crossfade: owner 2026-12-17 — the smooth transition, 8 s, ON for everyone, once.
         migrateCrossfadeSmooth8s20261217(settings)
+        // SEPARATE: owner 2026-12-18 — «Transición DJ» OFF for everyone, once, even if saved ON.
+        migrateCrossfadeDjOff20261218(settings)
         // SEPARATE: row 799 (owner decision H16, 2026-11-24) — the glue compressor OFF once, even if saved ON.
         migrateGlueCompressorOff20261124(settings)
 
@@ -1580,6 +1582,20 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
                 it[iad1tya.echo.music.constants.CrossfadeEnabledKey] = true
                 it[iad1tya.echo.music.constants.CrossfadeDurationKey] = iad1tya.echo.music.constants.CrossfadeDefaultSeconds
                 it[iad1tya.echo.music.constants.CrossfadeSmooth8sStableAppliedKey] = true
+            }
+        }.onFailure { reportException(it) }
+    }
+
+    /**
+     * One-time (owner 2026-12-18: «La transición dj tiene que estar desactivada por default … para todos los usuarios en la futura
+     * actualización»): «Transición DJ» OFF for everyone, once. Turning it on afterwards (Ajustes or the speaker's sheet) wins.
+     */
+    private suspend fun migrateCrossfadeDjOff20261218(settings: androidx.datastore.preferences.core.Preferences) {
+        if (settings[iad1tya.echo.music.constants.CrossfadeDjOff20261218AppliedKey] == true) return
+        runCatching {
+            dataStore.edit {
+                it[iad1tya.echo.music.constants.CrossfadeDjTransitionKey] = false
+                it[iad1tya.echo.music.constants.CrossfadeDjOff20261218AppliedKey] = true
             }
         }.onFailure { reportException(it) }
     }
