@@ -104,16 +104,23 @@ class MyTasteViewModel @Inject constructor(
             )
         }
 
+        // Row 1684 review: a pin that «No me gusta» or «No recomendar» (set elsewhere) overrides weighs nothing; it is dropped so it
+        // never shows as «Fijado» nor takes one of the MAX_PINS places.
+        val stalePins = edits.pins.filter { profile.learnedArtistWeight(it.id, it.name) <= 0.0 }
+        if (stalePins.isNotEmpty()) {
+            ArtistTasteEdits.update(context) { e -> stalePins.fold(e) { acc, p -> ArtistTasteEdits.unpinned(acc, p.id, p.name) } }
+        }
+        val pins = edits.pins - stalePins.toSet()
         val candidates = runCatching { database.mostPlayedArtists(fromTimeStamp = 0L, limit = MyTaste.CANDIDATES).first() }
             .getOrDefault(emptyList())
             .map { MyTaste.Candidate(it.artist.id, it.artist.name, it.artist.thumbnailUrl) } +
             followed.map { MyTaste.Candidate(it.id, it.name, it.thumbnailUrl) } +
-            edits.pins.map { MyTaste.Candidate(it.id, it.name, null) }
+            pins.map { MyTaste.Candidate(it.id, it.name, null) }
         val weightOf: (MyTaste.Candidate) -> Double = { profile.learnedArtistWeight(it.id, it.name) }
         val artists = MyTaste.topArtists(
             candidates,
             weightOf = weightOf,
-            isPinned = { edits.isPinned(it.id, it.name) },
+            isPinned = { c -> pins.any { it.matches(c.id, c.name) } },
             isLess = { SoftDislikeRank.matches(disliked, null, listOf(it.id), listOf(it.name)) },
         )
 
@@ -189,6 +196,9 @@ class MyTasteViewModel @Inject constructor(
     fun forget(row: MyTaste.ArtistRow) {
         viewModelScope.launch(Dispatchers.IO) {
             ArtistTasteEdits.update(context) { ArtistTasteEdits.forgot(it, row.id, row.name, System.currentTimeMillis()) }
+            // Row 1684 review: the smart queue's per-artist memories forget him too (its 30-day skip ban and the learned chain).
+            iad1tya.echo.music.reco.ContinuationSkipMemory.forgive(context, iad1tya.echo.music.reco.ArtistStyleMemory.key(row.name))
+            iad1tya.echo.music.reco.SongChainMemory.forgetArtist(context, row.name)
             load()
         }
     }

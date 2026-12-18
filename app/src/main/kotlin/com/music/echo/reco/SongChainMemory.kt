@@ -177,6 +177,27 @@ object SongChainMemory {
         )
     }
 
+    /**
+     * Row 1684 review («Olvidar» in «Mi gusto»): what was learned after [artistName] and what put him after another artist. The
+     * song-level pairs stay (they are songs, not the artist). Off the main thread; one write.
+     */
+    fun forgetArtist(context: Context, artistName: String?) {
+        val artist = artistKey(artistName) ?: return
+        synchronized(lock) {
+            val p = prefs(context)
+            val editor = p.edit()
+            for ((k, v) in p.all) {
+                if (!k.startsWith(ARTIST)) continue
+                if (k == ARTIST + artist) { editor.remove(k); continue }
+                val list = decode(v as? String)
+                val kept = list.filterNot { it.key == artist }
+                if (kept.size == list.size) continue
+                if (kept.isEmpty()) editor.remove(k) else editor.putString(k, encode(kept))
+            }
+            editor.apply()
+        }
+    }
+
     /** «Borrar historial de escucha» forgets these too: they are listening history. */
     fun clear(context: Context) {
         synchronized(lock) { prefs(context).edit().clear().apply() }

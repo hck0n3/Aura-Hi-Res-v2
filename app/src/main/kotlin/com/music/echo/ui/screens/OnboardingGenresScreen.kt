@@ -86,7 +86,13 @@ fun OnboardingGenresScreen(
         navController.previousBackStackEntry?.destination?.route == iad1tya.echo.music.ui.screens.welcome.WELCOME_CONNECT_ROUTE
     }
 
+    // Row 1685 review: a quick double tap on «Continuar» ran this twice; the second navigate found no "onboarding_genres" to pop
+    // and stacked a second artist step.
+    var continuing by remember { mutableStateOf(false) }
+
     fun persistAndContinue() {
+        if (continuing) return
+        continuing = true
         scope.launch {
             context.dataStore.edit { it[OnboardingGenresKey] = selected.joinToString(",") }
             if (fromWelcome) {
