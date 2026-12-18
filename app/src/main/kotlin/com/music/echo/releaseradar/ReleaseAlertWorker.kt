@@ -18,7 +18,6 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import dagger.hilt.android.EntryPointAccessors
 import iad1tya.echo.music.R
-import iad1tya.echo.music.constants.ReleaseAlertsKey
 import iad1tya.echo.music.db.MusicDatabase
 import iad1tya.echo.music.dislike.DislikeMatch
 import iad1tya.echo.music.dislike.DislikeStore
@@ -51,7 +50,8 @@ class ReleaseAlertWorker(
     override suspend fun doWork(): Result {
         val context = applicationContext
         if (iad1tya.echo.music.utils.GuestProfile.active) return Result.success()
-        if (!enabled(context) || !canNotify(context)) return Result.success()
+        // Owner 2026-12-18: always on, no switch; only Android's own notification permission decides.
+        if (!canNotify(context)) return Result.success()
         // Fresh review (rule 7): the daily radar pass only on an unmetered network; on mobile data it announces what the weekly radar
         // and Novedades already found, so the radar's traffic stays what it was.
         if (!inputData.getBoolean(KEY_ANNOUNCE_ONLY, false) && !activeNetworkMetered(context)) {
@@ -101,9 +101,6 @@ class ReleaseAlertWorker(
         /** One announcement at a time (the daily run and a [runSoon] after a radar pass). */
         private val ANNOUNCE_LOCK = Mutex()
 
-        suspend fun enabled(context: Context): Boolean =
-            runCatching { context.dataStore.data.first()[ReleaseAlertsKey] != false }.getOrDefault(true)
-
         /** Android 13+ permission and the app's notifications switched on in the system; never asked for here. */
         fun canNotify(context: Context): Boolean =
             (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
@@ -135,7 +132,7 @@ class ReleaseAlertWorker(
 
         /** Posts the day's notification, if there is news and none went out today. Counts only in the log (rule 4). */
         suspend fun announce(context: Context): Unit = ANNOUNCE_LOCK.withLock {
-            if (iad1tya.echo.music.utils.GuestProfile.active || !enabled(context) || !canNotify(context)) return
+            if (iad1tya.echo.music.utils.GuestProfile.active || !canNotify(context)) return
             val today = LocalDate.now()
             if (ReleaseAlerts.isQuietHour(LocalDateTime.now().hour)) return deferToMorning(context)
             val prefs = context.getSharedPreferences(ReleaseAlerts.PREFS, Context.MODE_PRIVATE)

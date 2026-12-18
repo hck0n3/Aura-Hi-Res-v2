@@ -26,13 +26,14 @@ class WeeklySummaryWiringTest {
     fun `guest, switch, permission and the night are checked before anything is read`() {
         val work = worker.substringAfter("override suspend fun doWork(): Result {").substringBefore("\n    companion object")
         val guest = work.indexOf("if (iad1tya.echo.music.utils.GuestProfile.active) return Result.success()")
-        val gate = work.indexOf("if (!enabled(context) || !canNotify(context)) return Result.success()")
+        val gate = work.indexOf("if (!canNotify(context)) return Result.success()")
         val night = work.indexOf("if (WeeklySummary.isQuietHour(LocalDateTime.now().hour)) return Result.retry()")
         val read = work.indexOf("database.statsPlaysInRange(from, to)")
         assertTrue(guest in 0 until gate)
         assertTrue(gate in 0 until night)
         assertTrue(night in 0 until read)
-        assertTrue(worker.contains("context.dataStore.data.first()[WeeklySummaryKey] != false"))
+        // Owner 2026-12-18: always on, no switch (only Android's notification permission decides).
+        assertFalse(worker.contains("WeeklySummaryKey") || worker.contains("enabled(context)"))
         assertTrue(worker.contains("NotificationManagerCompat.from(context).areNotificationsEnabled()"))
         assertFalse("never asks for the permission", worker.contains("requestPermissions"))
     }
@@ -67,9 +68,8 @@ class WeeklySummaryWiringTest {
         assertTrue(main("ui/screens/NavigationBuilder.kt").contains("composable(\"stats\") {"))
         assertTrue(main("App.kt").contains("iad1tya.echo.music.stats.WeeklySummaryWorker.schedule(this)"))
         val settings = main("ui/screens/settings/ContentSettings.kt")
-        assertTrue(settings.contains("iad1tya.echo.music.constants.WeeklySummaryKey,\n        defaultValue = true"))
-        assertTrue(settings.contains("title = { Text(stringResource(R.string.weekly_summary_setting_title)) },"))
-        assertTrue(main("ui/screens/settings/SearchableSettings.kt").contains("Triple(stringResource(R.string.weekly_summary_setting_title), \"Contenido\", \"settings/content\")"))
+        assertFalse("no switch in Ajustes (owner 2026-12-18)", settings.contains("R.string.weekly_summary_setting_title"))
+        assertFalse(main("constants/PreferenceKeys.kt").contains("val WeeklySummaryKey "))
         for (dir in listOf("values", "values-es", "values-es-rUS")) {
             val xml = File(root, "app/src/main/res/$dir/strings.xml").readText()
             for (id in listOf("weekly_summary_setting_title", "weekly_summary_setting_desc", "weekly_summary_title")) {

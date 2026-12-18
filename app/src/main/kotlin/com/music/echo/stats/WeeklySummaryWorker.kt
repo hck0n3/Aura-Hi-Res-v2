@@ -21,7 +21,6 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
 import iad1tya.echo.music.R
-import iad1tya.echo.music.constants.WeeklySummaryKey
 import iad1tya.echo.music.constants.WeeklySummaryLastDayKey
 import iad1tya.echo.music.constants.statToPeriod
 import iad1tya.echo.music.db.MusicDatabase
@@ -59,7 +58,8 @@ class WeeklySummaryWorker(
     override suspend fun doWork(): Result {
         val context = applicationContext
         if (iad1tya.echo.music.utils.GuestProfile.active) return Result.success()
-        if (!enabled(context) || !canNotify(context)) return Result.success()
+        // Owner 2026-12-18: always on, no switch; only Android's own notification permission decides.
+        if (!canNotify(context)) return Result.success()
         // A run the phone held back into the night waits for the morning (one cheap retry an hour, nothing read before it).
         if (WeeklySummary.isQuietHour(LocalDateTime.now().hour)) return Result.retry()
         return try {
@@ -103,9 +103,6 @@ class WeeklySummaryWorker(
         private const val WORK_NAME = "weekly_summary"
         private const val CHANNEL_ID = "weekly_summary"
         private const val NOTIFICATION_ID = 2005
-
-        suspend fun enabled(context: Context): Boolean =
-            runCatching { context.dataStore.data.first()[WeeklySummaryKey] != false }.getOrDefault(true)
 
         /** Android 13+ permission and the app's notifications switched on in the system; never asked for here. */
         fun canNotify(context: Context): Boolean =

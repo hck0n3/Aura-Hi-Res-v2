@@ -27,12 +27,13 @@ class ReleaseAlertsWiringTest {
     fun `the daily run checks guest, switch and permission before the radar pass, then announces`() {
         val work = worker.substringAfter("override suspend fun doWork(): Result {").substringBefore("\n    companion object")
         val guest = work.indexOf("if (iad1tya.echo.music.utils.GuestProfile.active) return Result.success()")
-        val gate = work.indexOf("if (!enabled(context) || !canNotify(context)) return Result.success()")
+        val gate = work.indexOf("if (!canNotify(context)) return Result.success()")
         val pass = work.indexOf("ReleaseRadarWorker.Pass(context).run(automatic = true)")
         assertTrue(guest in 0 until gate)
         assertTrue(gate in 0 until pass)
         assertTrue(pass < work.indexOf("announce(context)"))
-        assertTrue(worker.contains("context.dataStore.data.first()[ReleaseAlertsKey] != false"))
+        // Owner 2026-12-18: always on, no switch (only Android's notification permission decides).
+        assertFalse(worker.contains("ReleaseAlertsKey") || worker.contains("enabled(context)"))
         assertTrue(worker.contains("NotificationManagerCompat.from(context).areNotificationsEnabled()"))
         assertFalse("never asks for the permission", worker.contains("requestPermissions"))
     }
@@ -41,7 +42,7 @@ class ReleaseAlertsWiringTest {
     fun `one notification a day, by day and hour, with the radar's dislikes and what Novedades shows`() {
         val announce = worker.substringAfter("suspend fun announce(context: Context): Unit = ANNOUNCE_LOCK.withLock {")
             .substringBefore("private suspend fun favoriteRank(")
-        assertTrue(announce.contains("if (iad1tya.echo.music.utils.GuestProfile.active || !enabled(context) || !canNotify(context)) return"))
+        assertTrue(announce.contains("if (iad1tya.echo.music.utils.GuestProfile.active || !canNotify(context)) return"))
         assertTrue(announce.contains("if (ReleaseAlerts.isQuietHour(LocalDateTime.now().hour)) return deferToMorning(context)")) // deferred, never dropped
         assertTrue(announce.contains("if (!ReleaseAlerts.mayPostToday(prefs.getLong(ReleaseAlerts.KEY_LAST_POSTED_DAY, Long.MIN_VALUE), today)) return"))
         assertTrue(announce.contains("ReleaseRadarRetention.visible("))
@@ -80,9 +81,8 @@ class ReleaseAlertsWiringTest {
         assertTrue(worker.contains("if (!inputData.getBoolean(KEY_ANNOUNCE_ONLY, false) && !activeNetworkMetered(context)) {"))
         assertTrue(schedule.contains("setRequiresBatteryNotLow(true)"))
         val settings = main("ui/screens/settings/ContentSettings.kt")
-        assertTrue(settings.contains("iad1tya.echo.music.constants.ReleaseAlertsKey,\n        defaultValue = true"))
-        assertTrue(settings.contains("title = { Text(stringResource(R.string.release_alerts_title)) },"))
-        assertTrue(main("ui/screens/settings/SearchableSettings.kt").contains("Triple(stringResource(R.string.release_alerts_title), \"Contenido\", \"settings/content\")"))
+        assertFalse("no switch in Ajustes (owner 2026-12-18)", settings.contains("R.string.release_alerts_title"))
+        assertFalse(main("constants/PreferenceKeys.kt").contains("val ReleaseAlertsKey "))
         assertTrue("release_alerts" in LearnedBackup.PREFS)
         for (dir in listOf("values", "values-es", "values-es-rUS")) {
             val xml = File(root, "app/src/main/res/$dir/strings.xml").readText()

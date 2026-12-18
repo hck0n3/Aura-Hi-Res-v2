@@ -300,10 +300,6 @@ fun getAllSearchableSettings(): List<Triple<String, String, String>> {
             Triple(stringResource(R.string.weekly_discovery_refresh_desc), "Contenido", "settings/content"),
             Triple(stringResource(R.string.save_followed_releases_title), "Contenido", "settings/content"),
             Triple(stringResource(R.string.save_followed_releases_desc), "Contenido", "settings/content"),
-            Triple(stringResource(R.string.release_alerts_title), "Contenido", "settings/content"),
-            Triple(stringResource(R.string.release_alerts_desc), "Contenido", "settings/content"),
-            Triple(stringResource(R.string.weekly_summary_setting_title), "Contenido", "settings/content"),
-            Triple(stringResource(R.string.weekly_summary_setting_desc), "Contenido", "settings/content"),
             // Row 1684: the «Mi gusto» row of Inicio y descubrimiento.
             Triple(stringResource(R.string.my_taste_title), "Contenido", "settings/content"),
             Triple(stringResource(R.string.my_taste_entry_desc), "Contenido", "settings/content"),

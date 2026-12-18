@@ -954,11 +954,7 @@ val WeeklyDiscoveryAttemptKey = longPreferencesKey("weeklyDiscoveryAttemptMs")
 // Row 1268 (owner 2026-12-14): «Guardar en mi Biblioteca los estrenos de los artistas que sigo», OFF by default. When it was turned
 // on (epoch ms); 0 or unset = off. Only releases the radar stores from then on are saved (ReleaseRadarWorker.Pass.saveFollowedReleases).
 val SaveFollowedReleasesSinceKey = longPreferencesKey("saveFollowedReleasesSince")
-// Row 1686 (owner 2026-12-18): «Avisos de lanzamientos», ON by default (ReleaseAlertWorker reads it as `!= false`).
-val ReleaseAlertsKey = booleanPreferencesKey("releaseAlerts")
-// Row 1687 (owner 2026-12-18): «Resumen semanal», ON by default (WeeklySummaryWorker reads it as `!= false`), and the epoch day its
-// last notice went out (at most one a week).
-val WeeklySummaryKey = booleanPreferencesKey("weeklySummary")
+// Row 1687 (owner 2026-12-18): the epoch day the «Resumen semanal» notice last went out (at most one a week).
 val WeeklySummaryLastDayKey = longPreferencesKey("weeklySummaryLastDay")
 val OpenRouterApiKey = stringPreferencesKey("openRouterApiKey")
 val AiProviderKey = stringPreferencesKey("aiProvider")
