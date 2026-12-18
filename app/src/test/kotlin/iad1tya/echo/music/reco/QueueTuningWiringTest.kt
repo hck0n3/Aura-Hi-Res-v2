@@ -59,7 +59,13 @@ class QueueTuningWiringTest {
         assertFalse("never with-vs-without", store.contains("lifts["))
         assertTrue(store.contains("iad1tya.echo.music.utils.GuestProfile.prefsName(PREFS)"))
         val reset = store.substringAfter("fun reset(").substringBefore("\n    }\n")
-        assertTrue(reset.contains("prefs(context).edit().clear().putString(KEY_WEEK, QueueHitStats.weekKey(today)).apply()"))
+        assertTrue(reset.contains("prefs(context).edit().clear().putString(KEY_WEEK, QueueHitStats.weekKey(today)).putString(KEY_RESET, now.toString()).apply()"))
+        // fourth fresh review: a closed batch never reopens, a batch from before the reset never counts, nothing closed is put back
+        val record = store.substringAfter("fun recordFirstPlay(").substringBefore("\n    }\n")
+        assertTrue(record.contains("if (!accepts(batchId, closedBefore, p.getString(KEY_RESET, null)?.toLongOrNull())) return"))
+        assertTrue(record.indexOf("return") < record.indexOf("readOpen(p)"))
+        assertTrue(record.contains("if (batchId !in ids) editor.putString(OPEN + batchId, updated.encode())"))
+        assertTrue(store.contains("closedUpTo(closedBefore, ids)?.let { editor.putString(KEY_CLOSED, it.toString()) }"))
         assertFalse("always on", store.contains("dataStore") || store.contains("Enabled"))
         assertTrue("queue_tuning" in LearnedBackup.PREFS)
     }

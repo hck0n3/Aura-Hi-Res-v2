@@ -201,7 +201,21 @@ object QueueTuning {
         return out
     }
 
+    /**
+     * Pure (fourth fresh review): whether a first-K play of batch [batchId] may count. Not a batch already closed (at or below the
+     * highest closed id [closedUpTo], so it is never reopened and counted twice; a batch made after the clock went back lands here
+     * too and is dropped), and not a batch drawn before the last «Volver a los valores de fábrica» ([resetAt], its arms were around
+     * the old multipliers).
+     */
+    fun accepts(batchId: Long, closedUpTo: Long?, resetAt: Long?): Boolean =
+        (closedUpTo == null || batchId > closedUpTo) && (resetAt == null || batchId >= resetAt)
+
+    /** Pure: the highest closed batch id after closing [ids]. */
+    fun closedUpTo(before: Long?, ids: Set<Long>): Long? = (listOfNotNull(before) + ids).maxOrNull()
+
     private const val KEY_WEEK = "adjusted_week"
+    private const val KEY_CLOSED = "closed_up_to"
+    private const val KEY_RESET = "reset_at"
     private const val AGG = "s."
     private const val OPEN = "o."
 
@@ -226,12 +240,15 @@ object QueueTuning {
             if (!k.startsWith(OPEN)) null else k.removePrefix(OPEN).toLongOrNull()?.let { id -> Open.decode(v as? String)?.let { id to it } }
         }.toMap()
 
-    /** Closes [ids]: each one's rate joins the stats in [editor]; returns the stats after. */
+    private fun closedUpTo(p: android.content.SharedPreferences): Long? = p.getString(KEY_CLOSED, null)?.toLongOrNull()
+
+    /** Closes [ids]: each one's rate joins the stats in [editor], and the closed watermark moves up; returns the stats after. */
     private fun close(
         editor: android.content.SharedPreferences.Editor,
         stats: Map<String, Agg>,
         open: Map<Long, Open>,
         ids: Set<Long>,
+        closedBefore: Long?,
     ): Map<String, Agg> {
         var s = stats
         for (id in ids) {
@@ -239,6 +256,7 @@ object QueueTuning {
             finish(o)?.let { s = addBatch(s, o.mask, it) }
             editor.remove(OPEN + id)
         }
+        closedUpTo(closedBefore, ids)?.let { editor.putString(KEY_CLOSED, it.toString()) }
         return s
     }
 
@@ -254,13 +272,18 @@ object QueueTuning {
     fun recordFirstPlay(context: Context, batchId: Long, mask: Int, hit: Boolean, now: Long = System.currentTimeMillis()) {
         synchronized(lock) {
             val p = prefs(context)
+            val closedBefore = closedUpTo(p)
+            if (!accepts(batchId, closedBefore, p.getString(KEY_RESET, null)?.toLongOrNull())) return
             val open = readOpen(p)
             val mine = open[batchId] ?: Open(mask, 0, 0, now)
             val updated = mine.copy(plays = mine.plays + 1, hits = mine.hits + if (hit) 1 else 0, lastMs = now)
-            val editor = p.edit().putString(OPEN + batchId, updated.encode())
             val all = open + (batchId to updated)
+            val ids = toClose(all, batchId, now)
+            val editor = p.edit()
+            // Never put back a batch this same edit closes.
+            if (batchId !in ids) editor.putString(OPEN + batchId, updated.encode())
             val stats = readStats(p)
-            writeStats(editor, stats, close(editor, stats, all, toClose(all, batchId, now)))
+            writeStats(editor, stats, close(editor, stats, all, ids, closedBefore))
             editor.apply()
         }
     }
@@ -281,7 +304,7 @@ object QueueTuning {
                 val editor = p.edit().putString(KEY_WEEK, week)
                 val open = readOpen(p)
                 val stats = readStats(p)
-                val closed = close(editor, stats, open, toClose(open, null, now))
+                val closed = close(editor, stats, open, toClose(open, null, now), closedUpTo(p))
                 val (next, left, looked) = weeklyCheck(m, closed)
                 m = next
                 writeStats(editor, stats, left)
@@ -298,10 +321,13 @@ object QueueTuning {
         }
     }
 
-    /** «Volver a los valores de fábrica»: every multiplier back to 1 and all evidence discarded; the next look waits for next week. */
-    fun reset(context: Context, today: LocalDate = LocalDate.now()) {
+    /**
+     * «Volver a los valores de fábrica»: every multiplier back to 1 and all evidence discarded; the next look waits for next week.
+     * Batches drawn before [now] (around the old multipliers, maybe still queued) never count afterwards ([accepts]).
+     */
+    fun reset(context: Context, today: LocalDate = LocalDate.now(), now: Long = System.currentTimeMillis()) {
         synchronized(lock) {
-            prefs(context).edit().clear().putString(KEY_WEEK, QueueHitStats.weekKey(today)).apply()
+            prefs(context).edit().clear().putString(KEY_WEEK, QueueHitStats.weekKey(today)).putString(KEY_RESET, now.toString()).apply()
             cache = null
         }
     }

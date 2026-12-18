@@ -67,6 +67,32 @@ class QueueTuningTest {
     }
 
     @Test
+    fun `a closed batch is never reopened, even after the clock went back`() {
+        var closed: Long? = null
+        assertTrue(QueueTuning.accepts(100L, closed, null))
+        val open = mapOf(100L to QueueTuning.Open(0, 2, 1, 0L), 200L to QueueTuning.Open(0, 1, 1, 0L))
+        val ids = QueueTuning.toClose(open, 200L, 1L)
+        assertEquals(setOf(100L), ids)
+        closed = QueueTuning.closedUpTo(closed, ids)
+        assertEquals(100L, closed)
+        assertFalse("a late play of the closed batch is ignored, not a new open record", QueueTuning.accepts(100L, closed, null))
+        assertTrue(QueueTuning.accepts(200L, closed, null))
+        assertFalse("a batch made after the clock went back", QueueTuning.accepts(90L, closed, null))
+        assertEquals("the watermark never goes down", 100L, QueueTuning.closedUpTo(100L, setOf(50L)))
+        assertEquals(100L, QueueTuning.closedUpTo(100L, emptySet()))
+        assertNull(QueueTuning.closedUpTo(null, emptySet()))
+    }
+
+    @Test
+    fun `batches drawn before a reset never count after it`() {
+        val resetAt = 5_000L
+        assertFalse(QueueTuning.accepts(4_999L, null, resetAt))
+        assertTrue(QueueTuning.accepts(5_000L, null, resetAt))
+        assertTrue(QueueTuning.accepts(6_000L, null, resetAt))
+        assertFalse(QueueTuning.accepts(6_000L, 6_000L, resetAt))
+    }
+
+    @Test
     fun `Welch's t, and nothing when it cannot be computed`() {
         fun agg(vararg r: Double) = r.fold(QueueTuning.Agg()) { a, x -> a.plus(x) }
         assertEquals(0.0, QueueTuning.welchT(agg(0.5), agg(0.1, 0.2)), 0.0)
