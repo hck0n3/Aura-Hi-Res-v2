@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.music.innertube.YouTube
@@ -28,7 +29,15 @@ import com.music.innertube.models.ArtistItem
 import com.music.innertube.models.SongItem
 import com.music.innertube.models.YTItem
 import com.music.innertube.models.filterExplicit
+import com.music.innertube.models.filterVideoSongs
+import iad1tya.echo.music.LocalDatabase
 import iad1tya.echo.music.constants.HideExplicitKey
+import iad1tya.echo.music.constants.HideVideoSongsKey
+import iad1tya.echo.music.dislike.DislikeMatch
+import iad1tya.echo.music.dislike.DislikeStore
+import iad1tya.echo.music.dislike.DislikeStoreEntryPoint
+import iad1tya.echo.music.releaseradar.dislikedArtistNames
+import iad1tya.echo.music.utils.UnavailableSongs
 import iad1tya.echo.music.playlistimport.MusicRequestTypeAhead
 import iad1tya.echo.music.utils.rememberPreference
 import kotlinx.coroutines.Dispatchers
@@ -41,34 +50,50 @@ private const val TYPE_AHEAD_ROWS = 5
 
 /**
  * Owner 2026-12-18: «Pedir música» suggests ARTISTS and SONGS for the name being typed ([MusicRequestTypeAhead]), from the same
- * YouTube suggestions as the normal search. A tap puts the name in the text (a song as «Título de Artista») and the context
- * can follow. Nothing is asked while no name is being typed; nothing is logged.
+ * YouTube suggestions and filters as the normal search (explicit, video songs, unplayable, artists marked «No recomendar»).
+ * [candidates] are tried most specific first; the first that names something is shown, and the rows stay while the next letter
+ * is looked up. A tap puts the name in the text (a song as «Título de Artista») and the context can follow. Nothing is asked
+ * while no name is being typed; nothing is logged.
  */
 @Composable
 internal fun AuraMusicRequestTypeAhead(
-    fragment: MusicRequestTypeAhead.Fragment?,
+    candidates: List<MusicRequestTypeAhead.Fragment>,
     onPick: (MusicRequestTypeAhead.Fragment, String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
+    val database = LocalDatabase.current
     val hideExplicit by rememberPreference(HideExplicitKey, false)
-    var shown by remember { mutableStateOf<Pair<String, List<YTItem>>?>(null) }
-    LaunchedEffect(fragment?.text, hideExplicit) {
-        val query = fragment?.text
-        if (query == null) {
+    val hideVideoSongs by rememberPreference(HideVideoSongsKey, false)
+    var shown by remember { mutableStateOf<Pair<MusicRequestTypeAhead.Fragment, List<YTItem>>?>(null) }
+    LaunchedEffect(candidates, hideExplicit, hideVideoSongs) {
+        if (candidates.isEmpty()) {
             shown = null
             return@LaunchedEffect
         }
         delay(TYPE_AHEAD_WAIT_MS)
-        val items = withContext(Dispatchers.IO) {
-            YouTube.searchSuggestions(query).getOrNull()?.recommendedItems.orEmpty()
+        val found = withContext(Dispatchers.IO) {
+            val disliked = runCatching { DislikeStoreEntryPoint.get(context).snapshot() }.getOrDefault(DislikeStore.Disliked())
+            val names = if (disliked.artists.isEmpty()) emptySet() else runCatching { dislikedArtistNames(database, disliked) }.getOrDefault(emptySet())
+            candidates.firstNotNullOfOrNull { f ->
+                YouTube.searchSuggestions(f.text).getOrNull()?.recommendedItems.orEmpty()
+                    .asSequence()
+                    .filter { it is ArtistItem || it is SongItem }
+                    .distinctBy { it.id }
+                    .filterNot { DislikeMatch.byDislikedArtist(disliked, it, names) }
+                    .toList()
+                    .filterExplicit(hideExplicit)
+                    .filterVideoSongs(hideVideoSongs)
+                    .let { UnavailableSongs.playableOnly(it) }
+                    .take(TYPE_AHEAD_ROWS)
+                    .takeIf { it.isNotEmpty() }
+                    ?.let { f to it }
+            }
         }
-            .filterExplicit(hideExplicit)
-            .filter { it is ArtistItem || it is SongItem }
-            .take(TYPE_AHEAD_ROWS)
-        shown = query to items
+        shown = found
     }
-    val f = fragment ?: return
-    val items = shown?.takeIf { it.first == f.text }?.second.orEmpty()
+    if (candidates.isEmpty()) return
+    val (f, items) = shown ?: return
     if (items.isEmpty()) return
     Column(
         modifier = modifier

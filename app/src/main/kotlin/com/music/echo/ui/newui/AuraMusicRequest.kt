@@ -406,6 +406,8 @@ private fun AuraMusicRequestSheetBody(
     val fieldInteraction = remember { MutableInteractionSource() }
     val fieldFocused by fieldInteraction.collectIsFocusedAsState()
     LaunchedEffect(fieldFocused) { if (!fieldFocused) tvEditing = false }
+    // A request sent: its text is no longer being typed, so no suggestion comes back for it with the result.
+    LaunchedEffect(working) { if (working) promptTyped = androidx.compose.ui.text.input.TextFieldValue("") }
     val tvToMic: () -> Unit = {
         if (tvMicFocus != null) {
             tvEditing = false
@@ -576,10 +578,11 @@ private fun AuraMusicRequestSheetBody(
         }
         if (!tv) {
             AuraMusicRequestTypeAhead(
-                fragment = if (working || promptValue.selection.end != prompt.length) {
-                    null
+                // Only for what is typed: the field in use, the text the keyboard left (not an idea, the voice or a pick).
+                candidates = if (working || !fieldFocused || promptTyped.text != prompt || promptValue.selection.end != prompt.length) {
+                    emptyList()
                 } else {
-                    iad1tya.echo.music.playlistimport.MusicRequestTypeAhead.fragment(
+                    iad1tya.echo.music.playlistimport.MusicRequestTypeAhead.candidates(
                         prompt,
                         if (typeAheadPicked.isNotEmpty() && prompt.startsWith(typeAheadPicked)) typeAheadPicked.length else 0,
                     )

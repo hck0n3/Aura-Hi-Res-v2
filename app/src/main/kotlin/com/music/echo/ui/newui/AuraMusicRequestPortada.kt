@@ -66,6 +66,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
@@ -148,6 +149,9 @@ internal fun AuraMusicRequestPortadaPage(
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     val focusManager = LocalFocusManager.current
     LaunchedEffect(last?.contextId) { if (last != null) focusManager.clearFocus() }
+    var fieldFocused by remember { mutableStateOf(false) }
+    // A request sent: its text is no longer being typed, so no suggestion comes back for it with the result.
+    LaunchedEffect(working) { if (working) promptTyped = androidx.compose.ui.text.input.TextFieldValue("") }
 
     val send: (String) -> Unit = { text ->
         if (text.isNotBlank() && !working) {
@@ -186,17 +190,18 @@ internal fun AuraMusicRequestPortadaPage(
 
     val field: @Composable () -> Unit = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            val typeAheadFragment = if (working || promptValue.selection.end != prompt.length) {
-                null
+            // Only for what is typed: the field in use, the text the keyboard left (not an idea, the voice or a pick).
+            val typeAheadCandidates = if (working || !fieldFocused || promptTyped.text != prompt || promptValue.selection.end != prompt.length) {
+                emptyList()
             } else {
-                iad1tya.echo.music.playlistimport.MusicRequestTypeAhead.fragment(
+                iad1tya.echo.music.playlistimport.MusicRequestTypeAhead.candidates(
                     prompt,
                     if (typeAheadPicked.isNotEmpty() && prompt.startsWith(typeAheadPicked)) typeAheadPicked.length else 0,
                 )
             }
             val typeAhead: @Composable () -> Unit = {
                 AuraMusicRequestTypeAhead(
-                    fragment = typeAheadFragment,
+                    candidates = typeAheadCandidates,
                     onPick = { fragment, name ->
                         val text = iad1tya.echo.music.playlistimport.MusicRequestTypeAhead.insert(prompt, fragment, name)
                         prompt = text
@@ -217,6 +222,7 @@ internal fun AuraMusicRequestPortadaPage(
                 listening = voice.active,
                 onVoice = { ActionLog.tap(ActionId.REQ_VOICE); voice.launch() },
                 onSend = { send(prompt) },
+                onFocusChange = { fieldFocused = it },
             )
             if (!docked) typeAhead()
             // «No encontré nada para eso…» under the field.
@@ -523,6 +529,7 @@ private fun AuraRequestPortadaField(
     listening: Boolean,
     onVoice: () -> Unit,
     onSend: () -> Unit,
+    onFocusChange: (Boolean) -> Unit = {},
 ) {
     val canSend = prompt.isNotBlank() && !working
     Row(
@@ -563,7 +570,8 @@ private fun AuraRequestPortadaField(
             ),
             modifier = Modifier
                 .weight(1f)
-                .focusRequester(focus),
+                .focusRequester(focus)
+                .onFocusChanged { onFocusChange(it.isFocused) },
         )
         AuraIconButton(
             icon = AuraIcons.Mic,
