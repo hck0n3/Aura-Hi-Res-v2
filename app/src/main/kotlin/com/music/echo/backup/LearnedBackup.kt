@@ -44,8 +44,11 @@ object LearnedBackup {
 
     const val FILES_ENTRY_DIR = "learned"
 
-    /** Under the app's data dir, outside every folder Android's own backup copies. */
-    const val PENDING_DIR = "pending_learned_restore"
+    /**
+     * Under the app's data dir, inside `no_backup` (Android's `noBackupFilesDir`), which Google's cloud backup and device transfer
+     * never copy (review 2026-12-18: a staging folder left behind elsewhere would carry these stores past HALLAZGO-016's exclusions).
+     */
+    const val PENDING_DIR = "no_backup/pending_learned_restore"
 
     private const val PREFS_SUB = "shared_prefs"
     private const val FILES_SUB = "files"
@@ -100,9 +103,17 @@ object LearnedBackup {
                 if (f.isFile && f.name in allowed) {
                     val ok = runCatching {
                         dest.mkdirs()
-                        // Android reloads a preference from a leftover `<name>.xml.bak` in place of the file itself.
-                        if (sub == PREFS_SUB) File(dest, f.name + ".bak").delete()
-                        f.copyTo(File(dest, f.name), overwrite = true)
+                        // Review 2026-12-18: copied next to the store first and swapped in by a rename, so a copy cut short (a full
+                        // disk) leaves the store as it was instead of a half-written one.
+                        val temp = File(dest, f.name + ".restore.tmp")
+                        try {
+                            f.copyTo(temp, overwrite = true)
+                            // Android reloads a preference from a leftover `<name>.xml.bak` in place of the file itself.
+                            if (sub == PREFS_SUB) File(dest, f.name + ".bak").delete()
+                            if (!temp.renameTo(File(dest, f.name))) throw java.io.IOException("rename failed")
+                        } finally {
+                            temp.delete()
+                        }
                     }.isSuccess
                     if (ok) applied++
                 }

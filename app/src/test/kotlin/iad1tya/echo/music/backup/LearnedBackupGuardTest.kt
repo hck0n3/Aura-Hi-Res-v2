@@ -189,4 +189,25 @@ class LearnedBackupGuardTest {
             assertFalse(rules, xml.contains("pending_learned_restore") || xml.contains("<include"))
         }
     }
+
+    /** Review 2026-12-18: the staging folder is never copied by Google, a cut copy never breaks a store, a mid-write pref is read whole. */
+    @Test
+    fun `the staged stores stay out of Google's backup and land whole`() {
+        assertTrue(LearnedBackup.PENDING_DIR.startsWith("no_backup/"))
+        val lb = main("backup/LearnedBackup.kt")
+        assertTrue(lb.contains("val temp = File(dest, f.name + \".restore.tmp\")"))
+        assertTrue(lb.contains("if (!temp.renameTo(File(dest, f.name))) throw java.io.IOException(\"rename failed\")"))
+        val dest = tempDir()
+        val pending = File(dest, LearnedBackup.PENDING_DIR)
+        File(pending, "shared_prefs").mkdirs()
+        File(pending, "shared_prefs/song_graph.xml").writeText("<map/>")
+        val prefs = File(dest, "prefs").apply { mkdirs() }
+        File(prefs, "song_graph.xml.bak").writeText("old")
+        assertEquals(1, LearnedBackup.applyPending(pending, prefs, File(dest, "files")))
+        assertEquals("<map/>", File(prefs, "song_graph.xml").readText())
+        assertFalse(File(prefs, "song_graph.xml.bak").exists())
+        assertFalse(File(prefs, "song_graph.xml.restore.tmp").exists())
+        val vm = main("viewmodels/BackupRestoreViewModel.kt")
+        assertTrue(vm.contains("val f = java.io.File(sharedPrefsDir, \"\$name.xml.bak\").takeIf { it.isFile } ?: java.io.File(sharedPrefsDir, \"\$name.xml\")"))
+    }
 }

@@ -164,7 +164,9 @@ class BackupRestoreViewModel @Inject constructor(
             // 3) EQ / appearance SharedPreferences the classic backup used to drop, so EQ presets
             //    survive a restore. NEVER the license (jr_license is not in the whitelist).
             (EQ_APPEARANCE_PREFS + learnedPrefs).forEach { name ->
-                val f = java.io.File(sharedPrefsDir, "$name.xml")
+                // Review 2026-12-18 (row 1669): while Android writes a preference it keeps the last complete one as `<name>.xml.bak`
+                // and the `.xml` may be half-written: then the `.bak` is the one copied.
+                val f = java.io.File(sharedPrefsDir, "$name.xml.bak").takeIf { it.isFile } ?: java.io.File(sharedPrefsDir, "$name.xml")
                 // Row 908: the second lock — no session, licence or credential file, whatever the whitelist says.
                 if (f.exists() && iad1tya.echo.music.backup.BackupExclusions.allows("shared_prefs/$name.xml")) {
                     outputStream.putNextEntry(ZipEntry("shared_prefs/$name.xml"))
