@@ -391,7 +391,7 @@ class TasteProfile internal constructor(
         if (genreWeight.isEmpty()) return 0.0
         val g = artistNames.firstNotNullOfOrNull { artistGenres[it.lowercase()] } ?: return 0.0
         val w = genreWeight[g] ?: return 0.0
-        return (w / maxGenreWeight).coerceIn(-1.0, 1.0) * GENRE_BONUS
+        return genreBonus(w / maxGenreWeight)
     }
 
     private fun laneFits(title: String?, artistText: String): Boolean {
@@ -407,5 +407,18 @@ class TasteProfile internal constructor(
         private const val LANE_BONUS = 0.4
         private const val LIKE_BONUS = 0.35
         private const val GENRE_BONUS = 0.55
+
+        /**
+         * Owner 2026-12-18 («Menos peso al género dominante»): the bonus for a genre whose weight is [ratio] of the top genre's.
+         * That weight sums every play of every artist of the genre, so it tracks the genre's share of listening, and read
+         * linearly the most-heard genre took the whole bonus while one with a quarter of its plays took a quarter. The square
+         * root is a diminishing weight: same order, same [0, GENRE_BONUS] bound and the top genre unchanged, but a quarter of
+         * the plays now earns half the bonus (a ninth earns a third), so the other genres the user plays still surface.
+         * A genre mostly skipped (negative) is read as before.
+         */
+        internal fun genreBonus(ratio: Double): Double {
+            val r = ratio.coerceIn(-1.0, 1.0)
+            return (if (r > 0.0) kotlin.math.sqrt(r) else r) * GENRE_BONUS
+        }
     }
 }
