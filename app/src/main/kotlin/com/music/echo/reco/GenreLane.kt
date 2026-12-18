@@ -232,8 +232,17 @@ object GenreLane {
     data class Anchor(val lane: String?, val strict: Boolean, val christianStyle: String?)
 
     fun anchorOf(genres: Map<String, String>, artistName: String?, title: String?, album: String? = null): Anchor {
-        val lane = laneOfTrack(genres, artistName, title, album)
-        val strict = lane == CHRISTIAN && isKeywordChristian(title, artistName, album)
+        // Owner 2026-12-18: a person's name («Christian Nodal», «Cristian Castro») never makes the queue Christian; the artist's genre
+        // and the song's own words still do. The first name is blanked as «Pedir música» does (MusicRequestMoods.withoutFaithNames).
+        val faithArtist = artistName?.let { a ->
+            val folded = fold(a)
+            iad1tya.echo.music.playlistimport.MusicRequestMoods.withoutFaithNames(folded).takeIf { it != folded } ?: a
+        }
+        val lane = laneOfTrack(genres, artistName, title, album).let { found ->
+            val nameOnly = found == CHRISTIAN && lookupGenre(genres, artistName) == null && laneOf(title, faithArtist, album) != CHRISTIAN
+            if (nameOnly) null else found
+        }
+        val strict = lane == CHRISTIAN && isKeywordChristian(title, faithArtist, album)
         // "Alabanza" no es un estilo que haya que proteger contra otros estilos cristianos: es también lo
         // que iTunes dice de cualquier artista cristiano sin más etiqueta, o sea "no sé su estilo".
         val style = if (lane == CHRISTIAN) {

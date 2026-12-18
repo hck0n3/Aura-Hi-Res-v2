@@ -9839,12 +9839,10 @@ class MusicService :
                     } else {
                         emptyMap()
                     }
-                    // Unknown genre -> null lane -> no enforcement at all.
-                    val currentLane = if (keepLane) {
-                        iad1tya.echo.music.reco.GenreLane.laneOfTrack(genres, curArtist, curTitle, curAlbum)
-                    } else {
-                        null
-                    }
+                    // Unknown genre -> null lane -> no enforcement at all. Owner 2026-12-18: the lane is the anchor's (anchorOf), so a
+                    // first name («Christian Nodal») with the genre unknown leaves it unknown here too.
+                    val laneAnchor = if (keepLane) iad1tya.echo.music.reco.GenreLane.anchorOf(genres, curArtist, curTitle, curAlbum) else null
+                    val currentLane = laneAnchor?.lane
                     if (keepLane && currentLane == null) {
                         Timber.tag(TAG).i("CTX_SINK maybeLoadMoreQueuePages: currentLane unknown, no filter applied")
                     }
@@ -9872,7 +9870,7 @@ class MusicService :
                     if (currentLane != null) {
                         // Same lane + strictness as always (anchorOf computes both exactly as this block
                         // did); ronda 11 adds the style check for a Christian anchor — see GenreLane.keeps.
-                        val anchor = iad1tya.echo.music.reco.GenreLane.anchorOf(genres, curArtist, curTitle, curAlbum)
+                        val anchor = laneAnchor ?: iad1tya.echo.music.reco.GenreLane.anchorOf(genres, curArtist, curTitle, curAlbum)
                         val inLane = next.filter { mi ->
                             iad1tya.echo.music.reco.GenreLane.keeps(
                                 anchor,
