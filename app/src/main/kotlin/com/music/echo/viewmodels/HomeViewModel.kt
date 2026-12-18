@@ -1381,7 +1381,7 @@ class HomeViewModel @Inject constructor(
         val out = iad1tya.echo.music.reco.SongFatigue.rest(this, tired, id)
         if (out === this && tired.isNotEmpty()) {
             val resting = count { id(it) in tired }
-            if (resting > 0) Timber.tag("SongFatigue").i("kept %s as it was: %d of %d resting", shelf, resting, size)
+            if (resting > 0) timber.log.Timber.tag("SongFatigue").i("kept %s as it was: %d of %d resting", shelf, resting, size)
         }
         return out
     }
