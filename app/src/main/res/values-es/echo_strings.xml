@@ -1069,6 +1069,7 @@
     <string name="queue_reason_hour_artist">Sueles escuchar a %1$s a esta hora</string>
     <string name="queue_reason_similar">Parecida a lo que pusiste</string>
     <string name="queue_reason_discover">Para descubrir</string>
+    <string name="queue_reason_sound">Suena parecida a lo que te gusta</string>
     <string name="header_actions_show">Mostrar accesos rápidos</string>
     <string name="header_actions_hide">Ocultar accesos rápidos</string>
     <!-- Cuerpo sin conexión: álbumes / listas descargados (fila 425) -->

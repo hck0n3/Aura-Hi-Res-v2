@@ -1167,6 +1167,7 @@
     <string name="queue_reason_hour_artist">You often play %1$s at this time of day</string>
     <string name="queue_reason_similar">Similar to what you played</string>
     <string name="queue_reason_discover">To discover</string>
+    <string name="queue_reason_sound">Sounds like what you like</string>
     <string name="header_actions_show">Show quick actions</string>
     <string name="header_actions_hide">Hide quick actions</string>
     <!-- Offline body: downloaded albums / playlists (registry 425) -->

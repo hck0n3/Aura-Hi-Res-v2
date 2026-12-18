@@ -7625,6 +7625,22 @@ class MusicService :
         val momentTempos = if (moment == null) emptyMap() else queued?.tempos.orEmpty()
         val momentArtistTempos = if (momentTempos.isEmpty()) emptyMap() else artistTypicalTempos(momentTempos)
         var momentLifted = 0
+        // Row 1691 (owner 2026-12-18, «Similitud por sonido»): what the on-device audio models learned of each song and his sound taste
+        // ([iad1tya.echo.music.sound.SoundStore.snapshot]: in memory, re-read only when the worker or a song change wrote). The infinite
+        // queue's own batches only; read once per batch, off the main thread. The candidates not analysed yet go to the worker's list.
+        val soundSnap = if (!strictNoRepeat || keepOrder) null else runCatching {
+            withContext(Dispatchers.IO) { iad1tya.echo.music.sound.SoundStore.snapshot(this@MusicService) }
+        }.getOrNull()
+        val soundTaste = soundSnap?.taste
+        var soundLifted = 0
+        if (strictNoRepeat && !keepOrder && !pauseListenHistoryHint) {
+            val unanalysed = filtered.mapNotNull { mi -> mi.mediaId.takeIf { it.isNotEmpty() && soundSnap?.index?.contains(it) != true } }
+            if (unanalysed.isNotEmpty()) scope.launch(Dispatchers.IO + SilentHandler) {
+                runCatching {
+                    iad1tya.echo.music.sound.SoundStore.addPending(iad1tya.echo.music.sound.SoundStore.pendingFile(this@MusicService), unanalysed)
+                }
+            }
+        }
         // Row 1689 (owner 2026-12-18, «Que esos números se ajusten solos a ti»): this user's multipliers of the hour, chain, route and
         // outcome weights ([iad1tya.echo.music.reco.QueueTuning], half to double, moved at most once a week). Read once per batch.
         // Fresh review: this batch tries each weight a little UP or DOWN at random (the arm), so the weekly look compares the two arms.
@@ -7805,8 +7821,14 @@ class MusicService :
             else (SessionMoment.fit(moment, momentTempos[m.id] ?: QueueEnergy.artistKey(m.artists.firstOrNull()?.name)?.let { momentArtistTempos[it] }) *
                 SessionMoment.QUEUE_RANKS).coerceAtMost(((TailRerank.PULL_CAP - pull).coerceAtLeast(0.0) - lift - hourLift).coerceAtLeast(0.0))
             if (momentLift > 0.0) momentLifted++
+            // Row 1691: a song that sounds like what he likes takes what is left of the same cap; unknown sound or a held-back song, nothing.
+            val soundLift = if (soundSnap == null || soundTaste == null || m == null || offGenre || offFaith || soft > 0.0) 0.0
+            else iad1tya.echo.music.sound.SoundVectors.ranks(iad1tya.echo.music.sound.SoundVectors.score(soundTaste, soundSnap.index, m.id))
+                .coerceAtMost(((TailRerank.PULL_CAP - pull).coerceAtLeast(0.0) - lift - hourLift - momentLift).coerceAtLeast(0.0))
+            if (soundLift > 0.0) soundLifted++
             val key = index.toDouble() - pull + soft + jitter + ctx + sunk + skipDemotion + versionDemotion + focusTerm + routeDemotion -
-                lift - hourLift - learned.coerceAtMost(0.0) * iad1tya.echo.music.reco.QueueOutcomes.OUTCOME_RANKS * tune.outcome - momentLift
+                lift - hourLift - learned.coerceAtMost(0.0) * iad1tya.echo.music.reco.QueueOutcomes.OUTCOME_RANKS * tune.outcome - momentLift -
+                soundLift
             // NO-REPEAT: "heard" is now SESSION-WIDE ([sessionPlayedIds] — everything played OR appended this
             // session), broadened beyond the last-~120 [recentSnapshot] and the ~5-min DB [playedHistory].
             // Ronda 10: also caught by TITLE+artist ([sessionPlayedDedupKeys]) so a different upload of a
@@ -7840,6 +7862,7 @@ class MusicService :
                     discover = focus == SmartQueueFocus.DISCOVER && p != null &&
                         !SmartQueueFocus.isKnown(m.artists.map { it.name }, p::isKnownArtist),
                     hourArtist = if (hourLift > 0.0) m.artists.firstOrNull()?.name else null, // Row 1683
+                    sound = soundLift > 0.0, // Row 1691
                 )
                 // Row 1688: the terms that gave it a positive lift while some of the shared cap was left (the cap may have cut them:
                 // an indication for «Mi gusto», not a measure; tuning does not read these); a page ordered by its queue (keepOrder)
@@ -7883,6 +7906,10 @@ class MusicService :
         if (hourLifted > 0) {
             // Row 1683. Counts only (AGENTS.md rule 4).
             Timber.tag(TAG).i("TASTE hour lift=%d of %d candidates", hourLifted, filtered.size)
+        }
+        if (soundTaste != null) {
+            // Row 1691. Counts only (AGENTS.md rule 4).
+            Timber.tag(TAG).i("QUEUE sound lift=%d of %d candidates analysed=%d", soundLifted, filtered.size, soundSnap?.index?.size ?: 0)
         }
         if (moment != null) {
             // Row 1690. The moment id and counts only (AGENTS.md rule 4).

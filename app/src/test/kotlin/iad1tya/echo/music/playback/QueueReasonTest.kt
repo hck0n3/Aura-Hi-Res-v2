@@ -39,4 +39,12 @@ class QueueReasonTest {
     fun `otherwise it is the seed's own continuation`() {
         assertEquals(QueueReason(QueueReason.Kind.SIMILAR), QueueReason.pick(false, null, null, discover = false))
     }
+
+    @Test
+    fun `row 1691 - the sound lift is named after the taste and before discover`() {
+        assertEquals(QueueReason(QueueReason.Kind.SOUND), QueueReason.pick(false, null, null, discover = true, sound = true))
+        assertEquals(QueueReason(QueueReason.Kind.LIKED_ARTIST, "B"), QueueReason.pick(false, null, "B", false, sound = true))
+        assertEquals(QueueReason(QueueReason.Kind.HOUR_ARTIST, "C"), QueueReason.pick(false, null, null, false, hourArtist = "C", sound = true))
+        assertEquals(QueueReason(QueueReason.Kind.SIMILAR), QueueReason.pick(false, null, null, false, sound = false))
+    }
 }

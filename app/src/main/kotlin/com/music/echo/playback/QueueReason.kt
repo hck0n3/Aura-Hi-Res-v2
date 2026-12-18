@@ -9,6 +9,7 @@ package iad1tya.echo.music.playback
  *    (`reco/TimeOfDayTaste`, «Que la cola mire la hora»);
  *  · [Kind.LIKED_ARTIST]: his taste lifted it, for its PRIMARY artist, whom he really plays or likes ([likedEnough] on
  *    `TasteProfile.artistWeight`; never the genre or lane bonus), and never for a song the genre steer or the faith holds back;
+ *  · [Kind.SOUND] (row 1691): it sounds like what he likes and that lift moved it (the on-device audio models, `sound/SoundVectors`);
  *  · [Kind.DISCOVER]: «Descubrir» is on and the artist is new to him (row 1219);
  *  · [Kind.SIMILAR]: anything else the infinite queue brings is the seed's own continuation (related radio and style gate).
  *
@@ -17,7 +18,7 @@ package iad1tya.echo.music.playback
  * Memory only, per queue; the artist name is for the screen and is never logged. Pure, no Android types.
  */
 internal data class QueueReason(val kind: Kind, val artist: String? = null) {
-    enum class Kind { CHAIN_SONG, CHAIN_ARTIST, HOUR_ARTIST, LIKED_ARTIST, DISCOVER, SIMILAR }
+    enum class Kind { CHAIN_SONG, CHAIN_ARTIST, HOUR_ARTIST, LIKED_ARTIST, SOUND, DISCOVER, SIMILAR }
 
     companion object {
         /** Reasons kept per queue (the queue's own songs); past it only those still in the queue stay. */
@@ -36,7 +37,7 @@ internal data class QueueReason(val kind: Kind, val artist: String? = null) {
          * The one reason to show, most specific first. [chainSong]: the song itself was chained after the playing one;
          * [chainArtist]: one of its artists was (its display name); [likedArtist]: the artist the taste lifted it for;
          * [discover]: «Descubrir» on and an artist he does not know; [hourArtist] (row 1683): the primary artist the hour's lift
-         * moved it for, after the chain and before the taste.
+         * moved it for, after the chain and before the taste; [sound] (row 1691): the sound lift moved it, after the taste.
          */
         fun pick(
             chainSong: Boolean,
@@ -44,11 +45,13 @@ internal data class QueueReason(val kind: Kind, val artist: String? = null) {
             likedArtist: String?,
             discover: Boolean,
             hourArtist: String? = null,
+            sound: Boolean = false,
         ): QueueReason = when {
             chainSong -> QueueReason(Kind.CHAIN_SONG)
             !chainArtist.isNullOrBlank() -> QueueReason(Kind.CHAIN_ARTIST, chainArtist)
             !hourArtist.isNullOrBlank() -> QueueReason(Kind.HOUR_ARTIST, hourArtist)
             !likedArtist.isNullOrBlank() -> QueueReason(Kind.LIKED_ARTIST, likedArtist)
+            sound -> QueueReason(Kind.SOUND)
             discover -> QueueReason(Kind.DISCOVER)
             else -> QueueReason(Kind.SIMILAR)
         }
