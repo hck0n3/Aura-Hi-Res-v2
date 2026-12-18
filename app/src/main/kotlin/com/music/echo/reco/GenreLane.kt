@@ -41,7 +41,9 @@ object GenreLane {
 
     // Owner (2026-12-17, «Solo con otra señal»): words secular songs also sing (Cohen's «Hallelujah», «Aleluya», «tu presencia» in a
     // love song) count only with another Christian marker — which already decides alone, so they are left out of the match.
-    private val CHRISTIAN_AMBIGUOUS_MARKERS = setOf("aleluya", "hallelujah", "tu presencia")
+    // Row 1654 (owner 2026-12-18): «adoración» / «adorador(es)» too («te adoro», «mi adoración» in a love song).
+    private val CHRISTIAN_AMBIGUOUS_MARKERS =
+        setOf("aleluya", "hallelujah", "tu presencia", "adoracion", "adoración", "adorador")
 
     private val CHRISTIAN_MARKER_PATTERN = Regex(
         CHRISTIAN_MARKERS.map { it.trim() }.filter { it !in CHRISTIAN_AMBIGUOUS_MARKERS }.distinct()

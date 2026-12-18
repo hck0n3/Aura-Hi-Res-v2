@@ -36,8 +36,6 @@ class ChristianWholeWordTest {
         assertEquals(GenreLane.CHRISTIAN, GenreLane.laneOf("Salmistas de Sion"))
         assertEquals(GenreLane.CHRISTIAN, GenreLane.laneOf("Worshipping You"))
         assertEquals(GenreLane.CHRISTIAN, GenreLane.laneOf("Worshipers"))
-        assertEquals(GenreLane.CHRISTIAN, GenreLane.laneOf("Adoradores en espíritu"))
-        assertEquals(GenreLane.CHRISTIAN, GenreLane.laneOf("Adoradora"))
         assertNull(GenreLane.laneOf("Salmón"))
         assertNull(GenreLane.laneOf("Adiós es lo que queda"))
         assertNull(GenreLane.laneOf("Cristopher"))
@@ -51,6 +49,15 @@ class ChristianWholeWordTest {
         assertNull(GenreLane.laneOf("Hallelujah"))
         assertNull(GenreLane.laneOf("En tu presencia"))
         assertEquals(GenreLane.CHRISTIAN, GenreLane.laneOf("Aleluya, Cristo vive"))
+        // Row 1654 (owner 2026-12-18, changes the two «Adorador…» lines above, row 1616 review): a love song's adoration proves nothing.
+        assertNull(GenreLane.laneOf("Adoradores en espíritu"))
+        assertNull(GenreLane.laneOf("Adoradora"))
+        assertNull(GenreLane.laneOf("Mi adoración"))
+        assertNull(GenreLane.laneOf("Adoracion"))
+        assertNull(GenreLane.laneOf("Tu adorador"))
+        assertEquals(GenreLane.CHRISTIAN, GenreLane.laneOf("Adoradores de Cristo"))
+        assertEquals(GenreLane.CHRISTIAN, GenreLane.laneOf("Adoración a Jesús"))
+        assertEquals(GenreLane.CHRISTIAN, GenreLane.laneOf("Merengue de Adoración a Cristo"))
     }
 
     @Test
