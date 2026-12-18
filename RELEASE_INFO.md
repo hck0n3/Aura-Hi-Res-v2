@@ -1,8 +1,19 @@
-# Aura Hi-Res v2.0.77-beta2 — Aura aprende de ti: «Mi gusto», «¿Por qué suena esta?» y mixes con nombre
+# Aura Hi-Res v2.0.77-beta3 — Pedir música te entiende mejor y respeta «en vivo»
 
 Sobre la 2.0.76. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Beta 2 — lo nuevo
+## Beta 3 — lo nuevo
+
+- 1. **Sin «en vivo» cuando no lo pides:** si pides música sin canciones en vivo, no te pone ninguna; si las pides en vivo, te pone en vivo.
+- 2. **La cola sigue lo que escuchas:** si oyes canciones de estudio sigue con estudio, y si oyes en vivo sigue en vivo.
+- 3. **Entiende muchas más formas de decir «no»:** «odio el reguetón», «no me gusta el trap», «olvídate de…», «nunca», «sin vivos».
+- 4. **No confunde títulos:** canciones cuyo nombre empieza por «no», «con» o «don't» se buscan tal cual.
+- 5. **Entiende cómo escribes:** «una hora de salsa», «media hora», «veinte canciones», «bachata vieja», «de este año», «pa bailar», «q no sea en vivo».
+- 6. **Te dice lo que entendió:** bajo la lista sale una línea como «Entendí: Salsa · 1980–1989 · sin en vivo».
+- 7. **Mi top 50 en orden:** arriba las canciones que más veces has escuchado.
+- 8. **Pantalla bloqueada:** el corazón ya no ocupa el lugar del botón «siguiente».
+
+## Beta 2
 
 - 1. **«Mi gusto»:** en Ajustes ▸ Contenido ves lo que Aura aprendió de ti (artistas, estilos, horas y dónde escuchas) y puedes fijar, poner menos u olvidar un artista.
 - 2. **¿Por qué suena esta?:** cada canción que añade la cola dice su motivo, como «Porque te gusta Romeo Santos» o «Sueles escuchar a Aventura a esta hora».
