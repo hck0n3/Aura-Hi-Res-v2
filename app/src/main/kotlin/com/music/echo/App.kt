@@ -419,6 +419,9 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
         // NOT on every launch: the real Release Radar only refreshes weekly (the periodic worker above).
         runCatching { iad1tya.echo.music.releaseradar.ReleaseRadarWorker.seedOnceIfNeeded(this) }
             .onFailure { onScheduleFailed(it, "Failed to seed Release Radar") }
+        // Row 1686: «Avisos de lanzamientos», a daily check (a no-op with the switch off, for the guest or without notification permission).
+        runCatching { iad1tya.echo.music.releaseradar.ReleaseAlertWorker.schedule(this) }
+            .onFailure { onScheduleFailed(it, "Failed to schedule release alerts worker") }
 
         // Owner 2026-12-04: Last.fm out of the code. The taste import's worker is gone: drop the work items older versions queued,
         // and the user's Last.fm artist map they cached (the keys stay declared; only the stored values go).

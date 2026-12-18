@@ -71,6 +71,7 @@ object BackgroundNetwork {
     private suspend fun apply(app: Context, on: Boolean) {
         dataSaver = on
         schedule("release radar") { iad1tya.echo.music.releaseradar.ReleaseRadarWorker.schedule(app) }
+        schedule("release alerts") { iad1tya.echo.music.releaseradar.ReleaseAlertWorker.schedule(app) }
         schedule("recommended") { iad1tya.echo.music.reco.AutoRecoPlaylistWorker.schedule(app) }
         schedule("weekly discovery") { iad1tya.echo.music.reco.WeeklyDiscoveryWorker.schedule(app) }
         schedule("listenbrainz") {

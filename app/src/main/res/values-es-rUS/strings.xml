@@ -290,6 +290,11 @@
     <string name="weekly_discovery_refreshing">Actualizando «Descubrimiento semanal» en segundo plano…</string>
     <string name="save_followed_releases_title">Guardar en mi Biblioteca los estrenos de los artistas que sigo</string>
     <string name="save_followed_releases_desc">Cuando un artista que sigues saca un álbum o sencillo nuevo, se guarda en tu Biblioteca. No quita nada ni repite lo que ya tienes. Con «Ahorro de datos», espera al Wi-Fi.</string>
+    <string name="release_alerts_title">Avisos de lanzamientos</string>
+    <string name="release_alerts_desc">Un aviso al día cuando un artista que sigues saca algo nuevo. Aura necesita permiso para enviar notificaciones.</string>
+    <string name="release_alert_title_one">Nuevo de %1$s</string>
+    <string name="release_alert_title_two">Nuevo de %1$s y %2$s</string>
+    <string name="release_alert_title_more">Nuevo de %1$s y %2$d más</string>
     <string name="radar_playlist_title">Radar de novedades</string>
     <string name="radar_playlist_subtitle">Nueva cada viernes</string>
     <string name="video_quality">Calidad de vídeo</string>

@@ -302,6 +302,11 @@ fun ContentSettings(
     val onSaveFollowedReleasesToggle: (Boolean) -> Unit = { checked ->
         onSaveFollowedReleasesSinceChange(if (checked) System.currentTimeMillis() else 0L)
     }
+    // Row 1686 (owner 2026-12-18): «Avisos de lanzamientos», ON by default (ReleaseAlertWorker reads it as `!= false`).
+    val (releaseAlerts, onReleaseAlertsChange) = rememberPreference(
+        iad1tya.echo.music.constants.ReleaseAlertsKey,
+        defaultValue = true
+    )
     // Default ON: WiFi-only genre learning made GenreCache dead in the car (mobile data), which is where
     // the infinite queue runs — so the genre steer had nothing to steer with. MUST stay in sync with the
     // read-time default in GenreCache.enrich, or the switch would draw OFF while the feature runs.
@@ -1741,6 +1746,28 @@ fun ContentSettings(
                         )
                     },
                     onClick = { onSaveFollowedReleasesToggle(!saveFollowedReleases) }
+                ),
+                // Row 1686: one notice a day about the followed artists' new releases (no notification permission: nothing is posted).
+                Material3SettingsItem(
+                    icon = painterResource(R.drawable.new_release),
+                    title = { Text(stringResource(R.string.release_alerts_title)) },
+                    description = { Text(stringResource(R.string.release_alerts_desc)) },
+                    trailingContent = {
+                        Switch(
+                            checked = releaseAlerts,
+                            onCheckedChange = onReleaseAlertsChange,
+                            thumbContent = {
+                                Icon(
+                                    painter = painterResource(
+                                        id = if (releaseAlerts) R.drawable.check else R.drawable.close
+                                    ),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(SwitchDefaults.IconSize)
+                                )
+                            }
+                        )
+                    },
+                    onClick = { onReleaseAlertsChange(!releaseAlerts) }
                 ),
                 // Registry 811 (owner H6a): everything hidden from recommendations, with an undo per row.
                 Material3SettingsItem(

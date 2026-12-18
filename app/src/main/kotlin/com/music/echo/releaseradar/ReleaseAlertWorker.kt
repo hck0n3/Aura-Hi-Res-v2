@@ -1,0 +1,219 @@
+package iad1tya.echo.music.releaseradar
+
+import android.Manifest
+import android.app.NotificationManager
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.ActivityCompat
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import androidx.work.workDataOf
+import dagger.hilt.android.EntryPointAccessors
+import iad1tya.echo.music.R
+import iad1tya.echo.music.constants.ReleaseAlertsKey
+import iad1tya.echo.music.db.MusicDatabase
+import iad1tya.echo.music.dislike.DislikeMatch
+import iad1tya.echo.music.dislike.DislikeStore
+import iad1tya.echo.music.dislike.DislikeStoreEntryPoint
+import iad1tya.echo.music.utils.NotificationTapIntents
+import iad1tya.echo.music.utils.dataStore
+import iad1tya.echo.music.utils.privacySafeSummary
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import timber.log.Timber
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.util.concurrent.TimeUnit
+
+/**
+ * Row 1686 (owner 2026-12-18): «Aviso de lanzamientos: notificación cuando sale algo nuevo de tus artistas favoritos (una vez al día,
+ * se puede apagar)». Once a day: the radar pass (the same detection as Novedades, only the artists he follows, at most once every 6 h
+ * by its own gate) and then ONE notification naming the artists of the releases not announced yet («Nuevo de Romeo Santos y 2 más»);
+ * the tap opens the radar. The radar's own notification now asks for this one ([runSoon]), so there is one kind of release notice.
+ * Nothing for the guest, with «Avisos de lanzamientos» off, or without permission to notify (it never asks for it).
+ */
+class ReleaseAlertWorker(
+    context: Context,
+    params: WorkerParameters,
+) : CoroutineWorker(context, params) {
+
+    override suspend fun doWork(): Result {
+        val context = applicationContext
+        if (iad1tya.echo.music.utils.GuestProfile.active) return Result.success()
+        if (!enabled(context) || !canNotify(context)) return Result.success()
+        if (!inputData.getBoolean(KEY_ANNOUNCE_ONLY, false)) {
+            runCatching { ReleaseRadarWorker.Pass(context).run(automatic = true) }.onFailure {
+                if (it is kotlin.coroutines.cancellation.CancellationException) throw it
+                Timber.tag(TAG).w("RELEASE_ALERT radar pass failed: %s", privacySafeSummary(it))
+            }
+        }
+        announce(context)
+        return Result.success()
+    }
+
+    companion object {
+        private const val TAG = "ReleaseAlertWorker"
+        private const val WORK_NAME = "release_alerts_daily"
+        private const val WORK_NAME_NOW = "release_alerts_now"
+        private const val KEY_ANNOUNCE_ONLY = "announce_only"
+
+        /** The radar's channel and id: a user who silenced «Release radar» in Android's settings keeps it silenced. */
+        private const val CHANNEL_ID = "release_radar"
+        private const val NOTIFICATION_ID = 2002
+
+        /** One announcement at a time (the daily run and a [runSoon] after a radar pass). */
+        private val ANNOUNCE_LOCK = Mutex()
+
+        suspend fun enabled(context: Context): Boolean =
+            runCatching { context.dataStore.data.first()[ReleaseAlertsKey] != false }.getOrDefault(true)
+
+        /** Android 13+ permission and the app's notifications switched on in the system; never asked for here. */
+        fun canNotify(context: Context): Boolean =
+            (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                ActivityCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) &&
+                NotificationManagerCompat.from(context).areNotificationsEnabled()
+
+        /** Daily, aligned to the next 10:00 local time; [iad1tya.echo.music.utils.BackgroundNetwork] re-schedules it with «Ahorro de datos». */
+        fun schedule(context: Context) {
+            val network = iad1tya.echo.music.utils.BackgroundNetwork.periodic()
+            val constraints = Constraints.Builder()
+                .setRequiredNetworkType(network.networkType)
+                .setRequiresBatteryNotLow(true)
+                .build()
+            val request = PeriodicWorkRequestBuilder<ReleaseAlertWorker>(1, TimeUnit.DAYS, 3, TimeUnit.HOURS)
+                .setConstraints(constraints)
+                .setInitialDelay(initialDelayToNextMorning(), TimeUnit.MILLISECONDS)
+                .build()
+            WorkManager.getInstance(context).enqueueUniquePeriodicWork(WORK_NAME, network.policy, request)
+        }
+
+        /** After a radar pass found new releases: announce them (no network, no new pass); KEEP joins one already waiting. */
+        fun runSoon(context: Context) {
+            val request = OneTimeWorkRequestBuilder<ReleaseAlertWorker>()
+                .setInputData(workDataOf(KEY_ANNOUNCE_ONLY to true))
+                .build()
+            WorkManager.getInstance(context).enqueueUniqueWork(WORK_NAME_NOW, ExistingWorkPolicy.KEEP, request)
+        }
+
+        /** Posts the day's notification, if there is news and none went out today. Counts only in the log (rule 4). */
+        suspend fun announce(context: Context): Unit = ANNOUNCE_LOCK.withLock {
+            if (iad1tya.echo.music.utils.GuestProfile.active || !enabled(context) || !canNotify(context)) return
+            val today = LocalDate.now()
+            if (ReleaseAlerts.isQuietHour(LocalDateTime.now().hour)) return
+            val prefs = context.getSharedPreferences(ReleaseAlerts.PREFS, Context.MODE_PRIVATE)
+            if (!ReleaseAlerts.mayPostToday(prefs.getLong(ReleaseAlerts.KEY_LAST_POSTED_DAY, Long.MIN_VALUE), today)) return
+            try {
+                val database = EntryPointAccessors
+                    .fromApplication(context.applicationContext, ReleaseRadarWorker.ReleaseRadarEntryPoint::class.java)
+                    .database()
+                val announced = ReleaseAlerts.readAnnounced(prefs.getStringSet(ReleaseAlerts.KEY_ANNOUNCED, null).orEmpty(), today)
+                // What Novedades shows (not expired, not retired), without «No recomendar» (album, song or artist, also by name).
+                val disliked = runCatching { DislikeStoreEntryPoint.get(context).snapshot() }.getOrDefault(DislikeStore.Disliked())
+                val dislikedNames = runCatching { dislikedArtistNames(database, disliked) }.getOrDefault(emptySet())
+                val rows = ReleaseRadarRetention.visible(
+                    rows = database.releasesByDateDesc().first(),
+                    retiredIds = database.retiredReleaseIds().first().toSet(),
+                    shownThisVisit = emptySet(),
+                    today = today,
+                ).filterNot { DislikeMatch.isDisliked(disliked, it, dislikedNames) }
+                val picked = ReleaseAlerts.pick(
+                    rows.map {
+                        ReleaseAlerts.Candidate(
+                            id = it.id,
+                            artistId = it.artistId,
+                            artistName = it.artist,
+                            title = it.title,
+                            releaseDate = it.releaseDate.toLocalDate(),
+                            yearOnly = it.source == ReleaseRadarRetention.SOURCE_YT,
+                            seen = it.seen,
+                        )
+                    },
+                    announced.keys,
+                    today,
+                )
+                if (picked.isEmpty()) return
+                val names = ReleaseAlerts.artistNames(picked, favoriteRank(database))
+                val title = ReleaseAlerts.title(names) ?: return
+                if (!post(context, title, ReleaseAlerts.body(picked))) return
+                prefs.edit()
+                    .putStringSet(ReleaseAlerts.KEY_ANNOUNCED, ReleaseAlerts.writeAnnounced(announced, picked.map { it.id }, today))
+                    .putLong(ReleaseAlerts.KEY_LAST_POSTED_DAY, today.toEpochDay())
+                    .apply()
+                Timber.tag(TAG).i("RELEASE_ALERT posted releases=%d artists=%d", picked.size, names.size)
+            } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.tag(TAG).w("RELEASE_ALERT failed: %s", privacySafeSummary(e))
+            }
+        }
+
+        /** His most played artists of the last 90 days: id and lower-case name → rank (0 = most played). */
+        private suspend fun favoriteRank(database: MusicDatabase): Map<String, Int> = runCatching {
+            val from = LocalDateTime.now().minusDays(ReleaseAlerts.FAVORITES_DAYS).toInstant(ZoneOffset.UTC).toEpochMilli()
+            val top = database.mostPlayedArtists(from, limit = ReleaseAlerts.MAX_FAVORITES).first()
+            val out = HashMap<String, Int>()
+            top.forEachIndexed { index, artist ->
+                out.putIfAbsent(artist.artist.id, index)
+                artist.artist.name.trim().lowercase().takeIf { it.isNotEmpty() }?.let { out.putIfAbsent(it, index) }
+            }
+            out
+        }.getOrDefault(emptyMap())
+
+        private fun post(context: Context, title: ReleaseAlerts.Title, body: String): Boolean {
+            val nm = context.getSystemService(NotificationManager::class.java)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                nm.createNotificationChannel(
+                    android.app.NotificationChannel(
+                        CHANNEL_ID,
+                        context.getString(R.string.release_radar_channel_name),
+                        NotificationManager.IMPORTANCE_DEFAULT,
+                    ),
+                )
+            }
+            val text = when {
+                title.second != null -> context.getString(R.string.release_alert_title_two, title.first, title.second)
+                title.more > 0 -> context.getString(R.string.release_alert_title_more, title.first, title.more)
+                else -> context.getString(R.string.release_alert_title_one, title.first)
+            }
+            // Row 230: the tap opens the radar, the releases this notification names.
+            val pending = NotificationTapIntents.open(
+                context = context,
+                route = NotificationTapIntents.ROUTE_RELEASE_RADAR,
+                requestCode = NOTIFICATION_ID,
+            )
+            val builder = NotificationCompat.Builder(context, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_stat_aura)
+                .setContentTitle(text)
+                .setContentIntent(pending)
+                .setAutoCancel(true)
+            if (body.isNotEmpty()) builder.setContentText(body).setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ActivityCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ) {
+                return false
+            }
+            NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, builder.build())
+            return true
+        }
+
+        /** Milliseconds from now until the next 10:00 local time. */
+        private fun initialDelayToNextMorning(): Long {
+            val zone = ZoneId.systemDefault()
+            val now = LocalDateTime.now(zone)
+            var next = now.withHour(10).withMinute(0).withSecond(0).withNano(0)
+            if (!next.isAfter(now)) next = next.plusDays(1)
+            return (next.atZone(zone).toInstant().toEpochMilli() - now.atZone(zone).toInstant().toEpochMilli()).coerceAtLeast(0L)
+        }
+    }
+}

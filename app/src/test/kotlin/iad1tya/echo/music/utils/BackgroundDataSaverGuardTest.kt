@@ -18,6 +18,8 @@ class BackgroundDataSaverGuardTest {
 
     private val periodic = listOf(
         "releaseradar/ReleaseRadarWorker.kt" to "PeriodicWorkRequestBuilder<ReleaseRadarWorker>",
+        // Row 1686: «Avisos de lanzamientos» runs the radar pass once a day.
+        "releaseradar/ReleaseAlertWorker.kt" to "PeriodicWorkRequestBuilder<ReleaseAlertWorker>",
         "reco/AutoRecoPlaylistWorker.kt" to "PeriodicWorkRequestBuilder<AutoRecoPlaylistWorker>",
         "reco/WeeklyDiscoveryWorker.kt" to "PeriodicWorkRequestBuilder<WeeklyDiscoveryWorker>",
         "reco/ListenBrainzTasteWorker.kt" to "PeriodicWorkRequestBuilder<ListenBrainzTasteWorker>",

@@ -300,6 +300,8 @@ fun getAllSearchableSettings(): List<Triple<String, String, String>> {
             Triple(stringResource(R.string.weekly_discovery_refresh_desc), "Contenido", "settings/content"),
             Triple(stringResource(R.string.save_followed_releases_title), "Contenido", "settings/content"),
             Triple(stringResource(R.string.save_followed_releases_desc), "Contenido", "settings/content"),
+            Triple(stringResource(R.string.release_alerts_title), "Contenido", "settings/content"),
+            Triple(stringResource(R.string.release_alerts_desc), "Contenido", "settings/content"),
             // Registry 811 (owner H6a): the «Ocultos» row of Inicio y descubrimiento.
             Triple(stringResource(R.string.hidden_items_title), "Contenido", "settings/content"),
             Triple(stringResource(R.string.hidden_items_desc), "Contenido", "settings/content"),

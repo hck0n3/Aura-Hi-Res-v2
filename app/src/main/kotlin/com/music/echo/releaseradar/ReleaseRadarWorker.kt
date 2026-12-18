@@ -1,13 +1,6 @@
 package iad1tya.echo.music.releaseradar
 
-import android.Manifest
-import android.app.NotificationManager
 import android.content.Context
-import android.content.pm.PackageManager
-import android.os.Build
-import androidx.core.app.ActivityCompat
-import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationManagerCompat
 import androidx.datastore.preferences.core.edit
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
@@ -1727,38 +1720,9 @@ class ReleaseRadarWorker(
     }
 
     private fun postNotification(newCount: Int) {
-        val nm = context.getSystemService(NotificationManager::class.java)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = android.app.NotificationChannel(
-                CHANNEL_ID,
-                context.getString(R.string.release_radar_channel_name),
-                NotificationManager.IMPORTANCE_DEFAULT,
-            )
-            nm.createNotificationChannel(channel)
-        }
-
-        // The tap opens the Radar itself — the releases this notification is counting. It used to be a
-        // bare launcher intent ("a deep link lands in the next sub-task"), which reopens the app
-        // wherever it was: from the user's side, tapping did nothing (owner report 2026-09-15).
-        val pending = iad1tya.echo.music.utils.NotificationTapIntents.open(
-            context = context,
-            route = iad1tya.echo.music.utils.NotificationTapIntents.ROUTE_RELEASE_RADAR,
-            requestCode = NOTIFICATION_ID,
-        )
-
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_stat_aura)
-            .setContentTitle(context.getString(R.string.release_radar_title))
-            .setContentText(context.getString(R.string.release_radar_notification))
-            .setContentIntent(pending)
-            .setAutoCancel(true)
-            .build()
-
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-            ActivityCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-        ) {
-            NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
-        }
+        // Row 1686: the notice is «Avisos de lanzamientos» — one a day, naming the artists, with its own switch in Ajustes (the tap still
+        // opens the radar, row 230). It reads the rows this pass just wrote.
+        ReleaseAlertWorker.runSoon(context)
     }
 
     }
@@ -1766,8 +1730,6 @@ class ReleaseRadarWorker(
     companion object {
         private const val TAG = "ReleaseRadarWorker"
         private const val WORK_NAME = "release_radar_weekly"
-        private const val CHANNEL_ID = "release_radar"
-        private const val NOTIFICATION_ID = 2002
         private const val MAX_CONCURRENCY = 4
 
         /** Hard cap on the visible list (Spotify Release Radar shows ~30 tracks). */
