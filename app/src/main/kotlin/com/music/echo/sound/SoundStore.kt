@@ -14,6 +14,11 @@ import java.io.File
  *    historial de escucha» clears it: it is listening history.
  *  · [PENDING_FILE]: the songs waiting to be analysed (the candidates the infinite queue saw recently), at most [PENDING_CAP].
  *    A work list, not something learned: not in the backup.
+ *  · [FAILED_FILE]: the songs that could not be analysed and when each is tried again ([SoundPlan.Failure]), at most
+ *    [SoundPlan.FAILED_CAP]. A work list too: not in the backup.
+ *  · [BUDGET_FILE] (in `noBackupFilesDir`, one per phone): the clip bytes fetched today on a metered network ([SoundPlan.fits]).
+ *
+ * «Borrar historial de escucha» deletes the first four ([clearTaste]); a run that started before it writes nothing back.
  *
  * Ids only in these files; nothing here is logged. The pure parts work on [File]s and are unit-tested as they are.
  */
@@ -21,11 +26,18 @@ object SoundStore {
     const val FILE_NAME = "sound_embeddings.bin"
     const val TASTE_FILE = "sound_taste_log.tsv"
     const val PENDING_FILE = "sound_pending.txt"
+    const val FAILED_FILE = "sound_failed.tsv"
+    const val BUDGET_FILE = "sound_metered_budget.txt"
 
     const val TASTE_CAP = 600
     const val PENDING_CAP = 400
 
     private val lock = Any()
+
+    /** Moves at every [clearTaste]: a worker run that read the files before it must not write them back ([writeEntriesIf]). */
+    private var generation = 0
+
+    fun generation(): Int = synchronized(lock) { generation }
 
     // ---- pure line formats ----
 
@@ -65,6 +77,22 @@ object SoundStore {
     fun writeEntries(file: File, entries: Collection<SoundVectors.Entry>) =
         synchronized(lock) { writeAtomically(file, SoundVectors.encode(entries)) }
 
+    /** [writeEntries] only when nothing was cleared since [gen] ([generation]); false when skipped. */
+    fun writeEntriesIf(file: File, entries: Collection<SoundVectors.Entry>, gen: Int): Boolean = synchronized(lock) {
+        if (generation != gen) return false
+        writeAtomically(file, SoundVectors.encode(entries))
+        true
+    }
+
+    fun readFailures(file: File): List<SoundPlan.Failure> =
+        synchronized(lock) { if (file.isFile) file.readLines().mapNotNull(SoundPlan::decodeFailure) else emptyList() }
+
+    /** Writes [failures] only when nothing was cleared since [gen]. */
+    fun writeFailuresIf(file: File, failures: List<SoundPlan.Failure>, gen: Int) = synchronized(lock) {
+        if (generation != gen) return
+        writeAtomically(file, failures.joinToString("\n", transform = SoundPlan::encodeFailure).toByteArray())
+    }
+
     fun readTaste(file: File): List<SoundVectors.Event> =
         synchronized(lock) { if (file.isFile) file.readLines().mapNotNull(::decodeEvent).takeLast(TASTE_CAP) else emptyList() }
 
@@ -89,17 +117,35 @@ object SoundStore {
         }
     }
 
-    fun removePending(file: File, ids: Set<String>) {
+    fun removePending(file: File, ids: Set<String>, gen: Int) {
         if (ids.isEmpty()) return
         synchronized(lock) {
+            if (generation != gen) return
             val old = if (file.isFile) file.readLines().filter { it.isNotBlank() } else return
             writeAtomically(file, old.filterNot { it in ids }.joinToString("\n").toByteArray())
         }
     }
 
-    fun clearTaste(file: File) = synchronized(lock) {
-        file.delete()
-        File(file.parentFile, file.name + ".tmp").delete()
+    /** Deletes [files] (and their temporary copies) and moves [generation]. */
+    fun clear(vararg files: File) = synchronized(lock) {
+        generation++
+        for (file in files) {
+            file.delete()
+            File(file.parentFile, file.name + ".tmp").delete()
+        }
+        cached = null
+    }
+
+    /** Clip bytes fetched on a metered network on [day]. */
+    fun meteredUsed(file: File, day: Long): Long =
+        synchronized(lock) { SoundPlan.usedOn(if (file.isFile) file.readText() else null, day) }
+
+    fun addMetered(file: File, day: Long, bytes: Long) {
+        if (bytes <= 0) return
+        synchronized(lock) {
+            val used = SoundPlan.usedOn(if (file.isFile) file.readText() else null, day)
+            writeAtomically(file, SoundPlan.encodeUsed(day, used + bytes).toByteArray())
+        }
     }
 
     // ---- per profile ----
@@ -109,13 +155,18 @@ object SoundStore {
     fun entriesFile(context: Context) = File(dir(context), FILE_NAME)
     fun tasteFile(context: Context) = File(dir(context), TASTE_FILE)
     fun pendingFile(context: Context) = File(dir(context), PENDING_FILE)
+    fun failedFile(context: Context) = File(dir(context), FAILED_FILE)
+    fun budgetFile(context: Context) = File(context.applicationContext.noBackupFilesDir, BUDGET_FILE)
 
     /** A song heard to its end ([heard]) or skipped early. Off the main thread; one small write per song change at most. */
     fun recordTaste(context: Context, id: String, heard: Boolean) =
         appendTaste(tasteFile(context), listOf(SoundVectors.Event(id, heard)), System.currentTimeMillis())
 
-    /** «Borrar historial de escucha». */
-    fun clearTaste(context: Context) = clearTaste(tasteFile(context))
+    /**
+     * «Borrar historial de escucha» (fresh review): the taste log, and with it what was analysed (the store keeps which songs and
+     * when), the songs waiting and the failed ones. Nothing of it stays on the phone.
+     */
+    fun clearTaste(context: Context) = clear(tasteFile(context), entriesFile(context), pendingFile(context), failedFile(context))
 
     /** What the queue reads once per batch: the store in memory and the taste built from it. */
     class Snapshot(val index: SoundVectors.Index, val taste: SoundVectors.Taste?)

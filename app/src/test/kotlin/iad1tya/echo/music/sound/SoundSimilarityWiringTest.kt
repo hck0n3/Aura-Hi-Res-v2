@@ -109,6 +109,61 @@ class SoundSimilarityWiringTest {
     }
 
     @Test
+    fun `fresh review - failed songs wait, local songs never enter, metered data is capped, history pause is re-read per song`() {
+        val w = main("sound/SoundAnalysisWorker.kt")
+        val allowed = w.substringAfter("private suspend fun allowed(highPerformance: Boolean): Boolean {").substringBefore("\n    }")
+        assertTrue(allowed.contains("applicationContext.dataStore.data.first()[PauseListenHistoryKey] == true) return false"))
+        assertTrue(w.contains("val recent = SoundStore.readTaste(tasteFile).takeLast(SoundVectors.TASTE_EVENTS)"))
+        assertTrue(w.contains("tasteNewestFirst = recent.asReversed().filter { it.heard }.map { it.id },"))
+        assertTrue(w.contains("val isLocal: (String) -> Boolean = { it.isLocalMediaId() }"))
+        assertTrue(w.contains(".getOrDefault(emptyList()).filterNot(isLocal)"))
+        assertTrue(w.contains("val blocked = SoundPlan.blocked(failures, now)"))
+        assertTrue(w.contains("SoundPlan.withFailures(SoundPlan.withoutFailures(failures, analysedIds), failedNow, System.currentTimeMillis())"))
+        assertTrue(w.contains("outcome.kind == SoundClipSource.Kind.TRANSIENT || isStopped || !online() -> transient++"))
+        assertTrue(w.contains("SoundPlan.fits(meteredUsed, want)"))
+        assertTrue(w.contains("SoundStore.addMetered(budgetFile, day, outcome.bytes)"))
+        assertTrue("the analysis fails one song only", w.contains("try {\n                        SoundAnalyzer.analyse(models, id, clip, System.currentTimeMillis())"))
+        assertTrue(w.contains("if (!SoundVectors.finite(m) || !SoundVectors.finite(e)) return null"))
+        assertTrue(w.contains("SoundStore.writeEntriesIf(storeFile, merged, gen)"))
+        assertTrue(main("sound/SoundModels.kt").contains("runCatching { a?.close() }\n                runCatching { b?.close() }"))
+
+        val c = main("sound/SoundClipSource.kt")
+        assertTrue(c.contains("withContext(YTPlayerUtils.BackgroundResolve()) {\n            YTPlayerUtils.playerResponseForPlayback("))
+        assertTrue(c.contains("if (metered && !meteredFits(want)) return Outcome(Kind.OVER_BUDGET, metered = true)"))
+        assertTrue(c.contains("if (++loops > DECODE_MAX_LOOPS || SystemClock.elapsedRealtime() > deadline) break"))
+        assertTrue(c.contains("const val DECODE_DEADLINE_MS = 20_000L"))
+
+        val store = main("sound/SoundStore.kt")
+        assertTrue(store.contains("fun clearTaste(context: Context) = clear(tasteFile(context), entriesFile(context), pendingFile(context), failedFile(context))"))
+        assertTrue(store.contains("fun budgetFile(context: Context) = File(context.applicationContext.noBackupFilesDir, BUDGET_FILE)"))
+
+        assertTrue(main("playback/ListenLearning.kt").contains("if (!ended.id.isLocalMediaId()) {\n            scope.launch(Dispatchers.IO) { runCatching { SoundStore.recordTaste("))
+        assertTrue(main("playback/MusicService.kt").contains("mi.mediaId.takeIf { it.isNotEmpty() && !it.isLocalMediaId() && soundSnap?.index?.contains(it) != true }"))
+    }
+
+    @Test
+    fun `fresh review - a background resolve changes nothing the player learnt`() {
+        val y = main("utils/YTPlayerUtils.kt")
+        assertTrue(y.contains("class BackgroundResolve : kotlin.coroutines.AbstractCoroutineContextElement(Key) {"))
+        val impl = y.substringAfter("private suspend fun playerResponseForPlaybackImpl(").substringBefore("\n    private suspend fun newPipeAudioRescue(")
+        val stop = impl.indexOf("if (isBackgroundResolve()) return firstAttempt")
+        assertTrue("before any identity, rotation, anonymous retry or web player", stop in 0 until impl.indexOf("identityRejections.recordSuccess()"))
+        assertTrue(stop < impl.indexOf("BotDetectionMitigator.rotateGuestSession()"))
+        assertTrue(stop < impl.indexOf("finishWithEmbeddedFallback(videoId, firstAttempt, firstAgeGated)"))
+        assertTrue(y.contains("if (!isBackgroundResolve()) identityRejections.recordSuccess() // row 1691"))
+        val resolve = y.substringAfter("private suspend fun resolvePlaybackData(")
+        assertTrue(resolve.contains("val backgroundResolve = isBackgroundResolve() // row 1691"))
+        assertTrue(resolve.contains("if (preferVideo) return\n            if (backgroundResolve) return"))
+        assertTrue(resolve.contains("if (!backgroundResolve) ClientRefusals.noteWebTokensRejected(videoId)"))
+        assertTrue(resolve.contains("if (backgroundResolve) Unit // row 1691: a background resolve learns nothing app-wide\n                        else if (nAlreadyDecoded) NewPipeRefusals.refusedInPlace(videoId)"))
+        assertTrue(resolve.contains("if (status == \"UNPLAYABLE\" && YouTube.cookie != null && !backgroundResolve) {"))
+        // Every other caller resolves as before: only the sound analysis asks for it.
+        val users = root.resolve("app/src/main/kotlin").walkTopDown().filter { it.isFile && it.name.endsWith(".kt") }
+            .filter { it.readText().contains("YTPlayerUtils.BackgroundResolve()") }.map { it.name }.toList()
+        assertEquals(listOf("SoundClipSource.kt"), users)
+    }
+
+    @Test
     fun `the privacy policy says it runs on the phone, while charging, with short clips from the same source`() {
         for (path in listOf("PRIVACIDAD.md", "app/src/main/assets/legal/PRIVACIDAD.md")) {
             assertTrue(path, text(path).contains("se hace en el propio teléfono, solo mientras se carga, descargando fragmentos cortos"))

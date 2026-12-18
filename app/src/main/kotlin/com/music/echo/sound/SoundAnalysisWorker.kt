@@ -1,6 +1,8 @@
 package iad1tya.echo.music.sound
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.PowerManager
 import androidx.media3.datasource.cache.SimpleCache
@@ -22,6 +24,7 @@ import iad1tya.echo.music.di.PlayerCache
 import iad1tya.echo.music.utils.DeviceCapabilities
 import iad1tya.echo.music.utils.DeviceTier
 import iad1tya.echo.music.utils.dataStore
+import iad1tya.echo.music.utils.isLocalMediaId
 import iad1tya.echo.music.utils.privacySafeSummary
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
@@ -42,6 +45,10 @@ import timber.log.Timber
  * historial de escucha» is on, under battery saver, at a severe thermal state, with «Alto rendimiento» or on a low-end phone (the
  * rule-7 checks of the DJ analysis, `djAnalysisAllowed`), checked again before every song. A song fully downloaded or cached is
  * read from there; the rest download the first [SoundClipSource.CLIP_SECONDS] s ([SoundClipSource]).
+ *
+ * Fresh review: a song that cannot be analysed waits 7 days, then 30 ([SoundPlan.withFailures]); songs of his own files or cloud are
+ * never planned; on a metered network the clips stop at [SoundPlan.METERED_BYTES_PER_DAY] a day; «Borrar historial de escucha» in
+ * the middle of a run leaves nothing written back ([SoundStore.generation]).
  *
  * The log carries counts only (AGENTS rule 4); a failed song is never named.
  */
@@ -70,8 +77,10 @@ class SoundAnalysisWorker(context: Context, params: WorkerParameters) : Coroutin
         Result.success()
     }
 
-    private fun allowed(highPerformance: Boolean): Boolean {
+    private suspend fun allowed(highPerformance: Boolean): Boolean {
         if (highPerformance) return false
+        // Fresh review: «Pausar historial de escucha» turned on in the middle of a run stops it before the next song.
+        if (applicationContext.dataStore.data.first()[PauseListenHistoryKey] == true) return false
         val pm = applicationContext.getSystemService(Context.POWER_SERVICE) as? PowerManager
         if (pm?.isPowerSaveMode == true) return false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
@@ -81,8 +90,16 @@ class SoundAnalysisWorker(context: Context, params: WorkerParameters) : Coroutin
         return tier != DeviceTier.LOW && tier != DeviceTier.ULTRA
     }
 
+    /** A network that reaches the internet: without one, a failure says nothing about the song. */
+    private fun online(): Boolean {
+        val cm = applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork ?: return false) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }
+
     private suspend fun run() {
         val ctx = applicationContext
+        val gen = SoundStore.generation()
         val prefs = ctx.dataStore.data.first()
         if (prefs[PauseListenHistoryKey] == true) return
         val highPerformance = prefs[HighPerformanceModeKey] == true
@@ -94,33 +111,43 @@ class SoundAnalysisWorker(context: Context, params: WorkerParameters) : Coroutin
         val storeFile = SoundStore.entriesFile(ctx)
         val tasteFile = SoundStore.tasteFile(ctx)
         val pendingFile = SoundStore.pendingFile(ctx)
+        val failedFile = SoundStore.failedFile(ctx)
+        val budgetFile = SoundStore.budgetFile(ctx)
         val now = System.currentTimeMillis()
+        val isLocal: (String) -> Boolean = { it.isLocalMediaId() }
 
-        // Liked songs are «liked» in the sound taste too: each one enters the log once.
-        val taste = SoundStore.readTaste(tasteFile)
-        val inLog = taste.mapTo(HashSet()) { it.id }
+        // Liked songs are «liked» in the sound taste too: each one enters the log once. Never a song of his own files or cloud.
+        val inLog = SoundStore.readTaste(tasteFile).mapTo(HashSet()) { it.id }
         val liked = runCatching {
             database.likedSongs(SongSortType.CREATE_DATE, descending = true).first().take(LIKED_READ).map { it.id }
-        }.getOrDefault(emptyList())
+        }.getOrDefault(emptyList()).filterNot(isLocal)
         val newLikes = liked.filter { it !in inLog }
         SoundStore.appendTaste(tasteFile, newLikes.reversed().map { SoundVectors.Event(it, heard = true) }, now)
 
+        // Fresh review: only the events the taste reads ([SoundVectors.TASTE_EVENTS]); an older song the store forgot stays forgotten.
+        val recent = SoundStore.readTaste(tasteFile).takeLast(SoundVectors.TASTE_EVENTS)
         val stored = SoundStore.readEntries(storeFile)
         val known = stored.mapTo(HashSet()) { it.id }
         val pending = SoundStore.readPending(pendingFile)
+        val failures = SoundStore.readFailures(failedFile)
+        val blocked = SoundPlan.blocked(failures, now)
         val plan = SoundPlan.plan(
-            tasteNewestFirst = SoundStore.readTaste(tasteFile).asReversed().filter { it.heard }.map { it.id },
-            liked = liked,
+            tasteNewestFirst = recent.asReversed().filter { it.heard }.map { it.id },
             pending = pending,
             known = known,
+            blocked = blocked,
+            isLocal = isLocal,
             max = MAX_SONGS_PER_RUN,
         )
-        // LRU: a stored song he heard or liked again is «used» now.
-        val used = taste.takeLast(SoundVectors.TASTE_EVENTS).mapTo(HashSet()) { it.id } + newLikes
+        // LRU: a stored song in the taste's events is «used» now.
+        val used = recent.mapTo(HashSet()) { it.id }
         val touched = stored.map { if (it.id in used) it.touched(now) else it }
+        // Waiting songs that will never be planned (his own files, or waiting for their retry) leave the list.
+        val done = pending.filterTo(HashSet()) { isLocal(it) || it in blocked }
 
         if (plan.isEmpty()) {
-            if (touched.any { it.id in used }) SoundStore.writeEntries(storeFile, SoundVectors.merged(touched, emptyList()))
+            if (touched.any { it.id in used }) SoundStore.writeEntriesIf(storeFile, SoundVectors.merged(touched, emptyList()), gen)
+            SoundStore.removePending(pendingFile, done, gen)
             return
         }
         val models = SoundModels.open(ctx)
@@ -128,11 +155,15 @@ class SoundAnalysisWorker(context: Context, params: WorkerParameters) : Coroutin
             Timber.tag(TAG).i("SOUND run skipped: models unavailable on this device")
             return
         }
+        val zone = java.util.TimeZone.getDefault()
+        val day = SoundPlan.dayOf(now, zone.getOffset(now))
+        var meteredUsed = SoundStore.meteredUsed(budgetFile, day)
         val added = ArrayList<SoundVectors.Entry>()
-        val done = HashSet<String>()
+        val failedNow = ArrayList<String>()
         var fromCache = 0
-        var failed = 0
+        var transient = 0
         var stopped = false
+        var overBudget = false
         try {
             for (id in plan) {
                 if (isStopped || !allowed(highPerformance)) {
@@ -140,32 +171,66 @@ class SoundAnalysisWorker(context: Context, params: WorkerParameters) : Coroutin
                     break
                 }
                 val duration = runCatching { database.getSongById(id)?.song?.duration }.getOrNull()?.takeIf { it > 0 }
-                val clip = try {
-                    SoundClipSource.clip(ctx, id, duration, entryPoint.downloadCache(), entryPoint.playerCache())
+                val outcome = try {
+                    SoundClipSource.clip(ctx, id, duration, entryPoint.downloadCache(), entryPoint.playerCache()) { want ->
+                        SoundPlan.fits(meteredUsed, want)
+                    }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    null
+                    SoundClipSource.Outcome(SoundClipSource.Kind.FAILED)
                 }
-                done += id
-                val entry = clip?.let { SoundAnalyzer.analyse(models, id, it, System.currentTimeMillis()) }
-                if (entry == null) failed++ else {
-                    added += entry
-                    if (clip?.fromCache == true) fromCache++
+                if (outcome.metered && outcome.bytes > 0) {
+                    meteredUsed += outcome.bytes
+                    SoundStore.addMetered(budgetFile, day, outcome.bytes)
                 }
-                if (clip?.fromCache != true) delay(GAP_BETWEEN_SONGS_MS)
+                // Fresh review: a model that throws, or gives no usable numbers, fails this song only.
+                val entry = outcome.clip?.let { clip ->
+                    try {
+                        SoundAnalyzer.analyse(models, id, clip, System.currentTimeMillis())
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        null
+                    }
+                }
+                when {
+                    entry != null -> {
+                        added += entry
+                        done += id
+                        if (outcome.clip?.fromCache == true) fromCache++
+                    }
+                    outcome.kind == SoundClipSource.Kind.OVER_BUDGET -> {
+                        overBudget = true
+                        break
+                    }
+                    // A broken connection, or no network at all: nothing is said about the song; it stays waiting.
+                    outcome.kind == SoundClipSource.Kind.TRANSIENT || isStopped || !online() -> transient++
+                    else -> {
+                        failedNow += id
+                        done += id
+                    }
+                }
+                if (outcome.clip?.fromCache != true) delay(GAP_BETWEEN_SONGS_MS)
             }
         } finally {
             models.close()
-            // Saved even when the run is stopped (charger or network gone): what was analysed is kept.
+            // Saved even when the run is stopped (charger or network gone): what was analysed is kept. Nothing when «Borrar
+            // historial de escucha» ran meanwhile.
             withContext(kotlinx.coroutines.NonCancellable) {
                 runCatching {
                     val merged = SoundVectors.merged(touched, added)
-                    SoundStore.writeEntries(storeFile, merged)
-                    SoundStore.removePending(pendingFile, done)
+                    val written = SoundStore.writeEntriesIf(storeFile, merged, gen)
+                    val analysedIds = added.mapTo(HashSet()) { it.id }
+                    SoundStore.writeFailuresIf(
+                        failedFile,
+                        SoundPlan.withFailures(SoundPlan.withoutFailures(failures, analysedIds), failedNow, System.currentTimeMillis()),
+                        gen,
+                    )
+                    SoundStore.removePending(pendingFile, done, gen)
                     Timber.tag(TAG).i(
-                        "SOUND run analysed=%d cached=%d failed=%d planned=%d store=%d stopped=%b",
-                        added.size, fromCache, failed, plan.size, merged.size, stopped || isStopped,
+                        "SOUND run analysed=%d cached=%d failed=%d transient=%d planned=%d store=%d stopped=%b overBudget=%b kept=%b",
+                        added.size, fromCache, failedNow.size, transient, plan.size, merged.size, stopped || isStopped, overBudget, written,
                     )
                 }
             }
@@ -220,22 +285,28 @@ object SoundAnalyzer {
             for (k in 0 until SoundFrontend.PATCHES_PER_WINDOW) {
                 val patch = SoundFrontend.Musicnn.patch(logMel, frame0 + k * SoundFrontend.Musicnn.PATCH_FRAMES) ?: continue
                 val out = models.musicnn(patch)
+                // Fresh review: a patch the model turned into NaN or ∞ is left out.
+                if (!SoundVectors.finite(out.tags) || !SoundVectors.finite(out.embedding)) continue
                 tags += out.tags
                 mEmb += out.embedding
             }
             // The last window ends at the clip's end: rounding of the resampled length must not push it one sample past it.
             val from = minOf(Math.round(s * SoundFrontend.EfficientAt.SAMPLE_RATE).toInt(), x32.size - windowSamples)
             if (from >= 0) {
-                eEmb += models.efficientAt(SoundFrontend.EfficientAt.mel(x32, from, windowSamples))
+                models.efficientAt(SoundFrontend.EfficientAt.mel(x32, from, windowSamples)).takeIf { SoundVectors.finite(it) }?.let { eEmb += it }
             }
         }
         if (mEmb.isEmpty() || eEmb.isEmpty()) return null
+        val m = SoundVectors.mean(mEmb, SoundVectors.MUSICNN_DIM)
+        val e = SoundVectors.mean(eEmb, SoundVectors.EFFICIENTAT_DIM)
+        // A mean can still overflow to ∞; such a song is not stored.
+        if (!SoundVectors.finite(m) || !SoundVectors.finite(e)) return null
         return SoundVectors.Entry(
             id = id,
             atMs = nowMs,
             tags = SoundVectors.topIndices(SoundVectors.mean(tags, 50)),
-            musicnn = SoundVectors.quantize(SoundVectors.mean(mEmb, SoundVectors.MUSICNN_DIM)),
-            eat = SoundVectors.quantize(SoundVectors.mean(eEmb, SoundVectors.EFFICIENTAT_DIM)),
+            musicnn = SoundVectors.quantize(m),
+            eat = SoundVectors.quantize(e),
         )
     }
 }

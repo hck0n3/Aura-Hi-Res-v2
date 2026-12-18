@@ -51,6 +51,9 @@ object SoundVectors {
         fun toFloats(): FloatArray = FloatArray(data.size) { data[it] * scale }
     }
 
+    /** Pure (fresh review): every value is a number (a model that returns NaN or ∞ for a patch must not reach [quantize]). */
+    fun finite(v: FloatArray): Boolean = v.all { it.isFinite() }
+
     fun quantize(v: FloatArray): Quantized {
         var m = 0f
         for (x in v) m = maxOf(m, abs(x))

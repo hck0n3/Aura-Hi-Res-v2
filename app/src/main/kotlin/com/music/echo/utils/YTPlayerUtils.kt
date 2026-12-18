@@ -618,6 +618,18 @@ object YTPlayerUtils {
     internal val identityRejections = iad1tya.echo.music.utils.IdentityRejectionTracker()
 
     /**
+     * Row 1691 (fresh review): a resolve run in this context (the sound analysis, while charging) learns nothing app-wide and changes
+     * nothing the player shares: no client/extractor refusal, no identity streak or its reset, no guest-session rotation, no
+     * anonymous retry and no web-player fallback. It still reads what the player learnt (a refused client is skipped). Every other
+     * caller runs without it and resolves exactly as before.
+     */
+    class BackgroundResolve : kotlin.coroutines.AbstractCoroutineContextElement(Key) {
+        companion object Key : kotlin.coroutines.CoroutineContext.Key<BackgroundResolve>
+    }
+
+    private suspend fun isBackgroundResolve(): Boolean = kotlinx.coroutines.currentCoroutineContext()[BackgroundResolve] != null
+
+    /**
      * Per-resolve stage timing (slow-start telemetry). ONE instance per playerResponseForPlayback call,
      * threaded down the pipeline; exactly ONE summary line is emitted per completed resolve (success,
      * failure or cancellation) via Timber + PlaybackLogManager, so the shareable playback log turns every
@@ -791,6 +803,8 @@ object YTPlayerUtils {
         }
 
         val firstAttempt = boundedResolve()
+        // Row 1691: a background resolve stops here (see [BackgroundResolve]).
+        if (isBackgroundResolve()) return firstAttempt
         // Cualquier acierto limpia la racha: unas pocas canciones legítimamente no disponibles a lo
         // largo de una tarde normal no deben sumarse hasta parecer un rechazo de identidad.
         firstAttempt.onSuccess { identityRejections.recordSuccess() }
@@ -908,7 +922,7 @@ object YTPlayerUtils {
         timing.winner = "newpipe"
         timing.urlSource = "newpipe" // row 1453
         // A success also ends the «this session is being refused» streak that [identityRejections] was counting.
-        identityRejections.recordSuccess()
+        if (!isBackgroundResolve()) identityRejections.recordSuccess() // row 1691
         val format = PlayerResponse.StreamingData.Format(
             itag = itag,
             url = url,
@@ -1338,8 +1352,10 @@ object YTPlayerUtils {
         var lastSlotWasLastResort = false
         // Row 1544: a refusal is learnt only on the network this resolve started on (googlevideo links name the asking IP).
         val resolveNetworkEpoch = NetworkState.epoch.value
+        val backgroundResolve = isBackgroundResolve() // row 1691
         fun noteRefusal(clientName: String) {
             if (preferVideo) return
+            if (backgroundResolve) return
             if (NetworkState.epoch.value != resolveNetworkEpoch) {
                 Timber.tag(TAG).i("CLIENT_REFUSAL_SKIPPED id=%s c=%s (network changed)", videoId, clientName)
                 return
@@ -1688,7 +1704,7 @@ object YTPlayerUtils {
                     Timber.tag(TAG).i("LAST_RESORT id=%s c=%s reminted=%b check=%s", videoId, currentClient.clientName, fresh != null, linkCheck)
                     // Row 1544: on this resolve's network only; the route rests app-wide only once two songs were refused (ClientRefusals).
                     if (linkCheck == LinkCheck.REFUSED && fresh != null && NetworkState.epoch.value == resolveNetworkEpoch) {
-                        ClientRefusals.noteWebTokensRejected(videoId)
+                        if (!backgroundResolve) ClientRefusals.noteWebTokensRejected(videoId)
                     }
                 }
                 // Row 1540: only YouTube's refusal drops a link; a check the network left in doubt (slow link, timeout) plays it.
@@ -1747,7 +1763,8 @@ object YTPlayerUtils {
                     // link for 60 s, then 30 min on a second refusal; the client for 30 min), and it is never returned.
                     if (linkCheck == LinkCheck.REFUSED) {
                         Timber.tag(TAG).i("LINK_REFUSED id=%s c=%s src=%s", videoId, currentClient.clientName, if (nAlreadyDecoded) "newpipe" else "player")
-                        if (nAlreadyDecoded) NewPipeRefusals.refusedInPlace(videoId)
+                        if (backgroundResolve) Unit // row 1691: a background resolve learns nothing app-wide
+                        else if (nAlreadyDecoded) NewPipeRefusals.refusedInPlace(videoId)
                         else noteRefusal(currentClient.clientName) // row 1544: not for video, and only on this resolve's network
                     }
                     streamUrl = null
@@ -1771,7 +1788,7 @@ object YTPlayerUtils {
                     if (status in AUTH_SHAPED_STATUSES) authShaped?.set(true)
                     // Solo con sesión iniciada: sin cookie no hay identidad que YouTube pueda rechazar,
                     // y la rama de invitado ya tiene su propia rotación unas líneas más arriba.
-                    if (status == "UNPLAYABLE" && YouTube.cookie != null) {
+                    if (status == "UNPLAYABLE" && YouTube.cookie != null && !backgroundResolve) {
                         identityRejections.recordRejection(videoId)
                     }
                 }

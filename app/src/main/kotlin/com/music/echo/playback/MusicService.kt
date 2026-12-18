@@ -7634,7 +7634,9 @@ class MusicService :
         val soundTaste = soundSnap?.taste
         var soundLifted = 0
         if (strictNoRepeat && !keepOrder && !pauseListenHistoryHint) {
-            val unanalysed = filtered.mapNotNull { mi -> mi.mediaId.takeIf { it.isNotEmpty() && soundSnap?.index?.contains(it) != true } }
+            val unanalysed = filtered.mapNotNull { mi ->
+                mi.mediaId.takeIf { it.isNotEmpty() && !it.isLocalMediaId() && soundSnap?.index?.contains(it) != true }
+            }
             if (unanalysed.isNotEmpty()) scope.launch(Dispatchers.IO + SilentHandler) {
                 runCatching {
                     iad1tya.echo.music.sound.SoundStore.addPending(iad1tya.echo.music.sound.SoundStore.pendingFile(this@MusicService), unanalysed)

@@ -4,6 +4,7 @@ import java.io.File
 import java.nio.file.Files
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -90,9 +91,83 @@ class SoundVectorsTest {
     }
 
     @Test
-    fun `a run plans heard, then liked, then the queue's candidates, never one already stored`() {
-        val plan = SoundPlan.plan(listOf("h1", "h2", "k"), listOf("l1", "h1"), listOf("p1", "p2", "p3"), setOf("k"), max = 5)
-        assertEquals(listOf("h1", "h2", "l1", "p1", "p2"), plan)
+    fun `a run plans heard or liked, then the queue's candidates, never one stored, failed or of his own files`() {
+        val local: (String) -> Boolean = { it.startsWith("content://") || it.startsWith("aura-cloud://") }
+        val plan = SoundPlan.plan(
+            tasteNewestFirst = listOf("h1", "content://media/1", "h2", "k", "f"),
+            pending = listOf("p1", "aura-cloud://x", "h1", "p2", "p3"),
+            known = setOf("k"),
+            blocked = setOf("f"),
+            isLocal = local,
+            max = 4,
+        )
+        assertEquals(listOf("h1", "h2", "p1", "p2"), plan)
+    }
+
+    @Test
+    fun `a song that cannot be analysed waits 7 days, then 30, and leaves the list once analysed`() {
+        val day = 24L * 60 * 60 * 1000
+        val once = SoundPlan.withFailures(emptyList(), listOf("a"), 0L)
+        assertEquals(7 * day, once.single().retryAtMs)
+        assertEquals(setOf("a"), SoundPlan.blocked(once, 7 * day - 1))
+        assertEquals(emptySet<String>(), SoundPlan.blocked(once, 7 * day))
+        val twice = SoundPlan.withFailures(once, listOf("a"), 7 * day)
+        assertEquals(2, twice.single().count)
+        assertEquals(37 * day, twice.single().retryAtMs)
+        assertEquals(emptyList<String>(), SoundPlan.withoutFailures(twice, setOf("a")).map { it.id })
+        // The cap forgets the songs whose retry comes soonest.
+        val capped = SoundPlan.withFailures(SoundPlan.withFailures(emptyList(), listOf("old"), 0L), listOf("new"), day, cap = 1)
+        assertEquals(listOf("new"), capped.map { it.id })
+        // The line format round-trips; a broken line is dropped.
+        val f = twice.single()
+        val back = SoundPlan.decodeFailure(SoundPlan.encodeFailure(f))!!
+        assertEquals(listOf(f.id, f.count, f.retryAtMs), listOf(back.id, back.count, back.retryAtMs))
+        assertNull(SoundPlan.decodeFailure("a\t0\t5"))
+        assertNull(SoundPlan.decodeFailure("a\tx"))
+    }
+
+    @Test
+    fun `on metered networks the clips stop at the day's budget, counted per local day`() {
+        val day = SoundPlan.dayOf(1_000L, 0)
+        assertEquals(day + 1, SoundPlan.dayOf(1_000L, 24 * 60 * 60 * 1000))
+        assertEquals(0L, SoundPlan.usedOn(null, day))
+        assertEquals(123L, SoundPlan.usedOn(SoundPlan.encodeUsed(day, 123L), day))
+        assertEquals("another day starts at zero", 0L, SoundPlan.usedOn(SoundPlan.encodeUsed(day - 1, 123L), day))
+        assertTrue(SoundPlan.fits(0L, SoundPlan.METERED_BYTES_PER_DAY))
+        assertFalse(SoundPlan.fits(1L, SoundPlan.METERED_BYTES_PER_DAY))
+        assertEquals(40L * 1024 * 1024, SoundPlan.METERED_BYTES_PER_DAY)
+    }
+
+    @Test
+    fun `a vector with NaN or infinity is not usable`() {
+        assertTrue(SoundVectors.finite(floatArrayOf(0f, -1f, 3f)))
+        assertFalse(SoundVectors.finite(floatArrayOf(0f, Float.NaN)))
+        assertFalse(SoundVectors.finite(floatArrayOf(Float.POSITIVE_INFINITY)))
+    }
+
+    @Test
+    fun `clearing the history deletes every sound file, and a run that read before it writes nothing back`() {
+        val dir = Files.createTempDirectory("aura-sound-clear").toFile().also { it.deleteOnExit() }
+        val store = File(dir, SoundStore.FILE_NAME)
+        val failed = File(dir, SoundStore.FAILED_FILE)
+        val pending = File(dir, SoundStore.PENDING_FILE)
+        val log = File(dir, SoundStore.TASTE_FILE)
+        SoundStore.writeEntries(store, listOf(entry("a", vec(200, 1), vec(480, 1))))
+        SoundStore.addPending(pending, listOf("p"))
+        SoundStore.appendTaste(log, listOf(SoundVectors.Event("a", true)), 1L)
+        val gen = SoundStore.generation()
+        SoundStore.writeFailuresIf(failed, SoundPlan.withFailures(emptyList(), listOf("x"), 0L), gen)
+        assertTrue(failed.isFile)
+        SoundStore.clear(log, store, pending, failed)
+        for (f in listOf(store, failed, pending, log)) assertFalse(f.name, f.exists())
+        assertFalse(SoundStore.writeEntriesIf(store, listOf(entry("a", vec(200, 1), vec(480, 1))), gen))
+        SoundStore.writeFailuresIf(failed, SoundPlan.withFailures(emptyList(), listOf("x"), 0L), gen)
+        SoundStore.addPending(pending, listOf("q"))
+        SoundStore.removePending(pending, setOf("q"), gen)
+        assertFalse(store.exists())
+        assertFalse(failed.exists())
+        assertEquals(listOf("q"), SoundStore.readPending(pending))
+        assertTrue(SoundStore.writeEntriesIf(store, emptyList(), SoundStore.generation()))
     }
 
     @Test
@@ -114,14 +189,14 @@ class SoundVectorsTest {
         assertEquals(SoundStore.TASTE_CAP, back.size)
         assertEquals(SoundVectors.Event("s${SoundStore.TASTE_CAP + 4}", true), back.last())
         assertNull(SoundStore.decodeEvent("x\tQ\t1"))
-        SoundStore.clearTaste(log)
+        SoundStore.clear(log)
         assertEquals(emptyList<SoundVectors.Event>(), SoundStore.readTaste(log))
 
         val pending = File(dir, SoundStore.PENDING_FILE)
         SoundStore.addPending(pending, listOf("a", "b"))
         SoundStore.addPending(pending, listOf("c", "a"))
         assertEquals(listOf("c", "a", "b"), SoundStore.readPending(pending))
-        SoundStore.removePending(pending, setOf("a"))
+        SoundStore.removePending(pending, setOf("a"), SoundStore.generation())
         assertEquals(listOf("c", "b"), SoundStore.readPending(pending))
         assertEquals(SoundStore.PENDING_CAP, SoundStore.pendingMerged(emptyList(), (0 until 1000).map { "x$it" }).size)
 

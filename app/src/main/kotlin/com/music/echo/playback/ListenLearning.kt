@@ -11,6 +11,7 @@ import iad1tya.echo.music.reco.QuickSkipLog
 import iad1tya.echo.music.reco.RouteTaste
 import iad1tya.echo.music.reco.SongChainMemory
 import iad1tya.echo.music.sound.SoundStore
+import iad1tya.echo.music.utils.isLocalMediaId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import timber.log.Timber
@@ -98,7 +99,10 @@ internal fun MusicService.learnListening(newItem: MediaItem?, reason: Int, allow
     // Row 1691 («Similitud por sonido»): the same song, heard to its end or skipped early, feeds his sound taste (any song; ids only).
     if (step.endedNaturally || early) {
         val heardToEnd = step.endedNaturally
-        scope.launch(Dispatchers.IO) { runCatching { SoundStore.recordTaste(this@learnListening, ended.id, heardToEnd) } }
+        // Fresh review: never a song of his own files or cloud (no catalogue id the analysis could fetch).
+        if (!ended.id.isLocalMediaId()) {
+            scope.launch(Dispatchers.IO) { runCatching { SoundStore.recordTaste(this@learnListening, ended.id, heardToEnd) } }
+        }
     }
     // Row 1690: the same heard-to-its-end / skipped-early song tells the session's moment (memory only, no I/O).
     if (step.endedNaturally || early) noteMomentSong(ended.id, step.endedNaturally, endedRoute, now)

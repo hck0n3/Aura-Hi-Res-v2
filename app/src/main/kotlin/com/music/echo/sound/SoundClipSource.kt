@@ -7,6 +7,7 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.ConnectivityManager
 import android.net.Uri
+import android.os.SystemClock
 import androidx.core.content.getSystemService
 import androidx.media3.common.C
 import androidx.media3.datasource.DataSpec
@@ -22,6 +23,7 @@ import java.nio.ByteOrder
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -35,6 +37,10 @@ import okhttp3.Request
  * and the downloads (googlevideo `&range=`, a `Range` header elsewhere) with the per-client User-Agent: no new host. Then
  * `MediaExtractor` + `MediaCodec` decode it, cut short at [CLIP_SECONDS] or at the end of the fetched bytes. The temporary file is
  * deleted in every case. Logs: the video id and counts only (the caller logs).
+ *
+ * Fresh review: the resolve runs as a [YTPlayerUtils.BackgroundResolve] (it changes nothing the player learnt). On a metered network
+ * a clip is fetched only when it fits the day's budget ([SoundPlan.fits]); the bytes it took are reported ([Outcome.bytes]). The
+ * decode stops after [DECODE_DEADLINE_MS] or [DECODE_MAX_LOOPS] and keeps what it decoded.
  */
 object SoundClipSource {
     /** See [SoundPlan.CLIP_SECONDS]. */
@@ -54,19 +60,51 @@ object SoundClipSource {
         val seconds: Double get() = samples.size.toDouble() / sampleRate
     }
 
+    enum class Kind {
+        /** [Outcome.clip] is there. */
+        OK,
+
+        /** This song cannot be analysed now: no stream, refused, nothing decodable, or the network too slow for it. */
+        FAILED,
+
+        /** The connection broke: nothing is said about the song. */
+        TRANSIENT,
+
+        /** On a metered network, the clip does not fit today's budget. */
+        OVER_BUDGET,
+    }
+
+    /** What [clip] got, and the clip bytes it fetched ([metered]: on a metered network). */
+    class Outcome(val kind: Kind, val clip: Clip? = null, val bytes: Long = 0L, val metered: Boolean = false)
+
+    /** The whole decode of one clip at most. Chosen, not measured. */
+    const val DECODE_DEADLINE_MS = 20_000L
+
+    /** Decoder loop turns at most (≈ 2 500 Opus frames make 50 s; each turn feeds and drains at most one). Chosen, not measured. */
+    const val DECODE_MAX_LOOPS = 20_000
+
     /** Leftovers of a run the system killed mid-song. */
     fun deleteLeftovers(context: Context) {
         context.cacheDir.listFiles { f -> f.name.startsWith(TEMP_PREFIX) }?.forEach { it.delete() }
     }
 
-    suspend fun clip(context: Context, videoId: String, durationSec: Int?, downloadCache: Cache?, playerCache: Cache?): Clip? {
+    /** [meteredFits]: whether a clip of that many bytes still fits today's metered budget. */
+    suspend fun clip(
+        context: Context,
+        videoId: String,
+        durationSec: Int?,
+        downloadCache: Cache?,
+        playerCache: Cache?,
+        meteredFits: (Long) -> Boolean,
+    ): Outcome {
         val temp = File(context.cacheDir, TEMP_PREFIX + videoId.filter { it.isLetterOrDigit() || it == '_' || it == '-' })
         try {
             temp.delete()
             val fromCache = copyFromCache(videoId, durationSec, temp, downloadCache, playerCache)
-            if (!fromCache && !fetch(context, videoId, durationSec, temp)) return null
-            val pcm = decode(temp) ?: return null
-            return Clip(pcm.first, pcm.second, fromCache)
+            val fetched = if (fromCache) null else fetch(context, videoId, durationSec, temp, meteredFits)
+            if (fetched != null && fetched.kind != Kind.OK) return fetched
+            val pcm = decode(temp) ?: return Outcome(Kind.FAILED, bytes = fetched?.bytes ?: 0L, metered = fetched?.metered == true)
+            return Outcome(Kind.OK, Clip(pcm.first, pcm.second, fromCache), fetched?.bytes ?: 0L, fetched?.metered == true)
         } finally {
             temp.delete()
         }
@@ -102,17 +140,21 @@ object SoundClipSource {
         }
     }
 
-    private suspend fun fetch(context: Context, id: String, durationSec: Int?, temp: File): Boolean {
-        val cm = context.getSystemService<ConnectivityManager>() ?: return false
-        val stream = YTPlayerUtils.playerResponseForPlayback(
-            videoId = id,
-            audioQuality = AudioQuality.OPUS,
-            connectivityManager = cm,
-            preferSmallestAudio = true,
-        ).getOrNull() ?: return false
+    private suspend fun fetch(context: Context, id: String, durationSec: Int?, temp: File, meteredFits: (Long) -> Boolean): Outcome {
+        val cm = context.getSystemService<ConnectivityManager>() ?: return Outcome(Kind.TRANSIENT)
+        val stream = withContext(YTPlayerUtils.BackgroundResolve()) {
+            YTPlayerUtils.playerResponseForPlayback(
+                videoId = id,
+                audioQuality = AudioQuality.OPUS,
+                connectivityManager = cm,
+                preferSmallestAudio = true,
+            )
+        }.getOrNull() ?: return Outcome(Kind.FAILED)
         val httpUrl = stream.streamUrl.toHttpUrlOrNull()
         val ranged = !stream.isSaavnStream && httpUrl?.host?.endsWith("googlevideo.com") == true
         val want = SoundPlan.prefixBytes(stream.format.contentLength, durationSec, stream.format.bitrate) ?: SoundPlan.FALLBACK_BYTES
+        val metered = cm.isActiveNetworkMetered
+        if (metered && !meteredFits(want)) return Outcome(Kind.OVER_BUDGET, metered = true)
         val request = Request.Builder().apply {
             if (ranged) url("${stream.streamUrl}&range=0-${want - 1}") else {
                 url(stream.streamUrl)
@@ -120,23 +162,30 @@ object SoundClipSource {
             }
             httpUrl?.let { RingtoneHelper.userAgentForStreamUrl(it) }?.let { header("User-Agent", it) }
         }.build()
-        httpClient.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) return false
-            val body = response.body ?: return false
-            var written = 0L
-            temp.outputStream().use { out ->
-                body.byteStream().use { input ->
-                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                    while (written < want) {
-                        currentCoroutineContext().ensureActive()
-                        val read = input.read(buffer, 0, minOf(buffer.size.toLong(), want - written).toInt())
-                        if (read == -1) break
-                        out.write(buffer, 0, read)
-                        written += read
+        var written = 0L
+        return try {
+            httpClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return Outcome(Kind.FAILED, metered = metered)
+                val body = response.body ?: return Outcome(Kind.FAILED, metered = metered)
+                temp.outputStream().use { out ->
+                    body.byteStream().use { input ->
+                        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                        while (written < want) {
+                            currentCoroutineContext().ensureActive()
+                            val read = input.read(buffer, 0, minOf(buffer.size.toLong(), want - written).toInt())
+                            if (read == -1) break
+                            out.write(buffer, 0, read)
+                            written += read
+                        }
                     }
                 }
+                Outcome(if (written > 0) Kind.OK else Kind.FAILED, bytes = written, metered = metered)
             }
-            return written > 0
+        } catch (e: java.net.SocketTimeoutException) {
+            // The source stalls on this song: tried again later, like a song that fails.
+            Outcome(Kind.FAILED, bytes = written, metered = metered)
+        } catch (e: IOException) {
+            Outcome(Kind.TRANSIENT, bytes = written, metered = metered)
         }
     }
 
@@ -165,9 +214,13 @@ object SoundClipSource {
             var n = 0
             var inputDone = false
             val info = MediaCodec.BufferInfo()
+            val deadline = SystemClock.elapsedRealtime() + DECODE_DEADLINE_MS
+            var loops = 0
             try {
                 while (true) {
                     currentCoroutineContext().ensureActive()
+                    // Fresh review: a decoder that stalls or spins ends here, with what it decoded (the analysis wants 10 s at least).
+                    if (++loops > DECODE_MAX_LOOPS || SystemClock.elapsedRealtime() > deadline) break
                     if (!inputDone) {
                         val i = c.dequeueInputBuffer(10_000)
                         if (i >= 0) {

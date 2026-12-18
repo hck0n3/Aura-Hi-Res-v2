@@ -83,14 +83,17 @@ class SoundModels private constructor(private val musicnn: Interpreter, private 
         /** Both models, or null when the runtime or a model cannot be loaded (logged by the caller as a reason only). */
         fun open(context: Context): SoundModels? {
             var a: Interpreter? = null
+            var b: Interpreter? = null
             return try {
                 val options = { Interpreter.Options().setNumThreads(THREADS) }
                 a = Interpreter(map(context, MUSICNN_ASSET), options())
-                val b = Interpreter(map(context, EFFICIENTAT_ASSET), options())
+                b = Interpreter(map(context, EFFICIENTAT_ASSET), options())
                 SoundModels(a, b)
             } catch (t: Throwable) {
                 // UnsatisfiedLinkError (no library for this ABI) included: the analysis just does not run on this phone.
+                // Fresh review: both, also when the second model's resize in `init` is what failed.
                 runCatching { a?.close() }
+                runCatching { b?.close() }
                 if (t is VirtualMachineError && t !is OutOfMemoryError) throw t
                 null
             }
