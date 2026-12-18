@@ -133,8 +133,9 @@ internal fun MusicService.tryManualCrossfade(newQueue: Boolean, action: () -> Un
     // A new list prepares itself (playQueue); a skip only moved the copy, which now loads the song it landed on.
     if (!newQueue && player === incoming && incoming.playbackState == Player.STATE_IDLE && incoming.mediaItemCount > 0) incoming.prepare()
     // Android Auto: the session (car, notification, lock screen) takes the new player only after the change ran on it (a skip
-    // is loading by now, not idle = STATE_NONE in the car). Not when the change was already undone (the old player kept it).
-    if (player === incoming) {
+    // is loading by now, not idle = STATE_NONE in the car). Not when the change was already undone (the old player kept it), nor
+    // while a new list still loads onto an idle copy: manualCopyGuard hands it over when the list lands.
+    if (player === incoming && !manualQueueLoadHeld()) {
         try {
             (mediaSession as MediaSession).player = incoming
         } catch (e: Exception) {
@@ -249,18 +250,33 @@ private fun MusicService.manualCopyGuard(hold: ManualHold): Player.Listener = ob
         if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) {
             hold.copyReplaced = true
             hold.incoming.removeListener(this)
+            handSessionTo(hold)
         }
     }
 
     override fun onPlaybackStateChanged(playbackState: Int) {
         if (hold.copyReplaced || manualHold !== hold || player !== hold.incoming) {
             hold.incoming.removeListener(this)
+            handSessionTo(hold)
             return
         }
         if (playbackState != Player.STATE_IDLE && initialLoadPendingGeneration == queueGeneration) {
             runCatching { hold.incoming.stop() }
             traceCrossfade("manual-copy-stopped", "state=$playbackState")
         }
+    }
+}
+
+/** Android Auto: the session takes the new player once its list landed (or the hold ended), never while it showed the idle copy. */
+@androidx.annotation.OptIn(UnstableApi::class)
+private fun MusicService.handSessionTo(hold: ManualHold) {
+    if (player !== hold.incoming) return
+    val session = mediaSession as MediaSession
+    if (session.player === hold.incoming) return
+    try {
+        session.player = hold.incoming
+    } catch (e: Exception) {
+        Timber.tag(TAG).e(e, "Manual crossfade: failed to swap player in MediaSession")
     }
 }
 
