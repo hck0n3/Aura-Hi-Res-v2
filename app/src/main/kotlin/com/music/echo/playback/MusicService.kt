@@ -9795,7 +9795,7 @@ class MusicService :
                     // — they are what this run has to inform. It reads the RAW page instead: a superset in
                     // content, still capped at GENRE_LEARN_PER_RUN, still WiFi-gated, still one `scope`
                     // launch, so the ceiling on requests and battery is unchanged; what differs is that
-                    // some of the 12 slots can go to candidates the filters below then drop.
+                    // some of the GENRE_LEARN_PER_RUN slots can go to candidates the filters below then drop.
                     val enrichNames = if (!keepLane) emptyList() else
                         (curArtists + next.flatMap { it.metadata?.artists.orEmpty() }.map { it.name })
                             .filter { it.isNotBlank() }
@@ -14683,8 +14683,10 @@ class MusicService :
          * How many artists a single autoplay continuation may look a genre up for. Small on purpose: it is
          * WiFi-only, off the playback path, and misses are cached, so coverage fills in over a few songs
          * without ever turning the radio into a burst of network work.
+         * Owner 2026-12-18 («Más artistas por tanda»): 20, was 12. Known artists cost no request; the iTunes requests stay
+         * under GenreCache's per-call and per-minute ceiling (15), and what is over it waits for the next run.
          */
-        internal const val GENRE_LEARN_PER_RUN = 12
+        internal const val GENRE_LEARN_PER_RUN = 20
 
         /**
          * Survivors a collection-continuation batch must keep before its KNOWN off-context candidates are

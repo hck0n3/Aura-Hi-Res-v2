@@ -42,6 +42,13 @@ object GenreCache {
     private const val MAX_BATCH = 15
 
     /**
+     * Owner 2026-12-18 («Más artistas por tanda», 20 artists per learning run): [MAX_BATCH] held for one call, but a run makes two
+     * (the anchor, then the page) and runs can follow each other, so the same ceiling now holds for every iTunes request of this
+     * cache in any minute. A request over it is left for a later run, not failed.
+     */
+    private val itunesBudget = RequestBudget(limit = MAX_BATCH, windowMs = 60_000L)
+
+    /**
      * Artists whose genre fetch FAILED this process (exception / non-2xx / garbage body). Deliberately
      * in-memory only: a transient failure must NEVER be persisted (that permanently poisoned the cache
      * as "unknown genre"), but we also must not re-attempt on every enrich trigger — so a failed artist
@@ -208,6 +215,7 @@ object GenreCache {
                         // With 4-way concurrency "consecutive" is approximate — good enough for a
                         // throttle tell. Skipped artists are NOT marked failed: they were never tried.
                         if (consecutiveFailures.get() >= MAX_CONSECUTIVE_FAILURES) return@withPermit null
+                        if (!itunesBudget.tryTake()) return@withPermit null
                         val key = name.lowercase()
                         val answer = iTunesDiscography.fetchArtistGenreAndId(name)
                         if (answer == null) {
@@ -256,6 +264,7 @@ object GenreCache {
         var failures = 0
         for ((key, id) in pending) {
             if (failures >= MAX_CONSECUTIVE_FAILURES) return
+            if (!itunesBudget.tryTake()) return
             val genre = iTunesDiscography.fetchArtistRecordGenre(id)
             if (genre == null) {
                 recordFailedThisSession.add(key)
