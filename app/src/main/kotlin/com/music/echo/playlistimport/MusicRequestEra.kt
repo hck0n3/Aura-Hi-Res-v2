@@ -75,7 +75,7 @@ object MusicRequestEra {
         "ochenta" to 8, "ochentas" to 8, "eighties" to 8, "noventa" to 9, "noventas" to 9, "nineties" to 9,
     )
 
-    private val MONTHS = setOf(
+    internal val MONTHS = setOf(
         "enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "setiembre", "octubre",
         "noviembre", "diciembre",
     )

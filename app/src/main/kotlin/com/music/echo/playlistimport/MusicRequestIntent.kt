@@ -346,17 +346,22 @@ object MusicRequestIntent {
                 // (salvo «los 80 de…», que es una década), también es una cantidad. Dueño (2026-10-19): «rock en español
                 // 2000-2010 pon 30» dejaba «pon 30» pegado a la búsqueda.
                 val afterVerb = prev in REQUEST_VERBS
+                // Owner audit 2026-12-17: «canciones para el 24 de diciembre» is a date, not 24 songs.
+                if (prev == "el" || next in MusicRequestEra.MONTHS || (next == "de" && next2 in MusicRequestEra.MONTHS)) continue
                 // «pon 30 minutos de salsa», «2 horas de rock»: a length of time is a number of songs, not «30 canciones» plus
                 // the word «minutos» left in the search. Under ten minutes it stays as written («5 Minutos» is a song), and so
                 // it does beside a name («20 Min» of Lil Uzi Vert): a length only after a request verb, when «de» / «of»
                 // follows it, or when the request names nothing else but styles, moments and places («rock argentino 1 hora»).
                 val minutes = if (next in MINUTE_NOUNS) n else if (next in HOUR_NOUNS) n * 60 else null
+                // «pon 31 minutos» names nothing but the length: it is the name of a band («31 Minutos»), not a list.
+                val namesMore = folded.filterIndexed { j, _ -> !drop[j] && j != k && j != k + 1 && !(afterVerb && j == k - 1) }
+                    .isNotEmpty()
                 if (minutes != null && minutes in 10..600 && (
-                        afterVerb || next2 == "de" || next2 == "of" ||
+                        next2 == "de" || next2 == "of" || (namesMore && (afterVerb ||
                             folded.filterIndexed { j, _ -> !drop[j] && j != k && j != k + 1 }.joinToString(" ").let { rest ->
                                 MusicRequestQuery.isThemeOnly(rest) ||
                                     !MusicRequestQuery.hasSubstance(MusicRequestQuery.residualBeyondCategory(rest))
-                            }
+                            }))
                     )
                 ) {
                     count = (minutes + MINUTES_PER_SONG - 1) / MINUTES_PER_SONG
@@ -366,7 +371,7 @@ object MusicRequestIntent {
                     continue
                 }
                 val beforeDe = next == "de" && prev !in setOf("los", "las", "anos", "ano", "the", "de") && n >= 5
-                val countLike = n in 1..200 && (
+                val countLike = n in 1..200 && next !in MINUTE_NOUNS && next !in HOUR_NOUNS && (
                     next in COUNT_NOUNS || next2 in COUNT_NOUNS || prev == "top" ||
                         (next == "mejores" || next == "mejor") || afterVerb || beforeDe
                     )

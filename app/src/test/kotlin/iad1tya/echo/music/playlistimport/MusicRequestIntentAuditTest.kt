@@ -138,4 +138,16 @@ class MusicRequestIntentAuditTest {
         assertTrue("fiesta" !in MusicRequestMoods.momentWords("algo menos movido"))
         assertTrue("fiesta" in MusicRequestMoods.momentWords("pero más movido"))
     }
+
+    @Test
+    fun `a date or a length with nothing else is not a number of songs`() {
+        val a = intent("canciones para el 24 de diciembre")
+        assertEquals(null, a.count)
+        assertTrue(a.cleanPrompt.contains("24"))
+        val b = intent("pon 31 minutos")
+        assertEquals(null, b.count)
+        assertTrue(MusicRequestQuery.build(b.cleanPrompt).query.contains("31 minutos"))
+        // A length of something is still a number of songs.
+        assertEquals(10, intent("pon 30 minutos de salsa").count)
+    }
 }
