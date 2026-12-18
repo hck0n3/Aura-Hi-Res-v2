@@ -7565,6 +7565,8 @@ class MusicService :
         // karaoke / instrumentals of OTHER songs — the radio of a karaoke track is made of them. Only for that closed list; a
         // karaoke request for an artist or a style keeps the rule below (playing one, they rank like any other song).
         val karaokeClosed = iad1tya.echo.music.playlistimport.RequestKaraokeContexts.isClosed(radioOriginContextId)
+        // Owner 2026-12-18: the infinite queue follows what is being played, studio or live ([iad1tya.echo.music.reco.LiveVersion]).
+        val liveMode = if (strictNoRepeat) iad1tya.echo.music.reco.LiveVersion.modeOf(recentLiveListens) else null
         val filtered = this.filter { mi ->
             if (artistLock != null &&
                 !iad1tya.echo.music.playlistimport.RequestArtistTargets.admits(
@@ -7577,6 +7579,10 @@ class MusicService :
             if (karaokeClosed && iad1tya.echo.music.reco.VersionNoise.isDerivative(m.title, m.album?.title)) return@filter false
             !disliked.songDisliked(m.id, m.title, m.artists.firstOrNull()?.name) &&
                 m.artists.none { iad1tya.echo.music.dislike.DislikeMatch.artistBlocked(disliked.artists, blockedArtistNames, it.id, it.name) }
+        }.let { all ->
+            val kept = iad1tya.echo.music.reco.LiveVersion.keep(liveMode, all) { it.isLiveRecording() }
+            if (kept.size != all.size) Timber.tag(TAG).i("QUEUE_LIVE mode=%s dropped=%d", liveMode, all.size - kept.size)
+            kept
         }
         val p = tasteProfile() // may be null (no taste yet) → pure relatedness order, still recency/dislike-filtered
         // Row 1219: «Conocidas · Descubrir» only orders the smart queue's own batches (strict), never a page already ordered by
@@ -9561,6 +9567,18 @@ class MusicService :
     /** Consecutive automatic-radio NO_MUSIC skips; see the skip-storm guard in [onMediaItemTransition]. */
     private var consecutiveNoMusicSkips = 0
 
+    /** Owner 2026-12-18: whether each of the last songs played was a live recording, newest last (read by [orderedByTaste]). */
+    @Volatile private var recentLiveListens: List<Boolean> = emptyList()
+
+    private fun MediaItem.isLiveRecording(): Boolean = iad1tya.echo.music.reco.LiveVersion.isLive(
+        metadata?.title ?: mediaMetadata.title?.toString(),
+        metadata?.album?.title ?: mediaMetadata.albumTitle?.toString(),
+    )
+
+    private fun noteLiveListen(item: MediaItem) {
+        recentLiveListens = (recentLiveListens + item.isLiveRecording()).takeLast(iad1tya.echo.music.reco.LiveVersion.RECENT)
+    }
+
     override fun onMediaItemTransition(
         mediaItem: MediaItem?,
         reason: Int,
@@ -9582,6 +9600,8 @@ class MusicService :
             listenLearning.moment.touch(android.os.SystemClock.elapsedRealtime())
             djMixLearnGenresForMoment()
         }
+        // Owner 2026-12-18: live or studio, the last songs played decide what the infinite queue adds ([iad1tya.echo.music.reco.LiveVersion]).
+        if (trackChanged && mediaItem != null) noteLiveListen(mediaItem)
         // Owner 2026-12-01: a trial that ends during a listening session stops at the next song.
         if (trackChanged && player.playWhenReady) refuseUnlicensedPlayback()
         // Owner 2026-12-17: a song by an artist in «No recomendar» does not play here; it says why.

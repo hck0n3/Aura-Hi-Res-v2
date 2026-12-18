@@ -255,6 +255,30 @@ object AiPlaylistGenerator {
         /** [Produced.discoverSeed] of an earlier pass of THIS request (top-up, second option): the list stays next to one artist. */
         discoverSeed: String? = null,
     ): Produced? {
+        // Owner 2026-12-18: «nada en vivo» / «en vivo» ([MusicRequestLive]): refused live words leave the search, live songs the list.
+        val live = MusicRequestLive.preference(prompt)
+        if (live != null) timber.log.Timber.i("MUSIC_REQUEST live=%s", live)
+        return produceAsked(
+            database, MusicRequestLive.searchPrompt(prompt), count, provider, apiKey, baseUrl, model, onResolveProgress, taste, context,
+            lockedArtist, discoverSeed, live,
+        )
+    }
+
+    private suspend fun produceAsked(
+        database: MusicDatabase,
+        prompt: String,
+        count: Int,
+        provider: String,
+        apiKey: String,
+        baseUrl: String,
+        model: String,
+        onResolveProgress: (done: Int, total: Int) -> Unit,
+        taste: iad1tya.echo.music.reco.TasteProfile?,
+        context: android.content.Context?,
+        lockedArtist: String?,
+        discoverSeed: String?,
+        live: MusicRequestLive.Pref?,
+    ): Produced? {
         // Fila 361: what was really asked (styles, faith, language, year, count, "sin…", "parecido a…").
         val intent = MusicRequestIntent.parse(prompt)
         timber.log.Timber.i(
@@ -314,10 +338,12 @@ object AiPlaylistGenerator {
         // Here, on the way out, so the AI path, the search path and the background top-up all pass it.
         val produced = withoutDisliked(
             raced?.let { r ->
-                val kept = MusicRequestInstrumental.filter(prompt, r.songs)
-                if (kept.size != r.songs.size) {
-                    timber.log.Timber.i("MUSIC_REQUEST dropped %d instrumental/karaoke tracks", r.songs.size - kept.size)
+                val voiced = MusicRequestInstrumental.filter(prompt, r.songs)
+                if (voiced.size != r.songs.size) {
+                    timber.log.Timber.i("MUSIC_REQUEST dropped %d instrumental/karaoke tracks", r.songs.size - voiced.size)
                 }
+                val kept = MusicRequestLive.apply(live, voiced)
+                if (kept.size != voiced.size) timber.log.Timber.i("MUSIC_REQUEST dropped %d live tracks", voiced.size - kept.size)
                 if (kept.isEmpty()) null else r.copy(songs = kept)
             },
             database,
