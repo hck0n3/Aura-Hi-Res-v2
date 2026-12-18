@@ -199,6 +199,7 @@ object MusicRequestIntent {
         // «worship music not in spanish» rule out; «pon Sin Bandera», «Vivir Sin Aire», «algo menos movido» are left as said.
         fun negatesAt(at: Int, objectAt: Int): Boolean {
             val o = if (folded.getOrNull(objectAt) == "de") objectAt + 1 else objectAt
+            if (o >= folded.size) return false
             if (startsStyleAt(folded, o)) return true
             if (folded.getOrNull(o) in FRAMING || folded.getOrNull(o) in CHRISTIAN_WORDS) return true
             if (folded.getOrNull(at - 1) in NAME_GLUE) return false
