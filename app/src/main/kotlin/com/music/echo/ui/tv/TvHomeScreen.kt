@@ -51,12 +51,9 @@ import com.music.innertube.models.SongItem
 import com.music.innertube.models.YTItem
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
-import iad1tya.echo.music.constants.AiRecommendedPlaylistKey
 import iad1tya.echo.music.constants.HighPerformanceModeKey
 import iad1tya.echo.music.constants.HomeHybridDefault
 import iad1tya.echo.music.constants.HomeHybridKey
-import iad1tya.echo.music.constants.HomeTasteOnlyKey
-import iad1tya.echo.music.constants.RandomizeHomeOrderKey
 import iad1tya.echo.music.constants.ShowSpeedDialKey
 import iad1tya.echo.music.constants.TopSize
 import iad1tya.echo.music.db.entities.Song
@@ -130,13 +127,13 @@ internal fun TvHomeScreen(
 
     val perfOn by rememberPreference(HighPerformanceModeKey, false)
     val offlineState = rememberOfflineState()
-    val (randomizeHomeOrder) = rememberPreference(RandomizeHomeOrderKey, false)
+    // Owner 2026-12-18 (no switches): the smart daily order always (no «Orden aleatorio»), and Inicio always taste-based (no «Todo»).
+    val randomizeHomeOrder = false
     val (showSpeedDial) = rememberPreference(ShowSpeedDialKey, true)
-    val (tasteOnlyHome) = rememberPreference(HomeTasteOnlyKey, true)
+    val tasteOnlyHome = true
     val (homeHybrid) = rememberPreference(HomeHybridKey, HomeHybridDefault)
     val homeMode = AuraHomeMode.of(tasteOnlyHome, homeHybrid)
     LaunchedEffect(tasteOnlyHome) { viewModel.setCommunityShelfShown(!tasteOnlyHome) }
-    val (aiRecsEnabled) = rememberPreference(AiRecommendedPlaylistKey, true)
     val topSize by rememberPreference(TopSize, "50")
     var randomSeed by rememberSaveable { mutableStateOf(System.currentTimeMillis()) }
 
@@ -171,9 +168,9 @@ internal fun TvHomeScreen(
     }
     if (selectedChip != null) BackHandler { viewModel.toggleChip(selectedChip) }
 
-    val aiSongs = if (aiRecsEnabled) aiRecommendedSongs else null
-    val (weeklyEnabled) = rememberPreference(iad1tya.echo.music.constants.WeeklyDiscoveryKey, true)
-    val weeklySongs = if (weeklyEnabled) weeklyDiscoverySongs else null
+    // Owner 2026-12-18: both generated lists always on, no switch.
+    val aiSongs = aiRecommendedSongs
+    val weeklySongs = weeklyDiscoverySongs
     val weeklyReady = !weeklySongs.isNullOrEmpty()
     val aiReady = !aiSongs.isNullOrEmpty()
     val pins = remember(speedDialItems, showSpeedDial, weeklyReady, aiReady) { auraHomePins(speedDialItems, showSpeedDial, weeklyReady, aiReady) }

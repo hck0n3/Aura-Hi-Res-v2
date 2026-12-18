@@ -12,6 +12,7 @@ import iad1tya.echo.music.ui.tv.tvPinnedFirst
 import iad1tya.echo.music.ui.tv.tvWithSavedExternal
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -97,7 +98,9 @@ class LibraryAutoPinGuardTest {
     @Test
     fun `the phone hub hides the weekly pin with its setting and the TV grid draws the pins first`() {
         val hub = main("ui/newui/AuraLibraryTabs.kt")
-        assertTrue(hub.contains("val (weeklyShown) = rememberPreference(WeeklyDiscoveryKey, true)"))
+        // Owner 2026-12-18: «Descubrimiento semanal» always on, no switch: its pin always shows.
+        assertTrue(hub.contains("    val weeklyShown = true\n"))
+        assertFalse(hub.contains("WeeklyDiscoveryKey"))
         assertTrue(hub.contains("withoutHiddenWeeklyPin(resolveLibraryPins(pins, playlists, albums, artists), weeklyShown)"))
         val tv = main("ui/tv/TvLibraryScreen.kt")
         assertTrue(tv.contains("val pins by rememberLibraryPins()"))

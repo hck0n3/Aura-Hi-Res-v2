@@ -94,9 +94,7 @@ import iad1tya.echo.music.constants.HighPerformanceModeKey
 import iad1tya.echo.music.constants.HomeRichLayoutKey
 import iad1tya.echo.music.constants.HomeHybridDefault
 import iad1tya.echo.music.constants.HomeHybridKey
-import iad1tya.echo.music.constants.HomeTasteOnlyKey
 import iad1tya.echo.music.constants.OfflineModeKey
-import iad1tya.echo.music.constants.RandomizeHomeOrderKey
 import iad1tya.echo.music.constants.ShowSpeedDialKey
 import iad1tya.echo.music.db.entities.Album
 import iad1tya.echo.music.db.entities.Artist
@@ -134,7 +132,6 @@ import iad1tya.echo.music.ui.utils.tvFocusRestorer
 import iad1tya.echo.music.ui.utils.tvFocusable
 import iad1tya.echo.music.utils.anySyncActive
 import iad1tya.echo.music.utils.isInternetAvailable
-import iad1tya.echo.music.constants.AiRecommendedPlaylistKey
 import iad1tya.echo.music.utils.rememberEnumPreference
 import iad1tya.echo.music.utils.rememberOfflineState
 import iad1tya.echo.music.utils.rememberPreference
@@ -268,9 +265,10 @@ fun AuraHomeScreen(
     val autoOffline by rememberPreference(iad1tya.echo.music.constants.AutoOfflineModeKey, true)
     val offlineState = rememberOfflineState()
     val offlineMode = offlineState.offline
-    val (randomizeHomeOrder) = rememberPreference(RandomizeHomeOrderKey, false)
+    // Owner 2026-12-18 (no switches): the smart daily order always (no «Orden aleatorio»), and Inicio always taste-based (no «Todo»).
+    val randomizeHomeOrder = false
     val (showSpeedDial) = rememberPreference(ShowSpeedDialKey, true)
-    val (tasteOnlyHome, onTasteOnlyHomeChange) = rememberPreference(HomeTasteOnlyKey, true)
+    val tasteOnlyHome = true
     val (homeHybrid, onHomeHybridChange) = rememberPreference(HomeHybridKey, HomeHybridDefault)
     // «Solo mi gusto» / «Híbrido» / «Todo»: needed before the section list so TASTE can drop YTM Descubre noise.
     val homeMode = AuraHomeMode.of(tasteOnlyHome, homeHybrid)
@@ -419,10 +417,9 @@ fun AuraHomeScreen(
 
     // Owner 2026-12-03: the «Tu año en Aura» chip of the chips row, while the recap banner's window is open (hidden banner or not).
     val wrappedChipYear = rememberAuraWrappedChipYear()
-    val (aiRecsEnabled) = rememberPreference(AiRecommendedPlaylistKey, true)
-    val aiSongs = if (aiRecsEnabled) aiRecommendedSongs else null
-    val (weeklyEnabled) = rememberPreference(iad1tya.echo.music.constants.WeeklyDiscoveryKey, true)
-    val weeklySongs = if (weeklyEnabled) weeklyDiscoverySongs else null
+    // Owner 2026-12-18: both generated lists always on, no switch.
+    val aiSongs = aiRecommendedSongs
+    val weeklySongs = weeklyDiscoverySongs
     val weeklyReady = !weeklySongs.isNullOrEmpty()
     val aiReady = !aiSongs.isNullOrEmpty()
     val pins = remember(speedDialItems, showSpeedDial, weeklyReady, aiReady) { auraHomePins(speedDialItems, showSpeedDial, weeklyReady, aiReady) }
@@ -773,7 +770,6 @@ fun AuraHomeScreen(
                         val from = AuraHomeMode.entries.firstOrNull { it.name == hybridChipFrom }
                         val target = auraHybridChipToggle(homeMode, from)
                         hybridChipFrom = if (target == AuraHomeMode.HYBRID) homeMode.name else null
-                        onTasteOnlyHomeChange(target.tasteOnly)
                         onHomeHybridChange(target.hybrid(homeHybrid))
                     },
                 )

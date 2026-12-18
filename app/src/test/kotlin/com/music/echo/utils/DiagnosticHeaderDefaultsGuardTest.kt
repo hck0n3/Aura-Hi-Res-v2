@@ -49,8 +49,13 @@ class DiagnosticHeaderDefaultsGuardTest {
     @Test
     fun `safe volume default in the header equals the service`() = assertSameDefault("SafeVolumeEnabledKey")
 
+    // Owner 2026-12-18: Aleatorio mejorado has no switch (always on), so the header and the service both say ON with no read.
     @Test
-    fun `enhanced shuffle default in the header equals the service - row 585`() = assertSameDefault("EnhancedShuffleKey")
+    fun `enhanced shuffle in the header equals the service - row 585`() {
+        assertTrue(service.contains("internal val enhancedShuffleHint: Boolean = true"))
+        assertTrue(header.contains("enhancedShuffle = true,"))
+        assertTrue(!service.contains("EnhancedShuffleKey") && !header.contains("EnhancedShuffleKey"))
+    }
 
     @Test
     fun `audio offload default in the header equals the service`() = assertSameDefault("AudioOffload")

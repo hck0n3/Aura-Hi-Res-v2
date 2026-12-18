@@ -64,17 +64,21 @@ class AuraListHomePinGuardTest {
         val refresh = w.substringAfter("private suspend fun refresh(").substringBefore("private suspend fun youTubeRelated(")
         assertTrue(refresh.indexOf("AuraListHomePin.pinOnce(applicationContext, database, PLAYLIST_ID, name)") > refresh.indexOf("database.withTransaction {"))
         val kick = w.substringAfter("suspend fun enqueueIfStale(context: Context) {")
-        assertTrue(kick.indexOf("if (existing != null) AuraListHomePin.pinOnce(context, database, PLAYLIST_ID, existing.name)") > kick.indexOf("[WeeklyDiscoveryKey] == false) return"))
+        // Owner 2026-12-18: always on, no switch read before the cold-start pin.
+        assertFalse(w.contains("WeeklyDiscoveryKey"))
+        assertTrue(kick.indexOf("if (existing != null) AuraListHomePin.pinOnce(context, database, PLAYLIST_ID, existing.name)") > kick.indexOf("val existing = database.getPlaylistById(PLAYLIST_ID)?.playlist"))
+        assertTrue(kick.indexOf("val existing = database.getPlaylistById(PLAYLIST_ID)?.playlist") >= 0)
         val show = w.substringAfter("suspend fun showInLibrary(").substringBefore("suspend fun enqueueIfStale(")
         assertTrue(show.contains("if (shown) AuraListHomePin.pinOnce(context, database, PLAYLIST_ID, existing.name)"))
 
         val a = main("reco/AutoRecoPlaylistWorker.kt")
-        // Default ON since 2026-12-08 (owner): read as `== false` like the weekly list.
-        assertTrue(a.contains("if (prefs[AiRecommendedPlaylistKey] == false) return@withContext Result.success()"))
+        // Owner 2026-12-18: always on, no switch (it was default ON since 2026-12-08, read as `== false`).
+        assertFalse(a.contains("AiRecommendedPlaylistKey"))
         val aiRefresh = a.substringAfter("private suspend fun refresh(").substringBefore("private suspend fun buildTasteFallback(")
         assertTrue(aiRefresh.indexOf("AuraListHomePin.pinOnce(context, database, PLAYLIST_ID, PLAYLIST_NAME)") > aiRefresh.indexOf("database.withTransaction {"))
         val aiKick = a.substringAfter("suspend fun enqueueIfStale(context: Context) {")
-        assertTrue(aiKick.indexOf("if (existing != null) AuraListHomePin.pinOnce(context, database, PLAYLIST_ID, PLAYLIST_NAME)") > aiKick.indexOf("[AiRecommendedPlaylistKey] == false) return"))
+        assertTrue(aiKick.indexOf("if (existing != null) AuraListHomePin.pinOnce(context, database, PLAYLIST_ID, PLAYLIST_NAME)") > aiKick.indexOf("val existing = database.getPlaylistById(PLAYLIST_ID)?.playlist"))
+        assertTrue(aiKick.indexOf("val existing = database.getPlaylistById(PLAYLIST_ID)?.playlist") >= 0)
     }
 
     @Test
@@ -118,12 +122,10 @@ class AuraListHomePinGuardTest {
         val show = main("reco/WeeklyDiscoveryWorker.kt").substringAfter("suspend fun showInLibrary(").substringBefore("suspend fun enqueueIfStale(")
         val forget = show.indexOf("if (shown) AuraListHomePin.forget(context, PLAYLIST_ID)")
         assertTrue("weekly: forgotten even when the list does not exist yet", forget >= 0 && forget < show.indexOf("?: return"))
+        // Owner 2026-12-18: the AI list has no switch any more (always on), so nothing in Ajustes turns it on or forgets its pin.
         val ai = main("ui/screens/settings/AiSettings.kt")
-        assertEquals(
-            "AI: both ways of turning it on",
-            2,
-            Regex(Regex.escape("AuraListHomePin.switchedOn(context, AutoRecoPlaylistWorker.PLAYLIST_ID) { AutoRecoPlaylistWorker.runNow(context) }")).findAll(ai).count(),
-        )
+        assertFalse(ai.contains("AuraListHomePin.switchedOn(") || ai.contains("AiRecommendedPlaylistKey"))
+        assertTrue("«Refrescar ahora» stays", ai.contains("AutoRecoPlaylistWorker.runNow(context)"))
         // Nothing clears it on a cold start: only the switch does.
         for (file in listOf("reco/WeeklyDiscoveryWorker.kt", "reco/AutoRecoPlaylistWorker.kt")) {
             assertTrue(file, !main(file).substringAfter("suspend fun enqueueIfStale(context: Context) {").contains("forget("))

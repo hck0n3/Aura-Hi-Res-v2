@@ -108,7 +108,6 @@ import iad1tya.echo.music.constants.ProxyUrlKey
 import iad1tya.echo.music.constants.ProxyUsernameKey
 import iad1tya.echo.music.constants.QuickPicks
 import iad1tya.echo.music.constants.QuickPicksKey
-import iad1tya.echo.music.constants.RandomizeHomeOrderKey
 import iad1tya.echo.music.constants.SYSTEM_DEFAULT
 import iad1tya.echo.music.constants.ShowArtistDescriptionKey
 import iad1tya.echo.music.constants.ShowArtistSubscriberCountKey
@@ -255,43 +254,17 @@ fun ContentSettings(
     // OFF by default (owner's call). Keep in sync with HomeScreen's default for the same key.
     val (showSpeedDial, onShowSpeedDialChange) = rememberPreference(key = ShowSpeedDialKey, defaultValue = true)
     val (shareUseSongLink, onShareUseSongLinkChange) = rememberPreference(key = iad1tya.echo.music.constants.ShareUseSongLinkKey, defaultValue = true)
-    val (randomizeHomeOrder, onRandomizeHomeOrderChange) = rememberPreference(
-        RandomizeHomeOrderKey,
-        defaultValue = false
-    )
-    val (tasteOnlyHome, onTasteOnlyHomeChange) = rememberPreference(
-        iad1tya.echo.music.constants.HomeTasteOnlyKey,
-        defaultValue = true
-    )
     val (homeHybrid, onHomeHybridChange) = rememberPreference(
         iad1tya.echo.music.constants.HomeHybridKey,
         defaultValue = iad1tya.echo.music.constants.HomeHybridDefault
     )
-    val homeMode = iad1tya.echo.music.ui.newui.AuraHomeMode.of(tasteOnlyHome, homeHybrid)
+    // Owner 2026-12-18: Inicio is always taste-based (no «Todo»); only «Solo mi gusto» / «Gusto + tendencias» remain.
+    val homeMode = iad1tya.echo.music.ui.newui.AuraHomeMode.of(true, homeHybrid)
     var showHomeModeDialog by rememberSaveable { mutableStateOf(false) }
     val (homeRichLayout, onHomeRichLayoutChange) = rememberPreference(
         iad1tya.echo.music.constants.HomeRichLayoutKey,
         defaultValue = true
     )
-    val (keepGenreLane, onKeepGenreLaneChange) = rememberPreference(
-        iad1tya.echo.music.constants.KeepGenreLaneKey,
-        defaultValue = true
-    )
-    // «Descubrimiento semanal», default ON (WeeklyDiscoveryWorker reads it as `!= false`).
-    val (weeklyDiscovery, onWeeklyDiscoveryChange) = rememberPreference(
-        iad1tya.echo.music.constants.WeeklyDiscoveryKey,
-        defaultValue = true
-    )
-    val weeklyScope = rememberCoroutineScope()
-    // Off also takes the list out of the Library (not only the Inicio shelf); on brings it back and builds it if stale.
-    val onWeeklyToggle: (Boolean) -> Unit = { checked ->
-        onWeeklyDiscoveryChange(checked)
-        val app = context.applicationContext
-        weeklyScope.launch(Dispatchers.IO) {
-            runCatching { iad1tya.echo.music.reco.WeeklyDiscoveryWorker.showInLibrary(app, checked) }
-        }
-        if (checked) iad1tya.echo.music.reco.WeeklyDiscoveryWorker.runNow(context, force = false)
-    }
     // Row 1268 (owner 2026-12-14): «Guardar en mi Biblioteca los estrenos de los artistas que sigo», OFF by default. The key holds when it
     // was turned on (0 = off): only the releases the radar stores from then on are saved (ReleaseRadarWorker.Pass.saveFollowedReleases).
     val (saveFollowedReleasesSince, onSaveFollowedReleasesSinceChange) = rememberPreference(
@@ -302,17 +275,6 @@ fun ContentSettings(
     val onSaveFollowedReleasesToggle: (Boolean) -> Unit = { checked ->
         onSaveFollowedReleasesSinceChange(if (checked) System.currentTimeMillis() else 0L)
     }
-    // Default ON: WiFi-only genre learning made GenreCache dead in the car (mobile data), which is where
-    // the infinite queue runs — so the genre steer had nothing to steer with. MUST stay in sync with the
-    // read-time default in GenreCache.enrich, or the switch would draw OFF while the feature runs.
-    val (genreEnrichOnMobile, onGenreEnrichOnMobileChange) = rememberPreference(
-        iad1tya.echo.music.constants.GenreEnrichOnMobileKey,
-        defaultValue = true
-    )
-    val (queueExternalSources, onQueueExternalSourcesChange) = rememberPreference(
-        iad1tya.echo.music.constants.QueueExternalSourcesKey,
-        defaultValue = true
-    )
     val (offlineMode, onOfflineModeChange) = rememberPreference(
         iad1tya.echo.music.constants.OfflineModeKey,
         defaultValue = false
@@ -861,13 +823,12 @@ fun ContentSettings(
                     iad1tya.echo.music.ui.newui.AuraHomeMode.HYBRID -> ActionLog.tap(ActionId.SETCONT_HOME_MODE_HYBRID)
                     iad1tya.echo.music.ui.newui.AuraHomeMode.ALL -> ActionLog.tap(ActionId.SETCONT_HOME_MODE_ALL)
                 }
-                onTasteOnlyHomeChange(mode.tasteOnly)
                 onHomeHybridChange(mode.hybrid(homeHybrid))
                 showHomeModeDialog = false
             },
             title = stringResource(R.string.home_mode_title),
             current = homeMode,
-            values = iad1tya.echo.music.ui.newui.AuraHomeMode.entries,
+            values = iad1tya.echo.music.ui.newui.AuraHomeMode.entries - iad1tya.echo.music.ui.newui.AuraHomeMode.ALL,
             valueText = {
                 when (it) {
                     iad1tya.echo.music.ui.newui.AuraHomeMode.TASTE -> stringResource(R.string.home_mode_taste)
@@ -1563,7 +1524,7 @@ fun ContentSettings(
             title = "Inicio y descubrimiento",
             items = listOf(
                 // Owner 2026-12-03: «Solo recomendaciones por mis gustos» (a switch) became a choice of three, «Híbrido» added
-                // between them; same HomeTasteOnlyKey plus HomeHybridKey (AuraHomeMode).
+                // between them (HomeHybridKey, AuraHomeMode). Owner 2026-12-18: «Todo» gone, Inicio is always taste-based.
                 Material3SettingsItem(
                     icon = painterResource(R.drawable.home_outlined),
                     title = { Text(stringResource(R.string.home_mode_title)) },
@@ -1600,116 +1561,9 @@ fun ContentSettings(
                     onClick = { onHomeRichLayoutChange(!homeRichLayout) }
                 ),
                 Material3SettingsItem(
-                    icon = painterResource(R.drawable.radio),
-                    title = { Text("Mantener el estilo en autoplay") },
-                    description = { Text("El reproductor automático intenta seguir en la misma línea (p. ej. música cristiana sigue cristiana). Detección por palabras clave; tus 'No me gusta' la afinan.") },
-                    trailingContent = {
-                        Switch(
-                            checked = keepGenreLane,
-                            onCheckedChange = onKeepGenreLaneChange,
-                            thumbContent = {
-                                Icon(
-                                    painter = painterResource(
-                                        id = if (keepGenreLane) R.drawable.check else R.drawable.close
-                                    ),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(SwitchDefaults.IconSize)
-                                )
-                            }
-                        )
-                    },
-                    onClick = { onKeepGenreLaneChange(!keepGenreLane) }
-                ),
-                Material3SettingsItem(
-                    icon = painterResource(R.drawable.network_node),
-                    title = { Text(stringResource(R.string.genre_enrich_on_mobile)) },
-                    description = { Text(stringResource(R.string.genre_enrich_on_mobile_desc)) },
-                    trailingContent = {
-                        Switch(
-                            checked = genreEnrichOnMobile,
-                            onCheckedChange = onGenreEnrichOnMobileChange,
-                            thumbContent = {
-                                Icon(
-                                    painter = painterResource(
-                                        id = if (genreEnrichOnMobile) R.drawable.check else R.drawable.close
-                                    ),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(SwitchDefaults.IconSize)
-                                )
-                            }
-                        )
-                    },
-                    onClick = { onGenreEnrichOnMobileChange(!genreEnrichOnMobile) }
-                ),
-                Material3SettingsItem(
-                    icon = painterResource(R.drawable.wifi_proxy),
-                    title = { Text(stringResource(R.string.queue_external_sources)) },
-                    description = { Text(stringResource(R.string.queue_external_sources_desc)) },
-                    trailingContent = {
-                        Switch(
-                            checked = queueExternalSources,
-                            onCheckedChange = onQueueExternalSourcesChange,
-                            thumbContent = {
-                                Icon(
-                                    painter = painterResource(
-                                        id = if (queueExternalSources) R.drawable.check else R.drawable.close
-                                    ),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(SwitchDefaults.IconSize)
-                                )
-                            }
-                        )
-                    },
-                    onClick = { onQueueExternalSourcesChange(!queueExternalSources) }
-                ),
-                Material3SettingsItem(
-                    icon = painterResource(R.drawable.shuffle),
-                    title = { Text(stringResource(R.string.randomize_home_order)) },
-                    description = { Text(stringResource(R.string.randomize_home_order_desc)) },
-                    trailingContent = {
-                        Switch(
-                            checked = randomizeHomeOrder,
-                            onCheckedChange = onRandomizeHomeOrderChange,
-                            thumbContent = {
-                                Icon(
-                                    painter = painterResource(
-                                        id = if (randomizeHomeOrder) R.drawable.check else R.drawable.close
-                                    ),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(SwitchDefaults.IconSize)
-                                )
-                            }
-                        )
-                    },
-                    onClick = { onRandomizeHomeOrderChange(!randomizeHomeOrder) }
-                ),
-                // Owner 2026-12-03: «Descubrimiento semanal» — songs you do not know yet, new every Monday.
-                Material3SettingsItem(
-                    icon = painterResource(R.drawable.explore_outlined),
-                    title = { Text(stringResource(R.string.weekly_discovery_title)) },
-                    description = { Text(stringResource(R.string.weekly_discovery_setting_desc)) },
-                    trailingContent = {
-                        Switch(
-                            checked = weeklyDiscovery,
-                            onCheckedChange = onWeeklyToggle,
-                            thumbContent = {
-                                Icon(
-                                    painter = painterResource(
-                                        id = if (weeklyDiscovery) R.drawable.check else R.drawable.close
-                                    ),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(SwitchDefaults.IconSize)
-                                )
-                            }
-                        )
-                    },
-                    onClick = { onWeeklyToggle(!weeklyDiscovery) }
-                ),
-                Material3SettingsItem(
                     icon = painterResource(R.drawable.refresh),
                     title = { Text(stringResource(R.string.weekly_discovery_refresh)) },
                     description = { Text(stringResource(R.string.weekly_discovery_refresh_desc)) },
-                    enabled = weeklyDiscovery,
                     onClick = {
                         ActionLog.tap(ActionId.SETCONT_WEEKLY_REFRESH)
                         iad1tya.echo.music.reco.WeeklyDiscoveryWorker.runNow(context, force = true)

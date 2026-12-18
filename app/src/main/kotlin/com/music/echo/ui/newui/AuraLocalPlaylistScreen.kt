@@ -102,7 +102,6 @@ import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.LocalSyncUtils
 import iad1tya.echo.music.R
 import iad1tya.echo.music.applicationScope
-import iad1tya.echo.music.constants.AiPlaylistEnabledKey
 import iad1tya.echo.music.constants.InnerTubeCookieKey
 import iad1tya.echo.music.constants.PlaylistEditLockKey
 import iad1tya.echo.music.constants.PlaylistSongSortDescendingKey
@@ -406,13 +405,12 @@ fun AuraLocalPlaylistScreen(
         }
     }
 
-    // "Editar con IA" — same feature toggle that gates the create-playlist AI FAB in Biblioteca.
-    val (aiPlaylistEnabled) = rememberPreference(AiPlaylistEnabledKey, true)
+    // "Editar con IA" — always available since 2026-12-18 (owner: no switch), like «Lista IA» in Biblioteca.
     var showAiModifyDialog by remember { mutableStateOf(false) }
 
     // Pure-local editable playlists ONLY. A YouTube-synced playlist gets wiped and re-imported by
     // "Sincronizar" (clearPlaylist + re-insert), so local-only AI edits there would silently vanish.
-    val canAiModify = aiPlaylistEnabled && editable && playlist?.playlist?.browseId == null
+    val canAiModify = editable && playlist?.playlist?.browseId == null
 
     if (showAiModifyDialog && canAiModify) {
         AiModifyPlaylistDialog(

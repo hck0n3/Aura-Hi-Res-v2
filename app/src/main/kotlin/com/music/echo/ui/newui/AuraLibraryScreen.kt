@@ -55,7 +55,6 @@ import dev.chrisbanes.haze.hazeSource
 import iad1tya.echo.music.LocalPlayerAwareWindowInsets
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
-import iad1tya.echo.music.constants.AiPlaylistEnabledKey
 import iad1tya.echo.music.constants.ChipSortTypeKey
 import iad1tya.echo.music.constants.FloatingToolbarBottomPadding
 import iad1tya.echo.music.constants.LibraryFilter
@@ -71,7 +70,6 @@ import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
 import iad1tya.echo.music.utils.rememberEnumPreference
 import iad1tya.echo.music.utils.rememberOfflineState
-import iad1tya.echo.music.utils.rememberPreference
 import iad1tya.echo.music.ui.utils.auraTvRing
 import iad1tya.echo.music.ui.utils.tvFocusRestorer
 
@@ -116,7 +114,6 @@ fun AuraLibraryScreen(navController: NavController) {
     // did when the toggle lived in the header. `remember` keeps it one instance instead of a new
     // lambda per recomposition of the tab host.
     val toggleSearch = remember { { searchOpen = !searchOpen } }
-    val (aiPlaylistEnabled) = rememberPreference(AiPlaylistEnabledKey, true)
     val context = LocalContext.current
 
     BackHandler(enabled = filterType != LibraryFilter.LIBRARY) {
@@ -383,17 +380,15 @@ fun AuraLibraryScreen(navController: NavController) {
                                     showCreatePlaylistDialog = true
                                 },
                             )
-                            if (aiPlaylistEnabled) {
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.ai_playlist_title), color = AuraPalette.OnGround) },
-                                    leadingIcon = { AuraIconGlyph(AuraIcons.Radio, null, size = 20.dp, tint = AuraPalette.Teal) },
-                                    onClick = {
-                                        ActionLog.tap(ActionId.LIB_AI_PLAYLIST)
-                                        showImportMenu = false
-                                        showAiPlaylistDialog = true
-                                    },
-                                )
-                            }
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.ai_playlist_title), color = AuraPalette.OnGround) },
+                                leadingIcon = { AuraIconGlyph(AuraIcons.Radio, null, size = 20.dp, tint = AuraPalette.Teal) },
+                                onClick = {
+                                    ActionLog.tap(ActionId.LIB_AI_PLAYLIST)
+                                    showImportMenu = false
+                                    showAiPlaylistDialog = true
+                                },
+                            )
                             DropdownMenuItem(
                                 text = {
                                     Text(

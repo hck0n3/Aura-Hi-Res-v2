@@ -46,8 +46,13 @@ class AuraHomeTasteDefaultGuardTest {
             assertTrue("$path reads HomeHybridKey with HomeHybridDefault", src.contains(read))
             assertFalse("$path must not default «Gusto + tendencias» on", src.contains("rememberPreference(HomeHybridKey, true)"))
         }
-        assertTrue(main("ui/newui/AuraHomeScreen.kt").contains("rememberPreference(HomeTasteOnlyKey, true)"))
-        assertTrue(main("ui/tv/TvHomeScreen.kt").contains("rememberPreference(HomeTasteOnlyKey, true)"))
+        // Owner 2026-12-18 (no switches): Inicio is always taste-based; the «Todo» key is gone and no one reads it.
+        assertTrue(main("ui/newui/AuraHomeScreen.kt").contains("    val tasteOnlyHome = true\n"))
+        assertTrue(main("ui/tv/TvHomeScreen.kt").contains("    val tasteOnlyHome = true\n"))
+        assertTrue(main("ui/screens/settings/ContentSettings.kt").contains("val homeMode = iad1tya.echo.music.ui.newui.AuraHomeMode.of(true, homeHybrid)"))
+        assertTrue("«Todo» is not offered", main("ui/screens/settings/ContentSettings.kt").contains("values = iad1tya.echo.music.ui.newui.AuraHomeMode.entries - iad1tya.echo.music.ui.newui.AuraHomeMode.ALL,"))
+        assertFalse(main("constants/PreferenceKeys.kt").contains("val HomeTasteOnlyKey "))
+        for (path in readers.keys + "viewmodels/HomeViewModel.kt") assertFalse(path, main(path).contains("HomeTasteOnlyKey"))
     }
 
     @Test
@@ -82,7 +87,8 @@ class AuraHomeTasteDefaultGuardTest {
     @Test
     fun `row 1141 - De la comunidad is fetched only in Todo, and once when the user switches to it`() {
         val vm = main("viewmodels/HomeViewModel.kt")
-        assertTrue(vm.contains("private suspend fun communityWanted(): Boolean = context.dataStore.data.first()[HomeTasteOnlyKey] == false"))
+        // Owner 2026-12-18: «Todo» is gone, so the community lists are never asked for.
+        assertTrue(vm.contains("private suspend fun communityWanted(): Boolean = false"))
         assertTrue(vm.contains("if (!lean && communityWanted()) launch(Dispatchers.IO) { loadCommunityPlaylists() }"))
         // The only callers of the requests: the gated network phase and the switch to «Todo» (through the one-at-a-time wrapper).
         assertEquals(2, Regex("""loadCommunityPlaylists\(\)""").findAll(vm).count() - 1)

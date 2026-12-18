@@ -19,7 +19,6 @@ import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
 import iad1tya.echo.music.api.AiPlaylistService
 import iad1tya.echo.music.constants.AiProviderKey
-import iad1tya.echo.music.constants.AiRecommendedPlaylistKey
 import iad1tya.echo.music.constants.DefaultOpenRouterModel
 import iad1tya.echo.music.constants.OpenRouterApiKey
 import iad1tya.echo.music.constants.OpenRouterBaseUrlKey
@@ -49,7 +48,7 @@ import java.util.concurrent.TimeUnit
 /**
  * Daily background worker that rebuilds the ONE persistent "Recomendado para ti (IA)" playlist from the
  * user's listening history (recent most-played first + liked songs, fully on-device input —
- * [RecoTasteSeeds]). It ONLY runs while its toggle ([AiRecommendedPlaylistKey], default ON since 2026-12-08) is on; otherwise it is a no-op.
+ * [RecoTasteSeeds]). Always on since 2026-12-18 (owner: no switch; a stored OFF of the old toggle is ignored).
  * Scheduling shape: daily, network required, schedule-always / gate-in-doWork.
  *
  * The AI ask goes through the exact same keyless chain as "Lista AI" ([AiPlaylistService]: user key →
@@ -86,7 +85,6 @@ class AutoRecoPlaylistWorker(
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         try {
             val prefs = applicationContext.dataStore.data.first()
-            if (prefs[AiRecommendedPlaylistKey] == false) return@withContext Result.success()
 
             val entryPoint = EntryPointAccessors
                 .fromApplication(context.applicationContext, AutoRecoEntryPoint::class.java)
@@ -476,14 +474,13 @@ class AutoRecoPlaylistWorker(
         }
 
         /**
-         * Cold-start kick: if the opt-in is ON and the playlist is missing or older than [STALE_HOURS],
+         * Cold-start kick: if the playlist is missing or older than [STALE_HOURS],
          * enqueue [runNow]. Best-effort; never throws. Call from [iad1tya.echo.music.App] on IO.
          */
         suspend fun enqueueIfStale(context: Context) {
             // Row 1001: no Biblioteca ▸ Fijados pin of this list (row 955's or a hand-made one), opt-in on or off.
             LibraryPinsStore.dropPin(context, LibraryPin.keyOf(LibraryPinKind.PLAYLIST, PLAYLIST_ID))
             val prefs = context.dataStore.data.first()
-            if (prefs[AiRecommendedPlaylistKey] == false) return
             val database = EntryPointAccessors
                 .fromApplication(context.applicationContext, AutoRecoEntryPoint::class.java)
                 .database()

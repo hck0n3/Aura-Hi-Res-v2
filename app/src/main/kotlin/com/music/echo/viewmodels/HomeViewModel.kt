@@ -24,7 +24,6 @@ import iad1tya.echo.music.constants.AccountNameKey
 import iad1tya.echo.music.constants.HideExplicitKey
 import iad1tya.echo.music.constants.HideVideoSongsKey
 import iad1tya.echo.music.constants.HideYoutubeShortsKey
-import iad1tya.echo.music.constants.HomeTasteOnlyKey
 import iad1tya.echo.music.constants.InnerTubeCookieKey
 import iad1tya.echo.music.constants.OnboardingArtistsDoneKey
 import iad1tya.echo.music.constants.QuickPicks
@@ -1072,8 +1071,8 @@ class HomeViewModel @Inject constructor(
             }
         }
 
-    /** Row 1141: «De la comunidad» is drawn only in «Todo» (HomeTasteOnlyKey off); «Solo mi gusto» and «Híbrido» never ask. */
-    private suspend fun communityWanted(): Boolean = context.dataStore.data.first()[HomeTasteOnlyKey] == false
+    /** Row 1141: «De la comunidad» was drawn only in «Todo»; owner 2026-12-18: «Todo» is gone (Inicio always taste-based), so never. */
+    private suspend fun communityWanted(): Boolean = false
 
     /**
      * Row 1141 (review): called by the Inicio that draws the shelf with «is «Todo» on». When the home has no community lists

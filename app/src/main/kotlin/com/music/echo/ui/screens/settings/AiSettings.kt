@@ -37,9 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import iad1tya.echo.music.LocalPlayerAwareWindowInsets
 import iad1tya.echo.music.R
-import iad1tya.echo.music.constants.AiPlaylistEnabledKey
 import iad1tya.echo.music.constants.AiProviderKey
-import iad1tya.echo.music.constants.AiRecommendedPlaylistKey
 import iad1tya.echo.music.constants.AutoTranslateLyricsKey
 import iad1tya.echo.music.constants.DeeplApiKey
 import iad1tya.echo.music.constants.DeeplFormalityKey
@@ -50,7 +48,6 @@ import iad1tya.echo.music.constants.OpenRouterModelKey
 import iad1tya.echo.music.constants.TranslateArtistAlbumInfoKey
 import iad1tya.echo.music.constants.TranslateLanguageKey
 import iad1tya.echo.music.constants.TranslateModeKey
-import iad1tya.echo.music.reco.AuraListHomePin
 import iad1tya.echo.music.reco.AutoRecoPlaylistWorker
 import iad1tya.echo.music.ui.component.EnumDialog
 import iad1tya.echo.music.ui.component.Material3SettingsGroup
@@ -67,9 +64,6 @@ fun AiSettings(
     scrollBehavior: TopAppBarScrollBehavior,
 ) {
     val context = LocalContext.current
-    var aiPlaylistEnabled by rememberPreference(AiPlaylistEnabledKey, true)
-    // Daily "Recomendado para ti (IA)" playlist (default ON since 2026-12-08; off = zero network/battery).
-    var aiRecsEnabled by rememberPreference(AiRecommendedPlaylistKey, true)
     var aiProvider by rememberPreference(AiProviderKey, "OpenRouter")
     var openRouterApiKey by rememberPreference(OpenRouterApiKey, "")
     var openRouterBaseUrl by rememberPreference(OpenRouterBaseUrlKey, "https://openrouter.ai/api/v1/chat/completions")
@@ -417,65 +411,16 @@ fun AiSettings(
             )
         )
         
-        Material3SettingsGroup(
-            title = stringResource(R.string.ai_playlist_settings_title),
-            items = listOf(
-                Material3SettingsItem(
-                    icon = painterResource(R.drawable.auto_awesome),
-                    title = { Text(stringResource(R.string.ai_playlist_enabled_title)) },
-                    description = { Text(stringResource(R.string.ai_playlist_enabled_desc)) },
-                    onClick = { aiPlaylistEnabled = !aiPlaylistEnabled },
-                    trailingContent = {
-                        Switch(
-                            checked = aiPlaylistEnabled,
-                            onCheckedChange = { aiPlaylistEnabled = it },
-                        )
-                    },
-                ),
-            ),
-        )
-
-        Spacer(modifier = Modifier.height(27.dp))
-
-        // "Recomendado para ti (IA)": opt-in daily worker that keeps ONE persistent playlist of AI
-        // recommendations built from the listening history (see AutoRecoPlaylistWorker). Uses the same
-        // keyless AI chain as "Lista AI" — no key or provider setup required.
+        // "Recomendado para ti (IA)": daily worker that keeps ONE persistent playlist of AI recommendations built
+        // from the listening history (see AutoRecoPlaylistWorker), always on since 2026-12-18 (owner: no switch).
+        // Uses the same keyless AI chain as "Lista AI" — no key or provider setup required.
         Material3SettingsGroup(
             title = "Recomendado para ti (IA)",
             items = listOf(
                 Material3SettingsItem(
-                    icon = painterResource(R.drawable.auto_awesome),
-                    title = { Text("Playlist \"Recomendado para ti (IA)\"") },
-                    description = {
-                        Text(
-                            "Crea en Inicio una playlist con canciones nuevas según tu historial y la " +
-                                "refresca una vez al día en segundo plano (necesita conexión). Si la IA " +
-                                "no responde, se conserva la última versión buena."
-                        )
-                    },
-                    onClick = {
-                        val newValue = !aiRecsEnabled
-                        aiRecsEnabled = newValue
-                        // Build the playlist right away when turned ON, so the user doesn't wait a day
-                        // for the first refresh (mirrors the Last.fm taste toggle).
-                        // Row 1001: turned on, the list is pinned in Inicio again even if the user had unpinned it.
-                        if (newValue) AuraListHomePin.switchedOn(context, AutoRecoPlaylistWorker.PLAYLIST_ID) { AutoRecoPlaylistWorker.runNow(context) }
-                    },
-                    trailingContent = {
-                        Switch(
-                            checked = aiRecsEnabled,
-                            onCheckedChange = { checked ->
-                                aiRecsEnabled = checked
-                                if (checked) AuraListHomePin.switchedOn(context, AutoRecoPlaylistWorker.PLAYLIST_ID) { AutoRecoPlaylistWorker.runNow(context) }
-                            },
-                        )
-                    },
-                ),
-                Material3SettingsItem(
                     icon = painterResource(R.drawable.refresh),
                     title = { Text("Refrescar ahora") },
                     description = { Text("Vuelve a generar las recomendaciones en segundo plano.") },
-                    enabled = aiRecsEnabled,
                     onClick = {
                         ActionLog.tap(ActionId.SETAI_RECS_REFRESH)
                         AutoRecoPlaylistWorker.runNow(context)

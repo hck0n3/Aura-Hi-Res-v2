@@ -121,9 +121,7 @@ import iad1tya.echo.music.constants.GridThumbnailHeight
 import iad1tya.echo.music.constants.InnerTubeCookieKey
 import iad1tya.echo.music.constants.ListItemHeight
 import iad1tya.echo.music.constants.ListThumbnailSize
-import iad1tya.echo.music.constants.HomeTasteOnlyKey
 import iad1tya.echo.music.constants.HomeRichLayoutKey
-import iad1tya.echo.music.constants.RandomizeHomeOrderKey
 import iad1tya.echo.music.constants.ShowSpeedDialKey
 import iad1tya.echo.music.constants.SmallGridThumbnailHeight
 import iad1tya.echo.music.constants.ThumbnailCornerRadius
@@ -174,7 +172,6 @@ import iad1tya.echo.music.utils.isInternetAvailable
 import iad1tya.echo.music.utils.listItemShape
 import iad1tya.echo.music.utils.rememberEnumPreference
 import iad1tya.echo.music.utils.rememberOfflineState
-import iad1tya.echo.music.constants.AiRecommendedPlaylistKey
 import iad1tya.echo.music.utils.rememberPreference
 import iad1tya.echo.music.viewmodels.CommunityPlaylistItem
 import iad1tya.echo.music.viewmodels.HomeViewModel

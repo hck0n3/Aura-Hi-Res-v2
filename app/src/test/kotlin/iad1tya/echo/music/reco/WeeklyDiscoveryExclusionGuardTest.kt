@@ -2,6 +2,7 @@ package iad1tya.echo.music.reco
 
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -60,7 +61,12 @@ class WeeklyDiscoveryExclusionGuardTest {
         assertTrue("a forced run cannot be replaced by the cold-start kick", w.contains("enqueueUniqueWork(WORK_NAME_FORCE, ExistingWorkPolicy.REPLACE, request)"))
         assertTrue("off takes it out of the Library, on brings it back", w.contains("val bookmarkedAt = if (shown) existing.bookmarkedAt ?: LocalDateTime.now() else null"))
         val settings = File(root, "app/src/main/kotlin/com/music/echo/ui/screens/settings/ContentSettings.kt").readText()
-        assertTrue(settings.contains("WeeklyDiscoveryWorker.showInLibrary(app, checked)"))
-        assertTrue(settings.contains("onCheckedChange = onWeeklyToggle,") && settings.contains("onClick = { onWeeklyToggle(!weeklyDiscovery) }"))
+        // Owner 2026-12-18: always on, no switch — only «Actualizar ahora» stays in Ajustes, never greyed out.
+        assertFalse(settings.contains("onWeeklyToggle") || settings.contains("WeeklyDiscoveryKey") || settings.contains("R.string.weekly_discovery_setting_desc"))
+        val refresh = settings.substringAfter("title = { Text(stringResource(R.string.weekly_discovery_refresh)) },").substringBefore("onClick = {")
+        assertFalse(refresh.contains("enabled ="))
+        assertTrue(settings.contains("WeeklyDiscoveryWorker.runNow(context, force = true)"))
+        assertFalse("no switch read by the worker", w.contains("WeeklyDiscoveryKey"))
+        assertTrue(work.contains("val prefs = applicationContext.dataStore.data.first()\n            val force = inputData.getBoolean(KEY_FORCE, false)"))
     }
 }

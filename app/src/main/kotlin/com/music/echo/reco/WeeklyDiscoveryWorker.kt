@@ -30,7 +30,6 @@ import iad1tya.echo.music.constants.OpenRouterModelKey
 import iad1tya.echo.music.constants.SongSortType
 import iad1tya.echo.music.constants.WeeklyDiscoveryAttemptKey
 import iad1tya.echo.music.constants.WeeklyDiscoveryHistoryKey
-import iad1tya.echo.music.constants.WeeklyDiscoveryKey
 import iad1tya.echo.music.db.MusicDatabase
 import iad1tya.echo.music.db.entities.PlaylistEntity
 import iad1tya.echo.music.db.entities.PlaylistSongMap
@@ -88,7 +87,6 @@ class WeeklyDiscoveryWorker(
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         try {
             val prefs = applicationContext.dataStore.data.first()
-            if (prefs[WeeklyDiscoveryKey] == false) return@withContext Result.success()
             val force = inputData.getBoolean(KEY_FORCE, false)
             val entryPoint = EntryPointAccessors.fromApplication(context.applicationContext, WeeklyDiscoveryEntryPoint::class.java)
             val database = entryPoint.database()
@@ -235,6 +233,8 @@ class WeeklyDiscoveryWorker(
         val fromSecondHop = candidates.size - fromYouTube
 
         // 3c. AI, only if still short and the user already accepted sending taste to an AI.
+        // Owner 2026-12-18: the daily AI list's switch is gone; a `true` it stored before still counts here as it did (unset never
+        // did), and nothing writes it any more, so this gate is unchanged for everyone.
         val aiAllowed = TasteAiGate.accepted(prefs[TasteAiConsentKey]) || prefs[AiRecommendedPlaylistKey] == true
         if (planned.size < WeeklyDiscoveryPlan.TARGET && aiAllowed) {
             val anchors = RecoTasteSeeds.rankArtists(seeds, { song -> song.artists.map { it.name } }, take = 8)
@@ -406,12 +406,11 @@ class WeeklyDiscoveryWorker(
             if (shown) AuraListHomePin.pinOnce(context, database, PLAYLIST_ID, existing.name)
         }
 
-        /** Cold-start kick when the setting is on and the list is from an earlier week (Doze can delay the periodic run). */
+        /** Cold-start kick when the list is from an earlier week (Doze can delay the periodic run). Always on since 2026-12-18. */
         suspend fun enqueueIfStale(context: Context) {
             // Row 1001: no Biblioteca ▸ Fijados pin of this list (row 955's or a hand-made one), switch on or off.
             LibraryPinsStore.dropPin(context, LibraryPin.keyOf(LibraryPinKind.PLAYLIST, PLAYLIST_ID))
             val prefs = context.dataStore.data.first()
-            if (prefs[WeeklyDiscoveryKey] == false) return
             val database = EntryPointAccessors
                 .fromApplication(context.applicationContext, WeeklyDiscoveryEntryPoint::class.java)
                 .database()

@@ -100,14 +100,12 @@ import iad1tya.echo.music.constants.DiscordTokenKey
 import iad1tya.echo.music.constants.DiscordUseDetailsKey
 import iad1tya.echo.music.constants.EnableDiscordRPCKey
 import iad1tya.echo.music.constants.EnableLastFMScrobblingKey
-import iad1tya.echo.music.constants.EnhancedShuffleKey
 import iad1tya.echo.music.constants.ExportedFileUrisKey
 import iad1tya.echo.music.constants.ExportedVideoIdsKey
 import iad1tya.echo.music.constants.HideExplicitKey
 import iad1tya.echo.music.constants.HideVideoSongsKey
 import iad1tya.echo.music.constants.HistoryDuration
 import iad1tya.echo.music.constants.IpVersionKey
-import iad1tya.echo.music.constants.KeepGenreLaneKey
 import iad1tya.echo.music.constants.LastFMUseNowPlaying
 import iad1tya.echo.music.constants.MediaSessionConstants.CommandToggleLike
 import iad1tya.echo.music.constants.MediaSessionConstants.CommandToggleRepeatMode

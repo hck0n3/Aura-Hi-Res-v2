@@ -65,7 +65,7 @@ internal enum class AuraDiscoveryShelf { RELEASES, EDITORIAL, SIMILAR, CHARTS }
 
 /**
  * What Inicio shows (owner 2026-12-03: «que haya otra opción híbrida aparte de solo mi gusto para que se combine mi gusto con esto»),
- * stored in two keys: `HomeTasteOnlyKey` (false = [ALL]) and `HomeHybridKey` (read only while taste-only is on). The editorial lists of
+ * stored in `HomeHybridKey`; [ALL] (the old `homeTasteOnly` off) is no longer offered since 2026-12-18 (owner: no switches). The editorial lists of
  * the user's genres and «Descubre por artistas parecidos» are built from the user's taste and show in every mode; the country's top
  * and the week's releases (the same for anybody in the country) only in [HYBRID] and [ALL]; YouTube's other generic shelves only in
  * [ALL] (`computeHomeSections`).
@@ -76,7 +76,7 @@ internal enum class AuraHomeMode {
     /** «Lo más escuchado en tu país» and «Lanzamientos de la semana». */
     val showsTrends: Boolean get() = this != TASTE
 
-    /** The value of `HomeTasteOnlyKey` for this mode. */
+    /** Whether this mode is taste-based (every mode but [ALL]). */
     val tasteOnly: Boolean get() = this != ALL
 
     /** The value of `HomeHybridKey` for this mode; [ALL] does not read it and keeps [current]. */

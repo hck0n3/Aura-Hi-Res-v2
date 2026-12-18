@@ -43,11 +43,8 @@ val UpdateBackupLargestSizeKey = intPreferencesKey("update_backup_largest_size")
 val UpdateBackupLargestNameKey = stringPreferencesKey("update_backup_largest_name")
 // Row 1244 (review): the build whose «Novedades» sheet is still owed (offline first start); 0 = none. Cleared when it is shown.
 val WhatsNewPendingCodeKey = intPreferencesKey("whats_new_pending_code")
-// Home shows ONLY taste-based suggestions (followed artists / history / favourites + YouTube's
-// algorithm on those). When true, the generic "From the community" and "Mood & genres" browse
-// sections are hidden so nothing unrelated to the user's taste appears.
-val HomeTasteOnlyKey = booleanPreferencesKey("homeTasteOnly")
-// Owner 2026-12-03 («que haya otra opción híbrida aparte de solo mi gusto»): only read while HomeTasteOnlyKey is on. True =
+// Owner 2026-12-18: Inicio is always taste-based (the old «homeTasteOnly» key and its «Todo» mode are gone).
+// Owner 2026-12-03 («que haya otra opción híbrida aparte de solo mi gusto»). True =
 // «Híbrido»: the taste shelves plus «Lo más escuchado en tu país» and «Lanzamientos de la semana» (YouTube's generic shelves
 // stay out); false = «Solo mi gusto». See AuraHomeMode.
 val HomeHybridKey = booleanPreferencesKey("homeHybrid")
@@ -74,19 +71,8 @@ val OnboardingGenresKey = stringPreferencesKey("onboardingGenres")
 // "No me gusta": disliked song/artist/album/playlist ids (JSON {songs:[],artists:[],albums:[],playlists:[]}).
 // Filtered out of recommendations and skipped during playback so the algorithm stops surfacing them.
 val DislikedItemsKey = stringPreferencesKey("dislikedItems")
-// "Mantener el estilo": keep autoplay in the same lane as what's playing (e.g. Christian -> Christian,
-// not jumping to secular). On by default; best-effort keyword heuristic, never dead-ends playback.
-val KeepGenreLaneKey = booleanPreferencesKey("keepGenreLane")
 // Row 1219: «Conocidas · Equilibrado · Descubrir» of the smart queue (SmartQueueFocus name). Missing = Equilibrado = before.
 val SmartQueueFocusKey = stringPreferencesKey("smartQueueFocus")
-// Allow GenreCache to fetch artist genres from iTunes over MOBILE data too. Default OFF = WiFi-only,
-// today's exact behaviour — without opting in, mobile-only users never populate the genre cache and the
-// smart queue's genre steering stays silently dead for them. The requests are tiny (~1 KB each, bounded
-// per run), so opting in fixes that at negligible data cost. Read INSIDE GenreCache.enrich so its call
-// sites (MusicService, HomeViewModel) stay untouched.
-val GenreEnrichOnMobileKey = booleanPreferencesKey("genreEnrichOnMobile")
-// Infinite queue: ask Deezer and ListenBrainz which artists are similar (only an artist name leaves the phone). Default ON (owner 2026-12-14).
-val QueueExternalSourcesKey = booleanPreferencesKey("queueExternalSources")
 // Scheduled Spotify playlist sync: how often to re-import (days; 0 = off) and which source ids (CSV).
 val SpotifyAutoSyncFreqDaysKey = intPreferencesKey("spotifyAutoSyncFreqDays")
 val SpotifyAutoSyncSourceIdsKey = stringPreferencesKey("spotifyAutoSyncSourceIds")
@@ -490,12 +476,6 @@ val PersistentQueueKey = booleanPreferencesKey("persistentQueue")
 val PersistentShuffleAcrossQueuesKey = booleanPreferencesKey("persistentShuffleAcrossQueues")
 val RememberShuffleAndRepeatKey = booleanPreferencesKey("rememberShuffleAndRepeat")
 val ShuffleModeKey = booleanPreferencesKey("shuffleMode")
-// Enhanced Shuffle ("Aleatorio mejorado"), default ON. When on, the shuffle button gains PERSISTENT
-// per-context no-repeat memory: within a playlist / the whole library it never repeats a song until every
-// song has played (memory survives restarts, days, and toggling shuffle off/on), then the completed cycle
-// resets and hands off to the infinite radio. Off = classic in-memory shuffle.
-val EnhancedShuffleKey = booleanPreferencesKey("enhanced_shuffle")
-
 /** One-shot flag: the bulk-imported "heard before" rows were removed from the no-repeat memory (row 322). */
 val EnhancedShuffleSeedImportCleanupKey = booleanPreferencesKey("enhanced_shuffle_seed_import_cleanup_v1")
 // "¿Volver a la cola anterior?", default ON. When on, leaving a listening list (playlist / auto-playlist /
@@ -724,7 +704,6 @@ val LyricsProviderOrderKey = stringPreferencesKey("lyricsProviderOrder")
 // Row 1210: the saved order got the owner's priority (lrc.red, then the word-synced providers) once.
 val LyricsProviderOrderWordFirstV1AppliedKey = booleanPreferencesKey("lyrics_provider_order_word_first_v1_applied")
 val QueueEditLockKey = booleanPreferencesKey("queueEditLockV2")
-val RandomizeHomeOrderKey = booleanPreferencesKey("randomizeHomeOrder")
 val AlbumCanvasEnabledKey = booleanPreferencesKey("albumCanvasEnabled")
 
 val ShowLikedPlaylistKey = booleanPreferencesKey("show_liked_playlist")
@@ -941,14 +920,11 @@ val AutoTranslateLyricsKey = booleanPreferencesKey("autoTranslateLyrics")
 val TranslateArtistAlbumInfoKey = booleanPreferencesKey("translateArtistAlbumInfo")
 /** One-shot: seed auto-translate ON + target es-419 for everyone who still has English translate defaults. */
 val LyricsEsLatamAutoTranslateV1AppliedKey = booleanPreferencesKey("lyrics_es_latam_auto_translate_v1_applied")
-// AI text-to-playlist feature toggle (Library → "Lista AI"). Kill-switch, defaults on.
-val AiPlaylistEnabledKey = booleanPreferencesKey("ai_playlist_enabled")
-// Default ON since 2026-12-08 (owner: «necesito que esté activada»), read as `!= false`: daily worker that rebuilds the ONE
-// persistent "Recomendado para ti (IA)" playlist from the user's listening history (AutoRecoPlaylistWorker). Off = zero network/battery cost.
+// Owner 2026-12-18: «Recomendado para ti (IA)» (AutoRecoPlaylistWorker) is always on, no switch. Nothing writes this key any more;
+// its only reader is WeeklyDiscoveryWorker's AI gate, where a `true` stored before still counts as it did (unset never did).
 val AiRecommendedPlaylistKey = booleanPreferencesKey("aiRecommendedPlaylist")
-// «Descubrimiento semanal» (WeeklyDiscoveryWorker), default ON — read as `!= false`. The ids of its last weeks
+// «Descubrimiento semanal» (WeeklyDiscoveryWorker), always on since 2026-12-18 (owner: no switch). The ids of its last weeks
 // (WeeklyDiscoveryPlan.pushHistory) and when a non-forced run last tried, so a failing week does not retry on every start.
-val WeeklyDiscoveryKey = booleanPreferencesKey("weeklyDiscovery")
 val WeeklyDiscoveryHistoryKey = stringPreferencesKey("weeklyDiscoveryHistory")
 val WeeklyDiscoveryAttemptKey = longPreferencesKey("weeklyDiscoveryAttemptMs")
 // Row 1268 (owner 2026-12-14): «Guardar en mi Biblioteca los estrenos de los artistas que sigo», OFF by default. When it was turned

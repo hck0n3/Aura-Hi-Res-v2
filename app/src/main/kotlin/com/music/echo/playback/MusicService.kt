@@ -89,7 +89,6 @@ import iad1tya.echo.music.constants.AudioOffload
 import iad1tya.echo.music.constants.AudioQualityKey
 import iad1tya.echo.music.constants.AutoDownloadOnLikeKey
 import iad1tya.echo.music.constants.OfflineModeKey
-import iad1tya.echo.music.constants.KeepGenreLaneKey
 import iad1tya.echo.music.constants.AutoSkipNextOnErrorKey
 import iad1tya.echo.music.constants.CrossfadeDurationKey
 import iad1tya.echo.music.constants.CrossfadeEnabledKey
@@ -133,7 +132,6 @@ import iad1tya.echo.music.constants.ScrobbleMinSongDurationKey
 import iad1tya.echo.music.constants.ShowLyricsKey
 import iad1tya.echo.music.constants.ShuffleModeKey
 import iad1tya.echo.music.constants.ShufflePlaylistFirstKey
-import iad1tya.echo.music.constants.EnhancedShuffleKey
 import iad1tya.echo.music.constants.PreviousQueueOfferKey
 import iad1tya.echo.music.constants.PreventDuplicateTracksInQueueKey
 import iad1tya.echo.music.constants.SimilarContent
@@ -1130,10 +1128,8 @@ class MusicService :
     // archivos) para que no vuelva a pasar.
     internal val autoLoadMoreHint: Boolean = true
     @Volatile private var disableLoadMoreWhenRepeatAllHint: Boolean = false
-    // Enhanced Shuffle ("Aleatorio mejorado") master switch mirrored for the player-thread callbacks
-    // (onShuffleModeEnabledChanged / onMediaItemTransition) so they read a @Volatile field, never a blocking
-    // DataStore read. Default matches EnhancedShuffleKey's default (ON).
-    @Volatile internal var enhancedShuffleHint: Boolean = true
+    // Enhanced Shuffle ("Aleatorio mejorado"): owner 2026-12-18, always on and no switch (a stored OFF is ignored).
+    internal val enhancedShuffleHint: Boolean = true
 
     // "¿Volver a la cola anterior?" master switch, mirrored the same way: playQueue is a main-thread path
     // and must not add a blocking DataStore read to it. Default matches PreviousQueueOfferKey's (ON), and
@@ -1234,8 +1230,9 @@ class MusicService :
     // before the first loud frame) would measure some interior quiet run — storing that as "intro
     // silence" would make later plays seek past REAL music. Set at the arm/reset site, checked at store.
     internal var leadHintTrustedForArmedTrack = false
-    @Volatile internal var keepGenreLaneHint: Boolean = true
-    @Volatile internal var queueExternalSourcesHint: Boolean = true
+    // «Mantener el género en la cola» and «Fuentes externas de la cola»: owner 2026-12-18, always on and no switch.
+    internal val keepGenreLaneHint: Boolean = true
+    internal val queueExternalSourcesHint: Boolean = true
     /** Row 1219: «Conocidas · Equilibrado · Descubrir» (SmartQueueFocusKey); BALANCED = the order before the control existed. */
     @Volatile internal var queueFocusHint: SmartQueueFocus = SmartQueueFocus.BALANCED
     @Volatile private var persistentQueueHint: Boolean = true
@@ -3298,7 +3295,6 @@ class MusicService :
         // during onCreate. Same keys, same defaults, same downstream usage — just one read instead of many.
         val prefs = runBlocking { dataStore.data.first() }
         player.repeatMode = prefs[RepeatModeKey] ?: REPEAT_MODE_OFF
-        enhancedShuffleHint = prefs[EnhancedShuffleKey] ?: true
         previousQueueOfferEnabledHint = prefs[PreviousQueueOfferKey] ?: true
         fadeOnManualChangeHint = prefs[iad1tya.echo.music.constants.FadeOnManualChangeKey] ?: true
 
@@ -4116,7 +4112,6 @@ class MusicService :
         scope.launch {
             dataStore.data.collect { prefs ->
                 disableLoadMoreWhenRepeatAllHint = prefs[DisableLoadMoreWhenRepeatAllKey] ?: false
-                enhancedShuffleHint = prefs[EnhancedShuffleKey] ?: true
                 val previousQueueOfferEnabled = prefs[PreviousQueueOfferKey] ?: true
                 previousQueueOfferEnabledHint = previousQueueOfferEnabled
                 // Turning the switch OFF must also retire an offer already armed: leaving it live would
@@ -4126,8 +4121,6 @@ class MusicService :
                     dismissPreviousQueueOffer()
                 }
                 fadeOnManualChangeHint = prefs[iad1tya.echo.music.constants.FadeOnManualChangeKey] ?: true
-                keepGenreLaneHint = prefs[KeepGenreLaneKey] ?: true
-                queueExternalSourcesHint = prefs[iad1tya.echo.music.constants.QueueExternalSourcesKey] ?: true
                 queueFocusHint = SmartQueueFocus.of(prefs[iad1tya.echo.music.constants.SmartQueueFocusKey])
                 persistentQueueHint = prefs[PersistentQueueKey] ?: true
                 historyDurationMsHint = (prefs[HistoryDuration]?.times(1000f)) ?: 30000f

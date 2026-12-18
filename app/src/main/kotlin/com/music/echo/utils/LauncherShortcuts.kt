@@ -7,7 +7,6 @@ import android.content.pm.ShortcutManager
 import android.graphics.drawable.Icon
 import iad1tya.echo.music.MainActivity
 import iad1tya.echo.music.R
-import iad1tya.echo.music.constants.EnhancedShuffleKey
 import iad1tya.echo.music.db.MusicDatabase
 import iad1tya.echo.music.extensions.toMediaItem
 import iad1tya.echo.music.playback.PlayerConnection
@@ -98,11 +97,7 @@ object LauncherShortcuts {
                     return
                 }
                 val played = withContext(Dispatchers.IO) {
-                    if (context.dataStore.get(EnhancedShuffleKey, true)) {
-                        database.playedSongIdsForContextFlow(LIKED_CONTEXT_ID).first().toHashSet()
-                    } else {
-                        emptySet()
-                    }
+                    database.playedSongIdsForContextFlow(LIKED_CONTEXT_ID).first().toHashSet()
                 }
                 val (unheard, heard) = songs.partition { it.id !in played }
                 connection.playQueue(

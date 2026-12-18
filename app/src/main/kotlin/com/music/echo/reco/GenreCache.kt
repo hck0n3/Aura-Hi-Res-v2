@@ -4,14 +4,11 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import androidx.core.content.getSystemService
-import iad1tya.echo.music.constants.GenreEnrichOnMobileKey
-import iad1tya.echo.music.utils.dataStore
 import iad1tya.echo.music.utils.iTunesDiscography
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
@@ -25,7 +22,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * Keyed by lowercased artist name so it matches both local songs and YouTube items. A blank value is a
  * cached DEFINITIVE "unknown" (iTunes answered and knows no genre) so we don't keep re-fetching the same
  * artist; transient fetch FAILURES are never persisted. Fetching runs in the background on any network
- * unless the user turns it off (see [GenreEnrichOnMobileKey] and the note in [enrich]) — taste falls
+ * (owner 2026-12-18: always on, no switch; see the note in [enrich]) — taste falls
  * back gracefully to artist affinity until it fills in.
  */
 object GenreCache {
@@ -169,11 +166,10 @@ object GenreCache {
         return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
     }
 
-    /** Whether a small background lookup may go out now: on WiFi always, on mobile data only if the user allows it. */
+    /** Whether a small background lookup may go out now: on WiFi always, on mobile data too (owner 2026-12-18: no switch). */
     suspend fun mayUseNetwork(context: Context): Boolean {
         if (isWifi(context)) return true
-        val allowMobile = context.dataStore.data.first()[GenreEnrichOnMobileKey] ?: true
-        return allowMobile && hasInternet(context)
+        return hasInternet(context)
     }
 
     /**
@@ -186,10 +182,9 @@ object GenreCache {
      * ever GAIN entries. After [MAX_CONSECUTIVE_FAILURES] failures in a row the batch aborts; artists it
      * never attempted stay eligible for later enrich runs.
      *
-     * Network gate: `onlyWifi = true` (what every call site passes) means "honour the user's network
-     * preference" — which now defaults to ALLOWING mobile data (see the comment at the gate itself for
-     * why WiFi-only killed the feature in the car). The preference is read HERE, not by callers,
-     * precisely so the call sites (MusicService, HomeViewModel) keep compiling untouched.
+     * Network gate: `onlyWifi = true` (what every call site passes) now means "any network that has
+     * internet" — mobile data always allowed, no switch since 2026-12-18 (see the comment at the gate itself
+     * for why WiFi-only killed the feature in the car).
      * `onlyWifi = false` still means "no gate".
      */
     suspend fun enrich(
@@ -206,8 +201,7 @@ object GenreCache {
         healBlankOnce(context)
         healChristianFloorOnce(context)
         if (onlyWifi && !isWifi(context)) {
-            // Not on WiFi: proceed unless the user turned mobile-data enrichment OFF, and only if there
-            // is actually a network to talk to. (DataStore read is suspend + we're already on IO.)
+            // Not on WiFi: proceed only if there is actually a network to talk to.
             //
             // DEFAULT FLIPPED TO ON. WiFi-only was chosen as the conservative default, but it made the
             // feature dead exactly where the owner listens — in the car, on mobile data, every artist the
@@ -215,10 +209,8 @@ object GenreCache {
             // had nothing to steer with and the smart queue mixed genres. The payload it buys back is
             // trivially small: at most [MAX_BATCH] iTunes lookups per trigger (a few KB each), only for
             // artists we have never seen, with definitive misses cached forever — so the cost decays to
-            // zero as the cache fills. No migration key is needed: this is a read-time default, and a
-            // user who explicitly turned the switch OFF has `false` STORED, which still wins here.
-            val allowMobile = context.dataStore.data.first()[GenreEnrichOnMobileKey] ?: true
-            if (!allowMobile || !hasInternet(context)) return@withContext
+            // zero as the cache fills. Owner 2026-12-18: always on, no switch — a stored OFF is ignored.
+            if (!hasInternet(context)) return@withContext
         }
         val pending = artistNames
             .map { it.trim() }
