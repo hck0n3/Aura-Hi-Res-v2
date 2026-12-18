@@ -2,7 +2,7 @@ package iad1tya.echo.music.reco
 
 /**
  * Row 1684 (owner 2026-12-18, «Mi gusto»): what the screen shows of what Aura learned, made from data the app already keeps —
- * the taste model's weight of each artist ([TasteProfile.artistWeight]), the style of each artist as the smart queue reads it, the
+ * the taste model's weight of each artist ([TasteProfile.learnedArtistWeight]), the style of each artist as the smart queue reads it, the
  * hours of the last weeks' plays ([DayMixName.partOf]) and the plays kept per kind of output ([RouteTaste.playsPerRoute]).
  * Pure (no Android, no database): the ViewModel does the reads, once when the screen opens and after each edit.
  */

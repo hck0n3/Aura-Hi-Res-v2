@@ -457,7 +457,7 @@ class TasteProfile internal constructor(
     }
 
     /** Row 1684 — «Mi gusto»: what the model learned of one artist, normalised as [score] reads it (-1..1); 0 when nothing. */
-    fun artistWeight(id: String?, name: String?): Double {
+    fun learnedArtistWeight(id: String?, name: String?): Double {
         if (id != null && id in disliked.artists) return 0.0
         val key = name?.trim()?.lowercase()
         if (key != null && key in dislikedArtistNames) return 0.0

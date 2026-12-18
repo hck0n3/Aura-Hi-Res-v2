@@ -95,31 +95,31 @@ class ArtistTasteEditsTest {
     fun `no edits change nothing`() {
         val plain = runBlocking { AffinityEngine.buildProfile(events = events, disliked = DislikeStore.Disliked(), now = now) }
         val p = profile(ArtistTasteEdits.Edits())
-        assertEquals(plain.artistWeight("a2", "Artista Dos"), p.artistWeight("a2", "Artista Dos"), 0.0)
-        assertEquals(1.0, p.artistWeight("a1", "Artista Uno"), 1e-9)
+        assertEquals(plain.learnedArtistWeight("a2", "Artista Dos"), p.learnedArtistWeight("a2", "Artista Dos"), 0.0)
+        assertEquals(1.0, p.learnedArtistWeight("a1", "Artista Uno"), 1e-9)
     }
 
     @Test
     fun `a pinned artist weighs like the strongest one, everywhere taste ranks`() {
         val before = profile(ArtistTasteEdits.Edits())
-        assertTrue(before.artistWeight("a2", "Artista Dos") < 1.0)
+        assertTrue(before.learnedArtistWeight("a2", "Artista Dos") < 1.0)
         val p = profile(ArtistTasteEdits.pinned(ArtistTasteEdits.Edits(), "a2", "Artista Dos", now)!!)
-        assertEquals(1.0, p.artistWeight("a2", "Artista Dos"), 1e-9)
-        assertEquals("the others keep their weight", 1.0, p.artistWeight("a1", "Artista Uno"), 1e-9)
+        assertEquals(1.0, p.learnedArtistWeight("a2", "Artista Dos"), 1e-9)
+        assertEquals("the others keep their weight", 1.0, p.learnedArtistWeight("a1", "Artista Uno"), 1e-9)
         assertEquals(p.scoreNames(listOf("Artista Uno"), "x"), p.scoreNames(listOf("Artista Dos"), "x"), 1e-9)
         // An artist never played, pinned, is a favourite too (by id and by name).
         val fresh = profile(ArtistTasteEdits.pinned(ArtistTasteEdits.Edits(), "a7", "Nuevo", now)!!)
-        assertEquals(1.0, fresh.artistWeight("a7", null), 1e-9)
-        assertEquals(1.0, fresh.artistWeight(null, "nuevo"), 1e-9)
+        assertEquals(1.0, fresh.learnedArtistWeight("a7", null), 1e-9)
+        assertEquals(1.0, fresh.learnedArtistWeight(null, "nuevo"), 1e-9)
     }
 
     @Test
     fun `No me gusta, No recomendar and Menos de esto win over a pin`() {
         val pinned = ArtistTasteEdits.pinned(ArtistTasteEdits.Edits(), "a2", "Artista Dos", now)!!
         val soft = profile(pinned, DislikeStore.Disliked(softArtists = setOf("a2")))
-        assertTrue(soft.artistWeight("a2", "Artista Dos") < 1.0)
+        assertTrue(soft.learnedArtistWeight("a2", "Artista Dos") < 1.0)
         val hard = profile(pinned, DislikeStore.Disliked(artists = setOf("a2")))
-        assertEquals(0.0, hard.artistWeight("a2", "Artista Dos"), 0.0)
+        assertEquals(0.0, hard.learnedArtistWeight("a2", "Artista Dos"), 0.0)
         assertEquals(TasteProfile.AVOID, hard.scoreNames(listOf("Artista Dos"), "x"), 0.0)
     }
 
@@ -127,14 +127,14 @@ class ArtistTasteEditsTest {
     fun `forgetting stops what was learned before, and what comes after counts again`() {
         val forgotNow = ArtistTasteEdits.forgot(ArtistTasteEdits.Edits(), "a1", "Artista Uno", now)
         val p = profile(forgotNow)
-        assertEquals(0.0, p.artistWeight("a1", "Artista Uno"), 0.0)
-        assertTrue("the other artist is untouched", p.artistWeight("a2", "Artista Dos") > 0.0)
+        assertEquals(0.0, p.learnedArtistWeight("a1", "Artista Uno"), 0.0)
+        assertTrue("the other artist is untouched", p.learnedArtistWeight("a2", "Artista Dos") > 0.0)
         // Forgotten 25 minutes ago: only the plays of 10 and 20 minutes ago count.
         val at = LocalDateTime.now().minusMinutes(25).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
         val partly = profile(ArtistTasteEdits.forgot(ArtistTasteEdits.Edits(), "a1", "Artista Uno", at))
-        assertTrue(partly.artistWeight("a1", "Artista Uno") > 0.0)
+        assertTrue(partly.learnedArtistWeight("a1", "Artista Uno") > 0.0)
         val onlyRecent = profile(ArtistTasteEdits.Edits(), ev = listOf(play(fav, 10), play(fav, 20), play(small, 40)))
-        assertEquals(onlyRecent.artistWeight("a2", "Artista Dos"), partly.artistWeight("a2", "Artista Dos"), 1e-9)
+        assertEquals(onlyRecent.learnedArtistWeight("a2", "Artista Dos"), partly.learnedArtistWeight("a2", "Artista Dos"), 1e-9)
     }
 
     @Test
@@ -154,14 +154,14 @@ class ArtistTasteEditsTest {
                 externalArtistWeights = mapOf("cinco" to 1.0), tasteEdits = edits,
             )
         }
-        assertEquals(0.0, p.artistWeight("a3", "Tres"), 0.0)
-        assertEquals(0.0, p.artistWeight("a4", "Cuatro"), 0.0)
-        assertEquals(0.0, p.artistWeight(null, "Cinco"), 0.0)
+        assertEquals(0.0, p.learnedArtistWeight("a3", "Tres"), 0.0)
+        assertEquals(0.0, p.learnedArtistWeight("a4", "Cuatro"), 0.0)
+        assertEquals(0.0, p.learnedArtistWeight(null, "Cinco"), 0.0)
         // Followed again after the forget: it counts.
         val again = followed.copy(followedByUserAt = LocalDateTime.now())
         val q = runBlocking {
             AffinityEngine.buildProfile(events = events, disliked = DislikeStore.Disliked(), now = now, followedArtists = listOf(again), tasteEdits = edits)
         }
-        assertTrue(q.artistWeight("a4", "Cuatro") > 0.0)
+        assertTrue(q.learnedArtistWeight("a4", "Cuatro") > 0.0)
     }
 }

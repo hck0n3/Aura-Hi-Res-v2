@@ -109,7 +109,7 @@ class MyTasteViewModel @Inject constructor(
             .map { MyTaste.Candidate(it.artist.id, it.artist.name, it.artist.thumbnailUrl) } +
             followed.map { MyTaste.Candidate(it.id, it.name, it.thumbnailUrl) } +
             edits.pins.map { MyTaste.Candidate(it.id, it.name, null) }
-        val weightOf: (MyTaste.Candidate) -> Double = { profile.artistWeight(it.id, it.name) }
+        val weightOf: (MyTaste.Candidate) -> Double = { profile.learnedArtistWeight(it.id, it.name) }
         val artists = MyTaste.topArtists(
             candidates,
             weightOf = weightOf,
