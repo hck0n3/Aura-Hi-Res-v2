@@ -65,21 +65,27 @@ object MusicRequestIntent {
         "evita", "evitar", "quita", "quitando", "ignora",
         // Owner 2026-12-18: «que entienda de todas las maneras que uno dice que no».
         "quitale", "quitales", "quitame", "sacale", "sacame", "excluye", "excluyendo", "excluir", "omite", "omitiendo", "descarta",
-        "descartando", "elimina", "eliminando", "exclude", "excluding", "avoid", "skip", "minus", "don t", "dont", "exceto",
+        "descartando", "elimina", "eliminando", "exclude", "excluding", "avoid", "exceto",
     )
     private val NEGATION_PAIRS = setOf(
         "nada de", "no quiero", "que no sea", "que no sean", "no me pongas",
         // Dueño (2026-10-19): el lenguaje natural dice lo mismo de muchas maneras.
         "que no tenga", "que no tengan", "que no lleve", "que no lleven", "no incluyas", "no pongas", "no metas",
         "sin nada de", "no quiero nada de", "nada que sea",
-        "no me gusta", "no me gustan", "no soporto", "ya no quiero", "no quiero mas", "no mas", "basta de", "harto de", "harta de",
-        "cansado de", "cansada de", "que no suene", "que no suenen", "que no salga", "que no salgan",
-        "que no aparezca", "que no aparezcan", "sin ningun", "sin ninguna", "do not", "no more", "nao quero", "detesto el",
-        "detesto la", "detesto los", "detesto las", "odio el", "odio la", "odio los", "odio las", "olvidate de", "olvidate del",
+        "no soporto", "ya no quiero", "no quiero mas", "basta de", "harto de", "harta de", "cansado de", "cansada de",
+        "que no suene", "que no suenen", "que no salga", "que no salgan", "que no aparezca", "que no aparezcan", "sin ningun",
+        "sin ninguna", "nao quero",
+    )
+    // These also open titles («Don't Stop Believin'», «No More Tears», «Olvídate de Mí», «Nunca Es Suficiente», «Skip to My Lou»):
+    // they rule something out only right before a style («odio el reggaeton», «jamás trap», «no me gusta el dembow»).
+    private val STYLE_ONLY_NEGATIONS = setOf("nunca", "jamas", "cero", "odio", "detesto", "never", "nao", "sem", "dont", "don t", "skip", "minus")
+    private val STYLE_ONLY_NEGATION_PAIRS = setOf(
+        "no me gusta", "no me gustan", "do not", "no more", "detesto el", "detesto la", "detesto los", "detesto las", "odio el",
+        "odio la", "odio los", "odio las", "olvidate de", "olvidate del",
     )
     // Owner audit 2026-12-17: these also open names and titles («Sin Bandera», «Un Verano Sin Ti», «Menos Mal», «No Me Doy Por
     // Vencido»): they rule something out only before a style, or after something the request asks for ([negatesAt]).
-    private val GUARDED_NEGATIONS = setOf("sin", "menos", "no", "not", "nunca", "jamas", "cero", "odio", "detesto", "never", "nao", "sem")
+    private val GUARDED_NEGATIONS = setOf("sin", "menos", "no", "not")
     private val GUARDED_NEGATION_PAIRS = setOf("pero no", "but not", "but no", "no de")
     // «canciones de Sin Bandera», «la canción Sin Ti»: the word right before makes it a name.
     private val NAME_GLUE = setOf("de", "del", "el", "la", "los", "las", "un", "una", "cancion", "tema", "song")
@@ -155,9 +161,7 @@ object MusicRequestIntent {
         if (folded.getOrNull(i) in setOf("el", "la", "los", "las", "un", "una")) i++
         val one = folded.getOrNull(i) ?: return false
         val two = folded.getOrNull(i + 1)?.let { "$one $it" }
-        // «y pon salsa»: a style only in the second word starts there, not here (the list of what is refused ends at «pon»).
-        return MusicStyle.stylesIn(one).isNotEmpty() ||
-            (two != null && MusicStyle.stylesIn(two).isNotEmpty() && MusicStyle.stylesIn(folded[i + 1]).isEmpty())
+        return MusicStyle.stylesIn(one).isNotEmpty() || (two != null && MusicStyle.stylesIn(two).isNotEmpty())
     }
 
     fun parse(prompt: String, currentYear: Int = java.time.Year.now().value): Intent {
@@ -224,6 +228,14 @@ object MusicRequestIntent {
             var isNeg = pairLen != null || folded[i] in NEGATIONS_EXTRA ||
                 (folded[i] in NEGATIONS && folded[i] !in GUARDED_NEGATIONS)
             if (!isNeg && !drop[i]) {
+                val strictLen = STYLE_ONLY_NEGATION_PAIRS.filter { phraseAt(i, it) }.maxOfOrNull { it.split(' ').size }
+                    ?: if (folded[i] in STYLE_ONLY_NEGATIONS) 1 else null
+                if (strictLen != null && startsStyleAt(folded, i + strictLen)) {
+                    pairLen = strictLen
+                    isNeg = true
+                }
+            }
+            if (!isNeg && !drop[i]) {
                 val guardedLen = GUARDED_NEGATION_PAIRS.firstOrNull { phraseAt(i, it) }?.split(' ')?.size
                     ?: if (folded[i] in GUARDED_NEGATIONS) 1 else null
                 if (guardedLen != null && negatesAt(i, i + guardedLen)) {
@@ -256,13 +268,16 @@ object MusicRequestIntent {
                     continue
                 }
                 // «evita el trap y el reguetón»: una «y» entre dos estilos sigue la lista de lo que NO se quiere.
-                if ((w == "y" || w == "e" || w == "and") && item.isNotEmpty() && startsStyleAt(folded, j + 1)) {
+                if ((w == "y" || w == "e" || w == "and") && item.isNotEmpty() && folded.getOrNull(j + 1) !in REQUEST_VERBS && // «y pon salsa»
+                    startsStyleAt(folded, j + 1)
+                ) {
                     flush()
                     j++
                     continue
                 }
                 // Another negation starts its own item ("sin reggaeton excepto Bad Bunny").
                 if (w in NEGATIONS || w in NEGATIONS_EXTRA || NEGATION_PAIRS.any { phraseAt(j, it) } ||
+                    ((w in STYLE_ONLY_NEGATIONS || STYLE_ONLY_NEGATION_PAIRS.any { phraseAt(j, it) }) && startsStyleAt(folded, j + 1)) ||
                     (w in GUARDED_NEGATIONS && negatesAt(j, j + 1))
                 ) {
                     break

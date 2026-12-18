@@ -41,14 +41,17 @@ object MusicRequestLive {
         "haya", "hayan", "sea", "sean", "este", "esten", "suene", "suenen", "salga", "salgan", "tenga", "tengan", "lleve", "lleven",
         "aparezca", "aparezcan", "que", "de", "del", "la", "las", "el", "los", "una", "un", "unas", "unos", "canciones", "cancion",
         "musica", "temas", "tema", "versiones", "version", "grabaciones", "grabacion", "mas", "ya", "para", "por", "favor",
-        "porfa", "porfavor", "esas", "esos", "eso", "esa", "tipo", "cosas", "play", "want", "songs", "song", "music",
+        "porfa", "porfavor", "tipo", "cosas", "play", "want", "songs", "song", "music",
         "tracks", "track", "any", "versions", "please", "the", "of", "to", "i", "do", "quero", "musicas",
     )
     /** A «no» right after the live words refuses them: «salsa en vivo no», «en vivo tampoco», «en vivo para nada». */
     private val AFTER_NO = setOf("no", "tampoco", "nunca", "jamas", "not", "never", "nope", "nel", "nao")
     /** What may follow such a closing «no» and still close the clause. */
-    private val CLAUSE_OPENERS = setOf("pero", "but", "y", "and", "pon", "ponme", "solo", "only")
+    private val CLAUSE_OPENERS = setOf("pero", "but", "y", "and", "pon", "ponme")
     private const val LOOK_BACK = 7
+    /** Also one-word titles («Jamás», «Fuera»): right after a request verb («pon Jamás en vivo») they are what is asked for. */
+    private val TITLE_PRONE = setOf("jamas", "nunca", "tampoco", "fuera", "prohibido", "odio", "basta", "cero")
+    private val REQUEST_VERBS = setOf("pon", "ponme", "ponle", "dame", "toca", "tocame", "busca", "buscame", "play", "put")
 
     private val LIVE_FRAMING = setOf(
         "music", "songs", "song", "version", "versions", "album", "albums", "concert", "concerts", "set", "session", "sessions",
@@ -89,7 +92,7 @@ object MusicRequestLive {
             var k = i - 1
             while (k >= 0 && i - k <= LOOK_BACK && !endsClause(tokens[k])) {
                 val w = f[k]
-                if (w in NEGATIONS) {
+                if (w in NEGATIONS && !(w in TITLE_PRONE && f.getOrNull(k - 1) in REQUEST_VERBS)) {
                     refused = true
                     from = k
                 } else if (w !in FILLER) {

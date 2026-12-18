@@ -253,6 +253,13 @@ class MusicRequestStyleGateTest {
         val y = MusicRequestIntent.parse("quítale el reggaeton y pon salsa")
         assertEquals(setOf("reggaeton"), y.excludedStyles)
         assertEquals(listOf("bad bunny"), MusicRequestIntent.parse("reggaeton excluyendo a Bad Bunny").excludedTerms.toList())
+        assertTrue("rock" in MusicRequestIntent.parse("quiero algo tranquilo sin hard rock").excludedStyles)
+        assertTrue("rock" in MusicRequestIntent.parse("evita el reggaeton y el hard rock").excludedStyles)
+        // Titles that open with a way of saying no are asked for, never refused.
+        for (t in listOf(
+            "pon Don't Stop Believin' de Journey", "pon No More Tears de Ozzy", "pon Do Not Disturb de Drake", "pon Olvídate de Mí",
+            "canciones Nunca Es Suficiente", "Skip to My Lou", "música cero estrés",
+        )) MusicRequestIntent.parse(t).let { assertTrue(t, it.excludedStyles.isEmpty() && it.excludedTerms.isEmpty()) }
     }
 
     @Test

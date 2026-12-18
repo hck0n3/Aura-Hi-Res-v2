@@ -51,6 +51,9 @@ class MusicRequestLiveTest {
         assertNull(MusicRequestLive.preference("pon Sin Ti No Vivo"))
         assertNull(MusicRequestLive.preference("Concierto de Aranjuez"))
         assertNull(MusicRequestLive.preference("Oasis Live Forever"))
+        assertEquals(MusicRequestLive.Pref.LIVE, MusicRequestLive.preference("pon Jamás en vivo"))
+        assertEquals(MusicRequestLive.Pref.LIVE, MusicRequestLive.preference("salsa en vivo no solo de Marc Anthony"))
+        assertEquals(MusicRequestLive.Pref.LIVE, MusicRequestLive.preference("nada de eso quiero canciones en vivo"))
     }
 
     @Test
