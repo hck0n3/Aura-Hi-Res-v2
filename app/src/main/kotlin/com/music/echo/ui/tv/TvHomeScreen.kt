@@ -380,7 +380,7 @@ internal fun TvHomeScreen(
     val discoverTitle = stringResource(R.string.home_discover)
     val similarTitle = stringResource(R.string.similar_to)
     val forgottenTitle = stringResource(R.string.forgotten_favorites)
-    val monthTitle = stringResource(R.string.home_month_top)
+    val monthTitle = stringResource(R.string.home_on_repeat)
     val podcastsTitle = stringResource(R.string.home_your_podcasts)
     val accountTitle = stringResource(R.string.your_youtube_playlists)
     val communityTitle = stringResource(R.string.from_the_community)

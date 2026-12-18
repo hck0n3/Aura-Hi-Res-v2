@@ -14,7 +14,6 @@ import com.music.innertube.models.SongItem
 import com.music.innertube.models.BrowseEndpoint
 import com.music.innertube.models.YTItem
 import com.music.innertube.models.filterExplicit
-import iad1tya.echo.music.extensions.filterExplicit as filterExplicitSongs
 import iad1tya.echo.music.ui.screens.artist.ArtistLists
 import com.music.innertube.models.filterVideoSongs
 import com.music.innertube.models.filterYoutubeShorts
@@ -63,7 +62,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.async
@@ -183,21 +181,10 @@ class HomeViewModel @Inject constructor(
     val recentlyPlayed = MutableStateFlow<List<Song>?>(null)
     // «Lo más escuchado este mes» (owner 2026-12-02: no repeated shelves): the most-played songs of the last 30 days. It
     // replaces «Top diario» (all time) and «Canciones del momento» (7 days), which repeated each other and «Para ti».
-    // Straight from the database, no network, and WhileSubscribed so nothing is queried while Inicio is not on screen.
-    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    val monthTop: kotlinx.coroutines.flow.StateFlow<List<Song>> =
-        context.dataStore.data
-            .map { (it[HideExplicitKey] ?: false) to (it[HideVideoSongsKey] ?: false) }
-            .distinctUntilChanged()
-            .flatMapLatest { (hideExplicit, hideVideoSongs) ->
-                val from = java.time.LocalDateTime.now().minusDays(30).toInstant(java.time.ZoneOffset.UTC).toEpochMilli()
-                database.mostPlayedSongs(from, limit = 30).map { songs ->
-                    songs
-                        .let { if (hideExplicit) it.filterExplicitSongs() else it }
-                        .let { if (hideVideoSongs) it.filter { song -> !song.song.isVideo } else it }
-                }
-            }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    // Row 1673 (owner 2026-12-18, «Canciones en repetición»): this shelf is now «En repetición» — the songs the user repeats,
+    // ranked by full listens, repeats, likes and how recent they are ([iad1tya.echo.music.reco.OnRepeat], [loadOnRepeat]), not by
+    // the minutes summed. Computed once per Inicio load/refresh from the local history, no network, no polling.
+    val monthTop = MutableStateFlow<List<Song>>(emptyList())
     // "Mix de la mañana/tarde/noche": taste pool reshuffled with a time-bucket-stable seed. No network.
     val timeOfDayMix = MutableStateFlow<TimeOfDayMix?>(null)
     val forgottenFavorites = MutableStateFlow<List<Song>?>(null)
@@ -1238,6 +1225,8 @@ class HomeViewModel @Inject constructor(
         // next load.
         val mixHour = java.time.LocalTime.now().hour
         buildTimeOfDayMix(hourFavorites(mixHour), mixHour)
+        // Row 1673: «En repetición», from one bounded read of the last month's listens.
+        loadOnRepeat(monthPlays())
         // NOTE: the new taste shelves (getNewFromArtists / getGenreMix) are intentionally NOT called here.
         // They run isolated + guarded in load() so a failure in them can never abort this phase and, worse,
         // skip the network phase that loads the "Similar/Community/Daily Discover/YouTube" carousels.
@@ -1291,6 +1280,47 @@ class HomeViewModel @Inject constructor(
         throw e
     } catch (_: Exception) {
         emptyList()
+    }
+
+    /**
+     * Row 1673: the listens of the last [iad1tya.echo.music.reco.OnRepeat.DAYS] days (one bounded read of `event`, on Room's own
+     * threads). Null on a failure, so a shelf already shown stays as it is. Nothing is logged.
+     */
+    private suspend fun monthPlays(): List<iad1tya.echo.music.stats.StatsPlayRow>? = try {
+        database.statsPlaysInRange(
+            iad1tya.echo.music.stats.ListeningStats.storedMillis(
+                java.time.LocalDateTime.now().minusDays(iad1tya.echo.music.reco.OnRepeat.DAYS),
+            ),
+            iad1tya.echo.music.stats.ListeningStats.ALL_TIME.endStored,
+        )
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
+    }
+
+    /**
+     * Row 1673 (owner 2026-12-18, «Canciones en repetición»): «En repetición» — the songs of [plays] the user repeats, in
+     * [iad1tya.echo.music.reco.OnRepeat]'s order (full listens, repeats, likes, recency), at most
+     * [iad1tya.echo.music.reco.OnRepeat.CANDIDATES] songs read by id, with the filters of the other shelves (hidden videos,
+     * «No me gusta» / «No recomendar»). The guest profile has its own database, so it only sees its own listens. Nothing is logged.
+     */
+    private suspend fun loadOnRepeat(plays: List<iad1tya.echo.music.stats.StatsPlayRow>?) {
+        if (plays == null) return
+        try {
+            val ids = iad1tya.echo.music.reco.OnRepeat.candidates(plays)
+            val songs = if (ids.isEmpty()) emptyList() else database.getSongsByIds(ids)
+            val byId = songs.associateBy { it.id }
+            val info = songs.associate { it.id to iad1tya.echo.music.reco.OnRepeat.Info(it.song.duration, it.song.liked) }
+            val now = iad1tya.echo.music.stats.ListeningStats.storedMillis(java.time.LocalDateTime.now())
+            monthTop.value = iad1tya.echo.music.reco.OnRepeat.rank(plays, info, now).mapNotNull { byId[it] }
+                .filterVideoSongs(context.dataStore.get(HideVideoSongsKey, false)).withoutDisliked()
+                .take(iad1tya.echo.music.reco.OnRepeat.SIZE)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // A failed read keeps the shelf as it was.
+        }
     }
 
     /**
@@ -1554,6 +1584,7 @@ class HomeViewModel @Inject constructor(
         keepListening.value = keepListening.value?.filterNot { it.dislikedIn(d) }
         timeOfDayMix.value = timeOfDayMix.value?.let { it.copy(songs = it.songs.filterNot { s -> s.dislikedIn(d) }) }
         genreMix.value = genreMix.value?.let { it.copy(songs = it.songs.filterNot { s -> s.dislikedIn(d) }) }
+        monthTop.value = monthTop.value.filterNot { it.dislikedIn(d) } // Row 1673
         similarRecommendations.value = similarRecommendations.value
             ?.filterNot { it.title.dislikedIn(d) }
             ?.map { it.copy(items = it.items.filterDisliked(d)) }
@@ -1883,6 +1914,7 @@ class HomeViewModel @Inject constructor(
         explorePage.value = null
         newFromArtists.value = emptyList()
         genreMix.value = null
+        monthTop.value = emptyList() // Row 1673: no history, no «En repetición»
         musicVideos.value = null
         ytmShelves.value = null
         allLocalItems.value = emptyList()

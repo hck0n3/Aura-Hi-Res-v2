@@ -1718,11 +1718,11 @@ fun AuraHomeScreen(
                             }
                         }
 
-                        // «Lo más escuchado este mes» (it replaces «Top diario» and «Canciones del momento»).
+                        // «En repetición» (row 1673; it was «Lo más escuchado este mes», which replaced «Top diario» and «Canciones del momento»).
                         HomeSection.MonthTop -> {
                             feed.monthTop?.let { shown ->
                                 item(key = "aura_home_month_top", contentType = "aura_home_month_top") {
-                                    val monthTitle = stringResource(R.string.home_month_top)
+                                    val monthTitle = stringResource(R.string.home_on_repeat)
                                     Column(Modifier.animateItem()) {
                                         AuraSectionHeader(
                                             title = monthTitle,
@@ -2123,8 +2123,8 @@ internal class AuraHomeFeed(
 /** Local mixes «Tus mixes» shows at most (one in perf mode, as the old daily-mix cap). */
 private const val AURA_LOCAL_MIXES_MAX = 3
 
-/** Rows «Lo más escuchado este mes» shows. */
-private const val AURA_MONTH_TOP_SHOWN = 12
+/** Rows «En repetición» shows (row 1673: the whole shelf; it was 12 as «Lo más escuchado este mes»). */
+private const val AURA_MONTH_TOP_SHOWN = iad1tya.echo.music.reco.OnRepeat.SIZE
 
 /**
  * Row 1001 (owner 2026-12-06): «El Descubrimiento semanal y Recomendados por IA lo quiero pineado en el Inicio, solo allí» —
