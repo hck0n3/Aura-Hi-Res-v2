@@ -268,7 +268,7 @@ object AiPlaylistGenerator {
         // falls to the generic route — which filtered every karaoke out, read «amor» in «Amor Eterno» as a mood and filled
         // the list with the radio of the first track (more karaoke of OTHER songs).
         MusicRequestKaraoke.parse(prompt)?.let { ask ->
-            val karaoke = produceKaraoke(ask, count)
+            val karaoke = withoutDisliked(produceKaraoke(ask, count), database, context)
             timber.log.Timber.i(
                 "MUSIC_REQUEST source=karaoke kind=%s tracks=%d",
                 karaoke?.karaoke?.name?.lowercase() ?: "none",
@@ -305,13 +305,17 @@ object AiPlaylistGenerator {
         }
         // Fila 359 (dueño 2026-10-08): no instrumentals or karaoke tracks unless the request asks for them.
         // Here, on the way out, so the AI path, the search path and the background top-up all pass it.
-        val produced = raced?.let { r ->
-            val kept = MusicRequestInstrumental.filter(prompt, r.songs)
-            if (kept.size != r.songs.size) {
-                timber.log.Timber.i("MUSIC_REQUEST dropped %d instrumental/karaoke tracks", r.songs.size - kept.size)
-            }
-            if (kept.isEmpty()) null else r.copy(songs = kept)
-        }
+        val produced = withoutDisliked(
+            raced?.let { r ->
+                val kept = MusicRequestInstrumental.filter(prompt, r.songs)
+                if (kept.size != r.songs.size) {
+                    timber.log.Timber.i("MUSIC_REQUEST dropped %d instrumental/karaoke tracks", r.songs.size - kept.size)
+                }
+                if (kept.isEmpty()) null else r.copy(songs = kept)
+            },
+            database,
+            context,
+        )
         timber.log.Timber.i(
             "MUSIC_REQUEST source=%s tracks=%d tookMs=%d",
             when {
@@ -323,6 +327,36 @@ object AiPlaylistGenerator {
             System.currentTimeMillis() - startedAt,
         )
         return produced
+    }
+
+    /**
+     * Owner audit 2026-12-17: «No me gusta» / «No recomendar» hold on every route of «Pedir música» (search, AI, a named song,
+     * karaoke, «lo que más escucho»), not only through the taste ranking of the search: a disliked song (or the same song under
+     * another id), album or artist never comes out; an artist without a channel id is matched by name. Null when nothing is left.
+     */
+    private suspend fun withoutDisliked(
+        produced: Produced?,
+        database: MusicDatabase,
+        context: android.content.Context?,
+    ): Produced? {
+        if (produced == null || context == null) return produced
+        val d = runCatching { iad1tya.echo.music.dislike.DislikeStoreEntryPoint.get(context).snapshot() }.getOrNull()
+            ?: return produced
+        if (d.songs.isEmpty() && d.artists.isEmpty() && d.albums.isEmpty() && d.songKeys.isEmpty()) return produced
+        val names = if (d.artists.isEmpty()) {
+            emptySet()
+        } else {
+            runCatching { iad1tya.echo.music.releaseradar.dislikedArtistNames(database, d) }.getOrDefault(emptySet())
+        }
+        val kept = produced.songs.filterNot { mm ->
+            iad1tya.echo.music.dislike.DislikeMatch.isDisliked(
+                d, mm.id, mm.artists.map { it.id }, mm.album?.id, mm.title, mm.artists.firstOrNull()?.name,
+            ) || mm.artists.any { it.id == null && it.name.trim().lowercase() in names }
+        }
+        if (kept.size != produced.songs.size) {
+            timber.log.Timber.i("MUSIC_REQUEST dropped %d disliked tracks", produced.songs.size - kept.size)
+        }
+        return if (kept.isEmpty()) null else produced.copy(songs = kept)
     }
 
     /**
