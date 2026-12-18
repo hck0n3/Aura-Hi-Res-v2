@@ -89,10 +89,14 @@ data class DailyMix(
     val items: List<DailyDiscoverItem>
 )
 
-/** "Mix de la mañana / tarde / noche": bucket 0 = morning (5-11h), 1 = afternoon (12-18h), 2 = night. */
+/**
+ * "Mix de la mañana / tarde / noche": bucket 0 = morning (5-11h), 1 = afternoon (12-18h), 2 = night. [byHour]: leaned on what
+ * the user plays at those hours (row 1622, [iad1tya.echo.music.reco.TimeOfDayTaste]).
+ */
 data class TimeOfDayMix(
     val bucket: Int,
-    val songs: List<Song>
+    val songs: List<Song>,
+    val byHour: Boolean = false,
 )
 
 /**
@@ -1211,10 +1215,12 @@ class HomeViewModel @Inject constructor(
         allLocalItems.value = (quickPicks.value.orEmpty() + forgottenFavorites.value.orEmpty() + keepListening.value.orEmpty())
             .filter { it is Song || it is Album }
 
-        // "Mix de la mañana/tarde/noche": in-memory only (reuses the shelves loaded above). Computed once
-        // per load/refresh — NO clock polling, NO background work (heat/battery rule). The mix is stable
-        // within a time bucket + day (seeded shuffle) and changes between buckets/days on the next load.
-        buildTimeOfDayMix()
+        // "Mix de la mañana/tarde/noche": reuses the shelves loaded above plus, row 1622, one bounded read of what was
+        // played at these hours. Computed once per load/refresh — NO clock polling, NO background work (heat/battery
+        // rule). The mix is stable within a time bucket + day (seeded shuffle) and changes between buckets/days on the
+        // next load.
+        val mixHour = java.time.LocalTime.now().hour
+        buildTimeOfDayMix(hourFavorites(mixHour), mixHour)
         // NOTE: the new taste shelves (getNewFromArtists / getGenreMix) are intentionally NOT called here.
         // They run isolated + guarded in load() so a failure in them can never abort this phase and, worse,
         // skip the network phase that loads the "Similar/Community/Daily Discover/YouTube" carousels.
@@ -1225,24 +1231,49 @@ class HomeViewModel @Inject constructor(
      * pool the home already computed (quick picks + forgotten favorites + keep-listening songs). No new
      * queries, no network: just a seeded reshuffle where seed = dayOfYear*10 + timeBucket, so the mix is
      * stable within a bucket (morning 5-11h / afternoon 12-18h / night otherwise) and rotates between them.
+     * Row 1622 (owner 2026-12-18, «Mix según la hora»): with enough of [hourSongs] (what was played at these hours,
+     * [hourFavorites]) most of the mix is those; with too few, the mix is exactly as before.
      */
-    private fun buildTimeOfDayMix() {
+    private fun buildTimeOfDayMix(hourSongs: List<Song> = emptyList(), hour: Int = java.time.LocalTime.now().hour) {
         val pool = (quickPicks.value.orEmpty() +
             forgottenFavorites.value.orEmpty() +
             keepListening.value.orEmpty().filterIsInstance<Song>())
             .distinctBy { it.id }
-        if (pool.size < 4) return // too little history for a meaningful mix — shelf stays hidden
-        val hour = java.time.LocalTime.now().hour
-        val bucket = when (hour) {
-            in 5..11 -> 0  // morning
-            in 12..18 -> 1 // afternoon
-            else -> 2      // night
-        }
+        val bucket = iad1tya.echo.music.reco.TimeOfDayTaste.bucketOf(hour)
         val seed = (LocalDate.now().dayOfYear * 10 + bucket).toLong()
+        iad1tya.echo.music.reco.TimeOfDayTaste.mix(hourSongs, pool, seed) { it.id }?.let { songs ->
+            timeOfDayMix.value = TimeOfDayMix(bucket = bucket, songs = songs, byHour = true)
+            return
+        }
+        if (pool.size < 4) return // too little history for a meaningful mix — shelf stays hidden
         timeOfDayMix.value = TimeOfDayMix(
             bucket = bucket,
             songs = pool.shuffled(Random(seed)).take(12),
         )
+    }
+
+    /**
+     * Row 1622: the songs played most at [hour]'s part of the day over the last [iad1tya.echo.music.reco.TimeOfDayTaste.DAYS]
+     * days (one read of that window of `event`, then at most [iad1tya.echo.music.reco.TimeOfDayTaste.CANDIDATES] songs by id),
+     * with the same filters as the mix's pool (hidden videos, «No me gusta» / «No recomendar»). Empty with too few or on a failure.
+     * Suspends on Room's own threads, never blocks the main thread. Nothing is logged.
+     */
+    private suspend fun hourFavorites(hour: Int): List<Song> = try {
+        val from = iad1tya.echo.music.stats.ListeningStats.storedMillis(
+            java.time.LocalDateTime.now().minusDays(iad1tya.echo.music.reco.TimeOfDayTaste.DAYS),
+        )
+        val plays = database.statsPlaysInRange(from, iad1tya.echo.music.stats.ListeningStats.ALL_TIME.endStored)
+        val ids = iad1tya.echo.music.reco.TimeOfDayTaste.topIds(plays, iad1tya.echo.music.reco.TimeOfDayTaste.bucketOf(hour))
+        if (ids.size < iad1tya.echo.music.reco.TimeOfDayTaste.MIN_SONGS) {
+            emptyList()
+        } else {
+            val byId = database.getSongsByIds(ids).associateBy { it.id }
+            ids.mapNotNull { byId[it] }.filterVideoSongs(context.dataStore.get(HideVideoSongsKey, false)).withoutDisliked()
+        }
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        emptyList()
     }
 
     /**
@@ -2155,7 +2186,17 @@ class HomeViewModel @Inject constructor(
             // and kept indefinitely, since restore skips the auto-reload). Recompute bucket + seed for
             // the current hour/day from the pools just restored above — pure in-memory reshuffle, no
             // queries/network. If the restored pool is too small, the guard inside keeps the old mix.
-            buildTimeOfDayMix()
+            // Row 1622: a mix already leaned on this part of the day's listening is kept as it is (same day, same bucket, same
+            // seed); otherwise it is rebuilt at once as before, then leaned on the hour's listening once that is read (IO).
+            val mixHour = java.time.LocalTime.now().hour
+            val restoredMix = restored.timeOfDayMix
+            if (restoredMix?.byHour != true || restoredMix.bucket != iad1tya.echo.music.reco.TimeOfDayTaste.bucketOf(mixHour)) {
+                buildTimeOfDayMix(hour = mixHour)
+                viewModelScope.launch(Dispatchers.IO) {
+                    val hourSongs = hourFavorites(mixHour)
+                    if (hourSongs.isNotEmpty()) buildTimeOfDayMix(hourSongs, mixHour)
+                }
+            }
         } else {
             if (snapshot != null && restored == null) snapshot = null
             feedLoadedAtMs = System.currentTimeMillis()
