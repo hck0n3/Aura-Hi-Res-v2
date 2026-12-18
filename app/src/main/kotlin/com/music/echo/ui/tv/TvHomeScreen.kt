@@ -113,6 +113,8 @@ internal fun TvHomeScreen(
     val dailyMixes by viewModel.dailyMixes.collectAsState()
     val recentlyPlayed by viewModel.recentlyPlayed.collectAsState()
     val monthTop by viewModel.monthTop.collectAsState()
+    val oneYearAgo by viewModel.oneYearAgo.collectAsState() // Row 1680
+    val lastYearFavorites by viewModel.lastYearFavorites.collectAsState()
     val ytmShelves by viewModel.ytmShelves.collectAsState()
     val timeOfDayMix by viewModel.timeOfDayMix.collectAsState()
     val aiRecommendedSongs by viewModel.aiRecommendedSongs.collectAsState()
@@ -187,6 +189,7 @@ internal fun TvHomeScreen(
         randomizeHomeOrder, randomSeed, tasteOnlyHome, homeMode, perfOn, ytmShelves, keepListening, newFromArtists, dailyMixes,
         genreMix, similarRecommendations, forgottenFavorites, monthTop, pinnedPodcasts, accountPlaylists,
         communityPlaylists, homePage?.sections, explorePage?.moodAndGenres, seasonalShelf, homeDay, timeOfDayMix,
+        oneYearAgo, lastYearFavorites,
     ) {
         val used = ytmShelves?.usedSections.orEmpty()
         val hasDiscover = if (homeMode == AuraHomeMode.TASTE) {
@@ -212,6 +215,8 @@ internal fun TvHomeScreen(
             hasMoodAndGenres = explorePage?.moodAndGenres != null,
             hasSeasonal = !seasonalShelf?.playlists.isNullOrEmpty(),
             hasDayMix = !timeOfDayMix?.songs.isNullOrEmpty(),
+            hasOneYearAgo = oneYearAgo.isNotEmpty(),
+            hasLastYearFavorites = !lastYearFavorites?.songs.isNullOrEmpty(),
         ).let { sections ->
             // Row 1678: the free shelves change order once a day; «Orden aleatorio» keeps its own.
             if (randomizeHomeOrder) sections else iad1tya.echo.music.ui.screens.HomeShelfRotation.rotate(sections, homeDay)
@@ -221,6 +226,7 @@ internal fun TvHomeScreen(
         homeSections, pins, ytmShelves, quickPicks, timeOfDayMix, aiRecommendedSongs, recentlyPlayed,
         keepListening, newFromArtists, dailyMixes, genreMix, similarRecommendations, forgottenFavorites, monthTop,
         accountPlaylists, communityPlaylists, homePage?.sections, perfOn, seasonalShelf, homeMode, sunkIds,
+        oneYearAgo, lastYearFavorites,
     ) {
         buildAuraHomeFeed(
             sections = homeSections,
@@ -244,6 +250,8 @@ internal fun TvHomeScreen(
             seasonal = seasonalShelf?.playlists,
             tasteDiscoverOnly = homeMode == AuraHomeMode.TASTE,
             sunk = sunkIds,
+            oneYearAgo = oneYearAgo,
+            lastYearFavorites = lastYearFavorites?.songs,
         )
     }
 
@@ -406,6 +414,8 @@ internal fun TvHomeScreen(
     val forgottenTitle = stringResource(R.string.forgotten_favorites)
     val dayMixTitle = iad1tya.echo.music.ui.newui.auraDayMixTitle(timeOfDayMix) // Row 1679
     val monthTitle = stringResource(R.string.home_on_repeat)
+    val oneYearAgoTitle = stringResource(R.string.home_one_year_ago) // Row 1680
+    val lastYearTitle = stringResource(R.string.home_year_favorites, lastYearFavorites?.year ?: 0)
     val podcastsTitle = stringResource(R.string.home_your_podcasts)
     val accountTitle = stringResource(R.string.your_youtube_playlists)
     val communityTitle = stringResource(R.string.from_the_community)
@@ -600,6 +610,8 @@ internal fun TvHomeScreen(
                         HomeSection.DayMix -> feed.dayMix?.let { songShelf("tv_day_mix", dayMixTitle, it, null) }
                         HomeSection.ForgottenFavorites -> feed.forgotten?.let { songShelf("tv_forgotten", forgottenTitle, it, null) }
                         HomeSection.MonthTop -> feed.monthTop?.let { songShelf("tv_month_top", monthTitle, it, null) }
+                        HomeSection.OneYearAgo -> feed.oneYearAgo?.let { songShelf("tv_one_year_ago", oneYearAgoTitle, it, null) }
+                        HomeSection.LastYearFavorites -> feed.lastYearFavorites?.let { songShelf("tv_last_year", lastYearTitle, it, null) }
                         HomeSection.Podcasts -> if (pinnedPodcasts.isNotEmpty()) {
                             item(key = "tv_podcasts", contentType = TV_HOME_SHELF) {
                                 TvShelf(title = podcastsTitle, modifier = Modifier.padding(bottom = TvSpacing.ShelfGap)) {

@@ -214,6 +214,9 @@ sealed class HomeSection(val id: String) {
     data object ForgottenFavorites : HomeSection("forgotten_favorites")
     // «Lo más escuchado este mes».
     data object MonthTop : HomeSection("month_top")
+    // Row 1680 (owner 2026-12-18, «Cápsula del tiempo»): «Hace un año escuchabas» and «Tus favoritas de <año pasado>».
+    data object OneYearAgo : HomeSection("one_year_ago")
+    data object LastYearFavorites : HomeSection("last_year_favorites")
     // Row 1001 (owner 2026-12-06): «Recomendado para ti (IA)» and «Descubrimiento semanal» are no sections: they are pinned
     // first among the quick-access pins (`auraHomePins`).
     data object Podcasts : HomeSection("podcasts")
@@ -250,6 +253,8 @@ internal fun computeHomeSections(
     hasMoodAndGenres: Boolean,
     hasSeasonal: Boolean = false,
     hasDayMix: Boolean = false,
+    hasOneYearAgo: Boolean = false,
+    hasLastYearFavorites: Boolean = false,
 ): List<HomeSection> {
     // Perf mode (ULTRA): cap the home to the light shelves (the quick access and the hero above, and the first mix) so a
     // weak / TV / car GPU doesn't choke scrolling a long tail of carousels.
@@ -266,6 +271,8 @@ internal fun computeHomeSections(
         if (hasDiscover) add(HomeSection.Discover)
         if (hasForgottenFavorites) add(HomeSection.ForgottenFavorites)
         if (hasMonthTop) add(HomeSection.MonthTop)
+        if (hasOneYearAgo) add(HomeSection.OneYearAgo)
+        if (hasLastYearFavorites) add(HomeSection.LastYearFavorites)
         if (hasPodcasts) add(HomeSection.Podcasts)
         if (hasAccountPlaylists) add(HomeSection.AccountPlaylists)
     }

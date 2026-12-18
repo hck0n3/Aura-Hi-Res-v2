@@ -785,6 +785,7 @@ private fun auraBitChordRank(section: HomeSection): Int = when (section) {
     HomeSection.Discover -> 3
     HomeSection.ForgottenFavorites -> 4
     HomeSection.MonthTop -> 5
+    HomeSection.OneYearAgo, HomeSection.LastYearFavorites -> 5 // Row 1680: after «En repetición» (a stable sort keeps the given order).
     HomeSection.Podcasts -> 6
     HomeSection.AccountPlaylists -> 7
     HomeSection.FromTheCommunity -> 8

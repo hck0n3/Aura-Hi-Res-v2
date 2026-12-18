@@ -212,6 +212,13 @@ fun AuraHomeScreen(
     val recentlyPlayed = remember(recentlyPlayedAll, hiddenSongIds) { recentlyPlayedAll?.let { iad1tya.echo.music.utils.UnavailableSongs.hideUnavailable(it, hiddenSongIds) } }
     val monthTopAll by viewModel.monthTop.collectAsState()
     val monthTop = remember(monthTopAll, hiddenSongIds) { iad1tya.echo.music.utils.UnavailableSongs.hideUnavailable(monthTopAll, hiddenSongIds) }
+    // Row 1680: the time capsule («Hace un año escuchabas», «Tus favoritas de <año>»).
+    val oneYearAgoAll by viewModel.oneYearAgo.collectAsState()
+    val oneYearAgo = remember(oneYearAgoAll, hiddenSongIds) { iad1tya.echo.music.utils.UnavailableSongs.hideUnavailable(oneYearAgoAll, hiddenSongIds) }
+    val lastYearFavoritesAll by viewModel.lastYearFavorites.collectAsState()
+    val lastYearFavorites = remember(lastYearFavoritesAll, hiddenSongIds) {
+        lastYearFavoritesAll?.let { it.copy(songs = iad1tya.echo.music.utils.UnavailableSongs.hideUnavailable(it.songs, hiddenSongIds)) }
+    }
     val ytmShelvesAll by viewModel.ytmShelves.collectAsState()
     val ytmShelves = remember(ytmShelvesAll, hiddenSongIds) {
         ytmShelvesAll?.let { y ->
@@ -418,6 +425,7 @@ fun AuraHomeScreen(
         randomizeHomeOrder, randomSeed, tasteOnlyHome, homeMode, perfOn, ytmShelves, keepListening, newFromArtists, dailyMixes,
         genreMix, similarRecommendations, forgottenFavorites, monthTop, pinnedPodcasts, accountPlaylists,
         communityPlaylists, homePage?.sections, explorePage?.moodAndGenres, seasonalShelf, newHome, homeDay, timeOfDayMix,
+        oneYearAgo, lastYearFavorites,
     ) {
         val used = ytmShelves?.usedSections.orEmpty()
         // TASTE («Solo mi gusto»): Descubre is only the taste fallback («Similares a…»), never YTM leftover shelves.
@@ -444,6 +452,8 @@ fun AuraHomeScreen(
             hasMoodAndGenres = explorePage?.moodAndGenres != null,
             hasSeasonal = !seasonalShelf?.playlists.isNullOrEmpty(),
             hasDayMix = !timeOfDayMix?.songs.isNullOrEmpty(),
+            hasOneYearAgo = oneYearAgo.isNotEmpty(),
+            hasLastYearFavorites = !lastYearFavorites?.songs.isNullOrEmpty(),
         ).let { sections ->
             // Row 1031 (owner 2026-12-09): the new design follows BitChord's order; «Orden aleatorio» still shuffles it.
             if (newHome && !randomizeHomeOrder) auraBitChordHomeOrder(sections) else sections
@@ -460,6 +470,7 @@ fun AuraHomeScreen(
         homeSections, pins, ytmShelves, quickPicks, timeOfDayMix, aiRecommendedSongs, recentlyPlayed,
         keepListening, newFromArtists, dailyMixes, genreMix, similarRecommendations, forgottenFavorites, monthTop,
         accountPlaylists, communityPlaylists, homePage?.sections, perfOn, seasonalShelf, homeMode, sunkIds,
+        oneYearAgo, lastYearFavorites,
     ) {
         buildAuraHomeFeed(
             sections = homeSections,
@@ -483,6 +494,8 @@ fun AuraHomeScreen(
             seasonal = seasonalShelf?.playlists,
             tasteDiscoverOnly = homeMode == AuraHomeMode.TASTE,
             sunk = sunkIds,
+            oneYearAgo = oneYearAgo,
+            lastYearFavorites = lastYearFavorites?.songs,
         )
     }
     val heroCarouselSongs = feed.hero
@@ -1830,6 +1843,58 @@ fun AuraHomeScreen(
                             }
                         }
 
+                        // Row 1680 (owner 2026-12-18, «Cápsula del tiempo»): a tap plays the shelf in its order from that song.
+                        HomeSection.OneYearAgo, HomeSection.LastYearFavorites -> {
+                            val capsule = if (section == HomeSection.OneYearAgo) feed.oneYearAgo else feed.lastYearFavorites
+                            val year = lastYearFavorites?.year
+                            if (capsule != null && (section == HomeSection.OneYearAgo || year != null)) {
+                                item(key = "aura_capsule_${section.id}", contentType = "aura_capsule") {
+                                    AuraHomeShownEffect(homeVisit, capsule.map { it.id })
+                                    val capsuleTitle = if (section == HomeSection.OneYearAgo) {
+                                        stringResource(R.string.home_one_year_ago)
+                                    } else {
+                                        stringResource(R.string.home_year_favorites, year ?: 0)
+                                    }
+                                    Column(Modifier.animateItem()) {
+                                        AuraSectionHeader(
+                                            title = capsuleTitle,
+                                            onPlayAll = { playAllSongs(capsuleTitle, capsule) },
+                                        )
+                                        val playCapsule: (Song) -> Unit = { song ->
+                                            ActionLog.tap(ActionId.HOME_SONG)
+                                            playerConnection.playQueue(
+                                                ListQueue(
+                                                    title = capsuleTitle,
+                                                    items = capsule.map { it.toMediaItem() },
+                                                    startIndex = capsule.indexOfFirst { it.id == song.id }.coerceAtLeast(0),
+                                                ),
+                                            )
+                                        }
+                                        if (newHome) {
+                                            AuraHomeLocalSongPages(
+                                                songs = capsule,
+                                                activeId = mediaMetadata?.id,
+                                                isPlaying = isPlaying,
+                                                onClick = playCapsule,
+                                                onLongClick = songMenu,
+                                            )
+                                        } else AuraShelf {
+                                            items(capsule, key = { it.id }) { song ->
+                                                AuraSongShelfCard(
+                                                    song = song,
+                                                    cardScale = cardScale,
+                                                    isActive = song.id == mediaMetadata?.id,
+                                                    isPlaying = isPlaying,
+                                                    onClick = { playCapsule(song) },
+                                                    onLongClick = { songMenu(song) },
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
                         // Tus podcasts (fijados)
                         HomeSection.Podcasts -> {
                             if (pinnedPodcasts.isNotEmpty()) {
@@ -2189,6 +2254,9 @@ internal class AuraHomeFeed(
     val seasonal: List<PlaylistItem>? = null,
     /** Row 1679: the time-of-day mix as its own shelf, under its day's name. */
     val dayMix: List<Song>? = null,
+    /** Row 1680: «Hace un año escuchabas» and «Tus favoritas de <año pasado>». */
+    val oneYearAgo: List<Song>? = null,
+    val lastYearFavorites: List<Song>? = null,
 )
 
 /** Local mixes «Tus mixes» shows at most (one in perf mode, as the old daily-mix cap). */
@@ -2285,6 +2353,9 @@ internal fun buildAuraHomeFeed(
     tasteDiscoverOnly: Boolean = false,
     /** Row 1678: shown often and never touched ([iad1tya.echo.music.reco.HomeImpressions]): last in their shelf, never hidden. */
     sunk: Set<String> = emptySet(),
+    /** Row 1680: the time capsule's two shelves. */
+    oneYearAgo: List<Song>? = null,
+    lastYearFavorites: List<Song>? = null,
 ): AuraHomeFeed {
     val shown = iad1tya.echo.music.viewmodels.AuraHomeShown()
     shown.sunk = sunk
@@ -2312,6 +2383,8 @@ internal fun buildAuraHomeFeed(
     var communityShown: List<iad1tya.echo.music.viewmodels.CommunityPlaylistItem>? = null
     var seasonalShown: List<PlaylistItem>? = null
     var dayMixShown: List<Song>? = null
+    var oneYearAgoShown: List<Song>? = null
+    var lastYearShown: List<Song>? = null
     val raw = HashMap<Int, List<YTItem>>()
 
     for (section in sections) {
@@ -2354,6 +2427,8 @@ internal fun buildAuraHomeFeed(
             }
             HomeSection.ForgottenFavorites -> forgottenShown = shown.claim(forgotten) { it.id }
             HomeSection.MonthTop -> monthTopShown = shown.claim(monthTop, limit = AURA_MONTH_TOP_SHOWN) { it.id }
+            HomeSection.OneYearAgo -> oneYearAgoShown = shown.claim(oneYearAgo) { it.id }
+            HomeSection.LastYearFavorites -> lastYearShown = shown.claim(lastYearFavorites) { it.id }
             HomeSection.Podcasts -> Unit
             HomeSection.AccountPlaylists -> accountShown = shown.claim(accountPlaylists, min = 1) { it.id }
             HomeSection.FromTheCommunity -> communityShown = shown.claim(community) { it.playlist.id }
@@ -2383,6 +2458,8 @@ internal fun buildAuraHomeFeed(
         pins = pins,
         seasonal = seasonalShown,
         dayMix = dayMixShown,
+        oneYearAgo = oneYearAgoShown,
+        lastYearFavorites = lastYearShown,
     )
 }
 

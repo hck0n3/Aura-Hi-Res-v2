@@ -321,6 +321,9 @@
     <string name="home_your_mixes">Your mixes</string>
     <string name="home_discover">Discover</string>
     <string name="home_on_repeat">On repeat</string>
+    <!-- Row 1680: the time capsule on Inicio. %1$d = last year (a number). -->
+    <string name="home_one_year_ago">A year ago you were listening to</string>
+    <string name="home_year_favorites">Your favorites of %1$d</string>
     <string name="home_season_new_year">Ring in the New Year</string>
     <string name="home_season_winter">Music for winter</string>
     <string name="home_season_valentine">For Valentine\'s Day</string>

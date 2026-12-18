@@ -21,6 +21,8 @@ internal object HomeShelfRotation {
         HomeSection.Podcasts.id,
         HomeSection.AccountPlaylists.id,
         HomeSection.DayMix.id, // Row 1679
+        HomeSection.OneYearAgo.id, // Row 1680
+        HomeSection.LastYearFavorites.id,
     )
 
     fun isFree(section: HomeSection): Boolean = section.id in FREE

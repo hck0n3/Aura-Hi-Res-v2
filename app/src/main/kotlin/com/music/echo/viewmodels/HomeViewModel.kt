@@ -92,6 +92,9 @@ data class DailyMix(
  * "Mix de la mañana / tarde / noche": bucket 0 = morning (5-11h), 1 = afternoon (12-18h), 2 = night. [byHour]: leaned on what
  * the user plays at those hours (row 1622, [iad1tya.echo.music.reco.TimeOfDayTaste]).
  */
+/** Row 1680: «Tus favoritas de [year]». */
+data class YearFavorites(val year: Int, val songs: List<Song>)
+
 data class TimeOfDayMix(
     val bucket: Int,
     val songs: List<Song>,
@@ -188,6 +191,10 @@ class HomeViewModel @Inject constructor(
     // ranked by full listens, repeats, likes and how recent they are ([iad1tya.echo.music.reco.OnRepeat], [loadOnRepeat]), not by
     // the minutes summed. Computed once per Inicio load/refresh from the local history, no network, no polling.
     val monthTop = MutableStateFlow<List<Song>>(emptyList())
+    // Row 1680 (owner 2026-12-18, «Cápsula del tiempo»): «Hace un año escuchabas» and «Tus favoritas de <año pasado>», from the local
+    // history only, once per load ([loadTimeCapsule]); empty = hidden.
+    val oneYearAgo = MutableStateFlow<List<Song>>(emptyList())
+    val lastYearFavorites = MutableStateFlow<YearFavorites?>(null)
     // "Mix de la mañana/tarde/noche": taste pool reshuffled with a time-bucket-stable seed. No network.
     val timeOfDayMix = MutableStateFlow<TimeOfDayMix?>(null)
     val forgottenFavorites = MutableStateFlow<List<Song>?>(null)
@@ -1244,6 +1251,8 @@ class HomeViewModel @Inject constructor(
         buildTimeOfDayMix(hourFavorites(mixHour), mixHour)
         // Row 1673: «En repetición», from one bounded read of the last month's listens.
         loadOnRepeat(monthPlays())
+        // Row 1680: the time capsule, two bounded reads once a day.
+        loadTimeCapsule()
         // NOTE: the new taste shelves (getNewFromArtists / getGenreMix) are intentionally NOT called here.
         // They run isolated + guarded in load() so a failure in them can never abort this phase and, worse,
         // skip the network phase that loads the "Similar/Community/Daily Discover/YouTube" carousels.
@@ -1405,6 +1414,46 @@ class HomeViewModel @Inject constructor(
             throw e
         } catch (_: Exception) {
             // A failed read keeps the shelf as it was.
+        }
+    }
+
+    /**
+     * Row 1680 (owner 2026-12-18, «Cápsula del tiempo»): the two shelves of [iad1tya.echo.music.reco.TimeCapsule] — one bounded read of
+     * `event` each (`mostPlayedSongs` over the window, at most [iad1tya.echo.music.reco.TimeCapsule.FETCH] songs), made once per day
+     * ([capsuleCache]), then the filters of the other shelves (hidden videos, «No me gusta» / «No recomendar»). A failed read keeps the
+     * shelves as they were. Suspends on Room's own threads. Nothing is logged.
+     */
+    private suspend fun loadTimeCapsule() {
+        try {
+            val today = LocalDate.now()
+            val raw = capsuleCache?.takeIf { it.day == today } ?: run {
+                val (aFrom, aTo) = iad1tya.echo.music.reco.TimeCapsule.oneYearAgo(today)
+                val (bFrom, bTo) = iad1tya.echo.music.reco.TimeCapsule.lastYear(today)
+                CapsuleCache(
+                    day = today,
+                    oneYearAgo = database.mostPlayedSongs(
+                        iad1tya.echo.music.stats.ListeningStats.storedMillis(aFrom),
+                        limit = iad1tya.echo.music.reco.TimeCapsule.FETCH,
+                        toTimeStamp = iad1tya.echo.music.stats.ListeningStats.storedMillis(aTo) - 1,
+                    ).first(),
+                    lastYear = database.mostPlayedSongs(
+                        iad1tya.echo.music.stats.ListeningStats.storedMillis(bFrom),
+                        limit = iad1tya.echo.music.reco.TimeCapsule.FETCH,
+                        toTimeStamp = iad1tya.echo.music.stats.ListeningStats.storedMillis(bTo) - 1,
+                    ).first(),
+                ).also { capsuleCache = it }
+            }
+            val hide = context.dataStore.get(HideVideoSongsKey, false)
+            oneYearAgo.value = iad1tya.echo.music.reco.TimeCapsule.shelf(
+                raw.oneYearAgo.filterVideoSongs(hide).withoutDisliked(), iad1tya.echo.music.reco.TimeCapsule.ONE_YEAR_MIN,
+            )
+            lastYearFavorites.value = iad1tya.echo.music.reco.TimeCapsule.shelf(
+                raw.lastYear.filterVideoSongs(hide).withoutDisliked(), iad1tya.echo.music.reco.TimeCapsule.YEAR_MIN,
+            ).takeIf { it.isNotEmpty() }?.let { YearFavorites(today.year - 1, it) }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // A failed read keeps the shelves as they were.
         }
     }
 
@@ -1707,6 +1756,8 @@ class HomeViewModel @Inject constructor(
         timeOfDayMix.value = timeOfDayMix.value?.let { it.copy(songs = it.songs.filterNot { s -> s.dislikedIn(d) }) }
         genreMix.value = genreMix.value?.let { it.copy(songs = it.songs.filterNot { s -> s.dislikedIn(d) }) }
         monthTop.value = monthTop.value.filterNot { it.dislikedIn(d) } // Row 1673
+        oneYearAgo.value = oneYearAgo.value.filterNot { it.dislikedIn(d) } // Row 1680
+        lastYearFavorites.value = lastYearFavorites.value?.let { it.copy(songs = it.songs.filterNot { s -> s.dislikedIn(d) }) }
         similarRecommendations.value = similarRecommendations.value
             ?.filterNot { it.title.dislikedIn(d) }
             ?.map { it.copy(items = it.items.filterDisliked(d)) }
@@ -2037,6 +2088,8 @@ class HomeViewModel @Inject constructor(
         newFromArtists.value = emptyList()
         genreMix.value = null
         monthTop.value = emptyList() // Row 1673: no history, no «En repetición»
+        oneYearAgo.value = emptyList() // Row 1680
+        lastYearFavorites.value = null
         musicVideos.value = null
         ytmShelves.value = null
         allLocalItems.value = emptyList()
@@ -2145,6 +2198,12 @@ class HomeViewModel @Inject constructor(
         // personalised feed and the mixes) also reload when Inicio comes back after 4 h ([reloadFeedIfStale]).
         @Volatile
         private var snapshot: HomeSnapshot? = null
+
+        // Row 1680: the time capsule's two reads, kept for the day they were made (filtered again on each load).
+        private class CapsuleCache(val day: LocalDate, val oneYearAgo: List<Song>, val lastYear: List<Song>)
+
+        @Volatile
+        private var capsuleCache: CapsuleCache? = null
 
         private class HomeSnapshot(
             val savedAtMs: Long,
@@ -2327,6 +2386,8 @@ class HomeViewModel @Inject constructor(
             allLocalItems.value = restored.allLocalItems
             allYtItems.value = restored.allYtItems
             tasteProfile = restored.tasteProfile
+            // Row 1680: the time capsule is not in the snapshot; the day's cache makes this free after the first read.
+            viewModelScope.launch(Dispatchers.IO) { loadTimeCapsule() }
             // Stale process snapshot may still hold onboarding-seeded taste from before cold-home.
             // Re-check lastEvent: no history → wipe taste shelves (keep account/speed-dial bits).
             viewModelScope.launch(Dispatchers.IO) {

@@ -210,6 +210,8 @@
     <string name="home_your_mixes">Tus mixes</string>
     <string name="home_discover">Descubre</string>
     <string name="home_on_repeat">En repetición</string>
+    <string name="home_one_year_ago">Hace un año escuchabas</string>
+    <string name="home_year_favorites">Tus favoritas de %1$d</string>
     <string name="home_season_new_year">Para recibir el Año Nuevo</string>
     <string name="home_season_winter">Música para el invierno</string>
     <string name="home_season_valentine">Para San Valentín</string>

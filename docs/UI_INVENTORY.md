@@ -7741,3 +7741,10 @@ abre la fila «Pedir música» de Inicio B (fila 1123).
 |---|---|---|
 | Estante **«<Día> por la <parte del día>: <estilo>»** (p. ej. «Viernes por la noche: Dembow», «Domingo por la mañana: alabanza en calma», o solo «Viernes por la noche»; nuevo) | Inicio (teléfono, ambos diseños, y TV), sección `HomeSection.DayMix` (`aura_day_mix` / `tv_day_mix`), libre en la rotación diaria | El mix según la hora, aprendido por día de la semana y parte del día; un toque pone esa canción (con su radio, como «Tu mix de…»), mantener pulsado abre su menú, «Reproducir todo» pone el mix. Se oculta si el héroe ya mostró sus canciones. Con pocas escuchas en esa casilla lleva el título de siempre («Mix de la mañana / de la tarde / de la noche»). |
 | Título del héroe cuando el héroe es el mix según la hora | Inicio (teléfono) | El mismo nombre que el estante. |
+
+## Anexo 2026-12-18 (fila 1680): cápsula del tiempo — orden del dueño (no se quitó ni se ocultó nada)
+
+| Elemento | Dónde | Qué hace |
+|---|---|---|
+| Estante **«Hace un año escuchabas»** (en inglés «A year ago you were listening to»; nuevo) | Inicio (teléfono, ambos diseños, y TV), sección `HomeSection.OneYearAgo` (`aura_capsule_one_year_ago` / `tv_one_year_ago`), libre en la rotación diaria | Lo que más escuchaste en los 7 días antes y después de esta fecha hace un año, de tu historial en el móvil. Se oculta con menos de 5 canciones. Tocar una reproduce la lista desde ella, «Reproducir todo», mantener pulsado abre su menú. Sin «No me gusta» / «No recomendar» ni vídeos ocultos. |
+| Estante **«Tus favoritas de <año pasado>»** (en inglés «Your favorites of <año>»; nuevo) | Inicio (teléfono, ambos diseños, y TV), sección `HomeSection.LastYearFavorites` (`aura_capsule_last_year_favorites` / `tv_last_year`), libre en la rotación diaria | Tus 25 canciones más escuchadas del año natural anterior. Se oculta con menos de 10. Mismos toques y filtros que el anterior. |
