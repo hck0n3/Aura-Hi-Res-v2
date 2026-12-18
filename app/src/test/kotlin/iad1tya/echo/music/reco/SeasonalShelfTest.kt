@@ -89,8 +89,11 @@ class SeasonalShelfTest {
     }
 
     @Test
-    fun `more than half Christian is Christian, less than a fifth is secular, in between both`() {
-        assertEquals(Taste.CHRISTIAN, SeasonalShelf.tasteOf(51, 100))
+    fun `at least 90 percent Christian is Christian, less than a fifth is secular, in between both`() {
+        // Owner 2026-12-18 («90 % en los dos»): the same bar as «Para ti»; more than half was the old rule.
+        assertEquals(Taste.CHRISTIAN, SeasonalShelf.tasteOf(90, 100))
+        assertEquals(Taste.BOTH, SeasonalShelf.tasteOf(89, 100))
+        assertEquals(Taste.BOTH, SeasonalShelf.tasteOf(51, 100))
         assertEquals(Taste.BOTH, SeasonalShelf.tasteOf(50, 100))
         assertEquals(Taste.BOTH, SeasonalShelf.tasteOf(20, 100))
         assertEquals(Taste.SECULAR, SeasonalShelf.tasteOf(19, 100))
@@ -111,10 +114,10 @@ class SeasonalShelfTest {
 
     @Test
     fun `a song whose faith is unknown is left out of the share, never counted as secular`() {
-        val plays = listOf(SeasonalShelf.Play("c1", 60_000), SeasonalShelf.Play("u1", 600_000), SeasonalShelf.Play("s1", 30_000))
+        val plays = listOf(SeasonalShelf.Play("c1", 270_000), SeasonalShelf.Play("u1", 600_000), SeasonalShelf.Play("s1", 30_000))
         val faith = mapOf("c1" to true, "s1" to false)
-        assertEquals(60_000L to 90_000L, SeasonalShelf.christianShare(plays) { faith[it] })
-        assertEquals(Taste.CHRISTIAN, SeasonalShelf.tasteOf(60_000L, 90_000L))
+        assertEquals(270_000L to 300_000L, SeasonalShelf.christianShare(plays) { faith[it] })
+        assertEquals(Taste.CHRISTIAN, SeasonalShelf.tasteOf(270_000L, 300_000L))
         assertEquals("nothing known: both", 0L to 0L, SeasonalShelf.christianShare(listOf(SeasonalShelf.Play("u1", 1))) { null })
     }
 

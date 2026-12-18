@@ -5,8 +5,8 @@ import java.time.LocalDate
 /**
  * Owner 2026-12-08: «Un apartado en el inicio según las épocas del año… desde que toque la playlist se empieza a reproducir», and
  * «la selección por épocas del año debe comportarse según el algoritmo del usuario: si el usuario solo escucha música cristiana, de
- * eso le recomiendas; y si es secular, en base a eso». Approved rule: over the last [LISTENING_DAYS] days of listening, more than
- * half Christian → Christian lists; less than a fifth → secular lists; in between → both kinds.
+ * eso le recomiendas; y si es secular, en base a eso». Approved rule: over the last [LISTENING_DAYS] days of listening, at least
+ * 90 % Christian (owner 2026-12-18; it was more than half) → Christian lists; less than a fifth → secular lists; in between → both kinds.
  *
  * The pure half of Inicio's seasonal shelf: which season a date belongs to, what the listening says, what to search for and how
  * two result lists are mixed. No clock, no I/O.
@@ -114,10 +114,13 @@ object SeasonalShelf {
         return christian to total
     }
 
-    /** The owner's rule: more than half Christian → [Taste.CHRISTIAN], less than a fifth → [Taste.SECULAR], else (or no listening) both. */
+    /**
+     * The owner's rule: at least [SuggestionFit.TASTE_FAITH_SHARE] (90 %) Christian → [Taste.CHRISTIAN] (owner 2026-12-18: «90 % en
+     * los dos», the same bar as «Para ti»; it was more than half), less than a fifth → [Taste.SECULAR], else (or no listening) both.
+     */
     fun tasteOf(christian: Long, total: Long): Taste = when {
         total <= 0L -> Taste.BOTH
-        christian * 2 > total -> Taste.CHRISTIAN
+        christian >= SuggestionFit.TASTE_FAITH_SHARE * total -> Taste.CHRISTIAN
         christian * 5 < total -> Taste.SECULAR
         else -> Taste.BOTH
     }
