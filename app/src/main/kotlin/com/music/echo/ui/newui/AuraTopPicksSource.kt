@@ -1,6 +1,7 @@
 package iad1tya.echo.music.ui.newui
 
 import android.content.Context
+import android.os.SystemClock
 import androidx.annotation.MainThread
 import com.music.innertube.YouTube
 import com.music.innertube.models.ArtistItem
@@ -25,12 +26,14 @@ import iad1tya.echo.music.playback.queues.YouTubeQueue
 import iad1tya.echo.music.reco.SuggestionFit
 import iad1tya.echo.music.reco.SuggestionTaste
 import iad1tya.echo.music.ui.screens.artist.ArtistExtraSources
+import iad1tya.echo.music.utils.NetworkState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -38,9 +41,11 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
+import java.time.LocalDate
 import java.util.Locale
-import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.random.Random
 
 /*
@@ -50,8 +55,8 @@ import kotlin.random.Random
  * calls, and the queue each one starts when tapped.
  *
  * What it costs: the user's top artists are read from the database (no request); three artist pages are asked for, in
- * parallel, off the main thread, at most once per app session (kept in memory); the mixes are the ones Inicio's feed already
- * holds. A mood needs nothing until it is tapped. Every queue is fetched only on a tap. Inicio asks for the row only with data
+ * parallel, off the main thread, once a day (kept in memory), and again a few spaced times that day while the row came back
+ * without any of these cards (row 1621); the mixes are the ones Inicio's feed already holds. A mood needs nothing until it is tapped. Every queue is fetched only on a tap. Inicio asks for the row only with data
  * saver, Performance mode and offline all off ([iad1tya.echo.music.ui.newui.AuraHomeScreen]); otherwise the row stays as it was.
  * A failure leaves the card out, silently. Nothing here is logged.
  *
@@ -118,30 +123,58 @@ internal sealed class AuraTopPickExtra(val key: String) {
 }
 
 internal object AuraTopPicksSource {
-    private val started = AtomicBoolean(false)
+    private val loading = Mutex()
     private val _row = MutableStateFlow<List<AuraTopPickExtra>?>(null)
 
-    /** The app's context, kept by [loadOnce] for what a mood's queue reads on its tap (the stored taste knowledge). */
+    /** The app's context, kept by [load] for what a mood's queue reads on its tap (the stored taste knowledge). */
     @Volatile
     private var appContext: Context? = null
 
     /** The row's cards after Aura's release card, in their order ([AuraTopPickExtra.Station] among them); null = not built. */
     val row: StateFlow<List<AuraTopPickExtra>?> = _row.asStateFlow()
 
+    // Written only under [loading].
+    @Volatile private var day: LocalDate? = null
+    @Volatile private var fullDay: LocalDate? = null
+    @Volatile private var tries = 0
+    @Volatile private var lastTryAt = 0L
+
     /**
-     * Builds the row once per app session; later calls return at once. Cancelled before it finished (Inicio left), it may run
-     * again. [mixes] are Inicio's feed mixes as they are now.
+     * Row 1621 (owner 2026-12-18, «Renovar a diario y reintentar»): builds the row once a day — a new calendar day builds it
+     * again even when the app stayed open — and, while what came back has none of the cards ([auraTopPicksHasCards]: a failure,
+     * no artist page, no mix), tries again after each of [AURA_TOP_PICKS_RETRY_GAPS_MS], then gives up until the next day.
+     * Nothing while offline. Runs while Inicio is in view ([AuraHomeScreen] cancels it when Inicio leaves); a call waits for one
+     * still finishing, and returns at once when the day's row has its cards or its tries are spent. [mixes] gives Inicio's feed
+     * mixes as they are at each try. A thinner row never replaces one with cards.
      */
-    suspend fun loadOnce(context: Context, database: MusicDatabase, mixes: List<YTItem>) {
-        if (!started.compareAndSet(false, true)) return
+    suspend fun load(context: Context, database: MusicDatabase, mixes: () -> List<YTItem>) {
         appContext = context.applicationContext
-        try {
-            _row.value = withContext(Dispatchers.IO) { build(context, database, mixes, java.time.LocalDateTime.now().hour) }
-        } catch (e: CancellationException) {
-            started.set(false)
-            throw e
-        } catch (_: Exception) {
-            // Silent: the row stays as it was for the rest of the session.
+        loading.withLock {
+            while (true) {
+                val today = LocalDate.now()
+                if (today != day) {
+                    day = today
+                    tries = 0
+                }
+                if (fullDay == today) return
+                val wait = auraTopPicksWaitMs(tries, SystemClock.elapsedRealtime() - lastTryAt) ?: return
+                delay(wait)
+                // Nothing while offline: the next return to Inicio tries again.
+                if (!NetworkState.online.value) return
+                val feedMixes = mixes()
+                val built = try {
+                    withContext(Dispatchers.IO) { build(context, database, feedMixes, java.time.LocalDateTime.now().hour) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null // Silent: counts as a try without cards.
+                }
+                tries++
+                lastTryAt = SystemClock.elapsedRealtime()
+                val full = auraTopPicksHasCards(built)
+                if (built != null && (full || !auraTopPicksHasCards(_row.value))) _row.value = built
+                if (full) fullDay = today
+            }
         }
     }
 
@@ -456,6 +489,24 @@ internal object AuraTopPicksSource {
             songs
         }
     }
+}
+
+/**
+ * Row 1621: the waits between the day's tries while the row comes back without cards — three retries, a minute, five and fifteen
+ * after the try before. Not measured: the owner asked for «a few spaced retries».
+ */
+internal val AURA_TOP_PICKS_RETRY_GAPS_MS = longArrayOf(60_000L, 5 * 60_000L, 15 * 60_000L)
+
+/** Row 1621: how long to wait before the day's try number [tries] (0 = the first, at once); null = the day's tries are spent. Pure. */
+internal fun auraTopPicksWaitMs(tries: Int, sinceLastTryMs: Long): Long? = when {
+    tries <= 0 -> 0L
+    tries > AURA_TOP_PICKS_RETRY_GAPS_MS.size -> null
+    else -> (AURA_TOP_PICKS_RETRY_GAPS_MS[tries - 1] - sinceLastTryMs.coerceAtLeast(0L)).coerceAtLeast(0L)
+}
+
+/** Row 1621: the row has at least one card beyond Aura's station and the mood (an artist, a mix or the discovery station). Pure. */
+internal fun auraTopPicksHasCards(row: List<AuraTopPickExtra>?): Boolean = row.orEmpty().any {
+    it is AuraTopPickExtra.Similar || it is AuraTopPickExtra.Featured || it is AuraTopPickExtra.NewReleaseMix || it is AuraTopPickExtra.Discovery
 }
 
 /** A name as compared when telling one artist from another (case and spacing aside). Pure. */

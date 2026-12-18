@@ -484,15 +484,23 @@ fun AuraHomeScreen(
         if (discoveryOn && homeReady) discoveryViewModel.loadHome()
     }
     // Row 1054 (owner 2026-12-09): BitChord's other Top Picks cards (mood, «& Similar Artists», featured artist, New Release Mix,
-    // discovery). Built once per app session, off the main thread, only once Inicio's own shelves are there, and only in the new
+    // discovery). Built once a day (row 1621), off the main thread, only once Inicio's own shelves are there, and only in the new
     // design on a phone (`phoneBitChord`, the owner's scope: not a tablet, an unfolded foldable nor landscape) with its top row
     // drawn; never with Ahorro de datos, in Performance mode nor offline — then the row stays as it was.
     val topPicksDataSaver by rememberPreference(DataSaverEnabledKey, false)
     val topPicksExtrasOn = phoneBitChord && !perfOn && !offlineMode && !topPicksDataSaver && !heroCarouselSongs.isNullOrEmpty()
     val topPicksRow by AuraTopPicksSource.row.collectAsState()
     val topPicksExtras = topPicksRow.takeIf { topPicksExtrasOn }
-    LaunchedEffect(topPicksExtrasOn, homeReady) {
-        if (topPicksExtrasOn && homeReady) AuraTopPicksSource.loadOnce(context, database, feed.mixesYt.orEmpty())
+    // Row 1621 (owner 2026-12-18): asked on every return to Inicio, so a new day renews it; its retries run only while Inicio is in
+    // view, each with the feed's mixes as they are then.
+    val topPicksMixes = androidx.compose.runtime.rememberUpdatedState(feed.mixesYt.orEmpty())
+    androidx.lifecycle.compose.LifecycleResumeEffect(topPicksExtrasOn, homeReady) {
+        val loading = if (topPicksExtrasOn && homeReady) {
+            scope.launch { AuraTopPicksSource.load(context, database) { topPicksMixes.value } }
+        } else {
+            null
+        }
+        onPauseOrDispose { loading?.cancel() }
     }
     // The seasonal shelf, like the discovery shelves: once a day, after Inicio's own shelves, never in Performance mode nor offline.
     // Asked again on every return to Inicio: a failed load is retried and a new day brings its season.

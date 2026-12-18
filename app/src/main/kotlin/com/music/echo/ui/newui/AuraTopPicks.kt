@@ -94,7 +94,7 @@ import kotlin.math.abs
  * Row 1038 (owner 2026-12-09) gives the release and song cards Aura's animated cover; row 1054 shows it as BitChord's row does,
  * one card at a time ([rememberAuraTopPickSlots]). Row 1054 (owner-approved) adds BitChord's other cards — a mood, «& Similar
  * Artists», a featured artist with their video, the New Release Mix and a discovery station ([AuraTopPickExtraCard]) — built
- * once per session by [AuraTopPicksSource], only with data saver, Performance mode and offline all off; else the row is as above.
+ * once a day by [AuraTopPicksSource] (row 1621), only with data saver, Performance mode and offline all off; else the row is as above.
  *
  * Adapted from kushagrasinghx/bitchord@06b6585 (GPL-3.0), sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/
  * TopPicksShelf.kt (`TopPicksShelf`, `TopPickCard`, `CardCaption`, `ReleaseArt`, `ArtistCollageArt`).

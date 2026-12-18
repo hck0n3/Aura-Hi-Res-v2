@@ -11,8 +11,10 @@ import org.junit.Test
  * featured artist with its full-card video, New Release Mix, discovery — with YouTube Music data). This replaces, for these
  * cards only, the row's old «no new request on Inicio» rule with a still strict one, pinned as source text:
  *  · the network lives in AuraTopPicksSource.kt only (AuraTopPicks.kt still asks for nothing: AuraTopPickCanvasGuardTest);
- *  · building the row asks for three artist pages at most, once per app session, off the main thread; every other request
- *    (a mood's playlists, a discovery station) waits for a tap;
+ *  · building the row asks for three artist pages at most, off the main thread; every other request (a mood's playlists, a
+ *    discovery station) waits for a tap;
+ *  · row 1621 (owner 2026-12-18, «Renovar a diario y reintentar», replacing «once per app session»): once a day, a new day
+ *    renews it, and a row back without cards is tried again a bounded few spaced times, never offline;
  *  · Inicio asks only in the new design with its top row drawn, and never with Ahorro de datos, Performance mode or offline;
  *  · a failure is silent and nothing is logged (no titles, no artists);
  *  · a drawn card moves only while it holds the row's one motion slot, at BitChord's ~30 fps cap;
@@ -28,14 +30,23 @@ class AuraTopPicksExtrasGuardTest {
         File(root, "app/src/main/kotlin/com/music/echo/$path").also { assertTrue("$path se movió", it.isFile) }.readText()
 
     @Test
-    fun `the row is built once per session, off the main thread, from three artist pages at most`() {
+    fun `the row is built once a day, retried a bounded few times, off the main thread, from three artist pages at most`() {
         val source = main("ui/newui/AuraTopPicksSource.kt")
-        val load = source.substringAfter("suspend fun loadOnce(").substringBefore("\n    }\n")
-        assertTrue("once per app session", load.contains("if (!started.compareAndSet(false, true)) return"))
+        val load = source.substringAfter("suspend fun load(").substringBefore("\n    }\n")
+        // Row 1621 (owner 2026-12-18): once a day — a new day starts the tries again — and retried while it has no cards.
+        assertTrue("one at a time", load.contains("loading.withLock {") && source.contains("private val loading = Mutex()"))
+        assertTrue("a new day renews it", load.contains("if (today != day) {\n                    day = today\n                    tries = 0"))
+        assertTrue("done for the day once it has its cards", load.contains("if (fullDay == today) return"))
+        assertTrue(load.contains("if (full) fullDay = today"))
+        assertTrue("bounded tries", load.contains("val wait = auraTopPicksWaitMs(tries, SystemClock.elapsedRealtime() - lastTryAt) ?: return"))
+        assertTrue("nothing offline", load.contains("if (!NetworkState.online.value) return"))
+        assertTrue("a thinner row never replaces one with cards",
+            load.contains("if (built != null && (full || !auraTopPicksHasCards(_row.value))) _row.value = built"))
+        assertEquals("no other wait, no loop of its own", 1, Regex("""\bdelay\(""").findAll(source).count())
         assertTrue("off the main thread", load.contains("withContext(Dispatchers.IO) { build("))
-        assertTrue("a cancelled build may run again", load.contains("started.set(false)"))
+        assertTrue("a cancelled build is not a try", load.indexOf("throw e") in 0 until load.indexOf("tries++"))
         assertTrue("a failure is silent", load.contains("} catch (_: Exception) {"))
-        assertTrue(source.contains("private val started = AtomicBoolean(false)"))
+        assertFalse(source.contains("loadOnce("))
         // Building asks only for the artist pages (BitChord's three), the chart comes from the database.
         val build = source.substringAfter("private suspend fun build(").substringBefore("\n    }\n")
         assertEquals(listOf("YouTube.artist("), Regex("""YouTube\.[a-zA-Z]+\(""").findAll(build).map { it.value }.toList())
@@ -79,10 +90,16 @@ class AuraTopPicksExtrasGuardTest {
         ))
         assertTrue(home.indexOf("val phoneBitChord = ") in 0 until home.indexOf("val topPicksExtrasOn = "))
         assertTrue(home.contains("val topPicksExtras = topPicksRow.takeIf { topPicksExtrasOn }"))
-        assertTrue("after Inicio's own shelves", home.contains(
-            "LaunchedEffect(topPicksExtrasOn, homeReady) {\n        if (topPicksExtrasOn && homeReady) AuraTopPicksSource.loadOnce(context, database, feed.mixesYt.orEmpty())\n    }",
+        // Row 1621: asked on every return to Inicio (a new day renews it), only after Inicio's own shelves, and stopped when Inicio
+        // leaves, so the retries run only while it is in view.
+        assertTrue("after Inicio's own shelves, on every return", home.contains(
+            "androidx.lifecycle.compose.LifecycleResumeEffect(topPicksExtrasOn, homeReady) {\n" +
+                "        val loading = if (topPicksExtrasOn && homeReady) {\n" +
+                "            scope.launch { AuraTopPicksSource.load(context, database) { topPicksMixes.value } }\n" +
+                "        } else {\n            null\n        }\n        onPauseOrDispose { loading?.cancel() }\n    }",
         ))
-        assertEquals("one place asks", 1, Regex(Regex.escape("AuraTopPicksSource.loadOnce(")).findAll(home).count())
+        assertTrue(home.contains("val topPicksMixes = androidx.compose.runtime.rememberUpdatedState(feed.mixesYt.orEmpty())"))
+        assertEquals("one place asks", 1, Regex(Regex.escape("AuraTopPicksSource.load(")).findAll(home).count())
         val callers = File(root, "app/src/main/kotlin").walkTopDown().filter { it.isFile && it.extension == "kt" }
             .filter { it.readText().contains("AuraTopPicksSource.") }.map { it.name }.toSet()
         assertEquals(setOf("AuraHomeScreen.kt", "AuraTopPicks.kt"), callers)
@@ -193,5 +210,25 @@ class AuraTopPicksExtrasGuardTest {
             "if (response.status == HttpStatusCode.BadRequest || response.status == HttpStatusCode.NotFound) {\n                    return@runCatching Verdict(null, SEARCH_REJECTED_TTL_MS)",
         ))
         assertTrue(provider.contains("parameter(\"include\", \"albums\")") && provider.contains("parameter(\"views\", \"top-songs\")"))
+    }
+
+    /** Row 1621 (owner 2026-12-18): the day's tries — the first at once, then three spaced retries, then none until the next day. */
+    @Test
+    fun `the day's retries are few, spaced and bounded`() {
+        assertEquals(0L, iad1tya.echo.music.ui.newui.auraTopPicksWaitMs(0, 0L))
+        assertEquals(3, iad1tya.echo.music.ui.newui.AURA_TOP_PICKS_RETRY_GAPS_MS.size)
+        assertEquals(60_000L, iad1tya.echo.music.ui.newui.auraTopPicksWaitMs(1, 0L))
+        assertEquals(20_000L, iad1tya.echo.music.ui.newui.auraTopPicksWaitMs(1, 40_000L))
+        assertEquals("back on Inicio after the gap: at once", 0L, iad1tya.echo.music.ui.newui.auraTopPicksWaitMs(2, 10 * 60_000L))
+        assertEquals(15 * 60_000L, iad1tya.echo.music.ui.newui.auraTopPicksWaitMs(3, 0L))
+        assertEquals("spent until the next day", null, iad1tya.echo.music.ui.newui.auraTopPicksWaitMs(4, 0L))
+        assertFalse(iad1tya.echo.music.ui.newui.auraTopPicksHasCards(null))
+        assertFalse("the station alone is not the cards", iad1tya.echo.music.ui.newui.auraTopPicksHasCards(
+            listOf(iad1tya.echo.music.ui.newui.AuraTopPickExtra.Station),
+        ))
+        val has = main("ui/newui/AuraTopPicksSource.kt").substringAfter("internal fun auraTopPicksHasCards(").substringBefore("\n}\n")
+        assertTrue(has.contains(
+            "it is AuraTopPickExtra.Similar || it is AuraTopPickExtra.Featured || it is AuraTopPickExtra.NewReleaseMix || it is AuraTopPickExtra.Discovery",
+        ))
     }
 }
