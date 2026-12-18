@@ -109,7 +109,8 @@ class AuraBitChordLayoutGuardTest {
         // No new request, nothing per frame: no network call, no animation, no live blur. (Row 1038: the centred card's animated
         // cover goes through the shared resolvers and CanvasArtworkPlayer only — AuraTopPickCanvasGuardTest; row 1054's two timed
         // effects, BitChord's clip slot and clip mount, are pinned there. Row 1054's owner-approved extra cards ask the network
-        // only from AuraTopPicksSource.kt, once per session and never with data saver / Performance mode / offline, and their
+        // only from AuraTopPicksSource.kt, once a day with at most 3 retries of an empty row (row 1621) and never with data saver /
+        // Performance mode / offline, and their
         // drawings move only in the row's one slot — AuraTopPicksExtrasGuardTest.)
         for (gone in listOf("YouTube.", "withFrameNanos", "rememberInfiniteTransition", "hazeEffect", "Modifier.blur")) {
             assertFalse("AuraTopPicks.kt: $gone", picks.contains(gone))
