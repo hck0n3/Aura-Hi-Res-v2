@@ -8,7 +8,8 @@ import kotlin.math.abs
  * itself, AFTER its own order and artist spacing.
  *
  *  · Only songs whose tempo Aura already measured move ([DjTrackFactsStore], «Transición DJ», rows 1474/1598); a song of
- *    unknown tempo keeps its exact place, and the songs of known tempo only trade places among themselves.
+ *    unknown tempo keeps its exact place, and the songs of known tempo only trade places among themselves. Review 2026-12-18:
+ *    a song with no tempo of its own takes its primary artist's typical one ([artistTempos]), and no swap crosses a sunk song.
  *  · Each swap must make the batch strictly smoother (the sum of the tempo jumps between neighbours, the song it follows
  *    included), and at night ([isNight]) put the slower song first; no song ends more than [MAX_SHIFT] places from where the
  *    queue's own order put it, and no swap may add a same-artist pair inside the spacing window ([ArtistSpacing.WINDOW]).
@@ -34,12 +35,40 @@ internal object QueueEnergy {
         return bpms.average()
     }
 
+    /** Review 2026-12-18: the fewest measured songs of one artist for its typical tempo ([artistTempos]). */
+    const val MIN_ARTIST_SONGS = 2
+
+    /** The key [artistTempos] and its readers share: the primary artist's name, trimmed and lowercase; null when blank. */
+    fun artistKey(name: String?): String? = name?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+
+    /**
+     * Review 2026-12-18 (owner's pick «Ritmo típico del artista»): a song the queue adds was never heard in 90 days, so it has no
+     * tempo of its own; its primary artist's typical tempo stands in. [measured]: (primary artist, [tempoOf] of one measured song).
+     * Per artist with at least [MIN_ARTIST_SONGS] measured songs, the median of their tempos; others have none.
+     */
+    fun artistTempos(measured: List<Pair<String?, Double>>): Map<String, Double> {
+        val byArtist = HashMap<String, MutableList<Double>>()
+        for ((artist, tempo) in measured) {
+            val key = artistKey(artist) ?: continue
+            if (tempo > 0.0) byArtist.getOrPut(key) { ArrayList() }.add(tempo)
+        }
+        val out = HashMap<String, Double>()
+        for ((key, tempos) in byArtist) {
+            if (tempos.size < MIN_ARTIST_SONGS) continue
+            tempos.sort()
+            val mid = tempos.size / 2
+            out[key] = if (tempos.size % 2 == 1) tempos[mid] else (tempos[mid - 1] + tempos[mid]) / 2.0
+        }
+        return out
+    }
+
     class Result<T>(val items: List<T>, val moved: Int, val known: Int)
 
     /**
      * [items] in the queue's own order; [tempoOf] a song's tempo or null; [artistOf] its lowercase primary artist (null =
      * unknown); [leadingArtists] the artists of the songs the batch follows (oldest first, as [ArtistSpacing.space] reads
-     * them); [previousTempo] the tempo of the song right before the batch, or null.
+     * them); [previousTempo] the tempo of the song right before the batch, or null. [sunk] (review 2026-12-18): a song the
+     * caller sank behind everything else (`orderedByTaste`'s `deprioritized`); no swap ever crosses that boundary.
      */
     fun <T> arrange(
         items: List<T>,
@@ -48,11 +77,13 @@ internal object QueueEnergy {
         leadingArtists: List<String>,
         previousTempo: Double?,
         night: Boolean,
+        sunk: (T) -> Boolean = { false },
     ): Result<T> {
         val tempos = items.map(tempoOf)
         val slots = tempos.indices.filter { tempos[it] != null }
         if (slots.size < 2) return Result(items, 0, slots.size)
         val artists = items.map(artistOf)
+        val sunkFlags = items.map(sunk)
         val lead = leadingArtists.mapNotNull { it.trim().lowercase().takeIf { s -> s.isNotEmpty() } }.takeLast(ArtistSpacing.WINDOW)
         // order[position] = the item's index in [items]; only positions in [slots] ever change.
         val order = IntArray(items.size) { it }
@@ -97,6 +128,8 @@ internal object QueueEnergy {
                 val ia = order[a]
                 val ib = order[b]
                 if (abs(ia - b) > MAX_SHIFT || abs(ib - a) > MAX_SHIFT) continue
+                // Never across the sunk boundary: every song from a to b must be on the same side of it.
+                if ((a..b).any { sunkFlags[order[it]] != sunkFlags[ia] }) continue
                 val ta = tempos[ia]!!
                 val tb = tempos[ib]!!
                 if (night && ta <= tb) continue

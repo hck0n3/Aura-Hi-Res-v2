@@ -417,6 +417,16 @@ class TasteProfile internal constructor(
         return (artistWeightByName[name.lowercase()] ?: 0.0) != 0.0
     }
 
+    /**
+     * Row 1681 (review 2026-12-18): the user's own weight for [name]'s artist, before any normalisation: what his plays, likes,
+     * saved and followed artists, soft likes and Last.fm gave it, skips taken off ([AffinityEngine.buildProfile]); never the
+     * genre or lane bonus. A full listen today adds 1. 0 for an unknown, blank or «No me gusta» artist.
+     */
+    fun artistWeight(name: String): Double {
+        if (name.isBlank() || name.trim().lowercase() in dislikedArtistNames) return 0.0
+        return artistWeightByName[name.lowercase()] ?: 0.0
+    }
+
     /** Row 721 — what «Menos de esto» takes from a Home candidate ([SoftDislikeRank]); 0 when nothing of it was marked. */
     fun softPenalty(songId: String?, artistIds: List<String?>, artistNames: List<String>): Double =
         if (SoftDislikeRank.matches(disliked, songId, artistIds, artistNames)) SoftDislikeRank.HOME_PENALTY else 0.0

@@ -1330,6 +1330,8 @@ class MusicService :
     private val smartReasonPending = java.util.concurrent.ConcurrentHashMap<String, QueueReason>()
     private val _queueReasons = MutableStateFlow<Map<String, QueueReason>>(emptyMap())
     internal val queueReasons: kotlinx.coroutines.flow.StateFlow<Map<String, QueueReason>> = _queueReasons.asStateFlow()
+    // Review 2026-12-18: the queue [_queueReasons] belongs to; the offline swap moves it along (the same queue goes on).
+    private var queueReasonsGeneration = 0
 
     private class TasteReactBaseline(
         val taste: iad1tya.echo.music.reco.TasteProfile?,
@@ -1769,8 +1771,11 @@ class MusicService :
         if (smartTailGeneration != queueGeneration) {
             smartTailIds.clear()
             smartTailSettled.clear()
-            _queueReasons.value = emptyMap() // Row 1681
             smartTailGeneration = queueGeneration
+        }
+        if (queueReasonsGeneration != queueGeneration) {
+            _queueReasons.value = emptyMap() // Row 1681
+            queueReasonsGeneration = queueGeneration
         }
         items.forEach { if (it.mediaId.isNotEmpty()) smartTailIds[it.mediaId] = keepOrder }
         // Row 1681: each appended song takes the reason its batch was ordered with; past the cap, only songs still queued keep theirs.
@@ -5409,8 +5414,10 @@ class MusicService :
             // Row 1427: the same queue goes on, so the seeds it already spent stay spent (RadioContinuationEngine starts a fresh
             // history whenever the generation changes).
             val historyKept = contextSeedHistoryGeneration == queueGeneration
+            val reasonsKept = queueReasonsGeneration == queueGeneration // Row 1681 review: and its songs keep their reasons
             queueGeneration++
             if (historyKept) contextSeedHistoryGeneration = queueGeneration
+            if (reasonsKept) queueReasonsGeneration = queueGeneration
         }
         val dropped = drop.toHashSet()
         val keptAt = upcomingIndices.filterIndexed { i, _ -> build.keptFlags[i] }.toHashSet()
@@ -7767,9 +7774,12 @@ class MusicService :
                 val chainArtist = if (chainLift <= 0.0) null else m.artists.firstOrNull { a ->
                     iad1tya.echo.music.reco.SongChainMemory.artistKey(a.name)?.let { it in chained.artists } == true
                 }?.name
-                val likedArtist = if (keepOrder || offFaith || p == null || taste <= 0.0) null else m.artists.firstOrNull { a ->
-                    iad1tya.echo.music.playlistimport.MusicRequestFocusFilter.artistVariants(a.name).any(p::isKnownArtist)
-                }?.name
+                // Review 2026-12-18: only its primary artist, only with his own plays / likes for it, never held back by genre or faith.
+                val likedArtist = if (keepOrder || offFaith || p == null || taste <= 0.0) null else m.artists.firstOrNull()?.name?.takeIf { primary ->
+                    !offGenre && QueueReason.likedEnough(
+                        iad1tya.echo.music.playlistimport.MusicRequestFocusFilter.artistVariants(primary).maxOfOrNull(p::artistWeight) ?: 0.0,
+                    )
+                }
                 batchReasons[mi.mediaId] = QueueReason.pick(
                     chainSong = chainLift > 0.0 && m.id in chained.songs,
                     chainArtist = chainArtist,
@@ -7872,13 +7882,19 @@ class MusicService :
         val energyTempos = queued?.tempos.orEmpty()
         val unheard = if (strictNoRepeat && !keepOrder && !usePattern && energyTempos.isNotEmpty()) {
             val night = QueueEnergy.isNight(java.time.LocalTime.now().hour)
+            // Review 2026-12-18 (owner's pick «Ritmo típico del artista»): the batch was never heard in 90 days, so a song with no
+            // tempo of its own takes its primary artist's typical one; a sunk song never trades places across the sink.
+            val artistTempo = artistTypicalTempos(energyTempos)
             val smooth = QueueEnergy.arrange(
                 items = shaped,
-                tempoOf = { mi -> energyTempos[mi.mediaId] },
+                tempoOf = { mi ->
+                    energyTempos[mi.mediaId] ?: QueueEnergy.artistKey(mi.metadata?.artists?.firstOrNull()?.name)?.let { artistTempo[it] }
+                },
                 artistOf = { mi -> mi.metadata?.artists?.firstOrNull()?.name?.lowercase() },
                 leadingArtists = queued?.tailArtists.orEmpty(),
                 previousTempo = queued?.tailId?.let { energyTempos[it] },
                 night = night,
+                sunk = { mi -> mi.metadata?.id?.let { it in deprioritized } == true },
             )
             // Counts only (AGENTS.md rule 4).
             if (smooth.known >= 2) Timber.tag(TAG).i("QUEUE energy reordered=%d known=%d night=%b", smooth.moved, smooth.known, night)
@@ -7903,6 +7919,22 @@ class MusicService :
     }
 
     // Artist spacing and the exploration quota moved to RadioQueueShaping (HALLAZGO-021 split, phase A).
+
+    /** Row 1682 review: [artistTypicalTempos]'s last answer and the measured tempos it was read for. */
+    @Volatile private var artistTempoCache: Pair<Map<String, Double>, Map<String, Double>>? = null
+
+    /**
+     * Row 1682 review (owner 2026-12-18, «Ritmo típico del artista»): each artist's typical tempo ([QueueEnergy.artistTempos]) from
+     * the songs «Transición DJ» already measured ([tempos], ≤ DjMixState.MAX_FACTS): one database read of their primary artists,
+     * kept while the measured songs stay the same. Nothing measured, nothing logged; empty on a failure.
+     */
+    private suspend fun artistTypicalTempos(tempos: Map<String, Double>): Map<String, Double> {
+        artistTempoCache?.takeIf { it.first == tempos }?.let { return it.second }
+        val rows = runCatching { withContext(Dispatchers.IO) { database.syncSongRows(tempos.keys.toList()) } }.getOrNull() ?: return emptyMap()
+        val typical = QueueEnergy.artistTempos(rows.mapNotNull { r -> tempos[r.id]?.let { r.artist to it } })
+        artistTempoCache = HashMap(tempos) to typical
+        return typical
+    }
 
     /** The names (lowercased) of the «No recomendar» artists the local artist table knows (row 968's lookup), off the main thread. */
     private suspend fun notRecommendedArtistNames(disliked: iad1tya.echo.music.dislike.DislikeStore.Disliked): Set<String> =

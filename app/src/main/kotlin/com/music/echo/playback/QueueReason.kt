@@ -5,7 +5,8 @@ package iad1tya.echo.music.playback
  * itself, shown as one short line under the song in the queue. Taken only from what decided the song in `orderedByTaste`:
  *
  *  · [Kind.CHAIN_SONG] / [Kind.CHAIN_ARTIST]: the chain he made himself lifted it (row 1676, `SongChainMemory`);
- *  · [Kind.LIKED_ARTIST]: his taste lifted it, for an artist he already listens to (`TasteProfile.isKnownArtist`, row 411);
+ *  · [Kind.LIKED_ARTIST]: his taste lifted it, for its PRIMARY artist, whom he really plays or likes ([likedEnough] on
+ *    `TasteProfile.artistWeight`; never the genre or lane bonus), and never for a song the genre steer or the faith holds back;
  *  · [Kind.DISCOVER]: «Descubrir» is on and the artist is new to him (row 1219);
  *  · [Kind.SIMILAR]: anything else the infinite queue brings is the seed's own continuation (related radio and style gate).
  *
@@ -18,6 +19,15 @@ internal data class QueueReason(val kind: Kind, val artist: String? = null) {
     companion object {
         /** Reasons kept per queue (the queue's own songs); past it only those still in the queue stay. */
         const val CAP = 600
+
+        /**
+         * Review 2026-12-18: the least `TasteProfile.artistWeight` that is «te gusta». One full listen today weighs 1
+         * (`AffinityEngine.buildProfile`); a saved song 0.2 (liked 0.4), a followed artist 0.6, a soft like 0.2, so no single
+         * seed reaches it alone: it takes at least one recent full listen's worth of his own plays and likes.
+         */
+        const val LIKED_MIN_WEIGHT = 1.0
+
+        fun likedEnough(weight: Double): Boolean = weight >= LIKED_MIN_WEIGHT
 
         /**
          * The one reason to show, most specific first. [chainSong]: the song itself was chained after the playing one;
