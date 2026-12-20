@@ -7640,6 +7640,7 @@ class MusicService :
         val karaokeClosed = iad1tya.echo.music.playlistimport.RequestKaraokeContexts.isClosed(radioOriginContextId)
         // Owner 2026-12-18: the infinite queue follows what is being played, studio or live ([iad1tya.echo.music.reco.LiveVersion]).
         val liveMode = if (strictNoRepeat) iad1tya.echo.music.reco.LiveVersion.modeOf(recentLiveListens) else null
+        var longMixes = 0
         val filtered = this.filter { mi ->
             if (artistLock != null &&
                 !iad1tya.echo.music.playlistimport.RequestArtistTargets.admits(
@@ -7649,10 +7650,17 @@ class MusicService :
                 return@filter false
             }
             val m = mi.metadata ?: return@filter true
+            // Owner 2026-12-20 («Más de 20 minutos»): the infinite queue's own batches never bring a mix or compilation of over 20 min.
+            if (strictNoRepeat && iad1tya.echo.music.playback.queues.QueueFilters.isLongMix(m.duration)) {
+                longMixes++
+                return@filter false
+            }
             if (karaokeClosed && iad1tya.echo.music.reco.VersionNoise.isDerivative(m.title, m.album?.title)) return@filter false
             !disliked.songDisliked(m.id, m.title, m.artists.firstOrNull()?.name) &&
                 m.artists.none { iad1tya.echo.music.dislike.DislikeMatch.artistBlocked(disliked.artists, blockedArtistNames, it.id, it.name) }
         }.let { all ->
+            // Counts only (AGENTS.md rule 4).
+            if (longMixes > 0) Timber.tag(TAG).i("QUEUE_LONG_MIX dropped=%d", longMixes)
             val kept = iad1tya.echo.music.reco.LiveVersion.keep(liveMode, all) { it.isLiveRecording() }
             if (kept.size != all.size) Timber.tag(TAG).i("QUEUE_LIVE mode=%s dropped=%d", liveMode, all.size - kept.size)
             kept
