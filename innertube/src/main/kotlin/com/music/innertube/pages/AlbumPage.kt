@@ -153,8 +153,13 @@ data class AlbumPage(
             val rows = contents.getItems()
             val songs = rows.mapNotNull { getSong(it, album, albumArtFirst = true) }
             val more = contents.getContinuation() != null || !shelf.continuations.isNullOrEmpty()
+            // Review: a row with no artist of its own takes the album's; one whose title names a guest would lose that guest's credit.
+            val guestsLost = rows.count { row ->
+                PageHelper.extractRuns(row.flexColumns, "MUSIC_PAGE_TYPE_ARTIST").isEmpty() &&
+                    PageHelper.extractRuns(row.flexColumns, "MUSIC_VIDEO").firstOrNull()?.text?.let(::namesGuest) == true
+            }
             return songs.takeIf {
-                firstAnswerSuffices(rows.size, songs.size, songs.count { song -> song.musicVideoType == null }, getDeclaredSongCount(getHeader(response)), more)
+                firstAnswerSuffices(rows.size, songs.size, songs.count { song -> song.musicVideoType == null }, getDeclaredSongCount(getHeader(response)), more, guestsLost)
             }
         }
 
@@ -163,8 +168,13 @@ data class AlbumPage(
          * audio/video type (the twins' swap needs it), the shelf has no further page ([more]) and it holds at least the songs the
          * header declares ([declared], row 1039; unknown → not judged, the `VL…` read decides).
          */
-        fun firstAnswerSuffices(rows: Int, parsed: Int, withoutVideoType: Int, declared: Int?, more: Boolean): Boolean =
-            declared != null && rows > 0 && parsed == rows && withoutVideoType == 0 && !more && parsed >= declared
+        fun firstAnswerSuffices(rows: Int, parsed: Int, withoutVideoType: Int, declared: Int?, more: Boolean, guestsLost: Int = 0): Boolean =
+            declared != null && rows > 0 && parsed == rows && withoutVideoType == 0 && !more && parsed >= declared && guestsLost == 0
+
+        private val GUEST = Regex("""(?i)(\(|\[|\s)(feat\.?|ft\.?|featuring|with|con|w/)\s""")
+
+        /** Row 1719 review: [title] credits a guest («(feat. X)», «ft. X», «(con X)», «with X»). Pure. */
+        fun namesGuest(title: String): Boolean = GUEST.containsMatchIn(title)
 
         fun getSong(renderer: MusicResponsiveListItemRenderer, album: AlbumItem? = null, albumArtFirst: Boolean = false): SongItem? {
             // Extract library tokens using the new method that properly handles multiple toggle items

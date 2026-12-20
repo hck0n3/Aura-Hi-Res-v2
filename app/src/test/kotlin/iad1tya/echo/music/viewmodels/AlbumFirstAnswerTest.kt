@@ -1,4 +1,6 @@
-package com.music.innertube.pages
+package iad1tya.echo.music.viewmodels
+
+import com.music.innertube.pages.AlbumPage
 
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -30,5 +32,17 @@ class AlbumFirstAnswerTest {
         assertFalse(AlbumPage.firstAnswerSuffices(rows = 100, parsed = 100, withoutVideoType = 0, declared = 100, more = true))
         // No rows at all.
         assertFalse(AlbumPage.firstAnswerSuffices(rows = 0, parsed = 0, withoutVideoType = 0, declared = 1, more = false))
+    }
+
+    @Test
+    fun `a row that would lose its guest's credit keeps the second request`() {
+        assertFalse(AlbumPage.firstAnswerSuffices(rows = 12, parsed = 12, withoutVideoType = 0, declared = 12, more = false, guestsLost = 1))
+        assertTrue(AlbumPage.namesGuest("Song (feat. Someone)"))
+        assertTrue(AlbumPage.namesGuest("Song ft. Someone"))
+        assertTrue(AlbumPage.namesGuest("Canción (con Alguien)"))
+        assertTrue(AlbumPage.namesGuest("Song [with Someone]"))
+        assertFalse(AlbumPage.namesGuest("Without You"))
+        assertFalse(AlbumPage.namesGuest("Corazón Contento"))
+        assertFalse(AlbumPage.namesGuest("Feathers"))
     }
 }

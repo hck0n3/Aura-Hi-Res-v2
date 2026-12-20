@@ -26,7 +26,9 @@ class AlbumOneRequestGuardTest {
         )
         val page = read("innertube/src/main/kotlin/com/music/innertube/pages/AlbumPage.kt")
         assertTrue(page.contains("declared != null && rows > 0 && parsed == rows && withoutVideoType == 0 && !more && parsed >= declared"))
-        assertTrue(page.contains("getDeclaredSongCount(getHeader(response)), more)"))
+        assertTrue(page.contains("getDeclaredSongCount(getHeader(response)), more, guestsLost)"))
+        // Review 2: a row that would take the album's artists although its title names a guest keeps the second request.
+        assertTrue(page.contains("&& parsed >= declared && guestsLost == 0"))
         assertTrue(page.contains("val more = contents.getContinuation() != null || !shelf.continuations.isNullOrEmpty()"))
         // Its rows without a picture take the album's, not the video still.
         assertTrue(page.contains("val songs = rows.mapNotNull { getSong(it, album, albumArtFirst = true) }"))
