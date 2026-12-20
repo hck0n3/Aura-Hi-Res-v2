@@ -88,7 +88,7 @@ class QueueHitStatsTest {
     @Test
     fun `Aura's songs are counted apart from YouTube's (row 1703)`() {
         val aura = QueueHitStats.flags(hour = false, chain = false, route = false, outcome = false, taste = false, genre = false, aura = true)
-        assertTrue(QueueHitStats.has(aura, QueueHitStats.Lift.AURA))
+        assertTrue(QueueHitStats.hasAura(aura))
         var w = QueueHitStats.withPlay(null, hit = true, flags = aura, reason = null)
         w = QueueHitStats.withPlay(w, hit = false, flags = aura, reason = null)
         w = QueueHitStats.withPlay(w, hit = true, flags = 0, reason = null)

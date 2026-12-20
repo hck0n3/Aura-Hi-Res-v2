@@ -3455,7 +3455,7 @@ Grupos de solo lectura, cada uno solo si hay datos: **Estilos** (hasta 6, con su
 madrugada, %, últimas 4 semanas, desde 10 escuchas), **Dónde escuchas** (en el carro / con audífonos / altavoz o móvil, %, desde 10
 escuchas), **Aciertos de la cola** (fila 1688: una nota que lo explica y, por semana — «Esta semana», «La semana pasada», «Hace N
 semanas», hasta 8 —, una barra de texto de 10 bloques y «72 % · 18 de 25»: de las canciones que la cola añadió sola, cuántas escuchó
-en vez de saltarlas en los primeros 30 s; fila 1703: cuando esa semana Aura propuso canciones, debajo de la barra «Elegidas por Aura 64 % de 11 · por YouTube 52 % de 14»). Al final, **Artistas** (los que más pesan en el gusto, hasta 15, y todos los fijados arriba; debajo del nombre «Fijado» y/o
+en vez de saltarlas en los primeros 30 s; fila 1703: cuando esa semana Aura propuso canciones, debajo de la barra «Elegidas por Aura 64 % de 11 · por la radio 52 % de 14»). Al final, **Artistas** (los que más pesan en el gusto, hasta 15, y todos los fijados arriba; debajo del nombre «Fijado» y/o
 «Menos»): tocar uno abre una ventana con **Fijar / Quitar fijado** (hasta 20), **Poner menos / Dejar de poner menos** (el «Menos de
 esto» del artista, que también se ve y deshace en «Ocultos»), **Olvidar** (con su nota: el historial se queda) y **Cerrar**. Barra
 superior: título «Mi gusto» y flecha atrás. En la TV es la misma página de Ajustes; las filas de artistas se recorren con el mando.

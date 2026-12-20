@@ -29,15 +29,20 @@ object QueueHitStats {
     /** Weeks «Mi gusto» lists. */
     const val WEEKS_SHOWN = 8
 
-    /**
-     * What lifted (or moved) a song in the batch that brought it. SOUND (row 1691) and AURA (row 1703: Aura proposed the song,
-     * not YouTube's radio) last: stored weeks keep their names.
-     */
-    enum class Lift { HOUR, CHAIN, ROUTE, OUTCOME, ENERGY, TASTE, GENRE, SOUND, AURA }
+    /** What lifted (or moved) a song in the batch that brought it. SOUND (row 1691) last: stored weeks keep their names. */
+    enum class Lift { HOUR, CHAIN, ROUTE, OUTCOME, ENERGY, TASTE, GENRE, SOUND }
 
     fun bit(lift: Lift): Int = 1 shl lift.ordinal
 
     fun has(flags: Int, lift: Lift): Boolean = flags and bit(lift) != 0
+
+    /**
+     * Row 1703: where the song came from, not what lifted it: Aura proposed it (not the radio). A bit of its own, far above every
+     * [Lift], so the lifts' list and their stored names stay as they were.
+     */
+    const val AURA_BIT = 1 shl 30
+
+    fun hasAura(flags: Int): Boolean = flags and AURA_BIT != 0
 
     /** Pure: the flags of one song from the terms `orderedByTaste` gave it. */
     fun flags(
@@ -52,7 +57,7 @@ object QueueHitStats {
         if (taste) f = f or bit(Lift.TASTE)
         if (genre) f = f or bit(Lift.GENRE)
         if (sound) f = f or bit(Lift.SOUND)
-        if (aura) f = f or bit(Lift.AURA)
+        if (aura) f = f or AURA_BIT
         return f
     }
 
@@ -68,11 +73,14 @@ object QueueHitStats {
         val all: Tally = Tally(),
         val lifts: Map<Lift, Tally> = emptyMap(),
         val reasons: Map<String, Tally> = emptyMap(),
+        /** Row 1703: the plays of the songs Aura proposed. */
+        val aura: Tally = Tally(),
     ) {
         operator fun plus(o: Week) = Week(
             all + o.all,
             (lifts.keys + o.lifts.keys).associateWith { (lifts[it] ?: Tally()) + (o.lifts[it] ?: Tally()) },
             (reasons.keys + o.reasons.keys).associateWith { (reasons[it] ?: Tally()) + (o.reasons[it] ?: Tally()) },
+            aura + o.aura,
         )
     }
 
@@ -84,17 +92,19 @@ object QueueHitStats {
         val reasons = HashMap(base.reasons)
         val r = reason?.takeIf { it.isNotBlank() && it.all { c -> c.isLetterOrDigit() || c == '_' } }
         if (r != null) reasons[r] = (reasons[r] ?: Tally()).plus(hit)
-        return Week(base.all.plus(hit), lifts, reasons)
+        return Week(base.all.plus(hit), lifts, reasons, if (hasAura(flags)) base.aura.plus(hit) else base.aura)
     }
 
     private const val ALL = "all"
     private const val LIFT = "l."
     private const val REASON = "r."
+    private const val AURA = "aura"
 
     fun encode(w: Week): String = buildList {
         add("$ALL=${w.all.hits},${w.all.skips}")
         for ((l, t) in w.lifts.toSortedMap()) add("$LIFT${l.name}=${t.hits},${t.skips}")
         for ((r, t) in w.reasons.toSortedMap()) add("$REASON$r=${t.hits},${t.skips}")
+        if (w.aura.total > 0) add("$AURA=${w.aura.hits},${w.aura.skips}")
     }.joinToString(";")
 
     fun decode(value: String?): Week? {
@@ -102,6 +112,7 @@ object QueueHitStats {
         var all: Tally? = null
         val lifts = HashMap<Lift, Tally>()
         val reasons = HashMap<String, Tally>()
+        var aura = Tally()
         for (part in value.split(';')) {
             val name = part.substringBefore('=', "")
             val nums = part.substringAfter('=', "").split(',')
@@ -109,11 +120,12 @@ object QueueHitStats {
             val t = Tally(nums[0].toIntOrNull()?.coerceAtLeast(0) ?: continue, nums[1].toIntOrNull()?.coerceAtLeast(0) ?: continue)
             when {
                 name == ALL -> all = t
+                name == AURA -> aura = t
                 name.startsWith(LIFT) -> Lift.entries.firstOrNull { it.name == name.removePrefix(LIFT) }?.let { lifts[it] = t }
                 name.startsWith(REASON) -> reasons[name.removePrefix(REASON)] = t
             }
         }
-        return Week(all ?: return null, lifts, reasons)
+        return Week(all ?: return null, lifts, reasons, aura)
     }
 
     /** Pure: the ISO week of [date], as «2026-W51» (sorts in time order). */
@@ -163,8 +175,7 @@ object QueueHitStats {
     fun rows(weeks: Map<String, Week>, today: LocalDate, max: Int = WEEKS_SHOWN): List<Row> =
         weeks.mapNotNull { (k, w) ->
             val ago = weeksAgo(k, today) ?: return@mapNotNull null
-            val aura = w.lifts[Lift.AURA] ?: Tally()
-            if (ago < 0 || w.all.total <= 0) null else Row(ago, w.all.hits, w.all.total, aura.hits, aura.total)
+            if (ago < 0 || w.all.total <= 0) null else Row(ago, w.all.hits, w.all.total, w.aura.hits, w.aura.total)
         }.sortedBy { it.weeksAgo }.take(max)
 
     private val lock = Any()
