@@ -37,7 +37,9 @@ class KeepStyleTest {
         assertTrue(gate.contains("capped, { styleTierById[it.mediaId] }, ::fromStart,"))
         assertTrue(gate.contains("if (n in kept) startFill.add(all[i].mediaId)"))
         assertTrue(gate.contains("val chosen = if (!strictStyle) capped else ContextLane.keepStyle("))
-        assertTrue(gate.contains("for (k in start until all.size) startFill.add(all[k].mediaId)"))
+        assertTrue(gate.contains("for (k in start until all.size) if (ownSong(all[k]) || sameStyle(all[k])) startFill.add(all[k].mediaId)"))
+        // Second review: a neighbour of unknown style is not the start.
+        assertTrue(gate.contains("fun fromStart(mi: MediaItem) = mi.mediaId in startFill || ownSong(mi) || (isNear(mi) && sameStyle(mi))"))
         assertTrue(gate.contains("if (exactCount() < minMatches && (lane.extra || lane.stylesKnown)) {"))
     }
 }

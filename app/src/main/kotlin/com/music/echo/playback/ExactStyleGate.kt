@@ -1085,6 +1085,9 @@ internal suspend fun MusicService.exactStyleFilter(
     // Row 1723 review: songs the strict style keeps although their style is unproven — the start's own fill, and what a second
     // opinion (the AI's, or the local one's reasons) kept.
     val startFill = HashSet<String>()
+    fun ownSong(mi: MediaItem) = mi.trackText().artists.any { it.trim().lowercase() in ownArtists }
+    // Second review: a neighbour counts as the start only when its known style is the start's («parecidos del MISMO estilo»).
+    fun sameStyle(mi: MediaItem) = artistStyle(mi.trackText().primary)?.let { it in gateTarget.styles.orEmpty() } == true
     fun outsideEra(i: Int): Boolean {
         val era = contextEra ?: return false
         val mi = all[i]
@@ -1195,7 +1198,7 @@ internal suspend fun MusicService.exactStyleFilter(
             val start = all.size
             fetched += admit(laneFillPage(seedArtists) { relatedOk(it) }, fromSearch = false, impliedStyle = null)
             // Row 1723 review: the start's artists and their neighbours this fill brought are the start's, not drift.
-            for (k in start until all.size) startFill.add(all[k].mediaId)
+            for (k in start until all.size) if (ownSong(all[k]) || sameStyle(all[k])) startFill.add(all[k].mediaId)
         }
     }
     // Owner 2026-12-14 («después de casi 10 canciones cambia a otro género»): see [iad1tya.echo.music.reco.NearArtists]. Only
@@ -1281,7 +1284,7 @@ internal suspend fun MusicService.exactStyleFilter(
             val remaining = judged.indices.count { i ->
                 i !in localDrop && all[i].mediaId !in heardInBatch && ContextLane.tier(lane, judged[i].candidate) != null
             }
-            doubtful.filter { it !in weak }.forEach { i -> startFill.add(all[i].mediaId) }
+            doubtful.filter { it !in weak && (ownSong(all[it]) || sameStyle(all[it])) }.forEach { i -> startFill.add(all[i].mediaId) }
             if (localDrop.isNotEmpty() && remaining >= enoughLocal) {
                 localDrop.forEach { i -> judged[i] = Judged(StyleContinuity.Verdict.OFF, judged[i].candidate.copy(verdict = StyleContinuity.Verdict.OFF)) }
                 Timber.tag(TAG).i("STYLE_GATE %s: local second opinion asked=%d dropped=%d", site, doubtful.size, localDrop.size)
@@ -1326,8 +1329,7 @@ internal suspend fun MusicService.exactStyleFilter(
     // Review: the style's own step, not the era's (a proven style out of the era is still the style).
     val styleTierById = HashMap<String, Int?>()
     all.forEachIndexed { i, mi -> styleTierById[mi.mediaId] = styleTiers.getOrNull(i) }
-    fun fromStart(mi: MediaItem) =
-        mi.mediaId in startFill || mi.trackText().artists.any { it.trim().lowercase() in ownArtists } || isNear(mi)
+    fun fromStart(mi: MediaItem) = mi.mediaId in startFill || ownSong(mi) || (isNear(mi) && sameStyle(mi))
     val chosen = if (!strictStyle) capped else ContextLane.keepStyle(
         capped, { styleTierById[it.mediaId] }, ::fromStart,
         // Review: with nothing proven, the start's artists come back before any stranger.
