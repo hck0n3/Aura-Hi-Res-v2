@@ -52,6 +52,18 @@ internal object AuraOwnState {
     val inFlight = HashSet<String>()
     var generation = -1
 
+    /** Row 1703: the songs Aura proposed lately (most recent last), so «Mi gusto» can tell its songs from YouTube's. */
+    private val proposed = LinkedHashSet<String>()
+
+    @Synchronized
+    fun markProposed(ids: Collection<String>) {
+        for (id in ids) { proposed.remove(id); proposed.add(id) }
+        while (proposed.size > 600) proposed.remove(proposed.first())
+    }
+
+    @Synchronized
+    fun wasProposed(id: String): Boolean = id in proposed
+
     /** At most 12 song searches a minute, whatever asks. */
     val budget = RequestBudget(limit = 12, windowMs = 60_000L)
 
@@ -91,7 +103,9 @@ internal suspend fun MusicService.withAuraOwnCandidates(
         emptyList()
     }
     Timber.tag(MusicService.TAG).i("AURA_OWN site=%s own=%d theirs=%d wait=%b", site, ours.size, theirs.size, wait)
-    return if (ours.isEmpty()) theirs else AuraCandidates.balance(theirs, ours) { it.mediaId }
+    if (ours.isEmpty()) return theirs
+    AuraOwnState.markProposed(ours.map { it.mediaId })
+    return AuraCandidates.balance(theirs, ours) { it.mediaId }
 }
 
 /** Aura's proposals for one batch: unheard songs of artists similar to [seeds] (liked ones first), at most half of the batch. */

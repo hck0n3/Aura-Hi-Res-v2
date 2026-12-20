@@ -7906,6 +7906,7 @@ class MusicService :
                     hour = hourLift > 0.0, chain = chainLift > 0.0 && lift > 0.0, route = routeLift > 0.0 && lift > 0.0,
                     outcome = learned > 0.0 && lift > 0.0, taste = !keepOrder && pull > 0.0, genre = !keepOrder && ctx < 0.0,
                     sound = soundLift > 0.0, // Row 1691
+                    aura = AuraOwnState.wasProposed(mi.mediaId), // Row 1703
                 )
                 batchLifts[mi.mediaId] = liftFlags
             }

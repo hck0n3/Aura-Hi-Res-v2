@@ -84,4 +84,22 @@ class QueueHitStatsTest {
         assertEquals(33, rows[1].percent)
         assertEquals(1, QueueHitStats.rows(weeks, today, max = 1).size)
     }
+
+    @Test
+    fun `Aura's songs are counted apart from YouTube's (row 1703)`() {
+        val aura = QueueHitStats.flags(hour = false, chain = false, route = false, outcome = false, taste = false, genre = false, aura = true)
+        assertTrue(QueueHitStats.has(aura, QueueHitStats.Lift.AURA))
+        var w = QueueHitStats.withPlay(null, hit = true, flags = aura, reason = null)
+        w = QueueHitStats.withPlay(w, hit = false, flags = aura, reason = null)
+        w = QueueHitStats.withPlay(w, hit = true, flags = 0, reason = null)
+        w = QueueHitStats.withPlay(w, hit = true, flags = 0, reason = null)
+        val back = QueueHitStats.decode(QueueHitStats.encode(w))!!
+        val today = java.time.LocalDate.of(2026, 12, 20)
+        val row = QueueHitStats.rows(mapOf(QueueHitStats.weekKey(today) to back), today).single()
+        assertEquals(4, row.total)
+        assertEquals(2, row.auraTotal)
+        assertEquals(50, row.auraPercent)
+        assertEquals(2, row.youTubeTotal)
+        assertEquals(100, row.youTubePercent)
+    }
 }

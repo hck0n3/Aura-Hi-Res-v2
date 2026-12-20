@@ -29,15 +29,21 @@ object QueueHitStats {
     /** Weeks «Mi gusto» lists. */
     const val WEEKS_SHOWN = 8
 
-    /** What lifted (or moved) a song in the batch that brought it. SOUND (row 1691) last: stored weeks keep their names. */
-    enum class Lift { HOUR, CHAIN, ROUTE, OUTCOME, ENERGY, TASTE, GENRE, SOUND }
+    /**
+     * What lifted (or moved) a song in the batch that brought it. SOUND (row 1691) and AURA (row 1703: Aura proposed the song,
+     * not YouTube's radio) last: stored weeks keep their names.
+     */
+    enum class Lift { HOUR, CHAIN, ROUTE, OUTCOME, ENERGY, TASTE, GENRE, SOUND, AURA }
 
     fun bit(lift: Lift): Int = 1 shl lift.ordinal
 
     fun has(flags: Int, lift: Lift): Boolean = flags and bit(lift) != 0
 
     /** Pure: the flags of one song from the terms `orderedByTaste` gave it. */
-    fun flags(hour: Boolean, chain: Boolean, route: Boolean, outcome: Boolean, taste: Boolean, genre: Boolean, sound: Boolean = false): Int {
+    fun flags(
+        hour: Boolean, chain: Boolean, route: Boolean, outcome: Boolean, taste: Boolean, genre: Boolean, sound: Boolean = false,
+        aura: Boolean = false,
+    ): Int {
         var f = 0
         if (hour) f = f or bit(Lift.HOUR)
         if (chain) f = f or bit(Lift.CHAIN)
@@ -46,6 +52,7 @@ object QueueHitStats {
         if (taste) f = f or bit(Lift.TASTE)
         if (genre) f = f or bit(Lift.GENRE)
         if (sound) f = f or bit(Lift.SOUND)
+        if (aura) f = f or bit(Lift.AURA)
         return f
     }
 
@@ -138,15 +145,26 @@ object QueueHitStats {
         return (keys.filterNot { KEY.matches(it) } + weeks.drop(keep)).toSet()
     }
 
-    data class Row(val weeksAgo: Int, val hits: Int, val total: Int) {
-        val percent: Int get() = if (total <= 0) 0 else Math.round(hits * 100.0 / total).toInt()
+    /**
+     * One week of «Mi gusto». Row 1703 (owner 2026-12-20, «Medir Aura vs YouTube»): [auraHits] / [auraTotal] are the songs Aura
+     * proposed; the rest of the week's songs came from YouTube's radio.
+     */
+    data class Row(val weeksAgo: Int, val hits: Int, val total: Int, val auraHits: Int = 0, val auraTotal: Int = 0) {
+        val percent: Int get() = pct(hits, total)
+        val auraPercent: Int get() = pct(auraHits, auraTotal)
+        val youTubeHits: Int get() = (hits - auraHits).coerceAtLeast(0)
+        val youTubeTotal: Int get() = (total - auraTotal).coerceAtLeast(0)
+        val youTubePercent: Int get() = pct(youTubeHits, youTubeTotal)
+
+        private fun pct(h: Int, t: Int): Int = if (t <= 0) 0 else Math.round(h * 100.0 / t).toInt()
     }
 
     /** Pure: «Mi gusto»'s list, newest first: the last [max] weeks with at least one play, this week included. */
     fun rows(weeks: Map<String, Week>, today: LocalDate, max: Int = WEEKS_SHOWN): List<Row> =
         weeks.mapNotNull { (k, w) ->
             val ago = weeksAgo(k, today) ?: return@mapNotNull null
-            if (ago < 0 || w.all.total <= 0) null else Row(ago, w.all.hits, w.all.total)
+            val aura = w.lifts[Lift.AURA] ?: Tally()
+            if (ago < 0 || w.all.total <= 0) null else Row(ago, w.all.hits, w.all.total, aura.hits, aura.total)
         }.sortedBy { it.weeksAgo }.take(max)
 
     private val lock = Any()

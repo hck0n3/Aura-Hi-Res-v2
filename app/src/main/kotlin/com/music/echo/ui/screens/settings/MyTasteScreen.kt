@@ -210,6 +210,12 @@ private fun QueueHitsGroup(rows: List<QueueHitStats.Row>) {
         }
     }
     val counts = rows.map { stringResource(R.string.my_taste_queue_hits_count, it.percent, it.hits, it.total) }
+    // Row 1703: the songs Aura proposed against YouTube's, once Aura proposed any that week.
+    val splits = rows.map {
+        if (it.auraTotal <= 0) null else stringResource(
+            R.string.my_taste_queue_hits_split, it.auraPercent, it.auraTotal, it.youTubePercent, it.youTubeTotal,
+        )
+    }
     Text(
         text = stringResource(R.string.my_taste_queue_hits_note),
         style = MaterialTheme.typography.bodySmall,
@@ -222,7 +228,7 @@ private fun QueueHitsGroup(rows: List<QueueHitStats.Row>) {
             Material3SettingsItem(
                 icon = painterResource(R.drawable.queue_music),
                 title = { Text(text = labels[i]) },
-                description = { Text(text = textBar(r.percent)) },
+                description = { Text(text = splits[i]?.let { "${textBar(r.percent)}\n$it" } ?: textBar(r.percent)) },
                 trailingContent = { Text(text = counts[i]) },
             )
         },
