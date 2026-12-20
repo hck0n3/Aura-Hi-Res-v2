@@ -6540,6 +6540,14 @@ class MusicService :
                     items = kept.map { it.value },
                     mediaItemIndex = kept.indexOfFirst { it.index == start }.coerceAtLeast(0),
                 )
+            }.let { status ->
+                // Owner 2026-12-20 («Aura propone la mitad»): the radio of a tapped song gets Aura's own songs woven into what
+                // follows it, before the lane, no-repeat and live/studio filters below judge all of it alike.
+                if (queue !is YouTubeQueue || !queue.isSongRadio || tappedAnchor == null || status.items.size < 2) return@let status
+                val split = status.mediaItemIndex.coerceIn(0, status.items.size - 1) + 1
+                val tail = status.items.subList(split, status.items.size)
+                val woven = withAuraOwnCandidates(tail, tappedAnchor.artists.map { it.name }, queue.contextId, "tap")
+                if (woven.size == tail.size) status else status.copy(items = status.items.subList(0, split) + woven)
             }
             // Fila #311 — a one-song tap (YouTubeQueue + preloadItem) now keeps its OWN list as its
             // continuation instead of having it replaced by a racing seed (see
@@ -10166,6 +10174,10 @@ class MusicService :
                             currentQueue is YouTubeAlbumRadio
                     if (filterAutoNonMusic) {
                         next = next.filterNonMusicForAutoQueue()
+                    }
+                    // Owner 2026-12-20 («Aura propone la mitad»): Aura's own songs woven into the radio page, before every gate.
+                    if (styleGateQueue && !shapedPage && next.isNotEmpty()) {
+                        next = withAuraOwnCandidates(next, curArtists, pageOriginContextId, "pagination")
                     }
                     // ENRICH BEFORE SCORING (see [ENRICH_BEFORE_SCORE_MS]). This is the enrich run that
                     // used to fire AFTER the items were queued, moved AHEAD of the snapshot below so

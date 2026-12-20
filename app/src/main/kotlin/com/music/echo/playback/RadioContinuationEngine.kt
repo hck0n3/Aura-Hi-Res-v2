@@ -439,16 +439,27 @@ fun MusicService.startRadioSeamlessly(
         // first is worth the timed retries below (waiting does not change what our filters remove).
         var sourceFailed = false
         var sourceAnswered = false
+        // Owner 2026-12-20 («Aura propone la mitad»): true while a source of YouTube's radio (the song's radio, its related songs,
+        // YouTube's autoplay) is the one appending; the other sources keep their batches as they are.
+        var weaveOwn = false
         suspend fun appendSeed(
             rawItems: List<MediaItem>,
             // Owner log 2026-10-05 — candidate id → the lane of the pattern seed that brought it
             // (ContextPattern.inheritedLanes). Only ever an ORDER hint for an unknown-genre candidate
             // inside the pattern; empty for every non-pattern caller (byte-identical to before).
             inheritedLanes: Map<String, String> = emptyMap(),
+            // Owner 2026-12-20 («Aura propone la mitad»): a batch of YouTube's radio gets Aura's own songs woven in.
+            mixOwn: Boolean = weaveOwn,
         ): Boolean {
+            val sourceItems = if (!mixOwn || rawItems.isEmpty()) rawItems else withAuraOwnCandidates(
+                rawItems,
+                (radioAnchorMetadata?.artists ?: currentMediaMetadata.artists).map { it.name },
+                originContextId,
+                "seed",
+            )
             // Owner 2026-10-06 — never append a song known to be unavailable (UnavailableRegistry): it
             // would only fail, toast and skip. An empty result is the normal "this source gave nothing".
-            val playableItems = rawItems.filterNot { iad1tya.echo.music.utils.UnavailableSongs.isUnavailable(it.mediaId) }
+            val playableItems = sourceItems.filterNot { iad1tya.echo.music.utils.UnavailableSongs.isUnavailable(it.mediaId) }
             if (playableItems.isEmpty()) return false
             sourceAnswered = true
             // Ronda 10 — see [radioOriginContextId]'s own doc comment. Hard-drop, same strength as
@@ -912,6 +923,7 @@ fun MusicService.startRadioSeamlessly(
         // track, from its resolved YouTube match). No seed id → nothing to seed from → let a later source /
         // the replay last-resort handle it.
         suspend fun tryRadio(): Boolean = runCatching {
+            weaveOwn = true
             // Genre-aware continuation: an automatic last-song seed still continues the finished context,
             // so steer its batches toward the context profile (no-op while the profile is null/inactive).
             contextSteerActive = true
@@ -947,6 +959,7 @@ fun MusicService.startRadioSeamlessly(
 
         // Source 2 — "related" songs of the last song (a different YT endpoint; recovers when radio is empty).
         suspend fun tryRelated(): Boolean = runCatching {
+            weaveOwn = true
             val seed = collectionFallbackSeed() ?: return@runCatching false
             contextSteerActive = true // same automatic-continuation reasoning as tryRadio
             val nextResult = withContext(Dispatchers.IO) {
@@ -989,6 +1002,7 @@ fun MusicService.startRadioSeamlessly(
         // keeping it endless AND all-mood, one bounded home() fetch per re-seed. Null mood → returns false →
         // falls through to today's last-song seeding unchanged.
         suspend fun tryMood(): Boolean = runCatching {
+            weaveOwn = false
             val moodParams = activeMoodParams ?: return@runCatching false
             // #34 — an EXPLICIT mood steer always beats the finished context: stop context steering
             // before this batch is ordered, so the mood's own character is preserved.
@@ -1027,6 +1041,7 @@ fun MusicService.startRadioSeamlessly(
         // (<= 4 seed getInitialStatus + 1 prime), off the player thread; only ever runs on a RE-SEED when a
         // finite collection ends.
         suspend fun tryContextRadio(): Boolean = runCatching {
+            weaveOwn = false
             if (radioSeedPool.size <= 1) return@runCatching false
             // Genre-aware continuation: this IS the context's own continuation — steer its batches
             // toward the context profile (no-op while the profile is null/inactive).
@@ -1268,6 +1283,7 @@ fun MusicService.startRadioSeamlessly(
         // artist worth the requests (each of them is reduced to that artist), so the continuation ends here.
         var artistLockExhausted = false
         suspend fun tryArtistCatalogue(): Boolean = runCatching {
+            weaveOwn = false
             if (activeMoodParams != null || exactStyle.chipSteered) return@runCatching false
             val lock = iad1tya.echo.music.playlistimport.RequestArtistTargets.get(originContextId) ?: return@runCatching false
             contextSteerActive = true
@@ -1301,6 +1317,7 @@ fun MusicService.startRadioSeamlessly(
             iad1tya.echo.music.playlistimport.RequestArtistTargets.get(originContextId) == null
 
         suspend fun tryContinuationSearch(): Boolean = runCatching {
+            weaveOwn = false
             if (!lastSourcesApply()) return@runCatching false
             val query = continuationQuery() ?: return@runCatching false
             // The gate judges these pages (a YouTube-autoplay round may have stood it down before).
@@ -1365,6 +1382,7 @@ fun MusicService.startRadioSeamlessly(
         }
         // [level] is the gate's level for this offer: YouTube's picks always go through the same gate as our own sources.
         suspend fun tryYouTubeAutoplay(level: Int): Boolean = runCatching {
+            weaveOwn = true
             val autoplayQueue = radioQueue
             if (!lastSourcesApply() || autoplayQueue == null) return@runCatching false
             relaxLevel = level
