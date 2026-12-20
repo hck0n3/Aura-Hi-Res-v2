@@ -7751,6 +7751,11 @@ class MusicService :
         val modelOn = !modelDrawn || kotlin.random.Random.nextBoolean()
         val tuneUpMask = if (modelDrawn && modelOn) iad1tya.echo.music.reco.QueueTuning.MODEL_BIT else 0
         val modelShift = HashMap<String, Double>()
+        // Owner 2026-12-20 («Aura decide sobre todo»): in the infinite queue's own batches YouTube's rank is only a tie-break
+        // (TailRerank.YT_RANK_WEIGHT of a place per rank), Aura's own proposals get one vote, and what Aura sank is dropped (below).
+        val auraDecides = strictNoRepeat && !keepOrder && !usePattern
+        val auraShift = HashMap<String, Double>()
+        var auraLifted = 0
         val batchFeatures = HashMap<String, DoubleArray>()
         var modelMoved = 0
         // Deezer's second opinion ([iad1tya.echo.music.reco.DeezerRelated]), for the infinite queue only: what is
@@ -8022,8 +8027,14 @@ class MusicService :
                 val shift = (-guess).coerceAtLeast(0.0) - up
                 if (shift != 0.0 && modelOn) { modelShift[mi.mediaId] = shift; modelMoved++ }
             }
+            if (auraDecides && mi.mediaId.isNotEmpty()) {
+                val auraOwn = m != null && !offGenre && !offFaith && soft <= 0.0 && AuraOwnState.wasProposed(mi.mediaId)
+                if (auraOwn) auraLifted++
+                auraShift[mi.mediaId] = -index * (1.0 - TailRerank.YT_RANK_WEIGHT) - (if (auraOwn) TailRerank.CO_REL_WEIGHT else 0.0)
+            }
             Triple(mi, orderKey, heard)
         }.map { t -> modelShift[t.first.mediaId]?.let { Triple(t.first, t.second + it, t.third) } ?: t }
+            .map { t -> auraShift[t.first.mediaId]?.let { Triple(t.first, t.second + it, t.third) } ?: t }
         if (queueModel != null) {
             Timber.tag(TAG).i(
                 "QUEUE_MODEL learned=%d heardRate=%.2f moved=%d of %d test=%s",
@@ -8096,6 +8107,16 @@ class MusicService :
             if (!strictNoRepeat || keepOrder || usePattern || artistLock != null) list else {
                 val exempt = ctxProfile?.artistSet.orEmpty()
                 val capped = ArtistSpacing.capPerArtist(list, { mi -> mi.metadata?.artists?.firstOrNull()?.name }, exempt = exempt)
+                    .let { fits ->
+                        // Owner 2026-12-20 («Aura decide sobre todo»): what Aura sank behind everything is dropped, while two others are left.
+                        val kept = fits.filter { mi -> mi.metadata?.id?.let { it in deprioritized } != true }
+                        // Counts only (AGENTS.md rule 4).
+                        Timber.tag(TAG).i(
+                            "QUEUE_AURA_DECIDES ytRankWeight=%.2f auraLifted=%d sunkDropped=%d of %d",
+                            TailRerank.YT_RANK_WEIGHT, auraLifted, if (kept.size >= 2) fits.size - kept.size else 0, fits.size,
+                        )
+                        if (kept.size >= 2) kept else fits
+                    }
                 // Counts only (AGENTS.md rule 4).
                 if (capped.size != list.size) Timber.tag(TAG).i("QUEUE_ARTIST_CAP dropped=%d of %d", list.size - capped.size, list.size)
                 capped
