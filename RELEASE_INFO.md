@@ -17,3 +17,5 @@ Sobre la 2.0.77. Se instala encima, sin desinstalar nada, y conserva tus datos y
 - 11. **Sin votos dobles:** si dos fuentes recomiendan al mismo artista, cuenta una sola vez y no tapa al resto.
 - 12. **Recuerda las canciones parecidas:** las guarda en el móvil y no las vuelve a pedir cada vez que abres Aura.
 - 13. **El corazón responde al instante:** se llena en cuanto lo tocas, y la descarga se ve como un segundo relleno que sube por encima.
+- 14. **El volumen ya no se queda bajo:** cuando un aviso o el GPS bajan la música, vuelve a su nivel al terminar.
+- 15. **Sin cortes al dar me gusta:** la canción que suena se guarda al terminar, así la descarga no corta el sonido por Bluetooth.
