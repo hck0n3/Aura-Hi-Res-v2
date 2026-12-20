@@ -202,6 +202,7 @@ class MyTasteViewModel @Inject constructor(
     fun resetTuning(onDone: () -> Unit) {
         viewModelScope.launch(Dispatchers.IO) {
             runCatching { QueueTuning.reset(context) }
+            runCatching { iad1tya.echo.music.reco.QueueModel.reset(context) } // Owner 2026-12-20 («Un modelo que aprenda de verdad»)
             Timber.i("MY_TASTE tuning reset")
             kotlinx.coroutines.withContext(Dispatchers.Main) { onDone() }
         }

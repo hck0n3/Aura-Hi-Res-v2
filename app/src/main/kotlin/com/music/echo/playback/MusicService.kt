@@ -4,6 +4,7 @@
 
 package iad1tya.echo.music.playback
 
+import iad1tya.echo.music.reco.QueueModel.Feature as QueueFeature
 import iad1tya.echo.music.utils.RelatedLookupMemo
 import iad1tya.echo.music.utils.RelatedPageCache
 import iad1tya.echo.music.utils.ShareLinks
@@ -7684,6 +7685,14 @@ class MusicService :
         val tuneUp = if (!tuneProbed) emptySet() else iad1tya.echo.music.reco.QueueTuning.Weight.entries.filterTo(HashSet()) { kotlin.random.Random.nextBoolean() }
         val tune = if (!tuneProbed) tuneBase else iad1tya.echo.music.reco.QueueTuning.probed(tuneBase, tuneUp)
         val tuneUpMask = iad1tya.echo.music.reco.QueueTuning.upMask(tuneUp)
+        // Owner 2026-12-20 («Un modelo que aprenda de verdad»): what the on-phone model learned of which signals predict his listening
+        // ([iad1tya.echo.music.reco.QueueModel]); the infinite queue's own batches only, read once per batch.
+        val queueModel = if (!strictNoRepeat || keepOrder) null else runCatching {
+            withContext(Dispatchers.IO) { iad1tya.echo.music.reco.QueueModel.current(this@MusicService) }
+        }.getOrNull()
+        val modelShift = HashMap<String, Double>()
+        val batchFeatures = HashMap<String, DoubleArray>()
+        var modelMoved = 0
         // Deezer's second opinion ([iad1tya.echo.music.reco.DeezerRelated]), for the infinite queue only: what is
         // stored is read once per batch; what is missing is asked for in the background and counts from the next batch.
         // The artist the queue STARTED from, not whoever plays now: seeding from each new song walked the votes
@@ -7910,7 +7919,48 @@ class MusicService :
                 )
                 batchLifts[mi.mediaId] = liftFlags
             }
+            // Owner 2026-12-20 («Un modelo que aprenda de verdad»): the model's guess for this song, from the very terms above. Up only
+            // inside what is left of the pull's cap and never for a song held back by genre, faith or «Menos de esto»; down at most
+            // QueueModel.MAX_RANKS places. Applied to the order key below; the features go with the song to learn from its outcome.
+            if (queueModel != null && m != null && mi.mediaId.isNotEmpty()) {
+                val routeUnit = iad1tya.echo.music.reco.RouteTaste.QUEUE_RANKS * tune.route
+                val x = iad1tya.echo.music.reco.QueueModel.features(
+                    mapOf(
+                        QueueFeature.TASTE to taste / 2.0,
+                        QueueFeature.CO_REL to coRel / 3.0,
+                        QueueFeature.VOTES to deezerVote / 2.0,
+                        QueueFeature.CHAIN to if (chainLift > 0.0) 1.0 else 0.0,
+                        QueueFeature.ROUTE to if (routeUnit > 0.0) routeLean / routeUnit / 2.0 else 0.0,
+                        QueueFeature.HOUR to if (iad1tya.echo.music.reco.TimeOfDayTaste.artistKey(m.artists.firstOrNull()?.name) in hourArtists) 1.0 else 0.0,
+                        QueueFeature.MOMENT to if (moment == null) 0.0 else SessionMoment.fit(
+                            moment,
+                            momentTempos[m.id] ?: QueueEnergy.artistKey(m.artists.firstOrNull()?.name)?.let { momentArtistTempos[it] },
+                        ),
+                        QueueFeature.SOUND to if (soundSnap == null || soundTaste == null) 0.0
+                        else (iad1tya.echo.music.sound.SoundVectors.score(soundTaste, soundSnap.index, m.id) ?: 0.0),
+                        QueueFeature.OUTCOME to learned,
+                        QueueFeature.SOFT to if (soft > 0.0) 1.0 else 0.0,
+                        QueueFeature.SKIPPED_ARTIST to if (skipDemotion > 0.0) 1.0 else 0.0,
+                        QueueFeature.KNOWN to if (p != null && SmartQueueFocus.isKnown(m.artists.map { it.name }, p::isKnownArtist)) 1.0 else 0.0,
+                        QueueFeature.AURA to if (AuraOwnState.wasProposed(mi.mediaId)) 1.0 else 0.0,
+                        QueueFeature.VERSION to if (versionDemotion > 0.0) 1.0 else 0.0,
+                    ),
+                )
+                batchFeatures[mi.mediaId] = x
+                val guess = iad1tya.echo.music.reco.QueueModel.ranks(queueModel, x)
+                val up = if (offGenre || offFaith || soft > 0.0) 0.0 else guess.coerceAtLeast(0.0).coerceAtMost(
+                    ((TailRerank.PULL_CAP - pull).coerceAtLeast(0.0) - lift - hourLift - momentLift - soundLift).coerceAtLeast(0.0),
+                )
+                val shift = (-guess).coerceAtLeast(0.0) - up
+                if (shift != 0.0) { modelShift[mi.mediaId] = shift; modelMoved++ }
+            }
             Triple(mi, orderKey, heard)
+        }.map { t -> modelShift[t.first.mediaId]?.let { Triple(t.first, t.second + it, t.third) } ?: t }
+        if (queueModel != null) {
+            Timber.tag(TAG).i(
+                "QUEUE_MODEL learned=%d heardRate=%.2f moved=%d of %d",
+                queueModel.examples, queueModel.baseRate, modelMoved, keyed.size,
+            )
         }
         // Phase B #4 — exploration quota: reserve 1-in-15 slots for a FRESH artist (not yet in the taste profile)
         // so radio isn't pure exploit. Runs BEFORE spacing so the final spacedByArtist pass still guarantees no
@@ -8058,6 +8108,7 @@ class MusicService :
                 val f = batchLifts[mi.mediaId] ?: return@forEachIndexed
                 val flags = if (unheard !== shaped && shaped.getOrNull(i)?.mediaId != mi.mediaId) f or energy else f
                 batchPending[mi.mediaId] = SmartLift(flags, orderStartedAt, i, tuneUpMask, tuneProbed)
+                    .apply { features = batchFeatures[mi.mediaId] }
             }
             if (batchPending.isNotEmpty()) synchronized(smartLiftPending) { smartLiftPending[orderStartedAt] = batchPending }
         }

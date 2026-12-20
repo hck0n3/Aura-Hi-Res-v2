@@ -6,6 +6,7 @@ import androidx.media3.common.Player
 import iad1tya.echo.music.extensions.metadata
 import iad1tya.echo.music.playback.MusicService.Companion.TAG
 import iad1tya.echo.music.reco.QueueHitStats
+import iad1tya.echo.music.reco.QueueModel
 import iad1tya.echo.music.reco.QueueTuning
 import iad1tya.echo.music.reco.QuickSkipLog
 import iad1tya.echo.music.reco.RouteTaste
@@ -21,7 +22,10 @@ import timber.log.Timber
  * ([batch], when it was ordered), its place in that batch ([position], from 0), the arms the batch drew ([upMask],
  * [iad1tya.echo.music.reco.QueueTuning.upMask]) and whether the batch drew them at all ([probed]: not in shuffle).
  */
-internal class SmartLift(val flags: Int, val batch: Long, val position: Int, val upMask: Int, val probed: Boolean)
+internal class SmartLift(val flags: Int, val batch: Long, val position: Int, val upMask: Int, val probed: Boolean) {
+    /** Owner 2026-12-20 («Un modelo que aprenda de verdad»): what [iad1tya.echo.music.reco.QueueModel] read of the song. */
+    var features: DoubleArray? = null
+}
 
 /** What [learnListening] remembers between song changes. Player (main) thread only. */
 internal class ListenLearningState {
@@ -110,6 +114,11 @@ internal fun MusicService.learnListening(newItem: MediaItem?, reason: Int, allow
     if (endedSmart && (SongChainMemory.heard(step) || early)) {
         val hit = SongChainMemory.heard(step)
         scope.launch(Dispatchers.IO) { runCatching { QueueHitStats.record(this@learnListening, hit, endedLift?.flags ?: 0, endedReason) } }
+        // Owner 2026-12-20 («Un modelo que aprenda de verdad»): the model learns from the same song, not played in shuffle.
+        val features = endedLift?.features
+        if (features != null && !endedShuffled) {
+            scope.launch(Dispatchers.IO) { runCatching { QueueModel.learn(this@learnListening, features, hit) } }
+        }
         // Row 1689 (third fresh review): one of the first songs of a batch that drew arms, not played in shuffle: its batch's rate.
         if (endedLift != null && endedLift.probed && endedLift.position < QueueTuning.FIRST_K && !endedShuffled) {
             scope.launch(Dispatchers.IO) {

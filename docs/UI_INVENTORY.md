@@ -3461,7 +3461,7 @@ esto» del artista, que también se ve y deshace en «Ocultos»), **Olvidar** (c
 superior: título «Mi gusto» y flecha atrás. En la TV es la misma página de Ajustes; las filas de artistas se recorren con el mando.
 Debajo de todo (fila 1689), siempre que no esté cargando, un grupo «Aciertos de la cola» con una sola fila **Volver a los valores de
 fábrica** (icono de restaurar, con la nota «Poco a poco, y solo cuando está claro que ayuda, Aura ajusta cuánto pesan en la cola la hora, las canciones que encadenas,
-dónde escuchas y lo que ya funcionó. Esto deshace esos ajustes.»): una acción de un toque, no un interruptor; muestra el aviso «Valores
+dónde escuchas y lo que ya funcionó, y aprende qué canciones sueles oír enteras. Esto deshace esos ajustes y lo aprendido.»; desde la fila 1706 también borra el modelo de la cola): una acción de un toque, no un interruptor; muestra el aviso «Valores
 de fábrica restaurados».
 
 ### Grupo «Otros»
