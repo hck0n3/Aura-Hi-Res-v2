@@ -7839,9 +7839,12 @@ class MusicService :
             // Never for a candidate the genre steer just pushed back for a known off-context genre.
             val offGenre = iad1tya.echo.music.reco.ContextProfile.blocksExploration(ctx, ctxLane)
             val offFaith = mi.mediaId in faithOff
-            val deezerVote = if (m == null || offGenre || offFaith) 0 else listOf(deezerRelated, listenBrainzRelated).count { related ->
+            val sourceVotes = if (m == null || offGenre || offFaith) 0 else listOf(deezerRelated, listenBrainzRelated).count { related ->
                 related.isNotEmpty() && m.artists.any { iad1tya.echo.music.reco.DeezerRelated.key(it.name) in related }
             }
+            // Row 1711 (owner 2026-12-20, «Voto único»): two sources naming the same artist lift it once, not twice; the model still
+            // sees how many agreed ([QueueFeature.VOTES]) and learns its own weight for that.
+            val deezerVote = sourceVotes.coerceAtMost(1)
             val pull = TailRerank.pull(taste, coRel).let { if (offFaith) it.coerceAtMost(0.0) else it }
             // Row 1676: never for a song the genre steer or the seed's faith holds back; inside the pull's cap like the votes below.
             val chainLift = if (m == null || offGenre || offFaith) 0.0
@@ -7954,7 +7957,7 @@ class MusicService :
                     mapOf(
                         QueueFeature.TASTE to taste / 2.0,
                         QueueFeature.CO_REL to coRel / 3.0,
-                        QueueFeature.VOTES to deezerVote / 2.0,
+                        QueueFeature.VOTES to sourceVotes / 2.0,
                         QueueFeature.CHAIN to if (chainLift > 0.0) 1.0 else 0.0,
                         QueueFeature.ROUTE to if (routeUnit > 0.0) routeLean / routeUnit / 2.0 else 0.0,
                         QueueFeature.HOUR to if (iad1tya.echo.music.reco.TimeOfDayTaste.artistKey(m.artists.firstOrNull()?.name) in hourArtists) 1.0 else 0.0,

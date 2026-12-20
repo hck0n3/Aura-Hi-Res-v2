@@ -64,6 +64,9 @@ class SongChainWiringTest {
         assertTrue(ordered.contains("val chainLift = if (m == null || offGenre || offFaith) 0.0"))
         val lift = ordered.substringAfter("val lift = (").substringBefore("\n            val key =")
         assertTrue(lift.contains("deezerVote * TailRerank.CO_REL_WEIGHT + chainLift"))
+        // Row 1711: Deezer and ListenBrainz naming the same artist lift it once; the model still reads how many agreed.
+        assertTrue(ordered.contains("val deezerVote = sourceVotes.coerceAtMost(1)"))
+        assertTrue(ordered.contains("QueueFeature.VOTES to sourceVotes / 2.0,"))
         assertTrue(lift.contains(".coerceAtMost((TailRerank.PULL_CAP - pull).coerceAtLeast(0.0))"))
         // the no-repeat rule decides apart from the lift: a song heard in the last 90 days stays out whatever it learned
         assertTrue(ordered.contains("(strictNoRepeat && (m.id in persistedNoRepeatIds || dedupKey in persistedNoRepeatKeys))"))
