@@ -651,7 +651,13 @@ internal fun MusicService.createDataSourceFactory(): DataSource.Factory {
         // Timed (slow-start telemetry): this runBlocking sits on the loader thread ahead of every
         // resolve, so its cost is folded into the RESOLVE_TIMING db= stage.
         val dbFormatReadStartMs = android.os.SystemClock.elapsedRealtime()
-        val dbFormat = runBlocking(Dispatchers.IO) { database.format(mediaId).firstOrNull() }
+        // Row 1718 (owner 2026-12-20, starts of up to 13 s): a direct read on this loader thread. The Flow read waited 5-6 s
+        // for Room's four query threads, busy with the taste profile a play tap starts.
+        val dbFormat = if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+            runBlocking(Dispatchers.IO) { database.formatNow(mediaId) } // Room refuses a direct read on the main thread
+        } else {
+            database.formatNow(mediaId)
+        }
         val dbFormatReadMs = android.os.SystemClock.elapsedRealtime() - dbFormatReadStartMs
 
         // FULL LISTEN-CACHE REPLAY (owner report 2026-09-13: "si pongo una canción, cambio a otra y
@@ -856,22 +862,15 @@ internal fun MusicService.createDataSourceFactory(): DataSource.Factory {
         val playbackData = try {
             audioStreamResolveInFlight.incrementAndGet()
             runBlocking(Dispatchers.IO) {
-                val dbSongReadStartMs = android.os.SystemClock.elapsedRealtime()
-                val dbSong = database.song(mediaId).firstOrNull()
-                val knownArtist = dbSong?.artists?.joinToString { it.name }?.replace(" - Topic", "")
-                val knownTitle = dbSong?.song?.title
-                val knownDuration = dbSong?.song?.duration?.let { if (it > 0) it * 1000L else null }
-                // Both loader-thread Room reads (format above + song here) reported as RESOLVE_TIMING db=.
-                val preResolveDbMs = dbFormatReadMs + (android.os.SystemClock.elapsedRealtime() - dbSongReadStartMs)
+                // Row 1718: the song row is no longer read here: its artist, title and duration reached no line of the resolve
+                // (unused since Qobuz/Saavn left) and the read cost up to 6 s. RESOLVE_TIMING db= is the format read alone.
+                val preResolveDbMs = dbFormatReadMs
 
                 YTPlayerUtils.playerResponseForPlayback(
                     mediaId,
                     audioQuality = lockedQuality,
                     connectivityManager = connectivityManager,
                     context = this@createDataSourceFactory,
-                    knownArtist = knownArtist,
-                    knownTitle = knownTitle,
-                    knownDurationMs = knownDuration,
                     preResolveDbMs = preResolveDbMs,
                     // Registry 811 (owner H6b): Wi-Fi / mobile-data quality, decided at this resolve.
                     networkAwareQuality = true,

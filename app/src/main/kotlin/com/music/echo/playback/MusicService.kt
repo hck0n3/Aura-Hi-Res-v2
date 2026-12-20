@@ -1308,6 +1308,9 @@ class MusicService :
     // Row 1218: a like, dislike or «Menos de esto» since this instant; a taste / co-relation map built before it is not served
     // (same shape as QuickSkipLog.clearedAtMs: a build that STARTED before the change can finish after it).
     @Volatile private var tasteInvalidatedAt: Long = 0L
+
+    /** Row 1718: a new queue's taste warm-up waits for its first song to be READY (main thread). */
+    private var tasteWarmAwaitsReady = false
     private var tasteReactJob: kotlinx.coroutines.Job? = null
     // What the upcoming smart songs were ordered with, captured at the FIRST change of a burst of taps (player thread only).
     private var tasteReactBaseline: TasteReactBaseline? = null
@@ -6462,7 +6465,9 @@ class MusicService :
         // an async fetch that can take seconds on mobile data) meant every song the OLD queue advanced to
         // while the NEW one loaded was recorded into the NEW queue's memory: songs marked as heard in a
         // playlist that never played them, and their real playlist never learning they were.
-        scope.launch { runCatching { tasteProfile() } } // warm the taste cache for smart shuffle / autoplay
+        // Warms the taste cache for smart shuffle / autoplay — row 1718: once the tapped song sounds, not at the tap: its two
+        // large reads held Room's four query threads while the song's own stream lookup waited behind them (starts of 13 s).
+        tasteWarmAwaitsReady = true
         // Shuffle reset on a NEW queue is intentional when PersistentShuffleAcrossQueues is off.
         // Two things made it read as "shuffle is broken":
         //
@@ -11004,6 +11009,10 @@ class MusicService :
             preloadAwaitsReadyId?.let { waiting ->
                 preloadAwaitsReadyId = null
                 if (player.currentMediaItem?.mediaId == waiting) preloadUpcomingItems()
+            }
+            if (tasteWarmAwaitsReady) { // row 1718
+                tasteWarmAwaitsReady = false
+                scope.launch { runCatching { tasteProfile() } }
             }
             // T21 (row 983, part 6): once per song the user started, how long it took to sound. Ids only (AGENTS.md rule 4).
             startReadyPending?.let { (id, atMs) ->

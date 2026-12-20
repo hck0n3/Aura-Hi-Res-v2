@@ -764,6 +764,10 @@ interface DatabaseDao {
     @Query("SELECT measuredLoudnessDb FROM format WHERE id = :id")
     fun measuredLoudnessDbForId(id: String): Double?
 
+    /** Row 1718: the format read on the stream loader thread, on the calling thread (no Flow: no wait for Room's 4 query threads). */
+    @Query("SELECT * FROM format WHERE id = :id")
+    fun formatNow(id: String): FormatEntity?
+
     @Transaction
     @Query("SELECT * FROM lyrics WHERE id = :id")
     fun lyrics(id: String?): Flow<LyricsEntity?>
