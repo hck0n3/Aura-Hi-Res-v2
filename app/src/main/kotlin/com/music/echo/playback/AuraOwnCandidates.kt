@@ -298,6 +298,16 @@ private suspend fun MusicService.auraOwnSongs(
         eligibleTracks().mapNotNull { AuraOwnState.songByTrack[it.key]?.firstOrNull() } +
             artists.flatMap { AuraOwnState.songsByArtist[it].orEmpty() }
     }.filterNot { it.isHeardForSmartQueue(queued) }
+        // Second fresh review: only songs Aura could still propose (the same filters as its proposals), so no clip is fetched in vain.
+        .filterExplicit(hideExplicit)
+        .filterVideoSongs(hideVideos)
+        .filterNonMusicForAutoQueue()
+        .filter { mi ->
+            mi.mediaId !in disliked.songs && !iad1tya.echo.music.utils.UnavailableSongs.isUnavailable(mi.mediaId) &&
+                mi.metadata?.artists.orEmpty().none { a ->
+                    (a.id != null && a.id in disliked.artists) || a.name.trim().lowercase() in dislikedNames
+                }
+        }
         .map { it.mediaId }.filter { it.isNotEmpty() && it !in oursIds && !it.isLocalMediaId() }.distinct().take(READY_FOR_SOUND)
     if (ready.isNotEmpty() && !dataStore.get(iad1tya.echo.music.constants.PauseListenHistoryKey, false)) {
         scope.launch(Dispatchers.IO + SilentHandler) {

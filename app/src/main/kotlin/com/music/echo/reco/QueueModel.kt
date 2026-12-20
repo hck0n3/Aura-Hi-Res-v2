@@ -57,9 +57,16 @@ object QueueModel {
         return State(w, s.examples + 1, s.heard + if (heard) 1 else 0)
     }
 
-    /** Pure: the places the model moves a song, + up, − down; 0 until it learned from [MIN_EXAMPLES] songs. */
-    fun ranks(s: State, x: DoubleArray): Double =
-        if (s.examples < MIN_EXAMPLES) 0.0 else ((predict(s, x) - s.baseRate) * SCALE).coerceIn(-MAX_RANKS, MAX_RANKS)
+    /**
+     * Pure: the places the model moves a song, + up, − down; 0 until it learned from [MIN_EXAMPLES] songs. Measured against the
+     * model's own guess for a song with no signal at all (its bias alone; second fresh review: against his lifetime average, a bias
+     * still catching up moved every song alike), so only what the signals say moves a song.
+     */
+    fun ranks(s: State, x: DoubleArray): Double {
+        if (s.examples < MIN_EXAMPLES) return 0.0
+        val plain = DoubleArray(SIZE).also { it[Feature.BIAS.ordinal] = 1.0 }
+        return ((predict(s, x) - predict(s, plain)) * SCALE).coerceIn(-MAX_RANKS, MAX_RANKS)
+    }
 
     fun encode(s: State): String = (listOf(s.examples.toString(), s.heard.toString()) + s.weights.map { it.toString() }).joinToString(",")
 
@@ -81,7 +88,8 @@ object QueueModel {
 
     @Volatile private var cached: Pair<String, State>? = null
 
-    /** The model as stored (in memory after the first read). */
+    /** The model as stored (in memory after the first read). Locked with [learn] and [reset], so a reset is never undone. */
+    @Synchronized
     fun current(context: Context): State {
         val name = iad1tya.echo.music.utils.GuestProfile.prefsName(PREFS)
         cached?.takeIf { it.first == name }?.let { return it.second }

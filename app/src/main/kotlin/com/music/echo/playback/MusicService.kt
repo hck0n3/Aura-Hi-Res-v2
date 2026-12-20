@@ -6802,9 +6802,10 @@ class MusicService :
                 // Fresh review (row 1703): the songs Aura wove into a tapped song's radio never pass through orderedByTaste, so they
                 // carry the AURA mark from here; «Mi gusto» then counts them as Aura's, not YouTube's.
                 val auraBit = iad1tya.echo.music.reco.QueueHitStats.bit(iad1tya.echo.music.reco.QueueHitStats.Lift.AURA)
-                initialStatus.items.forEach { mi ->
+                // Second fresh review: only a tapped song's radio has Aura's songs woven in; a fresh mark replaces an old batch's.
+                if (queue.isSongRadio) initialStatus.items.forEach { mi ->
                     if (mi.mediaId != started && AuraOwnState.wasProposed(mi.mediaId)) {
-                        smartLiftFlags.putIfAbsent(mi.mediaId, SmartLift(auraBit, 0L, -1, 0, false))
+                        smartLiftFlags[mi.mediaId] = SmartLift(auraBit, 0L, -1, 0, false)
                     }
                 }
             }
