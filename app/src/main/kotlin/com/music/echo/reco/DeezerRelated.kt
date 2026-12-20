@@ -69,6 +69,12 @@ object DeezerRelated {
         return out
     }
 
+    /** [relatedOf] in the order each answer was stored (Deezer's own order), the first artist's first; no artist twice. */
+    fun relatedOrdered(context: Context, artistNames: Collection<String>): List<String> {
+        val p = prefs(context)
+        return artistNames.flatMap { p.getString(key(it), null)?.split(SEPARATOR).orEmpty() }.filter { it.isNotBlank() }.distinct()
+    }
+
     /** «Borrar historial de escucha»: the stored answers are keyed by the artists that were played. */
     fun clear(context: Context) {
         prefs(context).edit().clear().apply()

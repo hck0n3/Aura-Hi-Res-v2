@@ -5,6 +5,7 @@ import com.music.innertube.YouTube
 import com.music.innertube.models.SongItem
 import iad1tya.echo.music.constants.HideExplicitKey
 import iad1tya.echo.music.constants.HideVideoSongsKey
+import iad1tya.echo.music.extensions.SilentHandler
 import iad1tya.echo.music.extensions.metadata
 import iad1tya.echo.music.extensions.toMediaItem
 import iad1tya.echo.music.playback.queues.filterExplicit
@@ -18,22 +19,28 @@ import iad1tya.echo.music.utils.dataStore
 import iad1tya.echo.music.utils.get
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 
-/** The longest a batch waits for Aura's own songs; past it, the batch goes on with what YouTube gave. */
+/** The longest a batch waits for Aura's own songs; past it, the batch goes on with what YouTube gave (the lookups go on). */
 private const val OWN_WAIT_MS = 4_000L
 
+/** The longest a batch waits for the similar artists of an artist never asked about before. */
+private const val RELATED_WAIT_MS = 2_500L
+
 /** Artists whose song search is kept for the session (each is one request the first time only). */
-private const val OWN_CACHE_ARTISTS = 60
+private const val OWN_CACHE_ARTISTS = 80
 
 /**
  * Owner 2026-12-20 («Aura propone la mitad», «siempre, también con datos»): what the smart queue remembers for Aura's own half of
- * each batch. One player service, so one state.
+ * each batch. One player service, so one state; every access under its lock.
  */
 internal object AuraOwnState {
-    /** Each artist's song search (key → songs), for the session. */
+    /** Each artist's song search (key → songs), for the session. Only an answer is kept, never a failed search. */
     val songsByArtist = object : LinkedHashMap<String, List<MediaItem>>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<MediaItem>>?) = size > OWN_CACHE_ARTISTS
     }
@@ -41,8 +48,8 @@ internal object AuraOwnState {
     /** Artists searched for the latest batches, most recent last (the rotation). */
     val recentArtists = ArrayList<String>()
 
-    /** Ids Aura already offered in this queue: never offered twice. */
-    val offered = HashSet<String>()
+    /** Searches running now (key), so two batches never ask for the same artist twice. */
+    val inFlight = HashSet<String>()
     var generation = -1
 
     /** At most 12 song searches a minute, whatever asks. */
@@ -52,92 +59,124 @@ internal object AuraOwnState {
     fun forGeneration(g: Int) {
         if (g != generation) {
             generation = g
-            offered.clear()
             recentArtists.clear()
         }
     }
 }
 
 /**
- * [theirs] (a batch of YouTube's radio for the queue that follows [seedArtists]) with Aura's own proposals woven in one and one
- * ([AuraCandidates.interleave]). Nothing is woven in for a batch that does not follow a single style of its own: a Home mood,
- * an autoplay chip, or a «Pedir música» list of one artist. Every gate after this one still applies to all of it. Never logs a
- * name: only counts.
+ * [theirs] (a batch of YouTube's radio for the queue that follows [seedArtists]) made half Aura's own proposals
+ * ([AuraCandidates.balance]): songs of artists similar to the one the queue follows, liked ones first. Nothing is woven in for a
+ * batch that does not follow a single style of its own: a Home mood, an autoplay chip, or a «Pedir música» list of one artist.
+ * Every gate after this one still applies to all of it. With [wait] false (the player is parked waiting for this very batch)
+ * only what was already looked up is used, and the lookups for the next batch start in the background. «Ahorro de datos» asks
+ * nothing new. Never logs a name: only counts.
  */
 internal suspend fun MusicService.withAuraOwnCandidates(
     theirs: List<MediaItem>,
     seedArtists: List<String>,
     originContextId: String?,
     site: String,
+    wait: Boolean = true,
 ): List<MediaItem> {
     if (activeMoodParams != null || exactStyle.chipSteered) return theirs
     if (iad1tya.echo.music.playlistimport.RequestArtistTargets.get(originContextId) != null) return theirs
     val seeds = seedArtists.map { it.trim() }.filter { it.isNotBlank() }.distinct()
-    if (seeds.isEmpty()) return theirs
+    if (seeds.isEmpty() || theirs.isEmpty()) return theirs
     val ours = try {
-        withTimeoutOrNull(OWN_WAIT_MS) { auraOwnSongs(seeds, theirs) }.orEmpty()
+        auraOwnSongs(seeds, theirs, wait)
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
         emptyList()
     }
-    if (ours.isEmpty()) {
-        Timber.tag(MusicService.TAG).i("AURA_OWN site=%s own=0 theirs=%d", site, theirs.size)
-        return theirs
-    }
-    synchronized(AuraOwnState) { ours.forEach { AuraOwnState.offered.add(it.mediaId) } }
-    Timber.tag(MusicService.TAG).i("AURA_OWN site=%s own=%d theirs=%d", site, ours.size, theirs.size)
-    return AuraCandidates.interleave(theirs, ours) { it.mediaId }
+    Timber.tag(MusicService.TAG).i("AURA_OWN site=%s own=%d theirs=%d wait=%b", site, ours.size, theirs.size, wait)
+    return if (ours.isEmpty()) theirs else AuraCandidates.balance(theirs, ours) { it.mediaId }
 }
 
-/** Aura's proposals for one batch: songs of artists similar to [seeds] (liked ones first), unheard and not offered yet. */
-private suspend fun MusicService.auraOwnSongs(seeds: List<String>, theirs: List<MediaItem>): List<MediaItem> = withContext(Dispatchers.IO) {
+/** Aura's proposals for one batch: unheard songs of artists similar to [seeds] (liked ones first), at most half of the batch. */
+private suspend fun MusicService.auraOwnSongs(seeds: List<String>, theirs: List<MediaItem>, wait: Boolean): List<MediaItem> {
+    val target = AuraCandidates.ownTarget(theirs.size)
+    if (target == 0) return emptyList()
     AuraOwnState.forGeneration(queueGeneration)
-    // The answers stored before are read now; the ones missing are asked here, so even a new artist's first batch has them.
-    runCatching { DeezerRelated.ensure(this@auraOwnSongs, seeds) }
-    runCatching { ListenBrainzSimilar.ensure(this@auraOwnSongs, seeds) }
-    val related = (DeezerRelated.relatedOf(this@auraOwnSongs, seeds) + ListenBrainzSimilar.relatedOf(this@auraOwnSongs, seeds)).toList()
-    if (related.isEmpty()) return@withContext emptyList()
+    val network = !dataStore.get(iad1tya.echo.music.constants.DataSaverEnabledKey, false)
+    fun related(): List<String> =
+        (DeezerRelated.relatedOrdered(this, seeds) + ListenBrainzSimilar.relatedOrdered(this, seeds)).map { it.trim().lowercase() }.distinct()
+    var related = withContext(Dispatchers.IO) { related() }
+    // The similar artists missing are asked on the service's scope: a batch that stops waiting never cuts an answer short
+    // (a cut one would be stored as a failure for the session, as the gate's own lookup avoids).
+    if (network) {
+        val ask = scope.launch(Dispatchers.IO + SilentHandler) {
+            runCatching { DeezerRelated.ensure(this@auraOwnSongs, seeds) }
+            runCatching { ListenBrainzSimilar.ensure(this@auraOwnSongs, seeds) }
+        }
+        if (related.isEmpty() && wait) {
+            withTimeoutOrNull(RELATED_WAIT_MS) { ask.join() }
+            related = withContext(Dispatchers.IO) { related() }
+        }
+    }
+    if (related.isEmpty()) return emptyList()
+    val disliked = runCatching { dislikeStore.snapshot() }.getOrDefault(iad1tya.echo.music.dislike.DislikeStore.Disliked())
+    val dislikedNames = if (disliked.artists.isEmpty()) emptySet() else runCatching {
+        withContext(Dispatchers.IO) { iad1tya.echo.music.releaseradar.dislikedArtistNames(database, disliked) }
+    }.getOrDefault(emptySet())
     val profile = runCatching { tasteProfile() }.getOrNull()
     val recent = synchronized(AuraOwnState) { AuraOwnState.recentArtists.toList() }
     val artists = AuraCandidates.pickArtists(
-        related = related.sorted(),
+        related = related,
         seeds = seeds,
         weight = { name -> profile?.artistWeight(name) ?: 0.0 },
         recent = recent,
+        count = AuraCandidates.artistsFor(target),
+        excluded = dislikedNames,
     )
-    if (artists.isEmpty()) return@withContext emptyList()
+    if (artists.isEmpty()) return emptyList()
+    synchronized(AuraOwnState) {
+        artists.forEach { AuraOwnState.recentArtists.remove(it); AuraOwnState.recentArtists.add(it) }
+    }
+    // Each artist not searched yet is searched on the service's scope (never cancelled by this batch); this batch waits for them
+    // a bounded time, unless it may not wait at all.
+    val searches = ArrayList<Job>()
+    if (network) for (artist in artists) {
+        val start = synchronized(AuraOwnState) {
+            artist !in AuraOwnState.songsByArtist && artist !in AuraOwnState.inFlight && AuraOwnState.budget.tryTake() &&
+                AuraOwnState.inFlight.add(artist)
+        }
+        if (!start) continue
+        searches += scope.launch(Dispatchers.IO + SilentHandler) {
+            try {
+                val result = YouTube.search(artist, YouTube.SearchFilter.FILTER_SONG).getOrNull()
+                if (result != null) {
+                    val found = result.items.filterIsInstance<SongItem>()
+                        .filter { s -> !s.unavailable && s.artists.any { DeezerRelated.key(it.name) == artist } }
+                        .map { it.toMediaItem() }
+                    synchronized(AuraOwnState) { AuraOwnState.songsByArtist[artist] = found }
+                }
+            } finally {
+                synchronized(AuraOwnState) { AuraOwnState.inFlight.remove(artist) }
+            }
+        }
+    }
+    if (wait && searches.isNotEmpty()) withTimeoutOrNull(OWN_WAIT_MS) { searches.joinAll() }
     val hideExplicit = dataStore.get(HideExplicitKey, false)
     val hideVideos = dataStore.get(HideVideoSongsKey, false) || dataStore.get(iad1tya.echo.music.constants.DataSaverEnabledKey, false)
     val theirIds = theirs.mapTo(HashSet()) { it.mediaId }
     val queued = withContext(Dispatchers.Main) { liveQueueSnapshot(afterCurrent = false) }
-    val out = ArrayList<MediaItem>()
-    for (artist in artists) {
-        val songs = synchronized(AuraOwnState) { AuraOwnState.songsByArtist[artist] } ?: run {
-            if (!AuraOwnState.budget.tryTake()) return@run null
-            val found = YouTube.search(artist, YouTube.SearchFilter.FILTER_SONG).getOrNull()?.items.orEmpty()
-                .filterIsInstance<SongItem>()
-                .filter { s -> !s.unavailable && s.artists.any { DeezerRelated.key(it.name) == artist } }
-                .map { it.toMediaItem() }
-            synchronized(AuraOwnState) { AuraOwnState.songsByArtist[artist] = found }
-            found
-        } ?: continue
-        synchronized(AuraOwnState) {
-            AuraOwnState.recentArtists.remove(artist)
-            AuraOwnState.recentArtists.add(artist)
-        }
-        val offered = synchronized(AuraOwnState) { AuraOwnState.offered.toSet() }
+    val picked = HashSet<String>()
+    val perArtist = artists.map { artist ->
+        val songs = synchronized(AuraOwnState) { AuraOwnState.songsByArtist[artist] }.orEmpty()
         songs.filterExplicit(hideExplicit)
             .filterVideoSongs(hideVideos)
             .filterNonMusicForAutoQueue()
             .filter { mi ->
-                mi.mediaId !in theirIds && mi.mediaId !in offered && mi.mediaId !in out.map { it.mediaId } &&
-                    !iad1tya.echo.music.utils.UnavailableSongs.isUnavailable(mi.mediaId) && !mi.isHeardForSmartQueue(queued)
+                val artistsOf = mi.metadata?.artists.orEmpty()
+                mi.mediaId !in theirIds && mi.mediaId !in disliked.songs &&
+                    artistsOf.none { a -> (a.id != null && a.id in disliked.artists) || a.name.trim().lowercase() in dislikedNames } &&
+                    !iad1tya.echo.music.utils.UnavailableSongs.isUnavailable(mi.mediaId) && !mi.isHeardForSmartQueue(queued) &&
+                    picked.add(mi.mediaId)
             }
             .take(AuraCandidates.SONGS_PER_ARTIST)
-            .let(out::addAll)
     }
-    // One artist after another would come in a row: spread them, one song of each in turn.
-    out.groupBy { it.metadata?.artists?.firstOrNull()?.name?.lowercase() }.values
-        .let { groups -> (0 until (groups.maxOfOrNull { it.size } ?: 0)).flatMap { i -> groups.mapNotNull { it.getOrNull(i) } } }
+    // One song of each artist in turn, so one artist never comes in a row; at most half of the batch.
+    return (0 until (perArtist.maxOfOrNull { it.size } ?: 0)).flatMap { i -> perArtist.mapNotNull { it.getOrNull(i) } }.take(target)
 }

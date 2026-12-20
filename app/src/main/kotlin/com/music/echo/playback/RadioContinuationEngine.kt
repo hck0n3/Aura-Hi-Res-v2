@@ -456,6 +456,8 @@ fun MusicService.startRadioSeamlessly(
                 (radioAnchorMetadata?.artists ?: currentMediaMetadata.artists).map { it.name },
                 originContextId,
                 "seed",
+                // Parked at the end of the queue waiting for this very batch: no wait, only what was looked up before.
+                wait = !resumeAfterSeed && !advanceIntoRadioRequested,
             )
             // Owner 2026-10-06 — never append a song known to be unavailable (UnavailableRegistry): it
             // would only fail, toast and skip. An empty result is the normal "this source gave nothing".

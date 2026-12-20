@@ -115,6 +115,12 @@ object ListenBrainzSimilar {
         stylePrefs(context).all.mapNotNull { (k, v) -> (v as? String)?.takeIf { it.isNotBlank() }?.let { k to it } }.toMap()
 
     /** Lowercased names ListenBrainz relates to any of [artistNames], from what is already stored. No network. */
+    /** [relatedOf] in the order each answer was stored, the first artist's first; no artist twice. */
+    fun relatedOrdered(context: Context, artistNames: Collection<String>): List<String> {
+        val p = prefs(context)
+        return artistNames.flatMap { p.getString(DeezerRelated.key(it), null)?.split(SEPARATOR).orEmpty() }.filter { it.isNotBlank() }.distinct()
+    }
+
     fun relatedOf(context: Context, artistNames: Collection<String>): Set<String> {
         val p = prefs(context)
         val out = HashSet<String>()
