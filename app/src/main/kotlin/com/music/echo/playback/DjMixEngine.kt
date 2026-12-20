@@ -251,6 +251,35 @@ internal fun MusicService.djMixOnSchedule(currentId: String?, triggerDelayMs: Lo
     }
 }
 
+/** Row 1588: what [genreClassesOf] reads of one song: its id, primary artist and the words of its title and album. */
+internal fun genreQueryOf(item: MediaItem): Triple<String, String?, String> {
+    val m = item.metadata
+    val artist = m?.artists?.firstOrNull()?.name
+        ?: item.mediaMetadata.artist?.toString()?.split(',', '&')?.firstOrNull()?.trim()
+    val text = listOfNotNull(m?.title ?: item.mediaMetadata.title?.toString(), m?.album?.title ?: item.mediaMetadata.albumTitle?.toString())
+        .joinToString(" ")
+    return Triple(item.mediaId, artist, text)
+}
+
+/**
+ * Row 1588: each song's genre class from what Aura already stores of its artist. Off the main thread (reads the stores once per
+ * call), no network, nothing logged. Row 1710: the queue's moment lift and energy pass read it too, so they work without «Transición DJ».
+ */
+internal fun genreClassesOf(ctx: android.content.Context, wanted: List<Triple<String, String?, String>>): Map<String, DjGenreTable.GenreClass> {
+    val genres = GenreCache.snapshot(ctx)
+    val tags = ArtistTagStyles.snapshot(ctx)
+    val lanes = ArtistTagStyles.laneSnapshot(ctx)
+    val memory = ArtistStyleMemory.snapshot(ctx)
+    return wanted.associate { (id, artist, text) ->
+        val key = ArtistStyleMemory.key(artist)
+        val genre = GenreLane.lookupGenre(genres, artist)
+        val learned = key?.let { tags[it] } ?: ArtistStyleMemory.styleOf(memory, artist)
+        val style = StyleContinuity.trackStyle(text, learned, genre)
+        val family = MusicStyle.familyOf(style) ?: MusicStyle.fromGenre(genre).family ?: key?.let { lanes[it]?.family }
+        id to DjGenreTable.classOf(style, family)
+    }
+}
+
 /**
  * Row 1588: the genre class of the playing song and the next one, once each, from what Aura already stores of their
  * artist (the iTunes genre cache, Last.fm tags, the learned style; the same sources as ExactStyleGate's `familyFor`).
@@ -260,33 +289,12 @@ private fun MusicService.djMixLearnGenres(p: Player) {
     val next = p.nextMediaItemIndex.takeIf { it != C.INDEX_UNSET }?.let { runCatching { p.getMediaItemAt(it) }.getOrNull() }
     val wanted = listOfNotNull(p.currentMediaItem, next)
         .filter { it.mediaId.isNotEmpty() && it.mediaId !in djMix.genreClass && it.mediaId !in djMix.genrePending }
-        .map { item ->
-            val m = item.metadata
-            val artist = m?.artists?.firstOrNull()?.name
-                ?: item.mediaMetadata.artist?.toString()?.split(',', '&')?.firstOrNull()?.trim()
-            val text = listOfNotNull(m?.title ?: item.mediaMetadata.title?.toString(), m?.album?.title ?: item.mediaMetadata.albumTitle?.toString())
-                .joinToString(" ")
-            Triple(item.mediaId, artist, text)
-        }
+        .map(::genreQueryOf)
     if (wanted.isEmpty()) return
     wanted.forEach { djMix.genrePending += it.first }
     scope.launch {
         val found = withContext(Dispatchers.IO) {
-            runCatching {
-                val ctx = this@djMixLearnGenres
-                val genres = GenreCache.snapshot(ctx)
-                val tags = ArtistTagStyles.snapshot(ctx)
-                val lanes = ArtistTagStyles.laneSnapshot(ctx)
-                val memory = ArtistStyleMemory.snapshot(ctx)
-                wanted.associate { (id, artist, text) ->
-                    val key = ArtistStyleMemory.key(artist)
-                    val genre = GenreLane.lookupGenre(genres, artist)
-                    val learned = key?.let { tags[it] } ?: ArtistStyleMemory.styleOf(memory, artist)
-                    val style = StyleContinuity.trackStyle(text, learned, genre)
-                    val family = MusicStyle.familyOf(style) ?: MusicStyle.fromGenre(genre).family ?: key?.let { lanes[it]?.family }
-                    id to DjGenreTable.classOf(style, family)
-                }
-            }.getOrNull()
+            runCatching { genreClassesOf(this@djMixLearnGenres, wanted) }.getOrNull()
         }
         wanted.forEach { djMix.genrePending -= it.first }
         // An unknown reading is not kept: the artist's genre may be learnt minutes later, and the next schedule reads again.

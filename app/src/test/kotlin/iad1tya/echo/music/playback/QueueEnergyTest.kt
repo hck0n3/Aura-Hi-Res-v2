@@ -78,6 +78,19 @@ class QueueEnergyTest {
     }
 
     @Test
+    fun `row 1710 - the genre class is a two-step order, rock and unknown have none`() {
+        assertEquals(1.0, QueueEnergy.classStep(DjGenreTable.GenreClass.SOFT)!!, 0.0)
+        assertEquals(2.0, QueueEnergy.classStep(DjGenreTable.GenreClass.ENERGETIC)!!, 0.0)
+        assertNull(QueueEnergy.classStep(DjGenreTable.GenreClass.ROCK))
+        assertNull(QueueEnergy.classStep(DjGenreTable.GenreClass.UNKNOWN))
+        assertNull(QueueEnergy.classStep(null))
+        // at night the calm one goes first, within the same bounded pass
+        val cls = mapOf('a' to DjGenreTable.GenreClass.ENERGETIC, 'b' to DjGenreTable.GenreClass.SOFT)
+        val r = QueueEnergy.arrange(listOf('a', 'b'), { QueueEnergy.classStep(cls[it]) }, { null }, emptyList(), null, night = true)
+        assertEquals(listOf('b', 'a'), r.items)
+    }
+
+    @Test
     fun `night is from ten at night to six in the morning`() {
         assertTrue(QueueEnergy.isNight(22))
         assertTrue(QueueEnergy.isNight(0))

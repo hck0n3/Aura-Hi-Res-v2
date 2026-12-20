@@ -62,6 +62,16 @@ internal object QueueEnergy {
         return out
     }
 
+    /**
+     * Row 1710: a song's place on a 2-step scale from its genre class (calm 1, energetic 2; rock and unknown: none), for [arrange] when
+     * no tempo was measured at all. An order, never mixed with measured tempos.
+     */
+    fun classStep(genre: DjGenreTable.GenreClass?): Double? = when (genre) {
+        DjGenreTable.GenreClass.SOFT -> 1.0
+        DjGenreTable.GenreClass.ENERGETIC -> 2.0
+        else -> null
+    }
+
     class Result<T>(val items: List<T>, val moved: Int, val known: Int)
 
     /**

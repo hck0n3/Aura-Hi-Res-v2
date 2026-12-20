@@ -7673,6 +7673,11 @@ class MusicService :
         val moment = if (!strictNoRepeat || keepOrder) null else listenLearning.moment.moment
         val momentTempos = if (moment == null) emptyMap() else queued?.tempos.orEmpty()
         val momentArtistTempos = if (momentTempos.isEmpty()) emptyMap() else artistTypicalTempos(momentTempos)
+        // Owner 2026-12-20 (row 1710, «que Momento y el ritmo suave funcionen sin la Transición DJ»): each candidate's genre class from
+        // what Aura stores of its artist (no network), read once per batch for the moment lift and the energy pass below.
+        val candidateClasses = if (!strictNoRepeat || keepOrder) emptyMap() else runCatching {
+            withContext(Dispatchers.IO) { genreClassesOf(this@MusicService, this@orderedByTaste.filter { it.mediaId.isNotEmpty() }.map(::genreQueryOf)) }
+        }.getOrDefault(emptyMap())
         var momentLifted = 0
         // Row 1691 (owner 2026-12-18, «Similitud por sonido»): what the on-device audio models learned of each song and his sound taste
         // ([iad1tya.echo.music.sound.SoundStore.snapshot]: in memory, re-read only when the worker or a song change wrote). The infinite
@@ -7880,7 +7885,7 @@ class MusicService :
             if (hourLift > 0.0) hourLifted++
             // Row 1690: a song whose tempo fits the moment takes what is left of the same cap; unknown tempo or a held-back song, nothing.
             val momentLift = if (moment == null || m == null || offGenre || offFaith || soft > 0.0) 0.0
-            else (SessionMoment.fit(moment, momentTempos[m.id] ?: QueueEnergy.artistKey(m.artists.firstOrNull()?.name)?.let { momentArtistTempos[it] }) *
+            else (SessionMoment.fit(moment, momentTempos[m.id] ?: QueueEnergy.artistKey(m.artists.firstOrNull()?.name)?.let { momentArtistTempos[it] }, candidateClasses[mi.mediaId]) *
                 SessionMoment.QUEUE_RANKS).coerceAtMost(((TailRerank.PULL_CAP - pull).coerceAtLeast(0.0) - lift - hourLift).coerceAtLeast(0.0))
             if (momentLift > 0.0) momentLifted++
             // Row 1691: a song that sounds like what he likes takes what is left of the same cap; unknown sound or a held-back song, nothing.
@@ -7956,6 +7961,7 @@ class MusicService :
                         QueueFeature.MOMENT to if (moment == null) 0.0 else SessionMoment.fit(
                             moment,
                             momentTempos[m.id] ?: QueueEnergy.artistKey(m.artists.firstOrNull()?.name)?.let { momentArtistTempos[it] },
+                            candidateClasses[mi.mediaId],
                         ),
                         QueueFeature.SOUND to if (soundSnap == null || soundTaste == null) 0.0
                         else (iad1tya.echo.music.sound.SoundVectors.score(soundTaste, soundSnap.index, m.id) ?: 0.0),
@@ -8107,6 +8113,25 @@ class MusicService :
             smooth.items
         } else {
             shaped
+        }.let { list ->
+            // Row 1710: no tempo measured at all (the usual case with «Transición DJ» off): the same bounded pass on the genre class
+            // instead, calm before energetic as a 2-step scale (an order, not a tempo), so it still groups and, at night or in a calm
+            // moment, puts the calm ones first. Songs of unknown class keep their place.
+            if (!strictNoRepeat || keepOrder || usePattern || energyTempos.isNotEmpty() || candidateClasses.isEmpty()) list else {
+                val night = (QueueEnergy.isNight(java.time.LocalTime.now().hour) && moment?.fast != true) || moment?.fast == false
+                val byClass = QueueEnergy.arrange(
+                    items = list,
+                    tempoOf = { mi -> QueueEnergy.classStep(candidateClasses[mi.mediaId]) },
+                    artistOf = { mi -> mi.metadata?.artists?.firstOrNull()?.name?.lowercase() },
+                    leadingArtists = queued?.tailArtists.orEmpty(),
+                    previousTempo = null,
+                    night = night,
+                    sunk = { mi -> mi.metadata?.id?.let { it in deprioritized } == true },
+                )
+                // Counts only (AGENTS.md rule 4).
+                if (byClass.known >= 2) Timber.tag(TAG).i("QUEUE energy-class reordered=%d known=%d night=%b", byClass.moved, byClass.known, night)
+                byClass.items
+            }
         }
         // No fresh candidates left? Fall back to the ordered already-heard tail rather than dead-ending.
         val heardTail = keyed.filter { it.third }.sortedBy { it.second }.map { it.first }

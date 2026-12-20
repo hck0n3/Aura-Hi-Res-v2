@@ -105,6 +105,22 @@ class SessionMomentTest {
     }
 
     @Test
+    fun `row 1710 - the genre class decides without any tempo, as the pace reads a song`() {
+        val e = DjGenreTable.GenreClass.ENERGETIC
+        val s = DjGenreTable.GenreClass.SOFT
+        assertEquals(1.0, SessionMoment.fit(Moment.EXERCISE, null, e), 0.0)
+        assertEquals(1.0, SessionMoment.fit(Moment.PARTY, null, e), 0.0)
+        assertEquals(0.0, SessionMoment.fit(Moment.FOCUS, null, e), 0.0)
+        assertEquals(1.0, SessionMoment.fit(Moment.RELAX, null, s), 0.0)
+        assertEquals(0.0, SessionMoment.fit(Moment.EXERCISE, null, s), 0.0)
+        // reggaetón is energetic at ~95 BPM: the class wins over the tempo, as paceOf reads it
+        assertEquals(1.0, SessionMoment.fit(Moment.EXERCISE, 95.0, e), 0.0)
+        // rock and unknown fall back to the tempo
+        assertEquals(1.0, SessionMoment.fit(Moment.EXERCISE, 128.0, DjGenreTable.GenreClass.ROCK), 0.0)
+        assertEquals(0.0, SessionMoment.fit(Moment.EXERCISE, null, DjGenreTable.GenreClass.UNKNOWN), 0.0)
+    }
+
+    @Test
     fun `a song starting after a long pause ends the old moment before its queue batch`() {
         val t = SessionMoment.Tracker()
         t.choose(Moment.PARTY, 0L)

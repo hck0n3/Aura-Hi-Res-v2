@@ -85,7 +85,10 @@ internal object SessionMoment {
      * How well a queue candidate of [tempo] fits [moment]: 1 when it does, else 0. A lift only, never a demotion: a tempo reading
      * can be half or double the real one, and a danceable style can sit under [FAST_BPM]. Unknown tempo: 0.
      */
-    fun fit(moment: Moment, tempo: Double?): Double = when {
+    fun fit(moment: Moment, tempo: Double?, genre: DjGenreTable.GenreClass? = null): Double = when {
+        // Row 1710: the genre class first, as [paceOf] reads a song (reggaetón is energetic at ~95 BPM); works without «Transición DJ».
+        genre == DjGenreTable.GenreClass.ENERGETIC -> if (moment.fast) 1.0 else 0.0
+        genre == DjGenreTable.GenreClass.SOFT -> if (moment.fast) 0.0 else 1.0
         tempo == null || tempo <= 0.0 -> 0.0
         moment.fast -> if (tempo >= FAST_BPM) 1.0 else 0.0
         else -> if (tempo <= CALM_LIFT_BPM) 1.0 else 0.0

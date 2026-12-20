@@ -36,6 +36,23 @@ class QueueEnergyWiringTest {
     }
 
     @Test
+    fun `row 1710 - without any measured tempo the same pass runs on the genre class, read off the main thread`() {
+        val service = main("playback/MusicService.kt")
+        val ordered = service.substringAfter("internal suspend fun List<MediaItem>.orderedByTaste(").substringBefore("// Artist spacing and the exploration quota moved")
+        assertTrue(ordered.contains("withContext(Dispatchers.IO) { genreClassesOf(this@MusicService,"))
+        val pass = ordered.substringAfter("val energyTempos = queued?.tempos.orEmpty()").substringBefore("// No fresh candidates left?")
+        val byClass = pass.substringAfter("}.let { list ->")
+        assertTrue(byClass.contains("if (!strictNoRepeat || keepOrder || usePattern || energyTempos.isNotEmpty() || candidateClasses.isEmpty()) list else {"))
+        assertTrue(byClass.contains("tempoOf = { mi -> QueueEnergy.classStep(candidateClasses[mi.mediaId]) },"))
+        assertTrue(byClass.contains("\"QUEUE energy-class reordered=%d known=%d night=%b\", byClass.moved, byClass.known, night"))
+        // the moment lift reads the class too
+        assertTrue(ordered.contains("candidateClasses[mi.mediaId]) *"))
+        assertTrue(ordered.contains("candidateClasses[mi.mediaId],\n                        ),"))
+        val dj = main("playback/DjMixEngine.kt")
+        assertTrue(dj.contains("runCatching { genreClassesOf(this@djMixLearnGenres, wanted) }.getOrNull()"))
+    }
+
+    @Test
     fun `tempos are the ones already stored, read on the player thread`() {
         val service = main("playback/MusicService.kt")
         val snap = service.substringAfter("internal fun liveQueueSnapshot(").substringBefore("\n    }\n")
