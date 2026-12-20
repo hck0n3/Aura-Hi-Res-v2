@@ -31,7 +31,11 @@ class LikeHeartFillTest {
     fun `a tap fills the heart at once, the download never empties it, every heart says when it is downloaded`() {
         val prim = main("ui/newui/AuraPrimitives.kt")
         val heart = prim.substringAfter("fun AuraLikeHeartButton(").substringBefore("internal fun auraLikeHeartSecondFill(")
-        assertTrue(heart.contains("var tapped by remember(liked, songId) { mutableStateOf<Boolean?>(null) }"))
+        assertTrue(heart.contains("var tapped by remember(songId) { mutableStateOf<Boolean?>(null) }"))
+        // fresh review: dropped once the store says the same (no flicker on a double tap), or after a while if it never does
+        assertTrue(heart.contains("if (tapped == liked) tapped = null else { delay(LIKE_TAP_HOLD_MS); tapped = null }"))
+        // fresh review: the download's fill only on a liked heart, so taking the like away empties it at once
+        assertTrue(heart.contains("val second = if (shownLiked) auraLikeHeartSecondFill(downloadFill = downloadFill, downloaded = downloaded) else 0f"))
         assertTrue(heart.contains("val fill = if (shownLiked) 1f else 0f"))
         assertTrue(heart.contains("val tappedClick = { tapped = !shownLiked; onClick() }"))
         assertTrue(heart.contains("action = tappedClick,") && heart.contains("onClick = tappedClick,"))

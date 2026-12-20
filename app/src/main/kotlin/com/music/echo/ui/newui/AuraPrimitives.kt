@@ -31,6 +31,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -74,6 +75,7 @@ import iad1tya.echo.music.ui.utils.auraTvRing
 import iad1tya.echo.music.ui.utils.rememberTvRowTrailingFocus
 import iad1tya.echo.music.ui.utils.tvRowTarget
 import iad1tya.echo.music.ui.utils.tvRowTrailingKeys
+import kotlinx.coroutines.delay
 
 /**
  * Shared row / list / control primitives for the "Interfaz nueva".
@@ -265,11 +267,18 @@ fun AuraLikeHeartButton(
     downloaded: Boolean = false,
     songId: String? = null,
 ) {
-    // The tap's answer before the like is stored (the store's flow can take a moment): dropped as soon as [liked] or the song changes.
-    var tapped by remember(liked, songId) { mutableStateOf<Boolean?>(null) }
+    // The tap's answer before the like is stored (the store's flow can take a moment): dropped once [liked] says the same (so a quick
+    // double tap does not flicker on the first answer), when the song changes, or after a few seconds if the store never answers
+    // (e.g. a like sent to another device): the heart then shows what is really stored.
+    var tapped by remember(songId) { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(liked, tapped) {
+        if (tapped == null) return@LaunchedEffect
+        if (tapped == liked) tapped = null else { delay(LIKE_TAP_HOLD_MS); tapped = null }
+    }
     val shownLiked = tapped ?: liked
     val fill = if (shownLiked) 1f else 0f
-    val second = auraLikeHeartSecondFill(downloadFill = downloadFill, downloaded = downloaded)
+    // Fresh review: the download's fill only on a liked heart, so taking the like away empties it at once (the download stays).
+    val second = if (shownLiked) auraLikeHeartSecondFill(downloadFill = downloadFill, downloaded = downloaded) else 0f
     val tappedClick = { tapped = !shownLiked; onClick() }
     val activeFillTint = if (enabled) fillTint else fillTint.copy(alpha = fillTint.alpha * 0.35f)
     val activeEmptyTint = if (enabled) emptyTint else emptyTint.copy(alpha = emptyTint.alpha * 0.35f)
@@ -350,6 +359,9 @@ fun AuraLikeHeartButton(
         }
     }
 }
+
+/** Row 1713: how long a tap's answer is shown when the stored like never says the same. A chosen value, not measured. */
+private const val LIKE_TAP_HOLD_MS = 4_000L
 
 /** Pure, row 1713: the download's fill 0..1 over the like's: the progress while it transfers, whole once downloaded, else none. */
 internal fun auraLikeHeartSecondFill(downloadFill: Float?, downloaded: Boolean): Float = when {
