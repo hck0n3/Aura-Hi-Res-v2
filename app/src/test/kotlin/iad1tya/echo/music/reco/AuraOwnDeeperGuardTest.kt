@@ -17,7 +17,7 @@ class AuraOwnDeeperGuardTest {
 
     @Test
     fun `the next search page when the known songs are all heard`() {
-        assertTrue(own.contains("if (more != null && found.count { !it.isHeardForSmartQueue(null) } < AuraCandidates.SONGS_PER_ARTIST &&"))
+        assertTrue(own.contains("if (more != null && found.isNotEmpty() && found.count { !it.isHeardForSmartQueue(null) } < AuraCandidates.SONGS_PER_ARTIST &&"))
         assertTrue(own.contains("YouTube.searchContinuation(more).getOrNull()?.let { page ->"))
         // Under the same budget as every other search.
         assertTrue(own.contains("synchronized(AuraOwnState) { AuraOwnState.budget.tryTake() }\n                    ) {"))
@@ -25,7 +25,7 @@ class AuraOwnDeeperGuardTest {
 
     @Test
     fun `an artist with nothing unheard waits behind the others`() {
-        assertTrue(own.contains("if (songs.isNotEmpty() && unheard == 0) {\n                synchronized(AuraOwnState) { AuraOwnState.exhausted[artist] = true }"))
+        assertTrue(own.contains("if (unheard == 0) {\n                synchronized(AuraOwnState) { AuraOwnState.exhausted[artist] = true }"))
         assertTrue(own.contains("related = related.filter { it !in worn }.ifEmpty { related },"))
     }
 
