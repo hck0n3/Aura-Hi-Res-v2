@@ -32,6 +32,7 @@ object SeedArtistStudy {
      * each seed artist's page is read again under the current rules. A Boolean: every other value here is a Long.
      */
     private const val RULES_HEALED = "#christian_rules_v1"
+    private const val LYRICS_RULE = "#lyrics_rule_v1"
 
     @Synchronized
     private fun healed(context: Context): android.content.SharedPreferences {
@@ -39,6 +40,10 @@ object SeedArtistStudy {
         if (!p.getBoolean(RULES_HEALED, false)) {
             p.edit().also { e -> p.all.keys.filter { it.startsWith(CHRISTIAN) || it.startsWith(READ_AT) }.forEach { e.remove(it) } }
                 .putBoolean(RULES_HEALED, true).apply()
+        }
+        // Row 1720: once, every seed artist is studied again (its lyrics now count too); the marks it holds stay.
+        if (!p.getBoolean(LYRICS_RULE, false)) {
+            p.edit().also { e -> p.all.keys.filter { it.startsWith(READ_AT) }.forEach { e.remove(it) } }.putBoolean(LYRICS_RULE, true).apply()
         }
         return p
     }
@@ -76,7 +81,7 @@ object SeedArtistStudy {
         val edit = p.edit()
         p.all.forEach { (k, v) ->
             val ttl = if (k.startsWith(CHRISTIAN) || k.startsWith(SECULAR)) CHRISTIAN_TTL_MS else TTL_MS
-            if (k != RULES_HEALED && !fresh(v as? Long, now, ttl)) edit.remove(k)
+            if (k != RULES_HEALED && k != LYRICS_RULE && !fresh(v as? Long, now, ttl)) edit.remove(k)
         }
         edit.putLong(READ_AT + browseId, now)
         if (christian != null) ArtistStyleMemory.key(artist)?.let { key ->
@@ -174,6 +179,32 @@ object SeedArtistStudy {
         texts.size >= MIN_CATALOGUE_TITLES && texts.count { ownWordsChristian(it) } * 2 >= texts.size
 
     const val MIN_CATALOGUE_TITLES = 4
+
+    // Row 1720: words that, said several times in one song, say a song of faith. «Dios» or «te adoro» never count: secular
+    // love songs say them.
+    private val FAITH_LYRIC_WORDS = Regex(
+        "\\b(jes[uú]s|jesucristo|cristo|esp[ií]ritu santo|aleluya|hallelujah|alabanza|alabar[eé]?|" +
+            "salvador|rey de reyes|jehov[aá]|yahweh|yahv[eé]|evangelio|calvario|gloria a dios|el se[nñ]or|mi se[nñ]or|holy spirit|" +
+            "jesus christ|praise the lord|my savior|my saviour|lord of lords)\\b",
+    )
+
+    /** A song's lyrics say the faith: [MIN_FAITH_WORDS] faith words or more in it. Pure. */
+    fun christianLyric(lyrics: String): Boolean = FAITH_LYRIC_WORDS.findAll(lyrics.lowercase()).count() >= MIN_FAITH_WORDS
+
+    const val MIN_FAITH_WORDS = 4
+
+    /**
+     * Row 1720 (owner 2026-12-20: «Aura estudia la letra y los títulos del artista con el que empiezas antes de decidir»): the
+     * artist's lyrics already on the phone prove the faith when at least [MIN_FAITH_LYRICS] of them, and half of those read, say
+     * it. Pure; never secular (nothing Christian read proves nothing).
+     */
+    fun christianLyrics(lyrics: List<String>): Boolean {
+        val read = lyrics.filter { it.isNotBlank() }
+        val faith = read.count(::christianLyric)
+        return faith >= MIN_FAITH_LYRICS && faith * 2 >= read.size
+    }
+
+    const val MIN_FAITH_LYRICS = 2
 
     /** Pure: [text] (a title and its album) says the faith in its own words; a name or a credit that names one never does (row 41). */
     fun ownWordsChristian(text: String): Boolean =

@@ -21,8 +21,11 @@ object ArtistFaith {
         val musicBrainz: Boolean? = null,
         val lastFm: Boolean? = null,
     ) {
-        internal val strong: List<Boolean?> get() = listOf(itunesAlbums, itunesArtist, study, musicBrainz)
-        internal val medium: List<Boolean?> get() = listOf(lastFm)
+        // Row 1720 (owner 2026-12-20, chose «Género de iTunes como pista débil»): iTunes files Christian rap and urban music under
+        // «Hip-Hop/Rap» or «Urbano latino», so an ordinary iTunes genre is only a hint of «secular» (medium); a Christian genre
+        // there stays strong.
+        internal val strong: List<Boolean?> get() = listOf(itunesAlbums?.takeIf { it }, itunesArtist?.takeIf { it }, study, musicBrainz)
+        internal val medium: List<Boolean?> get() = listOf(lastFm, itunesAlbums?.takeIf { !it }, itunesArtist?.takeIf { !it })
     }
 
     /**

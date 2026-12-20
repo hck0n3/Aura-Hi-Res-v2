@@ -1727,9 +1727,18 @@ private suspend fun MusicService.studySeedArtist(name: String, browseId: String,
             null
         }
     }
+    // Row 1720 (owner 2026-12-20): the artist's lyrics already on the phone too (no request).
+    val lyrics = try {
+        database.artistLyrics(browseId)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        emptyList()
+    }
     val christian = iad1tya.echo.music.reco.SeedArtistStudy.christianBio(page.description) ||
         iad1tya.echo.music.reco.SeedArtistStudy.christianCatalogue(titles) ||
-        iad1tya.echo.music.reco.SeedArtistStudy.christianBio(summary)
+        iad1tya.echo.music.reco.SeedArtistStudy.christianBio(summary) ||
+        iad1tya.echo.music.reco.SeedArtistStudy.christianLyrics(lyrics)
     // Review 2026-12-16 (rows 999/554): secular only when the page SAYS so, never because nothing Christian was read.
     val faith = when {
         christian -> true
@@ -1739,7 +1748,7 @@ private suspend fun MusicService.studySeedArtist(name: String, browseId: String,
     }
     runCatching { iad1tya.echo.music.reco.SeedArtistStudy.record(this, browseId, name, faith) }
     // Counts and flags only (AGENTS.md rule 4).
-    Timber.tag(TAG).i("STYLE_GATE seed artist studied: titles=%d summary=%b faith=%s", titles.size, summary != null, faith)
+    Timber.tag(TAG).i("STYLE_GATE seed artist studied: titles=%d summary=%b lyrics=%d faith=%s", titles.size, summary != null, lyrics.size, faith)
 }
 
 private val GUEST_SHELVES = listOf("Aparece en", "Appears on", "Featured on")

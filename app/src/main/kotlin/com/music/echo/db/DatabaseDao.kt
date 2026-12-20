@@ -772,6 +772,13 @@ interface DatabaseDao {
     @Query("SELECT * FROM lyrics WHERE id = :id")
     fun lyrics(id: String?): Flow<LyricsEntity?>
 
+    /** Row 1720: the lyrics already on the phone of up to [limit] songs of [artistId], for the seed artist's faith. */
+    @Query(
+        "SELECT lyrics.lyrics FROM lyrics JOIN song_artist_map ON lyrics.id = song_artist_map.songId " +
+            "WHERE song_artist_map.artistId = :artistId AND lyrics.lyrics != '' LIMIT :limit",
+    )
+    suspend fun artistLyrics(artistId: String, limit: Int = 12): List<String>
+
     /**
      * Records that this row agrees with the current matching rules, so it is never re-verified.
      * Touches ONE column of ONE row - it must not disturb a translation or a user's own text.

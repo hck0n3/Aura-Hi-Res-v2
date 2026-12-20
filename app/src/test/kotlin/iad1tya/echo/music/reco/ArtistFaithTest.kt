@@ -41,14 +41,23 @@ class ArtistFaithTest {
 
     @Test
     fun `strong sources in conflict are unknown (owner 2026-12-17)`() {
-        // iTunes says «Salsa», MusicBrainz says Christian.
-        assertNull(ArtistFaith.vote(e(albums = false, mb = true)))
-        assertTrue(ArtistFaith.strongConflict(e(albums = false, mb = true)))
-        // The album majority says Christian, the artist's own iTunes record says «Salsa y Tropical».
-        assertNull(ArtistFaith.vote(e(albums = true, artist = false)))
         assertNull(ArtistFaith.vote(e(albums = true, artist = true, study = false)))
+        assertTrue(ArtistFaith.strongConflict(e(albums = true, study = false)))
         assertNull("Last.fm does not break a strong tie", ArtistFaith.vote(e(albums = true, mb = false, lastFm = true)))
         assertFalse(ArtistFaith.strongConflict(e(albums = true, lastFm = false)))
+    }
+
+    @Test
+    fun `an ordinary iTunes genre is only a hint of secular (row 1720, owner 2026-12-20)`() {
+        // iTunes files Christian rap under «Hip-Hop/Rap»: MusicBrainz or the artist's own page saying Christian decides.
+        assertEquals(true, ArtistFaith.vote(e(albums = false, mb = true)))
+        assertEquals(true, ArtistFaith.vote(e(albums = false, artist = false, study = true)))
+        assertFalse(ArtistFaith.strongConflict(e(albums = false, mb = true)))
+        // The album majority says Christian, the artist's own iTunes record says «Salsa y Tropical».
+        assertEquals(true, ArtistFaith.vote(e(albums = true, artist = false)))
+        // Alone, it still says secular; against the stored Last.fm answer (medium too), nothing.
+        assertEquals(false, ArtistFaith.vote(e(albums = false)))
+        assertNull(ArtistFaith.vote(e(albums = false, lastFm = true)))
     }
 
     @Test
