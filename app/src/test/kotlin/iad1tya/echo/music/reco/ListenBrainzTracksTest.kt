@@ -69,7 +69,11 @@ class ListenBrainzTracksTest {
         val own = src("playback/AuraOwnCandidates.kt")
         val ask = own.substringAfter("val kept = runCatching { ListenBrainzTracks.stored(this@auraOwnSongs, anchorKey) }.getOrNull()")
         assertTrue(ask.contains("val found = kept ?: ListenBrainzTracks.similarTo(seeds.first(), seedTitle)"))
-        assertTrue(ask.contains("if (kept == null && found != null) runCatching { ListenBrainzTracks.store(this@auraOwnSongs, anchorKey, found) }"))
+        // fresh review: never paused history, never an empty answer, never after a clear that ran meanwhile
+        assertTrue(ask.contains("if (kept == null && !found.isNullOrEmpty() && ListenBrainzTracks.clears == clearedBefore &&"))
+        assertTrue(ask.contains("!dataStore.get(iad1tya.echo.music.constants.PauseListenHistoryKey, false)\n                    ) runCatching { ListenBrainzTracks.store(this@auraOwnSongs, anchorKey, found) }"))
+        assertTrue(src("reco/ListenBrainzTracks.kt").contains("iad1tya.echo.music.playback.AuraOwnState.clearSimilar()"))
+        assertTrue(own.contains("similarByAnchor.clear()"))
         assertTrue("inside the IO search", own.substringBefore("val kept = runCatching").contains("searches += scope.launch(Dispatchers.IO + SilentHandler) {"))
         val tracks = src("reco/ListenBrainzTracks.kt")
         assertTrue("guest mode keeps its own", tracks.contains("iad1tya.echo.music.utils.GuestProfile.prefsName(PREFS), Context.MODE_PRIVATE,"))

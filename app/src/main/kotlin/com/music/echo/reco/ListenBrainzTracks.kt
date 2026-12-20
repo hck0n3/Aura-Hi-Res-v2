@@ -67,9 +67,16 @@ object ListenBrainzTracks {
         }
     }
 
-    /** The answer stored for [anchorKey], or null. Disk read: off the main thread. */
-    fun stored(context: Context, anchorKey: String): List<Track>? =
-        prefs(context).getString(anchorKey, null)?.let { decode(it)?.second }
+    /**
+     * The answer stored for [anchorKey], or null. Disk read: off the main thread. Fresh review: its time is renewed, so the bound
+     * drops the anchor used longest ago, not the one stored first (once per anchor per session: the queue keeps it in memory).
+     */
+    fun stored(context: Context, anchorKey: String, now: Long = System.currentTimeMillis()): List<Track>? {
+        val p = prefs(context)
+        val tracks = p.getString(anchorKey, null)?.let { decode(it)?.second } ?: return null
+        p.edit().putString(anchorKey, encode(now, tracks)).apply()
+        return tracks
+    }
 
     /** Keeps [tracks] for [anchorKey], dropping the oldest stored anchors past [STORED_ANCHORS]. Off the main thread. */
     fun store(context: Context, anchorKey: String, tracks: List<Track>, now: Long = System.currentTimeMillis()) {
@@ -84,9 +91,16 @@ object ListenBrainzTracks {
         edit.apply()
     }
 
-    /** «Borrar historial de escucha»: the anchors are songs that were played. */
+    /** How many times [clear] ran this session: a search that started before one must not store its answer after it. */
+    @Volatile
+    var clears = 0
+        private set
+
+    /** «Borrar historial de escucha»: the anchors are songs that were played; the queue's copy in memory goes too. */
     fun clear(context: Context) {
+        clears++
         prefs(context).edit().clear().apply()
+        iad1tya.echo.music.playback.AuraOwnState.clearSimilar()
     }
 
     private val client by lazy {

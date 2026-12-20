@@ -102,6 +102,14 @@ internal object AuraOwnState {
             recentArtists.clear()
         }
     }
+
+    /** Row 1712, fresh review: «Borrar historial de escucha» empties the session's similar songs too (each anchor was a song played). */
+    @Synchronized
+    fun clearSimilar() {
+        similarByAnchor.clear()
+        similarFailedAt.clear()
+        songByTrack.clear()
+    }
 }
 
 /**
@@ -234,8 +242,13 @@ private suspend fun MusicService.auraOwnSongs(
                 if (synchronized(AuraOwnState) { anchorKey !in AuraOwnState.similarByAnchor }) {
                     // Row 1712: an answer kept on the phone first; ListenBrainz is asked only for an anchor never answered.
                     val kept = runCatching { ListenBrainzTracks.stored(this@auraOwnSongs, anchorKey) }.getOrNull()
+                    val clearedBefore = ListenBrainzTracks.clears
                     val found = kept ?: ListenBrainzTracks.similarTo(seeds.first(), seedTitle)
-                    if (kept == null && found != null) runCatching { ListenBrainzTracks.store(this@auraOwnSongs, anchorKey, found) }
+                    // Fresh review: never with «Pausar historial de escucha» (the anchor is the song playing), never an empty answer
+                    // (a song too new for ListenBrainz is asked again later), never after «Borrar historial de escucha» ran meanwhile.
+                    if (kept == null && !found.isNullOrEmpty() && ListenBrainzTracks.clears == clearedBefore &&
+                        !dataStore.get(iad1tya.echo.music.constants.PauseListenHistoryKey, false)
+                    ) runCatching { ListenBrainzTracks.store(this@auraOwnSongs, anchorKey, found) }
                     synchronized(AuraOwnState) {
                         if (found == null) AuraOwnState.similarFailedAt[anchorKey] = System.currentTimeMillis()
                         else { AuraOwnState.similarByAnchor[anchorKey] = found; AuraOwnState.similarFailedAt.remove(anchorKey) }
