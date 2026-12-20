@@ -186,7 +186,9 @@ class AudioFocusPolicyTest {
         assertEquals(0.16f, decision.volume!!, 0.0001f)
         assertFalse(decision.pause)
         assertTrue(decision.wasPlayingBeforeLoss)
-        assertFalse(decision.hasAudioFocus)
+        // Row 1714 (owner 2026-12-20): a duck keeps the focus, so a play-state change never asks for it again and leaves the
+        // volume at 20 % (Android does not report our own request's grant).
+        assertTrue(decision.hasAudioFocus)
     }
 
     @Test

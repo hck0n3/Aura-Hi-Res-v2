@@ -316,6 +316,9 @@ class MusicService :
     internal var hasAudioFocus = false
     // Row 1509: the focus duck in force (1 = none), for the old song a manual crossfade keeps sounding. Main thread.
     internal var focusDuckGain = 1f
+
+    /** Row 1714: the player's volume is still the duck's (focus -3) and no GAIN gave it back yet. Player thread. */
+    private var focusVolumeDucked = false
     private var reentrantFocusGain = false
     private var wasPlayingBeforeVolumeMute = false
     private var isPausedByVolumeMute = false
@@ -4682,6 +4685,7 @@ class MusicService :
             player.pause()
         }
         decision.volume?.let { player.volume = it * sleepFadeGain }
+        if (decision.volume != null) focusVolumeDucked = focusChange == AudioFocusPolicy.FOCUS_LOSS_TRANSIENT_CAN_DUCK
         // Owner 2026-12-02 («el volumen se baja un momento y vuelve» on Bluetooth): Android lowers the music under a
         // notification / navigation prompt (focus -3) and gives it back (focus 1). Logged so the shared log tells those
         // dips apart from the audio chain's own; no user data.
@@ -4716,6 +4720,13 @@ class MusicService :
             val result = audioManager.requestAudioFocus(request)
             hasAudioFocus = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
             focusDuckGain = AudioFocusPolicy.duckGainAfterRequest(hasAudioFocus, focusDuckGain) // row 1516
+            // Row 1714: a duck followed by a loss (a call over a navigation prompt) leaves the duck's volume behind; our own request
+            // granted is the focus back, so the volume comes back with it, as a GAIN would give it.
+            if (hasAudioFocus && focusVolumeDucked) {
+                focusVolumeDucked = false
+                player.volume = (if (isMuted.value) 0f else playerVolume.value) * sleepFadeGain
+                Timber.tag(TAG).i("AUDIO_FOCUS duck restored on request")
+            }
             // Registry row 864: with targetSdk 37, Android 17 refuses focus AND silences playback started in the background
             // without a while-in-use foreground service (mode 0 = not in a call). Logged so a silent «playing» shows in app.log.
             if (result == AudioManager.AUDIOFOCUS_REQUEST_FAILED && Build.VERSION.SDK_INT >= 37) {

@@ -110,7 +110,10 @@ object AudioFocusPolicy {
         )
 
         FOCUS_LOSS_TRANSIENT_CAN_DUCK -> Decision(
-            hasAudioFocus = false,
+            // Row 1714 (owner 2026-12-20, «de repente se baja el volumen»): a duck keeps the focus. Marked lost, every play-state
+            // change asked for it again; Android grants that request without telling the listener, so the GAIN that gives the
+            // volume back never came and the music stayed at 20 % (and the request took the voice away from the navigation app).
+            hasAudioFocus = true,
             wasPlayingBeforeLoss = snapshot.playWhenReady || snapshot.wasPlayingBeforeLoss,
             pause = false,
             volume = if (snapshot.isPlaying) {
