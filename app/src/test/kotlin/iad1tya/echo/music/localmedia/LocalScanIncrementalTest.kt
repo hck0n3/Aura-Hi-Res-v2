@@ -170,7 +170,10 @@ class LocalScanIncrementalTest {
     @Test
     fun `a scan nobody asked for never deletes a song it does not see`() {
         val transaction = scanner.substringAfter("database.withTransaction {").substringBefore("pruneLocalAlbums()")
-        assertTrue(transaction.contains("automatic -> missingOnMountedVolumes.filterNot(moved.moves::containsKey)"))
+        // Row 1724 (owner 2026-12-20, «No importarlos nunca»: the voice notes imported before leave on the next scan): besides a moved
+        // song's old row, only a file the scan SAW in a messaging or recordings folder goes — never a song it does not see.
+        assertTrue(transaction.contains("automatic -> missingOnMountedVolumes.filterNot { it in moved.moves || it in notMusic }"))
+        assertTrue(transaction.contains("val notMusic = existingLocalIds.filter(snapshot.notMusicIds::contains).toSet()"))
         val auto = scanner.substringAfter("suspend fun scanAutomatically(").substringBefore("suspend fun usesLocalLibrary(")
         assertTrue(auto.contains("return scanDevice(scanConfig, automatic = true)"))
         assertFalse("never the confirmed removal", auto.contains("removeMissing"))

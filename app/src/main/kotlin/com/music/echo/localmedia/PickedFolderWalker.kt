@@ -88,6 +88,8 @@ internal class PickedFolderWalker(private val context: Context) {
                         if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
                             // Another picked folder is walked as itself: its files keep one id (row 881 repair).
                             if (documentId in otherRoots) continue
+                            // Row 1724: a messaging app's own folder is never walked.
+                            if (NotMusicFolders.isNotMusicDir(name)) continue
                             if (depth + 1 <= MaxDepth) pending.add(documentId to depth + 1) else complete = false
                             continue
                         }

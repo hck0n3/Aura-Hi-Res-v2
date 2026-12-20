@@ -243,7 +243,8 @@ constructor(
             val removedIds = existingLocalIds.filterNot(scannedIdSet::contains)
 
             val videoIdPrefix = "${MediaStore.Video.Media.EXTERNAL_CONTENT_URI}/"
-            val libraryLocalAudio = existingLocalIds.count { !it.startsWith(videoIdPrefix) }
+            // Row 1724 review: a voice note imported before is not music the library would lose.
+            val libraryLocalAudio = existingLocalIds.count { !it.startsWith(videoIdPrefix) && it !in snapshot.notMusicIds }
             if (!removeMissing && refusesEmptyScan(snapshot.tracks.count { !it.isVideo }, libraryLocalAudio)) {
                 throw LocalScanFailedException("scan found no audio", keptSongs = removedIds.size)
             }
@@ -258,21 +259,20 @@ constructor(
             // new row takes its likes, playlist entries, history and play counts before the old row is deleted. A song
             // with several possible matches is never merged and, unless the user confirmed the removal, kept.
             val moved = moveRenamedLocalSongs(missingOnMountedVolumes, snapshot.tracks)
+            // Row 1724: a voice note or a recording imported before leaves the library, even on a scan nobody asked for
+            // (the file itself is never touched): it is never kept as «missing».
+            val notMusic = existingLocalIds.filter(snapshot.notMusicIds::contains).toSet()
             val keptUnconfirmed = when {
                 removeMissing -> emptyList()
                 // Row 881: a scan nobody asked for (app start, a MediaStore change) never deletes a song; only the old
                 // row of a moved song goes, after its data moved to the new one.
-                automatic -> missingOnMountedVolumes.filterNot(moved.moves::containsKey)
+                automatic -> missingOnMountedVolumes.filterNot { it in moved.moves || it in notMusic }
                 else -> missingOnMountedVolumes.filter(moved.ambiguous::contains)
             }
             val removable = missingOnMountedVolumes - keptUnconfirmed.toSet()
             val kept = keptOnVolume + keptUnconfirmed
-            // Row 1724: a voice note or a recording imported before leaves the library, even on a scan nobody asked for
-            // (the file itself is never touched).
-            val notMusic = existingLocalIds.filter(snapshot.notMusicIds::contains).toSet()
-            keptOnAbsentVolume = kept.filterNot(notMusic::contains)
+            keptOnAbsentVolume = kept
             removable.chunked(SqlBatchSize).forEach(::deleteSongsByIds)
-            notMusic.chunked(SqlBatchSize).forEach(::deleteSongsByIds)
 
             val existingSongs = loadSongs(scannedIds)
             val existingArtists = loadArtists(snapshot.artists.map(LocalArtistRecord::id))
@@ -594,7 +594,8 @@ constructor(
                 ?: return null
         }
         // Row 881 (review repair): the language too, so a language change rebuilds the «unknown» names without waiting.
-        val names = "names=${context.getString(R.string.unknown_artist)}|${context.getString(R.string.unknown)}"
+        // Row 1724: the not-music rule's version, so the first automatic scan after it takes the voice notes out.
+        val names = "names=${context.getString(R.string.unknown_artist)}|${context.getString(R.string.unknown)}|notMusic=1"
         return localAutoScanStamp(states, scanConfig, scanConfig.includedTreeUris + names)
     }
 
@@ -929,16 +930,17 @@ constructor(
                     relativePath = cursor.getStringOrNull(relativePathIndex),
                     absolutePath = cursor.getStringOrNull(dataPathIndex),
                 )
+                // Row 1724: a messaging app's voice notes and received audio, or a recording, is not music (checked first, so one
+                // imported before also leaves when its folder is now outside the lists).
+                if (NotMusicFolders.isNotMusic(normalizedFolderPath)) {
+                    notMusicIds += contentUri.toString()
+                    continue
+                }
                 // Include list wins: if the user picked folders, nothing outside them is imported.
                 if (!shouldIncludeFolder(normalizedFolderPath, sanitizedIncludedFolders)) {
                     continue
                 }
                 if (shouldExcludeFolder(normalizedFolderPath, sanitizedExcludedFolders)) {
-                    continue
-                }
-                // Row 1724: a messaging app's voice notes and received audio, or a recording, is not music.
-                if (NotMusicFolders.isNotMusic(normalizedFolderPath)) {
-                    notMusicIds += contentUri.toString()
                     continue
                 }
                 val displayName = cursor.getString(displayNameIndex)
@@ -1284,7 +1286,9 @@ constructor(
                         relativePath = cursor.getStringOrNull(relativePathIndex),
                         absolutePath = cursor.getStringOrNull(dataPathIndex),
                     )
-                    if (shouldIncludeFolder(folder, includedFolders) && !shouldExcludeFolder(folder, excludedFolders)) count++
+                    if (shouldIncludeFolder(folder, includedFolders) && !shouldExcludeFolder(folder, excludedFolders) &&
+                        !NotMusicFolders.isNotMusic(folder)
+                    ) count++
                 }
                 count
             } ?: 0
