@@ -1,8 +1,15 @@
-# Aura Hi-Res v2.0.78-beta1 — La cola de Aura propone sus propias canciones y aprende de tus saltos
+# Aura Hi-Res v2.0.78-beta2 — La cola mantiene su estilo y reconoce el rap cristiano
 
 Sobre la 2.0.77. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Beta 1 — lo nuevo
+## Beta 2 — lo nuevo
+
+- 1. **La cola ya no se desvía de estilo:** si sabe el estilo con el que empezaste, ya no mete canciones de otros estilos para rellenar; busca más de tus artistas y de los parecidos.
+- 2. **Reconoce mejor la música cristiana:** el rap y el urbano cristianos ya no se toman por música secular, y Aura lee también las letras del artista.
+- 3. **La mitad de Aura busca más a fondo:** si ya conoces las canciones más famosas de un artista, Aura busca otras suyas que no hayas oído.
+- 4. **Un registro más completo:** el registro que compartes cuenta de dónde vino cada canción, si la oíste o la saltaste, y cada cuánto se repite un artista, para mejorar la cola con datos reales.
+
+## Beta 1
 
 - 1. **La cola es mitad Aura:** en cada tanda de la cola infinita, la mitad de las canciones las elige Aura según tus gustos y la otra mitad la radio.
 - 2. **Canciones parecidas, no solo artistas:** Aura añade canciones que la gente escucha junto a la que suena.
