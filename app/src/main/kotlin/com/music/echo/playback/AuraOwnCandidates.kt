@@ -61,11 +61,7 @@ internal class AuraOwnStats {
     var heard = 0
     var dropped = 0
     var exhausted = 0
-    var error: String = "-"
-
-    override fun toString() =
-        "related=$related artists=$artists searched=$searched deeper=$deeper found=$found heard=$heard dropped=$dropped " +
-            "exhausted=$exhausted error=$error"
+    var failed = false
 }
 
 /**
@@ -170,11 +166,15 @@ internal suspend fun MusicService.withAuraOwnCandidates(
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        // Row 1721: the kind of failure only (a class name, never a message: it could carry a name).
-        stats.error = e.javaClass.simpleName
+        // Row 1721: that it failed only (the log line carries counts only, AuraCandidatesTest).
+        stats.failed = true
         emptyList()
     }
-    Timber.tag(MusicService.TAG).i("AURA_OWN site=%s own=%d theirs=%d wait=%b %s", site, ours.size, theirs.size, wait, stats)
+    Timber.tag(MusicService.TAG).i(
+        "AURA_OWN site=%s own=%d theirs=%d wait=%b related=%d artists=%d searched=%d deeper=%d found=%d heard=%d dropped=%d exhausted=%d failed=%b",
+        site, ours.size, theirs.size, wait, stats.related, stats.artists, stats.searched, stats.deeper, stats.found, stats.heard,
+        stats.dropped, stats.exhausted, stats.failed,
+    )
     if (ours.isEmpty()) return theirs
     AuraOwnState.markProposed(ours.map { it.mediaId })
     return AuraCandidates.balance(theirs, ours) { it.mediaId }

@@ -31,8 +31,8 @@ class AuraOwnDeeperGuardTest {
 
     @Test
     fun `the log says where the songs were lost, counts and a class name only`() {
-        assertTrue(own.contains("\"AURA_OWN site=%s own=%d theirs=%d wait=%b %s\", site, ours.size, theirs.size, wait, stats)"))
-        assertTrue(own.contains("stats.error = e.javaClass.simpleName"))
+        assertTrue(own.contains("\"AURA_OWN site=%s own=%d theirs=%d wait=%b related=%d artists=%d searched=%d deeper=%d found=%d heard=%d dropped=%d exhausted=%d failed=%b\""))
+        assertTrue(own.contains("stats.failed = true"))
         assertTrue(own.contains("\"related=\$related artists=\$artists searched=\$searched deeper=\$deeper found=\$found heard=\$heard dropped=\$dropped \" +"))
     }
 }

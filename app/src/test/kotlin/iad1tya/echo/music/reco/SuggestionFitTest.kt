@@ -304,7 +304,9 @@ class SuggestionFitTest {
         assertTrue(secular.secular)
         assertTrue("iTunes Christian, MusicBrainz secular: unknown", SuggestionFit.fits(secular, n("Xq", "H")))
         val record = SuggestionFit.Knowledge(itunesArtistGenres = mapOf("h" to "Salsa y Tropical"))
-        assertTrue("the artist's own iTunes record disagrees", SuggestionFit.fits(SuggestionFit.profileOf(neutral, genres, knowledge = record), n("Xq", "H")))
+        // Row 1720 (owner 2026-12-20, «Género de iTunes como pista débil»): an ordinary iTunes genre on the artist's record no longer
+        // outweighs a Christian source — iTunes albums say Christian, so the song is Christian and stays out of a secular list.
+        assertFalse("an ordinary iTunes genre is only a hint", SuggestionFit.fits(SuggestionFit.profileOf(neutral, genres, knowledge = record), n("Xq", "H")))
         val mb = SuggestionFit.Knowledge(musicBrainzFaith = mapOf("m" to true))
         assertFalse("MusicBrainz alone proves it", SuggestionFit.fits(SuggestionFit.profileOf(neutral, genres, knowledge = mb), n("Xq", "M")))
     }
