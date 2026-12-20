@@ -2289,6 +2289,8 @@ private fun AuraPlayerShape(
                         AuraLikeHeartButton(
                             liked = titleRowLiked,
                             downloadFill = heartDownloadFill,
+                            downloaded = download?.state == Download.STATE_COMPLETED,
+                            songId = mediaMetadata?.id,
                             contentDescription = stringResource(R.string.action_like),
                             onClick = { ActionLog.tap(ActionId.PLR_LIKE); playerConnection.toggleLike() },
                             firstTap = true,
@@ -2469,6 +2471,8 @@ private fun AuraPlayerShape(
                     } else AuraLikeHeartButton(
                         liked = titleRowLiked,
                         downloadFill = heartDownloadFill,
+                        downloaded = download?.state == Download.STATE_COMPLETED,
+                        songId = mediaMetadata?.id,
                         contentDescription = stringResource(R.string.action_like),
                         onClick = { ActionLog.tap(ActionId.PLR_LIKE); playerConnection.toggleLike() },
                         firstTap = true,

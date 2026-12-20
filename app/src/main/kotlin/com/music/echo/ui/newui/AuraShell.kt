@@ -1679,6 +1679,8 @@ fun AuraMiniPlayer(
                     AuraLikeHeartButton(
                         liked = songLiked,
                         downloadFill = miniHeartDownloadFill,
+                        downloaded = miniDownload?.state == Download.STATE_COMPLETED,
+                        songId = miniSongId,
                         contentDescription = stringResource(R.string.action_like),
                         onClick = { ActionLog.tap(ActionId.MINI_LIKE); playerConnection.toggleLike() },
                         interactive = gesturesEnabled,

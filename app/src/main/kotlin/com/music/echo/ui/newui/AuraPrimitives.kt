@@ -32,7 +32,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -241,11 +243,11 @@ fun AuraIconButton(
 }
 
 /**
- * Like heart whose fill rises bottom→top with offline download progress.
- *
- * [downloadFill] is 0..1 while a transfer is active (from [DownloadUtil.liveProgress], polled ~500 ms —
- * not per-frame screen sampling). Null when idle: full if [liked], empty otherwise. Does not start a
- * download; registry #519's like→download path is unchanged.
+ * Like heart. Row 1713 (owner 2026-12-20, «cuando toco el corazón quiero que se llene de inmediato, pero cuando la canción esté
+ * descargando o descargada se rellene de otro relleno»): a tap fills it at once in [fillTint] (shown before the like is stored,
+ * until [liked] answers); a second fill in the ink colour ([emptyTint], opaque) rises bottom→top over it with the download's
+ * progress ([downloadFill], 0..1 while a transfer is active, from [DownloadUtil.liveProgress] polled ~500 ms — not per-frame
+ * screen sampling) and covers it whole once [downloaded]. Does not start a download; registry #519's like→download path is unchanged.
  */
 @Composable
 fun AuraLikeHeartButton(
@@ -260,8 +262,15 @@ fun AuraLikeHeartButton(
     enabled: Boolean = true,
     interactive: Boolean = true,
     firstTap: Boolean = false,
+    downloaded: Boolean = false,
+    songId: String? = null,
 ) {
-    val fill = auraLikeHeartFill(liked = liked, downloadFill = downloadFill)
+    // The tap's answer before the like is stored (the store's flow can take a moment): dropped as soon as [liked] or the song changes.
+    var tapped by remember(liked, songId) { mutableStateOf<Boolean?>(null) }
+    val shownLiked = tapped ?: liked
+    val fill = if (shownLiked) 1f else 0f
+    val second = auraLikeHeartSecondFill(downloadFill = downloadFill, downloaded = downloaded)
+    val tappedClick = { tapped = !shownLiked; onClick() }
     val activeFillTint = if (enabled) fillTint else fillTint.copy(alpha = fillTint.alpha * 0.35f)
     val activeEmptyTint = if (enabled) emptyTint else emptyTint.copy(alpha = emptyTint.alpha * 0.35f)
     Box(
@@ -275,14 +284,14 @@ fun AuraLikeHeartButton(
             .then(
                 if (firstTap) {
                     Modifier.auraFirstTap(
-                        action = onClick,
+                        action = tappedClick,
                         enabled = enabled && interactive,
                         contentDescription = contentDescription,
                     )
                 } else {
                     Modifier
                         .auraClickable(
-                            onClick = onClick,
+                            onClick = tappedClick,
                             enabled = enabled && interactive,
                             role = Role.Button,
                             contentDescription = contentDescription,
@@ -322,13 +331,30 @@ fun AuraLikeHeartButton(
                     },
             )
         }
+        if (second > 0f) {
+            // Row 1713: the download's own fill, in the ink colour, over the like's.
+            Icon(
+                imageVector = AuraIcons.HeartFilled,
+                contentDescription = null,
+                tint = activeEmptyTint.copy(alpha = if (enabled) 1f else 0.35f),
+                modifier = Modifier
+                    .size(size)
+                    .drawWithContent {
+                        val contentScope = this
+                        val drawSize = contentScope.size
+                        clipRect(left = 0f, top = drawSize.height * (1f - second), right = drawSize.width, bottom = drawSize.height) {
+                            contentScope.drawContent()
+                        }
+                    },
+            )
+        }
     }
 }
 
-/** Pure: heart fill 0..1 from liked state and optional download progress. */
-internal fun auraLikeHeartFill(liked: Boolean, downloadFill: Float?): Float = when {
+/** Pure, row 1713: the download's fill 0..1 over the like's: the progress while it transfers, whole once downloaded, else none. */
+internal fun auraLikeHeartSecondFill(downloadFill: Float?, downloaded: Boolean): Float = when {
     downloadFill != null -> downloadFill.coerceIn(0f, 1f)
-    liked -> 1f
+    downloaded -> 1f
     else -> 0f
 }
 
