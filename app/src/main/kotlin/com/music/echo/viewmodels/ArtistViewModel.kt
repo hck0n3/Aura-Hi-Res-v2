@@ -1358,9 +1358,11 @@ class ArtistViewModel @Inject constructor(
     // Owner 2026-12-06 (X1): the foot of one of this page's lists of another platform offers its other lists and related artists.
     init {
         viewModelScope.launch {
-            combine(_thisIsTile, _includedInTiles, _artistExtras, _spotifyInfo) { thisIs, includedIn, extras, info ->
+            // Row 1717 (owner 2026-12-20: «no son de acuerdo al contenido»): Spotify's «Se incluye en» lists are other people's lists
+            // the artist appears in, about anything: never his foot's own lists.
+            combine(_thisIsTile, _artistExtras, _spotifyInfo) { thisIs, extras, info ->
                 ExternalListFooter.ArtistContext(
-                    lists = listOfNotNull(thisIs) + includedIn + extras?.playlists.orEmpty(),
+                    lists = listOfNotNull(thisIs) + extras?.playlists.orEmpty(),
                     spotifyRelated = info?.relatedArtists.orEmpty(),
                     appleSimilar = extras?.similarArtists.orEmpty().map { it.title },
                 )

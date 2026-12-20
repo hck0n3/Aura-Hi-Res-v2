@@ -10,6 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.navigation.NavController
 import com.music.innertube.models.PlaylistItem
@@ -18,6 +19,7 @@ import iad1tya.echo.music.LocalDatabase
 import iad1tya.echo.music.R
 import iad1tya.echo.music.constants.DataSaverEnabledKey
 import iad1tya.echo.music.db.entities.Playlist
+import iad1tya.echo.music.reco.FootStyleFit
 import iad1tya.echo.music.utils.RelatedPageCache
 import iad1tya.echo.music.utils.RelatedRelevance
 import iad1tya.echo.music.utils.RelatedShownMemo
@@ -25,6 +27,9 @@ import iad1tya.echo.music.utils.rememberOfflineState
 import iad1tya.echo.music.utils.rememberPreference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -60,6 +65,27 @@ internal object AuraFooterSuggestions {
         synchronized(bySeed) { bySeed[seedVideoId] = items }
         items
     }
+
+    /** Row 1717: the merged answer of these [seeds] ([relatedOf]), kept by the seeds so the shelf comes back as the same list. */
+    private val bySeeds = object : LinkedHashMap<List<String>, List<YTItem>>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<List<String>, List<YTItem>>?) = size > MAX_SEEDS
+    }
+
+    fun cachedOf(seeds: List<String>): List<YTItem>? = synchronized(bySeeds) { bySeeds[seeds] }
+
+    /**
+     * Row 1717 (owner chose «Canciones parecidas»): the related items of the page's [seeds] (its [RelatedRelevance.SEEDS] most credited
+     * artists), merged in turn ([RelatedRelevance.mergeAnswers]). The seeds are read together (the session cache shares and caps the
+     * reads, each kept [RelatedPageCache.TTL_MS]), then each through [related]. Kept only when every seed was answered.
+     */
+    suspend fun relatedOf(seeds: List<String>): List<YTItem> {
+        cachedOf(seeds)?.let { return it }
+        coroutineScope { seeds.filter { cached(it) == null }.map { async { RelatedPageCache.related(it) } }.awaitAll() }
+        val answers = seeds.map { related(it) }
+        val merged = RelatedRelevance.mergeAnswers(answers)
+        if (seeds.all { cached(it) != null }) synchronized(bySeeds) { bySeeds[seeds] = merged }
+        return merged
+    }
 }
 
 /** How long the foot waits for the page's own suggestions before asking YouTube Music for its own. */
@@ -67,10 +93,10 @@ private const val FOOTER_SETTLE_MS = 2_500L
 
 /** Row 1205: a song of the library as the foot sees it (its id and its credited artists). */
 internal fun iad1tya.echo.music.db.entities.Song.asFooterSong() =
-    RelatedRelevance.PageSong(id, artists.map { com.music.innertube.models.Artist(name = it.name, id = it.id) })
+    RelatedRelevance.PageSong(id, artists.map { com.music.innertube.models.Artist(name = it.name, id = it.id) }, title)
 
 /** Row 1205: a YouTube Music song as the foot sees it. */
-internal fun com.music.innertube.models.SongItem.asFooterSong() = RelatedRelevance.PageSong(id, artists)
+internal fun com.music.innertube.models.SongItem.asFooterSong() = RelatedRelevance.PageSong(id, artists, title)
 
 /**
  * Row 1205 (review 1): the page's seed song and artists ([RelatedRelevance.footerPage]), worked out off the main thread and only again
@@ -82,6 +108,7 @@ internal fun com.music.innertube.models.SongItem.asFooterSong() = RelatedRelevan
 @Composable
 internal fun <T> rememberFooterPage(songs: List<T>, asFooterSong: (T) -> RelatedRelevance.PageSong): RelatedRelevance.FooterPage? {
     var page by remember { mutableStateOf<RelatedRelevance.FooterPage?>(null) }
+    val context = LocalContext.current.applicationContext
     // How many songs the current [page] was worked out from (not state: only the effect reads it).
     val walked = remember { intArrayOf(0) }
     val latest by rememberUpdatedState(songs)
@@ -90,7 +117,13 @@ internal fun <T> rememberFooterPage(songs: List<T>, asFooterSong: (T) -> Related
     LaunchedEffect(songs.size, first, last) {
         if (footerPageSettles(walked[0])) delay(FOOTER_PAGE_SETTLE_MS)
         val current = latest
-        page = withContext(Dispatchers.Default) { RelatedRelevance.footerPage(current.map(asFooterSong)) }
+        page = withContext(Dispatchers.Default) {
+            val pageSongs = current.map(asFooterSong)
+            // Row 1717 (owner 2026-12-20, «Filtro de estilo en todos»): the page's style, language and faith, read once per page
+            // (the artists' stored knowledge is on disk), judge everything its foot shows.
+            val profile = withContext(Dispatchers.IO) { FootStyleFit.profileOf(context, pageSongs.map { FootStyleFit.entryOf(it) }) }
+            RelatedRelevance.footerPage(pageSongs) { item -> FootStyleFit.fits(profile, item) }
+        }
         walked[0] = current.size
     }
     return page
@@ -155,18 +188,19 @@ internal fun AuraSuggestedFooter(
     val database = LocalDatabase.current
     val offline = rememberOfflineState().offline
     val dataSaver by rememberPreference(DataSaverEnabledKey, false)
-    val seedSongId = footerPage?.seed
-    var online by remember(seedSongId) {
-        mutableStateOf(seedSongId?.let { AuraFooterSuggestions.cached(it) }.orEmpty())
+    // Row 1717: the songs of the page's most credited artists, not one song.
+    val seeds = footerPage?.seeds.orEmpty()
+    var online by remember(seeds) {
+        mutableStateOf(AuraFooterSuggestions.cachedOf(seeds).orEmpty())
     }
-    val fetch = withOnline && seedSongId != null && !offline && !dataSaver
-    LaunchedEffect(seedSongId, fetch) {
-        if (!fetch || seedSongId == null) return@LaunchedEffect
+    val fetch = withOnline && seeds.isNotEmpty() && !offline && !dataSaver
+    LaunchedEffect(seeds, fetch) {
+        if (!fetch) return@LaunchedEffect
         // The page's own suggestion shelves are still arriving when its foot first shows: a short wait lets them land, and
         // [withOnline] turning false cancels this before any request (no shelf that appears and then vanishes).
-        if (AuraFooterSuggestions.cached(seedSongId) == null) delay(FOOTER_SETTLE_MS)
+        if (AuraFooterSuggestions.cachedOf(seeds) == null) delay(FOOTER_SETTLE_MS)
         online = try {
-            withContext(Dispatchers.IO) { AuraFooterSuggestions.related(seedSongId) }
+            withContext(Dispatchers.IO) { AuraFooterSuggestions.relatedOf(seeds) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

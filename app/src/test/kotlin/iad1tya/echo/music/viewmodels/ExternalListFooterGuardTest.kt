@@ -97,7 +97,8 @@ class ExternalListFooterGuardTest {
     @Test
     fun `975 - the artist page hands its lists over, and the foot reads one request at a time only while shown`() {
         val artist = main("viewmodels/ArtistViewModel.kt")
-        assertTrue(artist.contains("lists = listOfNotNull(thisIs) + includedIn + extras?.playlists.orEmpty(),"))
+        // Row 1717 (owner 2026-12-20): Spotify's «Se incluye en» lists (other people's lists) are no longer the artist's own.
+        assertTrue(artist.contains("lists = listOfNotNull(thisIs) + extras?.playlists.orEmpty(),"))
         assertTrue(artist.contains(".distinctUntilChanged().collect { ExternalListFooter.registerArtist(artistId, it) }"))
         val items = main("viewmodels/ArtistItemsViewModel.kt")
         assertTrue(items.contains("footer?.shown?.value = shown"))

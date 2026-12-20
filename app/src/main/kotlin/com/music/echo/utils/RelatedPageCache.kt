@@ -145,7 +145,8 @@ object RelatedShownMemo {
     /** Works it out ([RelatedRelevance.footerItems], off the main thread) unless already kept, and keeps it. */
     fun filter(related: List<YTItem>, page: RelatedRelevance.FooterPage, excludeIds: Set<String>, max: Int): List<YTItem> {
         get(related, page, excludeIds, max)?.let { return it }
-        val result = RelatedRelevance.footerItems(related.filterNot { it.id in excludeIds }, page.anchors, max)
+        // Row 1717: and the page's style filter ([RelatedRelevance.FooterPage.keep]).
+        val result = RelatedRelevance.footerItems(related.filterNot { it.id in excludeIds }, page.anchors, max, page.keep)
         synchronized(this) { shown[Key(related, page, excludeIds, max)] = result }
         return result
     }

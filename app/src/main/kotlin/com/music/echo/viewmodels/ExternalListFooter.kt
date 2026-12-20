@@ -7,6 +7,8 @@ import com.music.innertube.models.ArtistItem
 import com.music.innertube.models.PlaylistItem
 import com.music.innertube.models.SongItem
 import iad1tya.echo.music.db.MusicDatabase
+import iad1tya.echo.music.reco.FootStyleFit
+import iad1tya.echo.music.reco.SuggestionFit
 import iad1tya.echo.music.spotify.Spotify
 import iad1tya.echo.music.spotify.SpotifyArtistInfo
 import iad1tya.echo.music.ui.screens.artist.ArtistDiscography
@@ -14,6 +16,7 @@ import iad1tya.echo.music.ui.screens.artist.ArtistExtraSources
 import iad1tya.echo.music.ui.screens.artist.ArtistLists
 import iad1tya.echo.music.ui.screens.artist.ArtistThisIs
 import iad1tya.echo.music.utils.AppleMusicArtistPage
+import iad1tya.echo.music.utils.ArtistSyncPolicy
 import iad1tya.echo.music.utils.ArtistPhotoByName
 import iad1tya.echo.music.utils.NetworkState
 import iad1tya.echo.music.utils.PhotoRetryGate
@@ -150,13 +153,19 @@ class ExternalListFooter internal constructor(
         val key = key ?: return loadCreatorLists()
         val spotify = isSpotify(key.kind)
         val artist = artistId?.let { synchronized(artistContexts) { artistContexts[it] } } ?: return
-        val own = ownListsOf(artist.lists, key)
+        // Row 1717 (owner 2026-12-20: «no son de acuerdo al contenido»; chose «Spotify/Apple: según su contenido»): the artist the list
+        // was opened from speaks for it only when the list is about him; otherwise the foot falls back to the page's own suggestions.
+        val songs = loadedSongs.orEmpty()
+        if (!listIsAboutArtist(artistId ?: return, songs)) return
+        // Row 1717 («Filtro de estilo en todos»): nothing of another style, language or faith than the list's.
+        val profile = FootStyleFit.profileOf(context, songs.mapNotNull { FootStyleFit.entryOf(it) })
+        val own = ownListsOf(artist.lists, key).filter { FootStyleFit.fits(profile, it) }
         _state.update { it.copy(ownLists = own) }
         val seen = own.mapNotNullTo(hashSetOf(key.value)) { ArtistLists.keyOf(it)?.value }
         if (spotify) {
-            for (related in artist.spotifyRelated.take(RELATED_ARTISTS)) add(seen, spotifyThisIsOf(related))
+            for (related in artist.spotifyRelated.take(RELATED_ARTISTS)) add(seen, spotifyThisIsOf(related), profile)
         } else {
-            for (name in artist.appleSimilar.take(RELATED_ARTISTS)) add(seen, appleListOf(name))
+            for (name in artist.appleSimilar.take(RELATED_ARTISTS)) add(seen, appleListOf(name), profile)
         }
     }
 
@@ -173,8 +182,9 @@ class ExternalListFooter internal constructor(
         _state.update { it.copy(ownLists = creatorListsOf(lists, youTubeListId)) }
     }
 
-    private fun add(seen: MutableSet<String>, tile: PlaylistItem?) {
+    private fun add(seen: MutableSet<String>, tile: PlaylistItem?, profile: SuggestionFit.Profile?) {
         val value = tile?.let { ArtistLists.keyOf(it)?.value } ?: return
+        if (!FootStyleFit.fits(profile, tile)) return
         if (!seen.add(value)) return
         _state.update { it.copy(otherLists = it.otherLists + tile) }
     }
@@ -238,6 +248,20 @@ class ExternalListFooter internal constructor(
                 oldestFirst.next()
                 oldestFirst.remove()
             }
+        }
+
+        /** Row 1717: the share of a list's songs that must credit the artist it was opened from for his lists to stand for it. */
+        internal const val ABOUT_ARTIST_SHARE = 0.3
+
+        /**
+         * Row 1717: [songs] are about [artistId] — at least [ABOUT_ARTIST_SHARE] of them credit his channel (any spelling of it,
+         * [ArtistSyncPolicy.channelKey]). A list of other artists opened from his page («Se incluye en») is not about him. Pure.
+         */
+        internal fun listIsAboutArtist(artistId: String, songs: List<SongItem>): Boolean {
+            if (songs.isEmpty()) return false
+            val channel = ArtistSyncPolicy.channelKey(artistId)
+            val credited = songs.count { song -> song.artists.any { a -> a.id?.let(ArtistSyncPolicy::channelKey) == channel } }
+            return credited >= ABOUT_ARTIST_SHARE * songs.size
         }
 
         internal fun isSpotify(kind: ArtistLists.Kind): Boolean =

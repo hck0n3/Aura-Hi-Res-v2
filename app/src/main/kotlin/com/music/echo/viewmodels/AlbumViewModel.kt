@@ -21,6 +21,7 @@ import com.music.innertube.pages.ArtistSection
 import iad1tya.echo.music.ui.newui.isArtistGuestSectionTitle
 import iad1tya.echo.music.utils.ArtistPageCache
 import iad1tya.echo.music.utils.RelatedRelevance
+import iad1tya.echo.music.reco.FootStyleFit
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -474,7 +475,17 @@ constructor(
                     val singleArtist = albumArtists?.size == 1
                     if (firstArtistId != null) {
                         val thisAlbum = it.album
+                        val pageSongs = it.songs
                         viewModelScope.launch(Dispatchers.IO) {
+                            // Row 1717 (owner 2026-12-20; chose «Álbum: "Aparece en" filtrado»): the album's artists and style judge
+                            // its «Aparece en», worked out once (the stored songs when the page came without them).
+                            val songs = pageSongs.map { song -> RelatedRelevance.PageSong(song.id, song.artists, song.title) }.ifEmpty {
+                                database.albumWithSongs(albumId).first()?.songs.orEmpty().map { song ->
+                                    RelatedRelevance.PageSong(song.id, song.artists.map { a -> com.music.innertube.models.Artist(a.name, a.id) }, song.title)
+                                }
+                            }
+                            val anchors = RelatedRelevance.anchorsOf(songs + RelatedRelevance.PageSong("", albumArtists.orEmpty()))
+                            val profile = FootStyleFit.profileOf(context, songs.map { song -> FootStyleFit.entryOf(song) })
                             fun show(artistPage: com.music.innertube.pages.ArtistPage) {
                                 shownArtistPage.value = firstArtistId to artistPage
                                 moreFromArtist.value = AlbumMoreFromArtist.releases(
@@ -496,6 +507,7 @@ constructor(
                                     .flatMap { section -> section.items }
                                     .filterIsInstance<PlaylistItem>()
                                     .distinctBy { playlist -> playlist.id }
+                                    .filter { playlist -> FootStyleFit.appearsOnKeeps(playlist, anchors, profile) }
                                     .take(12)
                                     .toList()
                                 val similar = artistPage.sections.asSequence()

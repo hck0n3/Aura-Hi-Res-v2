@@ -15,11 +15,20 @@ import java.util.Locale
  * may show: only what is tied to the page's own artists; nothing rather than something unrelated. Pure, tested on the JVM.
  */
 object RelatedRelevance {
-    /** A song of the page: its id and its credited artists ([Artist.id] may be null). */
-    data class PageSong(val id: String, val artists: List<Artist>)
+    /** A song of the page: its id and its credited artists ([Artist.id] may be null); [title]: its own words (row 1717). */
+    data class PageSong(val id: String, val artists: List<Artist>, val title: String = "")
 
-    /** What a page's foot needs of its songs, worked out once: the song to ask about ([seed], null: none) and its [anchors]. */
-    class FooterPage(val seed: String?, val anchors: Anchors)
+    /**
+     * What a page's foot needs of its songs, worked out once: the song to ask about ([seed], null: none) and its [anchors].
+     * Row 1717 (owner 2026-12-20: «veo que no son de acuerdo al contenido»): [seeds], the songs asked about (the first of the page's
+     * [SEEDS] most credited artists, [seed] first), and [keep], the page's style filter (false: plainly another style, language or faith).
+     */
+    class FooterPage(
+        val seed: String?,
+        val anchors: Anchors,
+        val seeds: List<String> = listOfNotNull(seed),
+        val keep: (YTItem) -> Boolean = { true },
+    )
 
     /**
      * The page's artists: their channel ids and their [nameKeys]. [lead]: the name keys of the page's most credited artist (the one
@@ -177,8 +186,41 @@ object RelatedRelevance {
         return Anchors(ids, names, lead)
     }
 
-    /** [seedOf] and [anchorsOf] at once (off the main thread: a long list costs a pass over all its artists). */
-    fun footerPage(songs: List<PageSong>): FooterPage = FooterPage(seedOf(songs), anchorsOf(songs))
+    /** [seedOf] and [anchorsOf] at once (off the main thread: a long list costs a pass over all its artists). Row 1717: [seedsOf], [keep]. */
+    fun footerPage(songs: List<PageSong>, keep: (YTItem) -> Boolean = { true }): FooterPage =
+        FooterPage(seedOf(songs), anchorsOf(songs), seedsOf(songs), keep)
+
+    /** Row 1717: how many of the page's most credited artists the foot asks about. */
+    const val SEEDS = 3
+
+    /**
+     * Row 1717 (owner chose «Canciones parecidas»): the songs whose «related» stand for the page: the first song (in page order) of each
+     * of its [max] most credited artists, most credited first (so the first is [seedOf]'s), each song once. Empty: none can be asked about.
+     */
+    fun seedsOf(songs: List<PageSong>, max: Int = SEEDS): List<String> {
+        val asked = songs.filter { VIDEO_ID.matches(it.id) }
+        if (asked.isEmpty()) return emptyList()
+        val credits = LinkedHashMap<String, Int>()
+        for (song in asked) for (key in song.artists.mapNotNull(::artistKey).distinct()) credits[key] = (credits[key] ?: 0) + 1
+        if (credits.isEmpty()) return listOf(asked.first().id)
+        val chosen = LinkedHashSet<String>()
+        // sortedByDescending is stable: a tie keeps the first credited artist ahead, as [leadKey] does.
+        for (key in credits.entries.sortedByDescending { it.value }.take(max).map { it.key }) {
+            asked.firstOrNull { song -> song.id !in chosen && song.artists.any { artistKey(it) == key } }?.let { chosen.add(it.id) }
+        }
+        return chosen.toList()
+    }
+
+    /**
+     * Row 1717: the «related» answers of several seeds as one: taken in turn (the first item of each, then the second…), so no seed
+     * fills the shelf alone, each item once.
+     */
+    fun mergeAnswers(answers: List<List<YTItem>>): List<YTItem> {
+        val merged = LinkedHashMap<String, YTItem>()
+        val longest = answers.maxOfOrNull { it.size } ?: 0
+        for (i in 0 until longest) for (answer in answers) answer.getOrNull(i)?.let { merged.putIfAbsent(it.id, it) }
+        return merged.values.toList()
+    }
 
     /**
      * The song whose YouTube Music «related» stands for the page: the first song (in page order) of its most credited artist, so a
@@ -207,9 +249,10 @@ object RelatedRelevance {
      * What a «related» answer ([related]: lists, albums, artists, songs) may show on a page with these [anchors]: the similar artists it
      * brings; albums and songs by the page's artists or by those similar artists; lists whose author is one of them, or whose title
      * names one of them — a one-word common name («Love», «Queen») only together with a second one, unless it is the page's lead
-     * artist ([Anchors.lead]). Generic lists («Éxitos de hoy», mixes of other genres) are dropped.
+     * artist ([Anchors.lead]). Generic lists («Éxitos de hoy», mixes of other genres) are dropped. Row 1717: and only what [keep]
+     * (the page's style filter) keeps.
      */
-    fun footerItems(related: List<YTItem>, anchors: Anchors, max: Int): List<YTItem> {
+    fun footerItems(related: List<YTItem>, anchors: Anchors, max: Int, keep: (YTItem) -> Boolean = { true }): List<YTItem> {
         // Review 4: the similar artists are anchors of their own; the page's set is never copied.
         val similar = related.filterIsInstance<ArtistItem>()
         val near = Anchors(
@@ -227,9 +270,18 @@ object RelatedRelevance {
                     found.any { !weak(it) || it in anchors.lead } || found.size >= 2
                 }
                 else -> false
-            }
+            } && keep(item)
         }.distinctBy { it.id }.take(max)
     }
+
+    /**
+     * Row 1717 (owner 2026-12-20): a list that names one of the page's artists: its author is one of them, or its title names one —
+     * a one-word common name only together with a second one, unless it is the page's lead artist (the same rule as [footerItems]).
+     */
+    fun namesPageArtist(list: PlaylistItem, anchors: Anchors): Boolean =
+        list.author?.let(anchors::matches) == true || anchors.namesIn(fold(list.title)).let { found ->
+            found.any { !weak(it) || it in anchors.lead } || found.size >= 2
+        }
 
     /**
      * An album page's «Más para escuchar»: only the releases of the album's own [albumArtists]. YouTube Music's «Releases for you»

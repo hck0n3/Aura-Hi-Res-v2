@@ -405,9 +405,12 @@ class RelatedRelevanceTest {
         val footer = main("ui/newui/AuraSuggestedFooter.kt")
         // Review 1: the page's seed and artists are worked out off the main thread, again only when the list's length or ends change.
         assertTrue(footer.contains("LaunchedEffect(songs.size, first, last) {"))
-        assertTrue(footer.contains("page = withContext(Dispatchers.Default) { RelatedRelevance.footerPage(current.map(asFooterSong)) }"))
+        // Row 1717 (owner 2026-12-20): the page and its style filter are worked out together, off the main thread.
+        assertTrue(footer.contains("page = withContext(Dispatchers.Default) {\n            val pageSongs = current.map(asFooterSong)"))
+        assertTrue(footer.contains("RelatedRelevance.footerPage(pageSongs) { item -> FootStyleFit.fits(profile, item) }"))
         assertTrue(footer.contains("?: withContext(Dispatchers.Default) { RelatedShownMemo.filter(related, page, excludeIds, max) }"))
-        assertTrue(footer.contains("val seedSongId = footerPage?.seed"))
+        // Row 1717 (owner 2026-12-20): the songs of the page's most credited artists, not one song.
+        assertTrue(footer.contains("val seeds = footerPage?.seeds.orEmpty()"))
         assertTrue(footer.contains("items = rememberRelatedForPage(online, footerPage, AuraFooterSuggestions.MAX_ITEMS, excludeIds),"))
         // One request per seed and session, as before (row 1082): the answer is kept whole, the page filters it.
         assertTrue(footer.contains("synchronized(bySeed) { bySeed[seedVideoId] = items }"))
