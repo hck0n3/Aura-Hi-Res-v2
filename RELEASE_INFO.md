@@ -19,3 +19,7 @@ Sobre la 2.0.77. Se instala encima, sin desinstalar nada, y conserva tus datos y
 - 13. **El corazón responde al instante:** se llena en cuanto lo tocas, y la descarga se ve como un segundo relleno que sube por encima.
 - 14. **El volumen ya no se queda bajo:** cuando un aviso o el GPS bajan la música, vuelve a su nivel al terminar.
 - 15. **Sin cortes al dar me gusta:** la canción que suena se guarda al terminar, así la descarga no corta el sonido por Bluetooth.
+- 16. **Las canciones empiezan antes:** se acabaron las esperas de hasta 13 segundos al tocar una canción.
+- 17. **Los álbumes abren más rápido:** muchos se cargan con una sola consulta, y con la red colgada sale «Reintentar» en vez de esperar sin fin.
+- 18. **Sugerencias al final de las listas de Spotify y Apple Music:** aparecen en cuanto llegas abajo, sin esperar a que cargue toda la lista.
+- 19. **Sugerencias que van con la lista:** lo que sale al final de una lista o un álbum es de su mismo estilo, y no listas cualquiera.
