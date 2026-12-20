@@ -211,15 +211,28 @@ private suspend fun MusicService.auraOwnSongs(
     var related = withContext(Dispatchers.IO) { related() }
     // The similar artists missing are asked on the service's scope: a batch that stops waiting never cuts an answer short
     // (a cut one would be stored as a failure for the session, as the gate's own lookup avoids).
+    var waited = false
+    var timedOut = false
     if (network) {
         val ask = scope.launch(Dispatchers.IO + SilentHandler) {
             runCatching { DeezerRelated.ensure(this@auraOwnSongs, relatedSeeds) }
             runCatching { ListenBrainzSimilar.ensure(this@auraOwnSongs, relatedSeeds) }
         }
         if (related.isEmpty() && wait) {
-            withTimeoutOrNull(RELATED_WAIT_MS) { ask.join() }
+            waited = true
+            timedOut = withTimeoutOrNull(RELATED_WAIT_MS) { ask.join() } == null
             related = withContext(Dispatchers.IO) { related() }
         }
+    }
+    // Owner 2026-12-20 (registro29, «Medir por qué Aura no encuentra parecidos»): per source, how many seed artists have an answer,
+    // an empty answer, a recent failure, a request on its way or none yet (answered/empty/failed/asking/unasked). Counts only.
+    runCatching {
+        val (dz, lb) = withContext(Dispatchers.IO) { DeezerRelated.status(this@auraOwnSongs, relatedSeeds) to ListenBrainzSimilar.status(this@auraOwnSongs, relatedSeeds) }
+        Timber.tag(MusicService.TAG).i(
+            "AURA_RELATED seeds=%d anchored=%b network=%b waited=%b timedOut=%b related=%d dz=%s lb=%s",
+            relatedSeeds.size, radioAnchorId != null, network, waited, timedOut, related.size,
+            dz, lb,
+        )
     }
     val disliked = runCatching { dislikeStore.snapshot() }.getOrDefault(iad1tya.echo.music.dislike.DislikeStore.Disliked())
     val dislikedNames = if (disliked.artists.isEmpty()) emptySet() else runCatching {

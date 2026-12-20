@@ -8082,6 +8082,16 @@ class MusicService :
             else mi.metadata?.let { NoRepeatKey.of(it.title, it.artists.firstOrNull()?.name) }
             val freshKey = k == null || batchKeys.add(k)
             freshId && freshKey
+        }.let { list ->
+            // Owner 2026-12-20 (registro29: 8 songs of one artist in a row from one batch): the infinite queue's own batches keep at most
+            // ArtistSpacing.MAX_PER_ARTIST songs per primary artist; the artists of the list he chose and a one-artist request are not capped.
+            if (!strictNoRepeat || keepOrder || usePattern || artistLock != null) list else {
+                val exempt = ctxProfile?.artistSet.orEmpty()
+                val capped = ArtistSpacing.capPerArtist(list, { mi -> mi.metadata?.artists?.firstOrNull()?.name }, exempt = exempt)
+                // Counts only (AGENTS.md rule 4).
+                if (capped.size != list.size) Timber.tag(TAG).i("QUEUE_ARTIST_CAP dropped=%d of %d", list.size - capped.size, list.size)
+                capped
+            }
         }
         val shaped = if (usePattern && patternLane != null && patternContextArtist != null && ctxProfile != null) {
             // The pattern does its own artist spacing inside each lane (same 2-slot window), so the generic
