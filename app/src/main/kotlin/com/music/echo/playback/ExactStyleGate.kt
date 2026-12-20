@@ -1082,6 +1082,9 @@ internal suspend fun MusicService.exactStyleFilter(
     }
 
     val all = ArrayList(items)
+    // Row 1723 review: songs the strict style keeps although their style is unproven — the start's own fill, and what a second
+    // opinion (the AI's, or the local one's reasons) kept.
+    val startFill = HashSet<String>()
     fun outsideEra(i: Int): Boolean {
         val era = contextEra ?: return false
         val mi = all[i]
@@ -1189,7 +1192,10 @@ internal suspend fun MusicService.exactStyleFilter(
         // de relleno», row 440 b): the context's own artists and the artists next to them, before any weaker step.
         // Row 1723: with the start's style known the unproven filler no longer stays, so its artists and their neighbours are asked too.
         if (exactCount() < minMatches && (lane.extra || lane.stylesKnown)) {
+            val start = all.size
             fetched += admit(laneFillPage(seedArtists) { relatedOk(it) }, fromSearch = false, impliedStyle = null)
+            // Row 1723 review: the start's artists and their neighbours this fill brought are the start's, not drift.
+            for (k in start until all.size) startFill.add(all[k].mediaId)
         }
     }
     // Owner 2026-12-14 («después de casi 10 canciones cambia a otro género»): see [iad1tya.echo.music.reco.NearArtists]. Only
@@ -1275,6 +1281,7 @@ internal suspend fun MusicService.exactStyleFilter(
             val remaining = judged.indices.count { i ->
                 i !in localDrop && all[i].mediaId !in heardInBatch && ContextLane.tier(lane, judged[i].candidate) != null
             }
+            doubtful.filter { it !in weak }.forEach { i -> startFill.add(all[i].mediaId) }
             if (localDrop.isNotEmpty() && remaining >= enoughLocal) {
                 localDrop.forEach { i -> judged[i] = Judged(StyleContinuity.Verdict.OFF, judged[i].candidate.copy(verdict = StyleContinuity.Verdict.OFF)) }
                 Timber.tag(TAG).i("STYLE_GATE %s: local second opinion asked=%d dropped=%d", site, doubtful.size, localDrop.size)
@@ -1283,6 +1290,7 @@ internal suspend fun MusicService.exactStyleFilter(
         }
         var dropped = 0
         doubtful.forEachIndexed { n, i ->
+            if (n in kept) startFill.add(all[i].mediaId)
             if (n !in kept) {
                 judged[i] = Judged(StyleContinuity.Verdict.OFF, judged[i].candidate.copy(verdict = StyleContinuity.Verdict.OFF))
                 dropped++
@@ -1313,9 +1321,17 @@ internal suspend fun MusicService.exactStyleFilter(
         enough,
     )
     // Row 1723 (owner 2026-12-20: «la cola si o si se termina desviando»): with the starting style known, no style-unproven filler.
-    val strictStyle = lane.stylesKnown && !styleFree && !languageOnly
+    // Review: a correction by hand only takes out what is now OFF (it never empties the queue already there).
+    val strictStyle = lane.stylesKnown && !styleFree && !languageOnly && site != "override"
+    // Review: the style's own step, not the era's (a proven style out of the era is still the style).
+    val styleTierById = HashMap<String, Int?>()
+    all.forEachIndexed { i, mi -> styleTierById[mi.mediaId] = styleTiers.getOrNull(i) }
+    fun fromStart(mi: MediaItem) =
+        mi.mediaId in startFill || mi.trackText().artists.any { it.trim().lowercase() in ownArtists } || isNear(mi)
     val chosen = if (!strictStyle) capped else ContextLane.keepStyle(
-        capped, { tierById[it.mediaId] }, { mi -> mi.trackText().artists.any { it.trim().lowercase() in ownArtists } || isNear(mi) },
+        capped, { styleTierById[it.mediaId] }, ::fromStart,
+        // Review: with nothing proven, the start's artists come back before any stranger.
+        spare = all.filter { mi -> styleTierById[mi.mediaId] != null && fromStart(mi) && mi !in capped },
     ).also { if (it.size != capped.size) Timber.tag(TAG).i("STYLE_GATE %s: strict style dropped=%d", site, capped.size - it.size) }
     // With no style named, the family alone let every style of it in: the seed's neighbours stand in for the style. Not on a
     // shaped artist-radio page, the automix nor an override (they keep what they are given); a heard song never counts.

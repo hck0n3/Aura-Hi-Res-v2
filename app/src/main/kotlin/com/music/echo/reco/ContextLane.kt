@@ -376,11 +376,14 @@ object ContextLane {
     /**
      * Row 1723 (owner 2026-12-20: «la cola si o si se termina desviando»; chose «más estricta + buscar más»): with the starting style
      * KNOWN, the style-unproven filler [capUnproven] let in (tiers 2-3, «just so the queue is not empty») dragged the queue batch by
-     * batch. Now only proven songs (tiers 0-1) and songs of the start's own artists or their neighbours ([fromStart]) stay. Only when
-     * nothing at all would stay is [kept] returned whole, so the queue never runs dry. Pure.
+     * batch. Now only proven songs (tiers 0-1) and songs of the start's own artists or their neighbours ([fromStart]) stay. With none
+     * of them, other candidates of the start's artists ([spare], as many as [kept] had) come before any stranger; only when there is
+     * nothing of the start at all is [kept] returned whole, so the queue never runs dry. Pure.
      */
-    fun <T> keepStyle(kept: List<T>, tierOf: (T) -> Int?, fromStart: (T) -> Boolean): List<T> =
-        kept.filter { (tierOf(it) ?: 0) <= 1 || fromStart(it) }.ifEmpty { kept }
+    fun <T> keepStyle(kept: List<T>, tierOf: (T) -> Int?, fromStart: (T) -> Boolean, spare: List<T> = emptyList()): List<T> =
+        kept.filter { (tierOf(it) ?: 0) <= 1 || fromStart(it) }
+            .ifEmpty { spare.filter(fromStart).take(kept.size.coerceAtLeast(1)) }
+            .ifEmpty { kept }
 
     /**
      * Owner 2026-12-05 («la cola infinita… cuando actúa sin IA, quiero que actúe como si estuviera activa la IA»): which of the

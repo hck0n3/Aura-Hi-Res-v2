@@ -22,14 +22,22 @@ class KeepStyleTest {
     fun `the queue never runs dry`() {
         assertEquals(listOf("filler", "stranger"), keep(listOf("filler", "stranger")))
         assertEquals(emptyList<String>(), keep(emptyList()))
+        // Review: with nothing proven, the start's other songs come before the strangers.
+        assertEquals(
+            listOf("startArtist"),
+            ContextLane.keepStyle(listOf("filler", "stranger"), { tier[it] }, { it == "startArtist" }, spare = listOf("other", "startArtist")),
+        )
     }
 
     @Test
     fun `wired into the live gate after the filler cap, and the start's artists are searched`() {
         val root = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "app/src/main").isDirectory }
         val gate = File(root, "app/src/main/kotlin/com/music/echo/playback/ExactStyleGate.kt").readText()
-        assertTrue(gate.contains("val strictStyle = lane.stylesKnown && !styleFree && !languageOnly"))
+        assertTrue(gate.contains("val strictStyle = lane.stylesKnown && !styleFree && !languageOnly && site != \"override\""))
+        assertTrue(gate.contains("capped, { styleTierById[it.mediaId] }, ::fromStart,"))
+        assertTrue(gate.contains("if (n in kept) startFill.add(all[i].mediaId)"))
         assertTrue(gate.contains("val chosen = if (!strictStyle) capped else ContextLane.keepStyle("))
+        assertTrue(gate.contains("for (k in start until all.size) startFill.add(all[k].mediaId)"))
         assertTrue(gate.contains("if (exactCount() < minMatches && (lane.extra || lane.stylesKnown)) {"))
     }
 }
