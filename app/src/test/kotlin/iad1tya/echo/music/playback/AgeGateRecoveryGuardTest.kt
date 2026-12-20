@@ -62,7 +62,7 @@ class AgeGateRecoveryGuardTest {
         assertTrue(block.contains("val lateGate = !ageShaped && !preferVideo && AgeGateChain.isRetryShaped(mainStatus)"))
         // fresh review: after every other client, never the account WEB_REMIX step, never the song's verdict
         assertTrue(src.contains("val orderedSlots = baseOrderedSlots + List(lateGateSteps.size) { LATE_GATE_SLOT }"))
-        assertTrue(src.contains("val lateGateSteps = if (lateGate) AgeGateChain.retryOrder(isLoggedIn) else emptyList()"))
+        assertTrue(src.contains("val lateGateSteps = if (lateGate && !isPrivateTrack) AgeGateChain.retryOrder(isLoggedIn) else emptyList()"))
         assertTrue(src.contains("if (lateSlot) simpMusicPlayerResponse = verdictBeforeMain"))
         assertTrue(src.contains("lastSlotWasLastResort = lastResortSlot || lateSlot"))
         val recovery = file("app/src/main/kotlin/com/music/echo/playback/PlaybackErrorRecovery.kt")

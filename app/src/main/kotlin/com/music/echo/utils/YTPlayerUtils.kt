@@ -1403,9 +1403,10 @@ object YTPlayerUtils {
         } else clientSlots
         val mainMovedLast = baseOrderedSlots !== clientSlots
         // Row 1709: after a generic refusal, the age chain's clients as extra last resorts, one slot per step, after all the others.
-        val lateGateSteps = if (lateGate) AgeGateChain.retryOrder(isLoggedIn) else emptyList()
+        // Second fresh review: never for a private upload, whose link is returned unchecked (row 1544).
+        val lateGateSteps = if (lateGate && !isPrivateTrack) AgeGateChain.retryOrder(isLoggedIn) else emptyList()
         val orderedSlots = baseOrderedSlots + List(lateGateSteps.size) { LATE_GATE_SLOT }
-        if (lateGate) gateSteps.addAll(lateGateSteps)
+        gateSteps.addAll(lateGateSteps)
 
         for ((slot, clientIndex) in orderedSlots.withIndex()) {
             // Row 1709: a late slot runs the next chain step and is then read like the main slot with that client's answer (the main
