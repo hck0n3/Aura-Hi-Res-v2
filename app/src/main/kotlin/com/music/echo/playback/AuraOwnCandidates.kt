@@ -203,7 +203,8 @@ private suspend fun MusicService.auraOwnSongs(
         iad1tya.echo.music.reco.ArtistFaith.stored(this, genres) to iad1tya.echo.music.reco.ArtistTagStyles.christianSnapshot(this)
     }.getOrNull()
     val christianSeeds = faith?.let { (sources, lastFm) -> christianPlayedArtists(sources, lastFm).take(CHRISTIAN_FILL_SEEDS).map { it.first.trim() } }.orEmpty()
-    val relatedSeeds = (seeds + christianSeeds).distinctBy { it.lowercase() }
+    // Review: the Christian artists' neighbours first.
+    val relatedSeeds = (christianSeeds + seeds).distinctBy { it.lowercase() }
     fun related(): List<String> =
         (DeezerRelated.relatedOrdered(this, relatedSeeds) + ListenBrainzSimilar.relatedOrdered(this, relatedSeeds))
             .map { it.trim().lowercase() }.distinct()
@@ -236,9 +237,11 @@ private suspend fun MusicService.auraOwnSongs(
         // Counts only (AGENTS.md rule 4).
         Timber.tag(MusicService.TAG).i("AURA_OWN_FAITH christian=true extraSeeds=%d secularSkipped=%d of %d", christianSeeds.size, secular.size, related.size)
     }
+    // Review: in a Christian queue the artists proven Christian come first (the order is kept otherwise).
+    if (faith != null) related = related.sortedByDescending { name -> iad1tya.echo.music.reco.ArtistFaith.of(faith.first, faith.second, name) == true }
     val artists = AuraCandidates.pickArtists(
         related = related.filter { it !in worn }.ifEmpty { related },
-        seeds = relatedSeeds,
+        seeds = seeds,
         weight = { name -> profile?.artistWeight(name) ?: 0.0 },
         recent = recent,
         count = AuraCandidates.artistsFor(target),

@@ -24,6 +24,10 @@ class UserFaithWiringGuardTest {
             .contains("iad1tya.echo.music.reco.UserFaith.forget(this@clearExactFaithOverride, artist)"))
         assertTrue(src("reco/ArtistFaith.kt").contains("user = runCatching { UserFaith.snapshot(context) }.getOrDefault(emptyMap()),"))
         assertTrue(src("reco/ArtistFaith.kt").contains("e.user?.let { return it }"))
+        // Review: the queue's starting song only, and «Detectado» forgets also when the remembered word alone decided.
+        assertTrue(gate.contains("    else radioAnchorMetadata?.trackText()?.primary"))
+        val clear = body("internal fun MusicService.clearExactFaithOverride() {")
+        assertTrue(clear.indexOf("UserFaith.forget(") in 0 until clear.indexOf("if (st.faithOverride == null) return"))
     }
 
     @Test
@@ -39,7 +43,7 @@ class UserFaithWiringGuardTest {
 
     @Test
     fun `a Christian search proves nothing of a song that only names Cristiano`() {
-        assertTrue(gate.contains("val searchFaith = faithSource && !GenreLane.namesCristiano(t.text + \" \" + t.artists.joinToString(\" \"))"))
+        assertTrue(gate.contains("val searchFaith = faithSource && !GenreLane.namesCristiano(t.text + \", \" + t.artists.joinToString(\", \"))"))
         assertTrue(gate.contains("judged.add(judge(mi, fromSearch, searchFaith, genericSearch))"))
         assertTrue(src("reco/GenreLane.kt").contains("val t = withoutCristianoName(normalize(parts.joinToString(\" \")))"))
     }

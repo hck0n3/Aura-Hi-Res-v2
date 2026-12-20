@@ -14,7 +14,8 @@ class CristianoNameTest {
     @Test
     fun `cristiano as a name is not the faith`() {
         for (t in listOf("Cristiano Ronaldo", "Siuuu (Cristiano Ronaldo)", "Como Cristiano Ronaldo", "CRISTIANO RONALDO - Trap",
-            "Zé Neto & Cristiano", "feat. Cristiano", "Cristiano")) {
+            "Zé Neto & Cristiano", "Zé Neto e Cristiano", "Luan y Cristiano", "feat. Cristiano", "Cristiano",
+            "Luan Santana Cristiano Araújo", "como cristiano\u00A0ronaldo")) {
             assertNull(t, GenreLane.laneOf(t))
             assertTrue(t, GenreLane.namesCristiano(t))
         }
@@ -22,9 +23,16 @@ class CristianoNameTest {
 
     @Test
     fun `cristiano after a music word is still the faith`() {
-        for (t in listOf("Rap Cristiano", "Soy Cristiano", "Reggaeton Cristiano Mix", "Cristiano rap", "Rap Cristiano Vol. 2", "Música cristiana")) {
+        for (t in listOf("Rap Cristiano", "Soy Cristiano", "Reggaeton Cristiano Mix", "Cristiano rap", "Rap Cristiano Vol. 2", "Música cristiana",
+            "Cristiano de corazón", "Cristiano 2024", "Alabanza (cristiano)")) {
             assertEquals(t, GenreLane.CHRISTIAN, GenreLane.laneOf(t))
             assertFalse(t, GenreLane.namesCristiano(t))
         }
+    }
+
+    @Test
+    fun `a typed request keeps «cristiano» as the faith unless it names a person in full`() {
+        assertEquals("cristiano para orar", GenreLane.withoutCristianoFullName("cristiano para orar"))
+        assertFalse(GenreLane.withoutCristianoFullName("como cristiano ronaldo").contains("cristiano"))
     }
 }

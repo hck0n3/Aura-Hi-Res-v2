@@ -243,10 +243,12 @@ object MusicRequestMoods {
     internal fun withoutFaithNames(folded: String): String = blankFaithNames(FAITH_NAME, folded)
 
     /** [folded] ARTIST name with every «Christian»/«Cristian»/«Jesus» that is a first name blanked out (row 1661). */
-    internal fun withoutArtistFaithNames(folded: String): String = blankFaithNames(ARTIST_FAITH_NAME, folded)
+    internal fun withoutArtistFaithNames(folded: String): String =
+        blankFaithNames(ARTIST_FAITH_NAME, iad1tya.echo.music.reco.GenreLane.withoutCristianoName(folded))
 
-    // Owner 2026-12-20: «Cristiano Ronaldo» and «Cristiano» as a name are not the faith either ([GenreLane.withoutCristianoName]).
-    private fun blankFaithNames(names: Regex, folded: String): String = names.replace(iad1tya.echo.music.reco.GenreLane.withoutCristianoName(folded)) { m ->
+    // Owner 2026-12-20: «Cristiano Ronaldo» is not the faith either; a typed «cristiano para orar» still is
+    // ([GenreLane.withoutCristianoFullName]).
+    private fun blankFaithNames(names: Regex, folded: String): String = names.replace(iad1tya.echo.music.reco.GenreLane.withoutCristianoFullName(folded)) { m ->
         val next = m.groupValues[1]
         val after = m.groupValues[2]
         val faith = next in FAITH_FRAME_NEXT || MusicStyle.stylesIn(next).isNotEmpty() ||

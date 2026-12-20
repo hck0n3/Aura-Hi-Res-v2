@@ -93,21 +93,27 @@ object GenreLane {
 
     // Owner 2026-12-20 («Evita los nombres como cristiano y cristiano ronaldo»; «cuando hay espacios con el nombre de Cristiano espacio
     // Ronaldo me lo toma como cristiano»): «Cristiano» as a name is not the faith — never before «Ronaldo», nor where no word comes
-    // before it (the start, or after «&», «,», «(», «feat.», «x»…) unless a style or music word follows it («Cristiano rap»).
-    // «Rap cristiano», «soy cristiano» keep reading as the faith.
-    private val CRISTIANO_RONALDO = Regex("(?<![\\p{L}\\p{N}])cristiano\\s+ronaldo(?![\\p{L}\\p{N}])")
-    private val CRISTIANO_NAME =
-        Regex("(^|[&,(\\[/+;]|(?<![\\p{L}\\p{N}])(?:x|feat|ft|with|vs)\\.?)(\\s*)cristiano(?![\\p{L}\\p{N}])(?=\\s*(\\p{L}*))")
+    // before it (the start, or after «&», «/», «+», «feat.», «x», «e», «y», «con», «and»…) unless a style, music or linking word follows
+    // it («Cristiano rap», «cristiano de corazón»). «Rap cristiano», «soy cristiano» keep reading as the faith.
+    private val CRISTIANO_FULL_NAME = Regex("(?<![\\p{L}\\p{N}])cristiano\\s+(?:ronaldo|araujo|araújo)(?![\\p{L}\\p{N}])")
+    private val CRISTIANO_NAME = Regex(
+        "(^|[&/+]|(?<![\\p{L}\\p{N}])(?:x|feat|ft|with|vs|e|y|con|and)\\.?)(\\s*)cristiano(?![\\p{L}\\p{N}])(?=\\s*([\\p{L}\\p{N}]*))",
+    )
     private val CRISTIANO_FAITH_NEXT = setOf(
         "music", "musica", "música", "songs", "song", "canciones", "worship", "alabanza", "alabanzas", "adoracion", "adoración",
         "gospel", "praise", "hits", "mix", "radio", "urbano",
+        "y", "de", "del", "en", "para", "sin", "no", "pero", "and", "in", "for",
     )
+
+    /** Lowercase [text] with «Cristiano Ronaldo» / «Cristiano Araújo» blanked out: the only rule a typed request needs. Pure. */
+    internal fun withoutCristianoFullName(text: String): String = CRISTIANO_FULL_NAME.replace(text.replace('\u00A0', ' '), " ")
 
     /** Lowercase [text] with every «Cristiano» that is a name blanked out (see above). Pure. */
     internal fun withoutCristianoName(text: String): String =
-        CRISTIANO_NAME.replace(CRISTIANO_RONALDO.replace(text, " ")) { m ->
+        CRISTIANO_NAME.replace(withoutCristianoFullName(text)) { m ->
             val next = m.groupValues[3]
-            if (next in CRISTIANO_FAITH_NEXT || MusicStyle.stylesIn(next).isNotEmpty()) m.value else m.groupValues[1] + m.groupValues[2] + " "
+            val faith = next in CRISTIANO_FAITH_NEXT || (next.isNotEmpty() && next.all { it.isDigit() }) || MusicStyle.stylesIn(next).isNotEmpty()
+            if (faith) m.value else m.groupValues[1] + m.groupValues[2] + " "
         }
 
     /** Pure: [text] names «Cristiano» as a person («Cristiano Ronaldo», «Zé Neto & Cristiano»; see above). */
