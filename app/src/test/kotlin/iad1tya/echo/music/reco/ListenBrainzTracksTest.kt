@@ -48,6 +48,10 @@ class ListenBrainzTracksTest {
         assertTrue(own.contains("seeds.none { ListenBrainzTracks.creditNames(t.artist, it) }"))
         assertTrue(own.contains("AuraCandidates.interleave(trackSongs, byArtist) { it.mediaId }.take(target)"))
         assertTrue("the anchor is the song whose artists the batch follows", own.contains("listOfNotNull(radioAnchorMetadata, player.currentMetadata)"))
+        assertTrue("the list goes on past its first songs", own.contains("eligibleTracks().filter { it.key !in AuraOwnState.songByTrack }.take(TRACK_SEARCHES)"))
+        assertTrue("off the main thread", own.contains("withContext(Dispatchers.IO) { auraOwnSongs(seeds, seedTitle, theirs, wait) }"))
+        val service = src("playback/MusicService.kt")
+        assertTrue("a tapped song's woven songs count as Aura's", service.contains("smartLiftFlags.putIfAbsent(mi.mediaId, SmartLift(auraBit, 0L, -1, 0, false))"))
     }
 
     private fun src(path: String): String {

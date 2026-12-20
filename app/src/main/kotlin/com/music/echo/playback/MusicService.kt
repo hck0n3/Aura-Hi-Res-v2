@@ -6799,6 +6799,14 @@ class MusicService :
                 (queue.automaticRadio || queue.isSongRadio || mixFromSong)
             ) {
                 queueAddedIds.addAll(initialStatus.items.mapNotNull { it.mediaId.takeIf { id -> id != started } })
+                // Fresh review (row 1703): the songs Aura wove into a tapped song's radio never pass through orderedByTaste, so they
+                // carry the AURA mark from here; «Mi gusto» then counts them as Aura's, not YouTube's.
+                val auraBit = iad1tya.echo.music.reco.QueueHitStats.bit(iad1tya.echo.music.reco.QueueHitStats.Lift.AURA)
+                initialStatus.items.forEach { mi ->
+                    if (mi.mediaId != started && AuraOwnState.wasProposed(mi.mediaId)) {
+                        smartLiftFlags.putIfAbsent(mi.mediaId, SmartLift(auraBit, 0L, -1, 0, false))
+                    }
+                }
             }
             // STUDY THE COLLECTION NOW, not when it ends (owner 2026-10-04: "quiero que la cola antes de
             // empezar estudie la playlist para saber con qué seguir"). The genre profile that steers the

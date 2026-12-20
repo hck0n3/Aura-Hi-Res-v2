@@ -29,15 +29,17 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 
-/** The longest a batch waits for Aura's own songs; past it, the batch goes on with what YouTube gave (the lookups go on). */
+/**
+ * The longest a batch waits for Aura's own songs; past it, the batch goes on with what YouTube gave (the lookups go on). With the
+ * similar artists of a new artist asked first ([RELATED_WAIT_MS]), at most 6.5 s in all.
+ */
 private const val OWN_WAIT_MS = 4_000L
 
 /** The longest a batch waits for the similar artists of an artist never asked about before. */
 private const val RELATED_WAIT_MS = 2_500L
 
-/** Similar songs looked for on YouTube per batch, and how far down the list they are taken from. */
+/** Similar songs looked for on YouTube per batch (the next ones of the list not looked for yet). */
 private const val TRACK_SEARCHES = 6
-private const val TRACKS_LOOKED_AHEAD = 12
 
 /** Songs kept ready for the next batches sent to the sound worker per batch (its list keeps the newest 400). */
 private const val READY_FOR_SOUND = 24
@@ -128,7 +130,8 @@ internal suspend fun MusicService.withAuraOwnCandidates(
                 .firstOrNull { m -> m.artists.map { it.name.trim() }.filter { it.isNotBlank() }.distinct() == seeds }
                 ?.title?.trim()?.takeIf { it.isNotEmpty() }
         }
-        auraOwnSongs(seeds, seedTitle, theirs, wait)
+        // Fresh review: off the main thread (its DataStore reads block), as it ran first.
+        withContext(Dispatchers.IO) { auraOwnSongs(seeds, seedTitle, theirs, wait) }
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
@@ -223,7 +226,7 @@ private suspend fun MusicService.auraOwnSongs(
             val failedAt = AuraOwnState.similarFailedAt[anchorKey]
             val retry = failedAt == null || System.currentTimeMillis() - failedAt > SIMILAR_RETRY_MS
             val todo = anchorKey !in AuraOwnState.similarByAnchor ||
-                eligibleTracks().take(TRACKS_LOOKED_AHEAD).any { it.key !in AuraOwnState.songByTrack }
+                eligibleTracks().any { it.key !in AuraOwnState.songByTrack }
             retry && todo && AuraOwnState.inFlight.add("track:$anchorKey")
         }
         if (start) searches += scope.launch(Dispatchers.IO + SilentHandler) {
@@ -236,7 +239,8 @@ private suspend fun MusicService.auraOwnSongs(
                     }
                 }
                 val todo = synchronized(AuraOwnState) {
-                    eligibleTracks().take(TRACKS_LOOKED_AHEAD).filter { it.key !in AuraOwnState.songByTrack }.take(TRACK_SEARCHES)
+                    // Fresh review: the next ones not looked for yet, so the list goes on past the first songs batch after batch.
+                    eligibleTracks().filter { it.key !in AuraOwnState.songByTrack }.take(TRACK_SEARCHES)
                 }
                 val lookups = todo.map { t ->
                     launch {
