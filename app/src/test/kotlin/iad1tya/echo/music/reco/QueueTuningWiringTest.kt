@@ -26,14 +26,16 @@ class QueueTuningWiringTest {
         val ordered = service.substringAfter("internal suspend fun List<MediaItem>.orderedByTaste(").substringBefore("// Artist spacing and the exploration quota moved")
         // third fresh review: a batch built in shuffle draws no arms but still uses the user's multipliers
         assertTrue(ordered.contains("val tuneProbed = strictNoRepeat && !keepOrder && !shuffleOnNow"))
-        assertTrue(ordered.contains("val tuneBase = if (!strictNoRepeat || keepOrder) iad1tya.echo.music.reco.QueueTuning.FACTORY else runCatching {"))
         assertTrue(service.contains("shuffleOnNow = shuffleModeEnabled // Row 1689 (third fresh review)"))
-        // fresh review: a randomised arm per weight per batch, not a with-vs-without comparison
-        assertTrue(ordered.contains("QueueTuning.Weight.entries.filterTo(HashSet()) { kotlin.random.Random.nextBoolean() }"))
-        assertTrue(ordered.contains("val tune = if (!tuneProbed) tuneBase else iad1tya.echo.music.reco.QueueTuning.probed(tuneBase, tuneUp)"))
+        // Owner 2026-12-20 (row 1708, «Usarlo para probar el modelo»): the weights stay at the factory value; the batch's coin tries the
+        // model ON or OFF instead, only when the model could move the batch, and OFF really keeps the order without it.
+        assertTrue(ordered.contains("val tune = iad1tya.echo.music.reco.QueueTuning.FACTORY"))
+        assertTrue(ordered.contains("val modelDrawn = tuneProbed && queueModel != null && queueModel.examples >= iad1tya.echo.music.reco.QueueModel.MIN_EXAMPLES"))
+        assertTrue(ordered.contains("val modelOn = !modelDrawn || kotlin.random.Random.nextBoolean()"))
+        assertTrue(ordered.contains("if (shift != 0.0 && modelOn) { modelShift[mi.mediaId] = shift; modelMoved++ }"))
+        assertTrue(service.contains("SmartLift(flags, orderStartedAt, i, tuneUpMask, modelDrawn)"))
         // the moment lift still takes what the applied hour lift left of the cap
         assertTrue(ordered.contains("- lift - hourLift).coerceAtLeast(0.0))"))
-        assertTrue(ordered.contains("withContext(Dispatchers.IO) { iad1tya.echo.music.reco.QueueTuning.current(this@MusicService) }"))
         val keyed = ordered.substringAfter("val keyed = filtered.mapIndexed { index, mi ->").substringBefore("Triple(mi, orderKey, heard)")
         assertFalse("never a read per song", keyed.contains("QueueTuning."))
         assertTrue(keyed.contains("SongChainMemory.ranks(chained, m.id, m.artists.map { it.name }) * tune.chain"))

@@ -94,6 +94,18 @@ fun MyTasteScreen(
         }
         if (!state.loading && state.queueHits.isNotEmpty()) {
             QueueHitsGroup(state.queueHits)
+            // Row 1708: the model's test, with and without it, once both arms have a batch.
+            state.modelTest?.let { (on, off) ->
+                Text(
+                    text = stringResource(
+                        R.string.my_taste_model_test,
+                        Math.round(on.mean * 100).toInt(), on.n, Math.round(off.mean * 100).toInt(), off.n,
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 27.dp),
+                )
+            }
         }
         if (!state.loading && state.artists.isNotEmpty()) {
             Material3SettingsGroup(

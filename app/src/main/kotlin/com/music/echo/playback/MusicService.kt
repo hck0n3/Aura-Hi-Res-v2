@@ -7697,18 +7697,20 @@ class MusicService :
         // once per batch.
         // Fresh review: this batch tries each weight a little UP or DOWN at random (the arm), so the weekly look compares the two arms.
         // Third fresh review: a batch built while shuffle is on uses the user's multipliers as they are and draws no arms.
+        // Owner 2026-12-20 (row 1708, «Usarlo para probar el modelo»): those weights rarely moved; they stay at the factory value and
+        // the batch's coin now tries the model instead (below).
         val tuneProbed = strictNoRepeat && !keepOrder && !shuffleOnNow
-        val tuneBase = if (!strictNoRepeat || keepOrder) iad1tya.echo.music.reco.QueueTuning.FACTORY else runCatching {
-            withContext(Dispatchers.IO) { iad1tya.echo.music.reco.QueueTuning.current(this@MusicService) }
-        }.getOrDefault(iad1tya.echo.music.reco.QueueTuning.FACTORY)
-        val tuneUp = if (!tuneProbed) emptySet() else iad1tya.echo.music.reco.QueueTuning.Weight.entries.filterTo(HashSet()) { kotlin.random.Random.nextBoolean() }
-        val tune = if (!tuneProbed) tuneBase else iad1tya.echo.music.reco.QueueTuning.probed(tuneBase, tuneUp)
-        val tuneUpMask = iad1tya.echo.music.reco.QueueTuning.upMask(tuneUp)
+        val tune = iad1tya.echo.music.reco.QueueTuning.FACTORY
         // Owner 2026-12-20 («Un modelo que aprenda de verdad»): what the on-phone model learned of which signals predict his listening
         // ([iad1tya.echo.music.reco.QueueModel]); the infinite queue's own batches only, read once per batch.
         val queueModel = if (!strictNoRepeat || keepOrder) null else runCatching {
             withContext(Dispatchers.IO) { iad1tya.echo.music.reco.QueueModel.current(this@MusicService) }
         }.getOrNull()
+        // Row 1708: a batch the model could move (it learned enough, not shuffle) draws ON or OFF at random; OFF keeps the order without
+        // it. Both learn; the first songs' rates of both arms are compared in «Mi gusto» ([iad1tya.echo.music.reco.QueueTuning.modelTest]).
+        val modelDrawn = tuneProbed && queueModel != null && queueModel.examples >= iad1tya.echo.music.reco.QueueModel.MIN_EXAMPLES
+        val modelOn = !modelDrawn || kotlin.random.Random.nextBoolean()
+        val tuneUpMask = if (modelDrawn && modelOn) iad1tya.echo.music.reco.QueueTuning.MODEL_BIT else 0
         val modelShift = HashMap<String, Double>()
         val batchFeatures = HashMap<String, DoubleArray>()
         var modelMoved = 0
@@ -7975,14 +7977,14 @@ class MusicService :
                     ((TailRerank.PULL_CAP - pull).coerceAtLeast(0.0) - lift - hourLift - momentLift - soundLift).coerceAtLeast(0.0),
                 )
                 val shift = (-guess).coerceAtLeast(0.0) - up
-                if (shift != 0.0) { modelShift[mi.mediaId] = shift; modelMoved++ }
+                if (shift != 0.0 && modelOn) { modelShift[mi.mediaId] = shift; modelMoved++ }
             }
             Triple(mi, orderKey, heard)
         }.map { t -> modelShift[t.first.mediaId]?.let { Triple(t.first, t.second + it, t.third) } ?: t }
         if (queueModel != null) {
             Timber.tag(TAG).i(
-                "QUEUE_MODEL learned=%d heardRate=%.2f moved=%d of %d",
-                queueModel.examples, queueModel.baseRate, modelMoved, keyed.size,
+                "QUEUE_MODEL learned=%d heardRate=%.2f moved=%d of %d test=%s",
+                queueModel.examples, queueModel.baseRate, modelMoved, keyed.size, if (!modelDrawn) "-" else if (modelOn) "on" else "off",
             )
         }
         // Phase B #4 — exploration quota: reserve 1-in-15 slots for a FRESH artist (not yet in the taste profile)
@@ -8130,7 +8132,7 @@ class MusicService :
             unheard.forEachIndexed { i, mi ->
                 val f = batchLifts[mi.mediaId] ?: return@forEachIndexed
                 val flags = if (unheard !== shaped && shaped.getOrNull(i)?.mediaId != mi.mediaId) f or energy else f
-                batchPending[mi.mediaId] = SmartLift(flags, orderStartedAt, i, tuneUpMask, tuneProbed)
+                batchPending[mi.mediaId] = SmartLift(flags, orderStartedAt, i, tuneUpMask, modelDrawn)
                     .apply { features = batchFeatures[mi.mediaId] }
             }
             if (batchPending.isNotEmpty()) synchronized(smartLiftPending) { smartLiftPending[orderStartedAt] = batchPending }

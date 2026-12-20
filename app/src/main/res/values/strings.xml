@@ -1285,6 +1285,7 @@
     <string name="my_taste_week_last">Last week</string>
     <string name="my_taste_weeks_ago">%1$d weeks ago</string>
     <string name="my_taste_queue_hits_count">%1$d%% · %2$d of %3$d</string>
+    <string name="my_taste_model_test">Aura\'s model test (first songs of each batch heard to the end): with it %1$d%% over %2$d batches · without it %3$d%% over %4$d</string>
     <string name="my_taste_queue_hits_split">Aura\'s picks %1$d%% of %2$d · the radio\'s %3$d%% of %4$d</string>
     <string name="my_taste_reset_tuning">Back to factory values</string>
     <string name="my_taste_reset_tuning_note">Little by little, and only when it clearly helps, Aura adjusts how much the time of day, the songs you chain, where you listen and what already worked count in the queue, and learns which songs you tend to hear to the end. This undoes those adjustments and what it learned.</string>

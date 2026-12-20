@@ -215,4 +215,21 @@ class QueueTuningTest {
         assertTrue(QueueTuning.due("2026-W53", LocalDate.of(2027, 1, 4)))
         assertFalse(QueueTuning.due("2027-W01", LocalDate.of(2027, 1, 10)))
     }
+
+    /** Row 1708 («Usarlo para probar el modelo»): a batch's coin is the model ON or OFF; both arms are kept, never used up. */
+    @Test
+    fun `the model test keeps both arms and the weekly look never empties them`() {
+        var s = QueueTuning.addBatch(emptyMap(), QueueTuning.MODEL_BIT, 0.8, QueueTuning.MODEL_BIT)
+        s = QueueTuning.addBatch(s, 0, 0.4, QueueTuning.MODEL_BIT)
+        assertEquals(setOf(QueueTuning.MODEL_ON, QueueTuning.MODEL_OFF), s.keys)
+        assertEquals(0.8, s.getValue(QueueTuning.MODEL_ON).mean, 1e-9)
+        assertEquals(0.4, s.getValue(QueueTuning.MODEL_OFF).mean, 1e-9)
+        val (m, left, looked) = QueueTuning.weeklyCheck(QueueTuning.FACTORY, s)
+        assertEquals(QueueTuning.FACTORY, m)
+        assertTrue(looked.isEmpty())
+        assertEquals(s, left)
+        // an Open record of the new kind keeps its drawn bits through the store
+        val o = QueueTuning.Open(QueueTuning.MODEL_BIT, 2, 1, 5L, QueueTuning.MODEL_BIT)
+        assertEquals(o, QueueTuning.Open.decode(o.encode()))
+    }
 }

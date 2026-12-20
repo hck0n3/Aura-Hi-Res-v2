@@ -50,6 +50,8 @@ class MyTasteViewModel @Inject constructor(
         val routes: List<Pair<RouteTaste.Route, Int>>? = null,
         /** Row 1688: the queue's songs heard / skipped, newest week first. */
         val queueHits: List<QueueHitStats.Row> = emptyList(),
+        /** Row 1708: the model test's batches, ON then OFF; null until both arms have one. */
+        val modelTest: Pair<iad1tya.echo.music.reco.QueueTuning.Agg, iad1tya.echo.music.reco.QueueTuning.Agg>? = null,
     ) {
         val isEmpty: Boolean get() = artists.isEmpty() && styles.isEmpty() && dayParts == null && routes == null && queueHits.isEmpty()
     }
@@ -160,6 +162,7 @@ class MyTasteViewModel @Inject constructor(
             dayParts = MyTaste.dayParts(hours),
             routes = MyTaste.routes(routes),
             queueHits = queueHits,
+            modelTest = runCatching { iad1tya.echo.music.reco.QueueTuning.modelTest(context) }.getOrNull()?.takeIf { it.first.n > 0 && it.second.n > 0 },
         )
     }
 

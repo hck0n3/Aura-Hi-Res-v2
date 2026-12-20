@@ -123,6 +123,16 @@ object QueueTuning {
     /** Row 1691: the weights a batch drew arms for — every one now. */
     val ALL_DRAWN: Int = upMask(Weight.entries.toSet())
 
+    /**
+     * Owner 2026-12-20 («Usarlo para probar el modelo», row 1708): the weights above rarely moved, so they stay at the factory value
+     * and batches draw no arms for them any more. Each batch the [QueueModel] could move now draws ONE coin instead: the model ON
+     * (this bit in the mask) or OFF (the batch keeps the order without it). Both arms' batch rates are kept across weeks (never used
+     * up like a weight's), so «Mi gusto» shows with and without the model side by side ([modelTest]).
+     */
+    const val MODEL_BIT = 1 shl 16
+    const val MODEL_ON = "MODEL.ON"
+    const val MODEL_OFF = "MODEL.OFF"
+
     /** Row 1691: what a batch saved before SOUND existed drew (its 4-field record): the first four, never SOUND. */
     val BEFORE_SOUND: Int = upMask(setOf(Weight.HOUR, Weight.CHAIN, Weight.ROUTE, Weight.OUTCOME))
 
@@ -159,6 +169,10 @@ object QueueTuning {
         for (w in Weight.entries) {
             if (!isUp(drawn, w)) continue
             val k = aggKey(w, isUp(mask, w))
+            out[k] = (out[k] ?: Agg()).plus(rate)
+        }
+        if (drawn and MODEL_BIT != 0) {
+            val k = if (mask and MODEL_BIT != 0) MODEL_ON else MODEL_OFF
             out[k] = (out[k] ?: Agg()).plus(rate)
         }
         return out
@@ -299,7 +313,7 @@ object QueueTuning {
             val closedBefore = closedUpTo(p)
             if (!accepts(batchId, closedBefore, p.getString(KEY_RESET, null)?.toLongOrNull())) return
             val open = readOpen(p)
-            val mine = open[batchId] ?: Open(mask, 0, 0, now)
+            val mine = open[batchId] ?: Open(mask, 0, 0, now, MODEL_BIT)
             val updated = mine.copy(plays = mine.plays + 1, hits = mine.hits + if (hit) 1 else 0, lastMs = now)
             val all = open + (batchId to updated)
             val ids = toClose(all, batchId, now)
@@ -343,6 +357,12 @@ object QueueTuning {
             cache = cacheKey to m
             return m
         }
+    }
+
+    /** Row 1708: the batch rates with the model ON and OFF, for «Mi gusto». Off the main thread. */
+    fun modelTest(context: Context): Pair<Agg, Agg> = synchronized(lock) {
+        val s = readStats(prefs(context))
+        (s[MODEL_ON] ?: Agg()) to (s[MODEL_OFF] ?: Agg())
     }
 
     /**
