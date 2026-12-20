@@ -13,3 +13,6 @@ Sobre la 2.0.77. Se instala encima, sin desinstalar nada, y conserva tus datos y
 - 7. **Prueba de que Aura acierta:** la mitad de las tandas van con lo que Aura aprendió y la otra mitad sin ello; en «Mi gusto» ves cuál acierta más.
 - 8. **Más canciones con restricción de edad suenan:** si una canción falla, Aura prueba más formas de reproducirla antes de rendirse.
 - 9. **Canciones bloqueadas en tu país:** si no está la canción, Aura busca también su vídeo oficial.
+- 10. **«Momento» sin Transición DJ:** fiesta, ejercicio o calma ahora ordenan la cola aunque tengas la Transición DJ apagada.
+- 11. **Sin votos dobles:** si dos fuentes recomiendan al mismo artista, cuenta una sola vez y no tapa al resto.
+- 12. **Recuerda las canciones parecidas:** las guarda en el móvil y no las vuelve a pedir cada vez que abres Aura.
