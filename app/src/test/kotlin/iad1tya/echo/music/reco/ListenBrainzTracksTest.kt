@@ -51,7 +51,7 @@ class ListenBrainzTracksTest {
         assertTrue("the list goes on past its first songs", own.contains("eligibleTracks().filter { it.key !in AuraOwnState.songByTrack }.take(TRACK_SEARCHES)"))
         assertTrue("off the main thread", own.contains("withContext(Dispatchers.IO) { auraOwnSongs(seeds, seedTitle, theirs, wait) }"))
         val service = src("playback/MusicService.kt")
-        assertTrue("a tapped song's woven songs count as Aura's", service.contains("smartLiftFlags.putIfAbsent(mi.mediaId, SmartLift(auraBit, 0L, -1, 0, false))"))
+        assertTrue("a tapped song's woven songs count as Aura's", service.contains("smartLiftFlags[mi.mediaId] = SmartLift(auraBit, 0L, -1, 0, false)") && service.contains("if (queue.isSongRadio) initialStatus.items.forEach { mi ->"))
     }
 
     private fun src(path: String): String {
