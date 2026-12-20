@@ -34,7 +34,8 @@ class QueueHitStatsWiringTest {
         assertTrue(tail.contains("smartLiftFlags.keys.retainAll(live)"))
         assertTrue(stamps.contains("val flags = if (unheard !== shaped && shaped.getOrNull(i)?.mediaId != mi.mediaId) f or energy else f"))
         // third fresh review: each song's batch and place go with it; pending is keyed by batch and evicts its oldest, never cleared
-        assertTrue(stamps.contains("batchPending[mi.mediaId] = SmartLift(flags, orderStartedAt, i, tuneUpMask, tuneProbed)"))
+        // Row 1708 (owner 2026-12-20): the batch's arm is now the model test's (drawn only when the model could move the batch).
+        assertTrue(stamps.contains("batchPending[mi.mediaId] = SmartLift(flags, orderStartedAt, i, tuneUpMask, modelDrawn)"))
         assertTrue(stamps.contains("synchronized(smartLiftPending) { smartLiftPending[orderStartedAt] = batchPending }"))
         assertFalse(service.contains("smartLiftPending.clear()"))
         assertTrue(service.contains("override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, HashMap<String, SmartLift>>?) = size > SMART_LIFT_BATCHES"))
