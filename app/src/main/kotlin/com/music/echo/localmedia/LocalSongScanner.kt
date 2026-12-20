@@ -267,8 +267,12 @@ constructor(
             }
             val removable = missingOnMountedVolumes - keptUnconfirmed.toSet()
             val kept = keptOnVolume + keptUnconfirmed
-            keptOnAbsentVolume = kept
+            // Row 1724: a voice note or a recording imported before leaves the library, even on a scan nobody asked for
+            // (the file itself is never touched).
+            val notMusic = existingLocalIds.filter(snapshot.notMusicIds::contains).toSet()
+            keptOnAbsentVolume = kept.filterNot(notMusic::contains)
             removable.chunked(SqlBatchSize).forEach(::deleteSongsByIds)
+            notMusic.chunked(SqlBatchSize).forEach(::deleteSongsByIds)
 
             val existingSongs = loadSongs(scannedIds)
             val existingArtists = loadArtists(snapshot.artists.map(LocalArtistRecord::id))
@@ -879,6 +883,7 @@ constructor(
         val unknownArtist = context.getString(R.string.unknown_artist)
         val unknownTitle = context.getString(R.string.unknown)
         val tracks = mutableListOf<LocalTrackRecord>()
+        val notMusicIds = HashSet<String>()
         var skippedUnsupported = 0
         val fingerprints = HashMap<String, LocalFileFingerprint>()
         val reusedIds = HashSet<String>()
@@ -929,6 +934,11 @@ constructor(
                     continue
                 }
                 if (shouldExcludeFolder(normalizedFolderPath, sanitizedExcludedFolders)) {
+                    continue
+                }
+                // Row 1724: a messaging app's voice notes and received audio, or a recording, is not music.
+                if (NotMusicFolders.isNotMusic(normalizedFolderPath)) {
+                    notMusicIds += contentUri.toString()
                     continue
                 }
                 val displayName = cursor.getString(displayNameIndex)
@@ -1116,6 +1126,7 @@ constructor(
 
         return LocalScanSnapshot(
             tracks = tracks,
+            notMusicIds = notMusicIds,
             artists = tracks.flatMap { it.artists + it.albumArtists }.distinctBy(LocalArtistRecord::id),
             albums = albums,
             skippedUnsupported = skippedUnsupported,
@@ -1486,6 +1497,8 @@ constructor(
         val skippedFiles: List<SkippedLocalFile> = emptyList(),
         /** Row 879: each song's position inside its album (disc, then track). */
         val albumIndexes: Map<String, Int> = emptyMap(),
+        /** Row 1724: files of the [NotMusicFolders] seen by this scan; any of them already in the library leaves it. */
+        val notMusicIds: Set<String> = emptySet(),
     )
 
     private class PickedFolderTracks(
