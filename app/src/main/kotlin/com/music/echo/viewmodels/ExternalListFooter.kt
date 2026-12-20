@@ -83,7 +83,7 @@ class ExternalListFooter internal constructor(
     private var listsJob: Job? = null
     private var photosJob: Job? = null
     private var networkJob: Job? = null
-    private var loadedSongs: List<SongItem>? = null
+    @Volatile private var loadedSongs: List<SongItem>? = null
     @Volatile private var creatorId: String? = null
 
     /**
@@ -101,7 +101,10 @@ class ExternalListFooter internal constructor(
         _state.update { it.copy(artists = artists) }
         photosJob?.cancel()
         photosJob = scope.launch(Dispatchers.IO) { fillPhotos(artists) }
-        if (listsJob == null) listsJob = scope.launch(Dispatchers.IO) { loadLists() }
+        // Row 1717 review: worked out again for each new set of songs (the snapshot of row 1716, then the whole list): at most twice,
+        // and every list answer is kept for the session, so the second pass asks nothing again.
+        listsJob?.cancel()
+        listsJob = scope.launch(Dispatchers.IO) { loadLists() }
         // Row 1003: and again when the network comes back (an event, never a timer).
         if (networkJob == null) networkJob = scope.launch {
             combine(NetworkState.online, NetworkState.epoch) { online, _ -> online }.drop(1).collect { online -> if (online) refillPhotos() }
@@ -156,17 +159,26 @@ class ExternalListFooter internal constructor(
         // Row 1717 (owner 2026-12-20: «no son de acuerdo al contenido»; chose «Spotify/Apple: según su contenido»): the artist the list
         // was opened from speaks for it only when the list is about him; otherwise the foot falls back to the page's own suggestions.
         val songs = loadedSongs.orEmpty()
-        if (!listIsAboutArtist(artistId ?: return, songs)) return
-        // Row 1717 («Filtro de estilo en todos»): nothing of another style, language or faith than the list's.
+        val id = artistId ?: return
+        if (!listIsAboutArtist(id, songs, ArtistChannels.of(id))) {
+            _state.update { it.copy(ownLists = emptyList(), otherLists = emptyList()) }
+            return
+        }
+        // Row 1717 («Filtro de estilo en todos»): nothing of another style or faith than the list's. The artist's own lists are about
+        // him (the list is, see above) and stay whatever their titles say.
         val profile = FootStyleFit.profileOf(context, songs.mapNotNull { FootStyleFit.entryOf(it) })
-        val own = ownListsOf(artist.lists, key).filter { FootStyleFit.fits(profile, it) }
+        val own = ownListsOf(artist.lists, key)
+        val first = _state.value.ownLists.isEmpty() && _state.value.otherLists.isEmpty()
         _state.update { it.copy(ownLists = own) }
         val seen = own.mapNotNullTo(hashSetOf(key.value)) { ArtistLists.keyOf(it)?.value }
+        val others = ArrayList<PlaylistItem>()
         if (spotify) {
-            for (related in artist.spotifyRelated.take(RELATED_ARTISTS)) add(seen, spotifyThisIsOf(related), profile)
+            for (related in artist.spotifyRelated.take(RELATED_ARTISTS)) add(seen, spotifyThisIsOf(related), profile, others, first)
         } else {
-            for (name in artist.appleSimilar.take(RELATED_ARTISTS)) add(seen, appleListOf(name), profile)
+            for (name in artist.appleSimilar.take(RELATED_ARTISTS)) add(seen, appleListOf(name), profile, others, first)
         }
+        // A second pass (the whole list) replaces the shelf once, instead of emptying it and filling it again.
+        if (!first) _state.update { it.copy(otherLists = others.toList()) }
     }
 
     /** Beta9 D: the other lists of a YouTube Music list's author, from his YouTube Music page (one request per author and session). */
@@ -182,11 +194,12 @@ class ExternalListFooter internal constructor(
         _state.update { it.copy(ownLists = creatorListsOf(lists, youTubeListId)) }
     }
 
-    private fun add(seen: MutableSet<String>, tile: PlaylistItem?, profile: SuggestionFit.Profile?) {
+    private fun add(seen: MutableSet<String>, tile: PlaylistItem?, profile: SuggestionFit.Profile?, into: MutableList<PlaylistItem>, live: Boolean) {
         val value = tile?.let { ArtistLists.keyOf(it)?.value } ?: return
         if (!FootStyleFit.fits(profile, tile)) return
         if (!seen.add(value)) return
-        _state.update { it.copy(otherLists = it.otherLists + tile) }
+        into += tile
+        if (live) _state.update { it.copy(otherLists = into.toList()) }
     }
 
     /** A related artist's «This Is» on Spotify (one `queryArtistOverview` with his Spotify id); null when he has none or no answer. */
@@ -257,10 +270,13 @@ class ExternalListFooter internal constructor(
          * Row 1717: [songs] are about [artistId] — at least [ABOUT_ARTIST_SHARE] of them credit his channel (any spelling of it,
          * [ArtistSyncPolicy.channelKey]). A list of other artists opened from his page («Se incluye en») is not about him. Pure.
          */
-        internal fun listIsAboutArtist(artistId: String, songs: List<SongItem>): Boolean {
+        internal fun listIsAboutArtist(artistId: String, songs: List<SongItem>, knownChannels: Set<String> = emptySet()): Boolean {
             if (songs.isEmpty()) return false
-            val channel = ArtistSyncPolicy.channelKey(artistId)
-            val credited = songs.count { song -> song.artists.any { a -> a.id?.let(ArtistSyncPolicy::channelKey) == channel } }
+            // Review: a library route (LA…) is no channel; the channels its page noted ([ArtistChannels]) stand for it. With no
+            // channel known at all there is nothing to compare: the list is not judged (its foot stays as before).
+            val channels = (knownChannels + artistId).mapTo(HashSet(), ArtistSyncPolicy::channelKey).filterTo(HashSet()) { it.startsWith("UC") }
+            if (channels.isEmpty()) return true
+            val credited = songs.count { song -> song.artists.any { a -> a.id?.let(ArtistSyncPolicy::channelKey) in channels } }
             return credited >= ABOUT_ARTIST_SHARE * songs.size
         }
 

@@ -80,8 +80,17 @@ internal object AuraFooterSuggestions {
      */
     suspend fun relatedOf(seeds: List<String>): List<YTItem> {
         cachedOf(seeds)?.let { return it }
-        coroutineScope { seeds.filter { cached(it) == null }.map { async { RelatedPageCache.related(it) } }.awaitAll() }
-        val answers = seeds.map { related(it) }
+        // Review: each seed is asked once per visit — its answer is kept here, a failure is simply not (no second request now).
+        coroutineScope {
+            seeds.filter { cached(it) == null }.map { seed ->
+                async {
+                    val answer = RelatedPageCache.related(seed) ?: return@async
+                    val items = answer.page?.let { page -> (page.playlists + page.albums + page.artists).distinctBy { it.id } }.orEmpty()
+                    synchronized(bySeed) { bySeed[seed] = items }
+                }
+            }.awaitAll()
+        }
+        val answers = seeds.map { cached(it).orEmpty() }
         val merged = RelatedRelevance.mergeAnswers(answers)
         if (seeds.all { cached(it) != null }) synchronized(bySeeds) { bySeeds[seeds] = merged }
         return merged

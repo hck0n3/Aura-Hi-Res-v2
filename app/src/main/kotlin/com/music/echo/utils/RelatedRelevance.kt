@@ -270,7 +270,7 @@ object RelatedRelevance {
                     found.any { !weak(it) || it in anchors.lead } || found.size >= 2
                 }
                 else -> false
-            } && keep(item)
+            } && (item is PlaylistItem && namesPageArtist(item, anchors) || keep(item)) // review: naming the page's artist is enough
         }.distinctBy { it.id }.take(max)
     }
 

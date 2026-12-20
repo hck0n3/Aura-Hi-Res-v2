@@ -38,9 +38,26 @@ object FootStyleFit {
         }.getOrNull()?.takeIf { it.judges }
     }
 
-    /** True unless [profile] plainly rejects [item]; a null profile keeps everything. Pure. */
-    fun fits(profile: SuggestionFit.Profile?, item: YTItem): Boolean =
-        profile == null || entryOf(item)?.let { SuggestionFit.fits(profile, it) } != false
+    /**
+     * True unless [profile] plainly rejects [item]; a null profile keeps everything. Pure. Review: a list's title does not say the
+     * language of its music («This Is Bad Bunny» reads as English, YouTube Music translates list titles to the app's language), so a
+     * list is judged by its style and faith only, never by the language of its title.
+     */
+    fun fits(profile: SuggestionFit.Profile?, item: YTItem): Boolean {
+        if (profile == null) return true
+        val entry = entryOf(item) ?: return true
+        return SuggestionFit.fits(if (item is PlaylistItem) withoutLanguage(profile) else profile, entry)
+    }
+
+    /** [profile] with no language to judge by (its style, faith and era stay). Pure. */
+    internal fun withoutLanguage(profile: SuggestionFit.Profile): SuggestionFit.Profile = SuggestionFit.Profile(
+        target = profile.target.copy(language = null),
+        ownArtists = profile.ownArtists,
+        genres = profile.genres,
+        secular = profile.secular,
+        knowledge = profile.knowledge,
+        languages = null,
+    )
 
     /**
      * An album's «Aparece en» (owner chose «Álbum: "Aparece en" filtrado»): a list that names one of the album's artists
@@ -48,9 +65,10 @@ object FootStyleFit {
      * ([SuggestionFit.verdictOf] MATCH). A generic list («Éxitos de hoy») says neither and is left out. Pure.
      */
     fun appearsOnKeeps(list: PlaylistItem, anchors: RelatedRelevance.Anchors, profile: SuggestionFit.Profile?): Boolean {
-        if (RelatedRelevance.namesPageArtist(list, anchors)) return fits(profile, list)
+        // Review: a list that names the album's artist is about him, whatever its title's words say.
+        if (RelatedRelevance.namesPageArtist(list, anchors)) return true
         if (profile == null) return false
         val entry = entryOf(list) ?: return false
-        return SuggestionFit.verdictOf(profile, entry) == StyleContinuity.Verdict.MATCH
+        return SuggestionFit.verdictOf(withoutLanguage(profile), entry) == StyleContinuity.Verdict.MATCH
     }
 }

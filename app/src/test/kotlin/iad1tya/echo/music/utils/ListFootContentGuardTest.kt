@@ -61,11 +61,12 @@ class ListFootContentGuardTest {
 
     @Test
     fun `1717 - the page's style filter is applied to what the foot shows, after the artist rules`() {
-        val page = RelatedRelevance.footerPage(listOf(PageSong("aaaaaaaaaa1", listOf(bunny)))) { item -> item.id != "PLdropped" }
-        val answer = listOf(list("PLdropped", "This Is Bad Bunny"), list("PLkept", "Bad Bunny Mix"), list("PLhits", "Éxitos de hoy"))
-        assertEquals(listOf("PLkept"), RelatedShownMemo.filter(answer, page, emptySet(), 16).map { it.id })
+        val page = RelatedRelevance.footerPage(listOf(PageSong("aaaaaaaaaa1", listOf(bunny)))) { item -> item.id != "MPdropped" && item.id != "PLnamed" }
+        val answer = listOf(album("MPdropped", bunny), album("MPkept", bunny), list("PLnamed", "This Is Bad Bunny"), list("PLhits", "Éxitos de hoy"))
+        // Review: a list that names the page's artist stays even when the style filter would drop it («This Is …» reads as English).
+        assertEquals(listOf("MPkept", "PLnamed"), RelatedShownMemo.filter(answer, page, emptySet(), 16).map { it.id })
         // Without a filter, as before.
-        assertEquals(listOf("PLdropped", "PLkept"), RelatedRelevance.footerItems(answer, page.anchors, 16).map { it.id })
+        assertEquals(listOf("MPdropped", "MPkept", "PLnamed"), RelatedRelevance.footerItems(answer, page.anchors, 16).map { it.id })
     }
 
     @Test
@@ -90,6 +91,10 @@ class ListFootContentGuardTest {
         // A song credited by name only proves nothing.
         assertFalse(ExternalListFooter.listIsAboutArtist("UCbunny", listOf(song("1", Artist("Bad Bunny", null)))))
         assertEquals(0.3, ExternalListFooter.ABOUT_ARTIST_SHARE, 0.0)
+        // Review: a library route (LA…) stands for the channels its page noted; with none known the list is not judged.
+        assertTrue(ExternalListFooter.listIsAboutArtist("LAbunny", about, setOf("UCbunny")))
+        assertFalse(ExternalListFooter.listIsAboutArtist("LAbunny", notAbout, setOf("UCbunny")))
+        assertTrue(ExternalListFooter.listIsAboutArtist("LAbunny", notAbout))
     }
 
     private val root: File by lazy {
@@ -107,7 +112,7 @@ class ListFootContentGuardTest {
     fun `1717 - pin - every foot goes through the page's style filter, and nothing more is read than before but the three seeds`() {
         val fit = main("reco/FootStyleFit.kt")
         // The existing filter: only positive evidence drops an item; too few songs or a page that says nothing judges nothing.
-        assertTrue(fit.contains("profile == null || entryOf(item)?.let { SuggestionFit.fits(profile, it) } != false"))
+        assertTrue(fit.contains("if (profile == null) return true\n        val entry = entryOf(item) ?: return true"))
         assertTrue(fit.contains("if (songs.size < SuggestionFit.MIN_SONGS) return null"))
         assertTrue(fit.contains("SuggestionFit.profileOf(songs, GenreCache.snapshot(context), knowledge = SuggestionFit.storedKnowledge(context))"))
         assertFalse(fit.contains("YouTube.") || fit.contains("Timber") || fit.contains("AppLogger"))
@@ -119,7 +124,9 @@ class ListFootContentGuardTest {
         // «Canciones parecidas»: three seeds, read through the shared session cache, under the same offline / data-saver gate.
         assertTrue(footer.contains("val fetch = withOnline && seeds.isNotEmpty() && !offline && !dataSaver"))
         assertTrue(footer.contains("withContext(Dispatchers.IO) { AuraFooterSuggestions.relatedOf(seeds) }"))
-        assertTrue(footer.contains("async { RelatedPageCache.related(it) }"))
+        // Review: each seed asked once per visit (a failure is not asked again in the same pass).
+        assertTrue(footer.contains("val answer = RelatedPageCache.related(seed) ?: return@async"))
+        assertTrue(footer.contains("val answers = seeds.map { cached(it).orEmpty() }"))
         assertTrue(footer.contains("if (seeds.all { cached(it) != null }) synchronized(bySeeds) { bySeeds[seeds] = merged }"))
         // «Seguir escuchando» (the user's own lists) is not judged.
         assertTrue(footer.contains(".sortedByDescending { it.playlist.lastUpdateTime }\n            .take(12)"))
@@ -129,8 +136,13 @@ class ListFootContentGuardTest {
     fun `1717 - pin - the Spotify and Apple foot follows the list's content and the album's Appears-on is filtered`() {
         val external = main("viewmodels/ExternalListFooter.kt")
         val load = external.substringAfter("private suspend fun loadLists() {").substringBefore("\n    }\n")
-        assertTrue(load.indexOf("if (!listIsAboutArtist(artistId ?: return, songs)) return") in 0 until load.indexOf("ownListsOf(artist.lists, key)"))
-        assertTrue(load.contains("val own = ownListsOf(artist.lists, key).filter { FootStyleFit.fits(profile, it) }"))
+        assertTrue(load.indexOf("if (!listIsAboutArtist(id, songs, ArtistChannels.of(id))) {") in 0 until load.indexOf("ownListsOf(artist.lists, key)"))
+        // Review: the artist's own lists stay whatever their titles say; a list's title never decides its language.
+        assertTrue(load.contains("val own = ownListsOf(artist.lists, key)\n"))
+        assertTrue(main("reco/FootStyleFit.kt").contains("SuggestionFit.fits(if (item is PlaylistItem) withoutLanguage(profile) else profile, entry)"))
+        assertTrue(main("utils/RelatedRelevance.kt").contains("&& (item is PlaylistItem && namesPageArtist(item, anchors) || keep(item))"))
+        // Review: worked out again for the whole list after the row 1716 snapshot.
+        assertTrue(external.contains("listsJob?.cancel()\n        listsJob = scope.launch(Dispatchers.IO) { loadLists() }"))
         assertTrue(external.contains("if (!FootStyleFit.fits(profile, tile)) return"))
         // «Se incluye en» (other people's lists the artist appears in) is no longer the artist's own.
         val artist = main("viewmodels/ArtistViewModel.kt")
@@ -139,7 +151,8 @@ class ListFootContentGuardTest {
         val album = main("viewmodels/AlbumViewModel.kt")
         assertTrue(album.contains(".filter { playlist -> FootStyleFit.appearsOnKeeps(playlist, anchors, profile) }"))
         val fit = main("reco/FootStyleFit.kt")
-        assertTrue(fit.contains("if (RelatedRelevance.namesPageArtist(list, anchors)) return fits(profile, list)"))
-        assertTrue(fit.contains("return SuggestionFit.verdictOf(profile, entry) == StyleContinuity.Verdict.MATCH"))
+        // Review: naming the album's artist is enough; the title's language never decides.
+        assertTrue(fit.contains("if (RelatedRelevance.namesPageArtist(list, anchors)) return true"))
+        assertTrue(fit.contains("return SuggestionFit.verdictOf(withoutLanguage(profile), entry) == StyleContinuity.Verdict.MATCH"))
     }
 }
