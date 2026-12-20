@@ -83,6 +83,9 @@ internal fun MusicService.learnListening(newItem: MediaItem?, reason: Int, allow
     shuffleOnNow = s.currentShuffled
     s.startedAt = now
     if (ended == null) return
+    // Row 1722 (owner 2026-12-20, «medirlo todo como se debe»): each song that sounded, where it came from and how it ended; with
+    // the history paused, casting or as a guest, nothing (the same rule as every count below). Ids and counts only.
+    if (allowed) traceEnded(ended, heardMs, reason, appMovedOn, endedSmart, endedLift, endedReason, endedShuffled)
     if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_AUTO &&
         reason != Player.MEDIA_ITEM_TRANSITION_REASON_SEEK &&
         reason != Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED
@@ -150,3 +153,38 @@ internal fun MusicService.refreshListeningRoute(androidAuto: Boolean) {
     if (listenLearning.current != null && listenLearning.currentRoute == null) listenLearning.currentRoute = route
     Timber.tag(TAG).i("TASTE route=%s", route.key)
 }
+
+/** Row 1722: the «QUEUE_SONG» line of the song that ended, its repeat, and every [QueueTrace.SUMMARY_EVERY] songs the summary. */
+private fun traceEnded(
+    ended: iad1tya.echo.music.models.MediaMetadata,
+    heardMs: Long,
+    reason: Int,
+    appMovedOn: Boolean,
+    smart: Boolean,
+    lift: SmartLift?,
+    why: String?,
+    shuffled: Boolean,
+) {
+    val source = when {
+        smart && (lift?.flags?.let(QueueHitStats::hasAura) == true || iad1tya.echo.music.playback.AuraOwnState.wasProposed(ended.id)) ->
+            QueueTrace.Source.AURA
+        smart -> QueueTrace.Source.YOUTUBE
+        else -> QueueTrace.Source.USER
+    }
+    val end = QueueTrace.endOf(
+        natural = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO,
+        userSkip = reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK && !appMovedOn,
+        heardMs = heardMs,
+        earlyMs = SongChainMemory.MIN_HEARD_MS,
+    )
+    val artist = ended.artists.firstOrNull()
+    val artistKey = artist?.id?.takeIf { it.isNotBlank() } ?: artist?.name?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+    val repeat = QueueTrace.repeatOf(ended.id, artistKey)
+    Timber.tag(TAG).i(
+        "QUEUE_SONG id=%s src=%s batch=%s pos=%s why=%s end=%s heard=%ds shuffle=%b rep=%s",
+        ended.id, source.key, lift?.batch?.takeIf { it > 0 }?.toString() ?: "-", lift?.position?.takeIf { it >= 0 }?.toString() ?: "-",
+        why ?: "-", end.name.lowercase(), (heardMs / 1000).coerceAtLeast(0), shuffled, repeat,
+    )
+    QueueTrace.noteEnded(ended.id, artistKey, source, end, repeat)?.let { Timber.tag(TAG).i("QUEUE_SUMMARY %s", it) }
+}
+

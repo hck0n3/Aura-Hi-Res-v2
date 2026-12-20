@@ -194,6 +194,9 @@ constructor(
                     }
                 }
             }
+            // Row 1722 (owner 2026-12-20): one line per song for the providers that had nothing, not one per provider (a third of the
+            // shared log was these lines, pushing out the smart queue's).
+            val empty = java.util.Collections.synchronizedList(ArrayList<String>())
             val picked = LyricsProviderRace.pick(entries, SYNCED_HUNT_MS) { index, providerResult ->
                 val provider = providers[index]
                 providerResult?.onFailure { error ->
@@ -211,17 +214,16 @@ constructor(
                     // default); the breaker above already handles the 4xx that are about US (401/403/429).
                     val httpStatus = (error as? io.ktor.client.plugins.ResponseException)?.response?.status?.value
                     if (error is IllegalStateException || (httpStatus != null && httpStatus in 400..499)) {
-                        Timber.w(
-                            "Lyrics provider %s returned no lyrics (%s)",
-                            provider.name,
-                            httpStatus?.let { "HTTP $it" } ?: error.message,
-                        )
+                        empty += provider.name + (httpStatus?.let { ":$it" } ?: "")
                     } else {
                         Timber.w(error, "Lyrics provider %s returned no lyrics", provider.name)
                     }
                 }
                 // A non-blank return is a success for THIS provider regardless of sync state.
                 if (!providerResult?.getOrNull().isNullOrBlank()) LyricsProviderCircuitBreaker.recordSuccess(provider.name)
+            }
+            if (empty.isNotEmpty()) {
+                Timber.w("Lyrics providers with nothing for this song: %d (%s) found=%b", empty.size, synchronized(empty) { empty.joinToString(",") }, picked != null)
             }
             return picked?.let { LyricsWithProvider(it.lyrics, providers[it.index].name) }
                 ?: LyricsWithProvider(LYRICS_NOT_FOUND, "Unknown")

@@ -728,6 +728,8 @@ internal suspend fun MusicService.exactStyleFilter(
             t.artists.any { it.trim().lowercase() in ownArtists }
     }.also { Timber.tag(TAG).i("STYLE_GATE %s: nothing known but the secular correction: kept=%d of %d", site, it.size, items.size) }
     // Row 999: under a chip or a mood the queue does not «follow» the seed's style, so it does not say it does.
+    // Row 1722: the style the queue followed before this batch, for the log (a read only).
+    val before = st.follow.value
     if (!styleFree) st.writeFor(generation) {
         st.follow.value = StyleContinuity.Follow(
             detected = base.styles.orEmpty().sorted(),
@@ -738,6 +740,18 @@ internal suspend fun MusicService.exactStyleFilter(
             language = target.language,
             override = override,
         )
+        // Row 1722: the queue's style or faith moved within the same queue (style keys and flags only).
+        val after = st.follow.value
+        if (before != null && after != null &&
+            (before.applied != after.applied || before.christian != after.christian || before.language != after.language)
+        ) {
+            QueueTrace.noteStyleChange()
+            Timber.tag(TAG).i(
+                "QUEUE_STYLE change styles=%s->%s christian=%b->%b lang=%s->%s site=%s",
+                before.applied.joinToString("+").ifEmpty { "-" }, after.applied.joinToString("+").ifEmpty { "-" },
+                before.christian, after.christian, before.language ?: "-", after.language ?: "-", site,
+            )
+        }
     }
     // Row 459 — relaxation level 2 of the engine: the style stands down, the LANGUAGE still holds.
     // Row 503: ...unless the context is Christian — then the faith alone is still worth enforcing.

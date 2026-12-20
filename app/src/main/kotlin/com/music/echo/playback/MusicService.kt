@@ -1803,6 +1803,18 @@ class MusicService :
             queueReasonsGeneration = queueGeneration
         }
         items.forEach { if (it.mediaId.isNotEmpty()) smartTailIds[it.mediaId] = keepOrder }
+        // Row 1722 (owner 2026-12-20, «medirlo todo»): what each smart batch finally added, Aura's and YouTube's, and how many of its
+        // artists sounded a moment ago. Counts only.
+        if (items.isNotEmpty()) {
+            val aura = items.count { AuraOwnState.wasProposed(it.mediaId) }
+            val soon = QueueTrace.artistsSoon(items.map { mi ->
+                mi.metadata?.artists?.firstOrNull()?.let { a -> a.id?.takeIf { it.isNotBlank() } ?: a.name.trim().lowercase().takeIf { it.isNotEmpty() } }
+            })
+            Timber.tag(TAG).i(
+                "QUEUE_BATCH added=%d aura=%d yt=%d artistSoon=%d ahead=%d",
+                items.size, aura, items.size - aura, soon, (player.mediaItemCount - player.currentMediaItemIndex - 1).coerceAtLeast(0),
+            )
+        }
         // Row 1681: each appended song takes the reason its batch was ordered with; past the cap, only songs still queued keep theirs.
         val reasons = items.mapNotNull { mi -> smartReasonPending.remove(mi.mediaId)?.let { mi.mediaId to it } }
         if (reasons.isNotEmpty()) {
@@ -10310,6 +10322,8 @@ class MusicService :
             val pageQueue = currentQueue
             queuePageJob = scope.launch(SilentHandler) {
                 val disliked = runCatching { dislikeStore.snapshot() }.getOrDefault(iad1tya.echo.music.dislike.DislikeStore.Disliked())
+                // Row 1722 (owner 2026-12-20, «medirlo todo»): the songs left after each filter of this page, for the log.
+                val funnel = QueueTrace.Funnel()
                 val mediaItems = withContext(Dispatchers.IO) {
                     // Replaced while this job waited (a new queue, or the continuation pointing at another source): no page is spent.
                     if (currentQueue !== pageQueue) return@withContext emptyList<MediaItem>()
@@ -10325,10 +10339,12 @@ class MusicService :
                     if (filterAutoNonMusic) {
                         next = next.filterNonMusicForAutoQueue()
                     }
+                    funnel.step("page", next.size)
                     // Owner 2026-12-20 («Aura propone la mitad»): Aura's own songs woven into the radio page, before every gate.
                     if (styleGateQueue && !shapedPage && next.isNotEmpty()) {
                         next = withAuraOwnCandidates(next, curArtists, pageOriginContextId, "pagination")
                     }
+                    funnel.step("withAura", next.size)
                     // ENRICH BEFORE SCORING (see [ENRICH_BEFORE_SCORE_MS]). This is the enrich run that
                     // used to fire AFTER the items were queued, moved AHEAD of the snapshot below so
                     // the lane filter and orderedByTaste's steer are decided with what we just learned
@@ -10402,6 +10418,7 @@ class MusicService :
                                 } == true)
                         }
                     }
+                    funnel.step("notDisliked", next.size)
                     // Keep the lane: if what's playing is clearly in a lane, prefer same-lane songs —
                     // but only enforce it when there are enough, so playback never dead-ends.
                     //
@@ -10428,6 +10445,7 @@ class MusicService :
                         }
                         if (inLane.size >= 2) next = inLane
                     }
+                    funnel.step("lane", next.size)
                     // NO-REPEAT (Path A hard dedupe): the primary radio pagination NEVER deduped, so YouTube
                     // RD… continuations re-surfaced the seed & earlier songs → guaranteed repeats. Hard-drop
                     // anything already played/queued this session. If this empties the batch we append NOTHING
@@ -10450,6 +10468,7 @@ class MusicService :
                             // Owner 2026-10-06: a song known to be unavailable would only fail and skip.
                             iad1tya.echo.music.utils.UnavailableSongs.isUnavailable(it.mediaId)
                     }
+                    funnel.step("unheard", next.size)
                     // Fila 354 — exact style and language (see the capture above). Null = not applicable;
                     // empty = nothing in style on this page even after searching the style: append nothing, the
                     // next transition pulls the next page and the end-of-queue net re-seeds.
@@ -10466,6 +10485,7 @@ class MusicService :
                             generation = pageGeneration,
                         )?.let { next = it }
                     }
+                    funnel.step("style", next.size)
                     // Phase A #2 — route the steady-state continuation through orderedByTaste() too, so it is
                     // taste-ordered + artist-spaced (spacedByArtist) rather than raw YouTube order. We're inside
                     // withContext(Dispatchers.IO) so calling the suspend member is fine; it re-dedupes/dislike-
@@ -10478,6 +10498,7 @@ class MusicService :
                         queued = queuedNow,
                         keepOrder = shapedPage,
                     )
+                    funnel.step("ordered", next.size)
                     next
                 }
                 if (mediaItems.isNotEmpty() && player.playbackState != STATE_IDLE && queueGeneration != pageGeneration) {
@@ -10493,6 +10514,8 @@ class MusicService :
                     !inSessionMemory(item.mediaId) && !(styleGateQueue && inSessionKeys(key)) &&
                         freshIds.add(item.mediaId) && (!styleGateQueue || key == null || freshKeys.add(key))
                 }
+                funnel.step("fresh", fresh.size)
+                if (styleGateQueue) Timber.tag(TAG).i("QUEUE_FUNNEL site=pagination %s", funnel)
                 if (player.playbackState != STATE_IDLE && fresh.isNotEmpty() && queueGeneration == pageGeneration) {
                     val mediaItems = fresh
                     player.addMediaItems(mediaItems)
