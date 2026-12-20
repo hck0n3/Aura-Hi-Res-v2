@@ -4724,7 +4724,8 @@ class MusicService :
             // granted is the focus back, so the volume comes back with it, as a GAIN would give it.
             if (hasAudioFocus && focusVolumeDucked) {
                 focusVolumeDucked = false
-                player.volume = (if (isMuted.value) 0f else playerVolume.value) * sleepFadeGain
+                // A running crossfade owns the volume and restores it when it ends.
+                if (!_isCrossfading.value) player.volume = (if (isMuted.value) 0f else playerVolume.value) * sleepFadeGain
                 Timber.tag(TAG).i("AUDIO_FOCUS duck restored on request")
             }
             // Registry row 864: with targetSdk 37, Android 17 refuses focus AND silences playback started in the background
@@ -10594,6 +10595,7 @@ class MusicService :
             }
         }
         previousMediaItemIndex = player.currentMediaItemIndex
+        noteDownloadPlaying() // row 1715: the crossfade swap fires no onMediaItemTransition
         player.currentMediaItem?.let { rememberRecentRadioId(it.mediaId, it.dedupKeyOrNull()) }
         player.currentMediaItem?.let { if (it.mediaId.isNotBlank()) rememberHeardVersion(it.metadata) } // Row 1220
         resumeDeferredTasteReaction() // Row 1218
@@ -10907,6 +10909,7 @@ class MusicService :
         // on genuine engagement (real playback via EVENT_IS_PLAYING_CHANGED, a genuine playQueue/widget play,
         // or the app coming to the foreground).
         if (playbackState != Player.STATE_IDLE) mirrorUnprepared = false
+        noteDownloadPlaying() // row 1715: stopped or ended lets held like downloads go
         if (playbackState == Player.STATE_IDLE) {
             currentSongWasReady = false
             readyFollowsSeekInSong = false
@@ -11091,11 +11094,14 @@ class MusicService :
     private var licenseRecheckInFlight = false
 
     /**
-     * Row 1715: tells the downloads which song is playing (none while paused), and lets the like downloads held while their song
-     * played go once it is paused or another one plays. Player thread; a field write and a map check.
+     * Row 1715: tells the downloads which song is current (none once playback stopped or ended; a pause keeps it, owner:
+     * «descargar al acabar la canción»), and lets the like downloads held while their song played go once another one is
+     * current. Also called by [applyAutoAdvanceSideEffects], the crossfade swap's only hook. Player thread; a field write and a map check.
      */
     private fun noteDownloadPlaying() {
-        downloadUtil.playingNowId = if (player.playWhenReady) player.currentMediaItem?.mediaId else null
+        val state = player.playbackState
+        downloadUtil.playingNowId =
+            if (state == Player.STATE_IDLE || state == Player.STATE_ENDED) null else player.currentMediaItem?.mediaId
         downloadUtil.releaseHeldLikeDownloads()
     }
 

@@ -30,17 +30,22 @@ class LikeDownloadWhilePlayingGuardTest {
         assertTrue(release.contains("if (id == playing) continue"))
         assertTrue(release.contains("if (audio) likeDownloadNow(id, title, video, deferWhileLiveVideo = false)"))
         val service = main("playback/MusicService.kt")
-        assertTrue(service.contains("downloadUtil.playingNowId = if (player.playWhenReady) player.currentMediaItem?.mediaId else null"))
+        // Row 1715 review: a pause keeps the song (owner: «descargar al acabar la canción»); stopped or ended clears it.
+        assertTrue(service.contains("if (state == Player.STATE_IDLE || state == Player.STATE_ENDED) null else player.currentMediaItem?.mediaId"))
+        val advance = service.substringAfter("internal fun applyAutoAdvanceSideEffects() {").substringBefore("\n    }\n")
+        assertTrue("the crossfade swap fires no onMediaItemTransition", advance.contains("noteDownloadPlaying() // row 1715"))
+        assertTrue("a race with the song change is released", now.contains("if (songId != playingNowId) releaseHeldLikeDownloads()"))
+        assertTrue("unliked while held", release.contains("if (database.getSongById(id)?.song?.liked != true) return@launch"))
         assertTrue("on every song change", service.contains("runCatching { flushAllPendingSongDownloads(this) }\n        noteDownloadPlaying() // row 1715"))
         val pwr = service.substringAfter("override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {").substringBefore("\n    }\n")
-        assertTrue("on pause and play", pwr.contains("noteDownloadPlaying() // row 1715"))
+        assertTrue("on play", pwr.contains("noteDownloadPlaying() // row 1715"))
     }
 
     @Test
     fun `an adopted download keeps the format row that describes its bytes`() {
         val util = main("playback/DownloadUtil.kt")
         assertTrue(util.contains("if (mediaId !in adoptedIds || existingFmt == null) upsert("))
-        assertTrue(util.contains("if (adopted) adoptedIds += songId"))
-        assertTrue(util.contains("if (ListenCacheAdoption.adopt(downloadCache, playerCache, songId, itag)) adoptedIds += songId"))
+        assertTrue(util.contains("if (adopted) adoptedIds += songId else adoptedIds -= songId"))
+        assertTrue(util.contains("if (ListenCacheAdoption.adopt(downloadCache, playerCache, songId, itag)) adoptedIds += songId else adoptedIds -= songId"))
     }
 }

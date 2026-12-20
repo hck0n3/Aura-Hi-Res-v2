@@ -165,7 +165,7 @@ constructor(
                 noteGuestDownload(songId)
                 adoptGate.withPermit {
                     val itag = database.format(songId).first()?.itag
-                    if (ListenCacheAdoption.adopt(downloadCache, playerCache, songId, itag)) adoptedIds += songId
+                    if (ListenCacheAdoption.adopt(downloadCache, playerCache, songId, itag)) adoptedIds += songId else adoptedIds -= songId
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -223,7 +223,7 @@ constructor(
         noteGuestDownload(songId)
         val itag = database.format(songId).first()?.itag
         val adopted = adoptGate.withPermit { ListenCacheAdoption.adopt(downloadCache, playerCache, songId, itag) }
-        if (adopted) adoptedIds += songId
+        if (adopted) adoptedIds += songId else adoptedIds -= songId
         val metered = connectivityManager.isActiveNetworkMetered
         timber.log.Timber.tag("DOWNLOAD").i("LIKE_DOWNLOAD adopted=%b metered=%b video=%b", adopted, metered, isVideoSong)
         if (!deferWhileLiveVideo && songId == playingNowId && !metered && (!adopted || isVideoSong)) {
@@ -232,6 +232,8 @@ constructor(
             if (adopted) enqueueSongDownloads(appContext, songId, title, isVideoSong = false, wifiOnly = false)
             heldWhilePlaying[songId] = Triple(title, isVideoSong, !adopted)
             timber.log.Timber.tag("DOWNLOAD").i("LIKE_DOWNLOAD held while playing (audio=%b)", !adopted)
+            // The song may have changed between the check and the hold: the player thread's release then found nothing.
+            if (songId != playingNowId) releaseHeldLikeDownloads()
             return
         }
         if (!adopted && metered) {
@@ -263,8 +265,11 @@ constructor(
             val (title, video, audio) = heldWhilePlaying.remove(id) ?: continue
             scope.launch {
                 try {
+                    // Unliked while held: nothing to download any more.
+                    if (database.getSongById(id)?.song?.liked != true) return@launch
                     if (audio) likeDownloadNow(id, title, video, deferWhileLiveVideo = false)
                     else if (video && !connectivityManager.isActiveNetworkMetered) enqueueVideoCompanionDownload(appContext, id, title)
+                    else if (video) PendingLikeDownloads.add(appContext, PendingLikeDownloads.Entry(id, title, true))
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: Exception) {
