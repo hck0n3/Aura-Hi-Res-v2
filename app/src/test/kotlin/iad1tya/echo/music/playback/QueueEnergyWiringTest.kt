@@ -42,7 +42,10 @@ class QueueEnergyWiringTest {
         assertTrue(ordered.contains("withContext(Dispatchers.IO) { genreClassesOf(this@MusicService,"))
         val pass = ordered.substringAfter("val energyTempos = queued?.tempos.orEmpty()").substringBefore("// No fresh candidates left?")
         val byClass = pass.substringAfter("}.let { list ->")
-        assertTrue(byClass.contains("if (!strictNoRepeat || keepOrder || usePattern || energyTempos.isNotEmpty() || candidateClasses.isEmpty()) list else {"))
+        assertTrue(byClass.contains("val batchTempos = if (!strictNoRepeat || keepOrder || usePattern || candidateClasses.isEmpty()) Int.MAX_VALUE else {"))
+        // fresh review: decided on this batch's songs, never on the whole stored tempo file (kept even with «Transición DJ» off)
+        assertTrue(byClass.contains("energyTempos[mi.mediaId] != null ||"))
+        assertTrue(byClass.contains("if (batchTempos >= 2) list else {"))
         assertTrue(byClass.contains("tempoOf = { mi -> QueueEnergy.classStep(candidateClasses[mi.mediaId]) },"))
         assertTrue(byClass.contains("\"QUEUE energy-class reordered=%d known=%d night=%b\", byClass.moved, byClass.known, night"))
         // the moment lift reads the class too

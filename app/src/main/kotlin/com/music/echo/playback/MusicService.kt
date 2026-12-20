@@ -8117,10 +8117,18 @@ class MusicService :
         } else {
             shaped
         }.let { list ->
-            // Row 1710: no tempo measured at all (the usual case with «Transición DJ» off): the same bounded pass on the genre class
-            // instead, calm before energetic as a 2-step scale (an order, not a tempo), so it still groups and, at night or in a calm
-            // moment, puts the calm ones first. Songs of unknown class keep their place.
-            if (!strictNoRepeat || keepOrder || usePattern || energyTempos.isNotEmpty() || candidateClasses.isEmpty()) list else {
+            // Row 1710: fewer than two songs of THIS batch with a tempo (their own or their artist's typical one; the usual case with
+            // «Transición DJ» off, even with old measures stored): the same bounded pass on the genre class instead, calm before
+            // energetic as a 2-step scale (an order, not a tempo), so it still groups and, at night or in a calm moment, puts the calm
+            // ones first. Songs of unknown class keep their place. Fresh review: decided per batch, not on the whole stored file.
+            val batchTempos = if (!strictNoRepeat || keepOrder || usePattern || candidateClasses.isEmpty()) Int.MAX_VALUE else {
+                val typical = if (energyTempos.isEmpty()) emptyMap() else artistTypicalTempos(energyTempos)
+                list.count { mi ->
+                    energyTempos[mi.mediaId] != null ||
+                        QueueEnergy.artistKey(mi.metadata?.artists?.firstOrNull()?.name)?.let { typical[it] } != null
+                }
+            }
+            if (batchTempos >= 2) list else {
                 val night = (QueueEnergy.isNight(java.time.LocalTime.now().hour) && moment?.fast != true) || moment?.fast == false
                 val byClass = QueueEnergy.arrange(
                     items = list,
