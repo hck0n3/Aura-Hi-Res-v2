@@ -180,18 +180,33 @@ object SeedArtistStudy {
 
     const val MIN_CATALOGUE_TITLES = 4
 
-    // Row 1720: words that, said several times in one song, say a song of faith. «Dios» or «te adoro» never count: secular
-    // love songs say them.
+    // Row 1720: words that only a song of faith says. «Dios» or «te adoro» never count (secular love songs say them); «aleluya»,
+    // «hallelujah», «Jesús» (a first name), «el señor», «mi señor» and «salvador» only count next to these (rows 1616, 1654, 1661).
+    // Letter lookarounds, not \b: whole words with accented letters on every Java version.
+    private const val NOT_LETTER_BEFORE = "(?<!\\p{L})"
+    private const val NOT_LETTER_AFTER = "(?!\\p{L})"
     private val FAITH_LYRIC_WORDS = Regex(
-        "\\b(jes[uú]s|jesucristo|cristo|esp[ií]ritu santo|aleluya|hallelujah|alabanza|alabar[eé]?|" +
-            "salvador|rey de reyes|jehov[aá]|yahweh|yahv[eé]|evangelio|calvario|gloria a dios|el se[nñ]or|mi se[nñ]or|holy spirit|" +
-            "jesus christ|praise the lord|my savior|my saviour|lord of lords)\\b",
+        NOT_LETTER_BEFORE + "(jesucristo|cristo|esp[ií]ritu santo|rey de reyes|jehov[aá]|yahweh|yahv[eé]|evangelio|calvario|" +
+            "gloria a dios|alabanza|alabar[eé]?|holy spirit|jesus christ|praise the lord|lord of lords|my savior|my saviour)" +
+            NOT_LETTER_AFTER,
+    )
+    private val AMBIGUOUS_LYRIC_WORDS = Regex(
+        NOT_LETTER_BEFORE + "(jes[uú]s|aleluya|hallelujah|el se[nñ]or|mi se[nñ]or|salvador)" + NOT_LETTER_AFTER,
     )
 
-    /** A song's lyrics say the faith: [MIN_FAITH_WORDS] faith words or more in it. Pure. */
-    fun christianLyric(lyrics: String): Boolean = FAITH_LYRIC_WORDS.findAll(lyrics.lowercase()).count() >= MIN_FAITH_WORDS
+    /**
+     * A song's lyrics say the faith: [MIN_DISTINCT_FAITH_WORDS] different faith words, and [MIN_FAITH_WORDS] faith words in all
+     * counting the ambiguous ones (a chorus repeating one word never does). Pure.
+     */
+    fun christianLyric(lyrics: String): Boolean {
+        val text = lyrics.lowercase()
+        val faith = FAITH_LYRIC_WORDS.findAll(text).map { it.value }.toList()
+        if (faith.distinct().size < MIN_DISTINCT_FAITH_WORDS) return false
+        return faith.size + AMBIGUOUS_LYRIC_WORDS.findAll(text).count() >= MIN_FAITH_WORDS
+    }
 
     const val MIN_FAITH_WORDS = 4
+    const val MIN_DISTINCT_FAITH_WORDS = 2
 
     /**
      * Row 1720 (owner 2026-12-20: «Aura estudia la letra y los títulos del artista con el que empiezas antes de decidir»): the

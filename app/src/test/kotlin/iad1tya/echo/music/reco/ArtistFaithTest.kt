@@ -98,7 +98,8 @@ class ArtistFaithTest {
         assertNull("not known anywhere", ArtistFaith.of(sources, emptyMap(), "Nadie"))
         assertNull(ArtistFaith.of(sources, emptyMap(), null))
         val conflict = sources.copy(itunesAlbums = sources.itunesAlbums + ("salsero" to "Salsa y Tropical"))
-        assertNull("iTunes «Salsa» against MusicBrainz «christian»", ArtistFaith.of(conflict, emptyMap(), "Salsero"))
+        // Row 1720 (owner 2026-12-20): an ordinary iTunes genre is only a hint; MusicBrainz saying Christian decides.
+        assertEquals("iTunes «Salsa» against MusicBrainz «christian»", true, ArtistFaith.of(conflict, emptyMap(), "Salsero"))
         assertEquals(true, ArtistFaith.of(ArtistFaith.Sources(), mapOf("petra" to true), "Petra"))
     }
 

@@ -60,6 +60,9 @@ object ArtistFaith {
         "itunesAlbums=${flag(e.itunesAlbums)} itunesArtist=${flag(e.itunesArtist)} study=${flag(e.study)} " +
             "musicBrainz=${flag(e.musicBrainz)} lastFm=${flag(e.lastFm)}"
 
+    /** Row 1720 review: only hints (medium sources) or nothing speak for the artist, so a strong source is worth asking. Pure. */
+    fun onlyHints(e: FaithEvidence): Boolean = e.strong.all { it == null }
+
     /** Pure: two strong sources disagree ([vote] is then null). For the counts in the log only. */
     fun strongConflict(e: FaithEvidence): Boolean = e.strong.any { it == true } && e.strong.any { it == false }
 

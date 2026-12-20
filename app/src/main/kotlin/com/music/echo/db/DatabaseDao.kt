@@ -775,7 +775,7 @@ interface DatabaseDao {
     /** Row 1720: the lyrics already on the phone of up to [limit] songs of [artistId], for the seed artist's faith. */
     @Query(
         "SELECT lyrics.lyrics FROM lyrics JOIN song_artist_map ON lyrics.id = song_artist_map.songId " +
-            "WHERE song_artist_map.artistId = :artistId AND lyrics.lyrics != '' LIMIT :limit",
+            "WHERE song_artist_map.artistId = :artistId AND lyrics.lyrics != '' AND lyrics.lyrics != 'LYRICS_NOT_FOUND' LIMIT :limit",
     )
     suspend fun artistLyrics(artistId: String, limit: Int = 12): List<String>
 

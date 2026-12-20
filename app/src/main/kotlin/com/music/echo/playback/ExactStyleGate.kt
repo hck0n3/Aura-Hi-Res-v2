@@ -1384,7 +1384,9 @@ internal suspend fun MusicService.exactStyleFilter(
                 service,
                 (kept + all).map { it.trackText() }.filter { t ->
                     val evidence = iad1tya.echo.music.reco.ArtistFaith.evidence(faithSources, christianTags, t.primary)
-                    !t.artists.any { it.trim().lowercase() in ownArtists } && iad1tya.echo.music.reco.ArtistFaith.vote(evidence) == null &&
+                    !t.artists.any { it.trim().lowercase() in ownArtists } &&
+                        // Row 1720 review: an artist known only by its iTunes genre (a hint) is asked too.
+                        (iad1tya.echo.music.reco.ArtistFaith.vote(evidence) == null || iad1tya.echo.music.reco.ArtistFaith.onlyHints(evidence)) &&
                         !iad1tya.echo.music.reco.ArtistFaith.strongConflict(evidence)
                 }.mapNotNull { it.primary },
             )

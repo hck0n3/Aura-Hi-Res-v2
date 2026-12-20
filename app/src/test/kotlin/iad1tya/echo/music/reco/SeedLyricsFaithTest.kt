@@ -18,6 +18,12 @@ class SeedLyricsFaithTest {
         assertTrue(SeedArtistStudy.christianLyric(praise))
         assertFalse(SeedArtistStudy.christianLyric(love))
         assertFalse("one mention is not enough", SeedArtistStudy.christianLyric("Gracias a Jesús por esta noche"))
+        // Review: a chorus repeating one ambiguous word, or a first name, never does (rows 1616, 1654, 1661).
+        assertFalse(SeedArtistStudy.christianLyric("Hallelujah, hallelujah, hallelujah, hallelujah, hallelujah"))
+        assertFalse(SeedArtistStudy.christianLyric("Jesús Malverde, el señor, mi señor, Jesús, Jesús, El Salvador"))
+        // Accented whole words.
+        assertTrue(SeedArtistStudy.christianLyric("Jehová es mi pastor, alabaré su nombre, Jehová, alabaré"))
+        assertFalse("not a whole word", SeedArtistStudy.christianLyric("cristobal cristobalito evangelios calvarios"))
     }
 
     @Test
@@ -39,6 +45,9 @@ class SeedLyricsFaithTest {
         assertTrue(gate.contains("database.artistLyrics(browseId)"))
         assertTrue(gate.contains("iad1tya.echo.music.reco.SeedArtistStudy.christianLyrics(lyrics)"))
         assertTrue(src("db/DatabaseDao.kt").contains("suspend fun artistLyrics(artistId: String, limit: Int = 12): List<String>"))
+        // Review: «not found» rows are no lyrics; an artist known only by its iTunes genre is asked to MusicBrainz.
+        assertTrue(src("db/DatabaseDao.kt").contains("AND lyrics.lyrics != 'LYRICS_NOT_FOUND' LIMIT :limit"))
+        assertTrue(gate.contains("(iad1tya.echo.music.reco.ArtistFaith.vote(evidence) == null || iad1tya.echo.music.reco.ArtistFaith.onlyHints(evidence))"))
         // Once, every seed artist is studied again under the lyrics rule.
         assertTrue(src("reco/SeedArtistStudy.kt").contains("private const val LYRICS_RULE = \"#lyrics_rule_v1\""))
     }
