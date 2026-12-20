@@ -1316,6 +1316,9 @@ class MusicService :
     // same watcher whenever that set changes.
     @Volatile private var tasteReactArtistNames: Set<String> = emptySet()
     private var tasteReactDeferred = false
+    // Owner 2026-12-20 («Reaccionar a saltos ya», row 1707): an artist just demoted by [SessionSkipMemory] → the smart songs that
+    // were queued at that moment, demoted by the same ranks in the next re-rank ([reactToTasteChange]). Player thread only.
+    private val skipReactPending = HashMap<String, Set<String>>()
     // Smart songs appended while a re-rank waits: their batch was already ordered with the new taste, so they only leave on a
     // «No me gusta» and never move twice (player thread).
     private val smartTailSettled = HashSet<String>()
@@ -8268,6 +8271,14 @@ class MusicService :
     }
 
     /** Player thread, at a song change: a re-rank held back while the crossfade preload was loaded runs now. */
+    internal fun reactToQuickSkipDemotion(artist: String?) {
+        val key = iad1tya.echo.music.reco.SessionSkipMemory.key(artist) ?: return
+        if (smartTailIds.isEmpty() || smartTailGeneration != queueGeneration) return
+        // Only the songs queued before this skip: a batch ordered after it already carries the demotion (orderedByTaste).
+        skipReactPending[key] = HashSet(smartTailIds.keys)
+        scheduleTasteReaction(tasteReactDisliked, queueFocusHint, invalidateTaste = false)
+    }
+
     private fun resumeDeferredTasteReaction() {
         if (!tasteReactDeferred) return
         tasteReactDeferred = false
@@ -8303,6 +8314,7 @@ class MusicService :
         if (smartTailIds.isEmpty() || smartTailGeneration != queueGeneration) {
             tasteReactBaseline = null
             smartTailSettled.clear()
+            skipReactPending.clear()
             return
         }
         // The rebuild runs off the main thread (it reads the database and files).
@@ -8317,6 +8329,8 @@ class MusicService :
         tasteReactBaseline = if (tasteReactGate.followUpPending) TasteReactBaseline(taste, coRel, disliked, focus) else null
         val settled = HashSet(smartTailSettled)
         smartTailSettled.clear()
+        val skipped = HashMap(skipReactPending)
+        skipReactPending.clear()
         if (!playerInitialized.value || smartTailGeneration != queueGeneration) return
         if (iad1tya.echo.music.devicesync.RemotePlayback.target.value != null) return
         if (::listenTogetherManager.isInitialized &&
@@ -8325,6 +8339,7 @@ class MusicService :
         val upcoming = indicesInPlayOrder(forward = true) ?: return
         val next = upcoming.firstOrNull()
         val oldCoRel = base.coRel ?: coRel
+        var skipMoved = 0
         val slots = upcoming.map { i ->
             val mi = player.getMediaItemAt(i)
             val keepOrder = smartTailIds[mi.mediaId]
@@ -8351,7 +8366,10 @@ class MusicService :
                     SmartQueueFocus.term(focus, knownNow) - SmartQueueFocus.term(base.focus, knownBefore)
                 }
                 val shift = if (mi.mediaId in settled) 0.0 else soft - pullDelta + focusDelta
-                TailRerank.Slot(i, smart = true, fixed = i == next, drop = drop, shift = shift)
+                val skipShift = if (keepOrder || names.none { n -> skipped[iad1tya.echo.music.reco.SessionSkipMemory.key(n)]?.contains(mi.mediaId) == true }) 0.0
+                else iad1tya.echo.music.reco.SessionSkipMemory.DEMOTION
+                if (skipShift > 0.0) skipMoved++
+                TailRerank.Slot(i, smart = true, fixed = i == next, drop = drop, shift = shift + skipShift)
             }
         }
         val plan = TailRerank.plan(player.mediaItemCount, slots, reorder = !player.shuffleModeEnabled) ?: return
@@ -8362,6 +8380,7 @@ class MusicService :
         if (!nextLeaves && secondaryPlayer != null) {
             tasteReactBaseline = base
             smartTailSettled.addAll(settled)
+            skipped.forEach { (k, ids) -> skipReactPending.putIfAbsent(k, ids) }
             tasteReactDeferred = true
             return
         }
@@ -8373,6 +8392,7 @@ class MusicService :
         if (keepShuffleOrderAfterDrops(shuffleOrderBefore, plan.target)) shuffleOrderStale = shuffleStaleBefore
         // Counts only (AGENTS.md rule 4).
         Timber.tag(TAG).i("TASTE_REACT reordered=%d dropped=%d", plan.reordered, plan.dropped)
+        if (skipMoved > 0) Timber.tag(TAG).i("SKIP_REACT demoted=%d", skipMoved)
         val nextAfter = indicesInPlayOrder(forward = true)?.firstOrNull()?.let { player.getMediaItemAt(it).mediaId }
         if (nextAfter != nextBefore) scheduleCrossfade()
     }

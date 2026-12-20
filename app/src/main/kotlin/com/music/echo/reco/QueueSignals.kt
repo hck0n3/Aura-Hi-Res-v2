@@ -21,11 +21,12 @@ import java.text.Normalizer
 class SessionSkipMemory {
     private val counts = HashMap<String, Int>()
 
-    fun record(artist: String?) {
-        val k = key(artist) ?: return
+    /** True when this skip is the one that demotes the artist (its count just reached [SKIPS_TO_DEMOTE]). */
+    fun record(artist: String?): Boolean {
+        val k = key(artist) ?: return false
         synchronized(counts) {
-            if (counts.size >= CAP && k !in counts) return
-            counts.merge(k, 1, Int::plus)
+            if (counts.size >= CAP && k !in counts) return false
+            return counts.merge(k, 1, Int::plus) == SKIPS_TO_DEMOTE
         }
     }
 

@@ -1972,7 +1972,8 @@ internal fun MusicService.exactStyleOnTransition(newItem: MediaItem?, reason: In
     if (previous != null && previous.id != newItem?.mediaId) {
         when (reason) {
             Player.MEDIA_ITEM_TRANSITION_REASON_SEEK -> if ((now - startedAt) in 0L until QUICK_SKIP_MS) {
-                st.quickSkips.record(previous.artists.firstOrNull()?.name)
+                // Owner 2026-12-20 («Reaccionar a saltos ya»): the songs of that artist already queued move down now too.
+                if (st.quickSkips.record(previous.artists.firstOrNull()?.name)) reactToQuickSkipDemotion(previous.artists.firstOrNull()?.name)
             }
             Player.MEDIA_ITEM_TRANSITION_REASON_AUTO -> st.quickSkips.forgive(previous.artists.firstOrNull()?.name)
         }

@@ -30,6 +30,21 @@ class QueueSignalsWiringTest {
         assertTrue(ordering.contains("RadioQueueShaping.spacedByArtist(rankedUnheard, queued?.tailArtists.orEmpty())"))
     }
 
+    /** Owner 2026-12-20 («Reaccionar a saltos ya», row 1707): the second quick skip moves that artist's queued songs down at once. */
+    @Test
+    fun `a demoting skip re-ranks the songs already queued`() {
+        val gate = main("playback/ExactStyleGate.kt")
+        assertTrue(gate.contains("if (st.quickSkips.record(previous.artists.firstOrNull()?.name)) reactToQuickSkipDemotion(previous.artists.firstOrNull()?.name)"))
+        val service = main("playback/MusicService.kt")
+        val hook = service.substringAfter("internal fun reactToQuickSkipDemotion(").substringBefore("\n    }\n")
+        assertTrue(hook.contains("skipReactPending[key] = HashSet(smartTailIds.keys)"))
+        assertTrue(hook.contains("scheduleTasteReaction(tasteReactDisliked, queueFocusHint, invalidateTaste = false)"))
+        val react = service.substringAfter("private suspend fun reactToTasteChange() {").substringBefore("\n    }\n")
+        assertTrue(react.contains("else iad1tya.echo.music.reco.SessionSkipMemory.DEMOTION"))
+        assertTrue(react.contains("shift = shift + skipShift)"))
+        assertTrue("kept for the song change while the crossfade waits", react.contains("skipped.forEach { (k, ids) -> skipReactPending.putIfAbsent(k, ids) }"))
+    }
+
     @Test
     fun `queue pages follow the end of the queue, replaced tails follow the current song`() {
         val service = main("playback/MusicService.kt")

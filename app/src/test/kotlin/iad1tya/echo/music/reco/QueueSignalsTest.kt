@@ -25,6 +25,15 @@ class QueueSignalsTest {
     }
 
     @Test
+    fun `record says when a skip is the one that demotes the artist`() {
+        val m = SessionSkipMemory()
+        assertFalse(m.record("A"))
+        assertTrue(m.record("a"))
+        assertFalse("only once, not at every later skip", m.record("A"))
+        assertFalse(m.record(null))
+    }
+
+    @Test
     fun `hearing a song of the artist to the end forgives the skips`() {
         val m = SessionSkipMemory()
         m.record("A"); m.record("A")
