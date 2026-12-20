@@ -239,17 +239,21 @@ private suspend fun MusicService.auraOwnSongs(
         }
         if (start) searches += scope.launch(Dispatchers.IO + SilentHandler) {
             try {
+                // Fresh review: a «Borrar historial de escucha» that runs while this search does wins: nothing it found is kept after it,
+                // on the phone or in the session's copy; with «Pausar historial de escucha» nothing is written to the phone at all.
+                val clearedBefore = ListenBrainzTracks.clears
+                val paused = dataStore.get(iad1tya.echo.music.constants.PauseListenHistoryKey, false)
                 if (synchronized(AuraOwnState) { anchorKey !in AuraOwnState.similarByAnchor }) {
                     // Row 1712: an answer kept on the phone first; ListenBrainz is asked only for an anchor never answered.
-                    val kept = runCatching { ListenBrainzTracks.stored(this@auraOwnSongs, anchorKey) }.getOrNull()
-                    val clearedBefore = ListenBrainzTracks.clears
+                    val kept = runCatching {
+                        ListenBrainzTracks.stored(this@auraOwnSongs, anchorKey) { !paused && ListenBrainzTracks.clears == clearedBefore }
+                    }.getOrNull()
                     val found = kept ?: ListenBrainzTracks.similarTo(seeds.first(), seedTitle)
-                    // Fresh review: never with «Pausar historial de escucha» (the anchor is the song playing), never an empty answer
-                    // (a song too new for ListenBrainz is asked again later), never after «Borrar historial de escucha» ran meanwhile.
-                    if (kept == null && !found.isNullOrEmpty() && ListenBrainzTracks.clears == clearedBefore &&
-                        !dataStore.get(iad1tya.echo.music.constants.PauseListenHistoryKey, false)
-                    ) runCatching { ListenBrainzTracks.store(this@auraOwnSongs, anchorKey, found) }
-                    synchronized(AuraOwnState) {
+                    // Never an empty answer (a song too new for ListenBrainz is asked again later).
+                    if (kept == null && !found.isNullOrEmpty() && ListenBrainzTracks.clears == clearedBefore && !paused) {
+                        runCatching { ListenBrainzTracks.store(this@auraOwnSongs, anchorKey, found) }
+                    }
+                    if (ListenBrainzTracks.clears == clearedBefore) synchronized(AuraOwnState) {
                         if (found == null) AuraOwnState.similarFailedAt[anchorKey] = System.currentTimeMillis()
                         else { AuraOwnState.similarByAnchor[anchorKey] = found; AuraOwnState.similarFailedAt.remove(anchorKey) }
                     }
@@ -267,7 +271,9 @@ private suspend fun MusicService.auraOwnSongs(
                             !s.unavailable && ListenBrainzTracks.norm(s.title) == ListenBrainzTracks.norm(t.title) &&
                                 s.artists.any { ListenBrainzTracks.creditNames(t.artist, it.name) }
                         }
-                        synchronized(AuraOwnState) { AuraOwnState.songByTrack[t.key] = listOfNotNull(song?.toMediaItem()) }
+                        if (ListenBrainzTracks.clears == clearedBefore) {
+                            synchronized(AuraOwnState) { AuraOwnState.songByTrack[t.key] = listOfNotNull(song?.toMediaItem()) }
+                        }
                     }
                 }
                 lookups.joinAll()

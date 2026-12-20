@@ -69,12 +69,13 @@ object ListenBrainzTracks {
 
     /**
      * The answer stored for [anchorKey], or null. Disk read: off the main thread. Fresh review: its time is renewed, so the bound
-     * drops the anchor used longest ago, not the one stored first (once per anchor per session: the queue keeps it in memory).
+     * drops the anchor used longest ago, not the one stored first (once per anchor per session: the queue keeps it in memory); only
+     * when [renew] says so (not with «Pausar historial de escucha», not after a «Borrar historial de escucha» that ran meanwhile).
      */
-    fun stored(context: Context, anchorKey: String, now: Long = System.currentTimeMillis()): List<Track>? {
+    fun stored(context: Context, anchorKey: String, now: Long = System.currentTimeMillis(), renew: () -> Boolean): List<Track>? {
         val p = prefs(context)
         val tracks = p.getString(anchorKey, null)?.let { decode(it)?.second } ?: return null
-        p.edit().putString(anchorKey, encode(now, tracks)).apply()
+        if (renew()) p.edit().putString(anchorKey, encode(now, tracks)).apply()
         return tracks
     }
 

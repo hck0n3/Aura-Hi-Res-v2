@@ -67,11 +67,14 @@ class ListenBrainzTracksTest {
     @Test
     fun `row 1712 - the queue reads the phone first, asks ListenBrainz only once, and the store is history`() {
         val own = src("playback/AuraOwnCandidates.kt")
-        val ask = own.substringAfter("val kept = runCatching { ListenBrainzTracks.stored(this@auraOwnSongs, anchorKey) }.getOrNull()")
+        val ask = own.substringAfter("val clearedBefore = ListenBrainzTracks.clears")
+        assertTrue(ask.contains("ListenBrainzTracks.stored(this@auraOwnSongs, anchorKey) { !paused && ListenBrainzTracks.clears == clearedBefore }"))
         assertTrue(ask.contains("val found = kept ?: ListenBrainzTracks.similarTo(seeds.first(), seedTitle)"))
-        // fresh review: never paused history, never an empty answer, never after a clear that ran meanwhile
-        assertTrue(ask.contains("if (kept == null && !found.isNullOrEmpty() && ListenBrainzTracks.clears == clearedBefore &&"))
-        assertTrue(ask.contains("!dataStore.get(iad1tya.echo.music.constants.PauseListenHistoryKey, false)\n                    ) runCatching { ListenBrainzTracks.store(this@auraOwnSongs, anchorKey, found) }"))
+        // fresh review: never paused history, never an empty answer, nothing kept after a clear that ran meanwhile
+        assertTrue(ask.contains("if (kept == null && !found.isNullOrEmpty() && ListenBrainzTracks.clears == clearedBefore && !paused) {"))
+        assertTrue(ask.contains("runCatching { ListenBrainzTracks.store(this@auraOwnSongs, anchorKey, found) }"))
+        assertTrue(ask.contains("if (ListenBrainzTracks.clears == clearedBefore) synchronized(AuraOwnState) {"))
+        assertTrue(ask.contains("if (ListenBrainzTracks.clears == clearedBefore) {\n                            synchronized(AuraOwnState) { AuraOwnState.songByTrack[t.key]"))
         assertTrue(src("reco/ListenBrainzTracks.kt").contains("iad1tya.echo.music.playback.AuraOwnState.clearSimilar()"))
         assertTrue(own.contains("similarByAnchor.clear()"))
         assertTrue("inside the IO search", own.substringBefore("val kept = runCatching").contains("searches += scope.launch(Dispatchers.IO + SilentHandler) {"))
