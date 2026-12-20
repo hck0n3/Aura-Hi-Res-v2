@@ -309,7 +309,11 @@ class RelatedRelevanceTest {
     @Test
     fun `1205 review 3 - pin - the foot's page waits for a whole list and coalesces a burst, and stale text is gone`() {
         val external = main("ui/newui/AuraExternalListScreen.kt")
-        assertTrue(external.contains("rememberFooterPage<SongItem>(if (bitChordRelease && page != null && page.continuation == null) songs else emptyList())"))
+        // Row 1716 (owner 2026-12-20, «siento que tardó»): reached while still filling, the foot works from ONE snapshot of the songs
+        // found by then (never each row as it arrives); whole, it follows the list as before.
+        assertTrue(external.contains("val footSongs = if (page != null && page.continuation == null) songs else reachedFootSongs"))
+        assertTrue(external.contains("rememberFooterPage<SongItem>(if (bitChordRelease && footSongs != null) footSongs else emptyList())"))
+        assertTrue(external.contains("LaunchedEffect(Unit) { if (reachedFootSongs == null && songs.isNotEmpty()) reachedFootSongs = songs }"))
         val footer = main("ui/newui/AuraSuggestedFooter.kt")
         assertTrue(footer.contains("if (footerPageSettles(walked[0])) delay(FOOTER_PAGE_SETTLE_MS)"))
         assertFalse(main("viewmodels/HomeViewModel.kt").contains("two at a time"))

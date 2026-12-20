@@ -147,7 +147,11 @@ internal fun AuraExternalListScreen(
     // come back with no page, its shelf popping in above «Seguir escuchando» again.
     // Review 3: only once the list is whole (its foot shows only then): while a Spotify or Apple list fills, its rows arrive one at a
     // time and each would walk the whole list again.
-    val footerPage = rememberFooterPage<SongItem>(if (bitChordRelease && page != null && page.continuation == null) songs else emptyList()) {
+    // Owner 2026-12-20 («ya apareció pero siento que tardó»): reaching the end of a list still filling shows the foot at once, from the
+    // songs found by then (one snapshot, not each row as it arrives); once the list is whole it follows the list.
+    var reachedFootSongs by remember { mutableStateOf<List<SongItem>?>(null) }
+    val footSongs = if (page != null && page.continuation == null) songs else reachedFootSongs
+    val footerPage = rememberFooterPage<SongItem>(if (bitChordRelease && footSongs != null) footSongs else emptyList()) {
         it.asFooterSong()
     }
 
@@ -503,6 +507,7 @@ internal fun AuraExternalListScreen(
                     // The end of a list that is still filling: seeing it asks a paused one to go on (loadMore).
                     if (page.continuation != null) {
                         item(key = "loading", contentType = "loading") {
+                            LaunchedEffect(Unit) { if (reachedFootSongs == null && songs.isNotEmpty()) reachedFootSongs = songs }
                             Box(Modifier.height(72.dp))
                         }
                     }
@@ -531,9 +536,9 @@ internal fun AuraExternalListScreen(
                     }
                     // Owner 2026-12-06 (X1): the foot the other list pages have, from the list's own platform — once it is filled, not
                     // while searching; read when it is reached ([ExternalListFooter.load]).
-                    if (footer != null && !isSearching && page.continuation == null) {
+                    if (footer != null && !isSearching && footSongs != null) {
                         item(key = "aura_xl_footer", contentType = "aura_xl_footer") {
-                            LaunchedEffect(songs) { footer.load(songs) }
+                            LaunchedEffect(footSongs) { footer.load(footSongs) }
                             AuraRelatedShelf(
                                 items = footerState.ownLists + footerState.otherLists,
                                 navController = navController,
@@ -552,7 +557,7 @@ internal fun AuraExternalListScreen(
                         }
                     }
                     // Owner 2026-12-12 («siempre tiene que haber abajo contenido sugerido»): the foot always ends with suggestions.
-                    if (bitChordRelease && !isSearching && page.continuation == null && songs.isNotEmpty()) {
+                    if (bitChordRelease && !isSearching && !footSongs.isNullOrEmpty()) {
                         item(key = "aura_xl_suggested", contentType = "aura_xl_suggested") {
                             AuraSuggestedFooter(
                                 footerPage = footerPage,
