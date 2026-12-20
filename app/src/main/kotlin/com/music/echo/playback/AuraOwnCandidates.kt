@@ -19,6 +19,7 @@ import iad1tya.echo.music.reco.ListenBrainzTracks
 import iad1tya.echo.music.reco.RequestBudget
 import iad1tya.echo.music.utils.dataStore
 import iad1tya.echo.music.utils.get
+import iad1tya.echo.music.utils.isLocalMediaId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -37,6 +38,9 @@ private const val RELATED_WAIT_MS = 2_500L
 /** Similar songs looked for on YouTube per batch, and how far down the list they are taken from. */
 private const val TRACK_SEARCHES = 6
 private const val TRACKS_LOOKED_AHEAD = 12
+
+/** Songs kept ready for the next batches sent to the sound worker per batch (its list keeps the newest 400). */
+private const val READY_FOR_SOUND = 24
 
 /** An anchor whose similar songs could not be asked is asked again after this long. */
 private const val SIMILAR_RETRY_MS = 10 * 60_000L
@@ -281,5 +285,24 @@ private suspend fun MusicService.auraOwnSongs(
     // One song of each artist in turn, so one artist never comes in a row; similar songs and similar artists one and one; at
     // most half of the batch.
     val byArtist = (0 until (perArtist.maxOfOrNull { it.size } ?: 0)).flatMap { i -> perArtist.mapNotNull { it.getOrNull(i) } }
-    return AuraCandidates.interleave(trackSongs, byArtist) { it.mediaId }.take(target)
+    val ours = AuraCandidates.interleave(trackSongs, byArtist) { it.mediaId }.take(target)
+    // Owner 2026-12-20 («Sonido de las canciones nuevas»): the songs Aura keeps ready for the next batches (what it found and did
+    // not use now) go to the sound worker's list, so they are analysed while charging BEFORE they are proposed; the songs of
+    // this batch were sent already by the ordering, too late to count for them. Not while «Pausar historial de escucha» is on.
+    val oursIds = ours.mapTo(HashSet()) { it.mediaId }
+    val ready = synchronized(AuraOwnState) {
+        eligibleTracks().mapNotNull { AuraOwnState.songByTrack[it.key]?.firstOrNull() } +
+            artists.flatMap { AuraOwnState.songsByArtist[it].orEmpty() }
+    }.filterNot { it.isHeardForSmartQueue(queued) }
+        .map { it.mediaId }.filter { it.isNotEmpty() && it !in oursIds && !it.isLocalMediaId() }.distinct().take(READY_FOR_SOUND)
+    if (ready.isNotEmpty() && !dataStore.get(iad1tya.echo.music.constants.PauseListenHistoryKey, false)) {
+        scope.launch(Dispatchers.IO + SilentHandler) {
+            runCatching {
+                val index = iad1tya.echo.music.sound.SoundStore.snapshot(this@auraOwnSongs)?.index
+                val todo = ready.filter { index?.contains(it) != true }
+                iad1tya.echo.music.sound.SoundStore.addPending(iad1tya.echo.music.sound.SoundStore.pendingFile(this@auraOwnSongs), todo)
+            }
+        }
+    }
+    return ours
 }
