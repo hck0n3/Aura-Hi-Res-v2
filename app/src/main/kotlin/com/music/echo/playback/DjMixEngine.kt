@@ -3,6 +3,7 @@ package iad1tya.echo.music.playback
 import android.os.Build
 import android.os.PowerManager
 import androidx.media3.common.C
+import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import iad1tya.echo.music.extensions.metadata
