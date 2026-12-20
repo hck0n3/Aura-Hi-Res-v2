@@ -79,7 +79,7 @@ class ArtistSpacingTest {
     @Test
     fun `the smart queue caps its own batches only`() {
         val src = java.io.File("src/main/kotlin/com/music/echo/playback/MusicService.kt").readText()
-        org.junit.Assert.assertTrue(src.contains("if (!strictNoRepeat || keepOrder || usePattern || artistLock != null) list else {"))
-        org.junit.Assert.assertTrue(src.contains("ArtistSpacing.capPerArtist(list, { mi -> mi.metadata?.artists?.firstOrNull()?.name }, exempt = exempt)"))
+        org.junit.Assert.assertTrue(src.contains("val capped = if (!strictNoRepeat || keepOrder || artistLock != null) list else {"))
+        org.junit.Assert.assertTrue(src.contains("val exempt = contextProfile?.artistSet.orEmpty() + listOfNotNull(chipArtist)"))
     }
 }

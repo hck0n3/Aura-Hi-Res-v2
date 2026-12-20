@@ -16,17 +16,17 @@ class AuraDecidesWiringTest {
     fun youtubeRankIsOnlyATieBreak() {
         assertTrue(TailRerank.YT_RANK_WEIGHT * 25 < TailRerank.PULL_CAP)
         assertTrue(ordered.contains("val auraDecides = strictNoRepeat && !keepOrder && !usePattern"))
-        assertTrue(ordered.contains("auraShift[mi.mediaId] = -index * (1.0 - TailRerank.YT_RANK_WEIGHT) - (if (auraOwn) TailRerank.CO_REL_WEIGHT else 0.0)"))
+        assertTrue(ordered.contains("auraShift[mi.mediaId] = -index * (1.0 - TailRerank.YT_RANK_WEIGHT) - auraVote"))
         assertTrue(ordered.contains(".map { t -> auraShift[t.first.mediaId]?.let { Triple(t.first, t.second + it, t.third) } ?: t }"))
     }
 
     @Test
     fun auraOwnVoteNeverForAHeldBackSong() {
-        assertTrue(ordered.contains("val auraOwn = m != null && !offGenre && !offFaith && soft <= 0.0 && AuraOwnState.wasProposed(mi.mediaId)"))
+        assertTrue(ordered.contains("val auraOwn = m != null && !offGenre && !offFaith && soft <= 0.0 && deezerVote == 0 && AuraOwnState.wasProposed(mi.mediaId)"))
     }
 
     @Test
     fun sunkSongsDroppedOnlyWhileTwoOthersAreLeft() {
-        assertTrue(ordered.contains("if (kept.size >= 2) kept else fits"))
+        assertTrue(ordered.contains("if (kept.size >= 2) kept else capped"))
     }
 }
