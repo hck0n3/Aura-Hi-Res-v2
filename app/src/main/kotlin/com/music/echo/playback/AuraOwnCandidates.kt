@@ -55,6 +55,7 @@ internal class AuraOwnStats {
     var related = 0
     var artists = 0
     var searched = 0
+    /** Deeper searches that ended within this batch's wait (those of a batch that does not wait count for none). */
     var deeper = 0
     var found = 0
     var heard = 0
@@ -250,7 +251,7 @@ private suspend fun MusicService.auraOwnSongs(
                     var found = matching(result.items)
                     // Row 1721 («Buscar más a fondo»): the artist's best-known songs all heard → the next page of the search too.
                     val more = result.continuation
-                    if (more != null && found.count { !it.isHeardForSmartQueue(null) } < AuraCandidates.SONGS_PER_ARTIST &&
+                    if (more != null && found.isNotEmpty() && found.count { !it.isHeardForSmartQueue(null) } < AuraCandidates.SONGS_PER_ARTIST &&
                         synchronized(AuraOwnState) { AuraOwnState.budget.tryTake() }
                     ) {
                         YouTube.searchContinuation(more).getOrNull()?.let { page ->
@@ -352,7 +353,8 @@ private suspend fun MusicService.auraOwnSongs(
             // Row 1721: counts for the log, and an artist with nothing unheard left waits behind the others.
             stats.found += songs.size
             stats.heard += songs.size - unheard
-            if (songs.isNotEmpty() && unheard == 0) {
+            // Review: an answer with none of the artist's songs is worn out too.
+            if (unheard == 0) {
                 synchronized(AuraOwnState) { AuraOwnState.exhausted[artist] = true }
                 stats.exhausted++
             }
