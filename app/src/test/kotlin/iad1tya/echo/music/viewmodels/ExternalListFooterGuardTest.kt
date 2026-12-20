@@ -73,9 +73,10 @@ class ExternalListFooterGuardTest {
     @Test
     fun `975 - the phone and TV pages draw the foot once filled, hidden while searching, read when reached`() {
         val phone = main("ui/newui/AuraExternalListScreen.kt")
-        val footer = phone.substringAfter("if (footer != null && !isSearching && page.continuation == null) {")
+        // Row 1716: the foot shows from the songs found when the end is reached, then follows the whole list.
+        val footer = phone.substringAfter("if (footer != null && !isSearching && footSongs != null) {")
             .substringBefore("item(key = \"aura_xl_tail\"")
-        assertTrue(footer.contains("LaunchedEffect(songs) { footer.load(songs) }"))
+        assertTrue(footer.contains("LaunchedEffect(footSongs) { footer.load(footSongs) }"))
         assertTrue(footer.contains("AuraRelatedShelf(") && footer.contains("onOpen = { auraExternalFooterOpen(navController, footer, it) },"))
         assertTrue(footer.contains("FeaturedArtistsSection("))
         // A list of the foot opens its list without playing: the artist's own in his context, another artist's as any other list.
