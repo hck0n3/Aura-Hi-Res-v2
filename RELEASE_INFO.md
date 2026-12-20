@@ -16,3 +16,4 @@ Sobre la 2.0.77. Se instala encima, sin desinstalar nada, y conserva tus datos y
 - 10. **«Momento» sin Transición DJ:** fiesta, ejercicio o calma ahora ordenan la cola aunque tengas la Transición DJ apagada.
 - 11. **Sin votos dobles:** si dos fuentes recomiendan al mismo artista, cuenta una sola vez y no tapa al resto.
 - 12. **Recuerda las canciones parecidas:** las guarda en el móvil y no las vuelve a pedir cada vez que abres Aura.
+- 13. **El corazón responde al instante:** se llena en cuanto lo tocas, y la descarga se ve como un segundo relleno que sube por encima.
