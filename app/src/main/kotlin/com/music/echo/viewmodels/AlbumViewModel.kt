@@ -311,6 +311,9 @@ constructor(
         /** Row 1039 (review 3): how long the page stays loading while a failing album's better edition is looked for. */
         private const val BETTER_EDITION_WAIT_MS = 6_000L
 
+        /** Row 1719 (owner 2026-12-20, «Límite con red mala»): the most one attempt of the album read may take. */
+        private const val ALBUM_ATTEMPT_TIMEOUT_MS = 20_000L
+
         // Row 1262: how long a look waits for YouTube's «Otras versiones» before it goes on without them (a load that never answers).
         private const val VERSIONS_WAIT_MS = 15_000L
 
@@ -430,11 +433,30 @@ constructor(
             var loaded = false
             // Distinct from [loaded]: a terminal NOT_FOUND also stops the loop, but it is NOT a success.
             var succeeded = false
+            // Row 1719 (owner 2026-12-20): ALBUM_LOAD timing, from this load's start; the header is handed over only before a second
+            // (`VL…`) request, so its time says how many album requests the songs took (a continuation page is not counted).
+            val loadStart = android.os.SystemClock.elapsedRealtime()
+            var headerMs = -1L
+            var songsMs = -1L
+            var lookedAtAnswer = false
             // `isActive` in the condition: YouTube.album is runCatching{}-wrapped, so a CANCELLED job gets
             // a plain failure back instead of unwinding and would otherwise burn its remaining attempts.
             while (!loaded && attempt < 3 && isActive) {
-            withContext(Dispatchers.IO) { YouTube.album(albumId, withSongs = !hasSongs, onHeader = { headerPreview.value = it }) }
+            headerMs = -1L
+            // Row 1719: a total limit per attempt (a bad network kept the skeleton for minutes); running out is a failed attempt, so
+            // the next one or «Reintentar» follows. A cancelled load still unwinds (withTimeoutOrNull rethrows any other cancellation).
+            (
+                kotlinx.coroutines.withTimeoutOrNull(ALBUM_ATTEMPT_TIMEOUT_MS) {
+                    withContext(Dispatchers.IO) {
+                        YouTube.album(albumId, withSongs = !hasSongs, onHeader = {
+                            headerPreview.value = it
+                            headerMs = android.os.SystemClock.elapsedRealtime() - loadStart
+                        })
+                    }
+                } ?: Result.failure(java.util.concurrent.TimeoutException("album attempt timed out"))
+            )
                 .onSuccess {
+                    songsMs = android.os.SystemClock.elapsedRealtime() - loadStart
                     loaded = true
                     succeeded = true
                     playlistId.value = it.album.playlistId
@@ -449,7 +471,7 @@ constructor(
                     }
                     descriptionRuns.value = it.descriptionRuns
                     // Row 1039 (review 3): judged before it is shown (the page waits while its better edition is looked for).
-                    lookForBetterEdition(
+                    lookedAtAnswer = lookForBetterEdition(
                         it.album,
                         it.songs.map { song -> (song.duration ?: 0) to song.title }.ifEmpty {
                             database.albumWithSongs(albumId).first()?.songs?.map { song -> song.song.duration to song.song.title }.orEmpty()
@@ -658,6 +680,12 @@ constructor(
                 if (attempt < 3) kotlinx.coroutines.delay(700L * attempt)
             }
             }
+            // Row 1719: one line per album load, ids and numbers only (AGENTS.md rule 4); -1 = not reached.
+            Timber.i(
+                "ALBUM_LOAD id=%s cached=%b header=%d songs=%d requests=%d look=%b attempts=%d ok=%b",
+                albumId, hasSongs, if (headerMs >= 0) headerMs else songsMs, songsMs,
+                if (songsMs < 0) 0 else if (headerMs >= 0) 2 else 1, lookedAtAnswer, minOf(attempt + 1, 3), succeeded,
+            )
             // `isActive`: a job superseded by a newer load() returns failure from the runCatching{} wrapper
             // instead of unwinding, and there is no suspension point before this write on the last attempt
             // — so a dead job could flip the screen to the error state while its replacement is running.

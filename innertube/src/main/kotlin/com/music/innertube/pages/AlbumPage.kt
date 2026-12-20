@@ -7,6 +7,7 @@ import com.music.innertube.models.MusicResponsiveHeaderRenderer
 import com.music.innertube.models.MusicResponsiveListItemRenderer
 import com.music.innertube.models.SectionListRenderer
 import com.music.innertube.models.SongItem
+import com.music.innertube.models.getContinuation
 import com.music.innertube.models.getItems
 import com.music.innertube.models.oddElements
 import com.music.innertube.models.response.BrowseResponse
@@ -140,7 +141,32 @@ data class AlbumPage(
             return songs ?: emptyList()
         }
 
-        fun getSong(renderer: MusicResponsiveListItemRenderer, album: AlbumItem? = null): SongItem? {
+        /**
+         * Aura row 1719 (owner 2026-12-20, «cuando entro algún álbum siento que está tardando demasiado»): the songs the album's own
+         * answer already lists (its secondary column's shelf), or null when that list cannot stand in for the `VL…` read
+         * ([firstAnswerSuffices]) — then [com.music.innertube.YouTube.album] asks for it as before.
+         */
+        fun firstAnswerSongs(response: BrowseResponse, album: AlbumItem): List<SongItem>? {
+            val shelf = response.contents?.twoColumnBrowseResultsRenderer?.secondaryContents?.sectionListRenderer?.contents
+                ?.firstOrNull()?.musicShelfRenderer ?: return null
+            val contents = shelf.contents.orEmpty()
+            val rows = contents.getItems()
+            val songs = rows.mapNotNull { getSong(it, album, albumArtFirst = true) }
+            val more = contents.getContinuation() != null || !shelf.continuations.isNullOrEmpty()
+            return songs.takeIf {
+                firstAnswerSuffices(rows.size, songs.size, songs.count { song -> song.musicVideoType == null }, getDeclaredSongCount(getHeader(response)), more)
+            }
+        }
+
+        /**
+         * Aura row 1719: the first answer's list is the album only when every row of it was read ([parsed] == [rows]), each with its
+         * audio/video type (the twins' swap needs it), the shelf has no further page ([more]) and it holds at least the songs the
+         * header declares ([declared], row 1039; unknown → not judged, the `VL…` read decides).
+         */
+        fun firstAnswerSuffices(rows: Int, parsed: Int, withoutVideoType: Int, declared: Int?, more: Boolean): Boolean =
+            declared != null && rows > 0 && parsed == rows && withoutVideoType == 0 && !more && parsed >= declared
+
+        fun getSong(renderer: MusicResponsiveListItemRenderer, album: AlbumItem? = null, albumArtFirst: Boolean = false): SongItem? {
             // Extract library tokens using the new method that properly handles multiple toggle items
             val libraryTokens = PageHelper.extractLibraryTokensFromMenuItems(renderer.menu?.menuRenderer?.items)
 
@@ -178,7 +204,9 @@ data class AlbumPage(
                     ?.musicResponsiveListItemFlexColumnRenderer?.text?.runs?.firstOrNull()
                     ?.text?.parseTime() ?: return null,
                 musicVideoType = renderer.musicVideoType,
-                thumbnail = renderer.thumbnailUrlOrFallback ?: album?.thumbnail ?: return null,
+                // Row 1719: a row of the album's own answer without its own picture takes the album's, not its video still.
+                thumbnail = (if (albumArtFirst) renderer.thumbnail?.musicThumbnailRenderer?.getThumbnailUrl()?.takeIf { it.isNotEmpty() } ?: album?.thumbnail else null)
+                    ?: renderer.thumbnailUrlOrFallback ?: album?.thumbnail ?: return null,
                 explicit = renderer.badges?.find {
                     it.musicInlineBadgeRenderer?.icon?.iconType == "MUSIC_EXPLICIT_BADGE"
                 } != null,

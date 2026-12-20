@@ -269,7 +269,7 @@ object YouTube {
         )
     }
 
-    /** [onHeader]: the album as the first answer gives it, called before its songs are asked for (only when [withSongs]). */
+    /** [onHeader]: the album as the first answer gives it, called before its songs are asked for (only when [withSongs] and that answer does not list them all, row 1719). */
     suspend fun album(browseId: String, withSongs: Boolean = true, onHeader: ((AlbumItem) -> Unit)? = null): Result<AlbumPage> = runCatching {
         val response = innerTube.browse(WEB_REMIX, browseId, setLogin = true).body<BrowseResponse>()
 
@@ -362,9 +362,13 @@ object YouTube {
             )
             return@runCatching AlbumPage(
                 album = albumItem,
+                // Row 1719 (owner 2026-12-20): one request when the album's own answer already lists all its songs; otherwise the
+                // header is handed over (row 1070) and the `VL…` list is read as before.
                 songs = if (withSongs) {
-                    onHeader?.invoke(albumItem)
-                    albumSongs(playlistId, albumItem).getOrThrow()
+                    AlbumPage.firstAnswerSongs(response, albumItem) ?: run {
+                        onHeader?.invoke(albumItem)
+                        albumSongs(playlistId, albumItem).getOrThrow()
+                    }
                 } else emptyList(),
                 // Aura row 1262: in any language («Otras versiones» was never found with `contains("versions")`).
                 otherVersions = AlbumPage.otherVersions(

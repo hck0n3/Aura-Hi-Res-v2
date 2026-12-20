@@ -22,11 +22,13 @@ class DetailPagesOffMainGuardTest {
     @Test
     fun `the album and artist pages read YouTube off the main thread`() {
         val album = main("viewmodels/AlbumViewModel.kt")
+        // Row 1719 (owner 2026-12-20): the same IO read inside a total limit per attempt, its header time noted for ALBUM_LOAD.
         assertTrue(
             album.contains(
-                "withContext(Dispatchers.IO) { YouTube.album(albumId, withSongs = !hasSongs, onHeader = { headerPreview.value = it }) }\n                .onSuccess {",
+                "withContext(Dispatchers.IO) {\n                        YouTube.album(albumId, withSongs = !hasSongs, onHeader = {\n                            headerPreview.value = it\n",
             ),
         )
+        assertTrue(album.contains("} ?: Result.failure(java.util.concurrent.TimeoutException(\"album attempt timed out\"))\n            )\n                .onSuccess {"))
         assertFalse(album.contains("YouTube\n                .album(albumId, withSongs = !hasSongs)"))
         val artist = main("viewmodels/ArtistViewModel.kt")
         assertTrue(
@@ -49,12 +51,13 @@ class DetailPagesOffMainGuardTest {
     @Test
     fun `a new album draws its header from the first answer while its songs are read`() {
         // The same two requests in the same order: the header is handed over between them, only when the songs are asked for.
+        // Row 1719 (owner 2026-12-20): ...and only when the first answer does not already list the whole album (then one request).
         val youTube = File(root, "innertube/src/main/kotlin/com/music/innertube/YouTube.kt").readText()
             .substringAfter("suspend fun album(").substringBefore("suspend fun albumSongs(")
         assertTrue(youTube.contains("withSongs: Boolean = true, onHeader: ((AlbumItem) -> Unit)? = null"))
         assertTrue(
             youTube.contains(
-                "songs = if (withSongs) {\n                    onHeader?.invoke(albumItem)\n                    albumSongs(playlistId, albumItem).getOrThrow()\n                } else emptyList(),",
+                "songs = if (withSongs) {\n                    AlbumPage.firstAnswerSongs(response, albumItem) ?: run {\n                        onHeader?.invoke(albumItem)\n                        albumSongs(playlistId, albumItem).getOrThrow()\n                    }\n                } else emptyList(),",
             ),
         )
         // Only on the new design's release page (not TV, not the previous design). Row 1039's wait never starts it, but keeps it
