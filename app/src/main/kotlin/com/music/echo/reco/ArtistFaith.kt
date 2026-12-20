@@ -20,6 +20,8 @@ object ArtistFaith {
         val study: Boolean? = null,
         val musicBrainz: Boolean? = null,
         val lastFm: Boolean? = null,
+        /** Row 1725: the user's own «Es cristiana» / «No es cristiana» on a queue from this artist ([UserFaith]); it decides alone. */
+        val user: Boolean? = null,
     ) {
         // Row 1720 (owner 2026-12-20, chose «Género de iTunes como pista débil»): iTunes files Christian rap and urban music under
         // «Hip-Hop/Rap» or «Urbano latino», so an ordinary iTunes genre is only a hint of «secular» (medium); a Christian genre
@@ -34,6 +36,7 @@ object ArtistFaith {
      * ones decide only when they agree (the stored Last.fm answer kept deciding alone before: rows 365/554).
      */
     fun vote(e: FaithEvidence): Boolean? {
+        e.user?.let { return it }
         val strongChristian = e.strong.count { it == true }
         val strongSecular = e.strong.count { it == false }
         val mediumChristian = e.medium.count { it == true }
@@ -61,7 +64,7 @@ object ArtistFaith {
             "musicBrainz=${flag(e.musicBrainz)} lastFm=${flag(e.lastFm)}"
 
     /** Row 1720 review: only hints (medium sources) or nothing speak for the artist, so a strong source is worth asking. Pure. */
-    fun onlyHints(e: FaithEvidence): Boolean = e.strong.all { it == null }
+    fun onlyHints(e: FaithEvidence): Boolean = e.user == null && e.strong.all { it == null }
 
     /** Pure: two strong sources disagree ([vote] is then null). For the counts in the log only. */
     fun strongConflict(e: FaithEvidence): Boolean = e.strong.any { it == true } && e.strong.any { it == false }
@@ -84,6 +87,7 @@ object ArtistFaith {
         val studyChristian: Map<String, Boolean> = emptyMap(),
         val studySecular: Map<String, Boolean> = emptyMap(),
         val musicBrainz: Map<String, Boolean> = emptyMap(),
+        val user: Map<String, Boolean> = emptyMap(),
     )
 
     /** Pure: [artist]'s evidence from [sources] and the stored Last.fm answers ([lastFm], [ArtistTagStyles.christianSnapshot]). */
@@ -99,6 +103,7 @@ object ArtistFaith {
             },
             musicBrainz = sources.musicBrainz[key],
             lastFm = lastFm[key],
+            user = sources.user[key],
         )
     }
 
@@ -112,5 +117,6 @@ object ArtistFaith {
         studyChristian = runCatching { SeedArtistStudy.christianSnapshot(context) }.getOrDefault(emptyMap()),
         studySecular = runCatching { SeedArtistStudy.secularSnapshot(context) }.getOrDefault(emptyMap()),
         musicBrainz = runCatching { ListenBrainzSimilar.faithSnapshot(context) }.getOrDefault(emptyMap()),
+        user = runCatching { UserFaith.snapshot(context) }.getOrDefault(emptyMap()),
     )
 }

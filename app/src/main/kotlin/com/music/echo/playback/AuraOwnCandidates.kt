@@ -195,15 +195,25 @@ private suspend fun MusicService.auraOwnSongs(
     if (target == 0) return emptyList()
     AuraOwnState.forGeneration(queueGeneration)
     val network = !dataStore.get(iad1tya.echo.music.constants.DataSaverEnabledKey, false)
+    // Row 1725 (owner 2026-12-20, «La mitad de Aura sigue tu corrección»): in a Christian queue (detected, remembered or corrected by
+    // the user) the similar artists also grow from the Christian artists this queue played to the end, and never include an artist
+    // the stored sources prove secular — the gate would turn every song of theirs away. Stored data only.
+    val faith = if (exactStyle.seedFaith != true) null else runCatching {
+        val genres = iad1tya.echo.music.reco.GenreCache.snapshot(this)
+        iad1tya.echo.music.reco.ArtistFaith.stored(this, genres) to iad1tya.echo.music.reco.ArtistTagStyles.christianSnapshot(this)
+    }.getOrNull()
+    val christianSeeds = faith?.let { (sources, lastFm) -> christianPlayedArtists(sources, lastFm).take(CHRISTIAN_FILL_SEEDS).map { it.first.trim() } }.orEmpty()
+    val relatedSeeds = (seeds + christianSeeds).distinctBy { it.lowercase() }
     fun related(): List<String> =
-        (DeezerRelated.relatedOrdered(this, seeds) + ListenBrainzSimilar.relatedOrdered(this, seeds)).map { it.trim().lowercase() }.distinct()
+        (DeezerRelated.relatedOrdered(this, relatedSeeds) + ListenBrainzSimilar.relatedOrdered(this, relatedSeeds))
+            .map { it.trim().lowercase() }.distinct()
     var related = withContext(Dispatchers.IO) { related() }
     // The similar artists missing are asked on the service's scope: a batch that stops waiting never cuts an answer short
     // (a cut one would be stored as a failure for the session, as the gate's own lookup avoids).
     if (network) {
         val ask = scope.launch(Dispatchers.IO + SilentHandler) {
-            runCatching { DeezerRelated.ensure(this@auraOwnSongs, seeds) }
-            runCatching { ListenBrainzSimilar.ensure(this@auraOwnSongs, seeds) }
+            runCatching { DeezerRelated.ensure(this@auraOwnSongs, relatedSeeds) }
+            runCatching { ListenBrainzSimilar.ensure(this@auraOwnSongs, relatedSeeds) }
         }
         if (related.isEmpty() && wait) {
             withTimeoutOrNull(RELATED_WAIT_MS) { ask.join() }
@@ -219,13 +229,20 @@ private suspend fun MusicService.auraOwnSongs(
     // Row 1721: the similar artists whose songs are all heard wait until every other has been tried.
     val worn = synchronized(AuraOwnState) { AuraOwnState.exhausted.keys.toSet() }
     stats.related = related.size
+    val secular = faith?.let { (sources, lastFm) ->
+        related.filterTo(HashSet()) { iad1tya.echo.music.reco.ArtistFaith.of(sources, lastFm, it) == false }
+    }.orEmpty()
+    if (faith != null) {
+        // Counts only (AGENTS.md rule 4).
+        Timber.tag(MusicService.TAG).i("AURA_OWN_FAITH christian=true extraSeeds=%d secularSkipped=%d of %d", christianSeeds.size, secular.size, related.size)
+    }
     val artists = AuraCandidates.pickArtists(
         related = related.filter { it !in worn }.ifEmpty { related },
-        seeds = seeds,
+        seeds = relatedSeeds,
         weight = { name -> profile?.artistWeight(name) ?: 0.0 },
         recent = recent,
         count = AuraCandidates.artistsFor(target),
-        excluded = dislikedNames,
+        excluded = dislikedNames + secular,
     )
     synchronized(AuraOwnState) {
         artists.forEach { AuraOwnState.recentArtists.remove(it); AuraOwnState.recentArtists.add(it) }

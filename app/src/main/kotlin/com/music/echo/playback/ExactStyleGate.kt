@@ -231,6 +231,9 @@ private const val STYLE_LOOKUPS_PER_QUEUE = iad1tya.echo.music.reco.SessionStyle
 private const val LANE_FILL_REQUEST_BUDGET = 6
 private const val LANE_FILL_REQUESTS_PER_CALL = 3
 private const val LANE_FILL_SEED_ARTISTS = 2
+
+/** Row 1725 — the Christian artists this queue played to the end that a Christian lane's fill also asks for. */
+internal const val CHRISTIAN_FILL_SEEDS = 2
 private const val LANE_FILL_RELATED_ARTISTS = 2
 private const val LANE_FILL_SONGS_PER_ARTIST = 6
 private const val LANE_FILL_TAKE = 14
@@ -946,6 +949,8 @@ internal suspend fun MusicService.exactStyleFilter(
             iad1tya.echo.music.reco.SeedArtistStudy.ownWordsChristian(seedText.text),
             GenreLane.lookupGenre(genres, seedText.primary) != null,
         )
+        // Row 1725: the user's remembered word on the seed artist decided its faith (a flag only).
+        if (seedEvidence.user != null) Timber.tag(TAG).i("STYLE_GATE faith seed user=%s", iad1tya.echo.music.reco.ArtistFaith.flag(seedEvidence.user))
     }
     // Owner 2026-12-02 («también debe evaluar … año»): the era of the context (see [contextEraOf]). Album years are asked once,
     // bounded, and cached; a song whose year is unknown is never judged by it.
@@ -1064,8 +1069,15 @@ internal suspend fun MusicService.exactStyleFilter(
         )
     }
 
-    suspend fun laneFillPage(artists: List<Pair<String, String?>>, ok: (String) -> Boolean) =
-        service.laneFillPage(generation, artists, ok)
+    // Row 1725 (owner 2026-12-20, «Fuente cristiana al corregir»): a Christian lane also asks the Christian artists this queue played
+    // to the end.
+    suspend fun laneFillPage(seeds: List<Pair<String, String?>>, ok: (String) -> Boolean): List<MediaItem> {
+        val artists = if (!gateTarget.christian) seeds else {
+            (seeds + service.christianPlayedArtists(faithSources, christianTags)).distinctBy { it.second }
+                .take(LANE_FILL_SEED_ARTISTS + CHRISTIAN_FILL_SEEDS)
+        }
+        return service.laneFillPage(generation, artists, ok)
+    }
 
     // Fits the fill may add to: a related artist the context already knows to be elsewhere is not even asked for.
     fun relatedOk(name: String): Boolean {
@@ -1078,6 +1090,9 @@ internal suspend fun MusicService.exactStyleFilter(
         if (lane.families.isNotEmpty() && family != null && family !in lane.families) return false
         val styles = gateTarget.styles
         if (!styles.isNullOrEmpty() && style != null && style !in styles) return false
+        // Row 1725 (owner 2026-12-20, «Fuente cristiana al corregir»): a Christian lane never spends a request on an artist the
+        // stored sources prove secular — the gate would turn every song of theirs away.
+        if (gateTarget.christian && iad1tya.echo.music.reco.ArtistFaith.of(faithSources, christianTags, name) == false) return false
         return true
     }
 
@@ -1154,7 +1169,11 @@ internal suspend fun MusicService.exactStyleFilter(
             }
             fresh.forEach { mi ->
                 all.add(mi)
-                judged.add(judge(mi, fromSearch, faithSource, genericSearch))
+                // Row 1725 (owner 2026-12-20, «Cristiano espacio Ronaldo me lo toma como cristiano»): a Christian search also brings
+                // songs that only name «Cristiano» as a person; the search proves nothing of those.
+                val t = mi.trackText()
+                val searchFaith = faithSource && !GenreLane.namesCristiano(t.text + " " + t.artists.joinToString(" "))
+                judged.add(judge(mi, fromSearch, searchFaith, genericSearch))
             }
             return fresh.size
         }
@@ -2143,12 +2162,43 @@ internal fun MusicService.setExactFaithOverride(christian: Boolean) {
         st.follow.value = st.follow.value?.copy(christian = christian)
     }
     setExactStyleOverride(st.override, teach = false)
+    // Row 1725 (owner 2026-12-20, «Recordar tu corrección»): remembered for the seed artist of a one-song queue, for good.
+    exactFaithSeedArtist()?.let { artist ->
+        scope.launch(Dispatchers.IO + SilentHandler) { iad1tya.echo.music.reco.UserFaith.record(this@setExactFaithOverride, artist, christian) }
+    }
     // Row 1653: «Es cristiana» removes nothing; «No es cristiana» also reaches what the queue added where the gate stood down.
     if (!christian) {
         val generation = queueGeneration
         scope.launch(Dispatchers.IO + SilentHandler) { dropQueuedProvenChristian(generation) }
     }
 }
+
+/**
+ * Row 1725 (owner 2026-12-20, «Fuente cristiana al corregir»): the artists of the songs this queue played to their natural end whose
+ * faith the stored sources (the user's own word first, [iad1tya.echo.music.reco.UserFaith]) prove Christian, newest first, never one
+ * skipped in this queue — with their YouTube channel id. Stored data only.
+ */
+internal fun MusicService.christianPlayedArtists(
+    sources: iad1tya.echo.music.reco.ArtistFaith.Sources,
+    lastFm: Map<String, Boolean>,
+): List<Pair<String, String?>> {
+    val st = exactStyle
+    return st.recentPlays.toList().asReversed().asSequence()
+        .filter { it.second }
+        .mapNotNull { it.first.artists.firstOrNull() }
+        .filter { a ->
+            a.id?.startsWith("UC") == true && ArtistStyleMemory.key(a.name)?.let { it !in st.skippedArtists } == true &&
+                iad1tya.echo.music.reco.ArtistFaith.of(sources, lastFm, a.name) == true
+        }
+        .map { it.name to it.id }
+        .distinctBy { it.second }
+        .toList()
+}
+
+/** Row 1725 — the artist a faith correction speaks of: a one-song queue's seed artist; a list's faith is no artist's. Main thread. */
+private fun MusicService.exactFaithSeedArtist(): String? =
+    if (iad1tya.echo.music.reco.CollectionContinuation.isCollection(radioAnchorId != null, radioSeedPool.size)) null
+    else (radioAnchorMetadata ?: player.currentMetadata)?.trackText()?.primary
 
 /**
  * Row 1653 (owner 2026-12-18, audit: «No es cristiana» left the proven-Christian songs already queued until a later batch) — the
@@ -2210,6 +2260,10 @@ private suspend fun MusicService.dropQueuedProvenChristian(generation: Int) {
 internal fun MusicService.clearExactFaithOverride() {
     val st = exactStyle
     if (st.faithOverride == null) return
+    // Row 1725: «Detectado» also forgets the remembered word on the seed artist.
+    exactFaithSeedArtist()?.let { artist ->
+        scope.launch(Dispatchers.IO + SilentHandler) { iad1tya.echo.music.reco.UserFaith.forget(this@clearExactFaithOverride, artist) }
+    }
     synchronized(st) {
         st.faithOverride = null
         st.faithSeen = false

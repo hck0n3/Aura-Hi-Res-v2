@@ -124,4 +124,15 @@ class ArtistFaithTest {
         )
         assertEquals("itunesAlbums=- itunesArtist=- study=- musicBrainz=- lastFm=-", ArtistFaith.sourceFlags(e()))
     }
+
+    // Row 1725 (owner 2026-12-20, «Recordar tu corrección»): the user's own word on the artist decides alone, over every source.
+    @Test
+    fun `the user's remembered word outranks every stored source`() {
+        assertEquals(true, ArtistFaith.vote(e(albums = false, mb = false).copy(user = true)))
+        assertEquals(false, ArtistFaith.vote(e(albums = true, study = true).copy(user = false)))
+        assertFalse(ArtistFaith.onlyHints(e(albums = false).copy(user = true)))
+        val sources = ArtistFaith.Sources(itunesAlbums = mapOf("artista" to "Hip-Hop/Rap"), user = mapOf("artista" to true))
+        assertEquals(true, ArtistFaith.of(sources, emptyMap(), "Artista"))
+        assertEquals(false, ArtistFaith.of(sources.copy(user = emptyMap()), emptyMap(), "Artista"))
+    }
 }

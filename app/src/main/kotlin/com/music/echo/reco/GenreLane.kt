@@ -91,9 +91,34 @@ object GenreLane {
     private fun normalize(text: String?): String =
         (text ?: "").lowercase()
 
+    // Owner 2026-12-20 («Evita los nombres como cristiano y cristiano ronaldo»; «cuando hay espacios con el nombre de Cristiano espacio
+    // Ronaldo me lo toma como cristiano»): «Cristiano» as a name is not the faith — never before «Ronaldo», nor where no word comes
+    // before it (the start, or after «&», «,», «(», «feat.», «x»…) unless a style or music word follows it («Cristiano rap»).
+    // «Rap cristiano», «soy cristiano» keep reading as the faith.
+    private val CRISTIANO_RONALDO = Regex("(?<![\\p{L}\\p{N}])cristiano\\s+ronaldo(?![\\p{L}\\p{N}])")
+    private val CRISTIANO_NAME =
+        Regex("(^|[&,(\\[/+;]|(?<![\\p{L}\\p{N}])(?:x|feat|ft|with|vs)\\.?)(\\s*)cristiano(?![\\p{L}\\p{N}])(?=\\s*(\\p{L}*))")
+    private val CRISTIANO_FAITH_NEXT = setOf(
+        "music", "musica", "música", "songs", "song", "canciones", "worship", "alabanza", "alabanzas", "adoracion", "adoración",
+        "gospel", "praise", "hits", "mix", "radio", "urbano",
+    )
+
+    /** Lowercase [text] with every «Cristiano» that is a name blanked out (see above). Pure. */
+    internal fun withoutCristianoName(text: String): String =
+        CRISTIANO_NAME.replace(CRISTIANO_RONALDO.replace(text, " ")) { m ->
+            val next = m.groupValues[3]
+            if (next in CRISTIANO_FAITH_NEXT || MusicStyle.stylesIn(next).isNotEmpty()) m.value else m.groupValues[1] + m.groupValues[2] + " "
+        }
+
+    /** Pure: [text] names «Cristiano» as a person («Cristiano Ronaldo», «Zé Neto & Cristiano»; see above). */
+    fun namesCristiano(text: String?): Boolean {
+        val t = normalize(text)
+        return t.contains("cristiano") && withoutCristianoName(t) != t
+    }
+
     /** Returns a lane id (e.g. [CHRISTIAN]) when the TEXT clearly belongs to one, else null. */
     fun laneOf(vararg parts: String?): String? {
-        val t = normalize(parts.joinToString(" "))
+        val t = withoutCristianoName(normalize(parts.joinToString(" ")))
         if (t.isBlank()) return null
         if (CHRISTIAN_MARKER_PATTERN.containsMatchIn(t)) return CHRISTIAN
         return null
