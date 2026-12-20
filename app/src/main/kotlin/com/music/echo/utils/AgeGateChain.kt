@@ -41,6 +41,14 @@ internal object AgeGateChain {
         desktopLegacyAgeGateReason != null || (status != null && (status == "LOGIN_REQUIRED" || status in AGE_STATUSES))
 
     /**
+     * Owner 2026-12-20 («Edad: intentar en más casos», row 1709): a generic refusal of the main client (UNPLAYABLE, ERROR) can hide
+     * an age gate or a block of that one client, so the chain's clients (web_embedded and the TV clients, which the stream fallback
+     * list does not ask) get a turn too. Only on that failure; it is NOT treated as an age gate (no age message, the anonymous retry
+     * and NewPipe stay as they were).
+     */
+    fun isRetryShaped(status: String?): Boolean = status == "UNPLAYABLE" || status == "ERROR"
+
+    /**
      * Steps whose stream URLs need a GVS PO token (yt-dlp `GVS_PO_TOKEN_POLICY.required`: web_creator and web_music). Without
      * a token they would hand back a response whose URLs 403 and, being accepted first, stop the chain — so the step is
      * skipped instead, and the clients that need no token (web_embedded, tv_samsung) still get their turn.

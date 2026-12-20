@@ -551,10 +551,14 @@ internal fun MusicService.handleUnresolvableSong(mediaId: String?, reason: Strin
         val wanted = SameSongTwin.Wanted(mediaId, meta.title, meta.artists.firstOrNull()?.name, meta.duration)
         scope.launch {
             val twin = withContext(Dispatchers.IO) {
-                runCatching {
-                    YouTube.search("${wanted.title} ${wanted.artist.orEmpty()}".trim(), YouTube.SearchFilter.FILTER_SONG)
-                        .getOrNull()?.items?.filterIsInstance<com.music.innertube.models.SongItem>().orEmpty()
-                }.getOrDefault(emptyList()).let { SameSongTwin.pick(wanted, it, exclude = sameSongTwinTried) }
+                // Owner 2026-12-20 («Región: buscar más versiones», row 1709): no twin among the songs → the videos too (the
+                // official video, the lyric video, another upload: often allowed where the song is not). Same pick rules.
+                listOf(YouTube.SearchFilter.FILTER_SONG, YouTube.SearchFilter.FILTER_VIDEO).firstNotNullOfOrNull { filter ->
+                    runCatching {
+                        YouTube.search("${wanted.title} ${wanted.artist.orEmpty()}".trim(), filter)
+                            .getOrNull()?.items?.filterIsInstance<com.music.innertube.models.SongItem>().orEmpty()
+                    }.getOrDefault(emptyList()).let { SameSongTwin.pick(wanted, it, exclude = sameSongTwinTried) }
+                }
             }
             val stillHere = index < player.mediaItemCount && player.getMediaItemAt(index).mediaId == mediaId
             if (twin != null) {

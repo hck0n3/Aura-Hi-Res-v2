@@ -18,6 +18,16 @@ class AgeGateChainTest {
         assertFalse(AgeGateChain.isAgeGateShaped(null))
     }
 
+    /** Row 1709 («Edad: intentar en más casos»): a generic refusal also gets the chain, without being an age gate. */
+    @Test
+    fun `a generic refusal is retry-shaped but not an age gate`() {
+        assertTrue(AgeGateChain.isRetryShaped("UNPLAYABLE"))
+        assertTrue(AgeGateChain.isRetryShaped("ERROR"))
+        assertFalse(AgeGateChain.isRetryShaped("OK"))
+        assertFalse(AgeGateChain.isRetryShaped("LOGIN_REQUIRED"))
+        assertFalse(AgeGateChain.isRetryShaped(null))
+    }
+
     @Test
     fun `desktopLegacyAgeGateReason marks an age gate whatever the status`() {
         assertTrue(AgeGateChain.isAgeGateShaped("UNPLAYABLE", desktopLegacyAgeGateReason = 1))

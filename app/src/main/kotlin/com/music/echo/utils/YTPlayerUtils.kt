@@ -1272,8 +1272,10 @@ object YTPlayerUtils {
             }
             return null
         }
-        if (AgeGateChain.isAgeGateShaped(mainStatus, mainPlayerResponse?.playabilityStatus?.desktopLegacyAgeGateReason)) {
-            ageGateMet = true
+        val ageShaped = AgeGateChain.isAgeGateShaped(mainStatus, mainPlayerResponse?.playabilityStatus?.desktopLegacyAgeGateReason)
+        // Row 1709: a generic refusal gets the same clients, without being called an age gate.
+        if (ageShaped || AgeGateChain.isRetryShaped(mainStatus)) {
+            if (ageShaped) ageGateMet = true
             gateSteps.addAll(AgeGateChain.order(isLoggedIn))
             val hit = tryNextGateStep(poToken)
             if (hit != null) {
@@ -1282,8 +1284,8 @@ object YTPlayerUtils {
                 // The stream URL of a token-bound client carries the matching `pot=` (see the URL step below).
                 if (hit.poToken != null) poToken = hit.poToken
                 // NewPipe cannot extract age-gated videos: findUrlOrNull skips it for these.
-                wasOriginallyAgeRestricted = true
-            } else {
+                if (ageShaped) wasOriginallyAgeRestricted = true
+            } else if (ageShaped) {
                 // The anonymous retry cannot help an age gate (it drops the very account that could confirm the age).
                 ageGated?.set(true)
             }
