@@ -85,6 +85,8 @@ class ExternalListFooter internal constructor(
     private var networkJob: Job? = null
     @Volatile private var loadedSongs: List<SongItem>? = null
     @Volatile private var creatorId: String? = null
+    /** Row 1717 review: the newest lists pass; a cancelled one that has not stopped yet writes nothing. */
+    @Volatile private var listsGen = 0
 
     /**
      * The user reached the foot of the list with these [songs]: its artists now, the rest as it is read. Reaching it again with the same
@@ -101,10 +103,16 @@ class ExternalListFooter internal constructor(
         _state.update { it.copy(artists = artists) }
         photosJob?.cancel()
         photosJob = scope.launch(Dispatchers.IO) { fillPhotos(artists) }
-        // Row 1717 review: worked out again for each new set of songs (the snapshot of row 1716, then the whole list): at most twice,
-        // and every list answer is kept for the session, so the second pass asks nothing again.
-        listsJob?.cancel()
-        listsJob = scope.launch(Dispatchers.IO) { loadLists() }
+        // Row 1717 review: a Spotify/Apple list is worked out again for each new set of songs (the snapshot of row 1716, then the
+        // whole list). Answers that arrived are kept for the session; one cut off by the second pass is asked again. A YouTube Music
+        // list's author lists are read once, as before: its songs grow page by page and each page would cancel the author's request.
+        if (key != null) {
+            listsJob?.cancel()
+            val gen = ++listsGen
+            listsJob = scope.launch(Dispatchers.IO) { loadLists(gen) }
+        } else if (listsJob == null) {
+            listsJob = scope.launch(Dispatchers.IO) { loadLists(0) }
+        }
         // Row 1003: and again when the network comes back (an event, never a timer).
         if (networkJob == null) networkJob = scope.launch {
             combine(NetworkState.online, NetworkState.epoch) { online, _ -> online }.drop(1).collect { online -> if (online) refillPhotos() }
@@ -152,7 +160,7 @@ class ExternalListFooter internal constructor(
         return photo
     }
 
-    private suspend fun loadLists() {
+    private suspend fun loadLists(gen: Int) {
         val key = key ?: return loadCreatorLists()
         val spotify = isSpotify(key.kind)
         val artist = artistId?.let { synchronized(artistContexts) { artistContexts[it] } } ?: return
@@ -161,24 +169,25 @@ class ExternalListFooter internal constructor(
         val songs = loadedSongs.orEmpty()
         val id = artistId ?: return
         if (!listIsAboutArtist(id, songs, ArtistChannels.of(id))) {
-            _state.update { it.copy(ownLists = emptyList(), otherLists = emptyList()) }
+            if (gen == listsGen) _state.update { it.copy(ownLists = emptyList(), otherLists = emptyList()) }
             return
         }
         // Row 1717 («Filtro de estilo en todos»): nothing of another style or faith than the list's. The artist's own lists are about
         // him (the list is, see above) and stay whatever their titles say.
         val profile = FootStyleFit.profileOf(context, songs.mapNotNull { FootStyleFit.entryOf(it) })
         val own = ownListsOf(artist.lists, key)
+        if (gen != listsGen) return
         val first = _state.value.ownLists.isEmpty() && _state.value.otherLists.isEmpty()
         _state.update { it.copy(ownLists = own) }
         val seen = own.mapNotNullTo(hashSetOf(key.value)) { ArtistLists.keyOf(it)?.value }
         val others = ArrayList<PlaylistItem>()
         if (spotify) {
-            for (related in artist.spotifyRelated.take(RELATED_ARTISTS)) add(seen, spotifyThisIsOf(related), profile, others, first)
+            for (related in artist.spotifyRelated.take(RELATED_ARTISTS)) add(seen, spotifyThisIsOf(related), profile, others, first, gen)
         } else {
-            for (name in artist.appleSimilar.take(RELATED_ARTISTS)) add(seen, appleListOf(name), profile, others, first)
+            for (name in artist.appleSimilar.take(RELATED_ARTISTS)) add(seen, appleListOf(name), profile, others, first, gen)
         }
         // A second pass (the whole list) replaces the shelf once, instead of emptying it and filling it again.
-        if (!first) _state.update { it.copy(otherLists = others.toList()) }
+        if (!first && gen == listsGen) _state.update { it.copy(otherLists = others.toList()) }
     }
 
     /** Beta9 D: the other lists of a YouTube Music list's author, from his YouTube Music page (one request per author and session). */
@@ -194,12 +203,12 @@ class ExternalListFooter internal constructor(
         _state.update { it.copy(ownLists = creatorListsOf(lists, youTubeListId)) }
     }
 
-    private fun add(seen: MutableSet<String>, tile: PlaylistItem?, profile: SuggestionFit.Profile?, into: MutableList<PlaylistItem>, live: Boolean) {
+    private fun add(seen: MutableSet<String>, tile: PlaylistItem?, profile: SuggestionFit.Profile?, into: MutableList<PlaylistItem>, live: Boolean, gen: Int) {
         val value = tile?.let { ArtistLists.keyOf(it)?.value } ?: return
         if (!FootStyleFit.fits(profile, tile)) return
         if (!seen.add(value)) return
         into += tile
-        if (live) _state.update { it.copy(otherLists = into.toList()) }
+        if (live && gen == listsGen) _state.update { it.copy(otherLists = into.toList()) }
     }
 
     /** A related artist's «This Is» on Spotify (one `queryArtistOverview` with his Spotify id); null when he has none or no answer. */

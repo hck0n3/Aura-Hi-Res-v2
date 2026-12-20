@@ -135,14 +135,19 @@ class ListFootContentGuardTest {
     @Test
     fun `1717 - pin - the Spotify and Apple foot follows the list's content and the album's Appears-on is filtered`() {
         val external = main("viewmodels/ExternalListFooter.kt")
-        val load = external.substringAfter("private suspend fun loadLists() {").substringBefore("\n    }\n")
+        val load = external.substringAfter("private suspend fun loadLists(gen: Int) {").substringBefore("\n    }\n")
         assertTrue(load.indexOf("if (!listIsAboutArtist(id, songs, ArtistChannels.of(id))) {") in 0 until load.indexOf("ownListsOf(artist.lists, key)"))
         // Review: the artist's own lists stay whatever their titles say; a list's title never decides its language.
         assertTrue(load.contains("val own = ownListsOf(artist.lists, key)\n"))
         assertTrue(main("reco/FootStyleFit.kt").contains("SuggestionFit.fits(if (item is PlaylistItem) withoutLanguage(profile) else profile, entry)"))
         assertTrue(main("utils/RelatedRelevance.kt").contains("&& (item is PlaylistItem && namesPageArtist(item, anchors) || keep(item))"))
         // Review: worked out again for the whole list after the row 1716 snapshot.
-        assertTrue(external.contains("listsJob?.cancel()\n        listsJob = scope.launch(Dispatchers.IO) { loadLists() }"))
+        assertTrue(external.contains("listsJob?.cancel()\n            val gen = ++listsGen\n            listsJob = scope.launch(Dispatchers.IO) { loadLists(gen) }"))
+        // Review 2: a YouTube Music list's author lists are read once (each new page would cancel the author's request), and a
+        // cancelled pass that has not stopped yet writes nothing.
+        assertTrue(external.contains("} else if (listsJob == null) {\n            listsJob = scope.launch(Dispatchers.IO) { loadLists(0) }"))
+        assertTrue(external.contains("if (live && gen == listsGen) _state.update { it.copy(otherLists = into.toList()) }"))
+        assertTrue(load.contains("if (gen != listsGen) return\n        val first ="))
         assertTrue(external.contains("if (!FootStyleFit.fits(profile, tile)) return"))
         // «Se incluye en» (other people's lists the artist appears in) is no longer the artist's own.
         val artist = main("viewmodels/ArtistViewModel.kt")
