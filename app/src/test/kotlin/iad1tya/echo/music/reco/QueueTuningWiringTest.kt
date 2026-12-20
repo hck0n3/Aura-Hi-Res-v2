@@ -98,6 +98,20 @@ class QueueTuningWiringTest {
         assertTrue(learn.contains("shuffleOnNow = s.currentShuffled"))
     }
 
+    /** Row 1708, fresh review: idle batches still close, the line waits for enough batches, a reset clears it on screen. */
+    @Test
+    fun `the model test closes idle batches, waits for enough batches and refreshes after a reset`() {
+        val store = main("reco/QueueTuning.kt")
+        val test = store.substringAfter("fun modelTest(").substringBefore("\n    }\n")
+        assertTrue(test.contains("val idle = toClose(open, null, now)"))
+        val vm = main("viewmodels/MyTasteViewModel.kt")
+        assertTrue(vm.contains("it.first.n >= iad1tya.echo.music.reco.QueueTuning.MODEL_TEST_MIN && it.second.n >= iad1tya.echo.music.reco.QueueTuning.MODEL_TEST_MIN"))
+        assertTrue(vm.contains("withContext(Dispatchers.Main) { load(); onDone() }"))
+        for (loc in listOf("values", "values-es")) {
+            assertTrue(File(root, "app/src/main/res/$loc/strings.xml").readText().contains("name=\"my_taste_model_test\""))
+        }
+    }
+
     @Test
     fun `«Mi gusto» resets them with one tap, in English and Spanish`() {
         val vm = main("viewmodels/MyTasteViewModel.kt")

@@ -3460,8 +3460,8 @@ en vez de saltarlas en los primeros 30 s; fila 1703: cuando esa semana Aura prop
 esto» del artista, que también se ve y deshace en «Ocultos»), **Olvidar** (con su nota: el historial se queda) y **Cerrar**. Barra
 superior: título «Mi gusto» y flecha atrás. En la TV es la misma página de Ajustes; las filas de artistas se recorren con el mando.
 Debajo de todo (fila 1689), siempre que no esté cargando, un grupo «Aciertos de la cola» con una sola fila **Volver a los valores de
-fábrica** (icono de restaurar, con la nota «Poco a poco, y solo cuando está claro que ayuda, Aura ajusta cuánto pesan en la cola la hora, las canciones que encadenas,
-dónde escuchas y lo que ya funcionó, y aprende qué canciones sueles oír enteras. Esto deshace esos ajustes y lo aprendido.»; desde la fila 1706 también borra el modelo de la cola): una acción de un toque, no un interruptor; muestra el aviso «Valores
+fábrica** (icono de restaurar, con la nota «Aura aprende qué canciones de la cola sueles oír enteras y lo prueba en la mitad de las tandas para ver si acierta más. Esto borra
+lo aprendido y la prueba.» (fila 1708); desde la fila 1706 también borra el modelo de la cola): una acción de un toque, no un interruptor; muestra el aviso «Valores
 de fábrica restaurados».
 
 ### Grupo «Otros»

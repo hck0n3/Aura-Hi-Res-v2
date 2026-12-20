@@ -133,6 +133,9 @@ object QueueTuning {
     const val MODEL_ON = "MODEL.ON"
     const val MODEL_OFF = "MODEL.OFF"
 
+    /** Batches each arm needs before «Mi gusto» shows the test (fewer read like a verdict but are noise). A chosen value. */
+    const val MODEL_TEST_MIN = 5
+
     /** Row 1691: what a batch saved before SOUND existed drew (its 4-field record): the first four, never SOUND. */
     val BEFORE_SOUND: Int = upMask(setOf(Weight.HOUR, Weight.CHAIN, Weight.ROUTE, Weight.OUTCOME))
 
@@ -359,9 +362,22 @@ object QueueTuning {
         }
     }
 
-    /** Row 1708: the batch rates with the model ON and OFF, for «Mi gusto». Off the main thread. */
-    fun modelTest(context: Context): Pair<Agg, Agg> = synchronized(lock) {
-        val s = readStats(prefs(context))
+    /**
+     * Row 1708: the batch rates with the model ON and OFF, for «Mi gusto». Off the main thread. Fresh review: batches idle for
+     * [OPEN_MAX_AGE_MS] are closed here first ([current], which did it before, is no longer read), so a session's last batch counts.
+     */
+    fun modelTest(context: Context, now: Long = System.currentTimeMillis()): Pair<Agg, Agg> = synchronized(lock) {
+        val p = prefs(context)
+        val open = readOpen(p)
+        val stats = readStats(p)
+        val idle = toClose(open, null, now)
+        val s = if (idle.isEmpty()) stats else {
+            val editor = p.edit()
+            val after = close(editor, stats, open, idle, closedUpTo(p))
+            writeStats(editor, stats, after)
+            editor.apply()
+            after
+        }
         (s[MODEL_ON] ?: Agg()) to (s[MODEL_OFF] ?: Agg())
     }
 

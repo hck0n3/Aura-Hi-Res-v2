@@ -7692,12 +7692,8 @@ class MusicService :
                 }
             }
         }
-        // Row 1689 (owner 2026-12-18, «Que esos números se ajusten solos a ti»): this user's multipliers of the hour, chain, route,
-        // outcome and (row 1691) sound weights ([iad1tya.echo.music.reco.QueueTuning], half to double, moved at most once a week). Read
-        // once per batch.
-        // Fresh review: this batch tries each weight a little UP or DOWN at random (the arm), so the weekly look compares the two arms.
-        // Third fresh review: a batch built while shuffle is on uses the user's multipliers as they are and draws no arms.
-        // Owner 2026-12-20 (row 1708, «Usarlo para probar el modelo»): those weights rarely moved; they stay at the factory value and
+        // Row 1689 used to tune the hour, chain, route, outcome and sound weights per user; third fresh review: a batch built while
+        // shuffle is on draws no arm. Owner 2026-12-20 (row 1708, «Usarlo para probar el modelo»): those weights rarely moved; they stay at the factory value and
         // the batch's coin now tries the model instead (below).
         val tuneProbed = strictNoRepeat && !keepOrder && !shuffleOnNow
         val tune = iad1tya.echo.music.reco.QueueTuning.FACTORY

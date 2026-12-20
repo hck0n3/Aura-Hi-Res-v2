@@ -1233,7 +1233,7 @@
     <string name="my_taste_model_test">Prueba del modelo de Aura (primeras canciones de cada tanda oídas enteras): con él %1$d%% en %2$d tandas · sin él %3$d%% en %4$d</string>
     <string name="my_taste_queue_hits_split">Elegidas por Aura %1$d%% de %2$d · por la radio %3$d%% de %4$d</string>
     <string name="my_taste_reset_tuning">Volver a los valores de fábrica</string>
-    <string name="my_taste_reset_tuning_note">Poco a poco, y solo cuando está claro que ayuda, Aura ajusta cuánto pesan en la cola la hora, las canciones que encadenas, dónde escuchas y lo que ya funcionó, y aprende qué canciones sueles oír enteras. Esto deshace esos ajustes y lo aprendido.</string>
+    <string name="my_taste_reset_tuning_note">Aura aprende qué canciones de la cola sueles oír enteras y lo prueba en la mitad de las tandas para ver si acierta más. Esto borra lo aprendido y la prueba.</string>
     <string name="my_taste_reset_tuning_done">Valores de fábrica restaurados</string>
     <!-- Fila 1685: el paso de artistas de la bienvenida, artistas de los géneros elegidos -->
     <string name="onboarding_artists_from_genres">Artistas de los géneros que elegiste</string>

@@ -50,10 +50,10 @@ class MyTasteViewModel @Inject constructor(
         val routes: List<Pair<RouteTaste.Route, Int>>? = null,
         /** Row 1688: the queue's songs heard / skipped, newest week first. */
         val queueHits: List<QueueHitStats.Row> = emptyList(),
-        /** Row 1708: the model test's batches, ON then OFF; null until both arms have one. */
+        /** Row 1708: the model test's batches, ON then OFF; null until both arms have [iad1tya.echo.music.reco.QueueTuning.MODEL_TEST_MIN]. */
         val modelTest: Pair<iad1tya.echo.music.reco.QueueTuning.Agg, iad1tya.echo.music.reco.QueueTuning.Agg>? = null,
     ) {
-        val isEmpty: Boolean get() = artists.isEmpty() && styles.isEmpty() && dayParts == null && routes == null && queueHits.isEmpty()
+        val isEmpty: Boolean get() = artists.isEmpty() && styles.isEmpty() && dayParts == null && routes == null && queueHits.isEmpty() && modelTest == null
     }
 
     private val _state = MutableStateFlow(UiState())
@@ -162,7 +162,7 @@ class MyTasteViewModel @Inject constructor(
             dayParts = MyTaste.dayParts(hours),
             routes = MyTaste.routes(routes),
             queueHits = queueHits,
-            modelTest = runCatching { iad1tya.echo.music.reco.QueueTuning.modelTest(context) }.getOrNull()?.takeIf { it.first.n > 0 && it.second.n > 0 },
+            modelTest = runCatching { iad1tya.echo.music.reco.QueueTuning.modelTest(context) }.getOrNull()?.takeIf { it.first.n >= iad1tya.echo.music.reco.QueueTuning.MODEL_TEST_MIN && it.second.n >= iad1tya.echo.music.reco.QueueTuning.MODEL_TEST_MIN },
         )
     }
 
@@ -207,7 +207,7 @@ class MyTasteViewModel @Inject constructor(
             runCatching { QueueTuning.reset(context) }
             runCatching { iad1tya.echo.music.reco.QueueModel.reset(context) } // Owner 2026-12-20 («Un modelo que aprenda de verdad»)
             Timber.i("MY_TASTE tuning reset")
-            kotlinx.coroutines.withContext(Dispatchers.Main) { onDone() }
+            kotlinx.coroutines.withContext(Dispatchers.Main) { load(); onDone() } // Row 1708: the model test's line goes too
         }
     }
 

@@ -94,7 +94,9 @@ fun MyTasteScreen(
         }
         if (!state.loading && state.queueHits.isNotEmpty()) {
             QueueHitsGroup(state.queueHits)
-            // Row 1708: the model's test, with and without it, once both arms have a batch.
+        }
+        // Row 1708: the model's test, with and without it, once both arms have enough batches (kept across weeks).
+        if (!state.loading) {
             state.modelTest?.let { (on, off) ->
                 Text(
                     text = stringResource(
