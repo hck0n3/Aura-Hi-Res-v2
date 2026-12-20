@@ -1187,7 +1187,8 @@ internal suspend fun MusicService.exactStyleFilter(
         }
         // Row 459 — still short (and, when the style is unknown, this is the ONLY source: «sin estilo no hay consulta
         // de relleno», row 440 b): the context's own artists and the artists next to them, before any weaker step.
-        if (exactCount() < minMatches && lane.extra) {
+        // Row 1723: with the start's style known the unproven filler no longer stays, so its artists and their neighbours are asked too.
+        if (exactCount() < minMatches && (lane.extra || lane.stylesKnown)) {
             fetched += admit(laneFillPage(seedArtists) { relatedOk(it) }, fromSearch = false, impliedStyle = null)
         }
     }
@@ -1306,11 +1307,16 @@ internal suspend fun MusicService.exactStyleFilter(
     val tierById = HashMap<String, Int?>()
     all.forEachIndexed { i, mi -> tierById[mi.mediaId] = tiers.getOrNull(i) }
     // Row 588: the style-unproven songs (tiers 2-3) are only the filler up to `enough`, not the whole step.
-    val chosen = ContextLane.capUnproven(
+    val capped = ContextLane.capUnproven(
         ContextLane.choose(all, tiers, judged.map { lane.christian && it.candidate.christian }, enough),
         { tierById[it.mediaId] },
         enough,
     )
+    // Row 1723 (owner 2026-12-20: «la cola si o si se termina desviando»): with the starting style known, no style-unproven filler.
+    val strictStyle = lane.stylesKnown && !styleFree && !languageOnly
+    val chosen = if (!strictStyle) capped else ContextLane.keepStyle(
+        capped, { tierById[it.mediaId] }, { mi -> mi.trackText().artists.any { it.trim().lowercase() in ownArtists } || isNear(mi) },
+    ).also { if (it.size != capped.size) Timber.tag(TAG).i("STYLE_GATE %s: strict style dropped=%d", site, capped.size - it.size) }
     // With no style named, the family alone let every style of it in: the seed's neighbours stand in for the style. Not on a
     // shaped artist-radio page, the automix nor an override (they keep what they are given); a heard song never counts.
     val kept = if (nearArtists.isEmpty() || !gateTarget.styles.isNullOrEmpty() || lane.families.isEmpty() ||
