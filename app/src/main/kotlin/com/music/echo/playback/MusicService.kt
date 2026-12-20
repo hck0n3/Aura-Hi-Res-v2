@@ -9919,6 +9919,7 @@ class MusicService :
         // NOTE: SponsorBlock is fetched from applyAutoAdvanceSideEffects() below (shared with the crossfade
         // swap path) — calling it here too issued TWO fetches per track against a free community API.
         runCatching { flushAllPendingSongDownloads(this) }
+        noteDownloadPlaying() // row 1715
         // 🔴 Otra canción, otra historia: el "me rendí" del modo vídeo es POR PISTA y no puede
         // sobrevivir a un cambio de pista, o una canción que falló hoy quedaría sin vídeo para toda la
         // sesión. Ver [VideoModeCoordinator.clearVideoGiveUp].
@@ -11089,6 +11090,15 @@ class MusicService :
     /** Main-thread only (set and cleared on [scope]'s Main dispatcher): one online recheck at a time. */
     private var licenseRecheckInFlight = false
 
+    /**
+     * Row 1715: tells the downloads which song is playing (none while paused), and lets the like downloads held while their song
+     * played go once it is paused or another one plays. Player thread; a field write and a map check.
+     */
+    private fun noteDownloadPlaying() {
+        downloadUtil.playingNowId = if (player.playWhenReady) player.currentMediaItem?.mediaId else null
+        downloadUtil.releaseHeldLikeDownloads()
+    }
+
     override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
         updateBitPerfectPlayback() // row 902
         // Registry row 473: the other half of the pause trace (PLAY_TOGGLE in PlayerConnection says the tap arrived;
@@ -11098,6 +11108,7 @@ class MusicService :
             "PLAY_WHEN_READY -> %b reason=%d ownFocusPause=%b ownStopPause=%b",
             playWhenReady, reason, expectingOwnFocusPause, expectingOwnStopPause,
         )
+        noteDownloadPlaying() // row 1715
         if (playWhenReady && castConnectionHandler?.isCasting?.value == true) {
             player.pause()
             return

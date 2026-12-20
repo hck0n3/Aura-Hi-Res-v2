@@ -132,6 +132,22 @@ constructor(
 
     private val LIKE_DEDUPE_MS = 5_000L
 
+    /**
+     * Row 1715 (owner 2026-12-20, «cuando está descargando después de tocar el me gusta y está por Bluetooth hay cortes»; he chose
+     * «Descargar al acabar la canción»): the song that is playing now, set by [MusicService] (player thread) when playback starts,
+     * stops or moves on. A like of that song does not download it while it plays: Wi-Fi at full speed shares the radio with Bluetooth
+     * on many phones. It is held in [heldWhilePlaying] and runs once it stops being the one playing ([releaseHeldLikeDownloads]),
+     * by then usually complete in the listen cache, so it is adopted with no network.
+     */
+    @Volatile
+    var playingNowId: String? = null
+
+    /** Row 1715: id → (title, companion video, audio still to download). In memory: a restart drops it (the like stays). */
+    private val heldWhilePlaying = java.util.concurrent.ConcurrentHashMap<String, Triple<String, Boolean, Boolean>>()
+
+    /** Row 1715: songs whose download bytes are their listen copy: the download never rewrites their format row (it describes them). */
+    private val adoptedIds: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
     /** Row 505: at most two listen-cache copies are being copied at once (a whole list asks for many). */
     private val adoptGate = kotlinx.coroutines.sync.Semaphore(2)
 
@@ -149,7 +165,7 @@ constructor(
                 noteGuestDownload(songId)
                 adoptGate.withPermit {
                     val itag = database.format(songId).first()?.itag
-                    ListenCacheAdoption.adopt(downloadCache, playerCache, songId, itag)
+                    if (ListenCacheAdoption.adopt(downloadCache, playerCache, songId, itag)) adoptedIds += songId
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -193,29 +209,67 @@ constructor(
         scope.launch {
             try {
                 if (!appContext.dataStore.data.map { it[iad1tya.echo.music.constants.AutoDownloadOnLikeKey] ?: true }.first()) return@launch
-                noteGuestDownload(songId)
-                val itag = database.format(songId).first()?.itag
-                val adopted = adoptGate.withPermit { ListenCacheAdoption.adopt(downloadCache, playerCache, songId, itag) }
-                val metered = connectivityManager.isActiveNetworkMetered
-                timber.log.Timber.tag("DOWNLOAD").i("LIKE_DOWNLOAD adopted=%b metered=%b video=%b", adopted, metered, isVideoSong)
-                if (!adopted && metered) {
-                    PendingLikeDownloads.add(appContext, PendingLikeDownloads.Entry(songId, title, isVideoSong))
-                    timber.log.Timber.tag("DOWNLOAD").i("LIKE_DOWNLOAD waiting for Wi-Fi (pending=%d)", PendingLikeDownloads.count(appContext))
-                    return@launch
-                }
-                enqueueSongDownloads(
-                    context = appContext,
-                    songId = songId,
-                    title = title,
-                    // The audio is already on disk: the companion VIDEO would still cost mobile data.
-                    isVideoSong = isVideoSong && !(adopted && metered),
-                    deferWhileLiveVideo = deferWhileLiveVideo,
-                    wifiOnly = false,
-                )
+                likeDownloadNow(songId, title, isVideoSong, deferWhileLiveVideo)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
                 timber.log.Timber.tag("DOWNLOAD").w("LIKE_DOWNLOAD skipped: %s", iad1tya.echo.music.utils.privacySafeSummary(e))
+            }
+        }
+    }
+
+    /** Row 519's decision for one liked song; row 1715: held while it is the song playing (not in video mode: that defers on its own). */
+    private suspend fun likeDownloadNow(songId: String, title: String, isVideoSong: Boolean, deferWhileLiveVideo: Boolean) {
+        noteGuestDownload(songId)
+        val itag = database.format(songId).first()?.itag
+        val adopted = adoptGate.withPermit { ListenCacheAdoption.adopt(downloadCache, playerCache, songId, itag) }
+        if (adopted) adoptedIds += songId
+        val metered = connectivityManager.isActiveNetworkMetered
+        timber.log.Timber.tag("DOWNLOAD").i("LIKE_DOWNLOAD adopted=%b metered=%b video=%b", adopted, metered, isVideoSong)
+        if (!deferWhileLiveVideo && songId == playingNowId && !metered && (!adopted || isVideoSong)) {
+            // Row 1715: nothing over the network while this very song plays. An adopted audio is enqueued now (no network);
+            // what still needs the network waits for the song to stop or change.
+            if (adopted) enqueueSongDownloads(appContext, songId, title, isVideoSong = false, wifiOnly = false)
+            heldWhilePlaying[songId] = Triple(title, isVideoSong, !adopted)
+            timber.log.Timber.tag("DOWNLOAD").i("LIKE_DOWNLOAD held while playing (audio=%b)", !adopted)
+            return
+        }
+        if (!adopted && metered) {
+            PendingLikeDownloads.add(appContext, PendingLikeDownloads.Entry(songId, title, isVideoSong))
+            timber.log.Timber.tag("DOWNLOAD").i("LIKE_DOWNLOAD waiting for Wi-Fi (pending=%d)", PendingLikeDownloads.count(appContext))
+            return
+        }
+        enqueueSongDownloads(
+            context = appContext,
+            songId = songId,
+            title = title,
+            // The audio is already on disk: the companion VIDEO would still cost mobile data.
+            isVideoSong = isVideoSong && !(adopted && metered),
+            deferWhileLiveVideo = deferWhileLiveVideo,
+            wifiOnly = false,
+        )
+    }
+
+    /**
+     * Row 1715: runs the like downloads held while their song played, for every song that is not the one playing now. Called by
+     * [MusicService] when playback stops or moves to another song. The audio is adopted from the listen cache when it is complete
+     * there by then (no network); only the rest uses the network, under row 519's Wi-Fi rule. Cheap no-op when nothing is held.
+     */
+    fun releaseHeldLikeDownloads() {
+        if (heldWhilePlaying.isEmpty()) return
+        val playing = playingNowId
+        for (id in heldWhilePlaying.keys.toList()) {
+            if (id == playing) continue
+            val (title, video, audio) = heldWhilePlaying.remove(id) ?: continue
+            scope.launch {
+                try {
+                    if (audio) likeDownloadNow(id, title, video, deferWhileLiveVideo = false)
+                    else if (video && !connectivityManager.isActiveNetworkMetered) enqueueVideoCompanionDownload(appContext, id, title)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    timber.log.Timber.tag("DOWNLOAD").w("LIKE_DOWNLOAD held skipped: %s", iad1tya.echo.music.utils.privacySafeSummary(e))
+                }
             }
         }
     }
@@ -384,7 +438,9 @@ constructor(
             val existingFmt = runBlocking(Dispatchers.IO) { database.format(mediaId).first() }
 
             database.query {
-                upsert(
+                // Row 1715: an adopted download's bytes ARE the listen copy the stored format describes: rewriting it with the
+                // download quality's format made the playing song's stream check see another format and drop what it had loaded.
+                if (mediaId !in adoptedIds || existingFmt == null) upsert(
                     FormatEntity(
                         id = mediaId,
                         itag = format.itag,
