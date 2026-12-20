@@ -207,6 +207,9 @@ object YTPlayerUtils {
     @Volatile private var cachedSignatureTimestampAtMs: Long = 0L
     // The player hash the memoized sts was read from (null when it came from the NewPipe fallback).
     @Volatile private var cachedSignatureTimestampHash: String? = null
+    /** Row 1709: a slot of the slot loop that runs the next age-chain step after a generic refusal. */
+    private const val LATE_GATE_SLOT = -3
+
     private const val SIGNATURE_TIMESTAMP_TTL_MS = 6 * 60 * 60 * 1000L
 
     // ASYNC sts (slow-start fix): ONE in-flight computation shared by every concurrent resolve (playback,
@@ -1225,6 +1228,8 @@ object YTPlayerUtils {
         // bot-check LOGIN_REQUIRED costs a few extra requests here and falls through exactly as before.
         // True once the main client answered with an age-gate-shaped status, whatever happens next (recovered or not).
         var ageGateMet = false
+        // Row 1709: the chain now runs as late slots after a generic refusal (its log says so).
+        var lateGateRun = false
         // What a chain step that answered OK brings: the client, its response and the PO token minted for it (if any).
         class GateHit(val client: YouTubeClient, val response: PlayerResponse, val poToken: PoTokenResult?)
         // The steps of the chain not tried yet. A step that answers OK is NOT final: its stream URL can still fail the
@@ -1266,16 +1271,17 @@ object YTPlayerUtils {
                 // Client name and status only — never the reason, the body or the cookie (log privacy, AGENTS.md rule 4).
                 Timber.tag(TAG).i(
                     "AGE_GATE client=${gateClient.clientName} step=$step loggedIn=$isLoggedIn status=$gateStatus" +
-                        (if (gatePoToken != null) " potoken=ok" else ""),
+                        (if (gatePoToken != null) " potoken=ok" else "") + (if (lateGateRun) " cause=generic" else ""),
                 )
                 if (gateStatus == "OK" && gateResponse != null && gateResponse.streamingData != null) return GateHit(gateClient, gateResponse, gatePoToken)
             }
             return null
         }
         val ageShaped = AgeGateChain.isAgeGateShaped(mainStatus, mainPlayerResponse?.playabilityStatus?.desktopLegacyAgeGateReason)
-        // Row 1709: a generic refusal gets the same clients, without being called an age gate.
-        if (ageShaped || AgeGateChain.isRetryShaped(mainStatus)) {
-            if (ageShaped) ageGateMet = true
+        // Row 1709: a generic refusal gets the chain's clients too, but only after every other client (the late slots below).
+        val lateGate = !ageShaped && !preferVideo && AgeGateChain.isRetryShaped(mainStatus)
+        if (ageShaped) {
+            ageGateMet = true
             gateSteps.addAll(AgeGateChain.order(isLoggedIn))
             val hit = tryNextGateStep(poToken)
             if (hit != null) {
@@ -1284,8 +1290,8 @@ object YTPlayerUtils {
                 // The stream URL of a token-bound client carries the matching `pot=` (see the URL step below).
                 if (hit.poToken != null) poToken = hit.poToken
                 // NewPipe cannot extract age-gated videos: findUrlOrNull skips it for these.
-                if (ageShaped) wasOriginallyAgeRestricted = true
-            } else if (ageShaped) {
+                wasOriginallyAgeRestricted = true
+            } else {
                 // The anonymous retry cannot help an age gate (it drops the very account that could confirm the age).
                 ageGated?.set(true)
             }
@@ -1377,7 +1383,7 @@ object YTPlayerUtils {
             for (i in maxOf(startIndex, 0) until fallbackClients.size) add(i)
         }
         // Row 1585: a main client refused on several songs just now goes after the other SimpMusic client (never removed).
-        val orderedSlots = if (!preferVideo && gateRetrySlots == 0 && usedAgeRestrictedClient == null && clientSlots.firstOrNull() == -1 && ClientRefusals.demoted(MAIN_CLIENT.clientName)) {
+        val baseOrderedSlots = if (!preferVideo && gateRetrySlots == 0 && usedAgeRestrictedClient == null && clientSlots.firstOrNull() == -1 && ClientRefusals.demoted(MAIN_CLIENT.clientName)) {
             val healthy = clientSlots.drop(1).filter { it < STREAM_FALLBACK_CLIENTS.size && !ClientRefusals.demoted(fallbackClients[it].clientName) }
             val firstResort = STREAM_FALLBACK_CLIENTS.size
             when {
@@ -1395,20 +1401,34 @@ object YTPlayerUtils {
                 else -> clientSlots
             }
         } else clientSlots
-        val mainMovedLast = orderedSlots !== clientSlots
+        val mainMovedLast = baseOrderedSlots !== clientSlots
+        // Row 1709: after a generic refusal, the age chain's clients as extra last resorts, one slot per step, after all the others.
+        val lateGateSteps = if (lateGate) AgeGateChain.retryOrder(isLoggedIn) else emptyList()
+        val orderedSlots = baseOrderedSlots + List(lateGateSteps.size) { LATE_GATE_SLOT }
+        if (lateGate) gateSteps.addAll(lateGateSteps)
 
         for ((slot, clientIndex) in orderedSlots.withIndex()) {
+            // Row 1709: a late slot runs the next chain step and is then read like the main slot with that client's answer (the main
+            // response itself is kept for the song's verdict).
+            val lateSlot = clientIndex == LATE_GATE_SLOT
+            if (lateSlot) {
+                lateGateRun = true
+                val next = tryNextGateStep(poToken) ?: continue
+                retryMainPlayerResponse = next.response
+                usedAgeRestrictedClient = next.client
+                if (next.poToken != null) poToken = next.poToken
+            }
             
             format = null
             streamUrl = null
             streamExpiresInSeconds = null
             // Row 1544: this slot is one of the owner's last resorts (VISIONOS 0.1, WEB_REMIX).
             val lastResortSlot = clientIndex >= STREAM_FALLBACK_CLIENTS.size
-            lastSlotWasLastResort = lastResortSlot
+            lastSlotWasLastResort = lastResortSlot || lateSlot // Row 1709: a late chain step never gives the song's verdict either
 
             
             val client: YouTubeClient
-            if (clientIndex == -1) {
+            if (clientIndex == -1 || lateSlot) {
                 if (slot > 0 && gateRetrySlots > 0) {
                     val next = tryNextGateStep(poToken) ?: continue
                     mainPlayerResponse = next.response
@@ -1517,10 +1537,11 @@ object YTPlayerUtils {
             // Row 1585: a main slot moved last keeps the verdict the other SimpMusic client gave, as when it ran first.
             val verdictBeforeMain = simpMusicPlayerResponse
             if (!lastResortSlot) simpMusicPlayerResponse = streamPlayerResponse
+            if (lateSlot) simpMusicPlayerResponse = verdictBeforeMain // Row 1709: a late chain step never becomes the verdict
             if (mainMovedLast && clientIndex == -1 && verdictBeforeMain != null) simpMusicPlayerResponse = verdictBeforeMain
             
             if (streamPlayerResponse?.playabilityStatus?.status == "OK") {
-                val resolvedClientName = if (clientIndex == -1) (if (preferVideo) VIDEO_CLIENT else (usedAgeRestrictedClient ?: MAIN_CLIENT)).clientName else fallbackClients[clientIndex].clientName
+                val resolvedClientName = if (clientIndex < 0) (if (preferVideo) VIDEO_CLIENT else (usedAgeRestrictedClient ?: MAIN_CLIENT)).clientName else fallbackClients[clientIndex].clientName
                 Timber.tag(logTag).d("Player response status OK for client: $resolvedClientName")
                 PlaybackLogManager.log(PlaybackLogLevel.INFO, "Player response OK", resolvedClientName)
 
@@ -1593,7 +1614,7 @@ object YTPlayerUtils {
                 }
 
                 
-                val currentClient = if (clientIndex == -1) {
+                val currentClient = if (clientIndex < 0) {
                     if (preferVideo) VIDEO_CLIENT else (usedAgeRestrictedClient ?: MAIN_CLIENT)
                 } else {
                     fallbackClients[clientIndex]

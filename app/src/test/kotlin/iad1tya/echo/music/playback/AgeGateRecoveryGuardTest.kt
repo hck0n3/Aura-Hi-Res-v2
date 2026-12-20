@@ -59,10 +59,12 @@ class AgeGateRecoveryGuardTest {
     /** Row 1709: UNPLAYABLE / ERROR run the same chain, but only a real age gate says «edad», drops NewPipe or the anonymous retry. */
     @Test
     fun `a generic refusal runs the chain without being treated as an age gate`() {
-        assertTrue(block.contains("if (ageShaped || AgeGateChain.isRetryShaped(mainStatus)) {"))
-        assertTrue(block.contains("if (ageShaped) ageGateMet = true"))
-        assertTrue(block.contains("if (ageShaped) wasOriginallyAgeRestricted = true"))
-        assertTrue(block.contains("} else if (ageShaped) {"))
+        assertTrue(block.contains("val lateGate = !ageShaped && !preferVideo && AgeGateChain.isRetryShaped(mainStatus)"))
+        // fresh review: after every other client, never the account WEB_REMIX step, never the song's verdict
+        assertTrue(src.contains("val orderedSlots = baseOrderedSlots + List(lateGateSteps.size) { LATE_GATE_SLOT }"))
+        assertTrue(src.contains("val lateGateSteps = if (lateGate) AgeGateChain.retryOrder(isLoggedIn) else emptyList()"))
+        assertTrue(src.contains("if (lateSlot) simpMusicPlayerResponse = verdictBeforeMain"))
+        assertTrue(src.contains("lastSlotWasLastResort = lastResortSlot || lateSlot"))
         val recovery = file("app/src/main/kotlin/com/music/echo/playback/PlaybackErrorRecovery.kt")
         // Row 1709 («Región: buscar más versiones»): the twin search also looks among the videos, with the same pick rules.
         assertTrue(recovery.contains("listOf(YouTube.SearchFilter.FILTER_SONG, YouTube.SearchFilter.FILTER_VIDEO).firstNotNullOfOrNull { filter ->"))

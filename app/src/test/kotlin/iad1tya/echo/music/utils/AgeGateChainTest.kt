@@ -26,6 +26,8 @@ class AgeGateChainTest {
         assertFalse(AgeGateChain.isRetryShaped("OK"))
         assertFalse(AgeGateChain.isRetryShaped("LOGIN_REQUIRED"))
         assertFalse(AgeGateChain.isRetryShaped(null))
+        assertFalse(AgeGateChain.retryOrder(isLoggedIn = true).contains(Step.ACCOUNT_WEB_REMIX))
+        assertTrue(AgeGateChain.retryOrder(isLoggedIn = true).contains(Step.WEB_EMBEDDED))
     }
 
     @Test
