@@ -9921,6 +9921,8 @@ class MusicService :
         // swap path) — calling it here too issued TWO fetches per track against a free community API.
         runCatching { flushAllPendingSongDownloads(this) }
         noteDownloadPlaying() // row 1715
+        // Repeat one: the song did end; its listen copy is whole by now, so what was held goes (adopted, no network).
+        if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) mediaItem?.mediaId?.let { downloadUtil.releaseHeldLikeDownloads(repeatedId = it) }
         // 🔴 Otra canción, otra historia: el "me rendí" del modo vídeo es POR PISTA y no puede
         // sobrevivir a un cambio de pista, o una canción que falló hoy quedaría sin vídeo para toda la
         // sesión. Ver [VideoModeCoordinator.clearVideoGiveUp].
@@ -11099,9 +11101,8 @@ class MusicService :
      * current. Also called by [applyAutoAdvanceSideEffects], the crossfade swap's only hook. Player thread; a field write and a map check.
      */
     private fun noteDownloadPlaying() {
-        val state = player.playbackState
-        downloadUtil.playingNowId =
-            if (state == Player.STATE_IDLE || state == Player.STATE_ENDED) null else player.currentMediaItem?.mediaId
+        // IDLE is not a stop: an error's recovery, an IP change or an Opus refetch pass through it with the same song on.
+        downloadUtil.playingNowId = if (player.playbackState == Player.STATE_ENDED) null else player.currentMediaItem?.mediaId
         downloadUtil.releaseHeldLikeDownloads()
     }
 

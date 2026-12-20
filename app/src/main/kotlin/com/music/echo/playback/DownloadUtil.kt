@@ -257,17 +257,19 @@ constructor(
      * [MusicService] when playback stops or moves to another song. The audio is adopted from the listen cache when it is complete
      * there by then (no network); only the rest uses the network, under row 519's Wi-Fi rule. Cheap no-op when nothing is held.
      */
-    fun releaseHeldLikeDownloads() {
+    fun releaseHeldLikeDownloads(repeatedId: String? = null) {
         if (heldWhilePlaying.isEmpty()) return
         val playing = playingNowId
         for (id in heldWhilePlaying.keys.toList()) {
-            if (id == playing) continue
+            if (id == playing && id != repeatedId) continue
             val (title, video, audio) = heldWhilePlaying.remove(id) ?: continue
             scope.launch {
                 try {
                     // Unliked while held: nothing to download any more.
                     if (database.getSongById(id)?.song?.liked != true) return@launch
                     if (audio) likeDownloadNow(id, title, video, deferWhileLiveVideo = false)
+                    // The video alone still needs the network: never while its song is on (it came back, or repeats).
+                    else if (video && id == playingNowId) heldWhilePlaying.putIfAbsent(id, Triple(title, true, false))
                     else if (video && !connectivityManager.isActiveNetworkMetered) enqueueVideoCompanionDownload(appContext, id, title)
                     else if (video) PendingLikeDownloads.add(appContext, PendingLikeDownloads.Entry(id, title, true))
                 } catch (e: kotlinx.coroutines.CancellationException) {
