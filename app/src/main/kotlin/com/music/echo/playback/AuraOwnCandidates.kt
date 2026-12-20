@@ -232,7 +232,10 @@ private suspend fun MusicService.auraOwnSongs(
         if (start) searches += scope.launch(Dispatchers.IO + SilentHandler) {
             try {
                 if (synchronized(AuraOwnState) { anchorKey !in AuraOwnState.similarByAnchor }) {
-                    val found = ListenBrainzTracks.similarTo(seeds.first(), seedTitle)
+                    // Row 1712: an answer kept on the phone first; ListenBrainz is asked only for an anchor never answered.
+                    val kept = runCatching { ListenBrainzTracks.stored(this@auraOwnSongs, anchorKey) }.getOrNull()
+                    val found = kept ?: ListenBrainzTracks.similarTo(seeds.first(), seedTitle)
+                    if (kept == null && found != null) runCatching { ListenBrainzTracks.store(this@auraOwnSongs, anchorKey, found) }
                     synchronized(AuraOwnState) {
                         if (found == null) AuraOwnState.similarFailedAt[anchorKey] = System.currentTimeMillis()
                         else { AuraOwnState.similarByAnchor[anchorKey] = found; AuraOwnState.similarFailedAt.remove(anchorKey) }

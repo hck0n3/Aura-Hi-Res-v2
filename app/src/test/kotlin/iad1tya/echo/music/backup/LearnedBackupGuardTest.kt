@@ -63,6 +63,7 @@ class LearnedBackupGuardTest {
             "queue_hit_stats" to "reco/QueueHitStats.kt",
             "queue_tuning" to "reco/QueueTuning.kt",
             "queue_model" to "reco/QueueModel.kt",
+            "listenbrainz_similar_tracks" to "reco/ListenBrainzTracks.kt",
         )
         assertEquals(sources.keys.toList(), LearnedBackup.PREFS)
         for ((name, file) in sources) {

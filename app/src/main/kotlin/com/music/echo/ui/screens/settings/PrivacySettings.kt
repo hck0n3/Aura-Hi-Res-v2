@@ -99,6 +99,8 @@ fun PrivacySettings(
                             iad1tya.echo.music.reco.SoftLikeLog.clear(context)
                             iad1tya.echo.music.reco.DeezerRelated.clear(context)
                             iad1tya.echo.music.reco.ListenBrainzSimilar.clear(context)
+                            // Row 1712: the similar songs kept per song played.
+                            iad1tya.echo.music.reco.ListenBrainzTracks.clear(context)
                             // Row 1676: the songs he puts after a song are listening history too.
                             iad1tya.echo.music.reco.SongChainMemory.clear(context)
                             // Row 1677: and what he plays or skips per kind of output.

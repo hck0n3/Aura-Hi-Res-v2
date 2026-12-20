@@ -54,6 +54,29 @@ class ListenBrainzTracksTest {
         assertTrue("a tapped song's woven songs count as Aura's", service.contains("smartLiftFlags[mi.mediaId] = SmartLift(auraBit, 0L, -1, 0, false)") && service.contains("if (queue.isSongRadio) initialStatus.items.forEach { mi ->"))
     }
 
+    @Test
+    fun `row 1712 - a stored answer reads back, tabs and line breaks in names never break it`() {
+        val tracks = listOf(ListenBrainzTracks.Track("Juan\tLuis", "Ojalá\nque llueva"), ListenBrainzTracks.Track("Aventura", "Obsesión"))
+        val back = ListenBrainzTracks.decode(ListenBrainzTracks.encode(42L, tracks))!!
+        assertEquals(42L, back.first)
+        assertEquals(listOf(ListenBrainzTracks.Track("Juan Luis", "Ojalá que llueva"), tracks[1]), back.second)
+        assertEquals(42L to emptyList<ListenBrainzTracks.Track>(), ListenBrainzTracks.decode(ListenBrainzTracks.encode(42L, emptyList())))
+        assertNull(ListenBrainzTracks.decode("not a time"))
+    }
+
+    @Test
+    fun `row 1712 - the queue reads the phone first, asks ListenBrainz only once, and the store is history`() {
+        val own = src("playback/AuraOwnCandidates.kt")
+        val ask = own.substringAfter("val kept = runCatching { ListenBrainzTracks.stored(this@auraOwnSongs, anchorKey) }.getOrNull()")
+        assertTrue(ask.contains("val found = kept ?: ListenBrainzTracks.similarTo(seeds.first(), seedTitle)"))
+        assertTrue(ask.contains("if (kept == null && found != null) runCatching { ListenBrainzTracks.store(this@auraOwnSongs, anchorKey, found) }"))
+        assertTrue("inside the IO search", own.substringBefore("val kept = runCatching").contains("searches += scope.launch(Dispatchers.IO + SilentHandler) {"))
+        val tracks = src("reco/ListenBrainzTracks.kt")
+        assertTrue("guest mode keeps its own", tracks.contains("iad1tya.echo.music.utils.GuestProfile.prefsName(PREFS), Context.MODE_PRIVATE,"))
+        assertTrue(src("ui/screens/settings/PrivacySettings.kt").contains("iad1tya.echo.music.reco.ListenBrainzTracks.clear(context)"))
+        assertTrue("listenbrainz_similar_tracks" in iad1tya.echo.music.backup.LearnedBackup.PREFS)
+    }
+
     private fun src(path: String): String {
         val root = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "app/src/main").isDirectory }
         return File(root, "app/src/main/kotlin/com/music/echo/$path").readText()

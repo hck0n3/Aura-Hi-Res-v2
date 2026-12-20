@@ -41,6 +41,7 @@ object LearnedBackup {
         "queue_hit_stats",            // QueueHitStats — the queue's songs heard or skipped, week by week (row 1688)
         "queue_tuning",               // QueueTuning — this user's weights of the queue's lifts, half to double (row 1689)
         "queue_model",                // QueueModel — the on-phone model of which signals predict his listening (row 1706)
+        "listenbrainz_similar_tracks", // ListenBrainzTracks — each played song's similar songs (row 1712)
     )
 
     /** Files in the owner's files dir, as `learned/<name>` in the backup. */
