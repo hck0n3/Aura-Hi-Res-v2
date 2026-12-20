@@ -742,13 +742,18 @@ internal suspend fun MusicService.exactStyleFilter(
         )
         // Row 1722: the queue's style or faith moved within the same queue (style keys and flags only).
         val after = st.follow.value
-        if (before != null && after != null &&
-            (before.applied != after.applied || before.christian != after.christian || before.language != after.language)
-        ) {
-            QueueTrace.noteStyleChange()
+        // Review: from unknown to known is the queue learning, not a change (it is written, but not counted).
+        val changed = (before?.applied?.isNotEmpty() == true && before.applied != after?.applied) ||
+            (before?.language != null && before.language != after?.language) || (before != null && before.christian != after?.christian)
+        val learned = !changed && before != null && after != null && (before.applied != after.applied || before.language != after.language)
+        if (before != null && after != null && (changed || learned)) {
+            if (changed) QueueTrace.noteStyleChange()
             Timber.tag(TAG).i(
-                "QUEUE_STYLE change styles=%s->%s christian=%b->%b lang=%s->%s site=%s",
-                before.applied.joinToString("+").ifEmpty { "-" }, after.applied.joinToString("+").ifEmpty { "-" },
+                "QUEUE_STYLE %s styles=%s->%s christian=%b->%b lang=%s->%s site=%s",
+                if (changed) "change" else "learned",
+                // Row 1670: a learned style is written as «new», never its genre text.
+                before.applied.map { MusicStyle.logId(it) }.joinToString("+").ifEmpty { "-" },
+                after.applied.map { MusicStyle.logId(it) }.joinToString("+").ifEmpty { "-" },
                 before.christian, after.christian, before.language ?: "-", after.language ?: "-", site,
             )
         }

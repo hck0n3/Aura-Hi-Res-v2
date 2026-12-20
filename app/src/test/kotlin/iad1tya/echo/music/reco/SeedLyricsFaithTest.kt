@@ -14,7 +14,7 @@ class SeedLyricsFaithTest {
     private val love = "Dios mío, te adoro, mi amor, no me dejes, Dios, te adoro esta noche."
 
     @Test
-    fun `a song of faith says it several times; «Dios» and «te adoro» never count`() {
+    fun `a song of faith says it several times, «Dios» and «te adoro» never count`() {
         assertTrue(SeedArtistStudy.christianLyric(praise))
         assertFalse(SeedArtistStudy.christianLyric(love))
         assertFalse("one mention is not enough", SeedArtistStudy.christianLyric("Gracias a Jesús por esta noche"))

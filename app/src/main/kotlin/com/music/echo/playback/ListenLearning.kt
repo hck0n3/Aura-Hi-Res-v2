@@ -10,6 +10,7 @@ import iad1tya.echo.music.reco.QueueModel
 import iad1tya.echo.music.reco.QueueTuning
 import iad1tya.echo.music.reco.QuickSkipLog
 import iad1tya.echo.music.reco.RouteTaste
+import iad1tya.echo.music.utils.isLocalMediaId
 import iad1tya.echo.music.reco.SongChainMemory
 import iad1tya.echo.music.sound.SoundStore
 import iad1tya.echo.music.utils.isLocalMediaId
@@ -168,6 +169,8 @@ private fun traceEnded(
     val source = when {
         smart && (lift?.flags?.let(QueueHitStats::hasAura) == true || iad1tya.echo.music.playback.AuraOwnState.wasProposed(ended.id)) ->
             QueueTrace.Source.AURA
+        // Review: offline, the queue is filled from the library, not by YouTube.
+        smart && PlaybackOfflineSession.isActive -> QueueTrace.Source.LIBRARY
         smart -> QueueTrace.Source.YOUTUBE
         else -> QueueTrace.Source.USER
     }
@@ -182,7 +185,8 @@ private fun traceEnded(
     val repeat = QueueTrace.repeatOf(ended.id, artistKey)
     Timber.tag(TAG).i(
         "QUEUE_SONG id=%s src=%s batch=%s pos=%s why=%s end=%s heard=%ds shuffle=%b rep=%s",
-        ended.id, source.key, lift?.batch?.takeIf { it > 0 }?.toString() ?: "-", lift?.position?.takeIf { it >= 0 }?.toString() ?: "-",
+        // Review: a local or cloud song's id is a path (and a cloud remote's name): never written.
+        if (ended.id.isLocalMediaId()) "local" else ended.id, source.key, lift?.batch?.takeIf { it > 0 }?.toString() ?: "-", lift?.position?.takeIf { it >= 0 }?.toString() ?: "-",
         why ?: "-", end.name.lowercase(), (heardMs / 1000).coerceAtLeast(0), shuffled, repeat,
     )
     QueueTrace.noteEnded(ended.id, artistKey, source, end, repeat)?.let { Timber.tag(TAG).i("QUEUE_SUMMARY %s", it) }

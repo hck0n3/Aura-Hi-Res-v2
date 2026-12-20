@@ -1807,9 +1807,10 @@ class MusicService :
         // artists sounded a moment ago. Counts only.
         if (items.isNotEmpty()) {
             val aura = items.count { AuraOwnState.wasProposed(it.mediaId) }
-            val soon = QueueTrace.artistsSoon(items.map { mi ->
-                mi.metadata?.artists?.firstOrNull()?.let { a -> a.id?.takeIf { it.isNotBlank() } ?: a.name.trim().lowercase().takeIf { it.isNotEmpty() } }
-            })
+            fun artistKey(mi: MediaItem?) =
+                mi?.metadata?.artists?.firstOrNull()?.let { a -> a.id?.takeIf { it.isNotBlank() } ?: a.name.trim().lowercase().takeIf { it.isNotEmpty() } }
+            // Review: the song playing now counts too — it is the likeliest repeat.
+            val soon = QueueTrace.artistsSoon(items.map(::artistKey), artistKey(player.currentMediaItem))
             Timber.tag(TAG).i(
                 "QUEUE_BATCH added=%d aura=%d yt=%d artistSoon=%d ahead=%d",
                 items.size, aura, items.size - aura, soon, (player.mediaItemCount - player.currentMediaItemIndex - 1).coerceAtLeast(0),
@@ -9011,6 +9012,9 @@ class MusicService :
     /** Songs whose dislike THIS device is already acting on (see [watchSyncedDislikes]). */
     private val dislikeHandledHere = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
+    // Row 1722 review: a song the app skipped because its artist is «No recomendar» — the app's move, not the user's skip.
+    private val notRecommendedSkipped = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
     /**
      * A «No me gusta» that arrives from another device (library sync) must do what it does where it is given: drop the song from the
      * queue and skip it if it is the one playing (row 552). Until now the dislike only reached the store, so the other device kept
@@ -9153,6 +9157,8 @@ class MusicService :
             runCatching { Toast.makeText(this, R.string.do_not_recommend_artist_blocked, Toast.LENGTH_LONG).show() }
         }
         Timber.tag(TAG).i("NOT_RECOMMENDED_SKIP id=%s next=%d", player.currentMediaItem?.mediaId, target)
+        if (notRecommendedSkipped.size > 50) notRecommendedSkipped.clear()
+        player.currentMediaItem?.mediaId?.let { notRecommendedSkipped.add(it) }
         if (target != C.INDEX_UNSET) player.seekTo(target, 0L) else player.pause()
     }
 
@@ -9846,7 +9852,8 @@ class MusicService :
                 !(::listenTogetherManager.isInitialized && listenTogetherManager.isInRoom && !listenTogetherManager.isHost),
             appMovedOn = consecutivePlaybackErr > 0 || consecutiveNoMusicSkips > 0 || player.playerError != null ||
                 PlaybackOfflineSession.isActive ||
-                (previousMediaId != null && (previousMediaId in recentlyFailedSongs || previousMediaId in dislikeHandledHere)),
+                (previousMediaId != null && (previousMediaId in recentlyFailedSongs || previousMediaId in dislikeHandledHere)) ||
+                previousMediaId?.let { it in notRecommendedSkipped } == true,
         )
         // Row 1201: keeps the song that ended naturally (when ≥ 98 % was heard); the sink tap finds the songs' edges itself.
         iad1tya.echo.music.playback.waveseek.WaveSeekRuntime.onMediaItemTransition(this, player, previousMediaId, reason)
@@ -10516,6 +10523,12 @@ class MusicService :
                 }
                 funnel.step("fresh", fresh.size)
                 if (styleGateQueue) Timber.tag(TAG).i("QUEUE_FUNNEL site=pagination %s", funnel)
+                // Row 1722 review: whether the page's songs were added at all, or the queue moved on while it was fetched.
+                if (styleGateQueue) Timber.tag(TAG).i(
+                    "QUEUE_FUNNEL_END appended=%d stale=%b",
+                    if (player.playbackState != STATE_IDLE && fresh.isNotEmpty() && queueGeneration == pageGeneration) fresh.size else 0,
+                    queueGeneration != pageGeneration,
+                )
                 if (player.playbackState != STATE_IDLE && fresh.isNotEmpty() && queueGeneration == pageGeneration) {
                     val mediaItems = fresh
                     player.addMediaItems(mediaItems)
@@ -10646,7 +10659,8 @@ class MusicService :
                     !(::listenTogetherManager.isInitialized && listenTogetherManager.isInRoom && !listenTogetherManager.isHost),
                 appMovedOn = consecutivePlaybackErr > 0 || consecutiveNoMusicSkips > 0 || player.playerError != null ||
                     PlaybackOfflineSession.isActive ||
-                    (endedId != null && (endedId in recentlyFailedSongs || endedId in dislikeHandledHere)),
+                    (endedId != null && (endedId in recentlyFailedSongs || endedId in dislikeHandledHere)) ||
+                    endedId?.let { it in notRecommendedSkipped } == true,
             )
         }
         checkSleepTimerAfterSong()
@@ -15283,7 +15297,8 @@ class MusicService :
             // An error chain, a non-music auto-skip, a failed song, the skip of a «No me gusta» and the offline
             // session's own moves are the app's, not a judgement on the song.
             appMovedOn = consecutivePlaybackErr > 0 || consecutiveNoMusicSkips > 0 || player.playerError != null ||
-                old.mediaId in recentlyFailedSongs || old.mediaId in dislikeHandledHere || PlaybackOfflineSession.isActive,
+                old.mediaId in recentlyFailedSongs || old.mediaId in dislikeHandledHere || PlaybackOfflineSession.isActive ||
+                old.mediaId in notRecommendedSkipped,
             historyPaused = pauseListenHistoryHint,
             listenTogetherGuest = ::listenTogetherManager.isInitialized &&
                 listenTogetherManager.isInRoom && !listenTogetherManager.isHost,

@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import java.io.File
 
@@ -12,6 +13,9 @@ import java.io.File
  * that sounds, each batch's way through the filters, repeats and a summary every 10 songs; counts and song ids only.
  */
 class QueueTraceTest {
+    @Before
+    fun reset() = QueueTrace.resetForTest()
+
     @Test
     fun `gaps, ends and the funnel line`() {
         assertEquals(1, QueueTrace.gapOf(listOf("a", "b"), "b"))
@@ -40,9 +44,20 @@ class QueueTraceTest {
             if (i < QueueTrace.SUMMARY_EVERY - 1) assertNull(summary)
         }
         val line = summary!!
-        assertTrue(line, line.startsWith("songs=10 aura=5/0 yt=5/0 user=0/0 songRepeat=0 artistRepeat=9"))
+        assertTrue(line, line.startsWith("songs=10 aura=5/0 yt=5/0 lib=0/0 user=0/0 songRepeat=0 artistRepeat=9"))
         assertEquals("song@1", QueueTrace.repeatOf("trace-song-9", "x"))
         assertEquals(1, QueueTrace.artistsSoon(listOf("trace-artist", "other", null)))
+        assertEquals(2, QueueTrace.artistsSoon(listOf("trace-artist", "now-playing"), playingNow = "now-playing"))
+    }
+
+    @Test
+    fun `a list the user chose does not count as the queue repeating an artist`() {
+        var summary: String? = null
+        for (i in 0 until QueueTrace.SUMMARY_EVERY) {
+            val repeat = QueueTrace.repeatOf("user-song-$i", "album-artist")
+            summary = QueueTrace.noteEnded("user-song-$i", "album-artist", QueueTrace.Source.USER, QueueTrace.End.FULL, repeat)
+        }
+        assertTrue(summary!!, summary.contains("user=10/0 songRepeat=0 artistRepeat=0"))
     }
 
     @Test
@@ -59,6 +74,11 @@ class QueueTraceTest {
             assertTrue(step, service.contains("funnel.step(\"$step\", next.size)"))
         }
         assertTrue(src("playback/ExactStyleGate.kt").contains("QueueTrace.noteStyleChange()"))
+        // Review: learned styles are written as «new» (row 1670), a page's outcome is written, a local song's path never is.
+        assertTrue(src("playback/ExactStyleGate.kt").contains("before.applied.map { MusicStyle.logId(it) }"))
+        assertTrue(service.contains("\"QUEUE_FUNNEL_END appended=%d stale=%b\""))
+        assertTrue(listen.contains("if (ended.id.isLocalMediaId()) \"local\" else ended.id"))
+        assertTrue(service.contains("player.currentMediaItem?.mediaId?.let { notRecommendedSkipped.add(it) }"))
         // One line per song for the lyrics providers that had nothing.
         val lyrics = src("lyrics/LyricsHelper.kt")
         assertTrue(lyrics.contains("\"Lyrics providers with nothing for this song: %d (%s) found=%b\""))
