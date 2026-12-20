@@ -1,4 +1,4 @@
-# Aura Hi-Res v2.0.78-beta1 — La cola de Aura propone sus propias canciones
+# Aura Hi-Res v2.0.78-beta1 — La cola de Aura propone sus propias canciones y aprende de tus saltos
 
 Sobre la 2.0.77. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
@@ -9,3 +9,7 @@ Sobre la 2.0.77. Se instala encima, sin desinstalar nada, y conserva tus datos y
 - 3. **Aura aprende de verdad:** cada canción que oyes entera o saltas le enseña qué te gusta, y ordena la cola según eso.
 - 4. **Escucha antes de proponer:** mientras el móvil se carga, Aura escucha por adelantado las canciones que tiene preparadas para ti.
 - 5. **Aura contra la radio en «Mi gusto»:** ves cuántas canciones elegidas por Aura y cuántas de la radio oyes enteras.
+- 6. **Los saltos cuentan al momento:** si saltas rápido dos canciones del mismo artista, las suyas que ya estaban en la cola bajan enseguida.
+- 7. **Prueba de que Aura acierta:** la mitad de las tandas van con lo que Aura aprendió y la otra mitad sin ello; en «Mi gusto» ves cuál acierta más.
+- 8. **Más canciones con restricción de edad suenan:** si una canción falla, Aura prueba más formas de reproducirla antes de rendirse.
+- 9. **Canciones bloqueadas en tu país:** si no está la canción, Aura busca también su vídeo oficial.
