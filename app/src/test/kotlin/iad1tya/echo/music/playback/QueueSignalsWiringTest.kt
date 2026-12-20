@@ -37,12 +37,20 @@ class QueueSignalsWiringTest {
         assertTrue(gate.contains("if (st.quickSkips.record(previous.artists.firstOrNull()?.name)) reactToQuickSkipDemotion(previous.artists.firstOrNull()?.name)"))
         val service = main("playback/MusicService.kt")
         val hook = service.substringAfter("internal fun reactToQuickSkipDemotion(").substringBefore("\n    }\n")
-        assertTrue(hook.contains("skipReactPending[key] = HashSet(smartTailIds.keys)"))
+        assertTrue(hook.contains("skipReactPending[key] = System.currentTimeMillis()"))
         assertTrue(hook.contains("scheduleTasteReaction(tasteReactDisliked, queueFocusHint, invalidateTaste = false)"))
         val react = service.substringAfter("private suspend fun reactToTasteChange() {").substringBefore("\n    }\n")
-        assertTrue(react.contains("else iad1tya.echo.music.reco.SessionSkipMemory.DEMOTION"))
+        assertTrue(react.contains(") 0.0 else iad1tya.echo.music.reco.SessionSkipMemory.DEMOTION"))
         assertTrue(react.contains("shift = shift + skipShift)"))
-        assertTrue("kept for the song change while the crossfade waits", react.contains("skipped.forEach { (k, ids) -> skipReactPending.putIfAbsent(k, ids) }"))
+        // fresh review: once per song (a forgiven artist skipped again never stacks), only batches ordered before the skip,
+        // never a song of the collection pattern (row 453), and a new queue starts clean
+        assertTrue(react.contains("if (mi.mediaId in skipDemotedIds || mi.mediaId in skipExemptIds ||"))
+        assertTrue(react.contains("?.let { orderedAt < it } == true"))
+        assertTrue(react.contains("if (!player.shuffleModeEnabled) skipDemotedIds.addAll(skipNow)"))
+        val ordering = service.substringAfter("internal suspend fun List<MediaItem>.orderedByTaste(").substringBefore("// Artist spacing and the exploration quota moved")
+        assertTrue(ordering.contains("skipExemptIds.add(mi.mediaId)"))
+        val remember = service.substringAfter("internal fun rememberSmartTail(").substringBefore("\n    }\n")
+        assertTrue(remember.contains("skipReactPending.clear() // Row 1707"))
     }
 
     @Test
