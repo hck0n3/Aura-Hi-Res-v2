@@ -387,7 +387,7 @@
     <string name="audio_offload">Enable offload</string>
     <string name="audio_offload_description">Use the offload audio path for audio playback. Disabling this may increase power usage but can be useful if you experience issues with audio playback or post processing</string>
     <string name="audio_offload_disabled_by_crossfade">Disabled because Crossfade is active</string>
-    <string name="audio_offload_disabled_by_safe_volume">Disabled because Safe Volume is active</string>
+    <string name="audio_offload_disabled_by_safe_volume">Disabled because Aura levels the volume between songs (Safe Volume or raising quiet tracks)</string>
     <string name="audio_offload_disabled_by_equalizer">Disabled because the equalizer is active</string>
     <string name="audio_offload_disabled_by_spatial">Disabled because spatial audio is active</string>
     <string name="audio_offload_disabled_by_listen_together">Disabled while you are in a Listen Together room</string>

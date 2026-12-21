@@ -1293,7 +1293,7 @@ internal fun MusicService.prepareSecondaryPlayer(targetIndex: Int) {
             // MUST be the SAME full gain (attenuation x makeup) the main path applies when this track
             // becomes current — priming only the attenuate half would make a quiet track fade in lower
             // than it plays a moment later, i.e. an audible jump at the swap. No fade timing/curve here.
-            if (safeVolumeEnabledHint) playerEqProcessors[sec]?.applySafeVolume(true, safeVolumeAppliedGain(mult * makeup))
+            applyLevel(playerEqProcessors[sec], safeVolumeEnabledHint, mult * makeup)
             primedSyncGain = true
             Timber.tag(TAG).d("Crossfade: pre-leveled incoming $incomingId from cache (loudnessDb=$loudnessDb)")
         }
@@ -1309,7 +1309,7 @@ internal fun MusicService.prepareSecondaryPlayer(targetIndex: Int) {
     // gain (so it never overwrites an already-set instanceGain with a default).
     if (incomingId != null && !primedSyncGain) {
         scope.launch {
-            val normalize = withContext(Dispatchers.IO) { dataStore.data.map { it[AudioNormalizationKey] ?: true }.first() }
+            val normalize = true // owner 2026-12-21: the hidden «audioNormalization» key no longer turns the levelling off
             if (!normalize && !safeVolumeEnabledHint) return@launch
             val fmt = withContext(Dispatchers.IO) { database.format(incomingId).first() }
             val loudnessDb = effectiveLoudnessDb(fmt?.loudnessDb, fmt?.perceptualLoudnessDb, fmt?.measuredLoudnessDb)
@@ -1320,7 +1320,7 @@ internal fun MusicService.prepareSecondaryPlayer(targetIndex: Int) {
                     val makeup = dbToLinear(loudnessMakeupDb(loudnessDb, enabled = true))
                     playerNormProcessors[sec]?.instanceGain = mult
                     playerLimiterProcessors[sec]?.setInstanceMakeup(makeup, null)
-                    if (safeVolumeEnabledHint) playerEqProcessors[sec]?.applySafeVolume(true, safeVolumeAppliedGain(mult * makeup))
+                    applyLevel(playerEqProcessors[sec], safeVolumeEnabledHint, mult * makeup)
                     if (player === sec) {
                         lastAppliedGain = mult
                         lastAppliedMakeup = makeup
@@ -1411,8 +1411,11 @@ internal fun MusicService.performCrossfadeSwap() {
         loudnessHintCache[incomingIdNow]?.let { ld ->
             lastAppliedGain = normalizationMultiplier(ld, enabled = true)
             lastAppliedMakeup = dbToLinear(loudnessMakeupDb(ld, enabled = true))
+            // Owner 2026-12-21: frozen only with the incoming song's own gain. On a miss lastApplied* still hold the
+            // OUTGOING song's, and freezing them would keep its raise on the new song; its resolve or the async prime
+            // levels it instead.
+            lastNormalizedId = incomingIdNow
         }
-        lastNormalizedId = incomingIdNow
     }
     secondaryPlayer = null
 
