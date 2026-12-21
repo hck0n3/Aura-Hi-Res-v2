@@ -1,8 +1,15 @@
-# Aura Hi-Res v2.0.79-beta4 — Aura aprende mejor de ti, suscripción directa y animaciones al volver
+# Aura Hi-Res v2.0.79-beta5 — Aura aprende de todo lo que escuchas y se mide sola
 
 Sobre la 2.0.78. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Beta 4 — lo nuevo
+## Beta 5 — lo nuevo
+
+- 1. **Aura distingue cuando pruebas canciones:** varios saltos rápidos seguidos cuentan la mitad y ya no apartan al artista 30 días, y la canción donde te quedas cuenta doble.
+- 2. **Aprende de todo lo que escuchas:** también de lo que eliges tú y de tus «Me gusta», listas, descargas, repeticiones y «No me gusta».
+- 3. **Aprende tus secuencias:** las canciones que sueles escuchar en la misma sesión quedan cerca; se entrena de noche mientras el móvil carga.
+- 4. **Aura se mide sola:** si acierta menos que sin su aprendizaje, deja de mover tu cola; «Mi gusto» muestra cuánto acierta.
+
+## Beta 4
 
 - 1. **Aura aprende mejor de ti:** subir el volumen al empezar una canción ya no cuenta como «me gusta» y pulsar «Anterior» ya no cuenta como saltarla.
 - 2. **Tus correcciones viajan en la copia:** lo que marcaste como «cristiana / no cristiana» se guarda en la copia de seguridad.
