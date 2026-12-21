@@ -24,4 +24,8 @@
     <cache-path
         name="csv_exports"
         path="csv_exports/" />
+    <!-- Owner 2026-12-21: the file of a cloud song being shared (cloud/CloudShare.kt), only the last one. -->
+    <cache-path
+        name="shared_audio"
+        path="shared_audio/" />
 </paths>

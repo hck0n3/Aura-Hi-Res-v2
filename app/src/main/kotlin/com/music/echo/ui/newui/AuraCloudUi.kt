@@ -299,6 +299,7 @@ internal fun auraCloudProgressText(progress: CloudLibraryIndexer.Progress?, idle
     null -> idle
     CloudLibraryIndexer.Step.LISTING -> stringResource(R.string.cloud_import_listing, progress.folders, progress.songs)
     CloudLibraryIndexer.Step.READING -> stringResource(R.string.cloud_import_reading, progress.read, progress.toRead)
+    CloudLibraryIndexer.Step.ONLINE -> stringResource(R.string.cloud_import_online, progress.read, progress.toRead)
     CloudLibraryIndexer.Step.SAVING -> stringResource(R.string.cloud_import_saving)
 }
 
@@ -333,7 +334,8 @@ internal fun AuraCloudImportStatus(
                 modifier = Modifier.weight(1f),
             )
         }
-        val reading = running && progress?.step == CloudLibraryIndexer.Step.READING && progress.toRead > 0
+        val reading = running && progress != null && progress.toRead > 0 &&
+            (progress.step == CloudLibraryIndexer.Step.READING || progress.step == CloudLibraryIndexer.Step.ONLINE)
         if (running) {
             val target = if (reading) progress!!.read.toFloat() / progress.toRead else 0f
             val fraction by animateFloatAsState(target, label = "cloud-import")
