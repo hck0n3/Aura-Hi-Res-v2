@@ -117,8 +117,16 @@ class MusicRequestContextTest {
         assertFalse(navarro.christian)
         assertTrue(navarro.faithFromName)
         assertFalse(MusicRequestIntent.parse("música de Jesús Ortiz Paz", 2026).christian)
-        // Everything else keeps the existing rule: «Jesús» names the faith.
-        for (prompt in listOf("canciones de Jesús", "Jesús es mi rey", "alabanzas a Jesús", "salsa cristiana de Jesús Navarro")) {
+        for (prompt in listOf("pon Jesús Navarro", "lo mejor de Jesús Navarro", "baladas de Jesús Navarro", "Jesús Navarro")) {
+            assertFalse(prompt, MusicRequestIntent.parse(prompt, 2026).christian)
+        }
+        // Everything else keeps the existing rule: «Jesús» names the faith (review 2026-12-21: devotional words, faith words after
+        // the name, and an untyped capital never count as a surname).
+        for (prompt in listOf(
+            "canciones de Jesús", "Jesús es mi rey", "alabanzas a Jesús", "salsa cristiana de Jesús Navarro", "canciones de Jesús amado",
+            "canciones de Jesús Misericordioso", "música de Jesús nuestro Señor", "canciones de Jesús Adrián Romero cristianas",
+            "solo Jesús Adrián Romero worship", "canciones de jesus navarro",
+        )) {
             assertTrue(prompt, MusicRequestIntent.parse(prompt, 2026).christian)
             assertFalse(prompt, MusicRequestIntent.parse(prompt, 2026).faithFromName)
         }

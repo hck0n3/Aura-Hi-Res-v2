@@ -129,8 +129,12 @@ object MusicRequestIntent {
     private val JESUS_FAITH_NEXT = setOf(
         "es", "eres", "mi", "mis", "tu", "te", "me", "nos", "el", "la", "los", "las", "de", "del", "y", "e", "en", "rey", "senor",
         "salvador", "amigo", "nazareno", "nazaret", "vive", "viene", "esta", "is", "my", "christ", "cristo", "music", "musica",
-        "canciones", "songs", "worship", "alabanza", "alabanzas", "adoracion",
+        "canciones", "songs", "worship", "alabanza", "alabanzas", "adoracion", "amado", "misericordioso", "bendito", "nuestro",
+        "mio", "resucitado", "sacramentado", "hijo", "santo", "divino", "bueno", "querido", "eucaristico", "sagrado", "glorioso",
+        "lord", "savior", "saviour", "loves", "te", "tus", "su", "sus",
     )
+    // «Jesús» as typed, with the word after it as typed (group 1).
+    private val JESUS_TYPED = Regex("(?i)(?<![\\p{L}])jes[uú]s\\s+(\\p{L}+)")
     private val REQUEST_FAITH_PHRASES = setOf(
         "orar", "de oracion", "para la oracion", "devocional", "devocionales", "himnario", "himnos antiguos", "himnos de la iglesia",
         "alabar a dios", "adorar a dios", "guerra espiritual", "presencia de dios", "musica de dios", "canciones de dios",
@@ -455,11 +459,16 @@ object MusicRequestIntent {
         val styles = (concrete.ifEmpty { MusicStyle.umbrellaStylesIn(clean) }) - excludedStyles
         // «rancheras de Christian Nodal», «Cristian Castro»: a first name is not the faith.
         val namedFolded = " ${MusicRequestMoods.withoutFaithNames(fold(clean))} "
-        // Owner 2026-12-21: «canciones de Jesús Navarro» names the ARTIST the request is for, not the faith. Only that recognised name
-        // is left out, and only when «Jesús» opens it before a surname; «canciones de Jesús», «Jesús es mi rey» stay as they were.
-        val artistName = iad1tya.echo.music.api.AiPlaylistConstraints.extractSoloArtist(clean)?.let { fold(it) }
-        val jesusName = artistName != null && JESUS_FIRST_NAME.find(artistName)?.groupValues?.get(1)?.let { it !in JESUS_FAITH_NEXT } == true
-        val faithFolded = if (jesusName) namedFolded.replace(" $artistName ", " ") else namedFolded
+        // Owner 2026-12-21: «canciones de Jesús Navarro», «lo mejor de Jesús Navarro» name the ARTIST the request is for, not the faith.
+        // The name is the one the request names (an artist, else what is left beyond the style), «Jesús» must open it before a surname
+        // TYPED with a capital letter, and only «Jesús <surname>» is left out: «canciones de Jesús», «Jesús es mi rey», «Jesús amado»,
+        // «canciones de Jesús Adrián Romero cristianas» stay as they were.
+        val nameText = iad1tya.echo.music.api.AiPlaylistConstraints.extractSoloArtist(clean)?.let { fold(it) }
+            ?: MusicRequestQuery.residualBeyondCategory(clean)
+        val surname = JESUS_FIRST_NAME.find(nameText)?.groupValues?.get(1)?.takeIf { it !in JESUS_FAITH_NEXT }
+        val jesusName = surname != null &&
+            JESUS_TYPED.findAll(clean).any { m -> fold(m.groupValues[1]) == surname && m.groupValues[1].first().isUpperCase() }
+        val faithFolded = if (jesusName) namedFolded.replace(" jesus $surname ", " ") else namedFolded
         fun faithIn(text: String): Boolean = CHRISTIAN_WORDS.any { text.contains(" $it ") } ||
             REQUEST_FAITH_PHRASES.any { text.contains(" $it ") } ||
             GenreLane.laneOf(text) == GenreLane.CHRISTIAN
