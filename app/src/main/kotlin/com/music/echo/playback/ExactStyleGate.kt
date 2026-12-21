@@ -1492,6 +1492,11 @@ internal suspend fun MusicService.exactStyleFilter(
         tiers.count { it == null },
         languageOnly,
     )
+    // Row 1723 follow-up: a relaxed batch whose every song is still proven in the held style let nothing go.
+    if (languageOnly && !styleFree && !target.styles.isNullOrEmpty()) {
+        val offStyle = kept.any { mi -> styleOrLearned(mi.trackText())?.let { it !in target.styles.orEmpty() } ?: true }
+        st.writeFor(generation) { st.styleLetGo = offStyle }
+    }
     kept
 }
 
