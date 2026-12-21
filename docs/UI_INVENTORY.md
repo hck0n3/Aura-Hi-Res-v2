@@ -2892,7 +2892,7 @@ Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/SettingsScreen.
 |---|---|---|---|---|---|
 | Buscar (campo de búsqueda de ajustes) | Ajustes | SettingsScreen.kt:131 | acción secundaria | ocasional | siempre |
 | Borrar búsqueda (icono X) | Ajustes | SettingsScreen.kt:144 | acción secundaria | ocasional | solo si `searchQuery.isNotEmpty()` |
-| Suscripción Pro (hardcoded) — desc. «Suscríbete o ingresa tu clave de licencia» (hardcoded) | Ajustes | SettingsScreen.kt:161 | navegación | rara | solo si `BuildConfig.REQUIRE_SUBSCRIPTION && subState != SUBSCRIPTION_ACTIVE` |
+| Suscripción Pro (hardcoded) — línea «Se renueva sola · sin reembolsos» (en la demo, «Prueba gratis · quedan N días»), descripción del buscador «Paga tu suscripción (vas directo al pago) o ingresa tu clave de licencia» (fila 1921; antes «Suscríbete o ingresa tu clave de licencia»); hoy en `ui/newui/AuraSettingsScreen.kt` (`subscribeLine`, `subscribeEntry`) | Ajustes | SettingsScreen.kt:161 | navegación | rara | solo si `BuildConfig.REQUIRE_SUBSCRIPTION && subState != SUBSCRIPTION_ACTIVE` |
 | Cuentas (hardcoded) | Ajustes | SettingsScreen.kt:171 | navegación | ocasional | siempre |
 | Scrobbling — desc. «Last.fm & ListenBrainz» (hardcoded) | Ajustes | SettingsScreen.kt:179 | navegación | ocasional | siempre |
 | Apariencia | Ajustes | SettingsScreen.kt:189 | navegación | ocasional | siempre |
@@ -2921,7 +2921,7 @@ Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/SettingsScreen.
 > - **Cuentas** → es la primera fila de la tarjeta de arriba: dice el nombre de la cuenta (o «Cuentas» sin sesión) y
 >   «Cuenta de Google · sincronizado hace X» (o «Inicia sesión con tu cuenta de Google»); abre `settings/accounts`.
 > - **Suscripción Pro** → segunda fila de esa tarjeta, con la píldora «Suscribirme» y, en la demo, «Prueba gratis · quedan
->   N días»; misma condición (solo si la app pide suscripción y no está activa) y misma pantalla de clave y planes.
+>   N días»; misma condición (solo si la app pide suscripción y no está activa) y misma pantalla de clave y planes; **desde el 2026-12-21 (dueño) abre primero el pago de Gumroad directamente**, con esa pantalla debajo para escribir o detectar la clave al volver.
 > - **Nuevo, «AJUSTES RÁPIDOS»**: Sin conexión, Ahorro de datos y Alto rendimiento (interruptores) y Calidad con Wi-Fi /
 >   con datos móviles (Alta | Ahorro). Son atajos: cada uno sigue también en su página (Contenido, Reproductor, Rendimiento).
 > - Grupos: **Reproductor y sonido** (Rendimiento muestra la clase en uso a la derecha) · **Contenido y letras** ·

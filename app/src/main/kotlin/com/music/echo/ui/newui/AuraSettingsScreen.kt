@@ -194,6 +194,11 @@ internal fun AuraSettingsIndexHost(
     // already-audited subscription entry flow. Nothing about the licence/grace/subscription logic is
     // touched here — this only shows it.
     var showSubscribe by rememberSaveable { mutableStateOf(false) }
+    // Owner 2026-12-21: «Suscribirme» opens the payment at once, ONCE per tap: the key screen moves between the phone layout
+    // and the right pane when a foldable opens or closes, and a new copy must not open the payment again.
+    var checkoutPending by rememberSaveable { mutableStateOf(false) }
+    // Each tap is a fresh key screen in the right pane, so a second tap with the pane already open opens the payment again.
+    var subscribeTap by rememberSaveable { mutableStateOf(0) }
     val subState = remember { LicenseManager.lastResolvedState(context) }
     val showSubscribeEntry = BuildConfig.REQUIRE_SUBSCRIPTION &&
         subState != LicenseLogic.AppState.SUBSCRIPTION_ACTIVE
@@ -210,7 +215,9 @@ internal fun AuraSettingsIndexHost(
         SubscriptionEntryScreen(
             onActivated = { showSubscribe = false },
             onBack = { showSubscribe = false },
+            openCheckoutOnStart = checkoutPending,
         )
+        SideEffect { checkoutPending = false }
         return
     }
 
@@ -283,14 +290,16 @@ internal fun AuraSettingsIndexHost(
         stringResource(R.string.sync_login_required)
     }
     // «Suscripción Pro»'s line: the demo's days left, read-only from the licence's own public reading (nothing in
-    // `license/` changes); any other state keeps the entry's description.
+    // `license/` changes); any other state shows the renewal terms (row 1921).
     val demoDaysLeft = remember(subState) {
         if (subState == LicenseLogic.AppState.DEMO) LicenseManager.demoDaysLeft(context) else 0
     }
     val subscribeLine = when {
         demoDaysLeft == 1 -> "Prueba gratis · queda 1 día"
         demoDaysLeft > 1 -> "Prueba gratis · quedan $demoDaysLeft días"
-        else -> "Suscríbete o ingresa tu clave de licencia"
+        // Owner 2026-12-21: the tap goes straight to the payment (which shows the price), so the terms are said here first
+        // (rows 794/822), short enough for the card's two lines beside the crown and the pill.
+        else -> "Se renueva sola · sin reembolsos"
     }
     // Rendimiento's value: the class in use, as Ajustes ▸ Rendimiento computes it (cached hardware tier + the pick).
     val performanceChoice by rememberEnumPreference(PerformanceClassChoiceKey, PerformanceClassChoice.AUTO)
@@ -524,8 +533,8 @@ internal fun AuraSettingsIndexHost(
     val subscribeEntry = if (showSubscribeEntry) {
         AuraSettingsEntry(
             title = subscribeText,
-            description = "Suscríbete o ingresa tu clave de licencia",
-        ) { showSubscribe = true }
+            description = "Paga tu suscripción (vas directo al pago) o ingresa tu clave de licencia",
+        ) { checkoutPending = true; subscribeTap++; showSubscribe = true }
     } else {
         null
     }
@@ -825,10 +834,14 @@ internal fun AuraSettingsIndexHost(
                 .pointerInput(Unit) {}
         ) {
             BackHandler { showSubscribe = false }
-            SubscriptionEntryScreen(
-                onActivated = { showSubscribe = false },
-                onBack = { showSubscribe = false },
-            )
+            androidx.compose.runtime.key(subscribeTap) {
+                SubscriptionEntryScreen(
+                    onActivated = { showSubscribe = false },
+                    onBack = { showSubscribe = false },
+                    openCheckoutOnStart = checkoutPending,
+                )
+            }
+            SideEffect { checkoutPending = false }
         }
     }
     val paneWidthDp = auraPaneWidthDp()
