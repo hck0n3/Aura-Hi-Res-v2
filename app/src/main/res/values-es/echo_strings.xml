@@ -1207,4 +1207,6 @@
     <string name="local_artist_exceptions_desc">AC/DC, Simon &amp; Garfunkel… Añade los tuyos, uno por línea.</string>
     <string name="local_artist_exceptions_hint">Un nombre por línea</string>
     <string name="local_artist_exceptions_builtin">Ya incluidos: %1$s</string>
+    <string name="local_folders">Carpetas</string>
+    <string name="local_folders_empty">Aún no hay carpetas con canciones. Escanea tu dispositivo desde Local.</string>
 </resources>

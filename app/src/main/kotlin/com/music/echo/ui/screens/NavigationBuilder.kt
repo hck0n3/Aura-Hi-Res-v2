@@ -209,6 +209,11 @@ fun NavGraphBuilder.navigationBuilder(
         if (rememberIsTvShell() && tvPage) TvScaled { TvLocalSongsScreen(navController) } else LocalSongScreen(navController)
     }
 
+    // Owner 2026-12-21: Local's songs folder by folder.
+    composable("local_folders") {
+        iad1tya.echo.music.ui.screens.library.LocalFoldersScreen(navController)
+    }
+
     // TV shell: «Gestionar» of Local opens its full page (search, order, the device scan and its folders).
     composable(TV_LOCAL_SONGS_MANAGE_ROUTE) {
         LocalSongScreen(navController)

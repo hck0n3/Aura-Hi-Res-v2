@@ -1519,6 +1519,13 @@ Sale al tocar «Descargando» o «Eliminar descarga» en cualquier menú, cabece
 | `UI.LOCAL.SCAN_SETTINGS_EMBEDDED` | Ajustes del escaneo (música local, en Biblioteca) |
 | `UI.LOCAL.DOWNLOADED` | «Descargado» (música local) |
 | `UI.LOCAL.CACHED` | «En caché» (música local) |
+| `UI.LOCAL.FOLDERS` | «Carpetas» (música local, pantalla propia) |
+| `UI.LOCAL.FOLDERS_EMBEDDED` | «Carpetas» (música local, dentro de Biblioteca) |
+| `UI.LOCAL.FOLDER_OPEN` | Abrir una carpeta (Carpetas) |
+| `UI.LOCAL.FOLDER_UP` | Subir a la carpeta de arriba (Carpetas) |
+| `UI.LOCAL.FOLDER_PLAY` | «Reproducir» la carpeta entera (Carpetas) |
+| `UI.LOCAL.FOLDER_SONG` | Canción de una carpeta (Carpetas) |
+| `UI.LOCAL.FOLDER_SONG_MENU` | Menú de una canción (Carpetas) |
 | `UI.LOCAL.SONG` | Tocar una canción local |
 | `UI.LOCAL.SONG_MENU` | Pulsación larga en una canción local: menú |
 | `UI.LOCAL.SCAN` | Botón principal del escaneo (escanear / escaneando) |

@@ -1302,4 +1302,6 @@
     <string name="local_artist_exceptions_desc">AC/DC, Simon &amp; Garfunkel… Add your own, one per line.</string>
     <string name="local_artist_exceptions_hint">One name per line</string>
     <string name="local_artist_exceptions_builtin">Already included: %1$s</string>
+    <string name="local_folders">Folders</string>
+    <string name="local_folders_empty">No folders with songs yet. Scan your device from Local.</string>
 </resources>
