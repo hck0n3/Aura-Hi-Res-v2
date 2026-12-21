@@ -444,6 +444,8 @@ fun MusicService.startRadioSeamlessly(
         // Owner 2026-12-20 («Aura propone la mitad»): true while a source of YouTube's radio (the song's radio, its related songs,
         // YouTube's autoplay) is the one appending; the other sources keep their batches as they are.
         var weaveOwn = false
+        // Row 1723 follow-up: a batch judged without the queue's style landed (see the notice below).
+        var styleLetGoLanded = false
         suspend fun appendSeed(
             rawItems: List<MediaItem>,
             // Owner log 2026-10-05 — candidate id → the lane of the pattern seed that brought it
@@ -784,6 +786,8 @@ fun MusicService.startRadioSeamlessly(
             // level 2 is the LAST level — the genre family, language and faith always hold; there is no level 3 any more.
             // Row 999 (owner 2026-12-06: «en todos los lados que se use la cola infinita»): a Home mood's batch (tryMood stops the
             // context steering) is judged too — the mood chooses the style; the seed's faith and language still hold.
+            exactStyle.styleLetGo = false
+            exactStyle.styleLetGoIds = null
             val styled = if (keepGenreLaneHint && (contextSteerActive || activeMoodParams != null)) {
                 exactStyleFilter(
                     items = languageOrdered.first,
@@ -802,6 +806,8 @@ fun MusicService.startRadioSeamlessly(
                 null
             }
             if (styled != null && styled.isEmpty()) return false
+            val letGo = exactStyle.styleLetGo
+            val letGoIds = exactStyle.styleLetGoIds
             // The smart queue NEVER brings back a song: not one already in the queue (album/EP/playlist it
             // continues, or anything queued by hand), nor one heard earlier in the session, nor one the
             // user has ever played (long on-device history). strictNoRepeat also removes the old "everything
@@ -846,6 +852,7 @@ fun MusicService.startRadioSeamlessly(
                 player.removeMediaItems(liveIndex + 1, itemCount)
             }
             player.addMediaItems(liveIndex + 1, toAppend)
+            if (letGo && (letGoIds == null || toAppend.any { it.mediaId in letGoIds })) styleLetGoLanded = true
             sessionPlayedIds.addAll(toAppend.mapNotNull { it.mediaId }) // NO-REPEAT: record what we appended
             queueAddedIds.addAll(toAppend.mapNotNull { it.mediaId })
             sessionPlayedDedupKeys.addAll(toAppend.mapNotNull { it.dedupKeyOrNull() })
@@ -1498,6 +1505,14 @@ fun MusicService.startRadioSeamlessly(
             appended = (chipWas && (tryContextRadio() || tryRadio() || tryRelated())) ||
                 tryContinuationSearch() || tryYouTubeAutoplay(level = 1) || tryYouTubeAutoplay(level = 2)
             Timber.tag(TAG).i("STYLE_GATE steer fallback chip=%b landed=%b", chipWas, appended)
+        }
+        // Row 1723 follow-up (owner 2026-12-21, «parecida, pero avisando»): similar music without the style the queue was held to
+        // landed; said once per queue. The next batch starts again at level 0 (relaxLevel is per seed).
+        if (appended && styleLetGoLanded && activeMoodParams == null && queueGeneration == seedGeneration &&
+            smartQueueStyleOutNoticeGeneration != seedGeneration
+        ) {
+            smartQueueStyleOutNoticeGeneration = seedGeneration
+            runCatching { Toast.makeText(this@startRadioSeamlessly, R.string.smart_queue_style_ran_out, Toast.LENGTH_LONG).show() }
         }
         // Nothing landed although the sources answered: remembered for this queue and song, so the crossfade's early seed does not
         // run the whole cascade again at each pause or seek on it (rule 7). A failed source (network) is asked again as before.
