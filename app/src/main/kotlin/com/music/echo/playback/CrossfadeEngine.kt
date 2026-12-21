@@ -1411,8 +1411,11 @@ internal fun MusicService.performCrossfadeSwap() {
         loudnessHintCache[incomingIdNow]?.let { ld ->
             lastAppliedGain = normalizationMultiplier(ld, enabled = true)
             lastAppliedMakeup = dbToLinear(loudnessMakeupDb(ld, enabled = true))
+            // Owner 2026-12-21: frozen only with the incoming song's own gain. On a miss lastApplied* still hold the
+            // OUTGOING song's, and freezing them would keep its raise on the new song; its resolve or the async prime
+            // levels it instead.
+            lastNormalizedId = incomingIdNow
         }
-        lastNormalizedId = incomingIdNow
     }
     secondaryPlayer = null
 

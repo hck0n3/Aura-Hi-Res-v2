@@ -76,6 +76,12 @@ class UpwardLevelingTest {
         assertTrue(svc.contains("applyLevel(currentEqProcessor, safeVolumeEnabledHint, gain * makeup)"))
         assertEquals(2, Regex("applyLevel\\(playerEqProcessors\\[sec], safeVolumeEnabledHint, mult \\* makeup\\)").findAll(xf).count())
         assertEquals(2, Regex("known = lastNormalizedId != null\\)").findAll(svc).count())
+        // Review fixes: a song not levelled yet never keeps the previous song's raise, a crossfade freezes only the incoming
+        // song's own gain, and the stage vetoes offload outside Modo Fidelidad (the raise would be inaudible otherwise).
+        assertTrue(svc.contains("applyLevel(currentEqProcessor, false, 1f, known = false)"))
+        assertTrue(xf.contains("            lastNormalizedId = incomingIdNow\n        }\n    }"))
+        assertTrue(svc.contains("(it[SafeVolumeEnabledKey] ?: true) || !(it[iad1tya.echo.music.constants.FidelityModeKey] ?: false)"))
+        assertTrue(svc.contains("if (safeVolumeEnabledHint || fidelityModeHint || !normalizationEnabledHint) loudnessDb"))
         val dj = main("playback/DjMixEngine.kt")
         assertEquals(2, Regex("inLoudnessDb = inId\\?\\.let \\{ loudnessHintCache\\[it] }\\?\\.let\\(::heardLoudnessDb\\),").findAll(dj).count())
     }

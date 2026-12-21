@@ -4102,7 +4102,11 @@ class MusicService :
                 (p[CrossfadeEnabledKey] ?: false) to
                     (p[iad1tya.echo.music.constants.HighPerformanceModeKey] ?: false)
             }.distinctUntilChanged(),
-            dataStore.data.map { it[SafeVolumeEnabledKey] ?: true }.distinctUntilChanged(),
+            // Owner 2026-12-21 (UpwardLeveling): with Volumen seguro off the same stage still raises quiet songs, so it
+            // vetoes offload too, except in Modo Fidelidad, where nothing is levelled.
+            dataStore.data.map {
+                (it[SafeVolumeEnabledKey] ?: true) || !(it[iad1tya.echo.music.constants.FidelityModeKey] ?: false)
+            }.distinctUntilChanged(),
             combine(
                 eqProfileRepository.activeProfile,
                 eqProfileRepository.unsavedProfile,
@@ -9858,7 +9862,14 @@ class MusicService :
         mediaItem?.mediaId?.let { id ->
             if (id != lastNormalizedId) lastNormalizedId = null
             if (normalizationEnabledHint || safeVolumeEnabledHint) {
-                loudnessHintCache[id]?.let { applyAndFreezeLoudness(id, it) }
+                val hint = loudnessHintCache[id]
+                if (hint != null) {
+                    applyAndFreezeLoudness(id, hint)
+                } else if (!safeVolumeEnabledHint && id != lastNormalizedId) {
+                    // Owner 2026-12-21: a song whose loudness is not known yet must not keep the previous song's
+                    // raise; it plays untouched until its stream resolve (lockLoudnessIfCurrent) levels it.
+                    applyLevel(currentEqProcessor, false, 1f, known = false)
+                }
             }
         }
         // A track boundary is the cheap moment to engage audio offload: the renderer re-init the
@@ -12769,7 +12780,8 @@ class MusicService :
 
     /** [UpwardLeveling] for the DJ trim (row 1472): a song's loudness as heard while Volumen seguro is off. */
     internal fun heardLoudnessDb(loudnessDb: Double): Double =
-        if (safeVolumeEnabledHint || fidelityModeHint) loudnessDb else UpwardLeveling.levelledLoudnessDb(loudnessDb)
+        if (safeVolumeEnabledHint || fidelityModeHint || !normalizationEnabledHint) loudnessDb
+        else UpwardLeveling.levelledLoudnessDb(loudnessDb)
 
     /** FASE B: implementation moved verbatim to [VideoModeCoordinator.exitVideoMode]. */
     fun exitVideoMode() = videoCoordinator.exitVideoMode()

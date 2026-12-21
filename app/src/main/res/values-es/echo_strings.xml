@@ -506,7 +506,7 @@
     <string name="crossfade_beta_title">Función beta</string>
     <string name="crossfade_beta_message">La transición suave es una función nueva y puede tener errores. Si experimentas algún problema, por favor repórtalo. \n\nEsta función desactiva la descarga de audio debido a limitaciones técnicas.</string>
     <string name="audio_offload_disabled_by_crossfade">Desactivado porque la transición suave está activa</string>
-    <string name="audio_offload_disabled_by_safe_volume">Desactivado porque el Volumen seguro está activo</string>
+    <string name="audio_offload_disabled_by_safe_volume">Desactivado porque Aura nivela el volumen entre canciones (Volumen seguro o la subida de los temas bajitos)</string>
     <string name="audio_offload_disabled_by_equalizer">Desactivado porque el ecualizador está activo</string>
     <string name="audio_offload_disabled_by_spatial">Desactivado porque el audio espacial está activo</string>
     <string name="audio_offload_disabled_by_listen_together">Desactivado mientras estás en una sala de Escuchar juntos</string>
