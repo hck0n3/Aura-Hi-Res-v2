@@ -312,8 +312,9 @@ class LibrarySync(
     private suspend fun followBaselineLocked(applied: List<Reg>) {
         val base = baseline ?: return
         if (applied.any { it.key.startsWith("pl:") || it.key.startsWith("pb:") }) {
-            // A list may now travel under another key (row 740): read it again rather than guess.
-            readBaselineLocked()
+            // A list may now travel under another key (row 740): read it again rather than guess. A read that fails stops the
+            // watching (the next read only sets it again) instead of aborting the page that was already applied.
+            if (runCatching { readBaselineLocked() }.isFailure) dropBaseline()
             return
         }
         for (reg in applied) {

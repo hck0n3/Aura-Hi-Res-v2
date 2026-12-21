@@ -800,10 +800,17 @@ private fun masterLicenseSecret(context: android.content.Context): String? {
     return iad1tya.echo.music.edge.BackupCrypto.secretFor(null, identity.first, identity.second)
 }
 
-/** The decrypted or not-yet-encrypted copies an earlier cloud backup or restore left in the cache (a restore restarts the app). */
+/**
+ * The decrypted or not-yet-encrypted copies an earlier cloud backup or restore left in the cache (a restore restarts the app). Only
+ * ones over an hour old (chosen, not measured: far past the 60 s upload and download timeouts), so a copy or restore still running
+ * after a second tap keeps its file.
+ */
 private fun deleteCloudTemps(context: android.content.Context) {
+    val cutoff = System.currentTimeMillis() - 3_600_000L
     context.cacheDir.listFiles()?.forEach { f ->
-        if (f.isFile && (f.name.startsWith("cloud_backup_") || f.name.startsWith("cloud_restore_")) && f.name.endsWith(".zip")) f.delete()
+        if (f.isFile && (f.name.startsWith("cloud_backup_") || f.name.startsWith("cloud_restore_")) && f.name.endsWith(".zip") &&
+            f.lastModified() < cutoff
+        ) f.delete()
     }
 }
 
