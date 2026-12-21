@@ -7256,8 +7256,6 @@ class MusicService :
         // Same stale-append guard as appendSeed (see [queueGeneration]): a chip tap can itself be
         // overtaken by a brand-new playQueue()/adoptExternalQueue() while its own fetch is in flight.
         val chipGeneration = queueGeneration
-        // Owner 2026-12-20 review: a chip batch judged before «Cambiar la cola a …» is never appended after it.
-        val chipFaithRebuilds = exactStyle.faithRebuilds
         scope.launch(SilentHandler) {
             // RACE HARDENING: a chip tap can race an in-flight automatic seed (head-start B3 /
             // STATE_ENDED net) — whichever landed last would silently overwrite the other's tail.
@@ -7277,6 +7275,8 @@ class MusicService :
             // See [radioSeedInFlightGeneration]: tag this claim so a concurrent startRadioSeamlessly()
             // correctly sees it as CURRENT (blocking, as intended) rather than a stale leftover.
             radioSeedInFlightGeneration = chipGeneration
+            // Owner 2026-12-20 review: a chip batch judged before «Cambiar la cola a …» is never appended after it.
+            val chipFaithRebuilds = exactStyle.faithRebuilds
             var applied = false
             var undoSteer: (() -> Unit)? = null
             try {
@@ -7344,7 +7344,11 @@ class MusicService :
                     Timber.tag(TAG).i("QUEUE_RACE_GUARD selectAutoplayChip aborted stale mine=%d now=%d", chipGeneration, queueGeneration)
                     return@launch // stale — see [queueGeneration]
                 }
-                if (exactStyle.faithRebuilds != chipFaithRebuilds) return@launch
+                if (exactStyle.faithRebuilds != chipFaithRebuilds) {
+                    // The press could not seed while this chip held the claim: it seeds once the claim is released (finally below).
+                    if (!player.hasNextMediaItem()) scope.launch(SilentHandler) { startRadioSeamlessly() }
+                    return@launch
+                }
                 if (itemCount > liveIndex + 1) {
                     player.removeMediaItems(liveIndex + 1, itemCount)
                 }
@@ -10619,12 +10623,12 @@ class MusicService :
                 if (styleGateQueue) Timber.tag(TAG).i(
                     "QUEUE_FUNNEL_END appended=%d stale=%b",
                     if (player.playbackState != STATE_IDLE && fresh.isNotEmpty() && queueGeneration == pageGeneration &&
-                        exactStyle.faithRebuilds == pageFaithRebuilds
+                        (!styleGateQueue || exactStyle.faithRebuilds == pageFaithRebuilds)
                     ) fresh.size else 0,
-                    queueGeneration != pageGeneration || exactStyle.faithRebuilds != pageFaithRebuilds,
+                    queueGeneration != pageGeneration || (styleGateQueue && exactStyle.faithRebuilds != pageFaithRebuilds),
                 )
                 if (player.playbackState != STATE_IDLE && fresh.isNotEmpty() && queueGeneration == pageGeneration &&
-                    exactStyle.faithRebuilds == pageFaithRebuilds
+                    (!styleGateQueue || exactStyle.faithRebuilds == pageFaithRebuilds)
                 ) {
                     val mediaItems = fresh
                     player.addMediaItems(mediaItems)

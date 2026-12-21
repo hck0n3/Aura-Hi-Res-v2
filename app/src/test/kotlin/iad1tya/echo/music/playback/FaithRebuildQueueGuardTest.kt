@@ -42,17 +42,20 @@ class FaithRebuildQueueGuardTest {
         assertTrue(body.contains("st.faithRebuilt = true"))
         assertTrue(body.contains(".filter { it in queueAddedIds || it in st.gatedIds }"))
         assertTrue(body.contains("if (smartRadio) currentQueue = iad1tya.echo.music.playback.queues.EmptyQueue"))
-        assertTrue(body.contains("if (!player.hasNextMediaItem() && player.repeatMode != Player.REPEAT_MODE_ONE) startRadioSeamlessly()"))
-        // The start's own artists prove no faith once the user chose it.
-        assertTrue(gate.contains("val ownArtist = t.artists.any { it.trim().lowercase() in ownArtists } && !st.faithRebuilt"))
-        assertTrue(gate.contains("(st.faithRebuilt && secularContext && provenChristian(t))"))
+        assertTrue(body.contains("val emptied = !player.hasNextMediaItem() && player.repeatMode != Player.REPEAT_MODE_ONE"))
+        assertTrue(body.contains("if (emptied && currentQueue.hasNextPage()) {"))
+        // The start song's own artists prove no faith once the user chose it (a list's still do).
+        assertTrue(gate.contains("val startFaithRebuilt = st.faithRebuilt && !collection"))
+        assertTrue(gate.contains("(lane.christian && (ownArtist || faithSource)) && !(startFaithRebuilt && !faithSource)"))
+        assertTrue(gate.contains("(startFaithRebuilt && secularContext && provenChristian(t))"))
+        assertTrue(gate.contains("if (!styleFree && requested == null && !st.faithRebuilt) {"))
     }
 
     @Test
     fun `no batch judged before the press is appended after it`() {
-        assertTrue(service.contains("exactStyle.faithRebuilds == pageFaithRebuilds"))
-        assertTrue(service.contains("if (exactStyle.faithRebuilds != chipFaithRebuilds) return@launch"))
-        assertTrue(main("playback/RadioContinuationEngine.kt").contains("if (exactStyle.faithRebuilds != faithRebuilds) {\n                sourceFailed = true"))
+        assertTrue(service.contains("(!styleGateQueue || exactStyle.faithRebuilds == pageFaithRebuilds)"))
+        assertTrue(service.contains("if (exactStyle.faithRebuilds != chipFaithRebuilds) {"))
+        assertTrue(main("playback/RadioContinuationEngine.kt").contains("if (exactStyle.faithRebuilds != faithRebuilds) {\n                sourceFailed = true\n                faithRebuiltMidway = true"))
     }
 
     @Test

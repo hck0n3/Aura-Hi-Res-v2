@@ -438,6 +438,8 @@ fun MusicService.startRadioSeamlessly(
         // A source that threw or got no answer, and a source that handed over songs our own filters then emptied: only the
         // first is worth the timed retries below (waiting does not change what our filters remove).
         var sourceFailed = false
+        // Owner 2026-12-20: «Cambiar la cola a …» was pressed while this seed ran: its retries ask the search of that faith first.
+        var faithRebuiltMidway = false
         var sourceAnswered = false
         // Owner 2026-12-20 («Aura propone la mitad»): true while a source of YouTube's radio (the song's radio, its related songs,
         // YouTube's autoplay) is the one appending; the other sources keep their batches as they are.
@@ -824,6 +826,7 @@ fun MusicService.startRadioSeamlessly(
             // Counted as a failed source: the retry rounds run with the new faith, and no «nothing landed» memory stops the next seed.
             if (exactStyle.faithRebuilds != faithRebuilds) {
                 sourceFailed = true
+                faithRebuiltMidway = true
                 return false
             }
             // Recompute the index from the LIVE player at append time (not a stale value captured before the
@@ -1420,7 +1423,7 @@ fun MusicService.startRadioSeamlessly(
         // valid and playable moments earlier. The extra 5s attempt costs nothing on the common case
         // (mood/radio/related already succeeded and this block never runs).
         suspend fun trySources(): Boolean =
-            tryMood() || tryArtistCatalogue() || (!artistLockExhausted && (tryContextRadio() || tryRadio() || tryRelated()))
+            (faithRebuiltMidway && tryContinuationSearch()) || tryMood() || tryArtistCatalogue() || (!artistLockExhausted && (tryContextRadio() || tryRadio() || tryRelated()))
         // Once a last source fed this queue, the radio sources are spent: go to them first instead of paying the whole cascade
         // (its waits and relaxed rounds) at every end of a batch (rule 7, row 656). If they fail, everything runs as before.
         var lastSourcesTried = false
