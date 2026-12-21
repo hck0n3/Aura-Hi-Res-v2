@@ -102,8 +102,11 @@ class FaithNeverMixesGuardTest {
         // Row 1903: and where the gate stands down, for «No es cristiana» and for a seed known secular.
         assertTrue(gate.contains("return@withContext withoutSkipRunStyles(if (faithOverride == false || seedSecularStandDown) secularOnly() else null)"))
         assertTrue(gate.contains("if (faithOverride == false || seedSecularStandDown) return@withContext withoutSkipRunStyles(secularOnly())"))
-        val standDown = gate.substringAfter("val seedSecularStandDown = ").substringBefore("\n    if (")
+        val standDown = gate.substringAfter("val seedSecularStandDown by lazy {").substringBefore("\n    }\n")
         assertTrue(standDown.contains("requested == null && !st.faithSeen"))
+        // Fresh review: the judged path's context rule too (a twentieth of a list proven Christian, a seed with Christian evidence).
+        assertTrue(standDown.contains("* 20 >= poolTexts.size"))
+        assertTrue(standDown.contains("seedKnownSecularNow && anchor?.let { seedEvidenceChristian(it.trackText()) } != true"))
         assertTrue(standDown.contains("faithKnownSecular(poolTexts.count { knownSecular(it) }, poolTexts.count { christianEvidence(it) })"))
         assertTrue(standDown.contains("seedKnownSecularNow"))
         val secularOnly = gate.substringAfter("fun secularOnly(): List<MediaItem> = items.filter { mi ->").substringBefore("}.also")

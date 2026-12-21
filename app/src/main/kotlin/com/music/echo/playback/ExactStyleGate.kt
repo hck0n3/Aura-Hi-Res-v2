@@ -885,9 +885,18 @@ internal suspend fun MusicService.exactStyleFilter(
     // stands down (nothing known of style, language or family), a seed KNOWN to be secular still keeps the proven-Christian songs out,
     // as the judged path does ([secularContext]: no Christian context seen, the batch not mostly proven Christian). Unknown is never
     // secular (row 999). A Christian lane never stands down (gateOff below), so the other direction is held there.
-    val seedSecularStandDown = requested == null && !st.faithSeen && items.isNotEmpty() &&
-        items.count { iad1tya.echo.music.reco.ArtistFaith.of(faithSources, christianTags, it.trackText().primary) == true } * 2 < items.size &&
-        (if (collection) faithKnownSecular(poolTexts.count { knownSecular(it) }, poolTexts.count { christianEvidence(it) }) else seedKnownSecularNow)
+    // Fresh review: and as its context rule ([contextFaith]: a twentieth of a list proven Christian, or a seed with Christian evidence,
+    // is no secular context). Read only where the gate stands down.
+    val seedSecularStandDown by lazy {
+        requested == null && !st.faithSeen && items.isNotEmpty() &&
+            items.count { iad1tya.echo.music.reco.ArtistFaith.of(faithSources, christianTags, it.trackText().primary) == true } * 2 < items.size &&
+            (if (collection) {
+                !(poolTexts.isNotEmpty() && poolTexts.count { iad1tya.echo.music.reco.ArtistFaith.of(faithSources, christianTags, it.primary) == true } * 20 >= poolTexts.size) &&
+                    faithKnownSecular(poolTexts.count { knownSecular(it) }, poolTexts.count { christianEvidence(it) })
+            } else {
+                seedKnownSecularNow && anchor?.let { seedEvidenceChristian(it.trackText()) } != true
+            })
+    }
     if (languageOnly && target.language == null && !target.christian &&
         target.neighbourFamilies.isEmpty() && st.lockedFamilies.isNullOrEmpty()
     ) {
