@@ -62,18 +62,20 @@ class FaithRebuildQueueGuardTest {
     @Test
     fun `a seed of unknown faith takes its first known batch's Christian faith once, never secular`() {
         assertTrue(gate.contains("internal fun faithKnownChristian(christian: Int, secular: Int): Boolean = faithKnownSecular(christian, secular)"))
-        assertTrue(gate.contains(".let { if (faithOverride == null && requested == null && !collection && st.startFaith == true) it.copy(christian = true) else it }"))
+        assertTrue(gate.contains(".let { if (faithOverride == null && requested == null && !collection && !seedKnownSecularNow && st.startFaith == true) it.copy(christian = true) else it }"))
+        // Decided before the batch is judged, by distinct artists across batches.
+        assertTrue(gate.indexOf("    decideStartFaith()\n    val target = ") > 0)
+        assertTrue(gate.contains("st.startFaithVotes.putIfAbsent(key, it)"))
         assertTrue(gate.contains("if (christianVotes + secularVotes < SEED_FAITH_MIN_KNOWN || !faithKnownChristian(christianVotes, secularVotes)) return"))
-        assertTrue(gate.contains("\"STYLE_GATE faith start decided christian=true votes=%d/%d\""))
+        assertTrue(gate.contains("\"STYLE_GATE faith start decided christian=true artists=%d/%d\""))
         assertFalse(gate.contains("st.startFaith = false"))
         // Row 309: not while the seed's own lookups run, and undone once the seed is proven secular.
-        assertTrue(gate.contains("if (st.seedStudy?.isActive == true || (seedName != null && GenreCache.failedNow(seedName) && st.seedGenreRetry.get() < 2)) return"))
+        assertTrue(gate.contains("if (site == \"playQueue\" || seedRetryLaunched || st.seedStudy?.isActive == true ||"))
         assertTrue(gate.contains("if (seedKnownSecularNow && st.startFaith == true) st.writeFor(generation) {"))
         // What the queue already holds that is proven secular leaves when the Christian start is decided.
         assertTrue(gate.contains("scope.launch(Dispatchers.IO + SilentHandler) { dropQueuedProvenSecular(generation) }"))
         assertTrue(gate.contains("iad1tya.echo.music.reco.ArtistFaith.of(faithSources, christianTags, t.primary) == false\n    }.mapTo(HashSet()) { it.mediaId }"))
-        // Every path of the gate, also where it stands down.
-        assertTrue(Regex("""decideStartFaith\(\)\n""").findAll(gate).count() >= 3)
+        assertTrue(Regex("""decideStartFaith\(\)\n""").findAll(gate).count() == 1)
         assertTrue(faithKnownChristianFor(14, 6))
         assertFalse(faithKnownChristianFor(6, 14))
         assertFalse(faithKnownChristianFor(1, 1))
