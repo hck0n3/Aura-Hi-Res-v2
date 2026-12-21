@@ -87,6 +87,9 @@ fun InlineLyricsView(
                     database.query {
                         upsert(LyricsEntity(meta.id, fetchedLyricsWithProvider.lyrics, fetchedLyricsWithProvider.provider))
                     }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    // Row 1941: leaving the lyrics view cancels the fetch; that is not a failure (registro32 logged it as one).
+                    throw e
                 } catch (e: Exception) {
                     timber.log.Timber.e(e, "Lyrics fetch/save failed")
                 }

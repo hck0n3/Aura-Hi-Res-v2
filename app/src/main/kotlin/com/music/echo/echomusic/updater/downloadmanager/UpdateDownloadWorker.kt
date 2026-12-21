@@ -20,6 +20,7 @@ import java.io.RandomAccessFile
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.zip.ZipInputStream
+import timber.log.Timber
 
 /**
  * Downloads the update APK. Runs as a FOREGROUND worker so Android won't kill it when the app is
@@ -61,6 +62,7 @@ class UpdateDownloadWorker(private val context: Context, workerParams: WorkerPar
         // the screen can report the failure and the next tap starts a clean run, instead of a dead
         // request sitting there absorbing taps forever.
         if (runAttemptCount >= MAX_ATTEMPTS) {
+            Timber.tag(LOG_TAG).w("UPDATE_DL gave up attempts=%d", runAttemptCount)
             DownloadNotificationManager.showDownloadFailed(version, context.getString(R.string.download_failed))
             return@withContext Result.failure()
         }
@@ -107,6 +109,10 @@ class UpdateDownloadWorker(private val context: Context, workerParams: WorkerPar
 
             val existing = if (partFile.isFile) partFile.length() else 0L
 
+            // Row 1940: registro32 showed «Actualizar» tapped and nothing for 3 minutes, with no line to say why. Numbers only
+            // (attempt, bytes, HTTP code, seconds), never the URL.
+            val startedAt = android.os.SystemClock.elapsedRealtime()
+            Timber.tag(LOG_TAG).i("UPDATE_DL start attempt=%d onDisk=%d expected=%d", runAttemptCount, existing, expectedBytes)
             val connection = (URL(apkUrl).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 instanceFollowRedirects = true
@@ -117,6 +123,7 @@ class UpdateDownloadWorker(private val context: Context, workerParams: WorkerPar
             connection.connect()
 
             val code = connection.responseCode
+            Timber.tag(LOG_TAG).i("UPDATE_DL http=%d", code)
             if (code == HTTP_RANGE_NOT_SATISFIABLE) {
                 // The bytes on disk are not a prefix of this file. Throw them away and start over
                 // instead of asking for the same impossible range forever.
@@ -153,6 +160,7 @@ class UpdateDownloadWorker(private val context: Context, workerParams: WorkerPar
                 while (input.read(buffer).also { bytesRead = it } != -1) {
                     if (isStopped) {
                         // Keep the partial file so the next run resumes instead of restarting.
+                        Timber.tag(LOG_TAG).i("UPDATE_DL stopped bytes=%d secs=%d", totalBytesRead, (android.os.SystemClock.elapsedRealtime() - startedAt) / 1000)
                         output.close(); connection.disconnect()
                         return@withContext Result.retry()
                     }
@@ -181,6 +189,10 @@ class UpdateDownloadWorker(private val context: Context, workerParams: WorkerPar
             // truncated file would be reported as a finished download.
             val written = partFile.length()
             val expectedFinal = if (expectedBytes > 0L) expectedBytes else declaredTotal
+            Timber.tag(LOG_TAG).i(
+                "UPDATE_DL body bytes=%d expected=%d secs=%d",
+                written, expectedFinal, (android.os.SystemClock.elapsedRealtime() - startedAt) / 1000,
+            )
             if (!isZip && expectedFinal > 0L && written != expectedFinal) {
                 if (written > expectedFinal) partFile.delete()
                 DownloadNotificationManager.showDownloadFailed(
@@ -197,6 +209,7 @@ class UpdateDownloadWorker(private val context: Context, workerParams: WorkerPar
 
             promoteAndFinish(partFile, finalApk, version, downloadDir)
         } catch (e: Exception) {
+            Timber.tag(LOG_TAG).w("UPDATE_DL failed attempt=%d %s", runAttemptCount, e.javaClass.simpleName)
             // Don't delete the partial: retry resumes from where it stopped (with WorkManager backoff).
             DownloadNotificationManager.showDownloadFailed(version, e.message ?: context.getString(R.string.download_failed))
             Result.retry()
@@ -317,6 +330,7 @@ class UpdateDownloadWorker(private val context: Context, workerParams: WorkerPar
 
     companion object {
         const val WORK_NAME = "update_download"
+        private const val LOG_TAG = "UpdateDownload"
         const val KEY_APK_URL = "apk_url"
         const val KEY_VERSION = "version"
         const val KEY_FILE_SIZE = "file_size"
