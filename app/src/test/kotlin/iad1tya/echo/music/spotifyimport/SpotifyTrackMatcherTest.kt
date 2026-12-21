@@ -291,5 +291,10 @@ class SpotifyTrackMatcherTest {
         assertEquals(true, SpotifyTrackMatcher.sameKind("Tu Fidelidad", "Noche de Gloria (En Vivo)", "Tu Fidelidad (En Vivo)", null))
         assertEquals(false, SpotifyTrackMatcher.sameKind("Tu Fidelidad", "Tu Fidelidad", "Tu Fidelidad", "Noche de Gloria (En Vivo)"))
         assertEquals(true, SpotifyTrackMatcher.sameKind("Tu Fidelidad", "Tu Fidelidad", "Tu Fidelidad", null))
+        // Review fix (2026-12-21): a concert named after a studio album is not that album.
+        assertEquals(false, SpotifyTrackMatcher.sameRelease("Derroche de Amor - el Concierto (En Vivo)", "Derroche de Amor"))
+        // Apple's « - Single» tail is no other release: Alex Campos' «Más De Ti (En Vivo) - Single» is YouTube Music's «Más De Ti».
+        assertEquals(true, SpotifyTrackMatcher.sameRelease("Más De Ti (En Vivo) - Single", "Más De Ti"))
+        assertEquals(false, SpotifyTrackMatcher.sameKind("Tu Fidelidad", "Derroche de Amor - el Concierto (En Vivo)", "Tu Fidelidad", "Derroche de Amor"))
     }
 }
