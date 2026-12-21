@@ -12848,6 +12848,7 @@ class MusicService :
                 msSinceOutputChange = android.os.SystemClock.elapsedRealtime() - lastOutputChangeAtMs,
                 alreadyCounted = volumeItem != null && volumeItem.mediaId == volumeSoftLikedId,
                 facts = softLikeFacts(volumeItem?.mediaId),
+                positionMs = player.currentPosition,
             )
         ) {
             volumeSoftLikedId = volumeItem?.mediaId

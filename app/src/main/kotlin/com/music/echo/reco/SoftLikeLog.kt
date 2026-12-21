@@ -35,6 +35,13 @@ object SoftLikeLog {
     /** A volume step right after the output changed (headphones, Bluetooth) is the new device's own level, not the user's. */
     const val VOLUME_AFTER_OUTPUT_CHANGE_MS = 3_000L
 
+    /**
+     * Row 1901 (registro31: 14 «volume» soft likes in minutes, each a second or two into a song he then skipped): a raise in a song's
+     * first seconds sets the level for the new song, it says nothing of liking it. Counts only once this much of it played: the
+     * same 30 s the queue reads as «heard» ([SongChainMemory.MIN_HEARD_MS]).
+     */
+    const val VOLUME_MIN_HEARD_MS = REPLAY_MIN_HEARD_MS
+
     enum class Source(val key: String) {
         PLAYLIST("playlist"),
         DOWNLOAD("download"),
@@ -88,8 +95,8 @@ object SoftLikeLog {
     }
 
     /**
-     * Pure: the media volume went UP while a song plays, not straight after an output change, and this song did not count it
-     * yet ([alreadyCounted]). An unknown previous level ([previous] < 0) never counts.
+     * Pure: the media volume went UP while a song plays, at least [VOLUME_MIN_HEARD_MS] into it ([positionMs]), not straight after an
+     * output change, and this song did not count it yet ([alreadyCounted]). An unknown previous level ([previous] < 0) never counts.
      */
     fun isUserVolumeRaise(
         previous: Int,
@@ -99,9 +106,11 @@ object SoftLikeLog {
         msSinceOutputChange: Long,
         alreadyCounted: Boolean,
         facts: PlayerFacts,
+        positionMs: Long,
     ): Boolean =
         // Fresh review: from 0 is the stream un-muted (Android reads 0 while muted), not the user raising the level.
         previous > 0 && volume > previous && !muted && playing && !alreadyCounted &&
+            positionMs >= VOLUME_MIN_HEARD_MS &&
             msSinceOutputChange >= VOLUME_AFTER_OUTPUT_CHANGE_MS && facts.learns
 
     fun encode(e: Entry): String =
