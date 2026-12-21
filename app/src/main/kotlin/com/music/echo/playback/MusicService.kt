@@ -2015,6 +2015,8 @@ class MusicService :
     internal val sameSongTwinTried: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     /** The twin found for a dead id this session: a later tap on that id plays it at once, with no new search. */
     internal val sameSongTwins = java.util.concurrent.ConcurrentHashMap<String, com.music.innertube.models.SongItem>()
+    /** The YouTube ids found for the user's own files, so the smart queue can continue them ([OwnFileSeeds]). */
+    internal val ownFileSeeds = OwnFileSeedState()
     /** Row 1651: the twin's id kept across restarts (ids only), so a known dead id does not search again after a start. */
     internal val sameSongTwinMemory by lazy { SameSongTwinMemory(profileFilesDir.resolve(SameSongTwinMemory.FILE_NAME)) }
 
@@ -7223,7 +7225,8 @@ class MusicService :
             radioAnchorMetadata = if (radioAnchorId != null) {
                 player.currentMediaItem?.metadata?.let { anchorWithArtistIds(it, initialStatus.items.getOrNull(initialStatus.mediaItemIndex)?.metadata) }
             } else {
-                null
+                // One file of the user's own (cloud or phone): its style, language and faith rule from the start; its id comes with the seed.
+                radioSeedPool.singleOrNull()?.takeIf { it.id.isLocalMediaId() }
             }
             // Ronda 10 — see [radioOriginContextId]'s own doc comment. null for anything without a
             // stable Enhanced Shuffle identity (a plain radio, a search result, "Pedir música").

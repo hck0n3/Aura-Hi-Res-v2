@@ -1932,10 +1932,10 @@ internal fun MusicService.startSeedArtistStudy(
     return st.writeFor(generation) {
         // Row 1725: a seed with no channel id no longer spends the queue's one study (the same song may come back with its ids).
         val seed = if (collection && pool.isNotEmpty()) {
-            pool.mapNotNull { it.artists.firstOrNull() }.filter { it.id?.startsWith("UC") == true }
+            pool.mapNotNull { it.artists.firstOrNull()?.let(ownFileSeeds::withChannel) }.filter { it.id?.startsWith("UC") == true }
                 .groupBy { it.name.trim().lowercase() }.maxByOrNull { it.value.size }?.value?.first()
         } else {
-            anchor?.artists?.firstOrNull()?.takeIf { it.id?.startsWith("UC") == true }
+            anchor?.artists?.firstOrNull()?.let(ownFileSeeds::withChannel)?.takeIf { it.id?.startsWith("UC") == true }
         }
         val seedId = seed?.id
         if (seed == null || seedId == null) {

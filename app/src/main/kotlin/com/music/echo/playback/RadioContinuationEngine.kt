@@ -350,6 +350,8 @@ fun MusicService.startRadioSeamlessly(
                 !currentMediaId.startsWith("http", ignoreCase = true)
             ) {
                 currentMediaId
+            } else if (currentMediaId.isLocalMediaId() && lookUpOwnFileSeed(currentMediaMetadata) && radioSeedIdOf(currentMediaId) != null) {
+                radioSeedIdOf(currentMediaId)
             } else {
                 val artistText = currentMediaMetadata.artists.joinToString(" ") { it.name }
                 val query = listOf(currentMediaMetadata.title, artistText)
@@ -924,14 +926,19 @@ fun MusicService.startRadioSeamlessly(
                 contextSeedHistoryPool = radioSeedPool
                 contextSeedHistoryGeneration = queueGeneration
             }
+            val collectionSeeds = radioSeedPool.mapNotNull { radioSeedIdOf(it.id) }
+            // Owner 2026-12-21 (the infinite queue after a cloud folder): with one song of the user's own files found, or none, the seed is
+            // that one or the song playing while it is one of them, never a song the queue added (row 344).
+            if (inCollection() && collectionSeeds.size <= 1 && radioSeedPool.any { it.id.isLocalMediaId() }) {
+                return collectionSeeds.firstOrNull() ?: seedVideoId.takeIf { radioSeedPool.any { it.id == currentMediaId } }
+            }
             return iad1tya.echo.music.reco.CollectionContinuation.fallbackSeed(
                 // Row 1410 (owner 2026-12-16: «se me desvía por ratos»): outside a collection the fallback seed is a song the user KEPT
                 // that fits the session, not the song playing now, which may be a filler the gate let in (its radio is the drift).
                 current = if (inCollection()) seedVideoId else iad1tya.echo.music.reco.SessionStyle.driftProofSeed(
                     seedVideoId, exactStyle.keptSeeds, listOfNotNull(radioAnchorId) + contextSeedHistory,
                 ),
-                collection = radioSeedPool.map { it.id }
-                    .filter { !it.isLocalMediaId() && !it.startsWith("http", ignoreCase = true) },
+                collection = collectionSeeds,
                 used = contextSeedHistory,
                 anchored = radioAnchorId != null,
                 random = randomSeedSource,
@@ -1062,14 +1069,15 @@ fun MusicService.startRadioSeamlessly(
         suspend fun tryContextRadio(): Boolean = runCatching {
             // Owner 2026-12-21 («Aura primero, YouTube rellena»): after an album or a list too, Aura proposes first.
             weaveOwn = true
+            // The user's own files (cloud or phone) get their seeds here, for this source and the two after it.
+            if (!prepareOwnFileSeeds(seedGeneration)) sourceFailed = true
             if (radioSeedPool.size <= 1) return@runCatching false
             // Genre-aware continuation: this IS the context's own continuation — steer its batches
             // toward the context profile (no-op while the profile is null/inactive).
             contextSteerActive = true
             val profile = runCatching { tasteProfile() }.getOrNull()
-            // Only online YouTube ids are usable as radio seeds (skip local content:// and direct-URL http).
-            fun iad1tya.echo.music.models.MediaMetadata.ytId(): String? =
-                id.takeIf { !it.isLocalMediaId() && !it.startsWith("http", ignoreCase = true) }
+            // Only online YouTube ids are usable as radio seeds: the song's own, or the one found for the user's own file.
+            fun iad1tya.echo.music.models.MediaMetadata.ytId(): String? = radioSeedIdOf(id)
             // #34 — seed from the LIVE recently-played TAIL (what JUST played), not the play-time first-page
             // snapshot: for a genre-ordered playlist the tail is the genre the user hears at the end, so the
             // continuation matches it (radioSeedPool page 1 = the head genre → felt unrelated). Falls back to
@@ -1196,7 +1204,7 @@ fun MusicService.startRadioSeamlessly(
                         .sortedByDescending { mm ->
                             if (profile == null) 0.0 else profile.scoreNames(mm.artists.map { it.name }, mm.title)
                         }
-                    val unused = byTaste.filter { it.id !in contextSeedHistory }.ifEmpty { byTaste }
+                    val unused = byTaste.filter { it.ytId() !in contextSeedHistory }.ifEmpty { byTaste }
                     val newArtist = unused.filter { mm ->
                         val artist = mm.artists.firstOrNull()?.name?.trim()?.lowercase()
                         artist == null || artist !in chosenArtists
