@@ -118,6 +118,14 @@ object MusicRequestIntent {
         "adoracion", "worship", "evangelico", "evangelica", "iglesia", "congregacional", "louvor", "adoracao",
         "catolico", "catolica", "coros", "coritos",
     )
+    // Owner 2026-12-21 («que entienda más contexto»): what a REQUEST says when it asks for the faith with prayer, hymns or God («música
+    // para orar», «himnos antiguos», «canciones para Dios»). Read only on the request, never on a list title (where «Himnos del Rock»
+    // is secular), and only these phrases: «himnos» alone are anthems too, a title can say «La Oración» or «La Mano de Dios».
+    private val REQUEST_FAITH_PHRASES = setOf(
+        "orar", "de oracion", "para la oracion", "devocional", "devocionales", "himnario", "himnos antiguos", "himnos de la iglesia",
+        "alabar a dios", "adorar a dios", "guerra espiritual", "presencia de dios", "musica de dios", "canciones de dios",
+        "musica para dios", "canciones para dios", "intimidad con dios", "musica de jubilo",
+    )
     // Owner 2026-12-17 («que no mezcle lo cristiano con lo secular»): the words that ask for the opposite of «cristiana».
     private val SECULAR_WORDS = setOf("secular", "seculares")
     private val FAITH_ADJECTIVES = setOf("cristiano", "cristiana", "cristianos", "cristianas", "christian")
@@ -133,7 +141,10 @@ object MusicRequestIntent {
         "viejitas", "viejitos", "antiguas", "antiguos", "clasicas", "clasicos", "de antes", "old school",
         "retro", "vieja escuela", "de siempre", "del recuerdo", "oldies", "golden oldies", "de colecciones",
     )
-    private val OLD_AFTER_STYLE = setOf("viejo", "vieja", "viejos", "viejas", "old")
+    // Owner 2026-12-21: «merengue viejito», «rock clásico», «salsa clásica» are old too (alone, «Clásico» or «El Viejito» is a name).
+    private val OLD_AFTER_STYLE = setOf(
+        "viejo", "vieja", "viejos", "viejas", "old", "viejito", "viejita", "viejitos", "viejitas", "clasico", "clasica", "classic",
+    )
     private val DANGLING = setOf("pero", "y", "e", "o", "ni", "de", "del", "con", "and", "but", "or", "with", "of")
     private val LEADING_DANGLING = setOf("pero", "y", "e", "o", "ni", "and", "but", "or")
     private val NEW_WORDS = listOf(
@@ -152,6 +163,9 @@ object MusicRequestIntent {
     private val BEST_WORDS = listOf(
         "lo mejor", "las mejores", "los mejores", "mejores", "exitos", "top", "hits", "mas escuchadas",
         "mas populares", "populares", "best", "de todos los tiempos", "of all time", "de la historia",
+        // Owner 2026-12-21: «lo más escuchado de Bad Bunny», «las más sonadas», «las más famosas de Romeo Santos».
+        "mas escuchado", "mas escuchados", "mas escuchada", "mas sonado", "mas sonados", "mas sonada", "mas sonadas", "mas famosas",
+        "mas famosos", "mas conocidas", "mas conocidos", "imprescindibles", "esenciales", "most popular", "greatest hits",
     )
     private val ALBUM_DETERMINERS = setOf("el", "un", "su", "ultimo", "nuevo", "mi", "este", "ese", "the", "new", "latest")
     private val DECADE_CUES = setOf("los", "las", "anos", "ano")
@@ -432,6 +446,7 @@ object MusicRequestIntent {
         // «rancheras de Christian Nodal», «Cristian Castro»: a first name is not the faith.
         val faithFolded = " ${MusicRequestMoods.withoutFaithNames(fold(clean))} "
         val christian = !secular && (CHRISTIAN_WORDS.any { faithFolded.contains(" $it ") } ||
+            REQUEST_FAITH_PHRASES.any { faithFolded.contains(" $it ") } ||
             GenreLane.laneOf(faithFolded) == GenreLane.CHRISTIAN)
         val language = LANGUAGE_WORDS.firstOrNull { (w, _) -> cleanFolded.contains(" $w ") }?.second
             ?: when {
@@ -446,7 +461,9 @@ object MusicRequestIntent {
             OLD_WORDS.any { eraFolded.contains(" $it ") } -> Era.OLD
             // «bachata vieja», «reggaeton viejo»: right after a style (alone, «El Viejo» is a name).
             folded.indices.any { k ->
-                k > 0 && !drop[k] && !drop[k - 1] && folded[k] in OLD_AFTER_STYLE && MusicStyle.stylesIn(folded[k - 1]).isNotEmpty()
+                // «merengue cristiano viejito»: the faith word between the style and the age still counts.
+                val styleAt = if (folded.getOrNull(k - 1) in FAITH_ADJECTIVES) k - 2 else k - 1
+                styleAt >= 0 && !drop[k] && !drop[styleAt] && folded[k] in OLD_AFTER_STYLE && MusicStyle.stylesIn(folded[styleAt]).isNotEmpty()
             } -> Era.OLD
             NEW_WORDS.any { eraFolded.contains(" $it ") } -> Era.NEW
             else -> null

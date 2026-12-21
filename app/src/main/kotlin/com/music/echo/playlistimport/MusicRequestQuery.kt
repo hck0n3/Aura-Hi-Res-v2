@@ -436,6 +436,20 @@ object MusicRequestQuery {
             .filter { it.length >= 3 && it !in CONNECTOR_WORDS && it !in IGNORED_WORDS && !MusicRequestMoods.isMomentWord(it) }
             .distinct()
 
+    /** Praise words that open «los grandes éxitos de X», «puras buenas de X» and are no part of the name (folded). */
+    private val NAME_LEAD_WORDS = setOf("grandes", "puras", "puros", "pura", "puro", "exitos", "temazos", "rolas")
+
+    /**
+     * Owner 2026-12-21: «las más famosas de Romeo Santos», «las mejores de J Balvin», «los grandes éxitos de Marco Antonio Solís» left
+     * «mas famosas romeo santos» as the name to confirm, so the artist was never confirmed and other artists came in. [residual] (of
+     * [residualBeyondCategory]) without the praise and filler words BEFORE the name; the words of the name itself are kept.
+     */
+    fun nameResidual(residual: String): String {
+        val words = residual.split(' ').filter { it.isNotBlank() }
+        val start = words.indexOfFirst { it !in IGNORED_WORDS && it !in NAME_LEAD_WORDS }
+        return if (start <= 0) residual else words.drop(start).joinToString(" ")
+    }
+
     /** Fila 365 — the Spanish theme words a request in English carries, as the English search knows them. */
     private val TO_ENGLISH = mapOf(
         "cristiana" to "christian", "cristiano" to "christian", "cristianas" to "christian",

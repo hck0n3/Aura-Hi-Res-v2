@@ -459,7 +459,9 @@ internal fun MusicService.radioSeedTitleIsChristian(): Boolean {
         runCatching { iad1tya.echo.music.playlistimport.MusicRequestIntent.parse(title) }.getOrNull()
     }
     return if (intent == null || (intent.excludedStyles.isEmpty() && intent.excludedTerms.none { GenreLane.laneOf(it) == GenreLane.CHRISTIAN })) {
-        iad1tya.echo.music.reco.SeedArtistStudy.ownWordsChristian(title)
+        // Owner 2026-12-21: a typed request for the faith in words a song title does not prove («himnos antiguos», «música de adoración»,
+        // «música para orar») keeps its queue Christian too.
+        iad1tya.echo.music.reco.SeedArtistStudy.ownWordsChristian(title) || intent?.christian == true
     } else {
         intent.christian
     }
