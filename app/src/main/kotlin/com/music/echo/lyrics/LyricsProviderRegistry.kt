@@ -53,8 +53,8 @@ object LyricsProviderRegistry {
             val limit = if (name in LyricsHelper.LAST_RESORT_PROVIDERS) lastTwo else minOf(lastTwo, lastResortRun)
             val head = order.take(limit)
             val ahead = defaultOrder.take(defaultOrder.indexOf(name)).lastOrNull { it in head && it in enabled }
-            // Row 1210: the provider that leads the default order (lrc.red, the owner's priority) leads here too.
-            order.add(ahead?.let { head.indexOf(it) + 1 } ?: if (defaultOrder.first() == name) 0 else limit, name)
+            // Row 1210: SimpMusic (the owner's priority) and lrc.red lead here too when no enabled provider is ahead of them.
+            order.add(ahead?.let { head.indexOf(it) + 1 } ?: if (priorityRank(name) <= 1) 0 else limit, name)
         }
         return order
     }
@@ -69,10 +69,12 @@ object LyricsProviderRegistry {
      * Limusic's words), then the rest. Paxsenix can return word timings too but stays in the lazy last-resort tail
      * (its endpoint 403s / rate-limits; LyricsHelper only wakes the tail when everything ahead was empty).
      */
-    private const val PRIORITY_PROVIDER = "LrcRed"
-    internal val WORD_SYNCED_PROVIDERS = setOf("BetterLyrics", "YouLyPlus", "SimpMusic", "Limusic")
+    // Owner 2026-12-21: «en los proveedores de letras quiero de primero a SimpMusic y luego los demás de mejor a inferior»:
+    // SimpMusic takes lrc.red's place as the priority provider; lrc.red heads the word-synced backups.
+    private const val PRIORITY_PROVIDER = "SimpMusic"
+    internal val WORD_SYNCED_PROVIDERS = setOf("LrcRed", "BetterLyrics", "YouLyPlus", "Limusic")
 
-    /** Row 1210 (review): lrc.red's provider — awaited, and its timed lyrics win at once (LyricsProviderRace). */
+    /** Row 1210 (review): the priority provider (SimpMusic since 2026-12-21) — awaited, and its timed lyrics win at once (LyricsProviderRace). */
     internal val priorityProvider: LyricsProvider? get() = providerMap[PRIORITY_PROVIDER]
 
     /**
@@ -88,13 +90,14 @@ object LyricsProviderRegistry {
         (WORD_SYNCED_PROVIDERS + PRIORITY_PROVIDER + "Paxsenix").mapNotNull { providerMap[it] }.toSet()
     }
 
-    /** [order] with the owner's priority (row 1210): lrc.red, the word-synced providers, the rest; stable within each group. */
-    fun applyWordFirstPriority(order: List<String>): List<String> = order.sortedBy { name ->
-        when (name) {
-            PRIORITY_PROVIDER -> 0
-            in WORD_SYNCED_PROVIDERS -> 1
-            else -> 2
-        }
+    /** [order] with the owner's priority: SimpMusic, lrc.red, the other word-synced providers, the rest; stable within each group. */
+    fun applyWordFirstPriority(order: List<String>): List<String> = order.sortedBy(::priorityRank)
+
+    private fun priorityRank(name: String): Int = when (name) {
+        PRIORITY_PROVIDER -> 0
+        "LrcRed" -> 1
+        in WORD_SYNCED_PROVIDERS -> 2
+        else -> 3
     }
 
     /** Row 1210: the one-time migration of a SAVED order (App.kt); which providers are on is not touched. */
@@ -102,14 +105,15 @@ object LyricsProviderRegistry {
         serializeProviderOrder(applyWordFirstPriority(deserializeProviderOrder(orderString)))
 
     fun getDefaultProviderOrder(): List<String> = listOf(
-        // Row 1210: lrc.red (row 1190: word-timed TTML for many songs, line-timed for the rest) first; then the providers
-        // that can return word timings; then the line-synced and plain-text ones. lrc.red's timed lyrics win at once; among
+        // Owner 2026-12-21: SimpMusic first; then lrc.red (row 1190: word-timed TTML for many songs, line-timed for the rest)
+        // and the other providers that can return word timings; then the line-synced and plain-text ones. SimpMusic's timed
+        // lyrics win at once; among
         // the backups a word-synced result beats a line-synced one, and any SYNCED result an earlier plaintext hit
         // (LyricsProviderRace).
+        "SimpMusic",
         "LrcRed",
         "BetterLyrics",
         "YouLyPlus",
-        "SimpMusic",
         "Limusic",
         "LrcLib",
         "Kugou",

@@ -707,6 +707,8 @@ val PreferredLyricsProviderKey = stringPreferencesKey("lyricsProvider")
 val LyricsProviderOrderKey = stringPreferencesKey("lyricsProviderOrder")
 // Row 1210: the saved order got the owner's priority (lrc.red, then the word-synced providers) once.
 val LyricsProviderOrderWordFirstV1AppliedKey = booleanPreferencesKey("lyrics_provider_order_word_first_v1_applied")
+// Owner 2026-12-21: the saved order got SimpMusic first (then the word-synced providers) once.
+val LyricsProviderOrderSimpMusicFirstV1AppliedKey = booleanPreferencesKey("lyrics_provider_order_simpmusic_first_v1_applied")
 val QueueEditLockKey = booleanPreferencesKey("queueEditLockV2")
 val AlbumCanvasEnabledKey = booleanPreferencesKey("albumCanvasEnabled")
 
