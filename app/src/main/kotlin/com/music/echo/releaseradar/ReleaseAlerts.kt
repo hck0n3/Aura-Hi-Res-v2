@@ -67,6 +67,29 @@ object ReleaseAlerts {
             !it.releaseDate.isAfter(today) && !it.releaseDate.isBefore(today.minusDays(FRESH_DAYS))
     }
 
+    /**
+     * Owner 2026-12-21 («avisar cuando sale algo que guardaste»): the albums «Guardar al estrenarse» saved and not announced yet, stored
+     * as «epochDay\talbumId\ttitle\tartist». Kept [SAVED_KEEP_DAYS] days (a phone that could not notify meanwhile does not get an old
+     * notice), only the album id is ever logged (rule 4).
+     */
+    const val KEY_SAVED_PENDING = "saved_pending"
+    const val SAVED_KEEP_DAYS = 7L
+
+    data class Saved(val day: Long, val albumId: String, val title: String, val artist: String)
+
+    private fun clean(text: String) = text.replace('\t', ' ').replace('\n', ' ').trim()
+
+    fun encodeSaved(saved: Saved): String = listOf(saved.day.toString(), saved.albumId, clean(saved.title), clean(saved.artist)).joinToString("\t")
+
+    /** The pending entries still fresh on [today], one per album, oldest first; malformed ones are dropped. */
+    fun readSaved(stored: Set<String>, today: LocalDate): List<Saved> = stored.mapNotNull { entry ->
+        val parts = entry.split('\t')
+        if (parts.size != 4) return@mapNotNull null
+        val day = parts[0].toLongOrNull() ?: return@mapNotNull null
+        if (parts[1].isBlank() || day < today.toEpochDay() - SAVED_KEEP_DAYS) return@mapNotNull null
+        Saved(day, parts[1], parts[2], parts[3])
+    }.distinctBy { it.albumId }.sortedBy { it.day }
+
     fun mayPostToday(lastPostedDay: Long, today: LocalDate): Boolean = lastPostedDay != today.toEpochDay()
 
     fun isQuietHour(hour: Int): Boolean = hour < FIRST_HOUR || hour >= LAST_HOUR

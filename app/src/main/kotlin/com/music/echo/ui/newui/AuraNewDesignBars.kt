@@ -222,6 +222,7 @@ private fun AuraNewDesignExpandedBar(
     val liquid = glassConfig.interactive && glassConfig.globalEnabled && isGlassSupported() && glassConfig.navBarEnabled
     val hazeState = LocalShellHazeState.current
     val glassMoving = glassPaused()
+    val novedadesDot = rememberNovedadesDot()
 
     val settingsIndex = if (onSettingsClick != null) items.size else -1
     val count = items.size + (if (onSettingsClick != null) 1 else 0)
@@ -454,6 +455,7 @@ private fun AuraNewDesignExpandedBar(
                             selected = selected,
                             spec = AuraGlassSpring,
                             onClick = { auraNavTap(screen); onItemClick(screen, selected) },
+                            dot = auraNavShowsDot(screen, selected, novedadesDot),
                         )
                     }
                     if (onSettingsClick != null) {
@@ -500,6 +502,7 @@ internal fun RowScope.AuraNewDesignTab(
     spec: AnimationSpec<Float>,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    dot: Boolean = false,
 ) {
     val scale by animateFloatAsState(
         targetValue = if (selected) 1.08f else 1f,
@@ -536,7 +539,7 @@ internal fun RowScope.AuraNewDesignTab(
             modifier = Modifier.graphicsLayer {
                 scaleX = scale
                 scaleY = scale
-            },
+            }.auraNavDot(dot),
         )
         Spacer(Modifier.height(TAB_ICON_LABEL_GAP))
         Text(
@@ -576,6 +579,7 @@ private fun AuraNewDesignFoldedBar(
     glassPaused: () -> Boolean,
 ) {
     val glassMoving = glassPaused()
+    val novedadesDot = rememberNovedadesDot()
     val onInline: () -> Unit = {
         if (inlineTab != null) {
             AuraNavFold.expand()
@@ -597,6 +601,7 @@ private fun AuraNewDesignFoldedBar(
                 selected = isSelected(inlineTab),
                 glassMoving = glassMoving,
                 onClick = onInline,
+                dot = auraNavShowsDot(inlineTab, isSelected(inlineTab), novedadesDot),
             )
         }
     }
@@ -703,6 +708,7 @@ private fun AuraFoldTabCircle(
     selected: Boolean,
     glassMoving: Boolean,
     onClick: () -> Unit,
+    dot: Boolean = false,
 ) {
     val glassConfig = LocalGlassEffectConfig.current
     val tint = if (selected) AuraFixedGlass.Content else AuraFixedGlass.Content.copy(alpha = AuraFixedGlass.UNSELECTED_ALPHA)
@@ -732,7 +738,7 @@ private fun AuraFoldTabCircle(
                 },
             ),
     ) {
-        AuraIconGlyph(icon = icon, contentDescription = null, size = TAB_ICON_SIZE, tint = tint)
+        AuraIconGlyph(icon = icon, contentDescription = null, size = TAB_ICON_SIZE, tint = tint, modifier = Modifier.auraNavDot(dot))
     }
 }
 
@@ -751,6 +757,7 @@ internal fun AuraNewDesignWideCapsule(
 ) {
     val hazeState = LocalShellHazeState.current
     val glassMoving = glassPaused()
+    val novedadesDot = rememberNovedadesDot()
     val glass = LocalGlassEffectConfig.current
     val liquidGlass = glass.interactive && glass.globalEnabled && isGlassSupported() && glass.navBarEnabled
     Row(
@@ -780,6 +787,7 @@ internal fun AuraNewDesignWideCapsule(
                 selected = selected,
                 spec = AuraGlassSpring,
                 onClick = { auraNavTap(screen); onItemClick(screen, selected) },
+                dot = auraNavShowsDot(screen, selected, novedadesDot),
                 modifier = Modifier.background(
                     if (selected) AuraFixedGlass.Indicator else androidx.compose.ui.graphics.Color.Transparent,
                     AuraShapes.Pill,
