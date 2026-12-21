@@ -8,8 +8,9 @@ import org.junit.Test
 
 /**
  * Row 1210 (owner 2026-12-14): «QUIERO QUE LA PRIORIDAD SEA EL NUEVO PROVEEDOR DE SIMPMUSIC Y LOS DEMÁS DE RESPALDO, PERO LOS
- * DE RESPALDO QUE SEAN PRIMERO LOS DE LETRA POR LETRA Y DE ALLÍ LOS DEMÁS». lrc.red first, then the providers whose code can
- * return word timings, then the rest — in the default order, once on an order he saved, and in what LyricsHelper picks.
+ * DE RESPALDO QUE SEAN PRIMERO LOS DE LETRA POR LETRA Y DE ALLÍ LOS DEMÁS». Row 1790 (2026-12-21: «de primero a SimpMusic y
+ * luego los demás de mejor a inferior»): SimpMusic, lrc.red, then the other providers whose code can return word timings, then
+ * the rest — in the default order, once on an order he saved, and in what LyricsHelper picks.
  */
 class LyricsWordFirstPriorityTest {
     private val root: File by lazy {
@@ -149,5 +150,15 @@ class LyricsWordFirstPriorityTest {
         assertFalse(LyricsProviderRegistry.leadsWithPriority(dragged, 0))
         assertFalse(LyricsProviderRegistry.leadsWithPriority(dragged, 1))
         assertTrue(simpMusic in LyricsProviderRegistry.wordCapableProviders)
+        // Row 1790: lrc.red right behind a leading SimpMusic keeps priority (awaited); with SimpMusic off it leads alone.
+        val lrcRed = requireNotNull(LyricsProviderRegistry.getProviderByName("LrcRed"))
+        val chain = listOf(simpMusic, lrcRed, youLyPlus)
+        assertTrue(LyricsProviderRegistry.leadsWithPriority(chain, 0))
+        assertTrue(LyricsProviderRegistry.leadsWithPriority(chain, 1))
+        assertFalse(LyricsProviderRegistry.leadsWithPriority(chain, 2))
+        assertTrue(LyricsProviderRegistry.leadsWithPriority(listOf(lrcRed, youLyPlus), 0))
+        assertFalse(LyricsProviderRegistry.leadsWithPriority(listOf(youLyPlus, simpMusic, lrcRed), 2))
+        assertFalse(LyricsProviderRegistry.leadsWithPriority(listOf(simpMusic, youLyPlus, lrcRed), 2))
+        assertFalse(LyricsProviderRegistry.leadsWithPriority(chain, 3))
     }
 }
