@@ -10149,6 +10149,17 @@ class MusicService :
         metadata?.album?.title ?: mediaMetadata.albumTitle?.toString(),
     )
 
+    /**
+     * Row 1902: the song change just made went BACK from [endedId] — it is the next song in play order (shuffle-aware) and not the one
+     * before as well (a queue of two that wraps around reads both ways; that stays a step forward, as before).
+     */
+    private fun wentBackFrom(endedId: String?): Boolean {
+        if (endedId == null) return false
+        fun idAt(index: Int): String? =
+            if (index == C.INDEX_UNSET || index !in 0 until player.mediaItemCount) null else player.getMediaItemAt(index).mediaId
+        return idAt(player.nextMediaItemIndex) == endedId && idAt(player.previousMediaItemIndex) != endedId
+    }
+
     private fun noteLiveListen(item: MediaItem) {
         recentLiveListens = (recentLiveListens + item.isLiveRecording()).takeLast(iad1tya.echo.music.reco.LiveVersion.RECENT)
     }
@@ -10228,12 +10239,18 @@ class MusicService :
             }
             return
         }
+        // Row 1902 (registro31: «Anterior» a second into a song counted as its early skip: its artist out of this queue and, for a
+        // song the queue added, of the next 30 days): going back is no judgement on the song it leaves, so the learners read it as a
+        // change of list (a song heard 30 s or more still counts as heard). Field reads only.
+        val learnReason = if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK && wentBackFrom(previousMediaId)) {
+            Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED
+        } else reason
         // Fila 356, punto 3 — the exact-style gate learns from quick skips / full listens (no I/O).
-        exactStyleOnTransition(mediaItem, reason)
+        exactStyleOnTransition(mediaItem, learnReason)
         // Row 1676 (owner 2026-12-18, «Después de X sueles poner Y»): the songs the user himself puts after a song. Field reads only.
         learnListening(
             mediaItem,
-            reason,
+            learnReason,
             allowed = !pauseListenHistoryHint && castConnectionHandler?.isCasting?.value != true &&
                 !(::listenTogetherManager.isInitialized && listenTogetherManager.isInRoom && !listenTogetherManager.isHost),
             appMovedOn = consecutivePlaybackErr > 0 || consecutiveNoMusicSkips > 0 || player.playerError != null ||
