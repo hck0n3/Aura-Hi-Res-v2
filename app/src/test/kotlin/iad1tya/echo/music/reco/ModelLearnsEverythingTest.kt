@@ -36,7 +36,7 @@ class ModelLearnsEverythingTest {
     fun `wired - every song he chooses, his likes, lists, downloads, repeats and «No me gusta»`() {
         val learn = main("playback/ListenLearning.kt")
         // Read once per song he chose (the queue did not add it), not in shuffle, off the main thread.
-        assertTrue(learn.contains("if (started != null && !s.currentSmart && !s.currentShuffled && allowed && !started.id.isLocalMediaId()) {"))
+        assertTrue(learn.contains("if (started != null && !s.currentSmart && !s.currentShuffled && !s.currentRequest && allowed && !started.id.isLocalMediaId()) {"))
         assertTrue(learn.contains("val x = runCatching { userSongFeatures(started, s.lastHeard) }.getOrNull()"))
         assertTrue(learn.contains("if (s.current?.id == started.id && s.startedAt == now) s.currentUserFeatures = x"))
         // Learned from when it ends, after the history / cast / guest gate, with the burst's weight (row 1905).
@@ -46,7 +46,8 @@ class ModelLearnsEverythingTest {
         assertTrue(learn.contains("if (!endedSmart && endedUserFeatures != null && !endedShuffled && (SongChainMemory.heard(step) || early)) {"))
         // The strong signs: only the song playing now, once per kind, never in shuffle or when not allowed.
         val strong = learn.substringAfter("internal fun MusicService.learnStrongSign(").substringBefore("\n}\n")
-        assertTrue(strong.contains("if (!allowed || mediaId == null || s.current?.id != mediaId || s.currentShuffled) return"))
+        assertTrue(strong.contains("if (!allowed || mediaId == null || s.current?.id != mediaId || s.currentShuffled || s.currentRequest) return"))
+        assertTrue(main("playback/MusicService.kt").substringAfter("internal suspend fun userSongFeatures(").contains("SoundStore.cachedSnapshot()"))
         assertTrue(strong.contains("if (!s.strongTaught.add(liked)) return"))
         assertTrue(strong.contains("QueueModel.learn(this@learnStrongSign, x, liked, STRONG_SIGN_WEIGHT)"))
         assertTrue(learn.contains("internal const val STRONG_SIGN_WEIGHT = 2.0"))
@@ -62,6 +63,8 @@ class ModelLearnsEverythingTest {
         val dislike = service.substringAfter("fun dislikeCurrentSong() {").substringBefore("dislikeHandledHere.add(mediaId)")
         assertTrue(dislike.contains("learnStrongSign(mediaId, false, strongSignAllowed())"))
         assertTrue(service.contains("if (player.currentMediaItem?.mediaId in added) learnStrongSign(player.currentMediaItem?.mediaId, false, strongSignAllowed())"))
+        // The synced «No me gusta» skip is the app's move, never a song heard (fresh review).
+        assertTrue(service.contains("if (skipCurrent) player.currentMediaItem?.mediaId?.let { id ->\n                        dislikeHandledHere.add(id)"))
         val soft = main("reco/SoftLikeLog.kt")
         assertTrue(soft.contains("val STRONG = setOf(Source.PLAYLIST, Source.DOWNLOAD, Source.REPLAY)"))
         assertTrue(soft.contains("if (source in STRONG) strong.tryEmit(songId)"))

@@ -8667,7 +8667,8 @@ class MusicService :
         return withContext(Dispatchers.IO) {
             val chained = iad1tya.echo.music.reco.SongChainMemory.learnedAfter(this@MusicService, after?.id, after?.artists?.firstOrNull()?.name)
             val routeBias = iad1tya.echo.music.reco.RouteTaste.biasNow(this@MusicService)
-            val soundSnap = iad1tya.echo.music.sound.SoundStore.snapshot(this@MusicService)
+            // Fresh review: what the last batch already read (memory only); never the whole sound store again for each song.
+            val soundSnap = iad1tya.echo.music.sound.SoundStore.cachedSnapshot()
             val soundTaste = soundSnap?.taste
             iad1tya.echo.music.reco.QueueModel.features(
                 mapOf(
@@ -9454,12 +9455,6 @@ class MusicService :
     private val notRecommendedSkipped = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
     /**
-     * A «No me gusta» that arrives from another device (library sync) must do what it does where it is given: drop the song from the
-     * queue and skip it if it is the one playing (row 552). Until now the dislike only reached the store, so the other device kept
-     * playing the song it was told to dislike. Only NEW ids count (the first read is the baseline), and ids this device just handled
-     * itself in [dislikeCurrentSong] are left alone.
-     */
-    /**
      * Row 1906: a like of the song playing now (from anywhere: the stored song turns liked), and adding it to a list, downloading it
      * or playing it again ([iad1tya.echo.music.reco.SoftLikeLog.strong]), teach the model as two songs heard ([learnStrongSign]).
      */
@@ -9481,6 +9476,12 @@ class MusicService :
     private fun strongSignAllowed(): Boolean = !pauseListenHistoryHint && castConnectionHandler?.isCasting?.value != true &&
         !(::listenTogetherManager.isInitialized && listenTogetherManager.isInRoom && !listenTogetherManager.isHost)
 
+    /**
+     * A «No me gusta» that arrives from another device (library sync) must do what it does where it is given: drop the song from the
+     * queue and skip it if it is the one playing (row 552). Until now the dislike only reached the store, so the other device kept
+     * playing the song it was told to dislike. Only NEW ids count (the first read is the baseline), and ids this device just handled
+     * itself in [dislikeCurrentSong] are left alone.
+     */
     private fun watchSyncedDislikes() {
         scope.launch {
             var known: Set<String>? = null
@@ -9509,6 +9510,14 @@ class MusicService :
                     val skipCurrent = player.currentMediaItem?.mediaId in added && player.hasNextMediaItem() && manualDjPending == null
                     // Row 1906: «No me gusta» on the song playing now (another screen or device) teaches the model as two skips.
                     if (player.currentMediaItem?.mediaId in added) learnStrongSign(player.currentMediaItem?.mediaId, false, strongSignAllowed())
+                    // Row 1906 (fresh review): the skip that follows is the app's move, like dislikeCurrentSong's (never a song heard).
+                    if (skipCurrent) player.currentMediaItem?.mediaId?.let { id ->
+                        dislikeHandledHere.add(id)
+                        scope.launch {
+                            delay(5_000)
+                            dislikeHandledHere.remove(id)
+                        }
+                    }
                     if (skipCurrent) seekToNextSongManually()
                     Timber.tag(TAG).i("SYNCED_DISLIKE new=%d dropped=%d skippedCurrent=%b", added.size, dropped, skipCurrent)
                 }

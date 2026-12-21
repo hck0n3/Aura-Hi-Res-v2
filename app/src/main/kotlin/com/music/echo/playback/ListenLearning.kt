@@ -99,7 +99,7 @@ internal fun MusicService.learnListening(newItem: MediaItem?, reason: Int, allow
     s.currentUserFeatures = null
     s.strongTaught.clear()
     val started = newItem?.metadata
-    if (started != null && !s.currentSmart && !s.currentShuffled && allowed && !started.id.isLocalMediaId()) {
+    if (started != null && !s.currentSmart && !s.currentShuffled && !s.currentRequest && allowed && !started.id.isLocalMediaId()) {
         scope.launch {
             // Runs after this change is learned (the player thread), so the last song he heard is already the one before it.
             val x = runCatching { userSongFeatures(started, s.lastHeard) }.getOrNull()
@@ -196,7 +196,7 @@ internal fun MusicService.learnListening(newItem: MediaItem?, reason: Int, allow
  */
 internal fun MusicService.learnStrongSign(mediaId: String?, liked: Boolean, allowed: Boolean) {
     val s = listenLearning
-    if (!allowed || mediaId == null || s.current?.id != mediaId || s.currentShuffled) return
+    if (!allowed || mediaId == null || s.current?.id != mediaId || s.currentShuffled || s.currentRequest) return
     val x = s.currentLift?.features ?: s.currentUserFeatures ?: return
     if (!s.strongTaught.add(liked)) return
     scope.launch(Dispatchers.IO) { runCatching { QueueModel.learn(this@learnStrongSign, x, liked, STRONG_SIGN_WEIGHT) } }
