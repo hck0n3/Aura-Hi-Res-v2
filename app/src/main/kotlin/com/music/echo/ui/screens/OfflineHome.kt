@@ -211,6 +211,10 @@ fun DownloadedOnlyView(
         recentSongs.mapNotNull { availableById[it.id] }.take(RECENT_SHOWN)
     }
 
+    // Owner 2026-12-21 («lo del corazón me refiero a favoritos, no funciona cuando no hay conexión»): offline, Inicio and
+    // Biblioteca are this screen, which had no door to the liked songs. These are the liked ones that play with no network.
+    val likedOffline = remember(library) { library.allSongs.filter { it.song.liked } }
+
     // The portada's cover: the song playing when it plays offline, else the latest one played, else the first available.
     val portadaSong = remember(ui.playingId, recentOffline, library) {
         ui.playingId?.let { availableById[it] } ?: recentOffline.firstOrNull() ?: library.allSongs.firstOrNull()
@@ -227,6 +231,7 @@ fun DownloadedOnlyView(
         }
     }
 
+    val likedTitle = stringResource(R.string.liked)
     val downloadsTitle = stringResource(R.string.downloaded_songs)
     val cachedTitle = stringResource(R.string.cached_playlist)
     val exportedTitle = stringResource(R.string.action_exported)
@@ -254,6 +259,7 @@ fun DownloadedOnlyView(
         val paneInner = maxWidth - AuraSpacing.Gutter * 2
         val dial = dialPhone && !twoColumns
 
+        val likedRows = remember(likedOffline, columns) { likedOffline.chunked(columns) }
         val downloadedRows = remember(library.downloaded, columns) { library.downloaded.chunked(columns) }
         val cachedRows = remember(library.cached, columns) { library.cached.chunked(columns) }
         val exportedRows = remember(library.exported, columns) { library.exported.chunked(columns) }
@@ -385,6 +391,18 @@ fun DownloadedOnlyView(
                                         title = stringResource(R.string.shuffle),
                                         subtitle = stringResource(R.string.offline_tile_shuffle_hint),
                                         onClick = { ActionLog.tap(ActionId.OFFHOME_SHUFFLE); ui.playSongs(offlineQueueTitle, library.allSongs, 0, true) },
+                                    ),
+                                )
+                            }
+                            if (likedOffline.isNotEmpty()) {
+                                add(
+                                    OfflineTile(
+                                        icon = AuraIcons.HeartFilled,
+                                        title = likedTitle,
+                                        subtitle = pluralStringResource(
+                                            R.plurals.n_song, likedOffline.size, likedOffline.size,
+                                        ),
+                                        onClick = { ActionLog.tap(ActionId.OFFHOME_LIKED); ui.playSongs(likedTitle, likedOffline, 0, false) },
                                     ),
                                 )
                             }
@@ -533,6 +551,7 @@ fun DownloadedOnlyView(
                         }
                     }
 
+                    section("liked", likedTitle, likedOffline, likedRows)
                     section("downloaded", downloadsTitle, library.downloaded, downloadedRows)
                     section("cached", cachedTitle, library.cached, cachedRows)
                     section("exported", exportedTitle, library.exported, exportedRows)

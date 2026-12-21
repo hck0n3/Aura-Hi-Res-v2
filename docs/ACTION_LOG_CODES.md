@@ -1290,6 +1290,7 @@ Sale al tocar «Descargando» o «Eliminar descarga» en cualquier menú, cabece
 | `UI.OFFHOME.SHUFFLE` | «Aleatorio» (Inicio sin conexión) |
 | `UI.OFFHOME.DOWNLOADS` | «Mis descargas» (Inicio sin conexión) |
 | `UI.OFFHOME.STORAGE` | «Almacenamiento» (Inicio sin conexión) |
+| `UI.OFFHOME.LIKED` | «Canciones que me gustan» (Inicio sin conexión: reproduce las que suenan sin red) |
 | `UI.OFFHOME.ALBUM` | Abrir un álbum descargado |
 | `UI.OFFHOME.PLAYLIST` | Abrir una lista descargada |
 | `UI.OFFHOME.SONG` | Tocar una canción (Inicio sin conexión) |
