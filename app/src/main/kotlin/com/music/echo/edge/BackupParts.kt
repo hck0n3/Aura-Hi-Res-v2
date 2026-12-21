@@ -9,10 +9,9 @@ import java.nio.ByteBuffer
  *
  * A ZIP that fits in one copy is uploaded exactly as before (an older app restores it). A bigger one becomes [count] parts; each
  * plaintext starts with [MAGIC], the upload's random token (16 bytes) and a number (the head: how many parts; the others: their
- * index), then its slice of the ZIP. The head lives at the ordinary address, where the Worker numbers its copies; the other parts
- * live at addresses of THAT head's number ([tailSecret]), so no later upload ever pushes them out of the Worker's last-3 rotation.
- * They go up first and the head last; a failed upload deletes its own parts, and a restore tries the heads newest first. Pure:
- * unit-tested.
+ * index), then its slice of the ZIP. The head lives at the ordinary address; the other parts live at addresses of the upload's own
+ * token ([tailSecret]), so no other upload (a second tap, another paired phone) ever writes or deletes them. They go up first and the
+ * head last; a failed upload deletes its own parts, and a restore takes a head only with all its parts. Pure: unit-tested.
  */
 object BackupParts {
     const val MAGIC = "AURAP1"
@@ -25,8 +24,16 @@ object BackupParts {
     /** At most this many parts (chosen, not measured: about 230 MB, far past any real library); a bigger ZIP is «too-big». */
     const val MAX_PARTS = 10
 
-    /** The text whose [BackupCrypto.backupId] is the address of part [index] (1+) of the head the Worker numbered [headNumber]. */
-    fun tailSecret(secret: String, headNumber: Long, index: Int): String = "$secret#head$headNumber#part$index"
+    /** The text whose [BackupCrypto.backupId] is the address of part [index] (1+) of the upload with [token]: no other upload's. */
+    fun tailSecret(secret: String, token: ByteArray, index: Int): String = "$secret#parts-${hex(token)}#$index"
+
+    fun hex(bytes: ByteArray): String = bytes.joinToString("") { "%02x".format(it) }
+
+    /** [hex] read back; null when it is not a token. */
+    fun unhex(text: String): ByteArray? {
+        if (text.length != TOKEN_BYTES * 2) return null
+        return runCatching { ByteArray(TOKEN_BYTES) { text.substring(it * 2, it * 2 + 2).toInt(16).toByte() } }.getOrNull()
+    }
 
     /** How many parts a ZIP of [size] bytes needs: 1 = the old single copy, no header. */
     fun count(size: Long): Int = if (size <= CHUNK_BYTES) 1 else ((size + CHUNK_BYTES - 1) / CHUNK_BYTES).toInt()

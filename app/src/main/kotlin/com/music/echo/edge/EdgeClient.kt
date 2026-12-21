@@ -7,6 +7,7 @@ import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -180,8 +181,9 @@ object EdgeClient {
 
     /**
      * Encrypts [plain] with [secret] (see [BackupCrypto]) and stores it as the newest copy. Row 1832: a ZIP bigger than one copy goes
-     * up in parts ([BackupParts]): the tail parts first, at addresses of the number the head will get, then the head; an upload that
-     * fails deletes its own tail parts, and one that succeeds deletes those of the head that just left the Worker's last 3.
+     * up in parts ([BackupParts]): the tail parts first, at addresses of this upload's own random token (no other upload, here or on
+     * another device, can write or delete them), then the head. An upload that fails or is left deletes its own tail parts; one
+     * that succeeds deletes those of the heads this device made that left the Worker's last 3 ([PARTS_PREFS]).
      * Failure reasons: no-address, too-big, status-N.
      */
     suspend fun backupUpload(context: Context, secret: String, plain: java.io.File): Result<Int> = withContext(Dispatchers.IO) {
@@ -195,42 +197,37 @@ object EdgeClient {
             if (total == 1) {
                 // One copy, exactly as before: an older app restores it.
                 val bytes = BackupCrypto.encrypt(secret, plain.readBytes())
-                val code = putCopy(s.base, headId, bytes).first
+                val (code, n) = putCopy(s.base, headId, bytes)
                 Timber.tag(TAG).i("EDGE backup upload status=%d bytes=%d", code, bytes.size)
+                if (code == 200) dropRotatedParts(context, s.base, secret, headId, n, null)
                 return@withContext if (code == 200) Result.success(bytes.size) else Result.failure(IllegalStateException("status-$code"))
             }
-            val listed = listCopies(s.base, headId) ?: return@withContext Result.failure(IllegalStateException("status-list"))
-            val headNumber = (listed.maxOrNull() ?: 0L) + 1
             val token = ByteArray(BackupParts.TOKEN_BYTES).also { java.security.SecureRandom().nextBytes(it) }
-            val tailIds = (1 until total).map { BackupCrypto.backupId(BackupParts.tailSecret(secret, headNumber, it)) }
+            val tailIds = (1 until total).map { BackupCrypto.backupId(BackupParts.tailSecret(secret, token, it)) }
             var sent = 0
+            var headNumber: Long? = null
             val failure: String? = java.io.RandomAccessFile(plain, "r").use { raf ->
                 for (index in (1 until total) + 0) {
+                    // Left mid-upload (the screen closed): stop between parts, and the parts already up are deleted below.
+                    if (!isActive) return@use "cancelled"
                     val offset = index.toLong() * BackupParts.CHUNK_BYTES
                     val slice = ByteArray(minOf(BackupParts.CHUNK_BYTES.toLong(), size - offset).toInt())
                     raf.seek(offset)
                     raf.readFully(slice)
                     val bytes = BackupCrypto.encrypt(secret, BackupParts.frame(token, index, total, slice))
-                    val id = if (index == 0) headId else tailIds[index - 1].also { deleteCopies(s.base, it) }
-                    val (code, n) = putCopy(s.base, id, bytes)
+                    val (code, n) = putCopy(s.base, if (index == 0) headId else tailIds[index - 1], bytes)
                     Timber.tag(TAG).i("EDGE backup upload part=%d/%d status=%d bytes=%d", index, total, code, bytes.size)
                     if (code != 200) return@use "status-$code"
-                    // Another device's copy took this number in between: the parts here name a head that is not this one.
-                    if (index == 0 && n != null && n != headNumber) return@use "status-conflict"
+                    if (index == 0) headNumber = n
                     sent += bytes.size
                 }
                 null
             }
             if (failure != null) {
-                tailIds.forEach { deleteCopies(s.base, it) }
+                withContext(kotlinx.coroutines.NonCancellable) { tailIds.forEach { deleteCopies(s.base, it) } }
                 return@withContext Result.failure(IllegalStateException(failure))
             }
-            // The head that left the last 3 takes its parts with it (a head of one copy has none: the deletes find nothing).
-            if (headNumber > BACKUP_COPIES_KEPT) {
-                for (index in 1 until BackupParts.MAX_PARTS) {
-                    deleteCopies(s.base, BackupCrypto.backupId(BackupParts.tailSecret(secret, headNumber - BACKUP_COPIES_KEPT, index)))
-                }
-            }
+            dropRotatedParts(context, s.base, secret, headId, headNumber, BackupParts.hex(token) to total)
             Result.success(sent)
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
@@ -238,30 +235,53 @@ object EdgeClient {
         }
     }
 
+    /** Row 1832: which of this device's heads in parts are where, by head address and number: `<id>:<n>` → `<token hex>|<parts>`. */
+    private const val PARTS_PREFS = "aura_cloud_parts"
+
     /**
-     * The newest copy, decrypted into [out]. Row 1832: the heads are tried newest first, and a copy in parts is taken only when every
-     * part with its head's token is there. Failure reasons: no-address, no-backup, wrong-secret (or a damaged copy), status-N.
+     * Row 1832: after head [n] went up at [headId], remembers its parts ([parts] = token and count, null for a single copy) and deletes
+     * the tail parts of this device's heads numbered n-3 or lower (the Worker keeps the last 3). Best effort.
+     */
+    private fun dropRotatedParts(context: Context, base: String, secret: String, headId: String, n: Long?, parts: Pair<String, Int>?) {
+        if (n == null) return
+        val prefs = context.getSharedPreferences(PARTS_PREFS, Context.MODE_PRIVATE)
+        val edit = prefs.edit()
+        if (parts != null) edit.putString("$headId:$n", "${parts.first}|${parts.second}")
+        for ((key, value) in prefs.all) {
+            if (!key.startsWith("$headId:")) continue
+            val number = key.substringAfter(':').toLongOrNull() ?: continue
+            if (number > n - BACKUP_COPIES_KEPT) continue
+            val token = BackupParts.unhex((value as? String)?.substringBefore('|').orEmpty())
+            val count = (value as? String)?.substringAfter('|')?.toIntOrNull() ?: 0
+            if (token != null) {
+                for (index in 1 until count.coerceAtMost(BackupParts.MAX_PARTS)) {
+                    deleteCopies(base, BackupCrypto.backupId(BackupParts.tailSecret(secret, token, index)))
+                }
+            }
+            edit.remove(key)
+        }
+        edit.apply()
+    }
+
+    /**
+     * The newest copy, decrypted into [out]. Row 1832: a copy in parts is taken only when every part with its head's token is there;
+     * an older head is tried only when a part is truly missing (gone or of another upload), never after a network or server error.
+     * Failure reasons: no-address, no-backup, wrong-secret (or a damaged copy), status-N.
      */
     suspend fun backupDownload(context: Context, secret: String, out: java.io.File): Result<Unit> = withContext(Dispatchers.IO) {
         val s = settings(context)
         if (!s.enabled || s.base.isBlank()) return@withContext Result.failure(IllegalStateException("no-address"))
         try {
             val headId = BackupCrypto.backupId(secret)
-            // An older Worker without a usable list: the newest copy, as before.
-            val numbers: List<Long?> = listCopies(s.base, headId)?.takeIf { it.isNotEmpty() } ?: listOf(null)
+            val numbers = listCopies(s.base, headId) ?: return@withContext Result.failure(IllegalStateException("status-list"))
+            if (numbers.isEmpty()) return@withContext Result.failure(IllegalStateException("no-backup"))
             var lastFailure = "no-backup"
             for (n in numbers) {
                 val (code, raw) = getCopy(s.base, headId, n)
                 if (code == 404) continue
-                if (code != 200 || raw == null) {
-                    lastFailure = if (code == 200) "too-big" else "status-$code"
-                    continue
-                }
-                val plain = BackupCrypto.decrypt(secret, raw)
-                if (plain == null) {
-                    lastFailure = "wrong-secret"
-                    continue
-                }
+                if (code != 200) return@withContext Result.failure(IllegalStateException("status-$code"))
+                if (raw == null) return@withContext Result.failure(IllegalStateException("too-big"))
+                val plain = BackupCrypto.decrypt(secret, raw) ?: return@withContext Result.failure(IllegalStateException("wrong-secret"))
                 val head = BackupParts.parse(plain)
                 if (head == null) {
                     out.writeBytes(plain)
@@ -269,14 +289,13 @@ object EdgeClient {
                     return@withContext Result.success(Unit)
                 }
                 val total = head.number
-                if (n == null || total < 2 || total > BackupParts.MAX_PARTS) {
-                    lastFailure = "wrong-secret"
-                    continue
-                }
+                if (total < 2 || total > BackupParts.MAX_PARTS) return@withContext Result.failure(IllegalStateException("wrong-secret"))
+                var serverError: Int? = null
                 val complete = java.io.FileOutputStream(out).use { sink ->
                     sink.write(head.slice)
                     (1 until total).all { index ->
-                        val (partCode, partRaw) = getCopy(s.base, BackupCrypto.backupId(BackupParts.tailSecret(secret, n, index)), null)
+                        val (partCode, partRaw) = getCopy(s.base, BackupCrypto.backupId(BackupParts.tailSecret(secret, head.token, index)), null)
+                        if (partCode != 200 && partCode != 404) serverError = partCode
                         val part = if (partCode == 200 && partRaw != null) BackupCrypto.decrypt(secret, partRaw)?.let(BackupParts::parse) else null
                         if (part != null && BackupParts.belongs(part, head.token, index)) {
                             sink.write(part.slice)
@@ -289,6 +308,10 @@ object EdgeClient {
                 if (complete) {
                     Timber.tag(TAG).i("EDGE backup download ok parts=%d bytes=%d", total, out.length())
                     return@withContext Result.success(Unit)
+                }
+                serverError?.let {
+                    out.delete()
+                    return@withContext Result.failure(IllegalStateException("status-$it"))
                 }
                 Timber.tag(TAG).w("EDGE backup download: a copy in parts is incomplete, trying an older one")
                 lastFailure = "wrong-secret"

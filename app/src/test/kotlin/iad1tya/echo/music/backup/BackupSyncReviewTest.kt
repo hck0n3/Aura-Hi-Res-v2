@@ -127,9 +127,15 @@ class BackupSyncReviewTest {
         assertEquals(3, BackupParts.count(BackupParts.CHUNK_BYTES * 3L))
         // a part with its header and the encryption still fits one Worker copy (24 MB, the app's own check keeps 1 KB aside)
         assertTrue(BackupParts.HEADER_BYTES + BackupParts.CHUNK_BYTES + 50 <= 24 * 1024 * 1024 - 1024)
-        // each head number has its own tail addresses, so a later upload never rotates out the parts of the head a restore needs
-        assertTrue(BackupCrypto.backupId(BackupParts.tailSecret("s", 4, 1)) != BackupCrypto.backupId("s"))
-        assertTrue(BackupCrypto.backupId(BackupParts.tailSecret("s", 4, 1)) != BackupCrypto.backupId(BackupParts.tailSecret("s", 5, 1)))
+        // each upload's token has its own tail addresses: no other upload (a second tap, another phone) writes or deletes them
+        val a = ByteArray(BackupParts.TOKEN_BYTES) { 1 }
+        val b = ByteArray(BackupParts.TOKEN_BYTES) { 2 }
+        assertTrue(BackupCrypto.backupId(BackupParts.tailSecret("s", a, 1)) != BackupCrypto.backupId("s"))
+        assertTrue(BackupCrypto.backupId(BackupParts.tailSecret("s", a, 1)) != BackupCrypto.backupId(BackupParts.tailSecret("s", b, 1)))
+        assertArrayEquals(a, BackupParts.unhex(BackupParts.hex(a)))
+        val signed = ByteArray(BackupParts.TOKEN_BYTES) { (-it - 1).toByte() }
+        assertArrayEquals("negative bytes too", signed, BackupParts.unhex(BackupParts.hex(signed)))
+        assertNull(BackupParts.unhex("zz"))
     }
 
     @Test
@@ -156,17 +162,20 @@ class BackupSyncReviewTest {
     }
 
     @Test
-    fun `row 1832 - the head goes up last, a failed upload deletes its parts, a restore tries older heads`() {
+    fun `row 1832 - the head goes up last, a failed upload deletes its parts, a restore falls back only on a missing part`() {
         val client = main("edge/EdgeClient.kt")
         val upload = client.substringAfter("suspend fun backupUpload(").substringBefore("suspend fun backupDownload(")
         assertTrue(upload.contains("for (index in (1 until total) + 0) {"))
         assertTrue("the same key as the download", upload.contains("val bytes = BackupCrypto.encrypt(secret, BackupParts.frame(token, index, total, slice))"))
         assertTrue(upload.contains("tailIds.forEach { deleteCopies(s.base, it) }"))
-        assertTrue(upload.contains("if (index == 0 && n != null && n != headNumber) return@use \"status-conflict\""))
+        assertTrue(upload.contains("if (!isActive) return@use \"cancelled\""))
+        assertTrue("its parts live at its own token's addresses", upload.contains("BackupParts.tailSecret(secret, token, it)"))
         val download = client.substringAfter("suspend fun backupDownload(").substringBefore("/** PUT one encrypted copy")
         assertTrue(download.contains("BackupCrypto.decrypt(secret, partRaw)"))
         assertFalse(download.contains("decrypt(BackupParts"))
         assertTrue(download.contains("for (n in numbers) {"))
+        assertTrue("a server error is reported, not an older copy restored", download.contains("if (code != 200) return@withContext Result.failure(IllegalStateException(\"status-\$code\"))"))
+        assertTrue(download.contains("if (partCode != 200 && partCode != 404) serverError = partCode"))
         assertTrue(client.contains("if (total > BackupParts.MAX_PARTS) return@withContext Result.failure(IllegalStateException(\"too-big\"))"))
     }
 }
