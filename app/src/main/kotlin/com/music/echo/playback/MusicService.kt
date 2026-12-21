@@ -10705,6 +10705,7 @@ class MusicService :
 
     override fun onIsPlayingChanged(isPlaying: Boolean) {
         updateBitPerfectPlayback() // row 902
+        if (isPlaying) ageGatePrompt.value = null // owner 2026-12-21: the age-gated song plays after all, nothing to ask
         // A rebuilt video→audio exit has finished the moment audio is audible again (soft exits log themselves).
         if (isPlaying) swapLogDone("video->audio", "rebuild")
         val autoConnected = isAndroidAutoControllerConnected()
@@ -12251,7 +12252,9 @@ class MusicService :
                 // the song is hidden from lists and never queued again. Pending until another song plays
                 // (UnavailableRegistry), and never while the resolver itself sees an identity-shaped streak.
                 if (PlaybackErrorClassifier.isContentLevelNoStream(error) &&
-                    !iad1tya.echo.music.utils.YTPlayerUtils.identityRejections.isIdentityShaped
+                    !iad1tya.echo.music.utils.YTPlayerUtils.identityRejections.isIdentityShaped &&
+                    // Owner 2026-12-21: an age gate is not a dead song, so it is never hidden from lists.
+                    !isAgeGateReason(PlaybackErrorClassifier.noStreamReason(error))
                 ) {
                     iad1tya.echo.music.utils.UnavailableSongs.recordFailure(mediaId)
                 }

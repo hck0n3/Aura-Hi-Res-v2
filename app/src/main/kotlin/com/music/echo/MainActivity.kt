@@ -3456,9 +3456,7 @@ class MainActivity : ComponentActivity() {
                                         androidx.compose.material3.TextButton(onClick = {
                                             ActionLog.tap(ActionId.MAIN_AGE_GATE_SKIP)
                                             close()
-                                            pc.player.seekToNext()
-                                            pc.player.prepare()
-                                            pc.player.play()
+                                            pc.seekToNext()
                                         }) { Text(stringResource(R.string.age_gate_prompt_skip)) }
                                         androidx.compose.material3.TextButton(onClick = {
                                             ActionLog.tap(ActionId.MAIN_AGE_GATE_RETRY)
