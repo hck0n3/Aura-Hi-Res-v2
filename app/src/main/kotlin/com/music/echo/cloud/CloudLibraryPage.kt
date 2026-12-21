@@ -31,7 +31,7 @@ data class CloudLibraryStats(
             val files = state.files
             fun norm(text: String?) = text?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
             val albums = files.mapNotNullTo(HashSet()) { f ->
-                norm(f.tags?.album)?.let { album -> album to (norm(f.tags?.albumArtist) ?: norm(f.tags?.artist)) }
+                norm(f.tags?.album ?: f.web?.album)?.let { album -> album to (norm(f.tags?.albumArtist) ?: norm(f.tags?.artist)) }
             }
             val artists = files.mapNotNullTo(HashSet()) { norm(it.tags?.albumArtist) ?: norm(it.tags?.artist) }
             return CloudLibraryStats(
@@ -39,7 +39,7 @@ data class CloudLibraryStats(
                 albums = albums.size,
                 artists = artists.size,
                 bytes = files.sumOf { it.size.coerceAtLeast(0L) },
-                withCovers = files.count { it.art != null },
+                withCovers = files.count { it.art != null || it.web?.cover != null },
                 indexed = state.lastIndexAtMs > 0L,
             )
         }

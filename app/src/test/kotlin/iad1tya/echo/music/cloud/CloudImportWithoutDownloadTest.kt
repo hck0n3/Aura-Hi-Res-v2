@@ -78,7 +78,8 @@ class CloudImportWithoutDownloadTest {
         assertEquals(sequential.completeFolders, parallel.completeFolders)
         assertEquals(4, parallel.foldersListed)
         assertTrue("fewer round trips", waves < 4)
-        assertEquals(mapOf("A" to "A/Cover.JPG", "B" to "B/front.webp"), parallel.folderArt)
+        // Owner 2026-12-21: any picture of a folder counts after the usual names (A/Sub's «huge.jpg»; its too-big cover.png never).
+        assertEquals(mapOf("A" to "A/Cover.JPG", "A/Sub" to "A/Sub/huge.jpg", "B" to "B/front.webp"), parallel.folderArt)
         // A failed listing in a wave still leaves its root incomplete.
         val broken = CloudFolderWalk.walk(listOf(""), list, parallelism = 4, listWave = { dirs ->
             dirs.map { if (it == "B") kotlin.Result.failure(IllegalStateException("x")) else kotlin.Result.success(list(it)) }
@@ -87,7 +88,11 @@ class CloudImportWithoutDownloadTest {
         assertEquals(1, broken.failedListings)
         assertEquals(0, CloudIndexPolicy.folderArtRank("cover.jpg"))
         assertNull(CloudIndexPolicy.folderArtRank("cover.txt"))
-        assertNull(CloudIndexPolicy.folderArtRank("random.jpg"))
+        assertTrue(CloudIndexPolicy.folderArtRank("Album Name.jpg")!! > CloudIndexPolicy.folderArtRank("Album Name - Cover.jpg")!!)
+        assertTrue(CloudIndexPolicy.folderArtRank("Album Name - Cover.jpg")!! > CloudIndexPolicy.folderArtRank("albumartlarge.jpg")!!)
+        for (notFront in listOf("back.jpg", "CD1.jpg", "Disc 2.png", "booklet-01.jpg", "inlay.jpg", "artist.jpg")) {
+            assertNull(notFront, CloudIndexPolicy.folderArtRank(notFront))
+        }
     }
 
     @Test

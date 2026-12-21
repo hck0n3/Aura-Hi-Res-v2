@@ -7834,3 +7834,17 @@ Mismas funciones, mismos textos y mismas acciones (mismos códigos `UI.CLOUD.*` 
   **«Sincronizar»** (solo con carpetas elegidas, como antes) y **«Nube (OneDrive y Dropbox)»** (abre Ajustes ▸ Nube, como
   antes). Las canciones y los álbumes de la nube muestran ahora su portada (la que lleva el archivo, o la `cover.jpg` /
   `folder.jpg` de su carpeta).
+
+## Anexo 2026-12-21 (2): portadas de internet y «Compartir» de la música de la nube — orden del dueño (no se quitó ni se ocultó nada)
+
+- **Portadas y datos que faltan** (`cloud/CloudWebLookup.kt`, `cloud/CloudLibraryIndexer.kt`): una canción de la nube SIN
+  portada en su archivo ni en su carpeta (ahora vale cualquier imagen de la carpeta, después de cover/folder/front…; nunca
+  una contraportada, un CD, un libreto ni una foto de artista) recibe, al importar o sincronizar con Wi-Fi, la portada de su
+  álbum (1000×1000) o, si el álbum no se sabe seguro, la foto de su artista; y el álbum y el año si su archivo no los trae.
+  Solo coincidencias seguras de artista y álbum o título. El progreso de la importación muestra un paso más:
+  **«Buscando en internet las portadas que faltan: N de M»**.
+- **«Compartir» en una canción de la nube** (reproductor: botón de la fila de abajo y fila del menú «Más»; menú de la
+  canción: rejilla): antes no se ofrecía (fila 893). Ahora aparece y manda el ARCHIVO de la canción por el menú de compartir
+  del teléfono (WhatsApp, Telegram, correo…), con el aviso **«Preparando la canción para compartir…»** mientras lo trae
+  (de lo descargado o escuchado entero si está en el móvil; si no, de la nube) y **«No se pudo traer la canción de tu nube
+  para compartirla»** si falla. Nunca un enlace.

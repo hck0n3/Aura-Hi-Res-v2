@@ -821,6 +821,9 @@
     <string name="cloud_import_listing">Buscando tu música… %1$d carpetas · %2$d canciones</string>
     <string name="cloud_import_reading">Leyendo títulos y portadas: %1$d de %2$d</string>
     <string name="cloud_import_saving">Guardando tu biblioteca…</string>
+    <string name="cloud_import_online">Buscando en internet las portadas que faltan: %1$d de %2$d</string>
+    <string name="cloud_share_preparing">Preparando la canción para compartir…</string>
+    <string name="cloud_share_failed">No se pudo traer la canción de tu nube para compartirla</string>
     <string name="cloud_import_no_download">Importar no descarga nada: solo se leen los títulos y las portadas. Cada canción suena en streaming en cuanto la tocas.</string>
     <string name="artist_source_phone">En tu móvil</string>
     <string name="artist_source_cloud">En tu nube</string>
