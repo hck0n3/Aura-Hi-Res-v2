@@ -337,6 +337,21 @@ class SuggestionFitTest {
         assertTrue(fit.contains("userFaith = runCatching { UserFaith.snapshot(context) }.getOrDefault(emptyMap()),"))
     }
 
+    /** Owner 2026-12-21: a song whose title says the list's style is still off in a known other language. */
+    @Test
+    fun `a song that says the list's style in its title is off in a known other language`() {
+        val list = listOf(
+            "Salsa eres todo para mí", "Salsa quiero estar contigo", "Salsa cuán grande es él", "Eres todo para mí en salsa", "Quiero estar contigo en salsa",
+        ).mapIndexed { i, t -> e(t, "A$i") }
+        val profile = SuggestionFit.profileOf(list, emptyMap())
+        assertEquals(setOf("salsa"), profile.target.styles)
+        assertEquals(TitleLanguage.ES, profile.target.language)
+        assertFalse(SuggestionFit.fits(profile, e("I Will Always Love You salsa", "Z")))
+        assertEquals(StyleContinuity.Verdict.MATCH, SuggestionFit.verdictOf(profile, e("Salsa quiero estar contigo", "Z")))
+        assertEquals("unknown language says nothing", StyleContinuity.Verdict.MATCH, SuggestionFit.verdictOf(profile, e("Salsa", "Z")))
+        assertEquals("one title word is not enough", StyleContinuity.Verdict.MATCH, SuggestionFit.verdictOf(profile, e("Salsa dos", "Z")))
+    }
+
     /** Owner 2026-12-21 (chose «Solo las que encajan seguro»): what the backfills of «Mejorar lista» take. */
     @Test
     fun `a backfill song must be known to fit, and in a Christian list known to be Christian`() {
@@ -444,7 +459,11 @@ class SuggestionFitTest {
         val s = File(root, "app/src/main/kotlin/com/music/echo/viewmodels/LocalPlaylistViewModel.kt").readText()
         assertTrue(s.indexOf("SuggestionFit.order(") in 1 until s.indexOf("for (id in fittedForPicking)"))
         // Row 586 + owner 2026-12-10: with an active profile, misfits are left out entirely (no secular/misfit fallback).
-        assertTrue(s.contains("val fittedForPicking = if (profileActive) fittingOnly else fitted"))
+        // Owner 2026-12-21: the picks are only the songs known to fit once there are enough of them for the footer.
+        assertTrue(s.contains("val fittedForPicking = if (profileActive) sureOnly else fitted"))
+        assertTrue(s.contains("}.takeIf { sure -> pickable(sure.filter { freshGroup?.contains(it) != false }) >= FOOTER_SUGGESTIONS } ?: fittingOnly"))
+        assertTrue(s.contains("lastComputeRelatednessCount = minOf(limit, pickable(if (profileActive) fittingOnly else fitted))"))
+        assertTrue(s.contains("?.let { iad1tya.echo.music.reco.SuggestionFit.surelyFits(fitProfile, it) } == true"))
         assertTrue(s.contains("fitsPlaylist(it)"))
         assertFalse(Regex("""SUGGEST_FIT[^\n]*(title|artist\b)""").containsMatchIn(s))
     }
