@@ -285,17 +285,22 @@ object RingtoneHelper {
         playerCache: Cache?,
         onProgress: (Float, String) -> Unit,
     ): Boolean = withContext(Dispatchers.IO) {
-        val hit = fullyCachedLength(downloadCache, mediaId)?.let { downloadCache!! to it }
-            ?: fullyCachedLength(playerCache, mediaId)?.let { playerCache!! to it }
+        // The listen cache keys a YouTube stream `yt-stream-<id>-<itag>`, not the mediaId (owner 2026-12-21 review): a song
+        // listened to the end was never found here and the ringtone downloaded it again. Same candidates as the waveform.
+        val listenKeys = playerCache?.let { pc ->
+            iad1tya.echo.music.playback.waveseek.WaveSeekDecoder.cacheKeyCandidates(mediaId, runCatching { pc.keys }.getOrDefault(emptySet()))
+        }.orEmpty()
+        val hit = fullyCachedLength(downloadCache, mediaId)?.let { Triple(downloadCache!!, mediaId, it) }
+            ?: listenKeys.firstNotNullOfOrNull { key -> fullyCachedLength(playerCache, key)?.let { Triple(playerCache!!, key, it) } }
             ?: return@withContext false
-        val (cache, length) = hit
+        val (cache, cacheKey, length) = hit
 
         val dataSource = CacheDataSource(cache, /* upstream = */ null, /* flags = */ 0)
         try {
             dataSource.open(
                 DataSpec.Builder()
                     .setUri(Uri.parse("aura-cache://$mediaId")) // placeholder; cache reads resolve by key
-                    .setKey(mediaId)
+                    .setKey(cacheKey)
                     .setPosition(0)
                     .setLength(length)
                     .build()
