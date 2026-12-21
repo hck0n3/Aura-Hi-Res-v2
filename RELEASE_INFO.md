@@ -10,7 +10,7 @@ Sobre la 2.0.78. Se instala encima, sin desinstalar nada, y conserva tus datos y
 - 4. **Saltos que no son tuyos no cuentan:** Aura ya no aparta un artista por saltos que no hiciste tú (historial en pausa, modo invitado, Cast o cuando la propia app pasa la canción).
 - 5. **Suscribirse más fácil:** «Suscribirme», también desde Ajustes ▸ Suscripción Pro, te lleva directo a la página de pago, sin pantallas intermedias.
 - 6. **Animaciones al volver atrás:** el gesto de atrás vuelve a deslizar la pantalla con suavidad, como antes, en vez de encogerla.
-- 7. **«Pedir música» entiende más:** temas como «canciones de cuna» o «música de adoración» ya no se toman por un artista, «música para orar» o «himnos antiguos» piden solo música cristiana, «las más famosas de X» se queda con ese artista, y entiende «lo más escuchado», «rock clásico», «merengue viejito» y momentos como orar o el día de las madres.
+- 7. **«Pedir música» entiende más:** temas como «canciones de cuna» o «música de adoración» ya no se toman por un artista, «música para orar» o «himnos antiguos» piden solo música cristiana, «las más famosas de X» se queda con ese artista, y entiende «lo más escuchado», «rock clásico», «merengue viejito» y momentos como orar o el día de las madres; y «canciones de Jesús Navarro» pone a ese cantante, no música cristiana.
 - 8. **Transición DJ más natural:** elige el efecto según si las dos canciones encajan de ritmo, entra al empezar una frase musical, no repite los últimos efectos aunque cierres la app, y lo que aprende de cada canción va en la copia de seguridad.
 
 ## Beta 3
