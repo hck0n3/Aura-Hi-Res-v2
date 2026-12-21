@@ -115,4 +115,14 @@ class UploadedVideoMatchTest {
         val withGuest = video("Alex Campos - Conocerte Más (feat. Marcos Witt)", "Someone", 193)
         assertEquals(withGuest, UploadedVideoMatch.pick("Conocerte Más (feat. Marcos Witt)", listOf("Alex Campos", "Marcos Witt"), null, 192_040, listOf(withGuest)))
     }
+
+    @Test
+    fun `a song of a live album takes the live upload, never the studio one`() {
+        // Owner 2026-12-21: «si trae de Apple Music los en vivo, que los traiga en vivo… y no las versiones estudio».
+        val studio = video("Tu Fidelidad", "Artista", 300)
+        val live = video("Tu Fidelidad (En Vivo)", "Artista", 300)
+        assertNull(UploadedVideoMatch.pick("Tu Fidelidad", listOf("Artista"), "Noche de Gloria (En Vivo)", 300_000, listOf(studio)))
+        assertEquals(live, UploadedVideoMatch.pick("Tu Fidelidad", listOf("Artista"), "Noche de Gloria (En Vivo)", 300_000, listOf(studio, live)))
+        assertEquals(studio, UploadedVideoMatch.pick("Tu Fidelidad", listOf("Artista"), "Mi Álbum", 300_000, listOf(studio, live)))
+    }
 }

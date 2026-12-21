@@ -6,6 +6,7 @@ import com.aura.migration.resolver.RecordingMatcher
 import com.aura.migration.resolver.Scorer
 import com.aura.migration.resolver.Similarity
 import com.aura.migration.resolver.TextNormalizer
+import iad1tya.echo.music.reco.LiveVersion
 import kotlin.math.abs
 
 /**
@@ -32,6 +33,8 @@ object SpotifyTrackMatcher {
 
     private class Scored<T>(
         val item: T,
+        /** Both live or both studio ([sameLiveness]): only then may this candidate be taken. */
+        val sameKind: Boolean,
         val candidate: YtmCandidate,
         val score: Float,
         val title: String,
@@ -46,15 +49,52 @@ object SpotifyTrackMatcher {
         val artists = source.artists.filter { artistKey(it).isNotEmpty() }
         if (artists.isEmpty()) return null
 
-        val ranked = candidates.mapNotNull { (item, candidate) -> evaluate(source, title, artists, item, candidate) }
+        // Owner 2026-12-21: every candidate counts for the margin below; only one as live (or studio) as [source] may be taken.
+        val scored = candidates.mapNotNull { (item, candidate) ->
+            val sameKind = sameLiveness(source.title, source.album, candidate.title, candidate.album)
+            evaluate(source, title, artists, item, candidate.copy(title = alignLive(source.title, source.album, candidate.title, candidate.album)), sameKind)
+        }
             .sortedByDescending { it.score }
+        val ranked = scored.filter { it.sameKind }
         val best = ranked.firstOrNull { RecordingMatcher.accepts(source, it.candidate) } ?: return null
         if (best.score < Scorer.ACCEPT) return null
         // The same recording uploaded twice (album + single) is not ambiguity: either one is the user's song.
-        val runnerUp = ranked.firstOrNull { it !== best && !sameRecording(best, it) }
+        val runnerUp = scored.firstOrNull { it !== best && !sameRecording(best, it) }
         if (runnerUp != null && best.score - runnerUp.score < Scorer.MARGIN) return null
         return best.item
     }
+
+    /**
+     * Owner 2026-12-21 («si trae de Apple Music los en vivo, que los traiga en vivo a YouTube y no las versiones estudio»): whether two
+     * songs are both live or both studio recordings, each read from its title or its album ([LiveVersion.isLive]) — «Tu Fidelidad» on
+     * «… (En Vivo)» is live, and the studio «Tu Fidelidad» is never it.
+     */
+    fun sameLiveness(title: String, album: String?, otherTitle: String, otherAlbum: String?): Boolean =
+        LiveVersion.isLive(title, album) == LiveVersion.isLive(otherTitle, otherAlbum)
+
+    /**
+     * [candidateTitle] as compared with the song [title] for one live recording: when both are live ([sameLiveness]) but only one title
+     * says so (the other's album does), the candidate's title takes the song's wording — its live part («(En Vivo)», «- Live at …») added
+     * or taken away — so neither the version checks nor the title words count an album's wording against it. Any other pair: as it is.
+     */
+    internal fun alignLive(title: String, album: String?, candidateTitle: String, candidateAlbum: String?): String {
+        if (!LiveVersion.isLive(title, album) || !LiveVersion.isLive(candidateTitle, candidateAlbum)) return candidateTitle
+        val marked = LiveVersion.isLiveText(title)
+        val candidateMarked = LiveVersion.isLiveText(candidateTitle)
+        return when {
+            marked && !candidateMarked -> livePart(title)?.let { "$candidateTitle $it" } ?: candidateTitle
+            !marked && candidateMarked -> livePart(candidateTitle)?.let { candidateTitle.replace(it, " ").trim() } ?: candidateTitle
+            else -> candidateTitle
+        }
+    }
+
+    private val BRACKETED = Regex("""[(\[][^)\]]*[)\]]""")
+    private val DASH_TAIL = Regex("""\s[-–—]\s[^-–—]*$""")
+
+    /** The part of [title] that says it is live: a bracket («(En Vivo)», «[Live]») or the last dash part («- Live at Wembley»). */
+    internal fun livePart(title: String): String? =
+        BRACKETED.findAll(title).map { it.value }.firstOrNull { LiveVersion.isLiveText(it) }
+            ?: DASH_TAIL.find(title)?.value?.takeIf { LiveVersion.isLiveText("x$it") }?.trim()
 
     private fun <T> evaluate(
         source: SourceTrack,
@@ -62,6 +102,7 @@ object SpotifyTrackMatcher {
         artists: List<String>,
         item: T,
         candidate: YtmCandidate,
+        sameKind: Boolean,
     ): Scored<T>? {
         val candidateTitle = TextNormalizer.normalize(candidate.title)
         if (candidateTitle.isEmpty()) return null
@@ -84,7 +125,7 @@ object SpotifyTrackMatcher {
             source.copy(artists = listOf(sourceArtist)),
             candidate.copy(artists = listOf(candidateArtist)),
         )
-        return Scored(item, candidate, score, candidateTitle, artistKey(candidateArtist), candidate.durationMs)
+        return Scored(item, sameKind, candidate, score, candidateTitle, artistKey(candidateArtist), candidate.durationMs)
     }
 
     /**

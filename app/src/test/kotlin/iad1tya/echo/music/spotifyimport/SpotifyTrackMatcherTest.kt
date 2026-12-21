@@ -227,4 +227,45 @@ class SpotifyTrackMatcherTest {
             ),
         )
     }
+
+    // Owner 2026-12-21: «si trae de Apple Music los en vivo, que los traiga en vivo a YouTube y no las versiones estudio».
+
+    private fun onAlbum(title: String, album: String?, durationMs: Long = 300_000L) =
+        SourceTrack(title = title, artists = listOf("Artista"), album = album, durationMs = durationMs)
+
+    private fun candOn(id: String, title: String, album: String?, durationMs: Long = 300_000L) =
+        id to YtmCandidate(videoId = id, title = title, artists = listOf("Artista"), album = album, durationMs = durationMs)
+
+    @Test
+    fun `a song of a live album whose title does not say so takes the live recording, not the studio one`() {
+        val source = onAlbum("Tu Fidelidad", "Noche de Gloria (En Vivo)")
+        assertEquals(
+            "live",
+            SpotifyTrackMatcher.pick(source, listOf(candOn("studio", "Tu Fidelidad", "Tu Fidelidad"), candOn("live", "Tu Fidelidad", "Noche de Gloria (En Vivo)"))),
+        )
+        assertEquals("titled live", SpotifyTrackMatcher.pick(source, listOf(candOn("titled live", "Tu Fidelidad (En Vivo)", null))))
+        assertNull("the studio song alone is no match", SpotifyTrackMatcher.pick(source, listOf(candOn("studio", "Tu Fidelidad", "Tu Fidelidad"))))
+    }
+
+    @Test
+    fun `a studio song never takes a live album's recording, and studio stays studio`() {
+        val studio = onAlbum("Tu Fidelidad", "Tu Fidelidad")
+        assertNull(SpotifyTrackMatcher.pick(studio, listOf(candOn("live", "Tu Fidelidad", "Noche de Gloria (En Vivo)"))))
+        assertEquals("studio", SpotifyTrackMatcher.pick(studio, listOf(candOn("studio", "Tu Fidelidad", "Tu Fidelidad"))))
+        assertEquals("no album", SpotifyTrackMatcher.pick(onAlbum("Tu Fidelidad", null), listOf(candOn("no album", "Tu Fidelidad", null))))
+    }
+
+    @Test
+    fun `a candidate's live words follow the song's only when both are live`() {
+        assertEquals("Tu Fidelidad", SpotifyTrackMatcher.alignLive("Tu Fidelidad", "Noche (En Vivo)", "Tu Fidelidad (En Vivo)", null))
+        assertEquals("Eres - Live at Wembley", SpotifyTrackMatcher.alignLive("Eres - Live at Wembley", null, "Eres", "Live at Wembley"))
+        assertEquals("Eres (En Vivo)", SpotifyTrackMatcher.alignLive("Eres", "Eres", "Eres (En Vivo)", null))
+    }
+
+    @Test
+    fun `a kept match is used only while it is the same kind of recording`() {
+        assertEquals(false, SpotifyTrackMatcher.sameLiveness("Tu Fidelidad", "Noche de Gloria (En Vivo)", "Tu Fidelidad", "Tu Fidelidad"))
+        assertEquals(true, SpotifyTrackMatcher.sameLiveness("Tu Fidelidad", "Noche de Gloria (En Vivo)", "Tu Fidelidad (En Vivo)", null))
+        assertEquals(true, SpotifyTrackMatcher.sameLiveness("Tu Fidelidad", "Tu Fidelidad", "Tu Fidelidad", null))
+    }
 }
