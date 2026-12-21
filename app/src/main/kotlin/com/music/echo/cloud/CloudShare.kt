@@ -1,5 +1,6 @@
 package iad1tya.echo.music.cloud
 
+import android.app.ActivityManager
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
@@ -34,9 +35,12 @@ import timber.log.Timber
  * never a link (row 893 still holds: a cloud song has no catalogue link).
  *
  * The file is taken from what is already on the phone when it is whole there (a download, or a complete copy in the listen
- * cache: no network), else from the cloud through the same local, read-only serve as playback ([CloudPlayback.cacheChain]),
+ * cache: no network, [CloudPlayback.cacheChain]), else straight from the cloud through the same local, read-only serve as
+ * playback ([CloudLoopbackDataSource], not through the listen cache: a song playing meanwhile keeps its own cache writes),
  * into `cacheDir/shared_audio/` under its own file name; only the last shared file is kept there. It runs in this object's
- * own scope, so closing the menu does not stop it. One at a time.
+ * own scope, so closing the menu does not stop it. One at a time. Android lets the app open the share sheet only while it is
+ * on screen: when the file is ready with the app in the background, it is kept and the next «Compartir» of that song opens
+ * the sheet at once.
  *
  * Logs: the outcome only (rule 4) — never a path, a file name or a title.
  */
@@ -58,19 +62,29 @@ object CloudShare {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val busy = AtomicBoolean(false)
 
+    /** The song whose file is ready in [DIR] (shared or waiting for the app to come back), with that file and its type. */
+    @Volatile
+    private var ready: Triple<String, File, String>? = null
+
     /** Prepares the file of cloud song [songId] and opens the share sheet. Call from the UI; returns at once. */
     fun share(context: Context, songId: String) {
         val app = context.applicationContext
-        if (!busy.compareAndSet(false, true)) return
+        ready?.takeIf { it.first == songId && it.second.isFile }?.let {
+            open(app, it.second, it.third)
+            return
+        }
+        // A second tap while the file is on its way: said again, not started twice.
         Toast.makeText(app, R.string.cloud_share_preparing, Toast.LENGTH_SHORT).show()
+        if (!busy.compareAndSet(false, true)) return
         scope.launch {
             try {
                 val prepared = prepare(app, songId)
+                ready = prepared?.let { Triple(songId, it.first, it.second) }
                 withContext(Dispatchers.Main) {
-                    if (prepared == null) {
-                        Toast.makeText(app, R.string.cloud_share_failed, Toast.LENGTH_LONG).show()
-                    } else {
-                        open(app, prepared.first, prepared.second)
+                    when {
+                        prepared == null -> Toast.makeText(app, R.string.cloud_share_failed, Toast.LENGTH_LONG).show()
+                        onScreen() -> open(app, prepared.first, prepared.second)
+                        else -> Toast.makeText(app, R.string.cloud_share_ready, Toast.LENGTH_LONG).show()
                     }
                 }
             } finally {
@@ -83,6 +97,7 @@ object CloudShare {
     private suspend fun prepare(context: Context, songId: String): Pair<File, String>? {
         val record = CloudLibraryStore.read(context).files.firstOrNull { it.id == songId } ?: return null
         val dir = File(context.cacheDir, DIR)
+        ready = null
         dir.listFiles()?.forEach { it.delete() }
         if (!dir.isDirectory && !dir.mkdirs()) return null
         val name = record.fileName.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_").trim().ifEmpty { "song" }
@@ -102,7 +117,11 @@ object CloudShare {
                     else -> return null
                 }
             }
-            val source = CloudPlayback.cacheChain(downloads, listen).createDataSource()
+            val source = if (onPhone) {
+                CloudPlayback.cacheChain(downloads, listen).createDataSource()
+            } else {
+                CloudLoopbackDataSource.Factory().createDataSource()
+            }
             try {
                 source.open(DataSpec.Builder().setUri(uri).setKey(songId).build())
                 FileOutputStream(part).use { out ->
@@ -130,6 +149,13 @@ object CloudShare {
             Timber.tag(TAG).w("cloud: share not prepared (%s)", e.javaClass.simpleName)
             null
         }
+    }
+
+    /** The app has an activity on screen (the share sheet can be opened from it). */
+    private fun onScreen(): Boolean {
+        val state = ActivityManager.RunningAppProcessInfo()
+        ActivityManager.getMyMemoryState(state)
+        return state.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
     }
 
     private fun open(context: Context, file: File, mimeType: String) {

@@ -101,7 +101,10 @@ class CloudImportWithoutDownloadTest {
         assertTrue("an index made before covers looks once", CloudIndexPolicy.needsArtLook(r))
         val looked = r.copy(art = "k", artFor = CloudIndexPolicy.fingerprint(10, 5))
         assertFalse(CloudIndexPolicy.needsArtLook(looked))
-        assertFalse("no cover found counts as looked", CloudIndexPolicy.needsArtLook(looked.copy(art = null)))
+        assertFalse("a cover found under the old rules is kept", CloudIndexPolicy.needsArtLook(looked))
+        assertTrue("none found under the old rules: looked at once more (any picture of the folder)", CloudIndexPolicy.needsArtLook(looked.copy(art = null)))
+        val lookedNow = looked.copy(art = null, artFor = CloudIndexPolicy.artLookKey(10, 5))
+        assertFalse("no cover found counts as looked", CloudIndexPolicy.needsArtLook(lookedNow))
         assertTrue("the file changed", CloudIndexPolicy.needsArtLook(looked.copy(size = 11)))
         assertEquals("Music/Al", r.folder)
         val decoded = CloudLibraryCodec.decode(CloudLibraryCodec.encode(CloudLibraryState(files = listOf(looked))))
@@ -116,6 +119,7 @@ class CloudImportWithoutDownloadTest {
         assertTrue(indexer.contains("thumbnailUrl = old.thumbnailUrl ?: album.thumbnailUrl,"))
         // A cover not fetched (the network) is looked for again; unused covers go only after a complete listing.
         assertTrue(indexer.contains("bytes == null -> looked = false"))
+        assertTrue(indexer.contains("artFor = if (looked) CloudIndexPolicy.artLookKey(record.size, record.modTimeMs) else null,"))
         assertTrue(indexer.contains("if (complete) CloudArtStore.prune(context, records.mapNotNullTo(HashSet()) { it.art })"))
     }
 
