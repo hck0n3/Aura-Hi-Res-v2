@@ -1,11 +1,11 @@
 package iad1tya.echo.music.reco
 
 /**
- * Owner 2026-12-20 («siento que domina más la cola de YouTube que toda la que hemos programado»; chose «Aura propone la mitad»):
- * the smart queue's batches stop being only YouTube's radio. Half of each batch's head is proposed by Aura — songs of the artists
- * Deezer and ListenBrainz call similar to the one the queue follows, the ones the user already likes first — and YouTube's radio
- * fills the other half. Every gate after this (style, language, faith, no-repeat, «No recomendar», the taste order) still decides.
- * Owner 2026-12-21 («Aura primero, YouTube rellena»): Aura's songs come first and YouTube's only fill after them ([balance]).
+ * Owner 2026-12-20 («siento que domina más la cola de YouTube que toda la que hemos programado»): the smart queue's batches stop
+ * being only YouTube's radio. Owner 2026-12-21 («Aura primero, YouTube rellena»): each batch starts with Aura's own proposals — songs
+ * people play around the anchor and songs of the artists Deezer and ListenBrainz call similar to the one the queue follows, the ones
+ * the user already likes first — and YouTube's radio only fills after them ([balance]). Every gate after this (style, language, faith,
+ * no-repeat, «No recomendar», the taste order) still decides.
  * Pure.
  */
 object AuraCandidates {

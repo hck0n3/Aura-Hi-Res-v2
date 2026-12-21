@@ -65,8 +65,8 @@ internal class AuraOwnStats {
 }
 
 /**
- * Owner 2026-12-20 («Aura propone la mitad», «siempre, también con datos»): what the smart queue remembers for Aura's own half of
- * each batch. One player service, so one state; every access under its lock.
+ * Owner 2026-12-20 («Aura propone la mitad», «siempre, también con datos»): what the smart queue remembers for Aura's own songs of
+ * each batch (first in the batch since 2026-12-21, «Aura primero»). One player service, so one state; every access under its lock.
  */
 internal object AuraOwnState {
     /** Each artist's song search (key → songs), for the session. Only an answer is kept, never a failed search. */
@@ -136,16 +136,17 @@ internal object AuraOwnState {
 
 /**
  * Owner 2026-12-21 («Aura primero, YouTube rellena»): the artists Aura's proposals grow from: those of the song the queue started from,
- * else the collection it continues (its most played artist), else the song playing ([fallback]). A collection that ended never grows
- * from a song the queue added after it, which may already have drifted. Reads only volatile fields: any thread.
+ * else the song playing ([fallback]) while it is one of the collection's artists, else the collection's last song (its tail, as
+ * `tryContextRadio` seeds from, row #34). A collection that ended never grows from a song the queue added after it, which may already
+ * have drifted. Reads only volatile fields: any thread.
  */
 internal fun MusicService.auraSeedArtists(fallback: List<String>): List<String> {
     radioAnchorMetadata?.let { anchor -> return anchor.artists.map { it.name } }
     val pool = radioSeedPool
     if (pool.size > 1) {
-        val primaries = pool.mapNotNull { m -> m.artists.firstOrNull()?.name?.trim()?.takeIf { it.isNotEmpty() } }
-        val top = primaries.groupingBy { it.lowercase() }.eachCount().maxByOrNull { it.value }?.key
-        primaries.firstOrNull { it.lowercase() == top }?.let { return listOf(it) }
+        val poolArtists = pool.flatMapTo(HashSet()) { m -> m.artists.map { it.name.trim().lowercase() } }
+        if (fallback.any { it.trim().lowercase() in poolArtists }) return fallback
+        pool.lastOrNull { m -> m.artists.any { it.name.isNotBlank() } }?.let { tail -> return tail.artists.map { it.name } }
     }
     return fallback
 }
@@ -255,8 +256,10 @@ private suspend fun MusicService.auraOwnSongs(
     }
     // Owner 2026-12-21 («arregla todos los fallos»): a similar artist the queue's gate would turn away is never searched — one the user
     // skipped in this queue or lately, or one whose known style is not among the styles this queue follows (an unknown style stays, as
-    // in the gate's own fill, `relatedOk`). Stored data only.
-    val lockedStyles = exactStyle.lockedStyles?.takeIf { it.isNotEmpty() }
+    // in the gate's own fill, `relatedOk`). The user's style correction counts, as in the gate. Stored data only.
+    val lockedStyles = iad1tya.echo.music.reco.StyleContinuity.applyOverride(
+        iad1tya.echo.music.reco.StyleContinuity.Target(exactStyle.lockedStyles, null, false), exactStyle.override,
+    ).styles?.takeIf { it.isNotEmpty() }
     val offStyle = runCatching {
         val rejected = iad1tya.echo.music.reco.ContinuationSkipMemory.rejectedArtists(this) + exactStyle.skippedArtists
         val tags: Map<String, String> = if (lockedStyles == null) emptyMap() else iad1tya.echo.music.reco.ArtistTagStyles.snapshot(this)
@@ -426,7 +429,7 @@ private suspend fun MusicService.auraOwnSongs(
         kept.take(AuraCandidates.SONGS_PER_ARTIST)
     }
     // One song of each artist in turn, so one artist never comes in a row; similar songs and similar artists one and one; at
-    // most half of the batch.
+    // most [AuraCandidates.MAX_OWN_PER_BATCH].
     val byArtist = (0 until (perArtist.maxOfOrNull { it.size } ?: 0)).flatMap { i -> perArtist.mapNotNull { it.getOrNull(i) } }
     val ours = AuraCandidates.interleave(trackSongs, byArtist) { it.mediaId }.take(target)
     // Owner 2026-12-20 («Sonido de las canciones nuevas»): the songs Aura keeps ready for the next batches (what it found and did
