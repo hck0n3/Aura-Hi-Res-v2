@@ -44,8 +44,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.pluralStringResource
@@ -84,11 +86,13 @@ import iad1tya.echo.music.ui.newui.AuraSearchInputBar
 import iad1tya.echo.music.ui.newui.AuraSectionHeader
 import iad1tya.echo.music.ui.newui.AuraShapes
 import iad1tya.echo.music.ui.newui.AuraSongRow
+import iad1tya.echo.music.ui.newui.AuraStableCoverImage
 import iad1tya.echo.music.ui.newui.AuraSpacing
 import iad1tya.echo.music.ui.newui.AuraType
 import iad1tya.echo.music.ui.newui.AuraWidthClass
 import iad1tya.echo.music.ui.newui.auraGlassSegment
 import iad1tya.echo.music.ui.newui.auraQuickTileHeight
+import iad1tya.echo.music.ui.newui.auraPortadaSectionTitle
 import iad1tya.echo.music.ui.newui.OfflineHideKeyboardOnScroll
 import iad1tya.echo.music.ui.newui.OfflineSearchFilter
 import iad1tya.echo.music.ui.newui.OfflineSearchIndex
@@ -206,6 +210,11 @@ fun DownloadedOnlyView(
         recentSongs.mapNotNull { availableById[it.id] }.take(RECENT_SHOWN)
     }
 
+    // The portada's cover: the song playing when it plays offline, else the latest one played, else the first available.
+    val portadaSong = remember(ui.playingId, recentOffline, library) {
+        ui.playingId?.let { availableById[it] } ?: recentOffline.firstOrNull() ?: library.allSongs.firstOrNull()
+    }
+
     // ── Storage used by the downloads: one measurement per change of the list, never a loop ─────────────────────────
     val downloadUtil = LocalDownloadUtil.current
     var storageBytes by remember { mutableLongStateOf(-1L) }
@@ -276,6 +285,13 @@ fun DownloadedOnlyView(
                         ).uppercase(Locale.ROOT)
                     },
                 )
+            }
+
+            // Owner 2026-12-21: «el modo sin conexión quiero que tenga portada y diga Sigue disfrutando de tu música sin conexión».
+            if (!nothingOffline && !searching && openArtist == null) {
+                item(key = "offline_portada", contentType = "offline_portada") {
+                    OfflinePortada(song = portadaSong)
+                }
             }
 
             // The offline search: filters ONLY what is available offline. Nothing to search when nothing is available.
@@ -598,6 +614,47 @@ private const val RECENT_SCAN = 60
 private const val RECENT_SHOWN = 15
 private val OFFLINE_DIAL_RECENT_WIDTH = 84.dp
 private val OFFLINE_DIAL_ROW_PAD = 12.dp
+
+// ── Portada ───────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** The cover of an offline song across the pane, fading into the ground under the line «Sigue disfrutando de tu música sin conexión». */
+@Composable
+private fun OfflinePortada(song: Song?) {
+    Box(
+        contentAlignment = Alignment.BottomStart,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = AuraSpacing.Gutter, vertical = 6.dp)
+            .height(OFFLINE_PORTADA_HEIGHT)
+            .clip(AuraShapes.Card)
+            .background(AuraPalette.PlayButtonGradient),
+    ) {
+        val coverUrl = song?.song?.thumbnailUrl
+        if (!coverUrl.isNullOrBlank()) {
+            AuraStableCoverImage(
+                url = coverUrl,
+                contentScale = ContentScale.Crop,
+                decodeTo = OFFLINE_PORTADA_DECODE_PX,
+                seed = song?.id,
+                modifier = Modifier.matchParentSize(),
+            )
+        }
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .background(Brush.verticalGradient(listOf(Color.Transparent, AuraPalette.Ground.copy(alpha = 0.85f)))),
+        )
+        Text(
+            text = stringResource(R.string.offline_portada_title),
+            style = auraPortadaSectionTitle(),
+            color = AuraPalette.OnGround,
+            modifier = Modifier.padding(16.dp),
+        )
+    }
+}
+
+private val OFFLINE_PORTADA_HEIGHT = 200.dp
+private const val OFFLINE_PORTADA_DECODE_PX = 720
 
 // ── Status ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
