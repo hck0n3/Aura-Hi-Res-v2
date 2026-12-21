@@ -582,6 +582,7 @@ constructor(
                 // Each attempt resolves afresh, as every retry did before: a stream that died (a network change, a 403) or
                 // another download quality is never reused by the next attempt.
                 onAttemptStart = { key -> songUrlCache.remove(key) },
+                isResolved = { key -> songUrlCache.containsKey(key) },
             ),
         ).apply {
             // Concurrent downloads hammer a weak device with parallel network + transcode/mux work (CPU/RAM/heat/

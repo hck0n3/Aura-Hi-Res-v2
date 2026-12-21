@@ -42,6 +42,7 @@ internal class ParallelProgressiveDownloader(
     private val upstreamFactory: DataSource.Factory,
     private val parts: () -> Int,
     private val onAttemptStart: (key: String) -> Unit,
+    private val isResolved: (key: String) -> Boolean,
 ) : Downloader {
 
     private val whole = ProgressiveDownloader(mediaItem, cacheDataSourceFactory)
@@ -54,6 +55,13 @@ internal class ParallelProgressiveDownloader(
         val key = mediaItem.localConfiguration?.customCacheKey
         val uri = mediaItem.localConfiguration?.uri
         val cache = cacheDataSourceFactory.cache
+        // Every byte already there (an adopted listen copy, a re-add of a finished download): Media3 completes it from disk, with
+        // no probe, no resolve and no network (rows 505 and 1715).
+        val storedLength = if (key != null && cache != null) ContentMetadata.getContentLength(cache.getContentMetadata(key)) else C.LENGTH_UNSET.toLong()
+        if (key != null && cache != null && storedLength > 0 && cache.isCached(key, 0, storedLength)) {
+            whole.download(progressListener)
+            return
+        }
         // Every attempt resolves afresh, sequential or not (as each retry did before the resolver's URL cache kept its time).
         if (key != null) onAttemptStart(key)
         // A cloud song streams from the phone's own loopback server: it keeps its single connection.
@@ -62,7 +70,9 @@ internal class ParallelProgressiveDownloader(
             // URL cache), never three resolves racing to different formats. A stored length (a resumed download) that the
             // fresh stream does not confirm means another file: that attempt stays sequential, as before.
             val probed = probeLength(uri, key)
-            val stored = ContentMetadata.getContentLength(cache.getContentMetadata(key)).takeIf { it > 0 }
+            var stored = ContentMetadata.getContentLength(cache.getContentMetadata(key)).takeIf { it > 0 }
+            // A stored length with no byte under it belongs to no file: the fresh stream's length replaces it.
+            if (probed != null && stored != null && stored != probed && cache.getCachedSpans(key).isEmpty()) stored = null
             if (probed != null && probed >= MIN_PARALLEL_BYTES && (stored == null || stored == probed) && !canceled) {
                 if (stored == null) {
                     val mutations = ContentMetadataMutations()
@@ -83,8 +93,8 @@ internal class ParallelProgressiveDownloader(
     }
 
     /**
-     * The parts, in parallel. Throws the first failure (the others are canceled and waited for); DownloadManager retries as
-     * always. When the connection budget drops to one mid-way ([parts], e.g. a song starts over Bluetooth) the parts stop and
+     * The parts, in parallel, waited for in order. A part's failure is thrown once the wait reaches it (the bytes the other
+     * parts wrote stay cached; the rest are canceled and waited for); DownloadManager retries as always. When the connection budget drops to one mid-way ([parts], e.g. a song starts over Bluetooth) the parts stop and
      * the whole-file pass goes on sequentially from what is cached.
      */
     private fun downloadRanges(
@@ -201,6 +211,8 @@ internal class ParallelProgressiveDownloader(
                 ?.takeIf { it > 0 }
         } catch (e: Exception) {
             if (e is InterruptedException) throw e
+            // The song did not resolve: the sequential pass would only resolve it again (twice the work for every retry).
+            if (!isResolved(key)) throw e
             Timber.tag("DOWNLOAD").i("PARALLEL probe skipped: %s", iad1tya.echo.music.utils.privacySafeSummary(e))
             null
         } finally {
@@ -221,7 +233,7 @@ internal class ParallelProgressiveDownloader(
         private const val MIN_PARALLEL_BYTES = 2L * 1024 * 1024
         private const val PROGRESS_MIN_INTERVAL_MS = 250L
 
-        /** How often a waiting download looks at its connection budget again (a field read: no network, no wake-up). */
+        /** How often a waiting download looks at its connection budget again (tier and audio-output reads: no network). */
         private const val BUDGET_CHECK_MS = 2_000L
 
         /** Threads for the parts of every running download (3 downloads × 3 parts at most). */
@@ -235,6 +247,7 @@ internal class ParallelDownloaderFactory(
     private val upstreamFactory: DataSource.Factory,
     private val parts: () -> Int,
     private val onAttemptStart: (key: String) -> Unit,
+    private val isResolved: (key: String) -> Boolean,
 ) : DownloaderFactory {
     private val fallback = DefaultDownloaderFactory(cacheDataSourceFactory, java.util.concurrent.Executor(Runnable::run))
 
@@ -242,7 +255,7 @@ internal class ParallelDownloaderFactory(
         val type = Util.inferContentTypeForUriAndMimeType(request.uri, request.mimeType)
         if (type != C.CONTENT_TYPE_OTHER || request.byteRange != null) return fallback.createDownloader(request)
         val item = MediaItem.Builder().setUri(request.uri).setCustomCacheKey(request.customCacheKey).build()
-        return ParallelProgressiveDownloader(item, cacheDataSourceFactory, upstreamFactory, parts, onAttemptStart)
+        return ParallelProgressiveDownloader(item, cacheDataSourceFactory, upstreamFactory, parts, onAttemptStart, isResolved)
     }
 }
 
