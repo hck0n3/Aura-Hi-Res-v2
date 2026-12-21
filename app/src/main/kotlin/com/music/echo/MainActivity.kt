@@ -3429,26 +3429,48 @@ class MainActivity : ComponentActivity() {
                         agePrompt?.takeIf { it.mediaId != currentId }?.let { stale ->
                             LaunchedEffect(stale) { pc.service.ageGatePrompt.compareAndSet(stale, null) }
                         }
+                        // Guest mode never uses the account: the way out is leaving it, not signing in (login is blocked there).
+                        val guestProfile = iad1tya.echo.music.utils.GuestProfile.active
+                        var askLeaveGuest by remember { mutableStateOf(false) }
+                        if (askLeaveGuest) iad1tya.echo.music.ui.component.GuestModeConfirmDialog(onDismiss = { askLeaveGuest = false })
                         agePrompt?.takeIf { it.mediaId == currentId }?.let { prompt ->
                             val close = { pc.service.ageGatePrompt.compareAndSet(prompt, null); Unit }
                             iad1tya.echo.music.ui.component.AuraAlertDialog(
                                 onDismissRequest = { ActionLog.tap(ActionId.MAIN_AGE_GATE_CLOSE); close() },
                                 title = { Text(stringResource(R.string.age_gate_prompt_title)) },
                                 text = {
-                                    Text(stringResource(if (prompt.guest) R.string.age_gate_prompt_guest else R.string.age_gate_prompt_signed_in))
+                                    Text(
+                                        stringResource(
+                                            when {
+                                                guestProfile -> R.string.age_gate_prompt_guest_mode
+                                                prompt.guest -> R.string.age_gate_prompt_guest
+                                                else -> R.string.age_gate_prompt_signed_in
+                                            },
+                                        ),
+                                    )
                                 },
                                 confirmButton = {
                                     androidx.compose.material3.TextButton(onClick = {
                                         ActionLog.tap(ActionId.MAIN_AGE_GATE_ACCOUNT)
                                         close()
-                                        if (prompt.guest) {
+                                        if (guestProfile) {
+                                            askLeaveGuest = true
+                                        } else if (prompt.guest) {
                                             runCatching { navController.navigate("settings/accounts") }
                                         } else {
                                             val uri = android.net.Uri.parse("https://www.youtube.com/watch?v=${prompt.mediaId}")
                                             runCatching { androidx.browser.customtabs.CustomTabsIntent.Builder().build().launchUrl(this@MainActivity, uri) }
                                         }
                                     }) {
-                                        Text(stringResource(if (prompt.guest) R.string.playback_error_action_sign_in else R.string.age_gate_prompt_confirm_age))
+                                        Text(
+                                            stringResource(
+                                                when {
+                                                    guestProfile -> R.string.guest_mode_exit
+                                                    prompt.guest -> R.string.playback_error_action_sign_in
+                                                    else -> R.string.age_gate_prompt_confirm_age
+                                                },
+                                            ),
+                                        )
                                     }
                                 },
                                 dismissButton = {
