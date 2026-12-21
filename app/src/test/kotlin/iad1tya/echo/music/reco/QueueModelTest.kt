@@ -68,7 +68,7 @@ class QueueModelTest {
         val service = src("playback/MusicService.kt")
         assertTrue(service.contains("withContext(Dispatchers.IO) { iad1tya.echo.music.reco.QueueModel.current(this@MusicService) }"))
         assertTrue(service.contains("}.map { t -> modelShift[t.first.mediaId]?.let { Triple(t.first, t.second + it, t.third) } ?: t }"))
-        assertTrue("up only inside the cap", service.contains("((TailRerank.PULL_CAP - pull).coerceAtLeast(0.0) - lift - hourLift - momentLift - soundLift).coerceAtLeast(0.0),"))
+        assertTrue("up only inside the cap", service.contains("((TailRerank.PULL_CAP - pull).coerceAtLeast(0.0) - lift - hourLift - momentLift - soundLift - mapLift).coerceAtLeast(0.0),"))
         assertTrue(service.contains("val up = if (offGenre || offFaith || soft > 0.0) 0.0 else guess.coerceAtLeast(0.0)"))
         assertTrue(service.contains(".apply { features = batchFeatures[mi.mediaId] }"))
         val learning = src("playback/ListenLearning.kt")

@@ -8077,6 +8077,16 @@ class MusicService :
         }.getOrNull()
         val soundTaste = soundSnap?.taste
         var soundLifted = 0
+        // Row 1907 (owner 2026-12-21, «3. Aprender tus secuencias»): his sessions' map ([iad1tya.echo.music.reco.SongMap]); where he is
+        // now (the song playing and the last he heard) and how close each candidate (or its artist) is. The infinite queue's own
+        // batches only; read once per batch, off the main thread.
+        val songMap = if (!strictNoRepeat || keepOrder) null else runCatching {
+            withContext(Dispatchers.IO) { iad1tya.echo.music.reco.SongMap.current(this@MusicService) }
+        }.getOrNull()
+        val mapQuery = songMap?.query(
+            listOfNotNull(currentMediaMetadata.value, listenLearning.lastHeard).map { it.id to it.artists.firstOrNull()?.name },
+        )
+        var mapLifted = 0
         if (strictNoRepeat && !keepOrder && !pauseListenHistoryHint) {
             val unanalysed = filtered.mapNotNull { mi ->
                 mi.mediaId.takeIf { it.isNotEmpty() && !it.isLocalMediaId() && soundSnap?.index?.contains(it) != true }
@@ -8295,9 +8305,17 @@ class MusicService :
             )
                 .coerceAtMost(((TailRerank.PULL_CAP - pull).coerceAtLeast(0.0) - lift - hourLift - momentLift).coerceAtLeast(0.0))
             if (soundLift > 0.0) soundLifted++
+            // Row 1907: a song (or artist) close to where he is in his own sessions takes what is left of the same cap; never for a
+            // song the genre steer, the seed's faith or «Menos de esto» holds back.
+            val mapSimilarity = if (songMap == null || mapQuery == null || m == null) null
+            else songMap.similarity(mapQuery, m.id, m.artists.firstOrNull()?.name)
+            val mapLift = if (m == null || offGenre || offFaith || soft > 0.0) 0.0
+            else iad1tya.echo.music.reco.SongMap.ranks(mapSimilarity)
+                .coerceAtMost(((TailRerank.PULL_CAP - pull).coerceAtLeast(0.0) - lift - hourLift - momentLift - soundLift).coerceAtLeast(0.0))
+            if (mapLift > 0.0) mapLifted++
             val key = index.toDouble() - pull + soft + jitter + ctx + sunk + skipDemotion + versionDemotion + focusTerm + routeDemotion -
                 lift - hourLift - learned.coerceAtMost(0.0) * iad1tya.echo.music.reco.QueueOutcomes.OUTCOME_RANKS * tune.outcome - momentLift -
-                soundLift
+                soundLift - mapLift
             // NO-REPEAT: "heard" is now SESSION-WIDE ([sessionPlayedIds] — everything played OR appended this
             // session), broadened beyond the last-~120 [recentSnapshot] and the ~5-min DB [playedHistory].
             // Ronda 10: also caught by TITLE+artist ([sessionPlayedDedupKeys]) so a different upload of a
@@ -8370,12 +8388,13 @@ class MusicService :
                         QueueFeature.KNOWN to if (p != null && SmartQueueFocus.isKnown(m.artists.map { it.name }, p::isKnownArtist)) 1.0 else 0.0,
                         QueueFeature.AURA to if (AuraOwnState.wasProposed(mi.mediaId)) 1.0 else 0.0,
                         QueueFeature.VERSION to if (versionDemotion > 0.0) 1.0 else 0.0,
+                        QueueFeature.SEQUENCE to (mapSimilarity ?: 0.0), // Row 1907
                     ),
                 )
                 batchFeatures[mi.mediaId] = x
                 val guess = iad1tya.echo.music.reco.QueueModel.ranks(queueModel, x)
                 val up = if (offGenre || offFaith || soft > 0.0) 0.0 else guess.coerceAtLeast(0.0).coerceAtMost(
-                    ((TailRerank.PULL_CAP - pull).coerceAtLeast(0.0) - lift - hourLift - momentLift - soundLift).coerceAtLeast(0.0),
+                    ((TailRerank.PULL_CAP - pull).coerceAtLeast(0.0) - lift - hourLift - momentLift - soundLift - mapLift).coerceAtLeast(0.0),
                 )
                 val shift = (-guess).coerceAtLeast(0.0) - up
                 if (shift != 0.0 && modelOn) { modelShift[mi.mediaId] = shift; modelMoved++ }
@@ -8384,7 +8403,7 @@ class MusicService :
                 // Review: one vote, inside what is left of the pull's cap, and not again for an artist Deezer / ListenBrainz already voted for.
                 val auraOwn = m != null && !offGenre && !offFaith && soft <= 0.0 && deezerVote == 0 && AuraOwnState.wasProposed(mi.mediaId)
                 val auraVote = if (!auraOwn) 0.0 else TailRerank.CO_REL_WEIGHT.coerceAtMost(
-                    ((TailRerank.PULL_CAP - pull).coerceAtLeast(0.0) - lift - hourLift - momentLift - soundLift).coerceAtLeast(0.0),
+                    ((TailRerank.PULL_CAP - pull).coerceAtLeast(0.0) - lift - hourLift - momentLift - soundLift - mapLift).coerceAtLeast(0.0),
                 )
                 if (auraVote > 0.0) auraLifted++
                 auraShift[mi.mediaId] = -index * (1.0 - TailRerank.YT_RANK_WEIGHT) - auraVote
@@ -8433,6 +8452,10 @@ class MusicService :
         if (soundTaste != null) {
             // Row 1691. Counts only (AGENTS.md rule 4).
             Timber.tag(TAG).i("QUEUE sound lift=%d of %d candidates analysed=%d", soundLifted, filtered.size, soundSnap?.index?.size ?: 0)
+        }
+        if (songMap != null) {
+            // Row 1907. Counts only (AGENTS.md rule 4).
+            Timber.tag(TAG).i("QUEUE map lift=%d of %d candidates known=%d", mapLifted, filtered.size, songMap.size)
         }
         if (moment != null) {
             // Row 1690. The moment id and counts only (AGENTS.md rule 4).
@@ -8664,6 +8687,9 @@ class MusicService :
         val learned = primary?.trim()?.lowercase()?.let { queueOutcomes()[it] } ?: 0.0
         val hourArtists = hourArtistsNow()
         val skipped = exactStyle.quickSkips.penalty(names) > 0.0
+        val sequence = iad1tya.echo.music.reco.SongMap.cachedNow()?.let { map ->
+            map.query(listOfNotNull(after).map { it.id to it.artists.firstOrNull()?.name })?.let { map.similarity(it, m.id, primary) }
+        }
         return withContext(Dispatchers.IO) {
             val chained = iad1tya.echo.music.reco.SongChainMemory.learnedAfter(this@MusicService, after?.id, after?.artists?.firstOrNull()?.name)
             val routeBias = iad1tya.echo.music.reco.RouteTaste.biasNow(this@MusicService)
@@ -8684,6 +8710,8 @@ class MusicService :
                     QueueFeature.KNOWN to if (p != null && SmartQueueFocus.isKnown(names, p::isKnownArtist)) 1.0 else 0.0,
                     QueueFeature.VERSION to if (iad1tya.echo.music.reco.VersionNoise.isDerivative(m.title, m.album?.title)) 1.0 else 0.0,
                     QueueFeature.USER to 1.0,
+                    // Row 1907: how close it is to the last song he heard in his sessions' map (memory only).
+                    QueueFeature.SEQUENCE to (sequence ?: 0.0),
                 ),
             )
         }

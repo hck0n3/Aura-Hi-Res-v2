@@ -206,6 +206,7 @@ class MyTasteViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) {
             runCatching { QueueTuning.reset(context) }
             runCatching { iad1tya.echo.music.reco.QueueModel.reset(context) } // Owner 2026-12-20 («Un modelo que aprenda de verdad»)
+            runCatching { iad1tya.echo.music.reco.SongMap.clear(context) } // Row 1907: his sessions' map
             Timber.i("MY_TASTE tuning reset")
             kotlinx.coroutines.withContext(Dispatchers.Main) { load(); onDone() } // Row 1708: the model test's line goes too
         }

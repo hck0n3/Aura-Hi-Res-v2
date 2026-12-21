@@ -20,9 +20,10 @@ object QueueModel {
 
     /**
      * What the model reads of a song, each in about [-1, 1]. The order is the store's: add new ones at the end only. [Feature.USER]
-     * (row 1906): a song he chose, not one the queue added, so his own picks never read as the queue's hits.
+     * (row 1906): a song he chose, not one the queue added, so his own picks never read as the queue's hits. [Feature.SEQUENCE]
+     * (row 1907): how close the song is to where he is in his own sessions ([SongMap]).
      */
-    enum class Feature { BIAS, TASTE, CO_REL, VOTES, CHAIN, ROUTE, HOUR, MOMENT, SOUND, OUTCOME, SOFT, SKIPPED_ARTIST, KNOWN, AURA, VERSION, USER }
+    enum class Feature { BIAS, TASTE, CO_REL, VOTES, CHAIN, ROUTE, HOUR, MOMENT, SOUND, OUTCOME, SOFT, SKIPPED_ARTIST, KNOWN, AURA, VERSION, USER, SEQUENCE }
 
     val SIZE = Feature.entries.size
 

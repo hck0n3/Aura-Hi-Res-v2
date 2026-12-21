@@ -22,6 +22,7 @@ import iad1tya.echo.music.constants.SongSortType
 import iad1tya.echo.music.db.MusicDatabase
 import iad1tya.echo.music.di.DownloadCache
 import iad1tya.echo.music.di.PlayerCache
+import iad1tya.echo.music.reco.SongMap
 import iad1tya.echo.music.utils.DeviceCapabilities
 import iad1tya.echo.music.utils.DeviceTier
 import iad1tya.echo.music.utils.dataStore
@@ -101,6 +102,39 @@ class SoundAnalysisWorker(context: Context, params: WorkerParameters) : Coroutin
         return tier != DeviceTier.LOW && tier != DeviceTier.ULTRA
     }
 
+    /**
+     * Row 1907: trains his sessions' map from the listening history (the newest [iad1tya.echo.music.reco.SongMap.MAX_PLAYS] plays)
+     * and his early skips, at most once per [iad1tya.echo.music.reco.SongMap.TRAIN_EVERY_MS]. Counts only in the log.
+     */
+    private suspend fun trainSongMap(database: MusicDatabase) {
+        val ctx = applicationContext
+        val now = System.currentTimeMillis()
+        val last = SongMap.trainedAt(ctx)
+        if (last in 1..now && now - last < SongMap.TRAIN_EVERY_MS) return
+        val plays = database.statsPlaysInRange(0L, iad1tya.echo.music.stats.ListeningStats.ALL_TIME.endStored)
+            .sortedBy { it.timestamp }.takeLast(SongMap.MAX_PLAYS)
+            .filterNot { it.songId.isLocalMediaId() }
+            .map { SongMap.Play(it.songId, it.timestamp, it.playTime) }
+        val zone = java.time.ZoneId.systemDefault()
+        // The history's clock is the local time written as UTC ([iad1tya.echo.music.stats.ListeningStats.storedMillis]); the skips' is real.
+        val skips = iad1tya.echo.music.reco.QuickSkipLog.read(ctx).map {
+            SongMap.Skip(
+                it.songId,
+                iad1tya.echo.music.stats.ListeningStats.storedMillis(java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(it.atMs), zone)),
+            )
+        }
+        val vocab = SongMap.vocabulary(plays)
+        val artistOf = vocab.chunked(900).flatMap { database.syncSongRows(it) }
+            .mapNotNull { row -> SongMap.artistKey(row.artist)?.let { row.id to it } }.toMap()
+        val trained = SongMap.train(plays, skips, artistOf)
+        if (trained == null) {
+            Timber.tag(TAG).i("SONG_MAP too little plays=%d", plays.size)
+            return
+        }
+        SongMap.store(ctx, trained, now)
+        Timber.tag(TAG).i("SONG_MAP trained songs=%d plays=%d", trained.size, plays.size)
+    }
+
     /** A network that reaches the internet: without one, a failure says nothing about the song. */
     private fun online(): Boolean {
         val cm = applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
@@ -119,6 +153,8 @@ class SoundAnalysisWorker(context: Context, params: WorkerParameters) : Coroutin
 
         val entryPoint = EntryPointAccessors.fromApplication(ctx, SoundAnalysisEntryPoint::class.java)
         val database = entryPoint.database()
+        // Row 1907: his sessions' map ([iad1tya.echo.music.reco.SongMap]), at most once a day, before the clips (no network).
+        runCatching { trainSongMap(database) }.onFailure { if (it is CancellationException) throw it }
         val storeFile = SoundStore.entriesFile(ctx)
         val tasteFile = SoundStore.tasteFile(ctx)
         val pendingFile = SoundStore.pendingFile(ctx)

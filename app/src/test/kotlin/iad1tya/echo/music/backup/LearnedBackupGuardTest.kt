@@ -79,10 +79,12 @@ class LearnedBackupGuardTest {
         // Row 1691: what the audio models learned of each song and the songs his sound taste learned from.
         assertTrue(main("sound/SoundStore.kt").contains("const val FILE_NAME = \"sound_embeddings.bin\""))
         assertTrue(main("sound/SoundStore.kt").contains("const val TASTE_FILE = \"sound_taste_log.tsv\""))
+        // Row 1907: his sessions' map.
+        assertTrue(main("reco/SongMap.kt").contains("const val FILE_NAME = \"song_map.bin\""))
         assertEquals(
             listOf(
                 "quick_skip_log.tsv", "persistent_no_repeat.data", "same_song_twins.txt", "soft_like_log.tsv",
-                "sound_embeddings.bin", "sound_taste_log.tsv",
+                "sound_embeddings.bin", "sound_taste_log.tsv", "song_map.bin",
             ),
             LearnedBackup.FILES,
         )
@@ -107,6 +109,7 @@ class LearnedBackupGuardTest {
         File(files, "soft_like_log.tsv").writeText("s\tUCa\tA\t1\tshare\n")
         File(files, "sound_embeddings.bin").writeBytes(ByteArray(64) { (it * 7).toByte() })
         File(files, "sound_taste_log.tsv").writeText("dQw4w9WgXcQ\tH\t1\n")
+        File(files, "song_map.bin").writeBytes(ByteArray(32) { (it * 3).toByte() })
         File(files, "guest_profile").mkdirs()
         File(files, "guest_profile/quick_skip_log.tsv").writeText("guest")
 

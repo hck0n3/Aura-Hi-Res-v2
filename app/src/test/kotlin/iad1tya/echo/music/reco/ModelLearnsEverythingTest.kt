@@ -12,7 +12,7 @@ class ModelLearnsEverythingTest {
 
     @Test
     fun `his own choice is a new feature at the end, and a model stored before it keeps what it learned`() {
-        assertEquals(QueueModel.Feature.entries.last(), QueueModel.Feature.USER)
+        assertEquals(QueueModel.Feature.USER.ordinal + 1, QueueModel.Feature.SEQUENCE.ordinal)
         assertEquals(QueueModel.Feature.VERSION.ordinal + 1, QueueModel.Feature.USER.ordinal)
         val older = QueueModel.decode("50,30," + (0 until QueueModel.Feature.USER.ordinal).joinToString(",") { "0.25" })!!
         assertEquals(QueueModel.SIZE, older.weights.size)

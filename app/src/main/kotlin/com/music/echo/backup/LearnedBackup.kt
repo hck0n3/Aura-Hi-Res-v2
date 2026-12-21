@@ -53,6 +53,7 @@ object LearnedBackup {
         "soft_like_log.tsv",         // SoftLikeLog (row 1675)
         "sound_embeddings.bin",      // SoundStore — what the audio models learned of each song (row 1691)
         "sound_taste_log.tsv",       // SoundStore — the songs his sound taste learned from (row 1691)
+        "song_map.bin",              // SongMap — his sessions' map (row 1907)
     )
 
     const val FILES_ENTRY_DIR = "learned"

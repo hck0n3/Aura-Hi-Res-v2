@@ -42,6 +42,7 @@ class LearningContractGuardTest {
         Memory("reco/QuickSkipLog.kt", "quick_skip_log.tsv", "QuickSkipLog.record(", "QuickSkipLog.read("),
         Memory("reco/SoftLikeLog.kt", "soft_like_log.tsv", "SoftLikeLog.record(", "SoftLikeLog.read("),
         Memory("sound/SoundStore.kt", "sound_taste_log.tsv", "SoundStore.recordTaste(", "SoundStore.readTaste("),
+        Memory("reco/SongMap.kt", "song_map.bin", "SongMap.store(", "SongMap.current("),
     )
 
     private fun usedOutside(call: String, own: String) = sources.any { (path, text) -> path != own && text.contains(call) }
