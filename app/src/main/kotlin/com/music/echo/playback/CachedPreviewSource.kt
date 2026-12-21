@@ -13,7 +13,8 @@ import androidx.media3.exoplayer.source.ProgressiveMediaSource
  */
 internal fun MusicService.cachedPreviewSource(songId: String): MediaSource? {
     if (OfflineIntegrity.isFullyOnDisk(downloadCache, songId)) return cachedSource(downloadCache, songId)
-    val listenKey = StreamCacheKeys.keysOf(playerCache.keys, songId)
+    // The bare id last, as [fullyCachedListenUri] does: an older lossless copy lives under it.
+    val listenKey = (StreamCacheKeys.keysOf(playerCache.keys, songId) + songId)
         .firstOrNull { OfflineIntegrity.isFullyOnDisk(playerCache, it) } ?: return null
     return cachedSource(playerCache, listenKey)
 }

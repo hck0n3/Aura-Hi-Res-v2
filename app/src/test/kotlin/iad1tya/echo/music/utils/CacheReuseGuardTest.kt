@@ -131,6 +131,10 @@ class CacheReuseGuardTest {
         assertTrue(controller.contains("cachedSource = { id -> playerConnection?.service?.cachedPreviewSource(id) }"))
         val source = main("playback/CachedPreviewSource.kt")
         assertEquals("only complete copies", 2, Regex("""OfflineIntegrity\.isFullyOnDisk\(""").findAll(source).count())
+        assertTrue(
+            "an older lossless copy under the bare id counts too, as in a full replay",
+            source.contains("(StreamCacheKeys.keysOf(playerCache.keys, songId) + songId)\n        .firstOrNull { OfflineIntegrity.isFullyOnDisk(playerCache, it) }"),
+        )
         assertFalse(source.contains("setUpstreamDataSourceFactory"))
     }
 
