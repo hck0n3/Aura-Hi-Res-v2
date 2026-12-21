@@ -142,8 +142,10 @@ object SpotifyTrackMatcher {
         return key.isNotEmpty() && key == releaseKey(other)
     }
 
+    private val SINGLE_OR_EP = Regex("""\s+-\s+(?:Single|EP)\s*$""", RegexOption.IGNORE_CASE)
+
     private fun releaseKey(album: String): String {
-        val bare = album.replace(BRACKETED, " ").let { rest -> DASH_TAIL.find(rest)?.takeIf { isLivePart(it.groupValues[1]) }?.let { rest.substring(0, it.range.first) } ?: rest }
+        val bare = album.replace(SINGLE_OR_EP, "").replace(BRACKETED, " ").let { rest -> DASH_TAIL.find(rest)?.takeIf { isLivePart(it.groupValues[1]) }?.let { rest.substring(0, it.range.first) } ?: rest }
         return fold(bare)
     }
 
