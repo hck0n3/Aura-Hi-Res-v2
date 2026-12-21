@@ -61,7 +61,7 @@ class TextsAndSwipeThresholdGuardTest {
         // switch still adds (turning loud songs down) and what happens when it is off.
         assertTrue(
             es.contains(
-                "<string name=\"sound_safe_volume_desc\">Además baja los temas muy fuertes hacia un nivel de referencia, con un limitador suave. Apagado, los temas bajitos se siguen subiendo al volumen de los fuertes (hasta +12 dB) y los fuertes se quedan como están.</string>",
+                "<string name=\"sound_safe_volume_desc\">Apagado, los temas bajitos se suben al volumen de los fuertes (hasta +12 dB) y los fuertes se quedan como están. Encendido, además baja los temas muy fuertes hacia un nivel de referencia, con un limitador suave.</string>",
             ),
         )
         assertTrue(es.contains("<string name=\"sound_glue_compressor_title\">Compresor suave (pegamento)</string>"))
