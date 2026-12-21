@@ -119,6 +119,9 @@ apache-lang3 = { module = "org.apache.commons:commons-lang3", version.ref = "apa
 
 hilt = { module = "com.google.dagger:hilt-android", version.ref = "hilt" }
 hilt-compiler = { module = "com.google.dagger:hilt-android-compiler", version.ref = "hilt" }
+# Hilt 2.61 brings kotlin-metadata-jvm 2.3.21, which refuses Kotlin 2.5 metadata ("maximum supported version is 2.4.0",
+# hiltJavaCompile, 2026-12-21). Same version as the compiler, on the ksp path that the Hilt processors also read.
+kotlin-metadata-jvm = { module = "org.jetbrains.kotlin:kotlin-metadata-jvm", version.ref = "kotlin" }
 
 ktor-client-core = { module = "io.ktor:ktor-client-core", version.ref = "ktor" }
 ktor-client-cio = { module = "io.ktor:ktor-client-cio", version.ref = "ktor" }

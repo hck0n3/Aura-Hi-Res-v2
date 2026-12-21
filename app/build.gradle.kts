@@ -743,6 +743,7 @@ dependencies {
     implementation(libs.hilt)
     implementation(libs.jsoup)
     ksp(libs.hilt.compiler)
+    ksp(libs.kotlin.metadata.jvm)
 
     implementation(project(":innertube"))
     // PipePipeExtractor 78e6f0d162 exposes YoutubeJavaScriptDecoder/YoutubeApiDecoder, which
