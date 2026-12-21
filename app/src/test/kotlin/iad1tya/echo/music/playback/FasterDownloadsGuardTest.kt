@@ -7,7 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Registry row 1830 (owner 2026-12-21, «verifica si se puede acelerar la descarga de los videos», «que las descargas de los
+ * Registry row 1840 (owner 2026-12-21, «verifica si se puede acelerar la descarga de los videos», «que las descargas de los
  * mp3 estén aceleradas también», then «varias conexiones a la vez para lo que no está en el teléfono»): what is already on the
  * phone is copied, never fetched again (a watched video, an exported song), and what is not is fetched over three connections,
  * one where a download must stay light.

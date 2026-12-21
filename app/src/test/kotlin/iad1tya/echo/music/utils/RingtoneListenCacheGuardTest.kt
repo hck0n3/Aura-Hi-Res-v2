@@ -7,7 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Registry row 1831 (fresh review, owner 2026-12-21): the listen cache keys a YouTube stream `yt-stream-<id>-<itag>`, not the
+ * Registry row 1841 (fresh review, owner 2026-12-21): the listen cache keys a YouTube stream `yt-stream-<id>-<itag>`, not the
  * song id, so the ringtone maker and the sound clips never found a song listened to the end and downloaded it again. They now
  * take the same candidates as the waveform ([WaveSeekDecoder.cacheKeyCandidates]).
  */
