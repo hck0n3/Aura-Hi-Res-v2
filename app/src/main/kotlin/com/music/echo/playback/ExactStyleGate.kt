@@ -458,6 +458,8 @@ internal fun MusicService.radioSeedTitleIsChristian(): Boolean {
     } else {
         runCatching { iad1tya.echo.music.playlistimport.MusicRequestIntent.parse(title) }.getOrNull()
     }
+    // Owner 2026-12-21: «canciones de Jesús Navarro» — the name is the artist, not the faith; the songs' own evidence still counts.
+    if (intent?.faithFromName == true) return false
     return if (intent == null || (intent.excludedStyles.isEmpty() && intent.excludedTerms.none { GenreLane.laneOf(it) == GenreLane.CHRISTIAN })) {
         // Owner 2026-12-21: a typed request for the faith in words a song title does not prove («himnos antiguos», «música de adoración»,
         // «música para orar») keeps its queue Christian too.
