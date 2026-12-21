@@ -53,7 +53,7 @@ class CloudImportWithoutDownloadTest {
         val last = indexer.indexOf("outcome = apply(seenAll, records, records, settled, mayDelete = trigger != Trigger.APP_START)")
         assertTrue(first in 1 until last)
         assertTrue(reads > 0)
-        assertTrue("batches never delete", indexer.contains("apply(updated, records, before, settled = emptySet(), mayDelete = false)"))
+        assertTrue("batches never delete", indexer.contains("apply(unwritten.values.toList(), records, unwrittenBase, settled = emptySet(), mayDelete = false)"))
         // A 80 GB library fits the walk's bounds.
         assertTrue(CloudIndexPolicy.MAX_FILES_PER_RUN >= 60_000)
         assertTrue(CloudIndexPolicy.MAX_FOLDERS_PER_RUN >= 10_000)
