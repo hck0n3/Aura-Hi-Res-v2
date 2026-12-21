@@ -1,14 +1,29 @@
-# Aura Hi-Res v2.0.79-beta3 — arreglos de álbumes, Estadísticas y suscripciones
+# Aura Hi-Res v2.0.79-beta3 — cola fiel a su estilo, descargas más rápidas, nube sin descargar y mucho más
 
 Sobre la 2.0.78. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
 ## Beta 3 — lo nuevo
 
-- 1. **Álbumes que no abrían:** algunos álbumes se quedaban en «Reintentar»; ahora abren.
-- 2. **Cierre en Estadísticas:** Aura ya no se cierra cuando una canción de tus más escuchadas no tiene portada.
-- 3. **Artistas en «Suscribirme»:** en la ventana de varios artistas, tocar el nombre abre al artista.
-- 4. **Suscripción reconocida:** si ya sigues al artista con otro nombre, Aura te pregunta si es él y lo recuerda; «No, buscarlo» abre su búsqueda.
-- 5. **«¿Sigues escuchando?» en la pantalla de bloqueo:** el aviso también se ve con el móvil bloqueado.
+- 1. **La cola mantiene el estilo al menos 100 canciones:** si se le acaban, busca más a fondo antes de poner música parecida, y te avisa si lo hace.
+- 2. **Cola más fiel al álbum:** si Aura no sabe el estilo de un álbum, lo deciden sus artistas y sus parecidos, no tus gustos generales.
+- 3. **Géneros en orden:** la lista para cambiar el género de la cola sale por orden alfabético e incluye los géneros nuevos que aprende Aura.
+- 4. **Mezcla inteligente:** si ya escuchaste toda la lista, pone canciones nuevas que encajan con ella en vez de repetirla.
+- 5. **Mejorar lista:** respeta tu «es cristiana / no es cristiana», solo sugiere canciones que seguro encajan y no mezcla idiomas.
+- 6. **Volumen parejo:** las canciones que suenan bajito suben al nivel de las demás, aunque Volumen seguro esté apagado.
+- 7. **Letras:** SimpMusic es ahora el primer proveedor; los demás van detrás, del mejor al peor.
+- 8. **Discografías en vivo:** las canciones de un álbum en vivo ya no se cambian por la versión de estudio.
+- 9. **Novedades:** cuenta atrás en «Próximamente», un punto en la pestaña con estrenos nuevos, colaboraciones de tus artistas, y el aviso de estrenos abre Novedades.
+- 10. **Guardar al estrenarse:** te avisa cuando el disco ya está en tu Biblioteca; un sencillo o EP abre su álbum.
+- 11. **Descargas más rápidas:** cada canción o vídeo se baja por 3 conexiones a la vez, y lo que ya escuchaste entero no se vuelve a bajar (también al exportar a MP3 o vídeo y al hacer tonos).
+- 12. **Nube sin descargar:** importar tu música de la nube solo lee títulos y portadas; entra toda de una vez, con portadas y una pantalla de Nube nueva.
+- 13. **Copia de seguridad:** tus Fijados van en la copia, las bibliotecas grandes caben (se suben por partes) y «Restaurar desde la nube» encuentra tus copias anteriores.
+- 14. **Sincronización entre dispositivos:** un fallo momentáneo ya no quita tus Fijados de otros dispositivos, y los cambios rápidos llegan enseguida.
+- 15. **Modo sin conexión:** portada con «Sigue disfrutando de tu música sin conexión» y acceso a «Canciones que me gustan».
+- 16. **Menús con lógica:** ya no salen opciones que no funcionan (radio o descargar en canciones del móvil y podcasts); compartir un vídeo descargado lo envía como vídeo.
+- 17. **Más fluida:** Aura abre más rápido y las listas y portadas se desplazan mejor, sobre todo en móviles de gama media y baja.
+- 18. **Portadas nítidas en Inicio:** «Destacados para ti» se ve en máxima calidad.
+- 19. **Arreglos:** álbumes que se quedaban en «Reintentar» ya abren, Estadísticas ya no se cierra sin portada, y en «Suscribirme» tocar un artista lo abre y Aura reconoce al que ya sigues con otro nombre.
+- 20. **«¿Sigues escuchando?» en la pantalla de bloqueo:** el aviso también se ve con el móvil bloqueado.
 
 ## Beta 2
 
