@@ -2257,7 +2257,8 @@ internal fun MusicService.styleAdmissionOf(mediaId: String?): String {
     return "$how target=${st.lastTarget}"
 }
 
-internal fun MusicService.exactStyleOnTransition(newItem: MediaItem?, reason: Int) {
+/** Row 1904: [keepsMemory] false (history paused, casting, a Listen Together guest) keeps this queue's memories but writes nothing that lasts. */
+internal fun MusicService.exactStyleOnTransition(newItem: MediaItem?, reason: Int, keepsMemory: Boolean = true) {
     val st = exactStyle
     val previous = st.currentItem
     val startedAt = st.currentItemStartedAt
@@ -2309,7 +2310,7 @@ internal fun MusicService.exactStyleOnTransition(newItem: MediaItem?, reason: In
             ArtistStyleMemory.key(t.primary)?.let { st.skippedArtists.add(it) }
             // Row 525: and for the next queues too (only songs the smart queue added reach this branch).
             val skippedKey = ArtistStyleMemory.key(t.primary)
-            scope.launch(Dispatchers.IO) { iad1tya.echo.music.reco.ContinuationSkipMemory.recordSkip(this@exactStyleOnTransition, skippedKey) }
+            if (keepsMemory) scope.launch(Dispatchers.IO) { iad1tya.echo.music.reco.ContinuationSkipMemory.recordSkip(this@exactStyleOnTransition, skippedKey) }
             ownStyle?.let { st.skippedStyles.merge(it, 1, Int::plus) }
             Timber.tag(TAG).i(
                 "STYLE_GATE quick skip learned: artists=%d styles=%d",
@@ -2319,7 +2320,7 @@ internal fun MusicService.exactStyleOnTransition(newItem: MediaItem?, reason: In
         Player.MEDIA_ITEM_TRANSITION_REASON_AUTO -> {
             ownStyle?.let { st.confirmedStyles.add(it) }
             val heardKey = ArtistStyleMemory.key(t.primary)
-            scope.launch(Dispatchers.IO) { iad1tya.echo.music.reco.ContinuationSkipMemory.forgive(this@exactStyleOnTransition, heardKey) }
+            if (keepsMemory) scope.launch(Dispatchers.IO) { iad1tya.echo.music.reco.ContinuationSkipMemory.forgive(this@exactStyleOnTransition, heardKey) }
         }
     }
 }
