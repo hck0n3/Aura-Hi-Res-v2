@@ -90,6 +90,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import iad1tya.echo.music.utils.isCloudMediaId
+import iad1tya.echo.music.utils.isLocalMediaId
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
 
@@ -316,18 +317,26 @@ fun QueueMenu(
                         text = stringResource(R.string.share),
                         onClick = {
                             ActionLog.tap(ActionId.QMENU_SHARE)
-                            // Row 520: link / MP3 / video, asked every time.
-                            onDismiss()
-                            iad1tya.echo.music.ui.newui.ShareChoiceState.open(
-                                iad1tya.echo.music.ui.newui.ShareSongRequest(
-                                    songId = mediaMetadata.id,
-                                    title = mediaMetadata.title,
-                                    artists = mediaMetadata.artists.map { it.name },
-                                    album = mediaMetadata.album?.title.orEmpty(),
-                                    thumbnailUrl = mediaMetadata.thumbnailUrl.orEmpty(),
-                                    hasVideo = mediaMetadata.isVideoSong,
-                                ),
-                            )
+                            // Row 520: link / MP3 / video, asked every time — except an exported video / local file (owner 2026-12-21),
+                            // shared as that file at once.
+                            coroutineScope.launch {
+                                if (!iad1tya.echo.music.utils.shareSongFileDirectly(
+                                        context,
+                                        mediaMetadata.id,
+                                        isLocalTrack = mediaMetadata.id.isLocalMediaId() || ownSong?.song?.isLocal == true,
+                                    )
+                                ) iad1tya.echo.music.ui.newui.ShareChoiceState.open(
+                                    iad1tya.echo.music.ui.newui.ShareSongRequest(
+                                        songId = mediaMetadata.id,
+                                        title = mediaMetadata.title,
+                                        artists = mediaMetadata.artists.map { it.name },
+                                        album = mediaMetadata.album?.title.orEmpty(),
+                                        thumbnailUrl = mediaMetadata.thumbnailUrl.orEmpty(),
+                                        hasVideo = mediaMetadata.isVideoSong,
+                                    ),
+                                )
+                                onDismiss()
+                            }
                         }
                     ) else null
                 ),

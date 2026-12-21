@@ -599,7 +599,8 @@ fun SongMenu(
                             ActionLog.tap(ActionId.SONGMENU_SHARE)
                             // Row 520: link / MP3 / video, asked every time (the choice window saves what is missing).
                             coroutineScope.launch {
-                                iad1tya.echo.music.ui.newui.ShareChoiceState.open(
+                                // Owner 2026-12-21: an exported video / local file is shared as that file at once.
+                                if (!iad1tya.echo.music.utils.shareSongFileDirectly(context, song.id, isLocalTrack)) iad1tya.echo.music.ui.newui.ShareChoiceState.open(
                                     iad1tya.echo.music.ui.newui.ShareSongRequest(
                                         songId = song.id,
                                         title = song.song.title,

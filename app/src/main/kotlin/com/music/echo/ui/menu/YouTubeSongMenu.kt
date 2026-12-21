@@ -341,7 +341,8 @@ fun YouTubeSongMenu(
                             ActionLog.tap(ActionId.YTSONGMENU_SHARE)
                             // Row 520: link / MP3 / video, asked every time (the choice window saves what is missing).
                             coroutineScope.launch {
-                                iad1tya.echo.music.ui.newui.ShareChoiceState.open(
+                                // Owner 2026-12-21: an exported video is shared as its video file at once.
+                                if (!iad1tya.echo.music.utils.shareSongFileDirectly(context, song.id, isLocalTrack = false)) iad1tya.echo.music.ui.newui.ShareChoiceState.open(
                                     iad1tya.echo.music.ui.newui.ShareSongRequest(
                                         songId = song.id,
                                         title = song.title,
