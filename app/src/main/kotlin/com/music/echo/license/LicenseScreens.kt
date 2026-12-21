@@ -275,6 +275,17 @@ fun ActivationPromptScreen(
     ) {
         // Owner 2026-12-21: subscribing goes straight to the payment link, without the key-and-plans screen first.
         PrimaryButton("Suscribirme (eliges el plan al pagar)", onClick = onSubscribe)
+        Spacer(Modifier.height(8.dp))
+        // The key screen's prices and terms (rows 794/822) are skipped now, so they are said here, before paying.
+        Text(
+            text = "Mensual $SUBSCRIPTION_PRICE, trimestral $QUARTERLY_SUBSCRIPTION_PRICE, semestral " +
+                "$SEMIANNUAL_SUBSCRIPTION_PRICE o anual $YEARLY_SUBSCRIPTION_PRICE (el mejor precio), + impuestos. " +
+                "El plan se cambia al pagar con «Edit». Se renueva sola hasta que la canceles. No hay reembolsos.",
+            color = AuraPalette.OnGroundMuted,
+            fontSize = 13.sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
+        )
         Spacer(Modifier.height(12.dp))
         SecondaryOutlinedButton("Ya me suscribí", onClick = onHaveSubscription)
         if (onTryDemo != null) {

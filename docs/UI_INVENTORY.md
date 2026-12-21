@@ -450,25 +450,26 @@ Con `-Pnosub=true` la puerta se salta entera (`license/LicenseGate.kt:21-24`).
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
 |---|---|---|---|---|---|
 | «Verificando licencia…» | Carga a pantalla completa | `license/LicenseScreens.kt:253` | informativo | rara | primera ejecución, sin estado cacheado |
-| «Bienvenido» / «Tu prueba terminó» *(subtítulo)* | Activación | `license/LicenseScreens.kt:266` | informativo | rara | según sea `FIRST_RUN` o `DEMO_EXPIRED` |
-| «Prueba gratis 3 días, sin tarjeta y sin cobros automáticos. Después… una suscripción: mensual, trimestral, semestral o anual.» / «Tu demo de 3 días terminó. Para seguir usando Aura…» | Activación | `license/LicenseScreens.kt:270` / `:268` | informativo | rara | igual |
+| «Bienvenido» / «Tu prueba terminó» *(subtítulo)* | Activación | `license/LicenseScreens.kt:269` | informativo | rara | según sea `FIRST_RUN` o `DEMO_EXPIRED` |
+| «Prueba gratis 3 días, sin tarjeta y sin cobros automáticos. Después… una suscripción: mensual, trimestral, semestral o anual.» / «Tu demo de 3 días terminó. Para seguir usando Aura…» | Activación | `license/LicenseScreens.kt:273` / `:271` | informativo | rara | igual |
 | **«Suscribirme (eliges el plan al pagar)»** *(dueño 2026-12-21: abre directamente el checkout de Gumroad, `?wanted=true`, con la pantalla de clave debajo para activar la licencia al volver)* | Activación | `license/LicenseScreens.kt:277` | acción primaria | rara | siempre en esta pantalla |
-| **«Ya me suscribí»** *(ahora botón secundario, debajo de «Suscribirme»)* | Activación | `license/LicenseScreens.kt:279` | acción secundaria | rara | siempre en esta pantalla |
-| **«Probar gratis (3 días)»** | Activación | `license/LicenseScreens.kt:274-277` | acción primaria | rara | **solo en `FIRST_RUN`** |
-| «Activar suscripción» + explicación | Alta de suscripción | `license/LicenseScreens.kt:356-357` | informativo | rara | siempre |
-| **Clave de licencia** *(campo, teclado en mayúsculas)* | Alta de suscripción | `license/LicenseScreens.kt:359-366` | acción primaria | rara | siempre |
-| **«Correo de la compra (opcional)»** *(campo, teclado de correo)* + «Con el mismo correo puedes usar la licencia en hasta 3 equipos.» (fila 530) | Alta de suscripción | `license/LicenseScreens.kt:383-390` | acción secundaria | rara | siempre |
-| **«Activar»** / «Verificando…» | Alta de suscripción | `license/LicenseScreens.kt:409-414` | acción primaria | rara | habilitado solo con la clave escrita |
-| Lista de planes: «Mensual: US$3.74 al mes + impuestos» / «Trimestral: US$10 cada 3 meses + impuestos (US$3.33 al mes)» / «Semestral: US$15 cada 6 meses + impuestos (US$2.50 al mes)» | Alta de suscripción | `license/LicenseScreens.kt:417` | informativo | rara | siempre |
-| «Anual: US$24 al año + impuestos (US$2 al mes, casi a mitad de precio)» *(destacado en turquesa)* | Alta de suscripción | `license/LicenseScreens.kt:427` | informativo | rara | siempre |
-| **«Suscribirme (eliges el plan al pagar)»** *(abre Gumroad en Chrome Custom Tab; el periodo se elige allí)* | Alta de suscripción | `license/LicenseScreens.kt:436` | acción primaria | rara | siempre |
-| «Se renueva sola según el plan que elijas, hasta que la canceles (en Gumroad o escribiendo a aurahires@gmail.com)… No hay reembolsos.» *(nota bajo el botón)* | Alta de suscripción | `license/LicenseScreens.kt:443` | informativo | rara | siempre |
-| **«Volver»** | Alta de suscripción | `license/LicenseScreens.kt:450` | navegación | rara | siempre |
-| «Licencia detectada, activando…» | Alta de suscripción | `license/LicenseScreens.kt:346` | informativo | rara | al volver a la app con una clave en el portapapeles |
-| Mensajes de error: cancelada/vencida, clave en otro equipo (sin correo) / máximo de equipos (con correo), correo que no es el de la compra, clave inválida, sin conexión | Alta de suscripción | `license/LicenseScreens.kt:308`, `:313` / `:316`, `:321`, `:325`, `:329` | informativo | rara | según el resultado |
-| «Suscripción vencida» + «Tu suscripción no está activa. Renuévala para seguir usando Aura…» (`:463`) + **«Renovar en Gumroad»** + **«Ya pagué, reintentar»** | Renovación | `license/LicenseScreens.kt:462`, `:469`, `:471-484` | acción primaria | rara | solo `SUBSCRIPTION_EXPIRED` |
-| «Conéctate a internet» + **«Reintentar»** | Sin conexión | `license/LicenseScreens.kt:491-494` | acción primaria | rara | solo `NEEDS_CONNECTION` |
-| «Suscripción en otro equipo» + explicación (un equipo sin correo, hasta 3 con el correo de la compra) + **«Escribir el correo de la compra»** + **«Reintentar»** + **«Suscribirme (mensual, trimestral, semestral o anual: US$24 al año, renovación automática)»** | Equipo bloqueado | `license/LicenseScreens.kt:502-505`, `:507`, `:509`, `:511-516` | acción primaria | rara | solo `DEVICE_BLOCKED` |
+| «Mensual US$3.74, trimestral US$10, semestral US$15 o anual US$24 (el mejor precio), + impuestos. El plan se cambia al pagar con «Edit». Se renueva sola hasta que la canceles. No hay reembolsos.» *(dueño 2026-12-21: precios y condiciones antes de pagar, ya que el botón salta la pantalla de planes)* | Activación | `license/LicenseScreens.kt:280-288` | informativo | rara | siempre en esta pantalla |
+| **«Ya me suscribí»** *(ahora botón secundario, debajo de «Suscribirme»)* | Activación | `license/LicenseScreens.kt:290` | acción secundaria | rara | siempre en esta pantalla |
+| **«Probar gratis (3 días)»** | Activación | `license/LicenseScreens.kt:291-294` | acción primaria | rara | **solo en `FIRST_RUN`** |
+| «Activar suscripción» + explicación | Alta de suscripción | `license/LicenseScreens.kt:382-383` | informativo | rara | siempre |
+| **Clave de licencia** *(campo, teclado en mayúsculas)* | Alta de suscripción | `license/LicenseScreens.kt:385-392` | acción primaria | rara | siempre |
+| **«Correo de la compra (opcional)»** *(campo, teclado de correo)* + «Con el mismo correo puedes usar la licencia en hasta 3 equipos.» (fila 530) | Alta de suscripción | `license/LicenseScreens.kt:409-416` | acción secundaria | rara | siempre |
+| **«Activar»** / «Verificando…» | Alta de suscripción | `license/LicenseScreens.kt:435-440` | acción primaria | rara | habilitado solo con la clave escrita |
+| Lista de planes: «Mensual: US$3.74 al mes + impuestos» / «Trimestral: US$10 cada 3 meses + impuestos (US$3.33 al mes)» / «Semestral: US$15 cada 6 meses + impuestos (US$2.50 al mes)» | Alta de suscripción | `license/LicenseScreens.kt:443` | informativo | rara | siempre |
+| «Anual: US$24 al año + impuestos (US$2 al mes, casi a mitad de precio)» *(destacado en turquesa)* | Alta de suscripción | `license/LicenseScreens.kt:453` | informativo | rara | siempre |
+| **«Suscribirme (eliges el plan al pagar)»** *(abre Gumroad en Chrome Custom Tab; el periodo se elige allí)* | Alta de suscripción | `license/LicenseScreens.kt:462` | acción primaria | rara | siempre |
+| «Se renueva sola según el plan que elijas, hasta que la canceles (en Gumroad o escribiendo a aurahires@gmail.com)… No hay reembolsos.» *(nota bajo el botón)* | Alta de suscripción | `license/LicenseScreens.kt:469` | informativo | rara | siempre |
+| **«Volver»** | Alta de suscripción | `license/LicenseScreens.kt:476` | navegación | rara | siempre |
+| «Licencia detectada, activando…» | Alta de suscripción | `license/LicenseScreens.kt:372` | informativo | rara | al volver a la app con una clave en el portapapeles |
+| Mensajes de error: cancelada/vencida, clave en otro equipo (sin correo) / máximo de equipos (con correo), correo que no es el de la compra, clave inválida, sin conexión | Alta de suscripción | `license/LicenseScreens.kt:334`, `:339` / `:342`, `:347`, `:351`, `:355` | informativo | rara | según el resultado |
+| «Suscripción vencida» + «Tu suscripción no está activa. Renuévala para seguir usando Aura…» (`:489`) + **«Renovar en Gumroad»** + **«Ya pagué, reintentar»** | Renovación | `license/LicenseScreens.kt:488`, `:495`, `:497-510` | acción primaria | rara | solo `SUBSCRIPTION_EXPIRED` |
+| «Conéctate a internet» + **«Reintentar»** | Sin conexión | `license/LicenseScreens.kt:517-520` | acción primaria | rara | solo `NEEDS_CONNECTION` |
+| «Suscripción en otro equipo» + explicación (un equipo sin correo, hasta 3 con el correo de la compra) + **«Escribir el correo de la compra»** + **«Reintentar»** + **«Suscribirme (mensual, trimestral, semestral o anual: US$24 al año, renovación automática)»** | Equipo bloqueado | `license/LicenseScreens.kt:528-531`, `:533`, `:535`, `:537-542` | acción primaria | rara | solo `DEVICE_BLOCKED` |
 
 ## 1.12 Bienvenida nueva (fila 871): Términos → Permisos → Licencia/demo → «Conecta tu música» → Listo
 
@@ -2975,12 +2976,12 @@ Archivo: `app/src/main/kotlin/com/music/echo/license/LicenseScreens.kt` (invocad
 
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
 |---|---|---|---|---|---|
-| Clave de licencia (campo de texto) (hardcoded) | Ajustes > Suscripción Pro | LicenseScreens.kt:359 | acción secundaria | rara | siempre (dentro de la sub-pantalla) |
-| Correo de la compra (opcional) (campo de texto) (hardcoded, fila 530) | Ajustes > Suscripción Pro | LicenseScreens.kt:383 | acción secundaria | rara | siempre (dentro de la sub-pantalla) |
-| Activar / «Verificando…» (hardcoded) | Ajustes > Suscripción Pro | LicenseScreens.kt:409 | acción primaria | rara | habilitado solo si `!loading && key.isNotBlank()` |
-| Lista de los 4 planes (anual destacado) + Suscribirme (eliges el plan al pagar) (hardcoded) | Ajustes > Suscripción Pro | LicenseScreens.kt:417-436 | acción primaria | rara | siempre |
-| Volver (hardcoded) | Ajustes > Suscripción Pro | LicenseScreens.kt:450 | navegación | rara | siempre |
-| Autodetección de clave desde el portapapeles al volver a la app | Ajustes > Suscripción Pro | LicenseScreens.kt:338-353 | acción automática (informativo) | rara | ON_RESUME y clave detectada distinta a la ya probada |
+| Clave de licencia (campo de texto) (hardcoded) | Ajustes > Suscripción Pro | LicenseScreens.kt:385 | acción secundaria | rara | siempre (dentro de la sub-pantalla) |
+| Correo de la compra (opcional) (campo de texto) (hardcoded, fila 530) | Ajustes > Suscripción Pro | LicenseScreens.kt:409 | acción secundaria | rara | siempre (dentro de la sub-pantalla) |
+| Activar / «Verificando…» (hardcoded) | Ajustes > Suscripción Pro | LicenseScreens.kt:435 | acción primaria | rara | habilitado solo si `!loading && key.isNotBlank()` |
+| Lista de los 4 planes (anual destacado) + Suscribirme (eliges el plan al pagar) (hardcoded) | Ajustes > Suscripción Pro | LicenseScreens.kt:443-462 | acción primaria | rara | siempre |
+| Volver (hardcoded) | Ajustes > Suscripción Pro | LicenseScreens.kt:476 | navegación | rara | siempre |
+| Autodetección de clave desde el portapapeles al volver a la app | Ajustes > Suscripción Pro | LicenseScreens.kt:364-379 | acción automática (informativo) | rara | ON_RESUME y clave detectada distinta a la ya probada |
 
 ---
 

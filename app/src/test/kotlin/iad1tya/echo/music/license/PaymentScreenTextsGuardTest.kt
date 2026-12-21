@@ -8,7 +8,8 @@ import org.junit.Test
 
 /**
  * Registry rows 794 and 822: the payment screen texts listed in docs/legal/CAMBIOS_PANTALLA_PAGO.md. Text only: the
- * Gumroad link and the gate logic stay as they were. Row 822 (owner, 2026-11-24): the same Gumroad product sells four
+ * Gumroad link and the gate logic stay as they were (until owner 2026-12-21: the link lands on the checkout, and the
+ * welcome screen's «Suscribirme» goes straight there, with the prices and terms said under it). Row 822 (owner, 2026-11-24): the same Gumroad product sells four
  * billing periods, so no visible text may promise a monthly-only renewal.
  */
 class PaymentScreenTextsGuardTest {

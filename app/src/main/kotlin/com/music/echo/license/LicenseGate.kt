@@ -27,9 +27,11 @@ fun LicenseGate(appContent: @Composable () -> Unit) {
     // Start from the last cached state so re-verification runs in the background without flashing the
     // "verificando licencia" screen on every open; that screen only shows on the very first run.
     var appState by remember { mutableStateOf(LicenseManager.lastResolvedState(context)) }
-    var showEntry by remember { mutableStateOf(false) }
+    // Saveable: if Android kills the app while the payment is open, the user comes back to the key screen that reads the
+    // license key from the clipboard, not to the welcome screen.
+    var showEntry by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     // Owner 2026-12-21: «Suscribirme» opens the payment link at once, over the key screen that catches the key on return.
-    var openCheckout by remember { mutableStateOf(false) }
+    var openCheckout by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
 
     fun refresh() {
         showEntry = false
