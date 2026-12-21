@@ -1,8 +1,14 @@
-# Aura Hi-Res v2.0.79-beta5 — Aura aprende de todo lo que escuchas y se mide sola
+# Aura Hi-Res v2.0.79-beta6 — La tecla del coche ya no corta la mezcla DJ
 
 Sobre la 2.0.78. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Beta 5 — lo nuevo
+## Beta 6 — lo nuevo
+
+- 1. **La tecla del coche ya no corta la mezcla DJ:** la tecla de siguiente que manda el coche justo después de una mezcla DJ ya no corta la canción, y esos cambios ya no cuentan como saltos tuyos.
+- 2. **Aviso falso en las letras:** al salir de la letra ya no se anota un error que no ocurrió.
+- 3. **Actualizaciones más fáciles de revisar:** si una descarga de actualización se queda parada, el registro ya dice por qué.
+
+## Beta 5
 
 - 1. **Aura distingue cuando pruebas canciones:** varios saltos rápidos seguidos cuentan la mitad y ya no apartan al artista 30 días, y la canción donde te quedas cuenta doble.
 - 2. **Aprende de todo lo que escuchas:** también de lo que eliges tú y de tus «Me gusta», listas, descargas, repeticiones y «No me gusta».
