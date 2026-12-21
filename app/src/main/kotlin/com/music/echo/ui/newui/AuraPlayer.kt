@@ -3319,6 +3319,18 @@ private fun AuraPlayerShape(
                         size = quickAccessGlyph,
                         tint = AuraPalette.OnGround.copy(alpha = 0.7f),
                         modifier = Modifier.tvFocusable(isTvOrCar, CircleShape),
+                    ) else AuraIconButton(
+                        // Owner 2026-12-21: a cloud song is shared as its file (WhatsApp…), never a link.
+                        icon = AuraIcons.Share,
+                        contentDescription = stringResource(R.string.share),
+                        onClick = {
+                            ActionLog.tap(ActionId.PLR_SHARE)
+                            iad1tya.echo.music.cloud.CloudShare.share(context, meta.id)
+                        },
+                        firstTap = true,
+                        size = quickAccessGlyph,
+                        tint = AuraPalette.OnGround.copy(alpha = 0.7f),
+                        modifier = Modifier.tvFocusable(isTvOrCar, CircleShape),
                     )
                 }
             }

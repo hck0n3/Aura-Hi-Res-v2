@@ -585,7 +585,7 @@ fun SongMenu(
                         text = stringResource(R.string.add_to_playlist),
                         onClick = { ActionLog.tap(ActionId.SONGMENU_ADD_TO_PLAYLIST); showChoosePlaylistDialog = true }
                     ),
-                    // Row 893: a cloud song has no link to share and no file on the phone: no «Compartir» for it.
+                    // Row 893: a cloud song has no link to share; owner 2026-12-21: its «Compartir» sends its FILE (CloudShare).
                     if (!isCloudTrack) NewAction(
                         icon = {
                             Icon(
@@ -612,7 +612,21 @@ fun SongMenu(
                                 onDismiss()
                             }
                         }
-                    ) else null,
+                    ) else NewAction(
+                        icon = {
+                            Icon(
+                                painter = painterResource(R.drawable.share),
+                                contentDescription = null,
+                                modifier = Modifier.size(24.dp),
+                            )
+                        },
+                        text = stringResource(R.string.share),
+                        onClick = {
+                            ActionLog.tap(ActionId.SONGMENU_SHARE)
+                            iad1tya.echo.music.cloud.CloudShare.share(context, song.id)
+                            onDismiss()
+                        }
+                    ),
                 ),
                 columns = 3,
                 modifier = Modifier.padding(bottom = 12.dp)
