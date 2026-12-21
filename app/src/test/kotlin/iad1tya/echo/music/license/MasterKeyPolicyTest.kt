@@ -97,7 +97,11 @@ class MasterKeyPolicyTest {
     @Test
     fun `a master key that typed a pairing code still restores the copies made under key and email`() {
         val backup = read("$main/ui/screens/settings/BackupAndRestore.kt")
-        assertTrue(backup.contains("if (!iad1tya.echo.music.license.LicenseManager.isMasterKey(context)) return null"))
+        // Row 1831 (owner 2026-12-21): every license, master or not, so the master key keeps it too.
+        val fallback = backup.substringAfter("private fun licenseSecret(").substringBefore("\n}")
+        assertFalse("an ordinary license that typed a code finds its copies too", fallback.contains("isMasterKey"))
+        assertTrue(fallback.contains("LicenseManager.purchaseIdentity(context) ?: return null"))
+        assertTrue(backup.contains("val older = licenseSecret(context)"))
         assertTrue(backup.contains("return iad1tya.echo.music.edge.BackupCrypto.secretFor(null, identity.first, identity.second)"))
         assertTrue(backup.contains("if (download.exceptionOrNull()?.message == \"no-backup\" && older != null && older != secret) {"))
         assertTrue(backup.contains("download = iad1tya.echo.music.edge.EdgeClient.backupDownload(context, older, tmp)"))
