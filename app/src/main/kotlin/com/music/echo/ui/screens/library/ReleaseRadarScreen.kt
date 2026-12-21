@@ -2,6 +2,7 @@ package iad1tya.echo.music.ui.screens.library
 
 import android.widget.Toast
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -78,6 +80,8 @@ fun ReleaseRadarScreen(
     val coroutineScope = rememberCoroutineScope()
     val releases by viewModel.releases.collectAsState()
     val caughtUp by viewModel.caughtUp.collectAsState()
+    val loaded by viewModel.loaded.collectAsState()
+    val refreshing by viewModel.refreshing.collectAsState()
     val lazyListState = rememberLazyListState()
     // Rows 674/675: seen per release shown; a release seen and played meanwhile leaves on the next visit. Row 968: the same
     // visit-end rule as the Novedades tab — opening an album from a row is not leaving, so a release played there is not
@@ -142,7 +146,14 @@ fun ReleaseRadarScreen(
                 .padding(paddingValues)
                 .tvFocusRestorer(),
         ) {
-            if (releases.isEmpty()) {
+            if (releases.isEmpty() && (!loaded || refreshing)) {
+                // Row 970 (#8): the database not read yet, or the entry pass still looking — not «no releases».
+                item {
+                    Box(Modifier.fillMaxWidth().padding(vertical = 48.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+                }
+            } else if (releases.isEmpty()) {
                 item {
                     EmptyPlaceholder(
                         icon = R.drawable.new_release,
