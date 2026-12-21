@@ -247,7 +247,10 @@ class VideoModeCoordinator(private val service: MusicService) {
                 val keep = !service._videoUrl.value.isNullOrEmpty()
                 // Row 1964: the copy on disk that plays now is the one this pick would load: nothing to reload.
                 val copyItag = videoCopyOnDiskNow(id)?.first?.substringAfter("itag=")
-                if (keep && copyItag != null && copyItag == android.net.Uri.parse(shown.videoUrl).getQueryParameter("itag")) return@launch
+                if (keep && copyItag != null && copyItag == android.net.Uri.parse(shown.videoUrl).getQueryParameter("itag")) {
+                    videoSwapGeneration.incrementAndGet() // an earlier pick still resolving must not land over this one
+                    return@launch
+                }
                 applyVideoToCurrent(swapGeneration = videoSwapGeneration.incrementAndGet(), forceExplicit = true, keepVideoOnFailure = keep)
             }
         }
@@ -625,9 +628,7 @@ class VideoModeCoordinator(private val service: MusicService) {
             // en cada vuelta). Ver [videoFallbackGaveUp].
             videoCopyOnDisk(id, fullHdOnly, chosenHeightOnly)?.let { (diskUrl, muxed) ->
                 Timber.tag(MusicService.TAG).i("Video mode: served from listen cache (no resolve)")
-                // The format on screen now: if this copy fails, it is the one excluded, not the last one resolved.
-                diskUrl.substringAfter("itag=").toIntOrNull()?.let { videoItagForId[id] = it }
-                if (muxed) newPipeMuxedVideoIds.add(id) else newPipeMuxedVideoIds.remove(id)
+                noteDiskCopy(id, diskUrl, muxed)
                 if (armModeWhenReady) service._videoMode.value = true
                 swapToVideo(id, diskUrl, isMuxed = muxed)
                 return
@@ -780,9 +781,19 @@ class VideoModeCoordinator(private val service: MusicService) {
         return "${MusicService.LISTEN_CACHE_VIDEO_URL}$itag" to (itag in MusicService.MUXED_VIDEO_ITAGS)
     }
 
+    /**
+     * Row 1964: the disk copy [diskUrl] is what plays [id] now. If it fails, its format is the one excluded (not the last one
+     * resolved), and the muxed flag is its own: a URL of the other kind is dropped so the flag is never read for it.
+     */
+    internal fun noteDiskCopy(id: String, diskUrl: String, muxed: Boolean) {
+        diskUrl.substringAfter("itag=").toIntOrNull()?.let { videoItagForId[id] = it }
+        MusicService.videoUrlCache.remove(id)
+        if (muxed) newPipeMuxedVideoIds.add(id) else newPipeMuxedVideoIds.remove(id)
+    }
+
     /** Row 1964: [videoCopyOnDisk] under the settings of this moment, as [applyVideoToCurrent] would take it. */
     internal fun videoCopyOnDiskNow(id: String): Pair<String, Boolean>? {
-        val anyCopy = service.dataSaverEnabled || service.dataStore.get(OfflineModeKey, false)
+        val anyCopy = service.dataSaverEnabled || service.dataStore.getNonBlocking(OfflineModeKey, false)
         val chosen = !anyCopy && !iad1tya.echo.music.utils.DeviceForm.isTelevision(service) && chosenPhoneVideoHeight() > 0
         return videoCopyOnDisk(id, !anyCopy && tvAsksFullHd(), if (chosen) phoneVideoHeight() else null)
     }

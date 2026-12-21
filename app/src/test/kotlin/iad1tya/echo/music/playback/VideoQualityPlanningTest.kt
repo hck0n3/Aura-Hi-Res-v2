@@ -132,6 +132,8 @@ class VideoQualityPlanningTest {
         assertEquals("the chosen height itself comes first", 135, pick(listOf(313, 137, 135), 480))
         assertEquals("else the closest taller one: less decoding, less heat", 136, pick(listOf(313, 137, 136, 134), 480))
         assertEquals(null, pick(listOf(134, 18), 480))
+        assertEquals("not the muxed one of the same height", 136, pick(listOf(22, 136), 480))
+        assertEquals(136, pick(listOf(22, 136), 720))
         assertEquals("«Auto»: any copy, as before", 134, pick(listOf(134, 137), null))
         val coordinator = main("playback/VideoModeCoordinator.kt")
         val copy = coordinator.substringAfter("private fun videoCopyOnDisk(").substringBefore("\n    }\n")
@@ -150,7 +152,14 @@ class VideoQualityPlanningTest {
         assertTrue(prepare.indexOf("?: diskCopy?.first") in 0 until prepare.indexOf("?: videoUrlCache[id]"))
         // Picking a quality whose copy is the one already playing reloads nothing (no cut for the same picture).
         val pick = coordinator.substringAfter("fun setVideoQuality(height: Int) {").substringBefore("\n    }\n")
-        assertTrue(pick.indexOf("getQueryParameter(\"itag\")) return@launch") in 0 until pick.indexOf("applyVideoToCurrent("))
+        val same = pick.substringAfter("getQueryParameter(\"itag\")) {").substringBefore("applyVideoToCurrent(")
+        assertTrue("an earlier pick still resolving never lands over it", same.indexOf("videoSwapGeneration.incrementAndGet()") in 0 until same.indexOf("return@launch"))
+        // The pre-player from disk keeps the guards the URL resolve had (heat, off screen, a song still starting).
+        for (guard in listOf("ThermalManager.isHot.value", "!iad1tya.echo.music.utils.AppForeground.visible.value", "player.playbackState != Player.STATE_READY")) {
+            assertTrue(guard, prepare.indexOf(guard) in 0 until prepare.indexOf("?: diskCopy?.first"))
+        }
+        assertTrue("a broken copy is the format excluded", prepare.contains("videoCoordinator.noteDiskCopy(id, diskUrl, muxed)"))
+        assertTrue(coordinator.substringAfter("internal fun noteDiskCopy(").substringBefore("\n    }\n").contains("videoItagForId[id] = it"))
     }
 
     @Test

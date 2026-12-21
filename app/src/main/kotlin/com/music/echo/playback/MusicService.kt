@@ -13606,15 +13606,6 @@ class MusicService :
         // switching Song ↔ Video offline). The heat gates below still apply.
         val exportedUri = videoCoordinator.exportedMuxedVideoUri(id)
         if (exportedUri == null && player.currentMetadata?.isVideoSong != true) return
-        // Row 1964: the copy on disk the toggle would play, before any URL.
-        val diskCopy = if (exportedUri == null) videoCoordinator.videoCopyOnDiskNow(id) else null
-        diskCopy?.let { (_, muxed) ->
-            if (muxed) videoCoordinator.newPipeMuxedVideoIds.add(id) else videoCoordinator.newPipeMuxedVideoIds.remove(id)
-        }
-        val url = exportedUri
-            ?: diskCopy?.first
-            ?: videoUrlCache[id]?.takeIf { it.second > System.currentTimeMillis() }?.first
-            ?: return
         if (exportedUri == null && runCatching { connectivityManager.isActiveNetworkMetered }.getOrDefault(true)) return
         val perfMode = iad1tya.echo.music.utils.PerformanceMode.isOn(this)
         val tier = iad1tya.echo.music.utils.PerformanceMode.effectiveTier(this)
@@ -13624,6 +13615,19 @@ class MusicService :
         ) return
         if ((getSystemService(POWER_SERVICE) as? android.os.PowerManager)?.isPowerSaveMode == true) return
         if ((getSystemService(POWER_SERVICE) as? android.os.PowerManager)?.isInteractive == false) return
+        // Row 1964: the copy on disk the toggle would play, before any URL. No URL resolve ran for it, so that resolve's own
+        // guards are asked here: not on a hot phone, nor off screen, nor while the song is still starting.
+        val diskCopy = if (exportedUri == null) videoCoordinator.videoCopyOnDiskNow(id) else null
+        if (diskCopy != null && (
+                iad1tya.echo.music.utils.ThermalManager.isHot.value ||
+                    !iad1tya.echo.music.utils.AppForeground.visible.value ||
+                    player.playbackState != Player.STATE_READY
+                )
+        ) return
+        val url = exportedUri
+            ?: diskCopy?.first
+            ?: videoUrlCache[id]?.takeIf { it.second > System.currentTimeMillis() }?.first
+            ?: return
         // Already prepared for this exact id+URL and not errored → keep it (idempotent re-trigger).
         instantVideoPlayer?.let { existing ->
             if (instantVideoPlayerId == id && instantVideoPlayerUrl == url &&
@@ -13634,6 +13638,7 @@ class MusicService :
         // The merged source needs the item's normal AUDIO uri to merge back in; without it we can't build.
         val origUri = item.localConfiguration?.uri?.toString() ?: return
 
+        diskCopy?.let { (diskUrl, muxed) -> videoCoordinator.noteDiskCopy(id, diskUrl, muxed) }
         prepareInstantPlayer(
             item = item,
             id = id,

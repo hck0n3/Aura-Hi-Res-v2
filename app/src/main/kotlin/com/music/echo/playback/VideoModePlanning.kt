@@ -100,11 +100,13 @@ object VideoModePlanning {
     fun tallerCopyServes(itag: Int, wantedHeight: Int, deviceCap: Int): Boolean =
         VIDEO_ITAG_HEIGHTS[itag].let { it != null && it > wantedHeight && it <= deviceCap }
 
-    /** Regions 2c and 2d together: which of the complete copies [onDisk] (itags) plays, the closest taller one last; null = none. */
+    /** Regions 2c and 2d together: which of the complete copies [onDisk] (itags) plays, the closest taller one last; null = none.
+     *  Between equals never a muxed 18/22: its sound is worse than the song's own, and leaving it rebuilds the track. */
     fun diskCopyItag(onDisk: Collection<Int>, fullHdOnly: Boolean, wantedHeight: Int?, resolvedHeight: Int?, deviceCap: Int): Int? =
-        onDisk.firstOrNull { listenCacheCopyServes(it, fullHdOnly, wantedHeight, resolvedHeight) }
+        onDisk.filter { listenCacheCopyServes(it, fullHdOnly, wantedHeight, resolvedHeight) }.minByOrNull { it == 18 || it == 22 }
             ?: wantedHeight?.let { wanted ->
-                onDisk.filter { tallerCopyServes(it, wanted, deviceCap) }.minByOrNull { VIDEO_ITAG_HEIGHTS.getValue(it) }
+                onDisk.filter { tallerCopyServes(it, wanted, deviceCap) }
+                    .minWithOrNull(compareBy<Int>({ VIDEO_ITAG_HEIGHTS.getValue(it) }, { it == 18 || it == 22 }))
             }
 
     /** Owner 2026-12-08, the phone's «Calidad de vídeo»: the heights it can offer, tallest first. */
