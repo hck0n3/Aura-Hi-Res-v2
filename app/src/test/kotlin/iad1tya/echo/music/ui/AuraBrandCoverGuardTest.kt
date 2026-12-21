@@ -35,20 +35,25 @@ class AuraBrandCoverGuardTest {
     @Test
     fun `the full player shows it when slow or missing and keeps asking for the real one`() {
         val image = kt("ui/player/Thumbnail.kt").substringAfter("private fun ThumbnailImage(").substringBefore("/** How many songs ahead")
-        assertTrue(image.contains("missing = firstUrl == null || failedEpoch != null, drawn = drawn || shownKey != null)"))
+        assertTrue(image.contains("missing = firstUrl == null || failedEpoch != null,"))
         assertTrue("under the real cover, never over it", image.indexOf("AuraBrandCover(") in 0 until image.indexOf("AsyncImage("))
-        assertTrue("asked again when the network changes", image.contains("NetworkState.epoch.first { it != epoch }"))
-        assertTrue("the timed retries are bounded", image.contains("if (retries < COVER_TIMED_RETRIES)"))
+        val wait = "timedRetries = if (awaitAuraCoverRetry("
+        assertTrue(image.contains(wait))
+        assertTrue("the mini and the queue too", kt("ui/newui/AuraContent.kt").contains(wait))
+        val retry = kt("ui/newui/AuraBrandCover.kt").substringAfter("suspend fun awaitAuraCoverRetry(")
+        assertTrue("a new or validated network", retry.contains("e != epoch || g != gains"))
+        assertTrue("the timed retries are bounded", retry.contains("if (timed >= AURA_COVER_TIMED_RETRIES) return"))
     }
 
     @Test
     fun `the mini player, the queue and the TV show it too, and a quick cover never flashes it`() {
         assertTrue(kt("ui/newui/AuraShell.kt").contains("brandWhenMissing = mediaMetadata != null,"))
-        assertTrue(kt("ui/newui/AuraPlayer.kt").contains("brandWhenMissing = mediaMetadata != null,"))
+        assertEquals("beside the lyrics, over them, before a video", 3, kt("ui/newui/AuraPlayer.kt").split("brandWhenMissing = ").size - 1)
+        assertTrue(kt("ui/newui/AuraLyricsScreen.kt").contains("brandWhenMissing = true,"))
         assertTrue(kt("ui/newui/AuraQueue.kt").contains("brandWhenMissing = seed != null,"))
         assertTrue(kt("ui/tv/TvNowPlaying.kt").contains("brandWhenMissing = true,"))
         val due = kt("ui/newui/AuraBrandCover.kt")
         assertTrue(due.contains("delay(AURA_BRAND_COVER_DELAY_MS)"))
-        assertTrue(due.contains("return missing || (slow && !drawn)"))
+        assertTrue(due.contains("return missing || (shown && !(drawn && (covered || fadeMs == 0L)))"))
     }
 }

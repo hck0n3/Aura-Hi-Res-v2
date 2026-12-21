@@ -550,6 +550,8 @@ fun AuraStableCoverImage(
     cacheOnly: Boolean = false,
     /** Row 1970: a song's cover: Aura's own ([AuraBrandCover]) stands in while it loads slowly or when the song has none. */
     brandWhenMissing: Boolean = false,
+    /** Aura's closer crop, for a small cover. */
+    brandSmall: Boolean = decodeTo != null && decodeTo <= 256,
 ) {
     val context = LocalContext.current
     val identity = seed?.takeIf { it.isNotBlank() } ?: url
@@ -617,11 +619,19 @@ fun AuraStableCoverImage(
             if (due) retryOriginal()
         }
     }
+    // Row 1970: a song's cover with nothing drawn keeps being asked for, not only once.
+    var timedRetries by remember(identity, url) { mutableIntStateOf(0) }
+    if (brandWhenMissing && url != null && failedAtMs != 0L && !paintedOk) {
+        LaunchedEffect(identity, url, failedAtMs) {
+            timedRetries = if (awaitAuraCoverRetry(failedEpoch, timedRetries)) 0 else timedRetries + 1
+            retryOriginal()
+        }
+    }
     val current = chain.steps.getOrNull(attempt)
 
     Box(modifier) {
         if (brandWhenMissing && rememberAuraBrandCoverDue(identity, missing = painted == null && current == null, drawn = paintedOk)) {
-            AuraBrandCover(Modifier.fillMaxSize(), small = decodeTo != null && decodeTo <= 256)
+            AuraBrandCover(Modifier.fillMaxSize(), small = brandSmall)
         }
         painted?.let { shown ->
             AsyncImage(

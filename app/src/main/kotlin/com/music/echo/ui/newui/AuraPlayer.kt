@@ -2025,15 +2025,18 @@ private fun AuraPlayerShape(
                                     detectTapGestures { if (!isListenTogetherGuest) playerConnection.togglePlayPause() }
                                 },
                         ) {
-                            AsyncImage(
-                                model = mediaMetadata?.thumbnailUrl?.listCoverUrl(),
-                                contentDescription = null,
+                            AuraStableCoverImage(
+                                url = mediaMetadata?.thumbnailUrl?.listCoverUrl(),
                                 // "Recortar las portadas" (CropAlbumArtKey, default OFF), as every
                                 // classic renderer does — Thumbnail.kt:341 is the counterpart of this
                                 // very cover. Hard-coded Crop here was one of the three new-UI sites
                                 // that ignored the switch. HALLAZGO-057: VIDEO covers always fill
                                 // the frame regardless of the preference.
                                 contentScale = if (cropAlbumArt || mediaMetadata?.isVideoSong == true) ContentScale.Crop else ContentScale.Fit,
+                                decodeTo = null,
+                                seed = mediaMetadata?.id,
+                                brandWhenMissing = true,
+                                brandSmall = true,
                                 modifier = Modifier.fillMaxSize(),
                             )
                         }
@@ -2098,12 +2101,14 @@ private fun AuraPlayerShape(
                                     videoUrl = videoUrl,
                                 )
                                 if (!hasFirstVideoFrame) {
-                                    AsyncImage(
-                                        model = mediaMetadata?.thumbnailUrl,
-                                        contentDescription = null,
+                                    AuraStableCoverImage(
+                                        url = mediaMetadata?.thumbnailUrl,
                                         // HALLAZGO-057: this overlay covers the VIDEO surface — the
                                         // video's own thumbnail always fills the slot (Crop).
                                         contentScale = if (cropAlbumArt || mediaMetadata?.isVideoSong == true) ContentScale.Crop else ContentScale.Fit,
+                                        decodeTo = null,
+                                        seed = mediaMetadata?.id,
+                                        brandWhenMissing = true,
                                         modifier = Modifier.fillMaxSize(),
                                     )
                                 }

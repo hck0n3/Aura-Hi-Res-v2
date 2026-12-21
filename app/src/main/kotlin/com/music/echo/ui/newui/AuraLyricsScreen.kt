@@ -53,7 +53,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
-import coil3.compose.AsyncImage
 import iad1tya.echo.music.LocalListenTogetherManager
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
@@ -294,13 +293,16 @@ fun AuraLyricsScreen(
                                     detectTapGestures { if (!isListenTogetherGuest) playerConnection.togglePlayPause() }
                                 },
                         ) {
-                            AsyncImage(
-                                model = meta.thumbnailUrl?.listCoverUrl(),
-                                contentDescription = null,
+                            AuraStableCoverImage(
+                                url = meta.thumbnailUrl?.listCoverUrl(),
                                 // "Recortar las portadas" (CropAlbumArtKey), as every classic
                                 // renderer does. HALLAZGO-057: VIDEO covers always fill the
                                 // 56 dp frame regardless of the preference.
                                 contentScale = if (cropAlbumArt || meta.isVideoSong) ContentScale.Crop else ContentScale.Fit,
+                                decodeTo = null,
+                                seed = meta.id,
+                                brandWhenMissing = true,
+                                brandSmall = true,
                                 modifier = Modifier.fillMaxSize(),
                             )
                         }

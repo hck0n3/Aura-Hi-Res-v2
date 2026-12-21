@@ -110,6 +110,7 @@ import iad1tya.echo.music.constants.ThumbnailCornerRadius
 // classic paths in this file never reach it.
 import iad1tya.echo.music.ui.newui.AuraBrandCover
 import iad1tya.echo.music.ui.newui.AuraMotion
+import iad1tya.echo.music.ui.newui.awaitAuraCoverRetry
 import iad1tya.echo.music.ui.newui.rememberAuraBrandCoverDue
 import iad1tya.echo.music.ui.newui.TidalCoverShadow
 import iad1tya.echo.music.ui.newui.tidalShadow
@@ -124,7 +125,6 @@ import iad1tya.echo.music.ui.utils.resize
 import iad1tya.echo.music.ui.utils.resizePlayerCover
 import iad1tya.echo.music.ui.utils.rememberIsWideLayout
 import iad1tya.echo.music.utils.NetworkState
-import iad1tya.echo.music.utils.PhotoRetryGate
 import iad1tya.echo.music.utils.rememberPreference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -1442,8 +1442,8 @@ private fun HiddenThumbnailPlaceholder(
 }
 
 
-/** Row 1970: how many times a cover whose every address failed is asked again without the network having changed. */
-private const val COVER_TIMED_RETRIES = 3
+/** Longer than Coil's cross-fade (200 ms): Aura's cover stays under the real one until it is opaque. */
+private const val COVER_FADE_MS = 300L
 
 @Composable
 private fun ThumbnailImage(
@@ -1495,21 +1495,27 @@ private fun ThumbnailImage(
         var shownKey by remember { mutableStateOf<coil3.memory.MemoryCache.Key?>(null) }
 
         // Row 1970 (owner 2026-12-21): Aura's cover while this one loads slowly or when there is none. Every address failed: they are
-        // asked again when the network changes, or after a minute (at most [COVER_TIMED_RETRIES] times), so the real one replaces it.
+        // asked again ([awaitAuraCoverRetry]), so the real one replaces it.
         var drawn by remember(artworkUri, highQuality) { mutableStateOf(false) }
         var failedEpoch by remember(artworkUri, highQuality) { mutableStateOf<Long?>(null) }
         var retries by remember(artworkUri, highQuality) { mutableIntStateOf(0) }
+        var timedRetries by remember(artworkUri, highQuality) { mutableIntStateOf(0) }
         failedEpoch?.let { epoch ->
             LaunchedEffect(artworkUri, highQuality, epoch, retries) {
-                val networkChanged = suspend { NetworkState.epoch.first { it != epoch } }
-                if (retries < COVER_TIMED_RETRIES) withTimeoutOrNull(PhotoRetryGate.RETRY_AFTER_MS) { networkChanged() } else networkChanged()
+                timedRetries = if (awaitAuraCoverRetry(epoch, timedRetries)) 0 else timedRetries + 1
                 listTried = false
                 currentUrl = firstUrl
                 failedEpoch = null
                 retries++
             }
         }
-        if (rememberAuraBrandCoverDue(artworkUri, missing = firstUrl == null || failedEpoch != null, drawn = drawn || shownKey != null)) {
+        val brandDue = rememberAuraBrandCoverDue(
+            key = artworkUri,
+            missing = firstUrl == null || failedEpoch != null,
+            drawn = drawn || shownKey != null,
+            fadeMs = COVER_FADE_MS,
+        )
+        if (brandDue) {
             AuraBrandCover(Modifier.fillMaxSize())
         }
 
