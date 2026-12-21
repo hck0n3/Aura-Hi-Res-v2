@@ -175,15 +175,102 @@ object EdgeClient {
     private const val BACKUP_MAX_BYTES = 24 * 1024 * 1024
     private const val BACKUP_TIMEOUT_MS = 60_000
 
-    /** Encrypts [plain] with [secret] (see [BackupCrypto]) and stores it as the newest copy. Failure reasons: no-address, too-big, status-N. */
+    /**
+     * Encrypts [plain] with [secret] (see [BackupCrypto]) and stores it as the newest copy. Row 1832: a ZIP bigger than one copy goes
+     * up in parts ([BackupParts]), the tail parts first and the head last. Failure reasons: no-address, too-big, status-N.
+     */
     suspend fun backupUpload(context: Context, secret: String, plain: java.io.File): Result<Int> = withContext(Dispatchers.IO) {
         val s = settings(context)
         if (!s.enabled || s.base.isBlank()) return@withContext Result.failure(IllegalStateException("no-address"))
+        try {
+            val size = plain.length()
+            val total = BackupParts.count(size)
+            if (total > BackupParts.MAX_PARTS) return@withContext Result.failure(IllegalStateException("too-big"))
+            if (total == 1) {
+                // One copy, exactly as before: an older app restores it.
+                val bytes = BackupCrypto.encrypt(secret, plain.readBytes())
+                val code = putCopy(s.base, BackupCrypto.backupId(secret), bytes)
+                Timber.tag(TAG).i("EDGE backup upload status=%d bytes=%d", code, bytes.size)
+                return@withContext if (code == 200) Result.success(bytes.size) else Result.failure(IllegalStateException("status-$code"))
+            }
+            val token = ByteArray(BackupParts.TOKEN_BYTES).also { java.security.SecureRandom().nextBytes(it) }
+            var sent = 0
+            java.io.RandomAccessFile(plain, "r").use { raf ->
+                for (index in (1 until total) + 0) {
+                    val offset = index.toLong() * BackupParts.CHUNK_BYTES
+                    val slice = ByteArray(minOf(BackupParts.CHUNK_BYTES.toLong(), size - offset).toInt())
+                    raf.seek(offset)
+                    raf.readFully(slice)
+                    val bytes = BackupCrypto.encrypt(secret, BackupParts.frame(token, index, total, slice))
+                    val code = putCopy(s.base, BackupCrypto.backupId(BackupParts.partSecret(secret, index)), bytes)
+                    Timber.tag(TAG).i("EDGE backup upload part=%d/%d status=%d bytes=%d", index, total, code, bytes.size)
+                    if (code != 200) return@withContext Result.failure(IllegalStateException("status-$code"))
+                    sent += bytes.size
+                }
+            }
+            Result.success(sent)
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            Result.failure(e)
+        }
+    }
+
+    /** The newest copy, decrypted into [out]. Failure reasons: no-address, no-backup, wrong-secret (or a damaged copy), status-N. */
+    suspend fun backupDownload(context: Context, secret: String, out: java.io.File): Result<Unit> = withContext(Dispatchers.IO) {
+        val s = settings(context)
+        if (!s.enabled || s.base.isBlank()) return@withContext Result.failure(IllegalStateException("no-address"))
+        try {
+            val (code, raw) = getCopy(s.base, BackupCrypto.backupId(secret), null)
+            if (code == 404) return@withContext Result.failure(IllegalStateException("no-backup"))
+            if (code != 200 || raw == null) return@withContext Result.failure(IllegalStateException(if (code == 200) "too-big" else "status-$code"))
+            val plain = BackupCrypto.decrypt(secret, raw) ?: return@withContext Result.failure(IllegalStateException("wrong-secret"))
+            val head = BackupParts.parse(plain)
+            if (head == null) {
+                out.writeBytes(plain)
+                Timber.tag(TAG).i("EDGE backup download ok bytes=%d", plain.size)
+                return@withContext Result.success(Unit)
+            }
+            // Row 1832: a copy in parts. The head names how many; each tail part is the one with the head's token (an upload cut
+            // short may have left a newer tail of another upload: the older copies the Worker keeps are looked through too).
+            val total = head.number
+            if (total < 2 || total > BackupParts.MAX_PARTS) return@withContext Result.failure(IllegalStateException("wrong-secret"))
+            java.io.FileOutputStream(out).use { sink ->
+                sink.write(head.slice)
+                for (index in 1 until total) {
+                    val partSecret = BackupParts.partSecret(secret, index)
+                    val slice = findPart(s.base, partSecret, head.token, index)
+                        ?: return@withContext Result.failure(IllegalStateException("wrong-secret"))
+                    sink.write(slice)
+                }
+            }
+            Timber.tag(TAG).i("EDGE backup download ok parts=%d bytes=%d", total, out.length())
+            Result.success(Unit)
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            out.delete()
+            Result.failure(e)
+        }
+    }
+
+    /** Row 1832: the slice of tail part [index] whose token is [token]: the newest copy at its address first, then the older ones. */
+    private fun findPart(base: String, partSecret: String, token: ByteArray, index: Int): ByteArray? {
+        val id = BackupCrypto.backupId(partSecret)
+        fun tryCopy(n: Long?): ByteArray? {
+            val (code, raw) = getCopy(base, id, n)
+            if (code != 200 || raw == null) return null
+            val part = BackupCrypto.decrypt(partSecret, raw)?.let(BackupParts::parse) ?: return null
+            return part.slice.takeIf { BackupParts.belongs(part, token, index) }
+        }
+        tryCopy(null)?.let { return it }
+        for (n in listCopies(base, id)) tryCopy(n)?.let { return it }
+        return null
+    }
+
+    /** PUT one encrypted copy at [id]; the HTTP status (or an exception). */
+    private fun putCopy(base: String, id: String, bytes: ByteArray): Int {
         var conn: HttpURLConnection? = null
         try {
-            if (plain.length() > BACKUP_MAX_BYTES - 1024) return@withContext Result.failure(IllegalStateException("too-big"))
-            val bytes = BackupCrypto.encrypt(secret, plain.readBytes())
-            conn = (URL("${s.base}/v1/backup/${BackupCrypto.backupId(secret)}").openConnection() as HttpURLConnection).apply {
+            conn = (URL("$base/v1/backup/$id").openConnection() as HttpURLConnection).apply {
                 requestMethod = "PUT"
                 connectTimeout = TIMEOUT_MS
                 readTimeout = BACKUP_TIMEOUT_MS
@@ -192,45 +279,51 @@ object EdgeClient {
                 setFixedLengthStreamingMode(bytes.size)
             }
             conn.outputStream.use { it.write(bytes) }
-            val code = conn.responseCode
-            Timber.tag(TAG).i("EDGE backup upload status=%d bytes=%d", code, bytes.size)
-            if (code == 200) Result.success(bytes.size) else Result.failure(IllegalStateException("status-$code"))
-        } catch (e: Exception) {
-            Result.failure(e)
+            return conn.responseCode
         } finally {
             conn?.disconnect()
         }
     }
 
-    /** The newest copy, decrypted into [out]. Failure reasons: no-address, no-backup, wrong-secret (or a damaged copy), status-N. */
-    suspend fun backupDownload(context: Context, secret: String, out: java.io.File): Result<Unit> = withContext(Dispatchers.IO) {
-        val s = settings(context)
-        if (!s.enabled || s.base.isBlank()) return@withContext Result.failure(IllegalStateException("no-address"))
+    /** GET the newest copy at [id] (or copy [n]): the status and, on 200, the bytes (null when over the size limit). */
+    private fun getCopy(base: String, id: String, n: Long?): Pair<Int, ByteArray?> {
         var conn: HttpURLConnection? = null
         try {
-            conn = (URL("${s.base}/v1/backup/${BackupCrypto.backupId(secret)}").openConnection() as HttpURLConnection).apply {
+            conn = (URL("$base/v1/backup/$id" + (n?.let { "?n=$it" } ?: "")).openConnection() as HttpURLConnection).apply {
                 connectTimeout = TIMEOUT_MS
                 readTimeout = BACKUP_TIMEOUT_MS
             }
             val code = conn.responseCode
-            if (code == 404) return@withContext Result.failure(IllegalStateException("no-backup"))
-            if (code != 200) return@withContext Result.failure(IllegalStateException("status-$code"))
+            if (code != 200) return code to null
             val all = ByteArrayOutputStream()
             conn.inputStream.use { input ->
                 val buf = ByteArray(64 * 1024)
                 while (true) {
-                    val n = input.read(buf)
-                    if (n < 0) break
-                    all.write(buf, 0, n)
-                    if (all.size() > BACKUP_MAX_BYTES + 1024) return@withContext Result.failure(IllegalStateException("too-big"))
+                    val read = input.read(buf)
+                    if (read < 0) break
+                    all.write(buf, 0, read)
+                    if (all.size() > BACKUP_MAX_BYTES + 1024) return code to null
                 }
             }
-            val plain = BackupCrypto.decrypt(secret, all.toByteArray()) ?: return@withContext Result.failure(IllegalStateException("wrong-secret"))
-            out.writeBytes(plain)
-            Timber.tag(TAG).i("EDGE backup download ok bytes=%d", plain.size)
-            Result.success(Unit)
+            return code to all.toByteArray()
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    /** The copy numbers the Worker keeps at [id], newest first (empty on any failure). */
+    private fun listCopies(base: String, id: String): List<Long> {
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = (URL("$base/v1/backup/$id/list").openConnection() as HttpURLConnection).apply {
+                connectTimeout = TIMEOUT_MS
+                readTimeout = TIMEOUT_MS
+            }
+            if (conn.responseCode != 200) return emptyList()
+            val copies = Json.parseToJsonElement(readCapped(conn, 4096) ?: return emptyList()).jsonObject["copies"] as? kotlinx.serialization.json.JsonArray
+            copies.orEmpty().mapNotNull { ((it as? kotlinx.serialization.json.JsonObject)?.get("n") as? JsonPrimitive)?.contentOrNull?.toLongOrNull() }
         } catch (e: Exception) {
-            Result.failure(e)
+            emptyList()
         } finally {
             conn?.disconnect()
         }
