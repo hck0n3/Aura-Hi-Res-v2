@@ -461,7 +461,7 @@ class SuggestionFitTest {
         // Row 586 + owner 2026-12-10: with an active profile, misfits are left out entirely (no secular/misfit fallback).
         // Owner 2026-12-21: the picks are only the songs known to fit once there are enough of them for the footer.
         assertTrue(s.contains("val fittedForPicking = if (profileActive) sureOnly else fitted"))
-        assertTrue(s.contains("}.takeIf { pickable(it) >= FOOTER_SUGGESTIONS } ?: fittingOnly"))
+        assertTrue(s.contains("}.takeIf { sure -> pickable(sure.filter { freshGroup?.contains(it) != false }) >= FOOTER_SUGGESTIONS } ?: fittingOnly"))
         assertTrue(s.contains("lastComputeRelatednessCount = minOf(limit, pickable(if (profileActive) fittingOnly else fitted))"))
         assertTrue(s.contains("?.let { iad1tya.echo.music.reco.SuggestionFit.surelyFits(fitProfile, it) } == true"))
         assertTrue(s.contains("fitsPlaylist(it)"))

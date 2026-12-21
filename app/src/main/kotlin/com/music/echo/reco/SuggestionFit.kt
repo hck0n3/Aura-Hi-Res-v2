@@ -295,7 +295,7 @@ object SuggestionFit {
      */
     private fun sureLanguageOf(knowledge: Knowledge, e: Entry): String? {
         val title = e.title.replace(TITLE_CREDIT_PAREN, " ").replace(TITLE_CREDIT_BRACKET, " ")
-        val lang = TitleLanguage.detect(e.text) ?: return ArtistLanguageMemory.languageOf(knowledge.languages, e.primary)
+        val lang = TitleLanguage.detect(title) ?: return ArtistLanguageMemory.languageOf(knowledge.languages, e.primary)
         return lang.takeIf { title.split(Regex("\\s+")).count { w -> w.isNotBlank() && TitleLanguage.detect(w) == lang } >= 2 }
     }
 

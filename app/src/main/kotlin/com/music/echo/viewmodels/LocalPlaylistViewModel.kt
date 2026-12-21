@@ -927,7 +927,7 @@ constructor(
         }
         // Owner 2026-12-21: with enough songs KNOWN to fit ([SuggestionFit.surelyFits]) to fill the footer, the unknown ones stay out;
         // with fewer, they still fill in behind them so the section never goes empty. Counted as the loop below picks: never a
-        // song already in the list or picked twice under another link.
+        // song already in the list or picked twice under another link, and on a refresh only the never-shown ones (no repeats).
         fun pickable(ids: List<String>): Int {
             val keys = HashSet(inListKeys)
             return ids.count { id -> keyOf(id)?.let(keys::add) != false }
@@ -936,7 +936,7 @@ constructor(
             fittingOnly.filter { id ->
                 (localById[id]?.let { fitEntry(it) } ?: onlineById[id]?.let { fitEntry(it) })
                     ?.let { iad1tya.echo.music.reco.SuggestionFit.surelyFits(fitProfile, it) } == true
-            }.takeIf { pickable(it) >= FOOTER_SUGGESTIONS } ?: fittingOnly
+            }.takeIf { sure -> pickable(sure.filter { freshGroup?.contains(it) != false }) >= FOOTER_SUGGESTIONS } ?: fittingOnly
         } else {
             fittingOnly
         }
