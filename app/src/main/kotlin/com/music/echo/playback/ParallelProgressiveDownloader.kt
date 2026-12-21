@@ -18,6 +18,8 @@ import java.io.IOException
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import timber.log.Timber
 
 /**
@@ -39,6 +41,7 @@ internal class ParallelProgressiveDownloader(
     private val cacheDataSourceFactory: CacheDataSource.Factory,
     private val upstreamFactory: DataSource.Factory,
     private val parts: () -> Int,
+    private val onAttemptStart: (key: String) -> Unit,
 ) : Downloader {
 
     private val whole = ProgressiveDownloader(mediaItem, cacheDataSourceFactory)
@@ -50,80 +53,140 @@ internal class ParallelProgressiveDownloader(
     override fun download(progressListener: Downloader.ProgressListener?) {
         val key = mediaItem.localConfiguration?.customCacheKey
         val uri = mediaItem.localConfiguration?.uri
-        val partCount = parts()
         val cache = cacheDataSourceFactory.cache
+        // Every attempt resolves afresh, sequential or not (as each retry did before the resolver's URL cache kept its time).
+        if (key != null) onAttemptStart(key)
         // A cloud song streams from the phone's own loopback server: it keeps its single connection.
-        val length = if (key == null || uri == null || cache == null || partCount <= 1 || iad1tya.echo.music.cloud.CloudSongIds.isCloud(key)) {
-            null
-        } else {
-            ContentMetadata.getContentLength(cache.getContentMetadata(key)).takeIf { it > 0 } ?: probeLength(uri, key)
-        }
-        if (key != null && cache != null && length != null && length >= MIN_PARALLEL_BYTES && !canceled) {
-            if (ContentMetadata.getContentLength(cache.getContentMetadata(key)) <= 0) {
-                val mutations = ContentMetadataMutations()
-                ContentMetadataMutations.setContentLength(mutations, length)
-                cache.applyContentMetadataMutations(key, mutations)
+        if (key != null && uri != null && cache != null && parts() > 1 && !iad1tya.echo.music.cloud.CloudSongIds.isCloud(key)) {
+            // The stream is resolved ONCE, here, before any part opens: the parts then share that one stream (the resolver's
+            // URL cache), never three resolves racing to different formats. A stored length (a resumed download) that the
+            // fresh stream does not confirm means another file: that attempt stays sequential, as before.
+            val probed = probeLength(uri, key)
+            val stored = ContentMetadata.getContentLength(cache.getContentMetadata(key)).takeIf { it > 0 }
+            if (probed != null && probed >= MIN_PARALLEL_BYTES && (stored == null || stored == probed) && !canceled) {
+                if (stored == null) {
+                    val mutations = ContentMetadataMutations()
+                    ContentMetadataMutations.setContentLength(mutations, probed)
+                    cache.applyContentMetadataMutations(key, mutations)
+                }
+                try {
+                    downloadRanges(cache, key, probed, progressListener)
+                } catch (e: Exception) {
+                    if (canceled) return
+                    throw e
+                }
             }
-            downloadRanges(cache, key, length, partCount, progressListener)
         }
         // Canceled: return like ProgressiveDownloader does when canceled; DownloadManager already knows.
         if (canceled) return
         whole.download(progressListener)
     }
 
-    /** The parts, in parallel. Throws the first failure (the others are canceled); DownloadManager retries as always. */
+    /**
+     * The parts, in parallel. Throws the first failure (the others are canceled and waited for); DownloadManager retries as
+     * always. When the connection budget drops to one mid-way ([parts], e.g. a song starts over Bluetooth) the parts stop and
+     * the whole-file pass goes on sequentially from what is cached.
+     */
     private fun downloadRanges(
         cache: androidx.media3.datasource.cache.Cache,
         key: String,
         length: Long,
-        partCount: Int,
         progressListener: Downloader.ProgressListener?,
     ) {
+        val partCount = parts()
+        if (partCount <= 1) return
         val partSize = (length + partCount - 1) / partCount
         val ranges = (0 until partCount).map { i -> i * partSize to minOf(partSize, length - i * partSize) }
             .filter { (start, size) -> size > 0 && !cache.isCached(key, start, size) }
         if (ranges.size <= 1) return
+        // Progress as CacheWriter counts it (bytes written, not only committed spans): what the ranges left out was cached.
+        val partBytes = java.util.concurrent.atomic.AtomicLongArray(ranges.size)
+        val outside = length - ranges.sumOf { it.second }
         val progressLock = Any()
         var lastReportAt = 0L
-        val partListener = Downloader.ProgressListener { _, _, _ ->
-            val listener = progressListener ?: return@ProgressListener
+        fun report(force: Boolean) {
+            val listener = progressListener ?: return
             synchronized(progressLock) {
                 val now = SystemClock.elapsedRealtime()
-                if (now - lastReportAt < PROGRESS_MIN_INTERVAL_MS) return@ProgressListener
+                if (!force && now - lastReportAt < PROGRESS_MIN_INTERVAL_MS) return
                 lastReportAt = now
-                val cached = cache.getCachedBytes(key, 0, length)
-                listener.onProgress(length, cached, Util.percentFloat(cached, length))
+                val done = (outside + (0 until partBytes.length()).sumOf { partBytes.get(it) }).coerceAtMost(length)
+                listener.onProgress(length, done, Util.percentFloat(done, length))
             }
         }
-        val downloaders = ranges.map { (start, size) ->
-            ProgressiveDownloader(mediaItem, cacheDataSourceFactory, java.util.concurrent.Executor(Runnable::run), start, size)
+        val downloaders = ranges.mapIndexed { i, (start, size) ->
+            // Each part may only ever fetch its own range: CacheWriter's retry of a failed bounded open is an unbounded one,
+            // which the cache cannot lock past the next part and would read uncached to the end of the file.
+            val partFactory = CacheDataSource.Factory()
+                .setCache(cache)
+                .setUpstreamDataSourceFactory { RangeGuardDataSource(upstreamFactory.createDataSource(), start + size) }
+            ProgressiveDownloader(mediaItem, partFactory, java.util.concurrent.Executor(Runnable::run), start, size) to i
         }
-        running.addAll(downloaders)
-        val futures: List<Future<*>> = try {
-            downloaders.map { d -> PART_POOL.submit { d.download(partListener) } }
-        } catch (e: Exception) {
-            running.clear()
-            downloaders.forEach { it.cancel() }
-            throw IOException(e)
-        }
+        running.addAll(downloaders.map { it.first })
         try {
-            Timber.tag("DOWNLOAD").i("PARALLEL parts=%d bytes=%d", downloaders.size, length)
-            for (f in futures) f.get()
-        } catch (e: ExecutionException) {
-            downloaders.forEach { it.cancel() }
-            futures.forEach { runCatching { it.get() } }
-            when (val cause = e.cause) {
-                is IOException -> throw cause
-                is InterruptedException -> throw cause
-                null -> throw IOException(e)
-                else -> throw cause
+            val futures: List<Future<*>> = downloaders.map { (d, i) ->
+                PART_POOL.submit(
+                    Runnable {
+                        d.download { _, bytes, _ ->
+                            partBytes.set(i, bytes)
+                            report(force = false)
+                        }
+                    },
+                )
             }
-        } catch (e: InterruptedException) {
-            downloaders.forEach { it.cancel() }
-            throw e
+            Timber.tag("DOWNLOAD").i("PARALLEL parts=%d bytes=%d", downloaders.size, length)
+            try {
+                for (f in futures) {
+                    while (true) {
+                        try {
+                            f.get(BUDGET_CHECK_MS, TimeUnit.MILLISECONDS)
+                            break
+                        } catch (e: TimeoutException) {
+                            if (canceled) throw InterruptedException()
+                            if (parts() <= 1) {
+                                Timber.tag("DOWNLOAD").i("PARALLEL stopped: one connection now")
+                                stopAndWait(futures)
+                                return
+                            }
+                        }
+                    }
+                }
+                report(force = true)
+            } catch (e: ExecutionException) {
+                stopAndWait(futures)
+                when (val cause = e.cause) {
+                    null -> throw IOException(e)
+                    else -> throw cause
+                }
+            } catch (e: InterruptedException) {
+                stopAndWait(futures)
+                throw e
+            }
+        } catch (e: java.util.concurrent.RejectedExecutionException) {
+            downloaders.forEach { it.first.cancel() }
+            throw IOException(e)
         } finally {
-            running.removeAll(downloaders.toSet())
+            running.removeAll(downloaders.map { it.first }.toSet())
         }
+    }
+
+    /** Cancels every part and waits until each has closed its cache writes (as ProgressiveDownloader waits for itself). */
+    private fun stopAndWait(futures: List<Future<*>>) {
+        running.forEach { it.cancel() }
+        var interrupted = false
+        for (f in futures) {
+            while (true) {
+                try {
+                    f.get()
+                    break
+                } catch (e: InterruptedException) {
+                    interrupted = true
+                } catch (e: Exception) {
+                    break
+                }
+            }
+        }
+        if (interrupted) Thread.currentThread().interrupt()
     }
 
     /** The file's total size from `Content-Range` of a 1-byte request through the resolving upstream, or null. */
@@ -158,6 +221,9 @@ internal class ParallelProgressiveDownloader(
         private const val MIN_PARALLEL_BYTES = 2L * 1024 * 1024
         private const val PROGRESS_MIN_INTERVAL_MS = 250L
 
+        /** How often a waiting download looks at its connection budget again (a field read: no network, no wake-up). */
+        private const val BUDGET_CHECK_MS = 2_000L
+
         /** Threads for the parts of every running download (3 downloads × 3 parts at most). */
         private val PART_POOL = Executors.newCachedThreadPool { r -> Thread(r, "AuraDownloadPart").apply { isDaemon = true } }
     }
@@ -168,6 +234,7 @@ internal class ParallelDownloaderFactory(
     private val cacheDataSourceFactory: CacheDataSource.Factory,
     private val upstreamFactory: DataSource.Factory,
     private val parts: () -> Int,
+    private val onAttemptStart: (key: String) -> Unit,
 ) : DownloaderFactory {
     private val fallback = DefaultDownloaderFactory(cacheDataSourceFactory, java.util.concurrent.Executor(Runnable::run))
 
@@ -175,6 +242,19 @@ internal class ParallelDownloaderFactory(
         val type = Util.inferContentTypeForUriAndMimeType(request.uri, request.mimeType)
         if (type != C.CONTENT_TYPE_OTHER || request.byteRange != null) return fallback.createDownloader(request)
         val item = MediaItem.Builder().setUri(request.uri).setCustomCacheKey(request.customCacheKey).build()
-        return ParallelProgressiveDownloader(item, cacheDataSourceFactory, upstreamFactory, parts)
+        return ParallelProgressiveDownloader(item, cacheDataSourceFactory, upstreamFactory, parts, onAttemptStart)
+    }
+}
+
+/**
+ * A part's upstream: refuses any request that would read past [endExclusive] (or has no end), so a part can never fetch
+ * another part's bytes; the part then fails and DownloadManager retries the attempt.
+ */
+private class RangeGuardDataSource(private val upstream: DataSource, private val endExclusive: Long) : DataSource by upstream {
+    override fun open(dataSpec: DataSpec): Long {
+        if (dataSpec.length == C.LENGTH_UNSET.toLong() || dataSpec.position + dataSpec.length > endExclusive) {
+            throw IOException("Part request outside its range")
+        }
+        return upstream.open(dataSpec)
     }
 }
