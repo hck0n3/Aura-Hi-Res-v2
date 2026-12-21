@@ -154,6 +154,13 @@ class VideoQualityPlanningTest {
         val pick = coordinator.substringAfter("fun setVideoQuality(height: Int) {").substringBefore("\n    }\n")
         val same = pick.substringAfter("getQueryParameter(\"itag\")) {").substringBefore("applyVideoToCurrent(")
         assertTrue("an earlier pick still resolving never lands over it", same.indexOf("videoSwapGeneration.incrementAndGet()") in 0 until same.indexOf("return@launch"))
+        val next = coordinator.substringAfter("private fun prefetchNextVideoUrl() {").substringBefore("speculativeVideoBudget.tryConsume")
+        assertTrue("nor is the next one", next.contains("if (videoCopyOnDiskNow(id) != null) return"))
+        // The last-resort copy: never one that already broke, and recorded so a failure excludes that very format.
+        val lastResort = coordinator.substringAfter("val listenCopy = if (").substringBefore("return@withContext")
+        assertTrue(lastResort.contains("itag !in excludedVideoItags[id].orEmpty()") && lastResort.contains("noteDiskCopy(id, diskUrl, muxed)"))
+        // A copy evicted while it played does not exclude its format from the network.
+        assertTrue(coordinator.contains("val failedItag = if (evictedCopy) null else videoItagForId[mediaId]"))
         // The pre-player from disk keeps the guards the URL resolve had (heat, off screen, a song still starting).
         for (guard in listOf("ThermalManager.isHot.value", "!iad1tya.echo.music.utils.AppForeground.visible.value", "player.playbackState != Player.STATE_READY")) {
             assertTrue(guard, prepare.indexOf(guard) in 0 until prepare.indexOf("?: diskCopy?.first"))

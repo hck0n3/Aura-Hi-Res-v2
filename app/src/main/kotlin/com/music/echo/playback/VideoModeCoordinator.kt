@@ -705,7 +705,7 @@ class VideoModeCoordinator(private val service: MusicService) {
                     // never given up for good while a copy of it sits on disk (a video-only one only if the song's own
                     // audio is not refused, as for the URL cache).
                     val listenCopy = if (fullHdOnly || chosenHeightOnly != null) {
-                        service.fullyCachedVideoUri(id)
+                        service.fullyCachedVideoUri(id) { itag -> itag !in excludedVideoItags[id].orEmpty() }
                             ?.takeIf { SongModePlanning.cachedVideoUsable(SongModeAvailability.isBlocked(id), it.second) }
                     } else {
                         null
@@ -714,7 +714,7 @@ class VideoModeCoordinator(private val service: MusicService) {
                         if (armModeWhenReady || service._videoMode.value) {
                             val (diskUrl, muxed) = listenCopy
                             Timber.tag(MusicService.TAG).i("Video mode: no stream resolved — served the smaller listen-cache copy")
-                            if (muxed) newPipeMuxedVideoIds.add(id) else newPipeMuxedVideoIds.remove(id)
+                            noteDiskCopy(id, diskUrl, muxed)
                             if (armModeWhenReady) service._videoMode.value = true
                             swapToVideo(id, diskUrl, isMuxed = muxed)
                         }
@@ -896,7 +896,10 @@ class VideoModeCoordinator(private val service: MusicService) {
             Timber.tag(MusicService.TAG).d("Video fallback already in flight for ${mediaId.take(11)} — ignoring echo")
             return true
         }
-        val failedItag = videoItagForId[mediaId]
+        // Row 1964: a disk copy whose bytes were evicted says nothing against its format; the network may still give it.
+        val evictedCopy = videoModeItems[mediaId]?.videoUrl?.startsWith(MusicService.LISTEN_CACHE_VIDEO_URL) == true &&
+            videoItagForId[mediaId] !in service.fullyCachedVideoItags(mediaId)
+        val failedItag = if (evictedCopy) null else videoItagForId[mediaId]
         val nextAttempt = (videoFormatAttempts[mediaId] ?: 0) + 1
         // RED DURA, independiente del peldaño: ver [VideoFormatFallback.HARD_TRY_CAP]. Esto es lo que
         // hace imposible el bucle de su log aunque el resto del estado se reinicie por un camino que
@@ -1533,6 +1536,7 @@ class VideoModeCoordinator(private val service: MusicService) {
         if (SongModeAvailability.isBlocked(id)) return
         val now = System.currentTimeMillis()
         if (VideoModePlanning.cachedVideoUrl(MusicService.videoUrlCache[id], now) != null) return
+        if (videoCopyOnDiskNow(id) != null) return // row 1964: it plays from disk, with no URL
         if (!prebuildingIds.add(id)) return
         if (!speculativeVideoBudget.tryConsume(now)) {
             prebuildingIds.remove(id)
