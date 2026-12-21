@@ -2,6 +2,7 @@ package iad1tya.echo.music.cloud
 
 import java.text.Normalizer
 import java.util.Locale
+import kotlinx.coroutines.delay
 import org.json.JSONObject
 
 /**
@@ -24,18 +25,37 @@ internal object CloudWebLookup {
     private const val API = "https://api.deezer.com/"
     private const val SEARCH_LIMIT = "10"
 
-    /** Deezer refused for now (quota, 403/429): the rest of the lookups wait for the next run. */
+    /** Deezer still refused after waiting (quota, 403/429): the rest of the lookups wait for the next run. */
     class Limited : Exception("deezer limited")
 
     private val MARKS = Regex("\\p{Mn}+")
     private val NOT_WORD = Regex("[^\\p{L}\\p{N}]+")
-    private val BRACKETS = Regex("\\s*[(\\[][^)\\]]*[)\\]]")
-    private val FEATURING = Regex("\\s+(?:feat\\.?|ft\\.?|featuring|&)\\s+|\\s*[,;/]\\s*", RegexOption.IGNORE_CASE)
+    /** A bracketed EDITION note («(Deluxe)», «[Remastered 2011]»): the same recording or album. «(Live)», «(Acoustic)» are not. */
+    private val EDITION = Regex(
+        "\\s*[(\\[][^)\\]]*\\b(?:remaster(?:ed)?|deluxe|expanded|anniversary|edition|bonus|special)\\b[^)\\]]*[)\\]]",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /** Only a credited guest is split off («A feat. B»): «AC/DC», «Earth, Wind & Fire» or «Simon & Garfunkel» stay whole. */
+    private val FEATURING = Regex("\\s+[(\\[]?(?:feat\\.?|ft\\.?|featuring)\\s+", RegexOption.IGNORE_CASE)
+    private val VARIOUS = setOf("various artists", "various", "va", "varios artistas", "varios", "artistas varios")
+
+    /** Deezer's documented quota is 50 requests per 5 s: one request at most every [PACE_MS], and a refusal waits [quotaWaitMs]. */
+    private const val PACE_MS = 120L
+    /** A var only so the tests need not wait for real. */
+    internal var quotaWaitMs = 6_000L
+    private const val QUOTA_RETRIES = 3
+
+    @Volatile
+    private var lastRequestAtMs = 0L
+
+    /** A compilation's album artist: no artist picture stands for it. */
+    fun isVarious(artist: String): Boolean = fold(artist) in VARIOUS
 
     fun fold(text: String): String =
         Normalizer.normalize(text.lowercase(Locale.ROOT), Normalizer.Form.NFD).replace(MARKS, "").replace(NOT_WORD, " ").trim()
 
-    /** The first artist of a tag such as «A feat. B», «A & B», «A, B». */
+    /** The main artist of a tag such as «A feat. B» / «A (feat. B)». */
     fun primaryArtist(tag: String): String = tag.split(FEATURING).first().trim()
 
     fun sameArtist(candidate: String?, tag: String): Boolean {
@@ -44,11 +64,11 @@ internal object CloudWebLookup {
         return theirs == fold(tag) || theirs == fold(primaryArtist(tag))
     }
 
-    /** Same title, or the same once a version in brackets («(Remastered 2011)», «[Live]») is set aside on either side. */
+    /** Same title, or the same once an edition note («(Remastered 2011)», «(Deluxe)») is set aside; «(Live)» stays different. */
     fun sameTitle(candidate: String?, wanted: String): Boolean {
         val a = candidate.orEmpty()
         if (fold(a).isEmpty() || fold(wanted).isEmpty()) return false
-        return fold(a) == fold(wanted) || fold(a.replace(BRACKETS, "")) == fold(wanted.replace(BRACKETS, ""))
+        return fold(a) == fold(wanted) || fold(a.replace(EDITION, "")) == fold(wanted.replace(EDITION, ""))
     }
 
     /** Deezer's image URL when it is a real image: https, and not its placeholder (an empty image hash). */
@@ -95,7 +115,7 @@ internal object CloudWebLookup {
 
     /** A song with an album tag: its album's cover (and year when [needYear]), else its artist's picture. Null = not answered. */
     suspend fun forAlbum(fetch: CloudWebFetch, artist: String, album: String, needYear: Boolean): CloudWebInfo? {
-        val found = search(fetch, "album", "artist:\"${primaryArtist(artist)}\" album:\"$album\"") ?: return null
+        val found = search(fetch, "album", "artist:\"$artist\" album:\"$album\"") ?: return null
         val hit = pickAlbum(found, artist, album)
         if (hit != null) {
             val year = if (needYear) year(fetch, hit.optString("id")) else null
@@ -109,7 +129,7 @@ internal object CloudWebLookup {
      * [needYear]); on several, the artist's picture only (which album is meant is unknown). Null = not answered.
      */
     suspend fun forSong(fetch: CloudWebFetch, artist: String, title: String, needYear: Boolean): CloudWebInfo? {
-        val found = search(fetch, "track", "artist:\"${primaryArtist(artist)}\" track:\"$title\"") ?: return null
+        val found = search(fetch, "track", "artist:\"$artist\" track:\"$title\"") ?: return null
         val matches = matchingTracks(found, artist, title)
         val albums = matches.mapNotNull { it.optJSONObject("album") }.filter { image(it.optString("cover_xl")) != null }
             .distinctBy { it.optString("id") }
@@ -124,6 +144,7 @@ internal object CloudWebLookup {
     }
 
     private suspend fun artistOnly(fetch: CloudWebFetch, artist: String): CloudWebInfo? {
+        if (isVarious(artist)) return CloudWebInfo()
         val found = search(fetch, "artist", primaryArtist(artist)) ?: return null
         return CloudWebInfo(cover = pickArtistPicture(found, artist))
     }
@@ -140,11 +161,17 @@ internal object CloudWebLookup {
         return rows(body)
     }
 
+    /** Paced under Deezer's quota; a refusal waits and asks again ([QUOTA_RETRIES] times) before giving up the run. */
     private suspend fun answer(fetch: CloudWebFetch, url: String, params: Map<String, String>): String? {
-        val (status, body) = fetch(url, params) ?: return null
-        if (status == 403 || status == 429) throw Limited()
-        if (body == null) return null
-        if (isQuota(body)) throw Limited()
-        return body
+        repeat(QUOTA_RETRIES + 1) { attempt ->
+            if (attempt > 0) delay(quotaWaitMs)
+            val wait = lastRequestAtMs + PACE_MS - System.currentTimeMillis()
+            if (wait > 0) delay(wait)
+            lastRequestAtMs = System.currentTimeMillis()
+            val (status, body) = fetch(url, params) ?: return null
+            val refused = status == 403 || status == 429 || (body != null && isQuota(body))
+            if (!refused) return body
+        }
+        throw Limited()
     }
 }

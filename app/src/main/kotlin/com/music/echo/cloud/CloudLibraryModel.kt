@@ -149,7 +149,19 @@ object CloudIndexPolicy {
     fun tagReadLimit(userAsked: Boolean): Int = if (userAsked) Int.MAX_VALUE else MAX_TAG_READS_PER_RUN
 
     /** The cover was never looked for at this version of the file (an index made before covers, or the file changed). */
-    fun needsArtLook(record: CloudFileRecord): Boolean = record.artFor != fingerprint(record.size, record.modTimeMs)
+    fun needsArtLook(record: CloudFileRecord): Boolean = !artLooked(record)
+
+    /**
+     * The cover rules a look was made with: 2 = any picture of the folder counts (owner 2026-12-21). A file whose cover was
+     * FOUND under the old rules keeps it; one with none found is looked at again once, before the internet is asked for it.
+     */
+    private const val ART_RULES = 2
+
+    fun artLookKey(size: Long, modTimeMs: Long?): String = fingerprint(size, modTimeMs) + "#a" + ART_RULES
+
+    fun artLooked(record: CloudFileRecord): Boolean =
+        record.artFor == artLookKey(record.size, record.modTimeMs) ||
+            (record.art != null && record.artFor == fingerprint(record.size, record.modTimeMs))
 
     /**
      * Owner 2026-12-21: the internet is asked only for a file whose tags were read, whose cover was looked for in the cloud
@@ -158,7 +170,7 @@ object CloudIndexPolicy {
     fun needsWebLook(record: CloudFileRecord): Boolean {
         val fingerprint = fingerprint(record.size, record.modTimeMs)
         val artist = record.tags?.artist?.trim()
-        return record.tagsFor == fingerprint && record.art == null && record.artFor == fingerprint && record.webFor != fingerprint &&
+        return record.tagsFor == fingerprint && record.art == null && artLooked(record) && record.webFor != fingerprint &&
             !artist.isNullOrEmpty() && !artist.equals("<unknown>", ignoreCase = true)
     }
 

@@ -767,7 +767,7 @@ fun AuraPlayerMenu(
                         onDismiss()
                     },
                 )
-                // Row 893: a cloud song has nothing to share (no link, no phone file).
+                // Row 893: no link for a cloud song; owner 2026-12-21: the `else` below shares its FILE (CloudShare).
                 if (!fromPlayer) if (!mediaMetadata.id.isCloudMediaId()) row(
                     icon = AuraIcons.Share,
                     label = stringResource(R.string.share),

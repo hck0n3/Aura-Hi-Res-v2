@@ -22,7 +22,7 @@ class CloudWebInfoAndShareTest {
 
     private val fp = CloudIndexPolicy.fingerprint(10, 5)
     private val looked = CloudFileRecord(
-        "id", "r", "Music/Al/1.flac", 10, 5, CloudTags(title = "Song", artist = "Artist feat. Other", album = "Album"), fp, art = null, artFor = fp,
+        "id", "r", "Music/Al/1.flac", 10, 5, CloudTags(title = "Song", artist = "Artist feat. Other", album = "Album"), fp, art = null, artFor = CloudIndexPolicy.artLookKey(10, 5),
     )
 
     private val albumSearch = """{"data":[
@@ -63,11 +63,17 @@ class CloudWebInfoAndShareTest {
     @Test
     fun `only sure matches - same artist and album or title, never another album's cover`() {
         assertEquals("Artist", CloudWebLookup.primaryArtist("Artist feat. Other"))
-        assertEquals("Artist", CloudWebLookup.primaryArtist("Artist & Other"))
+        assertEquals("Artist", CloudWebLookup.primaryArtist("Artist (feat. Other)"))
+        // A band's own name is never cut: no «AC» for «AC/DC», no «Earth» for «Earth, Wind & Fire».
+        for (band in listOf("AC/DC", "Earth, Wind & Fire", "Simon & Garfunkel", "Tyler, The Creator")) assertEquals(band, CloudWebLookup.primaryArtist(band))
+        assertFalse(CloudWebLookup.sameArtist("Earth", "Earth, Wind & Fire"))
+        assertTrue(CloudWebLookup.isVarious("Various Artists"))
         assertTrue(CloudWebLookup.sameArtist("ARTÍST", "Artist feat. Other"))
         assertFalse(CloudWebLookup.sameArtist("Artists", "Artist"))
         assertTrue(CloudWebLookup.sameTitle("Song (Remastered 2011)", "Song"))
         assertFalse(CloudWebLookup.sameTitle("Song 2", "Song"))
+        assertTrue(CloudWebLookup.sameTitle("Album (Deluxe Edition)", "Album"))
+        assertFalse("a live album is another album", CloudWebLookup.sameTitle("Album (Live)", "Album"))
         val album = CloudWebLookup.pickAlbum(CloudWebLookup.rows(albumSearch)!!, "Artist", "Album")!!
         assertEquals("the exact title first", "7", album.optString("id"))
         assertNull(CloudWebLookup.pickAlbum(CloudWebLookup.rows(albumSearch)!!, "Nobody", "Album"))
@@ -86,6 +92,7 @@ class CloudWebInfoAndShareTest {
 
     @Test
     fun `an album's cover and year, else the artist's picture - a refusal stops, a failure is asked again`() = runBlocking {
+        CloudWebLookup.quotaWaitMs = 1L
         val asked = ArrayList<String>()
         val answers = mapOf(
             "search/album" to albumSearch,
@@ -108,6 +115,11 @@ class CloudWebInfoAndShareTest {
         assertEquals(CloudWebInfo(cover = "https://cdn/cover/abc/1000x1000.jpg", album = "Album"), CloudWebLookup.forSong({ _, _ -> 200 to one }, "Artist", "Song", needYear = false))
         assertEquals(CloudWebInfo(cover = "https://p/a.jpg"), CloudWebLookup.forSong({ _, _ -> 200 to two }, "Artist", "Song", needYear = false))
         assertNull("not answered: asked again next run", CloudWebLookup.forAlbum({ _, _ -> null }, "Artist", "Album", needYear = false))
+        assertEquals("a compilation gets no artist picture", CloudWebInfo(), CloudWebLookup.forAlbum(fetch, "Various Artists", "Unknown LP", needYear = false))
+        // A refusal is waited out and asked again: one refusal then an answer is an answer.
+        var calls = 0
+        val once: CloudWebFetch = { _, _ -> if (calls++ == 0) 429 to null else 200 to albumSearch }
+        assertEquals("https://cdn/cover/abc/1000x1000.jpg", CloudWebLookup.forAlbum(once, "Artist", "Album", needYear = false)?.cover)
         for (refusal in listOf<Pair<Int, String?>>(429 to null, 403 to null, 200 to """{"error":{"code":4}}""")) {
             try {
                 CloudWebLookup.forAlbum({ _, _ -> refusal }, "Artist", "Album", needYear = false)
@@ -120,7 +132,7 @@ class CloudWebInfoAndShareTest {
     @Test
     fun `the index asks the internet last, on Wi-Fi, and a song keeps it`() {
         val indexer = main("cloud/CloudLibraryIndexer.kt")
-        val online = indexer.indexOf("if (!metered) {\n                val asked = lookOnline(")
+        val online = indexer.indexOf("if (!metered) {\n            val asked = lookOnline(")
         assertTrue("after the tags are read", online > indexer.indexOf("async(readers) { readOne("))
         assertTrue(online < indexer.indexOf("outcome = apply(seenAll, records, records, settled, mayDelete = trigger != Trigger.APP_START)"))
         assertTrue(indexer.contains("seenAll.filter(CloudIndexPolicy::needsWebLook)"))
@@ -138,6 +150,7 @@ class CloudWebInfoAndShareTest {
         val share = main("cloud/CloudShare.kt")
         assertTrue("from the phone when whole there", share.contains("CloudPlayback.isComplete(downloads, songId) || CloudPlayback.isComplete(listen, songId)"))
         assertTrue(share.contains("CloudPlayback.cacheChain(downloads, listen).createDataSource()"))
+        assertTrue("from the cloud, never through the listen cache", share.contains("CloudLoopbackDataSource.Factory().createDataSource()"))
         assertTrue(share.contains("putExtra(Intent.EXTRA_STREAM, uri)"))
         val paths = File(root, "app/src/main/res/xml/provider_paths.xml").readText()
         assertTrue(paths.contains("name=\"shared_audio\"\n        path=\"shared_audio/\""))

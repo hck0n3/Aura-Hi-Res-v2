@@ -3291,7 +3291,7 @@ private fun AuraPlayerShape(
                         tint = AuraPalette.OnGround.copy(alpha = 0.7f),
                         modifier = Modifier.tvFocusable(isTvOrCar, CircleShape),
                     )
-                    // Row 893: a cloud song has nothing to share (no link, no phone file).
+                    // Row 893: no link for a cloud song; owner 2026-12-21: the `else` below shares its FILE (CloudShare).
                     if (!meta.id.isCloudMediaId()) AuraIconButton(
                         icon = AuraIcons.Share,
                         contentDescription = stringResource(R.string.share),
@@ -3805,14 +3805,14 @@ private fun AuraPlayerShape(
                     }
                 }
                 val meta = mediaMetadata
-                // Row 893: a cloud song has nothing to share (no link, no phone file).
-                if (meta != null && !meta.id.isCloudMediaId()) {
+                // Row 893: a cloud song has no link to share; owner 2026-12-21: it shares its FILE instead (CloudShare).
+                if (meta != null) {
                     AuraIconButton(
                         icon = AuraIcons.Share,
                         contentDescription = stringResource(R.string.share),
                         onClick = {
                             ActionLog.tap(ActionId.PLR_SHARE)
-                            coroutineScope.launch {
+                            if (!meta.id.isCloudMediaId()) coroutineScope.launch {
                                 // The quick row's own call (local → exported → link): one implementation.
                                 shareSong(
                                     context = context,
@@ -3827,6 +3827,8 @@ private fun AuraPlayerShape(
                                     thumbnailUrl = meta.thumbnailUrl.orEmpty(),
                                     hasVideo = meta.isVideoSong,
                                 )
+                            } else {
+                                iad1tya.echo.music.cloud.CloudShare.share(context, meta.id)
                             }
                         },
                         // 23 dp: the glyph is then 18 dp, TIDAL's 47 px.
