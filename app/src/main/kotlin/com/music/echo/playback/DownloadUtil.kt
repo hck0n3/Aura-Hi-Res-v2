@@ -5,6 +5,7 @@ package iad1tya.echo.music.playback
 import coil3.SingletonImageLoader
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
+import coil3.size.Precision
 
 import android.content.Context
 import android.net.ConnectivityManager
@@ -32,6 +33,7 @@ import iad1tya.echo.music.db.entities.FormatEntity
 import iad1tya.echo.music.db.entities.SongEntity
 import iad1tya.echo.music.di.DownloadCache
 import iad1tya.echo.music.di.PlayerCache
+import iad1tya.echo.music.ui.utils.COVER_LIST_BUCKET
 import iad1tya.echo.music.ui.utils.listCoverUrl
 import iad1tya.echo.music.ui.utils.resize
 import iad1tya.echo.music.utils.YTPlayerUtils
@@ -534,6 +536,8 @@ constructor(
                 updatedSong.thumbnailUrl?.let { url ->
                     val request = ImageRequest.Builder(context)
                         .data(url.listCoverUrl())
+                        .size(COVER_LIST_BUCKET)
+                        .precision(Precision.INEXACT)
                         .memoryCachePolicy(CachePolicy.ENABLED)
                         .diskCachePolicy(CachePolicy.ENABLED)
                         .build()

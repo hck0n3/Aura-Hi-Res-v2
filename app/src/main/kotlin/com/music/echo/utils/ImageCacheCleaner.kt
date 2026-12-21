@@ -7,6 +7,8 @@ import coil3.disk.DiskCache
 import coil3.imageLoader
 import iad1tya.echo.music.extensions.tryOrNull
 import iad1tya.echo.music.ui.player.CanvasVideoCache
+import iad1tya.echo.music.ui.utils.listCoverUrl
+import iad1tya.echo.music.utils.coil.CoverRenditions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -63,6 +65,15 @@ object ImageCacheCleaner {
         return kept
     }
 
+    /**
+     * The disk keys that keep [url]'s cover on screen offline: its own file and the list file the download asks for or, when that
+     * one was never downloaded because a larger file stood in for it (row 1960), that larger file.
+     */
+    internal fun offlineKeys(url: String, onDisk: (String) -> Boolean): List<String> {
+        val list = url.listCoverUrl()
+        return listOfNotNull(url, (listOf(list) + CoverRenditions.standIns(list, exactSize = false)).firstOrNull(onDisk))
+    }
+
     /** Disk bytes the image caches hold right now (what the Storage screen can honestly show as freed). */
     fun diskBytes(context: Context): Long =
         (context.imageLoader.diskCache?.size ?: 0L) + canvasBytes(context) + shareImagesBytes(context)
@@ -79,7 +90,9 @@ object ImageCacheCleaner {
             tryOrNull { loader.memoryCache?.clear() }
 
             loader.diskCache?.let { disk ->
-                val kept = tryOrNull { snapshotPreserved(disk, preserveUrls) }.orEmpty()
+                val kept = tryOrNull {
+                    snapshotPreserved(disk, preserveUrls.flatMap { url -> offlineKeys(url) { disk.openSnapshot(it)?.use { true } ?: false } })
+                }.orEmpty()
                 // The supported API: it drops the entries, rewrites the journal and zeroes `size`.
                 disk.clear()
                 tryOrNull { restorePreserved(disk, kept) }
@@ -97,15 +110,17 @@ object ImageCacheCleaner {
         val fs = disk.fileSystem
         val candidates = ArrayList<Kept>()
         val sizes = ArrayList<Long>()
+        var read = 0L
         for (url in urls.distinct()) {
             val snapshot = disk.openSnapshot(url) ?: continue
             try {
                 val dataSize = fs.metadata(snapshot.data).size ?: continue
-                if (dataSize > PRESERVE_BUDGET_BYTES) continue
+                if (read + dataSize > PRESERVE_BUDGET_BYTES) continue
                 val metadata = fs.read(snapshot.metadata) { readByteArray() }
                 val data = fs.read(snapshot.data) { readByteArray() }
                 candidates += Kept(url, metadata, data)
                 sizes += (metadata.size + data.size).toLong()
+                read += sizes.last()
             } catch (_: Throwable) {
                 // An unreadable entry is simply not preserved; it is cleared with the rest.
             } finally {

@@ -2784,6 +2784,14 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
                 add(iad1tya.echo.music.utils.coil.LocalAudioArtFetcher.ModelKeyer())
                 add(iad1tya.echo.music.utils.coil.LocalAudioArtFetcher.ModelFetcherFactory())
                 add(iad1tya.echo.music.utils.coil.LocalAudioArtFetcher.Factory())
+                // Row 1960: a cover on disk in another size serves before the network, and one cover asked by several places at once
+                // (mini player, notification, colours) is downloaded once: Coil's default runs every one of those requests.
+                @OptIn(coil3.annotation.ExperimentalCoilApi::class)
+                val network = coil3.network.okhttp.OkHttpNetworkFetcherFactory(
+                    concurrentRequestStrategy = { coil3.network.DeDupeConcurrentRequestStrategy() },
+                )
+                add(iad1tya.echo.music.utils.coil.CachedCoverFetcher.Factory(network))
+                add(network)
             }
 
             memoryCache {

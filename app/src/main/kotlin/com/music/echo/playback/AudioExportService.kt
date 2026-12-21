@@ -1,7 +1,6 @@
 package iad1tya.echo.music.playback
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.media.MediaScannerConnection
 import android.app.Notification
 import android.app.NotificationChannel
@@ -29,6 +28,12 @@ import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.ContentMetadata
 import androidx.media3.datasource.cache.SimpleCache
+import coil3.imageLoader
+import coil3.request.ImageRequest
+import coil3.request.SuccessResult
+import coil3.request.allowHardware
+import coil3.size.Size
+import coil3.toBitmap
 import com.antonkarpenko.ffmpegkit.FFmpegKit
 import com.antonkarpenko.ffmpegkit.ReturnCode
 import com.music.innertube.YouTube
@@ -1196,27 +1201,26 @@ class AudioExportService : Service() {
     }
 
     /**
-     * Download artwork bytes and re-encode as a real JPEG. YouTube often serves webp; FFmpeg's
-     * attached_pic path is unreliable unless the second input is a plain JPEG.
+     * The cover from the app's image cache (downloaded only when it is not there, row 1960), re-encoded as a real JPEG.
+     * YouTube often serves webp; FFmpeg's attached_pic path is unreliable unless the second input is a plain JPEG.
      */
-    private fun prepareJpegCover(artworkUrl: String, destFile: File): Boolean {
+    private suspend fun prepareJpegCover(artworkUrl: String, destFile: File): Boolean {
         if (artworkUrl.isBlank()) return false
         return runCatching {
-            val bytes = httpClient.newCall(Request.Builder().url(artworkUrl).build()).execute().use { response ->
-                if (!response.isSuccessful) return@runCatching false
-                response.body?.bytes() ?: return@runCatching false
-            }
-            if (bytes.isEmpty()) return@runCatching false
-            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            val request = ImageRequest.Builder(this)
+                .data(artworkUrl)
+                .size(Size.ORIGINAL)
+                .allowHardware(false)
+                .build()
+            val bitmap = (applicationContext.imageLoader.execute(request) as? SuccessResult)?.image?.toBitmap()
                 ?: return@runCatching false
             FileOutputStream(destFile).use { out ->
                 val ok = bitmap.compress(Bitmap.CompressFormat.JPEG, 90, out)
                 out.flush()
                 if (!ok) return@runCatching false
             }
-            if (!bitmap.isRecycled) bitmap.recycle()
             destFile.length() > 0L
-        }.getOrDefault(false)
+        }.onFailure { if (it is CancellationException) throw it }.getOrDefault(false)
     }
 
     companion object {

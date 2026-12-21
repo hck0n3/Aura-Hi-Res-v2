@@ -5,12 +5,17 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import timber.log.Timber
+import coil3.imageLoader
+import coil3.request.ImageRequest
+import coil3.request.SuccessResult
+import coil3.request.allowHardware
+import coil3.size.Size
+import coil3.toBitmap
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import dagger.hilt.EntryPoint
@@ -32,8 +37,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import java.net.HttpURLConnection
-import java.net.URL
 import java.time.LocalDateTime
 
 @EntryPoint
@@ -375,20 +378,13 @@ class RecognitionForegroundService : Service() {
     private suspend fun loadBitmap(url: String): Bitmap? =
         withContext(Dispatchers.IO) {
             Timber.tag(TAG).d("Loading cover art bitmap from %s", url)
-            runCatching {
-                val connection = (URL(url).openConnection() as? HttpURLConnection)
-                    ?: return@runCatching null
-                try {
-                    connection.connectTimeout = BITMAP_CONNECT_TIMEOUT_MS
-                    connection.readTimeout = BITMAP_READ_TIMEOUT_MS
-                    connection.instanceFollowRedirects = true
-                    connection.doInput = true
-                    connection.connect()
-                    connection.inputStream.use(BitmapFactory::decodeStream)
-                } finally {
-                    connection.disconnect()
-                }
-            }.getOrNull()
+            // Row 1960: the app's image loader and its disk cache, so the cover is not downloaded here and again on the result screen.
+            val request = ImageRequest.Builder(this@RecognitionForegroundService)
+                .data(url)
+                .size(Size.ORIGINAL)
+                .allowHardware(false)
+                .build()
+            (applicationContext.imageLoader.execute(request) as? SuccessResult)?.image?.toBitmap()
         }
 
     private fun createResultPendingIntent(result: RecognitionResult): PendingIntent {
@@ -458,7 +454,5 @@ class RecognitionForegroundService : Service() {
         private const val RESULT_PENDING_INTENT_REQUEST_CODE = 9101
         private const val RETRY_PENDING_INTENT_REQUEST_CODE = 9102
         private const val TAG = "RecognitionFgService"
-        private const val BITMAP_CONNECT_TIMEOUT_MS = 1_200
-        private const val BITMAP_READ_TIMEOUT_MS = 1_200
     }
 }

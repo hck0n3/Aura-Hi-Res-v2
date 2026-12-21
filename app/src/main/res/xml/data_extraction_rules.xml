@@ -60,6 +60,10 @@
         <exclude
             domain="file"
             path="./coil" />
+        <!-- Row 1963: the animated covers (up to 256 MB) are a cache too. -->
+        <exclude
+            domain="file"
+            path="./canvas_video" />
         <exclude
             domain="database"
             path="exoplayer_internal.db" />
@@ -141,6 +145,10 @@
         <exclude
             domain="file"
             path="./coil" />
+        <!-- Row 1963: the animated covers (up to 256 MB) are a cache too. -->
+        <exclude
+            domain="file"
+            path="./canvas_video" />
         <exclude
             domain="database"
             path="exoplayer_internal.db" />
