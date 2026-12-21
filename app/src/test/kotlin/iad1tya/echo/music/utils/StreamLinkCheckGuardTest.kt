@@ -40,7 +40,7 @@ class StreamLinkCheckGuardTest {
         assertNull(StreamFetchUserAgent.forAudio("VISIONOS", null))
         // Never the Safari agent of Aura's own VISIONOS 0.1 client for an extractor link.
         assertFalse(StreamFetchUserAgent.forAudio("VISIONOS", "0.1") == YouTubeClient.VISIONOS.userAgent)
-        // PipePipe (pinned bba8d84453) mints VISIONOS 1.02 links and asks /player as com.google.visionos.youtube/1.02(…).
+        // PipePipe (pinned 78e6f0d162, VISIONOS_CLIENT_VERSION still 1.02) mints VISIONOS 1.02 links and asks /player as com.google.visionos.youtube/1.02(…).
         val pipePipe = StreamFetchUserAgent.forAudio("VISIONOS", "1.02")
         assertTrue("the extractor's own agent: $pipePipe", pipePipe?.startsWith("com.google.visionos.youtube/1.02(") == true)
     }
