@@ -723,7 +723,6 @@ val ShowDownloadedPlaylistKey = booleanPreferencesKey("show_downloaded_playlist"
 val ShowExportedPlaylistKey = booleanPreferencesKey("show_exported_playlist")
 val ShowExportedVideosPlaylistKey = booleanPreferencesKey("show_exported_videos_playlist")
 val ShowTopPlaylistKey = booleanPreferencesKey("show_top_playlist")
-val ShowCachedPlaylistKey = booleanPreferencesKey("show_cached_playlist")
 // Pinned playlists on Home (was "showSpeedDial" / marcación rápida). New key so old OFF default
 // does not hide playlists the user just pinned.
 val ShowSpeedDialKey = booleanPreferencesKey("showPinnedPlaylistsOnHome")

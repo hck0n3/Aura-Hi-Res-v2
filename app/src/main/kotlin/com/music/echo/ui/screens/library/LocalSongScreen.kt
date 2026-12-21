@@ -124,7 +124,6 @@ import iad1tya.echo.music.constants.LocalArtistSeparatorsKey
 import iad1tya.echo.music.localmedia.LocalArtistSplitRules
 import iad1tya.echo.music.constants.LocalSongsSortDescendingKey
 import iad1tya.echo.music.constants.LocalSongsSortTypeKey
-import iad1tya.echo.music.constants.ShowCachedPlaylistKey
 import iad1tya.echo.music.constants.ShowDownloadedPlaylistKey
 import iad1tya.echo.music.constants.ThumbnailCornerRadius
 import iad1tya.echo.music.db.entities.Song
@@ -203,7 +202,6 @@ fun LocalSongScreen(
     val albumPositions by viewModel.albumPositions.collectAsState()
     val scanState by viewModel.scanState.collectAsState()
     val (showDownloaded) = rememberPreference(ShowDownloadedPlaylistKey, true)
-    val (showCached) = rememberPreference(ShowCachedPlaylistKey, true)
     val listState = rememberLazyListState()
     val scanSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var showScanSheet by rememberSaveable { mutableStateOf(openScanSheet) }
@@ -504,7 +502,7 @@ fun LocalSongScreen(
                 )
             }
 
-            if (showDownloaded || showCached) {
+            if (showDownloaded) {
                 item(
                     key = "local_library_tiles",
                     contentType = CONTENT_TYPE_HEADER,
@@ -517,24 +515,13 @@ fun LocalSongScreen(
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp),
                     ) {
-                        if (showDownloaded) {
-                            LocalLibraryShortcutTile(
-                                title = stringResource(R.string.offline),
-                                iconRes = R.drawable.offline,
-                                auraStyle = hideChrome,
-                                onClick = { ActionLog.tap(ActionId.LOCAL_DOWNLOADED); navController.navigate("auto_playlist/downloaded") },
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                        if (showCached) {
-                            LocalLibraryShortcutTile(
-                                title = stringResource(R.string.cached_playlist),
-                                iconRes = R.drawable.cached,
-                                auraStyle = hideChrome,
-                                onClick = { ActionLog.tap(ActionId.LOCAL_CACHED); navController.navigate("cache_playlist/cached") },
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
+                        LocalLibraryShortcutTile(
+                            title = stringResource(R.string.offline),
+                            iconRes = R.drawable.offline,
+                            auraStyle = hideChrome,
+                            onClick = { ActionLog.tap(ActionId.LOCAL_DOWNLOADED); navController.navigate("auto_playlist/downloaded") },
+                            modifier = Modifier.weight(1f),
+                        )
                     }
                 }
             }

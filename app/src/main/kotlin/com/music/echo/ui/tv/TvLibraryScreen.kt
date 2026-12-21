@@ -31,7 +31,6 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
 import iad1tya.echo.music.LocalSyncUtils
 import iad1tya.echo.music.R
-import iad1tya.echo.music.constants.ShowCachedPlaylistKey
 import iad1tya.echo.music.constants.ShowDownloadedPlaylistKey
 import iad1tya.echo.music.constants.ShowExportedPlaylistKey
 import iad1tya.echo.music.constants.ShowExportedVideosPlaylistKey
@@ -73,7 +72,7 @@ internal data class TvLibraryShortcut(val key: String, val title: String, val ro
 
 /**
  * The library hub's doors for the TV, with the SAME toggles and routes as the Aura library (UI_INVENTORY §17.1.2): liked,
- * exported (songs and videos), my top, downloaded, cached, favourite albums, podcasts, local, plus history and statistics
+ * exported (songs and videos), my top, downloaded, favourite albums, podcasts, local, plus history and statistics
  * (the TV has no header actions for them). Pure, for test.
  */
 internal fun tvLibraryShortcuts(
@@ -82,7 +81,6 @@ internal fun tvLibraryShortcuts(
     showExportedVideos: Boolean,
     showTop: Boolean,
     showDownloaded: Boolean,
-    showCached: Boolean,
     topSize: String,
     labels: Map<String, String>,
 ): List<TvLibraryShortcut> = buildList {
@@ -92,7 +90,6 @@ internal fun tvLibraryShortcuts(
     if (showExportedVideos) door("exported_videos", "auto_playlist/exported_videos")
     if (showTop) door("top", "top_playlist/$topSize")
     if (showDownloaded) door("downloaded", "auto_playlist/downloaded")
-    if (showCached) door("cached", "cache_playlist/cached")
     door("favorite_albums", "favorite_albums")
     door("podcasts", "podcasts")
     door("local", "local_songs")
@@ -100,7 +97,7 @@ internal fun tvLibraryShortcuts(
     door("stats", "stats")
 }
 
-/** The doors that are lists of songs (Me gusta, Exportado, Mi top, Descargado, En caché): under «Listas» too. Pure. */
+/** The doors that are lists of songs (Me gusta, Exportado, Mi top, Descargado): under «Listas» too. Pure. */
 internal fun tvLibrarySongListDoors(shortcuts: List<TvLibraryShortcut>): List<TvLibraryShortcut> =
     shortcuts.filter { it.route.substringBefore('/').endsWith("_playlist") }
 
@@ -147,7 +144,6 @@ internal fun tvLibraryDoorIcon(key: String): ImageVector = when (key) {
     "exported_videos" -> AuraIcons.Video
     "top" -> AuraIcons.Speed
     "downloaded" -> AuraIcons.Downloaded
-    "cached" -> AuraIcons.Cloud
     "favorite_albums" -> AuraIcons.Album
     "podcasts" -> AuraIcons.Lyrics
     "local" -> AuraIcons.Device
@@ -193,7 +189,6 @@ internal fun TvLibraryScreen(
     val (showExportedVideos) = rememberPreference(ShowExportedVideosPlaylistKey, true)
     val (showTop) = rememberPreference(ShowTopPlaylistKey, true)
     val (showDownloaded) = rememberPreference(ShowDownloadedPlaylistKey, true)
-    val (showCached) = rememberPreference(ShowCachedPlaylistKey, true)
     // The account's lists not pulled yet arrive on open, as on the Aura library's tabs (its own cadence and cooldown).
     val (ytmSync) = rememberPreference(YtmSyncKey, true)
     val syncUtils = LocalSyncUtils.current
@@ -206,14 +201,13 @@ internal fun TvLibraryScreen(
         "exported_videos" to stringResource(R.string.exported_videos_playlist),
         "top" to stringResource(R.string.my_top) + " $topSize",
         "downloaded" to stringResource(R.string.offline),
-        "cached" to stringResource(R.string.cached_playlist),
         "favorite_albums" to stringResource(R.string.favorite_albums),
         "podcasts" to stringResource(R.string.podcasts),
         "local" to stringResource(R.string.filter_local),
         "history" to stringResource(R.string.history),
         "stats" to stringResource(R.string.stats),
     )
-    val shortcuts = tvLibraryShortcuts(showLiked, showExported, showExportedVideos, showTop, showDownloaded, showCached, topSize, labels)
+    val shortcuts = tvLibraryShortcuts(showLiked, showExported, showExportedVideos, showTop, showDownloaded, topSize, labels)
 
     val libraryItems: List<LocalItem> = remember(filter, playlists, albums, artists, pins) {
         tvPinnedFirst(

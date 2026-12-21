@@ -45,10 +45,8 @@ class CloudLibraryPageTest {
         val local = hub.indexOf("add(AuraLibraryShortcut(AuraIcons.Device, localLabel, onOpenLocal))")
         val cloud = hub.indexOf("add(AuraLibraryShortcut(AuraIcons.Cloud, cloudLibraryLabel) { ActionLog.tap(ActionId.LIB_CLOUD); navController.navigate(\"cloud_library\") })")
         assertTrue(local > 0 && cloud > local)
-        // Review of row 1212: one cloud only in the hub; «En caché» keeps the classic «cached» arrows, not a cloud.
+        // Review of row 1212: one cloud only in the hub (row 1965 took «En caché» away).
         assertEquals(1, Regex("""AuraLibraryShortcut\(AuraIcons\.Cloud,""").findAll(hub).count())
-        assertTrue(hub.contains("val cachedIcon = ImageVector.vectorResource(R.drawable.cached)"))
-        assertTrue(hub.contains("if (showCached) add(AuraLibraryShortcut(cachedIcon, cachedLabel) { navController.navigate(\"cache_playlist/cached\") })"))
         assertTrue(hub.contains("val cloudLibraryLabel = stringResource(R.string.cloud_library_title)"))
         val nav = main("ui/screens/NavigationBuilder.kt")
         assertTrue(nav.contains("composable(\"cloud_library\") {\n        iad1tya.echo.music.ui.newui.CloudLibraryScreenHost(navController)\n    }"))

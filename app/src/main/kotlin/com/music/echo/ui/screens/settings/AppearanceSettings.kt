@@ -87,7 +87,6 @@ import iad1tya.echo.music.constants.PlayerButtonsStyleKey
 
 import iad1tya.echo.music.constants.RotatingThumbnailKey
 import iad1tya.echo.music.constants.SelectedThemeColorKey
-import iad1tya.echo.music.constants.ShowCachedPlaylistKey
 import iad1tya.echo.music.constants.ShowExportedPlaylistKey
 import iad1tya.echo.music.constants.ShowExportedVideosPlaylistKey
 import iad1tya.echo.music.constants.ShowDownloadedPlaylistKey
@@ -345,10 +344,6 @@ fun AppearanceSettings(
     )
     val (showTopPlaylist, onShowTopPlaylistChange) = rememberPreference(
         ShowTopPlaylistKey,
-        defaultValue = true
-    )
-    val (showCachedPlaylist, onShowCachedPlaylistChange) = rememberPreference(
-        ShowCachedPlaylistKey,
         defaultValue = true
     )
     val (showCommentButton, onShowCommentButtonChange) = rememberPreference(
@@ -2207,26 +2202,6 @@ fun AppearanceSettings(
                         )
                     },
                     onClick = { onShowTopPlaylistChange(!showTopPlaylist) }
-                ),
-                Material3SettingsItem(
-                    icon = painterResource(R.drawable.cached),
-                    title = { Text(stringResource(R.string.show_cached_playlist)) },
-                    trailingContent = {
-                        Switch(
-                            checked = showCachedPlaylist,
-                            onCheckedChange = onShowCachedPlaylistChange,
-                            thumbContent = {
-                                Icon(
-                                    painter = painterResource(
-                                        id = if (showCachedPlaylist) R.drawable.check else R.drawable.close
-                                    ),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(SwitchDefaults.IconSize)
-                                )
-                            }
-                        )
-                    },
-                    onClick = { onShowCachedPlaylistChange(!showCachedPlaylist) }
                 ),
             )
         )

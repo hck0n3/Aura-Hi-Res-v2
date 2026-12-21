@@ -25,7 +25,6 @@ import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
 import iad1tya.echo.music.constants.LocalSongsSortDescendingKey
 import iad1tya.echo.music.constants.LocalSongsSortTypeKey
-import iad1tya.echo.music.constants.ShowCachedPlaylistKey
 import iad1tya.echo.music.constants.ShowDownloadedPlaylistKey
 import iad1tya.echo.music.extensions.toMediaItem
 import iad1tya.echo.music.playback.queues.ListQueue
@@ -67,7 +66,6 @@ internal fun TvLocalSongsScreen(
     val songs by viewModel.songs.collectAsState()
     val albumPositions by viewModel.albumPositions.collectAsState()
     val (showDownloaded) = rememberPreference(ShowDownloadedPlaylistKey, true)
-    val (showCached) = rememberPreference(ShowCachedPlaylistKey, true)
     val (sortDescending) = rememberPreference(LocalSongsSortDescendingKey, true)
     val (sortTypeName) = rememberPreference(LocalSongsSortTypeKey, LocalSongSortType.MODIFIED.name)
     val sortType = remember(sortTypeName) { LocalSongSortType.valueOf(sortTypeName) }
@@ -126,30 +124,19 @@ internal fun TvLocalSongsScreen(
             )
         },
         content = {
-            if (showDownloaded || showCached) {
+            if (showDownloaded) {
                 item(key = "tv_local_doors") {
                     LazyRow(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                         modifier = Modifier.focusRestorer(),
                     ) {
-                        if (showDownloaded) {
-                            item(key = "downloaded") {
-                                TvChip(
-                                    text = stringResource(R.string.offline),
-                                    selected = false,
-                                    onClick = { ActionLog.tap(ActionId.LOCAL_DOWNLOADED); navController.navigate("auto_playlist/downloaded") },
-                                )
-                            }
-                        }
-                        if (showCached) {
-                            item(key = "cached") {
-                                TvChip(
-                                    text = stringResource(R.string.cached_playlist),
-                                    selected = false,
-                                    onClick = { ActionLog.tap(ActionId.LOCAL_CACHED); navController.navigate("cache_playlist/cached") },
-                                )
-                            }
+                        item(key = "downloaded") {
+                            TvChip(
+                                text = stringResource(R.string.offline),
+                                selected = false,
+                                onClick = { ActionLog.tap(ActionId.LOCAL_DOWNLOADED); navController.navigate("auto_playlist/downloaded") },
+                            )
                         }
                     }
                 }

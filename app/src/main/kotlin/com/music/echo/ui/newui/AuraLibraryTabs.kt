@@ -90,7 +90,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
@@ -122,7 +121,6 @@ import iad1tya.echo.music.constants.ShowExportedVideosPlaylistKey
 import iad1tya.echo.music.constants.ShowLikedPlaylistKey
 import iad1tya.echo.music.constants.ShowTopPlaylistKey
 import iad1tya.echo.music.constants.ShowDownloadedPlaylistKey
-import iad1tya.echo.music.constants.ShowCachedPlaylistKey
 import iad1tya.echo.music.constants.SongFilter
 import iad1tya.echo.music.constants.SongFilterKey
 import iad1tya.echo.music.constants.SongSortDescendingKey
@@ -463,7 +461,6 @@ fun AuraLibraryHub(
     val (showExportedVideos) = rememberPreference(ShowExportedVideosPlaylistKey, true)
     val (showTop) = rememberPreference(ShowTopPlaylistKey, true)
     val (showDownloaded) = rememberPreference(ShowDownloadedPlaylistKey, true)
-    val (showCached) = rememberPreference(ShowCachedPlaylistKey, true)
 
     val (pinSort, onPinSortChange) = rememberEnumPreference(LibraryPinSortKey, LibraryPinSort.MANUAL)
     val (pinSortDescending, onPinSortDescendingChange) = rememberPreference(LibraryPinSortDescendingKey, false)
@@ -646,14 +643,10 @@ fun AuraLibraryHub(
     val exportedVideosLabel = stringResource(R.string.exported_videos_playlist)
     val topLabel = stringResource(R.string.my_top) + " $topSize"
     val downloadedLabel = stringResource(R.string.offline)
-    val cachedLabel = stringResource(R.string.cached_playlist)
     val favoriteAlbumsLabel = stringResource(R.string.favorite_albums)
     val podcastsLabel = stringResource(R.string.podcasts)
     val localLabel = stringResource(R.string.filter_local)
     val cloudLibraryLabel = stringResource(R.string.cloud_library_title)
-    // Row 1212 (review): the cloud glyph is «Nube» alone; «En caché» (songs kept from listening) takes the classic UI's own
-    // «cached» arrows (Items.kt, cached_playlist), so the hub never shows two clouds side by side.
-    val cachedIcon = ImageVector.vectorResource(R.drawable.cached)
     // The tiles obey the same toggles as the classic UI (F9: every appearance setting must work in the new UI too).
     val shortcuts = buildList<AuraLibraryShortcut> {
         if (showLiked) add(AuraLibraryShortcut(AuraIcons.HeartFilled, likedLabel) { navController.navigate("auto_playlist/liked") })
@@ -663,7 +656,7 @@ fun AuraLibraryHub(
         }
         if (showTop) add(AuraLibraryShortcut(AuraIcons.Speed, topLabel) { navController.navigate("top_playlist/$topSize") })
         if (showDownloaded) add(AuraLibraryShortcut(AuraIcons.Downloaded, downloadedLabel) { navController.navigate("auto_playlist/downloaded") })
-        if (showCached) add(AuraLibraryShortcut(cachedIcon, cachedLabel) { navController.navigate("cache_playlist/cached") })
+        // Row 1965: no «En caché» tile (owner 2026-12-21); what was listened to still plays from the cache, and offline Home lists it.
         add(AuraLibraryShortcut(AuraIcons.Album, favoriteAlbumsLabel) { navController.navigate("favorite_albums") })
         // Row 570: the «Novedades» tile that sat here is gone (owner 2026-10-31: «no quiero nada repetido en Aura»). It opened the classic
         // radar list; the Novedades tab of the bar shows the SAME radar rows (plus the hero, the upcoming ones and YouTube's new
@@ -1849,7 +1842,6 @@ fun AuraLibraryPlaylistsTab(
     val (showExportedVideos) = rememberPreference(ShowExportedVideosPlaylistKey, true)
     val (showTop) = rememberPreference(ShowTopPlaylistKey, true)
     val (showDownloaded) = rememberPreference(ShowDownloadedPlaylistKey, true)
-    val (showCached) = rememberPreference(ShowCachedPlaylistKey, true)
 
     val allPlaylists by viewModel.allPlaylists.collectAsState()
     // Row 627: offline, only the playlists with something downloaded (the automatic ones — Liked, Downloaded… — are not in this list).

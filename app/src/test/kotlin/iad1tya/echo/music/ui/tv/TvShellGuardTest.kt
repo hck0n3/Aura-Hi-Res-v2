@@ -62,19 +62,19 @@ class TvShellGuardTest {
     @Test
     fun `the library doors follow the hub toggles and keep every route of the Aura library`() {
         val labels = mapOf("liked" to "L")
-        val all = tvLibraryShortcuts(true, true, true, true, true, true, "50", labels).map { it.route }
+        val all = tvLibraryShortcuts(true, true, true, true, true, "50", labels).map { it.route }
         assertEquals(
             listOf(
                 "auto_playlist/liked", "auto_playlist/exported", "auto_playlist/exported_videos", "top_playlist/50",
-                "auto_playlist/downloaded", "cache_playlist/cached", "favorite_albums", "podcasts", "local_songs", "history", "stats",
+                "auto_playlist/downloaded", "favorite_albums", "podcasts", "local_songs", "history", "stats",
             ),
             all,
         )
-        val none = tvLibraryShortcuts(false, false, false, false, false, false, "25", labels).map { it.route }
+        val none = tvLibraryShortcuts(false, false, false, false, false, "25", labels).map { it.route }
         assertEquals(listOf("favorite_albums", "podcasts", "local_songs", "history", "stats"), none)
         // Every route is one the Aura library opens (UI_INVENTORY §17.1.2) or the old header actions opened.
         val tabs = main("ui/newui/AuraLibraryTabs.kt")
-        for (route in listOf("auto_playlist/liked", "auto_playlist/exported", "auto_playlist/exported_videos", "auto_playlist/downloaded", "cache_playlist/cached", "favorite_albums", "podcasts")) {
+        for (route in listOf("auto_playlist/liked", "auto_playlist/exported", "auto_playlist/exported_videos", "auto_playlist/downloaded", "favorite_albums", "podcasts")) {
             assertTrue(route, tabs.contains("navController.navigate(\"$route\")"))
         }
     }

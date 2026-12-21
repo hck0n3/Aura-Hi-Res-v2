@@ -7862,3 +7862,14 @@ Mismas funciones, mismos textos y mismas acciones (mismos códigos `UI.CLOUD.*` 
   `folder.jpg` de su carpeta).
 - **Portada de Aura** (fila 1970): la imagen que dio el dueño (2026-12-21) sale en el reproductor, el mini, la cola, la portada
   junto a la letra y la TV mientras la portada de la canción tarda en cargar, o si no tiene. No se quita nada.
+
+## Anexo 2026-12-21: «En caché» fuera de Biblioteca — orden del dueño (fila 1965)
+
+Petición del dueño: «El apartado que dice en biblioteca en cache no lo quiero». **Se quitan a propósito:**
+
+- Biblioteca ▸ acceso **«En caché»** (teléfono, tableta y TV).
+- Biblioteca ▸ Local ▸ **«En caché»** (teléfono y TV); «Descargado» sigue.
+- Ajustes ▸ Apariencia ▸ **Ver lista de reproducción «En caché»** y su resultado en el buscador de Ajustes.
+
+Siguen: la sección «En caché» de Inicio sin conexión, la búsqueda sin conexión y la página misma, que se abre desde
+«Reproduciendo desde» cuando la cola salió de ella.

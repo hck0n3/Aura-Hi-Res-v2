@@ -90,14 +90,19 @@ class AuraLibraryPinsLayoutTest {
     fun `every shortcut button the hub always had is still there with its toggle`() {
         for (route in listOf(
             "auto_playlist/liked", "auto_playlist/exported", "auto_playlist/exported_videos", "top_playlist/",
-            "auto_playlist/downloaded", "cache_playlist/cached", "favorite_albums", "podcasts",
+            "auto_playlist/downloaded", "favorite_albums", "podcasts",
         )) {
             assertTrue("falta el acceso a $route", hub.contains("\"$route"))
         }
         // Row 570 (owner 2026-10-31: «nada repetido»): Novedades is the bar's tab; the hub no longer carries a second door to the radar.
         assertFalse("el atajo Novedades se quitó del hub", hub.contains("navController.navigate(\"release_radar\")"))
+        // Row 1965 (owner 2026-12-21: «El apartado que dice en biblioteca en cache no lo quiero»): gone from the hub, Local and the TV.
+        for (screen in listOf("ui/newui/AuraLibraryTabs.kt", "ui/screens/library/LocalSongScreen.kt", "ui/tv/TvLibraryScreen.kt", "ui/tv/TvLocalSongsScreen.kt")) {
+            assertFalse("$screen: sin «En caché»", main(screen).contains("cache_playlist/cached"))
+        }
+        assertTrue("sin red, Inicio sigue mostrando lo guardado", main("ui/screens/OfflineHome.kt").contains("section(\"cached\", cachedTitle, library.cached, cachedRows)"))
         assertTrue("Local sigue visible nada más abrir Biblioteca (registry row 185)", hub.contains("AuraLibraryShortcut(AuraIcons.Device, localLabel, onOpenLocal)"))
-        for (toggle in listOf("ShowLikedPlaylistKey", "ShowExportedPlaylistKey", "ShowExportedVideosPlaylistKey", "ShowTopPlaylistKey", "ShowDownloadedPlaylistKey", "ShowCachedPlaylistKey")) {
+        for (toggle in listOf("ShowLikedPlaylistKey", "ShowExportedPlaylistKey", "ShowExportedVideosPlaylistKey", "ShowTopPlaylistKey", "ShowDownloadedPlaylistKey")) {
             assertTrue("el interruptor $toggle sigue mandando", hub.contains("rememberPreference($toggle, true)"))
         }
         assertTrue("pull-to-refresh and the sync-on-open stay", hub.contains("PullToRefreshBox(") && hub.contains("viewModel.syncAllLibrary()"))
