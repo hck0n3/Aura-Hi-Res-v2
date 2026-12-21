@@ -155,6 +155,15 @@ suspend fun shareSong(
     // Row 893: a cloud song has neither a catalogue link nor a phone file to send.
     if (songId.isBlank() || songId.isCloudMediaId()) return false
     if (shareSongFileDirectly(context, songId, isLocalTrack)) return true
+    // Owner 2026-12-21: a podcast episode's id is its own audio address; a YouTube link or export built from it is broken.
+    if (songId.startsWith("http", ignoreCase = true)) {
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, songId)
+        }
+        context.startActivity(Intent.createChooser(intent, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        return true
+    }
     // Row 520 (owner 2026-10-29): the choice — link, MP3, and video when the song has one — is asked EVERY time, here, for
     // every caller. [isExported] / [isExportedVideo] are only hints now: the sheet reads what is saved by itself.
     iad1tya.echo.music.ui.newui.ShareChoiceState.open(

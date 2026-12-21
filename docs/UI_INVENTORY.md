@@ -7787,3 +7787,22 @@ abre la fila «Pedir música» de Inicio B (fila 1123).
 |---|---|---|
 | **Resumen semanal** — desc. «Un aviso el domingo por la tarde con tus horas de música y tus artistas de la semana. Aura necesita permiso para enviar notificaciones.» (nuevo) | Ajustes > Contenido, tras «Avisos de lanzamientos» (`ContentSettings.kt`, `WeeklySummaryKey`); también en la búsqueda de Ajustes | Conmutador, encendido por defecto. Apagado: no sale el aviso. **Quitado por orden del dueño (2026-12-18: «que no haya interruptores, que siempre esté activado»):** el aviso sigue funcionando siempre; solo lo para el permiso de notificaciones de Android. |
 | Notificación **«Tu semana en Aura»** — «12 h · Romeo Santos, Aventura…» (las horas, o los minutos por debajo de una hora, y los dos artistas más escuchados; «…» si hubo más) | Notificaciones del sistema, canal nuevo «Resumen semanal» (`stats/WeeklySummaryWorker.kt`) | Una a la semana, el domingo por la tarde (nunca de 22:00 a 9:00), con los últimos 7 días de tu historial en el móvil (lo mismo que Estadísticas al abrirse). Tocarla abre Estadísticas. No sale con menos de 10 escuchas en la semana, en modo invitado ni sin permiso de notificaciones (no lo pide). |
+
+## Anexo 2026-12-21 — «que cada menú en cada pantalla tenga lógica» (dueño)
+
+Opciones que ya no se ofrecen donde no podían funcionar. Ninguna desaparece para las canciones de YouTube; solo dejan de
+salir para los elementos sin id de YouTube (un archivo del móvil, un episodio de podcast y, donde se indica, una canción de
+la nube), donde fallaban siempre o no hacían nada.
+
+| Opción | Menú | Ahora se oculta para | Por qué |
+|---|---|---|---|
+| Compartir (en vídeo exportado / archivo del móvil) | reproductor, menú «Más», menús de canción, canción online y cola | — (se mantiene) | ya no abre «enlace · MP3 · vídeo»: manda el archivo de vídeo (o de audio, si es del móvil) directamente al menú de compartir del sistema (`shareSongFileDirectly`) |
+| Compartir (episodio de podcast) | reproductor y menú «Más» | — (se mantiene) | comparte la dirección del episodio en vez de un enlace de YouTube roto |
+| Iniciar radio | Canción > menú (`SongMenu`), Cola > menú de canción (`QueueMenu`) | archivo del móvil, nube, podcast | la radio de YouTube se pide por el id; la del reproductor sigue (busca por título) |
+| Descargar / Quitar descarga | `SongMenu`, `QueueMenu` | archivo del móvil, podcast | ya está en el móvil / no hay vídeo de YouTube que bajar (la nube sí descarga, fila 893) |
+| Volver a obtener | `SongMenu`, `QueueMenu`, menú «Más» del reproductor | archivo del móvil, podcast (y nube en el reproductor) | no hay nada que volver a pedir a YouTube; en el reproductor no hacía nada |
+| Compartir (grupo «Exportar», duplicado) / Exportar | `SongMenu` | archivo del móvil, podcast | el «Compartir» ya está en la rejilla de arriba; exportar pide el audio a YouTube |
+| Exportar | menú «Más» del reproductor | podcast | igual |
+| Establecer como tono de llamada | menú «Más» del reproductor | podcast | — (para un archivo del móvil ahora **funciona**: se lee del propio archivo) |
+| Exportar a MP3 · Borrar vídeo exportado | «Vídeos exportados» > menú de canción | vídeos del propio móvil (los que añade el escaneo) | no hay audio de YouTube que exportar; borrar un vídeo personal no se podía (sin permiso) y el siguiente escaneo lo volvía a listar |
+| Descargar (menú ⋯ de la cabecera) | «Vídeos exportados» | siempre en esa lista | son archivos que ya están en el móvil; en las demás listas se saltan los archivos del móvil al descargar |
