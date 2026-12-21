@@ -1794,16 +1794,14 @@ internal fun MusicService.startSeedArtistStudy(
  */
 private suspend fun MusicService.studySeedArtist(name: String, browseId: String, generation: Int) {
     // Row 1725: every way out says why in the log (a reason only, AGENTS.md rule 4).
-    val fresh = runCatching { iad1tya.echo.music.reco.SeedArtistStudy.isFresh(this, browseId) }.getOrNull()
-    if (fresh != false) {
-        Timber.tag(TAG).i("STYLE_GATE seed study skipped: reason=%s", if (fresh == null) "fresh-check-failed" else "fresh")
-        return
+    runCatching { iad1tya.echo.music.reco.SeedArtistStudy.isFresh(this, browseId) }.getOrNull().let { fresh ->
+        if (fresh != false) Timber.tag(TAG).i("STYLE_GATE seed study skipped: reason=%s", if (fresh == null) "fresh-check-failed" else "fresh")
     }
+    if (runCatching { iad1tya.echo.music.reco.SeedArtistStudy.isFresh(this, browseId) }.getOrDefault(true)) return
     val page = runCatching { iad1tya.echo.music.utils.ArtistPageCache.load(this, browseId) }.getOrNull() ?: run {
-        if (!isNetworkConnected.value || dataStore.get(iad1tya.echo.music.constants.DataSaverEnabledKey, false)) {
-            Timber.tag(TAG).i("STYLE_GATE seed study skipped: reason=offline-or-data-saver")
-            return
-        }
+        val offline = !isNetworkConnected.value || dataStore.get(iad1tya.echo.music.constants.DataSaverEnabledKey, false)
+        if (offline) Timber.tag(TAG).i("STYLE_GATE seed study skipped: reason=offline-or-data-saver")
+        if (!isNetworkConnected.value || dataStore.get(iad1tya.echo.music.constants.DataSaverEnabledKey, false)) return
         YouTube.artist(browseId).getOrNull()
     } ?: run {
         Timber.tag(TAG).i("STYLE_GATE seed study skipped: reason=page-failed")
