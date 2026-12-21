@@ -10369,6 +10369,8 @@ class MusicService :
             CarKeyChange.changedByKey(carKeyNextAtMs, android.os.SystemClock.elapsedRealtime())
         if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK && trackChanged) carKeysPending = (carKeysPending - 1).coerceAtLeast(0)
         if (carKeyChange) Timber.tag(TAG).i("CAR_KEY_CHANGE not learned as a skip")
+        // Row 1951: leaving the song the DJ mix brought in ends its window, also if «Anterior» comes back to it.
+        if (trackChanged && mediaItem?.mediaId != lastAutoDjMixId) lastAutoDjMixId = null
         val learnReason = if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK && wentBackFrom(previousMediaId)) {
             Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED
         } else if (carKeyChange) {
