@@ -7151,7 +7151,7 @@ class MusicService :
             val sourceItems = queue.sourceItems
             sessionPlayedIds.addAll(sourceItems.mapNotNull { it.mediaId })
             sessionPlayedDedupKeys.addAll(sourceItems.mapNotNull { it.dedupKeyOrNull() })
-            sessionPlayedDedupKeys.addAll(sourceItems.mapNotNull { it.versionKeyOrNull() })
+            sessionPlayedDedupKeys.addAll(sourceItems.mapNotNull { it.versionKeyOrNull() }) // Row 1220
 
             // Phase A #1/#6 — multi-seed pool: snapshot the collection's tracks so a later re-seed preserves its
             // artist/genre mix instead of collapsing to the single last song. Skip pure radios (YouTubeQueue) —
