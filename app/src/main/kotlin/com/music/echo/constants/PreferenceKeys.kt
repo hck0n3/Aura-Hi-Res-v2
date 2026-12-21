@@ -156,6 +156,8 @@ val PinnedPodcastsKey = stringPreferencesKey("pinnedPodcasts")
 val PodcastRegionKey = stringPreferencesKey("podcastRegion")
 // Per-episode playback progress (JSON map: audioUrl -> {pos,dur,fin,at}) so podcasts resume.
 val PodcastProgressKey = stringPreferencesKey("podcastProgress")
+// Owner 2026-12-21: the speed each podcast show was last listened at (JSON map: show name -> speed). PodcastSpeedMemory.
+val PodcastSpeedsKey = stringPreferencesKey("podcastSpeeds")
 // Seed-version gate (replaces the per-feature boolean guards). Seeds re-run whenever the stored
 // value is below App.CURRENT_SEED_VERSION; a restored backup carries an older value, so this
 // version's feature defaults re-apply after a restore ("new features appear"). See BackupGate.

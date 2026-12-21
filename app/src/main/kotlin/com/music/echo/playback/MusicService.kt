@@ -1102,6 +1102,8 @@ class MusicService :
     // so turning it off gives them back. Main thread only (applyFidelityMode, onPlaybackParametersChanged).
     private var playbackParametersBeforeFidelity: PlaybackParameters? = null
     private var playbackParametersSavedInRoom = false
+    // Owner 2026-12-21: the music speed from before a run of podcast episodes (PodcastSpeedMemory). Main thread only.
+    private var podcastMusicSpeed: Float? = null
     // Row 902: bit-perfect USB output on Android 14+ while «Modo Fidelidad» is on (event-driven, see the class).
     private val bitPerfectUsb by lazy {
         iad1tya.echo.music.playback.audio.BitPerfectUsbController(getSystemService(AudioManager::class.java))
@@ -3109,6 +3111,22 @@ class MusicService :
         Timber.tag(TAG).i("FIDELITY mode=%s", if (on) "on" else "off")
     }
 
+    /** Owner 2026-12-21: the Tempo dialog's speed, kept for the podcast show playing now (nothing while music plays). */
+    fun rememberPodcastSpeed(speed: Float) {
+        val meta = currentMediaMetadata.value ?: return
+        if (!iad1tya.echo.music.podcast.PodcastSpeedMemory.isPodcastId(meta.id)) return
+        val show = iad1tya.echo.music.podcast.PodcastSpeedMemory.showKey(meta.artists.firstOrNull()?.name) ?: return
+        scope.launch {
+            dataStore.edit { prefs ->
+                val key = iad1tya.echo.music.constants.PodcastSpeedsKey
+                val map = iad1tya.echo.music.podcast.PodcastSpeedMemory.parse(prefs[key])
+                prefs[key] = iad1tya.echo.music.podcast.PodcastSpeedMemory.toJson(
+                    iad1tya.echo.music.podcast.PodcastSpeedMemory.withSpeed(map, show, speed),
+                )
+            }
+        }
+    }
+
     /** Row 902: sets the tempo/pitch the mode allows, remembering the user's own the first time. Main thread. */
     private fun applyFidelityPlaybackParameters(target: Pair<Float, Float>, inRoom: Boolean) {
         if (playbackParametersBeforeFidelity == null) {
@@ -3788,6 +3806,26 @@ class MusicService :
         currentSong.debounce(1000).collect(scope) { song ->
             updateNotification()
             updateWidgetUI(player.isPlaying)
+        }
+
+        // Owner 2026-12-21: a podcast show plays at the speed it was last listened at; music gets its own speed back.
+        currentMediaMetadata.distinctUntilChangedBy { it?.id }.collect(scope) { meta ->
+            val podcast = iad1tya.echo.music.podcast.PodcastSpeedMemory.isPodcastId(meta?.id)
+            val show = iad1tya.echo.music.podcast.PodcastSpeedMemory.showKey(meta?.artists?.firstOrNull()?.name)
+            val saved = if (podcast && show != null) {
+                iad1tya.echo.music.podcast.PodcastSpeedMemory.parse(dataStore.data.first()[iad1tya.echo.music.constants.PodcastSpeedsKey])[show]
+            } else null
+            if (meta?.id != currentMediaMetadata.value?.id) return@collect // a newer song arrived during the read
+            val user = djUserPlaybackParameters(player.playbackParameters)
+            val decision = iad1tya.echo.music.podcast.PodcastSpeedMemory.decide(
+                isPodcast = podcast,
+                savedSpeed = saved,
+                userSpeed = user.speed,
+                baseline = podcastMusicSpeed,
+                locked = fidelityModeHint || inListenRoom,
+            )
+            podcastMusicSpeed = decision.baseline
+            decision.speed?.let { player.playbackParameters = PlaybackParameters(it, user.pitch) }
         }
 
         combine(
