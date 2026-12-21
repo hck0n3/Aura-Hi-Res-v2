@@ -74,6 +74,7 @@ class SoftLikeWiringTest {
         assertTrue(seek.contains("SoftLikeLog.Source.REPLAY"))
         val volume = service.substringAfter("override fun onDeviceVolumeChanged(volume: Int, muted: Boolean) {").substringBefore("val pauseOnMute")
         assertTrue(volume.contains("SoftLikeLog.isUserVolumeRaise("))
+        assertTrue("row 1901: the song's own position", volume.contains("positionMs = player.currentPosition,"))
         // Fresh review: a new output's level is never a raise; the app's own seeks (Listen Together, the repeat-all wrap) are no replay;
         // «Pausar historial de escucha» stops every soft like.
         assertTrue(service.split("lastDeviceVolumeSeen = -1 // row 1675 review").size == 3)
