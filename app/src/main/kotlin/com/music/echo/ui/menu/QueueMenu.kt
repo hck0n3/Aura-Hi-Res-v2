@@ -90,6 +90,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import iad1tya.echo.music.utils.isCloudMediaId
+import iad1tya.echo.music.utils.isLocalMediaId
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
 
@@ -112,6 +113,11 @@ fun QueueMenu(
     // Audit phase 2 (2026-12-17): songWithEquivalent may return ANOTHER row with the same title and artist (another video id,
     // a phone file). It may feed the album/artist lookups, but like / library state and actions use only this song's own row.
     val ownSong = librarySong?.takeIf { it.id == mediaMetadata.id }
+    // Owner 2026-12-21 («que cada menú en cada pantalla tenga lógica»): a file on the phone, a cloud song or a podcast
+    // episode has no YouTube id: no YouTube radio, download (a cloud song downloads, row 893) or re-fetch for it.
+    val isCloudSong = mediaMetadata.id.isCloudMediaId()
+    val isPhoneFile = (mediaMetadata.id.isLocalMediaId() || ownSong?.song?.isLocal == true) && !isCloudSong
+    val isPodcastEpisode = mediaMetadata.id.startsWith("http", ignoreCase = true)
     val downloadUtil = LocalDownloadUtil.current
     val download by downloadUtil.getDownload(mediaMetadata.id)
         .collectAsState(initial = null)
@@ -276,7 +282,7 @@ fun QueueMenu(
         item {
             NewActionGrid(
                 actions = listOfNotNull(
-                    NewAction(
+                    if (!isPhoneFile && !isCloudSong && !isPodcastEpisode) NewAction(
                         icon = {
                             Icon(
                                 painter = painterResource(R.drawable.radio),
@@ -292,7 +298,7 @@ fun QueueMenu(
                                 YouTubeQueue.radio(mediaMetadata)
                             )
                         }
-                    ),
+                    ) else null,
                     NewAction(
                         icon = {
                             Icon(
@@ -316,18 +322,26 @@ fun QueueMenu(
                         text = stringResource(R.string.share),
                         onClick = {
                             ActionLog.tap(ActionId.QMENU_SHARE)
-                            // Row 520: link / MP3 / video, asked every time.
-                            onDismiss()
-                            iad1tya.echo.music.ui.newui.ShareChoiceState.open(
-                                iad1tya.echo.music.ui.newui.ShareSongRequest(
-                                    songId = mediaMetadata.id,
-                                    title = mediaMetadata.title,
-                                    artists = mediaMetadata.artists.map { it.name },
-                                    album = mediaMetadata.album?.title.orEmpty(),
-                                    thumbnailUrl = mediaMetadata.thumbnailUrl.orEmpty(),
-                                    hasVideo = mediaMetadata.isVideoSong,
-                                ),
-                            )
+                            // Row 520: link / MP3 / video, asked every time — except an exported video / local file (owner 2026-12-21),
+                            // shared as that file at once.
+                            coroutineScope.launch {
+                                if (!iad1tya.echo.music.utils.shareSongFileDirectly(
+                                        context,
+                                        mediaMetadata.id,
+                                        isLocalTrack = isPhoneFile,
+                                    )
+                                ) iad1tya.echo.music.ui.newui.ShareChoiceState.open(
+                                    iad1tya.echo.music.ui.newui.ShareSongRequest(
+                                        songId = mediaMetadata.id,
+                                        title = mediaMetadata.title,
+                                        artists = mediaMetadata.artists.map { it.name },
+                                        album = mediaMetadata.album?.title.orEmpty(),
+                                        thumbnailUrl = mediaMetadata.thumbnailUrl.orEmpty(),
+                                        hasVideo = mediaMetadata.isVideoSong,
+                                    ),
+                                )
+                                onDismiss()
+                            }
                         }
                     ) else null
                 ),
@@ -411,10 +425,10 @@ fun QueueMenu(
             )
         }
 
-        item { Spacer(modifier = Modifier.height(12.dp)) }
+        if (!isPhoneFile && !isPodcastEpisode) item { Spacer(modifier = Modifier.height(12.dp)) }
 
         
-        item {
+        if (!isPhoneFile && !isPodcastEpisode) item {
             Material3MenuGroup(
                 items = listOf(
                     when (download?.state) {
@@ -575,7 +589,7 @@ fun QueueMenu(
         item {
             Material3MenuGroup(
                 items = buildList {
-                    add(
+                    if (!isPhoneFile && !isPodcastEpisode) add(
                         Material3MenuItemData(
                             title = { Text(text = stringResource(R.string.refetch)) },
                             icon = {

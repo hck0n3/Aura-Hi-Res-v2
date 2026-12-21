@@ -7807,3 +7807,21 @@ abre la fila «Pedir música» de Inicio B (fila 1123).
 - **Ajustes ▸ Apariencia ▸ Letra: «Letra en la pantalla de bloqueo»** (interruptor, apagado de fábrica), tras «Efecto de brillo». Al encenderlo sin el permiso «Mostrar sobre otras apps», abre el ajuste de Android para darlo; mientras falte, la descripción lo dice y tocar la fila vuelve a abrirlo.
 - **Ajustes ▸ Apariencia ▸ Letra: «Línea de la letra en la notificación»** (interruptor, apagado de fábrica), tras «Letra en la pantalla de bloqueo». Con la pantalla encendida y una canción con letra sincronizada, la línea que suena ocupa el lugar del artista en la notificación y en los controles del bloqueo; apagado o sin letra sincronizada, todo sigue igual.
 - **Pantalla de letra sobre el bloqueo** (`lockscreen/LockScreenLyricsActivity.kt`): se prepara al apagarse la pantalla si suena música con letra sincronizada; al encenderla se ve sobre el bloqueo: portada atenuada de fondo, título y artista, la línea que suena grande y en blanco con la anterior y las dos siguientes atenuadas, Anterior / Reproducir-Pausar / Siguiente y «Desbloquear». Se cierra sola al desbloquear el móvil. Si la canción siguiente no tiene letra sincronizada: «Esta canción no tiene letra sincronizada».
+## Anexo 2026-12-21 — «que cada menú en cada pantalla tenga lógica» (dueño)
+
+Opciones que ya no se ofrecen donde no podían funcionar. Ninguna desaparece para las canciones de YouTube; solo dejan de
+salir para los elementos sin id de YouTube (un archivo del móvil, un episodio de podcast y, donde se indica, una canción de
+la nube), donde fallaban siempre o no hacían nada.
+
+| Opción | Menú | Ahora se oculta para | Por qué |
+|---|---|---|---|
+| Compartir (en vídeo exportado / archivo del móvil) | reproductor, menú «Más», menús de canción, canción online y cola | — (se mantiene) | ya no abre «enlace · MP3 · vídeo»: manda el archivo de vídeo (o de audio, si es del móvil) directamente al menú de compartir del sistema (`shareSongFileDirectly`) |
+| Compartir (episodio de podcast) | reproductor, menú «Más», menús de canción y cola | — (se mantiene) | comparte la dirección del episodio en vez de un enlace de YouTube roto |
+| Iniciar radio | Canción > menú (`SongMenu`), Cola > menú de canción (`QueueMenu`) | archivo del móvil, nube, podcast | la radio de YouTube se pide por el id; la del reproductor sigue (busca por título) |
+| Descargar / Quitar descarga | `SongMenu`, `QueueMenu` | archivo del móvil, podcast | ya está en el móvil / no hay vídeo de YouTube que bajar (la nube sí descarga, fila 893) |
+| Volver a obtener | `SongMenu`, `QueueMenu`, menú «Más» del reproductor | archivo del móvil, podcast (y nube en el reproductor) | no hay nada que volver a pedir a YouTube; en el reproductor no hacía nada |
+| Compartir (grupo «Exportar», duplicado) / Exportar | `SongMenu` | archivo del móvil, podcast | el «Compartir» ya está en la rejilla de arriba; exportar pide el audio a YouTube |
+| Exportar | menú «Más» del reproductor | podcast | igual |
+| Establecer como tono de llamada | menú «Más» del reproductor, `SongMenu` | archivo del móvil, podcast, canción de la nube no descargada | el tono se recorta del audio de YouTube o de su descarga; para esos elementos fallaba siempre |
+| Exportar a MP3 · Borrar vídeo exportado | «Vídeos exportados» > menú de canción | vídeos del propio móvil (los que añade el escaneo) | no hay audio de YouTube que exportar; borrar un vídeo personal no se podía (sin permiso) y el siguiente escaneo lo volvía a listar |
+| Descargar (menú ⋯ de la cabecera) | «Vídeos exportados» | siempre en esa lista | son archivos que ya están en el móvil; en las demás listas se saltan los archivos del móvil al descargar |

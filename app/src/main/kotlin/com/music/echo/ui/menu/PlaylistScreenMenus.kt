@@ -479,14 +479,15 @@ fun LocalPlaylistMenu(
 fun AutoPlaylistMenu(
     downloadState: Int,
     onQueue: () -> Unit,
-    onDownload: () -> Unit,
+    /** Null: no «Descargar» (owner 2026-12-21: «Vídeos exportados» are files already on the phone). */
+    onDownload: (() -> Unit)?,
     onDismiss: () -> Unit,
     onSync: (() -> Unit)? = null,
 ) {
     val listenTogetherManager = LocalListenTogetherManager.current
     val isGuest = listenTogetherManager?.isInRoom == true && !listenTogetherManager.isHost
 
-    val downloadMenuItem = when (downloadState) {
+    val downloadMenuItem = if (onDownload == null) null else when (downloadState) {
         Download.STATE_COMPLETED -> Material3MenuItemData(
             title = { Text(stringResource(R.string.remove_download)) },
             icon = {
