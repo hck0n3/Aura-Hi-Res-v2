@@ -2404,7 +2404,7 @@ internal fun appleArtistSectionRank(title: String): Int {
 
 /** Whole-token «ep» / «eps» (Singles & EPs), never a substring inside another word. */
 private fun titleHasEpToken(titleLower: String): Boolean =
-    Regex("""(^|[^a-z0-9áéíóúüñ])eps?([^a-z0-9áéíóúüñ]|$)""").containsMatchIn(titleLower)
+    EP_TOKEN_LOWER.containsMatchIn(titleLower)
 
 internal fun isArtistLatestSectionTitle(title: String): Boolean {
     val t = title.trim().lowercase()
@@ -2939,7 +2939,7 @@ internal fun artistReleaseCardKind(
         auraLooksLikeEp(album) -> AuraContentKind.Ep
         auraLooksLikeSingle(album) -> AuraContentKind.Single
         // The shelf names no EP («Singles», «Sencillos»): all it holds are singles.
-        !Regex("""(?i)(^|[^\p{L}])eps?([^\p{L}]|$)""").containsMatchIn(title) -> AuraContentKind.Single
+        !EP_TOKEN_ANY_CASE.containsMatchIn(title) -> AuraContentKind.Single
         else -> null
     }
 }
@@ -3041,3 +3041,7 @@ private fun bestSourceCandidate(song: Song) = BestSourcePolicy.Candidate(
     durationSeconds = song.song.duration,
     lossless = CloudAudioFiles.isLosslessMime(song.format?.mimeType),
 )
+
+// Owner 2026-12-21 (fluidity): compiled once, not on every item of every list or shelf.
+private val EP_TOKEN_LOWER = Regex("""(^|[^a-z0-9áéíóúüñ])eps?([^a-z0-9áéíóúüñ]|$)""")
+private val EP_TOKEN_ANY_CASE = Regex("""(?i)(^|[^\p{L}])eps?([^\p{L}]|$)""")

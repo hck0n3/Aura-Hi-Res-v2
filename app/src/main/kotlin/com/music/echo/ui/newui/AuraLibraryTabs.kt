@@ -1869,7 +1869,7 @@ fun AuraLibraryPlaylistsTab(
     val shownExternal = remember(savedExternal, offlineLibrary, playlistSearchQuery) {
         val q = playlistSearchQuery.trim()
         fun norm(s: String) =
-            java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "")
+            java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD).replace(COMBINING_MARKS, "")
         when {
             offlineLibrary -> emptyList()
             q.isEmpty() -> savedExternal
@@ -1884,7 +1884,7 @@ fun AuraLibraryPlaylistsTab(
         else {
             fun norm(s: String) =
                 java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD)
-                    .replace(Regex("\\p{Mn}+"), "")
+                    .replace(COMBINING_MARKS, "")
             val nq = norm(q)
             playlists.filter { norm(it.playlist.name).contains(nq) }
         }
@@ -2486,3 +2486,6 @@ private fun <T> AuraSubFilterRow(
         }
     }
 }
+
+// Owner 2026-12-21 (fluidity): compiled once, not on every item of every list or shelf.
+private val COMBINING_MARKS = Regex("\\p{Mn}+")
