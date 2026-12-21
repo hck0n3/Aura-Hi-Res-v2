@@ -1463,6 +1463,14 @@ fun MusicService.startRadioSeamlessly(
             if (appended) Timber.tag(TAG).i("RADIO_RELAXED continuation landed without the exact style (family, language, faith kept)")
         }
         if (!appended && !artistLockExhausted) appended = tryYouTubeAutoplay(level = 2)
+        // Row 1723 follow-up (owner 2026-12-21, «parecida, pero avisando»): similar music without the queue's known style landed;
+        // said once per queue. The next batch starts again at level 0 (relaxLevel is per seed).
+        if (appended && relaxLevel == 2 && !exactStyle.lockedStyles.isNullOrEmpty() && queueGeneration == seedGeneration &&
+            smartQueueStyleOutNoticeGeneration != seedGeneration
+        ) {
+            smartQueueStyleOutNoticeGeneration = seedGeneration
+            runCatching { Toast.makeText(this@startRadioSeamlessly, R.string.smart_queue_style_ran_out, Toast.LENGTH_LONG).show() }
+        }
         // Row 1462 (owner 2026-12-16: the queue never ends): before the end notice, one last try from YouTube's radio of the song
         // playing when the kept seed above was another one, through the gate with every style filter (level 1: never a drift).
         // Row 1467 (owner: «que no se desvíe nunca»): only from a song the USER chose or a kept seed, never from a filler the queue

@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="smart_queue_no_new_songs">The smart queue found no new songs to continue (it never repeats what you have already played), so the queue has ended.</string>
+    <string name="smart_queue_style_ran_out">No more songs of this style: the smart queue continues with similar music.</string>
 </resources>
