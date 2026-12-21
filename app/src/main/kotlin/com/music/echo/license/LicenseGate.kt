@@ -28,9 +28,12 @@ fun LicenseGate(appContent: @Composable () -> Unit) {
     // "verificando licencia" screen on every open; that screen only shows on the very first run.
     var appState by remember { mutableStateOf(LicenseManager.lastResolvedState(context)) }
     var showEntry by remember { mutableStateOf(false) }
+    // Owner 2026-12-21: «Suscribirme» opens the payment link at once, over the key screen that catches the key on return.
+    var openCheckout by remember { mutableStateOf(false) }
 
     fun refresh() {
         showEntry = false
+        openCheckout = false
         scope.launch {
             appState = LicenseManager.evaluate(context)
             // The buyer's devices pair by the license (row 531): tell device sync the license may have changed.
@@ -43,8 +46,9 @@ fun LicenseGate(appContent: @Composable () -> Unit) {
     if (showEntry) {
         SubscriptionEntryScreen(
             onActivated = { refresh() },
-            onBack = { showEntry = false },
+            onBack = { showEntry = false; openCheckout = false },
             initialKey = LicenseManager.storedKey(context).orEmpty(),
+            openCheckoutOnStart = openCheckout,
         )
         return
     }
@@ -63,12 +67,14 @@ fun LicenseGate(appContent: @Composable () -> Unit) {
                     else AppState.NEEDS_CONNECTION
                 }
             },
-            onHaveSubscription = { showEntry = true },
+            onHaveSubscription = { openCheckout = false; showEntry = true },
+            onSubscribe = { openCheckout = true; showEntry = true },
         )
         AppState.DEMO_EXPIRED -> ActivationPromptScreen(
             demoExpired = true,
             onTryDemo = null,
-            onHaveSubscription = { showEntry = true },
+            onHaveSubscription = { openCheckout = false; showEntry = true },
+            onSubscribe = { openCheckout = true; showEntry = true },
         )
         AppState.SUBSCRIPTION_EXPIRED -> RenewScreen(onActivated = { refresh() })
         AppState.NEEDS_CONNECTION -> NeedsConnectionScreen(onRetry = { refresh() })

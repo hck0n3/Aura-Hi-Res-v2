@@ -452,7 +452,8 @@ Con `-Pnosub=true` la puerta se salta entera (`license/LicenseGate.kt:21-24`).
 | «Verificando licencia…» | Carga a pantalla completa | `license/LicenseScreens.kt:253` | informativo | rara | primera ejecución, sin estado cacheado |
 | «Bienvenido» / «Tu prueba terminó» *(subtítulo)* | Activación | `license/LicenseScreens.kt:266` | informativo | rara | según sea `FIRST_RUN` o `DEMO_EXPIRED` |
 | «Prueba gratis 3 días, sin tarjeta y sin cobros automáticos. Después… una suscripción: mensual, trimestral, semestral o anual.» / «Tu demo de 3 días terminó. Para seguir usando Aura…» | Activación | `license/LicenseScreens.kt:270` / `:268` | informativo | rara | igual |
-| **«Ya me suscribí»** | Activación | `license/LicenseScreens.kt:273` | acción primaria | rara | siempre en esta pantalla |
+| **«Suscribirme (eliges el plan al pagar)»** *(dueño 2026-12-21: abre directamente el checkout de Gumroad, `?wanted=true`, con la pantalla de clave debajo para activar la licencia al volver)* | Activación | `license/LicenseScreens.kt:277` | acción primaria | rara | siempre en esta pantalla |
+| **«Ya me suscribí»** *(ahora botón secundario, debajo de «Suscribirme»)* | Activación | `license/LicenseScreens.kt:279` | acción secundaria | rara | siempre en esta pantalla |
 | **«Probar gratis (3 días)»** | Activación | `license/LicenseScreens.kt:274-277` | acción primaria | rara | **solo en `FIRST_RUN`** |
 | «Activar suscripción» + explicación | Alta de suscripción | `license/LicenseScreens.kt:356-357` | informativo | rara | siempre |
 | **Clave de licencia** *(campo, teclado en mayúsculas)* | Alta de suscripción | `license/LicenseScreens.kt:359-366` | acción primaria | rara | siempre |

@@ -71,7 +71,11 @@ class PaymentScreenTextsGuardTest {
         assertTrue("the yearly plan is the highlighted one", yearly.contains("color = AuraPalette.Teal"))
         assertTrue(yearly.contains("fontWeight = FontWeight.SemiBold"))
         assertEquals("one Gumroad product link", 1, Regex("GUMROAD_URL = ").findAll(src).count())
-        assertEquals("the same three Gumroad buttons as before", 3, Regex("openGumroad\\(context\\)").findAll(src).count())
+        // Owner 2026-12-21: the same three Gumroad buttons, plus the welcome screen's «Suscribirme», which opens the
+        // checkout as soon as the key screen shows (so the key is still caught on return); every one lands on the checkout.
+        assertEquals("three Gumroad buttons and the direct open", 4, Regex("openGumroad\\(context\\)").findAll(src).count())
+        assertTrue("straight to the checkout", src.contains("Uri.parse(\"\$GUMROAD_URL?wanted=true\")"))
+        assertTrue(src.contains("PrimaryButton(\"Suscribirme (eliges el plan al pagar)\", onClick = onSubscribe)"))
     }
 
     @Test fun noVisibleTextPromisesAMonthlyOnlyRenewal() {
