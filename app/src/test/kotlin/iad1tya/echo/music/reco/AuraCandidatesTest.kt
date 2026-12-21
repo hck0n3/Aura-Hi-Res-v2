@@ -89,7 +89,7 @@ class AuraCandidatesTest {
         assertTrue("page woven also when empty", service.contains("if (styleGateQueue && !shapedPage) {\n                        next = withAuraOwnCandidates("))
         assertTrue("after an album or a list too", radio.contains("suspend fun tryContextRadio(): Boolean = runCatching {\n            // Owner 2026-12-21 («Aura primero, YouTube rellena»): after an album or a list too, Aura proposes first.\n            weaveOwn = true"))
         assertTrue("never grows from a drifted filler", own.contains("val seeds = auraSeedArtists(seedArtists)"))
-        assertTrue("artists the gate would turn away are never searched", own.contains("excluded = offStyle + dislikedNames + secular,"))
+        assertTrue("artists the gate would turn away are never searched", own.contains("if (offStyle.isNotEmpty()) related = related.filterNot { it in offStyle }"))
         assertTrue("parked: songs already found for the other similar artists", own.contains("val perArtist = offered.map { artist ->"))
         val logs = Regex("Timber[^\\n]*").findAll(own).map { it.value }.toList()
         assertTrue("counts only in the log", logs.all { "%s" !in it.substringAfter("site=%s") })

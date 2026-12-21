@@ -273,6 +273,7 @@ private suspend fun MusicService.auraOwnSongs(
             style != null && style !in styles
         }
     }.getOrDefault(emptySet())
+    if (offStyle.isNotEmpty()) related = related.filterNot { it in offStyle }
     // Review: in a Christian queue the artists proven Christian come first (the order is kept otherwise).
     if (faith != null) related = related.sortedByDescending { name -> iad1tya.echo.music.reco.ArtistFaith.of(faith.first, faith.second, name) == true }
     val artists = AuraCandidates.pickArtists(
@@ -281,7 +282,7 @@ private suspend fun MusicService.auraOwnSongs(
         weight = { name -> profile?.artistWeight(name) ?: 0.0 },
         recent = recent,
         count = AuraCandidates.artistsFor(target),
-        excluded = offStyle + dislikedNames + secular,
+        excluded = dislikedNames + secular,
     )
     synchronized(AuraOwnState) {
         artists.forEach { AuraOwnState.recentArtists.remove(it); AuraOwnState.recentArtists.add(it) }
@@ -406,7 +407,7 @@ private suspend fun MusicService.auraOwnSongs(
     // other similar artists (earlier batches) are offered too, after this batch's own artists.
     val offered = if (wait) artists else artists + synchronized(AuraOwnState) {
         val seedKeys = seeds.mapTo(HashSet()) { it.lowercase() }
-        related.filter { it !in artists && it !in seedKeys && it !in dislikedNames && it !in secular && it !in offStyle && it in AuraOwnState.songsByArtist }
+        related.filter { it !in artists && it !in seedKeys && it !in dislikedNames && it !in secular && it in AuraOwnState.songsByArtist }
     }
     val perArtist = offered.map { artist ->
         val songs = synchronized(AuraOwnState) { AuraOwnState.songsByArtist[artist] }
