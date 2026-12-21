@@ -1,8 +1,16 @@
-# Aura Hi-Res v2.0.79-beta3 — cola fiel a su estilo, descargas más rápidas, nube sin descargar y mucho más
+# Aura Hi-Res v2.0.79-beta4 — Aura aprende mejor de ti, suscripción directa y animaciones al volver
 
 Sobre la 2.0.78. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Beta 3 — lo nuevo
+## Beta 4 — lo nuevo
+
+- 1. **Aura aprende mejor de ti:** subir el volumen al empezar una canción ya no cuenta como «me gusta» y pulsar «Anterior» ya no cuenta como saltarla.
+- 2. **Tus correcciones viajan en la copia:** lo que marcaste como «cristiana / no cristiana» se guarda en la copia de seguridad.
+- 3. **La cola no mezcla fe:** la cola nunca mezcla música cristiana con secular.
+- 4. **Suscribirse más fácil:** el botón «Suscribirme» te lleva directo a la página de pago, sin pantallas intermedias.
+- 5. **Animaciones al volver atrás:** el gesto de atrás vuelve a deslizar la pantalla con suavidad, como antes, en vez de encogerla.
+
+## Beta 3
 
 - 1. **La cola mantiene el estilo al menos 100 canciones:** si se le acaban, busca más a fondo antes de poner música parecida, y te avisa si lo hace.
 - 2. **Cola más fiel al álbum:** si Aura no sabe el estilo de un álbum, lo deciden sus artistas y sus parecidos, no tus gustos generales.
