@@ -108,9 +108,11 @@ class VideoModePlanningTest {
         assertTrue(
             src.contains(
                 "service.fullyCachedVideoUri(id) { itag -> VideoModePlanning.listenCacheCopyServes(itag, fullHdOnly, chosenHeightOnly, resolvedHeight) }\n" +
-                    "                ?.takeIf { videoFormatAttempts[id] == null && excludedVideoItags[id].isNullOrEmpty() }",
+                    "            ?.let { return it }",
             ),
         )
+        assertTrue(src.contains("if (videoFormatAttempts[id] != null || !excludedVideoItags[id].isNullOrEmpty()) return null"))
+        assertTrue(src.contains("videoCopyOnDisk(id, fullHdOnly, chosenHeightOnly)?.let { (diskUrl, muxed) ->"))
         // No stream resolved: the copy on disk plays before the video is marked incompatible for good.
         val failure = src.substringAfter("if (resolved == null) {").substringBefore("markVideoFormatIncompatible(id)")
         assertTrue(failure.contains("val listenCopy = if (fullHdOnly || chosenHeightOnly != null) {"))

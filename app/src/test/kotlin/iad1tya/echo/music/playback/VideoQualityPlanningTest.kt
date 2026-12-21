@@ -101,7 +101,7 @@ class VideoQualityPlanningTest {
     }
 
     @Test
-    fun `a chosen height is served from disk only in that height, or in the one this video gave for it`() {
+    fun `a chosen height is served from disk first in that height, or in the one this video gave for it`() {
         // Exactly the height: avc, VP9 and AV1 alike.
         for (itag in listOf(137, 248, 399)) assertTrue("$itag", VideoModePlanning.listenCacheCopyServes(itag, false, wantedHeight = 1080))
         for (itag in listOf(136, 247, 398, 135, 22, 18)) assertFalse("$itag", VideoModePlanning.listenCacheCopyServes(itag, false, wantedHeight = 1080))
@@ -120,6 +120,23 @@ class VideoQualityPlanningTest {
         // «Auto» (no chosen height): any copy, as before.
         assertTrue(VideoModePlanning.listenCacheCopyServes(9999, false))
         assertTrue(VideoModePlanning.listenCacheCopyServes(18, false))
+    }
+
+    /** Row 1964 (owner 2026-12-21, «Sí, usar el guardado»). */
+    @Test
+    fun `with no copy of the chosen height, a taller complete one plays instead of a download, never a smaller one`() {
+        for (itag in listOf(136, 137, 247, 399, 22)) assertTrue("$itag", VideoModePlanning.tallerCopyServes(itag, 480, deviceCap = 1080))
+        for (itag in listOf(135, 134, 18, 9999)) assertFalse("$itag", VideoModePlanning.tallerCopyServes(itag, 480, deviceCap = 1080))
+        assertFalse("this phone would show it black", VideoModePlanning.tallerCopyServes(313, 480, deviceCap = 1080))
+        val coordinator = main("playback/VideoModeCoordinator.kt")
+        val copy = coordinator.substringAfter("private fun videoCopyOnDisk(").substringBefore("\n    }\n")
+        assertTrue(
+            "the chosen height itself comes first",
+            copy.indexOf("listenCacheCopyServes(") in 0 until copy.indexOf("tallerCopyServes(itag, wanted, deviceCap)"),
+        )
+        assertTrue(copy.contains("VideoModePlanning.heightCapForDim(phoneMaxVideoDim())"))
+        val prefetch = coordinator.substringAfter("internal fun prefetchCurrentVideoUrl() {").substringBefore("speculativeVideoBudget.tryConsume")
+        assertTrue("nothing is pre-loaded for a video already on disk", prefetch.contains("if (videoCopyOnDisk(id, tvAsksFullHd(), chosenHeight) != null) {"))
     }
 
     @Test

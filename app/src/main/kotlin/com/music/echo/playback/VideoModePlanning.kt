@@ -93,6 +93,13 @@ object VideoModePlanning {
         (!fullHdOnly || itag in FULL_HD_VIDEO_ITAGS) &&
             (wantedHeight == null || VIDEO_ITAG_HEIGHTS[itag].let { it == wantedHeight || (it != null && it == resolvedHeight) })
 
+    /**
+     * Region 2d — row 1964 (owner 2026-12-21, data saving): with no copy of the height chosen on the phone ([wantedHeight]), a
+     * complete taller one plays instead of downloading the video again, up to [deviceCap] (a taller one would be black).
+     */
+    fun tallerCopyServes(itag: Int, wantedHeight: Int, deviceCap: Int): Boolean =
+        VIDEO_ITAG_HEIGHTS[itag].let { it != null && it > wantedHeight && it <= deviceCap }
+
     /** Owner 2026-12-08, the phone's «Calidad de vídeo»: the heights it can offer, tallest first. */
     val VIDEO_QUALITY_HEIGHTS = listOf(2160, 1440, 1080, 720, 480, 360, 240, 144)
 

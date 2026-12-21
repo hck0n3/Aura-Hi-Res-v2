@@ -600,7 +600,8 @@ class VideoModeCoordinator(private val service: MusicService) {
         // 720/480; that one is still played if no stream resolves (below). Offline-only mode and the data saver keep
         // serving any copy, as before.
         val fullHdOnly = wouldShowVideo && !snapshot.offlineOnly && !service.dataSaverEnabled && tvAsksFullHd()
-        // Owner 2026-12-08: a height chosen on the phone is served from disk only in that height (Auto: any copy, as before).
+        // Owner 2026-12-08: a height chosen on the phone is served from disk in that height, else in a taller one (row 1964);
+        // Auto: any copy, as before.
         val chosenHeightOnly = if (wouldShowVideo && !snapshot.offlineOnly && !service.dataSaverEnabled &&
             !iad1tya.echo.music.utils.DeviceForm.isTelevision(service) && chosenPhoneVideoHeight() > 0
         ) {
@@ -619,10 +620,7 @@ class VideoModeCoordinator(private val service: MusicService) {
             // de la escalera, así que era la tercera pata del bucle infinito de su log. Además no
             // conoce el itag, con lo que ni siquiera dejaba aprender la exclusión (`failedItag=null`
             // en cada vuelta). Ver [videoFallbackGaveUp].
-            val resolvedHeight = phoneResolvedHeights[id]?.takeIf { it.first == chosenHeightOnly }?.second
-            service.fullyCachedVideoUri(id) { itag -> VideoModePlanning.listenCacheCopyServes(itag, fullHdOnly, chosenHeightOnly, resolvedHeight) }
-                ?.takeIf { videoFormatAttempts[id] == null && excludedVideoItags[id].isNullOrEmpty() }
-                ?.let { (diskUrl, muxed) ->
+            videoCopyOnDisk(id, fullHdOnly, chosenHeightOnly)?.let { (diskUrl, muxed) ->
                 Timber.tag(MusicService.TAG).i("Video mode: served from listen cache (no resolve)")
                 if (muxed) newPipeMuxedVideoIds.add(id) else newPipeMuxedVideoIds.remove(id)
                 if (armModeWhenReady) service._videoMode.value = true
@@ -760,6 +758,17 @@ class VideoModeCoordinator(private val service: MusicService) {
                 swapToVideo(id, resolved.url, isMuxed = resolved.isMuxed)
             }
         }
+    }
+
+    /** The complete listen-cache copy that plays [id] with no resolve (its never-fetched URL, muxed or not); null = none serves. */
+    private fun videoCopyOnDisk(id: String, fullHdOnly: Boolean, chosenHeightOnly: Int?): Pair<String, Boolean>? {
+        if (videoFormatAttempts[id] != null || !excludedVideoItags[id].isNullOrEmpty()) return null
+        val resolvedHeight = phoneResolvedHeights[id]?.takeIf { it.first == chosenHeightOnly }?.second
+        service.fullyCachedVideoUri(id) { itag -> VideoModePlanning.listenCacheCopyServes(itag, fullHdOnly, chosenHeightOnly, resolvedHeight) }
+            ?.let { return it }
+        val wanted = chosenHeightOnly ?: return null
+        val deviceCap = VideoModePlanning.heightCapForDim(phoneMaxVideoDim())
+        return service.fullyCachedVideoUri(id) { itag -> VideoModePlanning.tallerCopyServes(itag, wanted, deviceCap) }
     }
 
     /** Un formato de video resuelto. [itag] es null cuando la fuente (InnerTube) no lo expone. */
@@ -1329,6 +1338,12 @@ class VideoModeCoordinator(private val service: MusicService) {
         // Already resolved and still fresh → the toggle is already instant; nothing to do.
         val cached = MusicService.videoUrlCache[id]?.takeIf { it.second > System.currentTimeMillis() }?.first
         if (!cached.isNullOrEmpty()) {
+            prefetchRetries.remove(id)
+            return
+        }
+        // Row 1964: a copy on disk plays with no URL; resolving one would only pre-load the same video from the network.
+        val chosenHeight = if (!iad1tya.echo.music.utils.DeviceForm.isTelevision(service) && chosenPhoneVideoHeight() > 0) phoneVideoHeight() else null
+        if (videoCopyOnDisk(id, tvAsksFullHd(), chosenHeight) != null) {
             prefetchRetries.remove(id)
             return
         }
