@@ -86,6 +86,15 @@ object CrossfadePlanning {
         return (fadingRemainingMs - DUR_OUT_END_HEADROOM_MS).coerceIn(configuredMs, configuredMs * FADE_OUT_BLEND_MAX_FACTOR)
     }
 
+    /**
+     * Owner 2026-12-21 («Pareja + frases»): how much earlier a beat-matched blend may start to land on a phrase and still have
+     * its outgoing ramp stretched to the end of the file ([automaticBlendMs], at most [FADE_OUT_BLEND_MAX_FACTOR] × the fade):
+     * the stretch's room less what the learned tail ([tailHintMs]) and the early start of row 1618 ([earlyStartMs]) already use.
+     */
+    fun phraseRoomMs(crossfadeDurationMs: Long, tailHintMs: Long, earlyStartMs: Long): Long =
+        (crossfadeDurationMs * (FADE_OUT_BLEND_MAX_FACTOR - 1) - tailHintMs.coerceAtLeast(0L) - earlyStartMs.coerceAtLeast(0L))
+            .coerceAtLeast(0L)
+
     /** Row 1618: the fewest learned tails a typical tail is taken from (with fewer, nothing changes). */
     const val TYPICAL_TAIL_MIN_SAMPLES = 5
 

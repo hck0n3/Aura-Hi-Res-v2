@@ -94,6 +94,31 @@ internal object DjGenreTable {
 }
 
 /**
+ * Owner 2026-12-21 («lo mejor de lo mejor en las transiciones … sin ser repetitiva», option «Pareja + frases»): how well the two
+ * songs of a transition fit by their beat, as automatic DJs judge a pair before choosing how to mix it. A long, clean blend of two
+ * drum grids that do not line up is the classic «trainwreck»; DJ tools then leave on an echo, a reverb or a stop instead
+ * (Spotify's automix falls back to an echo-out), and keep the long clean blends for beat-matched pairs.
+ */
+internal enum class DjPairFit(val log: String) {
+    /** The incoming song was stretched and placed on the outgoing grid (row 1474) and arrived on time. */
+    MATCHED("matched"),
+
+    /** Both songs have a steady measured tempo but this blend is not beat-matched: their beats run against each other. */
+    CLASH("clash"),
+
+    /** A tempo is missing or not steady: nothing is known of how the beats meet. */
+    UNKNOWN("unknown");
+
+    companion object {
+        fun of(beatMatched: Boolean, bpmOut: Double?, bpmIn: Double?): DjPairFit = when {
+            beatMatched -> MATCHED
+            (bpmOut ?: -1.0) > 0.0 && (bpmIn ?: -1.0) > 0.0 -> CLASH
+            else -> UNKNOWN
+        }
+    }
+}
+
+/**
  * Row 1588: picks each DJ transition's outgoing style so that even two hours of one genre never feel repetitive or tiring.
  * Pure, in memory only; [random] is injected for the tests. The numbers are design choices kept in the companion.
  *  - Tiers: [Tier.BASE] (low-pass, clean, high-pass), [Tier.ACCENT] (echo, reverb, low-pass+echo), [Tier.SHOW] (loop roll,
@@ -128,6 +153,7 @@ internal class DjStylePicker(private val random: kotlin.random.Random = kotlin.r
         nowMs: Long,
         loopRollPossible: Boolean,
         energetic: Boolean = false,
+        pair: DjPairFit = DjPairFit.UNKNOWN,
     ): DjOutStyle {
         val rapid = manual && lastManualAtMs != Long.MIN_VALUE && nowMs - lastManualAtMs in 0 until RAPID_MANUAL_MS
         if (manual) lastManualAtMs = nowMs
@@ -153,7 +179,8 @@ internal class DjStylePicker(private val random: kotlin.random.Random = kotlin.r
             val recency = if (near) RECENT_NEAR_FACTOR else if (s in recent) RECENT_FAR_FACTOR else 1.0
             val clean = if (energetic && s == DjOutStyle.CLEAN) ENERGETIC_CLEAN_FACTOR else 1.0 // row 1587
             val echo = if (hardEnding && s.echo) HARD_ENDING_ECHO_FACTOR else 1.0 // rows 1473, 1619
-            TIER_WEIGHT.getValue(tierOf(s)) / perTier.getValue(tierOf(s)) * recency * clean * echo
+            val fit = PAIR_FACTOR[pair]?.get(s) ?: 1.0 // owner 2026-12-21: how the two songs' beats meet
+            TIER_WEIGHT.getValue(tierOf(s)) / perTier.getValue(tierOf(s)) * recency * clean * echo * fit
         }
         var x = random.nextDouble() * weights.sum()
         var pick = choices.last()
@@ -235,6 +262,24 @@ internal class DjStylePicker(private val random: kotlin.random.Random = kotlin.r
 
         /** Row 1619 (owner 2026-12-17): how much more an echo style weighs when the outgoing song ends abruptly. */
         const val HARD_ENDING_ECHO_FACTOR = 3.0
+
+        /**
+         * Owner 2026-12-21 («Pareja + frases»): each style's weight by how the pair's beats meet ([DjPairFit]); a style not
+         * listed weighs 1.0, and [DjPairFit.UNKNOWN] changes nothing. Design values, not measured: beat-matched pairs lean to
+         * the long blends where both grooves run together (clean, the filter sweeps, the roll on the shared grid); pairs whose
+         * beats clash lean to the styles that take the outgoing groove away (echo, reverb, the dark sweep, the stop) and
+         * rarely get the clean blend or the thin high-pass, which leave its drums running against the new ones.
+         */
+        val PAIR_FACTOR: Map<DjPairFit, Map<DjOutStyle, Double>> = mapOf(
+            DjPairFit.MATCHED to mapOf(
+                DjOutStyle.CLEAN to 1.6, DjOutStyle.LOW_PASS to 1.3, DjOutStyle.HIGH_PASS to 1.3, DjOutStyle.LOOP_ROLL to 1.5,
+                DjOutStyle.ECHO to 0.7, DjOutStyle.LOW_PASS_ECHO to 0.8, DjOutStyle.REVERB to 0.7,
+            ),
+            DjPairFit.CLASH to mapOf(
+                DjOutStyle.CLEAN to 0.3, DjOutStyle.HIGH_PASS to 0.6, DjOutStyle.LOOP_ROLL to 0.5,
+                DjOutStyle.ECHO to 1.8, DjOutStyle.LOW_PASS_ECHO to 1.8, DjOutStyle.REVERB to 1.8, DjOutStyle.TAPE_STOP to 1.5,
+            ),
+        )
 
         /** Row 1587: an energetic song is mixed clean less often (it loses the most without an effect). */
         const val ENERGETIC_CLEAN_FACTOR = 0.5
