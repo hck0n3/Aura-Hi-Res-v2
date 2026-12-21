@@ -26,13 +26,14 @@ object SmartMix {
      * and count them as the list's own. Because it holds no heard song, there is no heard tail to replay. The `PL:` context stays, so the no-repeat memory still records what is heard (MusicService records it
      * whatever the shuffle mode).
      */
-    fun queue(title: String?, items: List<MediaItem>, playlistId: String): ListQueue =
+    fun queue(title: String?, items: List<MediaItem>, playlistId: String, listItems: List<MediaItem>): ListQueue =
         ListQueue(
             title = title,
             items = items,
             contextId = ShuffleContexts.playlist(playlistId),
             startShuffled = false,
             playsInOwnOrder = true,
+            sourceItems = listItems,
         )
 
     fun isSuggestion(item: MediaItem?): Boolean = item?.metadata?.smartMixSuggestion == true
