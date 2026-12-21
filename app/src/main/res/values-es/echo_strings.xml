@@ -1216,5 +1216,5 @@
     <string name="lock_screen_lyrics_none">Esta canción no tiene letra sincronizada</string>
     <string name="lock_screen_lyrics_unlock">Desbloquear</string>
     <string name="notification_lyrics_line">Línea de la letra en la notificación</string>
-    <string name="notification_lyrics_line_desc">Con una canción con letra sincronizada, la línea que suena sustituye al artista en la notificación y en los controles del bloqueo. Solo con la pantalla encendida.</string>
+    <string name="notification_lyrics_line_desc">Con una canción con letra sincronizada, la línea que suena sustituye al artista en la notificación y en los controles del bloqueo. Solo con la pantalla encendida. El coche, el reloj y las apps que leen lo que suena también la ven en lugar del artista.</string>
 </resources>

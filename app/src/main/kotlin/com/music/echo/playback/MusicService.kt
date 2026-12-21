@@ -3889,13 +3889,14 @@ class MusicService :
                 dataStore.data.map { it[iad1tya.echo.music.constants.NotificationLyricsKey] ?: false }.distinctUntilChanged()
                     .flatMapLatest { on ->
                         if (!on || id == null) kotlinx.coroutines.flow.flowOf(Triple(id, emptyList(), 0L))
-                        else combine(database.lyrics(id), database.song(id)) { lyrics, song ->
-                            Triple(
-                                id,
-                                iad1tya.echo.music.lockscreen.LockScreenLyricsRules.syncedLines(lyrics?.lyrics),
-                                (song?.song?.lyricsOffset ?: 0).toLong(),
-                            )
-                        }
+                        // The song row re-emits on any library write: only its lyrics offset matters here, and the
+                        // lyrics are parsed off the main thread.
+                        else combine(
+                            database.lyrics(id).map { it?.lyrics }.distinctUntilChanged(),
+                            database.song(id).map { it?.song?.lyricsOffset ?: 0 }.distinctUntilChanged(),
+                        ) { lyrics, offset ->
+                            Triple(id, iad1tya.echo.music.lockscreen.LockScreenLyricsRules.syncedLines(lyrics), offset.toLong())
+                        }.flowOn(Dispatchers.Default)
                     }
             }
             .collect(scope) { triple ->

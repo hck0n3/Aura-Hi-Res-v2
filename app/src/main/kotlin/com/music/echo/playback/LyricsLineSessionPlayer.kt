@@ -92,6 +92,8 @@ class LyricsLineSessionPlayer(val wrapped: Player) : ForwardingPlayer(wrapped) {
 
     override fun getMediaMetadata(): MediaMetadata {
         val base = super.getMediaMetadata()
+        // Between a song change and the refresh it triggers, the old song's line must not sit under the new title.
+        if (lyricsId != wrapped.currentMediaItem?.mediaId) return base
         val shown = line ?: return base
         return base.buildUpon().setArtist(shown).build()
     }
