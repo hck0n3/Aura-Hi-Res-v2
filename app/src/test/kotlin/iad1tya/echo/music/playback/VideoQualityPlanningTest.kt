@@ -128,15 +128,29 @@ class VideoQualityPlanningTest {
         for (itag in listOf(136, 137, 247, 399, 22)) assertTrue("$itag", VideoModePlanning.tallerCopyServes(itag, 480, deviceCap = 1080))
         for (itag in listOf(135, 134, 18, 9999)) assertFalse("$itag", VideoModePlanning.tallerCopyServes(itag, 480, deviceCap = 1080))
         assertFalse("this phone would show it black", VideoModePlanning.tallerCopyServes(313, 480, deviceCap = 1080))
+        fun pick(onDisk: List<Int>, wanted: Int?, resolved: Int? = null) = VideoModePlanning.diskCopyItag(onDisk, false, wanted, resolved, 2160)
+        assertEquals("the chosen height itself comes first", 135, pick(listOf(313, 137, 135), 480))
+        assertEquals("else the closest taller one: less decoding, less heat", 136, pick(listOf(313, 137, 136, 134), 480))
+        assertEquals(null, pick(listOf(134, 18), 480))
+        assertEquals("«Auto»: any copy, as before", 134, pick(listOf(134, 137), null))
         val coordinator = main("playback/VideoModeCoordinator.kt")
         val copy = coordinator.substringAfter("private fun videoCopyOnDisk(").substringBefore("\n    }\n")
-        assertTrue(
-            "the chosen height itself comes first",
-            copy.indexOf("listenCacheCopyServes(") in 0 until copy.indexOf("tallerCopyServes(itag, wanted, deviceCap)"),
-        )
         assertTrue(copy.contains("VideoModePlanning.heightCapForDim(phoneMaxVideoDim())"))
+        assertTrue("a refused song audio needs a muxed copy", copy.contains("SongModePlanning.cachedVideoUsable(songRefused, it in MusicService.MUXED_VIDEO_ITAGS)"))
+    }
+
+    @Test
+    fun `a video already on disk is neither resolved nor pre-loaded from the network, and its first toggle stays instant`() {
+        val coordinator = main("playback/VideoModeCoordinator.kt")
         val prefetch = coordinator.substringAfter("internal fun prefetchCurrentVideoUrl() {").substringBefore("speculativeVideoBudget.tryConsume")
-        assertTrue("nothing is pre-loaded for a video already on disk", prefetch.contains("if (videoCopyOnDisk(id, tvAsksFullHd(), chosenHeight) != null) {"))
+        val onDisk = prefetch.substringAfter("if (videoCopyOnDiskNow(id) != null) {").substringBefore("\n        }\n")
+        assertTrue(onDisk.contains("service.scheduleInstantVideoPrepare(MusicService.INSTANT_VIDEO_PREPARE_DELAY_MS)"))
+        assertTrue(onDisk.trimEnd().endsWith("return"))
+        val prepare = main("playback/MusicService.kt").substringAfter("internal fun maybePrepareInstantVideoSwap() {").substringBefore("prepareInstantPlayer(")
+        assertTrue(prepare.indexOf("?: diskCopy?.first") in 0 until prepare.indexOf("?: videoUrlCache[id]"))
+        // Picking a quality whose copy is the one already playing reloads nothing (no cut for the same picture).
+        val pick = coordinator.substringAfter("fun setVideoQuality(height: Int) {").substringBefore("\n    }\n")
+        assertTrue(pick.indexOf("getQueryParameter(\"itag\")) return@launch") in 0 until pick.indexOf("applyVideoToCurrent("))
     }
 
     @Test

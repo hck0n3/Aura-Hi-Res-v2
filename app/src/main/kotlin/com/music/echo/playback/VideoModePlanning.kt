@@ -100,6 +100,13 @@ object VideoModePlanning {
     fun tallerCopyServes(itag: Int, wantedHeight: Int, deviceCap: Int): Boolean =
         VIDEO_ITAG_HEIGHTS[itag].let { it != null && it > wantedHeight && it <= deviceCap }
 
+    /** Regions 2c and 2d together: which of the complete copies [onDisk] (itags) plays, the closest taller one last; null = none. */
+    fun diskCopyItag(onDisk: Collection<Int>, fullHdOnly: Boolean, wantedHeight: Int?, resolvedHeight: Int?, deviceCap: Int): Int? =
+        onDisk.firstOrNull { listenCacheCopyServes(it, fullHdOnly, wantedHeight, resolvedHeight) }
+            ?: wantedHeight?.let { wanted ->
+                onDisk.filter { tallerCopyServes(it, wanted, deviceCap) }.minByOrNull { VIDEO_ITAG_HEIGHTS.getValue(it) }
+            }
+
     /** Owner 2026-12-08, the phone's «Calidad de vídeo»: the heights it can offer, tallest first. */
     val VIDEO_QUALITY_HEIGHTS = listOf(2160, 1440, 1080, 720, 480, 360, 240, 144)
 

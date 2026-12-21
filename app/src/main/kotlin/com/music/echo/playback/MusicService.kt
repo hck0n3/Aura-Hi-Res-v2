@@ -13103,6 +13103,16 @@ class MusicService :
     }.getOrNull()
 
 
+    /** The itags of the complete copies of this video in the listen cache (one pass over its keys), as [fullyCachedVideoUri] counts them. */
+    internal fun fullyCachedVideoItags(songId: String): List<Int> = runCatching {
+        val prefix = "yt-stream-yt-video-$songId-"
+        playerCache.keys.mapNotNull { key ->
+            if (!key.startsWith(prefix)) return@mapNotNull null
+            key.removePrefix(prefix).toIntOrNull()
+                ?.takeIf { it !in VideoModePlanning.AUDIO_ONLY_ITAGS && OfflineIntegrity.isFullyOnDisk(playerCache, key) }
+        }
+    }.getOrDefault(emptyList())
+
     private val stableStreamCacheKeyFactory =
         androidx.media3.datasource.cache.CacheKeyFactory { dataSpec ->
             val uri = dataSpec.uri
@@ -13596,7 +13606,13 @@ class MusicService :
         // switching Song ↔ Video offline). The heat gates below still apply.
         val exportedUri = videoCoordinator.exportedMuxedVideoUri(id)
         if (exportedUri == null && player.currentMetadata?.isVideoSong != true) return
+        // Row 1964: the copy on disk the toggle would play, before any URL.
+        val diskCopy = if (exportedUri == null) videoCoordinator.videoCopyOnDiskNow(id) else null
+        diskCopy?.let { (_, muxed) ->
+            if (muxed) videoCoordinator.newPipeMuxedVideoIds.add(id) else videoCoordinator.newPipeMuxedVideoIds.remove(id)
+        }
         val url = exportedUri
+            ?: diskCopy?.first
             ?: videoUrlCache[id]?.takeIf { it.second > System.currentTimeMillis() }?.first
             ?: return
         if (exportedUri == null && runCatching { connectivityManager.isActiveNetworkMetered }.getOrDefault(true)) return

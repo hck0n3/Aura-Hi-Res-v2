@@ -245,6 +245,9 @@ class VideoModeCoordinator(private val service: MusicService) {
             ) {
                 // Kept only if a picture is on screen: one still loading gets the usual failure handling.
                 val keep = !service._videoUrl.value.isNullOrEmpty()
+                // Row 1964: the copy on disk that plays now is the one this pick would load: nothing to reload.
+                val copyItag = videoCopyOnDiskNow(id)?.first?.substringAfter("itag=")
+                if (keep && copyItag != null && copyItag == android.net.Uri.parse(shown.videoUrl).getQueryParameter("itag")) return@launch
                 applyVideoToCurrent(swapGeneration = videoSwapGeneration.incrementAndGet(), forceExplicit = true, keepVideoOnFailure = keep)
             }
         }
@@ -622,6 +625,8 @@ class VideoModeCoordinator(private val service: MusicService) {
             // en cada vuelta). Ver [videoFallbackGaveUp].
             videoCopyOnDisk(id, fullHdOnly, chosenHeightOnly)?.let { (diskUrl, muxed) ->
                 Timber.tag(MusicService.TAG).i("Video mode: served from listen cache (no resolve)")
+                // The format on screen now: if this copy fails, it is the one excluded, not the last one resolved.
+                diskUrl.substringAfter("itag=").toIntOrNull()?.let { videoItagForId[id] = it }
                 if (muxed) newPipeMuxedVideoIds.add(id) else newPipeMuxedVideoIds.remove(id)
                 if (armModeWhenReady) service._videoMode.value = true
                 swapToVideo(id, diskUrl, isMuxed = muxed)
@@ -760,15 +765,26 @@ class VideoModeCoordinator(private val service: MusicService) {
         }
     }
 
-    /** The complete listen-cache copy that plays [id] with no resolve (its never-fetched URL, muxed or not); null = none serves. */
+    /**
+     * The complete listen-cache copy that plays [id] with no resolve (its never-fetched URL, muxed or not); null = none serves.
+     * Never one whose format already failed (attempt 0 is the resolve that worked), nor a video-only one with the song's audio refused.
+     */
     private fun videoCopyOnDisk(id: String, fullHdOnly: Boolean, chosenHeightOnly: Int?): Pair<String, Boolean>? {
-        if (videoFormatAttempts[id] != null || !excludedVideoItags[id].isNullOrEmpty()) return null
+        if ((videoFormatAttempts[id] ?: 0) > 0 || !excludedVideoItags[id].isNullOrEmpty()) return null
         val resolvedHeight = phoneResolvedHeights[id]?.takeIf { it.first == chosenHeightOnly }?.second
-        service.fullyCachedVideoUri(id) { itag -> VideoModePlanning.listenCacheCopyServes(itag, fullHdOnly, chosenHeightOnly, resolvedHeight) }
-            ?.let { return it }
-        val wanted = chosenHeightOnly ?: return null
+        val songRefused = SongModeAvailability.isBlocked(id)
+        val onDisk = service.fullyCachedVideoItags(id)
+            .filter { SongModePlanning.cachedVideoUsable(songRefused, it in MusicService.MUXED_VIDEO_ITAGS) }
         val deviceCap = VideoModePlanning.heightCapForDim(phoneMaxVideoDim())
-        return service.fullyCachedVideoUri(id) { itag -> VideoModePlanning.tallerCopyServes(itag, wanted, deviceCap) }
+        val itag = VideoModePlanning.diskCopyItag(onDisk, fullHdOnly, chosenHeightOnly, resolvedHeight, deviceCap) ?: return null
+        return "${MusicService.LISTEN_CACHE_VIDEO_URL}$itag" to (itag in MusicService.MUXED_VIDEO_ITAGS)
+    }
+
+    /** Row 1964: [videoCopyOnDisk] under the settings of this moment, as [applyVideoToCurrent] would take it. */
+    internal fun videoCopyOnDiskNow(id: String): Pair<String, Boolean>? {
+        val anyCopy = service.dataSaverEnabled || service.dataStore.get(OfflineModeKey, false)
+        val chosen = !anyCopy && !iad1tya.echo.music.utils.DeviceForm.isTelevision(service) && chosenPhoneVideoHeight() > 0
+        return videoCopyOnDisk(id, !anyCopy && tvAsksFullHd(), if (chosen) phoneVideoHeight() else null)
     }
 
     /** Un formato de video resuelto. [itag] es null cuando la fuente (InnerTube) no lo expone. */
@@ -1341,14 +1357,14 @@ class VideoModeCoordinator(private val service: MusicService) {
             prefetchRetries.remove(id)
             return
         }
-        // Row 1964: a copy on disk plays with no URL; resolving one would only pre-load the same video from the network.
-        val chosenHeight = if (!iad1tya.echo.music.utils.DeviceForm.isTelevision(service) && chosenPhoneVideoHeight() > 0) phoneVideoHeight() else null
-        if (videoCopyOnDisk(id, tvAsksFullHd(), chosenHeight) != null) {
-            prefetchRetries.remove(id)
-            return
-        }
         if (audioBusy) {
             schedulePrefetchRetry(id)
+            return
+        }
+        // Row 1964: a copy on disk plays with no URL; resolving one would only pre-load the same video from the network.
+        if (videoCopyOnDiskNow(id) != null) {
+            prefetchRetries.remove(id)
+            if (service.playerSheetExpanded) service.scheduleInstantVideoPrepare(MusicService.INSTANT_VIDEO_PREPARE_DELAY_MS)
             return
         }
         if (!prebuildingIds.add(id)) return // a resolve for this id is already in flight (dedupe)

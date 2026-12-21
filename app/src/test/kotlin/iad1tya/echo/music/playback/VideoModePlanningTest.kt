@@ -105,13 +105,10 @@ class VideoModePlanningTest {
             ),
         )
         assertTrue(src.contains("VideoModePlanning.tvAsksFullHd(activeLinkMetered(), defaultDisplayShortSidePx())"))
-        assertTrue(
-            src.contains(
-                "service.fullyCachedVideoUri(id) { itag -> VideoModePlanning.listenCacheCopyServes(itag, fullHdOnly, chosenHeightOnly, resolvedHeight) }\n" +
-                    "            ?.let { return it }",
-            ),
-        )
-        assertTrue(src.contains("if (videoFormatAttempts[id] != null || !excludedVideoItags[id].isNullOrEmpty()) return null"))
+        assertTrue(src.contains("VideoModePlanning.diskCopyItag(onDisk, fullHdOnly, chosenHeightOnly, resolvedHeight, deviceCap) ?: return null"))
+        assertTrue(src.contains("if ((videoFormatAttempts[id] ?: 0) > 0 || !excludedVideoItags[id].isNullOrEmpty()) return null"))
+        assertEquals("a 720 copy never serves a Full HD TV", null, VideoModePlanning.diskCopyItag(listOf(136, 22), true, null, null, 1080))
+        assertEquals(137, VideoModePlanning.diskCopyItag(listOf(136, 137), true, null, null, 1080))
         assertTrue(src.contains("videoCopyOnDisk(id, fullHdOnly, chosenHeightOnly)?.let { (diskUrl, muxed) ->"))
         // No stream resolved: the copy on disk plays before the video is marked incompatible for good.
         val failure = src.substringAfter("if (resolved == null) {").substringBefore("markVideoFormatIncompatible(id)")
