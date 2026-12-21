@@ -403,7 +403,8 @@ class SuggestionFitTest {
         assertTrue(s.contains("group = { id -> if (freshGroup?.contains(id) == false) 1 else 0 },"))
         // A list only known to be secular is judged in the picks; its backfills keep the own-artists rule.
         assertTrue(s.contains("val profileActive = fitProfile != null && fitProfile.judges"))
-        assertTrue(s.contains("fitProfile.active -> iad1tya.echo.music.reco.SuggestionFit.fits(fitProfile, fitEntry(song))"))
+        // Owner 2026-12-21 (chose «Solo las que encajan seguro»): with a readable list, a backfill song must clearly fit (MATCH).
+        assertTrue(s.contains("fitProfile.active -> iad1tya.echo.music.reco.SuggestionFit.verdictOf(fitProfile, fitEntry(song)) ==\n                iad1tya.echo.music.reco.StyleContinuity.Verdict.MATCH"))
         // Owner 2026-12-15/16: never a song already in the list (title + artist), in the picks, both backfills and the smart mix.
         assertTrue(s.contains("val seenSongKeys = HashSet(inListKeys)"))
         assertTrue(s.contains("if (keyOf(id)?.let(seenSongKeys::add) == false) continue"))
