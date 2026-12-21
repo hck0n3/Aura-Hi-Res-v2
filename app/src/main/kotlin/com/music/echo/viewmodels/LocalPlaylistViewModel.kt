@@ -926,12 +926,17 @@ constructor(
             fitted
         }
         // Owner 2026-12-21: with enough songs KNOWN to fit ([SuggestionFit.surelyFits]) to fill the footer, the unknown ones stay out;
-        // with fewer, they still fill in behind them so the section never goes empty.
+        // with fewer, they still fill in behind them so the section never goes empty. Counted as the loop below picks: never a
+        // song already in the list or picked twice under another link.
+        fun pickable(ids: List<String>): Int {
+            val keys = HashSet(inListKeys)
+            return ids.count { id -> keyOf(id)?.let(keys::add) != false }
+        }
         val sureOnly = if (fitProfile != null && fitProfile.active) {
             fittingOnly.filter { id ->
                 (localById[id]?.let { fitEntry(it) } ?: onlineById[id]?.let { fitEntry(it) })
                     ?.let { iad1tya.echo.music.reco.SuggestionFit.surelyFits(fitProfile, it) } == true
-            }.takeIf { it.size >= FOOTER_SUGGESTIONS } ?: fittingOnly
+            }.takeIf { pickable(it) >= FOOTER_SUGGESTIONS } ?: fittingOnly
         } else {
             fittingOnly
         }
@@ -960,7 +965,8 @@ constructor(
         val chosen = (head + overflow).take(limit).toMutableList()
         // Remember how many came from RELATEDNESS (before the quickPicks pad) — the two-phase flow
         // uses this to decide whether the instant cache-only batch needs a network top-up.
-        lastComputeRelatednessCount = chosen.size
+        // «Ahorro de datos» keeps its previous count (row 996): what relatedness gave before the sure-only cut above.
+        lastComputeRelatednessCount = minOf(limit, pickable(if (profileActive) fittingOnly else fitted))
         lastComputeFittingCount = if (profileActive && fittingOnly.isEmpty()) 0 else chosen.size
         // Owner 2026-12-16: the two backfills never offer a second version of a song already in the list or already picked.
         val chosenKeys = HashSet(inListKeys).apply { chosen.forEach { id -> keyOf(id)?.let(::add) } }

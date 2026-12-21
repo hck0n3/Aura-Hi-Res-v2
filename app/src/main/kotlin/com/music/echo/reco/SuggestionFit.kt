@@ -289,6 +289,16 @@ object SuggestionFit {
         return words ?: ArtistLanguageMemory.languageOf(knowledge.languages, seed.primary)
     }
 
+    /**
+     * Owner 2026-12-21: a song's language when it is sure — two or more words of its title, or (its words saying none) its artist's
+     * learned language; a single title word says nothing. Pure.
+     */
+    private fun sureLanguageOf(knowledge: Knowledge, e: Entry): String? {
+        val title = e.title.replace(TITLE_CREDIT_PAREN, " ").replace(TITLE_CREDIT_BRACKET, " ")
+        val lang = TitleLanguage.detect(e.text) ?: return ArtistLanguageMemory.languageOf(knowledge.languages, e.primary)
+        return lang.takeIf { title.split(Regex("\\s+")).count { w -> w.isNotBlank() && TitleLanguage.detect(w) == lang } >= 2 }
+    }
+
     /** Row 1436: the same credits [TitleLanguage.detect] strips before reading a title. */
     private val TITLE_CREDIT_PAREN = Regex("\\((?:feat|ft|with|con)[^)]*\\)", RegexOption.IGNORE_CASE)
     private val TITLE_CREDIT_BRACKET = Regex("\\[(?:feat|ft|with|con)[^]]*]", RegexOption.IGNORE_CASE)
@@ -346,8 +356,10 @@ object SuggestionFit {
         if (verdict == StyleContinuity.Verdict.OFF) return StyleContinuity.Verdict.OFF
         // Owner 2026-12-21: a song whose own words say the list's style is still off in a KNOWN other language (the target's style
         // check returns before its language one); an unknown language says nothing.
+        // A language read from one title word is not enough to judge it (row 1430, «Salsa dos» reads as Portuguese).
         val language = profile.target.language
-        if (language != null && candidateLanguage != null && candidateLanguage != language) return StyleContinuity.Verdict.OFF
+        val sureLanguage = sureLanguageOf(profile.knowledge, candidate)
+        if (language != null && sureLanguage != null && sureLanguage != language) return StyleContinuity.Verdict.OFF
         // Without a style or a language the target's MATCH says nothing (only its era was checked).
         val readsStyleOrLanguage = !profile.target.styles.isNullOrEmpty() || profile.target.language != null
         var result = when {
