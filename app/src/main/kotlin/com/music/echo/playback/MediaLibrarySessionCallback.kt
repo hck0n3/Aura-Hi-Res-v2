@@ -134,6 +134,7 @@ constructor(
                     else iad1tya.echo.music.devicesync.RemotePlayback.previous()
             }
             if (sent) {
+                if (controller.packageName == service.packageName) service.carKeysPending = 0 // row 1950: no song change here
                 timber.log.Timber.tag("PLAYBACK").i(
                     "START_CAUSE=external_%s_%s from=%s", transport.name.lowercase(), route.name.lowercase(), controller.packageName,
                 )
@@ -245,7 +246,9 @@ constructor(
             )
             // Row 1950: the song change this key asks for is not learned as the user's skip.
             if (this::service.isInitialized && CarKeyChange.isCarSkipKey(controllerInfo.packageName, key.keyCode)) {
-                service.carKeyNextAtMs = android.os.SystemClock.elapsedRealtime()
+                val now = android.os.SystemClock.elapsedRealtime()
+                service.carKeysPending = if (CarKeyChange.changedByKey(service.carKeyNextAtMs, now)) service.carKeysPending + 1 else 1
+                service.carKeyNextAtMs = now
             }
         }
         return false

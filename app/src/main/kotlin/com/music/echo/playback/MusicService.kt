@@ -10255,9 +10255,13 @@ class MusicService :
         metadata?.album?.title ?: mediaMetadata.albumTitle?.toString(),
     )
 
-    /** Row 1950: when Android Auto's head unit last sent a NEXT key ([CarKeyChange]); 0 once a song change has read it. */
+    /** Row 1950: when Android Auto's head unit last sent a NEXT key ([CarKeyChange]); main thread. */
     @Volatile
     internal var carKeyNextAtMs: Long = 0L
+
+    /** Row 1950 (fresh review): the car's NEXT keys whose song change has not come yet (two keys in a row are two changes). */
+    @Volatile
+    internal var carKeysPending: Int = 0
 
     /**
      * Row 1902: the song change just made went BACK from [endedId] — it is the next song in play order (shuffle-aware) and not the one
@@ -10353,9 +10357,9 @@ class MusicService :
         // song the queue added, of the next 30 days): going back is no judgement on the song it leaves, so the learners read it as a
         // change of list (a song heard 30 s or more still counts as heard). Field reads only.
         // Row 1950 (registro32: the car's NEXT key a few seconds into a song): no judgement on the song it leaves either.
-        val carKeyChange = reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK && trackChanged &&
+        val carKeyChange = reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK && trackChanged && carKeysPending > 0 &&
             CarKeyChange.changedByKey(carKeyNextAtMs, android.os.SystemClock.elapsedRealtime())
-        if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK && trackChanged) carKeyNextAtMs = 0L
+        if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK && trackChanged) carKeysPending = (carKeysPending - 1).coerceAtLeast(0)
         if (carKeyChange) Timber.tag(TAG).i("CAR_KEY_CHANGE not learned as a skip")
         val learnReason = if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK && wentBackFrom(previousMediaId)) {
             Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED
@@ -15878,7 +15882,7 @@ class MusicService :
                 old.mediaId in recentlyFailedSongs || old.mediaId in dislikeHandledHere || PlaybackOfflineSession.isActive ||
                 old.mediaId in notRecommendedSkipped ||
                 // Row 1950: the car's NEXT key (media3 reports this seek before the song change that reads the mark).
-                CarKeyChange.changedByKey(carKeyNextAtMs, android.os.SystemClock.elapsedRealtime()),
+                (carKeysPending > 0 && CarKeyChange.changedByKey(carKeyNextAtMs, android.os.SystemClock.elapsedRealtime())),
             historyPaused = pauseListenHistoryHint,
             listenTogetherGuest = ::listenTogetherManager.isInitialized &&
                 listenTogetherManager.isInRoom && !listenTogetherManager.isHost,

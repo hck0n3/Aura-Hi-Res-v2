@@ -45,19 +45,23 @@ class CarKeyChangeTest {
         val callback = main("playback/MediaLibrarySessionCallback.kt")
             .substringAfter("override fun onMediaButtonEvent(").substringBefore("return false")
         assertTrue(callback.contains("CarKeyChange.isCarSkipKey(controllerInfo.packageName, key.keyCode)"))
-        assertTrue(callback.contains("service.carKeyNextAtMs = android.os.SystemClock.elapsedRealtime()"))
+        // Fresh review: two keys in a row are two song changes (the car's «skips twice»), each read once.
+        assertTrue(callback.contains("service.carKeysPending = if (CarKeyChange.changedByKey(service.carKeyNextAtMs, now)) service.carKeysPending + 1 else 1"))
+        assertTrue(callback.contains("service.carKeyNextAtMs = now"))
+        val refused = main("playback/MediaLibrarySessionCallback.kt").substringAfter("if (sent) {").substringBefore("return SessionResult")
+        assertTrue("a refused key changes nothing here", refused.contains("service.carKeysPending = 0"))
 
         val service = main("playback/MusicService.kt")
         val transition = service.substringAfter("override fun onMediaItemTransition(").substringBefore("WaveSeekRuntime.onMediaItemTransition(")
-        assertTrue(transition.contains("CarKeyChange.changedByKey(carKeyNextAtMs, android.os.SystemClock.elapsedRealtime())"))
-        assertTrue(transition.contains("if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK && trackChanged) carKeyNextAtMs = 0L"))
+        assertTrue(transition.contains("carKeysPending > 0 &&\n            CarKeyChange.changedByKey(carKeyNextAtMs, android.os.SystemClock.elapsedRealtime())"))
+        assertTrue(transition.contains("if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK && trackChanged) carKeysPending = (carKeysPending - 1).coerceAtLeast(0)"))
         assertTrue(transition.contains("} else if (carKeyChange) {\n            Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED\n"))
         assertTrue(transition.indexOf("val carKeyChange") < transition.indexOf("val learnReason"))
         assertTrue(transition.indexOf("val learnReason") < transition.indexOf("exactStyleOnTransition("))
 
         // The long-term quick-skip log (row 720) reads the seek, which media3 reports before the song change consumes the mark.
         val quick = service.substringAfter("private fun recordQuickSkip(").substringBefore("historyPaused =")
-        assertTrue(quick.contains("CarKeyChange.changedByKey(carKeyNextAtMs, android.os.SystemClock.elapsedRealtime())"))
+        assertTrue(quick.contains("(carKeysPending > 0 && CarKeyChange.changedByKey(carKeyNextAtMs, android.os.SystemClock.elapsedRealtime()))"))
     }
 
     @Test
