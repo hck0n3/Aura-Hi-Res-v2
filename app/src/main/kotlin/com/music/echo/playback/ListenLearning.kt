@@ -220,7 +220,7 @@ internal fun MusicService.refreshListeningRoute(androidAuto: Boolean) {
 }
 
 /** Row 1722: the «QUEUE_SONG» line of the song that ended, its repeat, and every [QueueTrace.SUMMARY_EVERY] songs the summary. */
-private fun traceEnded(
+private fun MusicService.traceEnded(
     ended: iad1tya.echo.music.models.MediaMetadata,
     heardMs: Long,
     reason: Int,
@@ -253,6 +253,36 @@ private fun traceEnded(
         if (ended.id.isLocalMediaId()) "local" else ended.id, source.key, lift?.batch?.takeIf { it > 0 }?.toString() ?: "-", lift?.position?.takeIf { it >= 0 }?.toString() ?: "-",
         why ?: "-", end.name.lowercase(), (heardMs / 1000).coerceAtLeast(0), shuffled, repeat,
     )
-    QueueTrace.noteEnded(ended.id, artistKey, source, end, repeat)?.let { Timber.tag(TAG).i("QUEUE_SUMMARY %s", it) }
+    QueueTrace.noteEnded(ended.id, artistKey, source, end, repeat)?.let {
+        Timber.tag(TAG).i("QUEUE_SUMMARY %s", it)
+        logLearnHealth() // Row 1909: with the same cadence, every 10 songs
+    }
 }
 
+
+/**
+ * Row 1909 (owner 2026-12-21, «4. Vigilante del aprendizaje … En el registro: cada 10 canciones, una línea LEARN_HEALTH solo con
+ * números»): so his shared log shows whether Aura learns. The model's songs and how many were heard, its own measure against «sin
+ * él» (row 1908) and whether it moves the queue, today's quick skips and soft likes, and the songs his sessions' map knows (row
+ * 1907). Numbers only (AGENTS.md rule 4); read off the main thread once per 10 songs, with the queue summary.
+ */
+internal fun MusicService.logLearnHealth() {
+    scope.launch(Dispatchers.IO) {
+        runCatching {
+            val ctx = this@logLearnHealth
+            val model = QueueModel.current(ctx)
+            val check = QueueModel.check(ctx)
+            val zone = java.time.ZoneId.systemDefault()
+            val today = java.time.LocalDate.now(zone)
+            fun isToday(ms: Long) = java.time.Instant.ofEpochMilli(ms).atZone(zone).toLocalDate() == today
+            Timber.tag(TAG).i(
+                "LEARN_HEALTH model=%d heard=%d check=%.1f%% checked=%d moves=%b skipsToday=%d softLikesToday=%d map=%d",
+                model.examples, model.heard, check.gainPercent, check.n,
+                model.examples >= QueueModel.MIN_EXAMPLES && model.trusted,
+                QuickSkipLog.read(ctx).count { isToday(it.atMs) },
+                iad1tya.echo.music.reco.SoftLikeLog.read(ctx).count { isToday(it.atMs) },
+                iad1tya.echo.music.reco.SongMap.current(ctx)?.size ?: 0,
+            )
+        }
+    }
+}
