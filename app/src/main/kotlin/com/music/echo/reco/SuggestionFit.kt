@@ -378,6 +378,18 @@ object SuggestionFit {
         return candidate.year?.let { it !in era } == true
     }
 
+    /**
+     * Owner 2026-12-21 (chose «Solo las que encajan seguro»): [candidate] is KNOWN to fit — MATCH, and in a Christian list also one of
+     * its artists, Christian in its own words or by a proven-Christian artist (a style or a language alone says nothing of the faith).
+     * What the backfills of «Mejorar lista» take, since those songs have no relation to the list. Pure.
+     */
+    fun surelyFits(profile: Profile, candidate: Entry): Boolean {
+        if (verdictOf(profile, candidate) != StyleContinuity.Verdict.MATCH) return false
+        if (!profile.target.christian) return true
+        return candidate.artists.any { it.trim().lowercase() in profile.ownArtists } ||
+            GenreLane.laneOf(candidate.title, candidate.album) == GenreLane.CHRISTIAN || provenChristian(profile, candidate)
+    }
+
     /** True unless [candidate] plainly does not belong to what [profile] reads. Pure. */
     fun fits(profile: Profile, candidate: Entry): Boolean = verdictOf(profile, candidate) != StyleContinuity.Verdict.OFF
 
