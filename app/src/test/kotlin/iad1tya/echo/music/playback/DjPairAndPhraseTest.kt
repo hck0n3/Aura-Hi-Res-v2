@@ -109,6 +109,16 @@ class DjPairAndPhraseTest {
     }
 
     @Test
+    fun `phrases count from the last downbeat of the music, not from the grid's point in a silent tail`() {
+        // A 2 s bar whose last grid point sits at 199.5 s of a 200 s file; the music ends at 195 s (5 s quiet tail).
+        assertEquals(193_500.0, DjBeatPlanning.lastGridPointAtOrBefore(199_500.0, 2_000.0, 195_000.0), 1e-6)
+        assertEquals("already before the end of the music", 199_500.0, DjBeatPlanning.lastGridPointAtOrBefore(199_500.0, 2_000.0, 199_800.0), 1e-6)
+        assertEquals("exactly on it", 195_500.0, DjBeatPlanning.lastGridPointAtOrBefore(199_500.0, 2_000.0, 195_500.0), 1e-6)
+        assertEquals(-1.0, DjBeatPlanning.lastGridPointAtOrBefore(199_500.0, 0.0, 195_000.0), 0.0)
+        assertEquals(-1.0, DjBeatPlanning.lastGridPointAtOrBefore(199_500.0, 2_000.0, 0.0), 0.0)
+    }
+
+    @Test
     fun `the room is what the stretch has left after the learned tail and the early start`() {
         assertEquals(8_000L, CrossfadePlanning.phraseRoomMs(8_000L, 0L, 0L))
         assertEquals(5_000L, CrossfadePlanning.phraseRoomMs(8_000L, 3_000L, 0L))
@@ -135,6 +145,7 @@ class DjPairAndPhraseTest {
         val auto = fn(dj, "internal fun MusicService.djMixOnFadeStart(")
         assertTrue("matched only on time, read before djMixStartTempo clears it", auto.contains("djMix.swapVia == \"preloaded\""))
         assertTrue(auto.indexOf("val pair = DjPairFit.of(") < auto.indexOf("djMixStartTempo(outId, inId)"))
+        assertTrue("matched only with the incoming at the planned tempo", auto.contains("(plan.ratio == 1.0 || djMix.tempoOwned?.let { player.playbackParameters == it } == true)"))
         assertTrue("a manual change is never matched", fn(dj, "internal fun MusicService.djMixManualFadePlan(").contains("DjPairFit.of(beatMatched = false,"))
     }
 
@@ -144,8 +155,12 @@ class DjPairAndPhraseTest {
         val plan = fn(dj, "internal fun MusicService.djMixAlignedDelayMs(delayMs: Long): Long {")
         // Read once and cleared before anything else, so the fade-out recheck (which sets none) never moves to a phrase.
         assertTrue(plan.indexOf("djMix.phraseRoomMs = 0L") in 0 until plan.indexOf("if (isCrossfading) return delayMs"))
-        assertTrue(plan.contains("val phraseEarly = if (!bars) 0L else DjBeatPlanning.phraseEarlyMs("))
+        assertTrue(plan.contains("val phraseEarly = if (phraseAnchor < 0.0) 0L else DjBeatPlanning.phraseEarlyMs("))
         assertTrue(plan.contains("roomMs = phraseRoomMs,"))
+        // Review: counted from the music's last downbeat (measured end needed), never for a song known to be soft (row 1586).
+        assertTrue(plan.contains("val phraseAnchor = if (!bars || out.relTailMs < 0L || djMixGenreOf(outId) == DjGenreTable.GenreClass.SOFT) -1.0"))
+        assertTrue(plan.contains("DjBeatPlanning.lastGridPointAtOrBefore(outAnchor, 4 * outBeat, (dur - out.relTailMs).toDouble())"))
+        assertTrue(plan.contains("outAnchorMs = phraseAnchor,"))
         val engine = main("playback/CrossfadeEngine.kt")
         val schedule = engine.substringAfter("djMix.phraseRoomMs = CrossfadePlanning.phraseRoomMs(crossfadeDuration.toLong(), tailHint, earlyStartMs)")
         assertTrue("set right before the planner", schedule.trimStart().startsWith("val delayMs = djMixAlignedDelayMs("))

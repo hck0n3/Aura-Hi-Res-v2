@@ -132,7 +132,7 @@ internal object DjBeatPlanning {
 
     /**
      * Owner 2026-12-21 («Pareja + frases»): DJs bring a song in at the start of a phrase, not just of a bar. Pop, urban and dance
-     * music runs in phrases of [PHRASE_BARS] bars, and a song's last downbeat (the outgoing anchor) closes one, so the
+     * music runs in phrases of [PHRASE_BARS] bars, and a song's last downbeat of music ([lastGridPointAtOrBefore]) opens its final one, so the
      * outgoing phrases start every [PHRASE_BARS] bars counted back from it; the incoming song's first downbeat after its start
      * opens its first phrase. [NO VERIFICADO on real songs: a song that ends mid-phrase or has an odd-length intro is not
      * placed on its phrase — it is still placed on the bar, as before.]
@@ -172,6 +172,17 @@ internal object DjBeatPlanning {
         val totalEarly = earlyMs - minOf(shiftMs, 0.0)
         if (totalEarly > roomMs) return 0L
         return kotlin.math.round(earlyMs).toLong()
+    }
+
+    /**
+     * Owner 2026-12-21 (review): the last point of a grid ([anchorMs] + k · [periodMs]) at or before [limitMs], or -1 when the
+     * grid or the limit is not usable. The outgoing anchor of a tail measure is the grid's last point before the end of the
+     * STREAM, which can sit in a silent or quiet tail; its phrases are counted from the last downbeat of the music instead.
+     */
+    fun lastGridPointAtOrBefore(anchorMs: Double, periodMs: Double, limitMs: Double): Double {
+        if (periodMs <= 0.0 || limitMs <= 0.0) return -1.0
+        val p = anchorMs - ceil((anchorMs - limitMs) / periodMs) * periodMs
+        return if (p < 0.0) -1.0 else p
     }
 
     /** [x] into (−[period]/2, [period]/2]. */

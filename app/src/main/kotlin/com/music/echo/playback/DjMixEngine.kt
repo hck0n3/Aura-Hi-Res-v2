@@ -481,9 +481,13 @@ internal fun MusicService.djMixOnFadeStart(djOn: Boolean): DjFadePlan {
     val outCls = djMixGenreOf(outId)
     val inCls = djMixGenreOf(inId)
     val rollMs = djMixLoopRollStartMs(outFacts, crossfadeDuration.toLong())
-    // Owner 2026-12-21: how the two beats meet — matched only when the planned stretch arrived on time (as djMixStartTempo reads it).
+    // Owner 2026-12-21: how the two beats meet — matched only as djMixStartTempo will run it: the plan of this pair, arrived on
+    // time, and the incoming player really at the planned tempo (a preload made before the plan, or refused by it, is not).
     val pair = DjPairFit.of(
-        beatMatched = djMix.beatPlan?.let { it.outId == outId && it.inId == inId } == true && djMix.swapVia == "preloaded",
+        beatMatched = djMix.beatPlan?.let { plan ->
+            plan.outId == outId && plan.inId == inId &&
+                (plan.ratio == 1.0 || djMix.tempoOwned?.let { player.playbackParameters == it } == true)
+        } == true && djMix.swapVia == "preloaded",
         bpmOut = outFacts?.bpmZ,
         bpmIn = inId?.let { djMix.facts[it] }?.bpmA,
     )
@@ -613,9 +617,14 @@ internal fun MusicService.djMixAlignedDelayMs(delayMs: Long): Long {
     if (delayMs + shift < 0.0) shift += align
     if (t0 + shift > dur - MIN_ALIGN_DELAY_MS) return delayMs
     // Owner 2026-12-21 («Pareja + frases»): on a phrase start when both bars are known and it is at most half a phrase earlier.
-    val phraseEarly = if (!bars) 0L else DjBeatPlanning.phraseEarlyMs(
+    // Phrases are counted from the song's last downbeat at or before its measured music end (the grid's own last point can
+    // fall in a silent or quiet tail); without that end, or for a song known to be soft (row 1586: its farewell stays whole),
+    // the bar alone.
+    val phraseAnchor = if (!bars || out.relTailMs < 0L || djMixGenreOf(outId) == DjGenreTable.GenreClass.SOFT) -1.0
+    else DjBeatPlanning.lastGridPointAtOrBefore(outAnchor, 4 * outBeat, (dur - out.relTailMs).toDouble())
+    val phraseEarly = if (phraseAnchor < 0.0) 0L else DjBeatPlanning.phraseEarlyMs(
         t0Ms = t0,
-        outAnchorMs = outAnchor,
+        outAnchorMs = phraseAnchor,
         barMs = 4 * outBeat,
         inStartMs = inStart.toDouble(),
         inAnchorMs = inc.beatA.toDouble(),
