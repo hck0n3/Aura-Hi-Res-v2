@@ -262,7 +262,7 @@ class AppleMusicArtistPageTest {
         val onPage = requireNotNull(AppleMusicArtistPage.parse(fixture("artist_michael_jackson_us.html")))
             .copy(pageUrl = "https://music.apple.com/us/artist/michael-jackson-catalog/32940")
         val seeAll = requireNotNull(AppleMusicArtistPage.parseSeeAll(fixture("see_all_compilations_michael_jackson_us.html")))
-        val first = seeAll.albums.first()
+        val known = seeAll.albums.map { Triple(it.appleId, it.title, "2020-01-01") }
         val asked = ArrayList<String>()
         val done = AppleMusicArtistPage.complete(
             onPage,
@@ -278,8 +278,9 @@ class AppleMusicArtistPageTest {
                 asked += path
                 when (path) {
                     "/v1/catalog/us/artists/32940/view/compilation-albums" ->
-                        viewPage("/v1/catalog/us/artists/32940/view/compilation-albums?offset=2", Triple("900", "Newest", "2026-12-01"), Triple(first.appleId, first.title, "2026-01-01"))
-                    "/v1/catalog/us/artists/32940/view/compilation-albums?offset=2" -> viewPage(null, Triple("901", "Oldest", "1990-01-01"))
+                        viewPage("/v1/catalog/us/artists/32940/view/compilation-albums?offset=11", Triple("900", "Newest", "2026-12-01"), *known.take(10).toTypedArray())
+                    "/v1/catalog/us/artists/32940/view/compilation-albums?offset=11" ->
+                        viewPage(null, *(known.drop(10) + Triple("901", "Oldest", "1990-01-01")).toTypedArray())
                     else -> null
                 }
             },
@@ -287,8 +288,7 @@ class AppleMusicArtistPageTest {
         assertTrue(done.complete)
         assertEquals("both pages of the view, never the iTunes lookup", 2, asked.size)
         assertFalse("lookup" in asked)
-        assertEquals(listOf("900", first.appleId, "901"), done.sections.compilations.take(3).map { it.appleId })
-        assertEquals("the See All page's others stay, once each", 3 + 19, done.sections.compilations.size)
+        assertEquals(listOf("900") + known.map { it.first } + "901", done.sections.compilations.map { it.appleId })
     }
 
     @Test
