@@ -42,6 +42,8 @@ object SuggestionFit {
         val seedSecular: Map<String, Boolean> = emptyMap(),
         val itunesArtistGenres: Map<String, String> = emptyMap(),
         val musicBrainzFaith: Map<String, Boolean> = emptyMap(),
+        /** Row 1725: the user's own «Es cristiana» / «No es cristiana» per artist ([UserFaith]); it outranks every other source. */
+        val userFaith: Map<String, Boolean> = emptyMap(),
     )
 
     /** Row 1410 — everything stored about the artists, one read each (disk only, no network). Off the main thread. */
@@ -55,11 +57,15 @@ object SuggestionFit {
         seedSecular = runCatching { SeedArtistStudy.secularSnapshot(context) }.getOrDefault(emptyMap()),
         itunesArtistGenres = runCatching { GenreCache.artistSnapshot(context) }.getOrDefault(emptyMap()),
         musicBrainzFaith = runCatching { ListenBrainzSimilar.faithSnapshot(context) }.getOrDefault(emptyMap()),
+        userFaith = runCatching { UserFaith.snapshot(context) }.getOrDefault(emptyMap()),
     )
 
     /** Owner 2026-12-17: [artist]'s faith as the smart queue votes it ([ArtistFaith.of]); null unknown or in conflict. Pure. */
     fun artistFaith(knowledge: Knowledge, genres: Map<String, String>, artist: String?): Boolean? = ArtistFaith.of(
-        ArtistFaith.Sources(genres, knowledge.itunesArtistGenres, knowledge.seedChristian, knowledge.seedSecular, knowledge.musicBrainzFaith),
+        ArtistFaith.Sources(
+            genres, knowledge.itunesArtistGenres, knowledge.seedChristian, knowledge.seedSecular, knowledge.musicBrainzFaith,
+            user = knowledge.userFaith,
+        ),
         knowledge.christianTags,
         artist,
     )
@@ -347,9 +353,12 @@ object SuggestionFit {
         }
         // Faith: only a candidate KNOWN not to be Christian is held back from a Christian list.
         if (profile.target.christian && artist != null) {
-            val lane = GenreLane.laneOfTrack(profile.genres, candidate.primary, candidate.title, candidate.album)
             // Owner 2026-12-17: not when another strong source calls the artist Christian (a conflict is unknown, never dropped).
-            if (lane != null && lane != GenreLane.CHRISTIAN && artistFaith(profile.knowledge, profile.genres, candidate.primary) == false) {
+            // The smart queue's rule (`faithMismatchIds`): an artist voted secular is off unless the song's own words are Christian,
+            // also when no iTunes genre is known of it (MusicBrainz, the seed study or the user's «No es cristiana» said it).
+            if (artistFaith(profile.knowledge, profile.genres, candidate.primary) == false &&
+                GenreLane.laneOf(candidate.title, candidate.album) != GenreLane.CHRISTIAN
+            ) {
                 return StyleContinuity.Verdict.OFF
             }
             // Ranked first only on the song's own words or what is proven of its artist, never its name (row 41).

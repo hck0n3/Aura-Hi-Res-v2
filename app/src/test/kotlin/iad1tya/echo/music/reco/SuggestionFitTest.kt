@@ -311,6 +311,32 @@ class SuggestionFitTest {
         assertFalse("MusicBrainz alone proves it", SuggestionFit.fits(SuggestionFit.profileOf(neutral, genres, knowledge = mb), n("Xq", "M")))
     }
 
+    /** Owner 2026-12-21 («verifica si la función de mejorar lista coincide con el contenido»): the faith is judged as the queue judges it. */
+    @Test
+    fun `a Christian list keeps out an artist voted secular without an iTunes genre, and the user's word on the faith counts`() {
+        val list = listOf("uno", "dos", "tres", "cuatro").map { e("Gloria a Dios $it", it) }
+        val mb = SuggestionFit.profileOf(list, emptyMap(), knowledge = SuggestionFit.Knowledge(musicBrainzFaith = mapOf("m" to false)))
+        assertTrue(mb.target.christian)
+        assertFalse("MusicBrainz says secular, no iTunes genre known", SuggestionFit.fits(mb, e("Xq", "M")))
+        assertTrue("the song's own words are Christian", SuggestionFit.fits(mb, e("Gloria a Dios siempre", "M")))
+        assertTrue("nothing known: never held against it", SuggestionFit.fits(mb, e("Xq", "Z")))
+        val user = SuggestionFit.Knowledge(userFaith = mapOf("u" to false, "c" to true))
+        val byUser = SuggestionFit.profileOf(list, mapOf("c" to "Pop"), knowledge = user)
+        assertFalse("the user said «No es cristiana»", SuggestionFit.fits(byUser, e("Xq", "U")))
+        assertEquals("the user said «Es cristiana»", StyleContinuity.Verdict.MATCH, SuggestionFit.verdictOf(byUser, e("Xq", "C")))
+        // A secular list: the user's «Es cristiana» keeps the artist out; without it, iTunes «Pop» says secular and it fits.
+        val genres = mapOf("a" to "Pop", "b" to "Pop", "c" to "Pop", "d" to "Pop", "e" to "Pop", "k" to "Pop")
+        val secular = SuggestionFit.profileOf(neutral, genres, knowledge = SuggestionFit.Knowledge(userFaith = mapOf("k" to true)))
+        assertTrue(secular.secular)
+        assertFalse(SuggestionFit.fits(secular, n("Xq", "K")))
+        assertTrue(SuggestionFit.fits(SuggestionFit.profileOf(neutral, genres), n("Xq", "K")))
+        // The stored knowledge reads the user's word.
+        val root = generateSequence(File("").absoluteFile) { it.parentFile }
+            .firstOrNull { File(it, "settings.gradle.kts").isFile } ?: error("repo root not found")
+        val fit = File(root, "app/src/main/kotlin/com/music/echo/reco/SuggestionFit.kt").readText()
+        assertTrue(fit.contains("userFaith = runCatching { UserFaith.snapshot(context) }.getOrDefault(emptyMap()),"))
+    }
+
     @Test
     fun `the list's years only order, never keep a song out, and an unknown year is never judged`() {
         val list = listOf(
