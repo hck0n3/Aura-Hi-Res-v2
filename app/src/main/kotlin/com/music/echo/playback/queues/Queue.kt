@@ -25,6 +25,15 @@ interface Queue {
     val playsInOwnOrder: Boolean get() = false
 
     /**
+     * The whole collection this queue was cut from, when the queue holds only part of it (the own list's «Mezcla inteligente»
+     * leaves the songs already heard out, or plays only new songs once the whole list was heard). playQueue counts these as
+     * already in the queue for the infinite radio after it (never one of them again) and adds them to its seed pool, so the
+     * continuation follows the list's whole content (owner 2026-12-21). Empty = the queue's own items. Transient, like
+     * [startShuffled].
+     */
+    val sourceItems: List<MediaItem> get() = emptyList()
+
+    /**
      * Persistent Enhanced Shuffle bucket for this queue ("PL:<id>", "AP:liked", "AL:<id>", "AR:<id>"…),
      * or null when the queue has no memory (raw radio, search results).
      *

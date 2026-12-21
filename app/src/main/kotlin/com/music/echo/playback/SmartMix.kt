@@ -26,13 +26,14 @@ object SmartMix {
      * and count them as the list's own. Because it holds no heard song, there is no heard tail to replay. The `PL:` context stays, so the no-repeat memory still records what is heard (MusicService records it
      * whatever the shuffle mode).
      */
-    fun queue(title: String?, items: List<MediaItem>, playlistId: String): ListQueue =
+    fun queue(title: String?, items: List<MediaItem>, playlistId: String, listItems: List<MediaItem>): ListQueue =
         ListQueue(
             title = title,
             items = items,
             contextId = ShuffleContexts.playlist(playlistId),
             startShuffled = false,
             playsInOwnOrder = true,
+            sourceItems = listItems,
         )
 
     fun isSuggestion(item: MediaItem?): Boolean = item?.metadata?.smartMixSuggestion == true
@@ -41,7 +42,8 @@ object SmartMix {
      * «Quitar todas las sugerencias», and what the shuffle buttons do first when the user turns shuffle on during a mix:
      * every PENDING suggestion but the playing one leaves the queue, from the end first. One the user already added with
      * «+» ([listSongIds] = the source list's songs now) is the list's own and stays. Null = the source list is not known
-     * (another queue, or not loaded yet): nothing is removed. Main thread. Returns how many went.
+     * (another queue, or not loaded yet), or a queue of suggestions only (the mix of a fully heard list): nothing is removed.
+     * Main thread. Returns how many went.
      *
      * Cost (rule 7, fresh review 2026-12-04): the timeline is read once, then one `removeMediaItems` per contiguous range —
      * with one suggestion in three that is one call per pending suggestion, at most [SmartMixWeave.MAX_SUGGESTIONS] (30), each
@@ -57,6 +59,8 @@ object SmartMix {
             val item = player.getMediaItemAt(i)
             isSuggestion(item) && item.mediaId !in listSongIds
         }
+        // Owner 2026-12-21: a mix of a fully heard list holds only suggestions — removing them would leave one song.
+        if (flags.all { it }) return 0
         val ranges = SmartMixWeave.removalRanges(flags, player.currentMediaItemIndex)
         ranges.forEach { player.removeMediaItems(it.first, it.last + 1) }
         return ranges.sumOf { it.last - it.first + 1 }

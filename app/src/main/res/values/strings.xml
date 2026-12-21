@@ -1235,6 +1235,7 @@
     <string name="smart_mix_none">No suggestions right now; shuffling your playlist</string>
     <string name="smart_mix_too_few">Too few songs left to hear for suggestions; shuffling your playlist</string>
     <string name="smart_mix_started">Smart mix: your list shuffled with new songs that fit it. Suggestions are marked in the queue.</string>
+    <string name="smart_mix_all_heard">Smart mix: you have heard the whole playlist, so new songs that fit it are playing. They are marked in the queue.</string>
     <!-- Owner 2026-12-16, design B: the first tap on «Shuffle» compares the two modes once (registry 1391). -->
     <string name="smart_mix_intro_title">What changes from shuffle?</string>
     <plurals name="smart_mix_intro_shuffle">

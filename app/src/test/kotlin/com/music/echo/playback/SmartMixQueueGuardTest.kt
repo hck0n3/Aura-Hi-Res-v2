@@ -144,7 +144,7 @@ class SmartMixQueueGuardTest {
     @Test
     fun `a smart mix that starts says what it does, once, and the fallbacks keep their own message`() {
         val screen = main("ui/newui/AuraLocalPlaylistScreen.kt")
-        val started = screen.substringAfter("SmartMix.queue(current.playlist.name, items, current.id),")
+        val started = screen.substringAfter("SmartMix.queue(current.playlist.name, items, current.id, songs.map { it.song.toMediaItem() }),")
             .substringBefore("\n                                            }\n")
         assertTrue(started, started.contains("snackbarHostState.showSnackbar(notice, duration = SnackbarDuration.Long)"))
         assertEquals(1, Regex("""R\.string\.smart_mix_started""").findAll(screen).count())
@@ -304,6 +304,36 @@ class SmartMixQueueGuardTest {
         assertTrue(player.contains("if (mixSource.canAdd) {\n                    song += AuraPlayerMenuRow(AuraIcons.Plus, stringResource(R.string.smart_mix_add"))
         val add = main("playback/SmartMix.kt").substringAfter("private suspend fun addToSourcePlaylistLocked(")
         assertTrue(add.contains("if (!playlist.playlist.isEditable && playlist.id != iad1tya.echo.music.releaseradar.RadarPlaylist.PLAYLIST_ID) return@withContext false"))
+    }
+
+    /**
+     * Owner 2026-12-21 («si ya escuché todas las canciones el aleatorio inteligente tiene que continuar de acuerdo a su contenido
+     * en general de lo que detectó en la playlist … sin repetir nada»): with the whole lap heard the mix is only new songs that
+     * fit the list (not the list shuffled again); no suggestion is a song already heard; and the radio after the mix counts the
+     * whole list as heard and is seeded from it.
+     */
+    @Test
+    fun `a fully heard list mixes only new fitting songs, never heard ones, and the radio after it follows the whole list`() {
+        val vm = main("viewmodels/LocalPlaylistViewModel.kt").substringAfter("fun buildSmartMix(").substringBefore("private val _smartMixBuilding")
+        assertTrue(vm, vm.contains("val allHeard = own.isEmpty() && playable.isNotEmpty()"))
+        assertTrue(vm, vm.contains("iad1tya.echo.music.playback.SmartMixWeave.MAX_SUGGESTIONS"))
+        assertTrue(vm, vm.contains("val items = if (allHeard) {\n                    suggestions\n"))
+        val picks = main("viewmodels/LocalPlaylistViewModel.kt").substringAfter("private suspend fun smartMixSuggestions(")
+        assertTrue(picks.contains("isOwned = { it.song.liked || it.song.inLibrary != null || it.song.totalPlayTime > 0 },"))
+        assertTrue(picks.contains("it.liked || it.inLibrary != null || it.totalPlayTime > 0"))
+        val screen = main("ui/newui/AuraLocalPlaylistScreen.kt")
+        assertTrue(screen.contains("if (suggestions == items.size) R.string.smart_mix_all_heard else R.string.smart_mix_started"))
+        assertTrue(main("playback/SmartMix.kt").contains("sourceItems = listItems,"))
+        assertTrue(main("playback/queues/ListQueue.kt").contains("override val sourceItems: List<MediaItem> = emptyList(),"))
+        val service = main("playback/MusicService.kt")
+        assertTrue(service.contains("val sourceItems = queue.sourceItems\n            sessionPlayedIds.addAll(sourceItems.mapNotNull { it.mediaId })"))
+        assertTrue(service.contains("else (sourceItems + initialStatus.items).mapNotNull { it.metadata }.distinctBy { it.id }"))
+        assertTrue(main("playback/SmartMix.kt").contains("if (flags.all { it }) return 0"))
+        assertTrue(screen.contains("if (songs.all { it.song.id in heardIds }) R.string.smart_mix_none else R.string.smart_mix_too_few"))
+        listOf("values", "values-es", "values-es-rUS").forEach {
+            val strings = File(root, "app/src/main/res/$it/strings.xml").readText()
+            assertTrue("$it lacks smart_mix_all_heard", strings.contains("<string name=\"smart_mix_all_heard\">"))
+        }
     }
 
     /** A double tap on «+» must not add the song twice (to the list and to its YouTube copy). */

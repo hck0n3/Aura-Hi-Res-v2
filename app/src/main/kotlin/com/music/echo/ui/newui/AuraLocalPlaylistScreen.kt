@@ -799,8 +799,10 @@ fun AuraLocalPlaylistScreen(
                                         if (playerConnection.service.queueGeneration != generationAtTap) return@buildSmartMix
                                         if (iad1tya.echo.music.devicesync.RemotePlayback.active) return@buildSmartMix
                                         if (items.isEmpty()) {
-                                            // Every song of the list was heard in this lap: the ordinary shuffle decides.
-                                            Toast.makeText(context, R.string.smart_mix_too_few, Toast.LENGTH_SHORT).show()
+                                            // Every song of the list was heard in this lap and no new song that fits it was found, or
+                                            // none of its songs can play here: the ordinary shuffle decides.
+                                            val reason = if (songs.all { it.song.id in heardIds }) R.string.smart_mix_none else R.string.smart_mix_too_few
+                                            Toast.makeText(context, reason, Toast.LENGTH_SHORT).show()
                                             fallback()
                                         } else if (suggestions == 0) {
                                             // Then items = the unheard own songs: too few of them for one slot (K = 0, no
@@ -816,12 +818,15 @@ fun AuraLocalPlaylistScreen(
                                             // Plays in its own order: playQueue turns shuffle off for it (playsInOwnOrder),
                                             // only when it plays here, without touching the remembered shuffle.
                                             playerConnection.playQueue(
-                                                SmartMix.queue(current.playlist.name, items, current.id),
+                                                SmartMix.queue(current.playlist.name, items, current.id, songs.map { it.song.toMediaItem() }),
                                             )
                                             // Owner 2026-12-06: «que avise de qué hace, para que el usuario sepa que no es lo
                                             // mismo» que «Aleatorio». Once per start; the two fallbacks above say their own. A
                                             // snackbar, not a toast: Android 12+ cuts a toast to two lines and this text is longer.
-                                            val notice = context.getString(R.string.smart_mix_started)
+                                            // Owner 2026-12-21: with the whole list heard the mix is only new songs (items = suggestions).
+                                            val notice = context.getString(
+                                                if (suggestions == items.size) R.string.smart_mix_all_heard else R.string.smart_mix_started,
+                                            )
                                             coroutineScope.launch {
                                                 snackbarHostState.currentSnackbarData?.dismiss()
                                                 snackbarHostState.showSnackbar(notice, duration = SnackbarDuration.Long)

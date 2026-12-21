@@ -7147,12 +7147,19 @@ class MusicService :
             sessionPlayedIds.addAll(initialStatus.items.mapNotNull { it.mediaId })
             sessionPlayedDedupKeys.addAll(initialStatus.items.mapNotNull { it.dedupKeyOrNull() })
             sessionPlayedDedupKeys.addAll(initialStatus.items.mapNotNull { it.versionKeyOrNull() }) // Row 1220
+            // Owner 2026-12-21 («sin repetir nada»): a queue cut from a list (the smart mix) counts the whole list too.
+            val sourceItems = queue.sourceItems
+            sessionPlayedIds.addAll(sourceItems.mapNotNull { it.mediaId })
+            sessionPlayedDedupKeys.addAll(sourceItems.mapNotNull { it.dedupKeyOrNull() })
+            sessionPlayedDedupKeys.addAll(sourceItems.mapNotNull { it.versionKeyOrNull() }) // Row 1220
 
             // Phase A #1/#6 — multi-seed pool: snapshot the collection's tracks so a later re-seed preserves its
             // artist/genre mix instead of collapsing to the single last song. Skip pure radios (YouTubeQueue) —
             // those are already a single-song radio and must keep last-song seeding. Reassigned every playQueue.
+            // Owner 2026-12-21: the smart mix's continuation follows the whole list it was cut from ([Queue.sourceItems]).
             radioSeedPool = if (queue is iad1tya.echo.music.playback.queues.YouTubeQueue) emptyList()
-                else initialStatus.items.mapNotNull { it.metadata }
+                else if (sourceItems.isEmpty()) initialStatus.items.mapNotNull { it.metadata }
+                else (sourceItems + initialStatus.items).mapNotNull { it.metadata }.distinctBy { it.id }
             // Row 345b — the collection's own NAME ("Cumbias cristianas") is the clearest style signal it has.
             radioSeedTitle = if (queue is iad1tya.echo.music.playback.queues.YouTubeQueue) null else initialStatus.title
             // A tapped song's radio is the infinite queue's first batch (row 311): its songs are queue picks too.

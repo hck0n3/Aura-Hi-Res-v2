@@ -1046,8 +1046,8 @@ constructor(
      * «Mezcla inteligente» (owner-approved, like Spotify's Smart Shuffle): the [songs] not yet heard in this lap ([heardIds] =
      * the lap's memory, empty to start over), shuffled, with K (computed on them) new songs woven in at positions 3, 6, 9… —
      * see [iad1tya.echo.music.playback.SmartMixWeave]. Built here so the player only has to play it in order. [onReady] gets
-     * the queue and how many of it are suggestions: an empty queue (nothing left in the lap) or 0 suggestions both mean
-     * the caller plays the ordinary shuffle instead. [isFullyCached] = MusicService.isSongFullyCached (off the main thread).
+     * the queue and how many of it are suggestions: with the whole lap heard the queue is only suggestions; an empty queue
+     * (no suggestion found then) or 0 suggestions both mean the caller plays the ordinary shuffle instead. [isFullyCached] = MusicService.isSongFullyCached (off the main thread).
      */
     fun buildSmartMix(
         songs: List<PlaylistSong>,
@@ -1078,13 +1078,24 @@ constructor(
                     artistOf = { ps -> ps.song.artists.firstOrNull()?.let { it.id.ifBlank { it.name } } },
                     random = kotlin.random.Random.Default,
                 )
-                val k = iad1tya.echo.music.playback.SmartMixWeave.suggestionCount(own.size)
+                // Owner 2026-12-21 («si ya escuché todas las canciones … tiene que continuar de acuerdo a su contenido … sin repetir
+                // nada»): with the whole lap heard, the mix is only new songs that fit the list, never the list again.
+                val allHeard = own.isEmpty() && playable.isNotEmpty()
+                val k = if (allHeard) {
+                    iad1tya.echo.music.playback.SmartMixWeave.MAX_SUGGESTIONS
+                } else {
+                    iad1tya.echo.music.playback.SmartMixWeave.suggestionCount(own.size)
+                }
                 val suggestions = if (k > 0) {
                     runCatching { smartMixSuggestions(songs.mapTo(HashSet()) { it.song.id }, k, hideVideos) }.getOrDefault(emptyList())
                 } else {
                     emptyList()
                 }
-                val items = iad1tya.echo.music.playback.SmartMixWeave.weave(own.map { it.song.toMediaItem() }, suggestions)
+                val items = if (allHeard) {
+                    suggestions
+                } else {
+                    iad1tya.echo.music.playback.SmartMixWeave.weave(own.map { it.song.toMediaItem() }, suggestions)
+                }
                 withContext(Dispatchers.Main) { onReady(items, items.size - own.size) }
             } finally {
                 _smartMixBuilding.value = false
@@ -1121,7 +1132,8 @@ constructor(
             limit = limit,
             id = { it.id },
             excludedIds = excluded,
-            isOwned = { it.song.liked || it.song.inLibrary != null },
+            // Owner 2026-12-21 («sin repetir nada»): a song already heard (any play) is not suggested again either.
+            isOwned = { it.song.liked || it.song.inLibrary != null || it.song.totalPlayTime > 0 },
             isDisliked = { iad1tya.echo.music.dislike.DislikeMatch.isDisliked(disliked, it) },
             isUnavailable = unavailable,
             isHidden = { hideVideos && it.song.isVideo },
@@ -1161,7 +1173,9 @@ constructor(
                 limit = limit - picked.size,
                 id = { it.id },
                 excludedIds = taken + picked.map { it.mediaId },
-                isOwned = { item -> database.getSongByIdBlocking(item.id)?.song?.let { it.liked || it.inLibrary != null } == true },
+                isOwned = { item ->
+                    database.getSongByIdBlocking(item.id)?.song?.let { it.liked || it.inLibrary != null || it.totalPlayTime > 0 } == true
+                },
                 isDisliked = { item ->
                     iad1tya.echo.music.dislike.DislikeMatch.isDisliked(disliked, item.id, item.artists.map { it.id }, item.album?.id, item.title, item.artists.firstOrNull()?.name)
                 },
