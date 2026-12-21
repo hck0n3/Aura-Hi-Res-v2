@@ -64,7 +64,6 @@ import iad1tya.echo.music.utils.ActionLog
 import javax.inject.Inject
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import androidx.lifecycle.lifecycleScope
 
@@ -140,10 +139,10 @@ private fun LockScreenLyrics(playerConnection: PlayerConnection, database: Music
     val metadata by playerConnection.mediaMetadata.collectAsState()
     val isPlaying by playerConnection.isPlaying.collectAsState()
     val song by remember(metadata?.id) { database.song(metadata?.id) }.collectAsState(null)
+    // Collected, not read once: the next song's lyrics are fetched after the change and land here when they arrive.
     val lines by produceState<List<LyricsEntry>>(emptyList(), metadata?.id) {
         value = emptyList()
-        val text = database.lyrics(metadata?.id).first()?.lyrics
-        value = LockScreenLyricsRules.syncedLines(text)
+        database.lyrics(metadata?.id).collect { value = LockScreenLyricsRules.syncedLines(it?.lyrics) }
     }
     // The position, read only while the screen shows this page (a stopped page polls nothing).
     val lifecycleState by (androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateFlow)
