@@ -61,11 +61,14 @@ class LyricsLineSessionPlayer(val wrapped: Player) : ForwardingPlayer(wrapped) {
         refresh()
     }
 
+    /** Detaches everything this wrapper hung on [wrapped], the session's listeners included (their proxies sit there). */
     fun release() {
         handler.removeCallbacks(tick)
         wrapped.removeListener(follow)
+        for (proxy in proxies.values) super.removeListener(proxy)
         listeners.clear()
         proxies.clear()
+        line = null
     }
 
     // The player's own «metadata changed» carries its metadata; the session is given this wrapper's (with the line) instead.

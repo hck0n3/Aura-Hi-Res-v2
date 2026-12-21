@@ -3904,7 +3904,7 @@ class MusicService :
 
         // Owner 2026-12-21: a podcast show plays at the speed it was last listened at; music gets its own speed back.
         currentMediaMetadata.distinctUntilChangedBy { it?.id }.collect(scope) { meta ->
-            val podcast = iad1tya.echo.music.podcast.PodcastSpeedMemory.isPodcastId(meta?.id)
+            val podcast = iad1tya.echo.music.podcast.PodcastSpeedMemory.isPodcastId(meta?.id, meta?.duration ?: -1)
             val show = iad1tya.echo.music.podcast.PodcastSpeedMemory.showKey(meta?.artists?.firstOrNull()?.name)
             val saved = if (podcast && show != null) {
                 iad1tya.echo.music.podcast.PodcastSpeedMemory.parse(dataStore.data.first()[iad1tya.echo.music.constants.PodcastSpeedsKey])[show]
@@ -14992,6 +14992,8 @@ class MusicService :
         musicRequestFillJob?.cancel()
         musicRequestFillJob = null
         playbackKeepAlive.release()
+        lyricsSessionPlayer?.release() // owner 2026-12-21: its line timer and listeners must not outlive the player
+        lyricsSessionPlayer = null
         // Identity-guarded inside the bridge: a service that has already been replaced must not
         // unwire the new one.
         runCatching { listenTogetherManager.detachPlayerService(this) }
