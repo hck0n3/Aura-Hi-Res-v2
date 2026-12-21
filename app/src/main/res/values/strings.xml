@@ -1308,6 +1308,7 @@
     <string name="my_taste_queue_hits_count">%1$d%% · %2$d of %3$d</string>
     <string name="my_taste_model_check_better">Aura\'s model gets it right more than without it: %1$d%% less error over its last %2$d songs</string>
     <string name="my_taste_model_check_worse">Aura\'s model gets it right less than without it: %1$d%% more error over its last %2$d songs. It does not move your queue for now</string>
+    <string name="my_taste_model_check_even">Aura\'s model gets it right as often as without it over its last %1$d songs</string>
     <string name="my_taste_model_test">Aura\'s model test (first songs of each batch heard to the end): with it %1$d%% over %2$d batches · without it %3$d%% over %4$d</string>
     <string name="my_taste_queue_hits_split">Aura\'s picks %1$d%% of %2$d · the radio\'s %3$d%% of %4$d</string>
     <string name="my_taste_reset_tuning">Back to factory values</string>

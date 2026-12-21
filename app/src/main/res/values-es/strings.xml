@@ -1253,6 +1253,7 @@
     <string name="my_taste_queue_hits_count">%1$d%% · %2$d de %3$d</string>
     <string name="my_taste_model_check_better">El modelo de Aura acierta más que sin él: un %1$d%% menos de error en sus últimas %2$d canciones</string>
     <string name="my_taste_model_check_worse">El modelo de Aura acierta menos que sin él: un %1$d%% más de error en sus últimas %2$d canciones. Por ahora no mueve tu cola</string>
+    <string name="my_taste_model_check_even">El modelo de Aura acierta igual que sin él en sus últimas %1$d canciones</string>
     <string name="my_taste_model_test">Prueba del modelo de Aura (primeras canciones de cada tanda oídas enteras): con él %1$d%% en %2$d tandas · sin él %3$d%% en %4$d</string>
     <string name="my_taste_queue_hits_split">Elegidas por Aura %1$d%% de %2$d · por la radio %3$d%% de %4$d</string>
     <string name="my_taste_reset_tuning">Volver a los valores de fábrica</string>

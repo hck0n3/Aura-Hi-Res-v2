@@ -46,8 +46,9 @@ object QueueModel {
 
     /**
      * Row 1908 — progressive validation, the measure of models that learn online: before learning each song, the log loss of what
-     * the model predicted and of what it predicts with no signal at all (its bias alone: «sin él», the same baseline [ranks] moves
-     * against), over the last [CHECK_WINDOW] songs. Measured only from songs that ended, never from a like or a «No me gusta».
+     * the model predicted and of «sin él», his own hit rate so far ([State.baseRate]: what anyone would guess knowing nothing of the
+     * song), over the last [CHECK_WINDOW] songs. Measured only from songs that ended, with what the model predicted before any like
+     * or «No me gusta» of that song taught it (fresh review: never a prediction made after seeing the answer).
      */
     data class Check(val modelLoss: Double, val baseLoss: Double, val n: Int) {
         /** How much less it errs than without it, in % (negative: more). */
@@ -60,12 +61,12 @@ object QueueModel {
     /** Pure: the log loss of predicting [p] for [heard]. */
     fun logLoss(p: Double, heard: Boolean): Double = -kotlin.math.ln((if (heard) p else 1.0 - p).coerceIn(1e-6, 1.0))
 
-    /** Pure: the bias-only prediction ([ranks]' baseline). */
-    fun predictPlain(s: State): Double = predict(s, DoubleArray(SIZE).also { it[Feature.BIAS.ordinal] = 1.0 })
+    /** Pure: what the model and «sin él» ([State.baseRate]) predict for [x] before learning from it. */
+    fun predictions(s: State, x: DoubleArray): Pair<Double, Double> = predict(s, x) to s.baseRate
 
-    /** Pure: [losses] (model, base) pairs, the newest last, with one more, at most [CHECK_WINDOW]. */
-    fun checked(losses: List<Pair<Double, Double>>, s: State, x: DoubleArray, heard: Boolean): List<Pair<Double, Double>> =
-        (losses + (logLoss(predict(s, x), heard) to logLoss(predictPlain(s), heard))).takeLast(CHECK_WINDOW)
+    /** Pure: [losses] (model, base) pairs, the newest last, with one more from [predicted] ([predictions]), at most [CHECK_WINDOW]. */
+    fun checked(losses: List<Pair<Double, Double>>, predicted: Pair<Double, Double>, heard: Boolean): List<Pair<Double, Double>> =
+        (losses + (logLoss(predicted.first, heard) to logLoss(predicted.second, heard))).takeLast(CHECK_WINDOW)
 
     fun checkOf(losses: List<Pair<Double, Double>>): Check =
         if (losses.isEmpty()) Check(0.0, 0.0, 0) else Check(losses.sumOf { it.first } / losses.size, losses.sumOf { it.second } / losses.size, losses.size)
@@ -135,6 +136,9 @@ object QueueModel {
 
     @Volatile private var cached: Pair<String, State>? = null
 
+    /** Row 1908: per song still playing (its features, by identity), what was predicted before a strong sign taught it. Locked. */
+    private val predictedBefore = java.util.WeakHashMap<DoubleArray, Pair<Double, Double>>()
+
     /** The model as stored (in memory after the first read). Locked with [learn] and [reset], so a reset is never undone. */
     @Synchronized
     fun current(context: Context): State {
@@ -158,7 +162,10 @@ object QueueModel {
     fun learn(context: Context, x: DoubleArray, heard: Boolean, weight: Double = 1.0, measured: Boolean = true) {
         val before = current(context)
         val p = prefs(context)
-        val losses = decodeLosses(p.getString(CHECK_KEY, null)).let { if (measured) checked(it, before, x, heard) else it }
+        // Fresh review: a like or a «No me gusta» teaches before the song ends; its measure keeps what was predicted before that.
+        if (!measured && x !in predictedBefore) predictedBefore[x] = predictions(before, x)
+        val predicted = (if (measured) predictedBefore.remove(x) else null) ?: predictions(before, x)
+        val losses = decodeLosses(p.getString(CHECK_KEY, null)).let { if (measured) checked(it, predicted, heard) else it }
         val next = trained(before, x, heard, weight).copy(trusted = checkOf(losses).trusted)
         val editor = p.edit().putString(KEY, encode(next))
         if (measured) editor.putString(CHECK_KEY, encodeLosses(losses))
@@ -171,5 +178,6 @@ object QueueModel {
     fun reset(context: Context) {
         prefs(context).edit().clear().apply()
         cached = null
+        predictedBefore.clear()
     }
 }

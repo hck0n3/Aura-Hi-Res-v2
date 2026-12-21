@@ -38,7 +38,7 @@ class QueueModelCheckTest {
         repeat(300) { i ->
             val song = if (i % 2 == 0) x else plain
             val heard = i % 2 == 0
-            losses = QueueModel.checked(losses, s, song, heard)
+            losses = QueueModel.checked(losses, QueueModel.predictions(s, song), heard)
             s = QueueModel.trained(s, song, heard)
         }
         assertEquals(QueueModel.CHECK_WINDOW, losses.size)
@@ -58,12 +58,17 @@ class QueueModelCheckTest {
         fun main(p: String) = File(root, "app/src/main/kotlin/com/music/echo/$p").readText()
         val model = main("reco/QueueModel.kt")
         assertTrue(model.contains("if (s.examples < MIN_EXAMPLES || !s.trusted) return 0.0"))
-        assertTrue(model.contains("val losses = decodeLosses(p.getString(CHECK_KEY, null)).let { if (measured) checked(it, before, x, heard) else it }"))
+        assertTrue(model.contains("val losses = decodeLosses(p.getString(CHECK_KEY, null)).let { if (measured) checked(it, predicted, heard) else it }"))
+        // «Sin él» is his own hit rate, and a song taught by a like before it ends is measured with what was predicted before.
+        assertTrue(model.contains("fun predictions(s: State, x: DoubleArray): Pair<Double, Double> = predict(s, x) to s.baseRate"))
+        assertTrue(model.contains("if (!measured && x !in predictedBefore) predictedBefore[x] = predictions(before, x)"))
+        assertTrue(model.contains("val predicted = (if (measured) predictedBefore.remove(x) else null) ?: predictions(before, x)"))
         assertTrue(model.contains("const val CHECK_WINDOW = 200"))
         assertTrue(main("playback/ListenLearning.kt").contains("STRONG_SIGN_WEIGHT, measured = false)"))
         assertTrue(main("playback/MusicService.kt").contains("queueModel.examples >= iad1tya.echo.music.reco.QueueModel.MIN_EXAMPLES && queueModel.trusted"))
         assertTrue(main("viewmodels/MyTasteViewModel.kt").contains("iad1tya.echo.music.reco.QueueModel.check(context)"))
         val screen = main("ui/screens/settings/MyTasteScreen.kt")
         assertTrue(screen.contains("R.string.my_taste_model_check_better") && screen.contains("R.string.my_taste_model_check_worse"))
+        assertTrue("a gain that rounds to 0 says «igual»", screen.contains("gain == 0 -> stringResource(R.string.my_taste_model_check_even, check.n)"))
     }
 }

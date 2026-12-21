@@ -112,8 +112,11 @@ fun MyTasteScreen(
             state.modelCheck?.let { check ->
                 val gain = Math.round(kotlin.math.abs(check.gainPercent)).toInt()
                 Text(
-                    text = if (check.trusted) stringResource(R.string.my_taste_model_check_better, gain, check.n)
-                    else stringResource(R.string.my_taste_model_check_worse, gain, check.n),
+                    text = when {
+                        gain == 0 -> stringResource(R.string.my_taste_model_check_even, check.n)
+                        check.trusted -> stringResource(R.string.my_taste_model_check_better, gain, check.n)
+                        else -> stringResource(R.string.my_taste_model_check_worse, gain, check.n)
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.fillMaxWidth().padding(bottom = 27.dp),
