@@ -665,15 +665,12 @@ internal suspend fun MusicService.exactStyleFilter(
     // never asked again, so the queue's faith and family stayed unknown. A later batch of this queue (not the one that saw it fail) asks
     // ONCE more, in the background; the answer counts from the next batch. One request per queue (rule 7).
     val seedName = if (collection) seedArtists.firstOrNull()?.first else anchor?.trackText()?.primary
-    // Owner 2026-12-20 review: the batch that asks the seed's genre again does not decide its faith (see decideStartFaith).
-    var seedRetryLaunched = false
     if (seedName != null && GenreLane.lookupGenre(genres, seedName) == null && GenreCache.failedNow(seedName) &&
         !st.seedGenreRetry.compareAndSet(0, 1)
     ) {
         st.writeFor(generation) {
             if (st.seedGenreRetry.compareAndSet(1, 2)) {
                 scope.launch(Dispatchers.IO + SilentHandler) { runCatching { GenreCache.retryFailed(service, seedName) } }
-                seedRetryLaunched = true
                 Timber.tag(TAG).i("STYLE_GATE seed genre asked again")
             }
         }
@@ -753,18 +750,24 @@ internal suspend fun MusicService.exactStyleFilter(
     // with nothing holding the faith the later batches drifted secular): a one-song queue whose seed is neither Christian nor known secular
     // takes the Christian faith once the distinct artists its batches brought are, together, mostly proven Christian — decided once, before
     // this batch is judged (so it is judged by it), never secular (row 999). Row 309 (a batch can be the drift itself): never in the
-    // tapped song's own first batch, whose lookups are cut short, nor while the seed's artist study runs or its genre is asked again; and
+    // tapped song's own first batch, whose lookups are cut short, nor while the seed's artist study runs, nor while its genre lookup failed and its genre is still unknown; and
     // undone above once the seed is proven secular. Every genre alike; it runs before every path of the gate, also where it stands down.
     fun decideStartFaith() {
         if (collection || anchor == null || requested != null || faithOverride != null || styleFree || st.startFaithDecided) return
         if (detected.christian || seedKnownSecularNow) return
-        items.forEach { mi ->
-            val t = mi.trackText()
-            val key = ArtistStyleMemory.key(t.primary) ?: return@forEach
-            iad1tya.echo.music.reco.ArtistFaith.of(faithSources, christianTags, t.primary)?.let { st.startFaithVotes.putIfAbsent(key, it) }
+        // Each artist's latest verdict (a conflict now reads unknown); a batch of a queue the user left writes nothing.
+        st.writeFor(generation) {
+            items.forEach { mi ->
+                val t = mi.trackText()
+                val key = ArtistStyleMemory.key(t.primary) ?: return@forEach
+                val faith = iad1tya.echo.music.reco.ArtistFaith.of(faithSources, christianTags, t.primary)
+                if (faith != null) st.startFaithVotes[key] = faith else st.startFaithVotes.remove(key)
+            }
         }
-        if (site == "playQueue" || seedRetryLaunched || st.seedStudy?.isActive == true ||
-            (seedName != null && GenreCache.failedNow(seedName) && st.seedGenreRetry.get() < 2)
+        // Row 309 (Elvis Crespo: the seed's genre lookup failed and the account-steered radio was Christian): never while the seed's
+        // genre lookup failed in this session and its genre is still unknown — asked again, in flight, or never answered.
+        if (site == "playQueue" || st.seedStudy?.isActive == true ||
+            (seedName != null && GenreLane.lookupGenre(genres, seedName) == null && (GenreCache.failedNow(seedName) || st.seedGenreRetry.get() != 0))
         ) return
         val christianVotes = st.startFaithVotes.values.count { it }
         val secularVotes = st.startFaithVotes.values.count { !it }

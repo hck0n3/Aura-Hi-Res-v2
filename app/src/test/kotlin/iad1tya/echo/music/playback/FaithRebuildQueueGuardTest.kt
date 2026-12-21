@@ -65,12 +65,13 @@ class FaithRebuildQueueGuardTest {
         assertTrue(gate.contains(".let { if (faithOverride == null && requested == null && !collection && !seedKnownSecularNow && st.startFaith == true) it.copy(christian = true) else it }"))
         // Decided before the batch is judged, by distinct artists across batches.
         assertTrue(gate.indexOf("    decideStartFaith()\n    val target = ") > 0)
-        assertTrue(gate.contains("st.startFaithVotes.putIfAbsent(key, it)"))
+        assertTrue(gate.contains("if (faith != null) st.startFaithVotes[key] = faith else st.startFaithVotes.remove(key)"))
         assertTrue(gate.contains("if (christianVotes + secularVotes < SEED_FAITH_MIN_KNOWN || !faithKnownChristian(christianVotes, secularVotes)) return"))
         assertTrue(gate.contains("\"STYLE_GATE faith start decided christian=true artists=%d/%d\""))
         assertFalse(gate.contains("st.startFaith = false"))
         // Row 309: not while the seed's own lookups run, and undone once the seed is proven secular.
-        assertTrue(gate.contains("if (site == \"playQueue\" || seedRetryLaunched || st.seedStudy?.isActive == true ||"))
+        assertTrue(gate.contains("if (site == \"playQueue\" || st.seedStudy?.isActive == true ||"))
+        assertTrue(gate.contains("(seedName != null && GenreLane.lookupGenre(genres, seedName) == null && (GenreCache.failedNow(seedName) || st.seedGenreRetry.get() != 0))"))
         assertTrue(gate.contains("if (seedKnownSecularNow && st.startFaith == true) st.writeFor(generation) {"))
         // What the queue already holds that is proven secular leaves when the Christian start is decided.
         assertTrue(gate.contains("scope.launch(Dispatchers.IO + SilentHandler) { dropQueuedProvenSecular(generation) }"))
