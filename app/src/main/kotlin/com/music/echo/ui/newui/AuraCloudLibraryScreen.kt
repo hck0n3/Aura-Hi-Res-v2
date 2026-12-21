@@ -148,7 +148,7 @@ private fun AuraCloudLibraryCard(
     onSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val skin = rememberAuraPanelSkin()
+    val skin = auraCloudDarkSkin()
     val stats = ui.stats
     Column(
         verticalArrangement = Arrangement.spacedBy(14.dp),

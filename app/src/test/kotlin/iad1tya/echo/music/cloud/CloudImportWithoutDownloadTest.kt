@@ -29,7 +29,10 @@ class CloudImportWithoutDownloadTest {
         assertFalse("never the URL overload", reader.contains("setDataSource(url"))
         assertTrue(reader.contains(".header(\"Range\", \"bytes=\$start-\$end\")"))
         assertEquals(8L * 1024 * 1024, CloudTagReader.MAX_BYTES_PER_FILE)
-        assertTrue("past the budget: read, no tags (never fetched again)", reader.contains("if (source.overBudget) Read(CloudTags(), null, source.fetched) else null"))
+        assertTrue("past the budget: read, no tags (never fetched again)", reader.contains("if (source.overBudget && !source.failed) Read(CloudTags(), null, source.fetched) else null"))
+        // A failed request is an error, never the end of the file, and the file is tried again next time.
+        assertTrue(reader.contains("if (source.failed) null else Read(tags, picture, source.fetched)"))
+        assertTrue(reader.contains("throw IOException(\"cloud range empty\")"))
         // rclone's own read-ahead (16 MiB per opened file by default) is off for the serve.
         val call = RcRequests.serveStart("aura-onedrive", 1, "u", "p")
         assertEquals("0", call.body.getJSONObject("_config").getString("BufferSize"))
@@ -106,6 +109,9 @@ class CloudImportWithoutDownloadTest {
         val indexer = main("cloud/CloudLibraryIndexer.kt")
         assertTrue(indexer.contains("thumbnailUrl = track.thumbnailUrl ?: old.thumbnailUrl,"))
         assertTrue(indexer.contains("thumbnailUrl = old.thumbnailUrl ?: album.thumbnailUrl,"))
+        // A cover not fetched (the network) is looked for again; unused covers go only after a complete listing.
+        assertTrue(indexer.contains("bytes == null -> looked = false"))
+        assertTrue(indexer.contains("if (complete) CloudArtStore.prune(context, records.mapNotNullTo(HashSet()) { it.art })"))
     }
 
     @Test

@@ -47,10 +47,12 @@ internal object CloudTagReader {
                 durationMs = text(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?.takeIf { it > 0 },
             )
             val picture = runCatching { retriever.embeddedPicture }.getOrNull()?.takeIf { it.isNotEmpty() }
-            Read(tags, picture, source.fetched)
+            // A request that failed on the way (the network, the serve) may have left the parser with half a header: not
+            // «read», so the next index tries again instead of keeping empty tags for good.
+            if (source.failed) null else Read(tags, picture, source.fetched)
         } catch (e: Exception) {
             // Past the budget the file is «read, no tags»: reading it again next time would fetch the same bytes again.
-            if (source.overBudget) Read(CloudTags(), null, source.fetched) else null
+            if (source.overBudget && !source.failed) Read(CloudTags(), null, source.fetched) else null
         } finally {
             runCatching { retriever.release() }
             source.close()
@@ -94,16 +96,26 @@ internal class CloudRangeSource(
     @Volatile var overBudget = false
         private set
 
+    /** A request failed (network, serve, an unexpected answer): what the parser saw cannot be trusted. */
+    @Volatile var failed = false
+        private set
+
     override fun getSize(): Long = if (size > 0) size else -1L
 
     @Synchronized
+    @Throws(IOException::class)
     override fun readAt(position: Long, buffer: ByteArray, offset: Int, length: Int): Int {
         if (length <= 0) return 0
         if (position < 0 || (size > 0 && position >= size)) return -1
         val index = position / BLOCK
+        // Null = past the budget (the parser sees the end); a failed request throws, so it is never taken for the end.
         val block = blocks[index] ?: fetchFrom(index) ?: return -1
         val within = (position - index * BLOCK).toInt()
-        if (within >= block.size) return -1
+        if (within >= block.size) {
+            // Past a block cut at the budget: refused like the next request would be.
+            if (fetched >= budget) overBudget = true
+            return -1
+        }
         val count = minOf(length, block.size - within)
         System.arraycopy(block, within, buffer, offset, count)
         return count
@@ -120,11 +132,8 @@ internal class CloudRangeSource(
             overBudget = true
             return null
         }
-        if (end - start + 1 > allowed) {
-            // The budget ends inside this request: whatever the parser asks past it is refused.
-            end = start + allowed - 1
-            overBudget = true
-        }
+        // The budget ends inside this request: it is cut there, and the next one is refused.
+        if (end - start + 1 > allowed) end = start + allowed - 1
         if (end < start) return null
         val wanted = end - start + 1
         val bytes = try {
@@ -135,13 +144,17 @@ internal class CloudRangeSource(
                 .build()
             CloudLoopbackHttp.client.newCall(request).execute().use { response ->
                 // 206 is the answer to a Range request; a 200 from offset 0 is the same bytes when the range is the file.
-                if (response.code != 206 && !(response.code == 200 && start == 0L)) return null
+                if (response.code != 206 && !(response.code == 200 && start == 0L)) throw IOException("cloud range ${response.code}")
                 response.body.byteStream().readNBytesCompat(wanted.toInt())
             }
         } catch (e: IOException) {
-            return null
+            failed = true
+            throw e
         }
-        if (bytes.isEmpty()) return null
+        if (bytes.isEmpty()) {
+            failed = true
+            throw IOException("cloud range empty")
+        }
         fetched += bytes.size
         var i = 0
         var at = index
@@ -161,7 +174,9 @@ internal class CloudRangeSource(
 
     private companion object {
         const val BLOCK = 64L * 1024
-        const val MAX_RUN = 16
+        // At most 512 KB per request: a parser reading straight on is served in few round trips, and one that stops
+        // early wastes little.
+        const val MAX_RUN = 8
         const val CACHE_BLOCKS = 48
     }
 }

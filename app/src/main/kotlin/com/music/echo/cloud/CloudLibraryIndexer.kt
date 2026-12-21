@@ -205,17 +205,23 @@ class CloudLibraryIndexer @Inject constructor(
             val listedRecords = records
             CloudLibraryStore.update(context) { it.copy(files = listedRecords) }
 
-            // Step 2: tags and covers of the new and changed files (new ones first), a batch at a time.
+            // Step 2: tags and covers of the new and changed files (new ones first), a batch at a time. On mobile data a
+            // file whose tags were already read is not read again only to look for its cover: that waits for Wi-Fi.
+            val metered = runCatching { context.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered }.getOrNull() != false
             val candidates = seenAll.filter {
-                CloudIndexPolicy.needsTagRead(it, it.size, it.modTimeMs) || CloudIndexPolicy.needsArtLook(it)
+                CloudIndexPolicy.needsTagRead(it, it.size, it.modTimeMs) || (!metered && CloudIndexPolicy.needsArtLook(it))
             }.sortedBy { if (it.tags == null) 0 else 1 }
             val limit = CloudIndexPolicy.tagReadLimit(userAsked = trigger != Trigger.APP_START)
             val toRead = candidates.take(limit)
             pending += candidates.size - toRead.size
             val serves = HashMap<String, CloudStreams.Serve>()
-            val artTried = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+            val artLocks = java.util.concurrent.ConcurrentHashMap<String, Any>()
             val readers = Dispatchers.IO.limitedParallelism(CloudIndexPolicy.TAG_READ_PARALLELISM)
-            var lastStoreAt = System.currentTimeMillis()
+            var lastWriteAt = System.currentTimeMillis()
+            // Read since the last write: the library and the index on disk are written together, at most every
+            // STORE_EVERY_MS (each write goes over the whole index, so not once per batch).
+            val unwritten = LinkedHashMap<String, CloudFileRecord>()
+            var unwrittenBase = records
             for ((batchIndex, batch) in toRead.chunked(CloudIndexPolicy.TAG_BATCH).withIndex()) {
                 ctx.ensureActive()
                 _progress.value = Progress(Step.READING, songs = seenAll.size, read = tagReads, toRead = toRead.size)
@@ -224,7 +230,7 @@ class CloudLibraryIndexer @Inject constructor(
                 }
                 val read = coroutineScope {
                     batch.map { record ->
-                        async(readers) { readOne(record, serves.getValue(record.remote), folderArt[record.remote].orEmpty(), artTried) }
+                        async(readers) { readOne(record, serves.getValue(record.remote), folderArt[record.remote].orEmpty(), artLocks) }
                     }.awaitAll()
                 }
                 tagReads += batch.size
@@ -232,15 +238,17 @@ class CloudLibraryIndexer @Inject constructor(
                 pending += read.count { it == null }
                 if (updated.isNotEmpty()) {
                     val byId = updated.associateBy(CloudFileRecord::id)
-                    val before = records
                     records = records.map { byId[it.id] ?: it }
                     for (i in seenAll.indices) byId[seenAll[i].id]?.let { seenAll[i] = it }
-                    apply(updated, records, before, settled = emptySet(), mayDelete = false)
+                    updated.forEach { unwritten[it.id] = it }
                 }
                 val now = System.currentTimeMillis()
                 val last = (batchIndex + 1) * CloudIndexPolicy.TAG_BATCH >= toRead.size
-                if (last || now - lastStoreAt >= STORE_EVERY_MS) {
-                    lastStoreAt = now
+                if (unwritten.isNotEmpty() && (last || now - lastWriteAt >= STORE_EVERY_MS)) {
+                    lastWriteAt = now
+                    apply(unwritten.values.toList(), records, unwrittenBase, settled = emptySet(), mayDelete = false)
+                    unwritten.clear()
+                    unwrittenBase = records
                     val snapshot = records
                     CloudLibraryStore.update(context) { it.copy(files = snapshot) }
                 }
@@ -252,6 +260,8 @@ class CloudLibraryIndexer @Inject constructor(
             _progress.value = Progress(Step.SAVING, songs = seenAll.size, read = tagReads, toRead = toRead.size)
             outcome = apply(seenAll, records, records, settled, mayDelete = trigger != Trigger.APP_START)
         }
+        // Covers no file of the index points to any more (songs gone, folders unchosen) go with them.
+        if (complete) CloudArtStore.prune(context, records.mapNotNullTo(HashSet()) { it.art })
         ctx.ensureActive()
         CloudLibraryStore.update(context) { it.copy(files = records, lastIndexAtMs = System.currentTimeMillis()) }
         val summary = Summary(
@@ -280,29 +290,35 @@ class CloudLibraryIndexer @Inject constructor(
         record: CloudFileRecord,
         serve: CloudStreams.Serve,
         folderArt: Map<String, String>,
-        artTried: MutableSet<String>,
+        artLocks: java.util.concurrent.ConcurrentHashMap<String, Any>,
     ): CloudFileRecord? {
         val fingerprint = CloudIndexPolicy.fingerprint(record.size, record.modTimeMs)
         val read = CloudTagReader.read(serveUrl(serve, record.path), serve.authorization, record.size) ?: return null
-        val key = CloudArtStore.keyOf(record.remote, record.folder, read.tags.album)
+        // A file read with no tags at all never wipes the tags an earlier read found for the same version of it.
+        val tags = if (read.tags == CloudTags() && record.tags != null && record.tagsFor == fingerprint) record.tags else read.tags
+        val key = CloudArtStore.keyOf(record.remote, record.folder, tags.album)
+        // One file of an album folder at a time looks for its cover; the others then find it stored.
         var art: String? = null
-        if (CloudArtStore.exists(context, key)) {
-            art = key
-        } else {
+        var looked = true
+        synchronized(artLocks.getOrPut(key) { Any() }) {
             val picture = read.picture
-            if (picture != null && CloudArtStore.save(context, key, picture)) {
-                art = key
-            } else {
-                val image = folderArt[record.folder]
-                if (image != null && artTried.add(key)) {
-                    val bytes = CloudTagReader.fetchSmall(serveUrl(serve, image), serve.authorization, CloudIndexPolicy.MAX_FOLDER_ART_BYTES)
-                    if (bytes != null && CloudArtStore.save(context, key, bytes)) art = key
+            when {
+                CloudArtStore.exists(context, key) -> art = key
+                picture != null && CloudArtStore.save(context, key, picture) -> art = key
+                else -> {
+                    val image = folderArt[record.folder]
+                    if (image != null) {
+                        val bytes = CloudTagReader.fetchSmall(serveUrl(serve, image), serve.authorization, CloudIndexPolicy.MAX_FOLDER_ART_BYTES)
+                        when {
+                            bytes != null && CloudArtStore.save(context, key, bytes) -> art = key
+                            // Not fetched (the network): looked for again next time, not taken as «no cover».
+                            bytes == null -> looked = false
+                        }
+                    }
                 }
-                // Another file of the album folder may have stored it meanwhile.
-                if (art == null && CloudArtStore.exists(context, key)) art = key
             }
         }
-        return record.copy(tags = read.tags, tagsFor = fingerprint, art = art, artFor = fingerprint)
+        return record.copy(tags = tags, tagsFor = fingerprint, art = art, artFor = if (looked) fingerprint else null)
     }
 
     /** The one place the index builds a serve URL (a file, or a folder's cover image). In memory only, never logged. */
@@ -338,7 +354,8 @@ class CloudLibraryIndexer @Inject constructor(
         val seenIds = seen.map(CloudFileRecord::id)
         val existing = loadSongs(seenIds)
         val changedIds = seen.filter { it.id !in existing || previousById[it.id] != it }.mapTo(LinkedHashSet(), CloudFileRecord::id)
-        val orphanIds = database.localSongIds().filter { id ->
+        // While tags are read (no cloud settled) nothing can be an orphan: the library's ids are not even read.
+        val orphanIds = if (settled.isEmpty()) emptyList() else database.localSongIds().filter { id ->
             id.isCloudSongId() && id !in trackById && CloudSongIds.remoteOf(id) in settled
         }
         val orphans = loadSongs(orphanIds)
@@ -368,20 +385,11 @@ class CloudLibraryIndexer @Inject constructor(
             verdict.moves.forEach { (oldId, newId) ->
                 val old = orphans.getValue(oldId).song
                 val receiving = takenRows[newId]?.song
-                if (receiving == null) {
-                    insert(old.copy(id = newId))
-                } else {
-                    update(
-                        receiving.copy(
-                            liked = old.liked,
-                            likedDate = old.likedDate,
-                            totalPlayTime = old.totalPlayTime,
-                            date = old.date ?: receiving.date,
-                            lyricsOffset = old.lyricsOffset,
-                            romanizeLyrics = old.romanizeLyrics,
-                        ),
-                    )
-                }
+                // A receiving row is one nothing of the user's hangs on (the match allows no other): usually the one the
+                // first step of this run wrote under the file name. It gives way to the old row whole (library flags
+                // included); its title, album and artists are written again from the file below.
+                if (receiving != null) deleteSongsByIds(listOf(newId))
+                insert(old.copy(id = newId))
                 moveLocalSongPlaylistEntries(oldId, newId)
                 moveLocalSongEvents(oldId, newId)
                 moveLocalSongPlayCounts(oldId, newId)

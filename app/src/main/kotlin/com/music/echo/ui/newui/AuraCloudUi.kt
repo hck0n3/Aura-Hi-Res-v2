@@ -25,6 +25,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -44,6 +45,8 @@ import androidx.compose.ui.unit.sp
 import iad1tya.echo.music.R
 import iad1tya.echo.music.cloud.CloudLibraryIndexer
 import iad1tya.echo.music.cloud.CloudLibraryStats
+import iad1tya.echo.music.ui.utils.rememberAuraTvFocus
+import iad1tya.echo.music.ui.utils.tvFocusable
 
 /*
  * Owner 2026-12-21 («que todo el apartado de importación por nube sea estético y pro al estilo de Aura, no quiero nada
@@ -181,6 +184,7 @@ internal fun AuraCloudGradientButton(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         modifier = modifier
+            .tvFocusable(rememberAuraTvFocus(), RoundedCornerShape(50), scaleFocused = 1f)
             .heightIn(min = 46.dp)
             .clip(RoundedCornerShape(50))
             .background(Brush.horizontalGradient(accents.map { it.copy(alpha = alpha) }))
@@ -215,6 +219,7 @@ internal fun AuraCloudOutlineButton(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         modifier = modifier
+            .tvFocusable(rememberAuraTvFocus(), RoundedCornerShape(50), scaleFocused = 1f)
             .heightIn(min = 42.dp)
             .clip(RoundedCornerShape(50))
             .border(1.dp, if (enabled) tone.copy(alpha = 0.35f) else skin.line, RoundedCornerShape(50))
@@ -268,6 +273,26 @@ private fun RowScope.AuraCloudStat(skin: AuraPanelSkin, value: String, label: St
     }
 }
 
+/** The failure colour: the theme's own on a light page; the dark scheme's (readable on Aura's ground) on a dark one. */
+@Composable
+internal fun auraCloudWarn(skin: AuraPanelSkin): Color =
+    if (skin.darkGround) darkColorScheme().error else MaterialTheme.colorScheme.error
+
+/**
+ * The skin of a card drawn on Aura's own dark ground (the Biblioteca's cloud card), whatever the Material theme says:
+ * [rememberAuraPanelSkin] follows the theme's surface, which on a light theme would put dark ink on that dark card.
+ */
+internal fun auraCloudDarkSkin(): AuraPanelSkin = AuraPanelSkin(
+    darkGround = true,
+    ink = AuraPalette.OnGround,
+    inkMuted = AuraPalette.OnGroundMuted,
+    inkFaint = AuraPalette.OnGroundGhost,
+    accent = AuraPalette.Teal,
+    fill = AuraPalette.SurfaceFill,
+    line = AuraPalette.SurfaceLine,
+    hairline = AuraPalette.Divider,
+)
+
 /** The line that says where a running import is, or [idle] when none runs. */
 @Composable
 internal fun auraCloudProgressText(progress: CloudLibraryIndexer.Progress?, idle: String): String = when (progress?.step) {
@@ -304,7 +329,7 @@ internal fun AuraCloudImportStatus(
             Text(
                 text = if (running) auraCloudProgressText(progress, idle) else idle,
                 style = MaterialTheme.typography.bodyMedium,
-                color = if (failed && !running) MaterialTheme.colorScheme.error else skin.inkMuted,
+                color = if (failed && !running) auraCloudWarn(skin) else skin.inkMuted,
                 modifier = Modifier.weight(1f),
             )
         }

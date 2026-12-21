@@ -43,6 +43,19 @@ object CloudArtStore {
     }
 
     /**
+     * Deletes every stored cover (and any temporary file a stopped save left) whose key is not in [keep]. Called only
+     * after a run that listed every cloud completely, with the keys of the whole index, so a cover still in use never goes.
+     */
+    fun prune(context: Context, keep: Set<String>) {
+        val files = File(context.filesDir, DIR).listFiles() ?: return
+        for (f in files) {
+            val name = f.name
+            val stale = name.endsWith(".tmp") || (name.endsWith(".jpg") && name.removeSuffix(".jpg") !in keep)
+            if (stale) f.delete()
+        }
+    }
+
+    /**
      * Decodes [bytes] (JPEG/PNG/WebP), scales it down to [MAX_SIDE] and stores it under [key]. False when the bytes are
      * not an image. Written to a temporary file and renamed, so a reader never sees half a cover.
      */
