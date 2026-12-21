@@ -121,8 +121,11 @@ internal class ExactStyleState(private val currentGeneration: () -> Int = { 0 })
     @Volatile var startFaith: Boolean? = null
     @Volatile var startFaithDecided = false
 
-    /** The faith votes of the distinct artists this queue's batches brought while [startFaith] was undecided (artist key → vote). */
-    val startFaithVotes = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+    /** The distinct artists this queue's batches brought while [startFaith] was undecided (artist key → name), judged when deciding. */
+    val startFaithArtists = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /** Bumped each time [startFaith] is undone, so a batch that read it before does not bring the faith back. */
+    @Volatile var startFaithUndos = 0
 
     /** Owner 2026-12-20 — «Cambiar la cola a …» presses: a batch judged before one is never appended after it. */
     @Volatile var faithRebuilds = 0
@@ -212,7 +215,8 @@ internal class ExactStyleState(private val currentGeneration: () -> Int = { 0 })
         faithRebuilt = false
         startFaith = null
         startFaithDecided = false
-        startFaithVotes.clear()
+        startFaithArtists.clear()
+        startFaithUndos = 0
         laneFamilies = emptySet()
         continuationLevel = 0
         seedStudied.set(false)
@@ -742,26 +746,30 @@ internal suspend fun MusicService.exactStyleFilter(
         if (st.startFaith == true && st.faithOverride == null) {
             st.startFaith = null
             st.startFaithDecided = false
+            st.startFaithUndos++
             st.faithSeen = false
             st.seedFaith = false
         }
     }
+    val startFaithUndos = st.startFaithUndos
     // Owner 2026-12-20 (log: a reggaetón cristiano seed whose faith no source knew; the first batch was 14 proven Christian to 6 secular, and
     // with nothing holding the faith the later batches drifted secular): a one-song queue whose seed is neither Christian nor known secular
-    // takes the Christian faith once the distinct artists its batches brought are, together, mostly proven Christian — decided once, before
+    // takes the Christian faith once the distinct artists its earlier batches brought are, together, mostly proven Christian — decided once, before
     // this batch is judged (so it is judged by it), never secular (row 999). Row 309 (a batch can be the drift itself): never in the
     // tapped song's own first batch, whose lookups are cut short, nor while the seed's artist study runs, nor while its genre lookup failed and its genre is still unknown; and
     // undone above once the seed is proven secular. Every genre alike; it runs before every path of the gate, also where it stands down.
     fun decideStartFaith() {
         if (collection || anchor == null || requested != null || faithOverride != null || styleFree || st.startFaithDecided) return
         if (detected.christian || seedKnownSecularNow) return
-        // Each artist's latest verdict (a conflict now reads unknown); a batch of a queue the user left writes nothing.
+        // Review (row 309: a batch can be the drift itself): only the artists EARLIER batches brought decide, each judged now by what the
+        // stored sources say (lookups cut short in the first batch have had time to land; a conflict reads unknown). This batch's
+        // artists count from the next one; a batch of a queue the user left adds none.
+        val earlier = st.startFaithArtists.values.toList()
         st.writeFor(generation) {
             items.forEach { mi ->
-                val t = mi.trackText()
-                val key = ArtistStyleMemory.key(t.primary) ?: return@forEach
-                val faith = iad1tya.echo.music.reco.ArtistFaith.of(faithSources, christianTags, t.primary)
-                if (faith != null) st.startFaithVotes[key] = faith else st.startFaithVotes.remove(key)
+                val primary = mi.trackText().primary ?: return@forEach
+                val key = ArtistStyleMemory.key(primary) ?: return@forEach
+                st.startFaithArtists.putIfAbsent(key, primary)
             }
         }
         // Row 309 (Elvis Crespo: the seed's genre lookup failed and the account-steered radio was Christian): never while the seed's
@@ -769,8 +777,9 @@ internal suspend fun MusicService.exactStyleFilter(
         if (site == "playQueue" || st.seedStudy?.isActive == true ||
             (seedName != null && GenreLane.lookupGenre(genres, seedName) == null && (GenreCache.failedNow(seedName) || st.seedGenreRetry.get() != 0))
         ) return
-        val christianVotes = st.startFaithVotes.values.count { it }
-        val secularVotes = st.startFaithVotes.values.count { !it }
+        val votes = earlier.mapNotNull { iad1tya.echo.music.reco.ArtistFaith.of(faithSources, christianTags, it) }
+        val christianVotes = votes.count { it }
+        val secularVotes = votes.count { !it }
         if (christianVotes + secularVotes < SEED_FAITH_MIN_KNOWN || !faithKnownChristian(christianVotes, secularVotes)) return
         val decided = st.writeFor(generation) {
             if (st.startFaithDecided || st.faithOverride != null) return@writeFor false
@@ -961,7 +970,8 @@ internal suspend fun MusicService.exactStyleFilter(
         ))
     st.writeFor(generation) {
         // Owner 2026-12-17: a batch that started before the user's «No es cristiana» does not bring the faith back.
-        if (st.faithOverride == userFaith) {
+        // Review: nor one that read the Christian start before it was undone (the seed proven secular since).
+        if (st.faithOverride == userFaith && st.startFaithUndos == startFaithUndos) {
             if (faithOverride == false) st.faithSeen = false
             if (contextFaith) st.faithSeen = true
         }

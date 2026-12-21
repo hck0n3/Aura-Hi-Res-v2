@@ -65,7 +65,13 @@ class FaithRebuildQueueGuardTest {
         assertTrue(gate.contains(".let { if (faithOverride == null && requested == null && !collection && !seedKnownSecularNow && st.startFaith == true) it.copy(christian = true) else it }"))
         // Decided before the batch is judged, by distinct artists across batches.
         assertTrue(gate.indexOf("    decideStartFaith()\n    val target = ") > 0)
-        assertTrue(gate.contains("if (faith != null) st.startFaithVotes[key] = faith else st.startFaithVotes.remove(key)"))
+        // Only the artists earlier batches brought decide, each judged at decision time.
+        assertTrue(gate.contains("val earlier = st.startFaithArtists.values.toList()"))
+        assertTrue(gate.contains("st.startFaithArtists.putIfAbsent(key, primary)"))
+        assertTrue(gate.contains("val votes = earlier.mapNotNull { iad1tya.echo.music.reco.ArtistFaith.of(faithSources, christianTags, it) }"))
+        assertTrue(gate.indexOf("val earlier = st.startFaithArtists.values.toList()") < gate.indexOf("st.startFaithArtists.putIfAbsent(key, primary)"))
+        // A batch that read the start before it was undone does not bring the faith back.
+        assertTrue(gate.contains("if (st.faithOverride == userFaith && st.startFaithUndos == startFaithUndos) {"))
         assertTrue(gate.contains("if (christianVotes + secularVotes < SEED_FAITH_MIN_KNOWN || !faithKnownChristian(christianVotes, secularVotes)) return"))
         assertTrue(gate.contains("\"STYLE_GATE faith start decided christian=true artists=%d/%d\""))
         assertFalse(gate.contains("st.startFaith = false"))
