@@ -104,7 +104,9 @@ class GuestPauseTest {
         assertTrue(fgs.indexOf("pausedByPlaybackFailure = true") in 0 until fgs.indexOf("player.pause()"))
         assertTrue("any start clears it", service.contains("            deliberatePause = false\n            pausedByPlaybackFailure = false\n"))
         // The sleep timer is the user's choice and keeps holding the guest.
-        val sleep = service.substringAfter("private fun fireSleepTimer() {").substringBefore("Timber.tag(TAG).i(\"SLEEP_TIMER fired")
+        // Its pauses live in pauseEveryOutput(), shared with «¿Sigues escuchando?» (owner 2026-12-21), also the user's choice.
+        assertTrue(service.substringAfter("private fun fireSleepTimer() {").substringBefore("Timber.tag(TAG).i(\"SLEEP_TIMER fired").contains("pauseEveryOutput()"))
+        val sleep = service.substringAfter("private fun pauseEveryOutput() {").substringBefore("\n    }\n")
         assertFalse(sleep.contains("pausedByPlaybackFailure"))
     }
 }
