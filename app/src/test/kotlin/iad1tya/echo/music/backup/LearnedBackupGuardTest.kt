@@ -78,10 +78,13 @@ class LearnedBackupGuardTest {
         // Row 1691: what the audio models learned of each song and the songs his sound taste learned from.
         assertTrue(main("sound/SoundStore.kt").contains("const val FILE_NAME = \"sound_embeddings.bin\""))
         assertTrue(main("sound/SoundStore.kt").contains("const val TASTE_FILE = \"sound_taste_log.tsv\""))
+        // The transitions learn too: each song's tempo, beats, intro and ending, and where its music really ends.
+        assertTrue(main("playback/DjTrackFactsStore.kt").contains("const val FILE_NAME = \"dj_track_facts.tsv\""))
+        assertTrue(main("playback/TailSilenceHintStore.kt").contains("const val FILE_NAME = \"tail_silence_hints.tsv\""))
         assertEquals(
             listOf(
                 "quick_skip_log.tsv", "persistent_no_repeat.data", "same_song_twins.txt", "soft_like_log.tsv",
-                "sound_embeddings.bin", "sound_taste_log.tsv",
+                "sound_embeddings.bin", "sound_taste_log.tsv", "dj_track_facts.tsv", "tail_silence_hints.tsv",
             ),
             LearnedBackup.FILES,
         )
@@ -106,6 +109,8 @@ class LearnedBackupGuardTest {
         File(files, "soft_like_log.tsv").writeText("s\tUCa\tA\t1\tshare\n")
         File(files, "sound_embeddings.bin").writeBytes(ByteArray(64) { (it * 7).toByte() })
         File(files, "sound_taste_log.tsv").writeText("dQw4w9WgXcQ\tH\t1\n")
+        File(files, "dj_track_facts.tsv").writeText("dQw4w9WgXcQ\tdur=200000\tbpmA=120.0000\n")
+        File(files, "tail_silence_hints.tsv").writeText("dQw4w9WgXcQ\t3500\t200000\n")
         File(files, "guest_profile").mkdirs()
         File(files, "guest_profile/quick_skip_log.tsv").writeText("guest")
 
