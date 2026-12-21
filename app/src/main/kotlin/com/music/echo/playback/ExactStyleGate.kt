@@ -110,6 +110,9 @@ internal class ExactStyleState(private val currentGeneration: () -> Int = { 0 })
      */
     @Volatile var seedFaith: Boolean? = null
 
+    /** Row 1723 follow-up — the engine's last batch was judged without the style this queue was held to (relaxation level 2). */
+    @Volatile var styleLetGo = false
+
     /** Owner 2026-12-02 — a last source (continuation search, YouTube autoplay) fed this queue: its radio sources are spent. */
     @Volatile var fallbackLanded = false
 
@@ -770,6 +773,7 @@ internal suspend fun MusicService.exactStyleFilter(
     fun publishFence(fence: StyleContinuity.Fence) {
         if (!styleFree) st.writeFor(generation) { st.follow.value = st.follow.value?.copy(fence = fence) }
     }
+    if (languageOnly && !styleFree && !target.styles.isNullOrEmpty()) st.writeFor(generation) { st.styleLetGo = true }
     if (languageOnly && target.language == null && !target.christian &&
         target.neighbourFamilies.isEmpty() && st.lockedFamilies.isNullOrEmpty()
     ) {
