@@ -231,6 +231,114 @@ class AppleMusicArtistPageTest {
         assertEquals("not a lookup answer", seen, AppleMusicArtistPage.completeFromLookup(seen, setOf(AppleMusicArtistPage.Shelf.COMPILATIONS), "32940", "<html>"))
     }
 
+    // ── Owner 2026-12-21 («otro proveedor igual de completo que Apple Music»): a shelf past its See All page's 20 read whole from Apple's
+    // catalog (the shape of Apple Music API's «Get a Catalog Artist's Relationship View Directly by Name» example). ──
+
+    private fun viewPage(next: String?, vararg albums: Triple<String, String, String>): String =
+        """{"data":[""" + albums.joinToString(",") { (id, name, date) ->
+            """{"id":"$id","type":"albums","href":"/v1/catalog/us/albums/$id","attributes":{"name":"$name","artistName":"Other Artist",""" +
+                """"releaseDate":"$date","artwork":{"url":"https://is1-ssl.mzstatic.com/image/thumb/a/$id.jpg/{w}x{h}bb.jpg"}}}"""
+        } + "]" + (next?.let { ""","next":"$it"""" } ?: "") + "}"
+
+    @Test
+    fun `a catalog view page gives its albums in order and the next page, anything else is no answer`() {
+        val body = viewPage("/v1/catalog/us/artists/1/view/singles?offset=2", Triple("11", "Uno - Single", "2025-03-01"), Triple("12", "Dos - EP", "2019-01-01"))
+        val (albums, next) = requireNotNull(AppleMusicArtistPage.parseView(body, AppleMusicArtistPage.Shelf.SINGLES))
+        assertEquals(listOf("11", "12"), albums.map { it.appleId })
+        assertEquals("Uno - Single", albums[0].title)
+        assertEquals(2025, albums[0].year)
+        assertEquals("https://is1-ssl.mzstatic.com/image/thumb/a/11.jpg/600x600bb.jpg", AppleMusicArtistPage.artworkUrl(albums[0].artwork))
+        assertEquals("/v1/catalog/us/artists/1/view/singles?offset=2", next)
+        val guest = requireNotNull(AppleMusicArtistPage.parseView(body, AppleMusicArtistPage.Shelf.APPEARS_ON)).first[0]
+        assertEquals("Other Artist", guest.subtitle)
+        assertEquals(2025, guest.guestYear)
+        assertNull(AppleMusicArtistPage.parseView("""{"errors":[{"status":"401"}]}""", AppleMusicArtistPage.Shelf.SINGLES))
+        assertNull(AppleMusicArtistPage.parseView("<html>", AppleMusicArtistPage.Shelf.SINGLES))
+        assertNull("a next page off the catalog is not followed", AppleMusicArtistPage.parseView(viewPage("https://evil.example/x"), AppleMusicArtistPage.Shelf.SINGLES)?.second)
+    }
+
+    @Test
+    fun `a shelf past its See All page is read whole from Apple's catalog in Apple's order, and the iTunes lookup is not needed`() = kotlinx.coroutines.runBlocking {
+        val onPage = requireNotNull(AppleMusicArtistPage.parse(fixture("artist_michael_jackson_us.html")))
+            .copy(pageUrl = "https://music.apple.com/us/artist/michael-jackson-catalog/32940")
+        val seeAll = requireNotNull(AppleMusicArtistPage.parseSeeAll(fixture("see_all_compilations_michael_jackson_us.html")))
+        val known = seeAll.albums.map { Triple(it.appleId, it.title, "2020-01-01") }
+        val asked = ArrayList<String>()
+        val done = AppleMusicArtistPage.complete(
+            onPage,
+            null,
+            { url ->
+                when {
+                    url.endsWith("/full-albums") -> AppleMusicArtistPage.parseSeeAll(fixture("see_all_albums_michael_jackson_us.html"))
+                    url.endsWith("/compilation-albums") -> seeAll
+                    else -> AppleMusicArtistPage.SeeAllPage(emptyList(), emptyList(), false)
+                }
+            },
+            fetchView = { path ->
+                asked += path
+                when (path) {
+                    "/v1/catalog/us/artists/32940/view/compilation-albums" ->
+                        viewPage("/v1/catalog/us/artists/32940/view/compilation-albums?offset=11", Triple("900", "Newest", "2026-12-01"), *known.take(10).toTypedArray())
+                    "/v1/catalog/us/artists/32940/view/compilation-albums?offset=11" ->
+                        viewPage(null, *(known.drop(10) + Triple("901", "Oldest", "1990-01-01")).toTypedArray())
+                    else -> null
+                }
+            },
+        ) { _, _, _ -> asked += "lookup"; "{}" }
+        assertTrue(done.complete)
+        assertEquals("both pages of the view, never the iTunes lookup", 2, asked.size)
+        assertFalse("lookup" in asked)
+        assertEquals(listOf("900") + known.map { it.first } + "901", done.sections.compilations.map { it.appleId })
+    }
+
+    @Test
+    fun `an empty or short catalog answer is no whole shelf, and a view cut at the page cap keeps what it read`() = kotlinx.coroutines.runBlocking {
+        val onPage = requireNotNull(AppleMusicArtistPage.parse(fixture("artist_michael_jackson_us.html")))
+            .copy(pageUrl = "https://music.apple.com/us/artist/michael-jackson-empty-catalog/32940")
+        val done = AppleMusicArtistPage.complete(
+            onPage,
+            null,
+            { url ->
+                when {
+                    url.endsWith("/full-albums") -> AppleMusicArtistPage.parseSeeAll(fixture("see_all_albums_michael_jackson_us.html"))
+                    url.endsWith("/compilation-albums") -> AppleMusicArtistPage.parseSeeAll(fixture("see_all_compilations_michael_jackson_us.html"))
+                    else -> AppleMusicArtistPage.SeeAllPage(emptyList(), emptyList(), false)
+                }
+            },
+            fetchView = { viewPage(null) },
+        ) { _, _, _ -> fixture("itunes_lookup_albums_michael_jackson_us.json") }
+        assertEquals("the lookup still fills the shelf", 22, done.sections.compilations.size)
+        var n = 0
+        val (read, ended) = requireNotNull(
+            AppleMusicArtistPage.readView("/v1/catalog/us/artists/1/view/singles", AppleMusicArtistPage.Shelf.SINGLES) {
+                n++; viewPage("/v1/catalog/us/artists/1/view/singles?offset=$n", Triple("$n", "S$n", "2020-01-01"))
+            },
+        )
+        assertFalse(ended)
+        assertEquals(n, read.size)
+        assertNull(AppleMusicArtistPage.readView("/v1/catalog/us/artists/1/view/singles", AppleMusicArtistPage.Shelf.SINGLES) { null })
+    }
+
+    @Test
+    fun `when Apple's catalog does not answer, the iTunes lookup fills the shelf as before`() = kotlinx.coroutines.runBlocking {
+        val onPage = requireNotNull(AppleMusicArtistPage.parse(fixture("artist_michael_jackson_us.html")))
+            .copy(pageUrl = "https://music.apple.com/us/artist/michael-jackson-no-catalog/32940")
+        val done = AppleMusicArtistPage.complete(
+            onPage,
+            null,
+            { url ->
+                when {
+                    url.endsWith("/full-albums") -> AppleMusicArtistPage.parseSeeAll(fixture("see_all_albums_michael_jackson_us.html"))
+                    url.endsWith("/compilation-albums") -> AppleMusicArtistPage.parseSeeAll(fixture("see_all_compilations_michael_jackson_us.html"))
+                    else -> AppleMusicArtistPage.SeeAllPage(emptyList(), emptyList(), false)
+                }
+            },
+            fetchView = { null },
+        ) { _, _, _ -> fixture("itunes_lookup_albums_michael_jackson_us.json") }
+        assertTrue(done.complete)
+        assertEquals(22, done.sections.compilations.size)
+    }
+
     @Test
     fun `a retry asks again only what went unanswered, and the lookup once every See All page answered`() = kotlinx.coroutines.runBlocking {
         val onPage = requireNotNull(AppleMusicArtistPage.parse(fixture("artist_michael_jackson_us.html")))

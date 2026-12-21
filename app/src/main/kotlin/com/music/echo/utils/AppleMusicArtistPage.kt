@@ -786,7 +786,10 @@ object AppleMusicArtistPage {
      * shows, one request to Apple Music's public search page adds the artist's other editorial playlists ([parseSearchPlaylists]).
      */
     suspend fun complete(sections: Sections, previous: Completed? = null): Completed =
-        complete(sections, previous, { fetchSeeAll(it) }, { store, term -> fetchSearchPage(store, term) }) { artistId, store, recent ->
+        complete(
+            sections, previous, { fetchSeeAll(it) }, { store, term -> fetchSearchPage(store, term) },
+            { path -> iad1tya.echo.music.canvas.AppleMusicCatalog.get(path) },
+        ) { artistId, store, recent ->
             runCatching {
                 itunesTurn(urgent = true) { client.get("https://itunes.apple.com/lookup") {
                     parameter("id", artistId)
@@ -807,6 +810,7 @@ object AppleMusicArtistPage {
         previous: Completed?,
         fetchPage: suspend (String) -> SeeAllPage?,
         fetchSearch: suspend (store: String, term: String) -> String? = { _, _ -> "" },
+        fetchView: suspend (path: String) -> String? = { null },
         fetchLookup: suspend (artistId: String, store: String, recent: Boolean) -> String?,
     ): Completed {
         val page = sections.pageUrl ?: return Completed(sections, complete = true)
@@ -834,6 +838,32 @@ object AppleMusicArtistPage {
         }
         var lookupDone = previous?.lookupDone ?: false
         if (pending.isEmpty() && !lookupDone) {
+            // Owner 2026-12-21: a shelf past its «See All» page's 20 is read whole, in Apple's order, from Apple's catalog; only a shelf
+            // Apple's catalog did not answer is still filled from the iTunes lookup.
+            for (shelf in Shelf.entries) {
+                if (sections.lookupOnly || shelf == Shelf.PLAYLISTS || shelf !in overflowing) continue
+                val artistId = page.substringAfterLast('/')
+                val (whole, ended) = readView("/v1/catalog/${sections.store}/artists/$artistId/view/${shelf.view}", shelf, fetchView) ?: continue
+                val shown = when (shelf) {
+                    Shelf.ALBUMS -> out.studioAlbums
+                    Shelf.SINGLES -> out.singles
+                    Shelf.LIVE -> out.liveAlbums
+                    Shelf.COMPILATIONS -> out.compilations
+                    else -> out.appearsOn
+                }
+                // Review fix: an answer with no more than the «See All» page already gave is no whole shelf (the lookup still fills it).
+                if (whole.size <= shown.size) continue
+                // Review fix: a shelf Apple still had more of after the last page read keeps what was read and still takes the lookup.
+                if (ended) overflowing.remove(shelf)
+                out = when (shelf) {
+                    Shelf.ALBUMS -> out.copy(studioAlbums = withSeeAll(out.studioAlbums, whole) { it.appleId })
+                    Shelf.SINGLES -> out.copy(singles = withSeeAll(out.singles, whole) { it.appleId })
+                    Shelf.LIVE -> out.copy(liveAlbums = withSeeAll(out.liveAlbums, whole) { it.appleId })
+                    Shelf.COMPILATIONS -> out.copy(compilations = withSeeAll(out.compilations, whole) { it.appleId })
+                    Shelf.APPEARS_ON -> out.copy(appearsOn = withSeeAll(out.appearsOn, whole) { it.appleId })
+                    Shelf.PLAYLISTS -> out
+                }
+            }
             if (overflowing.none { it != Shelf.PLAYLISTS }) {
                 lookupDone = true
             } else {
@@ -873,6 +903,52 @@ object AppleMusicArtistPage {
         }
         return Completed(out, answered, pending, overflowing, lookupDone, searchDone)
     }
+
+    /** Pages of one artist view read at most ([readView]): far past any discography Apple's «See All» pages were seen to cut. */
+    private const val MAX_VIEW_PAGES = 50
+
+    /**
+     * Owner 2026-12-21: one artist view of Apple's catalog ([first]: its path), page after page by Apple's own `next`, in Apple's order,
+     * and whether it was read to its end (false: Apple still had more after [MAX_VIEW_PAGES]); null when a page went unanswered or was
+     * not a catalog answer.
+     */
+    internal suspend fun readView(first: String, shelf: Shelf, fetch: suspend (String) -> String?): Pair<List<Album>, Boolean>? {
+        val albums = ArrayList<Album>()
+        var path: String? = first
+        repeat(MAX_VIEW_PAGES) {
+            val current = path ?: return albums.distinctBy { it.appleId } to true
+            val (items, next) = parseView(fetch(current) ?: return null, shelf) ?: return null
+            albums += items
+            path = next
+        }
+        return albums.distinctBy { it.appleId } to (path == null)
+    }
+
+    /**
+     * One page of an artist view of Apple's catalog (`{"data":[{"id","type":"albums","attributes":{"name","artistName","releaseDate",
+     * "artwork":{"url"}}}],"next":"/v1/…?offset=…"}`, Apple Music API «Get a Catalog Artist's Relationship View Directly by Name»): its
+     * albums and the path of the next page; null for anything else. An «Aparece en» album's subtitle is its artist line (as on Apple's
+     * shelf, with its year as [Album.guestYear]); another's, its year.
+     */
+    internal fun parseView(body: String, shelf: Shelf): Pair<List<Album>, String?>? = runCatching {
+        val root = json.parseToJsonElement(body.trim()).obj() ?: return@runCatching null
+        val data = root["data"].arr() ?: return@runCatching null
+        val albums = data.mapNotNull { item ->
+            val o = item.obj() ?: return@mapNotNull null
+            if (o["type"].str() != "albums") return@mapNotNull null
+            val id = o["id"].str() ?: return@mapNotNull null
+            val attributes = o["attributes"].obj() ?: return@mapNotNull null
+            val title = attributes["name"].str()?.trim() ?: return@mapNotNull null
+            val year = attributes["releaseDate"].str()?.take(4)?.takeIf { it.length == 4 && it.all(Char::isDigit) }
+            val artwork = attributes["artwork"].obj()?.get("url").str()
+            if (shelf == Shelf.APPEARS_ON) {
+                Album(id, title, attributes["artistName"].str()?.trim(), artwork, year?.toIntOrNull())
+            } else {
+                Album(id, title, year, artwork)
+            }
+        }
+        albums to root["next"].str()?.takeIf { it.startsWith("/v1/catalog/") }
+    }.getOrNull()
 
     /** One «See All» page; null when the network failed, an empty page when Apple has none at that address. */
     private suspend fun fetchSeeAll(url: String): SeeAllPage? {
