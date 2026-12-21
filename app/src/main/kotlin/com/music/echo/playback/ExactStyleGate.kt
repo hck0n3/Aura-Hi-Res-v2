@@ -663,7 +663,7 @@ internal suspend fun MusicService.exactStyleFilter(
         laneMixed = titleLanguage == null && contextLanguage.mixed
         trackFamilies = poolTexts.mapIndexed { i, t -> familyFor(t, trackStyles[i]) }
         ownArtists = poolTexts.flatMap { it.artists }.map { it.trim().lowercase() }.toHashSet()
-        seedArtists = pool.mapNotNull { it.artists.firstOrNull() }
+        seedArtists = pool.mapNotNull { it.artists.firstOrNull()?.let(ownFileSeeds::withChannel) }
             .filter { !it.id.isNullOrBlank() }
             .groupBy { it.name.trim().lowercase() }
             .entries.sortedByDescending { it.value.size }
@@ -679,7 +679,7 @@ internal suspend fun MusicService.exactStyleFilter(
         )
         trackFamilies = listOf(familyFor(t, styleOf(t)))
         ownArtists = t.artists.map { it.trim().lowercase() }.toHashSet()
-        seedArtists = anchor.artists.filter { !it.id.isNullOrBlank() }.take(LANE_FILL_SEED_ARTISTS).map { it.name to it.id }
+        seedArtists = anchor.artists.map(ownFileSeeds::withChannel).filter { !it.id.isNullOrBlank() }.take(LANE_FILL_SEED_ARTISTS).map { it.name to it.id }
     } else {
         return@withContext null
     }

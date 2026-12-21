@@ -345,12 +345,17 @@ fun MusicService.startRadioSeamlessly(
         // of getting real infinite radio. So look the current song up on YouTube by "title artist" and seed
         // from that match. Runs on IO (network). Null → no YouTube identity found → skip radio, fall through
         // to the replay last-resort. (Kept off the player thread; only addMediaItems below runs on Main.)
+        // The user's own files (cloud or phone): only the SAME song on YouTube is a seed ([OwnFileSeeds]). Looked up once per batch,
+        // again only when a search failed; a Home mood seeds from itself, so then only if it falls back to the collection.
+        var ownSeedsPending = activeMoodParams != null || !prepareOwnFileSeeds(currentMediaMetadata, seedGeneration)
+        var ownSeedsRetry = activeMoodParams != null
+        if (queueGeneration != seedGeneration) return@launch
         val seedVideoId: String? = withContext(Dispatchers.IO) {
             if (!currentMediaId.isLocalMediaId() &&
                 !currentMediaId.startsWith("http", ignoreCase = true)
             ) {
                 currentMediaId
-            } else if (currentMediaId.isLocalMediaId() && lookUpOwnFileSeed(currentMediaMetadata) && radioSeedIdOf(currentMediaId) != null) {
+            } else if (currentMediaId.isLocalMediaId()) {
                 radioSeedIdOf(currentMediaId)
             } else {
                 val artistText = currentMediaMetadata.artists.joinToString(" ") { it.name }
@@ -928,9 +933,9 @@ fun MusicService.startRadioSeamlessly(
             }
             val collectionSeeds = radioSeedPool.mapNotNull { radioSeedIdOf(it.id) }
             // Owner 2026-12-21 (the infinite queue after a cloud folder): with one song of the user's own files found, or none, the seed is
-            // that one or the song playing while it is one of them, never a song the queue added (row 344).
-            if (inCollection() && collectionSeeds.size <= 1 && radioSeedPool.any { it.id.isLocalMediaId() }) {
-                return collectionSeeds.firstOrNull() ?: seedVideoId.takeIf { radioSeedPool.any { it.id == currentMediaId } }
+            // that one or nothing, never a song the queue added (row 344).
+            if (radioAnchorId == null && collectionSeeds.size <= 1 && radioSeedPool.any { it.id.isLocalMediaId() }) {
+                return collectionSeeds.firstOrNull()
             }
             return iad1tya.echo.music.reco.CollectionContinuation.fallbackSeed(
                 // Row 1410 (owner 2026-12-16: «se me desvía por ratos»): outside a collection the fallback seed is a song the user KEPT
@@ -1070,7 +1075,12 @@ fun MusicService.startRadioSeamlessly(
             // Owner 2026-12-21 («Aura primero, YouTube rellena»): after an album or a list too, Aura proposes first.
             weaveOwn = true
             // The user's own files (cloud or phone) get their seeds here, for this source and the two after it.
-            if (!prepareOwnFileSeeds(seedGeneration)) sourceFailed = true
+            if (ownSeedsPending) {
+                if (ownSeedsRetry) ownSeedsPending = !prepareOwnFileSeeds(currentMediaMetadata, seedGeneration)
+                ownSeedsRetry = true
+                if (ownSeedsPending) sourceFailed = true
+                if (queueGeneration != seedGeneration) return@runCatching false
+            }
             if (radioSeedPool.size <= 1) return@runCatching false
             // Genre-aware continuation: this IS the context's own continuation — steer its batches
             // toward the context profile (no-op while the profile is null/inactive).
@@ -1393,6 +1403,8 @@ fun MusicService.startRadioSeamlessly(
         var radioSeed = iad1tya.echo.music.reco.SessionStyle.driftProofSeed(
             seedVideoId, exactStyle.keptSeeds, listOfNotNull(radioAnchorId) + contextSeedHistory,
         )
+        // Nothing sure was found for the user's own file: the guess is for this very last source only, and its songs pass the gate too.
+        if (radioSeed == null) radioSeed = ownFileSeeds.guesses[currentMediaId]
         var radioQueue = radioSeed?.let { YouTubeQueue(endpoint = WatchEndpoint(videoId = it), automaticRadio = true) }
         val radioPages = ArrayList<List<MediaItem>>()
         suspend fun radioPage(n: Int): List<MediaItem>? {

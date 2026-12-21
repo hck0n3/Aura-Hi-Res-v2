@@ -7161,8 +7161,8 @@ class MusicService :
             // those are already a single-song radio and must keep last-song seeding. Reassigned every playQueue.
             // Owner 2026-12-21: the smart mix's continuation follows the whole list it was cut from ([Queue.sourceItems]).
             radioSeedPool = if (queue is iad1tya.echo.music.playback.queues.YouTubeQueue) emptyList()
-                else if (sourceItems.isEmpty()) initialStatus.items.mapNotNull { it.metadata }
-                else (sourceItems + initialStatus.items).mapNotNull { it.metadata }.distinctBy { it.id }
+                else if (sourceItems.isEmpty()) ownFilesNamed(initialStatus.items.mapNotNull { it.metadata })
+                else ownFilesNamed((sourceItems + initialStatus.items).mapNotNull { it.metadata }.distinctBy { it.id })
             // Row 345b — the collection's own NAME ("Cumbias cristianas") is the clearest style signal it has.
             radioSeedTitle = if (queue is iad1tya.echo.music.playback.queues.YouTubeQueue) null else initialStatus.title
             // A tapped song's radio is the infinite queue's first batch (row 311): its songs are queue picks too.
@@ -9361,7 +9361,7 @@ class MusicService :
         addToQueue(items)
         if (radioSeedPool.isNotEmpty()) {
             val existingIds = radioSeedPool.mapTo(HashSet()) { it.id }
-            radioSeedPool = radioSeedPool + items.mapNotNull { it.metadata }.filter { it.id !in existingIds }
+            radioSeedPool = radioSeedPool + ownFilesNamed(items.mapNotNull { it.metadata }.filter { it.id !in existingIds })
         }
         smartMixCoverageJob?.cancel()
         contextCoverageSize += items.size
@@ -10186,8 +10186,9 @@ class MusicService :
                 // become the radio seed pool, so the continuation after this queue draws from the WHOLE
                 // collection the user chose — not from the last song alone, and never from the previous
                 // in-app queue (adoptExternalQueue cleared that). Bounded by the timeline size itself.
-                radioSeedPool = (0 until player.mediaItemCount)
-                    .mapNotNull { i -> runCatching { player.getMediaItemAt(i).metadata }.getOrNull() }
+                radioSeedPool = ownFilesNamed(
+                    (0 until player.mediaItemCount).mapNotNull { i -> runCatching { player.getMediaItemAt(i).metadata }.getOrNull() },
+                )
                 // Owner 2026-12-17 (car: a 18,716-song list took seconds to land): adoptDirectQueue already recorded these
                 // very items (same ids, same order: media3 sets the list onSetMediaItems returned); only another list is recorded.
                 val remembered = externalRememberedItems
