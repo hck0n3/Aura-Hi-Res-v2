@@ -171,9 +171,59 @@ internal class DjStylePicker(private val random: kotlin.random.Random = kotlin.r
         return pick
     }
 
+    /**
+     * What the picker remembers, as one line, so a restart of the app does not wipe it: the last [HISTORY] styles and how
+     * many transitions ago each style and the last showy one were used (the cooldowns). The rapid-skip clock is not kept.
+     */
+    fun encode(): String {
+        val hist = history.joinToString(",") { it.log }
+        val ago = lastAt.entries.filter { count - it.value < MEMORY_AGO_CAP }.joinToString(",") { "${it.key.log}:${count - it.value}" }
+        val show = (count - lastShowAt).coerceAtMost(MEMORY_AGO_CAP)
+        return "v=1\thist=$hist\tago=$ago\tshow=$show"
+    }
+
+    /**
+     * Takes back a memory saved by [encode], only before this picker chose anything (what it chose since wins). Unknown
+     * style names and malformed parts are skipped. Returns true when something was taken.
+     */
+    fun restore(text: String): Boolean {
+        if (count != 0 || history.isNotEmpty()) return false
+        val byLog = DjOutStyle.values().associateBy { it.log }
+        var taken = false
+        for (field in text.trim().split('\t')) {
+            val key = field.substringBefore('=', "")
+            val value = field.substringAfter('=', "")
+            when (key) {
+                "hist" -> value.split(',').mapNotNull { byLog[it] }.takeLast(HISTORY).forEach {
+                    history.addLast(it)
+                    taken = true
+                }
+                "ago" -> value.split(',').forEach { part ->
+                    val style = byLog[part.substringBefore(':')]
+                    val ago = part.substringAfter(':', "").toIntOrNull()
+                    if (style != null && ago != null && ago in 1 until MEMORY_AGO_CAP) {
+                        lastAt[style] = -ago
+                        taken = true
+                    }
+                }
+                "show" -> value.toIntOrNull()?.takeIf { it in 1 until MEMORY_AGO_CAP }?.let {
+                    lastShowAt = -it
+                    taken = true
+                }
+            }
+        }
+        return taken
+    }
+
     companion object {
         val TIER_WEIGHT = mapOf(Tier.BASE to 1.5, Tier.ACCENT to 1.5, Tier.SHOW to 0.6) // row 1602: base ~half, showy ~1 in 6
         const val HISTORY = 6
+
+        /** Saved distances past this mean «long ago» (every cooldown is far shorter). */
+        const val MEMORY_AGO_CAP = 1_000
+
+        /** Where [encode] is kept, in the app's files dir. */
+        const val MEMORY_FILE = "dj_style_memory.txt"
         const val RECENT_NEAR = 3
         const val RECENT_NEAR_FACTOR = 0.2
         const val RECENT_FAR_FACTOR = 0.5

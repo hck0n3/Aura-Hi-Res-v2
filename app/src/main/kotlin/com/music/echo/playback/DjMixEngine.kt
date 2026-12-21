@@ -143,6 +143,27 @@ internal fun MusicService.djMixEnsureLoaded() {
             if (!djMix.facts.containsKey(id)) djMix.facts[id] = f
         }
         djMix.factsLoaded = true
+        // The last effects used survive a restart, so the first transitions of a new session do not repeat them.
+        val memory = withContext(Dispatchers.IO) {
+            runCatching { filesDir.resolve(DjStylePicker.MEMORY_FILE).takeIf { it.isFile }?.readText() }.getOrNull()
+        }
+        memory?.let { djMix.styles.restore(it) }
+    }
+}
+
+/** Keeps what [DjMixState.styles] remembers after each pick (one short line, single-lane writer). */
+private fun MusicService.djMixSaveStyles() {
+    val text = djMix.styles.encode()
+    val file = filesDir.resolve(DjStylePicker.MEMORY_FILE)
+    scope.launch(djMix.writeDispatcher) {
+        runCatching {
+            val tmp = java.io.File(file.parentFile, file.name + ".tmp")
+            tmp.writeText(text)
+            if (!tmp.renameTo(file)) {
+                file.delete()
+                tmp.renameTo(file)
+            }
+        }.onFailure { Timber.tag(TAG).d(it, "dj style memory not saved (non-fatal)") }
     }
 }
 
@@ -462,6 +483,7 @@ internal fun MusicService.djMixOnFadeStart(djOn: Boolean): DjFadePlan {
         loopRollPossible = rollMs >= 0.0,
         energetic = outCls == DjGenreTable.GenreClass.ENERGETIC,
     )
+    djMixSaveStyles()
     val echoMs = if (style.echo) DjMixPlanning.echoDelayMs(bpm = (outFacts?.bpmZ ?: 0.0).toFloat()) else 0 // row 1474: on its tempo
     traceCrossfade(
         "dj-mix",
@@ -513,6 +535,7 @@ internal fun MusicService.djMixManualFadePlan(djOn: Boolean, tailReached: Boolea
         loopRollPossible = false,
         energetic = outCls == DjGenreTable.GenreClass.ENERGETIC,
     )
+    djMixSaveStyles()
     val echoMs = if (style.echo) DjMixPlanning.echoDelayMs(bpm = (outFacts?.bpmZ ?: 0.0).toFloat()) else 0
     traceCrossfade(
         "manual-dj-mix",
