@@ -1519,6 +1519,10 @@ Sale al tocar «Descargando» o «Eliminar descarga» en cualquier menú, cabece
 | `UI.LOCAL.SCAN_SETTINGS_EMBEDDED` | Ajustes del escaneo (música local, en Biblioteca) |
 | `UI.LOCAL.DOWNLOADED` | «Descargado» (música local) |
 | `UI.LOCAL.CACHED` | «En caché» (música local) |
+| `UI.LOCK_LYRICS.UNLOCK` | «Desbloquear» en la letra sobre la pantalla de bloqueo |
+| `UI.LOCK_LYRICS.PREVIOUS` | Anterior (letra sobre la pantalla de bloqueo) |
+| `UI.LOCK_LYRICS.PLAY_PAUSE` | Reproducir / pausar (letra sobre la pantalla de bloqueo) |
+| `UI.LOCK_LYRICS.NEXT` | Siguiente (letra sobre la pantalla de bloqueo) |
 | `UI.PLR.CHAPTERS` | Línea del capítulo sobre la barra del reproductor (abre la lista) |
 | `UI.PLR.CHAPTERS_CLOSE` | «Aceptar» en la lista de capítulos |
 | `UI.PLR.CHAPTER_SEEK` | Saltar a un capítulo de la lista |

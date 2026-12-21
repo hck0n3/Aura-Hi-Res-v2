@@ -1305,4 +1305,9 @@
     <string name="local_folders">Folders</string>
     <string name="local_folders_empty">No folders with songs yet. Scan your device from Local.</string>
     <string name="chapters">Chapters</string>
+    <string name="lock_screen_lyrics">Lyrics on the lock screen</string>
+    <string name="lock_screen_lyrics_desc">When the screen turns on while music plays, the synced lyrics show over the lock screen with the controls. Only songs with synced lyrics.</string>
+    <string name="lock_screen_lyrics_needs_permission">Missing the «Display over other apps» permission: tap to grant it.</string>
+    <string name="lock_screen_lyrics_none">This song has no synced lyrics</string>
+    <string name="lock_screen_lyrics_unlock">Unlock</string>
 </resources>

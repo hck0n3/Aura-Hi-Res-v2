@@ -2533,6 +2533,32 @@ class MusicService :
     // so screen-off Wi‑Fi/CPU sleep does not stall audio on aggressive OEMs of every brand.
     private val playbackKeepAlive by lazy { PlaybackKeepAlive(this) }
 
+    // Owner 2026-12-21: «Letra en la pantalla de bloqueo» (LockScreenLyricsKey), mirrored in onCreate. Main thread.
+    private var lockScreenLyricsHint = false
+
+    /** Owner 2026-12-21: as the screen goes off, the synced-lyrics page that will show over the lock screen. */
+    private fun openLockScreenLyricsIfWanted() {
+        if (!lockScreenLyricsHint || !::player.isInitialized || !player.isPlaying) return
+        if (!android.provider.Settings.canDrawOverlays(this)) return
+        val id = currentMediaMetadata.value?.id ?: return
+        scope.launch {
+            val text = withContext(Dispatchers.IO) { runCatching { database.lyrics(id).first()?.lyrics }.getOrNull() }
+            val opens = iad1tya.echo.music.lockscreen.LockScreenLyricsRules.opens(
+                switchOn = lockScreenLyricsHint,
+                canShowOverLockScreen = true,
+                isPlaying = player.isPlaying,
+                synced = iad1tya.echo.music.lockscreen.LockScreenLyricsRules.isSynced(text),
+            )
+            if (!opens || currentMediaMetadata.value?.id != id) return@launch
+            runCatching {
+                startActivity(
+                    Intent(this@MusicService, iad1tya.echo.music.lockscreen.LockScreenLyricsActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS),
+                )
+            }.onFailure { Timber.tag(TAG).w("LOCK_LYRICS open refused: %s", it.javaClass.simpleName) }
+        }
+    }
+
     private val screenStateReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
@@ -2557,6 +2583,7 @@ class MusicService :
                             discordRpc?.closeRPC()
                         }
                     }
+                    openLockScreenLyricsIfWanted()
                 }
                 Intent.ACTION_SCREEN_ON -> {
                     iad1tya.echo.music.utils.PowerTimeline.log(
@@ -3807,6 +3834,9 @@ class MusicService :
             updateNotification()
             updateWidgetUI(player.isPlaying)
         }
+
+        dataStore.data.map { it[iad1tya.echo.music.constants.LockScreenLyricsKey] ?: false }.distinctUntilChanged()
+            .collect(scope) { lockScreenLyricsHint = it }
 
         // Owner 2026-12-21: a podcast show plays at the speed it was last listened at; music gets its own speed back.
         currentMediaMetadata.distinctUntilChangedBy { it?.id }.collect(scope) { meta ->

@@ -7797,3 +7797,8 @@ abre la fila «Pedir música» de Inicio B (fila 1123).
 
 - **Línea del capítulo** (icono de lista + «Nombre del capítulo · 3/12») justo encima de la barra de progreso del reproductor Aura. Solo sale en canciones del catálogo de 10 min o más que traen capítulos en YouTube; en las demás no ocupa sitio. Se pregunta una vez por canción.
 - Al tocarla, ventana **«Capítulos»** con cada capítulo (minuto de inicio y nombre, el que suena en negrita); tocar uno salta a él (no como invitado de Escuchar juntos). «Aceptar» la cierra.
+
+## Anexo 2026-12-21: letra sincronizada en la pantalla de bloqueo — orden del dueño (no se quitó ni se ocultó nada)
+
+- **Ajustes ▸ Apariencia ▸ Letra: «Letra en la pantalla de bloqueo»** (interruptor, apagado de fábrica), tras «Efecto de brillo». Al encenderlo sin el permiso «Mostrar sobre otras apps», abre el ajuste de Android para darlo; mientras falte, la descripción lo dice y tocar la fila vuelve a abrirlo.
+- **Pantalla de letra sobre el bloqueo** (`lockscreen/LockScreenLyricsActivity.kt`): se prepara al apagarse la pantalla si suena música con letra sincronizada; al encenderla se ve sobre el bloqueo: portada atenuada de fondo, título y artista, la línea que suena grande y en blanco con la anterior y las dos siguientes atenuadas, Anterior / Reproducir-Pausar / Siguiente y «Desbloquear». Se cierra sola al desbloquear el móvil. Si la canción siguiente no tiene letra sincronizada: «Esta canción no tiene letra sincronizada».
