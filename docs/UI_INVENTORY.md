@@ -2884,7 +2884,7 @@ Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/SettingsScreen.
 |---|---|---|---|---|---|
 | Buscar (campo de búsqueda de ajustes) | Ajustes | SettingsScreen.kt:131 | acción secundaria | ocasional | siempre |
 | Borrar búsqueda (icono X) | Ajustes | SettingsScreen.kt:144 | acción secundaria | ocasional | solo si `searchQuery.isNotEmpty()` |
-| Suscripción Pro (hardcoded) — desc. «Suscríbete o ingresa tu clave de licencia» (hardcoded) | Ajustes | SettingsScreen.kt:161 | navegación | rara | solo si `BuildConfig.REQUIRE_SUBSCRIPTION && subState != SUBSCRIPTION_ACTIVE` |
+| Suscripción Pro (hardcoded) — desc. «Directo al pago: 4 planes, de US$3.74 al mes a US$24 al año, + impuestos. Se renueva sola, sin reembolsos» (fila 1921; antes «Suscríbete o ingresa tu clave de licencia») | Ajustes | SettingsScreen.kt:161 | navegación | rara | solo si `BuildConfig.REQUIRE_SUBSCRIPTION && subState != SUBSCRIPTION_ACTIVE` |
 | Cuentas (hardcoded) | Ajustes | SettingsScreen.kt:171 | navegación | ocasional | siempre |
 | Scrobbling — desc. «Last.fm & ListenBrainz» (hardcoded) | Ajustes | SettingsScreen.kt:179 | navegación | ocasional | siempre |
 | Apariencia | Ajustes | SettingsScreen.kt:189 | navegación | ocasional | siempre |
