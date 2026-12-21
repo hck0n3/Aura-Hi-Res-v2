@@ -83,6 +83,12 @@ internal class DjMixState {
 
     /** Row 1474: the beat-matched blend planned for the coming transition, or null. */
     var beatPlan: BeatPlan? = null
+
+    /**
+     * Owner 2026-12-21: how much earlier [djMixAlignedDelayMs] may start the coming blend to land on a phrase, set by
+     * scheduleCrossfade right before it calls it and read once (0 = bar alignment only).
+     */
+    var phraseRoomMs: Long = 0L
     var tempoJob: Job? = null
 
     /** Row 1474: the tempo the beat match last set on a player (null = it owns none): never taken for the user's. */
@@ -133,7 +139,7 @@ internal fun MusicService.djAnalysisAllowed(): Boolean {
 internal fun MusicService.djMixEnsureLoaded() {
     if (djMix.factsLoadStarted) return
     djMix.factsLoadStarted = true
-    val file = filesDir.resolve(DjTrackFactsStore.FILE_NAME)
+    val file = iad1tya.echo.music.utils.GuestProfile.dir(filesDir).resolve(DjTrackFactsStore.FILE_NAME)
     scope.launch {
         val saved = withContext(Dispatchers.IO) {
             runCatching { DjTrackFactsStore.read(file) }.getOrDefault(emptyMap())
@@ -143,6 +149,27 @@ internal fun MusicService.djMixEnsureLoaded() {
             if (!djMix.facts.containsKey(id)) djMix.facts[id] = f
         }
         djMix.factsLoaded = true
+        // The last effects used survive a restart, so the first transitions of a new session do not repeat them.
+        val memory = withContext(Dispatchers.IO) {
+            runCatching { iad1tya.echo.music.utils.GuestProfile.dir(filesDir).resolve(DjStylePicker.MEMORY_FILE).takeIf { it.isFile }?.readText() }.getOrNull()
+        }
+        memory?.let { djMix.styles.restore(it) }
+    }
+}
+
+/** Keeps what [DjMixState.styles] remembers after each pick (one short line, single-lane writer). */
+private fun MusicService.djMixSaveStyles() {
+    val text = djMix.styles.encode()
+    val file = iad1tya.echo.music.utils.GuestProfile.dir(filesDir).resolve(DjStylePicker.MEMORY_FILE)
+    scope.launch(djMix.writeDispatcher) {
+        runCatching {
+            val tmp = java.io.File(file.parentFile, file.name + ".tmp")
+            tmp.writeText(text)
+            if (!tmp.renameTo(file)) {
+                file.delete()
+                tmp.renameTo(file)
+            }
+        }.onFailure { Timber.tag(TAG).d(it, "dj style memory not saved (non-fatal)") }
     }
 }
 
@@ -150,7 +177,7 @@ private fun MusicService.djMixPut(id: String, f: DjTrackFactsStore.Facts) {
     if (djMix.facts.put(id, f) == f) return
     if (!djMix.factsLoaded) return // never over the saved file before it is read
     val snapshot = LinkedHashMap(djMix.facts)
-    val file = filesDir.resolve(DjTrackFactsStore.FILE_NAME)
+    val file = iad1tya.echo.music.utils.GuestProfile.dir(filesDir).resolve(DjTrackFactsStore.FILE_NAME)
     scope.launch(djMix.writeDispatcher) {
         runCatching { DjTrackFactsStore.write(file, snapshot) }
             .onFailure { Timber.tag(TAG).d(it, "dj track facts not saved (non-fatal)") }
@@ -454,6 +481,16 @@ internal fun MusicService.djMixOnFadeStart(djOn: Boolean): DjFadePlan {
     val outCls = djMixGenreOf(outId)
     val inCls = djMixGenreOf(inId)
     val rollMs = djMixLoopRollStartMs(outFacts, crossfadeDuration.toLong())
+    // Owner 2026-12-21: how the two beats meet — matched only as djMixStartTempo will run it: the plan of this pair, arrived on
+    // time, and the incoming player really at the planned tempo (a preload made before the plan, or refused by it, is not).
+    val pair = DjPairFit.of(
+        beatMatched = djMix.beatPlan?.let { plan ->
+            plan.outId == outId && plan.inId == inId &&
+                (plan.ratio == 1.0 || djMix.tempoOwned?.let { player.playbackParameters == it } == true)
+        } == true && djMix.swapVia == "preloaded",
+        bpmOut = outFacts?.bpmZ,
+        bpmIn = inId?.let { djMix.facts[it] }?.bpmA,
+    )
     val style = djMix.styles.next(
         eligible = DjGenreTable.eligible(outCls, inCls),
         hardEnding = hard,
@@ -461,11 +498,13 @@ internal fun MusicService.djMixOnFadeStart(djOn: Boolean): DjFadePlan {
         nowMs = android.os.SystemClock.elapsedRealtime(),
         loopRollPossible = rollMs >= 0.0,
         energetic = outCls == DjGenreTable.GenreClass.ENERGETIC,
+        pair = pair,
     )
+    djMixSaveStyles()
     val echoMs = if (style.echo) DjMixPlanning.echoDelayMs(bpm = (outFacts?.bpmZ ?: 0.0).toFloat()) else 0 // row 1474: on its tempo
     traceCrossfade(
         "dj-mix",
-        "in=$inId bassSwap=1 trimDb=$trimDb echoOut=${if (hard) 1 else 0} echoMs=$echoMs style=${style.log} fam=${outCls.log}+${inCls.log}",
+        "in=$inId bassSwap=1 trimDb=$trimDb echoOut=${if (hard) 1 else 0} echoMs=$echoMs style=${style.log} fam=${outCls.log}+${inCls.log} pair=${pair.log}",
         id = outId ?: "?",
     )
     djMixStartTempo(outId, inId) // row 1474
@@ -505,6 +544,8 @@ internal fun MusicService.djMixManualFadePlan(djOn: Boolean, tailReached: Boolea
     // manual change is rarely on the outgoing grid's last beats); the echo of an abrupt ending only when the fade reaches it.
     val outCls = djMixGenreOf(outId)
     val inCls = djMixGenreOf(inId)
+    // Owner 2026-12-21: a manual change is never beat-matched; two steady tempos then clash.
+    val pair = DjPairFit.of(beatMatched = false, bpmOut = outFacts?.bpmZ, bpmIn = inId?.let { djMix.facts[it] }?.bpmA)
     val style = djMix.styles.next(
         eligible = DjGenreTable.eligible(outCls, inCls),
         hardEnding = hard,
@@ -512,12 +553,14 @@ internal fun MusicService.djMixManualFadePlan(djOn: Boolean, tailReached: Boolea
         nowMs = android.os.SystemClock.elapsedRealtime(),
         loopRollPossible = false,
         energetic = outCls == DjGenreTable.GenreClass.ENERGETIC,
+        pair = pair,
     )
+    djMixSaveStyles()
     val echoMs = if (style.echo) DjMixPlanning.echoDelayMs(bpm = (outFacts?.bpmZ ?: 0.0).toFloat()) else 0
     traceCrossfade(
         "manual-dj-mix",
         "in=$inId bassSwap=1 trimDb=$trimDb echoOut=${if (hard) 1 else 0} echoMs=$echoMs tail=${if (tailReached) 1 else 0} " +
-            "style=${style.log} fam=${outCls.log}+${inCls.log}",
+            "style=${style.log} fam=${outCls.log}+${inCls.log} pair=${pair.log}",
         id = outId ?: "?",
     )
     return DjFadePlan(incomingTrimDb = trimDb, echoDelayMs = echoMs, style = style)
@@ -530,6 +573,9 @@ internal fun MusicService.djMixManualFadePlan(djOn: Boolean, tailReached: Boolea
  * Fidelidad»), and the phone is not saving battery or hot (Sonic costs CPU). Otherwise [delayMs] as it was and no plan.
  */
 internal fun MusicService.djMixAlignedDelayMs(delayMs: Long): Long {
+    // Owner 2026-12-21: the room scheduleCrossfade gave for a phrase start, for this call only (the recheck path gives none).
+    val phraseRoomMs = djMix.phraseRoomMs
+    djMix.phraseRoomMs = 0L
     if (isCrossfading) return delayMs // the plan of the blend under way stays; the next one is made after it
     djMix.beatPlan = null
     if (!djMixActive() || delayMs < MIN_ALIGN_DELAY_MS) return delayMs
@@ -570,6 +616,24 @@ internal fun MusicService.djMixAlignedDelayMs(delayMs: Long): Long {
     )
     if (delayMs + shift < 0.0) shift += align
     if (t0 + shift > dur - MIN_ALIGN_DELAY_MS) return delayMs
+    // Owner 2026-12-21 («Pareja + frases»): on a phrase start when both bars are known and it is at most half a phrase earlier.
+    // Phrases are counted from the song's last downbeat at or before its measured music end (the grid's own last point can
+    // fall in a silent or quiet tail); without that end, or for a song known to be soft (row 1586: its farewell stays whole),
+    // the bar alone.
+    val phraseAnchor = if (!bars || out.relTailMs < 0L || djMixGenreOf(outId) == DjGenreTable.GenreClass.SOFT) -1.0
+    else DjBeatPlanning.lastGridPointAtOrBefore(outAnchor, 4 * outBeat, (dur - out.relTailMs).toDouble())
+    val phraseEarly = if (phraseAnchor < 0.0) 0L else DjBeatPlanning.phraseEarlyMs(
+        t0Ms = t0,
+        outAnchorMs = phraseAnchor,
+        barMs = 4 * outBeat,
+        inStartMs = inStart.toDouble(),
+        inAnchorMs = inc.beatA.toDouble(),
+        inBarMediaMs = 4 * inBeatMedia,
+        ratio = ratio,
+        shiftMs = shift,
+        roomMs = phraseRoomMs,
+    ).takeIf { delayMs + shift - it >= MIN_ALIGN_DELAY_MS } ?: 0L
+    shift -= phraseEarly
     val shiftMs = shift.roundToLong()
     djMix.beatPlan = BeatPlan(
         outId = outId,
@@ -584,6 +648,7 @@ internal fun MusicService.djMixAlignedDelayMs(delayMs: Long): Long {
         inBeatMediaMs = inBeatMedia,
         alignPeriodMs = align,
         shiftMs = shiftMs,
+        phraseEarlyMs = phraseEarly,
     )
     return delayMs + shiftMs
 }
@@ -647,7 +712,7 @@ private fun MusicService.djMixStartTempo(outId: String?, inId: String?) {
     }
     traceCrossfade(
         "dj-beat",
-        "in=$inId bpmOut=${fmt(plan.bpmOut)} bpmIn=${fmt(plan.bpmIn)} stretch=${fmt(plan.ratio, 4)} shiftMs=${plan.shiftMs}",
+        "in=$inId bpmOut=${fmt(plan.bpmOut)} bpmIn=${fmt(plan.bpmIn)} stretch=${fmt(plan.ratio, 4)} shiftMs=${plan.shiftMs} phraseEarlyMs=${plan.phraseEarlyMs}",
         id = outId ?: "?",
     )
     fun owns(): Boolean {

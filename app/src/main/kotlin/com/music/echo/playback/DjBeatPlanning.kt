@@ -130,6 +130,61 @@ internal object DjBeatPlanning {
         return hopsMs + endAfterLastHopMs - last
     }
 
+    /**
+     * Owner 2026-12-21 («Pareja + frases»): DJs bring a song in at the start of a phrase, not just of a bar. Pop, urban and dance
+     * music runs in phrases of [PHRASE_BARS] bars, and a song's last downbeat of music ([lastGridPointAtOrBefore]) opens its final one, so the
+     * outgoing phrases start every [PHRASE_BARS] bars counted back from it; the incoming song's first downbeat after its start
+     * opens its first phrase. [NO VERIFICADO on real songs: a song that ends mid-phrase or has an odd-length intro is not
+     * placed on its phrase — it is still placed on the bar, as before.]
+     */
+    const val PHRASE_BARS = 8
+
+    /** At most this many bars earlier than the bar-aligned start (half a phrase): a phrase further away keeps the bar alignment. */
+    const val PHRASE_MAX_EARLY_BARS = 4
+
+    /**
+     * How much earlier (ms, ≥ 0) than the bar-aligned start ([shiftMs] from [triggerShiftMs], same arguments) the incoming song
+     * starts so its first downbeat lands on an outgoing phrase start, or 0: already on one, more than [PHRASE_MAX_EARLY_BARS]
+     * bars away, a bar unknown ([barMs] ≤ 0), or the whole move earlier than the trigger planned before the alignment
+     * (bar and phrase together) more than [roomMs] — the room the caller has to stretch the blend to the song's end, so
+     * starting earlier never cuts its ending (rows 208, 1618). Never later: a later start would.
+     */
+    fun phraseEarlyMs(
+        t0Ms: Double,
+        outAnchorMs: Double,
+        barMs: Double,
+        inStartMs: Double,
+        inAnchorMs: Double,
+        inBarMediaMs: Double,
+        ratio: Double,
+        shiftMs: Double,
+        roomMs: Long,
+    ): Long {
+        if (barMs <= 0.0 || inBarMediaMs <= 0.0 || ratio <= 0.0 || roomMs <= 0L) return 0L
+        val k = ceil((inStartMs - inAnchorMs) / inBarMediaMs)
+        val firstIn = inAnchorMs + k * inBarMediaMs
+        val landsAt = t0Ms + shiftMs + (firstIn - inStartMs) / ratio
+        val barsBeforeEnd = kotlin.math.round((outAnchorMs - landsAt) / barMs).toLong()
+        if (barsBeforeEnd <= 0L) return 0L
+        val extraBars = Math.floorMod(-barsBeforeEnd, PHRASE_BARS.toLong())
+        if (extraBars == 0L || extraBars > PHRASE_MAX_EARLY_BARS) return 0L
+        val earlyMs = extraBars * barMs
+        val totalEarly = earlyMs - minOf(shiftMs, 0.0)
+        if (totalEarly > roomMs) return 0L
+        return kotlin.math.round(earlyMs).toLong()
+    }
+
+    /**
+     * Owner 2026-12-21 (review): the last point of a grid ([anchorMs] + k · [periodMs]) at or before [limitMs], or -1 when the
+     * grid or the limit is not usable. The outgoing anchor of a tail measure is the grid's last point before the end of the
+     * STREAM, which can sit in a silent or quiet tail; its phrases are counted from the last downbeat of the music instead.
+     */
+    fun lastGridPointAtOrBefore(anchorMs: Double, periodMs: Double, limitMs: Double): Double {
+        if (periodMs <= 0.0 || limitMs <= 0.0) return -1.0
+        val p = anchorMs - ceil((anchorMs - limitMs) / periodMs) * periodMs
+        return if (p < 0.0) -1.0 else p
+    }
+
     /** [x] into (−[period]/2, [period]/2]. */
     fun wrap(x: Double, period: Double): Double {
         var y = mod(x, period)
@@ -158,4 +213,6 @@ internal class BeatPlan(
     val inBeatMediaMs: Double,
     val alignPeriodMs: Double,
     val shiftMs: Long,
+    /** Owner 2026-12-21: how much earlier than [shiftMs] alone it starts, to land on an outgoing phrase (0 = on the bar only). */
+    val phraseEarlyMs: Long = 0L,
 )

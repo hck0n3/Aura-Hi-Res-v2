@@ -1369,7 +1369,7 @@ class HomeViewModel @Inject constructor(
             val faith = iad1tya.echo.music.reco.ArtistFaith.stored(context, genres)
             val lastFm = iad1tya.echo.music.reco.ArtistTagStyles.christianSnapshot(context)
             val tempo = iad1tya.echo.music.playback.DjTrackFactsStore.read(
-                context.filesDir.resolve(iad1tya.echo.music.playback.DjTrackFactsStore.FILE_NAME),
+                iad1tya.echo.music.utils.GuestProfile.dir(context.filesDir).resolve(iad1tya.echo.music.playback.DjTrackFactsStore.FILE_NAME),
             )
             val facts = songs.associate { s ->
                 val artist = s.artists.firstOrNull()?.name

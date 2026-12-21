@@ -53,6 +53,8 @@ object LearnedBackup {
         "soft_like_log.tsv",         // SoftLikeLog (row 1675)
         "sound_embeddings.bin",      // SoundStore — what the audio models learned of each song (row 1691)
         "sound_taste_log.tsv",       // SoundStore — the songs his sound taste learned from (row 1691)
+        "dj_track_facts.tsv",        // DjTrackFactsStore — each song's measured tempo, beats, intro and ending (rows 1470/1474)
+        "tail_silence_hints.tsv",    // TailSilenceHintStore — where each song's music really ends, for the fades (row 1260)
     )
 
     const val FILES_ENTRY_DIR = "learned"
@@ -66,6 +68,21 @@ object LearnedBackup {
     private const val PREFS_SUB = "shared_prefs"
     private const val FILES_SUB = "files"
     private const val NO_REPEAT_FILE = "persistent_no_repeat.data"
+
+    /** The DJ measures of each song (DjTrackFactsStore.FILE_NAME). */
+    private const val DJ_FACTS_FILE = "dj_track_facts.tsv"
+
+    /**
+     * Fields of [DJ_FACTS_FILE] that belong to the phone that measured them, not to the song: `hiResA` says whether this
+     * phone's decoder hands the song over as float or above 48 kHz (row 1479). A backup restored on another phone drops
+     * them, so they are measured again there (a missing field reads as «not measured»); everything else is the song's own.
+     */
+    private val DEVICE_FIELDS = listOf("hiResA=")
+
+    internal fun withoutDeviceFields(text: String): String =
+        text.lineSequence().joinToString("\n") { line ->
+            line.split('\t').filterNot { field -> DEVICE_FIELDS.any { field.startsWith(it) } }.joinToString("\t")
+        }
 
     /**
      * Where a backup entry is staged (`shared_prefs/<name>.xml` or `files/<name>`, relative to [PENDING_DIR]), or null when it
@@ -120,7 +137,8 @@ object LearnedBackup {
                         // disk) leaves the store as it was instead of a half-written one.
                         val temp = File(dest, f.name + ".restore.tmp")
                         try {
-                            f.copyTo(temp, overwrite = true)
+                            if (sub == FILES_SUB && f.name == DJ_FACTS_FILE) temp.writeText(withoutDeviceFields(f.readText()))
+                            else f.copyTo(temp, overwrite = true)
                             // Android reloads a preference from a leftover `<name>.xml.bak` in place of the file itself.
                             if (sub == PREFS_SUB) File(dest, f.name + ".bak").delete()
                             if (!temp.renameTo(File(dest, f.name))) throw java.io.IOException("rename failed")

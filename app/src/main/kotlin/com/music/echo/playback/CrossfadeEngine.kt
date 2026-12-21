@@ -488,7 +488,10 @@ internal fun MusicService.scheduleCrossfade() {
     // Already INSIDE the fade window (near-end seek; radio items landing during the last seconds and
     // re-arming this schedule): fire the fade NOW instead of bailing. The old `return` here is why a
     // late re-arm could still end in a hard cut — every guard re-runs inside startCrossfade anyway.
+    // Owner 2026-12-21 («Pareja + frases»): the room to start a beat-matched blend earlier, on a phrase, and still stretch it to the end.
+    djMix.phraseRoomMs = CrossfadePlanning.phraseRoomMs(crossfadeDuration.toLong(), tailHint, earlyStartMs)
     val delayMs = djMixAlignedDelayMs(CrossfadePlanning.triggerDelayMs(triggerTime, player.currentPosition)) // row 1474
+    val phraseStretch = (djMix.beatPlan?.takeIf { it.outId == targetMediaId }?.phraseEarlyMs ?: 0L) > 0L
     if (tailHint > 0) {
         traceCrossfade("hint-anchor", "learnedTail=${tailHint}ms — fade covers the last music, not the silence")
     }
@@ -556,7 +559,8 @@ internal fun MusicService.scheduleCrossfade() {
     crossfadeTriggerJob = scope.launch {
         delay(delayMs)
         if (isActive && player.isPlaying && player.currentMediaItem?.mediaId == targetMediaId) {
-            if (earlyStartMs > 0L) tailEarlyStartFiredId = targetMediaId // row 1618: this fade's blend stretches
+            // Row 1618: this fade's blend stretches; owner 2026-12-21: so does one started earlier to land on a phrase.
+            if (earlyStartMs > 0L || phraseStretch) tailEarlyStartFiredId = targetMediaId
             startCrossfade()
         }
     }
@@ -645,7 +649,7 @@ internal fun MusicService.persistTailSilenceHints() {
         val dur = tailSilenceHintDurationMs[id] ?: continue
         snapshot[id] = TailSilenceHintStore.Hint(ms, dur)
     }
-    val file = filesDir.resolve(TailSilenceHintStore.FILE_NAME)
+    val file = iad1tya.echo.music.utils.GuestProfile.dir(filesDir).resolve(TailSilenceHintStore.FILE_NAME)
     scope.launch(tailSilenceHintWriteDispatcher) {
         runCatching { TailSilenceHintStore.write(file, snapshot) }
             .onFailure { Timber.tag(TAG).d(it, "tail silence hints not saved (non-fatal)") }
@@ -654,7 +658,7 @@ internal fun MusicService.persistTailSilenceHints() {
 
 /** Row 1260: read the saved tail memory once, at service start. A value learnt live before it lands wins. */
 internal fun MusicService.loadTailSilenceHints() {
-    val file = filesDir.resolve(TailSilenceHintStore.FILE_NAME)
+    val file = iad1tya.echo.music.utils.GuestProfile.dir(filesDir).resolve(TailSilenceHintStore.FILE_NAME)
     scope.launch {
         val saved = withContext(Dispatchers.IO) {
             runCatching { TailSilenceHintStore.read(file) }.getOrDefault(emptyMap())
