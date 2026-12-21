@@ -44,6 +44,13 @@ class DiscographyKeysTest {
         }
     }
 
+    @Test fun elConciertoIsLiveOnlyAsTheEditionPart() {
+        // Owner 2026-12-21 (review fix): «X - El Concierto» / «X (El Concierto)» is the live album; the words inside a title are not.
+        assertTrue(reconKey("Derroche de Amor (El Concierto)").endsWith(LIVE_MARKER))
+        assertFalse(reconKey("Nos Vemos en el Concierto").endsWith(LIVE_MARKER))
+        assertFalse(reconKey("El Concierto de Aranjuez").endsWith(LIVE_MARKER))
+    }
+
     @Test fun sameRecordingStillCollapses() {
         // deluxe / remaster / EP suffixes are the SAME recording → one entry, not two
         val studio = reconKey("Lenguaje de Amor")
