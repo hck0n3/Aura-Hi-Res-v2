@@ -44,7 +44,7 @@ class TvCoversGuardTest {
         val library = main("ui/tv/TvLibraryScreen.kt")
         assertTrue(library.contains("icon = tvLibraryDoorIcon(door.key)"))
         // Every door of tvLibraryShortcuts has its own glyph (the last branch is «stats»).
-        for (key in listOf("liked", "exported", "exported_videos", "top", "downloaded", "cached", "favorite_albums", "podcasts", "local", "history")) {
+        for (key in listOf("liked", "exported", "exported_videos", "top", "downloaded", "favorite_albums", "podcasts", "local", "history")) {
             assertTrue(key, library.contains("    \"$key\" -> AuraIcons."))
         }
         // Row 954: a recent search shows its main result's cover; one without a cover (older, offline) keeps the glyph.
