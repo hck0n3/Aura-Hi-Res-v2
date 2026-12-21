@@ -128,6 +128,9 @@ internal class ExactStyleState(private val currentGeneration: () -> Int = { 0 })
     /** Row 999 (second review M-a) — a batch already waited for that reading in this queue: no other batch waits for it. */
     val seedStudyAwaited = java.util.concurrent.atomic.AtomicBoolean(false)
 
+    /** Row 1725 — the seed had no channel id and that was logged once in this queue (the study is still tried by later batches). */
+    val seedStudyNoIdLogged = java.util.concurrent.atomic.AtomicBoolean(false)
+
     /** Owner 2026-12-16 (row 309) — the seed artist's failed genre lookup: 0 not seen, 1 seen by a batch, 2 asked again. */
     val seedGenreRetry = java.util.concurrent.atomic.AtomicInteger(0)
 
@@ -197,6 +200,7 @@ internal class ExactStyleState(private val currentGeneration: () -> Int = { 0 })
         seedStudied.set(false)
         seedStudy = null
         seedStudyAwaited.set(false)
+        seedStudyNoIdLogged.set(false)
         seedGenreRetry.set(0)
         seedArtistPage = null
         chipTitle = null
@@ -1707,6 +1711,27 @@ private suspend fun MusicService.laneFillPage(
 }
 
 /**
+ * Row 1725 — the tapped song as the queue's own copy of it knows it: a row tapped from a list can carry its artists without their
+ * channel ids, and without them neither the seed study nor the lane fill can ask the artist's page. Only the same song, and only when
+ * the copy has the ids the tapped row lacks; anything else returns [anchor] as it was. Pure.
+ */
+internal fun anchorWithArtistIds(
+    anchor: iad1tya.echo.music.models.MediaMetadata,
+    full: iad1tya.echo.music.models.MediaMetadata?,
+): iad1tya.echo.music.models.MediaMetadata {
+    if (anchor.artists.firstOrNull()?.id?.startsWith("UC") == true) return anchor
+    if (full == null || full.id != anchor.id) return anchor
+    // Only the ids: the names stay the tapped row's. The same name first, else the same place when both list as many artists.
+    val artists = anchor.artists.mapIndexed { i, a ->
+        if (a.id?.startsWith("UC") == true) return@mapIndexed a
+        val match = full.artists.firstOrNull { it.name.trim().equals(a.name.trim(), ignoreCase = true) }
+            ?: full.artists.getOrNull(i)?.takeIf { full.artists.size == anchor.artists.size }
+        match?.id?.takeIf { it.startsWith("UC") }?.let { a.copy(id = it) } ?: a
+    }
+    return if (artists.firstOrNull()?.id?.startsWith("UC") == true) anchor.copy(artists = artists) else anchor
+}
+
+/**
  * Row 999 — starts, once per queue, the reading of the SEED artist's page ([studySeedArtist], in the background): the most
  * frequent artist of a collection, or the anchor's. Returns that reading while it runs (null when there is nothing to read).
  * Called by the gate and, for a tapped song, next to its genre lookups (second review D-2).
@@ -1719,15 +1744,23 @@ internal fun MusicService.startSeedArtistStudy(
 ): kotlinx.coroutines.Job? {
     val st = exactStyle
     return st.writeFor(generation) {
-        if (st.seedStudied.compareAndSet(false, true)) {
-            val seed = if (collection && pool.isNotEmpty()) {
-                pool.mapNotNull { it.artists.firstOrNull() }.filter { it.id?.startsWith("UC") == true }
-                    .groupBy { it.name.trim().lowercase() }.maxByOrNull { it.value.size }?.value?.first()
-            } else {
-                anchor?.artists?.firstOrNull()?.takeIf { it.id?.startsWith("UC") == true }
+        // Row 1725: a seed with no channel id no longer spends the queue's one study (the same song may come back with its ids).
+        val seed = if (collection && pool.isNotEmpty()) {
+            pool.mapNotNull { it.artists.firstOrNull() }.filter { it.id?.startsWith("UC") == true }
+                .groupBy { it.name.trim().lowercase() }.maxByOrNull { it.value.size }?.value?.first()
+        } else {
+            anchor?.artists?.firstOrNull()?.takeIf { it.id?.startsWith("UC") == true }
+        }
+        val seedId = seed?.id
+        if (seed == null || seedId == null) {
+            // Only the song the user started from (or the collection) waits for its ids; any other anchor spends the study as before.
+            if (!(collection && pool.isNotEmpty()) && anchor?.id != radioAnchorMetadata?.id) {
+                st.seedStudied.set(true)
+            } else if (!st.seedStudied.get() && st.seedStudyNoIdLogged.compareAndSet(false, true)) {
+                Timber.tag(TAG).i("STYLE_GATE seed study skipped: reason=no-artist-id collection=%b", collection)
             }
-            val seedId = seed?.id
-            if (seed != null && seedId != null) {
+        } else if (st.seedStudied.compareAndSet(false, true)) {
+            run {
                 // Row 1410: next to the page, the seed artist's SUB-GENRE by its MusicBrainz tags (iTunes files many only as «Tropical»,
                 // «Latin»: a family, no style), in the same job so every bounded wait on the study waits for it too. Cached per artist.
                 // The song the user started from (never a filler playing now, row 1465), for the lock when the study ends.
@@ -1760,11 +1793,22 @@ internal fun MusicService.startSeedArtistStudy(
  * request — never offline, never with Data Saver on. Runs in the background; what it learns is on disk for every later batch.
  */
 private suspend fun MusicService.studySeedArtist(name: String, browseId: String, generation: Int) {
-    if (runCatching { iad1tya.echo.music.reco.SeedArtistStudy.isFresh(this, browseId) }.getOrDefault(true)) return
+    // Row 1725: every way out says why in the log (a reason only, AGENTS.md rule 4).
+    val fresh = runCatching { iad1tya.echo.music.reco.SeedArtistStudy.isFresh(this, browseId) }.getOrNull()
+    if (fresh != false) {
+        Timber.tag(TAG).i("STYLE_GATE seed study skipped: reason=%s", if (fresh == null) "fresh-check-failed" else "fresh")
+        return
+    }
     val page = runCatching { iad1tya.echo.music.utils.ArtistPageCache.load(this, browseId) }.getOrNull() ?: run {
-        if (!isNetworkConnected.value || dataStore.get(iad1tya.echo.music.constants.DataSaverEnabledKey, false)) return
+        if (!isNetworkConnected.value || dataStore.get(iad1tya.echo.music.constants.DataSaverEnabledKey, false)) {
+            Timber.tag(TAG).i("STYLE_GATE seed study skipped: reason=offline-or-data-saver")
+            return
+        }
         YouTube.artist(browseId).getOrNull()
-    } ?: return
+    } ?: run {
+        Timber.tag(TAG).i("STYLE_GATE seed study skipped: reason=page-failed")
+        return
+    }
     // The lane fill of this same queue reuses it instead of asking again (review M6).
     if (queueGeneration == generation) exactStyle.seedArtistPage = browseId to page
     val titles = seedCatalogueTitles(page, browseId, name)
