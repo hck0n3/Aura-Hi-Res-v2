@@ -22,6 +22,7 @@ import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.MediaSource
 import com.music.innertube.YouTube
 import com.music.innertube.models.YouTubeClient
 import iad1tya.echo.music.LocalPlayerConnection
@@ -29,6 +30,7 @@ import iad1tya.echo.music.R
 import iad1tya.echo.music.cloud.BestSourcePolicy
 import iad1tya.echo.music.constants.AudioQuality
 import iad1tya.echo.music.playback.audio.SpeakerVolumeCap
+import iad1tya.echo.music.playback.cachedPreviewSource
 import iad1tya.echo.music.utils.YTPlayerUtils
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -53,6 +55,8 @@ class SongPreviewController(
     private val scope: CoroutineScope,
     private val onRequestMainPause: () -> Boolean,
     private val onResumeMain: () -> Unit,
+    /** Row 1961: the song's complete copy on disk, or null. Called off the main thread. */
+    private val cachedSource: (String) -> MediaSource? = { null },
 ) {
     /** The videoId currently being previewed (null = nothing playing). Drives the row UI. */
     var currentPreviewId by mutableStateOf<String?>(null)
@@ -73,6 +77,10 @@ class SongPreviewController(
      */
     private var queue: List<String>? = null
     private val unplayable = HashSet<String>()
+
+    /** Row 1961: the song sounding from its copy on disk, and the ones whose copy could not be read (they go to the network). */
+    private var playingFromDisk: String? = null
+    private val diskRefused = HashSet<String>()
 
     /** One-shot guard so [maybePrewarm] warms the session exactly once per controller. */
     private var prewarmed = false
@@ -164,9 +172,6 @@ class SongPreviewController(
     }
 
     private fun start(videoId: String) {
-        // Warm poToken/cipher on the first preview so the very first tap isn't fully cold (fire-and-forget).
-        maybePrewarm()
-
         // Stop any in-flight preview but DON'T resume the main player yet — we're immediately starting
         // another preview, so the main player should stay paused across the swap.
         teardown(resumeMain = false)
@@ -175,6 +180,25 @@ class SongPreviewController(
         // Preserve the remembered state across a preview→preview swap: the main player is already paused
         // by us (onRequestMainPause returns false), so only capture a fresh value when nothing was active.
         mainWasPlaying = onRequestMainPause() || mainWasPlaying
+
+        isLoading = true
+        resolveJob = scope.launch {
+            // Row 1961: a song complete on disk is previewed from there, with no resolve and no network.
+            val onDisk = if (videoId in diskRefused) null else withContext(Dispatchers.IO) { runCatching { cachedSource(videoId) }.getOrNull() }
+            if (currentPreviewId != videoId) return@launch
+            if (onDisk != null) {
+                isLoading = false
+                playingFromDisk = videoId
+                play { it.setMediaSource(onDisk) }
+            } else {
+                startFromNetwork(videoId)
+            }
+        }
+    }
+
+    private fun startFromNetwork(videoId: String) {
+        // Warm poToken/cipher on the first preview so the very first tap isn't fully cold (fire-and-forget).
+        maybePrewarm()
 
         // Cache hit (unexpired): skip the whole resolution pipeline + loading spinner and play instantly.
         // An EXPIRED entry is dropped on touch so the LRU doesn't keep dead URLs alive.
@@ -239,9 +263,11 @@ class SongPreviewController(
     }
 
     /** Feed a resolved URL into the (lazily-created, reused) preview player and start immediately. */
-    private fun playUrl(url: String) {
+    private fun playUrl(url: String) = play { it.setMediaItem(MediaItem.fromUri(url)) }
+
+    private fun play(load: (ExoPlayer) -> Unit) {
         val player = getOrCreatePlayer()
-        player.setMediaItem(MediaItem.fromUri(url))
+        load(player)
         player.prepare()
         player.playWhenReady = true
     }
@@ -269,6 +295,7 @@ class SongPreviewController(
         resolveJob?.cancel()
         resolveJob = null
         currentPreviewId = null
+        playingFromDisk = null
         isLoading = false
         exoPlayer?.let {
             it.stop()
@@ -387,6 +414,14 @@ class SongPreviewController(
                     }
 
                     override fun onPlayerError(error: PlaybackException) {
+                        // Row 1961: the copy on disk could not be read: the same song from the network, once.
+                        val fromDisk = playingFromDisk?.takeIf { it == currentPreviewId }
+                        if (fromDisk != null) {
+                            playingFromDisk = null
+                            diskRefused += fromDisk
+                            startFromNetwork(fromDisk)
+                            return
+                        }
                         // Evict the failed entry (e.g. a cached URL that started 403ing) BEFORE stop()
                         // clears currentPreviewId, so a re-tap re-resolves instead of replaying it.
                         currentPreviewId?.let { urlCache.remove(it) }
@@ -431,6 +466,7 @@ fun rememberSongPreviewController(): SongPreviewController {
                 wasPlaying
             },
             onResumeMain = { playerConnection?.play() },
+            cachedSource = { id -> playerConnection?.service?.cachedPreviewSource(id) },
         )
     }
 

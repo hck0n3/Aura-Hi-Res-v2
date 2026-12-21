@@ -62,6 +62,10 @@
     <exclude
         domain="file"
         path="./coil" />
+    <!-- Row 1963: the animated covers (up to 256 MB) are a cache too; they alone put the copy past Android's 25 MB limit. -->
+    <exclude
+        domain="file"
+        path="./canvas_video" />
     <exclude
         domain="database"
         path="exoplayer_internal.db" />

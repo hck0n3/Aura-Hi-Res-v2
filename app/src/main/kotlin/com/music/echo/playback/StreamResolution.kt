@@ -490,20 +490,34 @@ private fun MusicService.audioKeyed(dataSpec: androidx.media3.datasource.DataSpe
     return dataSpec.buildUpon().setKey(mediaId).build()
 }
 
+/**
+ * Row 1962 (owner 2026-12-21, data saving): the audio half of video mode IS the song's audio, so it reads and writes the song's own
+ * cache entry. Under its "yt-video-<id>" key it was a second copy: a song already listened to was downloaded again on switching
+ * to video, and again on switching back. An older complete copy under that key keeps serving while the song has none of its own.
+ */
+private fun MusicService.songAudioSpec(requested: androidx.media3.datasource.DataSpec, mediaId: String): androidx.media3.datasource.DataSpec {
+    if (requested.key?.startsWith("yt-video-") != true) return requested
+    val older = StreamCacheKeys.keysOf(playerCache.keys, "yt-video-$mediaId").any { key ->
+        ListenCacheAdoption.itagOf(key) in VideoModePlanning.AUDIO_ONLY_ITAGS && OfflineIntegrity.isFullyOnDisk(playerCache, key)
+    }
+    if (older && fullyCachedListenUri(mediaId, null) == null) return requested
+    return audioKeyed(requested, mediaId)
+}
+
 internal fun MusicService.createDataSourceFactory(): DataSource.Factory {
     return ResolvingDataSource.Factory(
         // Row 892: a cloud song takes its own cache chain (same two caches, loopback stream); every other song is untouched.
         DefaultDataSource.Factory(this, iad1tya.echo.music.cloud.CloudPlayback.routing(createCacheDataSource(), downloadCache, playerCache))
-    ) { dataSpec ->
+    ) { requested ->
         // VIDEO CACHE KEY normalization (2026-09-05, the "No media id" crash): video items
         // carry a DEDICATED customCacheKey "yt-video-<videoId>" (stable per-video cache —
         // see maybePrepareInstantVideoSwap). The resolver's identity is the videoId itself:
         // the song's URL cache, bypass sets and quality guards all key on the plain id, so
-        // the prefix is stripped HERE before anything else looks at it. The DataSpec keeps
-        // the full yt-video- key for the CacheDataSource layer (that is the point — video
-        // bytes cached under their own key), only the RESOLUTION identity is normalized.
-        val mediaId = (dataSpec.key ?: error("No media id"))
+        // the prefix is stripped HERE before anything else looks at it. Only the AUDIO half
+        // of a video item arrives here (the picture has its own factory and key).
+        val mediaId = (requested.key ?: error("No media id"))
             .removePrefix("yt-video-")
+        val dataSpec = songAudioSpec(requested, mediaId)
         // Row 892: a cloud song. Bytes on disk play as they are; otherwise the offline rules of a direct URL, then the
         // cloud's loopback serve (started on demand). Before the local branch: a cloud id counts as the user's own file.
         if (iad1tya.echo.music.cloud.CloudSongIds.isCloud(mediaId)) {
@@ -667,7 +681,7 @@ internal fun MusicService.createDataSourceFactory(): DataSource.Factory {
         // different container purged the cached bytes → full re-download. A song whose bytes are
         // COMPLETE on disk needs no network at all: serve it straight from playerCache under the
         // exact key its writer used. Skipped for an explicit refetch (quality bypass / forced
-        // Opus), for video items, and when downloadCache holds any span of this id (the outer
+        // Opus), for an older copy under the video key ([songAudioSpec]), and when downloadCache holds any span of this id (the outer
         // download layer must never mix its bytes with listen bytes).
         if (!shouldBypassCache &&
             forceOpusForMediaId != mediaId &&
