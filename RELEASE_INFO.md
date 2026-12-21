@@ -10,6 +10,7 @@ Sobre la 2.0.78. Se instala encima, sin desinstalar nada, y conserva tus datos y
 - 4. **Suscribirse más fácil:** «Suscribirme», también desde Ajustes ▸ Suscripción Pro, te lleva directo a la página de pago, sin pantallas intermedias.
 - 5. **Animaciones al volver atrás:** el gesto de atrás vuelve a deslizar la pantalla con suavidad, como antes, en vez de encogerla.
 - 6. **«Pedir música» entiende más:** temas como «canciones de cuna» o «música de adoración» ya no se toman por un artista, «música para orar» o «himnos antiguos» piden solo música cristiana, «las más famosas de X» se queda con ese artista, y entiende «lo más escuchado», «rock clásico», «merengue viejito» y momentos como orar o el día de las madres.
+- 7. **Transición DJ más natural:** elige el efecto según si las dos canciones encajan de ritmo, entra al empezar una frase musical, no repite los últimos efectos aunque cierres la app, y lo que aprende de cada canción va en la copia de seguridad.
 
 ## Beta 3
 
