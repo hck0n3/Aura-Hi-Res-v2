@@ -932,9 +932,9 @@ fun SongMenu(
 
         // Row 893: neither «Compartir» (no phone file) nor «Exportar» (a YouTube export) works for a cloud song.
         // Owner 2026-12-21: a phone file has nothing to export, and its «Compartir» is already in the grid above.
-        if (enableExportAsMp3 && !isCloudTrack && !isPhoneFile && !isPodcastEpisode) {
-            item { Spacer(modifier = Modifier.height(12.dp)) }
-            item {
+        if (enableExportAsMp3 && !isCloudTrack) {
+            if (!isPhoneFile && !isPodcastEpisode) item { Spacer(modifier = Modifier.height(12.dp)) }
+            if (!isPhoneFile && !isPodcastEpisode) item {
                 Material3MenuGroup(
                     items = listOf(
                         when {
@@ -965,9 +965,12 @@ fun SongMenu(
             }
         }
 
-        item { Spacer(modifier = Modifier.height(12.dp)) }
+        // Owner 2026-12-21: the ringtone is cut from YouTube's stream or from a download / cache of it: nothing to cut for a
+        // phone file, a podcast episode or a cloud song that is not downloaded.
+        val canCutRingtone = !isPhoneFile && !isPodcastEpisode && (!isCloudTrack || download?.state == Download.STATE_COMPLETED)
+        if (canCutRingtone) item { Spacer(modifier = Modifier.height(12.dp)) }
 
-        item {
+        if (canCutRingtone) item {
             Material3MenuGroup(
                 items = listOf(
                     Material3MenuItemData(

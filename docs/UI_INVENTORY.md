@@ -7797,12 +7797,12 @@ la nube), donde fallaban siempre o no hacían nada.
 | Opción | Menú | Ahora se oculta para | Por qué |
 |---|---|---|---|
 | Compartir (en vídeo exportado / archivo del móvil) | reproductor, menú «Más», menús de canción, canción online y cola | — (se mantiene) | ya no abre «enlace · MP3 · vídeo»: manda el archivo de vídeo (o de audio, si es del móvil) directamente al menú de compartir del sistema (`shareSongFileDirectly`) |
-| Compartir (episodio de podcast) | reproductor y menú «Más» | — (se mantiene) | comparte la dirección del episodio en vez de un enlace de YouTube roto |
+| Compartir (episodio de podcast) | reproductor, menú «Más», menús de canción y cola | — (se mantiene) | comparte la dirección del episodio en vez de un enlace de YouTube roto |
 | Iniciar radio | Canción > menú (`SongMenu`), Cola > menú de canción (`QueueMenu`) | archivo del móvil, nube, podcast | la radio de YouTube se pide por el id; la del reproductor sigue (busca por título) |
 | Descargar / Quitar descarga | `SongMenu`, `QueueMenu` | archivo del móvil, podcast | ya está en el móvil / no hay vídeo de YouTube que bajar (la nube sí descarga, fila 893) |
 | Volver a obtener | `SongMenu`, `QueueMenu`, menú «Más» del reproductor | archivo del móvil, podcast (y nube en el reproductor) | no hay nada que volver a pedir a YouTube; en el reproductor no hacía nada |
 | Compartir (grupo «Exportar», duplicado) / Exportar | `SongMenu` | archivo del móvil, podcast | el «Compartir» ya está en la rejilla de arriba; exportar pide el audio a YouTube |
 | Exportar | menú «Más» del reproductor | podcast | igual |
-| Establecer como tono de llamada | menú «Más» del reproductor | podcast | — (para un archivo del móvil ahora **funciona**: se lee del propio archivo) |
+| Establecer como tono de llamada | menú «Más» del reproductor, `SongMenu` | archivo del móvil, podcast, canción de la nube no descargada | el tono se recorta del audio de YouTube o de su descarga; para esos elementos fallaba siempre |
 | Exportar a MP3 · Borrar vídeo exportado | «Vídeos exportados» > menú de canción | vídeos del propio móvil (los que añade el escaneo) | no hay audio de YouTube que exportar; borrar un vídeo personal no se podía (sin permiso) y el siguiente escaneo lo volvía a listar |
 | Descargar (menú ⋯ de la cabecera) | «Vídeos exportados» | siempre en esa lista | son archivos que ya están en el móvil; en las demás listas se saltan los archivos del móvil al descargar |

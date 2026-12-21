@@ -659,7 +659,11 @@ fun AuraPlayerMenu(
                         )
                     }
                 }
-                if (!isPodcastEpisode) row(
+                // Cut from YouTube's stream or a download of it: nothing to cut for a phone file, a podcast episode or a cloud
+                // song that is not downloaded.
+                if (!isPodcastEpisode && (!isLocalTrack || (mediaMetadata.id.isCloudMediaId() &&
+                        download?.state == androidx.media3.exoplayer.offline.Download.STATE_COMPLETED))
+                ) row(
                     icon = AuraIcons.Timer,
                     label = stringResource(R.string.set_as_ringtone),
                     onClick = {

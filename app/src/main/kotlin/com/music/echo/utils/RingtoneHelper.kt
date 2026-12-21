@@ -71,8 +71,7 @@ object RingtoneHelper {
     )
 
     suspend fun getStreamUrl(context: Context, songId: String): String? =
-        // A song on the phone previews from its own file (the trimmer's ExoPlayer opens content:// / file://).
-        if (songId.isLocalMediaId() && !songId.isCloudMediaId()) songId else getStreamInfo(context, songId)?.streamUrl
+        getStreamInfo(context, songId)?.streamUrl
 
     private suspend fun getStreamInfo(context: Context, songId: String): StreamInfo? = withContext(Dispatchers.IO) {
         try {
@@ -119,23 +118,13 @@ object RingtoneHelper {
         try {
             onProgress(0.05f, context.getString(R.string.ringtone_progress_stream))
 
-            // Owner 2026-12-21 («que cada menú tenga lógica»): a song on the phone (content:// / file://) is read from its own
-            // file; its id is not a YouTube id and has «/» in it, so the temp name uses a hash of it.
-            val isPhoneFile = songId.isLocalMediaId() && !songId.isCloudMediaId()
-            val tempTag = if (isPhoneFile) "local_${songId.hashCode().toUInt()}" else songId
-            val tempFile = File(context.cacheDir, "temp_ringtone_source_$tempTag")
+            val tempFile = File(context.cacheDir, "temp_ringtone_source_$songId")
             if (tempFile.exists()) tempFile.delete()
 
             // 1) CACHE FIRST: a fully downloaded/cached song is copied from the local media3 caches
             // (instant, works offline, zero googlevideo traffic). Any miss/problem falls through to
             // the ranged network download below.
-            val servedFromCache = if (isPhoneFile) {
-                runCatching {
-                    context.contentResolver.openInputStream(android.net.Uri.parse(songId))?.use { input ->
-                        tempFile.outputStream().use { output -> input.copyTo(output) }
-                    } != null
-                }.getOrDefault(false)
-            } else copyFromCacheIfComplete(songId, tempFile, downloadCache, playerCache) { progress, _ ->
+            val servedFromCache = copyFromCacheIfComplete(songId, tempFile, downloadCache, playerCache) { progress, _ ->
                 onProgress(progress, context.getString(R.string.ringtone_progress_cached))
             }
 
@@ -184,7 +173,7 @@ object RingtoneHelper {
 
             onProgress(0.85f, context.getString(R.string.ringtone_progress_saving))
 
-            val fileName = "${title.replace(Regex("[^a-zA-Z0-9\\s]"), "")}_trimmed_$tempTag.${trim.extension}"
+            val fileName = "${title.replace(Regex("[^a-zA-Z0-9\\s]"), "")}_trimmed_$songId.${trim.extension}"
 
             val ringtoneUri: Uri = try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {

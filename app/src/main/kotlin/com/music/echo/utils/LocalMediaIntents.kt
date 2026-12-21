@@ -155,15 +155,6 @@ suspend fun shareSong(
     // Row 893: a cloud song has neither a catalogue link nor a phone file to send.
     if (songId.isBlank() || songId.isCloudMediaId()) return false
     if (shareSongFileDirectly(context, songId, isLocalTrack)) return true
-    // Owner 2026-12-21: a podcast episode's id is its own audio address; a YouTube link or export built from it is broken.
-    if (songId.startsWith("http", ignoreCase = true)) {
-        val intent = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(Intent.EXTRA_TEXT, songId)
-        }
-        context.startActivity(Intent.createChooser(intent, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        return true
-    }
     // Row 520 (owner 2026-10-29): the choice — link, MP3, and video when the song has one — is asked EVERY time, here, for
     // every caller. [isExported] / [isExportedVideo] are only hints now: the sheet reads what is saved by itself.
     iad1tya.echo.music.ui.newui.ShareChoiceState.open(
@@ -183,12 +174,21 @@ suspend fun shareSong(
  * Owner 2026-12-21: «en videos descargados… que me deje compartir el video a otras redes sociales; me sale compartir
  * enlace, MP3 y video, no tiene lógica». A song that is ALREADY a video file on the phone («Vídeos exportados») goes
  * straight to the system share sheet as that video; a local audio track as its audio file. Anything else returns false and
- * the caller opens the link / MP3 / video choice (row 520).
+ * the caller opens the link / MP3 / video choice (row 520). A podcast episode shares its own address.
  *
  * @return true if a system share sheet was opened.
  */
 suspend fun shareSongFileDirectly(context: Context, songId: String, isLocalTrack: Boolean): Boolean {
     if (songId.isBlank() || songId.isCloudMediaId()) return false
+    // A podcast episode's id is its own audio address: a YouTube link or export built from it is broken.
+    if (songId.startsWith("http", ignoreCase = true)) {
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, songId)
+        }
+        context.startActivity(Intent.createChooser(intent, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        return true
+    }
     if (shareExportedVideoFile(context, songId)) return true
     return isLocalTrack && shareLocalAudio(context, songId)
 }
