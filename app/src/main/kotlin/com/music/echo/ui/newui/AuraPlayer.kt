@@ -1107,7 +1107,9 @@ private fun AuraPlayerShape(
                         is PlayerArtistFollow.Resolution.ByName ->
                             if (database.isPlayerArtistFollowed(found.channel.id)) {
                                 if (found.exact) channelIds[key] = found.channel.id
-                                else Toast.makeText(appContext, notFound, Toast.LENGTH_SHORT).show()
+                                // Owner 2026-12-21 (registro31: «dice que no los encuentra pero sí estoy suscrito»): followed under
+                                // another name — asked, never taken silently (its «Suscrito» chip would then unfollow that channel).
+                                else pendingFollow = PendingPlayerFollow(songId, key, found.channel, alreadyFollowed = true)
                             } else {
                                 pendingFollow = PendingPlayerFollow(songId, key, found.channel)
                             }
@@ -1206,7 +1208,30 @@ private fun AuraPlayerShape(
                         color = AuraPalette.OnGround,
                         maxLines = 1,
                         overflow = AuraDefaultOverflow,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            // Owner 2026-12-21 (registro31: «si toco el nombre de ellos no me deja ir»): the name opens the artist,
+                            // as in the «Ver artista» chooser; the chip keeps subscribing.
+                            .clickable {
+                                ActionLog.tap(ActionId.PLR_ARTIST_PICK)
+                                showSelectArtistDialog = false
+                                selectArtistToFollow = false
+                                chooserFromStar = false
+                                coroutineScope.launch {
+                                    val browseId = if (needsOnlineBrowseResolution(artist.id)) {
+                                        withContext(Dispatchers.IO) { resolveOnlineArtistBrowseId(artist.name) }
+                                    } else {
+                                        artist.id
+                                    }
+                                    if (!browseId.isNullOrBlank()) {
+                                        navController.navigateOnce("artist/$browseId")
+                                    } else {
+                                        navController.navigate("search/${searchRouteArg(artist.name)}")
+                                    }
+                                    state.collapseAfterNavigate()
+                                }
+                            }
+                            .padding(vertical = 12.dp),
                     )
                     Spacer(Modifier.width(12.dp))
                     AuraChip(
@@ -1433,7 +1458,12 @@ private fun AuraPlayerShape(
     pendingFollow?.takeIf { it.songId == mediaMetadata?.id }?.let { pending ->
         DefaultDialog(
             onDismiss = { pendingFollow = null },
-            title = { Text(text = stringResource(R.string.player_subscribe_confirm, pending.channel.title)) },
+            title = {
+                Text(
+                    text = if (pending.alreadyFollowed) stringResource(R.string.player_follow_same_artist, pending.channel.title)
+                    else stringResource(R.string.player_subscribe_confirm, pending.channel.title),
+                )
+            },
             buttons = {
                 TextButton(onClick = { ActionLog.tap(ActionId.PLR_SUBSCRIBE_CANCEL); pendingFollow = null }) {
                     Text(text = stringResource(android.R.string.cancel))
@@ -1443,12 +1473,13 @@ private fun AuraPlayerShape(
                         ActionLog.tap(ActionId.PLR_SUBSCRIBE_CONFIRM)
                         pendingFollow = null
                         followChannelIds[pending.key] = pending.channel.id
-                        context.applicationScope.launch(Dispatchers.Main) {
+                        // Already followed: the chip only learns which channel this artist is.
+                        if (!pending.alreadyFollowed) context.applicationScope.launch(Dispatchers.Main) {
                             database.toggleFollowIfStillShown(pending.channel.id, pending.channel.title, shownFollowed = false)
                         }
                     },
                 ) {
-                    Text(text = stringResource(R.string.subscribe))
+                    Text(text = stringResource(if (pending.alreadyFollowed) R.string.player_follow_same_artist_yes else R.string.subscribe))
                 }
             },
         ) {

@@ -107,7 +107,13 @@ internal object PlayerArtistFollow {
 }
 
 /** A channel found by name, waiting for the user's «¿Suscribirte a …?»; only for the song ([songId]) it was found for. */
-internal data class PendingPlayerFollow(val songId: String, val key: String, val channel: PlayerArtistFollow.Candidate)
+internal data class PendingPlayerFollow(
+    val songId: String,
+    val key: String,
+    val channel: PlayerArtistFollow.Candidate,
+    /** Owner 2026-12-21 (registro31): the search's first channel is already followed under another name; asks «¿Es este artista?». */
+    val alreadyFollowed: Boolean = false,
+)
 
 /**
  * The artist-actions chip's own follow path, handed to the player ⋮ menu so its «Suscribirme / Suscrito» (row 860) is the SAME
