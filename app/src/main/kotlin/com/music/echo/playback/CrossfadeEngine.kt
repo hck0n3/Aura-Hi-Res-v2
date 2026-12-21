@@ -1293,7 +1293,7 @@ internal fun MusicService.prepareSecondaryPlayer(targetIndex: Int) {
             // MUST be the SAME full gain (attenuation x makeup) the main path applies when this track
             // becomes current — priming only the attenuate half would make a quiet track fade in lower
             // than it plays a moment later, i.e. an audible jump at the swap. No fade timing/curve here.
-            if (safeVolumeEnabledHint) playerEqProcessors[sec]?.applySafeVolume(true, safeVolumeAppliedGain(mult * makeup))
+            applyLevel(playerEqProcessors[sec], safeVolumeEnabledHint, mult * makeup)
             primedSyncGain = true
             Timber.tag(TAG).d("Crossfade: pre-leveled incoming $incomingId from cache (loudnessDb=$loudnessDb)")
         }
@@ -1320,7 +1320,7 @@ internal fun MusicService.prepareSecondaryPlayer(targetIndex: Int) {
                     val makeup = dbToLinear(loudnessMakeupDb(loudnessDb, enabled = true))
                     playerNormProcessors[sec]?.instanceGain = mult
                     playerLimiterProcessors[sec]?.setInstanceMakeup(makeup, null)
-                    if (safeVolumeEnabledHint) playerEqProcessors[sec]?.applySafeVolume(true, safeVolumeAppliedGain(mult * makeup))
+                    applyLevel(playerEqProcessors[sec], safeVolumeEnabledHint, mult * makeup)
                     if (player === sec) {
                         lastAppliedGain = mult
                         lastAppliedMakeup = makeup
