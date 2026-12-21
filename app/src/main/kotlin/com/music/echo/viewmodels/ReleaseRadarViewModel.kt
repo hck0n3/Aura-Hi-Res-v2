@@ -12,6 +12,9 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
@@ -66,7 +69,22 @@ constructor(
         if (pass?.isActive == true) return
         _refreshing.value = true
         pass = viewModelScope.launch { ReleaseRadarWorker.runInForeground(context, automatic) }
-        pass?.invokeOnCompletion { _refreshing.value = false }
+        val started = pass
+        viewModelScope.launch {
+            try {
+                started?.join()
+                // Room re-reads the rows the pass wrote a moment after it returns: wait for that answer (a pass that wrote nothing
+                // gives none, so at most a second), or the first fill shows «Aún no hay novedades» between the spinner and the list.
+                withTimeoutOrNull(RADAR_SETTLE_MS) { radarView.drop(1).first() }
+            } finally {
+                // A pass started meanwhile (a tap within that second) keeps its own spinner.
+                if (pass === started) _refreshing.value = false
+            }
+        }
+    }
+
+    private companion object {
+        const val RADAR_SETTLE_MS = 1_000L
     }
 
     init {
