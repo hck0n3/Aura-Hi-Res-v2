@@ -82,10 +82,14 @@ class LearnedBackupGuardTest {
         // The transitions learn too: each song's tempo, beats, intro and ending, and where its music really ends.
         assertTrue(main("playback/DjTrackFactsStore.kt").contains("const val FILE_NAME = \"dj_track_facts.tsv\""))
         assertTrue(main("playback/TailSilenceHintStore.kt").contains("const val FILE_NAME = \"tail_silence_hints.tsv\""))
+        // Row 1907: his sessions' map.
+        assertTrue(main("reco/SongMap.kt").contains("const val FILE_NAME = \"song_map.bin\""))
+        assertTrue(main("reco/SongMap.kt").contains("const val RESET_FILE = \"song_map_reset.txt\""))
         assertEquals(
             listOf(
                 "quick_skip_log.tsv", "persistent_no_repeat.data", "same_song_twins.txt", "soft_like_log.tsv",
                 "sound_embeddings.bin", "sound_taste_log.tsv", "dj_track_facts.tsv", "tail_silence_hints.tsv",
+                "song_map.bin", "song_map_reset.txt",
             ),
             LearnedBackup.FILES,
         )
@@ -112,6 +116,8 @@ class LearnedBackupGuardTest {
         File(files, "sound_taste_log.tsv").writeText("dQw4w9WgXcQ\tH\t1\n")
         File(files, "dj_track_facts.tsv").writeText("dQw4w9WgXcQ\tdur=200000\tbpmA=120.0000\n")
         File(files, "tail_silence_hints.tsv").writeText("dQw4w9WgXcQ\t3500\t200000\n")
+        File(files, "song_map.bin").writeBytes(ByteArray(32) { (it * 3).toByte() })
+        File(files, "song_map_reset.txt").writeText("1766000000000")
         File(files, "guest_profile").mkdirs()
         File(files, "guest_profile/quick_skip_log.tsv").writeText("guest")
 

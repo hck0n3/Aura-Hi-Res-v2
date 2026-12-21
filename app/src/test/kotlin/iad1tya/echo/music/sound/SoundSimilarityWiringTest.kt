@@ -97,7 +97,7 @@ class SoundSimilarityWiringTest {
         assertTrue(lift.contains("soundTaste == null || m == null || offGenre || offFaith || soft > 0.0) 0.0"))
         assertTrue(lift.contains(".coerceAtMost(((TailRerank.PULL_CAP - pull).coerceAtLeast(0.0) - lift - hourLift - momentLift).coerceAtLeast(0.0))"))
         assertTrue(ms.indexOf("val momentLift = ") < ms.indexOf("val soundLift = "))
-        assertTrue(ms.contains("QueueOutcomes.OUTCOME_RANKS * tune.outcome - momentLift -\n                soundLift\n"))
+        assertTrue(ms.contains("QueueOutcomes.OUTCOME_RANKS * tune.outcome - momentLift -\n                soundLift - mapLift\n"))
         assertTrue(ms.contains("sound = soundLift > 0.0, // Row 1691"))
         assertTrue(ms.contains("SoundStore.addPending(iad1tya.echo.music.sound.SoundStore.pendingFile(this@MusicService), unanalysed)"))
         assertTrue(ms.contains("\"QUEUE sound lift=%d of %d candidates analysed=%d\""))

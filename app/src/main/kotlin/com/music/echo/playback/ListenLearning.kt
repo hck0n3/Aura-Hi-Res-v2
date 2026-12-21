@@ -55,6 +55,12 @@ internal class ListenLearningState {
 
     /** Row 1905: the quick skips in a row — trying songs out is not «no me gusta». Memory only. */
     val burst = BrowseBurst.Tracker()
+
+    /** Row 1906: what the model read of the song playing now when he chose it ([MusicService.userSongFeatures]); null until read. */
+    var currentUserFeatures: DoubleArray? = null
+
+    /** Row 1906: the strong signs already taught for the song playing now (true: a like, a list…; false: «No me gusta»). */
+    val strongTaught = HashSet<Boolean>()
 }
 
 /**
@@ -74,6 +80,7 @@ internal fun MusicService.learnListening(newItem: MediaItem?, reason: Int, allow
     val endedShuffled = s.currentShuffled
     val endedLift = s.currentLift
     val endedReason = s.currentReason
+    val endedUserFeatures = s.currentUserFeatures
     val newId = newItem?.mediaId
     // The same song again (the crossfade path after the transition, a rebuilt item): nothing changes, its start time stays.
     if (ended != null && ended.id == newId) return
@@ -87,6 +94,18 @@ internal fun MusicService.learnListening(newItem: MediaItem?, reason: Int, allow
     s.currentShuffled = player.shuffleModeEnabled
     shuffleOnNow = s.currentShuffled
     s.startedAt = now
+    // Row 1906: a song he chose (the queue did not add it), not in shuffle: what the model reads of it, read once off the main
+    // thread; learned from when it ends, like the queue's songs (and from a like or a «No me gusta» while it plays).
+    s.currentUserFeatures = null
+    s.strongTaught.clear()
+    val started = newItem?.metadata
+    if (started != null && !s.currentSmart && !s.currentShuffled && !s.currentRequest && allowed && !started.id.isLocalMediaId()) {
+        scope.launch {
+            // Runs after this change is learned (the player thread), so the last song he heard is already the one before it.
+            val x = runCatching { userSongFeatures(started, s.lastHeard) }.getOrNull()
+            if (s.current?.id == started.id && s.startedAt == now) s.currentUserFeatures = x
+        }
+    }
     if (ended == null || !allowed) s.burst.forget()
     if (ended == null) return
     // Row 1905: a try while browsing teaches what lasts at half weight, the song he stops at double (with the history paused,
@@ -152,6 +171,12 @@ internal fun MusicService.learnListening(newItem: MediaItem?, reason: Int, allow
             }
         }
     }
+    // Row 1906: a song he chose, heard or skipped early, teaches the model too ([QueueModel.Feature.USER] tells them apart).
+    if (!endedSmart && endedUserFeatures != null && !endedShuffled && (SongChainMemory.heard(step) || early)) {
+        val heard = SongChainMemory.heard(step)
+        val weight = BrowseBurst.weightOf(kind)
+        scope.launch(Dispatchers.IO) { runCatching { QueueModel.learn(this@learnListening, endedUserFeatures, heard, weight) } }
+    }
     if (!SongChainMemory.heard(step)) return
     val x = s.lastHeard
     s.lastHeard = ended
@@ -162,6 +187,23 @@ internal fun MusicService.learnListening(newItem: MediaItem?, reason: Int, allow
         runCatching { SongChainMemory.record(this@learnListening, x.id, xArtist, ended.id, yArtist?.name, yArtist?.id) }
     }
 }
+
+/**
+ * Row 1906 (owner 2026-12-21, «Sí, con esos números»): a like, adding the song to a list, downloading it or playing it again
+ * teaches the model as two songs heard; «No me gusta» as two skips. Only the song playing now, once per kind while it plays, with
+ * what the model read of it (the queue's or his own choice), and never with the history paused, casting, as a guest or in shuffle.
+ * The player thread only; the small write runs on IO.
+ */
+internal fun MusicService.learnStrongSign(mediaId: String?, liked: Boolean, allowed: Boolean) {
+    val s = listenLearning
+    if (!allowed || mediaId == null || s.current?.id != mediaId || s.currentShuffled || s.currentRequest) return
+    val x = s.currentLift?.features ?: s.currentUserFeatures ?: return
+    if (!s.strongTaught.add(liked)) return
+    scope.launch(Dispatchers.IO) { runCatching { QueueModel.learn(this@learnStrongSign, x, liked, STRONG_SIGN_WEIGHT, measured = false) } }
+}
+
+/** Row 1906: the owner's number — a strong sign teaches as two songs. */
+internal const val STRONG_SIGN_WEIGHT = 2.0
 
 /**
  * Row 1677 — reads the kind of output the music goes to ([RouteTaste.routeOf]) on an audio-device event and when playback starts;
@@ -178,7 +220,7 @@ internal fun MusicService.refreshListeningRoute(androidAuto: Boolean) {
 }
 
 /** Row 1722: the «QUEUE_SONG» line of the song that ended, its repeat, and every [QueueTrace.SUMMARY_EVERY] songs the summary. */
-private fun traceEnded(
+private fun MusicService.traceEnded(
     ended: iad1tya.echo.music.models.MediaMetadata,
     heardMs: Long,
     reason: Int,
@@ -211,6 +253,36 @@ private fun traceEnded(
         if (ended.id.isLocalMediaId()) "local" else ended.id, source.key, lift?.batch?.takeIf { it > 0 }?.toString() ?: "-", lift?.position?.takeIf { it >= 0 }?.toString() ?: "-",
         why ?: "-", end.name.lowercase(), (heardMs / 1000).coerceAtLeast(0), shuffled, repeat,
     )
-    QueueTrace.noteEnded(ended.id, artistKey, source, end, repeat)?.let { Timber.tag(TAG).i("QUEUE_SUMMARY %s", it) }
+    QueueTrace.noteEnded(ended.id, artistKey, source, end, repeat)?.let {
+        Timber.tag(TAG).i("QUEUE_SUMMARY %s", it)
+        logLearnHealth() // Row 1909: with the same cadence, every 10 songs
+    }
 }
 
+
+/**
+ * Row 1909 (owner 2026-12-21, «4. Vigilante del aprendizaje … En el registro: cada 10 canciones, una línea LEARN_HEALTH solo con
+ * números»): so his shared log shows whether Aura learns. The model's songs and how many were heard, its own measure against «sin
+ * él» (row 1908) and whether it moves the queue, today's quick skips and soft likes, and the songs his sessions' map knows (row
+ * 1907). Numbers only (AGENTS.md rule 4); read off the main thread once per 10 songs, with the queue summary.
+ */
+internal fun MusicService.logLearnHealth() {
+    scope.launch(Dispatchers.IO) {
+        runCatching {
+            val ctx = this@logLearnHealth
+            val model = QueueModel.current(ctx)
+            val check = QueueModel.check(ctx)
+            val zone = java.time.ZoneId.systemDefault()
+            val today = java.time.LocalDate.now(zone)
+            fun isToday(ms: Long) = java.time.Instant.ofEpochMilli(ms).atZone(zone).toLocalDate() == today
+            Timber.tag(TAG).i(
+                "LEARN_HEALTH model=%d heard=%d check=%.1f%% checked=%d moves=%b skipsToday=%d softLikesToday=%d map=%d",
+                model.examples, model.heard, check.gainPercent, check.n,
+                model.examples >= QueueModel.MIN_EXAMPLES && model.trusted,
+                QuickSkipLog.read(ctx).count { isToday(it.atMs) },
+                iad1tya.echo.music.reco.SoftLikeLog.read(ctx).count { isToday(it.atMs) },
+                iad1tya.echo.music.reco.SongMap.current(ctx)?.size ?: 0,
+            )
+        }
+    }
+}

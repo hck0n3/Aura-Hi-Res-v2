@@ -55,6 +55,8 @@ object LearnedBackup {
         "sound_taste_log.tsv",       // SoundStore — the songs his sound taste learned from (row 1691)
         "dj_track_facts.tsv",        // DjTrackFactsStore — each song's measured tempo, beats, intro and ending (rows 1470/1474)
         "tail_silence_hints.tsv",    // TailSilenceHintStore — where each song's music really ends, for the fades (row 1260)
+        "song_map.bin",              // SongMap — his sessions' map (row 1907)
+        "song_map_reset.txt",        // SongMap — what a factory reset forgot (row 1907)
     )
 
     const val FILES_ENTRY_DIR = "learned"

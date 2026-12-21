@@ -602,6 +602,10 @@ interface DatabaseDao {
     @Query("SELECT songId, timestamp, playTime FROM event WHERE timestamp >= :fromTimeStamp AND timestamp < :toTimeStamp")
     suspend fun statsPlaysInRange(fromTimeStamp: Long, toTimeStamp: Long): List<StatsPlayRow>
 
+    /** Row 1907: the newest [limit] plays, for his sessions' map (read at night while charging, never during playback). */
+    @Query("SELECT songId, timestamp, playTime FROM event ORDER BY timestamp DESC LIMIT :limit")
+    suspend fun recentPlaysForMap(limit: Int): List<StatsPlayRow>
+
     @Query(
         """
         SELECT id, title, duration, albumId, albumName, thumbnailUrl

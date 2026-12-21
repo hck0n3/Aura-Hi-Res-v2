@@ -183,9 +183,16 @@ object SoftLikeLog {
                 if (id == null) return@runCatching
                 val added = append(file(app), Entry(songId, id, name, System.currentTimeMillis(), source))
                 Timber.tag("TASTE").i("TASTE soft like source=%s counted=%b", source.key, added)
+                if (source in STRONG) strong.tryEmit(songId)
             }
         }
     }
+
+    /** Row 1906: the soft likes that teach the model as two songs heard when they are of the song playing now (owner's list). */
+    val STRONG = setOf(Source.PLAYLIST, Source.DOWNLOAD, Source.REPLAY)
+
+    /** Row 1906: the song of each [STRONG] soft like, for the service ([iad1tya.echo.music.playback.learnStrongSign]). */
+    val strong = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 8)
 
     /** Pure: the one song of an action that adds or downloads exactly one; a whole album or list at once is a bulk copy (null). */
     fun singleSong(songIds: List<String>): String? = songIds.filter { it.isNotBlank() }.distinct().singleOrNull()

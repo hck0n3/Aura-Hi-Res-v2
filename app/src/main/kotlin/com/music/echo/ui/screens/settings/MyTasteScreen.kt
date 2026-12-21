@@ -108,6 +108,20 @@ fun MyTasteScreen(
                     modifier = Modifier.fillMaxWidth().padding(bottom = 27.dp),
                 )
             }
+            // Row 1908 («5. El modelo se mide solo»): how much less (or more) it errs than without it, over its last songs.
+            state.modelCheck?.let { check ->
+                val gain = Math.round(kotlin.math.abs(check.gainPercent)).toInt()
+                Text(
+                    text = when {
+                        gain == 0 -> stringResource(R.string.my_taste_model_check_even, check.n)
+                        check.trusted -> stringResource(R.string.my_taste_model_check_better, gain, check.n)
+                        else -> stringResource(R.string.my_taste_model_check_worse, gain, check.n)
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 27.dp),
+                )
+            }
         }
         if (!state.loading && state.artists.isNotEmpty()) {
             Material3SettingsGroup(

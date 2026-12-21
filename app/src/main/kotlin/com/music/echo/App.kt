@@ -429,6 +429,9 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
         // Row 1691: «Similitud por sonido», always on: only while charging and on a network (a no-op with listening history paused).
         runCatching { iad1tya.echo.music.sound.SoundAnalysisWorker.schedule(this) }
             .onFailure { onScheduleFailed(it, "Failed to schedule sound analysis worker") }
+        // Row 1907: his sessions' map, trained by the same worker at night while charging (no network needed).
+        runCatching { iad1tya.echo.music.sound.SoundAnalysisWorker.scheduleSongMap(this) }
+            .onFailure { onScheduleFailed(it, "Failed to schedule song map training") }
 
         // Owner 2026-12-04: Last.fm out of the code. The taste import's worker is gone: drop the work items older versions queued,
         // and the user's Last.fm artist map they cached (the keys stay declared; only the stored values go).

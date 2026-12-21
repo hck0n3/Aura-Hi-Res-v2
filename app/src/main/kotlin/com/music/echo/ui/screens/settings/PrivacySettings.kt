@@ -107,6 +107,8 @@ fun PrivacySettings(
                             iad1tya.echo.music.reco.RouteTaste.clear(context)
                             // Row 1691: and the songs his sound taste learned from (heard to the end, skipped early).
                             iad1tya.echo.music.sound.SoundStore.clearTaste(context)
+                            // Row 1907: and his sessions' map, learned from that history.
+                            iad1tya.echo.music.reco.SongMap.clear(context)
                             // Row 1680 (fresh review): and Inicio's time capsule of the day, read from that history.
                             iad1tya.echo.music.viewmodels.HomeViewModel.forgetTimeCapsule()
                         }

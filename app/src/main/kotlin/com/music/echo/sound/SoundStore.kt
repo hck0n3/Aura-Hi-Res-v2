@@ -176,6 +176,9 @@ object SoundStore {
     @Volatile
     private var cached: Pair<String, Snapshot>? = null
 
+    /** Row 1906: the last [snapshot] read, in memory only (null before the first); a song he chose reads it, never the files. */
+    fun cachedSnapshot(): Snapshot? = cached?.second
+
     /**
      * The store and the taste, read again only when one of the two files changed (one `stat` each otherwise). Off the main
      * thread. Null when nothing was analysed yet.
