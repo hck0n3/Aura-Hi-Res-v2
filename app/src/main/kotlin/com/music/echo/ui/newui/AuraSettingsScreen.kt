@@ -194,6 +194,9 @@ internal fun AuraSettingsIndexHost(
     // already-audited subscription entry flow. Nothing about the licence/grace/subscription logic is
     // touched here — this only shows it.
     var showSubscribe by rememberSaveable { mutableStateOf(false) }
+    // Owner 2026-12-21: «Suscribirme» opens the payment at once, ONCE per tap: the key screen moves between the phone layout
+    // and the right pane when a foldable opens or closes, and a new copy must not open the payment again.
+    var checkoutPending by rememberSaveable { mutableStateOf(false) }
     val subState = remember { LicenseManager.lastResolvedState(context) }
     val showSubscribeEntry = BuildConfig.REQUIRE_SUBSCRIPTION &&
         subState != LicenseLogic.AppState.SUBSCRIPTION_ACTIVE
@@ -210,7 +213,9 @@ internal fun AuraSettingsIndexHost(
         SubscriptionEntryScreen(
             onActivated = { showSubscribe = false },
             onBack = { showSubscribe = false },
+            openCheckoutOnStart = checkoutPending,
         )
+        SideEffect { checkoutPending = false }
         return
     }
 
@@ -525,7 +530,7 @@ internal fun AuraSettingsIndexHost(
         AuraSettingsEntry(
             title = subscribeText,
             description = "Suscríbete o ingresa tu clave de licencia",
-        ) { showSubscribe = true }
+        ) { checkoutPending = true; showSubscribe = true }
     } else {
         null
     }
@@ -828,7 +833,9 @@ internal fun AuraSettingsIndexHost(
             SubscriptionEntryScreen(
                 onActivated = { showSubscribe = false },
                 onBack = { showSubscribe = false },
+                openCheckoutOnStart = checkoutPending,
             )
+            SideEffect { checkoutPending = false }
         }
     }
     val paneWidthDp = auraPaneWidthDp()

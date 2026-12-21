@@ -2913,7 +2913,7 @@ Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/SettingsScreen.
 > - **Cuentas** → es la primera fila de la tarjeta de arriba: dice el nombre de la cuenta (o «Cuentas» sin sesión) y
 >   «Cuenta de Google · sincronizado hace X» (o «Inicia sesión con tu cuenta de Google»); abre `settings/accounts`.
 > - **Suscripción Pro** → segunda fila de esa tarjeta, con la píldora «Suscribirme» y, en la demo, «Prueba gratis · quedan
->   N días»; misma condición (solo si la app pide suscripción y no está activa) y misma pantalla de clave y planes.
+>   N días»; misma condición (solo si la app pide suscripción y no está activa) y misma pantalla de clave y planes; **desde el 2026-12-21 (dueño) abre primero el pago de Gumroad directamente**, con esa pantalla debajo para escribir o detectar la clave al volver.
 > - **Nuevo, «AJUSTES RÁPIDOS»**: Sin conexión, Ahorro de datos y Alto rendimiento (interruptores) y Calidad con Wi-Fi /
 >   con datos móviles (Alta | Ahorro). Son atajos: cada uno sigue también en su página (Contenido, Reproductor, Rendimiento).
 > - Grupos: **Reproductor y sonido** (Rendimiento muestra la clase en uso a la derecha) · **Contenido y letras** ·
