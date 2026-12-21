@@ -278,7 +278,6 @@ los nuevos se añaden. Fuente: `app/src/main/kotlin/com/music/echo/utils/ActionI
 | `UI.SONGMENU.REMOVE_DOWNLOAD` | Quitar la descarga — desde 2026-12-17 solo abre la pregunta «cancelar o eliminar» (`UI.DLCHOICE.*`) |
 | `UI.SONGMENU.CANCEL_DOWNLOAD` | Cancelar la descarga en curso («Descargando») — desde 2026-12-17 solo abre la pregunta «cancelar o eliminar» (`UI.DLCHOICE.*`) |
 | `UI.SONGMENU.DOWNLOAD` | Descargar |
-| `UI.SONGMENU.SHARE_LOCAL_FILE` | Compartir el archivo (canción local) |
 | `UI.SONGMENU.EXPORT` | Exportar |
 | `UI.SONGMENU.SET_AS_RINGTONE` | Poner como tono |
 | `UI.SONGMENU.VIEW_ARTIST` | Ver artista |
