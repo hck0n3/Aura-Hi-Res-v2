@@ -6721,6 +6721,14 @@ class MusicService :
                     item.mediaId !in seenIds && (key == null || key !in seenKeys) &&
                         seenIds.add(item.mediaId) && (key == null || seenKeys.add(key))
                 }.let { fresh -> iad1tya.echo.music.reco.LiveVersion.keep(tappedMode, fresh) { it.isLiveRecording() } }
+                    // Owner 2026-12-20 (log: 7 of the first 10 songs repeated the artist of the one before): a tapped song's radio keeps at
+                    // most ArtistSpacing.MAX_PER_ARTIST songs per primary artist, like the later batches.
+                    .let { radio ->
+                        ArtistSpacing.capPerArtist(radio, { mi -> mi.metadata?.artists?.firstOrNull()?.name }).also { c ->
+                            // Counts only (AGENTS.md rule 4).
+                            if (c.size != radio.size) Timber.tag(TAG).i("QUEUE_ARTIST_CAP playQueue dropped=%d of %d", radio.size - c.size, radio.size)
+                        }
+                    }
                 if (kept.isEmpty() && tail.isNotEmpty()) heardFilterEmptiedGeneration = myGeneration
                 if (kept.size == tail.size) laneStatus else laneStatus.copy(items = laneStatus.items.subList(0, split) + kept)
             } else {
