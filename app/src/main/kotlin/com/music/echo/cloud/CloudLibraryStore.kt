@@ -3,6 +3,10 @@ package iad1tya.echo.music.cloud
 import android.content.Context
 import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -20,6 +24,11 @@ object CloudLibraryStore {
     @Volatile
     private var cached: CloudLibraryState? = null
 
+    private val _revision = MutableStateFlow(0)
+
+    /** Goes up with every write: Biblioteca ▸ «Nube» reads the folders again (an index writes the songs before this file). */
+    val revision: StateFlow<Int> = _revision.asStateFlow()
+
     suspend fun read(context: Context): CloudLibraryState = mutex.withLock { load(context.applicationContext) }
 
     suspend fun update(context: Context, change: (CloudLibraryState) -> CloudLibraryState): CloudLibraryState = mutex.withLock {
@@ -27,6 +36,7 @@ object CloudLibraryStore {
         val next = change(load(app))
         withContext(Dispatchers.IO) { write(app, next) }
         cached = next
+        _revision.update { it + 1 }
         next
     }
 

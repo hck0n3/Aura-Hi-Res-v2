@@ -2394,6 +2394,30 @@ Sale al tocar «Descargando» o «Eliminar descarga» en cualquier menú, cabece
 | `UI.CLOUDLIB.SYNC` | Biblioteca ▸ Nube (fila 1212): tarjeta «Sincronizar» (busca la música de las carpetas elegidas) |
 | `UI.CLOUDLIB.PULL_SYNC` | Biblioteca ▸ Nube: tirar de la lista hacia abajo para sincronizar |
 | `UI.CLOUDLIB.SETTINGS` | Biblioteca ▸ Nube: tarjeta «Nube (OneDrive y Dropbox)» o el botón del estado vacío (abre Ajustes ▸ Nube) |
+| `UI.CLOUDLIB.TAB` | Biblioteca ▸ Nube: cambiar de pestaña (Inicio, Álbumes, Artistas, Carpetas, Canciones) |
+| `UI.CLOUDLIB.SEARCH` | Biblioteca ▸ Nube: abrir o cerrar la búsqueda de toda la nube |
+| `UI.CLOUDLIB.PLAY_ALL` | Biblioteca ▸ Nube: «Reproducir» de Inicio o de Canciones |
+| `UI.CLOUDLIB.SHUFFLE_ALL` | Biblioteca ▸ Nube: «Aleatorio» de Inicio o de Canciones |
+| `UI.CLOUDLIB.MORE` | Biblioteca ▸ Nube: ⋯ de Inicio o de Canciones (Añadir a la cola, Descargar) |
+| `UI.CLOUDLIB.CARD` | Biblioteca ▸ Nube: tocar una canción de un estante de Inicio |
+| `UI.CLOUDLIB.SONG` | Biblioteca ▸ Nube: tocar una canción de una lista |
+| `UI.CLOUDLIB.SONG_MENU` | Biblioteca ▸ Nube: ⋯ de una canción, o mantener pulsada su tarjeta |
+| `UI.CLOUDLIB.SELECT` | Biblioteca ▸ Nube: mantener pulsada una canción para seleccionar, o marcar y desmarcar otra |
+| `UI.CLOUDLIB.SELECT_ALL` | Biblioteca ▸ Nube: marcar o desmarcar todas |
+| `UI.CLOUDLIB.SELECT_CLOSE` | Biblioteca ▸ Nube: salir de la selección |
+| `UI.CLOUDLIB.SELECT_MENU` | Biblioteca ▸ Nube: ⋯ de la selección |
+| `UI.CLOUDLIB.ALBUM` | Biblioteca ▸ Nube: abrir un álbum |
+| `UI.CLOUDLIB.ALBUM_PLAY` | Biblioteca ▸ Nube: ▶ sobre la portada de un álbum |
+| `UI.CLOUDLIB.ALBUM_MENU` | Biblioteca ▸ Nube: mantener pulsado un álbum |
+| `UI.CLOUDLIB.ARTIST` | Biblioteca ▸ Nube: abrir un artista |
+| `UI.CLOUDLIB.ARTIST_MENU` | Biblioteca ▸ Nube: mantener pulsado un artista |
+| `UI.CLOUDLIB.FOLDER` | Biblioteca ▸ Nube: abrir una carpeta |
+| `UI.CLOUDLIB.FOLDER_UP` | Biblioteca ▸ Nube: ir a una carpeta de la ruta de arriba |
+| `UI.CLOUDLIB.FOLDER_PLAY` | Biblioteca ▸ Nube: «Reproducir» una carpeta con todo lo que tiene dentro |
+| `UI.CLOUDLIB.FOLDER_SHUFFLE` | Biblioteca ▸ Nube: «Aleatorio» de una carpeta |
+| `UI.CLOUDLIB.FOLDER_MENU` | Biblioteca ▸ Nube: ⋯ de una carpeta o mantenerla pulsada (cola, listas, descargar…) |
+| `UI.CLOUDLIB.FILTER` | Biblioteca ▸ Nube: filtro de Canciones (Todo, Me gusta, Descargado, Sin pérdida) |
+| `UI.CLOUDLIB.BACK` | Biblioteca ▸ Nube: Atrás |
 | `UI.TVLINK.BACK` | Atrás en «Iniciar sesión con el móvil» o «Iniciar sesión en la TV» (fila 907) |
 | `UI.TVLINK.RECONNECT` | «Volver a conectar» en la TV que espera la sesión |
 | `UI.TVLINK.NEW_CODE` | «Código nuevo» en la TV |

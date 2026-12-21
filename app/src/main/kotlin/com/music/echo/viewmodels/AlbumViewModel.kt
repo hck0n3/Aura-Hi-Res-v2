@@ -361,6 +361,9 @@ constructor(
                 return@launch
             }
             val album = database.album(albumId).first()
+            // Owner 2026-12-21 (the cloud's own player opens this page): an album of the phone's or the cloud's files is complete in the
+            // library; YouTube has no such id, and its «not found» would delete the album below.
+            if (album?.album?.isLocal == true) return@launch
             val cachedSongCount = database.albumWithSongs(albumId).first()?.songs?.size ?: 0
             // A COUNT comparison against the album's own recorded songCount, not a bare "do we have
             // ANY songs" boolean: a single song can already be cached for this album from an

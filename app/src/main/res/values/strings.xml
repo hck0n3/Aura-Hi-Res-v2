@@ -887,6 +887,16 @@
     <string name="cloud_import_reading">Reading titles and covers: %1$d of %2$d</string>
     <string name="cloud_import_saving">Saving your library…</string>
     <string name="cloud_import_online">Finding missing covers online: %1$d of %2$d</string>
+    <string name="cloud_browse_search">Search your cloud</string>
+    <string name="cloud_browse_lossless">Lossless</string>
+    <string name="cloud_browse_root">Your cloud</string>
+    <string name="cloud_browse_new_albums">Recently added albums</string>
+    <string name="cloud_browse_nothing">No songs here yet</string>
+    <string name="cloud_browse_folder_menu">More options for %1$s</string>
+    <plurals name="cloud_browse_n_folder">
+        <item quantity="one">%d folder</item>
+        <item quantity="other">%d folders</item>
+    </plurals>
     <string name="cloud_share_preparing">Preparing the song to share…</string>
     <string name="cloud_share_failed">Couldn't get the song from your cloud to share it</string>
     <string name="cloud_import_no_download">Importing downloads nothing: only titles and covers are read. Each song streams the moment you play it.</string>

@@ -7876,3 +7876,24 @@ Mismas funciones, mismos textos y mismas acciones (mismos códigos `UI.CLOUD.*` 
   del teléfono (WhatsApp, Telegram, correo…), con el aviso **«Preparando la canción para compartir…»** mientras lo trae
   (de lo descargado o escuchado entero si está en el móvil; si no, de la nube) y **«No se pudo traer la canción de tu nube
   para compartirla»** si falla. Nunca un enlace.
+
+## Anexo 2026-12-21 (3): Biblioteca ▸ Nube es un reproductor propio — orden del dueño (fila 1980)
+
+Petición del dueño: «que sea como otro reproductor donde se pueda explorar por álbumes, y carpetas y canciones… y agrega todo lo
+que tú creas que haga falta». Sustituye a la lista única de canciones (`AuraCloudLibraryScreen.kt`, `AuraCloudPlayerTabs.kt`).
+
+- **Cabecera fija**: Atrás, «Nube», la lupa (**«Buscar en tu nube»**: artistas, álbumes, carpetas y canciones, sin importar
+  acentos ni el orden de las palabras) y cinco pestañas. Cada pestaña y cada carpeta recuerda por dónde ibas.
+- **Inicio**: **Reproducir · Aleatorio · ⋯** (añadir a la cola, descargar) con el contador de «Aleatorio mejorado», y los
+  estantes **Seguir escuchando**, **Álbumes agregados recientemente**, **Más reproducidas**, **Me gusta** y **Descargadas**
+  (solo los que tienen algo). La tarjeta con los números, el estado, **«Sincronizar»** y **«Nube (OneDrive y Dropbox)»** va al
+  final, y arriba del todo mientras sincroniza o si falló.
+- **Álbumes**: cuadrícula o lista, orden por nombre, artista, fecha, año o número de canciones; ▶ en la portada; mantener
+  pulsado = menú del álbum. **Artistas**: con su foto (o una portada suya) y cuántas canciones; mantener pulsado = su menú.
+- **Carpetas**: las de la nube tal como están, con la ruta arriba (cada paso se toca), **Reproducir** y **Aleatorio** de la
+  carpeta con todo lo que tiene dentro, y ⋯ de cada carpeta (cola, listas, descargar…). Atrás sube una carpeta.
+- **Canciones**: filtros **Todo · Me gusta · Descargado · Sin pérdida**, orden por nombre, artista, álbum, fecha, duración o
+  tiempo de escucha, barra de desplazamiento, selección múltiple con su menú, los gestos de deslizar, calidad, duración, género
+  en pantallas anchas y las sugerencias del final.
+- **Se conserva** todo lo de antes: tirar para sincronizar, los avisos sin carpetas o sin canciones y el botón a Ajustes ▸ Nube.
+- **Se retira** el texto «Acerca de» y la portada grande de la lista: el dueño pidió otro formato.

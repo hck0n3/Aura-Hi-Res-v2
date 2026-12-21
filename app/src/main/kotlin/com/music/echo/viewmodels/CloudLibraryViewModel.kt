@@ -1,28 +1,45 @@
 package iad1tya.echo.music.viewmodels
 
+import android.content.Context
+import androidx.datastore.preferences.core.edit
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import iad1tya.echo.music.cloud.CloudBrowse
 import iad1tya.echo.music.cloud.CloudLibraryIndexer
 import iad1tya.echo.music.cloud.CloudLibraryPage
 import iad1tya.echo.music.cloud.CloudLibraryStats
+import iad1tya.echo.music.cloud.CloudLibraryStore
 import iad1tya.echo.music.cloud.CloudLogLabel
 import iad1tya.echo.music.cloud.CloudRepository
+import iad1tya.echo.music.cloud.CloudSongFilter
+import iad1tya.echo.music.cloud.CloudSongSort
+import iad1tya.echo.music.cloud.isCloudSongId
 import iad1tya.echo.music.db.MusicDatabase
 import iad1tya.echo.music.db.entities.Song
+import iad1tya.echo.music.constants.CloudSongSortDescendingKey
+import iad1tya.echo.music.constants.CloudSongSortKey
 import iad1tya.echo.music.di.ApplicationScope
+import iad1tya.echo.music.extensions.toEnum
+import iad1tya.echo.music.utils.dataStore
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -33,10 +50,15 @@ import timber.log.Timber
  * so the page follows every index, wherever it was started. «Sincronizar» runs the SAME index as «Actualizar música de la
  * nube» in Ajustes ▸ Nube, only when the user asks (no timer, no polling, nothing on opening: battery rule 7); it belongs
  * to the app, so leaving the page never stops it half-way.
+ *
+ * Owner 2026-12-21 («como otro reproductor, por álbumes, carpetas y canciones»): the same songs as albums, artists, folders,
+ * shelves and search results ([CloudBrowse]), built off the main thread each time the library or the index changes.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class CloudLibraryViewModel @Inject constructor(
-    database: MusicDatabase,
+    @ApplicationContext private val context: Context,
+    private val database: MusicDatabase,
     private val repository: CloudRepository,
     private val indexer: CloudLibraryIndexer,
     @ApplicationScope private val appScope: CoroutineScope,
@@ -58,6 +80,66 @@ class CloudLibraryViewModel @Inject constructor(
     /** null while loading (the page draws nothing yet, as the other collections). */
     val songs: StateFlow<List<Song>?> = database.localSongs()
         .map { rows -> CloudLibraryPage.songsOf(rows, { it.id }, { it.song.title }) }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** null while loading. The folders come from the index on disk, what was heard last from the history: no network. */
+    val browse: StateFlow<CloudBrowse?> = combine(songs.filterNotNull(), CloudLibraryStore.revision) { rows, _ -> rows }
+        .mapLatest { rows ->
+            val heard = database.recentPlayedSongIds(RECENT_LOOKBACK).filter { it.isCloudSongId() }
+            CloudBrowse(rows, CloudLibraryStore.read(context).files, heard)
+        }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    data class SongView(
+        val filter: CloudSongFilter = CloudSongFilter.ALL,
+        val sort: CloudSongSort = CloudSongSort.NAME,
+        val descending: Boolean = false,
+    )
+
+    private val songFilter = MutableStateFlow(CloudSongFilter.ALL)
+
+    /** The order is remembered between visits, as every order of the Biblioteca; the filter starts at «Todo». */
+    val songView: StateFlow<SongView> = combine(songFilter, context.dataStore.data) { filter, prefs ->
+        SongView(filter, prefs[CloudSongSortKey].toEnum(CloudSongSort.NAME), prefs[CloudSongSortDescendingKey] ?: false)
+    }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SongView())
+
+    fun setSongView(view: SongView) {
+        songFilter.value = view.filter
+        viewModelScope.launch {
+            context.dataStore.edit { prefs ->
+                prefs[CloudSongSortKey] = view.sort.name
+                prefs[CloudSongSortDescendingKey] = view.descending
+            }
+        }
+    }
+
+    /** «Canciones» as filtered and sorted; null while loading. */
+    val songList: StateFlow<List<Song>?> = combine(songs.filterNotNull(), songView) { rows, view -> rows to view }
+        .mapLatest { (rows, view) -> CloudBrowse.sortSongs(CloudBrowse.filterSongs(rows, view.filter), view.sort, view.descending) }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    private val _query = MutableStateFlow("")
+    val query: StateFlow<String> = _query.asStateFlow()
+
+    fun setQuery(text: String) {
+        _query.value = text
+    }
+
+    private val _selection = MutableStateFlow<Set<String>?>(null)
+
+    /** The songs marked, null when not selecting. Kept here, not in saved state: a whole big library may be marked. */
+    val selection: StateFlow<Set<String>?> = _selection.asStateFlow()
+
+    fun setSelection(ids: Set<String>?) {
+        _selection.value = ids
+    }
+
+    /** What the search of the whole cloud finds; null while nothing is typed. */
+    val found: StateFlow<CloudBrowse.Found?> = combine(browse.filterNotNull(), _query) { library, text -> library to text }
+        .mapLatest { (library, text) -> if (text.isBlank()) null else library.search(text) }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -108,5 +190,10 @@ class CloudLibraryViewModel @Inject constructor(
                 _ui.update { it.copy(syncing = busy(), failed = true) }
             }
         }
+    }
+
+    private companion object {
+        /** The history's last different songs looked at for «Seguir escuchando» (the cloud's among them). */
+        const val RECENT_LOOKBACK = 500
     }
 }

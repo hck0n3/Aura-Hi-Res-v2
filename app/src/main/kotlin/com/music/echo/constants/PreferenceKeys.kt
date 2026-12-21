@@ -704,6 +704,12 @@ const val SYNC_COOLDOWN = 30 * 60L
 
 val ArtistViewTypeKey = stringPreferencesKey("artistViewType")
 val AlbumViewTypeKey = stringPreferencesKey("albumViewType")
+val CloudAlbumViewTypeKey = stringPreferencesKey("cloudAlbumViewType")
+val CloudArtistViewTypeKey = stringPreferencesKey("cloudArtistViewType")
+val CloudAlbumSortKey = stringPreferencesKey("cloudAlbumSort")
+val CloudAlbumSortDescendingKey = booleanPreferencesKey("cloudAlbumSortDescending")
+val CloudSongSortKey = stringPreferencesKey("cloudSongSort")
+val CloudSongSortDescendingKey = booleanPreferencesKey("cloudSongSortDescending")
 val PlaylistViewTypeKey = stringPreferencesKey("playlistViewType")
 val SongViewTypeKey = stringPreferencesKey("songViewType")
 

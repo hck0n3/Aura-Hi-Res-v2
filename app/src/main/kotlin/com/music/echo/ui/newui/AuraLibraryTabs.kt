@@ -192,7 +192,7 @@ import androidx.compose.ui.platform.LocalDensity
  * — Álbumes and the hub — so nothing dead is drawn.
  */
 @Composable
-private fun <T : Enum<T>> AuraSortControl(
+internal fun <T : Enum<T>> AuraSortControl(
     sortType: T,
     sortDescending: Boolean,
     options: List<Pair<T, Int>>,
@@ -336,7 +336,7 @@ private fun auraLibraryGridGutter(viewType: LibraryViewType): androidx.compose.u
 
 /** A count line: "%d canciones", "%d álbumes"… kept as the same plural resource. */
 @Composable
-private fun AuraCount(text: String, modifier: Modifier = Modifier) {
+internal fun AuraCount(text: String, modifier: Modifier = Modifier) {
     // Do NOT uppercase the whole phrase — "53 LISTAS DE REPRODUCCIÓN" was crushing the sort row into
     // "53 LIST…" on phones. Sentence case keeps the number readable.
     AuraTechnicalText(
