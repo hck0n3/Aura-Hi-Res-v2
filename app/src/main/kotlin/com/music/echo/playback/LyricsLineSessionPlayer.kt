@@ -62,7 +62,7 @@ class LyricsLineSessionPlayer(val wrapped: Player) : ForwardingPlayer(wrapped) {
     }
 
     /** Detaches everything this wrapper hung on [wrapped], the session's listeners included (their proxies sit there). */
-    fun release() {
+    fun detach() {
         handler.removeCallbacks(tick)
         wrapped.removeListener(follow)
         for (proxy in proxies.values) super.removeListener(proxy)

@@ -2546,12 +2546,12 @@ class MusicService :
     @androidx.annotation.OptIn(UnstableApi::class)
     internal fun sessionPlayerFor(p: Player): Player {
         if (!notificationLyricsHint) {
-            lyricsSessionPlayer?.release()
+            lyricsSessionPlayer?.detach()
             lyricsSessionPlayer = null
             return p
         }
         lyricsSessionPlayer?.takeIf { it.wrapped === p }?.let { return it }
-        lyricsSessionPlayer?.release()
+        lyricsSessionPlayer?.detach()
         return LyricsLineSessionPlayer(p).also { w ->
             lyricsSessionPlayer = w
             val (id, lines, offset) = sessionLyrics
@@ -14992,7 +14992,7 @@ class MusicService :
         musicRequestFillJob?.cancel()
         musicRequestFillJob = null
         playbackKeepAlive.release()
-        lyricsSessionPlayer?.release() // owner 2026-12-21: its line timer and listeners must not outlive the player
+        lyricsSessionPlayer?.detach() // owner 2026-12-21: its line timer and listeners must not outlive the player
         lyricsSessionPlayer = null
         // Identity-guarded inside the bridge: a service that has already been replaced must not
         // unwire the new one.
