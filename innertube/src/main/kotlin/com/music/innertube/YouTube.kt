@@ -1706,6 +1706,12 @@ object YouTube {
         }
     }
 
+    /** Owner 2026-12-21: the chapters of a long video (empty when it has none). A read only: nothing is written to the account. */
+    suspend fun chapters(videoId: String, durationSeconds: Int? = null): Result<List<com.music.innertube.models.VideoChapter>> = runCatching {
+        val response = innerTube.next(YouTubeClient.WEB, videoId, null, null, null, null, null)
+        com.music.innertube.models.VideoChapters.parse(Json.parseToJsonElement(response.bodyAsText()), durationSeconds)
+    }
+
     suspend fun comments(videoId: String): Result<Pair<List<CommentThreadRenderer>, String?>> = runCatching {
         val response = innerTube.next(YouTubeClient.WEB, videoId, null, null, null, null, null).body<NextResponse>()
         

@@ -141,6 +141,7 @@ internal fun MusicService.tryManualCrossfade(newQueue: Boolean, action: () -> Un
         } catch (e: Exception) {
             Timber.tag(TAG).e(e, "Manual crossfade: failed to swap player in MediaSession")
         }
+        refreshSessionPlayer() // owner 2026-12-21: the lyrics-line wrapper, when on
     }
     traceCrossfade(
         "manual-swap",
@@ -272,12 +273,13 @@ private fun MusicService.manualCopyGuard(hold: ManualHold): Player.Listener = ob
 private fun MusicService.handSessionTo(hold: ManualHold) {
     if (player !== hold.incoming) return
     val session = mediaSession as MediaSession
-    if (session.player === hold.incoming) return
+    if (session.player.sessionUnwrapped() === hold.incoming) return
     try {
         session.player = hold.incoming
     } catch (e: Exception) {
         Timber.tag(TAG).e(e, "Manual crossfade: failed to swap player in MediaSession")
     }
+    refreshSessionPlayer() // owner 2026-12-21: the lyrics-line wrapper, when on
 }
 
 /**
@@ -368,6 +370,7 @@ internal fun MusicService.revertManualCrossfade(why: String): Boolean {
     } catch (e: Exception) {
         Timber.tag(TAG).e(e, "Manual crossfade: failed to give the session back to the old player")
     }
+    refreshSessionPlayer() // owner 2026-12-21: the lyrics-line wrapper, when on
     currentPlayingMediaId = back.currentMediaItem?.mediaId
     back.currentMetadata?.let { currentMediaMetadata.value = it }
     _crossfadeOutgoingMetadata.value = null

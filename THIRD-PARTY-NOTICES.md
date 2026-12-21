@@ -133,6 +133,18 @@ offset. Same licence as Aura, so this component **is** redistributable with the 
 
 ---
 
+## PipePipeExtractor video chapters — GPL-3.0
+
+| Path | Contents |
+| --- | --- |
+| `innertube/src/main/kotlin/com/music/innertube/models/VideoChapters.kt` (`parse`) | Capítulos de vídeos largos: reading the «engagement-panel-macro-markers-description-chapters» panel of YouTube's `next` answer, adapted from `YoutubeStreamExtractor.getStreamSegments` |
+
+Source: <https://github.com/maxrave-dev/PipePipeExtractor> (GPL-3.0), `extractor/src/main/java/dev/maxrave/pipepipe/extractor/services/youtube/extractors/YoutubeStreamExtractor.java`
+at commit `78e6f0d`. Aura skips a broken item instead of failing the whole list, and needs two chapters or more. Same licence as
+Aura, so this component **is** redistributable with the rest of the repository.
+
+---
+
 ## Levyra-deepsound live search rules — GPL-3.0
 
 | Path | Contents |

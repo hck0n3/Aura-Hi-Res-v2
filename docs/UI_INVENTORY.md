@@ -7789,3 +7789,19 @@ abre la fila «Pedir música» de Inicio B (fila 1123).
 |---|---|---|
 | **Resumen semanal** — desc. «Un aviso el domingo por la tarde con tus horas de música y tus artistas de la semana. Aura necesita permiso para enviar notificaciones.» (nuevo) | Ajustes > Contenido, tras «Avisos de lanzamientos» (`ContentSettings.kt`, `WeeklySummaryKey`); también en la búsqueda de Ajustes | Conmutador, encendido por defecto. Apagado: no sale el aviso. **Quitado por orden del dueño (2026-12-18: «que no haya interruptores, que siempre esté activado»):** el aviso sigue funcionando siempre; solo lo para el permiso de notificaciones de Android. |
 | Notificación **«Tu semana en Aura»** — «12 h · Romeo Santos, Aventura…» (las horas, o los minutos por debajo de una hora, y los dos artistas más escuchados; «…» si hubo más) | Notificaciones del sistema, canal nuevo «Resumen semanal» (`stats/WeeklySummaryWorker.kt`) | Una a la semana, el domingo por la tarde (nunca de 22:00 a 9:00), con los últimos 7 días de tu historial en el móvil (lo mismo que Estadísticas al abrirse). Tocarla abre Estadísticas. No sale con menos de 10 escuchas en la semana, en modo invitado ni sin permiso de notificaciones (no lo pide). |
+
+## Anexo 2026-12-21: «Carpetas» en Local — orden del dueño (no se quitó ni se ocultó nada)
+
+- **Botón «Carpetas»** (icono de carpeta) en la barra de Local, antes de «Ajustes», en las dos barras (la de la pantalla propia y la fila dentro de Biblioteca). Abre la ruta `local_folders`.
+- **Pantalla «Carpetas»** (`ui/screens/library/LocalFoldersScreen.kt`): barra con ‹ Atrás (sube una carpeta; en lo más alto vuelve a Local) y el nombre de la carpeta; la ruta «Music › Rock» debajo; botón **«Reproducir»** (toda la carpeta y lo que tiene dentro); las subcarpetas con su número de canciones; las canciones que están justo en esa carpeta (tocar = reproducir la carpeta desde ella; mantener o ⋯ = el menú de la canción de siempre). El Atrás del sistema también sube una carpeta. Sin canciones: «Aún no hay carpetas con canciones. Escanea tu dispositivo desde Local.»
+
+## Anexo 2026-12-21: capítulos en el reproductor — orden del dueño (no se quitó ni se ocultó nada)
+
+- **Línea del capítulo** (icono de lista + «Nombre del capítulo · 3/12») justo encima de la barra de progreso del reproductor Aura. Solo sale en canciones del catálogo de 10 min o más que traen capítulos en YouTube; en las demás no ocupa sitio. Se pregunta una vez por canción.
+- Al tocarla, ventana **«Capítulos»** con cada capítulo (minuto de inicio y nombre, el que suena en negrita); tocar uno salta a él (no como invitado de Escuchar juntos). «Aceptar» la cierra.
+
+## Anexo 2026-12-21: letra sincronizada en la pantalla de bloqueo — orden del dueño (no se quitó ni se ocultó nada)
+
+- **Ajustes ▸ Apariencia ▸ Letra: «Letra en la pantalla de bloqueo»** (interruptor, apagado de fábrica), tras «Efecto de brillo». Al encenderlo sin el permiso «Mostrar sobre otras apps», abre el ajuste de Android para darlo; mientras falte, la descripción lo dice y tocar la fila vuelve a abrirlo.
+- **Ajustes ▸ Apariencia ▸ Letra: «Línea de la letra en la notificación»** (interruptor, apagado de fábrica), tras «Letra en la pantalla de bloqueo». Con la pantalla encendida y una canción con letra sincronizada, la línea que suena ocupa el lugar del artista en la notificación y en los controles del bloqueo; apagado o sin letra sincronizada, todo sigue igual.
+- **Pantalla de letra sobre el bloqueo** (`lockscreen/LockScreenLyricsActivity.kt`): se prepara al apagarse la pantalla si suena música con letra sincronizada; al encenderla se ve sobre el bloqueo: portada atenuada de fondo, título y artista, la línea que suena grande y en blanco con la anterior y las dos siguientes atenuadas, Anterior / Reproducir-Pausar / Siguiente y «Desbloquear». Se cierra sola al desbloquear el móvil. Si la canción siguiente no tiene letra sincronizada: «Esta canción no tiene letra sincronizada».

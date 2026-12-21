@@ -1209,4 +1209,14 @@
     <string name="local_artist_exceptions_desc">AC/DC, Simon &amp; Garfunkel… Añade los tuyos, uno por línea.</string>
     <string name="local_artist_exceptions_hint">Un nombre por línea</string>
     <string name="local_artist_exceptions_builtin">Ya incluidos: %1$s</string>
+    <string name="local_folders">Carpetas</string>
+    <string name="local_folders_empty">Aún no hay carpetas con canciones. Escanea tu dispositivo desde Local.</string>
+    <string name="chapters">Capítulos</string>
+    <string name="lock_screen_lyrics">Letra en la pantalla de bloqueo</string>
+    <string name="lock_screen_lyrics_desc">Al encender la pantalla con música sonando, la letra sincronizada aparece sobre el bloqueo con los controles. Solo canciones con letra sincronizada.</string>
+    <string name="lock_screen_lyrics_needs_permission">Falta el permiso «Mostrar sobre otras apps»: tócalo para darlo.</string>
+    <string name="lock_screen_lyrics_none">Esta canción no tiene letra sincronizada</string>
+    <string name="lock_screen_lyrics_unlock">Desbloquear</string>
+    <string name="notification_lyrics_line">Línea de la letra en la notificación</string>
+    <string name="notification_lyrics_line_desc">Con una canción con letra sincronizada, la línea que suena sustituye al artista en la notificación y en los controles del bloqueo. Solo con la pantalla encendida. El coche, el reloj y las apps que leen lo que suena también la ven en lugar del artista.</string>
 </resources>

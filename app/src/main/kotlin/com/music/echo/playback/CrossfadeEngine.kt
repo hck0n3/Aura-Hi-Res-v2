@@ -1540,6 +1540,7 @@ internal fun MusicService.performCrossfadeSwap() {
     } catch (e: Exception) {
         timber.log.Timber.e(e, "Failed to swap player in MediaSession")
     }
+    if (!manualSwap) refreshSessionPlayer() // owner 2026-12-21: the lyrics-line wrapper, when on
     // Row 723: external equalizers follow the incoming player's session; the outgoing one stays announced while it fades.
     syncAudioEffectSessions()
     runCatching { writeMemoryLine("xfade-swap") } // row 949: both players alive, counts only

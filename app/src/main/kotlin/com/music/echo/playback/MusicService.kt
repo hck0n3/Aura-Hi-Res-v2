@@ -1102,6 +1102,8 @@ class MusicService :
     // so turning it off gives them back. Main thread only (applyFidelityMode, onPlaybackParametersChanged).
     private var playbackParametersBeforeFidelity: PlaybackParameters? = null
     private var playbackParametersSavedInRoom = false
+    // Owner 2026-12-21: the music speed from before a run of podcast episodes (PodcastSpeedMemory). Main thread only.
+    private var podcastMusicSpeed: Float? = null
     // Row 902: bit-perfect USB output on Android 14+ while «Modo Fidelidad» is on (event-driven, see the class).
     private val bitPerfectUsb by lazy {
         iad1tya.echo.music.playback.audio.BitPerfectUsbController(getSystemService(AudioManager::class.java))
@@ -2671,6 +2673,70 @@ class MusicService :
     // so screen-off Wi‑Fi/CPU sleep does not stall audio on aggressive OEMs of every brand.
     private val playbackKeepAlive by lazy { PlaybackKeepAlive(this) }
 
+    // Owner 2026-12-21: «Letra en la pantalla de bloqueo» (LockScreenLyricsKey), mirrored in onCreate. Main thread.
+    private var lockScreenLyricsHint = false
+
+    // Owner 2026-12-21: «Línea de la letra en la notificación» (NotificationLyricsKey). The session is given a wrapper of the
+    // player that shows the synced line playing as the artist ([LyricsLineSessionPlayer]); off = the player itself, as before.
+    private var notificationLyricsHint = false
+    private var lyricsSessionPlayer: LyricsLineSessionPlayer? = null
+    private var sessionLyrics: Triple<String?, List<iad1tya.echo.music.lyrics.LyricsEntry>, Long> = Triple(null, emptyList(), 0L)
+
+    /** What the media session is given for [p]: [p] itself, or with the switch on its lyrics-line wrapper. Main thread. */
+    @androidx.annotation.OptIn(UnstableApi::class)
+    private fun sessionPlayerFor(p: Player): Player {
+        if (!notificationLyricsHint) {
+            lyricsSessionPlayer?.detach()
+            lyricsSessionPlayer = null
+            return p
+        }
+        lyricsSessionPlayer?.takeIf { it.wrapped === p }?.let { return it }
+        lyricsSessionPlayer?.detach()
+        return LyricsLineSessionPlayer(p).also { w ->
+            lyricsSessionPlayer = w
+            val (id, lines, offset) = sessionLyrics
+            w.setLyrics(id, lines, offset)
+            w.setActive(getSystemService(android.os.PowerManager::class.java)?.isInteractive != false)
+        }
+    }
+
+    /** The player behind what the session holds (the wrapper's, or the session's own). */
+    @androidx.annotation.OptIn(UnstableApi::class)
+    internal fun Player.sessionUnwrapped(): Player = (this as? LyricsLineSessionPlayer)?.wrapped ?: this
+
+    /** Gives the session the wrapper (or takes it away) for the player it holds; also run right after every player swap. */
+    @androidx.annotation.OptIn(UnstableApi::class)
+    internal fun refreshSessionPlayer() {
+        if (!::mediaSession.isInitialized) return
+        val session = mediaSession as MediaSession
+        val target = sessionPlayerFor(session.player.sessionUnwrapped())
+        if (session.player !== target) runCatching { session.player = target }
+            .onFailure { Timber.tag(TAG).w("LYRICS_LINE session swap failed: %s", it.javaClass.simpleName) }
+    }
+
+    /** Owner 2026-12-21: as the screen goes off, the synced-lyrics page that will show over the lock screen. */
+    private fun openLockScreenLyricsIfWanted() {
+        if (!lockScreenLyricsHint || !::player.isInitialized || !player.isPlaying) return
+        if (!android.provider.Settings.canDrawOverlays(this)) return
+        val id = currentMediaMetadata.value?.id ?: return
+        scope.launch {
+            val text = withContext(Dispatchers.IO) { runCatching { database.lyrics(id).first()?.lyrics }.getOrNull() }
+            val opens = iad1tya.echo.music.lockscreen.LockScreenLyricsRules.opens(
+                switchOn = lockScreenLyricsHint,
+                canShowOverLockScreen = true,
+                isPlaying = player.isPlaying,
+                synced = iad1tya.echo.music.lockscreen.LockScreenLyricsRules.isSynced(text),
+            )
+            if (!opens || currentMediaMetadata.value?.id != id) return@launch
+            runCatching {
+                startActivity(
+                    Intent(this@MusicService, iad1tya.echo.music.lockscreen.LockScreenLyricsActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS),
+                )
+            }.onFailure { Timber.tag(TAG).w("LOCK_LYRICS open refused: %s", it.javaClass.simpleName) }
+        }
+    }
+
     private val screenStateReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
@@ -2695,8 +2761,11 @@ class MusicService :
                             discordRpc?.closeRPC()
                         }
                     }
+                    openLockScreenLyricsIfWanted()
+                    lyricsSessionPlayer?.setActive(false)
                 }
                 Intent.ACTION_SCREEN_ON -> {
+                    lyricsSessionPlayer?.setActive(true)
                     iad1tya.echo.music.utils.PowerTimeline.log(
                         context, "screen_on", playing = ::player.isInitialized && player.isPlaying, screenOn = true,
                     )
@@ -3247,6 +3316,22 @@ class MusicService :
         bitPerfectUsb.setFidelityMode(on)
         // No user data: the state only.
         Timber.tag(TAG).i("FIDELITY mode=%s", if (on) "on" else "off")
+    }
+
+    /** Owner 2026-12-21: the Tempo dialog's speed, kept for the podcast show playing now (nothing while music plays). */
+    fun rememberPodcastSpeed(speed: Float) {
+        val meta = currentMediaMetadata.value ?: return
+        if (!iad1tya.echo.music.podcast.PodcastSpeedMemory.isPodcastId(meta.id, meta.duration)) return
+        val show = iad1tya.echo.music.podcast.PodcastSpeedMemory.showKey(meta.artists.firstOrNull()?.name) ?: return
+        scope.launch {
+            dataStore.edit { prefs ->
+                val key = iad1tya.echo.music.constants.PodcastSpeedsKey
+                val map = iad1tya.echo.music.podcast.PodcastSpeedMemory.parse(prefs[key])
+                prefs[key] = iad1tya.echo.music.podcast.PodcastSpeedMemory.toJson(
+                    iad1tya.echo.music.podcast.PodcastSpeedMemory.withSpeed(map, show, speed),
+                )
+            }
+        }
     }
 
     /** Row 902: sets the tempo/pitch the mode allows, remembering the user's own the first time. Main thread. */
@@ -3928,6 +4013,55 @@ class MusicService :
         currentSong.debounce(1000).collect(scope) { song ->
             updateNotification()
             updateWidgetUI(player.isPlaying)
+        }
+
+        dataStore.data.map { it[iad1tya.echo.music.constants.LockScreenLyricsKey] ?: false }.distinctUntilChanged()
+            .collect(scope) { lockScreenLyricsHint = it }
+
+        dataStore.data.map { it[iad1tya.echo.music.constants.NotificationLyricsKey] ?: false }.distinctUntilChanged()
+            .collect(scope) {
+                notificationLyricsHint = it
+                refreshSessionPlayer()
+            }
+        // The synced lines of the song playing, for the session's lyrics line (only read with that switch on).
+        currentMediaMetadata.map { it?.id }.distinctUntilChanged()
+            .flatMapLatest { id ->
+                dataStore.data.map { it[iad1tya.echo.music.constants.NotificationLyricsKey] ?: false }.distinctUntilChanged()
+                    .flatMapLatest { on ->
+                        if (!on || id == null) kotlinx.coroutines.flow.flowOf(Triple(id, emptyList(), 0L))
+                        // The song row re-emits on any library write: only its lyrics offset matters here, and the
+                        // lyrics are parsed off the main thread.
+                        else combine(
+                            database.lyrics(id).map { it?.lyrics }.distinctUntilChanged(),
+                            database.song(id).map { it?.song?.lyricsOffset ?: 0 }.distinctUntilChanged(),
+                        ) { lyrics, offset ->
+                            Triple(id, iad1tya.echo.music.lockscreen.LockScreenLyricsRules.syncedLines(lyrics), offset.toLong())
+                        }.flowOn(Dispatchers.Default)
+                    }
+            }
+            .collect(scope) { triple ->
+                sessionLyrics = triple
+                lyricsSessionPlayer?.setLyrics(triple.first, triple.second, triple.third)
+            }
+
+        // Owner 2026-12-21: a podcast show plays at the speed it was last listened at; music gets its own speed back.
+        currentMediaMetadata.distinctUntilChangedBy { it?.id }.collect(scope) { meta ->
+            val podcast = iad1tya.echo.music.podcast.PodcastSpeedMemory.isPodcastId(meta?.id, meta?.duration ?: -1)
+            val show = iad1tya.echo.music.podcast.PodcastSpeedMemory.showKey(meta?.artists?.firstOrNull()?.name)
+            val saved = if (podcast && show != null) {
+                iad1tya.echo.music.podcast.PodcastSpeedMemory.parse(dataStore.data.first()[iad1tya.echo.music.constants.PodcastSpeedsKey])[show]
+            } else null
+            if (meta?.id != currentMediaMetadata.value?.id) return@collect // a newer song arrived during the read
+            val user = djUserPlaybackParameters(player.playbackParameters)
+            val decision = iad1tya.echo.music.podcast.PodcastSpeedMemory.decide(
+                isPodcast = podcast,
+                savedSpeed = saved,
+                userSpeed = user.speed,
+                baseline = podcastMusicSpeed,
+                locked = fidelityModeHint || inListenRoom,
+            )
+            podcastMusicSpeed = decision.baseline
+            decision.speed?.let { player.playbackParameters = PlaybackParameters(it, user.pitch) }
         }
 
         combine(
@@ -13484,6 +13618,7 @@ class MusicService :
             } catch (e: Exception) {
                 Timber.tag(TAG).e(e, "Instant-video swap: failed to swap player in MediaSession")
             }
+            refreshSessionPlayer() // owner 2026-12-21: the lyrics-line wrapper, when on
             pre.volume = if (isMuted.value) 0f else playerVolume.value
             pre.playWhenReady = playing
             _videoMode.value = true
@@ -15116,6 +15251,8 @@ class MusicService :
         musicRequestFillJob?.cancel()
         musicRequestFillJob = null
         playbackKeepAlive.release()
+        lyricsSessionPlayer?.detach() // owner 2026-12-21: its line timer and listeners must not outlive the player
+        lyricsSessionPlayer = null
         // Identity-guarded inside the bridge: a service that has already been replaced must not
         // unwire the new one.
         runCatching { listenTogetherManager.detachPlayerService(this) }
