@@ -1037,6 +1037,9 @@ internal fun MusicService.beginCrossfadeSwap(
         id = fp?.currentMediaItem?.mediaId ?: "?",
     )
 
+    // Row 1950 (owner's choice): the car's NEXT key is ignored for a while after an automatic DJ transition.
+    if (crossfadeDjHint && !fidelityModeHint) lastAutoDjMixAtMs = android.os.SystemClock.elapsedRealtime()
+
     // A crossfade swap IS a natural auto-advance — but it reaches the next track through a path that
     // never fires onMediaItemTransition. Everything that normally happens there must be mirrored here or
     // it silently stops working in the app's DEFAULT configuration (crossfade ON): scrobbling, Cast

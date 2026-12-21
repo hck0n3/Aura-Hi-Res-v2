@@ -75,4 +75,22 @@ class CarKeyChangeTest {
         val lyrics = main("ui/newui/AuraLyricsScreen.kt")
         assertTrue(lyrics.contains("onNext = { ActionLog.tap(ActionId.PLR_SWIPE_NEXT); if (canSkipNext) playerConnection.seekToNext() },"))
     }
+
+    @Test
+    fun `the car's NEXT key is ignored for 45 s after an automatic DJ transition`() {
+        assertFalse("no transition yet", CarKeyChange.ignoredAfterDjMix(0L, 10_000L))
+        assertTrue(CarKeyChange.ignoredAfterDjMix(10_000L, 10_000L + 36_000L)) // registro32: 36 s and 39 s after the mix
+        assertTrue(CarKeyChange.ignoredAfterDjMix(10_000L, 10_000L + 39_000L))
+        assertFalse(CarKeyChange.ignoredAfterDjMix(10_000L, 10_000L + CarKeyChange.IGNORE_AFTER_DJ_MS))
+        assertFalse("a clock from before the mix", CarKeyChange.ignoredAfterDjMix(10_000L, 9_000L))
+
+        val callback = main("playback/MediaLibrarySessionCallback.kt").substringAfter("override fun onMediaButtonEvent(")
+        val ignore = callback.substringBefore("return true")
+        assertTrue(ignore.contains("CarKeyChange.isCarSkipKey(controllerInfo.packageName, key.keyCode) &&"))
+        assertTrue(ignore.contains("CarKeyChange.ignoredAfterDjMix(service.lastAutoDjMixAtMs, android.os.SystemClock.elapsedRealtime())"))
+        assertTrue("before the key is marked", callback.indexOf("return true") < callback.indexOf("service.carKeysPending ="))
+        val swap = main("playback/CrossfadeEngine.kt").substringAfter("internal fun MusicService.beginCrossfadeSwap(")
+            .substringBefore("applyAutoAdvanceSideEffects()")
+        assertTrue(swap.contains("if (crossfadeDjHint && !fidelityModeHint) lastAutoDjMixAtMs = android.os.SystemClock.elapsedRealtime()"))
+    }
 }

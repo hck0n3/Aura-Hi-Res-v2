@@ -10259,6 +10259,10 @@ class MusicService :
     @Volatile
     internal var carKeyNextAtMs: Long = 0L
 
+    /** Row 1950 (owner's choice): when the last automatic «Transición DJ» brought its song in; main thread, 0 = none yet. */
+    @Volatile
+    internal var lastAutoDjMixAtMs: Long = 0L
+
     /** Row 1950 (fresh review): the car's NEXT keys whose song change has not come yet (two keys in a row are two changes). */
     @Volatile
     internal var carKeysPending: Int = 0

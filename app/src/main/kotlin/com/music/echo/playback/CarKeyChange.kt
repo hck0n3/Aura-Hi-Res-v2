@@ -25,6 +25,16 @@ internal object CarKeyChange {
         packageName == ANDROID_AUTO_PACKAGE &&
             (keyCode == KeyEvent.KEYCODE_MEDIA_NEXT || keyCode == KeyEvent.KEYCODE_MEDIA_SKIP_FORWARD)
 
+    /**
+     * Owner's choice on row 1950: the car's NEXT key in the first [IGNORE_AFTER_DJ_MS] of a song an automatic «Transición DJ» brought
+     * in is ignored (registro32: the unwanted changes came 36–70 s after one). Android Auto's screen and the phone still skip.
+     */
+    const val IGNORE_AFTER_DJ_MS = 45_000L
+
+    /** The automatic DJ transition at [djSwapAtMs] (0 = none yet) was less than [IGNORE_AFTER_DJ_MS] before [nowMs]. */
+    fun ignoredAfterDjMix(djSwapAtMs: Long, nowMs: Long): Boolean =
+        djSwapAtMs > 0L && nowMs >= djSwapAtMs && nowMs - djSwapAtMs < IGNORE_AFTER_DJ_MS
+
     /** The song change at [nowMs] is the one the key marked at [markedAtMs] asked for (0 = no key). */
     fun changedByKey(markedAtMs: Long, nowMs: Long): Boolean =
         markedAtMs > 0L && nowMs >= markedAtMs && nowMs - markedAtMs <= WINDOW_MS
