@@ -881,11 +881,18 @@ internal suspend fun MusicService.exactStyleFilter(
         if (!styleFree) st.writeFor(generation) { st.follow.value = st.follow.value?.copy(fence = fence) }
     }
     if (languageOnly && !styleFree && !target.styles.isNullOrEmpty()) st.writeFor(generation) { st.styleLetGo = true }
+    // Row 1903 (owner 2026-12-21: «un vigilante para que nunca mezcle secular con cristiano y cristiano con secular»): where the gate
+    // stands down (nothing known of style, language or family), a seed KNOWN to be secular still keeps the proven-Christian songs out,
+    // as the judged path does ([secularContext]: no Christian context seen, the batch not mostly proven Christian). Unknown is never
+    // secular (row 999). A Christian lane never stands down (gateOff below), so the other direction is held there.
+    val seedSecularStandDown = requested == null && !st.faithSeen && items.isNotEmpty() &&
+        items.count { iad1tya.echo.music.reco.ArtistFaith.of(faithSources, christianTags, it.trackText().primary) == true } * 2 < items.size &&
+        (if (collection) faithKnownSecular(poolTexts.count { knownSecular(it) }, poolTexts.count { christianEvidence(it) }) else seedKnownSecularNow)
     if (languageOnly && target.language == null && !target.christian &&
         target.neighbourFamilies.isEmpty() && st.lockedFamilies.isNullOrEmpty()
     ) {
         publishFence(StyleContinuity.Fence.NONE)
-        return@withContext withoutSkipRunStyles(if (faithOverride == false) secularOnly() else null)
+        return@withContext withoutSkipRunStyles(if (faithOverride == false || seedSecularStandDown) secularOnly() else null)
     }
     val gateTarget = when {
         styleFree -> StyleContinuity.Target(null, null, target.christian)
@@ -959,7 +966,7 @@ internal suspend fun MusicService.exactStyleFilter(
         ),
     )
     if (gateOff) {
-        if (faithOverride == false) return@withContext withoutSkipRunStyles(secularOnly())
+        if (faithOverride == false || seedSecularStandDown) return@withContext withoutSkipRunStyles(secularOnly())
         Timber.tag(TAG).i("STYLE_GATE %s: style and language unknown, no filter applied", site)
         return@withContext withoutSkipRunStyles(null)
     }
