@@ -841,10 +841,20 @@ object AppleMusicArtistPage {
             // Owner 2026-12-21: a shelf past its «See All» page's 20 is read whole, in Apple's order, from Apple's catalog; only a shelf
             // Apple's catalog did not answer is still filled from the iTunes lookup.
             for (shelf in Shelf.entries) {
-                if (shelf == Shelf.PLAYLISTS || shelf !in overflowing) continue
+                if (sections.lookupOnly || shelf == Shelf.PLAYLISTS || shelf !in overflowing) continue
                 val artistId = page.substringAfterLast('/')
-                val whole = readView("/v1/catalog/${sections.store}/artists/$artistId/view/${shelf.view}", shelf, fetchView) ?: continue
-                overflowing.remove(shelf)
+                val (whole, ended) = readView("/v1/catalog/${sections.store}/artists/$artistId/view/${shelf.view}", shelf, fetchView) ?: continue
+                val shown = when (shelf) {
+                    Shelf.ALBUMS -> out.studioAlbums
+                    Shelf.SINGLES -> out.singles
+                    Shelf.LIVE -> out.liveAlbums
+                    Shelf.COMPILATIONS -> out.compilations
+                    else -> out.appearsOn
+                }
+                // Review fix: an answer with no more than the «See All» page already gave is no whole shelf (the lookup still fills it).
+                if (whole.size <= shown.size) continue
+                // Review fix: a shelf Apple still had more of after the last page read keeps what was read and still takes the lookup.
+                if (ended) overflowing.remove(shelf)
                 out = when (shelf) {
                     Shelf.ALBUMS -> out.copy(studioAlbums = withSeeAll(out.studioAlbums, whole) { it.appleId })
                     Shelf.SINGLES -> out.copy(singles = withSeeAll(out.singles, whole) { it.appleId })
@@ -898,19 +908,20 @@ object AppleMusicArtistPage {
     private const val MAX_VIEW_PAGES = 50
 
     /**
-     * Owner 2026-12-21: the whole of one artist view of Apple's catalog ([first]: its path), page after page by Apple's own `next`, in
-     * Apple's order; null when a page went unanswered, was not a catalog answer, or Apple still had more after [MAX_VIEW_PAGES].
+     * Owner 2026-12-21: one artist view of Apple's catalog ([first]: its path), page after page by Apple's own `next`, in Apple's order,
+     * and whether it was read to its end (false: Apple still had more after [MAX_VIEW_PAGES]); null when a page went unanswered or was
+     * not a catalog answer.
      */
-    internal suspend fun readView(first: String, shelf: Shelf, fetch: suspend (String) -> String?): List<Album>? {
+    internal suspend fun readView(first: String, shelf: Shelf, fetch: suspend (String) -> String?): Pair<List<Album>, Boolean>? {
         val albums = ArrayList<Album>()
         var path: String? = first
         repeat(MAX_VIEW_PAGES) {
-            val current = path ?: return albums.distinctBy { it.appleId }
+            val current = path ?: return albums.distinctBy { it.appleId } to true
             val (items, next) = parseView(fetch(current) ?: return null, shelf) ?: return null
             albums += items
             path = next
         }
-        return if (path == null) albums.distinctBy { it.appleId } else null
+        return albums.distinctBy { it.appleId } to (path == null)
     }
 
     /**

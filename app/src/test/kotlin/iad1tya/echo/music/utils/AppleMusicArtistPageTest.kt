@@ -292,6 +292,34 @@ class AppleMusicArtistPageTest {
     }
 
     @Test
+    fun `an empty or short catalog answer is no whole shelf, and a view cut at the page cap keeps what it read`() = kotlinx.coroutines.runBlocking {
+        val onPage = requireNotNull(AppleMusicArtistPage.parse(fixture("artist_michael_jackson_us.html")))
+            .copy(pageUrl = "https://music.apple.com/us/artist/michael-jackson-empty-catalog/32940")
+        val done = AppleMusicArtistPage.complete(
+            onPage,
+            null,
+            { url ->
+                when {
+                    url.endsWith("/full-albums") -> AppleMusicArtistPage.parseSeeAll(fixture("see_all_albums_michael_jackson_us.html"))
+                    url.endsWith("/compilation-albums") -> AppleMusicArtistPage.parseSeeAll(fixture("see_all_compilations_michael_jackson_us.html"))
+                    else -> AppleMusicArtistPage.SeeAllPage(emptyList(), emptyList(), false)
+                }
+            },
+            fetchView = { viewPage(null) },
+        ) { _, _, _ -> fixture("itunes_lookup_albums_michael_jackson_us.json") }
+        assertEquals("the lookup still fills the shelf", 22, done.sections.compilations.size)
+        var n = 0
+        val (read, ended) = requireNotNull(
+            AppleMusicArtistPage.readView("/v1/catalog/us/artists/1/view/singles", AppleMusicArtistPage.Shelf.SINGLES) {
+                n++; viewPage("/v1/catalog/us/artists/1/view/singles?offset=$n", Triple("$n", "S$n", "2020-01-01"))
+            },
+        )
+        assertFalse(ended)
+        assertEquals(n, read.size)
+        assertNull(AppleMusicArtistPage.readView("/v1/catalog/us/artists/1/view/singles", AppleMusicArtistPage.Shelf.SINGLES) { null })
+    }
+
+    @Test
     fun `when Apple's catalog does not answer, the iTunes lookup fills the shelf as before`() = kotlinx.coroutines.runBlocking {
         val onPage = requireNotNull(AppleMusicArtistPage.parse(fixture("artist_michael_jackson_us.html")))
             .copy(pageUrl = "https://music.apple.com/us/artist/michael-jackson-no-catalog/32940")
