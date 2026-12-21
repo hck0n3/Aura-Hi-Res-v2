@@ -6,6 +6,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import iad1tya.echo.music.cloud.CloudAlbumRow
+import iad1tya.echo.music.cloud.CloudAlbumSort
+import iad1tya.echo.music.cloud.CloudArtistRow
+import iad1tya.echo.music.cloud.CloudArtistSort
 import iad1tya.echo.music.cloud.CloudBrowse
 import iad1tya.echo.music.cloud.CloudLibraryIndexer
 import iad1tya.echo.music.cloud.CloudLibraryPage
@@ -18,6 +22,10 @@ import iad1tya.echo.music.cloud.CloudSongSort
 import iad1tya.echo.music.cloud.isCloudSongId
 import iad1tya.echo.music.db.MusicDatabase
 import iad1tya.echo.music.db.entities.Song
+import iad1tya.echo.music.constants.CloudAlbumSortDescendingKey
+import iad1tya.echo.music.constants.CloudAlbumSortKey
+import iad1tya.echo.music.constants.CloudArtistSortDescendingKey
+import iad1tya.echo.music.constants.CloudArtistSortKey
 import iad1tya.echo.music.constants.CloudSongSortDescendingKey
 import iad1tya.echo.music.constants.CloudSongSortKey
 import iad1tya.echo.music.di.ApplicationScope
@@ -83,11 +91,15 @@ class CloudLibraryViewModel @Inject constructor(
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    /** The last one built, for [CloudBrowse] to take from it what a like or a play did not change. */
+    @Volatile
+    private var built: CloudBrowse? = null
+
     /** null while loading. The folders come from the index on disk, what was heard last from the history: no network. */
     val browse: StateFlow<CloudBrowse?> = combine(songs.filterNotNull(), CloudLibraryStore.revision) { rows, _ -> rows }
         .mapLatest { rows ->
             val heard = database.recentPlayedSongIds(RECENT_LOOKBACK).filter { it.isCloudSongId() }
-            CloudBrowse(rows, CloudLibraryStore.read(context).files, heard)
+            CloudBrowse(rows, CloudLibraryStore.read(context).files, heard, previous = built).also { built = it }
         }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -100,10 +112,10 @@ class CloudLibraryViewModel @Inject constructor(
 
     private val songFilter = MutableStateFlow(CloudSongFilter.ALL)
 
-    /** The order is remembered between visits, as every order of the Biblioteca; the filter starts at «Todo». */
-    val songView: StateFlow<SongView> = combine(songFilter, context.dataStore.data) { filter, prefs ->
+    /** null until the saved order is read, so the list is never drawn in one order and then in another. The filter starts at «Todo». */
+    val songView: StateFlow<SongView?> = combine(songFilter, context.dataStore.data) { filter, prefs ->
         SongView(filter, prefs[CloudSongSortKey].toEnum(CloudSongSort.NAME), prefs[CloudSongSortDescendingKey] ?: false)
-    }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SongView())
+    }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun setSongView(view: SongView) {
         songFilter.value = view.filter
@@ -116,8 +128,25 @@ class CloudLibraryViewModel @Inject constructor(
     }
 
     /** «Canciones» as filtered and sorted; null while loading. */
-    val songList: StateFlow<List<Song>?> = combine(songs.filterNotNull(), songView) { rows, view -> rows to view }
-        .mapLatest { (rows, view) -> CloudBrowse.sortSongs(CloudBrowse.filterSongs(rows, view.filter), view.sort, view.descending) }
+    val songList: StateFlow<List<Song>?> = combine(browse.filterNotNull(), songView.filterNotNull()) { library, view -> library to view }
+        .mapLatest { (library, view) ->
+            CloudBrowse.sortSongs(CloudBrowse.filterSongs(library.songs, view.filter), view.sort, view.descending, library.addedMs)
+        }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** «Álbumes» and «Artistas» in the order chosen on their page (saved by its sort control); null while loading. */
+    val albumList: StateFlow<List<CloudAlbumRow>?> = combine(browse.filterNotNull().map { it.albums }, context.dataStore.data) { albums, prefs ->
+        Triple(albums, prefs[CloudAlbumSortKey].toEnum(CloudAlbumSort.NAME), prefs[CloudAlbumSortDescendingKey] ?: false)
+    }.distinctUntilChanged()
+        .mapLatest { (albums, sort, descending) -> CloudBrowse.sortAlbums(albums, sort, descending) }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    val artistList: StateFlow<List<CloudArtistRow>?> = combine(browse.filterNotNull().map { it.artists }, context.dataStore.data) { artists, prefs ->
+        Triple(artists, prefs[CloudArtistSortKey].toEnum(CloudArtistSort.NAME), prefs[CloudArtistSortDescendingKey] ?: false)
+    }.distinctUntilChanged()
+        .mapLatest { (artists, sort, descending) -> CloudBrowse.sortArtists(artists, sort, descending) }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 

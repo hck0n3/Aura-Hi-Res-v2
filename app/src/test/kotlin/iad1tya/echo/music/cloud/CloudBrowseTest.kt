@@ -4,7 +4,6 @@ import iad1tya.echo.music.db.entities.ArtistEntity
 import iad1tya.echo.music.db.entities.Song
 import iad1tya.echo.music.db.entities.SongEntity
 import java.io.File
-import java.time.LocalDateTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -37,7 +36,6 @@ class CloudBrowseTest {
         liked: Boolean = false,
         downloaded: Boolean = false,
         playTime: Long = 0L,
-        added: LocalDateTime? = null,
     ) = Song(
         song = SongEntity(
             id = CloudSongIds.of(remote, path),
@@ -47,7 +45,6 @@ class CloudBrowseTest {
             liked = liked,
             isDownloaded = downloaded,
             totalPlayTime = playTime,
-            dateModified = added,
             isLocal = true,
         ),
         artists = listOfNotNull(artist).map { ArtistEntity(id = "LOCAL_ARTIST_$it", name = it, isLocal = true) },
@@ -116,11 +113,9 @@ class CloudBrowseTest {
 
     @Test
     fun `every order works both ways and what is missing goes last`() {
-        val day = LocalDateTime.of(2026, 12, 1, 0, 0)
-        val songs = listOf(
-            song("1", "Pista 10", "Zoe", added = day), song("2", "pista 2", "ána", added = day.plusDays(1)), song("3", "Árbol", null, added = null),
-        )
-        fun titles(sort: CloudSongSort, descending: Boolean) = CloudBrowse.sortSongs(songs, sort, descending).map { it.song.title }
+        val songs = listOf(song("1", "Pista 10", "Zoe"), song("2", "pista 2", "ána"), song("3", "Árbol", null))
+        val added = mapOf(songs[0].id to 1L, songs[1].id to 2L)
+        fun titles(sort: CloudSongSort, descending: Boolean) = CloudBrowse.sortSongs(songs, sort, descending, added).map { it.song.title }
         assertEquals(listOf("Árbol", "pista 2", "Pista 10"), titles(CloudSongSort.NAME, false))
         assertEquals(listOf("Pista 10", "pista 2", "Árbol"), titles(CloudSongSort.NAME, true))
         assertEquals(listOf("pista 2", "Pista 10", "Árbol"), titles(CloudSongSort.ARTIST, false))
@@ -145,6 +140,44 @@ class CloudBrowseTest {
         assertEquals(listOf("d", "c"), browse.mostPlayed.map { it.song.title })
         assertEquals(listOf("a"), browse.liked.map { it.song.title })
         assertEquals(listOf("b"), browse.downloaded.map { it.song.title })
+    }
+
+    @Test
+    fun `new is what came to the cloud last, not the file with the newest date`() {
+        val songs = listOf(song("viejo.mp3", "viejo", album = "A"), song("subido.mp3", "subido hoy", album = "B"), song("medio.mp3", "medio", album = "C"))
+        val records = listOf(
+            record("viejo.mp3").copy(modTimeMs = 10L), record("subido.mp3").copy(modTimeMs = 1L, addedMs = 99L), record("medio.mp3").copy(modTimeMs = 20L),
+        )
+        val browse = CloudBrowse(songs, records, emptyList())
+        assertEquals(listOf("subido hoy", "medio", "viejo"), browse.newSongs.map { it.song.title })
+        assertEquals(listOf("B", "C", "A"), browse.newAlbums.map { it.title })
+        val stored = CloudLibraryCodec.decode(CloudLibraryCodec.encode(CloudLibraryState(files = records)))
+        assertEquals("kept on disk", listOf(null, 99L, null), stored.files.map { it.addedMs })
+    }
+
+    @Test
+    fun `a like or a play only changes the shelves`() {
+        val songs = listOf(song("a/1.mp3", "uno", "Ana", "Dúos"), song("b.mp3", "dos", "Luis", "Olas"))
+        val records = listOf(record("a/1.mp3"), record("b.mp3"))
+        val first = CloudBrowse(songs, records, emptyList())
+        val liked = CloudBrowse(listOf(songs[0].copy(song = songs[0].song.copy(liked = true)), songs[1]), records, emptyList(), previous = first)
+        assertTrue(liked.albums === first.albums && liked.folders === first.folders && liked.artists === first.artists)
+        assertEquals(listOf("uno"), liked.liked.map { it.song.title })
+        assertTrue("the rows are the new ones", liked.byId.getValue(songs[0].id).song.liked)
+        val renamed = CloudBrowse(listOf(songs[0].copy(song = songs[0].song.copy(title = "otro")), songs[1]), records, emptyList(), previous = liked)
+        assertEquals(listOf("otro"), renamed.search("otro").songs.map { it.song.title })
+        assertFalse(renamed.albums === first.albums)
+    }
+
+    @Test
+    fun `the page keeps the scrollbar over the list, the marks on what is seen and the rest of the cloud after a song found`() {
+        val tabs = main("ui/newui/AuraCloudPlayerTabs.kt")
+        // Review of row 1980: as the list's sibling in the page's Column it got no height and closed the app on a long list.
+        assertEquals("only inside WithScrollbar's Box", 1, Regex("""\bDraggableScrollbar\(""").findAll(tabs).count())
+        assertTrue(main("ui/component/DraggableScrollBarOverlay.kt").contains("(viewportHeight - constThumbHeight).coerceAtLeast(0f)"))
+        val screen = main("ui/newui/AuraCloudLibraryScreen.kt")
+        assertTrue(screen.contains("viewModel.setSelection(marked.intersect(visible))"))
+        assertTrue(screen.contains("if (searching) play(name, everySong, song, contextId)"))
     }
 
     @Test
@@ -179,7 +212,7 @@ class CloudBrowseTest {
     @Test
     fun `a page is drawn from the ViewModel's work, never sorted or searched on the main thread song by song`() {
         val tabs = main("ui/newui/AuraCloudPlayerTabs.kt") + main("ui/newui/AuraCloudLibraryScreen.kt")
-        assertFalse(tabs.contains("sortSongs(") || tabs.contains("filterSongs(") || tabs.contains(".search("))
+        assertFalse(tabs.contains("sortSongs(") || tabs.contains("filterSongs(") || tabs.contains("sortAlbums(") || tabs.contains("sortArtists(") || tabs.contains(".search("))
         assertFalse("battery rule 7", tabs.contains("delay(") || tabs.contains("while (true)") || tabs.contains("withFrame"))
     }
 }

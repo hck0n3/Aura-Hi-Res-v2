@@ -22,11 +22,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.pullToRefresh
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,14 +39,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.exoplayer.offline.Download
 import androidx.navigation.NavController
 import iad1tya.echo.music.LocalDatabase
@@ -74,6 +77,8 @@ import iad1tya.echo.music.ui.menu.SelectionSongMenu
 import iad1tya.echo.music.ui.menu.SongMenu
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
+import iad1tya.echo.music.utils.makeTimeString
+import iad1tya.echo.music.utils.rememberOfflineState
 import iad1tya.echo.music.viewmodels.CloudLibraryViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.firstOrNull
@@ -112,18 +117,20 @@ private fun AuraCloudLibraryScreen(
     val syncUtils = LocalSyncUtils.current
     val scope = rememberCoroutineScope()
     val playerConnection = LocalPlayerConnection.current ?: return
-    val isPlaying by playerConnection.isEffectivelyPlaying.collectAsState()
-    val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
+    val isPlaying by playerConnection.isEffectivelyPlaying.collectAsStateWithLifecycle()
+    val mediaMetadata by playerConnection.mediaMetadata.collectAsStateWithLifecycle()
 
-    val songs by viewModel.songs.collectAsState()
-    val browse by viewModel.browse.collectAsState()
-    val songList by viewModel.songList.collectAsState()
-    val songView by viewModel.songView.collectAsState()
-    val query by viewModel.query.collectAsState()
-    val found by viewModel.found.collectAsState()
-    val selection by viewModel.selection.collectAsState()
-    val ui by viewModel.ui.collectAsState()
-    val progress by viewModel.progress.collectAsState()
+    val songs by viewModel.songs.collectAsStateWithLifecycle()
+    val browse by viewModel.browse.collectAsStateWithLifecycle()
+    val songList by viewModel.songList.collectAsStateWithLifecycle()
+    val songView by viewModel.songView.collectAsStateWithLifecycle()
+    val albumList by viewModel.albumList.collectAsStateWithLifecycle()
+    val artistList by viewModel.artistList.collectAsStateWithLifecycle()
+    val query by viewModel.query.collectAsStateWithLifecycle()
+    val found by viewModel.found.collectAsStateWithLifecycle()
+    val selection by viewModel.selection.collectAsStateWithLifecycle()
+    val ui by viewModel.ui.collectAsStateWithLifecycle()
+    val progress by viewModel.progress.collectAsStateWithLifecycle()
     // Each time the page shows (coming back from Ajustes ▸ Nube included): a file read, no network.
     LaunchedEffect(Unit) { viewModel.loadFolders() }
 
@@ -134,6 +141,8 @@ private fun AuraCloudLibraryScreen(
     var tab by rememberSaveable { mutableStateOf(AuraCloudTab.HOME) }
     // Null until the user moves: Carpetas opens at the first folder that holds something ([CloudFolderTree.start]).
     var folderAt by rememberSaveable { mutableStateOf<String?>(null) }
+    // The words of the search a folder was opened from: Back returns to those results.
+    var searchBehind by rememberSaveable { mutableStateOf<String?>(null) }
     var searching by rememberSaveable { mutableStateOf(false) }
     var addToPlaylistId by rememberSaveable { mutableStateOf<String?>(null) }
     // Each page, and each folder, keeps its own scroll: coming back to it is coming back to where it was.
@@ -157,14 +166,30 @@ private fun AuraCloudLibraryScreen(
     }
     val openFolder = { path: String ->
         folderAt = path
+        searchBehind = null
         viewModel.setSelection(null)
     }
-    // The last one declared wins: the selection first, then the search, then one folder up, then out of the page.
-    BackHandler(tab == AuraCloudTab.FOLDERS && !searching && tree != null && folder != CloudFolderTree.ROOT && folder != tree.start()) {
-        openFolder(CloudFolderTree.parent(folder))
+    // What the filter, the words or a sync take off the list is no longer marked: the menu acts only on what is seen.
+    LaunchedEffect(shown) {
+        val marked = selection ?: return@LaunchedEffect
+        if (library == null || (tab == AuraCloudTab.SONGS && !searching && songList == null)) return@LaunchedEffect
+        val visible = shown.mapTo(HashSet()) { it.id }
+        if (!visible.containsAll(marked)) viewModel.setSelection(marked.intersect(visible))
     }
-    BackHandler(searching) { closeSearch() }
-    BackHandler(selection != null) { viewModel.setSelection(null) }
+    // The selection first, then the search, then back to the results or one folder up; the header's arrow does the same.
+    val backInside: (() -> Unit)? = when {
+        selection != null -> ({ viewModel.setSelection(null) })
+        searching -> closeSearch
+        tab != AuraCloudTab.FOLDERS || tree == null -> null
+        searchBehind != null -> ({
+            viewModel.setQuery(searchBehind.orEmpty())
+            searchBehind = null
+            searching = true
+        })
+        folder != CloudFolderTree.ROOT && folder != tree.start() -> ({ openFolder(CloudFolderTree.parent(folder)) })
+        else -> null
+    }
+    BackHandler(backInside != null) { backInside?.invoke() }
 
     val contextId = "AP:cloud"
     val playedInShuffle = rememberPlayedShuffleSet(contextId)
@@ -207,9 +232,12 @@ private fun AuraCloudLibraryScreen(
             } else {
                 ActionLog.tap(ActionId.CLOUDLIB_SONG)
                 // «Canciones» without a filter is the whole cloud: the same no-repeat memory as its «Aleatorio».
-                val whole = !searching && tab == AuraCloudTab.SONGS && songView.filter == CloudSongFilter.ALL
+                val whole = !searching && tab == AuraCloudTab.SONGS && songView?.filter == CloudSongFilter.ALL
                 val title = if (!searching && tab == AuraCloudTab.FOLDERS) folderTitle(folder) else name
-                toggleOrPlay(song) { play(title, queue, song, contextId.takeIf { whole }) }
+                toggleOrPlay(song) {
+                    // A song found starts there and the rest of the cloud follows, as searching in any list of the Biblioteca.
+                    if (searching) play(name, everySong, song, contextId) else play(title, queue, song, contextId.takeIf { whole })
+                }
             }
         },
         card = { title, queue, song ->
@@ -263,9 +291,11 @@ private fun AuraCloudLibraryScreen(
         },
         folder = { path ->
             ActionLog.tap(ActionId.CLOUDLIB_FOLDER)
+            val words = query.takeIf { searching }
             if (searching) closeSearch()
             tab = AuraCloudTab.FOLDERS
             openFolder(path)
+            searchBehind = words
         },
         folderUp = { path -> ActionLog.tap(ActionId.CLOUDLIB_FOLDER_UP); openFolder(path) },
         folderPlay = { path -> ActionLog.tap(ActionId.CLOUDLIB_FOLDER_PLAY); play(folderTitle(path), songsUnder(path), null, null) },
@@ -282,10 +312,10 @@ private fun AuraCloudLibraryScreen(
         },
     )
 
-    val rows = AuraCloudRowState(mediaMetadata?.id, isPlaying, playedInShuffle, selection)
+    val rows = AuraCloudRowState(mediaMetadata?.id, isPlaying, playedInShuffle, selection, rememberOfflineState().offline)
     val playRow: @Composable () -> Unit = {
         // With a filter on, the buttons are of what is listed.
-        val whole = tab != AuraCloudTab.SONGS || songView.filter == CloudSongFilter.ALL
+        val whole = tab != AuraCloudTab.SONGS || songView?.filter == CloudSongFilter.ALL
         val listed = if (tab == AuraCloudTab.SONGS) songList.orEmpty() else everySong
         AuraCloudPlayRow(
             onPlay = { ActionLog.tap(ActionId.CLOUDLIB_PLAY_ALL); play(name, listed, null, contextId.takeIf { whole }) },
@@ -310,11 +340,17 @@ private fun AuraCloudLibraryScreen(
             modifier = Modifier.padding(top = 10.dp),
             playedCount = playedCount.takeIf { whole },
             total = everySong.size,
+            meta = if (tab == AuraCloudTab.SONGS || library == null) {
+                null
+            } else {
+                pluralStringResource(R.plurals.n_song, everySong.size, everySong.size) + " · " + makeTimeString(library.totalSeconds * 1000L)
+            },
         )
     }
     val card: @Composable (Modifier) -> Unit = { modifier ->
         AuraCloudLibraryCard(
-            ui = ui,
+            // The numbers are those of the tabs, once they are known.
+            ui = if (library == null) ui else ui.copy(stats = ui.stats?.copy(songs = library.songs.size, albums = library.albums.size, artists = library.artists.size)),
             progress = progress,
             hasFolders = hasFolders,
             onClick = { ActionLog.tap(ActionId.CLOUDLIB_SYNC); viewModel.sync() },
@@ -361,7 +397,7 @@ private fun AuraCloudLibraryScreen(
                         viewModel.setSelection(null)
                     } else {
                         ActionLog.tap(ActionId.CLOUDLIB_BACK)
-                        if (searching) closeSearch() else navController.navigateUp()
+                        if (backInside != null) backInside() else navController.navigateUp()
                     }
                 },
                 big = bitChord,
@@ -382,6 +418,14 @@ private fun AuraCloudLibraryScreen(
                             },
                         )
                     } else if (everySong.isNotEmpty()) {
+                        if (hasFolders && !searching) {
+                            AuraIconButton(
+                                icon = ImageVector.vectorResource(R.drawable.sync),
+                                contentDescription = stringResource(R.string.action_sync),
+                                enabled = !ui.syncing,
+                                onClick = { ActionLog.tap(ActionId.CLOUDLIB_SYNC); viewModel.sync() },
+                            )
+                        }
                         AuraIconButton(
                             icon = if (searching) AuraReleaseCloseIcon else AuraIcons.Search,
                             contentDescription = stringResource(if (searching) R.string.close else R.string.cloud_browse_search),
@@ -410,7 +454,7 @@ private fun AuraCloudLibraryScreen(
                 searching -> {
                     val focusRequester = remember { FocusRequester() }
                     // Coming back from an album found keeps the words and does not raise the keyboard over the results.
-                    LaunchedEffect(Unit) { if (query.isEmpty()) focusRequester.requestFocus() }
+                    LaunchedEffect(Unit) { if (viewModel.query.value.isEmpty()) focusRequester.requestFocus() }
                     AuraInlineSearchField(
                         value = query,
                         onValueChange = viewModel::setQuery,
@@ -423,18 +467,29 @@ private fun AuraCloudLibraryScreen(
                 else -> {
                     AuraCloudTabs(tab) {
                         tab = it
+                        searchBehind = null
                         viewModel.setSelection(null)
+                    }
+                    val syncNews = ui.syncing || ui.failed || ui.result != null
+                    // Inicio says it on its card; the other tabs, in a line.
+                    if (syncNews && tab != AuraCloudTab.HOME) {
+                        Text(
+                            cloudSyncStatus(ui),
+                            style = AuraType.RowSubtitle,
+                            color = AuraPalette.OnGroundMuted,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = AuraSpacing.Gutter, vertical = 4.dp),
+                        )
                     }
                     pages.SaveableStateProvider(if (tab == AuraCloudTab.FOLDERS) "folder:$folder" else tab.name) {
                         when (tab) {
-                            AuraCloudTab.HOME -> AuraCloudHomeTab(library, bottomPadding, rows, taps, playRow, card, cardFirst = ui.syncing || ui.failed)
-                            AuraCloudTab.ALBUMS -> AuraCloudAlbumsTab(library, bottomPadding, mediaMetadata?.album?.id, isPlaying, taps)
-                            AuraCloudTab.ARTISTS -> AuraCloudArtistsTab(library, bottomPadding, taps)
+                            AuraCloudTab.HOME -> AuraCloudHomeTab(library, bottomPadding, rows, taps, playRow, card, cardFirst = syncNews)
+                            AuraCloudTab.ALBUMS -> albumList?.let { AuraCloudAlbumsTab(it, bottomPadding, mediaMetadata?.album?.id, isPlaying, taps) }
+                            AuraCloudTab.ARTISTS -> artistList?.let { AuraCloudArtistsTab(it, bottomPadding, taps) }
                             AuraCloudTab.FOLDERS -> AuraCloudFoldersTab(library, folder, folderSongs, bottomPadding, rows, taps)
                             AuraCloudTab.SONGS -> songList?.let { list ->
                                 AuraCloudSongsTab(
                                     songs = list,
-                                    view = songView,
+                                    view = songView ?: CloudLibraryViewModel.SongView(),
                                     onView = viewModel::setSongView,
                                     padding = bottomPadding,
                                     rows = rows,

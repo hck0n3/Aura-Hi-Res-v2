@@ -2,7 +2,6 @@ package iad1tya.echo.music.cloud
 
 import iad1tya.echo.music.db.entities.Song
 import java.text.Normalizer
-import java.time.LocalDateTime
 import java.util.Locale
 
 /*
@@ -16,16 +15,18 @@ enum class CloudSongSort { NAME, ARTIST, ALBUM, ADDED, LENGTH, PLAY_TIME }
 
 enum class CloudAlbumSort { NAME, ARTIST, ADDED, YEAR, SONG_COUNT }
 
+enum class CloudArtistSort { NAME, SONG_COUNT }
+
 enum class CloudSongFilter { ALL, LIKED, DOWNLOADED, LOSSLESS }
 
-/** An album of the cloud. [addedAt] = the newest date of its files in the cloud. */
+/** An album of the cloud. [addedAt] = when its newest file came to the cloud ([CloudFileRecord.addedMs], else the file's date). */
 data class CloudAlbumRow(
     val id: String,
     val title: String,
     val artist: String,
     val year: Int?,
     val songCount: Int,
-    val addedAt: LocalDateTime?,
+    val addedAt: Long?,
     val thumbnailUrl: String?,
 )
 
@@ -160,26 +161,41 @@ class CloudFolderTree private constructor(private val nodes: Map<String, Node>) 
 /** Everything the cloud's own player shows, from the library's rows and the index on disk. */
 class CloudBrowse(
     val songs: List<Song>,
-    records: List<CloudFileRecord>,
+    private val records: List<CloudFileRecord>,
     recentIds: List<String>,
+    /** The one shown before: a like, a download or a song just heard changes only the shelves, so the rest is taken from it. */
+    previous: CloudBrowse? = null,
 ) {
+    /** Only while this one is built: kept, each would hold the one before it. */
+    private var base: CloudBrowse? = previous?.takeIf { it.records === records && sameLibrary(it.songs, songs) }
+
     val byId: Map<String, Song> = songs.associateBy { it.id }
-    val folders: CloudFolderTree = CloudFolderTree.of(records, byId.keys)
-    val albums: List<CloudAlbumRow> = albumsOf(songs, records)
-    val artists: List<CloudArtistRow> = artistsOf(songs)
+
+    /** When each song came to the cloud: the index that first saw it, else the file's own date. */
+    val addedMs: Map<String, Long> = base?.addedMs ?: buildMap { records.forEach { r -> (r.addedMs ?: r.modTimeMs)?.let { put(r.id, it) } } }
+    val folders: CloudFolderTree = base?.folders ?: CloudFolderTree.of(records, byId.keys)
+    val albums: List<CloudAlbumRow> = base?.albums ?: albumsOf(songs, records, addedMs)
+    val artists: List<CloudArtistRow> = base?.artists ?: artistsOf(songs)
+    val totalSeconds: Long = songs.sumOf { it.song.duration.coerceAtLeast(0).toLong() }
 
     /** «Seguir escuchando»: the cloud's songs heard last, newest first. */
     val recent: List<Song> = recentIds.mapNotNull(byId::get).take(SHELF)
     val newAlbums: List<CloudAlbumRow> = sortAlbums(albums.filter { it.addedAt != null }, CloudAlbumSort.ADDED, descending = true).take(SHELF)
+    val newSongs: List<Song> = songs.filter { it.id in addedMs }.sortedByDescending { addedMs[it.id] }.take(SHELF)
     val mostPlayed: List<Song> = songs.filter { it.song.totalPlayTime > 0L }.sortedByDescending { it.song.totalPlayTime }.take(SHELF)
     val liked: List<Song> = songs.filter { it.song.liked }.sortedByDescending { it.song.likedDate }.take(SHELF)
     val downloaded: List<Song> = songs.filter { it.song.isDownloaded }.sortedByDescending { it.song.dateDownload }.take(SHELF)
 
-    private val searchText: Map<String, String> by lazy {
+    private val searchText: Lazy<Map<String, String>> = base?.searchText ?: lazy {
         songs.associate { s -> s.id to CloudText.fold((listOf(s.song.title, s.song.albumName.orEmpty()) + s.artists.map { it.name }).joinToString(" ")) }
     }
 
+    init {
+        base = null
+    }
+
     data class Found(
+        val query: String = "",
         val songs: List<Song> = emptyList(),
         val albums: List<CloudAlbumRow> = emptyList(),
         val artists: List<CloudArtistRow> = emptyList(),
@@ -191,10 +207,12 @@ class CloudBrowse(
     /** Every word of [query], in any order, with or without accents. A blank query finds nothing. */
     fun search(query: String): Found {
         val words = CloudText.words(query)
-        if (words.isEmpty()) return Found()
-        fun hit(text: String) = words.all(text::contains)
+        if (words.isEmpty()) return Found(query)
+        val text = searchText.value
+        fun hit(where: String) = words.all(where::contains)
         return Found(
-            songs = songs.filter { hit(searchText.getValue(it.id)) },
+            query = query,
+            songs = songs.filter { hit(text.getValue(it.id)) },
             albums = albums.filter { hit(CloudText.fold("${it.title} ${it.artist}")) }.take(SHELF),
             artists = artists.filter { hit(CloudText.fold(it.name)) }.take(SHELF),
             folders = folders.search(words, SHELF),
@@ -213,11 +231,11 @@ class CloudBrowse(
         }
 
         /** [songs] in [sort]'s order; what a song lacks (a date, an album) goes last whatever the direction. */
-        fun sortSongs(songs: List<Song>, sort: CloudSongSort, descending: Boolean): List<Song> = when (sort) {
+        fun sortSongs(songs: List<Song>, sort: CloudSongSort, descending: Boolean, addedMs: Map<String, Long>): List<Song> = when (sort) {
             CloudSongSort.NAME -> ordered(songs, descending) { CloudText.orderKey(it.song.title) }
             CloudSongSort.ARTIST -> ordered(songs, descending) { s -> s.artists.firstOrNull()?.name?.let(CloudText::orderKey) }
             CloudSongSort.ALBUM -> ordered(songs, descending) { s -> s.song.albumName?.let(CloudText::orderKey) }
-            CloudSongSort.ADDED -> ordered(songs, descending) { it.song.dateModified }
+            CloudSongSort.ADDED -> ordered(songs, descending) { addedMs[it.id] }
             CloudSongSort.LENGTH -> ordered(songs, descending) { s -> s.song.duration.takeIf { it > 0 } }
             CloudSongSort.PLAY_TIME -> ordered(songs, descending) { it.song.totalPlayTime }
         }
@@ -237,7 +255,23 @@ class CloudBrowse(
             return sorted.map { it.first } + without.map { it.first }
         }
 
-        private fun albumsOf(songs: List<Song>, records: List<CloudFileRecord>): List<CloudAlbumRow> {
+        /** Artists by name (as [items] come) or by how many songs they have here. */
+        fun sortArtists(items: List<CloudArtistRow>, sort: CloudArtistSort, descending: Boolean): List<CloudArtistRow> = when (sort) {
+            CloudArtistSort.NAME -> if (descending) items.asReversed() else items
+            CloudArtistSort.SONG_COUNT -> ordered(items, descending) { it.songCount }
+        }
+
+        /** The same songs with the same names, albums, artists and covers: nothing of what albums, artists, folders and search are made of changed. */
+        private fun sameLibrary(a: List<Song>, b: List<Song>): Boolean = a.size == b.size && a.indices.all { i ->
+            val x = a[i]
+            val y = b[i]
+            x === y || (
+                x.id == y.id && x.song.title == y.song.title && x.song.albumId == y.song.albumId && x.song.albumName == y.song.albumName &&
+                    x.song.year == y.song.year && x.song.thumbnailUrl == y.song.thumbnailUrl && x.artists == y.artists
+                )
+        }
+
+        private fun albumsOf(songs: List<Song>, records: List<CloudFileRecord>, addedMs: Map<String, Long>): List<CloudAlbumRow> {
             val albumArtist = records.mapNotNull { r -> r.tags?.albumArtist?.trim()?.takeIf(String::isNotEmpty)?.let { r.id to it } }.toMap()
             val rows = songs.filter { it.song.albumId != null }.groupBy { it.song.albumId!! }.map { (id, tracks) ->
                 CloudAlbumRow(
@@ -248,7 +282,7 @@ class CloudBrowse(
                         ?: tracks.mapNotNull { it.artists.firstOrNull()?.name }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key.orEmpty(),
                     year = tracks.firstNotNullOfOrNull { it.song.year },
                     songCount = tracks.size,
-                    addedAt = tracks.mapNotNull { it.song.dateModified }.maxOrNull(),
+                    addedAt = tracks.mapNotNull { addedMs[it.id] }.maxOrNull(),
                     thumbnailUrl = tracks.firstNotNullOfOrNull { it.song.thumbnailUrl },
                 )
             }

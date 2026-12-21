@@ -92,6 +92,11 @@ data class CloudFileRecord(
     /** What the internet gave a file the cloud has no cover for ([CloudWebInfo]); [webFor] = the fingerprint it was asked at. */
     val web: CloudWebInfo? = null,
     val webFor: String? = null,
+    /**
+     * When an index first saw the file (owner 2026-12-21, «agregado recientemente»): [modTimeMs] is the file's own date, so an old album
+     * uploaded today would never be new. Null for what the first index of all brought: there is no «before» to be newer than.
+     */
+    val addedMs: Long? = null,
 ) {
     val fileName: String get() = path.substringAfterLast('/')
 
@@ -323,6 +328,7 @@ object CloudLibraryCodec {
             r.art?.let { put("art", it) }
             r.artFor?.let { put("artFor", it) }
             r.webFor?.let { put("webFor", it) }
+            r.addedMs?.let { put("added", it) }
             r.web?.let { w ->
                 put(
                     "web",
@@ -380,6 +386,7 @@ object CloudLibraryCodec {
                 CloudWebInfo(cover = w.str("cover")?.takeIf { it.startsWith("https://") }, album = w.str("album"), year = w.int("year"))
             },
             webFor = o.str("webFor"),
+            addedMs = if (o.has("added")) o.optLong("added") else null,
         )
     }
 

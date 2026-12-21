@@ -7885,15 +7885,20 @@ que tú creas que haga falta». Sustituye a la lista única de canciones (`AuraC
 - **Cabecera fija**: Atrás, «Nube», la lupa (**«Buscar en tu nube»**: artistas, álbumes, carpetas y canciones, sin importar
   acentos ni el orden de las palabras) y cinco pestañas. Cada pestaña y cada carpeta recuerda por dónde ibas.
 - **Inicio**: **Reproducir · Aleatorio · ⋯** (añadir a la cola, descargar) con el contador de «Aleatorio mejorado», y los
-  estantes **Seguir escuchando**, **Álbumes agregados recientemente**, **Más reproducidas**, **Me gusta** y **Descargadas**
+  estantes **Seguir escuchando**, **Álbumes agregados recientemente**, **Agregadas recientemente**, **Más reproducidas**, **Me gusta** y **Descargadas**
   (solo los que tienen algo). La tarjeta con los números, el estado, **«Sincronizar»** y **«Nube (OneDrive y Dropbox)»** va al
-  final, y arriba del todo mientras sincroniza o si falló.
+  final, y arriba del todo mientras sincroniza y con su resultado (en las otras pestañas, una línea). Sincronizar está además en la
+  cabecera de todas las pestañas.
 - **Álbumes**: cuadrícula o lista, orden por nombre, artista, fecha, año o número de canciones; ▶ en la portada; mantener
-  pulsado = menú del álbum. **Artistas**: con su foto (o una portada suya) y cuántas canciones; mantener pulsado = su menú.
+  pulsado = menú del álbum. **Artistas**: con su foto (o una portada suya) y cuántas canciones, por nombre o por número de canciones; mantener pulsado = su menú.
 - **Carpetas**: las de la nube tal como están, con la ruta arriba (cada paso se toca), **Reproducir** y **Aleatorio** de la
   carpeta con todo lo que tiene dentro, y ⋯ de cada carpeta (cola, listas, descargar…). Atrás sube una carpeta.
 - **Canciones**: filtros **Todo · Me gusta · Descargado · Sin pérdida**, orden por nombre, artista, álbum, fecha, duración o
   tiempo de escucha, barra de desplazamiento, selección múltiple con su menú, los gestos de deslizar, calidad, duración, género
   en pantallas anchas y las sugerencias del final.
 - **Se conserva** todo lo de antes: tirar para sincronizar, los avisos sin carpetas o sin canciones y el botón a Ajustes ▸ Nube.
-- **Se retira** el texto «Acerca de» y la portada grande de la lista: el dueño pidió otro formato.
+- **Sin conexión**: las canciones no descargadas se ven atenuadas, no se ocultan.
+- **Se retira** el texto «Acerca de», la portada grande y, en pantallas anchas, la cabecera en columna aparte: el dueño pidió otro formato.
+- **Ya no se ofrece, porque no podía funcionar**, en álbumes del móvil o de la nube: «Compartir» (daba un enlace roto) y «Volver a
+  obtener» (YouTube no tiene ese álbum); en artistas que solo son del móvil o de la nube: «Suscribirse» (no hay canal). El
+  «Compartir» de cada canción de la nube sigue (Anexo 2).

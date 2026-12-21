@@ -891,6 +891,8 @@
     <string name="cloud_browse_lossless">Lossless</string>
     <string name="cloud_browse_root">Your cloud</string>
     <string name="cloud_browse_new_albums">Recently added albums</string>
+    <string name="cloud_browse_no_albums">No albums yet. They appear as the titles of your songs are read</string>
+    <string name="cloud_browse_no_match">No songs with this filter</string>
     <string name="cloud_browse_nothing">No songs here yet</string>
     <string name="cloud_browse_folder_menu">More options for %1$s</string>
     <plurals name="cloud_browse_n_folder">

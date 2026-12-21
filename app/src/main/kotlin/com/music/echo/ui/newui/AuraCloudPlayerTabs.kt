@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -31,7 +32,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,6 +49,7 @@ import iad1tya.echo.music.R
 import iad1tya.echo.music.cloud.CloudAlbumRow
 import iad1tya.echo.music.cloud.CloudAlbumSort
 import iad1tya.echo.music.cloud.CloudArtistRow
+import iad1tya.echo.music.cloud.CloudArtistSort
 import iad1tya.echo.music.cloud.CloudBrowse
 import iad1tya.echo.music.cloud.CloudFolderTree
 import iad1tya.echo.music.cloud.CloudSongFilter
@@ -53,6 +57,8 @@ import iad1tya.echo.music.cloud.CloudSongSort
 import iad1tya.echo.music.constants.CloudAlbumSortDescendingKey
 import iad1tya.echo.music.constants.CloudAlbumSortKey
 import iad1tya.echo.music.constants.CloudAlbumViewTypeKey
+import iad1tya.echo.music.constants.CloudArtistSortDescendingKey
+import iad1tya.echo.music.constants.CloudArtistSortKey
 import iad1tya.echo.music.constants.CloudArtistViewTypeKey
 import iad1tya.echo.music.constants.GridItemSize
 import iad1tya.echo.music.constants.GridItemsSizeKey
@@ -114,6 +120,8 @@ internal data class AuraCloudRowState(
     val isPlaying: Boolean,
     val playedInShuffle: Set<String>,
     val selection: Set<String>?,
+    /** Without connection only what is downloaded sounds for sure: the rest is dimmed, not hidden. */
+    val offline: Boolean,
 )
 
 /** Wide pane only: the genre column (the ARTIST's genre, from the phone's own cache, never guessed), as the other lists. */
@@ -150,6 +158,8 @@ internal fun AuraCloudPlayRow(
     modifier: Modifier = Modifier,
     playedCount: Int? = null,
     total: Int = 0,
+    /** «128 canciones · 8:32:10». */
+    meta: String? = null,
 ) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = modifier.fillMaxWidth().padding(horizontal = AuraSpacing.Gutter)) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -158,9 +168,19 @@ internal fun AuraCloudPlayRow(
             AuraHeaderButton(AuraIcons.Shuffle, stringResource(R.string.shuffle), onShuffle, accent = false, modifier = Modifier.weight(1f).tvFocusable(tv, scaleFocused = 1f))
             AuraHeaderCircleButton(AuraIcons.More, moreLabel, onMore, modifier = Modifier.tvFocusable(tv, scaleFocused = 1f))
         }
+        if (meta != null) Text(meta, style = AuraType.RowSubtitle, color = AuraPalette.OnGroundMuted, maxLines = 1, modifier = Modifier.padding(top = 10.dp))
         if (playedCount != null) {
             EnhancedShuffleChip(playedCount = playedCount, total = total, modifier = Modifier.padding(top = 10.dp), glass = auraBitChordChrome())
         }
+    }
+}
+
+/** One node for the list and its scrollbar: siblings in the page's column would leave the bar no height at all. */
+@Composable
+private fun WithScrollbar(state: LazyListState, padding: PaddingValues, headerItems: Int, list: @Composable () -> Unit) {
+    Box(Modifier.fillMaxSize()) {
+        list()
+        DraggableScrollbar(scrollState = state, headerItems = headerItems, modifier = Modifier.padding(padding).align(Alignment.CenterEnd))
     }
 }
 
@@ -191,6 +211,7 @@ internal fun AuraCloudHomeTab(
                 }
             }
         }
+        songShelf("new_songs", R.string.recently_added, browse.newSongs, rows, taps)
         songShelf("top", R.string.most_played_songs, browse.mostPlayed, rows, taps)
         songShelf("liked", R.string.liked_songs, browse.liked, rows, taps)
         songShelf("downloaded", R.string.downloaded_songs, browse.downloaded, rows, taps)
@@ -247,7 +268,7 @@ private fun AlbumShelf(albums: List<CloudAlbumRow>, taps: AuraCloudTaps) {
 // ── Álbumes ───────────────────────────────────────────────────────────────────────────────────────
 
 @Composable
-internal fun AuraCloudAlbumsTab(browse: CloudBrowse, padding: PaddingValues, playingAlbumId: String?, isPlaying: Boolean, taps: AuraCloudTaps) {
+internal fun AuraCloudAlbumsTab(albums: List<CloudAlbumRow>, padding: PaddingValues, playingAlbumId: String?, isPlaying: Boolean, taps: AuraCloudTaps) {
     val state = rememberLazyGridState()
     ScrollStateBusReporter { state.isScrollInProgress }
     val (sort, onSort) = rememberEnumPreference(CloudAlbumSortKey, CloudAlbumSort.NAME)
@@ -256,7 +277,6 @@ internal fun AuraCloudAlbumsTab(browse: CloudBrowse, padding: PaddingValues, pla
     val gridItemSize by rememberEnumPreference(GridItemsSizeKey, GridItemSize.BIG)
     val cell = auraLibraryCellSize(gridItemSize == GridItemSize.BIG)
     val listColumns = rememberAuraLibraryListColumns()
-    val albums = remember(browse, sort, descending) { CloudBrowse.sortAlbums(browse.albums, sort, descending) }
     LazyVerticalGrid(
         state = state,
         columns = auraLibraryColumns(viewType, cell, listColumns),
@@ -285,7 +305,7 @@ internal fun AuraCloudAlbumsTab(browse: CloudBrowse, padding: PaddingValues, pla
         }
         if (albums.isEmpty()) {
             item(key = "aura_cloud_albums_empty", contentType = "aura_cloud_empty", span = { GridItemSpan(maxLineSpan) }) {
-                AuraEmpty(stringResource(R.string.cloud_browse_nothing))
+                AuraEmpty(stringResource(R.string.cloud_browse_no_albums))
             }
         }
         items(albums, key = { it.id }, contentType = { "aura_cloud_album" }) { album ->
@@ -312,9 +332,11 @@ internal fun AuraCloudAlbumsTab(browse: CloudBrowse, padding: PaddingValues, pla
 // ── Artistas ──────────────────────────────────────────────────────────────────────────────────────
 
 @Composable
-internal fun AuraCloudArtistsTab(browse: CloudBrowse, padding: PaddingValues, taps: AuraCloudTaps) {
+internal fun AuraCloudArtistsTab(artists: List<CloudArtistRow>, padding: PaddingValues, taps: AuraCloudTaps) {
     val state = rememberLazyGridState()
     ScrollStateBusReporter { state.isScrollInProgress }
+    val (sort, onSort) = rememberEnumPreference(CloudArtistSortKey, CloudArtistSort.NAME)
+    val (descending, onDescending) = rememberPreference(CloudArtistSortDescendingKey, false)
     var viewType by rememberEnumPreference(CloudArtistViewTypeKey, LibraryViewType.GRID)
     val gridItemSize by rememberEnumPreference(GridItemsSizeKey, GridItemSize.BIG)
     val cell = auraLibraryCellSize(gridItemSize == GridItemSize.BIG)
@@ -328,13 +350,19 @@ internal fun AuraCloudArtistsTab(browse: CloudBrowse, padding: PaddingValues, ta
         modifier = Modifier.fillMaxSize().padding(horizontal = AuraSpacing.Gutter).tvFocusRestorer(),
     ) {
         item(key = "aura_cloud_artists_bar", contentType = "aura_cloud_sort", span = { GridItemSpan(maxLineSpan) }) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
-                AuraCount(pluralStringResource(R.plurals.n_artist, browse.artists.size, browse.artists.size))
-                Spacer(Modifier.weight(1f))
-                AuraViewTypeToggle(viewType) { viewType = it }
-            }
+            AuraSortControl(
+                sortType = sort,
+                sortDescending = descending,
+                options = listOf(CloudArtistSort.NAME to R.string.sort_by_name, CloudArtistSort.SONG_COUNT to R.string.sort_by_song_count),
+                onSortTypeChange = onSort,
+                onSortDescendingChange = onDescending,
+                trailing = {
+                    AuraCount(pluralStringResource(R.plurals.n_artist, artists.size, artists.size))
+                    AuraViewTypeToggle(viewType) { viewType = it }
+                },
+            )
         }
-        items(browse.artists, key = { it.id }, contentType = { "aura_cloud_artist" }) { artist ->
+        items(artists, key = { it.id }, contentType = { "aura_cloud_artist" }) { artist ->
             AuraLibraryCell(
                 viewType = viewType,
                 bleed = listColumns == 1,
@@ -370,24 +398,26 @@ internal fun AuraCloudFoldersTab(
     val folder = tree.folder(path)
     val subfolders = remember(browse, path) { tree.subfolders(path) }
     val genres = rememberCloudGenres(songs)
-    LazyColumn(state = state, contentPadding = padding, modifier = Modifier.fillMaxSize().tvFocusRestorer()) {
-        item(key = "aura_cloud_trail", contentType = "aura_cloud_trail") { FolderTrail(path, taps.folderUp) }
-        if (folder == null || folder.songCount == 0) {
-            item(key = "aura_cloud_folders_empty", contentType = "aura_cloud_empty") { AuraEmpty(stringResource(R.string.cloud_browse_nothing)) }
-        } else {
-            item(key = "aura_cloud_folder_play", contentType = "aura_cloud_play") {
-                AuraCloudPlayRow(
-                    onPlay = { taps.folderPlay(path) },
-                    onShuffle = { taps.folderShuffle(path) },
-                    onMore = { taps.folderMenu(path) },
-                    moreLabel = stringResource(R.string.cd_collection_more_options),
-                    modifier = Modifier.padding(top = 4.dp, bottom = 10.dp),
-                )
+    WithScrollbar(state, padding, headerItems = 2) {
+        LazyColumn(state = state, contentPadding = padding, modifier = Modifier.fillMaxSize().tvFocusRestorer()) {
+            item(key = "aura_cloud_trail", contentType = "aura_cloud_trail") { FolderTrail(path, taps.folderUp) }
+            if (folder == null || folder.songCount == 0) {
+                item(key = "aura_cloud_folders_empty", contentType = "aura_cloud_empty") { AuraEmpty(stringResource(R.string.cloud_browse_nothing)) }
+            } else {
+                item(key = "aura_cloud_folder_play", contentType = "aura_cloud_play") {
+                    AuraCloudPlayRow(
+                        onPlay = { taps.folderPlay(path) },
+                        onShuffle = { taps.folderShuffle(path) },
+                        onMore = { taps.folderMenu(path) },
+                        moreLabel = stringResource(R.string.cd_collection_more_options),
+                        modifier = Modifier.padding(top = 4.dp, bottom = 10.dp),
+                    )
+                }
             }
+            items(subfolders, key = { "f:" + it.path }, contentType = { "aura_cloud_folder" }) { FolderRow(it, taps, Modifier.animateItem()) }
+            cloudSongs(songs, genres, rows, taps)
+            item(key = "aura_cloud_folders_tail", contentType = "aura_cloud_tail") { Spacer(Modifier.height(50.dp)) }
         }
-        items(subfolders, key = { "f:" + it.path }, contentType = { "aura_cloud_folder" }) { FolderRow(it, taps, Modifier.animateItem()) }
-        cloudSongs(songs, genres, rows, taps)
-        item(key = "aura_cloud_folders_tail", contentType = "aura_cloud_tail") { Spacer(Modifier.height(50.dp)) }
     }
 }
 
@@ -480,52 +510,50 @@ internal fun AuraCloudSongsTab(
     val state = rememberLazyListState()
     ScrollStateBusReporter { state.isScrollInProgress }
     val genres = rememberCloudGenres(songs)
-    LazyColumn(state = state, contentPadding = padding, modifier = Modifier.fillMaxSize().tvFocusRestorer()) {
-        item(key = "aura_cloud_filters", contentType = "aura_cloud_filters") {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = AuraSpacing.Gutter),
-            ) {
-                listOf(
-                    CloudSongFilter.ALL to R.string.filter_all,
-                    CloudSongFilter.LIKED to R.string.filter_liked,
-                    CloudSongFilter.DOWNLOADED to R.string.filter_downloaded,
-                    CloudSongFilter.LOSSLESS to R.string.cloud_browse_lossless,
-                ).forEach { (filter, label) ->
-                    AuraChip(text = stringResource(label), selected = view.filter == filter, glass = true, onClick = { ActionLog.tap(ActionId.CLOUDLIB_FILTER); onView(view.copy(filter = filter)) })
+    WithScrollbar(state, padding, headerItems = 3) {
+        LazyColumn(state = state, contentPadding = padding, modifier = Modifier.fillMaxSize().tvFocusRestorer()) {
+            item(key = "aura_cloud_filters", contentType = "aura_cloud_filters") {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = AuraSpacing.Gutter),
+                ) {
+                    listOf(
+                        CloudSongFilter.ALL to R.string.filter_all,
+                        CloudSongFilter.LIKED to R.string.filter_liked,
+                        CloudSongFilter.DOWNLOADED to R.string.filter_downloaded,
+                        CloudSongFilter.LOSSLESS to R.string.cloud_browse_lossless,
+                    ).forEach { (filter, label) ->
+                        AuraChip(text = stringResource(label), selected = view.filter == filter, glass = true, onClick = { ActionLog.tap(ActionId.CLOUDLIB_FILTER); onView(view.copy(filter = filter)) })
+                    }
                 }
             }
+            if (songs.isNotEmpty()) item(key = "aura_cloud_songs_play", contentType = "aura_cloud_play") { playRow() }
+            item(key = "aura_cloud_songs_sort", contentType = "aura_cloud_sort") {
+                AuraSortControl(
+                    sortType = view.sort,
+                    sortDescending = view.descending,
+                    options = listOf(
+                        CloudSongSort.NAME to R.string.sort_by_name,
+                        CloudSongSort.ARTIST to R.string.sort_by_artist,
+                        CloudSongSort.ALBUM to R.string.sort_by_album,
+                        CloudSongSort.ADDED to R.string.sort_by_create_date,
+                        CloudSongSort.LENGTH to R.string.sort_by_length,
+                        CloudSongSort.PLAY_TIME to R.string.sort_by_play_time,
+                    ),
+                    onSortTypeChange = { onView(view.copy(sort = it)) },
+                    onSortDescendingChange = { onView(view.copy(descending = it)) },
+                    trailing = { AuraCount(pluralStringResource(R.plurals.n_song, songs.size, songs.size)) },
+                )
+            }
+            if (songs.isEmpty()) {
+                item(key = "aura_cloud_songs_empty", contentType = "aura_cloud_empty") { AuraEmpty(stringResource(if (view.filter == CloudSongFilter.ALL) R.string.cloud_browse_nothing else R.string.cloud_browse_no_match)) }
+            }
+            cloudSongs(songs, genres, rows, taps)
+            if (foot != null && songs.isNotEmpty() && rows.selection == null) {
+                item(key = "aura_cloud_suggested", contentType = "aura_cloud_suggested") { foot(Modifier.animateItem()) }
+            }
+            item(key = "aura_cloud_songs_tail", contentType = "aura_cloud_tail") { Spacer(Modifier.height(50.dp)) }
         }
-        if (songs.isNotEmpty()) item(key = "aura_cloud_songs_play", contentType = "aura_cloud_play") { playRow() }
-        item(key = "aura_cloud_songs_sort", contentType = "aura_cloud_sort") {
-            AuraSortControl(
-                sortType = view.sort,
-                sortDescending = view.descending,
-                options = listOf(
-                    CloudSongSort.NAME to R.string.sort_by_name,
-                    CloudSongSort.ARTIST to R.string.sort_by_artist,
-                    CloudSongSort.ALBUM to R.string.sort_by_album,
-                    CloudSongSort.ADDED to R.string.sort_by_create_date,
-                    CloudSongSort.LENGTH to R.string.sort_by_length,
-                    CloudSongSort.PLAY_TIME to R.string.sort_by_play_time,
-                ),
-                onSortTypeChange = { onView(view.copy(sort = it)) },
-                onSortDescendingChange = { onView(view.copy(descending = it)) },
-                trailing = { AuraCount(pluralStringResource(R.plurals.n_song, songs.size, songs.size)) },
-            )
-        }
-        if (songs.isEmpty()) {
-            item(key = "aura_cloud_songs_empty", contentType = "aura_cloud_empty") { AuraEmpty(stringResource(R.string.cloud_browse_nothing)) }
-        }
-        cloudSongs(songs, genres, rows, taps)
-        if (foot != null && songs.isNotEmpty() && rows.selection == null) {
-            item(key = "aura_cloud_suggested", contentType = "aura_cloud_suggested") { foot(Modifier.animateItem()) }
-        }
-        item(key = "aura_cloud_songs_tail", contentType = "aura_cloud_tail") { Spacer(Modifier.height(50.dp)) }
-    }
-    Box(Modifier.fillMaxSize()) {
-        // The filters, the buttons and the sort sit above the songs.
-        DraggableScrollbar(scrollState = state, headerItems = 3, modifier = Modifier.padding(padding).align(Alignment.CenterEnd))
     }
 }
 
@@ -570,6 +598,7 @@ private fun CloudSongRow(
                 downloadId = song.id,
                 swipeMediaItem = song.toMediaItem().takeIf { !selecting },
                 format = song.format,
+                dimContent = rows.offline && !song.song.isDownloaded && !active,
                 playedInShuffle = !active && (song.id in rows.playedInShuffle || song.song.totalPlayTime > 0L),
                 selected = selected.takeIf { selecting },
                 onSelectedChange = if (selecting) ({ _ -> taps.songLongPress(song) }) else null,
@@ -598,6 +627,15 @@ internal fun AuraCloudSearchResults(
     val state = rememberLazyListState()
     ScrollStateBusReporter { state.isScrollInProgress }
     val genres = rememberCloudGenres(found?.songs.orEmpty())
+    // New words start at the top; coming back from an album found stays where it was.
+    val shownFor = found?.query
+    var scrolledFor by rememberSaveable { mutableStateOf(shownFor) }
+    LaunchedEffect(shownFor) {
+        if (shownFor != null && shownFor != scrolledFor) {
+            state.scrollToItem(0)
+            scrolledFor = shownFor
+        }
+    }
     LazyColumn(state = state, contentPadding = padding, modifier = Modifier.fillMaxSize().tvFocusRestorer()) {
         if (found == null) return@LazyColumn
         if (found.isEmpty) {

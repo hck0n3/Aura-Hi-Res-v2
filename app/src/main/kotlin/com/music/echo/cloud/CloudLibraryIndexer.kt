@@ -148,6 +148,7 @@ class CloudLibraryIndexer @Inject constructor(
         // Cloud -> folder -> the path of its cover image.
         val folderArt = HashMap<String, Map<String, String>>()
         var tagReads = 0
+        val startedAt = System.currentTimeMillis()
         var pending = 0
         var complete = true
         var outcome = Outcome(removed = 0, kept = 0, moved = 0)
@@ -189,12 +190,21 @@ class CloudLibraryIndexer @Inject constructor(
                     if (walk.completeFolders.size < chosen.size) complete = false else settled += remote
                     folderArt[remote] = walk.folderArt
                     val previousById = records.associateBy { it.id }
+                    // A file moved or renamed in the cloud is not a new one.
+                    val previousByFile = records.associateBy { Triple(it.fileName, it.size, it.modTimeMs) }
+                    val firstImport = state.files.isEmpty()
                     val seen = walk.files.map { entry ->
                         val id = CloudSongIds.of(remote, entry.path)
                         val previous = previousById[id]
                         CloudFileRecord(
                             id, remote, entry.path, entry.size, entry.modTimeMs, previous?.tags, previous?.tagsFor, previous?.art, previous?.artFor,
                             previous?.web, previous?.webFor,
+                            addedMs = if (firstImport) {
+                                null
+                            } else {
+                                (previous ?: previousByFile[Triple(entry.path.substringAfterLast('/'), entry.size, entry.modTimeMs)])
+                                    .let { if (it == null) startedAt else it.addedMs }
+                            },
                         )
                     }
                     records = CloudIndexPolicy.merge(records, remote, chosen, walk.completeFolders, seen).records

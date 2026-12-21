@@ -826,6 +826,8 @@
     <string name="cloud_browse_lossless">Sin pérdida</string>
     <string name="cloud_browse_root">Tu nube</string>
     <string name="cloud_browse_new_albums">Álbumes agregados recientemente</string>
+    <string name="cloud_browse_no_albums">Aún no hay álbumes. Aparecen al leer los títulos de tus canciones</string>
+    <string name="cloud_browse_no_match">Ninguna canción con este filtro</string>
     <string name="cloud_browse_nothing">Aún no hay canciones aquí</string>
     <string name="cloud_browse_folder_menu">Más opciones de %1$s</string>
     <plurals name="cloud_browse_n_folder">
