@@ -44,8 +44,39 @@ class CacheReuseGuardTest {
     fun `a smaller or lower-quality file never stands in for the player's cover`() {
         assertEquals(listOf(raw.resizePlayerCover(2048)), CoverRenditions.standIns(raw.resizePlayerCover(1200), exactSize = false))
         assertEquals(emptyList<String>(), CoverRenditions.standIns(raw.resizePlayerCover(2048), exactSize = false))
-        assertEquals("decoded whole: only the same pixels", emptyList<String>(), CoverRenditions.standIns(raw.resizePlayerCover(1200), exactSize = true))
+        assertEquals("decoded whole: nothing above 1200 px", emptyList<String>(), CoverRenditions.standIns(raw.resizePlayerCover(1200), exactSize = true))
         assertEquals(listOf(raw.resizePlayerCover(1200)), CoverRenditions.standIns(raw.resize(1200, 1200), exactSize = true))
+        assertEquals(
+            "the player under Data Saver asks for the list file whole",
+            listOf(raw.resize(1200, 1200), raw.resizePlayerCover(1200)),
+            CoverRenditions.standIns(raw.resize(544, 544), exactSize = true).filter { it.contains("=w1200") },
+        )
+        assertFalse(raw.resizePlayerCover(2048) in CoverRenditions.standIns(raw.resize(544, 544), exactSize = true))
+    }
+
+    @Test
+    fun `the prewarm and the download ask for the list file at its own size, so any larger file serves them`() {
+        val prewarm = main("ui/player/Thumbnail.kt").substringAfter("val listUri = artworkUri.listCoverUrl()").substringBefore("var showSeekEffect")
+        assertTrue(prewarm.contains(".size(COVER_LIST_BUCKET)"))
+        assertTrue("the player's cover is not cut to it", prewarm.contains(".data(coverUri).size(coil3.size.Size.ORIGINAL)"))
+        assertTrue(main("playback/DownloadUtil.kt").substringAfter(".data(url.listCoverUrl())").substringBefore(".build()").contains(".size(COVER_LIST_BUCKET)"))
+    }
+
+    @Test
+    fun `clearing the image cache keeps one file that shows a downloaded song's cover offline`() {
+        val list = raw.resize(544, 544)
+        val large = raw.resizePlayerCover(1200)
+        assertEquals("the larger file stood in for it", listOf(raw, large), ImageCacheCleaner.offlineKeys(raw) { it == large })
+        assertEquals("the list file is enough", listOf(raw, list), ImageCacheCleaner.offlineKeys(raw) { it == list || it == large })
+        assertEquals(listOf(raw), ImageCacheCleaner.offlineKeys(raw) { false })
+    }
+
+    @Test
+    fun `an exported song's cover comes from the app's image cache`() {
+        val cover = main("playback/AudioExportService.kt").substringAfter("private suspend fun prepareJpegCover(").substringBefore("companion object")
+        assertTrue(cover.contains("applicationContext.imageLoader.execute(request)"))
+        assertFalse("the bitmap is shared with the memory cache", cover.contains("recycle()"))
+        assertFalse(cover.contains("httpClient"))
     }
 
     @Test

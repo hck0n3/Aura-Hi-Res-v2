@@ -36,7 +36,7 @@ internal object CoverRenditions {
 
     /**
      * The other URLs whose file can stand in for [url], best first (the smallest that is enough); empty for any other image.
-     * [exactSize]: the request decodes at the file's own size, so only a file of the same pixels fits (memory).
+     * [exactSize]: the request decodes at the file's own size, so nothing above the player's 1200 px fits (memory).
      */
     fun standIns(url: String, exactSize: Boolean): List<String> {
         val (base, w, h, q) = SQUARE.matchEntire(url)?.destructured ?: return emptyList()
@@ -44,7 +44,7 @@ internal object CoverRenditions {
         val quality = q.toIntOrNull() ?: return emptyList()
         if (w != h) return emptyList()
         return KNOWN
-            .filter { (px, jpeg) -> jpeg >= quality && if (exactSize) px == side else px >= side }
+            .filter { (px, jpeg) -> jpeg >= quality && px >= side && (!exactSize || px <= maxOf(side, COVER_PLAYER_BUCKET)) }
             .map { (px, jpeg) -> "$base=w$px-h$px-p-l$jpeg-rj" }
             .filter { it != url }
     }

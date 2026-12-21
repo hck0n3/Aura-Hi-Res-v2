@@ -92,6 +92,7 @@ import coil3.compose.AsyncImage
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import coil3.size.Precision
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
 import iad1tya.echo.music.constants.CropAlbumArtKey
@@ -114,6 +115,7 @@ import iad1tya.echo.music.constants.CanvasThumbnailAnimationKey
 import iad1tya.echo.music.canvas.TidalCanvasProvider
 import iad1tya.echo.music.canvas.CanvasArtwork
 import iad1tya.echo.music.extensions.metadata
+import iad1tya.echo.music.ui.utils.COVER_LIST_BUCKET
 import iad1tya.echo.music.ui.utils.listCoverUrl
 import iad1tya.echo.music.ui.utils.resize
 import iad1tya.echo.music.ui.utils.resizePlayerCover
@@ -525,6 +527,8 @@ fun Thumbnail(
             val listUri = artworkUri.listCoverUrl()
             val request = ImageRequest.Builder(context)
                 .data(listUri)
+                .size(COVER_LIST_BUCKET)
+                .precision(Precision.INEXACT)
                 .memoryCachePolicy(CachePolicy.ENABLED)
                 .diskCachePolicy(CachePolicy.ENABLED)
                 .build()
@@ -533,7 +537,7 @@ fun Thumbnail(
             // Never under Data Saver (nothing is fetched ahead there, and its cover is the list file anyway).
             val coverUri = playerCoverUrl(artworkUri, dataSaverForCover, iad1tya.echo.music.utils.LeanMode.isOn(), coverWindowPx)
             if (i != currentMediaIndex && !hidePlayerThumbnail && !dataSaverForCover && coverUri != listUri) {
-                SingletonImageLoader.get(context).enqueue(request.newBuilder().data(coverUri).build())
+                SingletonImageLoader.get(context).enqueue(request.newBuilder().data(coverUri).size(coil3.size.Size.ORIGINAL).build())
             }
         }
     }
