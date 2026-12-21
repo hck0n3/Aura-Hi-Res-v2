@@ -2174,6 +2174,26 @@ internal fun MusicService.setExactFaithOverride(christian: Boolean) {
 }
 
 /**
+ * Owner 2026-12-20 (log: a merengue queue drifted secular, «Es cristiana» kept it fed from the secular song's radio; chose «Botones
+ * nuevos aparte»): «Cambiar la cola a cristiana / secular». The faith correction of [setExactFaithOverride], then every song the smart
+ * queue itself added after the current one leaves, the song's radio stops feeding the queue ([currentQueue]), and the next batch comes
+ * first from the search of what the queue follows in that faith ([continuationQuery], «merengue cristiano»). The user's own songs
+ * stay. Main thread.
+ */
+internal fun MusicService.rebuildQueueForFaith(christian: Boolean) {
+    setExactFaithOverride(christian)
+    val drop = indicesInPlayOrder(forward = true).orEmpty().map { player.getMediaItemAt(it).mediaId }
+        .filter { it in queueAddedIds || it in exactStyle.gatedIds }.toHashSet()
+    val removed = removeQueuedAfterCurrent(drop, spareNext = isCrossfading || fadingPlayer != null || secondaryPlayer != null)
+    exactStyle.fallbackLanded = true
+    currentQueue = iad1tya.echo.music.playback.queues.EmptyQueue
+    // Counts only (AGENTS.md rule 4).
+    Timber.tag(TAG).i("STYLE_GATE faith rebuild christian=%b removed=%d", christian, removed)
+    if (removed > 0) scheduleCrossfade()
+    if (!player.hasNextMediaItem()) startRadioSeamlessly()
+}
+
+/**
  * Row 1725 (owner 2026-12-20, «Fuente cristiana al corregir»): the artists of the songs this queue played to their natural end whose
  * faith the stored sources (the user's own word first, [iad1tya.echo.music.reco.UserFaith]) prove Christian, newest first, never one
  * skipped in this queue — with their YouTube channel id. Stored data only.

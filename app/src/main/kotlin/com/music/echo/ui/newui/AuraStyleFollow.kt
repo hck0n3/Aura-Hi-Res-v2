@@ -39,6 +39,7 @@ internal fun AuraStyleFollowRow(
     follow: StyleContinuity.Follow?,
     onOverride: (StyleContinuity.Override?) -> Unit,
     onFaith: (Boolean) -> Unit,
+    onRebuildFaith: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     if (follow == null) return
@@ -129,6 +130,9 @@ internal fun AuraStyleFollowRow(
             } else {
                 option(stringResource(R.string.style_follow_is_christian), false) { onFaith(true) }
             }
+            // Owner 2026-12-20 («Botones nuevos aparte»): the queue rebuilt in the chosen faith, next to the correction above.
+            option(stringResource(R.string.style_follow_rebuild_christian), false) { onRebuildFaith(true) }
+            option(stringResource(R.string.style_follow_rebuild_secular), false) { onRebuildFaith(false) }
             HorizontalDivider(color = AuraPalette.OnGround.copy(alpha = 0.12f))
             Text(
                 text = stringResource(R.string.style_follow_change),
