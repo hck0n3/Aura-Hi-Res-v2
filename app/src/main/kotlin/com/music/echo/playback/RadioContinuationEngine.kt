@@ -1475,6 +1475,15 @@ fun MusicService.startRadioSeamlessly(
         // que se mantenga… si la cola es secular continúa secular»: nothing past level 2 — the genre family, the language
         // and the faith (Christian or secular) always hold, also for YouTube's picks; if nothing fits, the end notice.
         if (!appended && !artistLockExhausted && !lastSourcesTried) appended = tryYouTubeAutoplay(level = 1)
+        // Owner 2026-12-21 («mínimo 100 canciones y después puede ir variando»; chose «Buscar más a fondo, sin cambiar»): before its
+        // first [StyleHold.SONGS] songs a queue whose style is known searches that style deeper — the next pages of the same search,
+        // which keep the style and its family — before the style may go. Only if that finds nothing does level 2 run, with its notice.
+        if (!appended && !artistLockExhausted && iad1tya.echo.music.reco.StyleHold.holds(exactStyle.lockedStyles, queueAddedIds.size)) {
+            val deeper = tryContinuationSearch() || tryContinuationSearch()
+            appended = deeper
+            // Counts only (AGENTS.md rule 4).
+            Timber.tag(TAG).i("STYLE_HOLD deeper search landed=%b added=%d", appended, queueAddedIds.size)
+        }
         if (!appended && !artistLockExhausted) {
             relaxLevel = 2
             appended = trySources()
