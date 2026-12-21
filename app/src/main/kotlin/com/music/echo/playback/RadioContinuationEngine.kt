@@ -801,7 +801,7 @@ fun MusicService.startRadioSeamlessly(
                 null
             }
             if (styled != null && styled.isEmpty()) return false
-            val letGo = styled != null && exactStyle.styleLetGo
+            val letGo = exactStyle.styleLetGo
             // The smart queue NEVER brings back a song: not one already in the queue (album/EP/playlist it
             // continues, or anything queued by hand), nor one heard earlier in the session, nor one the
             // user has ever played (long on-device history). strictNoRepeat also removes the old "everything
@@ -1496,7 +1496,9 @@ fun MusicService.startRadioSeamlessly(
         }
         // Row 1723 follow-up (owner 2026-12-21, «parecida, pero avisando»): similar music without the style the queue was held to
         // landed; said once per queue. The next batch starts again at level 0 (relaxLevel is per seed).
-        if (appended && styleLetGoLanded && queueGeneration == seedGeneration && smartQueueStyleOutNoticeGeneration != seedGeneration) {
+        if (appended && styleLetGoLanded && activeMoodParams == null && queueGeneration == seedGeneration &&
+            smartQueueStyleOutNoticeGeneration != seedGeneration
+        ) {
             smartQueueStyleOutNoticeGeneration = seedGeneration
             runCatching { Toast.makeText(this@startRadioSeamlessly, R.string.smart_queue_style_ran_out, Toast.LENGTH_LONG).show() }
         }
