@@ -7,7 +7,7 @@ Sobre la 2.0.78. Se instala encima, sin desinstalar nada, y conserva tus datos y
 - 1. **Aura aprende mejor de ti:** subir el volumen al empezar una canción ya no cuenta como «me gusta» y pulsar «Anterior» ya no cuenta como saltarla.
 - 2. **Tus correcciones viajan en la copia:** lo que marcaste como «cristiana / no cristiana» se guarda en la copia de seguridad.
 - 3. **La cola no mezcla fe:** la cola nunca mezcla música cristiana con secular.
-- 4. **Suscribirse más fácil:** el botón «Suscribirme» te lleva directo a la página de pago, sin pantallas intermedias.
+- 4. **Suscribirse más fácil:** al empezar o al terminar la prueba, «Suscribirme» te lleva directo a la página de pago, sin pantallas intermedias.
 - 5. **Animaciones al volver atrás:** el gesto de atrás vuelve a deslizar la pantalla con suavidad, como antes, en vez de encogerla.
 
 ## Beta 3
