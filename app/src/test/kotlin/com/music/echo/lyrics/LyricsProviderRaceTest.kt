@@ -11,7 +11,7 @@ import org.junit.Test
 
 /**
  * Row 1210 (review, owner 2026-12-14: «LA PRIORIDAD SEA [lrc.red] Y LOS DEMÁS DE RESPALDO, PERO LOS DE RESPALDO QUE SEAN
- * PRIMERO LOS DE LETRA POR LETRA»): fake providers on real, short delays (kotlinx-coroutines-test is not a dependency of
+ * PRIMERO LOS DE LETRA POR LETRA»; row 1790, 2026-12-21: SimpMusic first, then lrc.red): fake providers on real, short delays (kotlinx-coroutines-test is not a dependency of
  * this project), with wide margins against the times that matter.
  */
 class LyricsProviderRaceTest {
@@ -169,6 +169,34 @@ class LyricsProviderRaceTest {
         assertTrue("took $ms ms", ms in 5_100..7_500)
     }
 
+    // Row 1790 (owner 2026-12-21: «de primero a SimpMusic y luego los demás de mejor a inferior»).
+    @Test
+    fun `SimpMusic timed lyrics beat a quicker lrc red, both priority`() {
+        val (pick, _) = race(
+            listOf(
+                entry(400, line, priority = true, wordCapable = true), // SimpMusic
+                entry(20, word, priority = true, wordCapable = true), // lrc.red
+                entry(5, plain), // YouTubeMusic
+            ),
+            huntMs = 100,
+        )
+        assertEquals(LyricsProviderRace.Pick(0, line), pick)
+    }
+
+    @Test
+    fun `with SimpMusic empty a slow lrc red still beats a quick plain backup`() {
+        val (pick, ms) = race(
+            listOf(
+                entry(50, null, priority = true, wordCapable = true), // SimpMusic, nothing
+                entry(1_500, word, priority = true, wordCapable = true), // lrc.red
+                entry(20, plain), // YouTubeMusic
+            ),
+            huntMs = 300,
+        )
+        assertEquals(LyricsProviderRace.Pick(1, word), pick)
+        assertTrue("took $ms ms", ms in 1_400..4_000)
+    }
+
     @Test
     fun `lrc red dragged below the head is a normal backup ranked by position`() {
         // The user put YouLyPlus first: both give word timings, so the order decides, however fast lrc.red is.
@@ -196,10 +224,10 @@ class LyricsProviderRaceTest {
     fun `between two line-timed backups the earlier in the order wins, within the deadline`() {
         // Default order: LrcLib is 5th, KuGou 6th. KuGou answers first; LrcLib, ahead of it, is still waited for.
         fun order(lrcLibMs: Long) = listOf(
+            entry(5, null, priority = true, wordCapable = true), // SimpMusic (row 1790)
             entry(5, null, priority = true, wordCapable = true), // lrc.red
             entry(5, null, wordCapable = true), // BetterLyrics
             entry(5, null, wordCapable = true), // YouLyPlus
-            entry(5, null, wordCapable = true), // SimpMusic
             entry(5, null, wordCapable = true), // Limusic
             entry(lrcLibMs, line), // LrcLib
             entry(20, "[00:02.00]KuGou\n[00:04.00]Line"), // KuGou

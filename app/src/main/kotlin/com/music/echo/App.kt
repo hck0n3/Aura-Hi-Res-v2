@@ -850,6 +850,19 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
                 }
             }.onFailure { reportException(it) }
         }
+        // Owner 2026-12-21: SimpMusic first, then the rest from best to worst — also on a saved order, once.
+        if (settings[iad1tya.echo.music.constants.LyricsProviderOrderSimpMusicFirstV1AppliedKey] != true) {
+            runCatching {
+                dataStore.edit { p ->
+                    val saved = p[iad1tya.echo.music.constants.LyricsProviderOrderKey].orEmpty()
+                    if (saved.isNotBlank()) {
+                        p[iad1tya.echo.music.constants.LyricsProviderOrderKey] =
+                            iad1tya.echo.music.lyrics.LyricsProviderRegistry.wordFirstOrder(saved)
+                    }
+                    p[iad1tya.echo.music.constants.LyricsProviderOrderSimpMusicFirstV1AppliedKey] = true
+                }
+            }.onFailure { reportException(it) }
+        }
 
         // SEPARATE (PackageManager component toggling; only acts when the removed Legacy Icon was enabled).
         // Owner 2026-12-01: «Aura Universal Pro» + his Sound settings for everyone, once, after every older audio migration.
