@@ -290,7 +290,7 @@ internal fun AuraSettingsIndexHost(
         stringResource(R.string.sync_login_required)
     }
     // «Suscripción Pro»'s line: the demo's days left, read-only from the licence's own public reading (nothing in
-    // `license/` changes); any other state keeps the entry's description.
+    // `license/` changes); any other state shows the renewal terms (row 1921).
     val demoDaysLeft = remember(subState) {
         if (subState == LicenseLogic.AppState.DEMO) LicenseManager.demoDaysLeft(context) else 0
     }
