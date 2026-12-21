@@ -37,6 +37,8 @@ class DiscographyKeysTest {
             "Lenguaje de Amor (Unplugged)",
             // Owner 2026-12-21: the Portuguese «Ao Vivo» is live too — it used to share the studio album's key.
             "Lenguaje de Amor (Ao Vivo)",
+            // Owner 2026-12-21: Alex Campos' «Derroche de Amor - El Concierto» is his live album.
+            "Derroche de Amor - El Concierto",
         )) {
             assertTrue(raw, reconKey(raw).endsWith(LIVE_MARKER))
         }

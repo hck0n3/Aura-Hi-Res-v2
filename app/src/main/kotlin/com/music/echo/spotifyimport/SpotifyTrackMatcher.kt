@@ -101,10 +101,10 @@ object SpotifyTrackMatcher {
     private val NOT_WORD = Regex("""[^\p{L}\p{N}]+""")
 
     /** A part that says live and nothing else: «En Vivo», «Live», «Ao Vivo», «En Directo», «Directo», «Vivo». */
-    private val GENERIC_LIVE = setOf("en vivo", "live", "ao vivo", "en directo", "directo", "vivo", "en concierto")
+    private val GENERIC_LIVE = setOf("en vivo", "live", "ao vivo", "en directo", "directo", "vivo", "en concierto", "el concierto")
 
     /** Words that say live wherever they stand. */
-    private val LIVE_ANYWHERE = Regex("""(?<![\p{L}\p{N}])(en vivo|ao vivo|en directo|en concierto)(?![\p{L}\p{N}])""")
+    private val LIVE_ANYWHERE = Regex("""(?<![\p{L}\p{N}])(en vivo|ao vivo|en directo|en concierto|el concierto)(?![\p{L}\p{N}])""")
 
     /** A bracket or dash part, or a whole album title, that is the live version: «Live», «Live at Wembley», «Live 2019», «Unplugged». */
     private val LIVE_PART = Regex("""^(?:live|directo|vivo|unplugged|mtv unplugged|live (?:at|from|desde) .+|live \d{4})$""")
