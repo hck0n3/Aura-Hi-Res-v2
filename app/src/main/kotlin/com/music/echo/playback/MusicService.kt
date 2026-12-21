@@ -2322,6 +2322,11 @@ class MusicService :
 
     private fun fireSleepTimer() {
         cancelSleepTimer()
+        pauseEveryOutput()
+        Timber.tag(TAG).i("SLEEP_TIMER fired, playback paused")
+    }
+
+    private fun pauseEveryOutput() {
         // A crossfade keeps a second/fading player audible: pause every one, as the foreground-refusal path does.
         runCatching { player.pause() }
         secondaryPlayer?.let { runCatching { it.pause() } }
@@ -2331,7 +2336,68 @@ class MusicService :
         // The same for another of the user's devices controlled from here (RemotePlayback).
         if (castConnectionHandler?.isCasting?.value == true) runCatching { castConnectionHandler?.pause() }
         if (iad1tya.echo.music.devicesync.RemotePlayback.active) runCatching { iad1tya.echo.music.devicesync.RemotePlayback.pause() }
-        Timber.tag(TAG).i("SLEEP_TIMER fired, playback paused")
+    }
+
+    // ── «¿Sigues escuchando?» ─────────────────────────────────────────────────────────────────────────
+    // Owner 2026-12-21: like YouTube Premium, after 3 hours of continuous playback ask whether he is still listening; the
+    // music pauses as the question appears, and with no answer within a minute it stays stopped. «Continuous» = the player
+    // kept meaning to play (playWhenReady) the whole time: any pause, from any source, starts the count again, and so does
+    // pressing play. ONE coroutine that sleeps until the deadline (re-checked, as the sleep timer does); nothing polls.
+    private val _stillListeningAsk = MutableStateFlow(false)
+    /** True while «¿Sigues escuchando?» waits for an answer (the music is paused meanwhile). */
+    val stillListeningAsk: kotlinx.coroutines.flow.StateFlow<Boolean> get() = _stillListeningAsk
+    private var stillListeningJob: Job? = null
+    private var stillListeningAnswerJob: Job? = null
+
+    /** Main thread, from [onPlayWhenReadyChanged]. */
+    private fun onPlayWhenReadyForStillListening(playWhenReady: Boolean) {
+        stillListeningJob?.cancel()
+        stillListeningJob = null
+        if (!playWhenReady) return
+        // Playing again (the answer «Sí», or play from anywhere) settles a pending question.
+        clearStillListeningAsk()
+        val deadline = android.os.SystemClock.elapsedRealtime() + StillListeningPolicy.ASK_AFTER_MS
+        if (!scope.isActive) scope = CoroutineScope(Dispatchers.Main) + Job()
+        stillListeningJob = scope.launch {
+            while (true) {
+                val wait = deadline - android.os.SystemClock.elapsedRealtime()
+                if (wait <= 0L) break
+                delay(wait)
+            }
+            stillListeningJob = null
+            if (player.playWhenReady) askStillListening()
+        }
+    }
+
+    private fun askStillListening() {
+        pauseEveryOutput()
+        _stillListeningAsk.value = true
+        Timber.tag(TAG).i("STILL_LISTENING asked, playback paused")
+        stillListeningAnswerJob?.cancel()
+        stillListeningAnswerJob = scope.launch {
+            delay(StillListeningPolicy.ANSWER_WINDOW_MS)
+            stillListeningAnswerJob = null
+            _stillListeningAsk.value = false
+            Timber.tag(TAG).i("STILL_LISTENING no answer, playback stays stopped")
+        }
+    }
+
+    private fun clearStillListeningAsk() {
+        stillListeningAnswerJob?.cancel()
+        stillListeningAnswerJob = null
+        _stillListeningAsk.value = false
+    }
+
+    /** «Sí, sigo escuchando»: the music goes on and the 3 hours count from now ([onPlayWhenReadyForStillListening]). */
+    fun confirmStillListening() {
+        clearStillListeningAsk()
+        player.play()
+    }
+
+    /** «No»: the question closes and the music stays paused. */
+    fun declineStillListening() {
+        clearStillListeningAsk()
+        Timber.tag(TAG).i("STILL_LISTENING declined, playback stays stopped")
     }
 
     /** "End of this song" mode: called from [applyAutoAdvanceSideEffects] once another item is current. */
@@ -11161,6 +11227,7 @@ class MusicService :
             "PLAY_WHEN_READY -> %b reason=%d ownFocusPause=%b ownStopPause=%b",
             playWhenReady, reason, expectingOwnFocusPause, expectingOwnStopPause,
         )
+        onPlayWhenReadyForStillListening(playWhenReady)
         noteDownloadPlaying() // row 1715
         if (playWhenReady && castConnectionHandler?.isCasting?.value == true) {
             player.pause()

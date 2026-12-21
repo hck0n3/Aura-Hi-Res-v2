@@ -2045,6 +2045,8 @@ Sale al tocar «Descargando» o «Eliminar descarga» en cualquier menú, cabece
 | `UI.MAIN.INVITE_CANCEL` | «Cancelar» en «¿Unirte a la sala …?» |
 | `UI.MAIN.PAIR_JOIN` | «Unirme» en «¿Emparejar este aparato con otra sala de sincronización?» (enlace o QR de emparejamiento, fila 836) |
 | `UI.MAIN.PAIR_CANCEL` | «Cancelar» en «¿Emparejar este aparato con otra sala de sincronización?» |
+| `UI.MAIN.STILL_LISTENING_YES` | «Sí, sigo escuchando» en «¿Sigues escuchando?» |
+| `UI.MAIN.STILL_LISTENING_NO` | «No» (o tocar fuera) en «¿Sigues escuchando?» |
 
 ### Cast (versión con Google Play)
 
