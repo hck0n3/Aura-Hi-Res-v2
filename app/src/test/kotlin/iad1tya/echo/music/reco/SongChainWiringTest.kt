@@ -24,7 +24,11 @@ class SongChainWiringTest {
         val service = main("playback/MusicService.kt")
         val transition = service.substringAfter("override fun onMediaItemTransition(").substringBefore("WaveSeekRuntime.onMediaItemTransition(")
         assertTrue(transition.indexOf("if (onlyShowingMirror) {") < transition.indexOf("learnListening("))
-        val call = transition.substringAfter("learnListening(").substringBefore("\n        )\n")
+        // Row 1904: the rule is read once and given to the gate and to learnListening alike.
+        val call = transition.substringAfter("val learnAllowed = ").substringBefore("// Fila 356")
+        val learnCall = transition.substringAfter("learnListening(").substringBefore("\n        )\n")
+        assertTrue(learnCall.contains("allowed = learnAllowed,"))
+        assertTrue(learnCall.contains("appMovedOn = learnAppMoved,"))
         assertTrue(call.contains("!pauseListenHistoryHint"))
         assertTrue(call.contains("castConnectionHandler?.isCasting?.value != true"))
         assertTrue(call.contains("listenTogetherManager.isInRoom && !listenTogetherManager.isHost"))

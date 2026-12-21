@@ -71,8 +71,11 @@ class QueueSignalsWiringTest {
         )
         assertTrue(gate.contains("quickSkips.clear()"))
         val service = main("playback/MusicService.kt")
-        val advance = service.substringAfter("internal fun applyAutoAdvanceSideEffects()").take(2500)
-        assertTrue(advance.contains("exactStyleOnTransition(it, Player.MEDIA_ITEM_TRANSITION_REASON_AUTO)"))
+        val advance = service.substringAfter("internal fun applyAutoAdvanceSideEffects()").take(3500)
+        assertTrue(
+            advance.substringAfter("exactStyleOnTransition(").substringBefore("keepsMemory")
+                .contains("it, if (gateAppMoved) Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED else Player.MEDIA_ITEM_TRANSITION_REASON_AUTO,"),
+        )
     }
 
     @Test

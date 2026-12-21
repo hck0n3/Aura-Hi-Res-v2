@@ -29,7 +29,7 @@ class MirrorNoNetworkGuardTest {
         val transition = service.substringAfter("override fun onMediaItemTransition(").substringBefore("applyAutoAdvanceSideEffects()")
         val gate = transition.indexOf("if (onlyShowingMirror) {")
         assertTrue(gate >= 0)
-        assertTrue("before the style learning", gate < transition.indexOf("exactStyleOnTransition(mediaItem, learnReason)"))
+        assertTrue("before the style learning", gate < transition.indexOf("exactStyleOnTransition("))
         assertTrue(transition.substring(gate).substringBefore("// Fila 356").contains("return"))
     }
 

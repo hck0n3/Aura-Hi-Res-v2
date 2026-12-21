@@ -19,9 +19,9 @@ class PreviousNotSkipWiringTest {
         val transition = service.substringAfter("override fun onMediaItemTransition(").substringBefore("WaveSeekRuntime.onMediaItemTransition(")
         assertTrue(transition.contains("val learnReason = if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK && wentBackFrom(previousMediaId)) {"))
         assertTrue(transition.contains("Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED\n        } else reason"))
-        assertTrue(transition.contains("exactStyleOnTransition(mediaItem, learnReason)"))
+        assertTrue(transition.contains("if (learnAppMoved) Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED else learnReason,"))
         assertTrue(transition.substringAfter("learnListening(").substringBefore("\n        )\n").contains("learnReason,"))
-        assertTrue(transition.indexOf("val learnReason") < transition.indexOf("exactStyleOnTransition(mediaItem, learnReason)"))
+        assertTrue(transition.indexOf("val learnReason") < transition.indexOf("exactStyleOnTransition("))
         val back = service.substringAfter("private fun wentBackFrom(endedId: String?): Boolean {").substringBefore("\n    }\n")
         assertTrue(back.contains("idAt(player.nextMediaItemIndex) == endedId && idAt(player.previousMediaItemIndex) != endedId"))
     }

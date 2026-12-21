@@ -10245,18 +10245,26 @@ class MusicService :
         val learnReason = if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK && wentBackFrom(previousMediaId)) {
             Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED
         } else reason
+        // Row 1904 (the learning watchdog's review): the gate's 30-day skip memory learned from the app's own moves (a song that failed
+        // to load, a «No me gusta» skip) and with the history paused, as a guest or casting; the same rule as every other learner now.
+        val learnAllowed = !pauseListenHistoryHint && castConnectionHandler?.isCasting?.value != true &&
+            !(::listenTogetherManager.isInitialized && listenTogetherManager.isInRoom && !listenTogetherManager.isHost)
+        val learnAppMoved = consecutivePlaybackErr > 0 || consecutiveNoMusicSkips > 0 || player.playerError != null ||
+            PlaybackOfflineSession.isActive ||
+            (previousMediaId != null && (previousMediaId in recentlyFailedSongs || previousMediaId in dislikeHandledHere)) ||
+            previousMediaId?.let { it in notRecommendedSkipped } == true
         // Fila 356, punto 3 — the exact-style gate learns from quick skips / full listens (no I/O).
-        exactStyleOnTransition(mediaItem, learnReason)
+        exactStyleOnTransition(
+            mediaItem,
+            if (learnAppMoved) Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED else learnReason,
+            keepsMemory = learnAllowed,
+        )
         // Row 1676 (owner 2026-12-18, «Después de X sueles poner Y»): the songs the user himself puts after a song. Field reads only.
         learnListening(
             mediaItem,
             learnReason,
-            allowed = !pauseListenHistoryHint && castConnectionHandler?.isCasting?.value != true &&
-                !(::listenTogetherManager.isInitialized && listenTogetherManager.isInRoom && !listenTogetherManager.isHost),
-            appMovedOn = consecutivePlaybackErr > 0 || consecutiveNoMusicSkips > 0 || player.playerError != null ||
-                PlaybackOfflineSession.isActive ||
-                (previousMediaId != null && (previousMediaId in recentlyFailedSongs || previousMediaId in dislikeHandledHere)) ||
-                previousMediaId?.let { it in notRecommendedSkipped } == true,
+            allowed = learnAllowed,
+            appMovedOn = learnAppMoved,
         )
         // Row 1201: keeps the song that ended naturally (when ≥ 98 % was heard); the sink tap finds the songs' edges itself.
         iad1tya.echo.music.playback.waveseek.WaveSeekRuntime.onMediaItemTransition(this, player, previousMediaId, reason)
@@ -11064,7 +11072,20 @@ class MusicService :
         // onMediaItemTransition — which a crossfade swap (the DEFAULT) never fires, so after every auto-advance
         // they still pointed at the song BEFORE: the next skip was attributed to the wrong song and timed from
         // the wrong start. Idempotent on the transition path (same item → early return in the hook).
-        player.currentMediaItem?.let { exactStyleOnTransition(it, Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) }
+        player.currentMediaItem?.let {
+            // Row 1904 (fresh review): the same rule as onMediaItemTransition — a song the app moved past (error, dislike,
+            // not recommended, offline) teaches the gate nothing, and the 30-day skip memory forgives only from a listen
+            // that is his (the same rule as learnListening below).
+            val gateEndedId = listenLearning.current?.id
+            val gateAppMoved = consecutivePlaybackErr > 0 || consecutiveNoMusicSkips > 0 || player.playerError != null ||
+                PlaybackOfflineSession.isActive ||
+                (gateEndedId != null && (gateEndedId in recentlyFailedSongs || gateEndedId in dislikeHandledHere || gateEndedId in notRecommendedSkipped))
+            exactStyleOnTransition(
+                it, if (gateAppMoved) Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED else Player.MEDIA_ITEM_TRANSITION_REASON_AUTO,
+                keepsMemory = !pauseListenHistoryHint && castConnectionHandler?.isCasting?.value != true &&
+                    !(::listenTogetherManager.isInitialized && listenTogetherManager.isInRoom && !listenTogetherManager.isHost),
+            )
+        }
         // Row 1676/1677 (fresh review): the same for what Aura learns of the songs he chains and of each output — with the crossfade
         // swap no transition arrives, so the song that ended is the one still remembered as playing. Same item → early return.
         if (!onlyShowingMirror) player.currentMediaItem?.let { item ->
