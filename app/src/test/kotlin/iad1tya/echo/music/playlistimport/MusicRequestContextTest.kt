@@ -112,6 +112,23 @@ class MusicRequestContextTest {
     }
 
     @Test
+    fun `Jesus opening the name of the artist asked for is that artist, not the faith`() {
+        val navarro = MusicRequestIntent.parse("canciones de Jesús Navarro", 2026)
+        assertFalse(navarro.christian)
+        assertTrue(navarro.faithFromName)
+        assertFalse(MusicRequestIntent.parse("música de Jesús Ortiz Paz", 2026).christian)
+        // Everything else keeps the existing rule: «Jesús» names the faith.
+        for (prompt in listOf("canciones de Jesús", "Jesús es mi rey", "alabanzas a Jesús", "salsa cristiana de Jesús Navarro")) {
+            assertTrue(prompt, MusicRequestIntent.parse(prompt, 2026).christian)
+            assertFalse(prompt, MusicRequestIntent.parse(prompt, 2026).faithFromName)
+        }
+        assertFalse(MusicRequestIntent.parse("Christian Nodal", 2026).faithFromName)
+        val gate = File("src/main/kotlin/com/music/echo/playback/ExactStyleGate.kt").readText()
+        val body = gate.substringAfter("fun MusicService.radioSeedTitleIsChristian(): Boolean {").substringBefore("\n}\n")
+        assertTrue(body.contains("if (intent?.faithFromName == true) return false"))
+    }
+
+    @Test
     fun `a typed request for the faith keeps its queue Christian`() {
         val gate = File("src/main/kotlin/com/music/echo/playback/ExactStyleGate.kt").readText()
         val body = gate.substringAfter("fun MusicService.radioSeedTitleIsChristian(): Boolean {").substringBefore("\n}\n")

@@ -52,6 +52,8 @@ object MusicRequestIntent {
         val eraRange: MusicRequestEra.Range? = null,
         /** Owner 2026-12-17: a secular request («salsa secular», «no cristiana»): provably Christian songs are left out. */
         val secular: Boolean = false,
+        /** Owner 2026-12-21: the only faith word was «Jesús» in the name of the artist asked for («canciones de Jesús Navarro»). */
+        val faithFromName: Boolean = false,
     ) {
         /** Something in the request can be CHECKED on each song (style, faith, language or an exclusion). */
         val checkable: Boolean
@@ -121,6 +123,14 @@ object MusicRequestIntent {
     // Owner 2026-12-21 («que entienda más contexto»): what a REQUEST says when it asks for the faith with prayer, hymns or God («música
     // para orar», «himnos antiguos», «canciones para Dios»). Read only on the request, never on a list title (where «Himnos del Rock»
     // is secular), and only these phrases: «himnos» alone are anthems too, a title can say «La Oración» or «La Mano de Dios».
+    // «jesus navarro»: «Jesús» opening a name, followed by its surname (group 1).
+    private val JESUS_FIRST_NAME = Regex("^jesus\\s+(\\p{L}+)")
+    // What follows «Jesús» when the faith is meant («Jesús es mi rey», «Jesús de Nazaret»), never a surname.
+    private val JESUS_FAITH_NEXT = setOf(
+        "es", "eres", "mi", "mis", "tu", "te", "me", "nos", "el", "la", "los", "las", "de", "del", "y", "e", "en", "rey", "senor",
+        "salvador", "amigo", "nazareno", "nazaret", "vive", "viene", "esta", "is", "my", "christ", "cristo", "music", "musica",
+        "canciones", "songs", "worship", "alabanza", "alabanzas", "adoracion",
+    )
     private val REQUEST_FAITH_PHRASES = setOf(
         "orar", "de oracion", "para la oracion", "devocional", "devocionales", "himnario", "himnos antiguos", "himnos de la iglesia",
         "alabar a dios", "adorar a dios", "guerra espiritual", "presencia de dios", "musica de dios", "canciones de dios",
@@ -444,10 +454,17 @@ object MusicRequestIntent {
         // «música urbana sin reguetón ni trap» pide la familia entera menos lo excluido; «salsa tropical» sigue siendo salsa.
         val styles = (concrete.ifEmpty { MusicStyle.umbrellaStylesIn(clean) }) - excludedStyles
         // «rancheras de Christian Nodal», «Cristian Castro»: a first name is not the faith.
-        val faithFolded = " ${MusicRequestMoods.withoutFaithNames(fold(clean))} "
-        val christian = !secular && (CHRISTIAN_WORDS.any { faithFolded.contains(" $it ") } ||
-            REQUEST_FAITH_PHRASES.any { faithFolded.contains(" $it ") } ||
-            GenreLane.laneOf(faithFolded) == GenreLane.CHRISTIAN)
+        val namedFolded = " ${MusicRequestMoods.withoutFaithNames(fold(clean))} "
+        // Owner 2026-12-21: «canciones de Jesús Navarro» names the ARTIST the request is for, not the faith. Only that recognised name
+        // is left out, and only when «Jesús» opens it before a surname; «canciones de Jesús», «Jesús es mi rey» stay as they were.
+        val artistName = iad1tya.echo.music.api.AiPlaylistConstraints.extractSoloArtist(clean)?.let { fold(it) }
+        val jesusName = artistName != null && JESUS_FIRST_NAME.find(artistName)?.groupValues?.get(1)?.let { it !in JESUS_FAITH_NEXT } == true
+        val faithFolded = if (jesusName) namedFolded.replace(" $artistName ", " ") else namedFolded
+        fun faithIn(text: String): Boolean = CHRISTIAN_WORDS.any { text.contains(" $it ") } ||
+            REQUEST_FAITH_PHRASES.any { text.contains(" $it ") } ||
+            GenreLane.laneOf(text) == GenreLane.CHRISTIAN
+        val christian = !secular && faithIn(faithFolded)
+        val faithFromName = !secular && !christian && jesusName && faithIn(namedFolded)
         val language = LANGUAGE_WORDS.firstOrNull { (w, _) -> cleanFolded.contains(" $w ") }?.second
             ?: when {
                 cleanFolded.contains(" ingles ") || cleanFolded.contains(" english ") -> TitleLanguage.EN
@@ -485,6 +502,7 @@ object MusicRequestIntent {
             cleanPrompt = if (clean.isBlank() && likeArtist != null) "" else clean.ifBlank { prompt.trim() },
             eraRange = eraHit?.range,
             secular = secular,
+            faithFromName = faithFromName,
         )
     }
 
