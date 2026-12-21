@@ -2,7 +2,7 @@
 haze = "1.7.3"
 androidGradlePlugin = "9.5.3"
 kotlin = "2.5.0"
-compose = "1.13.0"
+compose = "1.13.1"
 lifecycle = "2.11.1"
 material3 = "1.5.0"
 adaptive = "1.3.0"
@@ -10,24 +10,25 @@ appcompat = "1.8.0"
 media3 = "1.11.1"
 # Cast 23.0.0 depends on mediarouter 1.9.0-beta01: keep mediarouter declared at a STABLE >= 1.9.0 or the gms
 # flavour resolves the beta (row 863, CastDependencyGuardTest). mediarouter 1.9.0 needs compileSdk 37 / AGP 9.1+.
-mediarouter = "1.9.0"
+mediarouter = "1.9.1"
 castFramework = "23.0.0"
 room = "2.8.5"
 hilt = "2.61"
 ktor = "3.6.1"
 ksp = "2.3.16"
 jsoup = "1.23.2"
-# Coil 3.6.x depends on Compose 1.12 (androidx foundation 1.12.0): fine now that Material 3 1.5.0 and
-# Compose 1.13 move together (Compose BOM 2026.11.01 pairs them). Never Coil 3.6 with an older Material 3 (row 340).
-coil = "3.6.3"
+# Coil 3.7.0 depends on Compose foundation 1.13.0 and Kotlin stdlib 2.5.0 (read in its POM, 2026-12-21): it needs the
+# Kotlin 2.5 compiler and stays on the Compose line declared here. Never Coil 3.6+ with an older Material 3 (row 340).
+coil = "3.7.0"
 ucrop = "2.2.11"
 guava = "33.8.0-jre"
 coroutinesGuava = "1.11.0"
-activity = "1.13.0"
+activity = "1.13.1"
 hiltNavigation = "1.4.0"
 # navigation-compose 2.9.0 (pulled in by hilt-navigation-compose) crashes on the predictive back gesture
-# (IndexOutOfBoundsException in NavHost, beta39); fixed in 2.9.4 (b/384186542). Owner approved 2.9.8 on 2026-12-03.
-navigation = "2.9.8"
+# (IndexOutOfBoundsException in NavHost, beta39); fixed in 2.9.4 (b/384186542). Owner approved 2.9.8 on 2026-12-03;
+# 2.10.2 (latest stable, handleDeepLink only takes graph deep links: Aura never calls it) on 2026-12-21 («todo al día»).
+navigation = "2.10.2"
 datastore = "1.3.0"
 composeReorderable = "3.1.0"
 shimmer = "1.5.0"
@@ -69,7 +70,7 @@ datastore = { module = "androidx.datastore:datastore-preferences", version.ref =
 
 compose-runtime = { module = "androidx.compose.runtime:runtime", version.ref = "compose" }
 compose-foundation = { module = "androidx.compose.foundation:foundation", version.ref = "compose" }
-# Pinned to the Compose line (BOM 2026.11.01 = 1.13.0): Material 3 1.5.0 alone would pull material-ripple 1.12.0.
+# Pinned to the Compose line (1.13.x): Material 3 1.5.0 alone would pull material-ripple 1.12.0.
 compose-material-ripple = { module = "androidx.compose.material:material-ripple", version.ref = "compose" }
 compose-ui = { module = "androidx.compose.ui:ui", version.ref = "compose" }
 compose-ui-util = { module = "androidx.compose.ui:ui-util", version.ref = "compose" }
