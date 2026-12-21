@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import iad1tya.echo.music.cloud.CloudLibraryIndexer
 import iad1tya.echo.music.cloud.CloudLibraryPage
+import iad1tya.echo.music.cloud.CloudLibraryStats
 import iad1tya.echo.music.cloud.CloudLogLabel
 import iad1tya.echo.music.cloud.CloudRepository
 import iad1tya.echo.music.db.MusicDatabase
@@ -50,6 +51,8 @@ class CloudLibraryViewModel @Inject constructor(
         val syncing: Boolean = false,
         val result: SyncResult? = null,
         val failed: Boolean = false,
+        /** Owner 2026-12-21: the cloud library's numbers, from the index on disk (no network). null while reading. */
+        val stats: CloudLibraryStats? = null,
     )
 
     /** null while loading (the page draws nothing yet, as the other collections). */
@@ -61,6 +64,9 @@ class CloudLibraryViewModel @Inject constructor(
     private val _ui = MutableStateFlow(Ui())
     val ui: StateFlow<Ui> = _ui.asStateFlow()
 
+    /** Where a running import is (step, folders, songs, titles read): counts only. */
+    val progress: StateFlow<CloudLibraryIndexer.Progress?> = indexer.progress
+
     private var work: Deferred<CloudLibraryIndexer.Summary>? = null
 
     private fun busy() = indexer.running.value || work?.isActive == true
@@ -68,7 +74,10 @@ class CloudLibraryViewModel @Inject constructor(
     init {
         // An index started elsewhere (Ajustes ▸ Nube, the once-a-day one at start) shows here as running too.
         viewModelScope.launch {
-            indexer.running.collect { _ui.update { it.copy(syncing = busy()) } }
+            indexer.running.collect { running ->
+                _ui.update { it.copy(syncing = busy()) }
+                if (!running) _ui.update { it.copy(stats = repository.libraryStats()) }
+            }
         }
     }
 

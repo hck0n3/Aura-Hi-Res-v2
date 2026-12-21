@@ -7825,3 +7825,32 @@ la nube), donde fallaban siempre o no hacían nada.
 | Establecer como tono de llamada | menú «Más» del reproductor, `SongMenu` | archivo del móvil, podcast, canción de la nube no descargada | el tono se recorta del audio de YouTube o de su descarga; para esos elementos fallaba siempre |
 | Exportar a MP3 · Borrar vídeo exportado | «Vídeos exportados» > menú de canción | vídeos del propio móvil (los que añade el escaneo) | no hay audio de YouTube que exportar; borrar un vídeo personal no se podía (sin permiso) y el siguiente escaneo lo volvía a listar |
 | Descargar (menú ⋯ de la cabecera) | «Vídeos exportados» | siempre en esa lista | son archivos que ya están en el móvil; en las demás listas se saltan los archivos del móvil al descargar |
+
+## Anexo 2026-12-21: Ajustes ▸ Nube y Biblioteca ▸ Nube rediseñadas — orden del dueño (no se quitó ni se ocultó nada)
+
+Petición del dueño: «que todo el apartado de importación por nube sea estético y pro al estilo de Aura, no quiero nada básico».
+Mismas funciones, mismos textos y mismas acciones (mismos códigos `UI.CLOUD.*` / `UI.CLOUDLIB.*`); cambia cómo se dibujan.
+
+- **Ajustes ▸ Nube** (`CloudAccountsScreen.kt`): arriba, una tarjeta de portada con el degradado de Aura (turquesa → azul →
+  violeta), el disco con la nube, **«Tu música en la nube»**, el texto de siempre («Conecta tu OneDrive o tu Dropbox… nunca
+  sube, cambia ni borra nada») y tres etiquetas: **«Sin descargar» · «Suena al instante» · «Solo lectura»**. Los avisos
+  («no disponible», «Comprobando tus cuentas…», «Algo falló» + **Reintentar**) van en su propia tarjeta.
+- **«Cuentas»**: una tarjeta por servicio (OneDrive, Dropbox) con su nombre y su estado en una etiqueta de color
+  («Sin conectar», «Conectado» en verde, «No se pudo comprobar ahora», «Vuelve a conectar…» en rojo). Sin cuenta: la nota de
+  permisos de siempre y el botón degradado **«Conectar OneDrive / Dropbox»**. Conectada: la fila **«Elegir carpetas de
+  música»** con «Ninguna carpeta elegida» / «Carpetas elegidas: N» (antes era una fila aparte en un segundo grupo; ahora va
+  dentro de la tarjeta de su cuenta) y **«Desconectar»**. Permiso caducado: **Conectar** + **Desconectar**.
+- **Inicio de sesión** («Preparando…» + Cancelar, «Inicia sesión en la pestaña…» + **Abrir de nuevo** + Cancelar,
+  «Comprobando la cuenta…», «… conectado.», los avisos de fallo + Reintentar): los mismos, en una tarjeta.
+- **«Tu biblioteca en la nube»** (sustituye a la fila «Actualizar música de la nube», mismo índice y mismo código
+  `UI.CLOUD.INDEX_NOW`): **Canciones · Álbumes · Artistas · En tu nube** (lo que ocupa en la nube), el progreso en vivo de la
+  importación («Buscando tu música… N carpetas · N canciones», «Leyendo títulos y portadas: N de M» con barra, «Guardando tu
+  biblioteca…»), el resultado de siempre («N canciones en tu nube», «Algunas carpetas no se pudieron leer…», «Algo falló») o,
+  antes de la primera vez, «Importar no descarga nada…»; el botón **«Importar biblioteca»** (la primera vez) o **«Actualizar
+  música de la nube»**, y el nuevo **«Ver en Biblioteca»** (`UI.CLOUD.OPEN_LIBRARY`, abre Biblioteca ▸ Nube).
+- **Diálogo «Elegir carpetas de música»**: igual, con el icono de la nube junto a dónde estás y el de carpeta en cada fila.
+- **Biblioteca ▸ Nube** (`AuraCloudLibraryScreen.kt`): las dos tarjetas de arriba («Sincronizar» y «Nube (OneDrive y Dropbox)»)
+  pasan a ser UNA tarjeta con el degradado de Aura: los cuatro números, el estado o el progreso en vivo, el botón degradado
+  **«Sincronizar»** (solo con carpetas elegidas, como antes) y **«Nube (OneDrive y Dropbox)»** (abre Ajustes ▸ Nube, como
+  antes). Las canciones y los álbumes de la nube muestran ahora su portada (la que lleva el archivo, o la `cover.jpg` /
+  `folder.jpg` de su carpeta).

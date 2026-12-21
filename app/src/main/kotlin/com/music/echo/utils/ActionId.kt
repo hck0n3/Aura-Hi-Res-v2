@@ -1885,6 +1885,7 @@ enum class ActionId(val code: String) {
     CLOUD_FOLDERS_SAVE("UI.CLOUD.FOLDERS_SAVE"),
     CLOUD_FOLDERS_CANCEL("UI.CLOUD.FOLDERS_CANCEL"),
     CLOUD_INDEX_NOW("UI.CLOUD.INDEX_NOW"),
+    CLOUD_OPEN_LIBRARY("UI.CLOUD.OPEN_LIBRARY"),
 
     // ── Biblioteca ▸ Nube (the cloud's songs), registry row 1212 ──
     CLOUDLIB_SYNC("UI.CLOUDLIB.SYNC"),
