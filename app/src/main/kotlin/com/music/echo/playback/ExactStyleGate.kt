@@ -782,7 +782,8 @@ internal suspend fun MusicService.exactStyleFilter(
         val secularVotes = votes.count { !it }
         if (christianVotes + secularVotes < SEED_FAITH_MIN_KNOWN || !faithKnownChristian(christianVotes, secularVotes)) return
         val decided = st.writeFor(generation) {
-            if (st.startFaithDecided || st.faithOverride != null) return@writeFor false
+            // Review: nor a batch that read the seed before the start was undone (the seed proven secular since).
+            if (st.startFaithDecided || st.faithOverride != null || st.startFaithUndos != startFaithUndos) return@writeFor false
             st.startFaithDecided = true
             st.startFaith = true
             st.faithSeen = true
@@ -831,8 +832,9 @@ internal suspend fun MusicService.exactStyleFilter(
             applied = target.styles.orEmpty().sorted(),
             // Review 2026-12-17: a correction made or taken back while this batch was working is not undone by it — the batch then
             // writes nothing about the faith (checked again at every write).
-            // Owner 2026-12-20 review: a batch that read the faith before the Christian start was decided does not take it back.
-            christian = if (st.faithOverride == userFaith) target.christian || (st.faithOverride == null && st.startFaith == true)
+            // Owner 2026-12-20 review: a batch that read the faith before the Christian start was decided does not take it back, and
+            // one that read it before the start was undone does not bring it back.
+            christian = if (st.faithOverride == userFaith) (target.christian && st.startFaithUndos == startFaithUndos) || (st.faithOverride == null && st.startFaith == true)
             else st.faithOverride ?: st.follow.value?.christian ?: target.christian,
             language = target.language,
             override = override,

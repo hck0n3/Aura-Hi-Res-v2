@@ -72,6 +72,8 @@ class FaithRebuildQueueGuardTest {
         assertTrue(gate.indexOf("val earlier = st.startFaithArtists.values.toList()") < gate.indexOf("st.startFaithArtists.putIfAbsent(key, primary)"))
         // A batch that read the start before it was undone does not bring the faith back.
         assertTrue(gate.contains("if (st.faithOverride == userFaith && st.startFaithUndos == startFaithUndos) {"))
+        assertTrue(gate.contains("if (st.startFaithDecided || st.faithOverride != null || st.startFaithUndos != startFaithUndos) return@writeFor false"))
+        assertTrue(gate.contains("(target.christian && st.startFaithUndos == startFaithUndos) || (st.faithOverride == null && st.startFaith == true)"))
         assertTrue(gate.contains("if (christianVotes + secularVotes < SEED_FAITH_MIN_KNOWN || !faithKnownChristian(christianVotes, secularVotes)) return"))
         assertTrue(gate.contains("\"STYLE_GATE faith start decided christian=true artists=%d/%d\""))
         assertFalse(gate.contains("st.startFaith = false"))
