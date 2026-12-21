@@ -15,6 +15,7 @@
     <string name="offline_tile_shuffle_hint">De todo lo disponible</string>
     <string name="offline_tile_downloads">Mis descargas</string>
     <string name="offline_recent_title">Escuchado recientemente</string>
+    <string name="offline_portada_title">Sigue disfrutando de tu música sin conexión</string>
     <string name="offline_group_status">Estado</string>
     <string name="offline_group_listen">Escuchar</string>
     <string name="offline_empty_title">Aún no hay música sin conexión</string>

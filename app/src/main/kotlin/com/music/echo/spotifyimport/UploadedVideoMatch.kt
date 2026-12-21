@@ -80,7 +80,9 @@ object UploadedVideoMatch {
         val release = album?.let(ArtistDiscography::fold).orEmpty()
         val titleTrack = release.isNotEmpty() && ArtistDiscography.fold(title) == release
         val namedTolerance = maxOf(NAMED_TOLERANCE_MS, length / 25)
-        val live = ArtistExtraSources.isLive(title)
+        // Owner 2026-12-21: a song of a live release is live even when its title does not say so — then the studio upload is not it.
+        val albumLive = !SpotifyTrackMatcher.isLiveText(title) && SpotifyTrackMatcher.isLiveAlbum(album)
+        val live = ArtistExtraSources.isLive(title) || albumLive
         val artistNames = artists.map(ArtistDiscography::fold).filter { it.isNotEmpty() }
         if (artistNames.isEmpty()) return null
         val credits = (artists + RecordingMatcher.featuredArtists(title)).map(ArtistDiscography::fold).filter { it.isNotEmpty() }
@@ -92,6 +94,12 @@ object UploadedVideoMatch {
                 if (!ArtistExtraSources.isAltVersion(title)) return@mapNotNull null
             }
             if (ArtistExtraSources.isLive(video.title) && !live) return@mapNotNull null
+            // Unless its title says live, or it is on that very release, or it is titled as the release (only its length tells the track).
+            if (albumLive && !SpotifyTrackMatcher.isLiveText(video.title) && !SpotifyTrackMatcher.sameRelease(album, video.album?.name) &&
+                ArtistDiscography.fold(video.title) != release
+            ) {
+                return@mapNotNull null
+            }
             // Review fix (row 843): never another recording — acoustic, remix, piano, orchestral, demo, «Versión X», mix / edit — nor
             // one with a guest the track does not credit.
             // Review fix: compared without the names a video title carries («Electric Light Orchestra - Mr. Blue Sky», «The Piano Guys -
@@ -100,7 +108,9 @@ object UploadedVideoMatch {
             val bare = withoutNames(video.title, artists + uploaders)
             // The names taken out still credit their artists (a «feat.» the track asks for).
             val titleCredits = uploaders + artists.filter { it.isNotBlank() && video.title.contains(it, ignoreCase = true) }
-            if (!RecordingMatcher.recordingVersionsCompatible(title, artists, bare, titleCredits)) return@mapNotNull null
+            // Owner 2026-12-21: a live upload of a live release's song is compared without the live words its title alone carries.
+            val compared = if (albumLive) SpotifyTrackMatcher.alignLive(title, album, bare, video.album?.name) else bare
+            if (!RecordingMatcher.recordingVersionsCompatible(title, artists, compared, titleCredits)) return@mapNotNull null
             if (RecordingMatcher.featuredArtists(video.title).any { guest -> !credited(guest, credits) }) return@mapNotNull null
             val byArtist = video.artists.any { uploader -> ArtistDiscography.fold(uploader.name) in artistNames }
             // Titled as the release (the title track's upload too): only its length tells which track it is.

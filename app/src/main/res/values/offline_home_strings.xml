@@ -14,6 +14,7 @@
     <string name="offline_tile_shuffle_hint">All that is available</string>
     <string name="offline_tile_downloads">My downloads</string>
     <string name="offline_recent_title">Played recently</string>
+    <string name="offline_portada_title">Keep enjoying your music offline</string>
     <string name="offline_group_status">Status</string>
     <string name="offline_group_listen">Listen</string>
     <string name="offline_empty_title">Nothing to play offline yet</string>

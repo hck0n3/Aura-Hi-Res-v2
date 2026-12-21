@@ -1290,6 +1290,7 @@ Sale al tocar «Descargando» o «Eliminar descarga» en cualquier menú, cabece
 | `UI.OFFHOME.SHUFFLE` | «Aleatorio» (Inicio sin conexión) |
 | `UI.OFFHOME.DOWNLOADS` | «Mis descargas» (Inicio sin conexión) |
 | `UI.OFFHOME.STORAGE` | «Almacenamiento» (Inicio sin conexión) |
+| `UI.OFFHOME.LIKED` | «Canciones que me gustan» (Inicio sin conexión: reproduce las que suenan sin red) |
 | `UI.OFFHOME.ALBUM` | Abrir un álbum descargado |
 | `UI.OFFHOME.PLAYLIST` | Abrir una lista descargada |
 | `UI.OFFHOME.SONG` | Tocar una canción (Inicio sin conexión) |
@@ -1519,6 +1520,20 @@ Sale al tocar «Descargando» o «Eliminar descarga» en cualquier menú, cabece
 | `UI.LOCAL.SCAN_SETTINGS_EMBEDDED` | Ajustes del escaneo (música local, en Biblioteca) |
 | `UI.LOCAL.DOWNLOADED` | «Descargado» (música local) |
 | `UI.LOCAL.CACHED` | «En caché» (música local) |
+| `UI.LOCK_LYRICS.UNLOCK` | «Desbloquear» en la letra sobre la pantalla de bloqueo |
+| `UI.LOCK_LYRICS.PREVIOUS` | Anterior (letra sobre la pantalla de bloqueo) |
+| `UI.LOCK_LYRICS.PLAY_PAUSE` | Reproducir / pausar (letra sobre la pantalla de bloqueo) |
+| `UI.LOCK_LYRICS.NEXT` | Siguiente (letra sobre la pantalla de bloqueo) |
+| `UI.PLR.CHAPTERS` | Línea del capítulo sobre la barra del reproductor (abre la lista) |
+| `UI.PLR.CHAPTERS_CLOSE` | «Aceptar» en la lista de capítulos |
+| `UI.PLR.CHAPTER_SEEK` | Saltar a un capítulo de la lista |
+| `UI.LOCAL.FOLDERS` | «Carpetas» (música local, pantalla propia) |
+| `UI.LOCAL.FOLDERS_EMBEDDED` | «Carpetas» (música local, dentro de Biblioteca) |
+| `UI.LOCAL.FOLDER_OPEN` | Abrir una carpeta (Carpetas) |
+| `UI.LOCAL.FOLDER_UP` | Subir a la carpeta de arriba (Carpetas) |
+| `UI.LOCAL.FOLDER_PLAY` | «Reproducir» la carpeta entera (Carpetas) |
+| `UI.LOCAL.FOLDER_SONG` | Canción de una carpeta (Carpetas) |
+| `UI.LOCAL.FOLDER_SONG_MENU` | Menú de una canción (Carpetas) |
 | `UI.LOCAL.SONG` | Tocar una canción local |
 | `UI.LOCAL.SONG_MENU` | Pulsación larga en una canción local: menú |
 | `UI.LOCAL.SCAN` | Botón principal del escaneo (escanear / escaneando) |
@@ -2045,6 +2060,12 @@ Sale al tocar «Descargando» o «Eliminar descarga» en cualquier menú, cabece
 | `UI.MAIN.INVITE_CANCEL` | «Cancelar» en «¿Unirte a la sala …?» |
 | `UI.MAIN.PAIR_JOIN` | «Unirme» en «¿Emparejar este aparato con otra sala de sincronización?» (enlace o QR de emparejamiento, fila 836) |
 | `UI.MAIN.PAIR_CANCEL` | «Cancelar» en «¿Emparejar este aparato con otra sala de sincronización?» |
+| `UI.MAIN.AGE_GATE_ACCOUNT` | «Iniciar sesión» o «Confirmar mi edad» en el aviso de una canción con restricción de edad |
+| `UI.MAIN.AGE_GATE_RETRY` | «Reintentar» en el aviso de una canción con restricción de edad |
+| `UI.MAIN.AGE_GATE_SKIP` | «Saltar» en el aviso de una canción con restricción de edad |
+| `UI.MAIN.AGE_GATE_CLOSE` | Cerrar (atrás o tocar fuera) el aviso de una canción con restricción de edad |
+| `UI.MAIN.STILL_LISTENING_YES` | «Sí, sigo escuchando» en «¿Sigues escuchando?» |
+| `UI.MAIN.STILL_LISTENING_NO` | «No» (o tocar fuera) en «¿Sigues escuchando?» |
 
 ### Cast (versión con Google Play)
 

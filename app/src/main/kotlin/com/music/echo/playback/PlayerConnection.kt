@@ -193,6 +193,16 @@ class PlayerConnection(
         }
     }
 
+    /** Owner 2026-12-20 — «Cambiar la cola a cristiana / secular»: the faith correction, and the queue rebuilt in that faith. */
+    fun rebuildQueueForFaith(christian: Boolean) {
+        if (shouldBlockPlaybackChanges?.invoke() == true) return
+        try {
+            service.rebuildQueueForFaith(christian)
+        } catch (e: Exception) {
+            Timber.tag(TAG).e(e, "Error in rebuildQueueForFaith")
+        }
+    }
+
     /** Row 1690 — the moment the smart queue follows («Momento: ejercicio»), detected or chosen, or null. */
     internal val sessionMoment: kotlinx.coroutines.flow.StateFlow<SessionMoment.Active?> = service.listenLearning.moment.active
 

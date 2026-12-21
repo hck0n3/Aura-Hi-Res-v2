@@ -176,6 +176,47 @@ constructor(
         }
     }
 
+    /**
+     * Owner 2026-12-21 («verifica si se puede acelerar la descarga de los videos»): a video watched to the end already sits
+     * complete in the listen cache; its offline download used to fetch it all again from the network. When such a copy
+     * exists ([ListenCacheAdoption.pickVideoKey]: H.264 video-only, at least as tall as the network download's cap — 720 on
+     * Wi-Fi, 360 on mobile data, as [YTPlayerUtils.adaptiveVideoStreamNewPipe] picks) it is copied on disk into the
+     * download key first, and Media3 then completes the download without the network. With no such copy [enqueue] runs
+     * at once, exactly as before.
+     */
+    fun enqueueVideoReusingListenCopy(songId: String, enqueue: () -> Unit) {
+        val minHeight = if (runCatching { connectivityManager.isActiveNetworkMetered }.getOrDefault(true)) 360 else 720
+        val hasCopy = runCatching {
+            val prefix = "${StreamCacheKeys.PREFIX}yt-video-$songId-"
+            val complete = playerCache.keys.filter { it.startsWith(prefix) && OfflineIntegrity.isFullyOnDisk(playerCache, it) }
+            ListenCacheAdoption.pickVideoKey(complete, songId, minHeight) != null
+        }.getOrDefault(false)
+        if (!hasCopy) {
+            enqueue()
+            return
+        }
+        val videoKey = videoDownloadMediaId(songId)
+        scope.launch {
+            var adopted = false
+            try {
+                // Guest mode: the copied bytes are the guest's, like any download it adds (same as reuseListenCopyThen).
+                noteGuestDownload(videoKey)
+                adopted = adoptGate.withPermit { ListenCacheAdoption.adoptVideo(downloadCache, playerCache, songId, minHeight) }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                timber.log.Timber.tag("DOWNLOAD").w("LISTEN_ADOPT_VIDEO skipped: %s", iad1tya.echo.music.utils.privacySafeSummary(e))
+            }
+            try {
+                enqueue()
+            } catch (e: Exception) {
+                // No download request means no download: copied bytes alone must not read as a downloaded video.
+                if (adopted && downloads.value[videoKey] == null) runCatching { downloadCache.removeResource(videoKey) }
+                timber.log.Timber.tag("DOWNLOAD").w("video enqueue failed: %s", iad1tya.echo.music.utils.privacySafeSummary(e))
+            }
+        }
+    }
+
     private val appContext: Context = context
 
     /**

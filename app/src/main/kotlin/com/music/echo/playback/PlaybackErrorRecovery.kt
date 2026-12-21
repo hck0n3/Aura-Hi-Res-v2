@@ -586,6 +586,17 @@ internal fun MusicService.handleUnresolvableSong(mediaId: String?, reason: Strin
     giveUpUnresolvableSong(mediaId, reason)
 }
 
+/**
+ * Owner 2026-12-21: the resolver's age-gate message (either form), or YouTube's own reason naming the age check — the same
+ * test the player's error card uses ([iad1tya.echo.music.ui.player.PlaybackErrorAdvice]).
+ */
+internal fun isAgeGateReason(reason: String?): Boolean =
+    reason != null && (
+        reason == iad1tya.echo.music.utils.AgeGateChain.failureMessage(isLoggedIn = false) ||
+            reason == iad1tya.echo.music.utils.AgeGateChain.failureMessage(isLoggedIn = true) ||
+            iad1tya.echo.music.ui.player.PlaybackErrorAdvice.namesAgeCheck(reason)
+        )
+
 /** Row 1651: the twin of [dead] under [twinId], the same song: only what describes the song is kept, nothing of the dead link. */
 internal fun twinMetadata(dead: iad1tya.echo.music.models.MediaMetadata, twinId: String) =
     iad1tya.echo.music.models.MediaMetadata(
@@ -601,6 +612,19 @@ internal fun twinMetadata(dead: iad1tya.echo.music.models.MediaMetadata, twinId:
     )
 
 private fun MusicService.giveUpUnresolvableSong(mediaId: String?, reason: String?) {
+    // Owner 2026-12-21: an age gate is not a dead song. With the app on screen it stays, paused, and the app asks (sign in /
+    // confirm the age, retry, skip); it is not marked failed, so it is never hidden. Off screen it is skipped as before.
+    // Not in picture-in-picture: a dialog in that small window cannot be used, so there it is skipped as before.
+    if (mediaId != null && isAgeGateReason(reason) && iad1tya.echo.music.utils.AppForeground.visible.value &&
+        !iad1tya.echo.music.utils.AppForeground.inPictureInPicture.value
+    ) {
+        val ageGuest = reason == iad1tya.echo.music.utils.AgeGateChain.failureMessage(isLoggedIn = false) ||
+            (reason != iad1tya.echo.music.utils.AgeGateChain.failureMessage(isLoggedIn = true) && YouTube.cookie.isNullOrBlank())
+        Timber.tag(TAG).i("AGE_GATE_PROMPT id=%s guest=%b", mediaId, ageGuest)
+        stopOnError()
+        ageGatePrompt.value = MusicService.AgeGatePrompt(mediaId, guest = ageGuest)
+        return
+    }
     val base = getString(R.string.song_unavailable_notice)
     val clean = reason?.trim()?.takeIf {
         it.isNotEmpty() &&

@@ -185,7 +185,7 @@ object iTunesDiscography {
                 }
             filterHomonyms(hits)
         }.onFailure {
-            Timber.w("iTunes discography meta fetch failed (%s): %s", country, it.javaClass.simpleName)
+            Timber.w("iTunes discography meta fetch failed (%s): %s", country, privacySafeSummary(it))
         }.getOrNull()
 
     /**

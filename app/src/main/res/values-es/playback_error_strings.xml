@@ -13,4 +13,10 @@
     <string name="playback_error_action_sign_in">Iniciar sesión</string>
     <string name="song_unavailable_notice">Canción no disponible</string>
     <string name="video_unavailable_back_to_audio">Video no disponible — volviendo a audio</string>
+    <string name="age_gate_prompt_title">Contenido para mayores de edad</string>
+    <string name="age_gate_prompt_guest">Esta canción tiene restricción de edad y solo suena con la cuenta de Google de un adulto. Inicia sesión y vuelve a intentarlo.</string>
+    <string name="age_gate_prompt_signed_in">Esta canción tiene restricción de edad y tu cuenta todavía no tiene la edad confirmada. Confírmala con esta misma cuenta y vuelve a intentarlo.</string>
+    <string name="age_gate_prompt_confirm_age">Confirmar mi edad</string>
+    <string name="age_gate_prompt_skip">Saltar</string>
+    <string name="age_gate_prompt_guest_mode">Estás en el modo invitado, que nunca usa tu cuenta, y esta canción tiene restricción de edad. Sal del modo invitado para escucharla con tu cuenta.</string>
 </resources>

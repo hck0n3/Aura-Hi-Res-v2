@@ -178,6 +178,12 @@ fun List<MediaItem>.filterNonMusicForAutoQueue(enabled: Boolean = true) =
  * rule is ordinary data and [iad1tya.echo.music.playback.queues.QueueFilterAnchorTest] can hold it.
  */
 object QueueFilters {
+    /** Owner 2026-12-20 (registro29: three 1 h 20 min «Classic Rock Hits» mixes in a row): longer than this is a mix, not a song. */
+    const val MAX_AUTO_SONG_SECONDS = 20 * 60
+
+    /** True for a known duration over [MAX_AUTO_SONG_SECONDS]; an unknown one (≤ 0) is never a mix. */
+    fun isLongMix(durationSeconds: Int): Boolean = durationSeconds > MAX_AUTO_SONG_SECONDS
+
     /**
      * Indices of [isVideoSong] to KEEP when hiding video songs.
      *

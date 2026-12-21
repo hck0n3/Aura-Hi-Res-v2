@@ -311,6 +311,50 @@ class SuggestionFitTest {
         assertFalse("MusicBrainz alone proves it", SuggestionFit.fits(SuggestionFit.profileOf(neutral, genres, knowledge = mb), n("Xq", "M")))
     }
 
+    /** Owner 2026-12-21 («verifica si la función de mejorar lista coincide con el contenido»): the faith is judged as the queue judges it. */
+    @Test
+    fun `a Christian list keeps out an artist voted secular without an iTunes genre, and the user's word on the faith counts`() {
+        val list = listOf("uno", "dos", "tres", "cuatro").map { e("Gloria a Dios $it", it) }
+        val mb = SuggestionFit.profileOf(list, emptyMap(), knowledge = SuggestionFit.Knowledge(musicBrainzFaith = mapOf("m" to false)))
+        assertTrue(mb.target.christian)
+        assertFalse("MusicBrainz says secular, no iTunes genre known", SuggestionFit.fits(mb, e("Xq", "M")))
+        assertTrue("the song's own words are Christian", SuggestionFit.fits(mb, e("Gloria a Dios siempre", "M")))
+        assertTrue("nothing known: never held against it", SuggestionFit.fits(mb, e("Xq", "Z")))
+        val user = SuggestionFit.Knowledge(userFaith = mapOf("u" to false, "c" to true))
+        val byUser = SuggestionFit.profileOf(list, mapOf("c" to "Pop"), knowledge = user)
+        assertFalse("the user said «No es cristiana»", SuggestionFit.fits(byUser, e("Xq", "U")))
+        assertEquals("the user said «Es cristiana»", StyleContinuity.Verdict.MATCH, SuggestionFit.verdictOf(byUser, e("Xq", "C")))
+        // A secular list: the user's «Es cristiana» keeps the artist out; without it, iTunes «Pop» says secular and it fits.
+        val genres = mapOf("a" to "Pop", "b" to "Pop", "c" to "Pop", "d" to "Pop", "e" to "Pop", "k" to "Pop")
+        val secular = SuggestionFit.profileOf(neutral, genres, knowledge = SuggestionFit.Knowledge(userFaith = mapOf("k" to true)))
+        assertTrue(secular.secular)
+        assertFalse(SuggestionFit.fits(secular, n("Xq", "K")))
+        assertTrue(SuggestionFit.fits(SuggestionFit.profileOf(neutral, genres), n("Xq", "K")))
+        // The stored knowledge reads the user's word.
+        val root = generateSequence(File("").absoluteFile) { it.parentFile }
+            .firstOrNull { File(it, "settings.gradle.kts").isFile } ?: error("repo root not found")
+        val fit = File(root, "app/src/main/kotlin/com/music/echo/reco/SuggestionFit.kt").readText()
+        assertTrue(fit.contains("userFaith = runCatching { UserFaith.snapshot(context) }.getOrDefault(emptyMap()),"))
+    }
+
+    /** Owner 2026-12-21 (chose «Solo las que encajan seguro»): what the backfills of «Mejorar lista» take. */
+    @Test
+    fun `a backfill song must be known to fit, and in a Christian list known to be Christian`() {
+        val salsaList = SuggestionFit.profileOf(listOf("uno", "dos", "tres", "cuatro", "cinco").map { e("Salsa $it", it.uppercase()) }, emptyMap())
+        assertTrue(SuggestionFit.surelyFits(salsaList, e("Otra salsa", "Y")))
+        assertFalse("unknown style", SuggestionFit.surelyFits(salsaList, e("Xq", "Y")))
+        assertTrue("one of the list's artists", SuggestionFit.surelyFits(salsaList, e("Xq", "UNO")))
+        // A Spanish Christian list: Spanish words alone say nothing of the faith.
+        val christian = SuggestionFit.profileOf(listOf("uno", "dos", "tres", "cuatro").map { e("Gloria a Dios $it", it) }, emptyMap())
+        assertTrue(christian.target.christian)
+        assertFalse(SuggestionFit.surelyFits(christian, e("Te quiero tanto mi amor", "Z")))
+        assertTrue(SuggestionFit.surelyFits(christian, e("Gloria a Dios siempre", "Z")))
+        assertTrue("the user said «Es cristiana»", SuggestionFit.surelyFits(
+            SuggestionFit.profileOf(listOf("uno", "dos", "tres", "cuatro").map { e("Gloria a Dios $it", it) }, emptyMap(), knowledge = SuggestionFit.Knowledge(userFaith = mapOf("c" to true))),
+            e("Xq", "C"),
+        ))
+    }
+
     @Test
     fun `the list's years only order, never keep a song out, and an unknown year is never judged`() {
         val list = listOf(
@@ -377,7 +421,8 @@ class SuggestionFitTest {
         assertTrue(s.contains("group = { id -> if (freshGroup?.contains(id) == false) 1 else 0 },"))
         // A list only known to be secular is judged in the picks; its backfills keep the own-artists rule.
         assertTrue(s.contains("val profileActive = fitProfile != null && fitProfile.judges"))
-        assertTrue(s.contains("fitProfile.active -> iad1tya.echo.music.reco.SuggestionFit.fits(fitProfile, fitEntry(song))"))
+        // Owner 2026-12-21 (chose «Solo las que encajan seguro»): with a readable list, a backfill song must clearly fit (MATCH).
+        assertTrue(s.contains("fitProfile.active -> iad1tya.echo.music.reco.SuggestionFit.surelyFits(fitProfile, fitEntry(song))"))
         // Owner 2026-12-15/16: never a song already in the list (title + artist), in the picks, both backfills and the smart mix.
         assertTrue(s.contains("val seenSongKeys = HashSet(inListKeys)"))
         assertTrue(s.contains("if (keyOf(id)?.let(seenSongKeys::add) == false) continue"))

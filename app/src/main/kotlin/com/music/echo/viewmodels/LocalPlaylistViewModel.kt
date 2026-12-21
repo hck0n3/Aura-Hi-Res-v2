@@ -905,7 +905,8 @@ constructor(
         // lately or added last — the two backfills then offer only the list's own artists.
         fun fitsPlaylist(song: Song): Boolean = when {
             fitProfile == null -> true
-            fitProfile.active -> iad1tya.echo.music.reco.SuggestionFit.fits(fitProfile, fitEntry(song))
+            // Owner 2026-12-21 (chose «Solo las que encajan seguro»): a backfill song has no relation to the list, so it must be known to fit.
+            fitProfile.active -> iad1tya.echo.music.reco.SuggestionFit.surelyFits(fitProfile, fitEntry(song))
             else -> song.artists.any { it.name.trim().lowercase() in fitProfile.ownArtists }
         }
         // Owner 2026-12-15: a song already in the list under another link (its video, a remaster, a re-upload) is never offered.

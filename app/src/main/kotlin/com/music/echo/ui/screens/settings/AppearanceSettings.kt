@@ -225,6 +225,36 @@ fun AppearanceSettings(
     val (lyricsTextSize, onLyricsTextSizeChange) = rememberPreference(LyricsTextSizeKey, defaultValue = 24f)
     val (lyricsLineSpacing, onLyricsLineSpacingChange) = rememberPreference(LyricsLineSpacingKey, defaultValue = 1.3f)
     val (lyricsGlowEffect, onLyricsGlowEffectChange) = rememberPreference(LyricsGlowEffectKey, defaultValue = false)
+    // Owner 2026-12-21: synced lyrics over the lock screen; Android needs «Mostrar sobre otras apps» to open it.
+    val (lockScreenLyrics, onLockScreenLyricsChange) = rememberPreference(
+        iad1tya.echo.music.constants.LockScreenLyricsKey,
+        defaultValue = false,
+    )
+    // Owner 2026-12-21: the synced line playing, in the notification and the lock screen's media controls.
+    val (notificationLyrics, onNotificationLyricsChange) = rememberPreference(
+        iad1tya.echo.music.constants.NotificationLyricsKey,
+        defaultValue = false,
+    )
+    val overlayContext = androidx.compose.ui.platform.LocalContext.current
+    var canShowOverApps by remember { mutableStateOf(android.provider.Settings.canDrawOverlays(overlayContext)) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        canShowOverApps = android.provider.Settings.canDrawOverlays(overlayContext)
+        onPauseOrDispose { }
+    }
+    val askShowOverApps = {
+        runCatching {
+            overlayContext.startActivity(
+                android.content.Intent(
+                    android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    android.net.Uri.parse("package:" + overlayContext.packageName),
+                ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }
+    }
+    val setLockScreenLyrics: (Boolean) -> Unit = { on ->
+        onLockScreenLyricsChange(on)
+        if (on && !canShowOverApps) askShowOverApps()
+    }
     val (appleMusicLyricsBlur, onAppleMusicLyricsBlurChange) = rememberPreference(AppleMusicLyricsBlurKey, defaultValue = true)
     val (lyricsStandardBlur, onLyricsStandardBlurChange) = rememberPreference(LyricsStandardBlurKey, defaultValue = false)
     val (swipeLyrics, onSwipeLyricsChange) = rememberPreference(SwipeLyricsKey, defaultValue = false)
@@ -1744,6 +1774,57 @@ fun AppearanceSettings(
                         )
                     },
                     onClick = { onLyricsGlowEffectChange(!lyricsGlowEffect) }
+                ),
+                Material3SettingsItem(
+                    icon = painterResource(R.drawable.lyrics),
+                    title = { Text(stringResource(R.string.lock_screen_lyrics)) },
+                    description = {
+                        Text(
+                            stringResource(
+                                if (lockScreenLyrics && !canShowOverApps) R.string.lock_screen_lyrics_needs_permission
+                                else R.string.lock_screen_lyrics_desc,
+                            ),
+                        )
+                    },
+                    trailingContent = {
+                        Switch(
+                            checked = lockScreenLyrics,
+                            onCheckedChange = setLockScreenLyrics,
+                            thumbContent = {
+                                Icon(
+                                    painter = painterResource(
+                                        id = if (lockScreenLyrics) R.drawable.check else R.drawable.close
+                                    ),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(SwitchDefaults.IconSize)
+                                )
+                            }
+                        )
+                    },
+                    onClick = {
+                        if (lockScreenLyrics && !canShowOverApps) askShowOverApps() else setLockScreenLyrics(!lockScreenLyrics)
+                    }
+                ),
+                Material3SettingsItem(
+                    icon = painterResource(R.drawable.lyrics),
+                    title = { Text(stringResource(R.string.notification_lyrics_line)) },
+                    description = { Text(stringResource(R.string.notification_lyrics_line_desc)) },
+                    trailingContent = {
+                        Switch(
+                            checked = notificationLyrics,
+                            onCheckedChange = onNotificationLyricsChange,
+                            thumbContent = {
+                                Icon(
+                                    painter = painterResource(
+                                        id = if (notificationLyrics) R.drawable.check else R.drawable.close
+                                    ),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(SwitchDefaults.IconSize)
+                                )
+                            }
+                        )
+                    },
+                    onClick = { onNotificationLyricsChange(!notificationLyrics) }
                 ),
                 if (lyricsAnimationStyle == LyricsAnimationStyle.echomusic_1) {
                     Material3SettingsItem(

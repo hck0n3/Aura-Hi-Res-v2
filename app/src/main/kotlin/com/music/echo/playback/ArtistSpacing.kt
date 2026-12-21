@@ -40,4 +40,23 @@ object ArtistSpacing {
         }
         return out
     }
+
+    /** Owner 2026-12-20 (registro29, «Máximo 2 por artista»): most songs of one primary artist a smart batch keeps. */
+    const val MAX_PER_ARTIST = 2
+
+    /**
+     * Keeps at most [max] items per primary artist, in the incoming order; the rest are dropped. [exempt] artists (lowercase,
+     * the ones of the list the user chose) and unknown artists are never capped. Never empties a non-empty list.
+     */
+    fun <T> capPerArtist(items: List<T>, artistOf: (T) -> String?, max: Int = MAX_PER_ARTIST, exempt: Set<String> = emptySet()): List<T> {
+        if (items.size <= max) return items
+        val seen = HashMap<String, Int>()
+        return items.filter { item ->
+            val a = artistOf(item)?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: return@filter true
+            if (a in exempt) return@filter true
+            val n = (seen[a] ?: 0) + 1
+            seen[a] = n
+            n <= max
+        }
+    }
 }

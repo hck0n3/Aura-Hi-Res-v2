@@ -3422,6 +3422,98 @@ class MainActivity : ComponentActivity() {
                             },
                         )
                     }
+                    // Owner 2026-12-21 («Sí, aviso en vez de saltar»): an age-gated song stops on itself and asks here.
+                    playerConnection?.let { pc ->
+                        val agePrompt by pc.service.ageGatePrompt.collectAsState()
+                        val currentId = pc.mediaMetadata.collectAsState().value?.id
+                        agePrompt?.takeIf { it.mediaId != currentId }?.let { stale ->
+                            LaunchedEffect(stale) { pc.service.ageGatePrompt.compareAndSet(stale, null) }
+                        }
+                        // Guest mode never uses the account: the way out is leaving it, not signing in (login is blocked there).
+                        val guestProfile = iad1tya.echo.music.utils.GuestProfile.active
+                        var askLeaveGuest by remember { mutableStateOf(false) }
+                        if (askLeaveGuest) iad1tya.echo.music.ui.component.GuestModeConfirmDialog(onDismiss = { askLeaveGuest = false })
+                        agePrompt?.takeIf { it.mediaId == currentId }?.let { prompt ->
+                            val close = { pc.service.ageGatePrompt.compareAndSet(prompt, null); Unit }
+                            iad1tya.echo.music.ui.component.AuraAlertDialog(
+                                onDismissRequest = { ActionLog.tap(ActionId.MAIN_AGE_GATE_CLOSE); close() },
+                                title = { Text(stringResource(R.string.age_gate_prompt_title)) },
+                                text = {
+                                    Text(
+                                        stringResource(
+                                            when {
+                                                guestProfile -> R.string.age_gate_prompt_guest_mode
+                                                prompt.guest -> R.string.age_gate_prompt_guest
+                                                else -> R.string.age_gate_prompt_signed_in
+                                            },
+                                        ),
+                                    )
+                                },
+                                confirmButton = {
+                                    androidx.compose.material3.TextButton(onClick = {
+                                        ActionLog.tap(ActionId.MAIN_AGE_GATE_ACCOUNT)
+                                        close()
+                                        if (guestProfile) {
+                                            askLeaveGuest = true
+                                        } else if (prompt.guest) {
+                                            runCatching { navController.navigate("settings/accounts") }
+                                        } else {
+                                            val uri = android.net.Uri.parse("https://www.youtube.com/watch?v=${prompt.mediaId}")
+                                            runCatching { androidx.browser.customtabs.CustomTabsIntent.Builder().build().launchUrl(this@MainActivity, uri) }
+                                        }
+                                    }) {
+                                        Text(
+                                            stringResource(
+                                                when {
+                                                    guestProfile -> R.string.guest_mode_exit
+                                                    prompt.guest -> R.string.playback_error_action_sign_in
+                                                    else -> R.string.age_gate_prompt_confirm_age
+                                                },
+                                            ),
+                                        )
+                                    }
+                                },
+                                dismissButton = {
+                                    Row {
+                                        androidx.compose.material3.TextButton(onClick = {
+                                            ActionLog.tap(ActionId.MAIN_AGE_GATE_SKIP)
+                                            close()
+                                            pc.seekToNext()
+                                        }) { Text(stringResource(R.string.age_gate_prompt_skip)) }
+                                        androidx.compose.material3.TextButton(onClick = {
+                                            ActionLog.tap(ActionId.MAIN_AGE_GATE_RETRY)
+                                            close()
+                                            pc.player.prepare()
+                                            pc.player.play()
+                                        }) { Text(stringResource(R.string.retry)) }
+                                    }
+                                },
+                            )
+                        }
+                    }
+                    // Owner 2026-12-21: «¿Sigues escuchando?» after 3 hours of continuous playback (MusicService.stillListeningAsk).
+                    playerConnection?.service?.let { stillListeningService ->
+                        val stillListeningAsk by stillListeningService.stillListeningAsk.collectAsState()
+                        if (stillListeningAsk) {
+                            iad1tya.echo.music.ui.component.AuraAlertDialog(
+                                onDismissRequest = { ActionLog.tap(ActionId.MAIN_STILL_LISTENING_NO); stillListeningService.declineStillListening() },
+                                title = { Text(stringResource(R.string.still_listening_title)) },
+                                text = { Text(stringResource(R.string.still_listening_text)) },
+                                confirmButton = {
+                                    androidx.compose.material3.TextButton(onClick = {
+                                        ActionLog.tap(ActionId.MAIN_STILL_LISTENING_YES)
+                                        stillListeningService.confirmStillListening()
+                                    }) { Text(stringResource(R.string.still_listening_yes)) }
+                                },
+                                dismissButton = {
+                                    androidx.compose.material3.TextButton(onClick = {
+                                        ActionLog.tap(ActionId.MAIN_STILL_LISTENING_NO)
+                                        stillListeningService.declineStillListening()
+                                    }) { Text(stringResource(R.string.still_listening_no)) }
+                                },
+                            )
+                        }
+                    }
                     } // SHELL GLASS (A1): close of the CompositionLocalProvider(LocalShellHazeState)
                 }
             }
