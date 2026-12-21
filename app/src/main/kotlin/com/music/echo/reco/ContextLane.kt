@@ -269,6 +269,17 @@ object ContextLane {
     }
 
     /**
+     * Owner 2026-12-21 (registro31): the family the batch votes for a context whose own style and family are unknown, counting only the
+     * songs (artists → known family) by an artist of the context's [circle] (its own artists and the ones stored as related, keys
+     * lowercased and trimmed), the first [window] of them; [consensusFamilies] decides. Empty when too few of them are known. Pure.
+     */
+    fun circleFamilies(songs: List<Pair<List<String>, String?>>, circle: Set<String>, window: Int, minKnown: Int, share: Double): Set<String> {
+        val known = songs.filter { (artists, _) -> artists.any { it.trim().lowercase() in circle } }
+            .take(window).mapNotNull { it.second }
+        return consensusFamilies(known, minKnown, share)
+    }
+
+    /**
      * Row 580 — which families lead a context whose own style is unknown. The FIRST answer stands for the whole context: a later
      * batch, however it votes, never replaces it, so one drifted batch cannot drag the next ones along (owner 2026-10-31: «se
      * desvía de verdad»). A new queue starts without one. Pure.

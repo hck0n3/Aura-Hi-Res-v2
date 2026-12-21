@@ -909,12 +909,19 @@ internal suspend fun MusicService.exactStyleFilter(
     // song — a rap included — was a match. When the context itself says nothing, what the queue's OWN first candidates
     // say is the best hint left: if most of the batch's known songs belong to one family, that family leads. It only ever
     // narrows (a candidate nothing is known about stays eligible) and never overrides what the context or the user decided.
+    // Owner 2026-12-21 (registro31, «Preguntar el estilo y no adivinar»): a Christian urban album whose artists iTunes files only as
+    // «Cristiana» let the first batch — the listener's general taste — vote «tropical», and the queue kept it. Only the songs of the
+    // context's own artists and of the artists stored as related to them vote now; with too few of those known, no family is guessed.
+    val contextCircle: Set<String> = ownArtists + runCatching {
+        val names = seedArtists.map { it.first }
+        iad1tya.echo.music.reco.DeezerRelated.relatedOf(service, names) + iad1tya.echo.music.reco.ListenBrainzSimilar.relatedOf(service, names)
+    }.getOrDefault(emptySet())
     fun consensusFamilies(batch: List<MediaItem>): Set<String> {
-        val known = batch.take(CONSENSUS_WINDOW).mapNotNull { mi ->
+        val songs = batch.map { mi ->
             val t = mi.trackText()
-            familyFor(t, styleOf(t))
+            t.artists to familyFor(t, styleOf(t))
         }
-        return ContextLane.consensusFamilies(known, CONSENSUS_MIN_KNOWN, CONSENSUS_SHARE)
+        return ContextLane.circleFamilies(songs, contextCircle, CONSENSUS_WINDOW, CONSENSUS_MIN_KNOWN, CONSENSUS_SHARE)
     }
     val inferredFamilies = if (baseFamilies.isEmpty() && override == null && requested == null && !languageOnly &&
         target.styles.isNullOrEmpty() && !styleFree
@@ -1555,6 +1562,30 @@ internal suspend fun MusicService.exactStyleFilter(
                     iad1tya.echo.music.reco.ListenBrainzSimilar.ensureStyles(service, ask) { queueGeneration == generation }
                 }.getOrDefault(0)
                 if (learned > 0) dropQueuedOffStyle(generation, ownArtists)
+            }
+        }
+    }
+    // Owner 2026-12-21 (registro31, «Preguntar el estilo y no adivinar»): a list or album whose songs say no style is asked about too — its
+    // most frequent artists whose style nothing knows, within the same per-queue budget, gates and one-request-per-second turn. Their
+    // answers give the list its style from the next batch ([StyleContinuity.collectionStyles]; row 1464 then re-judges what is queued).
+    if (queueExternalSourcesHint && !dataSaver && !styleFree && requested == null && sessionTarget.isNullOrEmpty() && collection) {
+        val listArtists = poolTexts.mapNotNull { it.primary?.trim()?.takeIf { p -> p.isNotEmpty() } }
+            .groupingBy { iad1tya.echo.music.reco.DeezerRelated.key(it) }.eachCount().entries.sortedByDescending { it.value }
+            .mapNotNull { e -> poolTexts.firstOrNull { it.primary?.let(iad1tya.echo.music.reco.DeezerRelated::key) == e.key }?.primary?.trim() }
+            .filter { name -> artistStyle(name) == null && MusicStyle.fromGenre(GenreLane.lookupGenre(genres, name)).style == null }
+            // Review: the list's top artists are already asked by the related-artists lookup ([nearSeeds]), with the style in the same answer.
+            .filter { name -> seedArtists.none { iad1tya.echo.music.reco.DeezerRelated.key(it.first) == iad1tya.echo.music.reco.DeezerRelated.key(name) } }
+        val unanswered = runCatching {
+            iad1tya.echo.music.reco.ListenBrainzSimilar.unansweredStyles(service, listArtists)
+        }.getOrDefault(emptyList())
+        // Review: the list takes at most half of the queue's lookups, so the fillers' style and faith lookups keep the rest.
+        val room = (STYLE_LOOKUPS_PER_QUEUE / 2 - st.styleLookupsAsked.size).coerceAtMost(iad1tya.echo.music.reco.SessionStyle.STYLE_LOOKUPS_PER_BATCH)
+        val ask = iad1tya.echo.music.reco.SessionStyle.styleLookups(unanswered, st.styleLookupsAsked, room)
+        if (ask.isNotEmpty() && st.writeFor(generation) { ask.forEach { st.styleLookupsAsked.add(iad1tya.echo.music.reco.DeezerRelated.key(it)) } } != null) {
+            // Counts only (AGENTS.md rule 4).
+            Timber.tag(TAG).i("STYLE_GATE %s: list style asked for artists=%d", site, ask.size)
+            scope.launch(Dispatchers.IO + SilentHandler) {
+                runCatching { iad1tya.echo.music.reco.ListenBrainzSimilar.ensureStyles(service, ask) { queueGeneration == generation } }
             }
         }
     }
@@ -2293,7 +2324,8 @@ internal fun MusicService.setExactStyleOverride(override: StyleContinuity.Overri
         .filter { it.mediaId in st.gatedIds }
     val generation = queueGeneration
     scope.launch(SilentHandler) {
-        if (teach && exact != null && artist != null) {
+        // Owner 2026-12-21 review: a learned genre (row 1670) picked in the list steers this queue only; the artist memory keeps known ids.
+        if (teach && exact != null && !iad1tya.echo.music.reco.MusicStyle.isLearned(exact.style) && artist != null) {
             withContext(Dispatchers.IO) {
                 runCatching {
                     ArtistStyleMemory.learn(this@setExactStyleOverride, listOf(artist to exact.style, artist to exact.style))
