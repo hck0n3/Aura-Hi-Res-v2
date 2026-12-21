@@ -113,6 +113,14 @@ internal class ExactStyleState(private val currentGeneration: () -> Int = { 0 })
     /** Owner 2026-12-02 — a last source (continuation search, YouTube autoplay) fed this queue: its radio sources are spent. */
     @Volatile var fallbackLanded = false
 
+    /**
+     * Owner 2026-12-20 (log: reggaetón cristiano → secular) — a one-song queue whose seed's faith nothing knows: the first batch whose
+     * artists' faith is known enough decides it once ([startFaithDecided]); true = it was mostly proven Christian, so the queue holds
+     * the Christian lane from then on. Never secular (row 999: an unknown seed is never secular).
+     */
+    @Volatile var startFaith: Boolean? = null
+    @Volatile var startFaithDecided = false
+
     /** Owner 2026-12-20 — «Cambiar la cola a …» presses: a batch judged before one is never appended after it. */
     @Volatile var faithRebuilds = 0
 
@@ -199,6 +207,8 @@ internal class ExactStyleState(private val currentGeneration: () -> Int = { 0 })
         seedFaith = null
         fallbackLanded = false
         faithRebuilt = false
+        startFaith = null
+        startFaithDecided = false
         laneFamilies = emptySet()
         continuationLevel = 0
         seedStudied.set(false)
@@ -321,6 +331,9 @@ internal fun faithKnownSecular(secular: Int, christian: Int): Boolean {
     val knownFaith = secular + christian
     return knownFaith >= SEED_FAITH_MIN_KNOWN && secular * 2 > knownFaith
 }
+
+/** Owner 2026-12-20 (log: reggaetón cristiano → secular): [faithKnownSecular]'s mirror, for the first batch of a seed of unknown faith. */
+internal fun faithKnownChristian(christian: Int, secular: Int): Boolean = faithKnownSecular(christian, secular)
 
 // Row 527: how much of the batch's head is read for a family when the context names none, and how clear the lead must be.
 private const val CONSENSUS_WINDOW = 15
@@ -716,6 +729,8 @@ internal suspend fun MusicService.exactStyleFilter(
     val userFaith = st.faithOverride
     val faithOverride = userFaith ?: if (requestTarget?.secular == true) false else null
     val target = StyleContinuity.applyOverride(base, override).let { if (faithOverride != null) it.copy(christian = faithOverride) else it }
+        // Owner 2026-12-20 (log: reggaetón cristiano → secular): the Christian start a seed of unknown faith was given (see below).
+        .let { if (faithOverride == null && requested == null && !collection && st.startFaith == true) it.copy(christian = true) else it }
     // Row 1672: the style a chip the user chose names in its own words (none for «Relacionado» or an artist).
     // Under a chip or a mood (an artist chip, «Relacionado», a mood title) the user is choosing the styles: nothing stays out then.
     val chipAsked = if (styleFree) st.skipRunStyles.toList() else listOfNotNull(st.chipTitle?.takeIf { st.chipSteered }?.let { MusicStyle.fromText(it) })
@@ -940,6 +955,31 @@ internal suspend fun MusicService.exactStyleFilter(
         batchFaithEvidence.count { it.musicBrainz != null },
         batchFaithEvidence.count { it.lastFm != null },
     )
+    // Owner 2026-12-20 (log: a reggaetón cristiano seed whose faith no source knew; the first batch was 14 proven Christian to 6 secular, and
+    // with nothing holding the faith the later batches drifted secular): a one-song queue whose seed is neither Christian nor known secular
+    // takes, once, the faith of its first batch whose artists are known enough — Christian only (row 999). Every genre alike.
+    if (!collection && anchor != null && requested == null && faithOverride == null && !styleFree && !st.startFaithDecided &&
+        !target.christian && !seedSecular && !seedPageSecular
+    ) {
+        val christianVotes = batchFaithEvidence.count { iad1tya.echo.music.reco.ArtistFaith.vote(it) == true }
+        val secularVotes = batchFaithEvidence.count { iad1tya.echo.music.reco.ArtistFaith.vote(it) == false }
+        if (christianVotes + secularVotes >= SEED_FAITH_MIN_KNOWN) {
+            val christianStart = faithKnownChristian(christianVotes, secularVotes)
+            st.writeFor(generation) {
+                if (!st.startFaithDecided && st.faithOverride == null) {
+                    st.startFaithDecided = true
+                    if (christianStart) {
+                        st.startFaith = true
+                        st.faithSeen = true
+                        st.seedFaith = true
+                        st.follow.value = st.follow.value?.copy(christian = true)
+                    }
+                }
+            }
+            // Counts and a flag only (AGENTS.md rule 4).
+            Timber.tag(TAG).i("STYLE_GATE faith start decided christian=%b votes=%d/%d", christianStart, christianVotes, secularVotes)
+        }
+    }
     // Row 1671 (owner 2026-12-18, «Registro de la fe de la canción»): what each stored source says of the SEED's artist, its vote, whether
     // the seed's own words read Christian and whether its iTunes genre is known, so a shared log tells which source kept it from being
     // secular. Flags only, never a name, a title or a genre (AGENTS.md rule 4). A list's seed is its songs: their known faith, counted.

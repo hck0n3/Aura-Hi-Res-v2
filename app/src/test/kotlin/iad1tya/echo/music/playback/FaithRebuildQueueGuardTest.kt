@@ -60,6 +60,20 @@ class FaithRebuildQueueGuardTest {
     }
 
     @Test
+    fun `a seed of unknown faith takes its first known batch's Christian faith once, never secular`() {
+        assertTrue(gate.contains("internal fun faithKnownChristian(christian: Int, secular: Int): Boolean = faithKnownSecular(christian, secular)"))
+        assertTrue(gate.contains(".let { if (faithOverride == null && requested == null && !collection && st.startFaith == true) it.copy(christian = true) else it }"))
+        assertTrue(gate.contains("if (christianVotes + secularVotes >= SEED_FAITH_MIN_KNOWN) {"))
+        assertTrue(gate.contains("\"STYLE_GATE faith start decided christian=%b votes=%d/%d\""))
+        assertFalse(gate.contains("st.startFaith = false"))
+        assertTrue(faithKnownChristianFor(14, 6))
+        assertFalse(faithKnownChristianFor(6, 14))
+        assertFalse(faithKnownChristianFor(1, 1))
+    }
+
+    private fun faithKnownChristianFor(christian: Int, secular: Int) = faithKnownChristian(christian, secular)
+
+    @Test
     fun `two songs per artist in the first batch and in the fill's count`() {
         assertTrue(service.contains("\"QUEUE_ARTIST_CAP playQueue dropped=%d of %d\""))
         assertTrue(gate.contains("perArtist.merge(a, 1, Int::plus)!! <= ArtistSpacing.MAX_PER_ARTIST"))
