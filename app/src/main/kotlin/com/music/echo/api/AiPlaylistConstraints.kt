@@ -112,6 +112,14 @@ object AiPlaylistConstraints {
         // de «solo este artista» no dejaba pasar nada y la petición terminaba en «no encontré nada». Ahora una frase
         // hecha solo de géneros, ánimos, épocas o idiomas (el vocabulario completo de la app) nunca es un artista.
         if (iad1tya.echo.music.playlistimport.MusicRequestQuery.isThemeOnly(s)) return null
+        // Owner 2026-12-21 («que entienda más contexto»): «canciones de cuna», «música de fondo», «música de piano», «canciones de fe»,
+        // «música de adoración profunda» locked the request to an artist called «cuna», «fondo», «piano»… and the artist filter left
+        // nothing. A name made only of these themes, instruments and occasions is a theme, never a person («Café Tacvba» keeps «tacvba»).
+        val themeWords = iad1tya.echo.music.playlistimport.MusicRequestQuery.residualBeyondCategory(s)
+            .split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
+        if (themeWords.isNotEmpty() && themeWords.all { it in THEME_NOUNS || iad1tya.echo.music.playlistimport.MusicRequestQuery.isThemeOnly(it) }) {
+            return null
+        }
         // 🔴 UNA DÉCADA NO ES UN ARTISTA (dueño, 2026-09-17: *"le pedí música de los 80s y nunca
         // funcionó, luego le pedí música de los 80s en inglés y no funcionó"*).
         //
@@ -141,6 +149,17 @@ object AiPlaylistConstraints {
         if (eraOnly.isBlank()) return null
         return s
     }
+
+    /** Themes, instruments and occasions that follow «música de» / «canciones de» (folded): never an artist on their own. */
+    private val THEME_NOUNS = setOf(
+        "fondo", "cuna", "piano", "guitarra", "violin", "saxofon", "sax", "flauta", "arpa", "acordeon", "cello", "chelo", "orquesta",
+        "trompeta", "marimba", "instrumental", "instrumentales", "relajacion", "reflexion", "reflexiones", "iglesia", "misa", "templo",
+        "pelicula", "peliculas", "cine", "series", "videojuegos", "juegos", "anime", "disney", "cantina", "cafe", "spa", "boda",
+        "bodas", "cumpleanos", "amistad", "esperanza", "fe", "victoria", "gratitud", "sanidad", "consuelo", "paz", "perdon",
+        "superacion", "despedida", "nostalgia", "avivamiento", "jubilo", "adoracion", "alabanzas", "guerra", "espiritual",
+        "profunda", "profundo", "intima", "intimo", "intimidad", "oracion", "himnos", "coros", "cuaresma", "pascua", "ninos",
+        "dios", "cristo", "jesus", "jesucristo", "senor",
+    )
 
     private fun fold(value: String): String =
         Normalizer.normalize(value.trim().lowercase(), Normalizer.Form.NFD)
