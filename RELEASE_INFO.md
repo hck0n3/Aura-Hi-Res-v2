@@ -1,8 +1,16 @@
-# Aura Hi-Res v2.0.79-beta2 — la cola mantiene su estilo, avisos nuevos y letra en el bloqueo
+# Aura Hi-Res v2.0.79-beta3 — arreglos de álbumes, Estadísticas y suscripciones
 
 Sobre la 2.0.78. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Beta 2 — lo nuevo
+## Beta 3 — lo nuevo
+
+- 1. **Álbumes que no abrían:** algunos álbumes se quedaban en «Reintentar»; ahora abren.
+- 2. **Cierre en Estadísticas:** Aura ya no se cierra cuando una canción de tus más escuchadas no tiene portada.
+- 3. **Artistas en «Suscribirme»:** en la ventana de varios artistas, tocar el nombre abre al artista.
+- 4. **Suscripción reconocida:** si ya sigues al artista con otro nombre, Aura te pregunta si es él y lo recuerda; «No, buscarlo» abre su búsqueda.
+- 5. **«¿Sigues escuchando?» en la pantalla de bloqueo:** el aviso también se ve con el móvil bloqueado.
+
+## Beta 2
 
 - 1. **Cambiar la cola a cristiana o a secular:** dos opciones nuevas en el menú «Siguiendo» de la cola rehacen la cola entera con la fe que elijas.
 - 2. **La cola cristiana ya no se vuelve secular:** si la canción de inicio es de fe desconocida pero la cola sale cristiana, Aura la mantiene cristiana, en cualquier género.
