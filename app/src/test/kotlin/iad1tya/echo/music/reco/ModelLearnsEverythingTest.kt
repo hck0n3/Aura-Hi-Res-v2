@@ -49,7 +49,7 @@ class ModelLearnsEverythingTest {
         assertTrue(strong.contains("if (!allowed || mediaId == null || s.current?.id != mediaId || s.currentShuffled || s.currentRequest) return"))
         assertTrue(main("playback/MusicService.kt").substringAfter("internal suspend fun userSongFeatures(").contains("SoundStore.cachedSnapshot()"))
         assertTrue(strong.contains("if (!s.strongTaught.add(liked)) return"))
-        assertTrue(strong.contains("QueueModel.learn(this@learnStrongSign, x, liked, STRONG_SIGN_WEIGHT)"))
+        assertTrue(strong.contains("QueueModel.learn(this@learnStrongSign, x, liked, STRONG_SIGN_WEIGHT, measured = false)"))
         assertTrue(learn.contains("internal const val STRONG_SIGN_WEIGHT = 2.0"))
         val service = main("playback/MusicService.kt")
         assertTrue(service.contains("watchTasteReactions()\n        watchStrongSigns()"))

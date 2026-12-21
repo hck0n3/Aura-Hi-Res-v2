@@ -199,7 +199,7 @@ internal fun MusicService.learnStrongSign(mediaId: String?, liked: Boolean, allo
     if (!allowed || mediaId == null || s.current?.id != mediaId || s.currentShuffled || s.currentRequest) return
     val x = s.currentLift?.features ?: s.currentUserFeatures ?: return
     if (!s.strongTaught.add(liked)) return
-    scope.launch(Dispatchers.IO) { runCatching { QueueModel.learn(this@learnStrongSign, x, liked, STRONG_SIGN_WEIGHT) } }
+    scope.launch(Dispatchers.IO) { runCatching { QueueModel.learn(this@learnStrongSign, x, liked, STRONG_SIGN_WEIGHT, measured = false) } }
 }
 
 /** Row 1906: the owner's number — a strong sign teaches as two songs. */

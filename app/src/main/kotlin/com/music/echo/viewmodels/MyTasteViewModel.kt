@@ -52,8 +52,11 @@ class MyTasteViewModel @Inject constructor(
         val queueHits: List<QueueHitStats.Row> = emptyList(),
         /** Row 1708: the model test's batches, ON then OFF; null until both arms have [iad1tya.echo.music.reco.QueueTuning.MODEL_TEST_MIN]. */
         val modelTest: Pair<iad1tya.echo.music.reco.QueueTuning.Agg, iad1tya.echo.music.reco.QueueTuning.Agg>? = null,
+        /** Row 1908: the model's own measure over its last songs; null until it measured [iad1tya.echo.music.reco.QueueModel.MIN_EXAMPLES]. */
+        val modelCheck: iad1tya.echo.music.reco.QueueModel.Check? = null,
     ) {
-        val isEmpty: Boolean get() = artists.isEmpty() && styles.isEmpty() && dayParts == null && routes == null && queueHits.isEmpty() && modelTest == null
+        val isEmpty: Boolean get() = artists.isEmpty() && styles.isEmpty() && dayParts == null && routes == null && queueHits.isEmpty() && modelTest == null &&
+            modelCheck == null
     }
 
     private val _state = MutableStateFlow(UiState())
@@ -163,6 +166,8 @@ class MyTasteViewModel @Inject constructor(
             routes = MyTaste.routes(routes),
             queueHits = queueHits,
             modelTest = runCatching { iad1tya.echo.music.reco.QueueTuning.modelTest(context) }.getOrNull()?.takeIf { it.first.n >= iad1tya.echo.music.reco.QueueTuning.MODEL_TEST_MIN && it.second.n >= iad1tya.echo.music.reco.QueueTuning.MODEL_TEST_MIN },
+            modelCheck = runCatching { iad1tya.echo.music.reco.QueueModel.check(context) }.getOrNull()
+                ?.takeIf { it.n >= iad1tya.echo.music.reco.QueueModel.MIN_EXAMPLES },
         )
     }
 

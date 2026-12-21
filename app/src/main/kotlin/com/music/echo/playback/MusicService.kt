@@ -8109,7 +8109,8 @@ class MusicService :
         }.getOrNull()
         // Row 1708: a batch the model could move (it learned enough, not shuffle) draws ON or OFF at random; OFF keeps the order without
         // it. Both learn; the first songs' rates of both arms are compared in «Mi gusto» ([iad1tya.echo.music.reco.QueueTuning.modelTest]).
-        val modelDrawn = tuneProbed && queueModel != null && queueModel.examples >= iad1tya.echo.music.reco.QueueModel.MIN_EXAMPLES
+        // Row 1908: and only while the model's own measure trusts it (an untrusted model moves nothing, so there is nothing to test).
+        val modelDrawn = tuneProbed && queueModel != null && queueModel.examples >= iad1tya.echo.music.reco.QueueModel.MIN_EXAMPLES && queueModel.trusted
         val modelOn = !modelDrawn || kotlin.random.Random.nextBoolean()
         val tuneUpMask = if (modelDrawn && modelOn) iad1tya.echo.music.reco.QueueTuning.MODEL_BIT else 0
         val modelShift = HashMap<String, Double>()

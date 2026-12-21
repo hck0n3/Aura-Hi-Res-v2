@@ -33,10 +33,49 @@ object QueueModel {
     const val SCALE = 10.0
     const val MAX_RANKS = 4.0
 
-    /** The model: its weights, the songs it learned from and how many of them were heard. */
-    data class State(val weights: DoubleArray, val examples: Int, val heard: Int) {
+    /**
+     * The model: its weights, the songs it learned from and how many of them were heard. [trusted] (row 1908): false while its own
+     * measure ([Check]) says it errs more than without it; it then moves no song ([ranks]) but keeps learning.
+     */
+    data class State(val weights: DoubleArray, val examples: Int, val heard: Int, val trusted: Boolean = true) {
         val baseRate: Double get() = if (examples == 0) 0.5 else heard.toDouble() / examples
     }
+
+    /** Row 1908 (owner 2026-12-21, «5. El modelo se mide solo»): the songs measured, the owner's «~200». */
+    const val CHECK_WINDOW = 200
+
+    /**
+     * Row 1908 — progressive validation, the measure of models that learn online: before learning each song, the log loss of what
+     * the model predicted and of what it predicts with no signal at all (its bias alone: «sin él», the same baseline [ranks] moves
+     * against), over the last [CHECK_WINDOW] songs. Measured only from songs that ended, never from a like or a «No me gusta».
+     */
+    data class Check(val modelLoss: Double, val baseLoss: Double, val n: Int) {
+        /** How much less it errs than without it, in % (negative: more). */
+        val gainPercent: Double get() = if (baseLoss <= 0.0) 0.0 else (baseLoss - modelLoss) / baseLoss * 100.0
+
+        /** Trusted until [MIN_EXAMPLES] songs are measured; then only while it errs no more than without it. */
+        val trusted: Boolean get() = n < MIN_EXAMPLES || modelLoss <= baseLoss
+    }
+
+    /** Pure: the log loss of predicting [p] for [heard]. */
+    fun logLoss(p: Double, heard: Boolean): Double = -kotlin.math.ln((if (heard) p else 1.0 - p).coerceIn(1e-6, 1.0))
+
+    /** Pure: the bias-only prediction ([ranks]' baseline). */
+    fun predictPlain(s: State): Double = predict(s, DoubleArray(SIZE).also { it[Feature.BIAS.ordinal] = 1.0 })
+
+    /** Pure: [losses] (model, base) pairs, the newest last, with one more, at most [CHECK_WINDOW]. */
+    fun checked(losses: List<Pair<Double, Double>>, s: State, x: DoubleArray, heard: Boolean): List<Pair<Double, Double>> =
+        (losses + (logLoss(predict(s, x), heard) to logLoss(predictPlain(s), heard))).takeLast(CHECK_WINDOW)
+
+    fun checkOf(losses: List<Pair<Double, Double>>): Check =
+        if (losses.isEmpty()) Check(0.0, 0.0, 0) else Check(losses.sumOf { it.first } / losses.size, losses.sumOf { it.second } / losses.size, losses.size)
+
+    fun encodeLosses(losses: List<Pair<Double, Double>>): String = losses.joinToString(";") { "%.4f:%.4f".format(java.util.Locale.ROOT, it.first, it.second) }
+
+    fun decodeLosses(value: String?): List<Pair<Double, Double>> = value.orEmpty().split(';').mapNotNull { pair ->
+        val p = pair.split(':')
+        if (p.size != 2) null else (p[0].toDoubleOrNull() ?: return@mapNotNull null) to (p[1].toDoubleOrNull() ?: return@mapNotNull null)
+    }.takeLast(CHECK_WINDOW)
 
     fun empty() = State(DoubleArray(SIZE), 0, 0)
 
@@ -70,7 +109,7 @@ object QueueModel {
      * still catching up moved every song alike), so only what the signals say moves a song.
      */
     fun ranks(s: State, x: DoubleArray): Double {
-        if (s.examples < MIN_EXAMPLES) return 0.0
+        if (s.examples < MIN_EXAMPLES || !s.trusted) return 0.0
         val plain = DoubleArray(SIZE).also { it[Feature.BIAS.ordinal] = 1.0 }
         return ((predict(s, x) - predict(s, plain)) * SCALE).coerceIn(-MAX_RANKS, MAX_RANKS)
     }
@@ -88,6 +127,7 @@ object QueueModel {
     }
 
     private const val KEY = "state"
+    private const val CHECK_KEY = "check"
 
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(
         iad1tya.echo.music.utils.GuestProfile.prefsName(PREFS), Context.MODE_PRIVATE,
@@ -100,16 +140,29 @@ object QueueModel {
     fun current(context: Context): State {
         val name = iad1tya.echo.music.utils.GuestProfile.prefsName(PREFS)
         cached?.takeIf { it.first == name }?.let { return it.second }
-        val s = decode(prefs(context).getString(KEY, null)) ?: empty()
+        val p = prefs(context)
+        val s = (decode(p.getString(KEY, null)) ?: empty()).copy(trusted = checkOf(decodeLosses(p.getString(CHECK_KEY, null))).trusted)
         cached = name to s
         return s
     }
 
-    /** One song learned from. */
+    /** Row 1908: the model's own measure over the last songs. Off the main thread. */
     @Synchronized
-    fun learn(context: Context, x: DoubleArray, heard: Boolean, weight: Double = 1.0) {
-        val next = trained(current(context), x, heard, weight)
-        prefs(context).edit().putString(KEY, encode(next)).apply()
+    fun check(context: Context): Check = checkOf(decodeLosses(prefs(context).getString(CHECK_KEY, null)))
+
+    /**
+     * One song learned from. [measured] (row 1908): a song that ended is measured first, before it teaches (a like or a «No me
+     * gusta» while it plays is not: the song is measured once, when it ends).
+     */
+    @Synchronized
+    fun learn(context: Context, x: DoubleArray, heard: Boolean, weight: Double = 1.0, measured: Boolean = true) {
+        val before = current(context)
+        val p = prefs(context)
+        val losses = decodeLosses(p.getString(CHECK_KEY, null)).let { if (measured) checked(it, before, x, heard) else it }
+        val next = trained(before, x, heard, weight).copy(trusted = checkOf(losses).trusted)
+        val editor = p.edit().putString(KEY, encode(next))
+        if (measured) editor.putString(CHECK_KEY, encodeLosses(losses))
+        editor.apply()
         cached = iad1tya.echo.music.utils.GuestProfile.prefsName(PREFS) to next
     }
 
