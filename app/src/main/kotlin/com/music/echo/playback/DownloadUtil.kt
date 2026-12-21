@@ -179,7 +179,7 @@ constructor(
     /**
      * Owner 2026-12-21 («verifica si se puede acelerar la descarga de los videos»): a video watched to the end already sits
      * complete in the listen cache; its offline download used to fetch it all again from the network. When such a copy
-     * exists ([ListenCacheAdoption.pickVideoKey]: video-only, at least as tall as the network download's cap — 720 on
+     * exists ([ListenCacheAdoption.pickVideoKey]: H.264 video-only, at least as tall as the network download's cap — 720 on
      * Wi-Fi, 360 on mobile data, as [YTPlayerUtils.adaptiveVideoStreamNewPipe] picks) it is copied on disk into the
      * download key first, and Media3 then completes the download without the network. With no such copy [enqueue] runs
      * at once, exactly as before.
@@ -195,9 +195,13 @@ constructor(
             enqueue()
             return
         }
+        val videoKey = videoDownloadMediaId(songId)
         scope.launch {
+            var adopted = false
             try {
-                adoptGate.withPermit { ListenCacheAdoption.adoptVideo(downloadCache, playerCache, songId, minHeight) }
+                // Guest mode: the copied bytes are the guest's, like any download it adds (same as reuseListenCopyThen).
+                noteGuestDownload(videoKey)
+                adopted = adoptGate.withPermit { ListenCacheAdoption.adoptVideo(downloadCache, playerCache, songId, minHeight) }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -206,6 +210,8 @@ constructor(
             try {
                 enqueue()
             } catch (e: Exception) {
+                // No download request means no download: copied bytes alone must not read as a downloaded video.
+                if (adopted && downloads.value[videoKey] == null) runCatching { downloadCache.removeResource(videoKey) }
                 timber.log.Timber.tag("DOWNLOAD").w("video enqueue failed: %s", iad1tya.echo.music.utils.privacySafeSummary(e))
             }
         }
@@ -420,10 +426,6 @@ constructor(
                             .readTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
                             .build(),
                     ),
-                // Owner 2026-12-21 (faster downloads): 10 MB Range slices for downloads, the size yt-dlp uses against
-                // googlevideo's throttling (yt_dlp/extractor/youtube/_video.py, CHUNK_SIZE = 10 << 20): half the requests
-                // of the 5 MB default. Playback keeps its own 5 MB chunks.
-                DOWNLOAD_CHUNK_BYTES,
             )),
         ) { dataSpec ->
             val mediaId = dataSpec.key ?: error("No media id")
@@ -697,6 +699,3 @@ constructor(
         scope.cancel()
     }
 }
-
-/** Range slice of a download (see the download factory): yt-dlp's googlevideo chunk, 10 MB. */
-private const val DOWNLOAD_CHUNK_BYTES = 10L * 1024 * 1024

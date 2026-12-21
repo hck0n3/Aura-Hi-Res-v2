@@ -64,23 +64,53 @@ internal object ListenCacheAdoption {
         val complete = StreamCacheKeys.keysOf(playerCache.keys, songId)
             .filter { OfflineIntegrity.isFullyOnDisk(playerCache, it) }
         val listenKey = pickKey(complete, dbItag) ?: return false
-        return copyComplete(downloadCache, playerCache, listenKey, songId, "LISTEN_ADOPT")
+        val length = ContentMetadata.getContentLength(playerCache.getContentMetadata(listenKey))
+        if (length <= 0) return false
+        return try {
+            val listenReader = CacheDataSource.Factory()
+                .setCache(playerCache)
+                .setCacheKeyFactory { listenKey }
+                .createDataSource() // no upstream: a byte that is not cached is an error, never a network call
+            val writer = CacheDataSource.Factory()
+                .setCache(downloadCache)
+                .setUpstreamDataSourceFactory { listenReader }
+                .createDataSource()
+            val spec = DataSpec.Builder()
+                .setUri(songId.toUri())
+                .setKey(songId)
+                .setPosition(0)
+                .setLength(length)
+                .build()
+            CacheWriter(writer, spec, ByteArray(COPY_BUFFER), null).cache()
+            val mutations = ContentMetadataMutations()
+            ContentMetadataMutations.setContentLength(mutations, length)
+            downloadCache.applyContentMetadataMutations(songId, mutations)
+            val ok = OfflineIntegrity.isFullyOnDisk(downloadCache, songId)
+            if (!ok) rollback(downloadCache, songId)
+            Timber.tag(TAG).i("LISTEN_ADOPT ok=%b bytes=%d", ok, length)
+            ok
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            rollback(downloadCache, songId)
+            Timber.tag(TAG).w("LISTEN_ADOPT failed: %s", iad1tya.echo.music.utils.privacySafeSummary(e))
+            false
+        }
     }
 
     /**
      * The complete listen copy of [songId]'s VIDEO that its offline video download (`<id>::video`) may adopt, or null.
      * Video mode caches the picture under `yt-stream-yt-video-<id>-<itag>`, the merged audio under the same prefix
      * (an audio itag: never a picture) and a muxed format carries its own sound (the offline video plays merged with the
-     * song's audio, so it must be a video-only stream). Only a copy at least [minHeight] tall: never a worse picture than
-     * the network download would bring. The tallest wins.
+     * song's audio, so it must be a video-only stream). Only an H.264 video-only copy, as the network download picks, at
+     * least [minHeight] tall: never a worse picture than the network download would bring. The tallest wins.
      */
     fun pickVideoKey(completeKeys: Collection<String>, songId: String, minHeight: Int): String? {
         if (songId.isBlank()) return null
         val prefix = "${StreamCacheKeys.PREFIX}yt-video-$songId-"
         return completeKeys.mapNotNull { key ->
             val itag = key.takeIf { it.startsWith(prefix) }?.removePrefix(prefix)?.toIntOrNull() ?: return@mapNotNull null
-            if (itag in VideoModePlanning.AUDIO_ONLY_ITAGS || itag in MusicService.MUXED_VIDEO_ITAGS) return@mapNotNull null
-            val height = VideoModePlanning.VIDEO_ITAG_HEIGHTS[itag] ?: return@mapNotNull null
+            // H.264 video-only only: the family the network download picks (adaptiveVideoStreamNewPipe), never audio or muxed.
+            val height = VideoModePlanning.AVC_VIDEO_ITAG_HEIGHTS[itag] ?: return@mapNotNull null
             if (height < minHeight) null else key to height
         }.maxByOrNull { it.second }?.first
     }
@@ -99,17 +129,11 @@ internal object ListenCacheAdoption {
         val complete = runCatching { playerCache.keys }.getOrDefault(emptySet())
             .filter { it.startsWith("${StreamCacheKeys.PREFIX}yt-video-$songId-") && OfflineIntegrity.isFullyOnDisk(playerCache, it) }
         val listenKey = pickVideoKey(complete, songId, minHeight) ?: return false
-        return copyComplete(downloadCache, playerCache, listenKey, videoKey, "LISTEN_ADOPT_VIDEO")
+        return copyVideo(downloadCache, playerCache, listenKey, videoKey)
     }
 
-    /** Copies every byte of [listenKey] (playerCache) to [targetKey] (downloadCache), verifies it, rolls back on failure. */
-    private fun copyComplete(
-        downloadCache: SimpleCache,
-        playerCache: SimpleCache,
-        listenKey: String,
-        targetKey: String,
-        logName: String,
-    ): Boolean {
+    /** [adopt]'s copy for a video: every byte of [listenKey] (playerCache) to [targetKey] (downloadCache), verified, rolled back on failure. */
+    private fun copyVideo(downloadCache: SimpleCache, playerCache: SimpleCache, listenKey: String, targetKey: String): Boolean {
         val length = ContentMetadata.getContentLength(playerCache.getContentMetadata(listenKey))
         if (length <= 0) return false
         return try {
@@ -133,12 +157,12 @@ internal object ListenCacheAdoption {
             downloadCache.applyContentMetadataMutations(targetKey, mutations)
             val ok = OfflineIntegrity.isFullyOnDisk(downloadCache, targetKey)
             if (!ok) rollback(downloadCache, targetKey)
-            Timber.tag(TAG).i("$logName ok=%b bytes=%d", ok, length)
+            Timber.tag(TAG).i("LISTEN_ADOPT_VIDEO ok=%b bytes=%d", ok, length)
             ok
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
             rollback(downloadCache, targetKey)
-            Timber.tag(TAG).w("$logName failed: %s", iad1tya.echo.music.utils.privacySafeSummary(e))
+            Timber.tag(TAG).w("LISTEN_ADOPT_VIDEO failed: %s", iad1tya.echo.music.utils.privacySafeSummary(e))
             false
         }
     }

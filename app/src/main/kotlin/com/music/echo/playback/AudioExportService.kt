@@ -140,19 +140,23 @@ class AudioExportService : Service() {
 
     /**
      * Owner 2026-12-21 (faster MP3 and video exports): copies [songId]'s audio into [dest] from the phone when every byte
-     * is already there — the offline download first, then a complete listen-cache copy (the itag the database describes,
-     * else any) — instead of downloading it again. FFmpeg reads the container from the bytes, so any audio format works.
-     * Cache-only reader (no upstream: never the network). False on any miss or problem: the caller downloads as before.
+     * is already there — the offline download first, then a complete listen-cache copy — instead of downloading it again.
+     * A listen copy counts only when it is never worse than what the network would bring ([AudioQuality.OPUS] gives 251):
+     * Opus 774 or 251, AAC 256k (141), or a Qobuz/Saavn copy under the song id; a 249/250/140 copy (data saver) is not used,
+     * nor a download whose stored format is one of those (a download can be an adopted listen copy, row 505).
+     * FFmpeg reads the container from the bytes, so any of them works. Cache-only reader (no upstream: never the network).
+     * False on any miss or problem: the caller downloads as before.
      */
     private suspend fun copyCompleteAudioCopy(songId: String, dest: File): Boolean {
-        val dbItag = runCatching { database.format(songId).first()?.itag }.getOrNull()
+        val downloadItag = runCatching { database.format(songId).first()?.itag }.getOrNull()
         val hit = runCatching {
-            if (OfflineIntegrity.isFullyOnDisk(downloadCache, songId)) {
+            if (downloadItag !in EXPORT_CACHE_LOW_ITAGS && OfflineIntegrity.isFullyOnDisk(downloadCache, songId)) {
                 downloadCache to songId
             } else {
-                val complete = (StreamCacheKeys.keysOf(playerCache.keys, songId) + songId)
-                    .filter { OfflineIntegrity.isFullyOnDisk(playerCache, it) }
-                (ListenCacheAdoption.pickKey(complete, dbItag) ?: complete.sorted().firstOrNull())?.let { playerCache to it }
+                val keys = playerCache.keys
+                (EXPORT_CACHE_ITAGS.map { StreamCacheKeys.build(songId, it.toString()) } + songId)
+                    .firstOrNull { it in keys && OfflineIntegrity.isFullyOnDisk(playerCache, it) }
+                    ?.let { playerCache to it }
             }
         }.getOrNull() ?: return false
         val (cache, key) = hit
@@ -739,7 +743,8 @@ class AudioExportService : Service() {
                     }
                 }
                 val audioJob = async(Dispatchers.IO) {
-                    if (copyCompleteAudioCopy(songId, tempSourceFile)) {
+                    // Without a library row or a known cover the resolve still brings the duration and the thumbnail.
+                    if (dbSong != null && knownArtworkUrl != null && copyCompleteAudioCopy(songId, tempSourceFile)) {
                         updateExportProgress(songId, 55, getString(R.string.export_processing_audio))
                         return@async
                     }
@@ -1352,6 +1357,12 @@ class AudioExportService : Service() {
                 "-c:v copy -c:a aac -b:a 192k " +
                 "-movflags +faststart '$escapedOutput'"
         }
+
+        /** Listen-cache audio an export may take instead of the network, best first: never below the 251 it would download. */
+        private val EXPORT_CACHE_ITAGS = listOf(774, 251, 141)
+
+        /** YouTube's lower audio itags (Opus 249/250, AAC 139/140, Vorbis 171, low-rate 599/600): below the 251 an export downloads. */
+        private val EXPORT_CACHE_LOW_ITAGS = setOf(139, 140, 171, 249, 250, 599, 600)
 
         /** Larger than DEFAULT_BUFFER_SIZE — fewer syscalls on multi‑MB googlevideo bodies. */
         private const val EXPORT_IO_BUFFER_BYTES = 256 * 1024
