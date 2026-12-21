@@ -10390,6 +10390,8 @@ class MusicService :
             // guard — this pagination fetch is asynchronous too, and a NEW playQueue() landing before it
             // resolves must not have its tail overwritten by the OLD queue's next page.
             val pageGeneration = queueGeneration
+            // Owner 2026-12-20 review: a page judged before «Cambiar la cola a …» is never appended after it.
+            val pageFaithRebuilds = exactStyle.faithRebuilds
             // Ronda 10 — see [radioOriginContextId]'s own doc comment.
             val pageOriginContextId = radioOriginContextId
             // Live queue (ids + song keys) captured NOW, on the player thread — see liveQueueSnapshot.
@@ -10613,10 +10615,14 @@ class MusicService :
                 // Row 1722 review: whether the page's songs were added at all, or the queue moved on while it was fetched.
                 if (styleGateQueue) Timber.tag(TAG).i(
                     "QUEUE_FUNNEL_END appended=%d stale=%b",
-                    if (player.playbackState != STATE_IDLE && fresh.isNotEmpty() && queueGeneration == pageGeneration) fresh.size else 0,
-                    queueGeneration != pageGeneration,
+                    if (player.playbackState != STATE_IDLE && fresh.isNotEmpty() && queueGeneration == pageGeneration &&
+                        exactStyle.faithRebuilds == pageFaithRebuilds
+                    ) fresh.size else 0,
+                    queueGeneration != pageGeneration || exactStyle.faithRebuilds != pageFaithRebuilds,
                 )
-                if (player.playbackState != STATE_IDLE && fresh.isNotEmpty() && queueGeneration == pageGeneration) {
+                if (player.playbackState != STATE_IDLE && fresh.isNotEmpty() && queueGeneration == pageGeneration &&
+                    exactStyle.faithRebuilds == pageFaithRebuilds
+                ) {
                     val mediaItems = fresh
                     player.addMediaItems(mediaItems)
                     sessionPlayedIds.addAll(mediaItems.mapNotNull { it.mediaId }) // NO-REPEAT: record what we appended

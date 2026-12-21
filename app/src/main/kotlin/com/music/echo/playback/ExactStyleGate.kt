@@ -113,6 +113,9 @@ internal class ExactStyleState(private val currentGeneration: () -> Int = { 0 })
     /** Owner 2026-12-02 — a last source (continuation search, YouTube autoplay) fed this queue: its radio sources are spent. */
     @Volatile var fallbackLanded = false
 
+    /** Owner 2026-12-20 — «Cambiar la cola a …» presses: a batch judged before one is never appended after it. */
+    @Volatile var faithRebuilds = 0
+
     /** The genre families the last batch's lane fenced with (the context's, or the consensus): what a search falls back on. */
     @Volatile var laneFamilies: Set<String> = emptySet()
 
@@ -1122,6 +1125,11 @@ internal suspend fun MusicService.exactStyleFilter(
     // A heard song never counts (row 650/655); the first clause is the plain count, the second adds only what those two reviews add.
     // Owner 2026-12-20 (log: one Christian merengue playlist brought 22 songs of one artist and the per-artist cap left 2): an
     // artist outside the context counts at most [ArtistSpacing.MAX_PER_ARTIST] times, so the fill goes on for variety.
+    // Review: the same artists the later cap spares (MusicService.orderedByTaste): the list's, a tapped artist chip's, an artist lock.
+    val capFree = iad1tya.echo.music.playlistimport.RequestArtistTargets.get(radioOriginContextId) != null
+    val capExempt = contextProfile?.artistSet.orEmpty() + listOfNotNull(
+        st.chipTitle?.trim()?.lowercase()?.takeIf { st.chipSteered && st.chipKind == AutoplayChip.Kind.ARTIST },
+    )
     fun exactCount(): Int {
         val perArtist = HashMap<String, Int>()
         return judged.indices.count { i ->
@@ -1130,7 +1138,7 @@ internal suspend fun MusicService.exactStyleFilter(
                     // Owner 2026-12-16 (row 309): a song proven only by its language does not count when the seed's family is known, so the
                     // seed's own fill runs (within its usual page limits); with a family only the batch voted for it counts as before (M8).
                     ContextLane.tier(countLane, judged[i].candidate.copy(languageOnly = judged[i].candidate.languageOnly && lane.familyFromSeed)).let { if (styleFree) it != null else it == 0 }) &&
-                (ownSong(all[i]) || all[i].trackText().primary?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+                (capFree || ownSong(all[i]) || all[i].trackText().primary?.trim()?.lowercase()?.let { it in capExempt } == true || all[i].trackText().primary?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
                     ?.let { a -> perArtist.merge(a, 1, Int::plus)!! <= ArtistSpacing.MAX_PER_ARTIST } ?: true)
         }
     }
@@ -2188,16 +2196,26 @@ internal fun MusicService.setExactFaithOverride(christian: Boolean) {
  * stay. Main thread.
  */
 internal fun MusicService.rebuildQueueForFaith(christian: Boolean) {
-    setExactFaithOverride(christian)
+    val st = exactStyle
+    // Review: the queue's faith only, as [setExactFaithOverride] sets it — no artist's faith is remembered (a choice about the queue),
+    // and nothing is re-judged (every song it would judge leaves below).
+    synchronized(st) {
+        st.faithOverride = christian
+        st.faithSeen = christian
+        st.seedFaith = christian
+        st.follow.value = st.follow.value?.copy(christian = christian)
+        st.faithRebuilds++
+    }
     val drop = indicesInPlayOrder(forward = true).orEmpty().map { player.getMediaItemAt(it).mediaId }
-        .filter { it in queueAddedIds || it in exactStyle.gatedIds }.toHashSet()
+        .filter { it in queueAddedIds || it in st.gatedIds }.toHashSet()
     val removed = removeQueuedAfterCurrent(drop, spareNext = isCrossfading || fadingPlayer != null || secondaryPlayer != null)
-    exactStyle.fallbackLanded = true
+    st.fallbackLanded = true
     currentQueue = iad1tya.echo.music.playback.queues.EmptyQueue
     // Counts only (AGENTS.md rule 4).
     Timber.tag(TAG).i("STYLE_GATE faith rebuild christian=%b removed=%d", christian, removed)
-    if (removed > 0) scheduleCrossfade()
-    if (!player.hasNextMediaItem()) startRadioSeamlessly()
+    // Rows 1458/1468: not while one song repeats; the seed before scheduleCrossfade, which would otherwise seed on its own.
+    if (!player.hasNextMediaItem() && player.repeatMode != Player.REPEAT_MODE_ONE) startRadioSeamlessly()
+    else if (removed > 0) scheduleCrossfade()
 }
 
 /**

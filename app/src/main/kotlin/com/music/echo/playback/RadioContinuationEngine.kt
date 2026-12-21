@@ -451,6 +451,8 @@ fun MusicService.startRadioSeamlessly(
             // Owner 2026-12-20 («Aura propone la mitad»): a batch of YouTube's radio gets Aura's own songs woven in.
             mixOwn: Boolean = weaveOwn,
         ): Boolean {
+            // Owner 2026-12-20 review: a batch judged before «Cambiar la cola a …» is never appended after it.
+            val faithRebuilds = exactStyle.faithRebuilds
             val sourceItems = if (!mixOwn || rawItems.isEmpty()) rawItems else withAuraOwnCandidates(
                 rawItems,
                 (radioAnchorMetadata?.artists ?: currentMediaMetadata.artists).map { it.name },
@@ -819,6 +821,7 @@ fun MusicService.startRadioSeamlessly(
                 Timber.tag(TAG).i("QUEUE_RACE_GUARD appendSeed aborted stale mine=%d now=%d", seedGeneration, queueGeneration)
                 return false
             }
+            if (exactStyle.faithRebuilds != faithRebuilds) return false
             // Recompute the index from the LIVE player at append time (not a stale value captured before the
             // network fetch), so we never remove items relative to a position that has since moved.
             // Row 503: an early prime appends after the LAST item (the playing song is the one before it); a normal seed
