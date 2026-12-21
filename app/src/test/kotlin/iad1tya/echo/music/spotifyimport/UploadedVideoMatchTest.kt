@@ -124,5 +124,9 @@ class UploadedVideoMatchTest {
         assertNull(UploadedVideoMatch.pick("Tu Fidelidad", listOf("Artista"), "Noche de Gloria (En Vivo)", 300_000, listOf(studio)))
         assertEquals(live, UploadedVideoMatch.pick("Tu Fidelidad", listOf("Artista"), "Noche de Gloria (En Vivo)", 300_000, listOf(studio, live)))
         assertEquals(studio, UploadedVideoMatch.pick("Tu Fidelidad", listOf("Artista"), "Mi Álbum", 300_000, listOf(studio, live)))
+        // Review fix: a playlist song of that very release, its title without «(En Vivo)», is the track.
+        val onRelease = SongItem(id = "v_release", title = "Tu Fidelidad", artists = listOf(Artist("Artista", null)), duration = 300, thumbnail = "",
+            album = com.music.innertube.models.Album(name = "Noche de Gloria (En Vivo)", id = "MPREb_x"))
+        assertEquals(onRelease, UploadedVideoMatch.pick("Tu Fidelidad", listOf("Artista"), "Noche de Gloria (En Vivo)", 300_000, listOf(onRelease)))
     }
 }

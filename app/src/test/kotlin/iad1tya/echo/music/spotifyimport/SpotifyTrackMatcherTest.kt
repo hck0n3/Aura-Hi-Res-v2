@@ -256,16 +256,40 @@ class SpotifyTrackMatcherTest {
     }
 
     @Test
-    fun `a candidate's live words follow the song's only when both are live`() {
-        assertEquals("Tu Fidelidad", SpotifyTrackMatcher.alignLive("Tu Fidelidad", "Noche (En Vivo)", "Tu Fidelidad (En Vivo)", null))
-        assertEquals("Eres - Live at Wembley", SpotifyTrackMatcher.alignLive("Eres - Live at Wembley", null, "Eres", "Live at Wembley"))
-        assertEquals("Eres (En Vivo)", SpotifyTrackMatcher.alignLive("Eres", "Eres", "Eres (En Vivo)", null))
+    fun `the same live release without its live words is still the live take`() {
+        // Review fix: YouTube Music often files a live album's songs under the album title without «(En Vivo)».
+        assertEquals(
+            "same release",
+            SpotifyTrackMatcher.pick(onAlbum("Tu Fidelidad", "Noche de Gloria (En Vivo)"), listOf(candOn("same release", "Tu Fidelidad", "Noche de Gloria"))),
+        )
     }
 
     @Test
-    fun `a kept match is used only while it is the same kind of recording`() {
-        assertEquals(false, SpotifyTrackMatcher.sameLiveness("Tu Fidelidad", "Noche de Gloria (En Vivo)", "Tu Fidelidad", "Tu Fidelidad"))
-        assertEquals(true, SpotifyTrackMatcher.sameLiveness("Tu Fidelidad", "Noche de Gloria (En Vivo)", "Tu Fidelidad (En Vivo)", null))
-        assertEquals(true, SpotifyTrackMatcher.sameLiveness("Tu Fidelidad", "Tu Fidelidad", "Tu Fidelidad", null))
+    fun `two concerts stay two recordings`() {
+        // Review fix: a live take of another concert is never taken for this one, whichever side names it.
+        assertNull(SpotifyTrackMatcher.pick(onAlbum("Eres - Live at Wembley", "Live at Wembley"), listOf(candOn("paris", "Eres", "Live in Paris"))))
+        assertNull(SpotifyTrackMatcher.pick(onAlbum("Eres", "Live at Wembley"), listOf(candOn("paris", "Eres (Live in Paris)", null))))
+        assertEquals("wembley", SpotifyTrackMatcher.pick(onAlbum("Eres - Live at Wembley", "Live at Wembley"), listOf(candOn("wembley", "Eres", "Live at Wembley"))))
+    }
+
+    @Test
+    fun `titles and albums that only look live are studio`() {
+        // Review fix: «Vivo en Ti», «Live Forever», «Live Once» are no live versions.
+        for (text in listOf("Vivo en Ti", "Artista - Vivo en Ti", "Live Forever", "Oasis - Live Forever")) {
+            assertEquals(text, false, SpotifyTrackMatcher.isLiveText(text))
+        }
+        for (album in listOf("Live Once", "Live Your Life", "Vivo")) assertEquals(album, false, SpotifyTrackMatcher.isLiveAlbum(album))
+        for (album in listOf("Noche de Gloria (En Vivo)", "Live at Wembley", "Live in Paris", "Acústico Ao Vivo", "Live")) {
+            assertEquals(album, true, SpotifyTrackMatcher.isLiveAlbum(album))
+        }
+    }
+
+    @Test
+    fun `a kept match is used only while it is not the other kind of recording`() {
+        assertEquals(false, SpotifyTrackMatcher.sameKind("Tu Fidelidad", "Noche de Gloria (En Vivo)", "Tu Fidelidad", "Tu Fidelidad"))
+        assertEquals(true, SpotifyTrackMatcher.sameKind("Tu Fidelidad", "Noche de Gloria (En Vivo)", "Tu Fidelidad", "Noche de Gloria"))
+        assertEquals(true, SpotifyTrackMatcher.sameKind("Tu Fidelidad", "Noche de Gloria (En Vivo)", "Tu Fidelidad (En Vivo)", null))
+        assertEquals(false, SpotifyTrackMatcher.sameKind("Tu Fidelidad", "Tu Fidelidad", "Tu Fidelidad", "Noche de Gloria (En Vivo)"))
+        assertEquals(true, SpotifyTrackMatcher.sameKind("Tu Fidelidad", "Tu Fidelidad", "Tu Fidelidad", null))
     }
 }

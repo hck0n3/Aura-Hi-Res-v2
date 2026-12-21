@@ -378,7 +378,7 @@ object ArtistListResolver {
             total = album.tracks?.total ?: 0
             albumName = album.name.takeIf { it.isNotBlank() }
             albumName?.let { releaseTitles[key.value] = it }
-            // Owner 2026-12-21: an album's songs carry no album of their own; the release's name tells a live one ([SpotifyTrackMatcher.liveTitle]).
+            // Owner 2026-12-21: an album's songs carry no album of their own; the release's name tells a live one ([SpotifyTrackMatcher.sameKind]).
             page.mapTo(raw) { track -> track.takeIf { it.name.isNotBlank() && !it.isLocal }?.let { compact(it.withAlbum(albumName)) } }
             ended = page.isEmpty() || (total > 0 && raw.size >= total)
             if (ended) break
@@ -1022,7 +1022,7 @@ object ArtistListResolver {
         val cacheKey = ListMatchCache.keyOf(track)
         // Owner 2026-12-21: a match kept before live releases were told from studio ones is used only if it is still the same kind.
         cache.get(cacheKey)?.takeIf { kept ->
-            iad1tya.echo.music.spotifyimport.SpotifyTrackMatcher.sameLiveness(track.name, track.album?.name, kept.title, kept.album?.name)
+            iad1tya.echo.music.spotifyimport.SpotifyTrackMatcher.sameKind(track.name, track.album?.name, kept.title, kept.album?.name)
         }?.let { return it }
         // Review fix: the last-resort run searches the tracks the official-only pass marked missing a moment ago (its list may have been
         // dropped from memory meanwhile: a new one starts with no rows, and only those marks).
