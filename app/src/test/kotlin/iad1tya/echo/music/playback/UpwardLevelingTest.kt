@@ -75,7 +75,10 @@ class UpwardLevelingTest {
         }
         assertTrue(svc.contains("applyLevel(currentEqProcessor, safeVolumeEnabledHint, gain * makeup)"))
         assertEquals(2, Regex("applyLevel\\(playerEqProcessors\\[sec], safeVolumeEnabledHint, mult \\* makeup\\)").findAll(xf).count())
-        assertEquals(2, Regex("known = lastNormalizedId != null\\)").findAll(svc).count())
+        assertEquals(2, Regex("known = lastNormalizedId == player\\.currentMediaItem\\?\\.mediaId\\)").findAll(svc).count())
+        // The hidden «audioNormalization» key (no switch) cannot turn the levelling off.
+        assertFalse(svc.contains("it[AudioNormalizationKey] ?: true"))
+        assertFalse(xf.contains("it[AudioNormalizationKey] ?: true"))
         // Review fixes: a song not levelled yet never keeps the previous song's raise, a crossfade freezes only the incoming
         // song's own gain, and the stage vetoes offload outside Modo Fidelidad (the raise would be inaudible otherwise).
         assertTrue(svc.contains("applyLevel(currentEqProcessor, false, 1f, known = false)"))

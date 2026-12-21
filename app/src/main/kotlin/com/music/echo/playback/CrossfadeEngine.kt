@@ -1309,7 +1309,7 @@ internal fun MusicService.prepareSecondaryPlayer(targetIndex: Int) {
     // gain (so it never overwrites an already-set instanceGain with a default).
     if (incomingId != null && !primedSyncGain) {
         scope.launch {
-            val normalize = withContext(Dispatchers.IO) { dataStore.data.map { it[AudioNormalizationKey] ?: true }.first() }
+            val normalize = true // owner 2026-12-21: the hidden «audioNormalization» key no longer turns the levelling off
             if (!normalize && !safeVolumeEnabledHint) return@launch
             val fmt = withContext(Dispatchers.IO) { database.format(incomingId).first() }
             val loudnessDb = effectiveLoudnessDb(fmt?.loudnessDb, fmt?.perceptualLoudnessDb, fmt?.measuredLoudnessDb)

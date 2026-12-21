@@ -3866,8 +3866,10 @@ class MusicService :
                     a?.loudnessDb == b?.loudnessDb &&
                     a?.perceptualLoudnessDb == b?.perceptualLoudnessDb
             },
+            // Owner 2026-12-21: the old hidden «audioNormalization» key (its switch was removed) no longer turns the
+            // levelling off: a stored false (an old backup) would leave quiet songs unraised with no way to see why.
             dataStore.data
-                .map { it[AudioNormalizationKey] ?: true }
+                .map { true }
                 .distinctUntilChanged(),
         ) { format, normalizeAudio ->
             format to normalizeAudio
@@ -9301,9 +9303,8 @@ class MusicService :
                     player.currentMediaItem?.mediaId
                 }
 
-                val normalizeAudio = withContext(Dispatchers.IO) {
-                    dataStore.data.map { it[AudioNormalizationKey] ?: true }.first()
-                }
+                // Owner 2026-12-21: the hidden «audioNormalization» key no longer turns the levelling off (see its collector).
+                val normalizeAudio = true
                 // Safe Volume (default ON): drives the live EQ processor's attenuate-only gain.
                 val safeVol = withContext(Dispatchers.IO) {
                     dataStore.data.map { it[SafeVolumeEnabledKey] ?: true }.first()
@@ -13104,7 +13105,7 @@ class MusicService :
             // this same track's values (never re-normalizes — no instanceGain pin, so nothing to clean up).
             // Full gain (attenuation x makeup) — must match what the main path applied for this same track,
             // or the published player starts at a different level than the one it replaces.
-            applyLevel(playerEqProcessors[pre], safeVolumeEnabledHint, lastAppliedGain * lastAppliedMakeup, known = lastNormalizedId != null)
+            applyLevel(playerEqProcessors[pre], safeVolumeEnabledHint, lastAppliedGain * lastAppliedMakeup, known = lastNormalizedId == player.currentMediaItem?.mediaId)
             // Row 1229 (review 2): the output picked in the app, set before prepare() as the crossfade does with its
             // secondary (CrossfadeEngine), so the published player plays where the speaker cap measures and its
             // AudioTrack is never rebuilt at the swap (row 421).
@@ -13223,7 +13224,7 @@ class MusicService :
             // before publish (mirrors the per-track re-assert at ~line 2801). This guarantees the published
             // player is level-identical to the running one at the swap instant — never a mid-song level jump
             // even if lastAppliedGain / the Safe Volume toggle changed between pre-prepare and this swap.
-            applyLevel(playerEqProcessors[pre], safeVolumeEnabledHint, lastAppliedGain * lastAppliedMakeup, known = lastNormalizedId != null)
+            applyLevel(playerEqProcessors[pre], safeVolumeEnabledHint, lastAppliedGain * lastAppliedMakeup, known = lastNormalizedId == player.currentMediaItem?.mediaId)
 
             // ---- COMMIT: publish (mirrors performCrossfadeSwap's swap block) ----
             committed = true
