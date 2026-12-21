@@ -1311,5 +1311,5 @@
     <string name="lock_screen_lyrics_none">This song has no synced lyrics</string>
     <string name="lock_screen_lyrics_unlock">Unlock</string>
     <string name="notification_lyrics_line">Lyrics line in the notification</string>
-    <string name="notification_lyrics_line_desc">While a song with synced lyrics plays, the line being sung replaces the artist in the notification and the lock screen controls. Only while the screen is on. The car, the watch and apps that read what plays also see it in the artist's place.</string>
+    <string name="notification_lyrics_line_desc">While a song with synced lyrics plays, the line being sung replaces the artist in the notification and the lock screen controls. Only while the screen is on. The car, the watch and apps that read what plays also see it in the artist\'s place.</string>
 </resources>
