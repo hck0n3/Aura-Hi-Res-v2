@@ -2536,6 +2536,43 @@ class MusicService :
     // Owner 2026-12-21: «Letra en la pantalla de bloqueo» (LockScreenLyricsKey), mirrored in onCreate. Main thread.
     private var lockScreenLyricsHint = false
 
+    // Owner 2026-12-21: «Línea de la letra en la notificación» (NotificationLyricsKey). The session is given a wrapper of the
+    // player that shows the synced line playing as the artist ([LyricsLineSessionPlayer]); off = the player itself, as before.
+    private var notificationLyricsHint = false
+    private var lyricsSessionPlayer: LyricsLineSessionPlayer? = null
+    private var sessionLyrics: Triple<String?, List<iad1tya.echo.music.lyrics.LyricsEntry>, Long> = Triple(null, emptyList(), 0L)
+
+    /** What the media session is given for [p]: [p] itself, or with the switch on its lyrics-line wrapper. Main thread. */
+    @androidx.annotation.OptIn(UnstableApi::class)
+    internal fun sessionPlayerFor(p: Player): Player {
+        if (!notificationLyricsHint) {
+            lyricsSessionPlayer?.release()
+            lyricsSessionPlayer = null
+            return p
+        }
+        lyricsSessionPlayer?.takeIf { it.wrapped === p }?.let { return it }
+        lyricsSessionPlayer?.release()
+        return LyricsLineSessionPlayer(p).also { w ->
+            lyricsSessionPlayer = w
+            val (id, lines, offset) = sessionLyrics
+            w.setLyrics(id, lines, offset)
+            w.setActive(getSystemService(android.os.PowerManager::class.java)?.isInteractive != false)
+        }
+    }
+
+    /** The player behind what the session holds (the wrapper's, or the session's own). */
+    @androidx.annotation.OptIn(UnstableApi::class)
+    internal fun Player.sessionUnwrapped(): Player = (this as? LyricsLineSessionPlayer)?.wrapped ?: this
+
+    @androidx.annotation.OptIn(UnstableApi::class)
+    private fun refreshSessionPlayer() {
+        if (!::mediaSession.isInitialized) return
+        val session = mediaSession as MediaSession
+        val target = sessionPlayerFor(session.player.sessionUnwrapped())
+        if (session.player !== target) runCatching { session.player = target }
+            .onFailure { Timber.tag(TAG).w("LYRICS_LINE session swap failed: %s", it.javaClass.simpleName) }
+    }
+
     /** Owner 2026-12-21: as the screen goes off, the synced-lyrics page that will show over the lock screen. */
     private fun openLockScreenLyricsIfWanted() {
         if (!lockScreenLyricsHint || !::player.isInitialized || !player.isPlaying) return
@@ -2584,8 +2621,10 @@ class MusicService :
                         }
                     }
                     openLockScreenLyricsIfWanted()
+                    lyricsSessionPlayer?.setActive(false)
                 }
                 Intent.ACTION_SCREEN_ON -> {
+                    lyricsSessionPlayer?.setActive(true)
                     iad1tya.echo.music.utils.PowerTimeline.log(
                         context, "screen_on", playing = ::player.isInitialized && player.isPlaying, screenOn = true,
                     )
@@ -3837,6 +3876,31 @@ class MusicService :
 
         dataStore.data.map { it[iad1tya.echo.music.constants.LockScreenLyricsKey] ?: false }.distinctUntilChanged()
             .collect(scope) { lockScreenLyricsHint = it }
+
+        dataStore.data.map { it[iad1tya.echo.music.constants.NotificationLyricsKey] ?: false }.distinctUntilChanged()
+            .collect(scope) {
+                notificationLyricsHint = it
+                refreshSessionPlayer()
+            }
+        // The synced lines of the song playing, for the session's lyrics line (only read with that switch on).
+        currentMediaMetadata.map { it?.id }.distinctUntilChanged()
+            .flatMapLatest { id ->
+                dataStore.data.map { it[iad1tya.echo.music.constants.NotificationLyricsKey] ?: false }.distinctUntilChanged()
+                    .flatMapLatest { on ->
+                        if (!on || id == null) kotlinx.coroutines.flow.flowOf(Triple(id, emptyList(), 0L))
+                        else combine(database.lyrics(id), database.song(id)) { lyrics, song ->
+                            Triple(
+                                id,
+                                iad1tya.echo.music.lockscreen.LockScreenLyricsRules.syncedLines(lyrics?.lyrics),
+                                (song?.song?.lyricsOffset ?: 0).toLong(),
+                            )
+                        }
+                    }
+            }
+            .collect(scope) { triple ->
+                sessionLyrics = triple
+                lyricsSessionPlayer?.setLyrics(triple.first, triple.second, triple.third)
+            }
 
         // Owner 2026-12-21: a podcast show plays at the speed it was last listened at; music gets its own speed back.
         currentMediaMetadata.distinctUntilChangedBy { it?.id }.collect(scope) { meta ->
@@ -13292,7 +13356,7 @@ class MusicService :
             _playerFlow.value = pre // UI (PlayerVideoSurface/MiniPlayer/PiP) re-attaches the surface here
             currentEqProcessor = playerEqProcessors[pre]
             try {
-                (mediaSession as MediaSession).player = pre
+                (mediaSession as MediaSession).player = sessionPlayerFor(pre) // owner 2026-12-21: the lyrics-line wrapper, when on
             } catch (e: Exception) {
                 Timber.tag(TAG).e(e, "Instant-video swap: failed to swap player in MediaSession")
             }

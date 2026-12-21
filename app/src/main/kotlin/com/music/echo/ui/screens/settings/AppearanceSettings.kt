@@ -230,6 +230,11 @@ fun AppearanceSettings(
         iad1tya.echo.music.constants.LockScreenLyricsKey,
         defaultValue = false,
     )
+    // Owner 2026-12-21: the synced line playing, in the notification and the lock screen's media controls.
+    val (notificationLyrics, onNotificationLyricsChange) = rememberPreference(
+        iad1tya.echo.music.constants.NotificationLyricsKey,
+        defaultValue = false,
+    )
     val overlayContext = androidx.compose.ui.platform.LocalContext.current
     var canShowOverApps by remember { mutableStateOf(android.provider.Settings.canDrawOverlays(overlayContext)) }
     androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
@@ -1799,6 +1804,27 @@ fun AppearanceSettings(
                     onClick = {
                         if (lockScreenLyrics && !canShowOverApps) askShowOverApps() else setLockScreenLyrics(!lockScreenLyrics)
                     }
+                ),
+                Material3SettingsItem(
+                    icon = painterResource(R.drawable.lyrics),
+                    title = { Text(stringResource(R.string.notification_lyrics_line)) },
+                    description = { Text(stringResource(R.string.notification_lyrics_line_desc)) },
+                    trailingContent = {
+                        Switch(
+                            checked = notificationLyrics,
+                            onCheckedChange = onNotificationLyricsChange,
+                            thumbContent = {
+                                Icon(
+                                    painter = painterResource(
+                                        id = if (notificationLyrics) R.drawable.check else R.drawable.close
+                                    ),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(SwitchDefaults.IconSize)
+                                )
+                            }
+                        )
+                    },
+                    onClick = { onNotificationLyricsChange(!notificationLyrics) }
                 ),
                 if (lyricsAnimationStyle == LyricsAnimationStyle.echomusic_1) {
                     Material3SettingsItem(

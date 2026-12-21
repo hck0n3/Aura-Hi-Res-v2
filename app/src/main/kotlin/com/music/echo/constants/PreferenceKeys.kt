@@ -160,6 +160,8 @@ val PodcastProgressKey = stringPreferencesKey("podcastProgress")
 val PodcastSpeedsKey = stringPreferencesKey("podcastSpeeds")
 // Owner 2026-12-21: open the synced-lyrics page over the lock screen when the screen goes off while music plays.
 val LockScreenLyricsKey = booleanPreferencesKey("lock_screen_lyrics")
+// Owner 2026-12-21: the synced lyrics line playing shown as the artist in the notification and the lock screen controls.
+val NotificationLyricsKey = booleanPreferencesKey("notification_lyrics_line")
 // Seed-version gate (replaces the per-feature boolean guards). Seeds re-run whenever the stored
 // value is below App.CURRENT_SEED_VERSION; a restored backup carries an older value, so this
 // version's feature defaults re-apply after a restore ("new features appear"). See BackupGate.
