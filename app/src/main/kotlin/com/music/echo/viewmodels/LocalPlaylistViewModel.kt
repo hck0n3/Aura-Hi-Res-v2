@@ -925,7 +925,17 @@ constructor(
         } else {
             fitted
         }
-        val fittedForPicking = if (profileActive) fittingOnly else fitted
+        // Owner 2026-12-21: with enough songs KNOWN to fit ([SuggestionFit.surelyFits]) to fill the footer, the unknown ones stay out;
+        // with fewer, they still fill in behind them so the section never goes empty.
+        val sureOnly = if (fitProfile != null && fitProfile.active) {
+            fittingOnly.filter { id ->
+                (localById[id]?.let { fitEntry(it) } ?: onlineById[id]?.let { fitEntry(it) })
+                    ?.let { iad1tya.echo.music.reco.SuggestionFit.surelyFits(fitProfile, it) } == true
+            }.takeIf { it.size >= FOOTER_SUGGESTIONS } ?: fittingOnly
+        } else {
+            fittingOnly
+        }
+        val fittedForPicking = if (profileActive) sureOnly else fitted
 
         // 5. Artist-diversity pass: greedy max 2 per primary artist; overflow appended at the tail.
         fun primaryArtist(id: String): String =

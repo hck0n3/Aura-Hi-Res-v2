@@ -344,6 +344,10 @@ object SuggestionFit {
             ),
         )
         if (verdict == StyleContinuity.Verdict.OFF) return StyleContinuity.Verdict.OFF
+        // Owner 2026-12-21: a song whose own words say the list's style is still off in a KNOWN other language (the target's style
+        // check returns before its language one); an unknown language says nothing.
+        val language = profile.target.language
+        if (language != null && candidateLanguage != null && candidateLanguage != language) return StyleContinuity.Verdict.OFF
         // Without a style or a language the target's MATCH says nothing (only its era was checked).
         val readsStyleOrLanguage = !profile.target.styles.isNullOrEmpty() || profile.target.language != null
         var result = when {
