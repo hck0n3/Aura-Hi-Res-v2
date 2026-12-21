@@ -457,7 +457,7 @@ fun MusicService.startRadioSeamlessly(
         ): Boolean {
             // Owner 2026-12-20 review: a batch judged before «Cambiar la cola a …» is never appended after it.
             val faithRebuilds = exactStyle.faithRebuilds
-            val sourceItems = if (!mixOwn || rawItems.isEmpty()) rawItems else withAuraOwnCandidates(
+            val sourceItems = if (!mixOwn) rawItems else withAuraOwnCandidates(
                 rawItems,
                 (radioAnchorMetadata?.artists ?: currentMediaMetadata.artists).map { it.name },
                 originContextId,
@@ -1060,7 +1060,8 @@ fun MusicService.startRadioSeamlessly(
         // (<= 4 seed getInitialStatus + 1 prime), off the player thread; only ever runs on a RE-SEED when a
         // finite collection ends.
         suspend fun tryContextRadio(): Boolean = runCatching {
-            weaveOwn = false
+            // Owner 2026-12-21 («Aura primero, YouTube rellena»): after an album or a list too, Aura proposes first.
+            weaveOwn = true
             if (radioSeedPool.size <= 1) return@runCatching false
             // Genre-aware continuation: this IS the context's own continuation — steer its batches
             // toward the context profile (no-op while the profile is null/inactive).
