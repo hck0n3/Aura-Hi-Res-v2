@@ -234,6 +234,8 @@ fun AuraPlayerMenu(
         exportedVideoIds.split(",").contains(mediaMetadata.id)
     }
     val isLocalTrack = mediaMetadata.id.isLocalMediaId() || currentSong?.song?.isLocal == true
+    // Owner 2026-12-21 («que cada menú tenga lógica»): a podcast episode's id is its audio URL, not a YouTube id.
+    val isPodcastEpisode = mediaMetadata.id.startsWith("http", ignoreCase = true)
 
     var showChoosePlaylistDialog by rememberSaveable { mutableStateOf(false) }
     var showListenTogetherDialog by rememberSaveable { mutableStateOf(false) }
@@ -604,7 +606,8 @@ fun AuraPlayerMenu(
                     onClick = { ActionLog.tap(ActionId.PMENU_ADVANCED); showPitchTempoDialog = true },
                 )
                 if (extras == null) sleepTimerRow()
-                row(
+                // refetchCurrentInOpus() does nothing for a phone, cloud or podcast song (no YouTube id to re-fetch).
+                if (!isLocalTrack && !isPodcastEpisode) row(
                     icon = AuraIcons.Radio,
                     label = stringResource(R.string.refetch),
                     onClick = { ActionLog.tap(ActionId.PMENU_REFETCH); playerConnection.refetchCurrentInOpus() },
@@ -641,7 +644,7 @@ fun AuraPlayerMenu(
                 // Row 348 (C2 audit, UI_INVENTORY §3/§5): export a song that is ALREADY downloaded (or not) as
                 // MP3/video. The dialog was wired here but no row opened it, and the player's download
                 // button only offers export for songs that are not downloaded yet.
-                if (enableExportAsMp3 && !isLocalTrack && !fromPlayer) {
+                if (enableExportAsMp3 && !isLocalTrack && !isPodcastEpisode && !fromPlayer) {
                     if (isExporting) {
                         row(
                             icon = AuraIcons.Export,
@@ -656,7 +659,11 @@ fun AuraPlayerMenu(
                         )
                     }
                 }
-                row(
+                // Cut from YouTube's stream or a download of it: nothing to cut for a phone file, a podcast episode or a cloud
+                // song that is not downloaded.
+                if (!isPodcastEpisode && (!isLocalTrack || (mediaMetadata.id.isCloudMediaId() &&
+                        download?.state == androidx.media3.exoplayer.offline.Download.STATE_COMPLETED))
+                ) row(
                     icon = AuraIcons.Timer,
                     label = stringResource(R.string.set_as_ringtone),
                     onClick = {

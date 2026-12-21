@@ -14,18 +14,20 @@ import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * Which provider's lyrics LyricsHelper shows (row 1210, owner 2026-12-14: «QUIERO QUE LA PRIORIDAD SEA [lrc.red] Y LOS DEMÁS
- * DE RESPALDO, PERO LOS DE RESPALDO QUE SEAN PRIMERO LOS DE LETRA POR LETRA Y DE ALLÍ LOS DEMÁS»).
+ * DE RESPALDO, PERO LOS DE RESPALDO QUE SEAN PRIMERO LOS DE LETRA POR LETRA Y DE ALLÍ LOS DEMÁS»; row 1790, owner 2026-12-21:
+ * «de primero a SimpMusic y luego los demás de mejor a inferior»).
  *
- *  · The [Entry.priority] provider (lrc.red, only while it heads the order: [LyricsProviderRegistry.leadsWithPriority]) is
- *    ALWAYS awaited, up to its own per-provider timeout, whatever the backups hold, and wins at once with any timed lyrics,
- *    word- or line-timed. Its search + TTML requests can take ~5 s on mobile; a quicker backup must not beat it on timing,
- *    because the shown lyrics are saved for good.
+ *  · The [Entry.priority] providers (SimpMusic, then lrc.red, only while they head the order:
+ *    [LyricsProviderRegistry.leadsWithPriority]) are ALWAYS awaited, up to their own per-provider timeout, whatever the
+ *    backups hold; a priority provider wins at once with any timed lyrics, word- or line-timed, once every priority provider
+ *    ahead of it has answered (SimpMusic's timed lyrics beat lrc.red's). lrc.red's search + TTML requests can take ~5 s on
+ *    mobile; a quicker backup must not beat it on timing, because the shown lyrics are saved for good.
  *  · Only when it has nothing do the backups compete: word-timed beats line-timed, which beats plain text; the order breaks
  *    ties.
  *  · Answers are read as they COME, not in order, so a finished result is never lost behind a slow provider.
  *  · Among the backups the wait is bounded: one deadline, set at the first displayable answer and never extended; at the
- *    deadline the best answer already in counts; if lrc.red is still pending it is still awaited, and backups that answer
- *    meanwhile still count, so the result is out by lrc.red's own timeout at most. Before it, the search only
+ *    deadline the best answer already in counts; if a priority provider is still pending it is still awaited, and backups
+ *    that answer meanwhile still count, so the result is out by the priority providers' own timeout at most. Before it, the search only
  *    waits for a backup that could still beat what is held: with a word-timed result, a word-capable provider
  *    ([Entry.wordCapable]) ahead of it in the order; with a line-timed one, a word-capable provider or one ahead of it in the
  *    order; with plain text, any.
@@ -94,7 +96,7 @@ internal object LyricsProviderRace {
         fun best(): Int? = entries.indices.filter { kinds[it] != null }
             .maxWithOrNull(compareBy<Int> { rank(it) }.thenByDescending { it })
 
-        // A backup still running that could beat [best] (lrc.red as priority is handled apart: it is always awaited).
+        // A backup still running that could beat [best] (the priority providers are handled apart: they are always awaited).
         fun couldBeat(index: Int, best: Int): Boolean = when (kinds[best]) {
             Kind.WORD -> entries[index].wordCapable && index < best
             Kind.LINE -> entries[index].wordCapable || index < best
@@ -117,7 +119,8 @@ internal object LyricsProviderRace {
         try {
             search@ while (true) {
                 val best = best()
-                if (best != null && rank(best) == 3) {
+                // Row 1790: a priority answer wins only once every priority provider ahead of it has answered.
+                if (best != null && rank(best) == 3 && (0 until best).none { entries[it].priority && !answered[it] }) {
                     chosen = best
                     break@search
                 }
@@ -135,7 +138,7 @@ internal object LyricsProviderRace {
                     read(answers.receive())
                     continue@search
                 }
-                // lrc.red is awaited whatever the backups hold, bounded only by its own per-provider timeout.
+                // The priority providers are awaited whatever the backups hold, bounded only by their own per-provider timeout.
                 if (pending.any { entries[it].priority }) {
                     read(answers.receive())
                     continue@search

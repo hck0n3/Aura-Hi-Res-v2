@@ -354,7 +354,10 @@ object YouTube {
                             name = it.text,
                             id = it.navigationEndpoint?.browseEndpoint?.browseId
                         )
-                    }!!,
+                    }
+                    // Aura 2026-12-21 (registro31, MPREb_fB4pI3jFHAh): some albums come with an empty artist line; `!!` failed the
+                    // whole album into «Reintentar». No header artists, the songs still carry theirs.
+                    .orEmpty(),
                 year = response.contents.twoColumnBrowseResultsRenderer.tabs.firstOrNull()?.tabRenderer?.content?.sectionListRenderer?.contents?.firstOrNull()?.musicResponsiveHeaderRenderer?.subtitle?.runs?.lastOrNull()?.text?.toIntOrNull(),
                 thumbnail = response.contents.twoColumnBrowseResultsRenderer.tabs.firstOrNull()?.tabRenderer?.content?.sectionListRenderer?.contents?.firstOrNull()?.musicResponsiveHeaderRenderer?.thumbnail?.musicThumbnailRenderer?.thumbnail?.thumbnails?.lastOrNull()?.url!!,
                 explicit = false, // TODO: Extract explicit badge for albums from YouTube response
@@ -1704,6 +1707,12 @@ object YouTube {
         } else {
             null
         }
+    }
+
+    /** Owner 2026-12-21: the chapters of a long video (empty when it has none). A read only: nothing is written to the account. */
+    suspend fun chapters(videoId: String, durationSeconds: Int? = null): Result<List<com.music.innertube.models.VideoChapter>> = runCatching {
+        val response = innerTube.next(YouTubeClient.WEB, videoId, null, null, null, null, null)
+        com.music.innertube.models.VideoChapters.parse(Json.parseToJsonElement(response.bodyAsText()), durationSeconds)
     }
 
     suspend fun comments(videoId: String): Result<Pair<List<CommentThreadRenderer>, String?>> = runCatching {

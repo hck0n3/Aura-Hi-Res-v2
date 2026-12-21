@@ -449,25 +449,27 @@ Con `-Pnosub=true` la puerta se salta entera (`license/LicenseGate.kt:21-24`).
 
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
 |---|---|---|---|---|---|
-| «Verificando licencia…» | Carga a pantalla completa | `license/LicenseScreens.kt:253` | informativo | rara | primera ejecución, sin estado cacheado |
-| «Bienvenido» / «Tu prueba terminó» *(subtítulo)* | Activación | `license/LicenseScreens.kt:266` | informativo | rara | según sea `FIRST_RUN` o `DEMO_EXPIRED` |
-| «Prueba gratis 3 días, sin tarjeta y sin cobros automáticos. Después… una suscripción: mensual, trimestral, semestral o anual.» / «Tu demo de 3 días terminó. Para seguir usando Aura…» | Activación | `license/LicenseScreens.kt:270` / `:268` | informativo | rara | igual |
-| **«Ya me suscribí»** | Activación | `license/LicenseScreens.kt:273` | acción primaria | rara | siempre en esta pantalla |
-| **«Probar gratis (3 días)»** | Activación | `license/LicenseScreens.kt:274-277` | acción primaria | rara | **solo en `FIRST_RUN`** |
-| «Activar suscripción» + explicación | Alta de suscripción | `license/LicenseScreens.kt:356-357` | informativo | rara | siempre |
-| **Clave de licencia** *(campo, teclado en mayúsculas)* | Alta de suscripción | `license/LicenseScreens.kt:359-366` | acción primaria | rara | siempre |
-| **«Correo de la compra (opcional)»** *(campo, teclado de correo)* + «Con el mismo correo puedes usar la licencia en hasta 3 equipos.» (fila 530) | Alta de suscripción | `license/LicenseScreens.kt:383-390` | acción secundaria | rara | siempre |
-| **«Activar»** / «Verificando…» | Alta de suscripción | `license/LicenseScreens.kt:409-414` | acción primaria | rara | habilitado solo con la clave escrita |
-| Lista de planes: «Mensual: US$3.74 al mes + impuestos» / «Trimestral: US$10 cada 3 meses + impuestos (US$3.33 al mes)» / «Semestral: US$15 cada 6 meses + impuestos (US$2.50 al mes)» | Alta de suscripción | `license/LicenseScreens.kt:417` | informativo | rara | siempre |
-| «Anual: US$24 al año + impuestos (US$2 al mes, casi a mitad de precio)» *(destacado en turquesa)* | Alta de suscripción | `license/LicenseScreens.kt:427` | informativo | rara | siempre |
-| **«Suscribirme (eliges el plan al pagar)»** *(abre Gumroad en Chrome Custom Tab; el periodo se elige allí)* | Alta de suscripción | `license/LicenseScreens.kt:436` | acción primaria | rara | siempre |
-| «Se renueva sola según el plan que elijas, hasta que la canceles (en Gumroad o escribiendo a aurahires@gmail.com)… No hay reembolsos.» *(nota bajo el botón)* | Alta de suscripción | `license/LicenseScreens.kt:443` | informativo | rara | siempre |
-| **«Volver»** | Alta de suscripción | `license/LicenseScreens.kt:450` | navegación | rara | siempre |
-| «Licencia detectada, activando…» | Alta de suscripción | `license/LicenseScreens.kt:346` | informativo | rara | al volver a la app con una clave en el portapapeles |
-| Mensajes de error: cancelada/vencida, clave en otro equipo (sin correo) / máximo de equipos (con correo), correo que no es el de la compra, clave inválida, sin conexión | Alta de suscripción | `license/LicenseScreens.kt:308`, `:313` / `:316`, `:321`, `:325`, `:329` | informativo | rara | según el resultado |
-| «Suscripción vencida» + «Tu suscripción no está activa. Renuévala para seguir usando Aura…» (`:463`) + **«Renovar en Gumroad»** + **«Ya pagué, reintentar»** | Renovación | `license/LicenseScreens.kt:462`, `:469`, `:471-484` | acción primaria | rara | solo `SUBSCRIPTION_EXPIRED` |
-| «Conéctate a internet» + **«Reintentar»** | Sin conexión | `license/LicenseScreens.kt:491-494` | acción primaria | rara | solo `NEEDS_CONNECTION` |
-| «Suscripción en otro equipo» + explicación (un equipo sin correo, hasta 3 con el correo de la compra) + **«Escribir el correo de la compra»** + **«Reintentar»** + **«Suscribirme (mensual, trimestral, semestral o anual: US$24 al año, renovación automática)»** | Equipo bloqueado | `license/LicenseScreens.kt:502-505`, `:507`, `:509`, `:511-516` | acción primaria | rara | solo `DEVICE_BLOCKED` |
+| «Verificando licencia…» | Carga a pantalla completa | `license/LicenseScreens.kt:255` | informativo | rara | primera ejecución, sin estado cacheado |
+| «Bienvenido» / «Tu prueba terminó» *(subtítulo)* | Activación | `license/LicenseScreens.kt:269` | informativo | rara | según sea `FIRST_RUN` o `DEMO_EXPIRED` |
+| «Prueba gratis 3 días, sin tarjeta y sin cobros automáticos. Después… una suscripción: mensual, trimestral, semestral o anual.» / «Tu demo de 3 días terminó. Para seguir usando Aura…» | Activación | `license/LicenseScreens.kt:273` / `:271` | informativo | rara | igual |
+| **«Suscribirme (eliges el plan al pagar)»** *(dueño 2026-12-21: abre directamente el checkout de Gumroad, `?wanted=true`, con la pantalla de clave debajo para activar la licencia al volver)* | Activación | `license/LicenseScreens.kt:277` | acción primaria | rara | siempre en esta pantalla |
+| «Mensual US$3.74, trimestral US$10, semestral US$15 o anual US$24 (el mejor precio), + impuestos. El plan se cambia al pagar con «Edit». Se renueva sola hasta que la canceles. No hay reembolsos.» *(dueño 2026-12-21: precios y condiciones antes de pagar, ya que el botón salta la pantalla de planes)* | Activación | `license/LicenseScreens.kt:280-288` | informativo | rara | siempre en esta pantalla |
+| **«Ya me suscribí»** *(ahora botón secundario, debajo de «Suscribirme»)* | Activación | `license/LicenseScreens.kt:290` | acción secundaria | rara | siempre en esta pantalla |
+| **«Probar gratis (3 días)»** | Activación | `license/LicenseScreens.kt:291-294` | acción primaria | rara | **solo en `FIRST_RUN`** |
+| «Activar suscripción» + explicación | Alta de suscripción | `license/LicenseScreens.kt:382-383` | informativo | rara | siempre |
+| **Clave de licencia** *(campo, teclado en mayúsculas)* | Alta de suscripción | `license/LicenseScreens.kt:385-392` | acción primaria | rara | siempre |
+| **«Correo de la compra (opcional)»** *(campo, teclado de correo)* + «Con el mismo correo puedes usar la licencia en hasta 3 equipos.» (fila 530) | Alta de suscripción | `license/LicenseScreens.kt:409-416` | acción secundaria | rara | siempre |
+| **«Activar»** / «Verificando…» | Alta de suscripción | `license/LicenseScreens.kt:435-440` | acción primaria | rara | habilitado solo con la clave escrita |
+| Lista de planes: «Mensual: US$3.74 al mes + impuestos» / «Trimestral: US$10 cada 3 meses + impuestos (US$3.33 al mes)» / «Semestral: US$15 cada 6 meses + impuestos (US$2.50 al mes)» | Alta de suscripción | `license/LicenseScreens.kt:443` | informativo | rara | siempre |
+| «Anual: US$24 al año + impuestos (US$2 al mes, casi a mitad de precio)» *(destacado en turquesa)* | Alta de suscripción | `license/LicenseScreens.kt:453` | informativo | rara | siempre |
+| **«Suscribirme (eliges el plan al pagar)»** *(abre Gumroad en Chrome Custom Tab; el periodo se elige allí)* | Alta de suscripción | `license/LicenseScreens.kt:462` | acción primaria | rara | siempre |
+| «Se renueva sola según el plan que elijas, hasta que la canceles (en Gumroad o escribiendo a aurahires@gmail.com)… No hay reembolsos.» *(nota bajo el botón)* | Alta de suscripción | `license/LicenseScreens.kt:469` | informativo | rara | siempre |
+| **«Volver»** | Alta de suscripción | `license/LicenseScreens.kt:476` | navegación | rara | siempre |
+| «Licencia detectada, activando…» | Alta de suscripción | `license/LicenseScreens.kt:372` | informativo | rara | al volver a la app con una clave en el portapapeles |
+| Mensajes de error: cancelada/vencida, clave en otro equipo (sin correo) / máximo de equipos (con correo), correo que no es el de la compra, clave inválida, sin conexión | Alta de suscripción | `license/LicenseScreens.kt:334`, `:339` / `:342`, `:347`, `:351`, `:355` | informativo | rara | según el resultado |
+| «Suscripción vencida» + «Tu suscripción no está activa. Renuévala para seguir usando Aura…» (`:489`) + **«Renovar en Gumroad»** + **«Ya pagué, reintentar»** | Renovación | `license/LicenseScreens.kt:488`, `:495`, `:497-510` | acción primaria | rara | solo `SUBSCRIPTION_EXPIRED` |
+| «Conéctate a internet» + **«Reintentar»** | Sin conexión | `license/LicenseScreens.kt:517-520` | acción primaria | rara | solo `NEEDS_CONNECTION` |
+| «Suscripción en otro equipo» + explicación (un equipo sin correo, hasta 3 con el correo de la compra) + **«Escribir el correo de la compra»** + **«Reintentar»** + **«Suscribirme (mensual, trimestral, semestral o anual: US$24 al año, renovación automática)»** | Equipo bloqueado | `license/LicenseScreens.kt:528-531`, `:533`, `:535`, `:537-542` | acción primaria | rara | solo `DEVICE_BLOCKED` |
 
 ## 1.12 Bienvenida nueva (fila 871): Términos → Permisos → Licencia/demo → «Conecta tu música» → Listo
 
@@ -843,6 +845,7 @@ La barra tiene **cuatro implementaciones distintas** según el ajuste de estilo.
 | (Interfaz nueva, ventana ancha) Cápsula con liquid glass y reproductor dividido en dos tarjetas | Cápsula de abajo + panel derecho | `app/.../ui/newui/AuraShell.kt` (`AuraWideNavCapsule`, `liquidGlassInteractive`) · `AuraWideChrome.kt` (`AuraSplitCardsFrame`) | informativo | constante | **2026-10-15 (betas 6-9):** la cápsula usa el MISMO liquid glass que la píldora del minirreproductor (mismo interruptor `interactive && globalEnabled && isGlassSupported()`, mismos respaldos). Con el reproductor dividido abierto, la pantalla de la izquierda y el reproductor se ven como dos tarjetas de 22 dp con 10 dp de hueco (capa sin medidas ni toques). Nada se quitó. **2026-12-14 (fila 1296, «Opción 2»):** con el diseño nuevo (fondo profundo), en el plegable abierto y en la tableta, al abrirse el dividido las dos tarjetas se oscurecen hacia un mismo oscuro (la página conserva su color y el reproductor el de la canción), el hueco y el borde de la ventana pasan a casi negro (#07080A) y cada tarjeta lleva un borde fino de 1 dp. Solo cambia el color: mismas tarjetas, mismos controles, ningún texto nuevo, nada oculto ni quitado; teléfono, TV, coche, reproductor a pantalla completa, AMOLED y Fondo propio sin cambios. |
 | (Interfaz nueva, ventana ancha) El reproductor dividido NO se minimiza al navegar | Barra de abajo, «Ir al álbum», «Ir al artista», Ajustes, Ecualizador, Sonido, podcast, búsqueda rápida | `ui/component/BottomSheet.kt` (`keepOpenWhenNavigating`, `collapseAfterNavigate`, `splitBackHandler`) | navegación | constante | **2026-10-15 (beta 8):** abrir cualquiera de esos destinos con el panel dividido abierto lo muestra en la pantalla de la IZQUIERDA y deja el reproductor; solo el chevron (minimizar) y el Modo ambiente lo cierran. «Atrás» saca primero la pantalla de la izquierda. En móvil y en pantalla completa, igual que siempre. |
 | Inicio · Novedades · Biblioteca · Buscar (cualquier ventana, interfaz nueva) | Barra de abajo | `MainActivity.kt` (`onNavItemClick`, `goHomeAlways`, `navigateToTab`) | navegación | constante | **2026-10-15 (beta 8):** Inicio ya llega SIEMPRE a Inicio (antes `navigateAsTab` restauraba la pila que se acababa de dejar si Inicio no era el destino inicial del grafo). Las demás pestañas que ya están en la pila aterrizan en su raíz. |
+| **Punto en la pestaña Novedades** *(NUEVO 2026-12-21, orden del dueño)* — un punto de color en el icono cuando el radar encontró estrenos después de la última visita a Novedades y aún no se han visto; se quita al abrir Novedades | Barra de abajo, cápsula ancha y barra plegada (las dos apariencias) | `ui/newui/AuraNovedadesDot.kt` (`rememberNovedadesDot`, `auraNavDot`), `releaseradar/NovedadesDot.kt` | informativo | ocasional | solo con estrenos nuevos sin ver, nunca en la pestaña abierta ni para el invitado |
 | Botones de la cabecera (reconocer, escuchar juntos, historial, sin conexión, cuenta) | Cabecera de Inicio, Buscar y Novedades | `AuraContent.kt` `AuraCollapsibleHeader` | botón chevrón que muestra/oculta la fila | **2026-10-15 (beta 10):** ocultos por defecto tras UN botón (orden del dueño: estorbaban al título); NO se quitó ninguno — la fila sale al pulsarlo. El saludo va debajo del nombre. |
 | Tasa de refresco | Automática (Ajustes > Apariencia > alta tasa de refresco) | `RefreshRatePlanning`, `MainActivity.applyPreferredRefreshRate` | conmutador existente | **2026-10-15 (beta 10):** máxima del panel en frío; 90 Hz con calor moderado; 60 Hz con calor severo o ahorro de batería; se reajusta al cambiar el panel. **2026-11-26 (fila 899, beta16):** la tasa alta solo mientras se toca, se desplaza o se pulsan teclas/mando (y 3 s después); en reposo 60 Hz o el modo más bajo ≥ 60 del panel, sin cambio de modo que apague la imagen. Sigue alta mientras hay un diálogo, una hoja o un menú abiertos, con el teclado en pantalla, con un vídeo sonando y (fila 1096) mientras una lista sigue deslizándose sola tras soltar el dedo; por debajo de Android 12 no baja nunca. Con el interruptor apagado, 60 Hz siempre (sin cambio). **2026-12-12 (fila 1097):** el Modo alto rendimiento ya no fija 60 Hz en teléfonos y tabletas (antes lo hacía sin decirlo); en TV y auto sigue en 60 Hz. Nada se quita ni se oculta. **2026-12-16 (fila 1381, orden del dueño):** ya no baja a 60 Hz en reposo: mientras Aura está en pantalla pide siempre el modo más alto del panel (con los mismos techos de calor y ahorro de batería); el propio panel baja solo cuando nada se mueve. Con el interruptor apagado, 60 Hz como siempre. |
 | Modo alto rendimiento («ultra rendimiento») | Ajustes > Rendimiento; se enciende solo en gama baja | `utils/LeanMode.kt` · `HighPerformanceModeKey` | conmutador | constante | **2026-10-15 (beta 10):** además de lo que ya recortaba, ahora: cambio de pantalla sin animación; sin desenfoque en héroes de álbum/artista/lista ni en el fondo del reproductor y la cola; sin transición compartida de portada; portadas de menor resolución (384/800) y sin fundido; letras refrescadas a 8 Hz; marquesina e indicador «sonando» quietos; SponsorBlock apagado; buffer de audio de 60 s; Inicio sin descargar los carruseles ocultos. Con el modo apagado, todo igual que antes. |
@@ -984,6 +987,7 @@ distintos para la misma función.)*
 | Reproducción automática *(título)* | Cola > Siguiente > pie | `ui/player/Queue.kt:1498` | informativo | constante | solo si no eres invitado o hay automix |
 | Interruptor de reproducción automática | Cola > Siguiente > pie | `ui/player/Queue.kt:1505-1513` | conmutador | ocasional | solo si no eres invitado. **Es la MISMA preferencia que Ajustes → «Cargar más canciones automáticamente»** |
 | Chips de orientación del autoplay *(etiquetas dinámicas del servicio)* | Cola > Siguiente > pie | `ui/player/Queue.kt:1523-1530` | conmutador / filtro | ocasional | solo si no eres invitado, autoplay ON y hay chips |
+| **«Siguiendo: …»** *(chip con menú: estilo detectado, parecidos, cualquier estilo, «Es cristiana» / «No es cristiana», *(nuevo, fila 1730)* «Cambiar la cola a cristiana» y «Cambiar la cola a secular», y «Cambiar a» cualquier estilo)* | Cola > Siguiente > pie | `ui/newui/AuraStyleFollow.kt` (`AuraStyleFollowRow`), llamado desde `ui/newui/AuraQueue.kt` | conmutador | ocasional | solo si no eres invitado y la cola sigue un estilo o lo está detectando |
 | *(Interfaz nueva, fila 1690)* **«Momento: Ejercicio / Concentración / Fiesta / Relax»** *(chip con menú, igual que «Siguiendo: …»)* | Cola > Siguiente > pie, justo debajo de «Siguiendo: …» | `ui/newui/AuraMomentFollow.kt` (`AuraMomentRow`), llamado desde `ui/newui/AuraQueue.kt` | conmutador | ocasional | solo si no eres invitado y hay un momento activo (detectado por el ritmo de lo que oyes y saltas, o elegido). Menú: los cuatro momentos y «Quitar» (sin momento ni detección el resto de la sesión). Sin interruptor en Ajustes: la detección siempre está activa |
 | *(Interfaz nueva, fila 1219)* **«Conocidas · Equilibrado · Descubrir»** *(chips)* | Cola > Siguiente > pie, entre «Siguiendo: …» y los chips de orientación | `ui/newui/AuraQueue.kt:1177` (preferencia `SmartQueueFocusKey`, por defecto Equilibrado) | conmutador | ocasional | solo si no eres invitado. Solo cambia el ORDEN de lo que añade la cola inteligente (artistas que ya escuchas antes / después); no filtra |
 | «Las canciones relacionadas aparecerán aquí cuando la reproducción automática las cargue» | Cola > Relacionados (vacío) | `ui/player/Queue.kt:1227` | informativo | ocasional | solo si el automix está vacío |
@@ -1681,6 +1685,8 @@ Sustituye el cuerpo entero del Inicio cuando el modo sin conexión está activo.
 | **«Aún no tienes canciones descargadas…»** — sin botón de acción | Inicio sin conexión > vacío | `ui/screens/OfflineHome.kt:88-95` | informativo | rara | sin descargas |
 | **Renglón Apple** de canción → reproducir la cola «Descargas» | Inicio sin conexión | `ui/screens/OfflineHome.kt:104-155` (fila `AuraSongRow` dentro de `AuraAppleListRowFrame`; misma estética que Local — petición del dueño, v2.0.16) | acción primaria | constante | con descargas |
 | Fila *(pulsación larga)* → menú de canción; **⋯** | Inicio sin conexión | `ui/screens/OfflineHome.kt:135-153` | acción secundaria | diaria | igual |
+| **Portada** con la carátula de una canción disponible y **«Sigue disfrutando de tu música sin conexión»** — NUEVO 2026-12-21, orden del dueño | Inicio sin conexión, bajo el título | `ui/screens/OfflineHome.kt` `OfflinePortada` | informativo | constante | solo con algo que suene sin conexión; se oculta al buscar o al abrir un artista |
+| Baldosa **«Canciones que me gustan»** (reproduce las que suenan sin red) y sección del mismo nombre — NUEVO 2026-12-21 (dueño: «favoritos no funciona cuando no hay conexión»: sin conexión Inicio y Biblioteca son esta pantalla y no había entrada a los favoritos) | Inicio y Biblioteca sin conexión | `ui/screens/OfflineHome.kt` (`likedOffline`, `section("liked"…)`) | acción primaria | diaria | solo si alguna canción con me gusta suena sin conexión |
 
 ---
 
@@ -1985,6 +1991,7 @@ del resumen es la de delante (nunca tapan otra página) y, al volver a ella, sig
 | **«How it Works»** + 3 pasos *(hardcoded, en inglés)* | Juntos > ayuda | `ui/screens/ListenTogetherScreen.kt:444-464` | informativo | rara | solo fuera de sala |
 | Diálogo **Administrar usuario**: **Expulsar** / **Bloquear permanentemente** / **Transferir propiedad** / **Cancelar** | Juntos > diálogo | `ui/screens/ListenTogetherScreen.kt:1399-1523` | destructiva | ocasional | ⚠️ **las tres acciones destructivas se ejecutan a un solo toque, sin confirmación** |
 | Diálogo **«¿Unirte a la sala X?»** + **Unirme** / **Cancelar** (fila 804, decisión H9) — al abrir un enlace de invitación (`echomusic://listen?code=…` o el enlace https de la sala) ya no entra solo: pregunta antes. El enlace solo lleva el código, así que el diálogo no puede nombrar al anfitrión. Atrás o tocar fuera = Cancelar | Cualquier pantalla > diálogo | `MainActivity.kt` (`pendingListenInvite`, diálogo junto a `OpenLinksDefaultPrompt`) | acción primaria | rara | solo al abrir un enlace de invitación |
+| Diálogo **«¿Sigues escuchando?»** + **Sí, sigo escuchando** / **No** (dueño 2026-12-21) — tras 3 horas de reproducción continua (sin pausas, saltos ni búsquedas del usuario; no en una sala de «Escuchar juntos») la música se pausa y sale la pregunta, en la app como diálogo y fuera de ella como notificación con el botón **Sí, sigo escuchando**; «Sí» sigue sonando y la cuenta vuelve a empezar; «No», tocar fuera o un minuto sin respuesta la dejan detenida. Darle a reproducir desde cualquier sitio también responde | Cualquier pantalla > diálogo (también en modo TV) · notificación | `MainActivity.kt` (`stillListeningAsk`, junto al de «¿Emparejar…?») · `playback/MusicService.kt` | acción primaria | rara | solo tras 3 h seguidas sonando |
 
 > **Escuchar juntos «B · Entrada y tarjeta grande» (fila 1117, dueño 2026-12-12) — solo en el teléfono con el diseño nuevo**
 > (`rememberAuraSearchDialPhone()`, la misma puerta que Buscar y Sin conexión; tableta, ventana ancha, TV, coche y diseño
@@ -2323,6 +2330,9 @@ viven dentro de `LibraryScreen` y se cambian con los chips de filtro.
 | Actualizando… (solo icono; es el cD del botón refrescar) | Novedades > acciones | app/src/main/kotlin/com/music/echo/ui/screens/library/ReleaseRadarScreen.kt:87-101 (cD :99) | acción secundaria | ocasional | siempre; lanza `ReleaseRadarWorker.runNow` + Toast |
 | Aún no hay novedades | Novedades > estado vacío | app/src/main/kotlin/com/music/echo/ui/screens/library/ReleaseRadarScreen.kt:117-120 | informativo | ocasional | solo si `releases.isEmpty()` — sin botón |
 | Estás al día (2026-11-23, fila 674) | Novedades > estado vacío (esta pantalla y la pestaña Novedades, `AuraNovedadesScreen`) | `ReleaseRadarScreen.kt` (`caughtUp`), `ui/newui/AuraNovedadesScreen.kt` (`radarCaughtUp`) | informativo | ocasional | en lugar de «Aún no hay novedades» cuando el radar ya tuvo estrenos y todos están vistos y escuchados o pasaron de 60 días; la pestaña conserva «Reintentar» |
+| **«Próximamente»: cuenta atrás** *(NUEVO 2026-12-21)* — la etiqueta dice «Mañana · 22 dic» o «En N días · 26 dic» (antes «Próximamente · fecha») | Novedades > tarjeta y fila de «Próximamente» (móvil y TV) | `ui/newui/AuraNovedadesScreen.kt` (`upcomingStatusLabel`) | informativo | ocasional | mientras el día no llegó |
+| **«Su último estreno: X»** *(NUEVO 2026-12-21)* — bajo una tarjeta de «Próximamente», el último estreno ya publicado de ese artista; tocarlo abre su álbum | Novedades > tarjeta y fila de «Próximamente» (móvil) | `ui/newui/AuraNovedadesScreen.kt` (`UpcomingLatestLink`), `NovedadesShelves.latestBefore` | navegación | ocasional | solo si el radar tiene un estreno con fecha exacta de ese artista anterior al día de la tarjeta |
+| **Aviso «X ya está en tu Biblioteca»** *(NUEVO 2026-12-21)* — notificación cuando «Guardar al estrenarse» guardó el álbum; tocarla abre ese álbum (varios: Biblioteca). La notificación «Nuevo de…» ahora abre la pestaña Novedades | Notificación del sistema | `releaseradar/ReleaseAlertWorker.kt` (`recordSaved`, `announceSaved`), `MainActivity.kt` (`ACTION_OPEN_ROUTE`) | informativo + navegación | rara | con permiso de notificaciones, fuera de 22:00–9:00 |
 | Fila de estreno → `album/{playId}` | Novedades > lista | app/src/main/kotlin/com/music/echo/ui/screens/library/ReleaseRadarScreen.kt:128-141 (nav :137-139) | navegación | diaria | la fila es clicable siempre, pero solo navega si `playId` no está en blanco |
 | Título + "Tipo · Artista · Año" — el tipo (Sencillo/EP/Álbum) es el MISMO texto que las tarjetas de Novedades (`novedadesTypeLabel(auraContentKind(…))` con `NovedadesShelves.typeHint(item.type)`, filas 653/710/773); es la pantalla a la que lleva la notificación del radar | Novedades > fila | app/src/main/kotlin/com/music/echo/ui/screens/library/ReleaseRadarScreen.kt (`typeLabel`) | informativo | constante | siempre |
 | Reproducir (solo icono) — reproduce el estreno completo | Novedades > fila | app/src/main/kotlin/com/music/echo/ui/screens/library/ReleaseRadarScreen.kt:176-204 (cD :202) | acción primaria | diaria | solo si `item.playId.isNotBlank()` |
@@ -2974,12 +2984,12 @@ Archivo: `app/src/main/kotlin/com/music/echo/license/LicenseScreens.kt` (invocad
 
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
 |---|---|---|---|---|---|
-| Clave de licencia (campo de texto) (hardcoded) | Ajustes > Suscripción Pro | LicenseScreens.kt:359 | acción secundaria | rara | siempre (dentro de la sub-pantalla) |
-| Correo de la compra (opcional) (campo de texto) (hardcoded, fila 530) | Ajustes > Suscripción Pro | LicenseScreens.kt:383 | acción secundaria | rara | siempre (dentro de la sub-pantalla) |
-| Activar / «Verificando…» (hardcoded) | Ajustes > Suscripción Pro | LicenseScreens.kt:409 | acción primaria | rara | habilitado solo si `!loading && key.isNotBlank()` |
-| Lista de los 4 planes (anual destacado) + Suscribirme (eliges el plan al pagar) (hardcoded) | Ajustes > Suscripción Pro | LicenseScreens.kt:417-436 | acción primaria | rara | siempre |
-| Volver (hardcoded) | Ajustes > Suscripción Pro | LicenseScreens.kt:450 | navegación | rara | siempre |
-| Autodetección de clave desde el portapapeles al volver a la app | Ajustes > Suscripción Pro | LicenseScreens.kt:338-353 | acción automática (informativo) | rara | ON_RESUME y clave detectada distinta a la ya probada |
+| Clave de licencia (campo de texto) (hardcoded) | Ajustes > Suscripción Pro | LicenseScreens.kt:385 | acción secundaria | rara | siempre (dentro de la sub-pantalla) |
+| Correo de la compra (opcional) (campo de texto) (hardcoded, fila 530) | Ajustes > Suscripción Pro | LicenseScreens.kt:409 | acción secundaria | rara | siempre (dentro de la sub-pantalla) |
+| Activar / «Verificando…» (hardcoded) | Ajustes > Suscripción Pro | LicenseScreens.kt:435 | acción primaria | rara | habilitado solo si `!loading && key.isNotBlank()` |
+| Lista de los 4 planes (anual destacado) + Suscribirme (eliges el plan al pagar) (hardcoded) | Ajustes > Suscripción Pro | LicenseScreens.kt:443-462 | acción primaria | rara | siempre |
+| Volver (hardcoded) | Ajustes > Suscripción Pro | LicenseScreens.kt:476 | navegación | rara | siempre |
+| Autodetección de clave desde el portapapeles al volver a la app | Ajustes > Suscripción Pro | LicenseScreens.kt:364-379 | acción automática (informativo) | rara | ON_RESUME y clave detectada distinta a la ya probada |
 
 ---
 
@@ -7787,3 +7797,66 @@ abre la fila «Pedir música» de Inicio B (fila 1123).
 |---|---|---|
 | **Resumen semanal** — desc. «Un aviso el domingo por la tarde con tus horas de música y tus artistas de la semana. Aura necesita permiso para enviar notificaciones.» (nuevo) | Ajustes > Contenido, tras «Avisos de lanzamientos» (`ContentSettings.kt`, `WeeklySummaryKey`); también en la búsqueda de Ajustes | Conmutador, encendido por defecto. Apagado: no sale el aviso. **Quitado por orden del dueño (2026-12-18: «que no haya interruptores, que siempre esté activado»):** el aviso sigue funcionando siempre; solo lo para el permiso de notificaciones de Android. |
 | Notificación **«Tu semana en Aura»** — «12 h · Romeo Santos, Aventura…» (las horas, o los minutos por debajo de una hora, y los dos artistas más escuchados; «…» si hubo más) | Notificaciones del sistema, canal nuevo «Resumen semanal» (`stats/WeeklySummaryWorker.kt`) | Una a la semana, el domingo por la tarde (nunca de 22:00 a 9:00), con los últimos 7 días de tu historial en el móvil (lo mismo que Estadísticas al abrirse). Tocarla abre Estadísticas. No sale con menos de 10 escuchas en la semana, en modo invitado ni sin permiso de notificaciones (no lo pide). |
+
+## Anexo 2026-12-21: «Carpetas» en Local — orden del dueño (no se quitó ni se ocultó nada)
+
+- **Botón «Carpetas»** (icono de carpeta) en la barra de Local, antes de «Ajustes», en las dos barras (la de la pantalla propia y la fila dentro de Biblioteca). Abre la ruta `local_folders`.
+- **Pantalla «Carpetas»** (`ui/screens/library/LocalFoldersScreen.kt`): barra con ‹ Atrás (sube una carpeta; en lo más alto vuelve a Local) y el nombre de la carpeta; la ruta «Music › Rock» debajo; botón **«Reproducir»** (toda la carpeta y lo que tiene dentro); las subcarpetas con su número de canciones; las canciones que están justo en esa carpeta (tocar = reproducir la carpeta desde ella; mantener o ⋯ = el menú de la canción de siempre). El Atrás del sistema también sube una carpeta. Sin canciones: «Aún no hay carpetas con canciones. Escanea tu dispositivo desde Local.»
+
+## Anexo 2026-12-21: capítulos en el reproductor — orden del dueño (no se quitó ni se ocultó nada)
+
+- **Línea del capítulo** (icono de lista + «Nombre del capítulo · 3/12») justo encima de la barra de progreso del reproductor Aura. Solo sale en canciones del catálogo de 10 min o más que traen capítulos en YouTube; en las demás no ocupa sitio. Se pregunta una vez por canción.
+- Al tocarla, ventana **«Capítulos»** con cada capítulo (minuto de inicio y nombre, el que suena en negrita); tocar uno salta a él (no como invitado de Escuchar juntos). «Aceptar» la cierra.
+
+## Anexo 2026-12-21: letra sincronizada en la pantalla de bloqueo — orden del dueño (no se quitó ni se ocultó nada)
+
+- **Ajustes ▸ Apariencia ▸ Letra: «Letra en la pantalla de bloqueo»** (interruptor, apagado de fábrica), tras «Efecto de brillo». Al encenderlo sin el permiso «Mostrar sobre otras apps», abre el ajuste de Android para darlo; mientras falte, la descripción lo dice y tocar la fila vuelve a abrirlo.
+- **Ajustes ▸ Apariencia ▸ Letra: «Línea de la letra en la notificación»** (interruptor, apagado de fábrica), tras «Letra en la pantalla de bloqueo». Con la pantalla encendida y una canción con letra sincronizada, la línea que suena ocupa el lugar del artista en la notificación y en los controles del bloqueo; apagado o sin letra sincronizada, todo sigue igual.
+- **Pantalla de letra sobre el bloqueo** (`lockscreen/LockScreenLyricsActivity.kt`): se prepara al apagarse la pantalla si suena música con letra sincronizada; al encenderla se ve sobre el bloqueo: portada atenuada de fondo, título y artista, la línea que suena grande y en blanco con la anterior y las dos siguientes atenuadas, Anterior / Reproducir-Pausar / Siguiente y «Desbloquear». Se cierra sola al desbloquear el móvil. Si la canción siguiente no tiene letra sincronizada: «Esta canción no tiene letra sincronizada».
+## Anexo 2026-12-21 — «que cada menú en cada pantalla tenga lógica» (dueño)
+
+Opciones que ya no se ofrecen donde no podían funcionar. Ninguna desaparece para las canciones de YouTube; solo dejan de
+salir para los elementos sin id de YouTube (un archivo del móvil, un episodio de podcast y, donde se indica, una canción de
+la nube), donde fallaban siempre o no hacían nada.
+
+| Opción | Menú | Ahora se oculta para | Por qué |
+|---|---|---|---|
+| Compartir (en vídeo exportado / archivo del móvil) | reproductor, menú «Más», menús de canción, canción online y cola | — (se mantiene) | ya no abre «enlace · MP3 · vídeo»: manda el archivo de vídeo (o de audio, si es del móvil) directamente al menú de compartir del sistema (`shareSongFileDirectly`) |
+| Compartir (episodio de podcast) | reproductor, menú «Más», menús de canción y cola | — (se mantiene) | comparte la dirección del episodio en vez de un enlace de YouTube roto |
+| Iniciar radio | Canción > menú (`SongMenu`), Cola > menú de canción (`QueueMenu`) | archivo del móvil, nube, podcast | la radio de YouTube se pide por el id; la del reproductor sigue (busca por título) |
+| Descargar / Quitar descarga | `SongMenu`, `QueueMenu` | archivo del móvil, podcast | ya está en el móvil / no hay vídeo de YouTube que bajar (la nube sí descarga, fila 893) |
+| Volver a obtener | `SongMenu`, `QueueMenu`, menú «Más» del reproductor | archivo del móvil, podcast (y nube en el reproductor) | no hay nada que volver a pedir a YouTube; en el reproductor no hacía nada |
+| Compartir (grupo «Exportar», duplicado) / Exportar | `SongMenu` | archivo del móvil, podcast | el «Compartir» ya está en la rejilla de arriba; exportar pide el audio a YouTube |
+| Exportar | menú «Más» del reproductor | podcast | igual |
+| Establecer como tono de llamada | menú «Más» del reproductor, `SongMenu` | archivo del móvil, podcast, canción de la nube no descargada | el tono se recorta del audio de YouTube o de su descarga; para esos elementos fallaba siempre |
+| Exportar a MP3 · Borrar vídeo exportado | «Vídeos exportados» > menú de canción | vídeos del propio móvil (los que añade el escaneo) | no hay audio de YouTube que exportar; borrar un vídeo personal no se podía (sin permiso) y el siguiente escaneo lo volvía a listar |
+| Descargar (menú ⋯ de la cabecera) | «Vídeos exportados» | siempre en esa lista | son archivos que ya están en el móvil; en las demás listas se saltan los archivos del móvil al descargar |
+
+## Anexo 2026-12-21: Ajustes ▸ Nube y Biblioteca ▸ Nube rediseñadas — orden del dueño (no se quitó ni se ocultó nada)
+
+Petición del dueño: «que todo el apartado de importación por nube sea estético y pro al estilo de Aura, no quiero nada básico».
+Mismas funciones, mismos textos y mismas acciones (mismos códigos `UI.CLOUD.*` / `UI.CLOUDLIB.*`); cambia cómo se dibujan.
+
+- **Ajustes ▸ Nube** (`CloudAccountsScreen.kt`): arriba, una tarjeta de portada con el degradado de Aura (turquesa → azul →
+  violeta), el disco con la nube, **«Tu música en la nube»**, el texto de siempre («Conecta tu OneDrive o tu Dropbox… nunca
+  sube, cambia ni borra nada») y tres etiquetas: **«Sin descargar» · «Suena al instante» · «Solo lectura»**. Los avisos
+  («no disponible», «Comprobando tus cuentas…», «Algo falló» + **Reintentar**) van en su propia tarjeta.
+- **«Cuentas»**: una tarjeta por servicio (OneDrive, Dropbox) con su nombre y su estado en una etiqueta de color
+  («Sin conectar», «Conectado» en verde, «No se pudo comprobar ahora», «Vuelve a conectar…» en rojo). Sin cuenta: la nota de
+  permisos de siempre y el botón degradado **«Conectar OneDrive / Dropbox»**. Conectada: la fila **«Elegir carpetas de
+  música»** con «Ninguna carpeta elegida» / «Carpetas elegidas: N» (antes era una fila aparte en un segundo grupo; ahora va
+  dentro de la tarjeta de su cuenta) y **«Desconectar»**. Permiso caducado: **Conectar** + **Desconectar**.
+- **Inicio de sesión** («Preparando…» + Cancelar, «Inicia sesión en la pestaña…» + **Abrir de nuevo** + Cancelar,
+  «Comprobando la cuenta…», «… conectado.», los avisos de fallo + Reintentar): los mismos, en una tarjeta.
+- **«Tu biblioteca en la nube»** (sustituye a la fila «Actualizar música de la nube», mismo índice y mismo código
+  `UI.CLOUD.INDEX_NOW`): **Canciones · Álbumes · Artistas · En tu nube** (lo que ocupa en la nube), el progreso en vivo de la
+  importación («Buscando tu música… N carpetas · N canciones», «Leyendo títulos y portadas: N de M» con barra, «Guardando tu
+  biblioteca…»), el resultado de siempre («N canciones en tu nube», «Algunas carpetas no se pudieron leer…», «Algo falló») o,
+  antes de la primera vez, «Importar no descarga nada…»; el botón **«Importar biblioteca»** (la primera vez) o **«Actualizar
+  música de la nube»**, y el nuevo **«Ver en Biblioteca»** (`UI.CLOUD.OPEN_LIBRARY`, abre Biblioteca ▸ Nube).
+- **Diálogo «Elegir carpetas de música»**: igual, con el icono de la nube junto a dónde estás y el de carpeta en cada fila.
+- **Biblioteca ▸ Nube** (`AuraCloudLibraryScreen.kt`): las dos tarjetas de arriba («Sincronizar» y «Nube (OneDrive y Dropbox)»)
+  pasan a ser UNA tarjeta con el degradado de Aura: los cuatro números, el estado o el progreso en vivo, el botón degradado
+  **«Sincronizar»** (solo con carpetas elegidas, como antes) y **«Nube (OneDrive y Dropbox)»** (abre Ajustes ▸ Nube, como
+  antes). Las canciones y los álbumes de la nube muestran ahora su portada (la que lleva el archivo, o la `cover.jpg` /
+  `folder.jpg` de su carpeta).

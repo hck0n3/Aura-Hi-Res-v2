@@ -48,7 +48,7 @@ constructor(
             .toEnum(PreferredLyricsProvider.YOULYPLUS)
         val preferredName = LyricsProviderRegistry.getProviderNameForEnum(preferredEnum)
         val defaultOrder = LyricsProviderRegistry.getDefaultProviderOrder()
-        // Row 1210: the owner's priority (lrc.red, then the word-synced providers) also with no saved order.
+        // Row 1210: the owner's priority (SimpMusic, lrc.red, then the word-synced providers; row 1790) also with no saved order.
         val migratedOrder = LyricsProviderRegistry.applyWordFirstPriority(listOf(preferredName) + defaultOrder.filter { it != preferredName })
         return migratedOrder.mapNotNull { LyricsProviderRegistry.getProviderByName(it) }
     }
@@ -105,8 +105,8 @@ constructor(
         // Structured concurrency (coroutineScope, NOT a detached SupervisorJob scope): every
         // provider is queried CONCURRENTLY so a slow/failing high-priority provider no longer
         // serially delays the rest (the old sequential loop paid each provider's timeout back
-        // to back). Which answer wins is LyricsProviderRace's rule (row 1210): lrc.red at the head
-        // of the order is awaited and wins with timed lyrics; otherwise word-timed beats line-timed
+        // to back). Which answer wins is LyricsProviderRace's rule (row 1210): SimpMusic and lrc.red at the head
+        // of the order are awaited and win with timed lyrics; otherwise word-timed beats line-timed
         // beats plain, the order breaks ties, and the lazy tail stays the last resort. Because the
         // race is structured (its own coroutineScope), a caller cancellation
         // (the user skipping to another song) cancels every in-flight provider fetch: no
@@ -165,7 +165,7 @@ constructor(
                 providers.size == 2 -> 1                       // only the last is a last resort
                 else -> providers.size - maxOf(2, trailingLastResort).coerceAtMost(providers.size - 1)
             }
-            // Row 1210 (review): which answer wins — lrc.red at the head of the order, awaited up to its own timeout and winning
+            // Row 1210 (review): which answer wins — SimpMusic then lrc.red at the head of the order (row 1790), awaited up to their own timeout and winning
             // at once with timed lyrics; then word-timed, line-timed and plain backups, read as they come and bounded among
             // themselves by one SYNCED_HUNT_MS deadline — lives in [LyricsProviderRace].
             val wordCapable = LyricsProviderRegistry.wordCapableProviders
@@ -314,7 +314,7 @@ constructor(
         /** Providers that, when they end the order, are only asked if everything ahead was empty (see the lazy tail). */
         internal val LAST_RESORT_PROVIDERS = setOf("Netease", "QQMusic", "Paxsenix", "Unison")
         // Among the backups, after the first non-blank result, the longest we keep hunting for a better one (word-timed, then
-        // line-timed: LyricsProviderRace) before showing the best already in; lrc.red at the head of the order is awaited up
+        // line-timed: LyricsProviderRace) before showing the best already in; the priority providers at the head of the order (SimpMusic, lrc.red) are awaited up
         // to PROVIDER_TIMEOUT_MS regardless. Short so a song still appears fast; long enough that a concurrent provider's
         // better result usually lands first.
         private const val SYNCED_HUNT_MS = 4_500L

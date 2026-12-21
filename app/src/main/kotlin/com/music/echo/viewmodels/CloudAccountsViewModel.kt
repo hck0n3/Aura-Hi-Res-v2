@@ -8,6 +8,7 @@ import iad1tya.echo.music.cloud.CloudEntry
 import iad1tya.echo.music.cloud.CloudFailure
 import iad1tya.echo.music.cloud.CloudIndexPolicy
 import iad1tya.echo.music.cloud.CloudLibraryIndexer
+import iad1tya.echo.music.cloud.CloudLibraryStats
 import iad1tya.echo.music.cloud.CloudLogLabel
 import iad1tya.echo.music.cloud.CloudLoginEvent
 import iad1tya.echo.music.cloud.CloudLoginMachine
@@ -72,10 +73,15 @@ class CloudAccountsViewModel @Inject constructor(
         val indexing: Boolean = false,
         val indexResult: IndexResult? = null,
         val indexFailed: Boolean = false,
+        /** Owner 2026-12-21: the cloud library's numbers, from the index on disk (no network). null while reading. */
+        val stats: CloudLibraryStats? = null,
     )
 
     private val _ui = MutableStateFlow(Ui())
     val ui: StateFlow<Ui> = _ui.asStateFlow()
+
+    /** Where a running import is (step, folders, songs, titles read): counts only. */
+    val progress: StateFlow<CloudLibraryIndexer.Progress?> = indexer.progress
 
     private var loginJob: Job? = null
 
@@ -89,8 +95,17 @@ class CloudAccountsViewModel @Inject constructor(
         viewModelScope.launch { loadFolders() }
         // An index that outlived an earlier visit to this page (or the automatic one) still shows as running.
         viewModelScope.launch {
-            indexer.running.collect { _ui.update { it.copy(indexing = indexBusy()) } }
+            indexer.running.collect { running ->
+                _ui.update { it.copy(indexing = indexBusy()) }
+                // The numbers follow every import, wherever it was started (a file read, no network).
+                if (!running) loadStats()
+            }
         }
+    }
+
+    private suspend fun loadStats() {
+        val stats = repository.libraryStats()
+        _ui.update { it.copy(stats = stats) }
     }
 
     private suspend fun loadFolders() {

@@ -534,9 +534,9 @@ internal fun auraYtTypeLabel(item: YTItem): String = auraTypeLabel(auraContentKi
 internal fun auraLooksLikeEp(item: AlbumItem): Boolean {
     val t = item.title.trim()
     val d = item.description.orEmpty()
-    return t.contains(Regex("""(?i)(^|[^\w])EP([^\w]|$)""")) ||
+    return t.contains(EP_TITLE_TOKEN) ||
         t.endsWith(" - EP", ignoreCase = true) ||
-        d.contains(Regex("""(?i)\bEP\b"""))
+        d.contains(EP_DESCRIPTION_WORD)
 }
 
 /** The subtitle the classic `YouTubeListItem` builds for each result type, plus a type prefix. */
@@ -1305,3 +1305,7 @@ internal fun Modifier.auraSearchSolidSegment(first: Boolean, last: Boolean, divi
             }
         }
 }
+
+// Owner 2026-12-21 (fluidity): compiled once, not on every item of every list or shelf.
+private val EP_TITLE_TOKEN = Regex("""(?i)(^|[^\w])EP([^\w]|$)""")
+private val EP_DESCRIPTION_WORD = Regex("""(?i)\bEP\b""")

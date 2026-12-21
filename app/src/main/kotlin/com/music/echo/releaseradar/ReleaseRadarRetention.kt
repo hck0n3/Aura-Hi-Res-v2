@@ -305,6 +305,21 @@ object ReleaseRadarRetention {
     }
 
     /**
+     * Owner 2026-12-21 (collaborations, review): [matches] without an album that names an artist of [followed]'s name on ANOTHER channel
+     * than [channelId] (a namesake's guest spot, row 1266) — unless it also names his channel. Without his channel (a Spotify follow
+     * alone), unchanged. Pure.
+     */
+    fun withoutNamesakes(matches: List<AlbumItem>, followed: String, channelId: String?): List<AlbumItem> {
+        if (channelId.isNullOrBlank()) return matches
+        val forms = artistForms(followed)
+        return matches.filter { item ->
+            val artists = item.artists.orEmpty()
+            artists.any { it.id == channelId } ||
+                artists.none { a -> !a.id.isNullOrBlank() && artistForms(a.name).any { it in forms } }
+        }
+    }
+
+    /**
      * Row 1215 (sixth review): whether a YouTube Music result is the release's own title, not one that only CONTAINS it («Amor de
      * Verano» for «Amor», «X Pt. 1» or «X (Remixes)» for «X»): the same [matchTitle], or the same title without a store suffix, an
      * explicit mark or a guest credit ([UpcomingDueCheck.creditlessTitleKey]: Apple's «Instagram (feat. Blessd & Wisin)» is «Instagram»).

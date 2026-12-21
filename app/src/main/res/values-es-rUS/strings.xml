@@ -283,6 +283,7 @@
     <string name="smart_mix_none">No hay sugerencias ahora mismo; se mezcla tu lista</string>
     <string name="smart_mix_too_few">Quedan muy pocas canciones por escuchar para sugerir; se mezcla tu lista</string>
     <string name="smart_mix_started">Mezcla inteligente: tu lista en aleatorio con canciones nuevas que encajan con ella. Las sugerencias van marcadas en la cola.</string>
+    <string name="smart_mix_all_heard">Mezcla inteligente: ya escuchaste toda la lista, así que suenan canciones nuevas que encajan con ella. Van marcadas en la cola.</string>
     <string name="weekly_discovery_title">Descubrimiento semanal</string>
     <string name="weekly_discovery_setting_desc">Una lista fijada en Inicio con unas 30 canciones que aún no conoces, renovada cada lunes. Necesita conexión; deja fuera lo que ya escuchaste, te gusta o guardaste.</string>
     <string name="weekly_discovery_refresh">Actualizar ahora</string>
@@ -295,6 +296,9 @@
     <string name="release_alert_title_one">Nuevo de %1$s</string>
     <string name="release_alert_title_two">Nuevo de %1$s y %2$s</string>
     <string name="release_alert_title_more">Nuevo de %1$s y %2$d más</string>
+    <string name="release_saved_title_one">«%1$s» ya está en tu Biblioteca</string>
+    <string name="release_saved_body_one">Ya salió · %1$s · guardado al estrenarse</string>
+    <string name="release_saved_title_more">%1$d estrenos que guardaste ya están en tu Biblioteca</string>
     <string name="weekly_summary_setting_title">Resumen semanal</string>
     <string name="weekly_summary_setting_desc">Un aviso el domingo por la tarde con tus horas de música y tus artistas de la semana. Aura necesita permiso para enviar notificaciones.</string>
     <string name="weekly_summary_title">Tu semana en Aura</string>

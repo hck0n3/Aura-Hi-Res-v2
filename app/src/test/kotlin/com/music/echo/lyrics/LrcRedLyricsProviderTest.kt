@@ -130,11 +130,12 @@ class LrcRedLyricsProviderTest {
     }
 
     // Row 1210 changed this pin by the owner's order («QUIERO QUE LA PRIORIDAD SEA EL NUEVO PROVEEDOR DE SIMPMUSIC»): lrc.red
-    // moved from right after the word-synced providers to first.
+    // moved from right after the word-synced providers to first. Owner 2026-12-21 («de primero a SimpMusic»): second, after SimpMusic.
     @Test
-    fun `lrc red is on by default, first`() {
+    fun `lrc red is on by default, right after SimpMusic`() {
         val order = LyricsProviderRegistry.getDefaultProviderOrder()
-        assertEquals(0, order.indexOf("LrcRed"))
+        assertEquals(1, order.indexOf("LrcRed"))
+        assertEquals(0, order.indexOf("SimpMusic"))
         assertTrue(order.indexOf("LrcRed") < order.indexOf("Kugou"))
         assertTrue(order.indexOf("LrcRed") < order.indexOf("YouTubeMusic"))
         assertEquals("lrc.red", LyricsProviderRegistry.getDisplayName("LrcRed"))
@@ -149,16 +150,17 @@ class LrcRedLyricsProviderTest {
         return asked.indexOf(name) in 0 until lazyFrom
     }
 
-    // Row 1210: lrc.red leads the default order, so it leads an order saved before it too (was: right after SimpMusic).
+    // Row 1210: lrc.red led the default order, so it led an order saved before it too. Owner 2026-12-21: SimpMusic leads now,
+    // so lrc.red goes right after it.
     @Test
-    fun `an order saved before lrc red puts it first and keeps it eager`() {
+    fun `an order saved before lrc red puts it right after SimpMusic and keeps it eager`() {
         // What the priority dialog writes: the enabled providers in the user's order, then the rest (disabled ones
         // and the ones it cannot drag). Spotify (off by default) and the subtitles are off; Aura Hi-Res is always on.
         val saved = "BetterLyrics,LrcLib,SimpMusic,YouLyPlus,Kugou,Limusic,Netease,QQMusic,Paxsenix,Unison," +
             "Spotify,YouTubeSubtitle,YouTubeMusic"
         val disabled = setOf("Spotify", "YouTubeSubtitle")
         val order = LyricsProviderRegistry.deserializeProviderOrder(saved) { it !in disabled }
-        assertEquals(0, order.indexOf("LrcRed"))
+        assertEquals(order.indexOf("SimpMusic") + 1, order.indexOf("LrcRed"))
         // The user's own order is otherwise untouched.
         assertEquals(saved.split(","), order.filter { it != "LrcRed" })
         assertTrue(isEagerInHelper(order, disabled, "LrcRed"))

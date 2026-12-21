@@ -49,6 +49,7 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -70,11 +71,13 @@ import iad1tya.echo.music.constants.AlbumCanvasEnabledKey
 import iad1tya.echo.music.constants.DataSaverEnabledKey
 import iad1tya.echo.music.db.entities.Song
 import iad1tya.echo.music.ui.player.CanvasArtworkPlayer
+import iad1tya.echo.music.ui.player.isVideoFrameCover
 import iad1tya.echo.music.ui.player.canvasStorefront
 import iad1tya.echo.music.ui.player.rememberCanvasAnimationEnabled
 import iad1tya.echo.music.ui.screens.rememberAlbumCanvas
 import iad1tya.echo.music.ui.screens.rememberSongCanvas
 import iad1tya.echo.music.ui.utils.resize
+import iad1tya.echo.music.ui.utils.resizePlayerCover
 import iad1tya.echo.music.ui.utils.tvFocusRestorer
 import iad1tya.echo.music.utils.rememberDeviceThrottle
 import iad1tya.echo.music.utils.rememberPerfGatedBoolean
@@ -449,6 +452,13 @@ private fun AuraTopPickCaption(
     }
 }
 
+/** The widest card in pixels (280 dp), at most 2048: what the covers of the row are asked for. */
+@Composable
+private fun auraTopPickCardPx(): Int = with(LocalDensity.current) { auraTopPickWidth(Dp.Infinity).roundToPx() }.coerceAtMost(2048)
+
+/** The video frames (their stored URL) whose maxresdefault YouTube does not have, for the app's run. */
+private val TopPickMissingFrames: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
 /**
  * A release's artwork as BitChord draws it: the cover whole as a square at the top, fading out over its last stretch into a
  * blurred copy of its foot that fills the bottom 42 %, toned down toward the caption. Row 1054: the foot is BitChord's
@@ -457,8 +467,45 @@ private fun AuraTopPickCaption(
 @Composable
 private fun AuraTopPickReleaseArt(url: String?, motion: (@Composable () -> Unit)? = null) {
     val context = LocalContext.current
+    val dataSaver by rememberPreference(key = DataSaverEnabledKey, defaultValue = false)
+    // Owner 2026-12-21 («las portadas en la máxima calidad»): the widest card's pixels at JPEG quality 95, not the 544 px list file
+    // stretched over it; a video's frame from its 1280×720 maxresdefault, down to hqdefault where YouTube has none.
+    val cardPx = auraTopPickCardPx()
+    // Remembered for the app's run, so a card scrolled back into view does not ask again for a frame YouTube does not have.
+    var frameMissing by remember(url) { mutableStateOf(url != null && url in TopPickMissingFrames) }
     // Row 1054: with no cover, the card is still BitChord's — black, the caption's wash, the clip if there is one — not bare.
-    val sharp = url?.let { if (iad1tya.echo.music.utils.LeanMode.isOn()) it.resize(320, 320) else it.resize(640, 640) }
+    val sharp = url?.let {
+        when {
+            iad1tya.echo.music.utils.LeanMode.isOn() -> it.resize(320, 320)
+            dataSaver -> it.resize(640, 640)
+            isVideoFrameCover(it) && !frameMissing ->
+                upgradeAuraYoutubeCover(it).substringBefore('?').replace(Regex("hqdefault\\.(jpg|webp)"), "maxresdefault.$1")
+            isVideoFrameCover(it) -> upgradeAuraYoutubeCover(it)
+            else -> it.resizePlayerCover(cardPx)
+        }
+    }
+    val sharpRequest = remember(sharp) {
+        sharp?.let { data ->
+            ImageRequest.Builder(context)
+                .data(data)
+                .listener(
+                    onError = { _, _ ->
+                        if (data.contains("maxresdefault")) {
+                            url?.let(TopPickMissingFrames::add)
+                            frameMissing = true
+                        }
+                    },
+                    // YouTube may answer a missing maxresdefault with a 120×90 grey placeholder instead of a 404 (Thumbnail.kt).
+                    onSuccess = { _, result ->
+                        if (data.contains("maxresdefault") && result.image.width < 400) {
+                            url?.let(TopPickMissingFrames::add)
+                            frameMissing = true
+                        }
+                    },
+                )
+                .build()
+        }
+    }
     // Review of row 1054: the foot is asked for only once the sharp cover has loaded, so it decodes the file the sharp one just
     // put in the disk cache (the same URL) instead of downloading the same cover a second time alongside it on a cold cache.
     var sharpLoaded by remember(sharp) { mutableStateOf(false) }
@@ -498,7 +545,7 @@ private fun AuraTopPickReleaseArt(url: String?, motion: (@Composable () -> Unit)
         ) {
             AsyncImage(
                 // The hero's decode sizes (lean mode, registry 395: 320 px).
-                model = sharp,
+                model = sharpRequest,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 onSuccess = { sharpLoaded = true },
@@ -623,6 +670,8 @@ private fun AuraTopPickStationCard(
 ) {
     val palette = StationPalettes[Math.floorMod(title.hashCode(), StationPalettes.size)]
     val covers = remember(songs) { songs.mapNotNull { it.song.thumbnailUrl }.distinct().take(3) }
+    val dataSaver by rememberPreference(key = DataSaverEnabledKey, defaultValue = false)
+    val circlePx = auraTopPickCardPx() * 2 / 3
     AuraTopPickFrame(seed = title, clickLabel = title, onClick = onClick, onLongClick = null, modifier = modifier) {
         BoxWithConstraints(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(palette.top, palette.bottom)))) {
             val w = maxWidth
@@ -638,7 +687,7 @@ private fun AuraTopPickStationCard(
                 val (cx, cy, d) = slot
                 val diameter = w * d
                 AsyncImage(
-                    model = url.resize(320, 320),
+                    model = if (dataSaver || iad1tya.echo.music.utils.LeanMode.isOn()) url.resize(320, 320) else url.resizePlayerCover(circlePx),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
@@ -780,7 +829,7 @@ private fun AuraTopPickExtraCard(
             val artist = extra.artist
             AuraTopPickFrame(seed = artist.name, clickLabel = artist.name, onClick = { onClick(artist.name) }, onLongClick = null, modifier = modifier) {
                 AsyncImage(
-                    model = auraTopPickCropped(artist.photo, 540, 720),
+                    model = auraTopPickCropped(artist.photo, auraTopPickCardPx(), auraTopPickCardPx() * 4 / 3),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),

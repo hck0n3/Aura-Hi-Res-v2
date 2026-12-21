@@ -44,17 +44,17 @@ class AuraCandidatesTest {
     }
 
     @Test
-    fun `half and half, and YouTube fills what Aura could not`() {
+    fun `Aura first, YouTube only fills after it, nothing of YouTube's cut before the gates`() {
+        // Owner 2026-12-21 («Aura primero, YouTube rellena»; was «Aura propone la mitad», 2026-12-20).
         val yt = (1..10).map { "y$it" }
-        val half = AuraCandidates.balance(yt, (1..5).map { "a$it" }) { it }
-        assertEquals(10, half.size)
-        assertEquals(5, half.count { it.startsWith("a") })
-        val few = AuraCandidates.balance(yt, listOf("a1")) { it }
-        assertEquals(10, few.size)
-        assertEquals(listOf("y1", "a1", "y2"), few.take(3))
+        val first = AuraCandidates.balance(yt, (1..5).map { "a$it" }) { it }
+        assertEquals(15, first.size)
+        assertEquals((1..5).map { "a$it" } + yt, first)
+        assertEquals(listOf("a1", "y1", "y2"), AuraCandidates.balance(yt, listOf("a1")) { it }.take(3))
+        assertEquals("one id once, Aura's place wins", listOf("y3", "y1", "y2"), AuraCandidates.balance(listOf("y1", "y2", "y3"), listOf("y3")) { it })
         assertEquals(yt, AuraCandidates.balance(yt, emptyList()) { it })
-        assertEquals(13, AuraCandidates.ownTarget(25))
-        assertEquals(24, AuraCandidates.ownTarget(50))
+        assertEquals("YouTube brought nothing: Aura's alone", listOf("a1", "a2"), AuraCandidates.balance(emptyList(), listOf("a1", "a2")) { it })
+        assertEquals(24, AuraCandidates.MAX_OWN_PER_BATCH)
         assertEquals(4, AuraCandidates.artistsFor(13))
     }
 
@@ -82,6 +82,15 @@ class AuraCandidatesTest {
         assertTrue("«Ahorro de datos» asks nothing new", own.contains("val network = !dataStore.get(iad1tya.echo.music.constants.DataSaverEnabledKey, false)"))
         assertTrue("no wait when the player is parked", radio.contains("wait = !resumeAfterSeed && !advanceIntoRadioRequested,"))
         assertTrue("unheard only", own.contains("!mi.isHeardForSmartQueue(queued)"))
+        // Owner 2026-12-21 («Aura primero» and «arregla todos los fallos»).
+        assertTrue("Aura proposes also when YouTube brought nothing", own.contains("    if (seeds.isEmpty()) return theirs\n"))
+        assertTrue("always a full batch of Aura's", own.contains("val target = AuraCandidates.MAX_OWN_PER_BATCH\n"))
+        assertTrue("seed batch woven also when empty", radio.contains("val sourceItems = if (!mixOwn) rawItems else withAuraOwnCandidates("))
+        assertTrue("page woven also when empty", service.contains("if (styleGateQueue && !shapedPage) {\n                        next = withAuraOwnCandidates("))
+        assertTrue("after an album or a list too", radio.contains("suspend fun tryContextRadio(): Boolean = runCatching {\n            // Owner 2026-12-21 («Aura primero, YouTube rellena»): after an album or a list too, Aura proposes first.\n            weaveOwn = true"))
+        assertTrue("never grows from a drifted filler", own.contains("val seeds = auraSeedArtists(seedArtists)"))
+        assertTrue("artists the gate would turn away are never searched", own.contains("if (offStyle.isNotEmpty()) related = related.filterNot { it in offStyle }"))
+        assertTrue("parked: songs already found for the other similar artists", own.contains("val perArtist = offered.map { artist ->"))
         val logs = Regex("Timber[^\\n]*").findAll(own).map { it.value }.toList()
         assertTrue("counts only in the log", logs.all { "%s" !in it.substringAfter("site=%s") })
     }

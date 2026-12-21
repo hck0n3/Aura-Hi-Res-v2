@@ -152,6 +152,33 @@ object NovedadesShelves {
     fun allShownAbove(original: DiscoveryRepository.GenreReleases?, shown: DiscoveryRepository.GenreReleases?): Boolean =
         original != null && (original.albums.isNotEmpty() || original.songs.isNotEmpty()) &&
             shown != null && shown.albums.isEmpty() && shown.songs.isEmpty()
+
+    /**
+     * Dueño 2026-12-21 («adelantos de ese disco»): para cada tarjeta de «Próximamente», el último estreno ya publicado de SU artista que
+     * enseña el radar ([radar]) y que salió antes del día de la tarjeta — lo que se puede escuchar mientras llega. Sin la lista de
+     * canciones del disco anunciado no se puede probar que sea de ese disco, así que la tarjeta lo dice como «su último estreno», nunca
+     * como «adelanto». Solo filas con fecha exacta (las de solo año de YouTube no dicen cuándo salieron) y nunca el propio disco.
+     */
+    fun latestBefore(
+        upcoming: List<iad1tya.echo.music.db.entities.UpcomingReleaseEntity>,
+        radar: List<iad1tya.echo.music.db.entities.ReleaseRadarItem>,
+    ): Map<String, iad1tya.echo.music.db.entities.ReleaseRadarItem> {
+        if (upcoming.isEmpty() || radar.isEmpty()) return emptyMap()
+        val usable = radar.filter { it.playId.isNotBlank() && it.source != iad1tya.echo.music.releaseradar.ReleaseRadarRetention.SOURCE_YT }
+        val byArtist = usable.groupBy { ReleaseRadarMatching.artistKey(it.artist) }
+        val out = HashMap<String, iad1tya.echo.music.db.entities.ReleaseRadarItem>()
+        for (card in upcoming) {
+            val artist = ReleaseRadarMatching.artistKey(card.artistName)
+            if (artist.isEmpty()) continue
+            val day = iad1tya.echo.music.releaseradar.AppleReleases.dayOf(card)
+            val own = ReleaseRadarMatching.dedupeKey(card.artistName, card.title)
+            byArtist[artist].orEmpty()
+                .filter { !it.releaseDate.toLocalDate().isAfter(day) && ReleaseRadarMatching.dedupeKey(it.artist, it.title) != own }
+                .maxByOrNull { it.releaseDate }
+                ?.let { out[card.id] = it }
+        }
+        return out
+    }
 }
 
 /** Filtro por tipo de la pantalla de Novedades. */

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="sound_safe_volume_title">Volumen seguro</string>
-    <string name="sound_safe_volume_desc">Iguala el volumen entre temas: baja los muy fuertes y sube los silenciosos (hasta +12 dB), con un limitador suave.</string>
+    <string name="sound_safe_volume_desc">Apagado, los temas bajitos se suben al volumen de los fuertes (hasta +12 dB) y los fuertes se quedan como están. Encendido, además baja los temas muy fuertes hacia un nivel de referencia, con un limitador suave.</string>
     <string name="sound_glue_compressor_title">Compresor suave (pegamento)</string>
     <string name="sound_glue_compressor_desc">Compresión 2:1 por encima de −12 dB, sin ganancia de compensación: baja un poco los pasajes fuertes para unir la mezcla. Apagado por defecto.</string>
     <string name="welcome_sound_limiter_bullet">Limitador y margen automático opcional; sin «mejoras» inventadas sobre Opus</string>

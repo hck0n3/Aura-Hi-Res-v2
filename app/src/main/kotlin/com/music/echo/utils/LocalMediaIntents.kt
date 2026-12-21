@@ -17,7 +17,9 @@ import iad1tya.echo.music.constants.ExportedFileUrisKey
 import iad1tya.echo.music.constants.ExportedSongIdsKey
 import iad1tya.echo.music.constants.ExportedVideoIdsKey
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 
 fun String.isLocalMediaId(): Boolean {
     return runCatching {
@@ -152,7 +154,7 @@ suspend fun shareSong(
 ): Boolean {
     // Row 893: a cloud song has neither a catalogue link nor a phone file to send.
     if (songId.isBlank() || songId.isCloudMediaId()) return false
-    if (isLocalTrack && shareLocalAudio(context, songId)) return true
+    if (shareSongFileDirectly(context, songId, isLocalTrack)) return true
     // Row 520 (owner 2026-10-29): the choice — link, MP3, and video when the song has one — is asked EVERY time, here, for
     // every caller. [isExported] / [isExportedVideo] are only hints now: the sheet reads what is saved by itself.
     iad1tya.echo.music.ui.newui.ShareChoiceState.open(
@@ -165,6 +167,51 @@ suspend fun shareSong(
             hasVideo = hasVideo,
         ),
     )
+    return true
+}
+
+/**
+ * Owner 2026-12-21: «en videos descargados… que me deje compartir el video a otras redes sociales; me sale compartir
+ * enlace, MP3 y video, no tiene lógica». A song that is ALREADY a video file on the phone («Vídeos exportados») goes
+ * straight to the system share sheet as that video; a local audio track as its audio file. Anything else returns false and
+ * the caller opens the link / MP3 / video choice (row 520). A podcast episode shares its own address.
+ *
+ * @return true if a system share sheet was opened.
+ */
+suspend fun shareSongFileDirectly(context: Context, songId: String, isLocalTrack: Boolean): Boolean {
+    if (songId.isBlank() || songId.isCloudMediaId()) return false
+    // A podcast episode's id is its own audio address: a YouTube link or export built from it is broken.
+    if (songId.startsWith("http", ignoreCase = true)) {
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, songId)
+        }
+        context.startActivity(Intent.createChooser(intent, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        return true
+    }
+    if (shareExportedVideoFile(context, songId)) return true
+    return isLocalTrack && shareLocalAudio(context, songId)
+}
+
+/**
+ * Shares the saved video file of [songId] when it is in «Vídeos exportados» and the file is still there and really is a
+ * video (one id keeps one file: a later MP3 export of the same song replaces the video in [ExportedFileUrisKey]).
+ */
+private suspend fun shareExportedVideoFile(context: Context, songId: String): Boolean {
+    val prefs = context.dataStore.data.first()
+    val isExportedVideo = prefs[ExportedVideoIdsKey].orEmpty().split(',').any { it.trim() == songId }
+    if (!isExportedVideo) return false
+    val uri = parseExportedFileUriMap(prefs[ExportedFileUrisKey].orEmpty())[songId]
+        ?: songId.takeIf { it.isLocalMediaId() }
+        ?: return false
+    val mimeType = withContext(Dispatchers.IO) {
+        if (!exportedFileUriExists(context, uri)) return@withContext null
+        runCatching { context.contentResolver.getType(uri.toUri()) }.getOrNull()
+            ?: "video/mp4".takeIf { uri.substringBefore('?').endsWith(".mp4", ignoreCase = true) }
+    }
+    if (mimeType == null || !mimeType.startsWith("video/")) return false
+    if (!shareContentUri(context, uri, mimeType)) return false
+    iad1tya.echo.music.reco.SoftLikeLog.record(context, songId, iad1tya.echo.music.reco.SoftLikeLog.Source.SHARE) // row 1675
     return true
 }
 

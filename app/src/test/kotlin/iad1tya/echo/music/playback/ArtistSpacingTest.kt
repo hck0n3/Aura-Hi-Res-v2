@@ -62,4 +62,24 @@ class ArtistSpacingTest {
         val batch = listOf("a1" to "a", "u1" to null, "a2" to "a")
         assertEquals(listOf("u1", "a1", "a2"), ids(batch, listOf("a")))
     }
+
+    @Test
+    fun `a smart batch keeps at most two songs per artist`() {
+        val batch = listOf("a1" to "A", "a2" to "a", "b1" to "b", "a3" to "a", "u1" to null, "a4" to "a", "u2" to null)
+        val kept = ArtistSpacing.capPerArtist(batch, { it.second }).map { it.first }
+        assertEquals(listOf("a1", "a2", "b1", "u1", "u2"), kept)
+    }
+
+    @Test
+    fun `the artists of the chosen list are not capped`() {
+        val batch = listOf("a1" to "a", "a2" to "a", "a3" to "a")
+        assertEquals(listOf("a1", "a2", "a3"), ArtistSpacing.capPerArtist(batch, { it.second }, exempt = setOf("a")).map { it.first })
+    }
+
+    @Test
+    fun `the smart queue caps its own batches only`() {
+        val src = java.io.File("src/main/kotlin/com/music/echo/playback/MusicService.kt").readText()
+        org.junit.Assert.assertTrue(src.contains("val capped = if (!strictNoRepeat || keepOrder || artistLock != null) list else {"))
+        org.junit.Assert.assertTrue(src.contains("val exempt = contextProfile?.artistSet.orEmpty() + listOfNotNull(chipArtist)"))
+    }
 }

@@ -668,7 +668,7 @@ fun AuraStableCoverImage(
 internal fun upgradeAuraYoutubeCover(raw: String): String {
     if (!raw.contains("ytimg.com") && !raw.contains("img.youtube.com")) return raw
     return raw.replace(
-        Regex("(default|mqdefault|hqdefault|sddefault|maxresdefault)\\.(jpg|webp)"),
+        iad1tya.echo.music.ui.utils.YTIMG_THUMBNAIL_NAME,
         "hqdefault.$2",
     )
 }

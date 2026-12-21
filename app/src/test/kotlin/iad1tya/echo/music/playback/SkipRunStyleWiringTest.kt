@@ -50,8 +50,8 @@ class SkipRunStyleWiringTest {
     @Test
     fun `later batches keep the style out, also where the gate stands down`() {
         assertTrue(gate.contains("(iad1tya.echo.music.reco.SkipRunStyle.keepsOut(known, st.skipRunStyles, target.styles.orEmpty() + chipAsked) &&"))
-        assertTrue(gate.contains("return@withContext withoutSkipRunStyles(if (faithOverride == false) secularOnly() else null)"))
-        assertTrue(gate.contains("if (faithOverride == false) return@withContext withoutSkipRunStyles(secularOnly())"))
+        assertTrue(gate.contains("return@withContext withoutSkipRunStyles(if (faithOverride == false || seedSecularStandDown) secularOnly() else null)"))
+        assertTrue(gate.contains("if (faithOverride == false || seedSecularStandDown) return@withContext withoutSkipRunStyles(secularOnly())"))
         assertTrue(gate.contains("return@withContext withoutSkipRunStyles(null)"))
         // With nothing put out the gate stands down exactly as before (null).
         assertTrue(gate.contains("if (st.skipRunStyles.isEmpty()) return kept"))

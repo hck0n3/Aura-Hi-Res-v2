@@ -74,7 +74,11 @@ data class CloudTags(
     val durationMs: Long? = null,
 )
 
-/** One audio file of the index. [tags] null = not read yet; [tagsFor] = the [CloudIndexPolicy.fingerprint] they were read at. */
+/**
+ * One audio file of the index. [tags] null = not read yet; [tagsFor] = the [CloudIndexPolicy.fingerprint] they were read at.
+ * [art] = the cover's key in [CloudArtStore] (embedded or the folder's cover image), null = none found; [artFor] = the
+ * fingerprint the cover was looked for at (null = never looked: an index made before covers existed).
+ */
 data class CloudFileRecord(
     val id: String,
     val remote: String,
@@ -83,8 +87,13 @@ data class CloudFileRecord(
     val modTimeMs: Long?,
     val tags: CloudTags? = null,
     val tagsFor: String? = null,
+    val art: String? = null,
+    val artFor: String? = null,
 ) {
     val fileName: String get() = path.substringAfterLast('/')
+
+    /** The folder the file is in ("" = the cloud's root). */
+    val folder: String get() = path.substringBeforeLast('/', missingDelimiterValue = "")
 }
 
 /** [folders]: remote -> the folders the user chose ("" is the whole cloud). [lastIndexAtMs]: 0 = never indexed. */
@@ -95,13 +104,48 @@ data class CloudLibraryState(
 )
 
 object CloudIndexPolicy {
-    /** Bounds of one index run (a whole cloud is never walked without an end). Design values, not measured. */
-    const val MAX_FOLDERS_PER_RUN = 2_000
-    const val MAX_FILES_PER_RUN = 20_000
+    /**
+     * Bounds of one index run (a whole cloud is never walked without an end). Design values, not measured. Owner
+     * 2026-12-21 («tengo 80 GB en la nube»): an 80 GB library is ~16 000 MP3 or ~3 000 FLAC files in one folder per
+     * album, which the first bounds (2 000 folders, 20 000 files) could cut short.
+     */
+    const val MAX_FOLDERS_PER_RUN = 10_000
+    const val MAX_FILES_PER_RUN = 60_000
     const val MAX_DEPTH = 12
 
-    /** At most this many files' tags are read per run, the same bound as the phone's ReplayGain reads (row 725). */
+    /**
+     * At most this many files' tags are read by the AUTOMATIC run (once per app start, on Wi-Fi), the same bound as the
+     * phone's ReplayGain reads (row 725). A run the user asked for (import, «Sincronizar») reads them all: [tagReadLimit].
+     */
     const val MAX_TAG_READS_PER_RUN = 200
+
+    /** Folders listed at once, and files whose tags are read at once (each read is a few small Range requests). */
+    const val LIST_PARALLELISM = 4
+    const val TAG_READ_PARALLELISM = 4
+
+    /** Tags read between two writes of the library (the songs fill in while the import goes on). */
+    const val TAG_BATCH = 120
+
+    /** A folder cover image (cover.jpg…) larger than this is not fetched. */
+    const val MAX_FOLDER_ART_BYTES = 4L * 1024 * 1024
+
+    /** How many tags a run reads: all of them when the user asked, [MAX_TAG_READS_PER_RUN] for the automatic one. */
+    fun tagReadLimit(userAsked: Boolean): Int = if (userAsked) Int.MAX_VALUE else MAX_TAG_READS_PER_RUN
+
+    /** The cover was never looked for at this version of the file (an index made before covers, or the file changed). */
+    fun needsArtLook(record: CloudFileRecord): Boolean = record.artFor != fingerprint(record.size, record.modTimeMs)
+
+    /** The cover image names a folder may hold, best first (lower case). */
+    private val FOLDER_ART_NAMES = listOf("cover", "folder", "front", "album", "albumart", "albumartlarge")
+    private val FOLDER_ART_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp")
+
+    /** Rank of a folder cover image by name (lower is better), null when [name] is not one. */
+    fun folderArtRank(name: String): Int? {
+        val ext = CloudAudioFiles.extensionOf(name)
+        if (ext !in FOLDER_ART_EXTENSIONS) return null
+        val base = name.substringBeforeLast('.').lowercase(Locale.ROOT)
+        return FOLDER_ART_NAMES.indexOf(base).takeIf { it >= 0 }
+    }
 
     /** The automatic index (once per app start) runs only when the last one is older than this. */
     const val STALE_AFTER_MS = 24 * 60 * 60 * 1000L
@@ -224,6 +268,8 @@ object CloudLibraryCodec {
         .apply {
             r.modTimeMs?.let { put("mod", it) }
             r.tagsFor?.let { put("tagsFor", it) }
+            r.art?.let { put("art", it) }
+            r.artFor?.let { put("artFor", it) }
             r.tags?.let { t ->
                 put(
                     "tags",
@@ -265,6 +311,8 @@ object CloudLibraryCodec {
             modTimeMs = if (o.has("mod")) o.optLong("mod") else null,
             tags = tags,
             tagsFor = o.str("tagsFor"),
+            art = o.str("art"),
+            artFor = o.str("artFor"),
         )
     }
 
@@ -278,9 +326,21 @@ object CloudLibraryCodec {
  * and depth. A chosen folder is COMPLETE only when every folder under it was listed: hitting a bound or a listing that
  * failed leaves it incomplete, and the index then keeps every file it had there ([CloudIndexPolicy.merge]).
  * [checkActive] throws to cancel (the caller's coroutine was cancelled).
+ *
+ * [parallelism] folders are listed at once through [listWave] (default: one by one with [list]); their results are taken
+ * in queue order, so the walk, its bounds and its result are the same whatever the parallelism. [onProgress] gets the
+ * folders listed and the audio files found after each wave. The best cover image of each folder (cover.jpg…,
+ * [CloudIndexPolicy.folderArtRank]) is kept in [Result.folderArt].
  */
 object CloudFolderWalk {
-    data class Result(val files: List<CloudEntry>, val completeFolders: Set<String>, val foldersListed: Int, val failedListings: Int)
+    data class Result(
+        val files: List<CloudEntry>,
+        val completeFolders: Set<String>,
+        val foldersListed: Int,
+        val failedListings: Int,
+        /** Folder -> the path of its cover image. */
+        val folderArt: Map<String, String> = emptyMap(),
+    )
 
     fun walk(
         chosen: List<String>,
@@ -289,11 +349,15 @@ object CloudFolderWalk {
         maxFolders: Int = CloudIndexPolicy.MAX_FOLDERS_PER_RUN,
         maxFiles: Int = CloudIndexPolicy.MAX_FILES_PER_RUN,
         maxDepth: Int = CloudIndexPolicy.MAX_DEPTH,
+        parallelism: Int = 1,
+        listWave: (List<String>) -> List<kotlin.Result<List<CloudEntry>>> = { dirs -> dirs.map { dir -> listOne(list, dir) } },
+        onProgress: (foldersListed: Int, filesFound: Int) -> Unit = { _, _ -> },
     ): Result {
         var listed = 0
         var failed = 0
         val files = ArrayList<CloudEntry>()
         val complete = LinkedHashSet<String>()
+        val art = HashMap<String, Pair<Int, String>>()
         for (root in CloudIndexPolicy.outermost(chosen)) {
             var whole = true
             val queue = ArrayDeque<Pair<String, Int>>()
@@ -304,28 +368,56 @@ object CloudFolderWalk {
                     whole = false
                     break
                 }
-                val (dir, depth) = queue.removeFirst()
-                val entries = try {
-                    list(dir)
-                } catch (e: java.util.concurrent.CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    failed++
-                    whole = false
-                    continue
+                val wave = ArrayList<Pair<String, Int>>()
+                while (queue.isNotEmpty() && wave.size < parallelism.coerceAtLeast(1) && listed + wave.size < maxFolders) {
+                    wave += queue.removeFirst()
                 }
-                listed++
-                entries.sortedBy { it.name }.forEach { entry ->
-                    when {
-                        entry.isDir -> if (depth + 1 <= maxDepth) queue.addLast(entry.path to depth + 1) else whole = false
-                        !CloudAudioFiles.isAudio(entry.name) -> Unit
-                        files.size < maxFiles -> files += entry
-                        else -> whole = false
+                val results = listWave(wave.map { it.first })
+                wave.forEachIndexed { index, (dir, depth) ->
+                    val result = results.getOrNull(index) ?: kotlin.Result.failure(IllegalStateException("no listing"))
+                    val error = result.exceptionOrNull()
+                    if (error is java.util.concurrent.CancellationException) throw error
+                    val entries = result.getOrNull()
+                    if (entries == null) {
+                        failed++
+                        whole = false
+                        return@forEachIndexed
+                    }
+                    listed++
+                    entries.sortedBy { it.name }.forEach { entry ->
+                        when {
+                            entry.isDir -> if (depth + 1 <= maxDepth) queue.addLast(entry.path to depth + 1) else whole = false
+                            !CloudAudioFiles.isAudio(entry.name) -> {
+                                val rank = CloudIndexPolicy.folderArtRank(entry.name)
+                                if (rank != null && entry.size in 1..CloudIndexPolicy.MAX_FOLDER_ART_BYTES) {
+                                    val folder = entry.path.substringBeforeLast('/', missingDelimiterValue = "")
+                                    val best = art[folder]
+                                    if (best == null || rank < best.first) art[folder] = rank to entry.path
+                                }
+                            }
+                            files.size < maxFiles -> files += entry
+                            else -> whole = false
+                        }
                     }
                 }
+                onProgress(listed, files.size)
             }
             if (whole) complete += root
         }
-        return Result(files = files, completeFolders = complete, foldersListed = listed, failedListings = failed)
+        return Result(
+            files = files,
+            completeFolders = complete,
+            foldersListed = listed,
+            failedListings = failed,
+            folderArt = art.mapValues { it.value.second },
+        )
+    }
+
+    private fun listOne(list: (String) -> List<CloudEntry>, dir: String): kotlin.Result<List<CloudEntry>> = try {
+        kotlin.Result.success(list(dir))
+    } catch (e: java.util.concurrent.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        kotlin.Result.failure(e)
     }
 }

@@ -233,14 +233,15 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
 
         // Non-critical background scheduling (weekly Release Radar + weekly app-update check). On genuinely weak
         // (LOW-tier) devices, DEFER it a few seconds so it doesn't compete with first-frame work on cold start —
-        // it still runs, just after the UI is up. On CAPABLE devices it runs immediately as before. The tier check
-        // is the cached, cheap CPU/RAM signal (NO DataStore/disk read on the main-thread cold-start path).
-        if (iad1tya.echo.music.utils.DeviceCapabilities.tier(this) == iad1tya.echo.music.utils.DeviceTier.LOW) {
-            applicationScope.launch(Dispatchers.Default) {
-                kotlinx.coroutines.delay(3000)
-                scheduleNonCriticalWork()
-            }
-        } else {
+        // it still runs, just after the UI is up. The tier check is the cached, cheap CPU/RAM signal (NO
+        // DataStore/disk read on the main-thread cold-start path).
+        // Owner 2026-12-21 («la mejor experiencia en todos los dispositivos»): off the main thread on EVERY tier, as the LOW path
+        // already ran it. On MID/HIGH it used to run inline here: the first WorkManager.getInstance (its whole
+        // initialisation), the radar's SharedPreferences file read from disk and a dozen enqueue calls, all before
+        // the first frame. WorkManager and SharedPreferences are thread-safe; nothing below waits for it.
+        val lowTier = iad1tya.echo.music.utils.DeviceCapabilities.tier(this) == iad1tya.echo.music.utils.DeviceTier.LOW
+        applicationScope.launch(Dispatchers.Default) {
+            if (lowTier) kotlinx.coroutines.delay(3000)
             scheduleNonCriticalWork()
         }
 
@@ -846,6 +847,19 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
                             iad1tya.echo.music.lyrics.LyricsProviderRegistry.wordFirstOrder(saved)
                     }
                     p[iad1tya.echo.music.constants.LyricsProviderOrderWordFirstV1AppliedKey] = true
+                }
+            }.onFailure { reportException(it) }
+        }
+        // Owner 2026-12-21: SimpMusic first, then the rest from best to worst — also on a saved order, once.
+        if (settings[iad1tya.echo.music.constants.LyricsProviderOrderSimpMusicFirstV1AppliedKey] != true) {
+            runCatching {
+                dataStore.edit { p ->
+                    val saved = p[iad1tya.echo.music.constants.LyricsProviderOrderKey].orEmpty()
+                    if (saved.isNotBlank()) {
+                        p[iad1tya.echo.music.constants.LyricsProviderOrderKey] =
+                            iad1tya.echo.music.lyrics.LyricsProviderRegistry.wordFirstOrder(saved)
+                    }
+                    p[iad1tya.echo.music.constants.LyricsProviderOrderSimpMusicFirstV1AppliedKey] = true
                 }
             }.onFailure { reportException(it) }
         }

@@ -35,9 +35,20 @@ class DiscographyKeysTest {
             "Lenguaje de Amor (Live)",
             "Lenguaje de Amor (Acústico)",
             "Lenguaje de Amor (Unplugged)",
+            // Owner 2026-12-21: the Portuguese «Ao Vivo» is live too — it used to share the studio album's key.
+            "Lenguaje de Amor (Ao Vivo)",
+            // Owner 2026-12-21: Alex Campos' «Derroche de Amor - El Concierto» is his live album.
+            "Derroche de Amor - El Concierto",
         )) {
             assertTrue(raw, reconKey(raw).endsWith(LIVE_MARKER))
         }
+    }
+
+    @Test fun elConciertoIsLiveOnlyAsTheEditionPart() {
+        // Owner 2026-12-21 (review fix): «X - El Concierto» / «X (El Concierto)» is the live album; the words inside a title are not.
+        assertTrue(reconKey("Derroche de Amor (El Concierto)").endsWith(LIVE_MARKER))
+        assertFalse(reconKey("Nos Vemos en el Concierto").endsWith(LIVE_MARKER))
+        assertFalse(reconKey("El Concierto de Aranjuez").endsWith(LIVE_MARKER))
     }
 
     @Test fun sameRecordingStillCollapses() {

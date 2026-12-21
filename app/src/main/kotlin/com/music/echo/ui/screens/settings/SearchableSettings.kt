@@ -197,6 +197,10 @@ fun getAllSearchableSettings(): List<Triple<String, String, String>> {
             Triple(stringResource(R.string.lyrics), "Apariencia", "settings/appearance"),
             Triple(stringResource(R.string.lyrics_glow_effect), "Apariencia", "settings/appearance"),
             Triple(stringResource(R.string.lyrics_glow_effect_desc), "Apariencia", "settings/appearance"),
+            Triple(stringResource(R.string.lock_screen_lyrics), "Apariencia", "settings/appearance"),
+            Triple(stringResource(R.string.lock_screen_lyrics_desc), "Apariencia", "settings/appearance"),
+            Triple(stringResource(R.string.notification_lyrics_line), "Apariencia", "settings/appearance"),
+            Triple(stringResource(R.string.notification_lyrics_line_desc), "Apariencia", "settings/appearance"),
             Triple(stringResource(R.string.apple_music_lyrics_blur), "Apariencia", "settings/appearance"),
             Triple(stringResource(R.string.apple_music_lyrics_blur_desc), "Apariencia", "settings/appearance"),
             Triple(stringResource(R.string.standard_lyrics_blur), "Apariencia", "settings/appearance"),
@@ -607,6 +611,10 @@ fun getAllSearchableSettings(): List<Triple<String, String, String>> {
             // Registry row 891: the music rows of the same page (shown once an account is connected).
             Triple(stringResource(R.string.cloud_choose_folders), stringResource(R.string.cloud_title), "settings/cloud"),
             Triple(stringResource(R.string.cloud_index_now), stringResource(R.string.cloud_title), "settings/cloud"),
+            // Owner 2026-12-21 (the redesigned cloud page): its heading, the first import and the way to the songs.
+            Triple(stringResource(R.string.cloud_hero_title), stringResource(R.string.cloud_title), "settings/cloud"),
+            Triple(stringResource(R.string.cloud_import_now), stringResource(R.string.cloud_title), "settings/cloud"),
+            Triple(stringResource(R.string.cloud_open_library), stringResource(R.string.cloud_title), "settings/cloud"),
             // Owner 2026-12-02 («en los ajustes quiero todo indexado, que al buscar aparezca todo, hasta lo que está en un submenú»):
             // the rows written as literal text (and the Ecualizador's own controls), which the coverage test could not see.
             Triple("Volumen y protección", "Sonido y ecualización", "settings/sound"),

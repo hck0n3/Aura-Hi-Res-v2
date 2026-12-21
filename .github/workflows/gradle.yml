@@ -88,7 +88,10 @@ jobs:
           mkdir -p ~/.gradle
           {
             echo "org.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
-            echo "kotlin.daemon.jvmargs=-Xmx3g"
+            # 2026-12-21 (2.0.79-beta3): with Kotlin 2.5 a FRESH daemon ran out of heap at 3g compiling the
+            # universal release (compileUniversalGmsReleaseKotlin, run 50833555943). 5g still leaves room on the
+            # 16 GB runner for the 6g Gradle daemon (R8) and the OS; the owner's own PC uses 6g.
+            echo "kotlin.daemon.jvmargs=-Xmx5g"
             echo "org.gradle.workers.max=4"
           } >> ~/.gradle/gradle.properties
 

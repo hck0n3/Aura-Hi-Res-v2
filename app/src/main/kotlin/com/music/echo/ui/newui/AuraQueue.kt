@@ -1173,6 +1173,7 @@ fun AuraQueue(
                                                     follow = styleFollow,
                                                     onOverride = { playerConnection.setStyleOverride(it) },
                                                     onFaith = { playerConnection.setFaithOverride(it) },
+                                                    onRebuildFaith = { playerConnection.rebuildQueueForFaith(it) },
                                                     modifier = Modifier.padding(top = 8.dp),
                                                 )
                                                 // Row 1690 — «Momento: Ejercicio», correctable, same chip and menu.

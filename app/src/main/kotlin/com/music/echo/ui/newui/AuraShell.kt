@@ -442,6 +442,7 @@ fun AuraNavigationBar(
         )
         return
     }
+    val novedadesDot = rememberNovedadesDot()
 
     val density = LocalDensity.current
     // Measured geometry of every cell, keyed by its index in the row (Ajustes, when present, is the
@@ -671,6 +672,7 @@ fun AuraNavigationBar(
                         label = stringResource(screen.titleId),
                         selected = selected,
                         showLabel = !interactiveGlass,
+                        dot = auraNavShowsDot(screen, selected, novedadesDot),
                         onClick = { auraNavTap(screen); onItemClick(screen, selected) },
                         modifier = Modifier.onGloballyPositioned { coordinates ->
                             cellWidths[index] = with(density) { coordinates.size.width.toDp() }
@@ -786,6 +788,7 @@ private fun RowScope.AuraNavItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     showLabel: Boolean = true,
+    dot: Boolean = false,
 ) {
     val transition = updateTransition(targetState = selected, label = "auraNavItem")
     val tint by transition.animateColor(
@@ -847,7 +850,7 @@ private fun RowScope.AuraNavItem(
             modifier = Modifier.graphicsLayer {
                 scaleX = iconScale
                 scaleY = iconScale
-            },
+            }.auraNavDot(dot),
         )
         // `label` sigue llegando siempre aunque no se pinte: es el `onClickLabel` y la descripción de
         // accesibilidad de la celda, así que quitar el texto de la pantalla NO deja la navegación muda
@@ -917,6 +920,7 @@ fun AuraWideNavCapsule(
         AuraNewDesignWideCapsule(items, isSelected, onItemClick, modifier, glassPaused)
         return
     }
+    val novedadesDot = rememberNovedadesDot()
     val hazeState = LocalShellHazeState.current
     val glassMoving = glassPaused()
     val glass = LocalGlassEffectConfig.current
@@ -959,6 +963,7 @@ fun AuraWideNavCapsule(
                 label = stringResource(screen.titleId),
                 selected = selected,
                 onClick = { auraNavTap(screen); onItemClick(screen, selected) },
+                dot = auraNavShowsDot(screen, selected, novedadesDot),
                 modifier = Modifier.background(
                     if (selected) AuraPalette.NavIndicator else Color.Transparent,
                     // Concentric with the capsule around it.

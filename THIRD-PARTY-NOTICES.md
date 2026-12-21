@@ -133,6 +133,18 @@ offset. Same licence as Aura, so this component **is** redistributable with the 
 
 ---
 
+## PipePipeExtractor video chapters — GPL-3.0
+
+| Path | Contents |
+| --- | --- |
+| `innertube/src/main/kotlin/com/music/innertube/models/VideoChapters.kt` (`parse`) | Capítulos de vídeos largos: reading the «engagement-panel-macro-markers-description-chapters» panel of YouTube's `next` answer, adapted from `YoutubeStreamExtractor.getStreamSegments` |
+
+Source: <https://github.com/maxrave-dev/PipePipeExtractor> (GPL-3.0), `extractor/src/main/java/dev/maxrave/pipepipe/extractor/services/youtube/extractors/YoutubeStreamExtractor.java`
+at commit `78e6f0d`. Aura skips a broken item instead of failing the whole list, and needs two chapters or more. Same licence as
+Aura, so this component **is** redistributable with the rest of the repository.
+
+---
+
 ## Levyra-deepsound live search rules — GPL-3.0
 
 | Path | Contents |
@@ -262,7 +274,7 @@ SOFTWARE.
 
 | Coordinate | Contents |
 | --- | --- |
-| `com.antonkarpenko:ffmpeg-kit-audio:2.2.3` (Maven Central) | FFmpegKit Android wrapper (`com.antonkarpenko.ffmpegkit`) and FFmpeg n8.1.2 shared libraries (`libav*`, `libsw*`, `libffmpegkit*.so`) for arm64-v8a, armeabi-v7a, x86, x86_64 |
+| `com.antonkarpenko:ffmpeg-kit-audio:2.3.0` (Maven Central) | FFmpegKit Android wrapper (`com.antonkarpenko.ffmpegkit`) and FFmpeg n8.1.3 shared libraries (`libav*`, `libsw*`, `libffmpegkit*.so`) for arm64-v8a, armeabi-v7a, x86, x86_64 |
 
 Source: <https://github.com/sk3llo/ffmpeg_kit_flutter_android> (branch `audio`), licence declared in its POM:
 LGPL 3.0. FFmpeg is configured with `--enable-version3` and without `--enable-gpl`, so the libraries are

@@ -58,7 +58,7 @@ object ListenBrainzSimilar {
     private val musicBrainzTurn = Mutex()
     private var lastMusicBrainzAt = 0L
 
-    private val failedThisSession: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    private val failedThisSession = FailedRecently(FailedRecently.RELATED_RETRY_MS)
     private val inFlight: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
@@ -130,6 +130,12 @@ object ListenBrainzSimilar {
         return out
     }
 
+    /** Owner 2026-12-20 (registro29): where the lookup of each of [artistNames] stands. Stored data and memory only. */
+    fun status(context: Context, artistNames: Collection<String>): RelatedLookupStatus {
+        val p = prefs(context)
+        return RelatedLookupStatus.of(artistNames.map { DeezerRelated.key(it) }.filter { it.isNotEmpty() }, { p.getString(it, null) }, failedThisSession, inFlight)
+    }
+
     /** «Borrar historial de escucha»: the stored answers are keyed by the artists that were played. */
     fun clear(context: Context) {
         prefs(context).edit().clear().apply()
@@ -172,7 +178,7 @@ object ListenBrainzSimilar {
      * Row 1410 (owner 2026-12-16: «estoy escuchando merengue y se me desvía por ratos a salsa, bachata y cumbia», in general for every
      * genre): only the STYLE of [artistNames] by their MusicBrainz tags — one artist search each, no similar-artists request — for the
      * candidates of a smart queue whose sub-genre nothing else knows (iTunes files them as «Tropical», «Latin», «Salsa y Tropical»).
-     * At most [MAX_BATCH] per call, one request per second (the shared turn), never an artist already stored or failed this session;
+     * At most [MAX_BATCH] per call, one request per second (the shared turn), never an artist already stored or failed in the last few minutes;
      * honours the mobile-data switch. Returns how many artists got a style. Nothing is logged. Row 1418: [stillWanted] is asked
      * before each request (the queue that wanted them may be gone: its lookups stop and free the shared turn), and a cancelled
      * call ends without marking its artist as failed.
@@ -210,7 +216,7 @@ object ListenBrainzSimilar {
 
     /**
      * Row 1418 — which of [artistNames] (trimmed, one per artist) [ensureStyles] would still ask about: not answered yet — an artist
-     * MusicBrainz answered with no style («» stored) counts as answered — and not failed this session. Reads stored data only.
+     * MusicBrainz answered with no style («» stored) counts as answered — and not failed in the last few minutes. Reads stored data only.
      * Owner 2026-12-17: an artist whose style was stored before the faith was read is asked once more, within the same budgets.
      */
     fun unansweredStyles(context: Context, artistNames: Collection<String>): List<String> {

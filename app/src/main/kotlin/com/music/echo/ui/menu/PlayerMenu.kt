@@ -114,6 +114,7 @@ fun TempoPitchDialog(onDismiss: () -> Unit) {
                     tempo = 1f
                     transposeValue = 0
                     updatePlaybackParameters()
+                    if (!isInRoom && !fidelityLocked) playerConnection.service.rememberPodcastSpeed(1f)
                 },
             ) {
                 Text(stringResource(R.string.reset))
@@ -142,6 +143,7 @@ fun TempoPitchDialog(onDismiss: () -> Unit) {
                             onValueUpdate = {
                                 tempo = it
                                 updatePlaybackParameters()
+                                playerConnection.service.rememberPodcastSpeed(it)
                             },
                             valueText = { "x$it" },
                             modifier = Modifier.padding(bottom = 12.dp),

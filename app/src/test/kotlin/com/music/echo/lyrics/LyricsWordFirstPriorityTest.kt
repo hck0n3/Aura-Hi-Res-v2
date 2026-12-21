@@ -8,8 +8,9 @@ import org.junit.Test
 
 /**
  * Row 1210 (owner 2026-12-14): «QUIERO QUE LA PRIORIDAD SEA EL NUEVO PROVEEDOR DE SIMPMUSIC Y LOS DEMÁS DE RESPALDO, PERO LOS
- * DE RESPALDO QUE SEAN PRIMERO LOS DE LETRA POR LETRA Y DE ALLÍ LOS DEMÁS». lrc.red first, then the providers whose code can
- * return word timings, then the rest — in the default order, once on an order he saved, and in what LyricsHelper picks.
+ * DE RESPALDO QUE SEAN PRIMERO LOS DE LETRA POR LETRA Y DE ALLÍ LOS DEMÁS». Row 1790 (2026-12-21: «de primero a SimpMusic y
+ * luego los demás de mejor a inferior»): SimpMusic, lrc.red, then the other providers whose code can return word timings, then
+ * the rest — in the default order, once on an order he saved, and in what LyricsHelper picks.
  */
 class LyricsWordFirstPriorityTest {
     private val root: File by lazy {
@@ -18,18 +19,19 @@ class LyricsWordFirstPriorityTest {
     }
     private fun src(path: String) = File(root, "app/src/main/kotlin/com/music/echo/$path").readText()
 
+    // Owner 2026-12-21 changed these pins: «de primero a SimpMusic y luego los demás de mejor a inferior».
     @Test
-    fun `the default order is lrc red, the word-synced providers, then the rest with the lazy tail last`() {
+    fun `the default order is SimpMusic, lrc red, the word-synced providers, then the rest with the lazy tail last`() {
         assertEquals(
             listOf(
-                "LrcRed",
-                "BetterLyrics", "YouLyPlus", "SimpMusic", "Limusic",
+                "SimpMusic", "LrcRed",
+                "BetterLyrics", "YouLyPlus", "Limusic",
                 "LrcLib", "Kugou", "Spotify", "YouTubeSubtitle", "YouTubeMusic",
                 "Netease", "QQMusic", "Paxsenix", "Unison",
             ),
             LyricsProviderRegistry.getDefaultProviderOrder(),
         )
-        assertEquals(setOf("BetterLyrics", "YouLyPlus", "SimpMusic", "Limusic"), LyricsProviderRegistry.WORD_SYNCED_PROVIDERS)
+        assertEquals(setOf("LrcRed", "BetterLyrics", "YouLyPlus", "Limusic"), LyricsProviderRegistry.WORD_SYNCED_PROVIDERS)
         assertTrue(LyricsProviderRegistry.WORD_SYNCED_PROVIDERS.all { LyricsProviderRegistry.getProviderByName(it) != null })
         // Still the lazy last-resort tail (battery and network, rule 7): asked only when everything ahead was empty.
         val trailing = LyricsProviderRegistry.getDefaultProviderOrder().asReversed()
@@ -56,14 +58,22 @@ class LyricsWordFirstPriorityTest {
         val saved = "Kugou,SimpMusic,LrcLib,BetterLyrics,YouLyPlus,LrcRed,Limusic,Netease,QQMusic,Paxsenix,Unison," +
             "Spotify,YouTubeSubtitle,YouTubeMusic"
         assertEquals(
-            "LrcRed,SimpMusic,BetterLyrics,YouLyPlus,Limusic,Kugou,LrcLib,Netease,QQMusic,Paxsenix,Unison," +
+            "SimpMusic,LrcRed,BetterLyrics,YouLyPlus,Limusic,Kugou,LrcLib,Netease,QQMusic,Paxsenix,Unison," +
                 "Spotify,YouTubeSubtitle,YouTubeMusic",
             LyricsProviderRegistry.wordFirstOrder(saved),
         )
-        // An order saved before lrc.red gets it first too.
+        // An order saved before lrc.red gets SimpMusic first and lrc.red right after it.
         val beforeLrcRed = "LrcLib,BetterLyrics,YouLyPlus,SimpMusic,Kugou,Spotify,YouTubeSubtitle,YouTubeMusic,Paxsenix,Unison"
         val migrated = LyricsProviderRegistry.wordFirstOrder(beforeLrcRed).split(",")
-        assertEquals("LrcRed", migrated.first())
+        assertEquals(listOf("SimpMusic", "LrcRed"), migrated.take(2))
+        // The order the owner has saved since row 1210 becomes today's default.
+        assertEquals(
+            LyricsProviderRegistry.getDefaultProviderOrder(),
+            LyricsProviderRegistry.wordFirstOrder(
+                "LrcRed,BetterLyrics,YouLyPlus,SimpMusic,Limusic,LrcLib,Kugou,Spotify,YouTubeSubtitle,YouTubeMusic," +
+                    "Netease,QQMusic,Paxsenix,Unison",
+            ).split(","),
+        )
         assertEquals(LyricsProviderRegistry.providerNames.toSet(), migrated.toSet())
         // Which providers are on lives in their own switches: the migration only writes the order and its flag.
         val app = src("App.kt")
@@ -76,6 +86,18 @@ class LyricsWordFirstPriorityTest {
         assertTrue(
             src("constants/PreferenceKeys.kt")
                 .contains("val LyricsProviderOrderWordFirstV1AppliedKey = booleanPreferencesKey(\"lyrics_provider_order_word_first_v1_applied\")"),
+        )
+        // Owner 2026-12-21: a second one-time pass puts SimpMusic first on orders the first pass already migrated.
+        val simpMusicFirst = app.substringAfter("if (settings[iad1tya.echo.music.constants.LyricsProviderOrderSimpMusicFirstV1AppliedKey] != true) {")
+            .substringBefore("}.onFailure { reportException(it) }")
+        assertTrue(simpMusicFirst.contains("iad1tya.echo.music.lyrics.LyricsProviderRegistry.wordFirstOrder(saved)"))
+        assertTrue(simpMusicFirst.contains("if (saved.isNotBlank()) {"))
+        assertTrue(simpMusicFirst.contains("p[iad1tya.echo.music.constants.LyricsProviderOrderSimpMusicFirstV1AppliedKey] = true"))
+        assertEquals("only the order (read, written) and its flag", 3, Regex("""p\[""").findAll(simpMusicFirst).count())
+        assertTrue(
+            src("constants/PreferenceKeys.kt").contains(
+                "val LyricsProviderOrderSimpMusicFirstV1AppliedKey = booleanPreferencesKey(\"lyrics_provider_order_simpmusic_first_v1_applied\")",
+            ),
         )
     }
 
@@ -102,12 +124,12 @@ class LyricsWordFirstPriorityTest {
     }
 
     @Test
-    fun `the helper hands the choice to the race with lrc red as priority and the word-capable providers`() {
+    fun `the helper hands the choice to the race with SimpMusic as priority and the word-capable providers`() {
         val helper = src("lyrics/LyricsHelper.kt")
         val search = helper.substringAfter("private suspend fun searchProviders(").substringBefore("suspend fun getAllLyrics(")
         assertTrue(search.contains("priority = LyricsProviderRegistry.leadsWithPriority(providers, index),\n                    wordCapable = provider in wordCapable,\n                    lazy = index >= lazyFromIndex,"))
         assertTrue(search.contains("val picked = LyricsProviderRace.pick(entries, SYNCED_HUNT_MS) { index, providerResult ->"))
-        assertEquals(LyricsProviderRegistry.getProviderByName("LrcRed"), LyricsProviderRegistry.priorityProvider)
+        assertEquals(LyricsProviderRegistry.getProviderByName("SimpMusic"), LyricsProviderRegistry.priorityProvider)
         assertEquals(
             listOf("LrcRed", "BetterLyrics", "YouLyPlus", "SimpMusic", "Limusic", "Paxsenix")
                 .map { LyricsProviderRegistry.getProviderByName(it) }.toSet(),
@@ -116,17 +138,27 @@ class LyricsWordFirstPriorityTest {
     }
 
     @Test
-    fun `lrc red has priority only while it heads the order`() {
-        val lrcRed = requireNotNull(LyricsProviderRegistry.getProviderByName("LrcRed"))
+    fun `SimpMusic has priority only while it heads the order`() {
+        val simpMusic = requireNotNull(LyricsProviderRegistry.getProviderByName("SimpMusic"))
         val youLyPlus = requireNotNull(LyricsProviderRegistry.getProviderByName("YouLyPlus"))
         // The default order (and any saved order that keeps it first).
-        val default = listOf(lrcRed, youLyPlus)
+        val default = listOf(simpMusic, youLyPlus)
         assertTrue(LyricsProviderRegistry.leadsWithPriority(default, 0))
         assertFalse(LyricsProviderRegistry.leadsWithPriority(default, 1))
-        // The user dragged YouLyPlus first: lrc.red is a normal word-capable backup ranked by position.
-        val dragged = listOf(youLyPlus, lrcRed)
+        // The user dragged YouLyPlus first: SimpMusic is a normal word-capable backup ranked by position.
+        val dragged = listOf(youLyPlus, simpMusic)
         assertFalse(LyricsProviderRegistry.leadsWithPriority(dragged, 0))
         assertFalse(LyricsProviderRegistry.leadsWithPriority(dragged, 1))
-        assertTrue(lrcRed in LyricsProviderRegistry.wordCapableProviders)
+        assertTrue(simpMusic in LyricsProviderRegistry.wordCapableProviders)
+        // Row 1790: lrc.red right behind a leading SimpMusic keeps priority (awaited); with SimpMusic off it leads alone.
+        val lrcRed = requireNotNull(LyricsProviderRegistry.getProviderByName("LrcRed"))
+        val chain = listOf(simpMusic, lrcRed, youLyPlus)
+        assertTrue(LyricsProviderRegistry.leadsWithPriority(chain, 0))
+        assertTrue(LyricsProviderRegistry.leadsWithPriority(chain, 1))
+        assertFalse(LyricsProviderRegistry.leadsWithPriority(chain, 2))
+        assertTrue(LyricsProviderRegistry.leadsWithPriority(listOf(lrcRed, youLyPlus), 0))
+        assertFalse(LyricsProviderRegistry.leadsWithPriority(listOf(youLyPlus, simpMusic, lrcRed), 2))
+        assertFalse(LyricsProviderRegistry.leadsWithPriority(listOf(simpMusic, youLyPlus, lrcRed), 2))
+        assertFalse(LyricsProviderRegistry.leadsWithPriority(chain, 3))
     }
 }

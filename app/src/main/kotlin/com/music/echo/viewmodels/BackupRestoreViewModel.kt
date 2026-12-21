@@ -131,10 +131,13 @@ class BackupRestoreViewModel @Inject constructor(
                         }.getOrNull()
                         // Row 1669: what Aura learned, the owner's only (a guest's copy carries none of it).
                         val owner = !iad1tya.echo.music.utils.GuestProfile.active
+                        // Row 1830: Biblioteca ▸ Fijados (that one preference, never the settings it lives in).
+                        val pins = if (!owner) null else runCatching { iad1tya.echo.music.backup.PinsBackup.current(context) }.getOrNull()
                         writeEntries(
                             outputStream, dbSnapshot!!, java.io.File(context.dataDir, "shared_prefs"), dislikes,
                             learnedPrefs = if (owner) iad1tya.echo.music.backup.LearnedBackup.PREFS else emptyList(),
                             learnedFilesDir = if (owner) context.filesDir else null,
+                            pinsJson = pins,
                         )
                     }
                 }
@@ -156,6 +159,7 @@ class BackupRestoreViewModel @Inject constructor(
             dislikesJson: String? = null,
             learnedPrefs: List<String> = emptyList(),
             learnedFilesDir: java.io.File? = null,
+            pinsJson: String? = null,
         ) {
             FileInputStream(dbSnapshot.path).use { inputStream ->
                 outputStream.putNextEntry(ZipEntry(InternalDatabase.DB_NAME))
@@ -186,6 +190,11 @@ class BackupRestoreViewModel @Inject constructor(
                         f.inputStream().use { it.copyTo(outputStream) }
                     }
                 }
+            }
+            // Row 1830: the pins of Biblioteca ▸ Fijados, last.
+            if (!pinsJson.isNullOrBlank() && iad1tya.echo.music.backup.BackupExclusions.allows(PINS_FILENAME)) {
+                outputStream.putNextEntry(ZipEntry(PINS_FILENAME))
+                outputStream.write(pinsJson.toByteArray(Charsets.UTF_8))
             }
         }
 
@@ -241,6 +250,7 @@ class BackupRestoreViewModel @Inject constructor(
         var dbTemp: java.io.File? = null
         var settingsTemp: java.io.File? = null
         var dislikesJson: String? = null
+        var pinsJson: String? = null
         val prefsTemps = linkedMapOf<String, java.io.File>() // "<name>.xml" -> extracted temp file
         // Row 1669: what Aura learned is staged in [learnedPart] and handed to the next start (App.attachBaseContext) only once the
         // restore went through; it is never written live.
@@ -285,6 +295,17 @@ class BackupRestoreViewModel @Inject constructor(
                                 }
                                 if (out.size() <= DISLIKES_MAX_BYTES) dislikesJson = out.toString("UTF-8")
                             }
+                            name == PINS_FILENAME -> {
+                                // Row 1830: at most 60 pins; capped like the hidden lists.
+                                val out = java.io.ByteArrayOutputStream()
+                                val buf = ByteArray(8192)
+                                while (out.size() <= DISLIKES_MAX_BYTES) {
+                                    val n = inputStream.read(buf)
+                                    if (n < 0) break
+                                    out.write(buf, 0, n)
+                                }
+                                if (out.size() <= DISLIKES_MAX_BYTES) pinsJson = out.toString("UTF-8")
+                            }
                             iad1tya.echo.music.backup.LearnedBackup.stagedPath(name) != null -> {
                                 val staged = runCatching {
                                     iad1tya.echo.music.backup.LearnedBackup.stage(
@@ -314,7 +335,7 @@ class BackupRestoreViewModel @Inject constructor(
                 }
             } ?: throw java.io.IOException("Could not open the backup file (input stream was null)")
 
-            if (dbTemp == null && settingsTemp == null && prefsTemps.isEmpty() && dislikesJson == null && learnedStaged == 0) {
+            if (dbTemp == null && settingsTemp == null && prefsTemps.isEmpty() && dislikesJson == null && pinsJson == null && learnedStaged == 0) {
                 throw RestoreException.Empty
             }
 
@@ -446,6 +467,18 @@ class BackupRestoreViewModel @Inject constructor(
                         iad1tya.echo.music.dislike.DislikeStoreEntryPoint.get(context).mergeFromBackup(json)
                     }
                 }.onFailure { Timber.tag("RESTORE").w("Hidden lists restore failed (${it.javaClass.simpleName})") }
+            }
+
+            // Row 1830: the backup's pins come back; this device's own stay unless they named a playlist of the replaced library.
+            pinsJson?.let { json ->
+                runCatching {
+                    withContext(kotlinx.coroutines.NonCancellable) {
+                        context.dataStore.edit { p ->
+                            p[iad1tya.echo.music.constants.LibraryPinsKey] =
+                                iad1tya.echo.music.backup.PinsBackup.merged(p[iad1tya.echo.music.constants.LibraryPinsKey], json, dbClosedForRestore)
+                        }
+                    }
+                }.onFailure { Timber.tag("RESTORE").w("Pins restore failed (${it.javaClass.simpleName})") }
             }
 
             cleanupRestoreTemps(dbTemp, settingsTemp, prefsTemps)
@@ -945,6 +978,9 @@ class BackupRestoreViewModel @Inject constructor(
 
         /** Row 1605: the hidden lists (DislikeStore's JSON) in the backup ZIP. */
         const val DISLIKES_FILENAME = "aura_dislikes.json"
+
+        /** Row 1830: Biblioteca ▸ Fijados (the `libraryPinsV1` JSON) in the backup ZIP. */
+        const val PINS_FILENAME = "aura_pins.json"
 
         /** Row 1669: the backup folder of the learned files ([iad1tya.echo.music.backup.LearnedBackup.FILES]). */
         const val LEARNED_ENTRY_DIR = iad1tya.echo.music.backup.LearnedBackup.FILES_ENTRY_DIR

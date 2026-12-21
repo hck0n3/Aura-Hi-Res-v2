@@ -65,8 +65,8 @@ internal class AuraOwnStats {
 }
 
 /**
- * Owner 2026-12-20 («Aura propone la mitad», «siempre, también con datos»): what the smart queue remembers for Aura's own half of
- * each batch. One player service, so one state; every access under its lock.
+ * Owner 2026-12-20 («Aura propone la mitad», «siempre, también con datos»): what the smart queue remembers for Aura's own songs of
+ * each batch (first in the batch since 2026-12-21, «Aura primero»). One player service, so one state; every access under its lock.
  */
 internal object AuraOwnState {
     /** Each artist's song search (key → songs), for the session. Only an answer is kept, never a failed search. */
@@ -135,8 +135,26 @@ internal object AuraOwnState {
 }
 
 /**
- * [theirs] (a batch of YouTube's radio for the queue that follows [seedArtists]) made half Aura's own proposals
- * ([AuraCandidates.balance]): songs of artists similar to the one the queue follows, liked ones first. Nothing is woven in for a
+ * Owner 2026-12-21 («Aura primero, YouTube rellena»): the artists Aura's proposals grow from: those of the song the queue started from,
+ * else the song playing ([fallback]) while it is one of the collection's artists, else the collection's last song (its tail, as
+ * `tryContextRadio` seeds from, row #34). A collection that ended never grows from a song the queue added after it, which may already
+ * have drifted. Reads only volatile fields: any thread.
+ */
+internal fun MusicService.auraSeedArtists(fallback: List<String>): List<String> {
+    radioAnchorMetadata?.let { anchor -> return anchor.artists.map { it.name } }
+    val pool = radioSeedPool
+    if (pool.size > 1) {
+        val poolArtists = pool.flatMapTo(HashSet()) { m -> m.artists.map { it.name.trim().lowercase() } }
+        if (fallback.any { it.trim().lowercase() in poolArtists }) return fallback
+        pool.lastOrNull { m -> m.artists.any { it.name.isNotBlank() } }?.let { tail -> return tail.artists.map { it.name } }
+    }
+    return fallback
+}
+
+/**
+ * [theirs] (a batch of YouTube's radio for the queue that follows [seedArtists]) with Aura's own proposals FIRST and YouTube's after
+ * them ([AuraCandidates.balance]): songs of artists similar to the one the queue follows, liked ones first. With [theirs] empty
+ * (YouTube brought nothing) the batch is Aura's alone. Nothing is woven in for a
  * batch that does not follow a single style of its own: a Home mood, an autoplay chip, or a «Pedir música» list of one artist.
  * Every gate after this one still applies to all of it. With [wait] false (the player is parked waiting for this very batch)
  * only what was already looked up is used, and the lookups for the next batch start in the background. «Ahorro de datos» asks
@@ -151,8 +169,8 @@ internal suspend fun MusicService.withAuraOwnCandidates(
 ): List<MediaItem> {
     if (activeMoodParams != null || exactStyle.chipSteered) return theirs
     if (iad1tya.echo.music.playlistimport.RequestArtistTargets.get(originContextId) != null) return theirs
-    val seeds = seedArtists.map { it.trim() }.filter { it.isNotBlank() }.distinct()
-    if (seeds.isEmpty() || theirs.isEmpty()) return theirs
+    val seeds = auraSeedArtists(seedArtists).map { it.trim() }.filter { it.isNotBlank() }.distinct()
+    if (seeds.isEmpty()) return theirs
     val stats = AuraOwnStats()
     val ours = try {
         // The anchor song whose artists are [seeds] (the radio's anchor, else the song playing): its title, for similar songs.
@@ -181,7 +199,7 @@ internal suspend fun MusicService.withAuraOwnCandidates(
 }
 
 /**
- * Aura's proposals for one batch, at most half of it: unheard songs people play around the anchor song [seedTitle] (ListenBrainz),
+ * Aura's proposals for one batch, at most [AuraCandidates.MAX_OWN_PER_BATCH]: unheard songs people play around the anchor song [seedTitle] (ListenBrainz),
  * one by one with unheard songs of artists similar to [seeds] (liked ones first).
  */
 private suspend fun MusicService.auraOwnSongs(
@@ -191,8 +209,7 @@ private suspend fun MusicService.auraOwnSongs(
     wait: Boolean,
     stats: AuraOwnStats,
 ): List<MediaItem> {
-    val target = AuraCandidates.ownTarget(theirs.size)
-    if (target == 0) return emptyList()
+    val target = AuraCandidates.MAX_OWN_PER_BATCH
     AuraOwnState.forGeneration(queueGeneration)
     val network = !dataStore.get(iad1tya.echo.music.constants.DataSaverEnabledKey, false)
     // Row 1725 (owner 2026-12-20, «La mitad de Aura sigue tu corrección»): in a Christian queue (detected, remembered or corrected by
@@ -211,15 +228,28 @@ private suspend fun MusicService.auraOwnSongs(
     var related = withContext(Dispatchers.IO) { related() }
     // The similar artists missing are asked on the service's scope: a batch that stops waiting never cuts an answer short
     // (a cut one would be stored as a failure for the session, as the gate's own lookup avoids).
+    var waited = false
+    var timedOut = false
     if (network) {
         val ask = scope.launch(Dispatchers.IO + SilentHandler) {
             runCatching { DeezerRelated.ensure(this@auraOwnSongs, relatedSeeds) }
             runCatching { ListenBrainzSimilar.ensure(this@auraOwnSongs, relatedSeeds) }
         }
         if (related.isEmpty() && wait) {
-            withTimeoutOrNull(RELATED_WAIT_MS) { ask.join() }
+            waited = true
+            timedOut = withTimeoutOrNull(RELATED_WAIT_MS) { ask.join() } == null
             related = withContext(Dispatchers.IO) { related() }
         }
+    }
+    // Owner 2026-12-20 (registro29, «Medir por qué Aura no encuentra parecidos»): per source, how many seed artists have an answer,
+    // an empty answer, a recent failure, a request on its way or none yet (answered/empty/failed/asking/unasked). Counts only.
+    runCatching {
+        val (dz, lb) = withContext(Dispatchers.IO) { DeezerRelated.status(this@auraOwnSongs, relatedSeeds) to ListenBrainzSimilar.status(this@auraOwnSongs, relatedSeeds) }
+        Timber.tag(MusicService.TAG).i(
+            "AURA_RELATED seeds=%d anchored=%b network=%b waited=%b timedOut=%b related=%d dz=%s lb=%s",
+            relatedSeeds.size, radioAnchorId != null, network, waited, timedOut, related.size,
+            dz, lb,
+        )
     }
     val disliked = runCatching { dislikeStore.snapshot() }.getOrDefault(iad1tya.echo.music.dislike.DislikeStore.Disliked())
     val dislikedNames = if (disliked.artists.isEmpty()) emptySet() else runCatching {
@@ -237,6 +267,26 @@ private suspend fun MusicService.auraOwnSongs(
         // Counts only (AGENTS.md rule 4).
         Timber.tag(MusicService.TAG).i("AURA_OWN_FAITH christian=true extraSeeds=%d secularSkipped=%d of %d", christianSeeds.size, secular.size, related.size)
     }
+    // Owner 2026-12-21 («arregla todos los fallos»): a similar artist the queue's gate would turn away is never searched — one the user
+    // skipped in this queue or lately, or one whose known style is not among the styles this queue follows (an unknown style stays, as
+    // in the gate's own fill, `relatedOk`). The user's style correction counts, as in the gate. Stored data only.
+    val lockedStyles = iad1tya.echo.music.reco.StyleContinuity.applyOverride(
+        iad1tya.echo.music.reco.StyleContinuity.Target(exactStyle.lockedStyles, null, false), exactStyle.override,
+    ).styles?.takeIf { it.isNotEmpty() }
+    val offStyle = runCatching {
+        val rejected = iad1tya.echo.music.reco.ContinuationSkipMemory.rejectedArtists(this) + exactStyle.skippedArtists
+        val tags: Map<String, String> = if (lockedStyles == null) emptyMap() else iad1tya.echo.music.reco.ArtistTagStyles.snapshot(this)
+        val memory: iad1tya.echo.music.reco.ArtistStyleMemory.Memory = if (lockedStyles == null) emptyMap() else iad1tya.echo.music.reco.ArtistStyleMemory.snapshot(this)
+        val tagStyles: Map<String, String> = if (lockedStyles == null) emptyMap() else iad1tya.echo.music.reco.ListenBrainzSimilar.styleSnapshot(this)
+        related.filterTo(HashSet()) { name ->
+            val key = iad1tya.echo.music.reco.ArtistStyleMemory.key(name) ?: return@filterTo false
+            if (key in rejected) return@filterTo true
+            val styles = lockedStyles ?: return@filterTo false
+            val style = tags[key] ?: iad1tya.echo.music.reco.ArtistStyleMemory.styleOf(memory, name) ?: tagStyles[key]
+            style != null && style !in styles
+        }
+    }.getOrDefault(emptySet())
+    if (offStyle.isNotEmpty()) related = related.filterNot { it in offStyle }
     // Review: in a Christian queue the artists proven Christian come first (the order is kept otherwise).
     if (faith != null) related = related.sortedByDescending { name -> iad1tya.echo.music.reco.ArtistFaith.of(faith.first, faith.second, name) == true }
     val artists = AuraCandidates.pickArtists(
@@ -366,7 +416,13 @@ private suspend fun MusicService.auraOwnSongs(
         .filterVideoSongs(hideVideos)
         .filterNonMusicForAutoQueue()
         .filter(fits)
-    val perArtist = artists.map { artist ->
+    // Owner 2026-12-21: with the player parked waiting for this very batch nothing is waited for, so the songs already found for the
+    // other similar artists (earlier batches) are offered too, after this batch's own artists.
+    val offered = if (wait) artists else artists + synchronized(AuraOwnState) {
+        val seedKeys = seeds.mapTo(HashSet()) { it.lowercase() }
+        related.filter { it !in artists && it !in seedKeys && it !in dislikedNames && it !in secular && it in AuraOwnState.songsByArtist }
+    }
+    val perArtist = offered.map { artist ->
         val songs = synchronized(AuraOwnState) { AuraOwnState.songsByArtist[artist] }
         val unheard = songs?.count { !it.isHeardForSmartQueue(queued) } ?: 0
         if (songs != null) {
@@ -387,7 +443,7 @@ private suspend fun MusicService.auraOwnSongs(
         kept.take(AuraCandidates.SONGS_PER_ARTIST)
     }
     // One song of each artist in turn, so one artist never comes in a row; similar songs and similar artists one and one; at
-    // most half of the batch.
+    // most [AuraCandidates.MAX_OWN_PER_BATCH].
     val byArtist = (0 until (perArtist.maxOfOrNull { it.size } ?: 0)).flatMap { i -> perArtist.mapNotNull { it.getOrNull(i) } }
     val ours = AuraCandidates.interleave(trackSongs, byArtist) { it.mediaId }.take(target)
     // Owner 2026-12-20 («Sonido de las canciones nuevas»): the songs Aura keeps ready for the next batches (what it found and did

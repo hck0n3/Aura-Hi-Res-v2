@@ -37,8 +37,8 @@ object SmartMixWeave {
      * The [heard] ones are LEFT OUT, not put at the end: a smart mix plays in timeline order with shuffle off, and the early
      * radio handoff that stops a shuffled list before its heard tail (MusicService, «EARLY radio handoff») only runs with
      * shuffle on — a heard tail here would simply play again (rows 87/92/322). The mix therefore ends with its last unheard
-     * song and continues into the radio like any finished queue. Empty = nothing left in this lap: the caller plays the
-     * ordinary shuffle instead. Start over passes no heard ids, so the whole list comes back.
+     * song and continues into the radio like any finished queue. Empty = nothing left in this lap: the mix is then only new songs
+     * that fit the list (LocalPlaylistViewModel.buildSmartMix). Start over passes no heard ids, so the whole list comes back.
      */
     fun <T> orderOwn(songs: List<T>, heard: (T) -> Boolean, artistOf: (T) -> String?, random: Random): List<T> {
         val base = songs.filterNot(heard).shuffled(random)
@@ -57,7 +57,7 @@ object SmartMixWeave {
 
     /**
      * Up to [limit] suggestions from [candidates], in their order: never a song of the list ([excludedIds]), one already in
-     * the library or liked ([isOwned] — a smart mix brings music the user does not have yet), one marked «No me gusta»
+     * the library, liked or heard ([isOwned] — a smart mix brings music the user does not have yet), one marked «No me gusta»
      * (song, artist or album: [isDisliked]), one known to be unavailable or one the queue would drop anyway ([isHidden]:
      * a video while «hide videos» / data saver is on — playQueue filters it AFTER the weave, which would put two
      * suggestions together); each id once.

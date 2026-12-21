@@ -8,7 +8,7 @@ import com.music.innertube.models.YouTubeClient
  *
  * Every `c=VISIONOS` link Aura plays is minted by the extractor (PipePipe, then BravePipe), which asks /player with its own
  * app agent, `com.google.visionos.youtube/<cver>(<device>; U; CPU visionOS <os> like Mac OS X; <country>)`
- * (YoutubeParsingHelper.getVisionOsUserAgent, read in PipePipeExtractor bba8d84453 and BravePipeExtractor 991b158fee, the
+ * (YoutubeParsingHelper.getVisionOsUserAgent, read in PipePipeExtractor bba8d84453/78e6f0d162 and BravePipeExtractor 991b158fee/405cae1209, the
  * versions Aura pins). Aura used to fetch those links with the Safari agent of its own unused VISIONOS 0.1 client. The agent
  * is now read from the extractor that minted the link — the one whose agent names the link's `cver` (PipePipe 1.02, BravePipe
  * 1.04) — as BitChord does (PlayerClient.forStreamUrl). When no extractor matches, no agent is forced: the request keeps

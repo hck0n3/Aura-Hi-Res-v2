@@ -25,7 +25,7 @@ import java.util.concurrent.ConcurrentHashMap
  *
  * Only an artist NAME is sent. Answers are kept on the device ([PREFS]), keyed by lowercased artist name,
  * so an artist is asked about once. Same failure contract as [GenreCache]: a definitive miss is stored as
- * a blank, a failed request stores nothing and is not retried until the next app session.
+ * a blank, a failed request stores nothing and is asked again after [FailedRecently.RELATED_RETRY_MS].
  */
 object DeezerRelated {
     private const val PREFS = "deezer_related"
@@ -40,7 +40,7 @@ object DeezerRelated {
     /** How many hits of the artist search are read to find the one with the same name. */
     private const val SEARCH_LIMIT = 5
 
-    private val failedThisSession: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    private val failedThisSession = FailedRecently(FailedRecently.RELATED_RETRY_MS)
     private val inFlight: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
@@ -73,6 +73,12 @@ object DeezerRelated {
     fun relatedOrdered(context: Context, artistNames: Collection<String>): List<String> {
         val p = prefs(context)
         return artistNames.flatMap { p.getString(key(it), null)?.split(SEPARATOR).orEmpty() }.filter { it.isNotBlank() }.distinct()
+    }
+
+    /** Owner 2026-12-20 (registro29): where the lookup of each of [artistNames] stands. Stored data and memory only. */
+    fun status(context: Context, artistNames: Collection<String>): RelatedLookupStatus {
+        val p = prefs(context)
+        return RelatedLookupStatus.of(artistNames.map { key(it) }.filter { it.isNotEmpty() }, { p.getString(it, null) }, failedThisSession, inFlight)
     }
 
     /** «Borrar historial de escucha»: the stored answers are keyed by the artists that were played. */

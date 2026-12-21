@@ -413,6 +413,12 @@ fun LocalSongScreen(
                                 contentDescription = stringResource(R.string.search),
                             )
                         }
+                        IconButton(onClick = { ActionLog.tap(ActionId.LOCAL_FOLDERS_EMBEDDED); navController.navigate("local_folders") }) {
+                            Icon(
+                                painter = painterResource(R.drawable.folder),
+                                contentDescription = stringResource(R.string.local_folders),
+                            )
+                        }
                         IconButton(onClick = { ActionLog.tap(ActionId.LOCAL_SCAN_SETTINGS); showScanSheet = true }) {
                             Icon(
                                 painter = painterResource(R.drawable.settings),
@@ -443,6 +449,12 @@ fun LocalSongScreen(
                                 Icon(
                                     painter = painterResource(R.drawable.search),
                                     contentDescription = stringResource(R.string.search),
+                                )
+                            }
+                            IconButton(onClick = { ActionLog.tap(ActionId.LOCAL_FOLDERS); navController.navigate("local_folders") }) {
+                                Icon(
+                                    painter = painterResource(R.drawable.folder),
+                                    contentDescription = stringResource(R.string.local_folders),
                                 )
                             }
                             IconButton(onClick = { ActionLog.tap(ActionId.LOCAL_SCAN_SETTINGS_EMBEDDED); showScanSheet = true }) {

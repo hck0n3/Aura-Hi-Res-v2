@@ -180,11 +180,12 @@ fun BackupAndRestore(
                             android.widget.Toast.makeText(context, "Primero activa tu licencia o crea un código en Sincronizar dispositivos", android.widget.Toast.LENGTH_LONG).show()
                             return@launch
                         }
+                        deleteCloudTemps(context)
                         val tmp = java.io.File(context.cacheDir, "cloud_restore_${System.currentTimeMillis()}.zip")
                         var download = iad1tya.echo.music.edge.EdgeClient.backupDownload(context, secret, tmp)
-                        // Row 851: a master key is told to pair with a code, which moves the copies to a new space; the ones made
-                        // before under key + email are still restored when the code's space has none.
-                        val older = masterLicenseSecret(context)
+                        // Row 851: a code moves the copies to a new space; the ones made before under key + email are still restored
+                        // when the code's space has none. Row 1831: for every license, not only a master key.
+                        val older = licenseSecret(context)
                         if (download.exceptionOrNull()?.message == "no-backup" && older != null && older != secret) {
                             download = iad1tya.echo.music.edge.EdgeClient.backupDownload(context, older, tmp)
                         }
@@ -483,12 +484,17 @@ fun BackupAndRestore(
                                                 return@launch
                                             }
                                             cloudStatus = "Guardando…"
+                                            deleteCloudTemps(context)
                                             val tmp = java.io.File(context.cacheDir, "cloud_backup_${System.currentTimeMillis()}.zip")
                                             val made = kotlinx.coroutines.CompletableDeferred<Boolean>()
                                             viewModel.backup(context, android.net.Uri.fromFile(tmp)) { made.complete(it) }
-                                            val result = if (made.await()) iad1tya.echo.music.edge.EdgeClient.backupUpload(context, secret, tmp)
-                                            else Result.failure(IllegalStateException("zip"))
-                                            tmp.delete()
+                                            // The unencrypted copy never stays behind, also when the screen is left mid-upload.
+                                            val result = try {
+                                                if (made.await()) iad1tya.echo.music.edge.EdgeClient.backupUpload(context, secret, tmp)
+                                                else Result.failure(IllegalStateException("zip"))
+                                            } finally {
+                                                tmp.delete()
+                                            }
                                             cloudStatus = ""
                                             result.fold(
                                                 onSuccess = {
@@ -497,7 +503,7 @@ fun BackupAndRestore(
                                                 },
                                                 onFailure = {
                                                     val msg = when (it.message) {
-                                                        "too-big" -> "La copia es demasiado grande para la nube (máximo 24 MB)"
+                                                        "too-big" -> "La copia es demasiado grande para la nube (máximo 230 MB)"
                                                         "no-address" -> "Los servicios de Aura están apagados (Ajustes ▸ Servicios Aura)"
                                                         else -> "No se pudo guardar la copia"
                                                     }
@@ -787,11 +793,27 @@ private suspend fun cloudSecret(context: android.content.Context): String? {
     return iad1tya.echo.music.edge.BackupCrypto.secretFor(code, identity?.first, identity?.second)
 }
 
-/** Row 851: the key + email secret of a master key (where its copies lived before a pairing code was typed); null otherwise. */
-private fun masterLicenseSecret(context: android.content.Context): String? {
-    if (!iad1tya.echo.music.license.LicenseManager.isMasterKey(context)) return null
+/**
+ * Rows 851 and 1831: the key + email secret of the license (where its copies lived before a pairing code was typed); null without
+ * one. A master key and an ordinary license alike: an ordinary one that typed a code also had its copies there.
+ */
+private fun licenseSecret(context: android.content.Context): String? {
     val identity = iad1tya.echo.music.license.LicenseManager.purchaseIdentity(context) ?: return null
     return iad1tya.echo.music.edge.BackupCrypto.secretFor(null, identity.first, identity.second)
+}
+
+/**
+ * The decrypted or not-yet-encrypted copies an earlier cloud backup or restore left in the cache (a restore restarts the app). Only
+ * ones over an hour old (chosen, not measured: far past the 60 s upload and download timeouts), so a copy or restore still running
+ * after a second tap keeps its file.
+ */
+private fun deleteCloudTemps(context: android.content.Context) {
+    val cutoff = System.currentTimeMillis() - 3_600_000L
+    context.cacheDir.listFiles()?.forEach { f ->
+        if (f.isFile && (f.name.startsWith("cloud_backup_") || f.name.startsWith("cloud_restore_")) && f.name.endsWith(".zip") &&
+            f.lastModified() < cutoff
+        ) f.delete()
+    }
 }
 
 private suspend fun cloudInfoText(context: android.content.Context, secret: String): String {

@@ -27,10 +27,17 @@ fun LicenseGate(appContent: @Composable () -> Unit) {
     // Start from the last cached state so re-verification runs in the background without flashing the
     // "verificando licencia" screen on every open; that screen only shows on the very first run.
     var appState by remember { mutableStateOf(LicenseManager.lastResolvedState(context)) }
-    var showEntry by remember { mutableStateOf(false) }
+    // Saveable: if Android kills the app while the payment is open, the user comes back to the key screen that reads the
+    // license key from the clipboard, not to the welcome screen.
+    var showEntry by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    // Owner 2026-12-21: «Suscribirme» opens the payment link at once, over the key screen that catches the key on return.
+    var openCheckout by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
 
-    fun refresh() {
-        showEntry = false
+    fun refresh(closeEntry: Boolean = true) {
+        if (closeEntry) {
+            showEntry = false
+            openCheckout = false
+        }
         scope.launch {
             appState = LicenseManager.evaluate(context)
             // The buyer's devices pair by the license (row 531): tell device sync the license may have changed.
@@ -38,13 +45,15 @@ fun LicenseGate(appContent: @Composable () -> Unit) {
         }
     }
 
-    LaunchedEffect(Unit) { refresh() }
+    // The opening check leaves a restored key screen open (it is only ever true here after the app was killed and recreated).
+    LaunchedEffect(Unit) { refresh(closeEntry = false) }
 
     if (showEntry) {
         SubscriptionEntryScreen(
             onActivated = { refresh() },
-            onBack = { showEntry = false },
+            onBack = { showEntry = false; openCheckout = false },
             initialKey = LicenseManager.storedKey(context).orEmpty(),
+            openCheckoutOnStart = openCheckout,
         )
         return
     }
@@ -63,12 +72,14 @@ fun LicenseGate(appContent: @Composable () -> Unit) {
                     else AppState.NEEDS_CONNECTION
                 }
             },
-            onHaveSubscription = { showEntry = true },
+            onHaveSubscription = { openCheckout = false; showEntry = true },
+            onSubscribe = { openCheckout = true; showEntry = true },
         )
         AppState.DEMO_EXPIRED -> ActivationPromptScreen(
             demoExpired = true,
             onTryDemo = null,
-            onHaveSubscription = { showEntry = true },
+            onHaveSubscription = { openCheckout = false; showEntry = true },
+            onSubscribe = { openCheckout = true; showEntry = true },
         )
         AppState.SUBSCRIPTION_EXPIRED -> RenewScreen(onActivated = { refresh() })
         AppState.NEEDS_CONNECTION -> NeedsConnectionScreen(onRetry = { refresh() })

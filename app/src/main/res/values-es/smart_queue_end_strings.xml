@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="smart_queue_no_new_songs">La cola inteligente no encontró canciones nuevas para seguir (nunca repite lo que ya escuchaste), así que la cola terminó.</string>
+    <string name="smart_queue_style_ran_out">Ya no quedan canciones de este estilo: la cola inteligente sigue con música parecida.</string>
 </resources>

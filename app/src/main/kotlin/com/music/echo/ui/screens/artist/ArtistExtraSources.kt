@@ -284,6 +284,17 @@ object ArtistExtraSources {
 
     internal fun isLive(raw: String): Boolean = reconKey(raw).endsWith(LIVE_MARKER)
 
+    /**
+     * Owner 2026-12-21 (Alex Campos): the same release title — by [albumKey], or whole when the stores bracket it differently: Apple's
+     * «Acústico (El Sonido del Silencio)» is YouTube Music's «Acústico - El Sonido del Silencio» ([albumKey] drops only the bracket).
+     */
+    internal fun sameTitle(appleTitle: String, ytTitle: String): Boolean {
+        val key = albumKey(appleTitle)
+        if (key.isNotEmpty() && key == albumKey(ytTitle)) return true
+        val whole = ArtistDiscography.fold(displayTitle(appleTitle))
+        return whole.isNotEmpty() && whole == ArtistDiscography.fold(ytTitle)
+    }
+
     /** Every artist named in one credit line ("Miel San Marcos & Daniel Calveti" → both), folded, plus the whole line. */
     internal fun creditNames(credit: String): Set<String> =
         (credit.split(CREDIT_SPLIT) + credit).map(ArtistDiscography::fold).filterTo(HashSet()) { it.isNotEmpty() }
@@ -375,7 +386,7 @@ object ArtistExtraSources {
      * albums under a bare title («Poderoso», 1993) while a studio «Poderoso - Single» of 2025 also exists.
      */
     internal fun sameLiveAlbum(apple: AppleMusicArtistPage.Album, yt: AlbumItem): Boolean {
-        if (albumKey(apple.title) != albumKey(yt.title)) return false
+        if (!sameTitle(apple.title, yt.title)) return false
         val appleYear = apple.year
         val ytYear = yt.year
         if (appleYear != null && ytYear != null) return abs(appleYear - ytYear) <= 1
@@ -1068,8 +1079,7 @@ object ArtistExtraSources {
      * only when a year is missing (the stores write guests differently; with both years the year tells an old release apart).
      */
     internal fun sameRelease(apple: AppleMusicArtistPage.Album, yt: AlbumItem): Boolean {
-        val key = albumKey(apple.title)
-        if (key.isEmpty() || key != albumKey(yt.title) || isLive(apple.title) != isLive(yt.title)) return false
+        if (!sameTitle(apple.title, yt.title) || isLive(apple.title) != isLive(yt.title)) return false
         val appleYear = apple.year
         val ytYear = yt.year
         if (appleYear != null && ytYear != null && abs(appleYear - ytYear) > 1) return false

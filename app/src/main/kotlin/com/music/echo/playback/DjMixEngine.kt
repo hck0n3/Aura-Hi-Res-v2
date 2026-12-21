@@ -467,8 +467,8 @@ internal fun MusicService.djMixOnFadeStart(djOn: Boolean): DjFadePlan {
     val outId = fadingPlayer?.currentMediaItem?.mediaId
     val inId = player.currentMediaItem?.mediaId
     val trimDb = DjMixPlanning.incomingTrimDb(
-        outLoudnessDb = outId?.let { loudnessHintCache[it] },
-        inLoudnessDb = inId?.let { loudnessHintCache[it] },
+        outLoudnessDb = outId?.let { loudnessHintCache[it] }?.let(::heardLoudnessDb),
+        inLoudnessDb = inId?.let { loudnessHintCache[it] }?.let(::heardLoudnessDb),
         levelled = safeVolumeEnabledHint,
         unknownDb = iad1tya.echo.music.eq.audio.DEFAULT_UNKNOWN_LOUDNESS_DB,
     )
@@ -532,8 +532,8 @@ internal fun MusicService.djMixManualFadePlan(djOn: Boolean, tailReached: Boolea
     val outId = fadingPlayer?.currentMediaItem?.mediaId
     val inId = player.currentMediaItem?.mediaId
     val trimDb = DjMixPlanning.incomingTrimDb(
-        outLoudnessDb = outId?.let { loudnessHintCache[it] },
-        inLoudnessDb = inId?.let { loudnessHintCache[it] },
+        outLoudnessDb = outId?.let { loudnessHintCache[it] }?.let(::heardLoudnessDb),
+        inLoudnessDb = inId?.let { loudnessHintCache[it] }?.let(::heardLoudnessDb),
         levelled = safeVolumeEnabledHint,
         unknownDb = iad1tya.echo.music.eq.audio.DEFAULT_UNKNOWN_LOUDNESS_DB,
     )

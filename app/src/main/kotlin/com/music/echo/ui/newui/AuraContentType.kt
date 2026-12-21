@@ -49,9 +49,9 @@ data class AuraTypeVisual(
 fun auraLooksLikeSingle(item: AlbumItem): Boolean {
     val t = item.title.trim()
     val d = item.description.orEmpty()
-    return t.contains(Regex("""(?i)(^|[^\w])Single([^\w]|$)""")) ||
+    return t.contains(SINGLE_TITLE_TOKEN) ||
         t.endsWith(" - Single", ignoreCase = true) ||
-        d.contains(Regex("""(?i)\bSingle\b"""))
+        d.contains(SINGLE_DESCRIPTION_WORD)
 }
 
 fun auraContentKind(item: YTItem): AuraContentKind = when (item) {
@@ -178,3 +178,7 @@ fun <T> List<T>.groupedByAuraKind(kindOf: (T) -> AuraContentKind): List<Pair<Aur
         .sortedBy { auraKindShelfOrder(it.key) }
         .map { it.key to it.value }
         .toList()
+
+// Owner 2026-12-21 (fluidity): compiled once, not on every item of every list or shelf.
+private val SINGLE_TITLE_TOKEN = Regex("""(?i)(^|[^\w])Single([^\w]|$)""")
+private val SINGLE_DESCRIPTION_WORD = Regex("""(?i)\bSingle\b""")

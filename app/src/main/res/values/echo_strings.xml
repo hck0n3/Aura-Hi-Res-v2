@@ -347,7 +347,9 @@
     <string name="tab_novedades">New</string>
     <string name="novedades_recent_releases">Recent releases</string>
     <string name="novedades_coming_soon">Coming soon</string>
-    <string name="novedades_upcoming_on">Coming soon · %1$s</string>
+    <string name="novedades_upcoming_tomorrow">Tomorrow · %1$s</string>
+    <string name="novedades_upcoming_in_days">In %1$d days · %2$s</string>
+    <string name="novedades_latest_release">Their latest release: %1$s</string>
     <string name="novedades_not_available_yet">Not available yet</string>
     <string name="novedades_see_all">See all</string>
     <string name="novedades_see_less">See less</string>
@@ -387,7 +389,7 @@
     <string name="audio_offload">Enable offload</string>
     <string name="audio_offload_description">Use the offload audio path for audio playback. Disabling this may increase power usage but can be useful if you experience issues with audio playback or post processing</string>
     <string name="audio_offload_disabled_by_crossfade">Disabled because Crossfade is active</string>
-    <string name="audio_offload_disabled_by_safe_volume">Disabled because Safe Volume is active</string>
+    <string name="audio_offload_disabled_by_safe_volume">Disabled because Aura levels the volume between songs (Safe Volume or raising quiet tracks)</string>
     <string name="audio_offload_disabled_by_equalizer">Disabled because the equalizer is active</string>
     <string name="audio_offload_disabled_by_spatial">Disabled because spatial audio is active</string>
     <string name="audio_offload_disabled_by_listen_together">Disabled while you are in a Listen Together room</string>
@@ -1160,6 +1162,8 @@
     <string name="style_follow_cd">Change the style the queue follows</string>
     <string name="style_follow_not_christian">It\'s not Christian</string>
     <string name="style_follow_is_christian">It\'s Christian</string>
+    <string name="style_follow_rebuild_christian">Change the queue to Christian</string>
+    <string name="style_follow_rebuild_secular">Change the queue to secular</string>
     <!-- Row 1219: what the smart queue prefers (order only) -->
     <string name="smart_queue_focus_familiar">Familiar</string>
     <string name="smart_queue_focus_balanced">Balanced</string>
@@ -1302,4 +1306,17 @@
     <string name="local_artist_exceptions_desc">AC/DC, Simon &amp; Garfunkel… Add your own, one per line.</string>
     <string name="local_artist_exceptions_hint">One name per line</string>
     <string name="local_artist_exceptions_builtin">Already included: %1$s</string>
+    <string name="local_folders">Folders</string>
+    <string name="local_folders_empty">No folders with songs yet. Scan your device from Local.</string>
+    <string name="chapters">Chapters</string>
+    <string name="lock_screen_lyrics">Lyrics on the lock screen</string>
+    <string name="lock_screen_lyrics_desc">When the screen turns on while music plays, the synced lyrics show over the lock screen with the controls. Only songs with synced lyrics.</string>
+    <string name="lock_screen_lyrics_needs_permission">Missing the «Display over other apps» permission: tap to grant it.</string>
+    <string name="lock_screen_lyrics_none">This song has no synced lyrics</string>
+    <string name="lock_screen_lyrics_unlock">Unlock</string>
+    <string name="notification_lyrics_line">Lyrics line in the notification</string>
+    <string name="notification_lyrics_line_desc">While a song with synced lyrics plays, the line being sung replaces the artist in the notification and the lock screen controls. Only while the screen is on. The car, the watch and apps that read what plays also see it in the artist\'s place.</string>
+    <string name="player_follow_same_artist">You already follow %1$s. Is it this artist?</string>
+    <string name="player_follow_same_artist_yes">Yes, it is</string>
+    <string name="player_follow_same_artist_no">No, search for it</string>
 </resources>

@@ -312,8 +312,9 @@ class LibrarySync(
     private suspend fun followBaselineLocked(applied: List<Reg>) {
         val base = baseline ?: return
         if (applied.any { it.key.startsWith("pl:") || it.key.startsWith("pb:") }) {
-            // A list may now travel under another key (row 740): read it again rather than guess.
-            readBaselineLocked()
+            // A list may now travel under another key (row 740): read it again rather than guess. A read that fails stops the
+            // watching (the next read only sets it again) instead of aborting the page that was already applied.
+            if (runCatching { readBaselineLocked() }.isFailure) dropBaseline()
             return
         }
         for (reg in applied) {
@@ -559,6 +560,7 @@ class LibrarySync(
         val ledger = ledger()
         val settled = ArrayList<Reg>()
         val refused = ArrayList<String>()
+        var changedMeanwhile = false
         for (sent in batch) {
             sentKeys.remove(sent.key)
             if (done != null && LibrarySyncCore.opId(sent) !in done) {
@@ -571,6 +573,8 @@ class LibrarySync(
                 val done = now.copy(pending = false)
                 ledger[sent.key] = done
                 settled += done
+            } else if (now != null && now.pending) {
+                changedMeanwhile = true
             }
         }
         store.append(settled)
@@ -584,6 +588,8 @@ class LibrarySync(
             }
         }
         if (pulledOnce) publishStatusLocked()
+        // A change made while its previous value was on its way was held back by [sentKeys]: it goes out now, not at the next change.
+        if (changedMeanwhile) kick(fast = true)
     }
 
     // ── outgoing ───────────────────────────────────────────────────────────────────────────────────────────────────────────────

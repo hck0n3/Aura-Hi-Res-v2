@@ -8,7 +8,8 @@ import org.junit.Test
 
 /**
  * Registry rows 794 and 822: the payment screen texts listed in docs/legal/CAMBIOS_PANTALLA_PAGO.md. Text only: the
- * Gumroad link and the gate logic stay as they were. Row 822 (owner, 2026-11-24): the same Gumroad product sells four
+ * Gumroad link and the gate logic stay as they were (until owner 2026-12-21: the link lands on the checkout, and the
+ * welcome screen's «Suscribirme» goes straight there, with the prices and terms said under it). Row 822 (owner, 2026-11-24): the same Gumroad product sells four
  * billing periods, so no visible text may promise a monthly-only renewal.
  */
 class PaymentScreenTextsGuardTest {
@@ -71,7 +72,11 @@ class PaymentScreenTextsGuardTest {
         assertTrue("the yearly plan is the highlighted one", yearly.contains("color = AuraPalette.Teal"))
         assertTrue(yearly.contains("fontWeight = FontWeight.SemiBold"))
         assertEquals("one Gumroad product link", 1, Regex("GUMROAD_URL = ").findAll(src).count())
-        assertEquals("the same three Gumroad buttons as before", 3, Regex("openGumroad\\(context\\)").findAll(src).count())
+        // Owner 2026-12-21: the same three Gumroad buttons, plus the welcome screen's «Suscribirme», which opens the
+        // checkout as soon as the key screen shows (so the key is still caught on return); every one lands on the checkout.
+        assertEquals("three Gumroad buttons and the direct open", 4, Regex("openGumroad\\(context\\)").findAll(src).count())
+        assertTrue("straight to the checkout", src.contains("Uri.parse(\"\$GUMROAD_URL?wanted=true\")"))
+        assertTrue(src.contains("PrimaryButton(\"Suscribirme (eliges el plan al pagar)\", onClick = onSubscribe)"))
     }
 
     @Test fun noVisibleTextPromisesAMonthlyOnlyRenewal() {

@@ -1,23 +1,61 @@
-# Aura Hi-Res v2.0.78 — Una cola que piensa por ti y no se desvía
+# Aura Hi-Res v2.0.79-beta4 — Aura aprende mejor de ti, suscripción directa y animaciones al volver
 
-Sobre la 2.0.77. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
+Sobre la 2.0.78. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## La cola inteligente
+## Beta 4 — lo nuevo
 
-- 1. **La cola es mitad Aura:** en cada tanda, la mitad de las canciones las elige Aura según tus gustos (también canciones que la gente escucha junto a la que suena) y la otra mitad la radio.
-- 2. **Aprende de verdad y reacciona al momento:** cada canción que oyes entera o saltas le enseña qué te gusta; si saltas a un artista, sus canciones bajan enseguida; y «Momento» (fiesta, ejercicio, calma) funciona aunque tengas la Transición DJ apagada.
-- 3. **No se desvía de estilo:** si sabe el estilo con el que empezaste, no mete otros para rellenar; busca más de tus artistas y de los parecidos.
-- 4. **Cristiana o no, bien reconocida:** el rap y el urbano cristianos ya no se toman por música secular, Aura recuerda tu corrección para cada artista, y nombres como «Cristiano Ronaldo» ya no cuentan como música cristiana.
-- 5. **Compruébalo en «Mi gusto»:** ves cuántas canciones de Aura y de la radio oyes enteras, y si lo que Aura aprendió acierta más.
+- 1. **Aura aprende mejor de ti:** subir el volumen al empezar una canción ya no cuenta como «me gusta» y pulsar «Anterior» ya no cuenta como saltarla.
+- 2. **Tus correcciones viajan en la copia:** lo que marcaste como «cristiana / no cristiana» se guarda en la copia de seguridad.
+- 3. **La cola no mezcla fe:** la cola nunca mezcla música cristiana con secular.
+- 4. **Suscribirse más fácil:** al empezar o al terminar la prueba, «Suscribirme» te lleva directo a la página de pago, sin pantallas intermedias.
+- 5. **Animaciones al volver atrás:** el gesto de atrás vuelve a deslizar la pantalla con suavidad, como antes, en vez de encogerla.
+- 6. **«Pedir música» entiende más:** temas como «canciones de cuna» o «música de adoración» ya no se toman por un artista, «música para orar» o «himnos antiguos» piden solo música cristiana, «las más famosas de X» se queda con ese artista, y entiende «lo más escuchado», «rock clásico», «merengue viejito» y momentos como orar o el día de las madres.
 
-## Reproducción
+## Beta 3
 
-- 6. **Empiezan antes:** se acabaron las esperas de hasta 13 segundos al tocar una canción, y los álbumes abren más rápido.
-- 7. **Más canciones suenan:** con restricción de edad o bloqueadas en tu país, Aura prueba más formas y busca el vídeo oficial.
-- 8. **El volumen ya no se queda bajo** después de un aviso o del GPS, y dar me gusta ya no corta el sonido por Bluetooth.
-- 9. **El corazón responde al instante:** se llena en cuanto lo tocas y la descarga se ve como un segundo relleno.
+- 1. **La cola mantiene el estilo al menos 100 canciones:** si se le acaban, busca más a fondo antes de poner música parecida, y te avisa si lo hace.
+- 2. **Cola más fiel al álbum:** si Aura no sabe el estilo de un álbum, lo deciden sus artistas y sus parecidos, no tus gustos generales.
+- 3. **Géneros en orden:** la lista para cambiar el género de la cola sale por orden alfabético e incluye los géneros nuevos que aprende Aura.
+- 4. **Mezcla inteligente:** si ya escuchaste toda la lista, pone canciones nuevas que encajan con ella en vez de repetirla.
+- 5. **Mejorar lista:** respeta tu «es cristiana / no es cristiana», solo sugiere canciones que seguro encajan y no mezcla idiomas.
+- 6. **Volumen parejo:** las canciones que suenan bajito suben al nivel de las demás, aunque Volumen seguro esté apagado.
+- 7. **Letras:** SimpMusic es ahora el primer proveedor; los demás van detrás, del mejor al peor.
+- 8. **Discografías completas:** los artistas muestran todos sus sencillos y álbumes de Apple Music, en su orden, y los discos en vivo van en su sección «En vivo», sin repetirse ni cambiarse por la versión de estudio.
+- 9. **Novedades:** cuenta atrás en «Próximamente», un punto en la pestaña con estrenos nuevos, el aviso de estrenos abre Novedades, y salen las colaboraciones de tus artistas (también con «feat.» o Spotify conectado).
+- 10. **Guardar al estrenarse:** te avisa cuando el disco ya está en tu Biblioteca; un sencillo o EP abre su álbum.
+- 11. **Descargas más rápidas:** cada canción o vídeo se baja por 3 conexiones a la vez, y lo que ya escuchaste entero no se vuelve a bajar (también al exportar a MP3 o vídeo y al hacer tonos).
+- 12. **Nube sin descargar:** importar tu música de la nube solo lee títulos y portadas; entra toda de una vez, con portadas y una pantalla de Nube nueva.
+- 13. **Copia de seguridad:** tus Fijados van en la copia, las bibliotecas grandes caben (se suben por partes) y «Restaurar desde la nube» encuentra tus copias anteriores.
+- 14. **Sincronización entre dispositivos:** un fallo momentáneo ya no quita tus Fijados de otros dispositivos, y los cambios rápidos llegan enseguida.
+- 15. **Modo sin conexión:** portada con «Sigue disfrutando de tu música sin conexión» y acceso a «Canciones que me gustan».
+- 16. **Menús con lógica:** ya no salen opciones que no funcionan (radio o descargar en canciones del móvil y podcasts); compartir un vídeo descargado lo envía como vídeo.
+- 17. **Más fluida:** Aura abre más rápido y las listas y portadas se desplazan mejor, sobre todo en móviles de gama media y baja.
+- 18. **Portadas nítidas en Inicio:** «Destacados para ti» se ve en máxima calidad.
+- 19. **Arreglos:** álbumes que se quedaban en «Reintentar» ya abren, Estadísticas ya no se cierra sin portada, y en «Suscribirme» tocar un artista lo abre y Aura reconoce al que ya sigues con otro nombre.
+- 20. **«¿Sigues escuchando?» en la pantalla de bloqueo:** el aviso también se ve con el móvil bloqueado.
+- 21. **Reproductor y librerías al día:** Aura usa las versiones más nuevas del reproductor y de los extractores de respaldo, para que las canciones carguen de forma más fiable.
 
-## Listas y biblioteca
+## Beta 2
 
-- 10. **Sugerencias al final de las listas de Spotify y Apple Music:** aparecen enseguida y van con el estilo de la lista.
-- 11. **Sin audios de WhatsApp:** las notas de voz y audios de WhatsApp, Telegram y grabadoras ya no se cuelan entre tus canciones ni sin conexión.
+- 1. **Cambiar la cola a cristiana o a secular:** dos opciones nuevas en el menú «Siguiendo» de la cola rehacen la cola entera con la fe que elijas.
+- 2. **La cola cristiana ya no se vuelve secular:** si la canción de inicio es de fe desconocida pero la cola sale cristiana, Aura la mantiene cristiana, en cualquier género.
+- 3. **Máximo 2 canciones por artista también en la primera tanda** de la cola, al tocar una canción.
+- 4. **Aura primero, YouTube rellena:** las canciones que propone Aura van delante en cada tanda y YouTube solo completa; también después de un álbum o una lista.
+- 5. **Mejor arranque de la cola:** Aura estudia bien al artista de la canción que tocas aunque la fila no traiga todos sus datos.
+- 6. **Aviso de fin de estilo:** cuando ya no quedan canciones del estilo que sonaba, la cola sigue con música parecida y te avisa una vez.
+- 7. **Canciones con restricción de edad:** en vez de saltarlas, Aura te avisa y te deja iniciar sesión, confirmar tu edad, reintentar o saltar.
+- 8. **Modo invitado más claro:** en el modo invitado, Cuentas y Ajustes ya no muestran la cuenta como iniciada.
+- 9. **¿Sigues escuchando?:** después de 3 horas de música seguida sin tocar nada, Aura la pausa y te pregunta si sigues ahí; si no respondes en un minuto, la música se queda parada.
+- 10. **Velocidad por podcast:** cada programa recuerda la velocidad a la que lo escuchaste, y la música vuelve a su propia velocidad.
+- 11. **Local por carpetas:** en Biblioteca, Local, un botón nuevo deja recorrer tus canciones carpeta por carpeta y reproducir una carpeta entera.
+- 12. **Capítulos en vídeos largos:** en vídeos de más de 10 minutos con capítulos, el reproductor muestra el capítulo actual y la lista para saltar a otro.
+- 13. **Letra en la pantalla de bloqueo:** al encender la pantalla con música, la letra sincronizada aparece sobre el bloqueo con los controles (Ajustes ▸ Apariencia; viene apagada).
+- 14. **Línea de la letra en la notificación:** con la pantalla encendida, la línea que suena sustituye al artista en la notificación y en el bloqueo (Ajustes ▸ Apariencia; viene apagada).
+
+## Beta 1
+
+- 1. **Aura decide el orden de la cola:** el puesto que da YouTube ya solo sirve para desempatar; mandan tus gustos, lo que Aura aprendió y el estilo, y lo que no encaja se quita.
+- 2. **Máximo 2 canciones por artista** en cada tanda de la cola: se acabaron las rachas del mismo artista (los de tu lista no cuentan).
+- 3. **Sin mixes largos:** la cola automática ya no mete recopilatorios ni mixes de más de 20 minutos; tus listas no cambian.
+- 4. **Busca artistas parecidos otra vez si falla:** antes, un fallo dejaba a Aura sin parecidos hasta cerrar la app; ahora lo vuelve a intentar a los pocos minutos.
+- 5. **Un registro que explica más:** dice por qué Aura no encuentra artistas parecidos y, unos segundos después de empezar cada canción, si de verdad suena.

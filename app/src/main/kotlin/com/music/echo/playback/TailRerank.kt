@@ -21,6 +21,12 @@ internal object TailRerank {
     const val CO_REL_WEIGHT = 2.5
     const val PULL_CAP = 10.0
 
+    /**
+     * Owner 2026-12-20 («Aura decide sobre todo»): in the infinite queue's own batches one place of YouTube's rank weighs this much
+     * against Aura's terms — a 25-song page spans 6 places, under [PULL_CAP], so YouTube's order only breaks ties.
+     */
+    const val YT_RANK_WEIGHT = 0.25
+
     /** «Menos de esto» (row 721): about six places later, never removed. */
     const val SOFT_DEMOTION = 6.0
 

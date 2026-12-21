@@ -832,7 +832,7 @@ class UpcomingDueCheckTest {
         // Ninth review (M3): a hidden row lists nothing — a check never turns a card HELD because of it, nor keeps a HELD mark for it.
         assertTrue(tx.contains("val listed = releasesByPlayIds(proven.map { it.second.playId }.distinct()).filterNot(ReleaseRadarRetention::isHiddenYt)\n                    .groupBy({ it.playId }, { it.id })"))
         assertTrue(apple.contains("val releasedPlayIds = releasedRows.filterNot(ReleaseRadarRetention::isHiddenYt).mapNotNullTo(HashSet()) { it.playId.takeIf(String::isNotBlank) }"))
-        assertTrue(worker.contains("?: run {\n                                if (hits.isNotEmpty()) noneInWindow += artist\n                                return@withPermit null\n                            }"))
+        assertTrue(worker.contains("?: run {\n                                if (hits.isNotEmpty()) noneInWindow += artist\n                                return@withPermit null to collab\n                            }"))
         assertTrue(worker.contains("settledArtistIds = (rows.map { it.artistId } + noneInWindow.map { it.id }).filterTo(HashSet()) { it.isNotBlank() },"))
         // Seventh review (M8, rule 7): a held card's release, or one the pass holds under another key the same days, is not searched.
         assertTrue(apple.indexOf("if (AppleReleases.UPCOMING_ID_PREFIX + release.appleId in heldBefore) return@async null") in 0 until
@@ -855,11 +855,12 @@ class UpcomingDueCheckTest {
         assertTrue(apple.contains("val cards = AppleReleases.withoutReleased(listedCards, releasedRows)"))
         assertTrue(apple.contains("rows = foundRows,"))
         assertTrue(apple.contains("cards.any { it.presaved && it.id != marked.id && AppleReleases.sameCardRelease(marked, it) }"))
-        assertEquals("both stored-row reuses check it is the same release", 2,
+        // Owner 2026-12-21: the collaborations path (guestCandidate) follows the same three rules, hence one more of each.
+        assertEquals("every stored-row reuse checks it is the same release", 3,
             Regex("""ReleaseRadarRetention\.sameHeldRelease\(stored, (hit\.)?date\)""").findAll(worker).count())
-        assertEquals("both exclude only an older release's album", 2,
+        assertEquals("each excludes only an older release's album", 3,
             Regex("""val older = stored\?\.takeIf \{ ReleaseRadarRetention\.olderHeldRelease\(it, (hit\.)?date\) \}""").findAll(worker).count())
-        assertEquals("all four searches pick among every match", 4, Regex("""ReleaseRadarRetention\.pickYouTubeAlbum\(""").findAll(worker).count())
+        assertEquals("all five searches pick among every match", 5, Regex("""ReleaseRadarRetention\.pickYouTubeAlbum\(""").findAll(worker).count())
         assertFalse("nothing discards after the first match any more", worker.contains("?.takeUnless { it.id == older"))
         assertTrue(worker.between("private suspend fun matchSpotifyToYoutubeAlbum(", "private fun normalizeForMatch(").contains("): List<AlbumItem>? {"))
         val presave = worker.between("private suspend fun savePresaved(", "private suspend fun saveAlbumToLibrary(")

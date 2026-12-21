@@ -100,6 +100,7 @@ import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
 import iad1tya.echo.music.constants.HighPerformanceModeKey
 import iad1tya.echo.music.constants.HomeRichLayoutKey
+import iad1tya.echo.music.db.entities.ReleaseRadarItem
 import iad1tya.echo.music.db.entities.Song
 import iad1tya.echo.music.db.entities.UpcomingReleaseEntity
 import iad1tya.echo.music.extensions.toMediaItem
@@ -134,6 +135,7 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -198,6 +200,11 @@ fun AuraNovedadesScreen(
     // returns exactly where it was): opening an album on top is not leaving — the visit ends only once this entry is off the
     // back stack (Back from Novedades, another tab), so a release heard from its album page is retired on the NEXT visit.
     val visitEntryId = (LocalLifecycleOwner.current as? NavBackStackEntry)?.id
+    // Owner 2026-12-21: on screen, what the radar holds is no longer news for the tab's dot (entry and exit).
+    DisposableEffect(Unit) {
+        iad1tya.echo.music.releaseradar.NovedadesDot.markVisited(context)
+        onDispose { iad1tya.echo.music.releaseradar.NovedadesDot.markVisited(context) }
+    }
     DisposableEffect(Unit) {
         onDispose {
             if (novedadesVisitEnds(visitEntryId, navController.currentBackStack.value.map { it.id })) viewModel.endRadarVisit()
@@ -284,6 +291,9 @@ fun AuraNovedadesScreen(
     val filter = if (selectedFilter in visibleFilters) selectedFilter else NovedadesFilter.All
     val filtered = filter != NovedadesFilter.All
     val shown = remember(unique, filter) { unique.filteredBy(filter) }
+    // Owner 2026-12-21: under each «Próximamente» card, its artist's latest release already out (to hear while it arrives).
+    val latestByCard = remember(shown.upcoming, radar) { NovedadesShelves.latestBefore(shown.upcoming, radar) }
+    val openLatest: (ReleaseRadarItem) -> Unit = { navController.navigate("album/${it.playId}") }
     // Row 1052: the new design's rows by type — every release after the featured one, in the radar's order.
     val kindRows = remember(shown) { NovedadesShelves.byKind(shown.hero.drop(1) + shown.radarAlbums) { auraContentKind(it) } }
     // One shelf at a time is expanded into its grid by «Ver todo».
@@ -831,6 +841,8 @@ fun AuraNovedadesScreen(
                         NovedadesPortadaUpcomingRow(
                             item = item,
                             today = today,
+                            latest = latestByCard[item.id],
+                            onLatest = openLatest,
                             onPresave = { viewModel.togglePresave(item) },
                             onArtist = upcomingArtistRoute(item)?.let { route -> { viewModel.onUpcomingArtistOpened(item); navController.navigate(route) } },
                         )
@@ -850,6 +862,8 @@ fun AuraNovedadesScreen(
                     UpcomingCard(
                         item = item,
                         today = today,
+                        latest = latestByCard[item.id],
+                        onLatest = openLatest,
                         // Row 1032: BitChord's 150 dp card in the new design.
                         width = width ?: newHomeScale?.let { auraNewHomeCardWidth(AuraContentKind.Album, it, widePane) }
                             ?: (auraTypeVisual(AuraContentKind.Album).shelfWidth * shelfScale),
@@ -1280,6 +1294,8 @@ private fun UpcomingCard(
     width: Dp,
     onPresave: () -> Unit,
     onArtist: (() -> Unit)? = null,
+    latest: ReleaseRadarItem? = null,
+    onLatest: (ReleaseRadarItem) -> Unit = {},
 ) {
     val date = remember(item.releaseEpochMs) {
         LocalDate.ofInstant(Instant.ofEpochMilli(item.releaseEpochMs), ZoneOffset.UTC)
@@ -1330,6 +1346,33 @@ private fun UpcomingCard(
             modifier = Modifier
                 .width(width)
                 .padding(top = 6.dp),
+        )
+        if (latest != null) UpcomingLatestLink(latest, onLatest, Modifier.width(width))
+    }
+}
+
+/**
+ * Owner 2026-12-21: the artist's latest release already out ([NovedadesShelves.latestBefore]) — said as «Su último estreno», never as
+ * a single of the announced record (that cannot be proven without its track list); the tap opens it.
+ */
+@Composable
+private fun UpcomingLatestLink(latest: ReleaseRadarItem, onOpen: (ReleaseRadarItem) -> Unit, modifier: Modifier = Modifier) {
+    val text = stringResource(R.string.novedades_latest_release, latest.title)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .sizeIn(minHeight = AuraSpacing.MinTouchTarget)
+            .clip(AuraShapes.Pill)
+            .clickable(onClickLabel = text, role = Role.Button) { ActionLog.tap(ActionId.NOV_OPEN); onOpen(latest) },
+    ) {
+        AuraIconGlyph(icon = AuraIcons.ChevronRight, contentDescription = null, size = 16.dp, tint = AuraPalette.Teal)
+        Spacer(Modifier.width(4.dp))
+        Text(
+            text = text,
+            style = AuraType.RowSubtitle,
+            color = AuraPalette.Teal,
+            maxLines = 2,
+            overflow = AuraDefaultOverflow,
         )
     }
 }
@@ -1464,7 +1507,10 @@ internal fun upcomingStatusLabel(item: UpcomingReleaseEntity): String {
     if (AppleReleases.showsNotAvailableYet(item, LocalDate.now())) return stringResource(R.string.novedades_not_available_yet)
     val short = remember(day) { day.format(DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())) }
     if (!day.isAfter(LocalDate.now())) return short
-    return stringResource(R.string.novedades_upcoming_on, short)
+    // Owner 2026-12-21 (Spotify's countdown): how many days are left, «Mañana · 22 dic» / «En 5 días · 26 dic».
+    val daysLeft = ChronoUnit.DAYS.between(LocalDate.now(), day)
+    if (daysLeft == 1L) return stringResource(R.string.novedades_upcoming_tomorrow, short)
+    return stringResource(R.string.novedades_upcoming_in_days, daysLeft.toInt(), short)
 }
 
 /**
@@ -2347,6 +2393,8 @@ private fun NovedadesPortadaUpcomingRow(
     today: LocalDate,
     onPresave: () -> Unit,
     onArtist: (() -> Unit)?,
+    latest: ReleaseRadarItem? = null,
+    onLatest: (ReleaseRadarItem) -> Unit = {},
 ) {
     val date = remember(item.releaseEpochMs) {
         LocalDate.ofInstant(Instant.ofEpochMilli(item.releaseEpochMs), ZoneOffset.UTC)
@@ -2414,6 +2462,7 @@ private fun NovedadesPortadaUpcomingRow(
             }
         }
         if (below) buttons(Modifier.align(Alignment.End).padding(top = 6.dp))
+        if (latest != null) UpcomingLatestLink(latest, onLatest, Modifier.padding(start = NOVEDADES_PORTADA_ROW_COVER + 12.dp))
     }
 }
 

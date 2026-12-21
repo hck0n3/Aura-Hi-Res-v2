@@ -396,6 +396,18 @@ object MusicStyle {
 
     fun displayName(id: String): String = NAMES[id] ?: id.removePrefix(LEARNED_PREFIX).replaceFirstChar { it.uppercase() }
 
+    /**
+     * Owner 2026-12-21 («que estén colocados de forma alfabética»): the styles the queue's «Cambiar a» list offers — every known one
+     * plus the [learned] genres the queue knows (row 1670, [isLearned]; others are ignored) — A to Z by [displayName], accents and case
+     * aside («Árabe» with the A, «Ópera» with the O).
+     */
+    fun pickerOrder(learned: Collection<String> = emptyList()): List<String> {
+        val collator = java.text.Collator.getInstance(java.util.Locale("es")).apply { strength = java.text.Collator.PRIMARY }
+        return (ALL.map { it.id } + learned.filter { isLearned(it) })
+            .distinct()
+            .sortedWith(compareBy(collator) { displayName(it) })
+    }
+
     // Every (phrase, style) pair, LONGEST phrase first: "pop punk" must be read before "pop" and "punk",
     // and "cumbia nortena" before "norteno". A matched phrase is consumed so its words do not match again.
     private val phrases: List<Pair<String, String>> = ALL

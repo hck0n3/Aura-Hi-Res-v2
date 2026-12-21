@@ -114,14 +114,11 @@ import iad1tya.echo.music.utils.makeTimeString
 import iad1tya.echo.music.utils.isCloudMediaId
 import iad1tya.echo.music.utils.isLocalMediaId
 import iad1tya.echo.music.utils.listItemShape
-import iad1tya.echo.music.utils.lookupExportedFileUri
 import iad1tya.echo.music.utils.needsOnlineBrowseResolution
 import iad1tya.echo.music.utils.refetchSongAudio
 import iad1tya.echo.music.utils.rememberPreference
 import iad1tya.echo.music.utils.resolveOnlineAlbumBrowseId
 import iad1tya.echo.music.utils.resolveOnlineArtistBrowseId
-import iad1tya.echo.music.utils.shareContentUri
-import iad1tya.echo.music.utils.shareLocalAudio
 import iad1tya.echo.music.viewmodels.CachePlaylistViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -197,6 +194,10 @@ fun SongMenu(
     }
     val isLocalTrack = song.song.isLocal || song.id.isLocalMediaId()
     val isCloudTrack = song.id.isCloudMediaId()
+    // Owner 2026-12-21 («que cada menú en cada pantalla tenga lógica»): a file on the phone or a podcast episode has no
+    // YouTube id, so YouTube's radio, download and re-fetch can't work for it (a cloud song downloads: row 893).
+    val isPhoneFile = isLocalTrack && !isCloudTrack
+    val isPodcastEpisode = song.id.startsWith("http", ignoreCase = true)
     var showExportFormatDialog by rememberSaveable { mutableStateOf(false) }
 
     var refetchIconDegree by remember { mutableFloatStateOf(0f) }
@@ -433,7 +434,7 @@ fun SongMenu(
                 .padding(bottom = 8.dp + WindowInsets.systemBars.asPaddingValues().calculateBottomPadding()),
         ) {
             Material3MenuGroup(
-                items = listOf(
+                items = listOfNotNull(
                     Material3MenuItemData(
                         title = { Text(text = stringResource(R.string.action_share)) },
                         icon = {
@@ -445,10 +446,8 @@ fun SongMenu(
                         onClick = {
                             ActionLog.tap(ActionId.SONGMENU_SHARE_EXPORTED_VIDEO)
                             coroutineScope.launch {
-                                val uri = lookupExportedFileUri(context, song.id)
-                                if (uri != null &&
-                                    shareContentUri(context, uri, "video/mp4")
-                                ) {
+                                // The saved file is checked to really be a video (a later MP3 export replaces it).
+                                if (iad1tya.echo.music.utils.shareSongFileDirectly(context, song.id, isLocalTrack = false)) {
                                     onDismiss()
                                     return@launch
                                 }
@@ -461,7 +460,8 @@ fun SongMenu(
                             }
                         },
                     ),
-                    when {
+                    // Owner 2026-12-21: a video of the phone itself has no YouTube audio to export.
+                    if (isPhoneFile) null else when {
                         isExporting -> Material3MenuItemData(
                             title = { Text(text = stringResource(R.string.exporting)) },
                             icon = {
@@ -498,7 +498,8 @@ fun SongMenu(
                             },
                         )
                     },
-                    Material3MenuItemData(
+                    // A video of the phone itself is the user's own file: Aura can't delete it (no consent) and the next scan lists it again.
+                    if (isPhoneFile) null else Material3MenuItemData(
                         title = { Text(text = stringResource(R.string.delete_exported_video)) },
                         description = { Text(text = stringResource(R.string.delete_exported_video_desc)) },
                         icon = {
@@ -557,7 +558,7 @@ fun SongMenu(
         item {
             NewActionGrid(
                 actions = listOfNotNull(
-                    if (!isGuest) {
+                    if (!isGuest && !isLocalTrack && !isPodcastEpisode) {
                         NewAction(
                             icon = {
                                 Icon(
@@ -599,7 +600,8 @@ fun SongMenu(
                             ActionLog.tap(ActionId.SONGMENU_SHARE)
                             // Row 520: link / MP3 / video, asked every time (the choice window saves what is missing).
                             coroutineScope.launch {
-                                iad1tya.echo.music.ui.newui.ShareChoiceState.open(
+                                // Owner 2026-12-21: an exported video / local file is shared as that file at once.
+                                if (!iad1tya.echo.music.utils.shareSongFileDirectly(context, song.id, isLocalTrack)) iad1tya.echo.music.ui.newui.ShareChoiceState.open(
                                     iad1tya.echo.music.ui.newui.ShareSongRequest(
                                         songId = song.id,
                                         title = song.song.title,
@@ -859,9 +861,9 @@ fun SongMenu(
             )
         }
 
-        item { Spacer(modifier = Modifier.height(12.dp)) }
+        if (!isPhoneFile && !isPodcastEpisode) item { Spacer(modifier = Modifier.height(12.dp)) }
 
-        item {
+        if (!isPhoneFile && !isPodcastEpisode) item {
             Material3MenuGroup(
                 items = listOf(
                     when (download?.state) {
@@ -929,26 +931,13 @@ fun SongMenu(
         }
 
         // Row 893: neither «Compartir» (no phone file) nor «Exportar» (a YouTube export) works for a cloud song.
+        // Owner 2026-12-21: a phone file has nothing to export, and its «Compartir» is already in the grid above.
         if (enableExportAsMp3 && !isCloudTrack) {
-            item { Spacer(modifier = Modifier.height(12.dp)) }
-            item {
+            if (!isPhoneFile && !isPodcastEpisode) item { Spacer(modifier = Modifier.height(12.dp)) }
+            if (!isPhoneFile && !isPodcastEpisode) item {
                 Material3MenuGroup(
                     items = listOf(
                         when {
-                            isLocalTrack -> Material3MenuItemData(
-                                title = { Text(text = stringResource(R.string.action_share)) },
-                                icon = {
-                                    Icon(
-                                        painter = painterResource(R.drawable.share),
-                                        contentDescription = null,
-                                    )
-                                },
-                                onClick = {
-                                    ActionLog.tap(ActionId.SONGMENU_SHARE_LOCAL_FILE)
-                                    shareLocalAudio(context, song.id)
-                                    onDismiss()
-                                }
-                            )
                             isExporting -> Material3MenuItemData(
                                 title = { Text(text = stringResource(R.string.exporting)) },
                                 icon = {
@@ -976,9 +965,12 @@ fun SongMenu(
             }
         }
 
-        item { Spacer(modifier = Modifier.height(12.dp)) }
+        // Owner 2026-12-21: the ringtone is cut from YouTube's stream or from a download / cache of it: nothing to cut for a
+        // phone file, a podcast episode or a cloud song that is not downloaded.
+        val canCutRingtone = !isPhoneFile && !isPodcastEpisode && (!isCloudTrack || download?.state == Download.STATE_COMPLETED)
+        if (canCutRingtone) item { Spacer(modifier = Modifier.height(12.dp)) }
 
-        item {
+        if (canCutRingtone) item {
             Material3MenuGroup(
                 items = listOf(
                     Material3MenuItemData(
@@ -1091,7 +1083,7 @@ fun SongMenu(
                             )
                         )
                     }
-                    add(
+                    if (!isPhoneFile && !isPodcastEpisode) add(
                         Material3MenuItemData(
                             title = { Text(text = stringResource(R.string.refetch)) },
                             icon = {

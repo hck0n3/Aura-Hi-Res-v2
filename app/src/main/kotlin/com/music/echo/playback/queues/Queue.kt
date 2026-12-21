@@ -25,6 +25,15 @@ interface Queue {
     val playsInOwnOrder: Boolean get() = false
 
     /**
+     * The whole collection this queue was cut from, when the queue holds only part of it (the own list's «Mezcla inteligente»
+     * leaves the songs already heard out, or plays only new songs once the whole list was heard). playQueue counts these as
+     * already in the queue for the infinite radio after it (never one of them again) and adds them to its seed pool, so the
+     * continuation follows the list's whole content (owner 2026-12-21). Empty = the queue's own items. Transient, like
+     * [startShuffled].
+     */
+    val sourceItems: List<MediaItem> get() = emptyList()
+
+    /**
      * Persistent Enhanced Shuffle bucket for this queue ("PL:<id>", "AP:liked", "AL:<id>", "AR:<id>"…),
      * or null when the queue has no memory (raw radio, search results).
      *
@@ -178,6 +187,12 @@ fun List<MediaItem>.filterNonMusicForAutoQueue(enabled: Boolean = true) =
  * rule is ordinary data and [iad1tya.echo.music.playback.queues.QueueFilterAnchorTest] can hold it.
  */
 object QueueFilters {
+    /** Owner 2026-12-20 (registro29: three 1 h 20 min «Classic Rock Hits» mixes in a row): longer than this is a mix, not a song. */
+    const val MAX_AUTO_SONG_SECONDS = 20 * 60
+
+    /** True for a known duration over [MAX_AUTO_SONG_SECONDS]; an unknown one (≤ 0) is never a mix. */
+    fun isLongMix(durationSeconds: Int): Boolean = durationSeconds > MAX_AUTO_SONG_SECONDS
+
     /**
      * Indices of [isVideoSong] to KEEP when hiding video songs.
      *

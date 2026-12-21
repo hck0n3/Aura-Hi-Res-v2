@@ -4,8 +4,10 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.browser.customtabs.CustomTabsIntent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,13 +18,12 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -42,11 +43,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
 import iad1tya.echo.music.LocalPlayerAwareWindowInsets
@@ -54,14 +58,22 @@ import iad1tya.echo.music.R
 import iad1tya.echo.music.cloud.CloudAccountStatus
 import iad1tya.echo.music.cloud.CloudFailure
 import iad1tya.echo.music.cloud.CloudIndexPolicy
+import iad1tya.echo.music.cloud.CloudLibraryIndexer
 import iad1tya.echo.music.cloud.CloudLoginState
 import iad1tya.echo.music.cloud.CloudProvider
 import iad1tya.echo.music.ui.component.AuraAlertDialog
-import iad1tya.echo.music.ui.component.AuraOutlinedButton
 import iad1tya.echo.music.ui.component.AuraTopAppBar
 import iad1tya.echo.music.ui.component.IconButton
-import iad1tya.echo.music.ui.component.Material3SettingsGroup
-import iad1tya.echo.music.ui.component.Material3SettingsItem
+import iad1tya.echo.music.ui.newui.AuraCloudGradientButton
+import iad1tya.echo.music.ui.newui.AuraCloudHero
+import iad1tya.echo.music.ui.newui.AuraCloudImportStatus
+import iad1tya.echo.music.ui.newui.AuraCloudOutlineButton
+import iad1tya.echo.music.ui.newui.AuraCloudPill
+import iad1tya.echo.music.ui.newui.AuraCloudSectionLabel
+import iad1tya.echo.music.ui.newui.AuraCloudStats
+import iad1tya.echo.music.ui.newui.AuraPanel
+import iad1tya.echo.music.ui.newui.AuraPanelSkin
+import iad1tya.echo.music.ui.newui.rememberAuraPanelSkin
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
 import iad1tya.echo.music.viewmodels.CloudAccountsViewModel
@@ -93,6 +105,9 @@ fun CloudAccountsScreen(
         }
     }
 
+    val skin = rememberAuraPanelSkin()
+    val progress by viewModel.progress.collectAsState()
+
     Scaffold(
         topBar = {
             AuraTopAppBar(
@@ -113,52 +128,50 @@ fun CloudAccountsScreen(
                 .verticalScroll(rememberScrollState())
                 .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Bottom))
                 .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(
-                stringResource(R.string.cloud_intro),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(vertical = 8.dp),
-            )
+            Spacer(Modifier.height(4.dp))
+            // Owner 2026-12-21 («estético y pro al estilo de Aura»): the promise first — read only, nothing downloaded.
+            AuraCloudHero(skin = skin, title = stringResource(R.string.cloud_hero_title), body = stringResource(R.string.cloud_intro))
 
             when {
-                ui.available == false -> Text(stringResource(R.string.cloud_unavailable), color = MaterialTheme.colorScheme.error)
-                ui.loading -> Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(12.dp))
-                    Text(stringResource(R.string.cloud_checking))
-                }
-                ui.problem != null -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(R.string.cloud_error_generic), color = MaterialTheme.colorScheme.error)
-                    AuraOutlinedButton(onClick = { ActionLog.tap(ActionId.CLOUD_RETRY); viewModel.refresh() }) {
-                        Text(stringResource(R.string.retry))
-                    }
+                ui.available == false -> CloudNotice(skin, stringResource(R.string.cloud_unavailable), warn = true)
+                ui.loading -> CloudNotice(skin, stringResource(R.string.cloud_checking), busy = true)
+                ui.problem != null -> CloudNotice(skin, stringResource(R.string.cloud_error_generic), warn = true) {
+                    AuraCloudOutlineButton(skin, stringResource(R.string.retry), onClick = { ActionLog.tap(ActionId.CLOUD_RETRY); viewModel.refresh() })
                 }
             }
 
+            AuraCloudSectionLabel(skin, stringResource(R.string.cloud_accounts_header))
             val canConnect = ui.available == true && !ui.loading && !ui.login.busy
-            Material3SettingsGroup(
-                items = CloudProvider.entries.map { provider ->
-                    cloudRow(
-                        provider = provider,
-                        status = ui.accounts[provider],
-                        canConnect = canConnect,
-                        onConnect = {
-                            if (provider == CloudProvider.ONEDRIVE) ActionLog.tap(ActionId.CLOUD_CONNECT_ONEDRIVE)
-                            else ActionLog.tap(ActionId.CLOUD_CONNECT_DROPBOX)
-                            viewModel.connect(provider)
-                        },
-                        onDisconnect = {
-                            if (provider == CloudProvider.ONEDRIVE) ActionLog.tap(ActionId.CLOUD_DISCONNECT_ONEDRIVE)
-                            else ActionLog.tap(ActionId.CLOUD_DISCONNECT_DROPBOX)
-                            confirmDisconnect = provider
-                        },
-                    )
-                },
-            )
+            CloudProvider.entries.forEach { provider ->
+                CloudAccountCard(
+                    skin = skin,
+                    provider = provider,
+                    status = ui.accounts[provider],
+                    folders = ui.folders[provider].orEmpty().size,
+                    canConnect = canConnect,
+                    foldersEnabled = !ui.indexing,
+                    onConnect = {
+                        if (provider == CloudProvider.ONEDRIVE) ActionLog.tap(ActionId.CLOUD_CONNECT_ONEDRIVE)
+                        else ActionLog.tap(ActionId.CLOUD_CONNECT_DROPBOX)
+                        viewModel.connect(provider)
+                    },
+                    onDisconnect = {
+                        if (provider == CloudProvider.ONEDRIVE) ActionLog.tap(ActionId.CLOUD_DISCONNECT_ONEDRIVE)
+                        else ActionLog.tap(ActionId.CLOUD_DISCONNECT_DROPBOX)
+                        confirmDisconnect = provider
+                    },
+                    onFolders = {
+                        if (provider == CloudProvider.ONEDRIVE) ActionLog.tap(ActionId.CLOUD_FOLDERS_ONEDRIVE)
+                        else ActionLog.tap(ActionId.CLOUD_FOLDERS_DROPBOX)
+                        viewModel.openFolders(provider)
+                    },
+                )
+            }
 
             CloudLoginPanel(
+                skin = skin,
                 login = ui.login,
                 onOpenAgain = { url -> ActionLog.tap(ActionId.CLOUD_LOGIN_REOPEN); openCloudSignInPage(context, url) },
                 onCancel = { ActionLog.tap(ActionId.CLOUD_LOGIN_CANCEL); viewModel.cancelLogin() },
@@ -169,20 +182,17 @@ fun CloudAccountsScreen(
             val withMusic = CloudProvider.entries.filter {
                 ui.accounts[it] == CloudAccountStatus.CONNECTED || ui.accounts[it] == CloudAccountStatus.UNCHECKED
             }
-            if (withMusic.isNotEmpty()) {
-                val folderRows = withMusic.map { provider ->
-                    cloudFoldersRow(provider, ui.folders[provider].orEmpty().size, enabled = !ui.indexing) {
-                        if (provider == CloudProvider.ONEDRIVE) ActionLog.tap(ActionId.CLOUD_FOLDERS_ONEDRIVE)
-                        else ActionLog.tap(ActionId.CLOUD_FOLDERS_DROPBOX)
-                        viewModel.openFolders(provider)
-                    }
-                }
-                val indexRow = if (withMusic.any { ui.folders[it].orEmpty().isNotEmpty() }) {
-                    cloudIndexRow(ui) { ActionLog.tap(ActionId.CLOUD_INDEX_NOW); viewModel.indexNow() }
-                } else {
-                    null
-                }
-                Material3SettingsGroup(items = folderRows + listOfNotNull(indexRow))
+            val stats = ui.stats
+            if (withMusic.any { ui.folders[it].orEmpty().isNotEmpty() } || (stats != null && stats.songs > 0)) {
+                AuraCloudSectionLabel(skin, stringResource(R.string.cloud_library_header))
+                CloudLibraryCard(
+                    skin = skin,
+                    ui = ui,
+                    progress = progress,
+                    canIndex = withMusic.any { ui.folders[it].orEmpty().isNotEmpty() },
+                    onIndex = { ActionLog.tap(ActionId.CLOUD_INDEX_NOW); viewModel.indexNow() },
+                    onOpenLibrary = { ActionLog.tap(ActionId.CLOUD_OPEN_LIBRARY); navController.navigate("cloud_library") },
+                )
             }
             Spacer(Modifier.height(16.dp))
         }
@@ -220,97 +230,190 @@ fun CloudAccountsScreen(
     }
 }
 
-/** One provider: «Conectar …» when there is no account (or it stopped answering), its name and state when there is. */
+/** OneDrive's and Dropbox's own blue, as a small mark next to the name (no logo is drawn). */
+private fun CloudProvider.brandTone(): Color = when (this) {
+    CloudProvider.ONEDRIVE -> Color(0xFF0A84FF)
+    CloudProvider.DROPBOX -> Color(0xFF0061FE)
+}
+
+/** A line of state in its own card: a spinner while [busy], red when [warn], and an optional action under it. */
 @Composable
-private fun cloudRow(
+private fun CloudNotice(
+    skin: AuraPanelSkin,
+    text: String,
+    warn: Boolean = false,
+    busy: Boolean = false,
+    action: (@Composable () -> Unit)? = null,
+) {
+    AuraPanel(skin, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (busy) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = skin.accent)
+                Text(
+                    text,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (warn) MaterialTheme.colorScheme.error else skin.inkMuted,
+                )
+            }
+            action?.invoke()
+        }
+    }
+}
+
+/**
+ * One provider. No account: «Conectar …» (Aura's gradient button) and what the provider asks for. Connected: its name, a
+ * green «Conectado» (or «No se pudo comprobar ahora»), «Elegir carpetas de música» with how many are chosen, and
+ * «Desconectar». Permission gone: a red «Vuelve a conectar…», «Conectar …» and «Desconectar».
+ */
+@Composable
+private fun CloudAccountCard(
+    skin: AuraPanelSkin,
     provider: CloudProvider,
     status: CloudAccountStatus?,
+    folders: Int,
     canConnect: Boolean,
+    foldersEnabled: Boolean,
     onConnect: () -> Unit,
     onDisconnect: () -> Unit,
-): Material3SettingsItem {
+    onFolders: () -> Unit,
+) {
     val connectText = stringResource(
         if (provider == CloudProvider.ONEDRIVE) R.string.cloud_connect_onedrive else R.string.cloud_connect_dropbox,
     )
     val noteText = stringResource(
         if (provider == CloudProvider.ONEDRIVE) R.string.cloud_onedrive_note else R.string.cloud_dropbox_note,
     )
-    val disconnectText = stringResource(R.string.cloud_disconnect)
-    val disconnectButton: @Composable () -> Unit = {
-        AuraOutlinedButton(onClick = onDisconnect, enabled = canConnect) { Text(disconnectText) }
-    }
-    return when (status) {
-        null -> Material3SettingsItem(
-            icon = painterResource(R.drawable.cloud),
-            title = { Text(connectText) },
-            description = { Text(noteText) },
-            enabled = canConnect,
-            onClick = onConnect,
-        )
-        CloudAccountStatus.RECONNECT -> {
-            val reconnectText = stringResource(R.string.cloud_reconnect)
-            Material3SettingsItem(
-                icon = painterResource(R.drawable.cloud),
-                title = { Text(connectText) },
-                description = { Text(reconnectText, color = MaterialTheme.colorScheme.error) },
-                trailingContent = disconnectButton,
-                enabled = canConnect,
-                keepDescriptionLegible = true,
-                onClick = onConnect,
-            )
-        }
-        CloudAccountStatus.CONNECTED, CloudAccountStatus.UNCHECKED -> {
-            val stateText = stringResource(
-                if (status == CloudAccountStatus.CONNECTED) R.string.cloud_connected else R.string.cloud_unchecked,
-            )
-            Material3SettingsItem(
-                icon = painterResource(R.drawable.cloud),
-                title = { Text(provider.label) },
-                description = { Text(stateText) },
-                trailingContent = disconnectButton,
-            )
+    val connectedTone = Color(0xFF34C77B)
+    AuraPanel(skin, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(RoundedCornerShape(13.dp))
+                        .background(provider.brandTone().copy(alpha = 0.18f)),
+                ) {
+                    Icon(painterResource(R.drawable.cloud), contentDescription = null, tint = provider.brandTone(), modifier = Modifier.size(22.dp))
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(
+                        provider.label,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = skin.ink,
+                    )
+                    when (status) {
+                        null -> AuraCloudPill(stringResource(R.string.cloud_not_connected), skin.inkMuted)
+                        CloudAccountStatus.RECONNECT -> AuraCloudPill(stringResource(R.string.cloud_reconnect), MaterialTheme.colorScheme.error)
+                        CloudAccountStatus.CONNECTED -> AuraCloudPill(stringResource(R.string.cloud_connected), connectedTone)
+                        CloudAccountStatus.UNCHECKED -> AuraCloudPill(stringResource(R.string.cloud_unchecked), skin.inkMuted)
+                    }
+                }
+            }
+            when (status) {
+                null -> {
+                    Text(noteText, style = MaterialTheme.typography.bodySmall, color = skin.inkMuted)
+                    AuraCloudGradientButton(skin, connectText, onClick = onConnect, enabled = canConnect, modifier = Modifier.fillMaxWidth())
+                }
+                CloudAccountStatus.RECONNECT -> {
+                    AuraCloudGradientButton(skin, connectText, onClick = onConnect, enabled = canConnect, modifier = Modifier.fillMaxWidth())
+                    AuraCloudOutlineButton(
+                        skin,
+                        stringResource(R.string.cloud_disconnect),
+                        onClick = onDisconnect,
+                        enabled = canConnect,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                CloudAccountStatus.CONNECTED, CloudAccountStatus.UNCHECKED -> {
+                    // Row 891: «Elegir carpetas de música» of this account, with how many are chosen.
+                    val chosenText = if (folders == 0) {
+                        stringResource(R.string.cloud_folders_none)
+                    } else {
+                        stringResource(R.string.cloud_folders_count, folders)
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(skin.ink.copy(alpha = 0.05f))
+                            .clickable(enabled = foldersEnabled, onClick = onFolders)
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                    ) {
+                        Icon(painterResource(R.drawable.folder_managed), contentDescription = null, tint = skin.accent, modifier = Modifier.size(20.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                stringResource(R.string.cloud_choose_folders),
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = if (foldersEnabled) skin.ink else skin.inkMuted,
+                            )
+                            Text(chosenText, style = MaterialTheme.typography.bodySmall, color = skin.inkMuted)
+                        }
+                        Icon(painterResource(R.drawable.arrow_forward), contentDescription = null, tint = skin.inkFaint, modifier = Modifier.size(18.dp))
+                    }
+                    AuraCloudOutlineButton(
+                        skin,
+                        stringResource(R.string.cloud_disconnect),
+                        onClick = onDisconnect,
+                        enabled = canConnect,
+                        tone = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.align(Alignment.End),
+                    )
+                }
+            }
         }
     }
 }
 
-/** Row 891: «Elegir carpetas de música» of one account, with how many are chosen. */
+/**
+ * Row 891 + owner 2026-12-21: the cloud library — its numbers, the import's live progress, «Importar biblioteca» (first
+ * time) or «Actualizar música de la nube» (the same index), and «Ver en Biblioteca».
+ */
 @Composable
-private fun cloudFoldersRow(provider: CloudProvider, chosen: Int, enabled: Boolean, onClick: () -> Unit): Material3SettingsItem {
-    val stateText = if (chosen == 0) stringResource(R.string.cloud_folders_none) else stringResource(R.string.cloud_folders_count, chosen)
-    val descText = "${provider.label} · $stateText"
-    return Material3SettingsItem(
-        icon = painterResource(R.drawable.folder_managed),
-        title = { Text(stringResource(R.string.cloud_choose_folders)) },
-        description = { Text(descText) },
-        enabled = enabled,
-        onClick = onClick,
-    )
-}
-
-/** Row 891: «Actualizar música de la nube», with what the last run found. */
-@Composable
-private fun cloudIndexRow(ui: CloudAccountsViewModel.Ui, onClick: () -> Unit): Material3SettingsItem {
+private fun CloudLibraryCard(
+    skin: AuraPanelSkin,
+    ui: CloudAccountsViewModel.Ui,
+    progress: CloudLibraryIndexer.Progress?,
+    canIndex: Boolean,
+    onIndex: () -> Unit,
+    onOpenLibrary: () -> Unit,
+) {
     val result = ui.indexResult
-    val stateText = when {
+    val stats = ui.stats
+    val idle = when {
+        // Until the index reports its first step (it may be waiting for one started elsewhere).
         ui.indexing -> stringResource(R.string.cloud_index_running)
         ui.indexFailed -> stringResource(R.string.cloud_error_generic)
-        result == null -> stringResource(R.string.cloud_index_hint)
+        result == null -> stringResource(R.string.cloud_import_no_download)
         result.complete -> stringResource(R.string.cloud_index_done, result.songs)
         else -> stringResource(R.string.cloud_index_done, result.songs) + " " + stringResource(R.string.cloud_index_partial)
     }
-    val progress: (@Composable () -> Unit)? = if (ui.indexing) {
-        { CircularProgressIndicator(modifier = Modifier.size(20.dp)) }
-    } else {
-        null
+    AuraPanel(skin, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            if (stats != null && stats.songs > 0) AuraCloudStats(skin, stats)
+            AuraCloudImportStatus(skin, running = ui.indexing, progress = progress, idle = idle, failed = ui.indexFailed)
+            val firstImport = stats == null || !stats.indexed
+            AuraCloudGradientButton(
+                skin,
+                stringResource(if (firstImport) R.string.cloud_import_now else R.string.cloud_index_now),
+                onClick = onIndex,
+                enabled = canIndex && !ui.indexing,
+                icon = R.drawable.sync,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (stats != null && stats.songs > 0) {
+                AuraCloudOutlineButton(
+                    skin,
+                    stringResource(R.string.cloud_open_library),
+                    onClick = onOpenLibrary,
+                    icon = R.drawable.library_music,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
     }
-    return Material3SettingsItem(
-        icon = painterResource(R.drawable.sync),
-        title = { Text(stringResource(R.string.cloud_index_now)) },
-        description = { Text(stateText) },
-        trailingContent = progress,
-        enabled = !ui.indexing,
-        onClick = onClick,
-    )
 }
 
 /**
@@ -334,7 +437,19 @@ private fun CloudFolderDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(location, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    Icon(
+                        painterResource(R.drawable.cloud),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(end = 8.dp).size(18.dp),
+                    )
+                    Text(
+                        location,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
                     TextButton(onClick = onUp, enabled = browser.path.isNotEmpty()) { Text(stringResource(R.string.cloud_folders_up)) }
                 }
                 Row(
@@ -359,8 +474,14 @@ private fun CloudFolderDialog(
                                 modifier = Modifier.fillMaxWidth().clickable { onOpen(folder.path) },
                             ) {
                                 Checkbox(checked = folder.path in browser.chosen, onCheckedChange = { onToggle(folder.path) })
+                                Icon(
+                                    painterResource(R.drawable.folder),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(end = 10.dp).size(20.dp),
+                                )
                                 Text(folder.name, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                Icon(painterResource(R.drawable.arrow_forward), contentDescription = null)
+                                Icon(painterResource(R.drawable.arrow_forward), contentDescription = null, modifier = Modifier.size(18.dp))
                             }
                         }
                     }
@@ -381,6 +502,7 @@ private fun CloudFolderDialog(
 
 @Composable
 private fun CloudLoginPanel(
+    skin: AuraPanelSkin,
     login: CloudLoginState,
     onOpenAgain: (String) -> Unit,
     onCancel: () -> Unit,
@@ -388,29 +510,22 @@ private fun CloudLoginPanel(
 ) {
     when (login) {
         CloudLoginState.Idle -> Unit
-        is CloudLoginState.Starting, is CloudLoginState.Finishing -> Row(verticalAlignment = Alignment.CenterVertically) {
-            CircularProgressIndicator(modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(12.dp))
-            Text(
-                stringResource(if (login is CloudLoginState.Starting) R.string.cloud_login_starting else R.string.cloud_login_finishing),
-                modifier = Modifier.weight(1f),
-            )
-            if (login is CloudLoginState.Starting) {
-                TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) }
-            }
+        is CloudLoginState.Starting -> CloudNotice(skin, stringResource(R.string.cloud_login_starting), busy = true) {
+            AuraCloudOutlineButton(skin, stringResource(R.string.cancel), onClick = onCancel)
         }
-        is CloudLoginState.WaitingForBrowser -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.cloud_login_waiting))
+        is CloudLoginState.Finishing -> CloudNotice(skin, stringResource(R.string.cloud_login_finishing), busy = true)
+        is CloudLoginState.WaitingForBrowser -> CloudNotice(skin, stringResource(R.string.cloud_login_waiting), busy = true) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { onOpenAgain(login.authUrl) }) { Text(stringResource(R.string.cloud_login_open_again)) }
-                AuraOutlinedButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) }
+                AuraCloudGradientButton(skin, stringResource(R.string.cloud_login_open_again), onClick = { onOpenAgain(login.authUrl) })
+                AuraCloudOutlineButton(skin, stringResource(R.string.cancel), onClick = onCancel)
             }
         }
-        is CloudLoginState.Connected -> Text(stringResource(R.string.cloud_login_connected, login.provider.label))
-        is CloudLoginState.Failed -> Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            Text(stringResource(failureText(login.reason)), color = MaterialTheme.colorScheme.error)
-            if (login.reason != CloudFailure.NO_BINARY) {
-                AuraOutlinedButton(onClick = { onRetry(login.provider) }) { Text(stringResource(R.string.retry)) }
+        is CloudLoginState.Connected -> CloudNotice(skin, stringResource(R.string.cloud_login_connected, login.provider.label))
+        is CloudLoginState.Failed -> if (login.reason == CloudFailure.NO_BINARY) {
+            CloudNotice(skin, stringResource(failureText(login.reason)), warn = true)
+        } else {
+            CloudNotice(skin, stringResource(failureText(login.reason)), warn = true) {
+                AuraCloudOutlineButton(skin, stringResource(R.string.retry), onClick = { onRetry(login.provider) })
             }
         }
     }

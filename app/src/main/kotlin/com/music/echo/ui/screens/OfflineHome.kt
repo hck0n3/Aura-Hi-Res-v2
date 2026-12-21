@@ -44,8 +44,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.pluralStringResource
@@ -84,11 +86,13 @@ import iad1tya.echo.music.ui.newui.AuraSearchInputBar
 import iad1tya.echo.music.ui.newui.AuraSectionHeader
 import iad1tya.echo.music.ui.newui.AuraShapes
 import iad1tya.echo.music.ui.newui.AuraSongRow
+import iad1tya.echo.music.ui.newui.AuraStableCoverImage
 import iad1tya.echo.music.ui.newui.AuraSpacing
 import iad1tya.echo.music.ui.newui.AuraType
 import iad1tya.echo.music.ui.newui.AuraWidthClass
 import iad1tya.echo.music.ui.newui.auraGlassSegment
 import iad1tya.echo.music.ui.newui.auraQuickTileHeight
+import iad1tya.echo.music.ui.newui.auraPortadaSectionTitle
 import iad1tya.echo.music.ui.newui.OfflineHideKeyboardOnScroll
 import iad1tya.echo.music.ui.newui.OfflineSearchFilter
 import iad1tya.echo.music.ui.newui.OfflineSearchIndex
@@ -108,6 +112,7 @@ import iad1tya.echo.music.ui.newui.rememberAuraVoiceSearch
 import iad1tya.echo.music.ui.newui.rememberOfflineLibrary
 import iad1tya.echo.music.ui.newui.rememberOfflineSearchResult
 import iad1tya.echo.music.ui.newui.rememberOfflineSearchUi
+import iad1tya.echo.music.ui.utils.COVER_LIST_BUCKET
 import iad1tya.echo.music.ui.utils.formatFileSize
 import iad1tya.echo.music.ui.utils.rememberIsTvOrCar
 import iad1tya.echo.music.ui.utils.tvFocusable
@@ -206,6 +211,15 @@ fun DownloadedOnlyView(
         recentSongs.mapNotNull { availableById[it.id] }.take(RECENT_SHOWN)
     }
 
+    // Owner 2026-12-21 («lo del corazón me refiero a favoritos, no funciona cuando no hay conexión»): offline, Inicio and
+    // Biblioteca are this screen, which had no door to the liked songs. These are the liked ones that play with no network.
+    val likedOffline = remember(library) { library.allSongs.filter { it.song.liked } }
+
+    // The portada's cover: the song playing when it plays offline, else the latest one played, else the first available.
+    val portadaSong = remember(ui.playingId, recentOffline, library) {
+        ui.playingId?.let { availableById[it] } ?: recentOffline.firstOrNull() ?: library.allSongs.firstOrNull()
+    }
+
     // ── Storage used by the downloads: one measurement per change of the list, never a loop ─────────────────────────
     val downloadUtil = LocalDownloadUtil.current
     var storageBytes by remember { mutableLongStateOf(-1L) }
@@ -217,6 +231,7 @@ fun DownloadedOnlyView(
         }
     }
 
+    val likedTitle = stringResource(R.string.liked)
     val downloadsTitle = stringResource(R.string.downloaded_songs)
     val cachedTitle = stringResource(R.string.cached_playlist)
     val exportedTitle = stringResource(R.string.action_exported)
@@ -244,6 +259,7 @@ fun DownloadedOnlyView(
         val paneInner = maxWidth - AuraSpacing.Gutter * 2
         val dial = dialPhone && !twoColumns
 
+        val likedRows = remember(likedOffline, columns) { likedOffline.chunked(columns) }
         val downloadedRows = remember(library.downloaded, columns) { library.downloaded.chunked(columns) }
         val cachedRows = remember(library.cached, columns) { library.cached.chunked(columns) }
         val exportedRows = remember(library.exported, columns) { library.exported.chunked(columns) }
@@ -276,6 +292,13 @@ fun DownloadedOnlyView(
                         ).uppercase(Locale.ROOT)
                     },
                 )
+            }
+
+            // Owner 2026-12-21: «el modo sin conexión quiero que tenga portada y diga Sigue disfrutando de tu música sin conexión».
+            if (!nothingOffline && !searching && openArtist == null) {
+                item(key = "offline_portada", contentType = "offline_portada") {
+                    OfflinePortada(song = portadaSong)
+                }
             }
 
             // The offline search: filters ONLY what is available offline. Nothing to search when nothing is available.
@@ -368,6 +391,18 @@ fun DownloadedOnlyView(
                                         title = stringResource(R.string.shuffle),
                                         subtitle = stringResource(R.string.offline_tile_shuffle_hint),
                                         onClick = { ActionLog.tap(ActionId.OFFHOME_SHUFFLE); ui.playSongs(offlineQueueTitle, library.allSongs, 0, true) },
+                                    ),
+                                )
+                            }
+                            if (likedOffline.isNotEmpty()) {
+                                add(
+                                    OfflineTile(
+                                        icon = AuraIcons.HeartFilled,
+                                        title = likedTitle,
+                                        subtitle = pluralStringResource(
+                                            R.plurals.n_song, likedOffline.size, likedOffline.size,
+                                        ),
+                                        onClick = { ActionLog.tap(ActionId.OFFHOME_LIKED); ui.playSongs(likedTitle, likedOffline, 0, false) },
                                     ),
                                 )
                             }
@@ -516,6 +551,7 @@ fun DownloadedOnlyView(
                         }
                     }
 
+                    section("liked", likedTitle, likedOffline, likedRows)
                     section("downloaded", downloadsTitle, library.downloaded, downloadedRows)
                     section("cached", cachedTitle, library.cached, cachedRows)
                     section("exported", exportedTitle, library.exported, exportedRows)
@@ -598,6 +634,47 @@ private const val RECENT_SCAN = 60
 private const val RECENT_SHOWN = 15
 private val OFFLINE_DIAL_RECENT_WIDTH = 84.dp
 private val OFFLINE_DIAL_ROW_PAD = 12.dp
+
+// ── Portada ───────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** The cover of an offline song across the pane, fading into the ground under the line «Sigue disfrutando de tu música sin conexión». */
+@Composable
+private fun OfflinePortada(song: Song?) {
+    Box(
+        contentAlignment = Alignment.BottomStart,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = AuraSpacing.Gutter, vertical = 6.dp)
+            .height(OFFLINE_PORTADA_HEIGHT)
+            .clip(AuraShapes.Card)
+            .background(AuraPalette.PlayButtonGradient),
+    ) {
+        val coverUrl = song?.song?.thumbnailUrl
+        if (!coverUrl.isNullOrBlank()) {
+            AuraStableCoverImage(
+                url = coverUrl,
+                contentScale = ContentScale.Crop,
+                // The list-size file: the one a download pre-caches, so the cover shows with no network.
+                decodeTo = COVER_LIST_BUCKET,
+                seed = song?.id,
+                modifier = Modifier.matchParentSize(),
+            )
+        }
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .background(Brush.verticalGradient(listOf(Color.Transparent, AuraPalette.Ground.copy(alpha = 0.85f)))),
+        )
+        Text(
+            text = stringResource(R.string.offline_portada_title),
+            style = auraPortadaSectionTitle(),
+            color = AuraPalette.OnGround,
+            modifier = Modifier.padding(16.dp),
+        )
+    }
+}
+
+private val OFFLINE_PORTADA_HEIGHT = 200.dp
 
 // ── Status ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 

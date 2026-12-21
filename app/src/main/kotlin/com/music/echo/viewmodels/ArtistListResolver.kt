@@ -378,7 +378,8 @@ object ArtistListResolver {
             total = album.tracks?.total ?: 0
             albumName = album.name.takeIf { it.isNotBlank() }
             albumName?.let { releaseTitles[key.value] = it }
-            page.mapTo(raw) { track -> track.takeIf { it.name.isNotBlank() && !it.isLocal }?.let { compact(it) } }
+            // Owner 2026-12-21: an album's songs carry no album of their own; the release's name tells a live one ([SpotifyTrackMatcher.sameKind]).
+            page.mapTo(raw) { track -> track.takeIf { it.name.isNotBlank() && !it.isLocal }?.let { compact(it.withAlbum(albumName)) } }
             ended = page.isEmpty() || (total > 0 && raw.size >= total)
             if (ended) break
         }
@@ -1019,7 +1020,10 @@ object ArtistListResolver {
         onSearchedAll: () -> Unit,
     ): SongItem? {
         val cacheKey = ListMatchCache.keyOf(track)
-        cache.get(cacheKey)?.let { return it }
+        // Owner 2026-12-21: a match kept before live releases were told from studio ones is used only if it is still the same kind.
+        cache.get(cacheKey)?.takeIf { kept ->
+            iad1tya.echo.music.spotifyimport.SpotifyTrackMatcher.sameKind(track.name, track.album?.name, kept.title, kept.album?.name)
+        }?.let { return it }
         // Review fix: the last-resort run searches the tracks the official-only pass marked missing a moment ago (its list may have been
         // dropped from memory meanwhile: a new one starts with no rows, and only those marks).
         val marked = cache.isMissing(cacheKey)
@@ -1071,7 +1075,7 @@ object ArtistListResolver {
                 ?: spotifyRead(context, key, "album", offset) { Spotify.album(key.id, offset = offset, limit = ALBUM_PAGE) }
                     ?.let { album ->
                         if (album.name.isNotBlank()) releaseTitles[key.value] = album.name
-                        SourcePage(album.tracks?.items.orEmpty(), album.tracks?.items?.size ?: 0, album.tracks?.total ?: 0)
+                        SourcePage(album.tracks?.items.orEmpty().map { it.withAlbum(album.name) }, album.tracks?.items?.size ?: 0, album.tracks?.total ?: 0)
                     }
             ArtistLists.Kind.APPLE_PLAYLIST -> {
                 val url = pageUrls[key.value] ?: "https://music.apple.com/${key.store}/playlist/${key.id}"
@@ -1180,6 +1184,10 @@ object ArtistListResolver {
         album = track.album?.name?.takeIf { it.isNotBlank() }?.let { SpotifySimpleAlbum(name = it) },
         durationMs = track.durationMs,
     )
+
+    /** [this] on the release [name] when Spotify gave the song no album of its own (an album's songs never carry one). */
+    private fun SpotifyTrack.withAlbum(name: String?): SpotifyTrack =
+        if (album?.name.isNullOrBlank() && !name.isNullOrBlank()) copy(album = SpotifySimpleAlbum(name = name)) else this
 
     private val CREDIT_SPLIT = Regex("\\s*(?:,|&)\\s*")
 

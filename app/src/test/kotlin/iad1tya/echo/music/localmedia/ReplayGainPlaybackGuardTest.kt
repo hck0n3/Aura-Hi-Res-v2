@@ -47,7 +47,7 @@ class ReplayGainPlaybackGuardTest {
         assertTrue(setup.contains("dataStore.data.map { it[SafeVolumeEnabledKey] ?: true }.first()"))
         assertTrue(setup.contains("database.format(currentMediaId).first()"))
         assertTrue(setup.contains("format?.loudnessDb, format?.perceptualLoudnessDb, format?.measuredLoudnessDb,"))
-        assertTrue(setup.contains("if (safeVol) safeVolumeAppliedGain(targetGain * targetMakeup) else 1f,"))
+        assertTrue(setup.contains("applyLevel(playerEqProcessors[player], safeVol, targetGain * targetMakeup)"))
         assertTrue("switched off = unity gain", setup.contains("playerEqProcessors[player]?.applySafeVolume(false, 1f)"))
     }
 }

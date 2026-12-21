@@ -1,33 +1,34 @@
 [versions]
 haze = "1.7.3"
-androidGradlePlugin = "9.5.2"
-kotlin = "2.4.21"
-compose = "1.13.0"
+androidGradlePlugin = "9.5.3"
+kotlin = "2.5.0"
+compose = "1.13.1"
 lifecycle = "2.11.1"
 material3 = "1.5.0"
 adaptive = "1.3.0"
 appcompat = "1.8.0"
-media3 = "1.11.1"
+media3 = "1.11.2"
 # Cast 23.0.0 depends on mediarouter 1.9.0-beta01: keep mediarouter declared at a STABLE >= 1.9.0 or the gms
 # flavour resolves the beta (row 863, CastDependencyGuardTest). mediarouter 1.9.0 needs compileSdk 37 / AGP 9.1+.
-mediarouter = "1.9.0"
+mediarouter = "1.9.1"
 castFramework = "23.0.0"
 room = "2.8.5"
-hilt = "2.60.1"
-ktor = "3.6.1"
-ksp = "2.3.14"
-jsoup = "1.23.2"
-# Coil 3.6.x depends on Compose 1.12 (androidx foundation 1.12.0): fine now that Material 3 1.5.0 and
-# Compose 1.13 move together (Compose BOM 2026.11.01 pairs them). Never Coil 3.6 with an older Material 3 (row 340).
-coil = "3.6.3"
+hilt = "2.61"
+ktor = "3.6.3"
+ksp = "2.3.16"
+jsoup = "1.24.1"
+# Coil 3.7.0 depends on Compose foundation 1.13.0 and Kotlin stdlib 2.5.0 (read in its POM, 2026-12-21): it needs the
+# Kotlin 2.5 compiler and stays on the Compose line declared here. Never Coil 3.6+ with an older Material 3 (row 340).
+coil = "3.7.0"
 ucrop = "2.2.11"
 guava = "33.8.0-jre"
 coroutinesGuava = "1.11.0"
-activity = "1.13.0"
+activity = "1.13.1"
 hiltNavigation = "1.4.0"
 # navigation-compose 2.9.0 (pulled in by hilt-navigation-compose) crashes on the predictive back gesture
-# (IndexOutOfBoundsException in NavHost, beta39); fixed in 2.9.4 (b/384186542). Owner approved 2.9.8 on 2026-12-03.
-navigation = "2.9.8"
+# (IndexOutOfBoundsException in NavHost, beta39); fixed in 2.9.4 (b/384186542). Owner approved 2.9.8 on 2026-12-03;
+# 2.10.2 (latest stable, handleDeepLink only takes graph deep links: Aura never calls it) on 2026-12-21 («todo al día»).
+navigation = "2.10.2"
 datastore = "1.3.0"
 composeReorderable = "3.1.0"
 shimmer = "1.5.0"
@@ -37,18 +38,20 @@ apacheLang3 = "3.22.0"
 desugaring = "2.1.5"
 junit = "4.13.2"
 timber = "5.0.1"
-zxing = "3.5.4"
+zxing = "3.6.0"
 metricsPerformance = "1.0.0"
 materialKolor = "5.0.1"
 kuromojiIpadic = "0.9.0"
-pipepipeextractor = "bba8d84453"
-bravenewpipeextractor = "991b158fee"
+pipepipeextractor = "78e6f0d162"
+bravenewpipeextractor = "405cae1209"
 pinyin4j = "2.5.1"
-protobuf = "4.36.2"
+protobuf = "4.37.1"
 smoothCorner = "v1.0.0"
 work = "2.12.0"
 coreSplashscreen = "1.2.0"
-ffmpegKitAudio = "2.2.3"
+# 2.3.0 = FFmpeg n8.1.3, same API (javap), 16 KB-aligned 64-bit .so, keeps x86. 3.0.0 (FFmpeg 9.1) drops the x86 ABI
+# that Aura still ships: held (2026-12-21).
+ffmpegKitAudio = "2.3.0"
 # Row 1691 («Similitud por sonido», owner 2026-12-18): LiteRT, Apache-2.0, from Google's Maven (com.google.ai.edge.litert), NOT
 # Play Services TFLite (would break the FOSS flavour). 2.5.0 = latest stable on 2026-12-18; its .so files are 16 KB-aligned (0x4000).
 litert = "2.5.0"
@@ -69,7 +72,7 @@ datastore = { module = "androidx.datastore:datastore-preferences", version.ref =
 
 compose-runtime = { module = "androidx.compose.runtime:runtime", version.ref = "compose" }
 compose-foundation = { module = "androidx.compose.foundation:foundation", version.ref = "compose" }
-# Pinned to the Compose line (BOM 2026.11.01 = 1.13.0): Material 3 1.5.0 alone would pull material-ripple 1.12.0.
+# Pinned to the Compose line (1.13.x): Material 3 1.5.0 alone would pull material-ripple 1.12.0.
 compose-material-ripple = { module = "androidx.compose.material:material-ripple", version.ref = "compose" }
 compose-ui = { module = "androidx.compose.ui:ui", version.ref = "compose" }
 compose-ui-util = { module = "androidx.compose.ui:ui-util", version.ref = "compose" }
@@ -116,6 +119,9 @@ apache-lang3 = { module = "org.apache.commons:commons-lang3", version.ref = "apa
 
 hilt = { module = "com.google.dagger:hilt-android", version.ref = "hilt" }
 hilt-compiler = { module = "com.google.dagger:hilt-android-compiler", version.ref = "hilt" }
+# Hilt 2.61 brings kotlin-metadata-jvm 2.3.21, which refuses Kotlin 2.5 metadata ("maximum supported version is 2.4.0",
+# hiltJavaCompile, 2026-12-21). Same version as the compiler, on the ksp path that the Hilt processors also read.
+kotlin-metadata-jvm = { module = "org.jetbrains.kotlin:kotlin-metadata-jvm", version.ref = "kotlin" }
 
 ktor-client-core = { module = "io.ktor:ktor-client-core", version.ref = "ktor" }
 ktor-client-cio = { module = "io.ktor:ktor-client-cio", version.ref = "ktor" }

@@ -71,11 +71,23 @@ object MusicRequestMoods {
         listOf("boda", "casamiento", "matrimonio", "quinceanera", "quinceaneras", "quinceanos", "cumpleanos", "graduacion") to
             listOf("boda", "wedding", "fiesta", "party", "cumpleanos", "birthday", "celebracion"),
         listOf("feliz", "alegre", "contento", "buena vibra", "buenas vibras", "positivo", "alegria", "sentirse bien", "feel good",
-            "motivacion", "motivar", "motivacional", "animarme", "energia", "energetico", "felices", "upbeat", "ducha") to
+            "motivacion", "motivar", "motivacional", "animarme", "energia", "energetico", "felices", "upbeat", "ducha",
+            // Owner 2026-12-21: «canciones que me levanten el ánimo», «algo para animarse».
+            "animarse", "levantar el animo", "levanten el animo", "levante el animo", "subir el animo") to
             listOf("sentirse bien", "feel good", "happy", "alegre", "feliz", "positivo", "energia", "energy", "motivacion", "motivation"),
         listOf("gaming") to listOf("gaming", "focus", "concentracion", "electronica", "edm"),
         listOf("madrugada", "nocturno", "trasnochar", "medianoche") to
             listOf("noche", "night", "madrugada", "nocturno", "chill", "relax"),
+        // Owner 2026-12-21 («que entienda más contexto»): prayer, the morning and the days of mothers and fathers are moments people
+        // ask for; before, «música para orar» named no family and its lists were never looked for.
+        listOf("orar", "oracion", "devocional", "devocionales", "intimidad con dios") to
+            listOf("orar", "oracion", "prayer", "devocional", "intimidad"),
+        listOf("despertar", "en la manana", "mananero", "mananera") to
+            listOf("manana", "mananas", "morning", "despertar", "buenos dias", "wake up"),
+        listOf("dia de las madres", "dia de la madre", "para mi mama", "para mi madre", "mothers day") to
+            listOf("madre", "madres", "mama", "mamas", "mother", "mothers", "mom"),
+        listOf("dia del padre", "para mi papa", "para mi padre", "fathers day") to
+            listOf("padre", "padres", "papa", "father", "fathers", "dad"),
     )
 
     /**

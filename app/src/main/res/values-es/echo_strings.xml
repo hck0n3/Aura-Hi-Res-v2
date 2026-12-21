@@ -236,7 +236,9 @@
     <string name="tab_novedades">Novedades</string>
     <string name="novedades_recent_releases">Lanzamientos recientes</string>
     <string name="novedades_coming_soon">Próximamente</string>
-    <string name="novedades_upcoming_on">Próximamente · %1$s</string>
+    <string name="novedades_upcoming_tomorrow">Mañana · %1$s</string>
+    <string name="novedades_upcoming_in_days">En %1$d días · %2$s</string>
+    <string name="novedades_latest_release">Su último estreno: %1$s</string>
     <string name="novedades_not_available_yet">No disponible aún</string>
     <string name="novedades_see_all">Ver todo</string>
     <string name="novedades_see_less">Ver menos</string>
@@ -506,7 +508,7 @@
     <string name="crossfade_beta_title">Función beta</string>
     <string name="crossfade_beta_message">La transición suave es una función nueva y puede tener errores. Si experimentas algún problema, por favor repórtalo. \n\nEsta función desactiva la descarga de audio debido a limitaciones técnicas.</string>
     <string name="audio_offload_disabled_by_crossfade">Desactivado porque la transición suave está activa</string>
-    <string name="audio_offload_disabled_by_safe_volume">Desactivado porque el Volumen seguro está activo</string>
+    <string name="audio_offload_disabled_by_safe_volume">Desactivado porque Aura nivela el volumen entre canciones (Volumen seguro o la subida de los temas bajitos)</string>
     <string name="audio_offload_disabled_by_equalizer">Desactivado porque el ecualizador está activo</string>
     <string name="audio_offload_disabled_by_spatial">Desactivado porque el audio espacial está activo</string>
     <string name="audio_offload_disabled_by_listen_together">Desactivado mientras estás en una sala de Escuchar juntos</string>
@@ -1062,6 +1064,8 @@
     <string name="style_follow_cd">Cambiar el estilo que sigue la cola</string>
     <string name="style_follow_not_christian">No es cristiana</string>
     <string name="style_follow_is_christian">Es cristiana</string>
+    <string name="style_follow_rebuild_christian">Cambiar la cola a cristiana</string>
+    <string name="style_follow_rebuild_secular">Cambiar la cola a secular</string>
     <!-- Fila 1219: qué prefiere la cola inteligente (solo el orden) -->
     <string name="smart_queue_focus_familiar">Conocidas</string>
     <string name="smart_queue_focus_balanced">Equilibrado</string>
@@ -1207,4 +1211,17 @@
     <string name="local_artist_exceptions_desc">AC/DC, Simon &amp; Garfunkel… Añade los tuyos, uno por línea.</string>
     <string name="local_artist_exceptions_hint">Un nombre por línea</string>
     <string name="local_artist_exceptions_builtin">Ya incluidos: %1$s</string>
+    <string name="local_folders">Carpetas</string>
+    <string name="local_folders_empty">Aún no hay carpetas con canciones. Escanea tu dispositivo desde Local.</string>
+    <string name="chapters">Capítulos</string>
+    <string name="lock_screen_lyrics">Letra en la pantalla de bloqueo</string>
+    <string name="lock_screen_lyrics_desc">Al encender la pantalla con música sonando, la letra sincronizada aparece sobre el bloqueo con los controles. Solo canciones con letra sincronizada.</string>
+    <string name="lock_screen_lyrics_needs_permission">Falta el permiso «Mostrar sobre otras apps»: tócalo para darlo.</string>
+    <string name="lock_screen_lyrics_none">Esta canción no tiene letra sincronizada</string>
+    <string name="lock_screen_lyrics_unlock">Desbloquear</string>
+    <string name="notification_lyrics_line">Línea de la letra en la notificación</string>
+    <string name="notification_lyrics_line_desc">Con una canción con letra sincronizada, la línea que suena sustituye al artista en la notificación y en los controles del bloqueo. Solo con la pantalla encendida. El coche, el reloj y las apps que leen lo que suena también la ven en lugar del artista.</string>
+    <string name="player_follow_same_artist">Ya sigues a %1$s. ¿Es este artista?</string>
+    <string name="player_follow_same_artist_yes">Sí, es este</string>
+    <string name="player_follow_same_artist_no">No, buscarlo</string>
 </resources>

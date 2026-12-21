@@ -155,6 +155,16 @@ object iTunesDiscography {
      * a non-2xx status — its 403 to a burst —, an answer without `results`), so a caller never keeps «no albums» from a throttle.
      */
     internal suspend fun fetchAlbumMetaOrNull(artistName: String, country: String = "us"): List<ItunesAlbumHit>? =
+        fetchAlbumMetaWithGuestsOrNull(artistName, country)?.first
+
+    /**
+     * Owner 2026-12-21 («colaboraciones de tus artistas»): [fetchAlbumMetaOrNull]'s own albums (first, unchanged) and, from the SAME
+     * answer, the releases where [artistName] is a guest in a joint credit («X & Juan Luis Guerra», [coCredited] but not [creditedTo]).
+     */
+    internal suspend fun fetchAlbumMetaWithGuestsOrNull(
+        artistName: String,
+        country: String = "us",
+    ): Pair<List<ItunesAlbumHit>, List<ItunesAlbumHit>>? =
         runCatching {
             val response = client.get("https://itunes.apple.com/search") {
                 parameter("term", artistName)
@@ -172,7 +182,6 @@ object iTunesDiscography {
                     val o = el.jsonObject
                     val resultArtist = o["artistName"]?.jsonPrimitive?.contentOrNull ?: ""
                     val title = o["collectionName"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
-                    if (!creditedTo(resultArtist, artistName)) return@mapNotNull null
                     ItunesAlbumHit(
                         title = title,
                         trackCount = o["trackCount"]?.jsonPrimitive?.intOrNull ?: 0,
@@ -183,10 +192,63 @@ object iTunesDiscography {
                         artwork = o["artworkUrl100"]?.jsonPrimitive?.contentOrNull,
                     )
                 }
-            filterHomonyms(hits)
+            val own = hits.filter { creditedTo(it.artistName.orEmpty(), artistName) }
+            filterHomonyms(own) to hits.filter { hit ->
+                val credit = hit.artistName.orEmpty()
+                !creditedTo(credit, artistName) && coCredited(credit, artistName)
+            }
         }.onFailure {
-            Timber.w("iTunes discography meta fetch failed (%s): %s", country, it.javaClass.simpleName)
+            Timber.w("iTunes discography meta fetch failed (%s): %s", country, privacySafeSummary(it))
         }.getOrNull()
+
+    /**
+     * Owner 2026-12-21 («las colaboraciones con «feat.» en el título»): the releases of OTHER artists whose title credits [artistName] as
+     * a guest («Song (feat. Juan Luis Guerra) - Single»): iTunes' album search by title text ([featuredIn] decides, not the search), never
+     * one credited to him ([creditedTo]). Null when iTunes did not answer, as [fetchAlbumMetaOrNull].
+     */
+    internal suspend fun fetchFeaturedInOrNull(artistName: String, country: String = "us"): List<ItunesAlbumHit>? =
+        runCatching {
+            val response = client.get("https://itunes.apple.com/search") {
+                parameter("term", artistName)
+                parameter("entity", "album")
+                parameter("attribute", "albumTerm")
+                parameter("limit", "200")
+                parameter("country", country)
+            }
+            if (!response.status.isSuccess()) return@runCatching null
+            val results = json.parseToJsonElement(response.bodyAsText()).jsonObject["results"]?.jsonArray
+                ?: return@runCatching null
+            results.mapNotNull { el ->
+                val o = el.jsonObject
+                val title = o["collectionName"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+                val credit = o["artistName"]?.jsonPrimitive?.contentOrNull ?: ""
+                if (creditedTo(credit, artistName) || !featuredIn(title, artistName)) return@mapNotNull null
+                ItunesAlbumHit(
+                    title = title,
+                    trackCount = o["trackCount"]?.jsonPrimitive?.intOrNull ?: 0,
+                    artistId = o["artistId"]?.jsonPrimitive?.contentOrNull,
+                    releaseDate = o["releaseDate"]?.jsonPrimitive?.contentOrNull,
+                    artistName = credit,
+                    collectionId = o["collectionId"]?.jsonPrimitive?.contentOrNull,
+                    artwork = o["artworkUrl100"]?.jsonPrimitive?.contentOrNull,
+                )
+            }
+        }.onFailure {
+            if (it is kotlin.coroutines.cancellation.CancellationException) throw it
+            Timber.w("iTunes featured-in fetch failed (%s): %s", country, privacySafeSummary(it))
+        }.getOrNull()
+
+    private val FEAT_CREDIT = Regex("""[(\[]\s*(?:feat|ft|featuring|with|con)\b\.?([^)\]]*)[)\]]|\s(?:feat|ft|featuring)\b\.?((?:(?!\s-\s)[^(\[])*)""", RegexOption.IGNORE_CASE)
+
+    /**
+     * Owner 2026-12-21: whether [title] credits [artistName] as a guest — «(feat. X)», «[ft. X & Y]», «(with X)», «Song feat. X», «Song feat. X - Remix» —, one
+     * of the guests named exactly ([coCredited], accents folded; «Selena Gomez» is not «Selena»). The store's « - Single» aside. Pure.
+     */
+    internal fun featuredIn(title: String, artistName: String): Boolean =
+        FEAT_CREDIT.findAll(ExternalCatalog.itunesCollectionTitle(title)).any { match ->
+            val guests = match.groups[1]?.value ?: match.groups[2]?.value
+            guests != null && coCredited(guests, artistName)
+        }
 
     /**
      * Primary genre for [artistName] per iTunes (e.g. "Christian & Gospel", "Latin", "Rock", "Hip-Hop/Rap"),

@@ -233,7 +233,7 @@ android {
         // repository/app "Aura Hi-Res v2" — the old published app (iad1tya.echo.music) is frozen
         // and never receives another update. versionCode stays monotonic (never below the last
         // shipped 954) so sideload-install-over-existing keeps working.
-        versionCode = 1203
+        versionCode = 1207
         // BETA 2.0.64-beta3 — SOLO EL DUEÑO (sobre la 2.0.64-beta1 que tiene instalada). Filas 323-328:
         // Pedir música (artista + género, "afro gospel"), cola por patrón con género heredado de la
         // semilla, sonido (protección del altavoz y headroom automático apagados, perfil Aura Hi-Res v3),
@@ -262,7 +262,7 @@ android {
         // plegable, «Añadir a lista» legible, sugerencias en listas seguidas, Inicio más personal, Novedades por tu
         // biblioteca, historial borrable, años como rango en Pedir música (comprobado por canción y conservado por la
         // cola), géneros nuevos y subgéneros, segunda opción deslizable y portadas en el listado.
-        versionName = "2.0.78"
+        versionName = "2.0.79-beta4"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
@@ -669,7 +669,7 @@ dependencies {
     testImplementation("org.json:json:20240303")
 
     // Firebase - GMS flavor only (excluded from F-Droid / FOSS builds)
-    "gmsImplementation"(platform("com.google.firebase:firebase-bom:34.19.0"))
+    "gmsImplementation"(platform("com.google.firebase:firebase-bom:35.3.0"))
     "gmsImplementation"("com.google.firebase:firebase-analytics")
     "gmsImplementation"("com.google.firebase:firebase-crashlytics")
 
@@ -743,9 +743,10 @@ dependencies {
     implementation(libs.hilt)
     implementation(libs.jsoup)
     ksp(libs.hilt.compiler)
+    ksp(libs.kotlin.metadata.jvm)
 
     implementation(project(":innertube"))
-    // PipePipeExtractor bba8d84453 exposes YoutubeJavaScriptDecoder/YoutubeApiDecoder, which
+    // PipePipeExtractor 78e6f0d162 exposes YoutubeJavaScriptDecoder/YoutubeApiDecoder, which
     // PipePipeLocalCipherDecoder (app) implements as the on-device cipher tier. innertube declares
     // it `implementation` (not api), so the app needs its own declaration to see the interfaces.
     // Same version + same protobuf exclusion as innertube's to keep ONE copy on the classpath.

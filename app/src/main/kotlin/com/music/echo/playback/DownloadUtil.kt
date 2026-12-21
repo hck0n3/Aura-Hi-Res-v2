@@ -59,7 +59,6 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.withPermit
 import okhttp3.OkHttpClient
 import java.time.LocalDateTime
-import java.util.concurrent.Executor
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -173,6 +172,47 @@ constructor(
                 timber.log.Timber.tag("DOWNLOAD").w("LISTEN_ADOPT skipped: %s", iad1tya.echo.music.utils.privacySafeSummary(e))
             }
             then()
+        }
+    }
+
+    /**
+     * Owner 2026-12-21 («verifica si se puede acelerar la descarga de los videos»): a video watched to the end already sits
+     * complete in the listen cache; its offline download used to fetch it all again from the network. When such a copy
+     * exists ([ListenCacheAdoption.pickVideoKey]: H.264 video-only, at least as tall as the network download's cap — 720 on
+     * Wi-Fi, 360 on mobile data, as [YTPlayerUtils.adaptiveVideoStreamNewPipe] picks) it is copied on disk into the
+     * download key first, and Media3 then completes the download without the network. With no such copy [enqueue] runs
+     * at once, exactly as before.
+     */
+    fun enqueueVideoReusingListenCopy(songId: String, enqueue: () -> Unit) {
+        val minHeight = if (runCatching { connectivityManager.isActiveNetworkMetered }.getOrDefault(true)) 360 else 720
+        val hasCopy = runCatching {
+            val prefix = "${StreamCacheKeys.PREFIX}yt-video-$songId-"
+            val complete = playerCache.keys.filter { it.startsWith(prefix) && OfflineIntegrity.isFullyOnDisk(playerCache, it) }
+            ListenCacheAdoption.pickVideoKey(complete, songId, minHeight) != null
+        }.getOrDefault(false)
+        if (!hasCopy) {
+            enqueue()
+            return
+        }
+        val videoKey = videoDownloadMediaId(songId)
+        scope.launch {
+            var adopted = false
+            try {
+                // Guest mode: the copied bytes are the guest's, like any download it adds (same as reuseListenCopyThen).
+                noteGuestDownload(videoKey)
+                adopted = adoptGate.withPermit { ListenCacheAdoption.adoptVideo(downloadCache, playerCache, songId, minHeight) }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                timber.log.Timber.tag("DOWNLOAD").w("LISTEN_ADOPT_VIDEO skipped: %s", iad1tya.echo.music.utils.privacySafeSummary(e))
+            }
+            try {
+                enqueue()
+            } catch (e: Exception) {
+                // No download request means no download: copied bytes alone must not read as a downloaded video.
+                if (adopted && downloads.value[videoKey] == null) runCatching { downloadCache.removeResource(videoKey) }
+                timber.log.Timber.tag("DOWNLOAD").w("video enqueue failed: %s", iad1tya.echo.music.utils.privacySafeSummary(e))
+            }
         }
     }
 
@@ -507,9 +547,23 @@ constructor(
             // every 5MB chunk from byte 0 (per-chunk prefix re-downloads) and break resume.
             val streamUrl = playbackData.streamUrl
 
-            songUrlCache[mediaId] = streamUrl to playbackData.streamExpiresInSeconds * 1000L
+            // An expiry TIME (it was the bare duration, always in the past): each open of a download re-resolved the song, and
+            // the parallel parts (ParallelProgressiveDownloader) must all fetch the one stream the first open resolved.
+            songUrlCache[mediaId] = streamUrl to (System.currentTimeMillis() + playbackData.streamExpiresInSeconds * 1000L)
             dataSpec.withUri(streamUrl.toUri())
         }
+
+    /**
+     * Connections per download (owner 2026-12-21, faster downloads): 3, as NewPipe's downloader; one where a download must
+     * stay light — Performance Mode or a low-end device (rows 395/1380, the same tiers that lower [DownloadManager.maxParallelDownloads]),
+     * and while a song plays over Bluetooth (row 1715: Wi-Fi at full speed shares the radio with Bluetooth on many phones).
+     */
+    private fun downloadParts(): Int {
+        val tier = PerformanceMode.effectiveTier(appContext)
+        if (tier == DeviceTier.ULTRA || tier == DeviceTier.LOW) return 1
+        if (playingNowId != null && runCatching { iad1tya.echo.music.echomusic.isBluetoothHeadphoneConnected(appContext) }.getOrDefault(true)) return 1
+        return 3
+    }
 
     val downloadNotificationHelper =
         DownloadNotificationHelper(context, ExoDownloadService.CHANNEL_ID)
@@ -518,10 +572,18 @@ constructor(
     val downloadManager: DownloadManager =
         DownloadManager(
             context,
-            databaseProvider,
-            downloadCache,
-            dataSourceFactory,
-            Executor(Runnable::run)
+            androidx.media3.exoplayer.offline.DefaultDownloadIndex(databaseProvider),
+            // Owner 2026-12-21 (faster downloads): what the 5-argument constructor built (the same cache chain and the same
+            // index), with progressive downloads split over several connections (ParallelProgressiveDownloader).
+            ParallelDownloaderFactory(
+                CacheDataSource.Factory().setCache(downloadCache).setUpstreamDataSourceFactory(dataSourceFactory),
+                dataSourceFactory,
+                parts = { downloadParts() },
+                // Each attempt resolves afresh, as every retry did before: a stream that died (a network change, a 403) or
+                // another download quality is never reused by the next attempt.
+                onAttemptStart = { key -> songUrlCache.remove(key) },
+                isResolved = { key -> songUrlCache.containsKey(key) },
+            ),
         ).apply {
             // Concurrent downloads hammer a weak device with parallel network + transcode/mux work (CPU/RAM/heat/
             // data-contention). Throttle ONLY on the weak paths; capable devices are BYTE-IDENTICAL to before (3).

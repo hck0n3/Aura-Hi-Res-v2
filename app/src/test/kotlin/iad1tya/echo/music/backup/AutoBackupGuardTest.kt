@@ -33,7 +33,8 @@ class AutoBackupGuardTest {
         val entries = Regex("""putNextEntry\(ZipEntry\(([^)]*)\)\)""").findAll(builder).map { it.groupValues[1] }.toList()
         // Row 1605 (owner 2026-12-17): the hidden lists (ids only) ride in the copy too.
         // Row 1669 (owner 2026-12-18, «Meterlo todo»): and the learned files, under learned/ (LearnedBackup.FILES).
-        assertEquals(listOf("InternalDatabase.DB_NAME", "\"shared_prefs/\$name.xml\"", "DISLIKES_FILENAME", "\"\$LEARNED_ENTRY_DIR/\$name\""), entries)
+        // Row 1830 (owner 2026-12-21, «todo es importante»): and Biblioteca ▸ Fijados, that one preference (PinsBackup.current).
+        assertEquals(listOf("InternalDatabase.DB_NAME", "\"shared_prefs/\$name.xml\"", "DISLIKES_FILENAME", "\"\$LEARNED_ENTRY_DIR/\$name\"", "PINS_FILENAME"), entries)
         assertTrue(builder.contains("if (f.exists() && iad1tya.echo.music.backup.BackupExclusions.allows(\"shared_prefs/\$name.xml\")) {"))
         val body = code(builder)
         for (word in listOf("Cookie", "VisitorData", "DataSyncId", "license", "License", "SETTINGS_FILENAME", "dataStore", "noBackupFilesDir")) {

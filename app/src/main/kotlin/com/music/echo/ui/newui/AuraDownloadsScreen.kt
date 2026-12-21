@@ -60,6 +60,8 @@ import iad1tya.echo.music.ui.menu.AutoPlaylistMenu
 import iad1tya.echo.music.ui.menu.SongMenu
 import iad1tya.echo.music.ui.screens.playlist.PlaylistType
 import iad1tya.echo.music.ui.utils.formatFileSize
+import iad1tya.echo.music.utils.isCloudMediaId
+import iad1tya.echo.music.utils.isLocalMediaId
 import iad1tya.echo.music.utils.rememberEnumPreference
 import iad1tya.echo.music.utils.rememberPreference
 import iad1tya.echo.music.viewmodels.AutoPlaylistViewModel
@@ -245,11 +247,14 @@ fun AuraAutoPlaylistScreen(
                     onQueue = {
                         playerConnection.addToQueue(currentSongs.orEmpty().map { it.toMediaItem() })
                     },
-                    onDownload = {
+                    // Owner 2026-12-21 («que cada menú tenga lógica»): «Vídeos exportados» are already files on the phone.
+                    onDownload = if (isExportedVideos) null else {
+                        {
                         when (downloadState) {
                             Download.STATE_COMPLETED, Download.STATE_DOWNLOADING -> showRemoveDownloadDialog = true
 
-                            else -> currentSongs.orEmpty().forEach { song ->
+                            // A song on the phone has nothing to download (its id is not a YouTube id).
+                            else -> currentSongs.orEmpty().filterNot { it.song.id.isLocalMediaId() && !it.song.id.isCloudMediaId() }.forEach { song ->
                                 val request = DownloadRequest
                                     .Builder(song.song.id, song.song.id.toUri())
                                     .setCustomCacheKey(song.song.id)
@@ -262,6 +267,7 @@ fun AuraAutoPlaylistScreen(
                                     false,
                                 )
                             }
+                        }
                         }
                     },
                     onDismiss = menuState::dismiss,

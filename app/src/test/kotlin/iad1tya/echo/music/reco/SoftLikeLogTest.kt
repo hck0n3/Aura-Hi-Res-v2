@@ -85,9 +85,13 @@ class SoftLikeLogTest {
 
     @Test
     fun `volume up while a song plays counts once, never down, muted, paused, unknown or right after an output change`() {
-        fun raise(previous: Int = 5, volume: Int = 6, muted: Boolean = false, playing: Boolean = true, sinceOutput: Long = 60_000L, counted: Boolean = false, facts: SoftLikeLog.PlayerFacts = free) =
-            SoftLikeLog.isUserVolumeRaise(previous, volume, muted, playing, sinceOutput, counted, facts)
+        fun raise(previous: Int = 5, volume: Int = 6, muted: Boolean = false, playing: Boolean = true, sinceOutput: Long = 60_000L, counted: Boolean = false, facts: SoftLikeLog.PlayerFacts = free, positionMs: Long = 45_000L) =
+            SoftLikeLog.isUserVolumeRaise(previous, volume, muted, playing, sinceOutput, counted, facts, positionMs)
         assertTrue(raise())
+        // Row 1901 (registro31): a raise in the song's first 30 s sets the level, it is no like.
+        assertFalse("first seconds of the song", raise(positionMs = 1_500L))
+        assertFalse("just under 30 s", raise(positionMs = SoftLikeLog.VOLUME_MIN_HEARD_MS - 1))
+        assertTrue("from 30 s", raise(positionMs = SoftLikeLog.VOLUME_MIN_HEARD_MS))
         assertFalse("down", raise(volume = 4))
         assertFalse("same", raise(volume = 5))
         assertFalse("unknown previous", raise(previous = -1))

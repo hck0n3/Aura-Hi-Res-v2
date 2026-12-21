@@ -632,6 +632,11 @@ private fun AuraPlayerShape(
     var buffered by bufferedState
     var sliderPosition by remember { mutableStateOf<Long?>(null) }
     var lastManualSeekTime by remember { mutableLongStateOf(0L) }
+    // Owner 2026-12-21: the chapters of a long video, asked once per song (VideoChapterLookup).
+    val chapters by produceState(emptyList<com.music.innertube.models.VideoChapter>(), mediaMetadata?.id, mediaMetadata?.duration) {
+        value = emptyList()
+        value = iad1tya.echo.music.chapters.VideoChapterLookup.chaptersFor(mediaMetadata?.id, mediaMetadata?.duration ?: -1)
+    }
 
     // Battery/heat (audit 2026-10-20): this ticker is driven by delay(), not by frames, so Compose's paused frame clock
     // does NOT stop it — the player is composed on every screen, and it kept polling the ExoPlayer twice a second through
@@ -1046,6 +1051,11 @@ private fun AuraPlayerShape(
             if (artist.name.isBlank() || PlayerArtistFollow.isChannelId(artist.id)) continue
             val key = PlayerArtistFollow.key(artist)
             launch {
+                // Owner 2026-12-21 (registro31): a channel the user already confirmed for this spelling of the name.
+                val alias = withContext(Dispatchers.IO) { PlayerArtistAlias.get(context, artist.name) }
+                if (alias != null && followChannelIds[key] == null) followChannelIds[key] = alias
+            }
+            launch {
                 database.followedChannelIdByName(artist.name.trim()).collect { followedId ->
                     if (followedId != null && followChannelIds[key] == null) followChannelIds[key] = followedId
                 }
@@ -1102,7 +1112,9 @@ private fun AuraPlayerShape(
                         is PlayerArtistFollow.Resolution.ByName ->
                             if (database.isPlayerArtistFollowed(found.channel.id)) {
                                 if (found.exact) channelIds[key] = found.channel.id
-                                else Toast.makeText(appContext, notFound, Toast.LENGTH_SHORT).show()
+                                // Owner 2026-12-21 (registro31: «dice que no los encuentra pero sí estoy suscrito»): followed under
+                                // another name — asked, never taken silently (its «Suscrito» chip would then unfollow that channel).
+                                else pendingFollow = PendingPlayerFollow(songId, key, found.channel, alreadyFollowed = true, artistName = artist.name)
                             } else {
                                 pendingFollow = PendingPlayerFollow(songId, key, found.channel)
                             }
@@ -1201,7 +1213,30 @@ private fun AuraPlayerShape(
                         color = AuraPalette.OnGround,
                         maxLines = 1,
                         overflow = AuraDefaultOverflow,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            // Owner 2026-12-21 (registro31: «si toco el nombre de ellos no me deja ir»): the name opens the artist,
+                            // as in the «Ver artista» chooser; the chip keeps subscribing.
+                            .clickable {
+                                ActionLog.tap(ActionId.PLR_ARTIST_PICK)
+                                showSelectArtistDialog = false
+                                selectArtistToFollow = false
+                                chooserFromStar = false
+                                coroutineScope.launch {
+                                    val browseId = if (needsOnlineBrowseResolution(artist.id)) {
+                                        withContext(Dispatchers.IO) { resolveOnlineArtistBrowseId(artist.name) }
+                                    } else {
+                                        artist.id
+                                    }
+                                    if (!browseId.isNullOrBlank()) {
+                                        navController.navigateOnce("artist/$browseId")
+                                    } else {
+                                        navController.navigate("search/${searchRouteArg(artist.name)}")
+                                    }
+                                    state.collapseAfterNavigate()
+                                }
+                            }
+                            .padding(vertical = 12.dp),
                     )
                     Spacer(Modifier.width(12.dp))
                     AuraChip(
@@ -1428,22 +1463,39 @@ private fun AuraPlayerShape(
     pendingFollow?.takeIf { it.songId == mediaMetadata?.id }?.let { pending ->
         DefaultDialog(
             onDismiss = { pendingFollow = null },
-            title = { Text(text = stringResource(R.string.player_subscribe_confirm, pending.channel.title)) },
+            title = {
+                Text(
+                    text = if (pending.alreadyFollowed) stringResource(R.string.player_follow_same_artist, pending.channel.title)
+                    else stringResource(R.string.player_subscribe_confirm, pending.channel.title),
+                )
+            },
             buttons = {
-                TextButton(onClick = { ActionLog.tap(ActionId.PLR_SUBSCRIBE_CANCEL); pendingFollow = null }) {
-                    Text(text = stringResource(android.R.string.cancel))
+                TextButton(
+                    onClick = {
+                        ActionLog.tap(ActionId.PLR_SUBSCRIBE_CANCEL)
+                        pendingFollow = null
+                        // Not that channel: the artist's search, where the right one can be found and followed.
+                        if (pending.alreadyFollowed) {
+                            navController.navigate("search/${searchRouteArg(pending.artistName)}")
+                            state.collapseAfterNavigate()
+                        }
+                    },
+                ) {
+                    Text(text = stringResource(if (pending.alreadyFollowed) R.string.player_follow_same_artist_no else android.R.string.cancel))
                 }
                 TextButton(
                     onClick = {
                         ActionLog.tap(ActionId.PLR_SUBSCRIBE_CONFIRM)
                         pendingFollow = null
                         followChannelIds[pending.key] = pending.channel.id
-                        context.applicationScope.launch(Dispatchers.Main) {
+                        // Already followed: the chip only learns which channel this artist is, kept for its next songs.
+                        if (pending.alreadyFollowed) PlayerArtistAlias.put(context, pending.artistName, pending.channel.id)
+                        else context.applicationScope.launch(Dispatchers.Main) {
                             database.toggleFollowIfStillShown(pending.channel.id, pending.channel.title, shownFollowed = false)
                         }
                     },
                 ) {
-                    Text(text = stringResource(R.string.subscribe))
+                    Text(text = stringResource(if (pending.alreadyFollowed) R.string.player_follow_same_artist_yes else R.string.subscribe))
                 }
             },
         ) {
@@ -2680,6 +2732,21 @@ private fun AuraPlayerShape(
                     // control here: this is the SAME [PlayerProgressSlider] the classic player calls, and
                     // that composable is the only place SliderStyleKey/SquigglySliderKey are read. There is
                     // no second timeline to keep in sync, so the setting cannot go quiet in one UI.
+                    AuraChapterLine(
+                        chapters = chapters,
+                        positionMs = { sliderPosition ?: if (isCasting) castPosition else positionState.longValue },
+                        canSeek = !isListenTogetherGuest,
+                        onSeek = { ms ->
+                            if (isCasting) {
+                                lastManualSeekTime = System.currentTimeMillis()
+                                outsideSeek(ms)
+                            } else {
+                                playerConnection.player.seekTo(ms)
+                            }
+                            position = ms
+                        },
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
                     Spacer(Modifier.height(tidal?.titleToSlider ?: if (dense) 6.dp else 14.dp))
                     PlayerProgressSlider(
                         // D-pad: Material's Slider shows no focus affordance on a remote, so without the

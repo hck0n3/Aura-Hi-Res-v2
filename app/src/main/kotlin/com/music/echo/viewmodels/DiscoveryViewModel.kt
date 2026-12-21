@@ -531,6 +531,8 @@ class DiscoveryViewModel @Inject constructor(
         onAlbum: (String) -> Unit,
         onReleaseList: (iad1tya.echo.music.ui.screens.artist.ArtistLists.Key) -> Unit,
     ) = runTap(key) {
+        // Apple names a single «X - Single» and an EP «X - EP»; YouTube Music names the album «X» (as the radar compares them).
+        val title = iad1tya.echo.music.utils.ExternalCatalog.itunesCollectionTitle(title)
         val album = withContext(Dispatchers.IO) {
             try {
                 YouTube.search("$artist $title".trim(), YouTube.SearchFilter.FILTER_ALBUM).getOrNull()?.items
