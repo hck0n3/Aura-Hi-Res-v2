@@ -7257,6 +7257,7 @@ class MusicService :
         // overtaken by a brand-new playQueue()/adoptExternalQueue() while its own fetch is in flight.
         val chipGeneration = queueGeneration
         scope.launch(SilentHandler) {
+            var chipFaithRebuilds: Int? = null
             // RACE HARDENING: a chip tap can race an in-flight automatic seed (head-start B3 /
             // STATE_ENDED net) — whichever landed last would silently overwrite the other's tail.
             // The chip is a direct user action, so it wins: wait (bounded, mirroring
@@ -7276,7 +7277,7 @@ class MusicService :
             // correctly sees it as CURRENT (blocking, as intended) rather than a stale leftover.
             radioSeedInFlightGeneration = chipGeneration
             // Owner 2026-12-20 review: a chip batch judged before «Cambiar la cola a …» is never appended after it.
-            val chipFaithRebuilds = exactStyle.faithRebuilds
+            chipFaithRebuilds = exactStyle.faithRebuilds
             var applied = false
             var undoSteer: (() -> Unit)? = null
             try {
@@ -7344,11 +7345,7 @@ class MusicService :
                     Timber.tag(TAG).i("QUEUE_RACE_GUARD selectAutoplayChip aborted stale mine=%d now=%d", chipGeneration, queueGeneration)
                     return@launch // stale — see [queueGeneration]
                 }
-                if (exactStyle.faithRebuilds != chipFaithRebuilds) {
-                    // The press could not seed while this chip held the claim: it seeds once the claim is released (finally below).
-                    if (!player.hasNextMediaItem()) scope.launch(SilentHandler) { startRadioSeamlessly() }
-                    return@launch
-                }
+                if (exactStyle.faithRebuilds != chipFaithRebuilds) return@launch
                 if (itemCount > liveIndex + 1) {
                     player.removeMediaItems(liveIndex + 1, itemCount)
                 }
@@ -7384,6 +7381,13 @@ class MusicService :
                 if (!applied) {
                     undoSteer?.invoke()
                     revertChip()
+                    // Owner 2026-12-20 review: «Cambiar la cola a …» pressed while this chip held the claim could not seed; it seeds now,
+                    // with the rebuild's own conditions (rows 1458/1468), once the claim is released.
+                    if (chipFaithRebuilds != null && exactStyle.faithRebuilds != chipFaithRebuilds && queueGeneration == chipGeneration &&
+                        !player.hasNextMediaItem() && player.repeatMode != REPEAT_MODE_ONE && !currentQueue.hasNextPage()
+                    ) {
+                        scope.launch(SilentHandler) { startRadioSeamlessly() }
+                    }
                 }
             }
         }

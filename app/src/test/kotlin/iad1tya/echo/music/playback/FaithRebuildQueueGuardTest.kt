@@ -54,7 +54,8 @@ class FaithRebuildQueueGuardTest {
     @Test
     fun `no batch judged before the press is appended after it`() {
         assertTrue(service.contains("(!styleGateQueue || exactStyle.faithRebuilds == pageFaithRebuilds)"))
-        assertTrue(service.contains("if (exactStyle.faithRebuilds != chipFaithRebuilds) {"))
+        assertTrue(service.contains("if (exactStyle.faithRebuilds != chipFaithRebuilds) return@launch"))
+        assertTrue(service.contains("!player.hasNextMediaItem() && player.repeatMode != REPEAT_MODE_ONE && !currentQueue.hasNextPage()"))
         assertTrue(main("playback/RadioContinuationEngine.kt").contains("if (exactStyle.faithRebuilds != faithRebuilds) {\n                sourceFailed = true\n                faithRebuiltMidway = true"))
     }
 
