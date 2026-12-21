@@ -917,12 +917,11 @@ internal suspend fun MusicService.exactStyleFilter(
         iad1tya.echo.music.reco.DeezerRelated.relatedOf(service, names) + iad1tya.echo.music.reco.ListenBrainzSimilar.relatedOf(service, names)
     }.getOrDefault(emptySet())
     fun consensusFamilies(batch: List<MediaItem>): Set<String> {
-        val circle = batch.filter { mi -> mi.trackText().artists.any { iad1tya.echo.music.reco.DeezerRelated.key(it) in contextCircle } }
-        val known = circle.take(CONSENSUS_WINDOW).mapNotNull { mi ->
+        val songs = batch.map { mi ->
             val t = mi.trackText()
-            familyFor(t, styleOf(t))
+            t.artists to familyFor(t, styleOf(t))
         }
-        return ContextLane.consensusFamilies(known, CONSENSUS_MIN_KNOWN, CONSENSUS_SHARE)
+        return ContextLane.circleFamilies(songs, contextCircle, CONSENSUS_WINDOW, CONSENSUS_MIN_KNOWN, CONSENSUS_SHARE)
     }
     val inferredFamilies = if (baseFamilies.isEmpty() && override == null && requested == null && !languageOnly &&
         target.styles.isNullOrEmpty() && !styleFree
@@ -1574,10 +1573,13 @@ internal suspend fun MusicService.exactStyleFilter(
             .groupingBy { iad1tya.echo.music.reco.DeezerRelated.key(it) }.eachCount().entries.sortedByDescending { it.value }
             .mapNotNull { e -> poolTexts.firstOrNull { it.primary?.let(iad1tya.echo.music.reco.DeezerRelated::key) == e.key }?.primary?.trim() }
             .filter { name -> artistStyle(name) == null && MusicStyle.fromGenre(GenreLane.lookupGenre(genres, name)).style == null }
+            // Review: the list's top artists are already asked by the related-artists lookup ([nearSeeds]), with the style in the same answer.
+            .filter { name -> seedArtists.none { iad1tya.echo.music.reco.DeezerRelated.key(it.first) == iad1tya.echo.music.reco.DeezerRelated.key(name) } }
         val unanswered = runCatching {
             iad1tya.echo.music.reco.ListenBrainzSimilar.unansweredStyles(service, listArtists)
         }.getOrDefault(emptyList())
-        val room = (STYLE_LOOKUPS_PER_QUEUE - st.styleLookupsAsked.size).coerceAtMost(iad1tya.echo.music.reco.SessionStyle.STYLE_LOOKUPS_PER_BATCH)
+        // Review: the list takes at most half of the queue's lookups, so the fillers' style and faith lookups keep the rest.
+        val room = (STYLE_LOOKUPS_PER_QUEUE / 2 - st.styleLookupsAsked.size).coerceAtMost(iad1tya.echo.music.reco.SessionStyle.STYLE_LOOKUPS_PER_BATCH)
         val ask = iad1tya.echo.music.reco.SessionStyle.styleLookups(unanswered, st.styleLookupsAsked, room)
         if (ask.isNotEmpty() && st.writeFor(generation) { ask.forEach { st.styleLookupsAsked.add(iad1tya.echo.music.reco.DeezerRelated.key(it)) } } != null) {
             // Counts only (AGENTS.md rule 4).
