@@ -41,7 +41,7 @@ class RouteTasteWiringTest {
         val learn = learning.substringAfter("internal fun MusicService.learnListening(").substringBefore("\n}\n")
         assertTrue(learn.indexOf("if (!step.allowed) return") < learn.indexOf("RouteTaste.record("))
         assertTrue(learn.contains("heardMs in 0L until SongChainMemory.MIN_HEARD_MS"))
-        assertTrue(learn.contains("scope.launch(Dispatchers.IO) { runCatching { RouteTaste.record("))
+        assertTrue(learn.contains("scope.launch(Dispatchers.IO) { runCatching { repeat(times) { RouteTaste.record("))
     }
 
     @Test

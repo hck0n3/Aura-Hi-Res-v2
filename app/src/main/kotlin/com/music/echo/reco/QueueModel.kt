@@ -47,12 +47,15 @@ object QueueModel {
         return 1.0 / (1.0 + exp(-z.coerceIn(-30.0, 30.0)))
     }
 
-    /** Pure: one step of stochastic gradient descent on the log loss, towards [heard]. */
-    fun trained(s: State, x: DoubleArray, heard: Boolean): State {
+    /**
+     * Pure: one step of stochastic gradient descent on the log loss, towards [heard]; [weight] scales the step (row 1905: a try while
+     * browsing half, the song he stops at double, [BrowseBurst.weightOf]).
+     */
+    fun trained(s: State, x: DoubleArray, heard: Boolean, weight: Double = 1.0): State {
         val err = (if (heard) 1.0 else 0.0) - predict(s, x)
         val w = DoubleArray(SIZE) { i ->
             val reg = if (i == Feature.BIAS.ordinal) 0.0 else L2 * s.weights[i]
-            s.weights[i] + LEARNING_RATE * (err * x.getOrElse(i) { 0.0 } - reg)
+            s.weights[i] + weight * LEARNING_RATE * (err * x.getOrElse(i) { 0.0 } - reg)
         }
         return State(w, s.examples + 1, s.heard + if (heard) 1 else 0)
     }
@@ -100,8 +103,8 @@ object QueueModel {
 
     /** One song learned from. */
     @Synchronized
-    fun learn(context: Context, x: DoubleArray, heard: Boolean) {
-        val next = trained(current(context), x, heard)
+    fun learn(context: Context, x: DoubleArray, heard: Boolean, weight: Double = 1.0) {
+        val next = trained(current(context), x, heard, weight)
         prefs(context).edit().putString(KEY, encode(next)).apply()
         cached = iad1tya.echo.music.utils.GuestProfile.prefsName(PREFS) to next
     }

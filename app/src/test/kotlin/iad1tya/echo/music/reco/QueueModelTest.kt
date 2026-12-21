@@ -73,7 +73,7 @@ class QueueModelTest {
         assertTrue(service.contains(".apply { features = batchFeatures[mi.mediaId] }"))
         val learning = src("playback/ListenLearning.kt")
         assertTrue(learning.contains("if (features != null && !endedShuffled) {"))
-        assertTrue(learning.contains("QueueModel.learn(this@learnListening, features, hit)"))
+        assertTrue(learning.contains("QueueModel.learn(this@learnListening, features, hit, weight)"))
         assertTrue(src("viewmodels/MyTasteViewModel.kt").contains("iad1tya.echo.music.reco.QueueModel.reset(context)"))
         assertTrue(src("backup/LearnedBackup.kt").contains("\"queue_model\","))
     }

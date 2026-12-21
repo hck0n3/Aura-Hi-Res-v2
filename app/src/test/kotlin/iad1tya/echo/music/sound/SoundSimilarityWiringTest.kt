@@ -141,7 +141,7 @@ class SoundSimilarityWiringTest {
         assertTrue(store.contains("fun clearTaste(context: Context) = clear(tasteFile(context), entriesFile(context), pendingFile(context), failedFile(context))"))
         assertTrue(store.contains("fun budgetFile(context: Context) = File(context.applicationContext.noBackupFilesDir, BUDGET_FILE)"))
 
-        assertTrue(main("playback/ListenLearning.kt").contains("if (!ended.id.isLocalMediaId()) {\n            scope.launch(Dispatchers.IO) { runCatching { SoundStore.recordTaste("))
+        assertTrue(main("playback/ListenLearning.kt").contains("if (!ended.id.isLocalMediaId()) {\n            scope.launch(Dispatchers.IO) { runCatching { repeat(times) { SoundStore.recordTaste("))
         assertTrue(main("playback/MusicService.kt").contains("mi.mediaId.takeIf { it.isNotEmpty() && !it.isLocalMediaId() && soundSnap?.index?.contains(it) != true }"))
     }
 

@@ -5,6 +5,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import iad1tya.echo.music.extensions.metadata
 import iad1tya.echo.music.playback.MusicService.Companion.TAG
+import iad1tya.echo.music.reco.BrowseBurst
 import iad1tya.echo.music.reco.QueueHitStats
 import iad1tya.echo.music.reco.QueueModel
 import iad1tya.echo.music.reco.QueueTuning
@@ -51,6 +52,9 @@ internal class ListenLearningState {
 
     /** Row 1690: the session's moment (exercise, focus, party, relax), read by the queue and its chip. Memory only. */
     val moment = SessionMoment.Tracker()
+
+    /** Row 1905: the quick skips in a row — trying songs out is not «no me gusta». Memory only. */
+    val burst = BrowseBurst.Tracker()
 }
 
 /**
@@ -83,7 +87,24 @@ internal fun MusicService.learnListening(newItem: MediaItem?, reason: Int, allow
     s.currentShuffled = player.shuffleModeEnabled
     shuffleOnNow = s.currentShuffled
     s.startedAt = now
+    if (ended == null || !allowed) s.burst.forget()
     if (ended == null) return
+    // Row 1905: a try while browsing teaches what lasts at half weight, the song he stops at double (with the history paused,
+    // casting or as a guest nothing is counted, as below).
+    val burstBefore = s.burst.streakBefore(ended.id)
+    val kind = if (!allowed) BrowseBurst.Kind.NORMAL else s.burst.onEnded(
+        ended.id,
+        userSkip = reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK && !appMovedOn,
+        natural = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO,
+        heardMs = heardMs,
+        neutral = appMovedOn || (reason != Player.MEDIA_ITEM_TRANSITION_REASON_AUTO && reason != Player.MEDIA_ITEM_TRANSITION_REASON_SEEK),
+    )
+    val times = when (kind) {
+        BrowseBurst.Kind.BURST_SKIP -> if (BrowseBurst.keepsHalf(burstBefore)) 1 else 0
+        BrowseBurst.Kind.STOP -> 2
+        BrowseBurst.Kind.NORMAL -> 1
+    }
+    if (allowed && kind == BrowseBurst.Kind.BURST_SKIP) QueueTrace.noteBrowse()
     // Row 1722 (owner 2026-12-20, «medirlo todo como se debe»): each song that sounded, where it came from and how it ended; with
     // the history paused, casting or as a guest, nothing (the same rule as every count below). Ids and counts only.
     if (allowed) traceEnded(ended, heardMs, reason, appMovedOn, endedSmart, endedLift, endedReason, endedShuffled)
@@ -102,14 +123,14 @@ internal fun MusicService.learnListening(newItem: MediaItem?, reason: Int, allow
     val early = reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK && heardMs in 0L until SongChainMemory.MIN_HEARD_MS
     if (endedRoute != null && (step.endedNaturally || early)) {
         val artistName = ended.artists.firstOrNull()?.name
-        scope.launch(Dispatchers.IO) { runCatching { RouteTaste.record(this@learnListening, endedRoute, artistName, step.endedNaturally) } }
+        scope.launch(Dispatchers.IO) { runCatching { repeat(times) { RouteTaste.record(this@learnListening, endedRoute, artistName, step.endedNaturally) } } }
     }
     // Row 1691 («Similitud por sonido»): the same song, heard to its end or skipped early, feeds his sound taste (any song; ids only).
     if (step.endedNaturally || early) {
         val heardToEnd = step.endedNaturally
         // Fresh review: never a song of his own files or cloud (no catalogue id the analysis could fetch).
         if (!ended.id.isLocalMediaId()) {
-            scope.launch(Dispatchers.IO) { runCatching { SoundStore.recordTaste(this@learnListening, ended.id, heardToEnd) } }
+            scope.launch(Dispatchers.IO) { runCatching { repeat(times) { SoundStore.recordTaste(this@learnListening, ended.id, heardToEnd) } } }
         }
     }
     // Row 1690: the same heard-to-its-end / skipped-early song tells the session's moment (memory only, no I/O).
@@ -121,7 +142,8 @@ internal fun MusicService.learnListening(newItem: MediaItem?, reason: Int, allow
         // Owner 2026-12-20 («Un modelo que aprenda de verdad»): the model learns from the same song, not played in shuffle.
         val features = endedLift?.features
         if (features != null && !endedShuffled) {
-            scope.launch(Dispatchers.IO) { runCatching { QueueModel.learn(this@learnListening, features, hit) } }
+            val weight = BrowseBurst.weightOf(kind)
+            scope.launch(Dispatchers.IO) { runCatching { QueueModel.learn(this@learnListening, features, hit, weight) } }
         }
         // Row 1689 (third fresh review): one of the first songs of a batch that drew arms, not played in shuffle: its batch's rate.
         if (endedLift != null && endedLift.probed && endedLift.position < QueueTuning.FIRST_K && !endedShuffled) {

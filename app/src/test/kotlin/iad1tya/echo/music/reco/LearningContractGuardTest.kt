@@ -97,7 +97,7 @@ class LearningContractGuardTest {
         assertTrue(transition.contains("if (learnAppMoved) Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED else learnReason,"))
         assertTrue(transition.contains("keepsMemory = learnAllowed,"))
         val gate = sources.getValue("playback/ExactStyleGate.kt")
-        assertTrue(gate.contains("if (keepsMemory) scope.launch(Dispatchers.IO) { iad1tya.echo.music.reco.ContinuationSkipMemory.recordSkip("))
+        assertTrue(gate.contains("if (keepsMemory && !browsing) scope.launch(Dispatchers.IO) { iad1tya.echo.music.reco.ContinuationSkipMemory.recordSkip("))
         assertTrue(gate.contains("if (keepsMemory) scope.launch(Dispatchers.IO) { iad1tya.echo.music.reco.ContinuationSkipMemory.forgive("))
         val advance = service.substringAfter("internal fun applyAutoAdvanceSideEffects() {").substringBefore("checkSleepTimerAfterSong()")
         val gateCall = advance.substringAfter("val gateEndedId = ").substringBefore("learnListening(")

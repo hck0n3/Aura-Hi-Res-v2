@@ -2318,7 +2318,11 @@ internal fun MusicService.exactStyleOnTransition(newItem: MediaItem?, reason: In
             ArtistStyleMemory.key(t.primary)?.let { st.skippedArtists.add(it) }
             // Row 525: and for the next queues too (only songs the smart queue added reach this branch).
             val skippedKey = ArtistStyleMemory.key(t.primary)
-            if (keepsMemory) scope.launch(Dispatchers.IO) { iad1tya.echo.music.reco.ContinuationSkipMemory.recordSkip(this@exactStyleOnTransition, skippedKey) }
+            // Row 1905: a try while browsing never puts the artist out for 30 days (this queue's memories above still learn).
+            val browsing = iad1tya.echo.music.reco.BrowseBurst.kindOf(
+                listenLearning.burst.streakBefore(previous.id), userSkip = true, natural = false, heardMs = now - startedAt,
+            ) == iad1tya.echo.music.reco.BrowseBurst.Kind.BURST_SKIP
+            if (keepsMemory && !browsing) scope.launch(Dispatchers.IO) { iad1tya.echo.music.reco.ContinuationSkipMemory.recordSkip(this@exactStyleOnTransition, skippedKey) }
             ownStyle?.let { st.skippedStyles.merge(it, 1, Int::plus) }
             Timber.tag(TAG).i(
                 "STYLE_GATE quick skip learned: artists=%d styles=%d",
