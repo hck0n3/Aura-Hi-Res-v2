@@ -2544,7 +2544,7 @@ class MusicService :
 
     /** What the media session is given for [p]: [p] itself, or with the switch on its lyrics-line wrapper. Main thread. */
     @androidx.annotation.OptIn(UnstableApi::class)
-    internal fun sessionPlayerFor(p: Player): Player {
+    private fun sessionPlayerFor(p: Player): Player {
         if (!notificationLyricsHint) {
             lyricsSessionPlayer?.detach()
             lyricsSessionPlayer = null
@@ -2564,8 +2564,9 @@ class MusicService :
     @androidx.annotation.OptIn(UnstableApi::class)
     internal fun Player.sessionUnwrapped(): Player = (this as? LyricsLineSessionPlayer)?.wrapped ?: this
 
+    /** Gives the session the wrapper (or takes it away) for the player it holds; also run right after every player swap. */
     @androidx.annotation.OptIn(UnstableApi::class)
-    private fun refreshSessionPlayer() {
+    internal fun refreshSessionPlayer() {
         if (!::mediaSession.isInitialized) return
         val session = mediaSession as MediaSession
         val target = sessionPlayerFor(session.player.sessionUnwrapped())
@@ -13356,10 +13357,11 @@ class MusicService :
             _playerFlow.value = pre // UI (PlayerVideoSurface/MiniPlayer/PiP) re-attaches the surface here
             currentEqProcessor = playerEqProcessors[pre]
             try {
-                (mediaSession as MediaSession).player = sessionPlayerFor(pre) // owner 2026-12-21: the lyrics-line wrapper, when on
+                (mediaSession as MediaSession).player = pre
             } catch (e: Exception) {
                 Timber.tag(TAG).e(e, "Instant-video swap: failed to swap player in MediaSession")
             }
+            refreshSessionPlayer() // owner 2026-12-21: the lyrics-line wrapper, when on
             pre.volume = if (isMuted.value) 0f else playerVolume.value
             pre.playWhenReady = playing
             _videoMode.value = true

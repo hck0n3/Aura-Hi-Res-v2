@@ -1536,10 +1536,11 @@ internal fun MusicService.performCrossfadeSwap() {
     // Android Auto left its now-playing screen on every manual change: the new player is not prepared yet here (STATE_IDLE,
     // published to the car as STATE_NONE). tryManualCrossfade gives it to the session once the change has run on it.
     if (!manualSwap) try {
-        (mediaSession as MediaSession).player = sessionPlayerFor(player) // owner 2026-12-21: the lyrics-line wrapper, when on
+        (mediaSession as MediaSession).player = player
     } catch (e: Exception) {
         timber.log.Timber.e(e, "Failed to swap player in MediaSession")
     }
+    if (!manualSwap) refreshSessionPlayer() // owner 2026-12-21: the lyrics-line wrapper, when on
     // Row 723: external equalizers follow the incoming player's session; the outgoing one stays announced while it fades.
     syncAudioEffectSessions()
     runCatching { writeMemoryLine("xfade-swap") } // row 949: both players alive, counts only
