@@ -33,9 +33,11 @@ fun LicenseGate(appContent: @Composable () -> Unit) {
     // Owner 2026-12-21: «Suscribirme» opens the payment link at once, over the key screen that catches the key on return.
     var openCheckout by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
 
-    fun refresh() {
-        showEntry = false
-        openCheckout = false
+    fun refresh(closeEntry: Boolean = true) {
+        if (closeEntry) {
+            showEntry = false
+            openCheckout = false
+        }
         scope.launch {
             appState = LicenseManager.evaluate(context)
             // The buyer's devices pair by the license (row 531): tell device sync the license may have changed.
@@ -43,7 +45,8 @@ fun LicenseGate(appContent: @Composable () -> Unit) {
         }
     }
 
-    LaunchedEffect(Unit) { refresh() }
+    // The opening check leaves a restored key screen open (it is only ever true here after the app was killed and recreated).
+    LaunchedEffect(Unit) { refresh(closeEntry = false) }
 
     if (showEntry) {
         SubscriptionEntryScreen(

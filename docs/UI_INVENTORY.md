@@ -449,7 +449,7 @@ Con `-Pnosub=true` la puerta se salta entera (`license/LicenseGate.kt:21-24`).
 
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
 |---|---|---|---|---|---|
-| «Verificando licencia…» | Carga a pantalla completa | `license/LicenseScreens.kt:253` | informativo | rara | primera ejecución, sin estado cacheado |
+| «Verificando licencia…» | Carga a pantalla completa | `license/LicenseScreens.kt:255` | informativo | rara | primera ejecución, sin estado cacheado |
 | «Bienvenido» / «Tu prueba terminó» *(subtítulo)* | Activación | `license/LicenseScreens.kt:269` | informativo | rara | según sea `FIRST_RUN` o `DEMO_EXPIRED` |
 | «Prueba gratis 3 días, sin tarjeta y sin cobros automáticos. Después… una suscripción: mensual, trimestral, semestral o anual.» / «Tu demo de 3 días terminó. Para seguir usando Aura…» | Activación | `license/LicenseScreens.kt:273` / `:271` | informativo | rara | igual |
 | **«Suscribirme (eliges el plan al pagar)»** *(dueño 2026-12-21: abre directamente el checkout de Gumroad, `?wanted=true`, con la pantalla de clave debajo para activar la licencia al volver)* | Activación | `license/LicenseScreens.kt:277` | acción primaria | rara | siempre en esta pantalla |
