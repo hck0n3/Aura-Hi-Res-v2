@@ -8687,10 +8687,12 @@ class MusicService :
         val learned = primary?.trim()?.lowercase()?.let { queueOutcomes()[it] } ?: 0.0
         val hourArtists = hourArtistsNow()
         val skipped = exactStyle.quickSkips.penalty(names) > 0.0
-        val sequence = iad1tya.echo.music.reco.SongMap.cachedNow()?.let { map ->
-            map.query(listOfNotNull(after).map { it.id to it.artists.firstOrNull()?.name })?.let { map.similarity(it, m.id, primary) }
-        }
+        val afterKey = after?.let { it.id to it.artists.firstOrNull()?.name }
         return withContext(Dispatchers.IO) {
+            // Row 1907 (fresh review): the map as stored (its file is read again only after a training), never an empty memory copy.
+            val sequence = iad1tya.echo.music.reco.SongMap.current(this@MusicService)?.let { map ->
+                map.query(listOfNotNull(afterKey))?.let { map.similarity(it, m.id, primary) }
+            }
             val chained = iad1tya.echo.music.reco.SongChainMemory.learnedAfter(this@MusicService, after?.id, after?.artists?.firstOrNull()?.name)
             val routeBias = iad1tya.echo.music.reco.RouteTaste.biasNow(this@MusicService)
             // Fresh review: what the last batch already read (memory only); never the whole sound store again for each song.
@@ -8710,7 +8712,7 @@ class MusicService :
                     QueueFeature.KNOWN to if (p != null && SmartQueueFocus.isKnown(names, p::isKnownArtist)) 1.0 else 0.0,
                     QueueFeature.VERSION to if (iad1tya.echo.music.reco.VersionNoise.isDerivative(m.title, m.album?.title)) 1.0 else 0.0,
                     QueueFeature.USER to 1.0,
-                    // Row 1907: how close it is to the last song he heard in his sessions' map (memory only).
+                    // Row 1907: how close it is to the last song he heard, in his sessions' map.
                     QueueFeature.SEQUENCE to (sequence ?: 0.0),
                 ),
             )

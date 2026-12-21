@@ -63,6 +63,39 @@ class SongMapTest {
     }
 
     @Test
+    fun `a song he skipped in a session lands far from what he heard in it, even never heard`() {
+        val plays = twoStyles()
+        // «x» skipped in every style-a session, a few seconds after it started, never heard.
+        val sessions = SongMap.sessions(plays)
+        val skips = sessions.filter { s -> s.songs.first().startsWith("a") }.map { SongMap.Skip("x", it.fromMs + 5_000) }
+        val map = SongMap.train(plays, skips, emptyMap())!!
+        val x = map.songs.getValue("x")
+        val toA = map.songs.keys.filter { it.startsWith("a") }.map { map.similarity(x, it, null)!! }.average()
+        assertTrue("x to a: $toA", toA < 0.0)
+    }
+
+    @Test
+    fun `a skip belongs to the nearest session within 20 minutes, also just before it starts`() {
+        val sessions = listOf(SongMap.Session(listOf("a", "b"), 1_000_000, 2_000_000), SongMap.Session(listOf("c", "d"), 9_000_000, 9_500_000))
+        val by = SongMap.skipSessions(
+            sessions,
+            listOf(
+                SongMap.Skip("early", 1_000_000 - 60_000),
+                SongMap.Skip("late", 9_500_000 + 60_000),
+                SongMap.Skip("lost", 5_000_000),
+            ),
+        )
+        assertEquals(listOf("early"), by[0])
+        assertEquals(listOf("late"), by[1])
+        assertEquals(2, by.size)
+    }
+
+    @Test
+    fun `it stops when asked`() {
+        assertNull(SongMap.train(twoStyles(), emptyList(), emptyMap(), shouldStop = { true }))
+    }
+
+    @Test
     fun `too little history trains nothing`() {
         assertNull(SongMap.train(twoStyles().take(30), emptyList(), emptyMap()))
     }
@@ -98,10 +131,27 @@ class SongMapTest {
         val root = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "settings.gradle.kts").isFile }
         fun main(p: String) = File(root, "app/src/main/kotlin/com/music/echo/$p").readText()
         val worker = main("sound/SoundAnalysisWorker.kt")
-        val run = worker.substringAfter("private suspend fun run() {")
-        // After the pause / music playing / battery / heat checks.
-        assertTrue(run.indexOf("if (!allowed(highPerformance)) return") in 0 until run.indexOf("runCatching { trainSongMap(database) }"))
-        assertTrue(worker.contains("if (last in 1..now && now - last < SongMap.TRAIN_EVERY_MS) return"))
+        assertTrue(worker.contains("if (inputData.getString(KEY_MODE) == MODE_SONG_MAP) runSongMap() else run()"))
+        // Its own work: charging only (no network needed), at night, never with the history paused, music playing, saver or heat.
+        val schedule = worker.substringAfter("fun scheduleSongMap(context: Context) {").substringBefore("\n        }")
+        assertTrue(schedule.contains(".setConstraints(Constraints.Builder().setRequiresCharging(true).build())"))
+        assertTrue(!schedule.contains("NetworkType"))
+        assertTrue(main("App.kt").contains("iad1tya.echo.music.sound.SoundAnalysisWorker.scheduleSongMap(this)"))
+        val train = worker.substringAfter("private suspend fun runSongMap() {").substringBefore("\n    }\n")
+        val checks = train.substringBefore("val database = ")
+        for (rule in listOf(
+            "[PauseListenHistoryKey] == true) return",
+            "TimeOfDayTaste.bucketOf(java.time.LocalTime.now().hour) != 2) return",
+            "if (audio?.isMusicActive == true) return",
+            "if (pm?.isPowerSaveMode == true) return",
+            ">= PowerManager.THERMAL_STATUS_SEVERE",
+            "if (last in 1..now && now - last < SongMap.TRAIN_EVERY_MS) return",
+        )) assertTrue(rule, checks.contains(rule))
+        assertTrue(train.contains("shouldStop = { isStopped || audio?.isMusicActive == true }"))
+        // A factory reset wins: nothing heard before it, and a training that read the old reset never writes.
+        assertTrue(train.contains(".filter { it.timestamp >= from && !it.songId.isLocalMediaId() }"))
+        assertTrue(train.contains("SongMap.store(ctx, trained, now, from)"))
+        assertTrue(main("reco/SongMap.kt").contains("if (forgetBefore(context) != trainedFrom) return false"))
         val service = main("playback/MusicService.kt")
         assertTrue(service.contains("val songMap = if (!strictNoRepeat || keepOrder) null else runCatching {\n            withContext(Dispatchers.IO) { iad1tya.echo.music.reco.SongMap.current(this@MusicService) }"))
         assertTrue(service.contains("val mapLift = if (m == null || offGenre || offFaith || soft > 0.0) 0.0"))
@@ -111,7 +161,7 @@ class SongMapTest {
         assertNotNull(QueueModel.Feature.entries.lastOrNull { it == QueueModel.Feature.SEQUENCE })
         assertEquals(QueueModel.Feature.entries.last(), QueueModel.Feature.SEQUENCE)
         assertTrue(main("ui/screens/settings/PrivacySettings.kt").contains("iad1tya.echo.music.reco.SongMap.clear(context)"))
-        assertTrue(main("viewmodels/MyTasteViewModel.kt").contains("iad1tya.echo.music.reco.SongMap.clear(context)"))
+        assertTrue(main("viewmodels/MyTasteViewModel.kt").contains("iad1tya.echo.music.reco.SongMap.reset("))
         assertTrue("song_map.bin" in iad1tya.echo.music.backup.LearnedBackup.FILES)
     }
 }

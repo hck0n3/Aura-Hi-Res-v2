@@ -206,7 +206,12 @@ class MyTasteViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) {
             runCatching { QueueTuning.reset(context) }
             runCatching { iad1tya.echo.music.reco.QueueModel.reset(context) } // Owner 2026-12-20 («Un modelo que aprenda de verdad»)
-            runCatching { iad1tya.echo.music.reco.SongMap.clear(context) } // Row 1907: his sessions' map
+            // Row 1907: his sessions' map, and nothing heard before now is learned into it again.
+            runCatching {
+                iad1tya.echo.music.reco.SongMap.reset(
+                    context, iad1tya.echo.music.stats.ListeningStats.storedMillis(java.time.LocalDateTime.now()),
+                )
+            }
             Timber.i("MY_TASTE tuning reset")
             kotlinx.coroutines.withContext(Dispatchers.Main) { load(); onDone() } // Row 1708: the model test's line goes too
         }

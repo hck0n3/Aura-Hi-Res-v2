@@ -76,7 +76,7 @@ class SoundAnalysisWorker(context: Context, params: WorkerParameters) : Coroutin
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         try {
-            run()
+            if (inputData.getString(KEY_MODE) == MODE_SONG_MAP) runSongMap() else run()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -103,17 +103,30 @@ class SoundAnalysisWorker(context: Context, params: WorkerParameters) : Coroutin
     }
 
     /**
-     * Row 1907: trains his sessions' map from the listening history (the newest [iad1tya.echo.music.reco.SongMap.MAX_PLAYS] plays)
-     * and his early skips, at most once per [iad1tya.echo.music.reco.SongMap.TRAIN_EVERY_MS]. Counts only in the log.
+     * Row 1907 (owner: «se entrena de noche, cargando y con Wi-Fi o sin red, con el mismo trabajador»): its own periodic work of this
+     * worker ([scheduleSongMap]: charging, no network needed, as it uses none), at night ([TimeOfDayTaste] bucket 2, the app's own
+     * night), never with the history paused, music playing, battery saver or a hot phone, at most once per
+     * [SongMap.TRAIN_EVERY_MS]. It stops if music starts or the work is stopped. Counts only in the log.
      */
-    private suspend fun trainSongMap(database: MusicDatabase) {
+    private suspend fun runSongMap() {
         val ctx = applicationContext
+        if (ctx.dataStore.data.first()[PauseListenHistoryKey] == true) return
+        if (iad1tya.echo.music.reco.TimeOfDayTaste.bucketOf(java.time.LocalTime.now().hour) != 2) return
+        val audio = ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        if (audio?.isMusicActive == true) return
+        val pm = ctx.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        if (pm?.isPowerSaveMode == true) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+            (pm?.currentThermalStatus ?: PowerManager.THERMAL_STATUS_NONE) >= PowerManager.THERMAL_STATUS_SEVERE
+        ) return
         val now = System.currentTimeMillis()
         val last = SongMap.trainedAt(ctx)
         if (last in 1..now && now - last < SongMap.TRAIN_EVERY_MS) return
-        val plays = database.statsPlaysInRange(0L, iad1tya.echo.music.stats.ListeningStats.ALL_TIME.endStored)
-            .sortedBy { it.timestamp }.takeLast(SongMap.MAX_PLAYS)
-            .filterNot { it.songId.isLocalMediaId() }
+        val database = EntryPointAccessors.fromApplication(ctx, SoundAnalysisEntryPoint::class.java).database()
+        // After «Volver a los valores de fábrica», nothing heard before it ([SongMap.forgetBefore], the history's clock).
+        val from = SongMap.forgetBefore(ctx)
+        val plays = database.recentPlaysForMap(SongMap.MAX_PLAYS)
+            .filter { it.timestamp >= from && !it.songId.isLocalMediaId() }
             .map { SongMap.Play(it.songId, it.timestamp, it.playTime) }
         val zone = java.time.ZoneId.systemDefault()
         // The history's clock is the local time written as UTC ([iad1tya.echo.music.stats.ListeningStats.storedMillis]); the skips' is real.
@@ -122,17 +135,17 @@ class SoundAnalysisWorker(context: Context, params: WorkerParameters) : Coroutin
                 it.songId,
                 iad1tya.echo.music.stats.ListeningStats.storedMillis(java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(it.atMs), zone)),
             )
-        }
-        val vocab = SongMap.vocabulary(plays)
+        }.filter { it.atMs >= from && !it.songId.isLocalMediaId() }
+        val vocab = SongMap.vocabulary(plays, skips)
         val artistOf = vocab.chunked(900).flatMap { database.syncSongRows(it) }
             .mapNotNull { row -> SongMap.artistKey(row.artist)?.let { row.id to it } }.toMap()
-        val trained = SongMap.train(plays, skips, artistOf)
+        val trained = SongMap.train(plays, skips, artistOf, shouldStop = { isStopped || audio?.isMusicActive == true })
         if (trained == null) {
-            Timber.tag(TAG).i("SONG_MAP too little plays=%d", plays.size)
+            Timber.tag(TAG).i("SONG_MAP not trained plays=%d stopped=%b", plays.size, isStopped || audio?.isMusicActive == true)
             return
         }
-        SongMap.store(ctx, trained, now)
-        Timber.tag(TAG).i("SONG_MAP trained songs=%d plays=%d", trained.size, plays.size)
+        val stored = SongMap.store(ctx, trained, now, from)
+        Timber.tag(TAG).i("SONG_MAP trained songs=%d plays=%d stored=%b", trained.size, plays.size, stored)
     }
 
     /** A network that reaches the internet: without one, a failure says nothing about the song. */
@@ -153,8 +166,6 @@ class SoundAnalysisWorker(context: Context, params: WorkerParameters) : Coroutin
 
         val entryPoint = EntryPointAccessors.fromApplication(ctx, SoundAnalysisEntryPoint::class.java)
         val database = entryPoint.database()
-        // Row 1907: his sessions' map ([iad1tya.echo.music.reco.SongMap]), at most once a day, before the clips (no network).
-        runCatching { trainSongMap(database) }.onFailure { if (it is CancellationException) throw it }
         val storeFile = SoundStore.entriesFile(ctx)
         val tasteFile = SoundStore.tasteFile(ctx)
         val pendingFile = SoundStore.pendingFile(ctx)
@@ -349,6 +360,20 @@ class SoundAnalysisWorker(context: Context, params: WorkerParameters) : Coroutin
 
         /** How often a run is offered while the constraints hold. Chosen, not measured. */
         const val PERIOD_HOURS = 4L
+
+        private const val SONG_MAP_WORK_NAME = "song_map_training"
+        private const val KEY_MODE = "mode"
+        private const val MODE_SONG_MAP = "song_map"
+
+        /** Row 1907: the sessions' map ([runSongMap]): charging only (it needs no network), checked at night. */
+        fun scheduleSongMap(context: Context) {
+            val request = PeriodicWorkRequestBuilder<SoundAnalysisWorker>(PERIOD_HOURS, TimeUnit.HOURS)
+                .setConstraints(Constraints.Builder().setRequiresCharging(true).build())
+                .setInputData(androidx.work.Data.Builder().putString(KEY_MODE, MODE_SONG_MAP).build())
+                .build()
+            WorkManager.getInstance(context)
+                .enqueueUniquePeriodicWork(SONG_MAP_WORK_NAME, androidx.work.ExistingPeriodicWorkPolicy.KEEP, request)
+        }
 
         /** Charging + a network ([iad1tya.echo.music.utils.BackgroundNetwork]: Wi-Fi only with «Ahorro de datos» on). */
         fun schedule(context: Context) {

@@ -18,10 +18,11 @@ import kotlin.math.sqrt
  * ([WINDOW], [NEGATIVES], [ALPHA]) are word2vec's usual defaults, not measured on him ([EPOCHS]: see there). Trained by the sound worker
  * (charging, never while music plays), at most once per [TRAIN_EVERY_MS]. A song the map does not know (the queue's songs are new
  * to him by design) is read through its primary artist: the mean of that artist's songs. Guest mode keeps its own file; it travels
- * in the backup; «Volver a los valores de fábrica» and «Borrar historial de escucha» forget it. Nothing is logged but counts.
+ * in the backup; «Volver a los valores de fábrica» forgets it and what was heard before ([reset]), «Borrar historial de escucha» with the history. Nothing is logged but counts.
  */
 object SongMap {
     const val FILE_NAME = "song_map.bin"
+    const val RESET_FILE = "song_map_reset.txt"
     const val SESSION_GAP_MS = 20 * 60_000L
     const val MAX_SONGS = 2_000
     const val DIM = 16
@@ -80,25 +81,57 @@ object SongMap {
 
     data class Session(val songs: List<String>, val fromMs: Long, val toMs: Long)
 
-    /** Pure: the [MAX_SONGS] songs played most recently, in [plays]. */
-    fun vocabulary(plays: List<Play>, max: Int = MAX_SONGS): List<String> {
+    /** Pure: the [MAX_SONGS] songs he played or skipped most recently. */
+    fun vocabulary(plays: List<Play>, skips: List<Skip> = emptyList(), max: Int = MAX_SONGS): List<String> {
         val seen = LinkedHashSet<String>()
-        for (p in plays.sortedByDescending { it.endMs }) {
-            seen += p.songId
+        val all = plays.map { it.songId to it.endMs } + skips.map { it.songId to it.atMs }
+        for ((id, _) in all.sortedByDescending { it.second }) {
+            seen += id
             if (seen.size >= max) break
         }
         return seen.toList()
     }
 
+    /** Pure: the session each skip belongs to (index in [sessions]): the nearest one in time, within [SESSION_GAP_MS]; else none. */
+    fun skipSessions(sessions: List<Session>, skips: List<Skip>): Map<Int, List<String>> {
+        val out = HashMap<Int, MutableList<String>>()
+        for (k in skips) {
+            var best = -1
+            var bestGap = Long.MAX_VALUE
+            sessions.forEachIndexed { i, s ->
+                val gap = when {
+                    k.atMs < s.fromMs -> s.fromMs - k.atMs
+                    k.atMs > s.toMs -> k.atMs - s.toMs
+                    else -> 0L
+                }
+                if (gap < bestGap) { bestGap = gap; best = i }
+            }
+            if (best >= 0 && bestGap <= SESSION_GAP_MS) out.getOrPut(best) { ArrayList() } += k.songId
+        }
+        return out
+    }
+
     /**
      * Pure: trains the map from [plays] and [skips]. Deterministic for the same input ([seed]). Null below [MIN_SONGS] songs in
-     * sessions of two or more.
+     * sessions of two or more, or when [shouldStop] says so (music started, the work was stopped). A song he skipped early in a
+     * session and what he heard in it push each other apart, both ways, so the skipped song (and through it its artist) lands far
+     * from them even when he never heard it.
      */
-    fun train(plays: List<Play>, skips: List<Skip>, artistOf: Map<String, String>, seed: Long = 1907L): Vectors? {
-        val vocab = vocabulary(plays)
+    fun train(
+        plays: List<Play>,
+        skips: List<Skip>,
+        artistOf: Map<String, String>,
+        seed: Long = 1907L,
+        shouldStop: () -> Boolean = { false },
+    ): Vectors? {
+        val vocab = vocabulary(plays, skips)
         val index = HashMap<String, Int>(vocab.size * 2).apply { vocab.forEachIndexed { i, id -> put(id, i) } }
-        val sessions = sessions(plays.filter { it.songId in index }).filter { it.songs.size >= 2 }
-        val inSessions = sessions.flatMapTo(HashSet()) { it.songs }
+        // Cut first, then keep the known songs: a play outside the vocabulary never joins two sessions or two songs.
+        val allSessions = sessions(plays)
+        val kept = allSessions.map { s -> s.copy(songs = s.songs.filter { it in index }) }
+        val bySession = skipSessions(allSessions, skips.filter { it.songId in index })
+        val sessions = kept.indices.filter { kept[it].songs.size >= 2 }
+        val inSessions = sessions.flatMapTo(HashSet()) { kept[it].songs }
         if (inSessions.size < MIN_SONGS) return null
         val rnd = java.util.Random(seed)
         val n = vocab.size
@@ -106,19 +139,21 @@ object SongMap {
         val output = Array(n) { FloatArray(DIM) }
         // Negatives drawn by count^0.75, as word2vec does.
         val counts = IntArray(n)
-        sessions.forEach { s -> s.songs.forEach { counts[index.getValue(it)]++ } }
+        sessions.forEach { si -> kept[si].songs.forEach { counts[index.getValue(it)]++ } }
         val table = negativeTable(counts, rnd)
-        val sortedSkips = skips.sortedBy { it.atMs }
-        val sessionSkips = sessions.map { s ->
-            sortedSkips.filter { it.atMs in s.fromMs..(s.toMs + SESSION_GAP_MS) }.mapNotNull { index[it.songId] }.distinct()
+        val sessionSkips = sessions.associateWith { si ->
+            bySession[si].orEmpty().map { index.getValue(it) }.distinct()
         }
-        val total = EPOCHS.toLong() * sessions.sumOf { it.songs.size }
+        val skipped = HashSet<String>()
+        val total = EPOCHS.toLong() * sessions.sumOf { kept[it].songs.size }
         var done = 0L
         val grad = FloatArray(DIM)
+        val skipGrad = FloatArray(DIM)
         repeat(EPOCHS) {
-            sessions.forEachIndexed { si, s ->
-                val ids = s.songs.map { index.getValue(it) }
-                val negs = sessionSkips[si]
+            for (si in sessions) {
+                if (shouldStop()) return null
+                val ids = kept[si].songs.map { index.getValue(it) }
+                val negs = sessionSkips.getValue(si)
                 for (c in ids.indices) {
                     val alpha = (ALPHA - (ALPHA - MIN_ALPHA) * done.toDouble() / total).toFloat()
                     done++
@@ -131,22 +166,30 @@ object SongMap {
                             val neg = table[rnd.nextInt(table.size)]
                             if (neg != ids[o]) step(input[center], output[neg], 0f, alpha, grad)
                         }
-                        // What he skipped in this session moves away from what he heard in it.
-                        if (negs.isNotEmpty()) repeat(SKIP_NEGATIVES) {
-                            val neg = negs[rnd.nextInt(negs.size)]
-                            if (neg != center && neg != ids[o]) step(input[center], output[neg], 0f, alpha, grad)
-                        }
                         for (d in 0 until DIM) input[center][d] += grad[d]
+                    }
+                    // What he skipped in this session and what he heard in it move apart, both ways.
+                    if (negs.isNotEmpty()) repeat(SKIP_NEGATIVES) {
+                        val neg = negs[rnd.nextInt(negs.size)]
+                        if (neg == center) return@repeat
+                        grad.fill(0f)
+                        step(input[center], output[neg], 0f, alpha, grad)
+                        for (d in 0 until DIM) input[center][d] += grad[d]
+                        skipGrad.fill(0f)
+                        step(input[neg], output[center], 0f, alpha, skipGrad)
+                        for (d in 0 until DIM) input[neg][d] += skipGrad[d]
+                        skipped += vocab[neg]
                     }
                 }
             }
         }
-        // Centred before the unit length: every vector shares a direction that says nothing (the same measure as above: without
+        val exported = inSessions + skipped
+        // Centred before the unit length: every vector shares a direction that says nothing (the same measure as [EPOCHS]: without
         // centring all songs read ~0.99 alike).
         val mean = FloatArray(DIM)
-        for (id in inSessions) input[index.getValue(id)].forEachIndexed { d, x -> mean[d] += x / inSessions.size }
+        for (id in exported) input[index.getValue(id)].forEachIndexed { d, x -> mean[d] += x / exported.size }
         val vectors = HashMap<String, FloatArray>()
-        for (id in inSessions) {
+        for (id in exported) {
             val v = input[index.getValue(id)]
             vectors[id] = normalised(FloatArray(DIM) { v[it] - mean[it] }) ?: continue
         }
@@ -272,9 +315,13 @@ object SongMap {
 
     fun file(context: Context) = File(iad1tya.echo.music.utils.GuestProfile.dir(context.applicationContext.filesDir), FILE_NAME)
 
-    /** Writes the map through a temporary file, so a crash mid-write never leaves half of one. */
-    fun store(context: Context, v: Vectors, trainedAtMs: Long) {
+    /**
+     * Writes the map through a temporary file, so a crash mid-write never leaves half of one. [trainedFrom]: the [forgetBefore] the
+     * training read; a reset since then wins (false, nothing written), so a reset during a training is never undone.
+     */
+    fun store(context: Context, v: Vectors, trainedAtMs: Long, trainedFrom: Long): Boolean {
         synchronized(lock) {
+            if (forgetBefore(context) != trainedFrom) return false
             val f = file(context)
             f.parentFile?.mkdirs()
             val tmp = File(f.parentFile, f.name + ".tmp")
@@ -284,6 +331,7 @@ object SongMap {
                 tmp.renameTo(f)
             }
             cached = null
+            return true
         }
     }
 
@@ -293,28 +341,46 @@ object SongMap {
     /** The map in use, read again only when its file changed. Off the main thread; null before the first training. */
     fun current(context: Context): Vectors? = load(context)?.second
 
-    /** The map last read, memory only (null before). */
-    fun cachedNow(): Vectors? = cached?.third
-
     private fun load(context: Context): Pair<Long, Vectors>? {
         val f = file(context)
-        if (!f.isFile) return null
+        if (!f.isFile) {
+            cached = null
+            return null
+        }
         val key = "${f.path}|${f.lastModified()}|${f.length()}"
         cached?.takeIf { it.first == key }?.let { return it.second to it.third }
         val read = synchronized(lock) {
+            if (!f.isFile) return null
             runCatching { DataInputStream(f.inputStream().buffered()).use { decode(it) } }.getOrNull()
         } ?: return null
         cached = Triple(key, read.first, read.second)
         return read
     }
 
-    /** «Volver a los valores de fábrica» and «Borrar historial de escucha». */
+    fun resetFile(context: Context) = File(iad1tya.echo.music.utils.GuestProfile.dir(context.applicationContext.filesDir), RESET_FILE)
+
+    /** The history's clock (local time written as UTC) before which nothing is learned: the last «Volver a los valores de fábrica». */
+    fun forgetBefore(context: Context): Long =
+        runCatching { resetFile(context).takeIf { it.isFile }?.readText()?.trim()?.toLongOrNull() }.getOrNull() ?: 0L
+
+    /** «Borrar historial de escucha»: the map goes (the history it learned from is gone too). */
     fun clear(context: Context) {
         synchronized(lock) {
             val f = file(context)
             f.delete()
             File(f.parentFile, f.name + ".tmp").delete()
             cached = null
+        }
+    }
+
+    /**
+     * «Volver a los valores de fábrica»: the map goes and nothing heard before now is learned again ([forgetBefore], on the
+     * history's clock [nowStored]), though the history itself stays.
+     */
+    fun reset(context: Context, nowStored: Long) {
+        synchronized(lock) {
+            resetFile(context).writeText(nowStored.toString())
+            clear(context)
         }
     }
 }
