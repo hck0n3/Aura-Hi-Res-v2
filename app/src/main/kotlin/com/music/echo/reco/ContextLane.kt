@@ -391,10 +391,17 @@ object ContextLane {
      * of them, other candidates of the start's artists ([spare], as many as [kept] had) come before any stranger; only when there is
      * nothing of the start at all is [kept] returned whole, so the queue never runs dry. Pure.
      */
-    fun <T> keepStyle(kept: List<T>, tierOf: (T) -> Int?, fromStart: (T) -> Boolean, spare: List<T> = emptyList()): List<T> =
+    fun <T> keepStyle(
+        kept: List<T>,
+        tierOf: (T) -> Int?,
+        fromStart: (T) -> Boolean,
+        spare: List<T> = emptyList(),
+        /** Owner 2026-12-21 ([StyleHold]): nothing of the style or the start → nothing, instead of [kept] whole. */
+        holdEmpty: Boolean = false,
+    ): List<T> =
         kept.filter { (tierOf(it) ?: 0) <= 1 || fromStart(it) }
             .ifEmpty { spare.filter(fromStart).take(kept.size.coerceAtLeast(1)) }
-            .ifEmpty { kept }
+            .ifEmpty { if (holdEmpty) emptyList() else kept }
 
     /**
      * Owner 2026-12-05 («la cola infinita… cuando actúa sin IA, quiero que actúe como si estuviera activa la IA»): which of the

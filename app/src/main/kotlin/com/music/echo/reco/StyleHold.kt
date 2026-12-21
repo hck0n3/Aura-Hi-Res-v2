@@ -8,6 +8,9 @@ package iad1tya.echo.music.reco
 object StyleHold {
     const val SONGS = 100
 
-    /** Whether the queue still holds its style: [lockedStyles] known (learned ones too, row 1670) and fewer than [SONGS] songs [added]. */
-    fun holds(lockedStyles: Set<String>?, added: Int): Boolean = !lockedStyles.isNullOrEmpty() && added < SONGS
+    /**
+     * Whether the queue still holds its [styles] (the ones it follows: locked, asked for or chosen by the user) after [added] songs: a
+     * known style and fewer than [SONGS]. Review: a learned style (row 1670) has no search of its own, so it holds nothing.
+     */
+    fun holds(styles: Collection<String>?, added: Int): Boolean = styles.orEmpty().any { !MusicStyle.isLearned(it) } && added < SONGS
 }
