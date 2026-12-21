@@ -372,6 +372,19 @@ internal fun MusicService.revertManualCrossfade(why: String): Boolean {
     }
     refreshSessionPlayer() // owner 2026-12-21: the lyrics-line wrapper, when on
     currentPlayingMediaId = back.currentMediaItem?.mediaId
+    // Row 1902 (fresh review): undone without a song change, so the learners go back to the old song and the new one, never heard,
+    // teaches nothing (read as a change of list, nothing learned). Undone by «Anterior», the old song's early skip is forgiven:
+    // coming back to it is no rejection of its artist.
+    back.currentMediaItem?.let { item ->
+        exactStyleOnTransition(item, Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED)
+        learnListening(item, Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED, allowed = false, appMovedOn = true)
+    }
+    if (why.startsWith("previous") || why == "song-before-queue") {
+        val artist = back.currentMetadata?.artists?.firstOrNull()?.name
+        exactStyle.quickSkips.forgive(artist)
+        val key = iad1tya.echo.music.reco.ArtistStyleMemory.key(artist)
+        scope.launch(kotlinx.coroutines.Dispatchers.IO) { runCatching { iad1tya.echo.music.reco.ContinuationSkipMemory.forgive(this@revertManualCrossfade, key) } }
+    }
     back.currentMetadata?.let { currentMediaMetadata.value = it }
     _crossfadeOutgoingMetadata.value = null
     NormalizationGainAudioProcessor.gain = hold.gain

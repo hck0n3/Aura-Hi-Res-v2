@@ -25,4 +25,16 @@ class PreviousNotSkipWiringTest {
         val back = service.substringAfter("private fun wentBackFrom(endedId: String?): Boolean {").substringBefore("\n    }\n")
         assertTrue(back.contains("idAt(player.nextMediaItemIndex) == endedId && idAt(player.previousMediaItemIndex) != endedId"))
     }
+
+    @Test
+    fun `undoing a held manual change points the learners back at the old song and forgives its skip on Anterior`() {
+        val xf = File(root, "app/src/main/kotlin/com/music/echo/playback/ManualCrossfadeEngine.kt").readText()
+        val back = xf.substringAfter("internal fun MusicService.revertManualCrossfade(why: String): Boolean {").substringBefore("\n}\n")
+        assertTrue(back.contains("exactStyleOnTransition(item, Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED)"))
+        assertTrue(back.contains("learnListening(item, Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED, allowed = false, appMovedOn = true)"))
+        assertTrue(back.indexOf("currentPlayingMediaId = back.currentMediaItem?.mediaId") < back.indexOf("learnListening(item"))
+        val forgive = back.substringAfter("if (why.startsWith(\"previous\") || why == \"song-before-queue\") {").substringBefore("\n    }\n")
+        assertTrue(forgive.contains("exactStyle.quickSkips.forgive(artist)"))
+        assertTrue(forgive.contains("ContinuationSkipMemory.forgive(this@revertManualCrossfade, key)"))
+    }
 }
