@@ -127,8 +127,9 @@ class BackupSyncReviewTest {
         assertEquals(3, BackupParts.count(BackupParts.CHUNK_BYTES * 3L))
         // a part with its header and the encryption still fits one Worker copy (24 MB, the app's own check keeps 1 KB aside)
         assertTrue(BackupParts.HEADER_BYTES + BackupParts.CHUNK_BYTES + 50 <= 24 * 1024 * 1024 - 1024)
-        assertEquals("s", BackupParts.partSecret("s", 0))
-        assertTrue(BackupCrypto.backupId(BackupParts.partSecret("s", 1)) != BackupCrypto.backupId("s"))
+        // each head number has its own tail addresses, so a later upload never rotates out the parts of the head a restore needs
+        assertTrue(BackupCrypto.backupId(BackupParts.tailSecret("s", 4, 1)) != BackupCrypto.backupId("s"))
+        assertTrue(BackupCrypto.backupId(BackupParts.tailSecret("s", 4, 1)) != BackupCrypto.backupId(BackupParts.tailSecret("s", 5, 1)))
     }
 
     @Test
@@ -137,13 +138,14 @@ class BackupSyncReviewTest {
         val token = ByteArray(BackupParts.TOKEN_BYTES) { it.toByte() }
         val slices = listOf(zip.copyOfRange(0, 30_000), zip.copyOfRange(30_000, 60_000), zip.copyOfRange(60_000, 70_000))
         val stored = slices.mapIndexed { i, slice ->
-            BackupCrypto.encrypt(BackupParts.partSecret("code:ABC", i), BackupParts.frame(token, i, slices.size, slice))
+            // every part is encrypted with the user's own secret (only its address differs), exactly as EdgeClient.backupUpload does
+            BackupCrypto.encrypt("code:ABC", BackupParts.frame(token, i, slices.size, slice))
         }
         val head = BackupParts.parse(BackupCrypto.decrypt("code:ABC", stored[0])!!)!!
         assertEquals(3, head.number)
         val out = ByteArrayOutputStream().apply { write(head.slice) }
         for (i in 1 until head.number) {
-            val part = BackupParts.parse(BackupCrypto.decrypt(BackupParts.partSecret("code:ABC", i), stored[i])!!)!!
+            val part = BackupParts.parse(BackupCrypto.decrypt("code:ABC", stored[i])!!)!!
             assertTrue(BackupParts.belongs(part, head.token, i))
             out.write(part.slice)
         }
@@ -154,10 +156,17 @@ class BackupSyncReviewTest {
     }
 
     @Test
-    fun `row 1832 - the head goes up last and the download walks the older copies of a part`() {
+    fun `row 1832 - the head goes up last, a failed upload deletes its parts, a restore tries older heads`() {
         val client = main("edge/EdgeClient.kt")
-        assertTrue(client.contains("for (index in (1 until total) + 0) {"))
-        assertTrue(client.contains("for (n in listCopies(base, id)) tryCopy(n)?.let { return it }"))
+        val upload = client.substringAfter("suspend fun backupUpload(").substringBefore("suspend fun backupDownload(")
+        assertTrue(upload.contains("for (index in (1 until total) + 0) {"))
+        assertTrue("the same key as the download", upload.contains("val bytes = BackupCrypto.encrypt(secret, BackupParts.frame(token, index, total, slice))"))
+        assertTrue(upload.contains("tailIds.forEach { deleteCopies(s.base, it) }"))
+        assertTrue(upload.contains("if (index == 0 && n != null && n != headNumber) return@use \"status-conflict\""))
+        val download = client.substringAfter("suspend fun backupDownload(").substringBefore("/** PUT one encrypted copy")
+        assertTrue(download.contains("BackupCrypto.decrypt(secret, partRaw)"))
+        assertFalse(download.contains("decrypt(BackupParts"))
+        assertTrue(download.contains("for (n in numbers) {"))
         assertTrue(client.contains("if (total > BackupParts.MAX_PARTS) return@withContext Result.failure(IllegalStateException(\"too-big\"))"))
     }
 }

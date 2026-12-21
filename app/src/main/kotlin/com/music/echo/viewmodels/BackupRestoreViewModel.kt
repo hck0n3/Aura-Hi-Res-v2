@@ -131,10 +131,8 @@ class BackupRestoreViewModel @Inject constructor(
                         }.getOrNull()
                         // Row 1669: what Aura learned, the owner's only (a guest's copy carries none of it).
                         val owner = !iad1tya.echo.music.utils.GuestProfile.active
-                        // Row 1830: Biblioteca ▸ Fijados (one preference of the settings DataStore, which a copy never carries whole).
-                        val pins = if (!owner) null else runCatching {
-                            runBlocking(Dispatchers.IO) { context.dataStore.data.first()[iad1tya.echo.music.constants.LibraryPinsKey] }
-                        }.getOrNull()
+                        // Row 1830: Biblioteca ▸ Fijados (that one preference, never the settings it lives in).
+                        val pins = if (!owner) null else runCatching { iad1tya.echo.music.backup.PinsBackup.current(context) }.getOrNull()
                         writeEntries(
                             outputStream, dbSnapshot!!, java.io.File(context.dataDir, "shared_prefs"), dislikes,
                             learnedPrefs = if (owner) iad1tya.echo.music.backup.LearnedBackup.PREFS else emptyList(),

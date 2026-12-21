@@ -4,13 +4,15 @@ import java.nio.ByteBuffer
 
 /**
  * Row 1832 (owner 2026-12-21, «todo es importante»: a big library must not hit the cloud's 24 MB limit) — a backup ZIP larger than
- * one cloud copy travels in parts, with no change to the Worker: each part is an ordinary encrypted copy ([BackupCrypto]) under its
- * own address ([partSecret] → [BackupCrypto.backupId]), so the Worker keeps the last 3 of each part as it keeps the last 3 copies.
+ * one cloud copy travels in parts, with no change to the Worker: each part is an ordinary encrypted copy ([BackupCrypto], the user's
+ * own secret) at its own address.
  *
  * A ZIP that fits in one copy is uploaded exactly as before (an older app restores it). A bigger one becomes [count] parts; each
- * plaintext starts with [MAGIC], the upload's random [token] (16 bytes) and a number (the head: how many parts; the others: their
- * index), then its slice of the ZIP. Part 0 (the head) lives at the ordinary address and is uploaded LAST, so the copy a restore
- * finds first only names parts that are already up; a tail part of another upload is told apart by its token. Pure: unit-tested.
+ * plaintext starts with [MAGIC], the upload's random token (16 bytes) and a number (the head: how many parts; the others: their
+ * index), then its slice of the ZIP. The head lives at the ordinary address, where the Worker numbers its copies; the other parts
+ * live at addresses of THAT head's number ([tailSecret]), so no later upload ever pushes them out of the Worker's last-3 rotation.
+ * They go up first and the head last; a failed upload deletes its own parts, and a restore tries the heads newest first. Pure:
+ * unit-tested.
  */
 object BackupParts {
     const val MAGIC = "AURAP1"
@@ -23,8 +25,8 @@ object BackupParts {
     /** At most this many parts (chosen, not measured: about 230 MB, far past any real library); a bigger ZIP is «too-big». */
     const val MAX_PARTS = 10
 
-    /** The secret whose [BackupCrypto.backupId] is the address of part [index]; part 0 is the ordinary copy's. */
-    fun partSecret(secret: String, index: Int): String = if (index == 0) secret else "$secret#part$index"
+    /** The text whose [BackupCrypto.backupId] is the address of part [index] (1+) of the head the Worker numbered [headNumber]. */
+    fun tailSecret(secret: String, headNumber: Long, index: Int): String = "$secret#head$headNumber#part$index"
 
     /** How many parts a ZIP of [size] bytes needs: 1 = the old single copy, no header. */
     fun count(size: Long): Int = if (size <= CHUNK_BYTES) 1 else ((size + CHUNK_BYTES - 1) / CHUNK_BYTES).toInt()
