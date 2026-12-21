@@ -2332,6 +2332,11 @@ class MusicService :
 
     private fun fireSleepTimer() {
         cancelSleepTimer()
+        pauseEveryOutput()
+        Timber.tag(TAG).i("SLEEP_TIMER fired, playback paused")
+    }
+
+    private fun pauseEveryOutput() {
         // A crossfade keeps a second/fading player audible: pause every one, as the foreground-refusal path does.
         runCatching { player.pause() }
         secondaryPlayer?.let { runCatching { it.pause() } }
@@ -2341,7 +2346,132 @@ class MusicService :
         // The same for another of the user's devices controlled from here (RemotePlayback).
         if (castConnectionHandler?.isCasting?.value == true) runCatching { castConnectionHandler?.pause() }
         if (iad1tya.echo.music.devicesync.RemotePlayback.active) runCatching { iad1tya.echo.music.devicesync.RemotePlayback.pause() }
-        Timber.tag(TAG).i("SLEEP_TIMER fired, playback paused")
+    }
+
+    // ── «¿Sigues escuchando?» ─────────────────────────────────────────────────────────────────────────
+    // Owner 2026-12-21: like YouTube Premium, after 3 hours of continuous playback ask whether he is still listening; the
+    // music pauses as the question appears, and with no answer within a minute it stays stopped. «Continuous» = the player
+    // kept meaning to play (playWhenReady) the whole time: any pause, from any source, starts the count again, and so do
+    // pressing play and the user's own skips and seeks (as YouTube restarts it on any interaction). Not in a «Escuchar
+    // juntos» room: its synced start pauses at every song, and the host's pause would stop the whole room. Outside the app
+    // the question is a notification whose «Sí» answers it. ONE coroutine that sleeps until the deadline (re-checked, as
+    // the sleep timer does); nothing polls.
+    private val _stillListeningAsk = MutableStateFlow(false)
+    /** True while «¿Sigues escuchando?» waits for an answer (the music is paused meanwhile). */
+    val stillListeningAsk: kotlinx.coroutines.flow.StateFlow<Boolean> get() = _stillListeningAsk
+    private var stillListeningJob: Job? = null
+    private var stillListeningAnswerJob: Job? = null
+
+    /** Main thread, from [onPlayWhenReadyChanged]. */
+    private fun onPlayWhenReadyForStillListening(playWhenReady: Boolean) {
+        stillListeningJob?.cancel()
+        stillListeningJob = null
+        if (!playWhenReady) return
+        // Playing again (the answer «Sí», or play from anywhere) settles a pending question.
+        clearStillListeningAsk()
+        val deadline = android.os.SystemClock.elapsedRealtime() + StillListeningPolicy.ASK_AFTER_MS
+        if (!scope.isActive) scope = CoroutineScope(Dispatchers.Main) + Job()
+        stillListeningJob = scope.launch {
+            while (true) {
+                val wait = deadline - android.os.SystemClock.elapsedRealtime()
+                if (wait <= 0L) break
+                delay(wait)
+            }
+            stillListeningJob = null
+            // Only while something is really meant to sound: playWhenReady stays true at the end of the queue and in IDLE.
+            val sounding = player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_BUFFERING
+            if (player.playWhenReady && sounding && !inListenRoom) askStillListening()
+        }
+    }
+
+    /** Main thread, from [onPositionDiscontinuity]: the user's own skip or seek starts the 3 hours again. */
+    private fun onUserMovedForStillListening() {
+        if (player.playWhenReady && !_stillListeningAsk.value) onPlayWhenReadyForStillListening(true)
+    }
+
+    private fun askStillListening() {
+        // Raised BEFORE the pause, so a play arriving inside the pause's own callbacks still settles it.
+        _stillListeningAsk.value = true
+        pauseEveryOutput()
+        Timber.tag(TAG).i("STILL_LISTENING asked, playback paused")
+        postStillListeningNotification()
+        stillListeningAnswerJob?.cancel()
+        stillListeningAnswerJob = scope.launch {
+            delay(StillListeningPolicy.ANSWER_WINDOW_MS)
+            stillListeningAnswerJob = null
+            clearStillListeningAsk()
+            stopPlaybackCompletely()
+            Timber.tag(TAG).i("STILL_LISTENING no answer, playback stays stopped")
+        }
+    }
+
+    private fun clearStillListeningAsk() {
+        stillListeningAnswerJob?.cancel()
+        stillListeningAnswerJob = null
+        _stillListeningAsk.value = false
+        runCatching { getSystemService(NotificationManager::class.java)?.cancel(STILL_LISTENING_NOTIFICATION_ID) }
+    }
+
+    /** «Por completo»: besides the pause, the service leaves the foreground (as a widget tap that leaves nothing playing
+     *  does, row 1099), so the phone may sleep; the notification and the queue stay for a later play. */
+    private fun stopPlaybackCompletely() {
+        if (player.playWhenReady) return
+        runCatching {
+            androidx.core.app.ServiceCompat.stopForeground(this, androidx.core.app.ServiceCompat.STOP_FOREGROUND_DETACH)
+        }
+    }
+
+    /** The question where the app is not on screen (locked phone, another app); its «Sí» answers it like the dialog. */
+    private fun postStillListeningNotification() {
+        runCatching {
+            val nm = getSystemService(NotificationManager::class.java) ?: return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                nm.createNotificationChannel(
+                    NotificationChannel(
+                        STILL_LISTENING_CHANNEL_ID,
+                        getString(R.string.still_listening_title),
+                        NotificationManager.IMPORTANCE_HIGH,
+                    ),
+                )
+            }
+            val open = PendingIntent.getActivity(
+                this,
+                STILL_LISTENING_NOTIFICATION_ID,
+                Intent(this, MainActivity::class.java),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            val yes = PendingIntent.getService(
+                this,
+                STILL_LISTENING_NOTIFICATION_ID,
+                Intent(this, MusicService::class.java).setAction(ACTION_STILL_LISTENING_YES),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            val notification = NotificationCompat.Builder(this, STILL_LISTENING_CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_stat_aura)
+                .setContentTitle(getString(R.string.still_listening_title))
+                .setContentText(getString(R.string.still_listening_text))
+                .setStyle(NotificationCompat.BigTextStyle().bigText(getString(R.string.still_listening_text)))
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setContentIntent(open)
+                .setAutoCancel(true)
+                .addAction(0, getString(R.string.still_listening_yes), yes)
+                .setTimeoutAfter(StillListeningPolicy.ANSWER_WINDOW_MS)
+                .build()
+            nm.notify(STILL_LISTENING_NOTIFICATION_ID, notification)
+        }
+    }
+
+    /** «Sí, sigo escuchando»: the music goes on and the 3 hours count from now ([onPlayWhenReadyForStillListening]). */
+    fun confirmStillListening() {
+        clearStillListeningAsk()
+        player.play()
+    }
+
+    /** «No»: the question closes and the music stays stopped. */
+    fun declineStillListening() {
+        clearStillListeningAsk()
+        stopPlaybackCompletely()
+        Timber.tag(TAG).i("STILL_LISTENING declined, playback stays stopped")
     }
 
     /** "End of this song" mode: called from [applyAutoAdvanceSideEffects] once another item is current. */
@@ -11284,6 +11414,7 @@ class MusicService :
             "PLAY_WHEN_READY -> %b reason=%d ownFocusPause=%b ownStopPause=%b",
             playWhenReady, reason, expectingOwnFocusPause, expectingOwnStopPause,
         )
+        onPlayWhenReadyForStillListening(playWhenReady)
         noteDownloadPlaying() // row 1715
         if (playWhenReady && castConnectionHandler?.isCasting?.value == true) {
             player.pause()
@@ -15161,6 +15292,7 @@ class MusicService :
                 widgetManager.requestFullRender()
                 updateWidgetUI(player.isPlaying)
             }
+            ACTION_STILL_LISTENING_YES -> if (_stillListeningAsk.value) confirmStillListening()
             ACTION_CLEAR_SONG_CACHE -> {
                 intent.getStringExtra(EXTRA_SONG_ID)?.takeIf { it.isNotBlank() }?.let { clearSongCache(it) }
             }
@@ -15373,6 +15505,7 @@ class MusicService :
             scheduleCrossfade()
             recordQuickSkip(oldPosition, newPosition)
             val appWrap = appRepeatAllWrapPending.also { appRepeatAllWrapPending = false }
+            if (!appWrap && internalSeekDepth == 0) onUserMovedForStillListening()
             // Row 1675: back to the start of the same song after 30 s («Anterior», a tap on it) is a soft like.
             if (!appWrap && internalSeekDepth == 0 && iad1tya.echo.music.reco.SoftLikeLog.isUserReplay(
                     repeatLoop = false,
@@ -15555,6 +15688,11 @@ class MusicService :
 
         const val CHANNEL_ID = "music_channel_01"
         const val NOTIFICATION_ID = 888
+
+        // «¿Sigues escuchando?» (owner 2026-12-21): its notification and the «Sí» action it sends here.
+        const val ACTION_STILL_LISTENING_YES = "iad1tya.echo.music.ACTION_STILL_LISTENING_YES"
+        private const val STILL_LISTENING_CHANNEL_ID = "still_listening"
+        private const val STILL_LISTENING_NOTIFICATION_ID = 2006
 
         // Canonical value lives on PlaybackErrorClassifier (the loader maps StreamResolutionException
         // to it and the classifier matches on it); alias kept so MusicService.ERROR_CODE_NO_STREAM and

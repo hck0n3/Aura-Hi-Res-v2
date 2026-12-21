@@ -3491,6 +3491,29 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                     }
+                    // Owner 2026-12-21: «¿Sigues escuchando?» after 3 hours of continuous playback (MusicService.stillListeningAsk).
+                    playerConnection?.service?.let { stillListeningService ->
+                        val stillListeningAsk by stillListeningService.stillListeningAsk.collectAsState()
+                        if (stillListeningAsk) {
+                            iad1tya.echo.music.ui.component.AuraAlertDialog(
+                                onDismissRequest = { ActionLog.tap(ActionId.MAIN_STILL_LISTENING_NO); stillListeningService.declineStillListening() },
+                                title = { Text(stringResource(R.string.still_listening_title)) },
+                                text = { Text(stringResource(R.string.still_listening_text)) },
+                                confirmButton = {
+                                    androidx.compose.material3.TextButton(onClick = {
+                                        ActionLog.tap(ActionId.MAIN_STILL_LISTENING_YES)
+                                        stillListeningService.confirmStillListening()
+                                    }) { Text(stringResource(R.string.still_listening_yes)) }
+                                },
+                                dismissButton = {
+                                    androidx.compose.material3.TextButton(onClick = {
+                                        ActionLog.tap(ActionId.MAIN_STILL_LISTENING_NO)
+                                        stillListeningService.declineStillListening()
+                                    }) { Text(stringResource(R.string.still_listening_no)) }
+                                },
+                            )
+                        }
+                    }
                     } // SHELL GLASS (A1): close of the CompositionLocalProvider(LocalShellHazeState)
                 }
             }
