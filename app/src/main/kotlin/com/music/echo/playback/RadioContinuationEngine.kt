@@ -783,6 +783,7 @@ fun MusicService.startRadioSeamlessly(
             // Row 999 (owner 2026-12-06: «en todos los lados que se use la cola infinita»): a Home mood's batch (tryMood stops the
             // context steering) is judged too — the mood chooses the style; the seed's faith and language still hold.
             exactStyle.styleLetGo = false
+            exactStyle.styleLetGoIds = null
             val styled = if (keepGenreLaneHint && (contextSteerActive || activeMoodParams != null)) {
                 exactStyleFilter(
                     items = languageOrdered.first,
@@ -802,6 +803,7 @@ fun MusicService.startRadioSeamlessly(
             }
             if (styled != null && styled.isEmpty()) return false
             val letGo = exactStyle.styleLetGo
+            val letGoIds = exactStyle.styleLetGoIds
             // The smart queue NEVER brings back a song: not one already in the queue (album/EP/playlist it
             // continues, or anything queued by hand), nor one heard earlier in the session, nor one the
             // user has ever played (long on-device history). strictNoRepeat also removes the old "everything
@@ -840,7 +842,7 @@ fun MusicService.startRadioSeamlessly(
                 player.removeMediaItems(liveIndex + 1, itemCount)
             }
             player.addMediaItems(liveIndex + 1, toAppend)
-            if (letGo) styleLetGoLanded = true
+            if (letGo && (letGoIds == null || toAppend.any { it.mediaId in letGoIds })) styleLetGoLanded = true
             sessionPlayedIds.addAll(toAppend.mapNotNull { it.mediaId }) // NO-REPEAT: record what we appended
             queueAddedIds.addAll(toAppend.mapNotNull { it.mediaId })
             sessionPlayedDedupKeys.addAll(toAppend.mapNotNull { it.dedupKeyOrNull() })

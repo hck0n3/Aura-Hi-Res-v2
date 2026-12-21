@@ -113,6 +113,9 @@ internal class ExactStyleState(private val currentGeneration: () -> Int = { 0 })
     /** Row 1723 follow-up — the engine's last batch was judged without the style this queue was held to (relaxation level 2). */
     @Volatile var styleLetGo = false
 
+    /** Row 1723 follow-up — the songs of that batch outside the held style (null = the gate stood down: every song). */
+    @Volatile var styleLetGoIds: Set<String>? = null
+
     /** Owner 2026-12-02 — a last source (continuation search, YouTube autoplay) fed this queue: its radio sources are spent. */
     @Volatile var fallbackLanded = false
 
@@ -1494,8 +1497,9 @@ internal suspend fun MusicService.exactStyleFilter(
     )
     // Row 1723 follow-up: a relaxed batch whose every song is still proven in the held style let nothing go.
     if (languageOnly && !styleFree && !target.styles.isNullOrEmpty()) {
-        val offStyle = kept.any { mi -> styleOrLearned(mi.trackText())?.let { it !in target.styles.orEmpty() } ?: true }
-        st.writeFor(generation) { st.styleLetGo = offStyle }
+        val offStyle = kept.filterNot { mi -> fromStart(mi) || styleOrLearned(mi.trackText())?.let { it in target.styles.orEmpty() } == true }
+            .mapTo(HashSet()) { it.mediaId }
+        st.writeFor(generation) { st.styleLetGo = offStyle.isNotEmpty(); st.styleLetGoIds = offStyle }
     }
     kept
 }
