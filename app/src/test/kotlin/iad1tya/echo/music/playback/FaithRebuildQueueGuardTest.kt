@@ -69,6 +69,9 @@ class FaithRebuildQueueGuardTest {
         // Row 309: not while the seed's own lookups run, and undone once the seed is proven secular.
         assertTrue(gate.contains("if (st.seedStudy?.isActive == true || (seedName != null && GenreCache.failedNow(seedName) && st.seedGenreRetry.get() < 2)) return"))
         assertTrue(gate.contains("if (seedKnownSecularNow && st.startFaith == true) st.writeFor(generation) {"))
+        // What the queue already holds that is proven secular leaves when the Christian start is decided.
+        assertTrue(gate.contains("scope.launch(Dispatchers.IO + SilentHandler) { dropQueuedProvenSecular(generation) }"))
+        assertTrue(gate.contains("iad1tya.echo.music.reco.ArtistFaith.of(faithSources, christianTags, t.primary) == false\n    }.mapTo(HashSet()) { it.mediaId }"))
         // Every path of the gate, also where it stands down.
         assertTrue(Regex("""decideStartFaith\(\)\n""").findAll(gate).count() >= 3)
         assertTrue(faithKnownChristianFor(14, 6))

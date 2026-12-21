@@ -773,7 +773,10 @@ internal suspend fun MusicService.exactStyleFilter(
             true
         } == true
         // Counts only (AGENTS.md rule 4), and only when it was decided.
-        if (decided) Timber.tag(TAG).i("STYLE_GATE faith start decided christian=true votes=%d/%d", christianVotes, secularVotes)
+        if (decided) {
+            Timber.tag(TAG).i("STYLE_GATE faith start decided christian=true votes=%d/%d", christianVotes, secularVotes)
+            scope.launch(Dispatchers.IO + SilentHandler) { dropQueuedProvenSecular(generation) }
+        }
     }
     // Row 1672: where the gate stands down, a style two early skips in a row put out of this queue still stays out (never one the
     // user asked for, never the context's own artists); with none put out, the gate stands down exactly as before.
@@ -804,7 +807,9 @@ internal suspend fun MusicService.exactStyleFilter(
             applied = target.styles.orEmpty().sorted(),
             // Review 2026-12-17: a correction made or taken back while this batch was working is not undone by it — the batch then
             // writes nothing about the faith (checked again at every write).
-            christian = if (st.faithOverride == userFaith) target.christian else st.faithOverride ?: st.follow.value?.christian ?: target.christian,
+            // Owner 2026-12-20 review: a batch that read the faith before the Christian start was decided does not take it back.
+            christian = if (st.faithOverride == userFaith) target.christian || (st.faithOverride == null && st.startFaith == true)
+            else st.faithOverride ?: st.follow.value?.christian ?: target.christian,
             language = target.language,
             override = override,
         )
@@ -2385,6 +2390,52 @@ private suspend fun MusicService.dropQueuedProvenChristian(generation: Int) {
         val nextAfter = indicesInPlayOrder(forward = true)?.firstOrNull()?.let { player.getMediaItemAt(it).mediaId }
         // Counts only (AGENTS.md rule 4).
         Timber.tag(TAG).i("STYLE_GATE secular correction: proven-Christian queued songs left the queue: removed=%d of %d", removed, tail.size)
+        // As [dropQueuedOffStyle] (rows 1458/1468).
+        val emptied = removed > 0 && !player.hasNextMediaItem() && player.repeatMode != Player.REPEAT_MODE_ONE
+        if (emptied && currentQueue.hasNextPage()) {
+            maybeLoadMoreQueuePages(isRepeatTransition = false)
+        } else if (emptied) {
+            startRadioSeamlessly()
+        } else if (removed > 0 && nextAfter != nextBefore) {
+            scheduleCrossfade()
+        }
+    }
+}
+
+/**
+ * Owner 2026-12-20 review (log: reggaetón cristiano → secular): when a seed of unknown faith is given its Christian start, the songs the
+ * smart queue already added that the stored sources PROVE secular leave at once, as [dropQueuedProvenChristian] does for «No es
+ * cristiana»: in play order, never the current song, never the next one while it is preloaded or blending, never the seed's own artists,
+ * never the user's own songs. Stored data only; counts only in the log.
+ */
+private suspend fun MusicService.dropQueuedProvenSecular(generation: Int) {
+    val st = exactStyle
+    val read = withContext(Dispatchers.Main) {
+        if (queueGeneration != generation || st.faithOverride != null || st.startFaith != true) return@withContext null
+        val spareNext = isCrossfading || fadingPlayer != null || secondaryPlayer != null
+        val tail = indicesInPlayOrder(forward = true).orEmpty().drop(if (spareNext) 1 else 0)
+            .map { player.getMediaItemAt(it) }.filter { it.mediaId in queueAddedIds || it.mediaId in st.gatedIds }
+        tail to (radioAnchorMetadata ?: player.currentMetadata)?.artists?.map { it.name.trim().lowercase() }.orEmpty().toHashSet()
+    } ?: return
+    val (tail, ownArtists) = read
+    if (tail.isEmpty()) return
+    val service = this
+    val genres = runCatching { GenreCache.snapshot(service) }.getOrDefault(emptyMap())
+    val christianTags = runCatching { ArtistTagStyles.christianSnapshot(service) }.getOrDefault(emptyMap())
+    val faithSources = iad1tya.echo.music.reco.ArtistFaith.stored(service, genres)
+    val drop = tail.filter { mi ->
+        val t = mi.trackText()
+        !t.artists.any { it.trim().lowercase() in ownArtists } &&
+            iad1tya.echo.music.reco.ArtistFaith.of(faithSources, christianTags, t.primary) == false
+    }.mapTo(HashSet()) { it.mediaId }
+    if (drop.isEmpty()) return
+    withContext(Dispatchers.Main) {
+        if (queueGeneration != generation || st.faithOverride != null || st.startFaith != true) return@withContext
+        val nextBefore = indicesInPlayOrder(forward = true)?.firstOrNull()?.let { player.getMediaItemAt(it).mediaId }
+        val removed = removeQueuedAfterCurrent(drop, spareNext = isCrossfading || fadingPlayer != null || secondaryPlayer != null)
+        val nextAfter = indicesInPlayOrder(forward = true)?.firstOrNull()?.let { player.getMediaItemAt(it).mediaId }
+        // Counts only (AGENTS.md rule 4).
+        Timber.tag(TAG).i("STYLE_GATE Christian start: proven-secular queued songs left the queue: removed=%d of %d", removed, tail.size)
         // As [dropQueuedOffStyle] (rows 1458/1468).
         val emptied = removed > 0 && !player.hasNextMediaItem() && player.repeatMode != Player.REPEAT_MODE_ONE
         if (emptied && currentQueue.hasNextPage()) {
