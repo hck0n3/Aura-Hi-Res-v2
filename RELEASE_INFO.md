@@ -1,8 +1,15 @@
-# Aura Hi-Res v2.0.79-beta6 — La tecla del coche ya no corta la mezcla DJ y ahorro de datos
+# Aura Hi-Res v2.0.79-beta7 — Portada nueva de Aura y vídeos guardados sin gastar datos
 
 Sobre la 2.0.78. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Beta 6 — lo nuevo
+## Beta 7 — lo nuevo
+
+- 1. **Portada de Aura nueva y nítida:** si la portada de una canción tarda en cargar o no tiene, ves la nueva imagen de Aura en alta calidad, y la real la sustituye en cuanto llega.
+- 2. **Vídeo guardado:** si eliges una calidad fija y ya tienes el vídeo en una mejor, se ve ese sin gastar datos.
+- 3. **Adelantos sin descargar:** el adelanto de una canción que ya está guardada entera sale de lo guardado.
+- 4. **Biblioteca:** se quitó el apartado «En caché»; lo guardado sigue sonando igual.
+
+## Beta 6
 
 - 1. **La tecla del coche ya no corta la mezcla DJ:** la tecla de siguiente que manda el coche justo después de una mezcla DJ ya no corta la canción, y esos cambios ya no cuentan como saltos tuyos.
 - 2. **Aviso falso en las letras:** al salir de la letra ya no se anota un error que no ocurrió.
