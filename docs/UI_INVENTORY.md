@@ -7792,3 +7792,8 @@ abre la fila «Pedir música» de Inicio B (fila 1123).
 
 - **Botón «Carpetas»** (icono de carpeta) en la barra de Local, antes de «Ajustes», en las dos barras (la de la pantalla propia y la fila dentro de Biblioteca). Abre la ruta `local_folders`.
 - **Pantalla «Carpetas»** (`ui/screens/library/LocalFoldersScreen.kt`): barra con ‹ Atrás (sube una carpeta; en lo más alto vuelve a Local) y el nombre de la carpeta; la ruta «Music › Rock» debajo; botón **«Reproducir»** (toda la carpeta y lo que tiene dentro); las subcarpetas con su número de canciones; las canciones que están justo en esa carpeta (tocar = reproducir la carpeta desde ella; mantener o ⋯ = el menú de la canción de siempre). El Atrás del sistema también sube una carpeta. Sin canciones: «Aún no hay carpetas con canciones. Escanea tu dispositivo desde Local.»
+
+## Anexo 2026-12-21: capítulos en el reproductor — orden del dueño (no se quitó ni se ocultó nada)
+
+- **Línea del capítulo** (icono de lista + «Nombre del capítulo · 3/12») justo encima de la barra de progreso del reproductor Aura. Solo sale en canciones del catálogo de 10 min o más que traen capítulos en YouTube; en las demás no ocupa sitio. Se pregunta una vez por canción.
+- Al tocarla, ventana **«Capítulos»** con cada capítulo (minuto de inicio y nombre, el que suena en negrita); tocar uno salta a él (no como invitado de Escuchar juntos). «Aceptar» la cierra.

@@ -632,6 +632,11 @@ private fun AuraPlayerShape(
     var buffered by bufferedState
     var sliderPosition by remember { mutableStateOf<Long?>(null) }
     var lastManualSeekTime by remember { mutableLongStateOf(0L) }
+    // Owner 2026-12-21: the chapters of a long video, asked once per song (VideoChapterLookup).
+    val chapters by produceState(emptyList<com.music.innertube.models.VideoChapter>(), mediaMetadata?.id, mediaMetadata?.duration) {
+        value = emptyList()
+        value = iad1tya.echo.music.chapters.VideoChapterLookup.chaptersFor(mediaMetadata?.id, mediaMetadata?.duration ?: -1)
+    }
 
     // Battery/heat (audit 2026-10-20): this ticker is driven by delay(), not by frames, so Compose's paused frame clock
     // does NOT stop it — the player is composed on every screen, and it kept polling the ExoPlayer twice a second through
@@ -2680,6 +2685,21 @@ private fun AuraPlayerShape(
                     // control here: this is the SAME [PlayerProgressSlider] the classic player calls, and
                     // that composable is the only place SliderStyleKey/SquigglySliderKey are read. There is
                     // no second timeline to keep in sync, so the setting cannot go quiet in one UI.
+                    AuraChapterLine(
+                        chapters = chapters,
+                        positionMs = { sliderPosition ?: if (isCasting) castPosition else positionState.longValue },
+                        canSeek = !isListenTogetherGuest,
+                        onSeek = { ms ->
+                            if (isCasting) {
+                                lastManualSeekTime = System.currentTimeMillis()
+                                outsideSeek(ms)
+                            } else {
+                                playerConnection.player.seekTo(ms)
+                            }
+                            position = ms
+                        },
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
                     Spacer(Modifier.height(tidal?.titleToSlider ?: if (dense) 6.dp else 14.dp))
                     PlayerProgressSlider(
                         // D-pad: Material's Slider shows no focus affordance on a remote, so without the

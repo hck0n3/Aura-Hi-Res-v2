@@ -1519,6 +1519,9 @@ Sale al tocar «Descargando» o «Eliminar descarga» en cualquier menú, cabece
 | `UI.LOCAL.SCAN_SETTINGS_EMBEDDED` | Ajustes del escaneo (música local, en Biblioteca) |
 | `UI.LOCAL.DOWNLOADED` | «Descargado» (música local) |
 | `UI.LOCAL.CACHED` | «En caché» (música local) |
+| `UI.PLR.CHAPTERS` | Línea del capítulo sobre la barra del reproductor (abre la lista) |
+| `UI.PLR.CHAPTERS_CLOSE` | «Aceptar» en la lista de capítulos |
+| `UI.PLR.CHAPTER_SEEK` | Saltar a un capítulo de la lista |
 | `UI.LOCAL.FOLDERS` | «Carpetas» (música local, pantalla propia) |
 | `UI.LOCAL.FOLDERS_EMBEDDED` | «Carpetas» (música local, dentro de Biblioteca) |
 | `UI.LOCAL.FOLDER_OPEN` | Abrir una carpeta (Carpetas) |
