@@ -6097,6 +6097,38 @@ class MusicService :
             isCrossfading,
             player.playbackSuppressionReason,
         )
+        scheduleStartCheck(id)
+    }
+
+    /** Owner 2026-12-20 («no se oía nada»): the one pending [scheduleStartCheck], replaced at every song start. */
+    private var startCheckJob: Job? = null
+
+    /**
+     * Owner 2026-12-20 (a 1 h 23 min mix «no se oía nada» while its time ran): [START_CHECK_DELAY_MS] after a song starts, once,
+     * what could still keep it silent — the same numbers as START_STATE, plus whether it plays and how far its position moved.
+     * One delayed check per song start; nothing repeats while it plays. Main thread.
+     */
+    private fun scheduleStartCheck(id: String) {
+        startCheckJob?.cancel()
+        val p = player
+        val fromMs = p.currentPosition
+        startCheckJob = scope.launch {
+            delay(START_CHECK_DELAY_MS)
+            if (player !== p || p.currentMediaItem?.mediaId != id) return@launch
+            Timber.tag(TAG).i(
+                "START_CHECK id=%s vol=%d user=%d muted=%b dj=%b xf=%b supp=%d playing=%b state=%d movedMs=%d",
+                iad1tya.echo.music.utils.LogRedaction.forLog(id),
+                (p.volume * 100).toInt(),
+                if (playerVolumeInitialized) (playerVolume.value * 100).toInt() else -1,
+                isMuted.value,
+                manualDjJob?.isActive == true || manualFadeInJob?.isActive == true,
+                isCrossfading,
+                p.playbackSuppressionReason,
+                p.isPlaying,
+                p.playbackState,
+                p.currentPosition - fromMs,
+            )
+        }
     }
 
     /**
@@ -15386,6 +15418,9 @@ class MusicService :
 
 
     companion object {
+        /** Owner 2026-12-20 («no se oía nada»): how long after a song starts [scheduleStartCheck] looks. */
+        const val START_CHECK_DELAY_MS = 6_000L
+
         // ConcurrentHashMap: read/written from both Main (applyVideoToCurrent, onPlayerError), Dispatchers.IO
         // (prebuildNextVideoItem) and DownloadUtil.
         internal val videoUrlCache = java.util.concurrent.ConcurrentHashMap<String, Pair<String, Long>>()
