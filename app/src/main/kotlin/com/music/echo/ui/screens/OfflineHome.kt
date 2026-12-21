@@ -112,6 +112,7 @@ import iad1tya.echo.music.ui.newui.rememberAuraVoiceSearch
 import iad1tya.echo.music.ui.newui.rememberOfflineLibrary
 import iad1tya.echo.music.ui.newui.rememberOfflineSearchResult
 import iad1tya.echo.music.ui.newui.rememberOfflineSearchUi
+import iad1tya.echo.music.ui.utils.COVER_LIST_BUCKET
 import iad1tya.echo.music.ui.utils.formatFileSize
 import iad1tya.echo.music.ui.utils.rememberIsTvOrCar
 import iad1tya.echo.music.ui.utils.tvFocusable
@@ -634,7 +635,8 @@ private fun OfflinePortada(song: Song?) {
             AuraStableCoverImage(
                 url = coverUrl,
                 contentScale = ContentScale.Crop,
-                decodeTo = OFFLINE_PORTADA_DECODE_PX,
+                // The list-size file: the one a download pre-caches, so the cover shows with no network.
+                decodeTo = COVER_LIST_BUCKET,
                 seed = song?.id,
                 modifier = Modifier.matchParentSize(),
             )
@@ -654,7 +656,6 @@ private fun OfflinePortada(song: Song?) {
 }
 
 private val OFFLINE_PORTADA_HEIGHT = 200.dp
-private const val OFFLINE_PORTADA_DECODE_PX = 720
 
 // ── Status ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
