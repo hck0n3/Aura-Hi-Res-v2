@@ -104,9 +104,7 @@ import iad1tya.echo.music.constants.PerformanceClassChoiceKey
 import iad1tya.echo.music.constants.YtmLastSyncKey
 import iad1tya.echo.music.license.LicenseLogic
 import iad1tya.echo.music.license.LicenseManager
-import iad1tya.echo.music.license.SUBSCRIPTION_PRICE
 import iad1tya.echo.music.license.SubscriptionEntryScreen
-import iad1tya.echo.music.license.YEARLY_SUBSCRIPTION_PRICE
 import iad1tya.echo.music.playback.NetworkStreamQuality
 import iad1tya.echo.music.ui.screens.Screens
 import iad1tya.echo.music.ui.screens.settings.getAllSearchableSettings
@@ -299,9 +297,9 @@ internal fun AuraSettingsIndexHost(
     val subscribeLine = when {
         demoDaysLeft == 1 -> "Prueba gratis · queda 1 día"
         demoDaysLeft > 1 -> "Prueba gratis · quedan $demoDaysLeft días"
-        // Owner 2026-12-21: the tap goes straight to the payment, so the prices and terms are said here first (rows 794/822).
-        else -> "Directo al pago: 4 planes, de $SUBSCRIPTION_PRICE al mes a $YEARLY_SUBSCRIPTION_PRICE al año, + impuestos. " +
-            "Se renueva sola, sin reembolsos"
+        // Owner 2026-12-21: the tap goes straight to the payment (which shows the price), so the terms are said here first
+        // (rows 794/822), short enough for the card's two lines beside the crown and the pill.
+        else -> "Se renueva sola · sin reembolsos"
     }
     // Rendimiento's value: the class in use, as Ajustes ▸ Rendimiento computes it (cached hardware tier + the pick).
     val performanceChoice by rememberEnumPreference(PerformanceClassChoiceKey, PerformanceClassChoice.AUTO)
