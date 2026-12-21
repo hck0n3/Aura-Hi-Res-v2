@@ -1314,4 +1314,5 @@
     <string name="notification_lyrics_line_desc">While a song with synced lyrics plays, the line being sung replaces the artist in the notification and the lock screen controls. Only while the screen is on. The car, the watch and apps that read what plays also see it in the artist\'s place.</string>
     <string name="player_follow_same_artist">You already follow %1$s. Is it this artist?</string>
     <string name="player_follow_same_artist_yes">Yes, it is</string>
+    <string name="player_follow_same_artist_no">No, search for it</string>
 </resources>

@@ -1051,6 +1051,11 @@ private fun AuraPlayerShape(
             if (artist.name.isBlank() || PlayerArtistFollow.isChannelId(artist.id)) continue
             val key = PlayerArtistFollow.key(artist)
             launch {
+                // Owner 2026-12-21 (registro31): a channel the user already confirmed for this spelling of the name.
+                val alias = withContext(Dispatchers.IO) { PlayerArtistAlias.get(context, artist.name) }
+                if (alias != null && followChannelIds[key] == null) followChannelIds[key] = alias
+            }
+            launch {
                 database.followedChannelIdByName(artist.name.trim()).collect { followedId ->
                     if (followedId != null && followChannelIds[key] == null) followChannelIds[key] = followedId
                 }
@@ -1109,7 +1114,7 @@ private fun AuraPlayerShape(
                                 if (found.exact) channelIds[key] = found.channel.id
                                 // Owner 2026-12-21 (registro31: «dice que no los encuentra pero sí estoy suscrito»): followed under
                                 // another name — asked, never taken silently (its «Suscrito» chip would then unfollow that channel).
-                                else pendingFollow = PendingPlayerFollow(songId, key, found.channel, alreadyFollowed = true)
+                                else pendingFollow = PendingPlayerFollow(songId, key, found.channel, alreadyFollowed = true, artistName = artist.name)
                             } else {
                                 pendingFollow = PendingPlayerFollow(songId, key, found.channel)
                             }
@@ -1465,16 +1470,27 @@ private fun AuraPlayerShape(
                 )
             },
             buttons = {
-                TextButton(onClick = { ActionLog.tap(ActionId.PLR_SUBSCRIBE_CANCEL); pendingFollow = null }) {
-                    Text(text = stringResource(android.R.string.cancel))
+                TextButton(
+                    onClick = {
+                        ActionLog.tap(ActionId.PLR_SUBSCRIBE_CANCEL)
+                        pendingFollow = null
+                        // Not that channel: the artist's search, where the right one can be found and followed.
+                        if (pending.alreadyFollowed) {
+                            navController.navigate("search/${searchRouteArg(pending.artistName)}")
+                            state.collapseAfterNavigate()
+                        }
+                    },
+                ) {
+                    Text(text = stringResource(if (pending.alreadyFollowed) R.string.player_follow_same_artist_no else android.R.string.cancel))
                 }
                 TextButton(
                     onClick = {
                         ActionLog.tap(ActionId.PLR_SUBSCRIBE_CONFIRM)
                         pendingFollow = null
                         followChannelIds[pending.key] = pending.channel.id
-                        // Already followed: the chip only learns which channel this artist is.
-                        if (!pending.alreadyFollowed) context.applicationScope.launch(Dispatchers.Main) {
+                        // Already followed: the chip only learns which channel this artist is, kept for its next songs.
+                        if (pending.alreadyFollowed) PlayerArtistAlias.put(context, pending.artistName, pending.channel.id)
+                        else context.applicationScope.launch(Dispatchers.Main) {
                             database.toggleFollowIfStillShown(pending.channel.id, pending.channel.title, shownFollowed = false)
                         }
                     },
