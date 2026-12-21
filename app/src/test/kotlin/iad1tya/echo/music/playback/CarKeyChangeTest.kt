@@ -87,10 +87,11 @@ class CarKeyChangeTest {
         val callback = main("playback/MediaLibrarySessionCallback.kt").substringAfter("override fun onMediaButtonEvent(")
         val ignore = callback.substringBefore("return true")
         assertTrue(ignore.contains("CarKeyChange.isCarSkipKey(controllerInfo.packageName, key.keyCode) &&"))
+        assertTrue("only on the song the mix brought in", ignore.contains("service.player.currentMediaItem?.mediaId == service.lastAutoDjMixId"))
         assertTrue(ignore.contains("CarKeyChange.ignoredAfterDjMix(service.lastAutoDjMixAtMs, android.os.SystemClock.elapsedRealtime())"))
         assertTrue("before the key is marked", callback.indexOf("return true") < callback.indexOf("service.carKeysPending ="))
         val swap = main("playback/CrossfadeEngine.kt").substringAfter("internal fun MusicService.beginCrossfadeSwap(")
             .substringBefore("applyAutoAdvanceSideEffects()")
-        assertTrue(swap.contains("if (crossfadeDjHint && !fidelityModeHint) lastAutoDjMixAtMs = android.os.SystemClock.elapsedRealtime()"))
+        assertTrue(swap.contains("if (crossfadeDjHint && !fidelityModeHint) {\n        lastAutoDjMixAtMs = android.os.SystemClock.elapsedRealtime()\n        lastAutoDjMixId = player.currentMediaItem?.mediaId"))
     }
 }

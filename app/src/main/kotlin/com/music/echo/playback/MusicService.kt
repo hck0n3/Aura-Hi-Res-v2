@@ -10263,6 +10263,10 @@ class MusicService :
     @Volatile
     internal var lastAutoDjMixAtMs: Long = 0L
 
+    /** Row 1950 (fresh review): the song that transition brought in; the window holds only while it is still the one playing. */
+    @Volatile
+    internal var lastAutoDjMixId: String? = null
+
     /** Row 1950 (fresh review): the car's NEXT keys whose song change has not come yet (two keys in a row are two changes). */
     @Volatile
     internal var carKeysPending: Int = 0

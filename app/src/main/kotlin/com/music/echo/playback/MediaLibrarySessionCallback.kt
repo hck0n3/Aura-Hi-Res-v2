@@ -240,8 +240,9 @@ constructor(
         val key = androidx.core.content.IntentCompat.getParcelableExtra(
             intent, android.content.Intent.EXTRA_KEY_EVENT, android.view.KeyEvent::class.java,
         )
-        // Row 1950 (owner's choice): the car's NEXT key just after an automatic DJ transition changes nothing (its press and release).
+        // Row 1951 (owner's choice): the car's NEXT key early in the song an automatic DJ transition brought in changes nothing.
         if (key != null && this::service.isInitialized && CarKeyChange.isCarSkipKey(controllerInfo.packageName, key.keyCode) &&
+            service.lastAutoDjMixId != null && service.player.currentMediaItem?.mediaId == service.lastAutoDjMixId &&
             CarKeyChange.ignoredAfterDjMix(service.lastAutoDjMixAtMs, android.os.SystemClock.elapsedRealtime())
         ) {
             if (key.action == android.view.KeyEvent.ACTION_DOWN && key.repeatCount == 0) {

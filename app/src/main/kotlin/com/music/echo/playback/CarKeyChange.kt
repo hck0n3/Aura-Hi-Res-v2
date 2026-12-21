@@ -27,7 +27,7 @@ internal object CarKeyChange {
 
     /**
      * Owner's choice on row 1950: the car's NEXT key in the first [IGNORE_AFTER_DJ_MS] of a song an automatic «Transición DJ» brought
-     * in is ignored (registro32: the unwanted changes came 36–70 s after one). Android Auto's screen and the phone still skip.
+     * in is ignored (registro32: two of the unwanted changes came 36 s and 39 s after one; one at 70 s and one after a manual change stay outside). Android Auto's screen and the phone still skip.
      */
     const val IGNORE_AFTER_DJ_MS = 45_000L
 
