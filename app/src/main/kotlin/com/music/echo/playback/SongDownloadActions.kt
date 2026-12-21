@@ -5,6 +5,10 @@ import android.net.ConnectivityManager
 import androidx.core.net.toUri
 import androidx.media3.exoplayer.offline.DownloadRequest
 import androidx.media3.exoplayer.offline.DownloadService
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.android.EntryPointAccessors
+import dagger.hilt.components.SingletonComponent
 import iad1tya.echo.music.R
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -87,7 +91,18 @@ fun enqueueVideoCompanionDownload(
         .setCustomCacheKey(vidId)
         .setData(context.getString(R.string.downloading_video, title).toByteArray())
         .build()
-    DownloadService.sendAddDownload(context, ExoDownloadService::class.java, video, false)
+    val send = { DownloadService.sendAddDownload(context, ExoDownloadService::class.java, video, false) }
+    // Owner 2026-12-21: a video already complete in the listen cache is copied on disk instead of fetched again.
+    val downloadUtil = runCatching {
+        EntryPointAccessors.fromApplication(context.applicationContext, VideoDownloadEntryPoint::class.java).downloadUtil()
+    }.getOrNull()
+    if (downloadUtil == null) send() else downloadUtil.enqueueVideoReusingListenCopy(songId, send)
+}
+
+@EntryPoint
+@InstallIn(SingletonComponent::class)
+interface VideoDownloadEntryPoint {
+    fun downloadUtil(): DownloadUtil
 }
 
 /**
