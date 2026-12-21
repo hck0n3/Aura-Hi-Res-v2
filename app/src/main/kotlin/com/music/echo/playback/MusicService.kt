@@ -7159,7 +7159,7 @@ class MusicService :
             // Owner 2026-12-21: the smart mix's continuation follows the whole list it was cut from ([Queue.sourceItems]).
             radioSeedPool = if (queue is iad1tya.echo.music.playback.queues.YouTubeQueue) emptyList()
                 else if (sourceItems.isEmpty()) initialStatus.items.mapNotNull { it.metadata }
-                else (initialStatus.items + sourceItems).mapNotNull { it.metadata }.distinctBy { it.id }
+                else (sourceItems + initialStatus.items).mapNotNull { it.metadata }.distinctBy { it.id }
             // Row 345b — the collection's own NAME ("Cumbias cristianas") is the clearest style signal it has.
             radioSeedTitle = if (queue is iad1tya.echo.music.playback.queues.YouTubeQueue) null else initialStatus.title
             // A tapped song's radio is the infinite queue's first batch (row 311): its songs are queue picks too.

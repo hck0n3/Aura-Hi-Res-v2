@@ -327,7 +327,9 @@ class SmartMixQueueGuardTest {
         assertTrue(main("playback/queues/ListQueue.kt").contains("override val sourceItems: List<MediaItem> = emptyList(),"))
         val service = main("playback/MusicService.kt")
         assertTrue(service.contains("val sourceItems = queue.sourceItems\n            sessionPlayedIds.addAll(sourceItems.mapNotNull { it.mediaId })"))
-        assertTrue(service.contains("else (initialStatus.items + sourceItems).mapNotNull { it.metadata }.distinctBy { it.id }"))
+        assertTrue(service.contains("else (sourceItems + initialStatus.items).mapNotNull { it.metadata }.distinctBy { it.id }"))
+        assertTrue(main("playback/SmartMix.kt").contains("if (flags.all { it }) return 0"))
+        assertTrue(screen.contains("if (songs.all { it.song.id in heardIds }) R.string.smart_mix_none else R.string.smart_mix_too_few"))
         listOf("values", "values-es", "values-es-rUS").forEach {
             val strings = File(root, "app/src/main/res/$it/strings.xml").readText()
             assertTrue("$it lacks smart_mix_all_heard", strings.contains("<string name=\"smart_mix_all_heard\">"))

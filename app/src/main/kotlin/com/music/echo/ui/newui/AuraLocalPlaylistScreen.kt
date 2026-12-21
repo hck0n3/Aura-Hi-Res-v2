@@ -799,9 +799,10 @@ fun AuraLocalPlaylistScreen(
                                         if (playerConnection.service.queueGeneration != generationAtTap) return@buildSmartMix
                                         if (iad1tya.echo.music.devicesync.RemotePlayback.active) return@buildSmartMix
                                         if (items.isEmpty()) {
-                                            // Every song of the list was heard in this lap and no new song that fits it was found:
-                                            // the ordinary shuffle decides.
-                                            Toast.makeText(context, R.string.smart_mix_none, Toast.LENGTH_SHORT).show()
+                                            // Every song of the list was heard in this lap and no new song that fits it was found, or
+                                            // none of its songs can play here: the ordinary shuffle decides.
+                                            val reason = if (songs.all { it.song.id in heardIds }) R.string.smart_mix_none else R.string.smart_mix_too_few
+                                            Toast.makeText(context, reason, Toast.LENGTH_SHORT).show()
                                             fallback()
                                         } else if (suggestions == 0) {
                                             // Then items = the unheard own songs: too few of them for one slot (K = 0, no
