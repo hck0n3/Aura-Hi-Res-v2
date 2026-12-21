@@ -1681,6 +1681,8 @@ Sustituye el cuerpo entero del Inicio cuando el modo sin conexión está activo.
 | **«Aún no tienes canciones descargadas…»** — sin botón de acción | Inicio sin conexión > vacío | `ui/screens/OfflineHome.kt:88-95` | informativo | rara | sin descargas |
 | **Renglón Apple** de canción → reproducir la cola «Descargas» | Inicio sin conexión | `ui/screens/OfflineHome.kt:104-155` (fila `AuraSongRow` dentro de `AuraAppleListRowFrame`; misma estética que Local — petición del dueño, v2.0.16) | acción primaria | constante | con descargas |
 | Fila *(pulsación larga)* → menú de canción; **⋯** | Inicio sin conexión | `ui/screens/OfflineHome.kt:135-153` | acción secundaria | diaria | igual |
+| **Portada** con la carátula de una canción disponible y **«Sigue disfrutando de tu música sin conexión»** — NUEVO 2026-12-21, orden del dueño | Inicio sin conexión, bajo el título | `ui/screens/OfflineHome.kt` `OfflinePortada` | informativo | constante | solo con algo que suene sin conexión; se oculta al buscar o al abrir un artista |
+| Baldosa **«Canciones que me gustan»** (reproduce las que suenan sin red) y sección del mismo nombre — NUEVO 2026-12-21 (dueño: «favoritos no funciona cuando no hay conexión»: sin conexión Inicio y Biblioteca son esta pantalla y no había entrada a los favoritos) | Inicio y Biblioteca sin conexión | `ui/screens/OfflineHome.kt` (`likedOffline`, `section("liked"…)`) | acción primaria | diaria | solo si alguna canción con me gusta suena sin conexión |
 
 ---
 
