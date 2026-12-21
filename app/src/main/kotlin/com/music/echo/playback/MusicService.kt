@@ -6647,6 +6647,8 @@ class MusicService :
                     val split = dedupedStatus.mediaItemIndex.coerceIn(0, dedupedStatus.items.size - 1) + 1
                     val head = dedupedStatus.items.subList(0, split)
                     val tail = dedupedStatus.items.subList(split, dedupedStatus.items.size)
+                    // Row 1725: the tapped row may lack its artists' channel ids; the queue's own copy of the song carries them.
+                    val idAnchor = anchorWithArtistIds(tappedAnchor, head.lastOrNull()?.metadata)
                     val anchorArtists = tappedAnchor.artists.map { it.name }.filter { it.isNotBlank() }.distinct()
                     val candidateArtists = (anchorArtists + tail.flatMap { it.metadata?.artists.orEmpty() }.map { it.name })
                         .filter { it.isNotBlank() }
@@ -6654,7 +6656,7 @@ class MusicService :
                         .take(GENRE_LEARN_PER_RUN)
                     // Row 999 (second review D-2): the seed artist's page is read NEXT TO the genre lookups and awaited in the same
                     // bounded window (no extra wait), so the tapped song's first batch is judged with what it says.
-                    val seedStudy = if (keepGenreLaneHint) startSeedArtistStudy(tappedAnchor, emptyList(), collection = false, generation = myGeneration) else null
+                    val seedStudy = if (keepGenreLaneHint) startSeedArtistStudy(idAnchor, emptyList(), collection = false, generation = myGeneration) else null
                     if (seedStudy != null) exactStyle.seedStudyAwaited.set(true)
                     if (candidateArtists.isNotEmpty()) {
                         // Same enrich-before-score as appendSeed: anchor first, on its own failure
@@ -6694,7 +6696,7 @@ class MusicService :
                     } else {
                         exactStyleFilter(
                             items = laneKept ?: tail,
-                            anchor = tappedAnchor,
+                            anchor = idAnchor,
                             collection = false,
                             site = "playQueue",
                             minMatches = iad1tya.echo.music.reco.StyleContinuity.MIN_MATCHES,
@@ -6933,7 +6935,12 @@ class MusicService :
             } else {
                 null
             }
-            radioAnchorMetadata = if (radioAnchorId != null) player.currentMediaItem?.metadata else null
+            // Row 1725: with the artists' channel ids of the queue's own copy of that song, when the tapped row lacked them.
+            radioAnchorMetadata = if (radioAnchorId != null) {
+                player.currentMediaItem?.metadata?.let { anchorWithArtistIds(it, initialStatus.items.getOrNull(initialStatus.mediaItemIndex)?.metadata) }
+            } else {
+                null
+            }
             // Ronda 10 — see [radioOriginContextId]'s own doc comment. null for anything without a
             // stable Enhanced Shuffle identity (a plain radio, a search result, "Pedir música").
             radioOriginContextId = queue.contextId
