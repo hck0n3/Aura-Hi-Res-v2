@@ -59,7 +59,6 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.withPermit
 import okhttp3.OkHttpClient
 import java.time.LocalDateTime
-import java.util.concurrent.Executor
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -548,9 +547,23 @@ constructor(
             // every 5MB chunk from byte 0 (per-chunk prefix re-downloads) and break resume.
             val streamUrl = playbackData.streamUrl
 
-            songUrlCache[mediaId] = streamUrl to playbackData.streamExpiresInSeconds * 1000L
+            // An expiry TIME (it was the bare duration, always in the past): each open of a download re-resolved the song, and
+            // the parallel parts (ParallelProgressiveDownloader) must all fetch the one stream the first open resolved.
+            songUrlCache[mediaId] = streamUrl to (System.currentTimeMillis() + playbackData.streamExpiresInSeconds * 1000L)
             dataSpec.withUri(streamUrl.toUri())
         }
+
+    /**
+     * Connections per download (owner 2026-12-21, faster downloads): 3, as NewPipe's downloader; one where a download must
+     * stay light — Performance Mode or a low-end device (rows 395/1380, the same tiers that lower [DownloadManager.maxParallelDownloads]),
+     * and while a song plays over Bluetooth (row 1715: Wi-Fi at full speed shares the radio with Bluetooth on many phones).
+     */
+    private fun downloadParts(): Int {
+        val tier = PerformanceMode.effectiveTier(appContext)
+        if (tier == DeviceTier.ULTRA || tier == DeviceTier.LOW) return 1
+        if (playingNowId != null && runCatching { iad1tya.echo.music.echomusic.isBluetoothHeadphoneConnected(appContext) }.getOrDefault(true)) return 1
+        return 3
+    }
 
     val downloadNotificationHelper =
         DownloadNotificationHelper(context, ExoDownloadService.CHANNEL_ID)
@@ -559,10 +572,13 @@ constructor(
     val downloadManager: DownloadManager =
         DownloadManager(
             context,
-            databaseProvider,
-            downloadCache,
-            dataSourceFactory,
-            Executor(Runnable::run)
+            androidx.media3.exoplayer.offline.DefaultDownloadIndex(databaseProvider),
+            // Owner 2026-12-21 (faster downloads): what the 5-argument constructor built (the same cache chain and the same
+            // index), with progressive downloads split over several connections (ParallelProgressiveDownloader).
+            ParallelDownloaderFactory(
+                CacheDataSource.Factory().setCache(downloadCache).setUpstreamDataSourceFactory(dataSourceFactory),
+                dataSourceFactory,
+            ) { downloadParts() },
         ).apply {
             // Concurrent downloads hammer a weak device with parallel network + transcode/mux work (CPU/RAM/heat/
             // data-contention). Throttle ONLY on the weak paths; capable devices are BYTE-IDENTICAL to before (3).
