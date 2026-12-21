@@ -234,13 +234,14 @@ object iTunesDiscography {
                 )
             }
         }.onFailure {
+            if (it is kotlin.coroutines.cancellation.CancellationException) throw it
             Timber.w("iTunes featured-in fetch failed (%s): %s", country, privacySafeSummary(it))
         }.getOrNull()
 
-    private val FEAT_CREDIT = Regex("""[(\[]\s*(?:feat|ft|featuring|with|con)\b\.?([^)\]]*)[)\]]|\s(?:feat|ft|featuring)\b\.?([^(\[]*)""", RegexOption.IGNORE_CASE)
+    private val FEAT_CREDIT = Regex("""[(\[]\s*(?:feat|ft|featuring|with|con)\b\.?([^)\]]*)[)\]]|\s(?:feat|ft|featuring)\b\.?((?:(?!\s-\s)[^(\[])*)""", RegexOption.IGNORE_CASE)
 
     /**
-     * Owner 2026-12-21: whether [title] credits [artistName] as a guest — «(feat. X)», «[ft. X & Y]», «(with X)», «Song feat. X» —, one
+     * Owner 2026-12-21: whether [title] credits [artistName] as a guest — «(feat. X)», «[ft. X & Y]», «(with X)», «Song feat. X», «Song feat. X - Remix» —, one
      * of the guests named exactly ([coCredited], accents folded; «Selena Gomez» is not «Selena»). The store's « - Single» aside. Pure.
      */
     internal fun featuredIn(title: String, artistName: String): Boolean =

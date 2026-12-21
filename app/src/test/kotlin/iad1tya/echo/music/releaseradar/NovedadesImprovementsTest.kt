@@ -135,14 +135,33 @@ class NovedadesImprovementsTest {
         assertFalse("a longer name is another artist", iTunesDiscography.featuredIn("Song (feat. Selena Gomez)", "Selena"))
         assertFalse("his name in the title is no credit", iTunesDiscography.featuredIn("Tributo a Juan Luis Guerra", "Juan Luis Guerra"))
         assertFalse(iTunesDiscography.featuredIn("Bachata (Live) - Single", "Juan Luis Guerra"))
+        assertTrue("a remix after a dash is not part of the name", iTunesDiscography.featuredIn("Bachata feat. Juan Luis Guerra - Remix", "Juan Luis Guerra"))
+    }
+
+    @Test
+    fun `a guest spot's album never names a namesake`() {
+        fun album(id: String, vararg artists: Pair<String, String?>) = com.music.innertube.models.AlbumItem(
+            browseId = id, playlistId = "", title = "Bachata", artists = artists.map { com.music.innertube.models.Artist(it.first, it.second) },
+            thumbnail = "",
+        )
+        val his = album("a", "Romeo Santos" to "UCr", "Juan Luis Guerra" to "UCjlg")
+        val namesake = album("b", "Romeo Santos" to "UCr", "Juan Luis Guerra" to "UCother")
+        val unlinked = album("c", "Romeo Santos" to "UCr", "Juan Luis Guerra" to null)
+        assertEquals(listOf("a", "c"), ReleaseRadarRetention.withoutNamesakes(listOf(his, namesake, unlinked), "Juan Luis Guerra", "UCjlg").map { it.id })
+        assertEquals("without his channel, unchanged", 3, ReleaseRadarRetention.withoutNamesakes(listOf(his, namesake, unlinked), "Juan Luis Guerra", null).size)
     }
 
     @Test
     fun `collaborations come from feat titles on iTunes and from Aparece en on Spotify, a few artists a pass`() {
         val worker = src("releaseradar/ReleaseRadarWorker.kt")
-        assertTrue(worker.contains("val featShare = scanShare(artists, SCAN_OFFSET_FEAT_ITUNES_KEY, MAX_GUEST_SCAN)"))
+        assertTrue(worker.contains("val featShare = pickGuestShare(artists.map { it.id })"))
         assertTrue(worker.contains("(split?.second.orEmpty() + featured).mapNotNull { it.asGuest() }"))
-        assertTrue(worker.contains("val guestShare = scanShare(scanArtists.map { it.first.id }, SCAN_OFFSET_GUEST_SPOTIFY_KEY, MAX_GUEST_SCAN)"))
+        assertTrue(worker.contains("val guestShare = pickGuestShare(scanArtists.map { it.first.id })"))
+        assertTrue("each artist in turn, the longest unread first",
+            worker.contains("AppleReleases.oldestAnsweredFirst(ids.distinct(), readAt).take(MAX_GUEST_SCAN).toSet()"))
+        assertTrue("a compilation is no guest spot", worker.contains("if (release.kind.equals(\"COMPILATION\", ignoreCase = true)) return null"))
+        assertTrue("never a namesake's album", worker.contains("ReleaseRadarRetention.withoutNamesakes(it, followed, followedChannelId)"))
+        assertTrue("two artists of one name are two artists", worker.contains("guestHits[artist.id] = Triple("))
         assertTrue("only an artist proven his", worker.indexOf("if (artist.id in guestShare && albums.isNotEmpty()") > worker.indexOf(") return@withPermit emptyList<SpotifyReleaseHit>()"))
         assertTrue("never a record of his own discography", worker.contains("guests.filter { it.storeId !in ownSpotifyIds }"))
         assertTrue(worker.contains("ReleaseRadarMatching.onePerArtist(ReleaseRadarMatching.dedupe(withCollabs(candidates, collabs, known)))"))
