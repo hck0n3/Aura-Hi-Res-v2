@@ -2057,6 +2057,14 @@ class MusicService :
     /** Owner 2026-12-17: [giveUpUnresolvableSong] already said «no disponible», so [skipOnError] does not say it twice. */
     internal var songUnavailableNoticeShown = false
 
+    /**
+     * Owner 2026-12-21 («Sí, aviso en vez de saltar»): an age-gated song no client could serve, with the app on screen, stops on
+     * itself and the app asks what to do (sign in / confirm the age, retry, skip) instead of a short toast and a skip.
+     */
+    data class AgeGatePrompt(val mediaId: String, val guest: Boolean)
+
+    val ageGatePrompt = MutableStateFlow<AgeGatePrompt?>(null)
+
     // Registry 821: that failure pause was the system refusing the foreground start. Set and cleared with pausedByPlaybackFailure.
     // Read by Listen Together: the room never re-plays such a guest by itself, only the user or the room's next command does.
     @Volatile
@@ -10803,6 +10811,7 @@ class MusicService :
 
     override fun onIsPlayingChanged(isPlaying: Boolean) {
         updateBitPerfectPlayback() // row 902
+        if (isPlaying) ageGatePrompt.value = null // owner 2026-12-21: the age-gated song plays after all, nothing to ask
         // A rebuilt video→audio exit has finished the moment audio is audible again (soft exits log themselves).
         if (isPlaying) swapLogDone("video->audio", "rebuild")
         val autoConnected = isAndroidAutoControllerConnected()
@@ -12349,7 +12358,9 @@ class MusicService :
                 // the song is hidden from lists and never queued again. Pending until another song plays
                 // (UnavailableRegistry), and never while the resolver itself sees an identity-shaped streak.
                 if (PlaybackErrorClassifier.isContentLevelNoStream(error) &&
-                    !iad1tya.echo.music.utils.YTPlayerUtils.identityRejections.isIdentityShaped
+                    !iad1tya.echo.music.utils.YTPlayerUtils.identityRejections.isIdentityShaped &&
+                    // Owner 2026-12-21: an age gate is not a dead song, so it is never hidden from lists.
+                    !isAgeGateReason(PlaybackErrorClassifier.noStreamReason(error))
                 ) {
                     iad1tya.echo.music.utils.UnavailableSongs.recordFailure(mediaId)
                 }

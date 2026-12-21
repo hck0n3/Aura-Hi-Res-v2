@@ -267,7 +267,7 @@ internal fun AuraSettingsIndexHost(
     // Ajustes ▸ Cuentas and the sync screen read). Row 1600: the Google photo the account button already shows (the
     // activity's HomeViewModel, no new request); the initial until it is known.
     val (innerTubeCookie) = rememberPreference(InnerTubeCookieKey, "")
-    val signedIn = remember(innerTubeCookie) { "SAPISID" in parseCookieString(innerTubeCookie) }
+    val signedIn = remember(innerTubeCookie) { !iad1tya.echo.music.utils.GuestProfile.active && "SAPISID" in parseCookieString(innerTubeCookie) }
     val (accountName) = rememberPreference(AccountNameKey, "")
     val (lastSyncMs) = rememberPreference(YtmLastSyncKey, 0L)
     val activityOwner = LocalActivity.current as? ViewModelStoreOwner

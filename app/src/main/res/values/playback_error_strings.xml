@@ -15,4 +15,10 @@
     <!-- Service notices (PlaybackErrorRecovery.handleUnresolvableSong, MusicService video fallback). -->
     <string name="song_unavailable_notice">Song unavailable</string>
     <string name="video_unavailable_back_to_audio">Video unavailable — back to audio</string>
+    <string name="age_gate_prompt_title">Age-restricted content</string>
+    <string name="age_gate_prompt_guest">This song is age-restricted and only plays with an adult\'s Google account. Sign in and try again.</string>
+    <string name="age_gate_prompt_signed_in">This song is age-restricted and your account has not confirmed its age yet. Confirm it with this same account and try again.</string>
+    <string name="age_gate_prompt_confirm_age">Confirm my age</string>
+    <string name="age_gate_prompt_skip">Skip</string>
+    <string name="age_gate_prompt_guest_mode">You are in guest mode, which never uses your account, and this song is age-restricted. Leave guest mode to play it with your account.</string>
 </resources>
