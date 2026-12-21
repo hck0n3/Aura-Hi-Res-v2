@@ -208,6 +208,10 @@ class UpdateDownloadWorker(private val context: Context, workerParams: WorkerPar
             }
 
             promoteAndFinish(partFile, finalApk, version, downloadDir)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            // Row 1940 fresh review: «Cancelar»/«Posponer» stop the work; that is not a failed download.
+            Timber.tag(LOG_TAG).i("UPDATE_DL cancelled attempt=%d", runAttemptCount)
+            throw e
         } catch (e: Exception) {
             Timber.tag(LOG_TAG).w("UPDATE_DL failed attempt=%d %s", runAttemptCount, e.javaClass.simpleName)
             // Don't delete the partial: retry resumes from where it stopped (with WorkManager backoff).

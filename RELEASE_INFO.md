@@ -6,7 +6,7 @@ Sobre la 2.0.78. Se instala encima, sin desinstalar nada, y conserva tus datos y
 
 - 1. **La tecla del coche ya no corta la mezcla DJ:** la tecla de siguiente que manda el coche justo después de una mezcla DJ ya no corta la canción, y esos cambios ya no cuentan como saltos tuyos.
 - 2. **Aviso falso en las letras:** al salir de la letra ya no se anota un error que no ocurrió.
-- 3. **Actualizaciones más fáciles de revisar:** si una descarga de actualización se queda parada, el registro ya dice por qué.
+- 3. **Actualizaciones más fáciles de revisar:** si una descarga de actualización se queda parada, el registro ya muestra en qué punto se quedó.
 
 ## Beta 5
 
