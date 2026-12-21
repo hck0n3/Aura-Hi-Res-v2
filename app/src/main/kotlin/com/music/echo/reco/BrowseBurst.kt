@@ -56,8 +56,17 @@ object BrowseBurst {
         private var streak = 0
         private var lastId: String? = null
         private var lastBefore = 0
+        private var lastKind = Kind.NORMAL
 
         fun streakBefore(endedId: String?): Int = if (endedId != null && endedId == lastId) lastBefore else streak
+
+        /** The kind [onEnded] gave [endedId], when it was the last song counted; else null. */
+        fun countedKind(endedId: String?): Kind? = if (endedId != null && endedId == lastId) lastKind else null
+
+        /** A song change that was not counted (nothing ended, or the history paused, casting, a guest): the next same id counts again. */
+        fun forget() {
+            lastId = null
+        }
 
         /** Counts the song [endedId] that ended (once; a second call for the same song changes nothing) and returns its kind. */
         fun onEnded(endedId: String, userSkip: Boolean, natural: Boolean, heardMs: Long, neutral: Boolean): Kind {
@@ -66,8 +75,9 @@ object BrowseBurst {
                 lastId = endedId
                 lastBefore = before
                 streak = next(before, userSkip, natural, heardMs, neutral)
+                lastKind = if (neutral) Kind.NORMAL else kindOf(before, userSkip, natural, heardMs)
             }
-            return if (neutral) Kind.NORMAL else kindOf(before, userSkip, natural, heardMs)
+            return lastKind
         }
     }
 }

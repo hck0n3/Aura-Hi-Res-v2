@@ -55,6 +55,18 @@ class BrowseBurstTest {
         // Counted once only.
         assertEquals(BrowseBurst.Kind.BURST_SKIP, t.skip("c", 1_000))
         assertEquals(3, t.streakBefore("d"))
+        assertEquals(BrowseBurst.Kind.BURST_SKIP, t.countedKind("c"))
+        assertEquals(null, t.countedKind("d"))
+    }
+
+    @Test
+    fun `a song change that was not counted lets the same song count again`() {
+        val t = tracker
+        t.skip("a", 1_000); t.skip("b", 1_000); t.skip("x", 1_000)
+        t.forget()
+        // «x» again after a change that was not counted: a new try, not the old one.
+        assertEquals(BrowseBurst.Kind.BURST_SKIP, t.skip("x", 1_000))
+        assertEquals(4, t.streakBefore("y"))
     }
 
     @Test
@@ -128,6 +140,8 @@ class BrowseBurstTest {
         val service = main("playback/MusicService.kt")
         val quick = service.substringAfter("private fun recordQuickSkip(").substringBefore("scope.launch(Dispatchers.IO)")
         assertTrue(quick.contains("!iad1tya.echo.music.reco.BrowseBurst.keepsHalf(burstBefore)"))
+        assertTrue(quick.contains("val burstKind = burst.countedKind(old.mediaId) ?: if (listenLearning.current?.id == old.mediaId) {"))
+        assertTrue(learn.contains("if (ended == null || !allowed) s.burst.forget()"))
         assertTrue(main("playback/QueueTrace.kt").contains("browse=\${n(\"browse\")}"))
     }
 }

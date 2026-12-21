@@ -87,6 +87,7 @@ internal fun MusicService.learnListening(newItem: MediaItem?, reason: Int, allow
     s.currentShuffled = player.shuffleModeEnabled
     shuffleOnNow = s.currentShuffled
     s.startedAt = now
+    if (ended == null || !allowed) s.burst.forget()
     if (ended == null) return
     // Row 1905: a try while browsing teaches what lasts at half weight, the song he stops at double (with the history paused,
     // casting or as a guest nothing is counted, as below).

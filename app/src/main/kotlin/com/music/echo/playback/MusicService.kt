@@ -15768,10 +15768,15 @@ class MusicService :
         )
         if (!iad1tya.echo.music.reco.QuickSkipLog.isUserQuickSkip(facts)) return
         // Row 1905: a try while browsing counts at half weight in this long-term log (every second one).
-        val burstBefore = listenLearning.burst.streakBefore(old.mediaId)
-        if (iad1tya.echo.music.reco.BrowseBurst.kindOf(burstBefore, userSkip = true, natural = false, heardMs = oldPosition.positionMs) ==
-            iad1tya.echo.music.reco.BrowseBurst.Kind.BURST_SKIP && !iad1tya.echo.music.reco.BrowseBurst.keepsHalf(burstBefore)
-        ) return
+        // The same kind learnListening gives it (its clock, not the position: a pause or a slow start would differ).
+        val burst = listenLearning.burst
+        val burstBefore = burst.streakBefore(old.mediaId)
+        val burstKind = burst.countedKind(old.mediaId) ?: if (listenLearning.current?.id == old.mediaId) {
+            iad1tya.echo.music.reco.BrowseBurst.kindOf(
+                burstBefore, userSkip = true, natural = false, heardMs = android.os.SystemClock.elapsedRealtime() - listenLearning.startedAt,
+            )
+        } else null
+        if (burstKind == iad1tya.echo.music.reco.BrowseBurst.Kind.BURST_SKIP && !iad1tya.echo.music.reco.BrowseBurst.keepsHalf(burstBefore)) return
         val artist = m.artists.firstOrNull()
         val entry = iad1tya.echo.music.reco.QuickSkipLog.Entry(
             songId = old.mediaId,
