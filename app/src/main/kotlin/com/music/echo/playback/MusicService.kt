@@ -2416,12 +2416,15 @@ class MusicService :
         runCatching {
             val nm = getSystemService(NotificationManager::class.java) ?: return
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                // Owner 2026-12-21: «que la notificación aparezca con el móvil bloqueado». A channel's lock-screen visibility
+                // cannot change once created, so 2.0.79-beta2's channel (without it) is replaced by a new id.
+                nm.deleteNotificationChannel(STILL_LISTENING_OLD_CHANNEL_ID)
                 nm.createNotificationChannel(
                     NotificationChannel(
                         STILL_LISTENING_CHANNEL_ID,
                         getString(R.string.still_listening_title),
                         NotificationManager.IMPORTANCE_HIGH,
-                    ),
+                    ).apply { lockscreenVisibility = Notification.VISIBILITY_PUBLIC },
                 )
             }
             val open = PendingIntent.getActivity(
@@ -2442,6 +2445,8 @@ class MusicService :
                 .setContentText(getString(R.string.still_listening_text))
                 .setStyle(NotificationCompat.BigTextStyle().bigText(getString(R.string.still_listening_text)))
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setCategory(NotificationCompat.CATEGORY_REMINDER)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setContentIntent(open)
                 .setAutoCancel(true)
                 .addAction(0, getString(R.string.still_listening_yes), yes)
@@ -15563,7 +15568,8 @@ class MusicService :
 
         // «¿Sigues escuchando?» (owner 2026-12-21): its notification and the «Sí» action it sends here.
         const val ACTION_STILL_LISTENING_YES = "iad1tya.echo.music.ACTION_STILL_LISTENING_YES"
-        private const val STILL_LISTENING_CHANNEL_ID = "still_listening"
+        private const val STILL_LISTENING_CHANNEL_ID = "still_listening_lock"
+        private const val STILL_LISTENING_OLD_CHANNEL_ID = "still_listening"
         private const val STILL_LISTENING_NOTIFICATION_ID = 2006
 
         // Canonical value lives on PlaybackErrorClassifier (the loader maps StreamResolutionException
