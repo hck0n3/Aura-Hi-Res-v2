@@ -71,8 +71,8 @@ class CoverOnceGuardTest {
         assertTrue(main("ui/tv/TvDesign.kt").contains("rememberTvTint(metadata?.id, metadata?.thumbnailUrl?.listCoverUrl())"))
         assertTrue(main("MainActivity.kt").contains(".data(song.thumbnailUrl.listCoverUrl())"))
         assertTrue(main("playback/MusicService.kt").contains("artworkUri = song?.thumbnailUrl?.listCoverUrl(),"))
-        assertTrue(main("ui/newui/AuraPlayer.kt").contains("model = mediaMetadata?.thumbnailUrl?.listCoverUrl(),"))
-        assertTrue(main("ui/newui/AuraLyricsScreen.kt").contains("model = meta.thumbnailUrl?.listCoverUrl(),"))
+        assertTrue(main("ui/newui/AuraPlayer.kt").contains("url = mediaMetadata?.thumbnailUrl?.listCoverUrl(),"))
+        assertTrue(main("ui/newui/AuraLyricsScreen.kt").contains("url = meta.thumbnailUrl?.listCoverUrl(),"))
         // Row 1510: the playlist widget was removed at the owner's request (2.0.76-beta2), so its cover check went with it.
         assertTrue(main("ui/menu/YouTubePlaylistMenu.kt").contains("model = song.thumbnailUrl?.listCoverUrl(),"))
     }

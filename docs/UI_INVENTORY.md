@@ -7860,3 +7860,5 @@ Mismas funciones, mismos textos y mismas acciones (mismos códigos `UI.CLOUD.*` 
   **«Sincronizar»** (solo con carpetas elegidas, como antes) y **«Nube (OneDrive y Dropbox)»** (abre Ajustes ▸ Nube, como
   antes). Las canciones y los álbumes de la nube muestran ahora su portada (la que lleva el archivo, o la `cover.jpg` /
   `folder.jpg` de su carpeta).
+- **Portada de Aura** (fila 1970): la imagen que dio el dueño (2026-12-21) sale en el reproductor, el mini, la cola, la portada
+  junto a la letra y la TV mientras la portada de la canción tarda en cargar, o si no tiene. No se quita nada.

@@ -1726,6 +1726,7 @@ private fun AuraCover(url: String?, seed: String?, size: Dp, fillBleed: Boolean 
             seed = seed,
             modifier = Modifier.fillMaxSize(),
             fallbackUrl = youtubeCoverOrFallback(seed, null),
+            brandWhenMissing = seed != null,
         )
     }
 }

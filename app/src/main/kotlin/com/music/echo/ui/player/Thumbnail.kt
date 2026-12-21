@@ -52,6 +52,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -107,7 +108,10 @@ import iad1tya.echo.music.constants.UseNewPlayerDesignKey
 import iad1tya.echo.music.constants.ThumbnailCornerRadius
 // The motion grammar of the redesigned interface. Imported by the ONE host-gated animation below; the
 // classic paths in this file never reach it.
+import iad1tya.echo.music.ui.newui.AuraBrandCover
 import iad1tya.echo.music.ui.newui.AuraMotion
+import iad1tya.echo.music.ui.newui.awaitAuraCoverRetry
+import iad1tya.echo.music.ui.newui.rememberAuraBrandCoverDue
 import iad1tya.echo.music.ui.newui.TidalCoverShadow
 import iad1tya.echo.music.ui.newui.tidalShadow
 import iad1tya.echo.music.utils.rememberEnumPreference
@@ -120,6 +124,7 @@ import iad1tya.echo.music.ui.utils.listCoverUrl
 import iad1tya.echo.music.ui.utils.resize
 import iad1tya.echo.music.ui.utils.resizePlayerCover
 import iad1tya.echo.music.ui.utils.rememberIsWideLayout
+import iad1tya.echo.music.utils.NetworkState
 import iad1tya.echo.music.utils.rememberPreference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -1428,7 +1433,7 @@ private fun HiddenThumbnailPlaceholder(
         contentAlignment = Alignment.Center
     ) {
         Icon(
-            painter = painterResource(R.drawable.ic_launcher_nobg),
+            painter = painterResource(R.drawable.aura_mark),
             contentDescription = stringResource(R.string.hide_player_thumbnail),
             tint = textBackgroundColor.copy(alpha = 0.7f),
             modifier = Modifier.size(120.dp)
@@ -1436,6 +1441,9 @@ private fun HiddenThumbnailPlaceholder(
     }
 }
 
+
+/** Longer than Coil's cross-fade (200 ms): Aura's cover stays under the real one until it is opaque. */
+private const val COVER_FADE_MS = 300L
 
 @Composable
 private fun ThumbnailImage(
@@ -1474,20 +1482,45 @@ private fun ThumbnailImage(
             } else raw
         }
 
-        var currentUrl by remember(artworkUri, highQuality) {
-            mutableStateOf(
-                artworkUri?.let(::upgradeYoutube)?.let { url ->
-                    if (highQuality) url.replace(Regex("hqdefault\\.(jpg|webp)"), "maxresdefault.$1") else url
-                },
-            )
+        val firstUrl = remember(artworkUri, highQuality) {
+            artworkUri?.takeIf { it.isNotBlank() }?.let(::upgradeYoutube)?.let { url ->
+                if (highQuality) url.replace(Regex("hqdefault\\.(jpg|webp)"), "maxresdefault.$1") else url
+            }
         }
+        var currentUrl by remember(artworkUri, highQuality) { mutableStateOf(firstUrl) }
 
         var listTried by remember(artworkUri, highQuality) { mutableStateOf(false) }
         // Row 1036 review: the image on screen stays while the next URL of this cover loads (a video's frame → its album cover, the
         // small frame → the large one), instead of a blank between them; the cross-fade then runs from it.
         var shownKey by remember { mutableStateOf<coil3.memory.MemoryCache.Key?>(null) }
 
-        if (currentUrl != null) {
+        // Row 1970 (owner 2026-12-21): Aura's cover while this one loads slowly or when there is none. Every address failed: they are
+        // asked again ([awaitAuraCoverRetry]), so the real one replaces it.
+        var drawn by remember(artworkUri, highQuality) { mutableStateOf(false) }
+        var failedEpoch by remember(artworkUri, highQuality) { mutableStateOf<Long?>(null) }
+        var retries by remember(artworkUri, highQuality) { mutableIntStateOf(0) }
+        var timedRetries by remember(artworkUri, highQuality) { mutableIntStateOf(0) }
+        failedEpoch?.let { epoch ->
+            LaunchedEffect(artworkUri, highQuality, epoch, retries) {
+                timedRetries = if (awaitAuraCoverRetry(epoch, timedRetries)) 0 else timedRetries + 1
+                listTried = false
+                currentUrl = firstUrl
+                failedEpoch = null
+                retries++
+            }
+        }
+        val brandDue = rememberAuraBrandCoverDue(
+            key = artworkUri,
+            missing = firstUrl == null || failedEpoch != null,
+            drawn = drawn || shownKey != null,
+            fadeMs = COVER_FADE_MS,
+        )
+        if (brandDue) {
+            AuraBrandCover(Modifier.fillMaxSize())
+        }
+
+        // A retry may ask the address that failed last: a new image, or Coil would see the same request and never answer again.
+        if (currentUrl != null) key(retries) {
             AsyncImage(
                 model = ImageRequest.Builder(LocalContext.current)
                     .data(currentUrl)
@@ -1501,8 +1534,6 @@ private fun ThumbnailImage(
                     .build(),
                 contentDescription = null,
                 contentScale = if (cropArtwork) ContentScale.Crop else ContentScale.Fit,
-                error = painterResource(R.drawable.ic_launcher_nobg),
-                fallback = painterResource(R.drawable.ic_launcher_nobg),
                 // maxresdefault does not exist for every video, and then YouTube may answer with a 120×90 grey
                 // placeholder instead of a 404: anything that small steps down to the guaranteed hqdefault.
                 onSuccess = { state ->
@@ -1511,27 +1542,26 @@ private fun ThumbnailImage(
                         currentUrl = url.replace("maxresdefault", "hqdefault")
                     } else {
                         shownKey = state.result.memoryCacheKey
+                        drawn = true
                     }
                 },
                 onError = {
                     val url = currentUrl
                     if (url != null) {
-                        currentUrl = when {
+                        val next = when {
                             url.contains("maxresdefault") -> url.replace("maxresdefault", "sddefault")
                             url.contains("sddefault") -> url.replace("sddefault", "hqdefault")
                             url.contains("hqdefault") -> url.replace("hqdefault", "mqdefault")
                             url.contains("mqdefault") -> url.replace("mqdefault", "default")
                             else -> listUri?.takeIf { !listTried && it != url }?.also { listTried = true }
                         }
+                        if (next != null) {
+                            currentUrl = next
+                        } else {
+                            failedEpoch = NetworkState.epoch.value
+                        }
                     }
                 },
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else {
-            androidx.compose.foundation.Image(
-                painter = painterResource(R.drawable.ic_launcher_nobg),
-                contentDescription = null,
-                contentScale = if (cropArtwork) ContentScale.Crop else ContentScale.Fit,
                 modifier = Modifier.fillMaxSize(),
             )
         }
