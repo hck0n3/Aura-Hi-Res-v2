@@ -24,6 +24,11 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.getSystemService
 import androidx.documentfile.provider.DocumentFile
+import androidx.media3.common.C
+import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.cache.ContentMetadata
+import androidx.media3.datasource.cache.SimpleCache
 import com.antonkarpenko.ffmpegkit.FFmpegKit
 import com.antonkarpenko.ffmpegkit.ReturnCode
 import com.music.innertube.YouTube
@@ -36,6 +41,8 @@ import iad1tya.echo.music.constants.ExportedEntriesCap
 import iad1tya.echo.music.constants.ExportedSongIdsKey
 import iad1tya.echo.music.constants.ExportedVideoIdsKey
 import iad1tya.echo.music.db.MusicDatabase
+import iad1tya.echo.music.di.DownloadCache
+import iad1tya.echo.music.di.PlayerCache
 import iad1tya.echo.music.db.entities.LyricsEntity
 import iad1tya.echo.music.models.MediaMetadata
 import androidx.room.withTransaction
@@ -122,6 +129,58 @@ class AudioExportService : Service() {
             },
         )
         .build()
+
+    @Inject
+    @DownloadCache
+    lateinit var downloadCache: SimpleCache
+
+    @Inject
+    @PlayerCache
+    lateinit var playerCache: SimpleCache
+
+    /**
+     * Owner 2026-12-21 (faster MP3 and video exports): copies [songId]'s audio into [dest] from the phone when every byte
+     * is already there — the offline download first, then a complete listen-cache copy (the itag the database describes,
+     * else any) — instead of downloading it again. FFmpeg reads the container from the bytes, so any audio format works.
+     * Cache-only reader (no upstream: never the network). False on any miss or problem: the caller downloads as before.
+     */
+    private suspend fun copyCompleteAudioCopy(songId: String, dest: File): Boolean {
+        val dbItag = runCatching { database.format(songId).first()?.itag }.getOrNull()
+        val hit = runCatching {
+            if (OfflineIntegrity.isFullyOnDisk(downloadCache, songId)) {
+                downloadCache to songId
+            } else {
+                val complete = (StreamCacheKeys.keysOf(playerCache.keys, songId) + songId)
+                    .filter { OfflineIntegrity.isFullyOnDisk(playerCache, it) }
+                (ListenCacheAdoption.pickKey(complete, dbItag) ?: complete.sorted().firstOrNull())?.let { playerCache to it }
+            }
+        }.getOrNull() ?: return false
+        val (cache, key) = hit
+        val length = ContentMetadata.getContentLength(cache.getContentMetadata(key))
+        if (length <= 0) return false
+        val reader = CacheDataSource(cache, null, 0)
+        return try {
+            reader.open(DataSpec.Builder().setUri(Uri.parse("aura-cache://$songId")).setKey(key).setPosition(0).setLength(length).build())
+            var copied = 0L
+            val buffer = ByteArray(EXPORT_IO_BUFFER_BYTES)
+            FileOutputStream(dest).use { output ->
+                while (true) {
+                    val read = reader.read(buffer, 0, buffer.size)
+                    if (read == C.RESULT_END_OF_INPUT) break
+                    output.write(buffer, 0, read)
+                    copied += read
+                }
+            }
+            val ok = copied == length
+            Log.i(TAG, "export source=cache ok=$ok bytes=$copied")
+            ok
+        } catch (e: Exception) {
+            Log.w(TAG, "export source=cache failed: ${e.javaClass.simpleName}")
+            false
+        } finally {
+            runCatching { reader.close() }
+        }
+    }
 
     /**
      * Download [url] into [dest]. When Content-Length is known and ≥ 2MB, tries 3 parallel Range
@@ -413,28 +472,37 @@ class AudioExportService : Service() {
         runCatching {
             val connectivityManager = getSystemService<ConnectivityManager>()
                 ?: error("No connectivity manager")
-            val playbackData = YTPlayerUtils.playerResponseForPlayback(
-                videoId = songId,
-                audioQuality = AudioQuality.OPUS,
-                connectivityManager = connectivityManager,
-            ).getOrThrow()
-            // HALLAZGO-035: resolve the video through the shared NewPipe-first chain (the burned
-            // TVHTML5 diag alone is what made "export as video" fail while video mode played fine).
-            val videoStreamUrl = YTPlayerUtils.videoStreamUrlForExport(
-                videoId = songId,
-                connectivityManager = connectivityManager,
-                videoMaxHeight = 1080,
-            ).getOrNull()?.takeIf { it.isNotBlank() }
-                ?: error("No video stream available for this song")
-
-            val rangedAudioUrl = playbackData.streamUrl.let { baseUrl ->
-                val totalLength = playbackData.format.contentLength ?: 10_000_000L
-                "$baseUrl&range=0-$totalLength"
-            }
-
             val tempVideoFile = File.createTempFile("export_video_", ".mp4", cacheDir).also { videoFileRef = it }
             val tempAudioFile = File.createTempFile("export_audio_", ".m4a", cacheDir).also { audioFileRef = it }
             val tempMp4File = File.createTempFile("export_result_", ".mp4", cacheDir).also { mp4FileRef = it }
+
+            // Owner 2026-12-21 (faster video downloads): the two resolves run side by side instead of one after the other,
+            // and the sound comes from the phone when the song is already complete there (downloaded or listened to the end).
+            val (rangedAudioUrl, videoStreamUrl) = coroutineScope {
+                val audioUrlJob = async(Dispatchers.IO) {
+                    if (copyCompleteAudioCopy(songId, tempAudioFile)) return@async null
+                    val playbackData = YTPlayerUtils.playerResponseForPlayback(
+                        videoId = songId,
+                        audioQuality = AudioQuality.OPUS,
+                        connectivityManager = connectivityManager,
+                    ).getOrThrow()
+                    playbackData.streamUrl.let { baseUrl ->
+                        val totalLength = playbackData.format.contentLength ?: 10_000_000L
+                        "$baseUrl&range=0-$totalLength"
+                    }
+                }
+                // HALLAZGO-035: resolve the video through the shared NewPipe-first chain (the burned
+                // TVHTML5 diag alone is what made "export as video" fail while video mode played fine).
+                val videoUrlJob = async(Dispatchers.IO) {
+                    YTPlayerUtils.videoStreamUrlForExport(
+                        videoId = songId,
+                        connectivityManager = connectivityManager,
+                        videoMaxHeight = 1080,
+                    ).getOrNull()?.takeIf { it.isNotBlank() }
+                        ?: error("No video stream available for this song")
+                }
+                audioUrlJob.await() to videoUrlJob.await()
+            }
 
             updateExportProgress(songId, 5, getString(R.string.export_processing_audio))
             val videoBytes = AtomicLong(0L)
@@ -467,7 +535,8 @@ class AudioExportService : Service() {
                     }
                 }
                 val audioJob = async(Dispatchers.IO) {
-                    downloadUrlToFile(rangedAudioUrl, tempAudioFile) { read, total ->
+                    // Already copied from the phone: nothing to fetch, it only counts as done for the progress bar.
+                    if (rangedAudioUrl != null) downloadUrlToFile(rangedAudioUrl, tempAudioFile) { read, total ->
                         audioTotal.set(total)
                         audioBytes.set(read)
                         reportAvProgress()
@@ -606,20 +675,10 @@ class AudioExportService : Service() {
         runCatching {
             val connectivityManager = getSystemService<ConnectivityManager>()
                 ?: error("No connectivity manager")
-            val playbackData = YTPlayerUtils.playerResponseForPlayback(
-                videoId = songId,
-                audioQuality = AudioQuality.OPUS,
-                connectivityManager = connectivityManager,
-            ).getOrThrow()
-            val year = YouTube.getMediaInfo(songId)
-                .getOrNull()
-                ?.uploadDate
-                ?.let { uploadDate ->
-                    Regex("(19|20)\\d{2}")
-                        .find(uploadDate)
-                        ?.value
-                        ?.toIntOrNull()
-                }
+            // Owner 2026-12-21 («que las descargas de los MP3 estén aceleradas»): the stream is resolved only when the
+            // song's bytes are not already complete on the phone (downloaded or listened to the end), and inside the
+            // parallel block below, next to the year lookup, instead of one network round trip after the other.
+            var playbackData: YTPlayerUtils.PlaybackData? = null
             val dbSong = runCatching { database.getSongById(songId) }.getOrNull()
             val albumId = dbSong?.song?.albumId
             val albumArtist = albumId
@@ -650,30 +709,50 @@ class AudioExportService : Service() {
             val lyrics = runCatching { database.lyrics(songId).first() }.getOrNull()
                 ?.lyrics
                 ?.takeIf { it.isNotBlank() && it != LyricsEntity.LYRICS_NOT_FOUND }
-            val rangedStreamUrl = playbackData.streamUrl.let { baseUrl ->
-                val totalLength = playbackData.format.contentLength ?: 10_000_000L
-                "$baseUrl&range=0-$totalLength"
-            }
-
             val tempSourceFile = File.createTempFile("export_source_", ".m4a", cacheDir).also { sourceFileRef = it }
             val tempArtworkFile = File.createTempFile("export_cover_", ".jpg", cacheDir).also { artworkFileRef = it }
             val tempMp3File = File.createTempFile("export_result_", ".mp3", cacheDir).also { mp3FileRef = it }
 
-            val resolvedArtworkUrl = artworkUrl.takeIf { it.isNotBlank() }
+            val knownArtworkUrl = artworkUrl.takeIf { it.isNotBlank() }
                 ?: dbSong?.song?.thumbnailUrl?.takeIf { it.isNotBlank() }
-                ?: playbackData.videoDetails?.thumbnail?.thumbnails?.lastOrNull()?.url
-                ?: ""
 
             // Overlap artwork fetch with the main audio download (independent HTTP).
             var lastProgress = -1
-            val artworkDownloaded = coroutineScope {
-                val artJob = async(Dispatchers.IO) {
-                    prepareJpegCover(
-                        artworkUrl = resolvedArtworkUrl,
-                        destFile = tempArtworkFile,
-                    )
+            val (artworkDownloaded, year) = coroutineScope {
+                val yearJob = async(Dispatchers.IO) {
+                    YouTube.getMediaInfo(songId)
+                        .getOrNull()
+                        ?.uploadDate
+                        ?.let { uploadDate ->
+                            Regex("(19|20)\\d{2}")
+                                .find(uploadDate)
+                                ?.value
+                                ?.toIntOrNull()
+                        }
+                }
+                val artJob = knownArtworkUrl?.let { url ->
+                    async(Dispatchers.IO) {
+                        prepareJpegCover(
+                            artworkUrl = url,
+                            destFile = tempArtworkFile,
+                        )
+                    }
                 }
                 val audioJob = async(Dispatchers.IO) {
+                    if (copyCompleteAudioCopy(songId, tempSourceFile)) {
+                        updateExportProgress(songId, 55, getString(R.string.export_processing_audio))
+                        return@async
+                    }
+                    val resolved = YTPlayerUtils.playerResponseForPlayback(
+                        videoId = songId,
+                        audioQuality = AudioQuality.OPUS,
+                        connectivityManager = connectivityManager,
+                    ).getOrThrow()
+                    playbackData = resolved
+                    val rangedStreamUrl = resolved.streamUrl.let { baseUrl ->
+                        val totalLength = resolved.format.contentLength ?: 10_000_000L
+                        "$baseUrl&range=0-$totalLength"
+                    }
                     downloadUrlToFile(rangedStreamUrl, tempSourceFile) { bytesWritten, totalBytes ->
                         if (totalBytes > 0L) {
                             val progress = ((bytesWritten * 55L) / totalBytes).toInt().coerceIn(0, 55)
@@ -685,7 +764,12 @@ class AudioExportService : Service() {
                     }
                 }
                 audioJob.await()
-                artJob.await()
+                // The stream's own thumbnail is the last fallback, so it waits for the resolve (rare: no known cover).
+                val artworkOk = artJob?.await() ?: prepareJpegCover(
+                    artworkUrl = playbackData?.videoDetails?.thumbnail?.thumbnails?.lastOrNull()?.url ?: "",
+                    destFile = tempArtworkFile,
+                )
+                artworkOk to yearJob.await()
             }
             Log.i(
                 TAG,
@@ -785,7 +869,7 @@ class AudioExportService : Service() {
                                 title = songTitle.ifBlank { songId },
                                 artists = listOf(MediaMetadata.Artist(id = null, name = songArtist.ifBlank { "Unknown" })),
                                 album = if (songAlbum.isNotBlank()) MediaMetadata.Album(id = "", title = songAlbum) else null,
-                                duration = (playbackData.videoDetails?.lengthSeconds?.toIntOrNull() ?: 0),
+                                duration = (playbackData?.videoDetails?.lengthSeconds?.toIntOrNull() ?: 0),
                                 thumbnailUrl = artworkUrl,
                             )
                         )
