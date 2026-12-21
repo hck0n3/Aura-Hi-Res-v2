@@ -397,14 +397,11 @@ fun LyricsImageCard(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    // ic_launcher_foreground is an adaptive-icon layer: a quarter of it
-                    // per side is bleed the launcher crops, so at 22dp the mark would
-                    // render at roughly half size. ic_launcher_nobg is the same brand
-                    // mark trimmed to its own bounds, which is what a badge needs.
+                    // Row 1970: the owner's image, cropped close; the launcher icon's bleed would leave the mark at half size.
                     Image(
-                        painter = painterResource(id = R.drawable.ic_launcher_nobg),
+                        painter = painterResource(id = R.drawable.aura_cover_small),
                         contentDescription = null,
-                        modifier = Modifier.size(22.dp)
+                        modifier = Modifier.size(22.dp).clip(RoundedCornerShape(5.dp))
                     )
 
                     Spacer(modifier = Modifier.width(8.dp))

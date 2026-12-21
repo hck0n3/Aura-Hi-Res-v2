@@ -911,7 +911,7 @@ fun PlaylistListItem(
                     stringResource(R.string.cached_playlist) -> R.drawable.cached
                     
                     stringResource(R.string.uploaded_playlist) -> R.drawable.backup
-                    else -> if (autoPlaylist) R.drawable.trending_up else R.drawable.ic_launcher_nobg
+                    else -> if (autoPlaylist) R.drawable.trending_up else R.drawable.aura_mark
                 }
                 Icon(
                     painter = painterResource(painter),
@@ -1231,9 +1231,9 @@ fun ItemThumbnail(
                     ContentScale.Fit
                 },
                 // Row 1236 fifth review: while the whole one is retried, the stored one stays drawn under it (no logo flash).
-                placeholder = if (whole.retrying) null else painterResource(R.drawable.ic_launcher_nobg),
-                error = painterResource(R.drawable.ic_launcher_nobg),
-                fallback = painterResource(R.drawable.ic_launcher_nobg),
+                placeholder = if (whole.retrying) null else painterResource(R.drawable.aura_cover_small),
+                error = painterResource(R.drawable.aura_cover_small),
+                fallback = painterResource(R.drawable.aura_cover_small),
                 onLoading = { if (stored != null) whole.started() },
                 onSuccess = {
                     // Row 1236 ninth/tenth review: a picture over the network proves the internet to the covers waiting for theirs
@@ -1357,8 +1357,8 @@ fun PlaylistThumbnail(
                 contentDescription = null,
                 contentScale = if (cropAlbumArt || effectiveThumbnails.size > 1) ContentScale.Crop else ContentScale.Fit,
                 // Row 1236 fifth review: while the whole one is retried, the stored one stays drawn under it (no logo flash).
-                placeholder = if (whole.retrying) null else painterResource(R.drawable.ic_launcher_nobg),
-                error = painterResource(R.drawable.ic_launcher_nobg),
+                placeholder = if (whole.retrying) null else painterResource(R.drawable.aura_cover_small),
+                error = painterResource(R.drawable.aura_cover_small),
                 onLoading = { if (stored != null) whole.started() },
                 onSuccess = {
                     // Row 1236 ninth/tenth review: a picture over the network proves the internet to the covers waiting for theirs
@@ -1532,7 +1532,7 @@ fun SwipeToSongBox(
                     Alignment.CenterStart
                 ) else
                 Quadruple(
-                    R.drawable.ic_launcher_nobg,
+                    R.drawable.aura_mark,
                     MaterialTheme.colorScheme.primary,
                     MaterialTheme.colorScheme.onPrimary,
                     Alignment.CenterEnd

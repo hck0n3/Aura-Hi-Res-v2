@@ -456,7 +456,7 @@ class AuraListCollageGuardTest {
         val src = main("ui/newui/AuraListCollage.kt")
         assertTrue(src.contains("whole.standInKey?.takeIf { whole.retrying }?.let { placeholderMemoryCacheKey(it) } ?: this"))
         val items = main("ui/component/Items.kt")
-        assertEquals(2, items.split("placeholder = if (whole.retrying) null else painterResource(R.drawable.ic_launcher_nobg),").size - 1)
+        assertEquals(2, items.split("placeholder = if (whole.retrying) null else painterResource(R.drawable.aura_cover_small),").size - 1)
         assertEquals(
             "started at its start, a picture over the network noted as proof (never a stand-in's)",
             2,

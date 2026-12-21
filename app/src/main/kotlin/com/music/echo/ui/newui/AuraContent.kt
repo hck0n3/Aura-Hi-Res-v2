@@ -478,6 +478,8 @@ fun AuraCover(
     listArt: Boolean = LocalAuraListArt.current,
     /** Row 1298 third review: see [AuraStableCoverImage.onShown] (a hero's real header hands over from the provisional picture). */
     onShown: (() -> Unit)? = null,
+    /** Row 1970: see [AuraStableCoverImage]. */
+    brandWhenMissing: Boolean = false,
     overlay: (@Composable BoxScope.() -> Unit)? = null,
 ) {
     val effectiveUrl = youtubeCoverOrFallback(seed, thumbnailUrl)
@@ -513,6 +515,7 @@ fun AuraCover(
                 fallbackUrl = youtubeCoverOrFallback(seed, null),
                 listArt = listArt,
                 onShown = onShown,
+                brandWhenMissing = brandWhenMissing,
             )
         }
         overlay?.invoke(this)
@@ -545,6 +548,8 @@ fun AuraStableCoverImage(
      * ([AuraHeroOpeningPicture]); nothing when it is gone.
      */
     cacheOnly: Boolean = false,
+    /** Row 1970: a song's cover: Aura's own ([AuraBrandCover]) stands in while it loads slowly or when the song has none. */
+    brandWhenMissing: Boolean = false,
 ) {
     val context = LocalContext.current
     val identity = seed?.takeIf { it.isNotBlank() } ?: url
@@ -615,6 +620,9 @@ fun AuraStableCoverImage(
     val current = chain.steps.getOrNull(attempt)
 
     Box(modifier) {
+        if (brandWhenMissing && rememberAuraBrandCoverDue(identity, missing = painted == null && current == null, drawn = paintedOk)) {
+            AuraBrandCover(Modifier.fillMaxSize(), small = decodeTo != null && decodeTo <= 256)
+        }
         painted?.let { shown ->
             AsyncImage(
                 model = ImageRequest.Builder(context)

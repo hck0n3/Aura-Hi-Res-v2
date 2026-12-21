@@ -4032,6 +4032,7 @@ private fun AuraPlayerShape(
                                             seed = mediaMetadata?.id,
                                             modifier = Modifier.fillMaxSize(),
                                             fallbackUrl = youtubeCoverOrFallback(mediaMetadata?.id, null),
+                                            brandWhenMissing = mediaMetadata != null,
                                         )
                                     }
                                 }

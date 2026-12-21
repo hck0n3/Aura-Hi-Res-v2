@@ -499,6 +499,7 @@ private fun TvNowPlaying(
                     seed = meta.id,
                     shape = RoundedCornerShape(6.dp),
                     decodeTo = TV_CARD_DECODE_PX,
+                    brandWhenMissing = true,
                 )
                 Spacer(Modifier.width(24.dp))
                 Column(Modifier.weight(1f)) {

@@ -667,7 +667,7 @@ fun PlaylistMenu(
                 size = MenuHeaderThumbSize,
                 placeHolder = {
                     Icon(
-                        painter = painterResource(R.drawable.ic_launcher_nobg),
+                        painter = painterResource(R.drawable.aura_mark),
                         contentDescription = null,
                         tint = LocalContentColor.current.copy(alpha = 0.8f),
                         modifier = Modifier.size(MenuHeaderThumbSize / 2),
