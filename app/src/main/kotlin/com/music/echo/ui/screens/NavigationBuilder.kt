@@ -3,6 +3,9 @@
 package iad1tya.echo.music.ui.screens
 
 import android.app.Activity
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.tween
@@ -16,6 +19,7 @@ import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -115,6 +119,27 @@ import iad1tya.echo.music.ui.tv.TvStatsScreen
 import iad1tya.echo.music.ui.tv.TvTopPlaylistScreen
 import iad1tya.echo.music.ui.tv.TvWrappedScreen
 import iad1tya.echo.music.ui.utils.rememberIsTvShell
+
+/** The search results page's route; [iad1tya.echo.music.ui.component.AuraNavHost] gives its back gesture these pop transitions. */
+internal const val SEARCH_RESULTS_ROUTE = "search/{query}"
+
+internal val searchResultsPopEnterTransition: AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
+    if (iad1tya.echo.music.utils.LeanMode.isOn()) {
+        EnterTransition.None
+    } else if (initialState.destination.route?.startsWith("search/") == true) {
+        fadeIn(tween(250))
+    } else {
+        fadeIn(tween(250)) + slideInHorizontally { -it / 2 }
+    }
+}
+
+internal val searchResultsPopExitTransition: AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
+    if (iad1tya.echo.music.utils.LeanMode.isOn()) {
+        ExitTransition.None
+    } else {
+        fadeOut(tween(200))
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
 fun NavGraphBuilder.navigationBuilder(
@@ -322,22 +347,8 @@ fun NavGraphBuilder.navigationBuilder(
                 fadeOut(tween(200)) + slideOutHorizontally { -it / 2 }
             }
         },
-        popEnterTransition = {
-            if (iad1tya.echo.music.utils.LeanMode.isOn()) {
-                androidx.compose.animation.EnterTransition.None
-            } else if (initialState.destination.route?.startsWith("search/") == true) {
-                fadeIn(tween(250))
-            } else {
-                fadeIn(tween(250)) + slideInHorizontally { -it / 2 }
-            }
-        },
-        popExitTransition = {
-            if (iad1tya.echo.music.utils.LeanMode.isOn()) {
-                androidx.compose.animation.ExitTransition.None
-            } else {
-                fadeOut(tween(200))
-            }
-        },
+        popEnterTransition = searchResultsPopEnterTransition,
+        popExitTransition = searchResultsPopExitTransition,
     ) {
         // Same AMOLED expression as the Buscar tab above: PureBlackKey only paints black over a dark
         // app, and Aura forces the app dark.

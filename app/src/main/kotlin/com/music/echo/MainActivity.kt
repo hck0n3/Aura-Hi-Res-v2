@@ -146,7 +146,6 @@ import androidx.media3.common.Player
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavController
 import androidx.navigation.NavHostController
-import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import coil3.compose.AsyncImage
@@ -3019,7 +3018,8 @@ class MainActivity : ComponentActivity() {
                                 val tabTransitionOrder = tvTabTransitionOrder(tvShell, navigationItems)
                                 // Row 1024: the new design on a phone moves like BitChord (tabs swap, pages fade) — AuraPageMotion.
                                 val auraTabRoutes = remember(tabTransitionOrder) { tabTransitionOrder.map { it.route } }
-                                NavHost(
+                                // Owner 2026-12-21: the back gesture plays the pop transitions again (navigation-compose 2.10).
+                                iad1tya.echo.music.ui.component.AuraNavHost(
                                     navController = navController,
                                     startDestination = when (tabOpenedFromShortcut ?: defaultOpenTab) {
                                         NavigationTab.HOME -> Screens.Home
