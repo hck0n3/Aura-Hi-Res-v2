@@ -133,7 +133,7 @@ internal fun MusicService.djAnalysisAllowed(): Boolean {
 internal fun MusicService.djMixEnsureLoaded() {
     if (djMix.factsLoadStarted) return
     djMix.factsLoadStarted = true
-    val file = filesDir.resolve(DjTrackFactsStore.FILE_NAME)
+    val file = iad1tya.echo.music.utils.GuestProfile.dir(filesDir).resolve(DjTrackFactsStore.FILE_NAME)
     scope.launch {
         val saved = withContext(Dispatchers.IO) {
             runCatching { DjTrackFactsStore.read(file) }.getOrDefault(emptyMap())
@@ -145,7 +145,7 @@ internal fun MusicService.djMixEnsureLoaded() {
         djMix.factsLoaded = true
         // The last effects used survive a restart, so the first transitions of a new session do not repeat them.
         val memory = withContext(Dispatchers.IO) {
-            runCatching { filesDir.resolve(DjStylePicker.MEMORY_FILE).takeIf { it.isFile }?.readText() }.getOrNull()
+            runCatching { iad1tya.echo.music.utils.GuestProfile.dir(filesDir).resolve(DjStylePicker.MEMORY_FILE).takeIf { it.isFile }?.readText() }.getOrNull()
         }
         memory?.let { djMix.styles.restore(it) }
     }
@@ -154,7 +154,7 @@ internal fun MusicService.djMixEnsureLoaded() {
 /** Keeps what [DjMixState.styles] remembers after each pick (one short line, single-lane writer). */
 private fun MusicService.djMixSaveStyles() {
     val text = djMix.styles.encode()
-    val file = filesDir.resolve(DjStylePicker.MEMORY_FILE)
+    val file = iad1tya.echo.music.utils.GuestProfile.dir(filesDir).resolve(DjStylePicker.MEMORY_FILE)
     scope.launch(djMix.writeDispatcher) {
         runCatching {
             val tmp = java.io.File(file.parentFile, file.name + ".tmp")
@@ -171,7 +171,7 @@ private fun MusicService.djMixPut(id: String, f: DjTrackFactsStore.Facts) {
     if (djMix.facts.put(id, f) == f) return
     if (!djMix.factsLoaded) return // never over the saved file before it is read
     val snapshot = LinkedHashMap(djMix.facts)
-    val file = filesDir.resolve(DjTrackFactsStore.FILE_NAME)
+    val file = iad1tya.echo.music.utils.GuestProfile.dir(filesDir).resolve(DjTrackFactsStore.FILE_NAME)
     scope.launch(djMix.writeDispatcher) {
         runCatching { DjTrackFactsStore.write(file, snapshot) }
             .onFailure { Timber.tag(TAG).d(it, "dj track facts not saved (non-fatal)") }

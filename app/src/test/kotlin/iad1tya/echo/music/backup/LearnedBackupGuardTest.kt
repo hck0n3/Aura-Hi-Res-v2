@@ -238,4 +238,34 @@ class LearnedBackupGuardTest {
         val vm = main("viewmodels/BackupRestoreViewModel.kt")
         assertTrue(vm.contains("val f = java.io.File(sharedPrefsDir, \"\$name.xml.bak\").takeIf { it.isFile } ?: java.io.File(sharedPrefsDir, \"\$name.xml\")"))
     }
+
+    @Test
+    fun `a restored DJ measure forgets what belonged to the phone that measured it`() {
+        // Review 2026-12-21: hiResA depends on the phone's decoder (row 1479); restored on another phone it would let a
+        // hi-res song be stretched onto the 16-bit chain. Dropped, it is measured again there; the song's own facts stay.
+        val line = "dQw4w9WgXcQ\tdur=200000\tlead=640\tbpmA=120.0000\thiResA=0\tbarZ=1"
+        val out = LearnedBackup.withoutDeviceFields("$line\nabc\thiResA=1\n")
+        assertEquals("dQw4w9WgXcQ\tdur=200000\tlead=640\tbpmA=120.0000\tbarZ=1\nabc\n", out)
+        val decoded = iad1tya.echo.music.playback.DjTrackFactsStore.decode(out)
+        assertEquals(-1, decoded.getValue("dQw4w9WgXcQ").hiResA)
+        assertEquals(120.0, decoded.getValue("dQw4w9WgXcQ").bpmA, 0.0)
+
+        val pending = tempDir()
+        File(pending, "files").mkdirs()
+        File(pending, "files/dj_track_facts.tsv").writeText("$line\n")
+        val dest = tempDir()
+        assertEquals(1, LearnedBackup.applyPending(pending, File(tempDir(), "shared_prefs"), dest))
+        assertFalse(File(dest, "dj_track_facts.tsv").readText().contains("hiResA"))
+    }
+
+    @Test
+    fun `the guest never writes the owner's transition stores`() {
+        // Review 2026-12-21: these stores now ride in the owner's backup, so a guest keeps its own under guest_profile/.
+        val dj = main("playback/DjMixEngine.kt") + main("playback/CrossfadeEngine.kt") + main("viewmodels/HomeViewModel.kt")
+        for (store in listOf("DjTrackFactsStore.FILE_NAME", "TailSilenceHintStore.FILE_NAME", "DjStylePicker.MEMORY_FILE")) {
+            assertFalse(store, Regex("""(?<!GuestProfile\.dir\()(context\.)?filesDir\.resolve\([\w.]*""" + Regex.escape(store)).containsMatchIn(dj))
+        }
+        assertTrue(dj.contains("GuestProfile.dir(filesDir).resolve(TailSilenceHintStore.FILE_NAME)"))
+        assertTrue(dj.contains("GuestProfile.dir(filesDir).resolve(DjTrackFactsStore.FILE_NAME)"))
+    }
 }

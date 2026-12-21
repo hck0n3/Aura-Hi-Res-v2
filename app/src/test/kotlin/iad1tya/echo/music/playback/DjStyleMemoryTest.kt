@@ -88,7 +88,7 @@ class DjStyleMemoryTest {
     fun `the engine takes the memory back at load and saves it after every pick`() {
         val dj = main("playback/DjMixEngine.kt")
         val load = dj.substringAfter("internal fun MusicService.djMixEnsureLoaded() {").substringBefore("\n}\n")
-        assertTrue(load.contains("filesDir.resolve(DjStylePicker.MEMORY_FILE)"))
+        assertTrue(load.contains("GuestProfile.dir(filesDir).resolve(DjStylePicker.MEMORY_FILE)"))
         assertTrue(load.contains("djMix.styles.restore(it)"))
         assertEquals("both pickers (automatic and manual) save", 2, Regex("djMix\\.styles\\.next\\(").findAll(dj).count())
         for (start in listOf("internal fun MusicService.djMixOnFadeStart(", "internal fun MusicService.djMixManualFadePlan(")) {

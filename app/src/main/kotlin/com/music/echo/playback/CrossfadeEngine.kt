@@ -645,7 +645,7 @@ internal fun MusicService.persistTailSilenceHints() {
         val dur = tailSilenceHintDurationMs[id] ?: continue
         snapshot[id] = TailSilenceHintStore.Hint(ms, dur)
     }
-    val file = filesDir.resolve(TailSilenceHintStore.FILE_NAME)
+    val file = iad1tya.echo.music.utils.GuestProfile.dir(filesDir).resolve(TailSilenceHintStore.FILE_NAME)
     scope.launch(tailSilenceHintWriteDispatcher) {
         runCatching { TailSilenceHintStore.write(file, snapshot) }
             .onFailure { Timber.tag(TAG).d(it, "tail silence hints not saved (non-fatal)") }
@@ -654,7 +654,7 @@ internal fun MusicService.persistTailSilenceHints() {
 
 /** Row 1260: read the saved tail memory once, at service start. A value learnt live before it lands wins. */
 internal fun MusicService.loadTailSilenceHints() {
-    val file = filesDir.resolve(TailSilenceHintStore.FILE_NAME)
+    val file = iad1tya.echo.music.utils.GuestProfile.dir(filesDir).resolve(TailSilenceHintStore.FILE_NAME)
     scope.launch {
         val saved = withContext(Dispatchers.IO) {
             runCatching { TailSilenceHintStore.read(file) }.getOrDefault(emptyMap())
