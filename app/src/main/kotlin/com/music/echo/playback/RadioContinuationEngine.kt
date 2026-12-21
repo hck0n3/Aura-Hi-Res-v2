@@ -821,7 +821,11 @@ fun MusicService.startRadioSeamlessly(
                 Timber.tag(TAG).i("QUEUE_RACE_GUARD appendSeed aborted stale mine=%d now=%d", seedGeneration, queueGeneration)
                 return false
             }
-            if (exactStyle.faithRebuilds != faithRebuilds) return false
+            // Counted as a failed source: the retry rounds run with the new faith, and no «nothing landed» memory stops the next seed.
+            if (exactStyle.faithRebuilds != faithRebuilds) {
+                sourceFailed = true
+                return false
+            }
             // Recompute the index from the LIVE player at append time (not a stale value captured before the
             // network fetch), so we never remove items relative to a position that has since moved.
             // Row 503: an early prime appends after the LAST item (the playing song is the one before it); a normal seed
