@@ -9,8 +9,13 @@ import org.json.JSONObject
  */
 object PodcastSpeedMemory {
 
-    fun isPodcastId(mediaId: String?): Boolean =
-        mediaId != null && (mediaId.startsWith("http://", ignoreCase = true) || mediaId.startsWith("https://", ignoreCase = true))
+    /**
+     * A live radio station also plays by its stream URL (feature/radio RadioStation.toMediaMetadata) but has no length
+     * (duration -1): only an item with a URL id and a known length counts as an episode.
+     */
+    fun isPodcastId(mediaId: String?, durationSec: Int): Boolean =
+        durationSec > 0 && mediaId != null &&
+            (mediaId.startsWith("http://", ignoreCase = true) || mediaId.startsWith("https://", ignoreCase = true))
 
     /** The key a show's speed is stored under: its name, trimmed and lower-cased. Null when the show has no name. */
     fun showKey(showName: String?): String? = showName?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }

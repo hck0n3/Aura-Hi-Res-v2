@@ -3180,7 +3180,7 @@ class MusicService :
     /** Owner 2026-12-21: the Tempo dialog's speed, kept for the podcast show playing now (nothing while music plays). */
     fun rememberPodcastSpeed(speed: Float) {
         val meta = currentMediaMetadata.value ?: return
-        if (!iad1tya.echo.music.podcast.PodcastSpeedMemory.isPodcastId(meta.id)) return
+        if (!iad1tya.echo.music.podcast.PodcastSpeedMemory.isPodcastId(meta.id, meta.duration)) return
         val show = iad1tya.echo.music.podcast.PodcastSpeedMemory.showKey(meta.artists.firstOrNull()?.name) ?: return
         scope.launch {
             dataStore.edit { prefs ->

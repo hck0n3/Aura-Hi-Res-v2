@@ -14,11 +14,16 @@ class PodcastSpeedMemoryTest {
 
     @Test
     fun `only direct audio urls are podcast episodes`() {
-        assertTrue(PodcastSpeedMemory.isPodcastId("https://cdn.example.com/ep1.mp3"))
-        assertTrue(PodcastSpeedMemory.isPodcastId("HTTP://cdn.example.com/ep1.mp3"))
-        assertFalse(PodcastSpeedMemory.isPodcastId("dQw4w9WgXcQ"))
-        assertFalse(PodcastSpeedMemory.isPodcastId("content://media/external/audio/media/12"))
-        assertFalse(PodcastSpeedMemory.isPodcastId(null))
+        assertTrue(PodcastSpeedMemory.isPodcastId("https://cdn.example.com/ep1.mp3", 1800))
+        assertTrue(PodcastSpeedMemory.isPodcastId("HTTP://cdn.example.com/ep1.mp3", 1800))
+        assertFalse(PodcastSpeedMemory.isPodcastId("dQw4w9WgXcQ", 200))
+        assertFalse(PodcastSpeedMemory.isPodcastId("content://media/external/audio/media/12", 200))
+        assertFalse(PodcastSpeedMemory.isPodcastId(null, 1800))
+    }
+
+    @Test
+    fun `a live radio stream (no length) is not a podcast episode`() {
+        assertFalse(PodcastSpeedMemory.isPodcastId("https://stream.example.com/live.mp3", -1))
     }
 
     @Test
