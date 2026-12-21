@@ -50,5 +50,8 @@ class StylePickerOrderTest {
         val ui = File(root, "app/src/main/kotlin/com/music/echo/ui/newui/AuraStyleFollow.kt").readText()
         assertTrue(ui.contains("MusicStyle.pickerOrder(follow.detected + follow.applied + listOfNotNull(exact?.style))"))
         assertFalse(ui.contains("MusicStyle.ALL.sortedBy"))
+        // Review: a learned genre picked there steers the queue but is never taught to the artist memory (row 1670 keeps it out).
+        val gate = File(root, "app/src/main/kotlin/com/music/echo/playback/ExactStyleGate.kt").readText()
+        assertTrue(gate.contains("if (teach && exact != null && !iad1tya.echo.music.reco.MusicStyle.isLearned(exact.style) && artist != null) {"))
     }
 }

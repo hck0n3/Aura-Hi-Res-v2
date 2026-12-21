@@ -2293,7 +2293,8 @@ internal fun MusicService.setExactStyleOverride(override: StyleContinuity.Overri
         .filter { it.mediaId in st.gatedIds }
     val generation = queueGeneration
     scope.launch(SilentHandler) {
-        if (teach && exact != null && artist != null) {
+        // Owner 2026-12-21 review: a learned genre (row 1670) picked in the list steers this queue only; the artist memory keeps known ids.
+        if (teach && exact != null && !iad1tya.echo.music.reco.MusicStyle.isLearned(exact.style) && artist != null) {
             withContext(Dispatchers.IO) {
                 runCatching {
                     ArtistStyleMemory.learn(this@setExactStyleOverride, listOf(artist to exact.style, artist to exact.style))
