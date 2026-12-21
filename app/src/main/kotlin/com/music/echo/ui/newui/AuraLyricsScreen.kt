@@ -330,8 +330,8 @@ fun AuraLyricsScreen(
                                 lyricsFullScreen = true,
                                 isListenTogetherGuest = isListenTogetherGuest,
                             ),
-                            onPrevious = { if (canSkipPrevious) playerConnection.seekToPrevious() },
-                            onNext = { if (canSkipNext) playerConnection.seekToNext() },
+                            onPrevious = { ActionLog.tap(ActionId.PLR_SWIPE_PREV); if (canSkipPrevious) playerConnection.seekToPrevious() },
+                            onNext = { ActionLog.tap(ActionId.PLR_SWIPE_NEXT); if (canSkipNext) playerConnection.seekToNext() },
                         )
                         .padding(horizontal = AuraSpacing.Gutter),
                 ) {

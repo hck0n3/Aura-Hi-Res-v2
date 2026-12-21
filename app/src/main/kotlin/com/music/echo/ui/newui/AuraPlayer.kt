@@ -1990,8 +1990,8 @@ private fun AuraPlayerShape(
                     // lyrics, so it does not fight the cover carousel's own horizontal drag.
                     .SwipeGesture(
                         enabled = isFullScreen,
-                        onSwipeRight = { if (!isListenTogetherGuest) playerConnection.seekToPrevious() },
-                        onSwipeLeft = { if (!isListenTogetherGuest) playerConnection.seekToNext() },
+                        onSwipeRight = { if (!isListenTogetherGuest) { ActionLog.tap(ActionId.PLR_SWIPE_PREV); playerConnection.seekToPrevious() } },
+                        onSwipeLeft = { if (!isListenTogetherGuest) { ActionLog.tap(ActionId.PLR_SWIPE_NEXT); playerConnection.seekToNext() } },
                     )
                     // Row 1304: where the mini's cover lands (the slot's centred square), hidden while it flies.
                     .then(miniHero?.playerSlot() ?: Modifier),

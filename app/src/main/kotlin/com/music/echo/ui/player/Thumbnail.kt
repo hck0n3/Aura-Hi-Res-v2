@@ -475,9 +475,11 @@ fun Thumbnail(
 
         if (currentItem > currentMediaIndex && canSkipNext) {
             suppressCoverSettle = true
+            iad1tya.echo.music.utils.ActionLog.tap(iad1tya.echo.music.utils.ActionId.PLR_COVER_SWIPE_NEXT) // row 1950
             playerConnection.seekToNextOrStartRadio()
         } else if (currentItem < currentMediaIndex && canSkipPrevious) {
             suppressCoverSettle = true
+            iad1tya.echo.music.utils.ActionLog.tap(iad1tya.echo.music.utils.ActionId.PLR_COVER_SWIPE_PREV) // row 1950
             iad1tya.echo.music.devicesync.RemotePlayback.previousOrLocal { playerConnection.seekToPreviousMediaItem() }
         }
     }
@@ -719,8 +721,18 @@ fun Thumbnail(
                             Modifier.fillMaxSize()
                         }).SwipeGesture(
                             enabled = isPlayerExpanded() && swipeThumbnail,
-                            onSwipeLeft = { if (!isListenTogetherGuest && canSkipNext) playerConnection.seekToNextOrStartRadio() },
-                            onSwipeRight = { if (!isListenTogetherGuest && canSkipPrevious) iad1tya.echo.music.devicesync.RemotePlayback.previousOrLocal { playerConnection.seekToPreviousMediaItem() } },
+                            onSwipeLeft = {
+                                if (!isListenTogetherGuest && canSkipNext) {
+                                    iad1tya.echo.music.utils.ActionLog.tap(iad1tya.echo.music.utils.ActionId.PLR_COVER_SWIPE_NEXT) // row 1950
+                                    playerConnection.seekToNextOrStartRadio()
+                                }
+                            },
+                            onSwipeRight = {
+                                if (!isListenTogetherGuest && canSkipPrevious) {
+                                    iad1tya.echo.music.utils.ActionLog.tap(iad1tya.echo.music.utils.ActionId.PLR_COVER_SWIPE_PREV) // row 1950
+                                    iad1tya.echo.music.devicesync.RemotePlayback.previousOrLocal { playerConnection.seekToPreviousMediaItem() }
+                                }
+                            },
                         ),
                         contentAlignment = Alignment.Center,
                         label = "ThumbnailDirectionalSlide",

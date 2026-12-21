@@ -43,6 +43,8 @@ los nuevos se añaden. Fuente: `app/src/main/kotlin/com/music/echo/utils/ActionI
 | `UI.PLR.SEEK` | Soltar la barra de tiempo (salto) |
 | `UI.PLR.SWIPE_PREV` | Deslizar el bloque de título/letra hacia la anterior |
 | `UI.PLR.SWIPE_NEXT` | Deslizar el bloque de título/letra hacia la siguiente |
+| `UI.PLR.COVER_SWIPE_PREV` | Deslizar la portada hacia la anterior |
+| `UI.PLR.COVER_SWIPE_NEXT` | Deslizar la portada hacia la siguiente |
 | `UI.PLR.SHUFFLE` | Aleatorio |
 | `UI.PLR.PREV` | Anterior |
 | `UI.PLR.PLAY` | Reproducir/pausa (en invitado de Escuchar juntos: silenciar) |

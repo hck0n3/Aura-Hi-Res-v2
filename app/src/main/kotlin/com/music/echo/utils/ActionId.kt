@@ -34,6 +34,9 @@ enum class ActionId(val code: String) {
     PLR_SEEK("UI.PLR.SEEK"),
     PLR_SWIPE_PREV("UI.PLR.SWIPE_PREV"),
     PLR_SWIPE_NEXT("UI.PLR.SWIPE_NEXT"),
+    // Row 1950 (registro32): a swipe on the cover changed the song without a line, so it read like a change the app made.
+    PLR_COVER_SWIPE_PREV("UI.PLR.COVER_SWIPE_PREV"),
+    PLR_COVER_SWIPE_NEXT("UI.PLR.COVER_SWIPE_NEXT"),
     PLR_SHUFFLE("UI.PLR.SHUFFLE"),
     PLR_PREV("UI.PLR.PREV"),
     PLR_PLAY("UI.PLR.PLAY"),

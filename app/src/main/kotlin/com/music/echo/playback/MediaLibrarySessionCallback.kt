@@ -243,6 +243,10 @@ constructor(
             timber.log.Timber.tag("PLAYBACK").i(
                 "MEDIA_KEY %s from=%s", android.view.KeyEvent.keyCodeToString(key.keyCode), controllerInfo.packageName,
             )
+            // Row 1950: the song change this key asks for is not learned as the user's skip.
+            if (this::service.isInitialized && CarKeyChange.isCarSkipKey(controllerInfo.packageName, key.keyCode)) {
+                service.carKeyNextAtMs = android.os.SystemClock.elapsedRealtime()
+            }
         }
         return false
     }

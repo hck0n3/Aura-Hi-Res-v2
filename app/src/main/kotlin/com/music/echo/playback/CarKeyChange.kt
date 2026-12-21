@@ -1,0 +1,31 @@
+package iad1tya.echo.music.playback
+
+import android.view.KeyEvent
+
+/**
+ * Row 1950 (owner 2026-12-21, registro32: «me las cambia automáticamente… las deja pocos segundos»). In the car, the songs that
+ * changed a few seconds after a «Transición DJ» were changed by a NEXT key the head unit sent through Android Auto
+ * (`MEDIA_KEY KEYCODE_MEDIA_NEXT from=com.google.android.projection.gearhead`), not by the app's own timer, and the owner says he
+ * did not press anything. Such a key cannot be told apart from a press, so it still changes the song, but it is no judgement on
+ * the song it leaves: the learners read it like row 1902's «Anterior», as a change of list (no early skip; a song heard 30 s or
+ * more still counts as heard, never as heard to its end). Android Auto's touch screen reaches the app as a session command,
+ * not as a key, so a tap on its «Siguiente» still counts as a skip. Pure decisions; the runtime is in
+ * [MediaLibrarySessionCallback.onMediaButtonEvent] and `MusicService.onMediaItemTransition`.
+ */
+internal object CarKeyChange {
+
+    /** Android Auto's package: the keys its head unit sends arrive from it. */
+    const val ANDROID_AUTO_PACKAGE = "com.google.android.projection.gearhead"
+
+    /** From the key to the song change: the manual DJ change runs it after [ManualDjTransition.OUT_TOTAL_MS], with room to spare. */
+    const val WINDOW_MS = 3_000L
+
+    /** A key the head unit sent to change song forward. */
+    fun isCarSkipKey(packageName: String?, keyCode: Int): Boolean =
+        packageName == ANDROID_AUTO_PACKAGE &&
+            (keyCode == KeyEvent.KEYCODE_MEDIA_NEXT || keyCode == KeyEvent.KEYCODE_MEDIA_SKIP_FORWARD)
+
+    /** The song change at [nowMs] is the one the key marked at [markedAtMs] asked for (0 = no key). */
+    fun changedByKey(markedAtMs: Long, nowMs: Long): Boolean =
+        markedAtMs > 0L && nowMs >= markedAtMs && nowMs - markedAtMs <= WINDOW_MS
+}
