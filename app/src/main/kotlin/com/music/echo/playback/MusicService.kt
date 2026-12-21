@@ -10348,7 +10348,8 @@ class MusicService :
                     }
                     funnel.step("page", next.size)
                     // Owner 2026-12-20 («Aura propone la mitad»): Aura's own songs woven into the radio page, before every gate.
-                    if (styleGateQueue && !shapedPage && next.isNotEmpty()) {
+                    // Owner 2026-12-21 («Aura primero»): also when YouTube's page came back empty.
+                    if (styleGateQueue && !shapedPage) {
                         next = withAuraOwnCandidates(next, curArtists, pageOriginContextId, "pagination")
                     }
                     funnel.step("withAura", next.size)
