@@ -18,8 +18,11 @@ import kotlin.math.exp
 object QueueModel {
     const val PREFS = "queue_model"
 
-    /** What the model reads of a song, each in about [-1, 1]. The order is the store's: add new ones at the end only. */
-    enum class Feature { BIAS, TASTE, CO_REL, VOTES, CHAIN, ROUTE, HOUR, MOMENT, SOUND, OUTCOME, SOFT, SKIPPED_ARTIST, KNOWN, AURA, VERSION }
+    /**
+     * What the model reads of a song, each in about [-1, 1]. The order is the store's: add new ones at the end only. [Feature.USER]
+     * (row 1906): a song he chose, not one the queue added, so his own picks never read as the queue's hits.
+     */
+    enum class Feature { BIAS, TASTE, CO_REL, VOTES, CHAIN, ROUTE, HOUR, MOMENT, SOUND, OUTCOME, SOFT, SKIPPED_ARTIST, KNOWN, AURA, VERSION, USER }
 
     val SIZE = Feature.entries.size
 

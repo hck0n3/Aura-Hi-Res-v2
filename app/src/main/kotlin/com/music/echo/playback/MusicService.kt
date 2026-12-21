@@ -3366,6 +3366,7 @@ class MusicService :
         deviceSync = iad1tya.echo.music.devicesync.DeviceSyncEngine(this).also { it.start() }
         watchSyncedDislikes()
         watchTasteReactions()
+        watchStrongSigns()
         // The Cast handler OBJECT exists from the start; only its initialize() (GMS listeners) waits for the first real
         // playback (initializeCast). It used to be created there, so everything that captured `castConnectionHandler` earlier
         // — PlayerConnection.isEffectivelyPlaying at construction, the player/mini/queue composables with
@@ -8648,6 +8649,45 @@ class MusicService :
         return artists
     }
 
+    /**
+     * Row 1906 (owner 2026-12-21, «2. El modelo aprende de todo lo que suena»): what [iad1tya.echo.music.reco.QueueModel] reads of a
+     * song the queue did not add (he chose it), from the same sources and scales as the infinite queue's batches; what only a batch
+     * knows (the outside votes, the moment's tempos, «Menos de esto», Aura's own proposals) stays 0, and [QueueFeature.USER] says it
+     * was his choice. [after]: the last song he heard. Off the main thread for the reads; once per song he chose.
+     */
+    internal suspend fun userSongFeatures(m: iad1tya.echo.music.models.MediaMetadata, after: iad1tya.echo.music.models.MediaMetadata?): DoubleArray {
+        val names = m.artists.map { it.name }
+        val primary = m.artists.firstOrNull()?.name
+        val p = tasteProfile()
+        val taste = if (p == null) 0.0 else p.scoreNames(names, m.title)
+        val coRel = (coRelMap()[m.id] ?: 0).coerceAtMost(3)
+        val learned = primary?.trim()?.lowercase()?.let { queueOutcomes()[it] } ?: 0.0
+        val hourArtists = hourArtistsNow()
+        val skipped = exactStyle.quickSkips.penalty(names) > 0.0
+        return withContext(Dispatchers.IO) {
+            val chained = iad1tya.echo.music.reco.SongChainMemory.learnedAfter(this@MusicService, after?.id, after?.artists?.firstOrNull()?.name)
+            val routeBias = iad1tya.echo.music.reco.RouteTaste.biasNow(this@MusicService)
+            val soundSnap = iad1tya.echo.music.sound.SoundStore.snapshot(this@MusicService)
+            val soundTaste = soundSnap?.taste
+            iad1tya.echo.music.reco.QueueModel.features(
+                mapOf(
+                    QueueFeature.TASTE to taste / 2.0,
+                    QueueFeature.CO_REL to coRel / 3.0,
+                    QueueFeature.CHAIN to if (iad1tya.echo.music.reco.SongChainMemory.ranks(chained, m.id, names) > 0.0) 1.0 else 0.0,
+                    QueueFeature.ROUTE to (routeBias?.lean(primary, m.title, m.album?.title) ?: 0.0) / 2.0,
+                    QueueFeature.HOUR to if (iad1tya.echo.music.reco.TimeOfDayTaste.artistKey(primary) in hourArtists) 1.0 else 0.0,
+                    QueueFeature.SOUND to if (soundSnap == null || soundTaste == null) 0.0
+                    else (iad1tya.echo.music.sound.SoundVectors.score(soundTaste, soundSnap.index, m.id) ?: 0.0),
+                    QueueFeature.OUTCOME to learned,
+                    QueueFeature.SKIPPED_ARTIST to if (skipped) 1.0 else 0.0,
+                    QueueFeature.KNOWN to if (p != null && SmartQueueFocus.isKnown(names, p::isKnownArtist)) 1.0 else 0.0,
+                    QueueFeature.VERSION to if (iad1tya.echo.music.reco.VersionNoise.isDerivative(m.title, m.album?.title)) 1.0 else 0.0,
+                    QueueFeature.USER to 1.0,
+                ),
+            )
+        }
+    }
+
     /** Row 1682 review: [artistTypicalTempos]'s last answer and the measured tempos it was read for. */
     @Volatile private var artistTempoCache: Pair<Map<String, Double>, Map<String, Double>>? = null
 
@@ -9419,6 +9459,28 @@ class MusicService :
      * playing the song it was told to dislike. Only NEW ids count (the first read is the baseline), and ids this device just handled
      * itself in [dislikeCurrentSong] are left alone.
      */
+    /**
+     * Row 1906: a like of the song playing now (from anywhere: the stored song turns liked), and adding it to a list, downloading it
+     * or playing it again ([iad1tya.echo.music.reco.SoftLikeLog.strong]), teach the model as two songs heard ([learnStrongSign]).
+     */
+    private fun watchStrongSigns() {
+        scope.launch {
+            var last: Pair<String, Boolean>? = null
+            currentSong.collect { song ->
+                val id = song?.song?.id
+                val liked = song?.song?.liked == true
+                val before = last
+                last = id?.let { it to liked }
+                if (id != null && liked && before?.first == id && !before.second) learnStrongSign(id, true, strongSignAllowed())
+            }
+        }
+        scope.launch { iad1tya.echo.music.reco.SoftLikeLog.strong.collect { id -> learnStrongSign(id, true, strongSignAllowed()) } }
+    }
+
+    /** Row 1906: the same rule as every lasting lesson — not with the history paused, casting or as a Listen Together guest. */
+    private fun strongSignAllowed(): Boolean = !pauseListenHistoryHint && castConnectionHandler?.isCasting?.value != true &&
+        !(::listenTogetherManager.isInitialized && listenTogetherManager.isInRoom && !listenTogetherManager.isHost)
+
     private fun watchSyncedDislikes() {
         scope.launch {
             var known: Set<String>? = null
@@ -9445,6 +9507,8 @@ class MusicService :
                     }
                     // Row 1344: with the DJ transition; a manual skip already fading this song out is the skip.
                     val skipCurrent = player.currentMediaItem?.mediaId in added && player.hasNextMediaItem() && manualDjPending == null
+                    // Row 1906: «No me gusta» on the song playing now (another screen or device) teaches the model as two skips.
+                    if (player.currentMediaItem?.mediaId in added) learnStrongSign(player.currentMediaItem?.mediaId, false, strongSignAllowed())
                     if (skipCurrent) seekToNextSongManually()
                     Timber.tag(TAG).i("SYNCED_DISLIKE new=%d dropped=%d skippedCurrent=%b", added.size, dropped, skipCurrent)
                 }
@@ -9567,6 +9631,8 @@ class MusicService :
      */
     fun dislikeCurrentSong() {
         val mediaId = player.currentMediaItem?.mediaId ?: return
+        // Row 1906: «No me gusta» teaches the model as two skips (the skip that follows is the app's and teaches nothing).
+        learnStrongSign(mediaId, false, strongSignAllowed())
         // This body drops and skips by itself: tell the watcher below not to do it a second time (two skips = a song lost).
         dislikeHandledHere.add(mediaId)
         scope.launch {
