@@ -7805,3 +7805,32 @@ abre la fila «Pedir música» de Inicio B (fila 1123).
 - **Ajustes ▸ Apariencia ▸ Letra: «Letra en la pantalla de bloqueo»** (interruptor, apagado de fábrica), tras «Efecto de brillo». Al encenderlo sin el permiso «Mostrar sobre otras apps», abre el ajuste de Android para darlo; mientras falte, la descripción lo dice y tocar la fila vuelve a abrirlo.
 - **Ajustes ▸ Apariencia ▸ Letra: «Línea de la letra en la notificación»** (interruptor, apagado de fábrica), tras «Letra en la pantalla de bloqueo». Con la pantalla encendida y una canción con letra sincronizada, la línea que suena ocupa el lugar del artista en la notificación y en los controles del bloqueo; apagado o sin letra sincronizada, todo sigue igual.
 - **Pantalla de letra sobre el bloqueo** (`lockscreen/LockScreenLyricsActivity.kt`): se prepara al apagarse la pantalla si suena música con letra sincronizada; al encenderla se ve sobre el bloqueo: portada atenuada de fondo, título y artista, la línea que suena grande y en blanco con la anterior y las dos siguientes atenuadas, Anterior / Reproducir-Pausar / Siguiente y «Desbloquear». Se cierra sola al desbloquear el móvil. Si la canción siguiente no tiene letra sincronizada: «Esta canción no tiene letra sincronizada».
+
+## Anexo 2026-12-21: Ajustes ▸ Nube y Biblioteca ▸ Nube rediseñadas — orden del dueño (no se quitó ni se ocultó nada)
+
+Petición del dueño: «que todo el apartado de importación por nube sea estético y pro al estilo de Aura, no quiero nada básico».
+Mismas funciones, mismos textos y mismas acciones (mismos códigos `UI.CLOUD.*` / `UI.CLOUDLIB.*`); cambia cómo se dibujan.
+
+- **Ajustes ▸ Nube** (`CloudAccountsScreen.kt`): arriba, una tarjeta de portada con el degradado de Aura (turquesa → azul →
+  violeta), el disco con la nube, **«Tu música en la nube»**, el texto de siempre («Conecta tu OneDrive o tu Dropbox… nunca
+  sube, cambia ni borra nada») y tres etiquetas: **«Sin descargar» · «Suena al instante» · «Solo lectura»**. Los avisos
+  («no disponible», «Comprobando tus cuentas…», «Algo falló» + **Reintentar**) van en su propia tarjeta.
+- **«Cuentas»**: una tarjeta por servicio (OneDrive, Dropbox) con su nombre y su estado en una etiqueta de color
+  («Sin conectar», «Conectado» en verde, «No se pudo comprobar ahora», «Vuelve a conectar…» en rojo). Sin cuenta: la nota de
+  permisos de siempre y el botón degradado **«Conectar OneDrive / Dropbox»**. Conectada: la fila **«Elegir carpetas de
+  música»** con «Ninguna carpeta elegida» / «Carpetas elegidas: N» (antes era una fila aparte en un segundo grupo; ahora va
+  dentro de la tarjeta de su cuenta) y **«Desconectar»**. Permiso caducado: **Conectar** + **Desconectar**.
+- **Inicio de sesión** («Preparando…» + Cancelar, «Inicia sesión en la pestaña…» + **Abrir de nuevo** + Cancelar,
+  «Comprobando la cuenta…», «… conectado.», los avisos de fallo + Reintentar): los mismos, en una tarjeta.
+- **«Tu biblioteca en la nube»** (sustituye a la fila «Actualizar música de la nube», mismo índice y mismo código
+  `UI.CLOUD.INDEX_NOW`): **Canciones · Álbumes · Artistas · En tu nube** (lo que ocupa en la nube), el progreso en vivo de la
+  importación («Buscando tu música… N carpetas · N canciones», «Leyendo títulos y portadas: N de M» con barra, «Guardando tu
+  biblioteca…»), el resultado de siempre («N canciones en tu nube», «Algunas carpetas no se pudieron leer…», «Algo falló») o,
+  antes de la primera vez, «Importar no descarga nada…»; el botón **«Importar biblioteca»** (la primera vez) o **«Actualizar
+  música de la nube»**, y el nuevo **«Ver en Biblioteca»** (`UI.CLOUD.OPEN_LIBRARY`, abre Biblioteca ▸ Nube).
+- **Diálogo «Elegir carpetas de música»**: igual, con el icono de la nube junto a dónde estás y el de carpeta en cada fila.
+- **Biblioteca ▸ Nube** (`AuraCloudLibraryScreen.kt`): las dos tarjetas de arriba («Sincronizar» y «Nube (OneDrive y Dropbox)»)
+  pasan a ser UNA tarjeta con el degradado de Aura: los cuatro números, el estado o el progreso en vivo, el botón degradado
+  **«Sincronizar»** (solo con carpetas elegidas, como antes) y **«Nube (OneDrive y Dropbox)»** (abre Ajustes ▸ Nube, como
+  antes). Las canciones y los álbumes de la nube muestran ahora su portada (la que lleva el archivo, o la `cover.jpg` /
+  `folder.jpg` de su carpeta).

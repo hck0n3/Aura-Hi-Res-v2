@@ -2387,7 +2387,8 @@ Sale al tocar «Descargando» o «Eliminar descarga» en cualquier menú, cabece
 | `UI.CLOUD.FOLDERS_TOGGLE` | Marcar o desmarcar una carpeta (o «Esta carpeta» / «Toda la nube») |
 | `UI.CLOUD.FOLDERS_SAVE` | «Guardar» en «Elegir carpetas de música» (guarda y busca la música) |
 | `UI.CLOUD.FOLDERS_CANCEL` | «Cancelar» o cerrar «Elegir carpetas de música» |
-| `UI.CLOUD.INDEX_NOW` | «Actualizar música de la nube» |
+| `UI.CLOUD.INDEX_NOW` | «Importar biblioteca» (la primera vez) o «Actualizar música de la nube» (dueño 2026-12-21: mismo índice) |
+| `UI.CLOUD.OPEN_LIBRARY` | «Ver en Biblioteca» en la tarjeta «Tu biblioteca en la nube» de Ajustes ▸ Nube (abre Biblioteca ▸ Nube) |
 | `UI.CLOUDLIB.SYNC` | Biblioteca ▸ Nube (fila 1212): tarjeta «Sincronizar» (busca la música de las carpetas elegidas) |
 | `UI.CLOUDLIB.PULL_SYNC` | Biblioteca ▸ Nube: tirar de la lista hacia abajo para sincronizar |
 | `UI.CLOUDLIB.SETTINGS` | Biblioteca ▸ Nube: tarjeta «Nube (OneDrive y Dropbox)» o el botón del estado vacío (abre Ajustes ▸ Nube) |
