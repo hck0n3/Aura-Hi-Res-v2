@@ -81,6 +81,8 @@ import iad1tya.echo.music.podcast.toMediaMetadata
 import iad1tya.echo.music.ui.component.DefaultDialog
 import iad1tya.echo.music.ui.component.ListDialog
 import iad1tya.echo.music.ui.newui.AuraCoverCard
+import iad1tya.echo.music.ui.newui.AuraGlassRowMinHeight
+import iad1tya.echo.music.ui.newui.auraMenuRowLabel
 import iad1tya.echo.music.ui.newui.AuraDefaultOverflow
 import iad1tya.echo.music.ui.newui.AuraIconButton
 import iad1tya.echo.music.ui.newui.AuraIconGlyph
@@ -528,21 +530,37 @@ private fun PremiumPodcastScreen(
             val regions = (listOf("us" to "Estados Unidos") +
                 CountryCodeToName.toList().map { it.first.lowercase() to it.second })
                 .distinctBy { it.first }
-            items(regions, key = { it.first }) { (code, name) ->
-                Text(
-                    text = name,
+            // Owner 2026-12-21: «los menús de podcast tienen que tener el mismo estilo de Aura»: the rows of the floating menus' glass
+            // slab (auraGlassSegment, as the player's artist chooser), the region in use ticked.
+            itemsIndexed(regions, key = { _, it -> it.first }) { index, (code, name) ->
+                val selected = code == region
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
+                        .padding(horizontal = 20.dp)
                         .fillMaxWidth()
+                        .auraGlassSegment(first = index == 0, last = index == regions.lastIndex)
+                        .heightIn(min = AuraGlassRowMinHeight)
                         .clickable {
                             ActionLog.tap(ActionId.PODCAST_REGION_PICK)
                             viewModel.setRegion(code)
                             onShowRegionDialog(false)
                         }
-                        .padding(horizontal = 24.dp, vertical = 12.dp),
-                    style = AuraType.RowTitle,
-                    color = if (code == region) AuraPalette.Teal else AuraPalette.OnGround,
-                    fontWeight = if (code == region) FontWeight.Bold else FontWeight.Normal,
-                )
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        text = name,
+                        style = auraMenuRowLabel(),
+                        color = if (selected) AuraPalette.Teal else AuraPalette.OnGround,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                        maxLines = 1,
+                        overflow = AuraDefaultOverflow,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (selected) {
+                        AuraIconGlyph(icon = AuraIcons.Check, contentDescription = null, size = 18.dp, tint = AuraPalette.Teal)
+                    }
+                }
             }
             item {
                 TextButton(
