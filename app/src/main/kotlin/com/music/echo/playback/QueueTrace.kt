@@ -103,6 +103,12 @@ internal object QueueTrace {
         return line
     }
 
+    /** Row 1905: notes a try while browsing ([iad1tya.echo.music.reco.BrowseBurst]) for the summary. */
+    @Synchronized
+    fun noteBrowse() {
+        tally.merge("browse", 1, Int::plus)
+    }
+
     /** Notes a style change of the queue (the gate's lane or faith moved) for the summary. */
     @Synchronized
     fun noteStyleChange() {
@@ -122,5 +128,5 @@ internal object QueueTrace {
     private fun summary(): String =
         "songs=$played aura=${n("auraHeard")}/${n("auraSkip")} yt=${n("ytHeard")}/${n("ytSkip")} " +
             "lib=${n("libHeard")}/${n("libSkip")} user=${n("userHeard")}/${n("userSkip")} songRepeat=${n("songRepeat")} artistRepeat=${n("artistRepeat")} " +
-            "styleChange=${n("styleChange")}"
+            "styleChange=${n("styleChange")} browse=${n("browse")}"
 }

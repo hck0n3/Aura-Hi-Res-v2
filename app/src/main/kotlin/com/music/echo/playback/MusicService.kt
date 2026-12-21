@@ -15767,6 +15767,11 @@ class MusicService :
             musicRequestQueue = iad1tya.echo.music.reco.QuickSkipLog.isMusicRequestContext(radioOriginContextId),
         )
         if (!iad1tya.echo.music.reco.QuickSkipLog.isUserQuickSkip(facts)) return
+        // Row 1905: a try while browsing counts at half weight in this long-term log (every second one).
+        val burstBefore = listenLearning.burst.streakBefore(old.mediaId)
+        if (iad1tya.echo.music.reco.BrowseBurst.kindOf(burstBefore, userSkip = true, natural = false, heardMs = oldPosition.positionMs) ==
+            iad1tya.echo.music.reco.BrowseBurst.Kind.BURST_SKIP && !iad1tya.echo.music.reco.BrowseBurst.keepsHalf(burstBefore)
+        ) return
         val artist = m.artists.firstOrNull()
         val entry = iad1tya.echo.music.reco.QuickSkipLog.Entry(
             songId = old.mediaId,
