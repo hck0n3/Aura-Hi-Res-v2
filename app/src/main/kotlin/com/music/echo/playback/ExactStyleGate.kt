@@ -1120,12 +1120,19 @@ internal suspend fun MusicService.exactStyleFilter(
     val countLane = lane.copy(familyFromSeed = true)
     // Review D1: under a chip or a mood every song the faith lets through counts (nothing proves a style there).
     // A heard song never counts (row 650/655); the first clause is the plain count, the second adds only what those two reviews add.
-    fun exactCount(): Int = judged.indices.count { i ->
-        all[i].mediaId !in heardInBatch && ContextLane.tier(lane, judged[i].candidate) == 0 ||
-            all[i].mediaId !in heardInBatch &&
-                // Owner 2026-12-16 (row 309): a song proven only by its language does not count when the seed's family is known, so the
-                // seed's own fill runs (within its usual page limits); with a family only the batch voted for it counts as before (M8).
-                ContextLane.tier(countLane, judged[i].candidate.copy(languageOnly = judged[i].candidate.languageOnly && lane.familyFromSeed)).let { if (styleFree) it != null else it == 0 }
+    // Owner 2026-12-20 (log: one Christian merengue playlist brought 22 songs of one artist and the per-artist cap left 2): an
+    // artist outside the context counts at most [ArtistSpacing.MAX_PER_ARTIST] times, so the fill goes on for variety.
+    fun exactCount(): Int {
+        val perArtist = HashMap<String, Int>()
+        return judged.indices.count { i ->
+            (all[i].mediaId !in heardInBatch && ContextLane.tier(lane, judged[i].candidate) == 0 ||
+                all[i].mediaId !in heardInBatch &&
+                    // Owner 2026-12-16 (row 309): a song proven only by its language does not count when the seed's family is known, so the
+                    // seed's own fill runs (within its usual page limits); with a family only the batch voted for it counts as before (M8).
+                    ContextLane.tier(countLane, judged[i].candidate.copy(languageOnly = judged[i].candidate.languageOnly && lane.familyFromSeed)).let { if (styleFree) it != null else it == 0 }) &&
+                (ownSong(all[i]) || all[i].trackText().primary?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+                    ?.let { a -> perArtist.merge(a, 1, Int::plus)!! <= ArtistSpacing.MAX_PER_ARTIST } ?: true)
+        }
     }
     // Row 503: a Christian context may still SEARCH at the relaxed levels (it asks for Christian songs, never for
     // anything else), so the faith gate never starves the queue.
