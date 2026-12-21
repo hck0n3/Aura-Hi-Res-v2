@@ -11,8 +11,8 @@ Sobre la 2.0.78. Se instala encima, sin desinstalar nada, y conserva tus datos y
 - 5. **Mejorar lista:** respeta tu «es cristiana / no es cristiana», solo sugiere canciones que seguro encajan y no mezcla idiomas.
 - 6. **Volumen parejo:** las canciones que suenan bajito suben al nivel de las demás, aunque Volumen seguro esté apagado.
 - 7. **Letras:** SimpMusic es ahora el primer proveedor; los demás van detrás, del mejor al peor.
-- 8. **Discografías en vivo:** las canciones de un álbum en vivo ya no se cambian por la versión de estudio.
-- 9. **Novedades:** cuenta atrás en «Próximamente», un punto en la pestaña con estrenos nuevos, colaboraciones de tus artistas, y el aviso de estrenos abre Novedades.
+- 8. **Discografías completas:** los artistas muestran todos sus sencillos y álbumes de Apple Music, en su orden, y los discos en vivo van en su sección «En vivo», sin repetirse ni cambiarse por la versión de estudio.
+- 9. **Novedades:** cuenta atrás en «Próximamente», un punto en la pestaña con estrenos nuevos, el aviso de estrenos abre Novedades, y salen las colaboraciones de tus artistas (también con «feat.» o Spotify conectado).
 - 10. **Guardar al estrenarse:** te avisa cuando el disco ya está en tu Biblioteca; un sencillo o EP abre su álbum.
 - 11. **Descargas más rápidas:** cada canción o vídeo se baja por 3 conexiones a la vez, y lo que ya escuchaste entero no se vuelve a bajar (también al exportar a MP3 o vídeo y al hacer tonos).
 - 12. **Nube sin descargar:** importar tu música de la nube solo lee títulos y portadas; entra toda de una vez, con portadas y una pantalla de Nube nueva.
@@ -24,6 +24,7 @@ Sobre la 2.0.78. Se instala encima, sin desinstalar nada, y conserva tus datos y
 - 18. **Portadas nítidas en Inicio:** «Destacados para ti» se ve en máxima calidad.
 - 19. **Arreglos:** álbumes que se quedaban en «Reintentar» ya abren, Estadísticas ya no se cierra sin portada, y en «Suscribirme» tocar un artista lo abre y Aura reconoce al que ya sigues con otro nombre.
 - 20. **«¿Sigues escuchando?» en la pantalla de bloqueo:** el aviso también se ve con el móvil bloqueado.
+- 21. **Reproductor y librerías al día:** Aura usa las versiones más nuevas del reproductor y de los extractores de respaldo, para que las canciones carguen de forma más fiable.
 
 ## Beta 2
 
