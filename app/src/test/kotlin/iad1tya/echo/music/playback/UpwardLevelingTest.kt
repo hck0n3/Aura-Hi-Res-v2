@@ -13,7 +13,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Owner 2026-12-21: with «Volumen seguro» off, quiet songs are raised to the loud ones and loud songs are never touched.
+ * Registry row 1760 (owner 2026-12-21): with «Volumen seguro» off, quiet songs are raised to the loud ones and loud songs are never touched.
  */
 class UpwardLevelingTest {
     private val root: File by lazy {
