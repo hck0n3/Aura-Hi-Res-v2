@@ -88,11 +88,13 @@ internal fun TvNovedadesScreen(
 
     // Row 675: the visit ends only once this entry is off the back stack (an album opened on top is not leaving).
     val visitEntryId = (LocalLifecycleOwner.current as? NavBackStackEntry)?.id
+    // Owner 2026-12-21: the Novedades tab's dot (NovedadesDot) — on screen, nothing here is news any more.
     DisposableEffect(Unit) {
-        // Owner 2026-12-21: the Novedades tab's dot (NovedadesDot) — on screen, nothing here is news any more.
         iad1tya.echo.music.releaseradar.NovedadesDot.markVisited(context)
+        onDispose { iad1tya.echo.music.releaseradar.NovedadesDot.markVisited(context) }
+    }
+    DisposableEffect(Unit) {
         onDispose {
-            iad1tya.echo.music.releaseradar.NovedadesDot.markVisited(context)
             if (novedadesVisitEnds(visitEntryId, navController.currentBackStack.value.map { it.id })) viewModel.endRadarVisit()
         }
     }

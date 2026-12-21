@@ -200,11 +200,13 @@ fun AuraNovedadesScreen(
     // returns exactly where it was): opening an album on top is not leaving — the visit ends only once this entry is off the
     // back stack (Back from Novedades, another tab), so a release heard from its album page is retired on the NEXT visit.
     val visitEntryId = (LocalLifecycleOwner.current as? NavBackStackEntry)?.id
+    // Owner 2026-12-21: on screen, what the radar holds is no longer news for the tab's dot (entry and exit).
     DisposableEffect(Unit) {
-        // Owner 2026-12-21: on screen, what the radar holds is no longer news for the tab's dot (entry and exit).
         iad1tya.echo.music.releaseradar.NovedadesDot.markVisited(context)
+        onDispose { iad1tya.echo.music.releaseradar.NovedadesDot.markVisited(context) }
+    }
+    DisposableEffect(Unit) {
         onDispose {
-            iad1tya.echo.music.releaseradar.NovedadesDot.markVisited(context)
             if (novedadesVisitEnds(visitEntryId, navController.currentBackStack.value.map { it.id })) viewModel.endRadarVisit()
         }
     }
