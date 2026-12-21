@@ -4,6 +4,9 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Owner 2026-12-21: «Letra en la pantalla de bloqueo» opens its page as the screen goes off; Android 10+ lets an app
+         open a page from the background only with «Mostrar sobre otras apps». Asked only when the user turns the switch on. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <!-- Registry row 864 (targetSdk 37, Android 17): traffic to a LAN address needs this runtime permission. Used by the
@@ -91,6 +94,15 @@
         <uses-library
             android:name="org.apache.http.legacy"
             android:required="false" />
+
+        <activity
+            android:name=".lockscreen.LockScreenLyricsActivity"
+            android:exported="false"
+            android:theme="@style/Theme.echomusic"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:taskAffinity=""
+            android:showWhenLocked="true" />
 
         <activity
             android:name=".ui.screens.CrashActivity"

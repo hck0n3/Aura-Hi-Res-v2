@@ -78,7 +78,8 @@ fun AccountsScreen(
 
     // ── YouTube Music session ──
     val (innerTubeCookie, onInnerTubeCookieChange) = rememberPreference(InnerTubeCookieKey, "")
-    val ytLoggedIn = remember(innerTubeCookie) { "SAPISID" in parseCookieString(innerTubeCookie) }
+    // Guest mode never uses an account (YouTube.signedOutOnly), so it never reads as signed in here either (owner 2026-12-21).
+    val ytLoggedIn = remember(innerTubeCookie) { !iad1tya.echo.music.utils.GuestProfile.active && "SAPISID" in parseCookieString(innerTubeCookie) }
     val (ytNamePref) = rememberPreference(AccountNameKey, "")
     val (ytEmail) = rememberPreference(AccountEmailKey, "")
     val (ytHandle) = rememberPreference(AccountChannelHandleKey, "")

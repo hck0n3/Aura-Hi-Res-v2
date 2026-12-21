@@ -72,6 +72,13 @@ object RcRequests {
      * answers 405 to any write), without the VFS cache (media3's cache keeps the bytes), without directory pages or zip
      * downloads: only a file whose path is known can be fetched, with Range requests. Params read in cmd/serve/rc.go and
      * cmd/serve/http/http.go of v1.76.0 (flat names, as `rclone rc serve/start` takes them).
+     *
+     * `_config.BufferSize = 0` (owner 2026-12-21, «no quiero que la descargue»): rclone's default `--buffer-size` (16 MiB,
+     * fs/config.go) makes every file the serve opens read up to 16 MiB AHEAD from the cloud (vfs/read.go `WithBuffer`,
+     * fs/accounting/accounting.go: a whole file below that size) — for a tag read of a few KB, most of the song. With 0 no
+     * read-ahead buffer is made and the cloud is read only as fast as the app reads (media3 keeps its own buffer while
+     * playing). `_config` is taken by every rc call (fs/rc/jobs/job.go `rc.AddConfig`) and serve/start copies it into the
+     * server's context (cmd/serve/rc.go `fs.CopyConfig`), so it holds for every request of that serve.
      */
     fun serveStart(remote: String, port: Int, user: String, pass: String) = RcCall(
         "serve/start",
@@ -84,7 +91,8 @@ object RcRequests {
             .put("read_only", true)
             .put("vfs_cache_mode", "off")
             .put("disable_zip", true)
-            .put("disable_dir_list", true),
+            .put("disable_dir_list", true)
+            .put("_config", JSONObject().put("BufferSize", "0")),
     )
 
     /**

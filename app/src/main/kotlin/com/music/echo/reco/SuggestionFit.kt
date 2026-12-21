@@ -42,6 +42,8 @@ object SuggestionFit {
         val seedSecular: Map<String, Boolean> = emptyMap(),
         val itunesArtistGenres: Map<String, String> = emptyMap(),
         val musicBrainzFaith: Map<String, Boolean> = emptyMap(),
+        /** Row 1725: the user's own «Es cristiana» / «No es cristiana» per artist ([UserFaith]); it outranks every other source. */
+        val userFaith: Map<String, Boolean> = emptyMap(),
     )
 
     /** Row 1410 — everything stored about the artists, one read each (disk only, no network). Off the main thread. */
@@ -55,11 +57,15 @@ object SuggestionFit {
         seedSecular = runCatching { SeedArtistStudy.secularSnapshot(context) }.getOrDefault(emptyMap()),
         itunesArtistGenres = runCatching { GenreCache.artistSnapshot(context) }.getOrDefault(emptyMap()),
         musicBrainzFaith = runCatching { ListenBrainzSimilar.faithSnapshot(context) }.getOrDefault(emptyMap()),
+        userFaith = runCatching { UserFaith.snapshot(context) }.getOrDefault(emptyMap()),
     )
 
     /** Owner 2026-12-17: [artist]'s faith as the smart queue votes it ([ArtistFaith.of]); null unknown or in conflict. Pure. */
     fun artistFaith(knowledge: Knowledge, genres: Map<String, String>, artist: String?): Boolean? = ArtistFaith.of(
-        ArtistFaith.Sources(genres, knowledge.itunesArtistGenres, knowledge.seedChristian, knowledge.seedSecular, knowledge.musicBrainzFaith),
+        ArtistFaith.Sources(
+            genres, knowledge.itunesArtistGenres, knowledge.seedChristian, knowledge.seedSecular, knowledge.musicBrainzFaith,
+            user = knowledge.userFaith,
+        ),
         knowledge.christianTags,
         artist,
     )
@@ -283,6 +289,16 @@ object SuggestionFit {
         return words ?: ArtistLanguageMemory.languageOf(knowledge.languages, seed.primary)
     }
 
+    /**
+     * Owner 2026-12-21: a song's language when it is sure — two or more words of its title, or (its words saying none) its artist's
+     * learned language; a single title word says nothing. Pure.
+     */
+    private fun sureLanguageOf(knowledge: Knowledge, e: Entry): String? {
+        val title = e.title.replace(TITLE_CREDIT_PAREN, " ").replace(TITLE_CREDIT_BRACKET, " ")
+        val lang = TitleLanguage.detect(title) ?: return ArtistLanguageMemory.languageOf(knowledge.languages, e.primary)
+        return lang.takeIf { title.split(Regex("\\s+")).count { w -> w.isNotBlank() && TitleLanguage.detect(w) == lang } >= 2 }
+    }
+
     /** Row 1436: the same credits [TitleLanguage.detect] strips before reading a title. */
     private val TITLE_CREDIT_PAREN = Regex("\\((?:feat|ft|with|con)[^)]*\\)", RegexOption.IGNORE_CASE)
     private val TITLE_CREDIT_BRACKET = Regex("\\[(?:feat|ft|with|con)[^]]*]", RegexOption.IGNORE_CASE)
@@ -338,6 +354,12 @@ object SuggestionFit {
             ),
         )
         if (verdict == StyleContinuity.Verdict.OFF) return StyleContinuity.Verdict.OFF
+        // Owner 2026-12-21: a song whose own words say the list's style is still off in a KNOWN other language (the target's style
+        // check returns before its language one); an unknown language says nothing.
+        // A language read from one title word is not enough to judge it (row 1430, «Salsa dos» reads as Portuguese).
+        val language = profile.target.language
+        val sureLanguage = sureLanguageOf(profile.knowledge, candidate)
+        if (language != null && sureLanguage != null && sureLanguage != language) return StyleContinuity.Verdict.OFF
         // Without a style or a language the target's MATCH says nothing (only its era was checked).
         val readsStyleOrLanguage = !profile.target.styles.isNullOrEmpty() || profile.target.language != null
         var result = when {
@@ -347,9 +369,12 @@ object SuggestionFit {
         }
         // Faith: only a candidate KNOWN not to be Christian is held back from a Christian list.
         if (profile.target.christian && artist != null) {
-            val lane = GenreLane.laneOfTrack(profile.genres, candidate.primary, candidate.title, candidate.album)
             // Owner 2026-12-17: not when another strong source calls the artist Christian (a conflict is unknown, never dropped).
-            if (lane != null && lane != GenreLane.CHRISTIAN && artistFaith(profile.knowledge, profile.genres, candidate.primary) == false) {
+            // The smart queue's rule (`faithMismatchIds`): an artist voted secular is off unless the song's own words are Christian,
+            // also when no iTunes genre is known of it (MusicBrainz, the seed study or the user's «No es cristiana» said it).
+            if (artistFaith(profile.knowledge, profile.genres, candidate.primary) == false &&
+                GenreLane.laneOf(candidate.title, candidate.album) != GenreLane.CHRISTIAN
+            ) {
                 return StyleContinuity.Verdict.OFF
             }
             // Ranked first only on the song's own words or what is proven of its artist, never its name (row 41).
@@ -367,6 +392,18 @@ object SuggestionFit {
     private fun outsideEra(profile: Profile, candidate: Entry): Boolean {
         val era = profile.target.era ?: return false
         return candidate.year?.let { it !in era } == true
+    }
+
+    /**
+     * Owner 2026-12-21 (chose «Solo las que encajan seguro»): [candidate] is KNOWN to fit — MATCH, and in a Christian list also one of
+     * its artists, Christian in its own words or by a proven-Christian artist (a style or a language alone says nothing of the faith).
+     * What the backfills of «Mejorar lista» take, since those songs have no relation to the list. Pure.
+     */
+    fun surelyFits(profile: Profile, candidate: Entry): Boolean {
+        if (verdictOf(profile, candidate) != StyleContinuity.Verdict.MATCH) return false
+        if (!profile.target.christian) return true
+        return candidate.artists.any { it.trim().lowercase() in profile.ownArtists } ||
+            GenreLane.laneOf(candidate.title, candidate.album) == GenreLane.CHRISTIAN || provenChristian(profile, candidate)
     }
 
     /** True unless [candidate] plainly does not belong to what [profile] reads. Pure. */

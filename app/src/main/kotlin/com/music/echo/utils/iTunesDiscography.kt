@@ -155,6 +155,16 @@ object iTunesDiscography {
      * a non-2xx status — its 403 to a burst —, an answer without `results`), so a caller never keeps «no albums» from a throttle.
      */
     internal suspend fun fetchAlbumMetaOrNull(artistName: String, country: String = "us"): List<ItunesAlbumHit>? =
+        fetchAlbumMetaWithGuestsOrNull(artistName, country)?.first
+
+    /**
+     * Owner 2026-12-21 («colaboraciones de tus artistas»): [fetchAlbumMetaOrNull]'s own albums (first, unchanged) and, from the SAME
+     * answer, the releases where [artistName] is a guest in a joint credit («X & Juan Luis Guerra», [coCredited] but not [creditedTo]).
+     */
+    internal suspend fun fetchAlbumMetaWithGuestsOrNull(
+        artistName: String,
+        country: String = "us",
+    ): Pair<List<ItunesAlbumHit>, List<ItunesAlbumHit>>? =
         runCatching {
             val response = client.get("https://itunes.apple.com/search") {
                 parameter("term", artistName)
@@ -172,7 +182,6 @@ object iTunesDiscography {
                     val o = el.jsonObject
                     val resultArtist = o["artistName"]?.jsonPrimitive?.contentOrNull ?: ""
                     val title = o["collectionName"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
-                    if (!creditedTo(resultArtist, artistName)) return@mapNotNull null
                     ItunesAlbumHit(
                         title = title,
                         trackCount = o["trackCount"]?.jsonPrimitive?.intOrNull ?: 0,
@@ -183,9 +192,13 @@ object iTunesDiscography {
                         artwork = o["artworkUrl100"]?.jsonPrimitive?.contentOrNull,
                     )
                 }
-            filterHomonyms(hits)
+            val own = hits.filter { creditedTo(it.artistName.orEmpty(), artistName) }
+            filterHomonyms(own) to hits.filter { hit ->
+                val credit = hit.artistName.orEmpty()
+                !creditedTo(credit, artistName) && coCredited(credit, artistName)
+            }
         }.onFailure {
-            Timber.w("iTunes discography meta fetch failed (%s): %s", country, it.javaClass.simpleName)
+            Timber.w("iTunes discography meta fetch failed (%s): %s", country, privacySafeSummary(it))
         }.getOrNull()
 
     /**

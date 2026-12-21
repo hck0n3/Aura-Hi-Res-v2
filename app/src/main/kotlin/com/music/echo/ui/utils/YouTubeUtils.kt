@@ -8,6 +8,10 @@ const val COVER_LIST_BUCKET = 544
 /** Canonical player cover size. Cache audit H2 (HALLAZGO-037). */
 const val COVER_PLAYER_BUCKET = 1200
 
+// Owner 2026-12-21 (fluidity): compiled once, not on every cover of every list row (resize runs in composition, once per item and redraw).
+private val GOOGLE_LH_URL = "https://lh\\d\\.googleusercontent\\.com/.*".toRegex()
+internal val YTIMG_THUMBNAIL_NAME = Regex("(default|mqdefault|hqdefault|sddefault|maxresdefault)\\.(jpg|webp)")
+
 /**
  * Cache audit H2 (HALLAZGO-037): every distinct size in a googleusercontent URL is a distinct
  * Coil disk-cache entry, and covers were requested in up to 6 sizes — one cover could be
@@ -50,7 +54,7 @@ fun String.resizePlayerCover(px: Int): String {
     if (contains("googleusercontent.com")) {
         val base = when {
             contains("=w") -> split("=w")[0]
-            "https://lh\\d\\.googleusercontent\\.com/.*".toRegex().matches(this) -> split("=")[0]
+            GOOGLE_LH_URL.matches(this) -> split("=")[0]
             else -> return resize(px, px)
         }
         return "$base=w$px-h$px-p-l95-rj"
@@ -73,7 +77,7 @@ fun String.resize(
         // videos (404 / gray placeholder), which left the player cover and background BLACK when playing a
         // video's audio. hqdefault.jpg exists for every video, so the thumbnail always shows.
         return this.replace(
-            Regex("(default|mqdefault|hqdefault|sddefault|maxresdefault)\\.(jpg|webp)"),
+            YTIMG_THUMBNAIL_NAME,
             "hqdefault.$2",
         )
     }
@@ -98,7 +102,7 @@ fun String.resize(
     }
 
 
-    "https://lh\\d\\.googleusercontent\\.com/.*".toRegex().matchEntire(this)?.let {
+    GOOGLE_LH_URL.matchEntire(this)?.let {
         val lean = iad1tya.echo.music.utils.LeanMode.isOn()
         val w = canonicalCoverSize(width ?: 0, lean)
         val h = canonicalCoverSize(height ?: width ?: 0, lean)

@@ -51,6 +51,16 @@ object NotificationTapIntents {
         setOf(ROUTE_UPDATE, ROUTE_RELEASE_RADAR, ROUTE_SPOTIFY_IMPORT, ROUTE_LIBRARY, ROUTE_STATS)
 
     /**
+     * Owner 2026-12-21: «Guardar al estrenarse» says when it saved an album, and the tap opens THAT album. An album route is allowed
+     * only in the shape a YouTube Music browse id has (letters, digits, `_` and `-`): a forged intent can open an album page, no more.
+     */
+    private val ALBUM_ROUTE = Regex("album/[A-Za-z0-9_-]{1,64}")
+
+    fun albumRoute(browseId: String): String = "album/$browseId"
+
+    fun isAllowed(route: String?): Boolean = route != null && (route in ALLOWED_ROUTES || ALBUM_ROUTE.matches(route))
+
+    /**
      * A PendingIntent that opens [route] inside the app.
      *
      * [requestCode] must differ per notification id: two PendingIntents that compare equal share one

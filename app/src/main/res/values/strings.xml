@@ -870,6 +870,23 @@
     <string name="cloud_library_title">Cloud</string>
     <string name="cloud_library_setup">Connect your OneDrive or Dropbox and choose your music folders to see your cloud music here.</string>
     <string name="cloud_library_empty">No songs from your cloud yet. Tap Sync to look for them in your folders.</string>
+    <string name="cloud_hero_title">Your music in the cloud</string>
+    <string name="cloud_chip_no_download">Nothing downloaded</string>
+    <string name="cloud_chip_streaming">Plays instantly</string>
+    <string name="cloud_chip_read_only">Read only</string>
+    <string name="cloud_accounts_header">Accounts</string>
+    <string name="cloud_not_connected">Not connected</string>
+    <string name="cloud_library_header">Your cloud library</string>
+    <string name="cloud_stat_songs">Songs</string>
+    <string name="cloud_stat_albums">Albums</string>
+    <string name="cloud_stat_artists">Artists</string>
+    <string name="cloud_stat_size">In your cloud</string>
+    <string name="cloud_import_now">Import library</string>
+    <string name="cloud_open_library">Open in Library</string>
+    <string name="cloud_import_listing">Finding your music… %1$d folders · %2$d songs</string>
+    <string name="cloud_import_reading">Reading titles and covers: %1$d of %2$d</string>
+    <string name="cloud_import_saving">Saving your library…</string>
+    <string name="cloud_import_no_download">Importing downloads nothing: only titles and covers are read. Each song streams the moment you play it.</string>
     <string name="artist_source_phone">On your phone</string>
     <string name="artist_source_cloud">In your cloud</string>
     <string name="artist_live_albums">Live albums</string>
@@ -1218,6 +1235,7 @@
     <string name="smart_mix_none">No suggestions right now; shuffling your playlist</string>
     <string name="smart_mix_too_few">Too few songs left to hear for suggestions; shuffling your playlist</string>
     <string name="smart_mix_started">Smart mix: your list shuffled with new songs that fit it. Suggestions are marked in the queue.</string>
+    <string name="smart_mix_all_heard">Smart mix: you have heard the whole playlist, so new songs that fit it are playing. They are marked in the queue.</string>
     <!-- Owner 2026-12-16, design B: the first tap on «Shuffle» compares the two modes once (registry 1391). -->
     <string name="smart_mix_intro_title">What changes from shuffle?</string>
     <plurals name="smart_mix_intro_shuffle">
@@ -1244,6 +1262,9 @@
     <string name="release_alert_title_one">New from %1$s</string>
     <string name="release_alert_title_two">New from %1$s and %2$s</string>
     <string name="release_alert_title_more">New from %1$s and %2$d more</string>
+    <string name="release_saved_title_one">«%1$s» is in your Library</string>
+    <string name="release_saved_body_one">Out now · %1$s · saved on release</string>
+    <string name="release_saved_title_more">%1$d releases you saved are in your Library</string>
     <string name="weekly_summary_setting_title">Weekly summary</string>
     <string name="weekly_summary_setting_desc">One notice on Sunday evening with your hours of music and your top artists of the week. Aura needs to be allowed to send notifications.</string>
     <string name="weekly_summary_title">Your week in Aura</string>

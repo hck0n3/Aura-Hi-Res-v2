@@ -40,6 +40,9 @@ class CloudRepository @Inject constructor(
     /** Row 891: remote name -> the music folders the user chose there. */
     suspend fun chosenFolders(): Map<String, List<String>> = CloudLibraryStore.read(context).folders
 
+    /** Owner 2026-12-21: the cloud library's numbers for the cloud pages, from the index on disk (no network). */
+    suspend fun libraryStats(): CloudLibraryStats = CloudLibraryStats.of(CloudLibraryStore.read(context))
+
     /** Row 891: replaces the music folders of [provider]; nothing is indexed here ([CloudLibraryIndexer] does). */
     suspend fun saveFolders(provider: CloudProvider, folders: List<String>) {
         CloudLibraryStore.update(context) { it.copy(folders = it.folders + (provider.remoteName to folders)) }

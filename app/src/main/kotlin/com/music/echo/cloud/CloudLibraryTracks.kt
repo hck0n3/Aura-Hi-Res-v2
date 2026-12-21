@@ -33,12 +33,27 @@ data class CloudTrack(
     val mimeType: String,
     val sizeBytes: Long,
     val modTimeMs: Long?,
+    /** The stored cover ([CloudArtStore.uriOf]), null when the file has none. */
+    val thumbnailUrl: String? = null,
 )
 
-data class CloudAlbum(val id: String, val title: String, val year: Int?, val artistIds: List<String>, val songCount: Int, val durationSeconds: Int)
+data class CloudAlbum(
+    val id: String,
+    val title: String,
+    val year: Int?,
+    val artistIds: List<String>,
+    val songCount: Int,
+    val durationSeconds: Int,
+    val thumbnailUrl: String? = null,
+)
 
 object CloudLibraryTracks {
-    fun track(record: CloudFileRecord, rules: LocalArtistSplitRules, unknownArtist: String): CloudTrack {
+    fun track(
+        record: CloudFileRecord,
+        rules: LocalArtistSplitRules,
+        unknownArtist: String,
+        artUri: (String?) -> String? = { null },
+    ): CloudTrack {
         val tags = record.tags
         val artistTag = tags?.artist?.trim()?.takeIf { it.isNotEmpty() && !it.equals("<unknown>", ignoreCase = true) } ?: unknownArtist
         val artists = splitArtistNames(artistTag, rules).ifEmpty { listOf(unknownArtist) }.map { CloudArtistRef(localArtistId(it), it) }
@@ -61,6 +76,7 @@ object CloudLibraryTracks {
             mimeType = CloudAudioFiles.mimeOf(record.fileName) ?: "audio/*",
             sizeBytes = record.size,
             modTimeMs = record.modTimeMs,
+            thumbnailUrl = artUri(record.art),
         )
     }
 
@@ -81,6 +97,7 @@ object CloudLibraryTracks {
                 ),
                 songCount = songs.size,
                 durationSeconds = songs.sumOf { it.durationSeconds },
+                thumbnailUrl = songs.firstNotNullOfOrNull { it.thumbnailUrl },
             )
         }
 

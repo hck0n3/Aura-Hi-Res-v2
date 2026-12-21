@@ -6,6 +6,7 @@ import com.aura.migration.resolver.RecordingMatcher
 import com.aura.migration.resolver.Scorer
 import com.aura.migration.resolver.Similarity
 import com.aura.migration.resolver.TextNormalizer
+import java.text.Normalizer
 import kotlin.math.abs
 
 /**
@@ -32,6 +33,8 @@ object SpotifyTrackMatcher {
 
     private class Scored<T>(
         val item: T,
+        /** Not the other kind of recording, live or studio ([sameKind]): only then may this candidate be taken. */
+        val sameKind: Boolean,
         val candidate: YtmCandidate,
         val score: Float,
         val title: String,
@@ -46,14 +49,104 @@ object SpotifyTrackMatcher {
         val artists = source.artists.filter { artistKey(it).isNotEmpty() }
         if (artists.isEmpty()) return null
 
-        val ranked = candidates.mapNotNull { (item, candidate) -> evaluate(source, title, artists, item, candidate) }
+        // Owner 2026-12-21: every candidate counts for the margin below; only one as live (or studio) as [source] may be taken.
+        val scored = candidates.mapNotNull { (item, candidate) ->
+            val sameKind = sameKind(source.title, source.album, candidate.title, candidate.album)
+            evaluate(source, title, artists, item, candidate.copy(title = alignLive(source.title, source.album, candidate.title, candidate.album)), sameKind)
+        }
             .sortedByDescending { it.score }
+        val ranked = scored.filter { it.sameKind }
         val best = ranked.firstOrNull { RecordingMatcher.accepts(source, it.candidate) } ?: return null
         if (best.score < Scorer.ACCEPT) return null
         // The same recording uploaded twice (album + single) is not ambiguity: either one is the user's song.
-        val runnerUp = ranked.firstOrNull { it !== best && !sameRecording(best, it) }
+        val runnerUp = scored.firstOrNull { it !== best && !sameRecording(best, it) }
         if (runnerUp != null && best.score - runnerUp.score < Scorer.MARGIN) return null
         return best.item
+    }
+
+    /**
+     * Owner 2026-12-21 («si trae de Apple Music los en vivo, que los traiga en vivo a YouTube y no las versiones estudio»): whether the
+     * candidate may be the song as far as live or studio goes. A song is live by its title or its album ([isLiveText], [isLiveAlbum]):
+     * «Tu Fidelidad» on «Noche de Gloria (En Vivo)» is live. The candidate is the other kind only when its album is known and is another
+     * release ([sameRelease]): the studio «Tu Fidelidad» on the album «Tu Fidelidad» is never the live track, nor a live album's take the
+     * studio one. The same release without the live words («Noche de Gloria») or an unknown album: as before (the duration decides).
+     */
+    fun sameKind(title: String, album: String?, candidateTitle: String, candidateAlbum: String?): Boolean {
+        val live = isLiveText(title) || isLiveAlbum(album)
+        val candidateLive = isLiveText(candidateTitle) || isLiveAlbum(candidateAlbum)
+        if (live == candidateLive || sameRelease(album, candidateAlbum)) return true
+        return if (live) candidateAlbum.isNullOrBlank() else album.isNullOrBlank()
+    }
+
+    /**
+     * [candidateTitle] as compared with the song [title] when the song is live by its album only: a generic live part of the candidate's
+     * title («(En Vivo)», «(Live)»), or any when it is on the same release, is not counted against it; and a song whose title says live
+     * («Eres - Live at Wembley») lends that part to the same release's untitled take. Any other pair: as it is (two concerts stay two).
+     */
+    internal fun alignLive(title: String, album: String?, candidateTitle: String, candidateAlbum: String?): String {
+        val marked = isLiveText(title)
+        val candidateMarked = isLiveText(candidateTitle)
+        val release = sameRelease(album, candidateAlbum)
+        return when {
+            !marked && candidateMarked && isLiveAlbum(album) ->
+                livePart(candidateTitle)?.takeIf { release || fold(it) in GENERIC_LIVE }?.let { candidateTitle.replace(it, " ").trim() } ?: candidateTitle
+            marked && !candidateMarked && release && isLiveAlbum(candidateAlbum) -> livePart(title)?.let { "$candidateTitle $it" } ?: candidateTitle
+            else -> candidateTitle
+        }
+    }
+
+    private val BRACKETED = Regex("""[(\[]([^)\]]*)[)\]]""")
+    private val DASH_TAIL = Regex("""\s[-–—]\s([^-–—]*)$""")
+    private val MARKS = Regex("""\p{M}+""")
+    private val NOT_WORD = Regex("""[^\p{L}\p{N}]+""")
+
+    /** A part that says live and nothing else: «En Vivo», «Live», «Ao Vivo», «En Directo», «Directo», «Vivo». */
+    private val GENERIC_LIVE = setOf("en vivo", "live", "ao vivo", "en directo", "directo", "vivo", "en concierto")
+
+    /** Words that say live wherever they stand. */
+    private val LIVE_ANYWHERE = Regex("""(?<![\p{L}\p{N}])(en vivo|ao vivo|en directo|en concierto)(?![\p{L}\p{N}])""")
+
+    /** A bracket or dash part, or a whole album title, that is the live version: «Live», «Live at Wembley», «Live 2019», «Unplugged». */
+    private val LIVE_PART = Regex("""^(?:live|directo|vivo|unplugged|mtv unplugged|live (?:at|from|desde) .+|live \d{4})$""")
+
+    private fun fold(text: String): String =
+        NOT_WORD.replace(MARKS.replace(Normalizer.normalize(text.lowercase(), Normalizer.Form.NFD), ""), " ").trim()
+
+    /** A bracket that starts with it: «(Live in Paris)», «[Vivo]». */
+    private val LIVE_BRACKET = Regex("""^(?:live|vivo|directo)(?: .*)?$""")
+
+    /**
+     * A title that says live: «en vivo» / «ao vivo» / «en directo» / «en concierto» anywhere, a bracket («(En Vivo)», «(Live in Paris)»)
+     * or the last dash part («- Live at Wembley»). Not «Vivo en Ti», «Live Forever», «Artista - Vivo en Ti».
+     */
+    internal fun isLiveText(text: String?): Boolean =
+        !text.isNullOrBlank() && (LIVE_ANYWHERE.containsMatchIn(fold(text)) || livePart(text) != null)
+
+    /** An album that is a live one: by [isLiveText], or its whole title ([LIVE_ALBUM]); not «Live Once», «Live Your Life». */
+    internal fun isLiveAlbum(album: String?): Boolean =
+        !album.isNullOrBlank() && (isLiveText(album) || LIVE_ALBUM.matches(fold(album)))
+
+    /** A whole album title that is a concert: «Live», «Live at Wembley», «Live in Paris», «Live 2019», «MTV Unplugged» (not «Vivo»: a studio name too). */
+    private val LIVE_ALBUM = Regex("""^(?:live|unplugged|mtv unplugged|live (?:at|in|en|from|desde) .+|live \d{4})$""")
+
+    private fun livePart(title: String): String? =
+        BRACKETED.findAll(title).firstOrNull { isLivePart(it.groupValues[1]) || LIVE_BRACKET.matches(fold(it.groupValues[1])) }?.value
+            ?: DASH_TAIL.find(title)?.takeIf { isLivePart(it.groupValues[1]) }?.value?.trim()
+
+    private fun isLivePart(part: String): Boolean = fold(part).let { LIVE_ANYWHERE.containsMatchIn(it) || LIVE_PART.matches(it) }
+
+    /** Two albums that are one release, live words aside: «Noche de Gloria (En Vivo)» and «Noche de Gloria». Unknown: no. */
+    internal fun sameRelease(album: String?, other: String?): Boolean {
+        if (album.isNullOrBlank() || other.isNullOrBlank()) return false
+        val key = releaseKey(album)
+        return key.isNotEmpty() && key == releaseKey(other)
+    }
+
+    private val SINGLE_OR_EP = Regex("""\s+-\s+(?:Single|EP)\s*$""", RegexOption.IGNORE_CASE)
+
+    private fun releaseKey(album: String): String {
+        val bare = album.replace(SINGLE_OR_EP, "").replace(BRACKETED, " ").let { rest -> DASH_TAIL.find(rest)?.takeIf { isLivePart(it.groupValues[1]) }?.let { rest.substring(0, it.range.first) } ?: rest }
+        return fold(bare)
     }
 
     private fun <T> evaluate(
@@ -62,6 +155,7 @@ object SpotifyTrackMatcher {
         artists: List<String>,
         item: T,
         candidate: YtmCandidate,
+        sameKind: Boolean,
     ): Scored<T>? {
         val candidateTitle = TextNormalizer.normalize(candidate.title)
         if (candidateTitle.isEmpty()) return null
@@ -84,7 +178,7 @@ object SpotifyTrackMatcher {
             source.copy(artists = listOf(sourceArtist)),
             candidate.copy(artists = listOf(candidateArtist)),
         )
-        return Scored(item, candidate, score, candidateTitle, artistKey(candidateArtist), candidate.durationMs)
+        return Scored(item, sameKind, candidate, score, candidateTitle, artistKey(candidateArtist), candidate.durationMs)
     }
 
     /**

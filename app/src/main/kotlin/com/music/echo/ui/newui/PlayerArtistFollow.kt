@@ -1,5 +1,6 @@
 package iad1tya.echo.music.ui.newui
 
+import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
@@ -106,8 +107,34 @@ internal object PlayerArtistFollow {
     }
 }
 
+/**
+ * Owner 2026-12-21 (registro31: «parece que no estoy suscrito»): the channel the user confirmed («Sí, es este») for an artist name
+ * the songs carry under another spelling, kept on the phone so every later song of that artist shows «Suscrito» at once.
+ */
+internal object PlayerArtistAlias {
+    private const val PREFS = "player_artist_alias"
+
+    private fun keyOf(name: String): String? = ArtistNameMatching.normalize(name).takeIf { PlayerArtistFollow.canResolveByName(name) }
+
+    fun get(context: Context, name: String): String? =
+        keyOf(name)?.let { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(it, null) }
+
+    fun put(context: Context, name: String, channelId: String) {
+        val key = keyOf(name) ?: return
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(key, channelId).apply()
+    }
+}
+
 /** A channel found by name, waiting for the user's «¿Suscribirte a …?»; only for the song ([songId]) it was found for. */
-internal data class PendingPlayerFollow(val songId: String, val key: String, val channel: PlayerArtistFollow.Candidate)
+internal data class PendingPlayerFollow(
+    val songId: String,
+    val key: String,
+    val channel: PlayerArtistFollow.Candidate,
+    /** Owner 2026-12-21 (registro31): the search's first channel is already followed under another name; asks «¿Es este artista?». */
+    val alreadyFollowed: Boolean = false,
+    /** The song's own spelling of the artist, kept with the confirmed channel ([PlayerArtistAlias]). */
+    val artistName: String = "",
+)
 
 /**
  * The artist-actions chip's own follow path, handed to the player ⋮ menu so its «Suscribirme / Suscrito» (row 860) is the SAME

@@ -11,6 +11,10 @@ import iad1tya.echo.music.releaseradar.ReleaseRadarWorker
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
@@ -34,12 +38,20 @@ constructor(
     // Owner 2026-11-23 (rows 674/675): the same cumulative list as the Novedades tab (this screen is where the radar
     // notification lands), and a release is marked seen when its row is shown, not every row on opening.
     private val radarFeed = ReleaseRadarFeed(context, database, viewModelScope)
-    private val radarView: StateFlow<RadarView> =
-        radarFeed.view.stateIn(viewModelScope, SharingStarted.Lazily, RadarView.EMPTY)
+    // Row 970 (#8) on this screen too: null until the database's first answer, so «Aún no hay novedades» does not flash on entry.
+    private val radarView: StateFlow<RadarView?> =
+        radarFeed.view.stateIn(viewModelScope, SharingStarted.Lazily, null)
     val releases: StateFlow<List<ReleaseRadarItem>> =
-        radarView.map { it.releases }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+        radarView.map { it?.releases.orEmpty() }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
     val caughtUp: StateFlow<Boolean> =
-        radarView.map { it.caughtUp }.stateIn(viewModelScope, SharingStarted.Lazily, false)
+        radarView.map { it?.caughtUp == true }.stateIn(viewModelScope, SharingStarted.Lazily, false)
+    val loaded: StateFlow<Boolean> =
+        radarView.map { it != null }.stateIn(viewModelScope, SharingStarted.Lazily, false)
+
+    private val _refreshing = MutableStateFlow(false)
+
+    /** A radar pass started here is running: an empty list is not «no releases» yet. */
+    val refreshing: StateFlow<Boolean> = _refreshing
 
     fun markReleaseShown(playId: String) = radarFeed.markShown(playId)
 
@@ -55,7 +67,24 @@ constructor(
      */
     fun refresh(automatic: Boolean = false) {
         if (pass?.isActive == true) return
+        _refreshing.value = true
         pass = viewModelScope.launch { ReleaseRadarWorker.runInForeground(context, automatic) }
+        val started = pass
+        viewModelScope.launch {
+            try {
+                started?.join()
+                // Room re-reads the rows the pass wrote a moment after it returns: wait for that answer (a pass that wrote nothing
+                // gives none, so at most a second), or the first fill shows «Aún no hay novedades» between the spinner and the list.
+                withTimeoutOrNull(RADAR_SETTLE_MS) { radarView.drop(1).first() }
+            } finally {
+                // A pass started meanwhile (a tap within that second) keeps its own spinner.
+                if (pass === started) _refreshing.value = false
+            }
+        }
+    }
+
+    private companion object {
+        const val RADAR_SETTLE_MS = 1_000L
     }
 
     init {

@@ -79,7 +79,7 @@ private val INSTRUMENTAL_EDITION_PART =
 // app's worship/Latin audience: studio + "En Vivo"). They must NOT collapse into the studio album
 // during dedupe — unlike deluxe/remaster/instrumental, which are the same recording and do collapse.
 private val LIVE_ACOUSTIC =
-    Regex("(?i)\\b(en\\s*vivo|en\\s*directo|live|directo|unplugged|ac[uú]stico|acoustic|en\\s*concierto)\\b")
+    Regex("(?i)\\b(en\\s*vivo|ao\\s*vivo|(?<=[-–—(\\[]\\s{0,2})el\\s*concierto|en\\s*directo|live|directo|unplugged|ac[uú]stico|acoustic|en\\s*concierto)\\b")
 
 /** Suffix [reconKey] appends to a live/acoustic edition so it never collapses into the studio one. */
 const val LIVE_MARKER = "|live"

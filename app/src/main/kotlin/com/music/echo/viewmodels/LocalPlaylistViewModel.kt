@@ -905,7 +905,8 @@ constructor(
         // lately or added last — the two backfills then offer only the list's own artists.
         fun fitsPlaylist(song: Song): Boolean = when {
             fitProfile == null -> true
-            fitProfile.active -> iad1tya.echo.music.reco.SuggestionFit.fits(fitProfile, fitEntry(song))
+            // Owner 2026-12-21 (chose «Solo las que encajan seguro»): a backfill song has no relation to the list, so it must be known to fit.
+            fitProfile.active -> iad1tya.echo.music.reco.SuggestionFit.surelyFits(fitProfile, fitEntry(song))
             else -> song.artists.any { it.name.trim().lowercase() in fitProfile.ownArtists }
         }
         // Owner 2026-12-15: a song already in the list under another link (its video, a remaster, a re-upload) is never offered.
@@ -924,7 +925,22 @@ constructor(
         } else {
             fitted
         }
-        val fittedForPicking = if (profileActive) fittingOnly else fitted
+        // Owner 2026-12-21: with enough songs KNOWN to fit ([SuggestionFit.surelyFits]) to fill the footer, the unknown ones stay out;
+        // with fewer, they still fill in behind them so the section never goes empty. Counted as the loop below picks: never a
+        // song already in the list or picked twice under another link, and on a refresh only the never-shown ones (no repeats).
+        fun pickable(ids: List<String>): Int {
+            val keys = HashSet(inListKeys)
+            return ids.count { id -> keyOf(id)?.let(keys::add) != false }
+        }
+        val sureOnly = if (fitProfile != null && fitProfile.active) {
+            fittingOnly.filter { id ->
+                (localById[id]?.let { fitEntry(it) } ?: onlineById[id]?.let { fitEntry(it) })
+                    ?.let { iad1tya.echo.music.reco.SuggestionFit.surelyFits(fitProfile, it) } == true
+            }.takeIf { sure -> pickable(sure.filter { freshGroup?.contains(it) != false }) >= FOOTER_SUGGESTIONS } ?: fittingOnly
+        } else {
+            fittingOnly
+        }
+        val fittedForPicking = if (profileActive) sureOnly else fitted
 
         // 5. Artist-diversity pass: greedy max 2 per primary artist; overflow appended at the tail.
         fun primaryArtist(id: String): String =
@@ -949,7 +965,8 @@ constructor(
         val chosen = (head + overflow).take(limit).toMutableList()
         // Remember how many came from RELATEDNESS (before the quickPicks pad) — the two-phase flow
         // uses this to decide whether the instant cache-only batch needs a network top-up.
-        lastComputeRelatednessCount = chosen.size
+        // «Ahorro de datos» keeps its previous count (row 996): what relatedness gave before the sure-only cut above.
+        lastComputeRelatednessCount = minOf(limit, pickable(if (profileActive) fittingOnly else fitted))
         lastComputeFittingCount = if (profileActive && fittingOnly.isEmpty()) 0 else chosen.size
         // Owner 2026-12-16: the two backfills never offer a second version of a song already in the list or already picked.
         val chosenKeys = HashSet(inListKeys).apply { chosen.forEach { id -> keyOf(id)?.let(::add) } }
@@ -1029,8 +1046,8 @@ constructor(
      * «Mezcla inteligente» (owner-approved, like Spotify's Smart Shuffle): the [songs] not yet heard in this lap ([heardIds] =
      * the lap's memory, empty to start over), shuffled, with K (computed on them) new songs woven in at positions 3, 6, 9… —
      * see [iad1tya.echo.music.playback.SmartMixWeave]. Built here so the player only has to play it in order. [onReady] gets
-     * the queue and how many of it are suggestions: an empty queue (nothing left in the lap) or 0 suggestions both mean
-     * the caller plays the ordinary shuffle instead. [isFullyCached] = MusicService.isSongFullyCached (off the main thread).
+     * the queue and how many of it are suggestions: with the whole lap heard the queue is only suggestions; an empty queue
+     * (no suggestion found then) or 0 suggestions both mean the caller plays the ordinary shuffle instead. [isFullyCached] = MusicService.isSongFullyCached (off the main thread).
      */
     fun buildSmartMix(
         songs: List<PlaylistSong>,
@@ -1061,13 +1078,24 @@ constructor(
                     artistOf = { ps -> ps.song.artists.firstOrNull()?.let { it.id.ifBlank { it.name } } },
                     random = kotlin.random.Random.Default,
                 )
-                val k = iad1tya.echo.music.playback.SmartMixWeave.suggestionCount(own.size)
+                // Owner 2026-12-21 («si ya escuché todas las canciones … tiene que continuar de acuerdo a su contenido … sin repetir
+                // nada»): with the whole lap heard, the mix is only new songs that fit the list, never the list again.
+                val allHeard = own.isEmpty() && playable.isNotEmpty()
+                val k = if (allHeard) {
+                    iad1tya.echo.music.playback.SmartMixWeave.MAX_SUGGESTIONS
+                } else {
+                    iad1tya.echo.music.playback.SmartMixWeave.suggestionCount(own.size)
+                }
                 val suggestions = if (k > 0) {
                     runCatching { smartMixSuggestions(songs.mapTo(HashSet()) { it.song.id }, k, hideVideos) }.getOrDefault(emptyList())
                 } else {
                     emptyList()
                 }
-                val items = iad1tya.echo.music.playback.SmartMixWeave.weave(own.map { it.song.toMediaItem() }, suggestions)
+                val items = if (allHeard) {
+                    suggestions
+                } else {
+                    iad1tya.echo.music.playback.SmartMixWeave.weave(own.map { it.song.toMediaItem() }, suggestions)
+                }
                 withContext(Dispatchers.Main) { onReady(items, items.size - own.size) }
             } finally {
                 _smartMixBuilding.value = false
@@ -1104,7 +1132,8 @@ constructor(
             limit = limit,
             id = { it.id },
             excludedIds = excluded,
-            isOwned = { it.song.liked || it.song.inLibrary != null },
+            // Owner 2026-12-21 («sin repetir nada»): a song already heard (any play) is not suggested again either.
+            isOwned = { it.song.liked || it.song.inLibrary != null || it.song.totalPlayTime > 0 },
             isDisliked = { iad1tya.echo.music.dislike.DislikeMatch.isDisliked(disliked, it) },
             isUnavailable = unavailable,
             isHidden = { hideVideos && it.song.isVideo },
@@ -1144,7 +1173,9 @@ constructor(
                 limit = limit - picked.size,
                 id = { it.id },
                 excludedIds = taken + picked.map { it.mediaId },
-                isOwned = { item -> database.getSongByIdBlocking(item.id)?.song?.let { it.liked || it.inLibrary != null } == true },
+                isOwned = { item ->
+                    database.getSongByIdBlocking(item.id)?.song?.let { it.liked || it.inLibrary != null || it.totalPlayTime > 0 } == true
+                },
                 isDisliked = { item ->
                     iad1tya.echo.music.dislike.DislikeMatch.isDisliked(disliked, item.id, item.artists.map { it.id }, item.album?.id, item.title, item.artists.firstOrNull()?.name)
                 },

@@ -269,6 +269,17 @@ object ContextLane {
     }
 
     /**
+     * Owner 2026-12-21 (registro31): the family the batch votes for a context whose own style and family are unknown, counting only the
+     * songs (artists → known family) by an artist of the context's [circle] (its own artists and the ones stored as related, keys
+     * lowercased and trimmed), the first [window] of them; [consensusFamilies] decides. Empty when too few of them are known. Pure.
+     */
+    fun circleFamilies(songs: List<Pair<List<String>, String?>>, circle: Set<String>, window: Int, minKnown: Int, share: Double): Set<String> {
+        val known = songs.filter { (artists, _) -> artists.any { it.trim().lowercase() in circle } }
+            .take(window).mapNotNull { it.second }
+        return consensusFamilies(known, minKnown, share)
+    }
+
+    /**
      * Row 580 — which families lead a context whose own style is unknown. The FIRST answer stands for the whole context: a later
      * batch, however it votes, never replaces it, so one drifted batch cannot drag the next ones along (owner 2026-10-31: «se
      * desvía de verdad»). A new queue starts without one. Pure.
@@ -380,10 +391,17 @@ object ContextLane {
      * of them, other candidates of the start's artists ([spare], as many as [kept] had) come before any stranger; only when there is
      * nothing of the start at all is [kept] returned whole, so the queue never runs dry. Pure.
      */
-    fun <T> keepStyle(kept: List<T>, tierOf: (T) -> Int?, fromStart: (T) -> Boolean, spare: List<T> = emptyList()): List<T> =
+    fun <T> keepStyle(
+        kept: List<T>,
+        tierOf: (T) -> Int?,
+        fromStart: (T) -> Boolean,
+        spare: List<T> = emptyList(),
+        /** Owner 2026-12-21 ([StyleHold]): nothing of the style or the start → nothing, instead of [kept] whole. */
+        holdEmpty: Boolean = false,
+    ): List<T> =
         kept.filter { (tierOf(it) ?: 0) <= 1 || fromStart(it) }
             .ifEmpty { spare.filter(fromStart).take(kept.size.coerceAtLeast(1)) }
-            .ifEmpty { kept }
+            .ifEmpty { if (holdEmpty) emptyList() else kept }
 
     /**
      * Owner 2026-12-05 («la cola infinita… cuando actúa sin IA, quiero que actúe como si estuviera activa la IA»): which of the

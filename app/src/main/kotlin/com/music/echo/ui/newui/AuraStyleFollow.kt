@@ -39,6 +39,7 @@ internal fun AuraStyleFollowRow(
     follow: StyleContinuity.Follow?,
     onOverride: (StyleContinuity.Override?) -> Unit,
     onFaith: (Boolean) -> Unit,
+    onRebuildFaith: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     if (follow == null) return
@@ -129,6 +130,9 @@ internal fun AuraStyleFollowRow(
             } else {
                 option(stringResource(R.string.style_follow_is_christian), false) { onFaith(true) }
             }
+            // Owner 2026-12-20 («Botones nuevos aparte»): the queue rebuilt in the chosen faith, next to the correction above.
+            option(stringResource(R.string.style_follow_rebuild_christian), false) { onRebuildFaith(true) }
+            option(stringResource(R.string.style_follow_rebuild_secular), false) { onRebuildFaith(false) }
             HorizontalDivider(color = AuraPalette.OnGround.copy(alpha = 0.12f))
             Text(
                 text = stringResource(R.string.style_follow_change),
@@ -136,13 +140,12 @@ internal fun AuraStyleFollowRow(
                 color = AuraPalette.OnGroundMuted,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             )
-            // The detected styles' families first (the likely corrections: cumbia ↔ merengue), then the rest.
-            val families = follow.detected.mapNotNull { MusicStyle.familyOf(it) }.toSet()
-            val ordered = MusicStyle.ALL.sortedBy { if (it.family in families) 0 else 1 }
-            ordered.forEach { style ->
-                val exact = follow.override as? StyleContinuity.Override.Exact
-                option(MusicStyle.displayName(style.id), exact?.style == style.id) {
-                    onOverride(StyleContinuity.Override.Exact(style.id))
+            // Owner 2026-12-21: A to Z, with the genres this queue learned (row 1670) among them.
+            val exact = follow.override as? StyleContinuity.Override.Exact
+            val ordered = MusicStyle.pickerOrder(follow.detected + follow.applied + listOfNotNull(exact?.style))
+            ordered.forEach { id ->
+                option(MusicStyle.displayName(id), exact?.style == id) {
+                    onOverride(StyleContinuity.Override.Exact(id))
                 }
             }
         }

@@ -127,14 +127,18 @@ object SoundClipSource {
     }
 
     private suspend fun copyFromCache(id: String, durationSec: Int?, temp: File, downloadCache: Cache?, playerCache: Cache?): Boolean {
-        val (cache, length) = RingtoneHelper.fullyCachedLength(downloadCache, id)?.let { downloadCache!! to it }
-            ?: RingtoneHelper.fullyCachedLength(playerCache, id)?.let { playerCache!! to it }
+        // The listen cache keys a YouTube stream `yt-stream-<id>-<itag>`, not the id (owner 2026-12-21 review): same candidates as the waveform.
+        val listenKeys = playerCache?.let { pc ->
+            iad1tya.echo.music.playback.waveseek.WaveSeekDecoder.cacheKeyCandidates(id, runCatching { pc.keys }.getOrDefault(emptySet()))
+        }.orEmpty()
+        val (cache, cacheKey, length) = RingtoneHelper.fullyCachedLength(downloadCache, id)?.let { Triple(downloadCache!!, id, it) }
+            ?: listenKeys.firstNotNullOfOrNull { key -> RingtoneHelper.fullyCachedLength(playerCache, key)?.let { Triple(playerCache!!, key, it) } }
             ?: return false
         val want = SoundPlan.prefixBytes(length, durationSec, null) ?: length
         // Cache-only (null upstream): it can never touch the network.
         val source = CacheDataSource(cache, null, 0)
         return try {
-            source.open(DataSpec.Builder().setUri(Uri.parse("aura-cache://$id")).setKey(id).setPosition(0).setLength(want).build())
+            source.open(DataSpec.Builder().setUri(Uri.parse("aura-cache://$id")).setKey(cacheKey).setPosition(0).setLength(want).build())
             var copied = 0L
             val buffer = ByteArray(64 * 1024)
             temp.outputStream().use { out ->

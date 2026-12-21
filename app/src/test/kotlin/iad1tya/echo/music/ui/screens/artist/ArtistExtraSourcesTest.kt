@@ -57,6 +57,21 @@ class ArtistExtraSourcesTest {
     }
 
     @Test
+    fun `Alex Campos' live albums on his own page are matched to Apple's live shelf`() {
+        // Owner 2026-12-21 (Apple Music us page and YouTube Music channel, read that day): «El Concierto» is live, and the stores bracket
+        // the same title differently. Before, neither was matched: the album stayed in «Álbumes» and a copy was built for «En vivo».
+        val concierto = apple("Derroche de Amor - el Concierto (En Vivo)", "2016")
+        val ownConcierto = album("MPREb_c", "Derroche de Amor - El Concierto", 2016)
+        val studio = album("MPREb_s", "Derroche de Amor", 2015)
+        assertEquals(ownConcierto, ArtistExtraSources.pickLiveMatch(concierto, listOf(studio, ownConcierto), null, setOf(ArtistExtraSources.albumKey("Derroche de Amor"))))
+        val acustico = apple("Acústico (El Sonido del Silencio)", "2006")
+        val ownAcustico = album("MPREb_a", "Acústico - El Sonido del Silencio", 2006)
+        assertEquals(ownAcustico, ArtistExtraSources.pickLiveMatch(acustico, listOf(ownAcustico), null))
+        assertTrue(ArtistExtraSources.sameRelease(acustico, ownAcustico))
+        assertFalse("the studio album is another release", ArtistExtraSources.sameRelease(concierto, studio))
+    }
+
+    @Test
     fun `a searched live album must be credited to this artist`() {
         val live = apple("Recordando Otra Vez - En Vivo desde Los Ángeles", "2004")
         val other = album("MPREb_x", "Recordando Otra Vez (En Vivo)", 2004, "Otro Artista")
