@@ -1051,6 +1051,11 @@ private fun AuraPlayerShape(
             if (artist.name.isBlank() || PlayerArtistFollow.isChannelId(artist.id)) continue
             val key = PlayerArtistFollow.key(artist)
             launch {
+                // Owner 2026-12-21 (registro31): a channel the user already confirmed for this spelling of the name.
+                val alias = withContext(Dispatchers.IO) { PlayerArtistAlias.get(context, artist.name) }
+                if (alias != null && followChannelIds[key] == null) followChannelIds[key] = alias
+            }
+            launch {
                 database.followedChannelIdByName(artist.name.trim()).collect { followedId ->
                     if (followedId != null && followChannelIds[key] == null) followChannelIds[key] = followedId
                 }
@@ -1107,7 +1112,9 @@ private fun AuraPlayerShape(
                         is PlayerArtistFollow.Resolution.ByName ->
                             if (database.isPlayerArtistFollowed(found.channel.id)) {
                                 if (found.exact) channelIds[key] = found.channel.id
-                                else Toast.makeText(appContext, notFound, Toast.LENGTH_SHORT).show()
+                                // Owner 2026-12-21 (registro31: «dice que no los encuentra pero sí estoy suscrito»): followed under
+                                // another name — asked, never taken silently (its «Suscrito» chip would then unfollow that channel).
+                                else pendingFollow = PendingPlayerFollow(songId, key, found.channel, alreadyFollowed = true, artistName = artist.name)
                             } else {
                                 pendingFollow = PendingPlayerFollow(songId, key, found.channel)
                             }
@@ -1206,7 +1213,30 @@ private fun AuraPlayerShape(
                         color = AuraPalette.OnGround,
                         maxLines = 1,
                         overflow = AuraDefaultOverflow,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            // Owner 2026-12-21 (registro31: «si toco el nombre de ellos no me deja ir»): the name opens the artist,
+                            // as in the «Ver artista» chooser; the chip keeps subscribing.
+                            .clickable {
+                                ActionLog.tap(ActionId.PLR_ARTIST_PICK)
+                                showSelectArtistDialog = false
+                                selectArtistToFollow = false
+                                chooserFromStar = false
+                                coroutineScope.launch {
+                                    val browseId = if (needsOnlineBrowseResolution(artist.id)) {
+                                        withContext(Dispatchers.IO) { resolveOnlineArtistBrowseId(artist.name) }
+                                    } else {
+                                        artist.id
+                                    }
+                                    if (!browseId.isNullOrBlank()) {
+                                        navController.navigateOnce("artist/$browseId")
+                                    } else {
+                                        navController.navigate("search/${searchRouteArg(artist.name)}")
+                                    }
+                                    state.collapseAfterNavigate()
+                                }
+                            }
+                            .padding(vertical = 12.dp),
                     )
                     Spacer(Modifier.width(12.dp))
                     AuraChip(
@@ -1433,22 +1463,39 @@ private fun AuraPlayerShape(
     pendingFollow?.takeIf { it.songId == mediaMetadata?.id }?.let { pending ->
         DefaultDialog(
             onDismiss = { pendingFollow = null },
-            title = { Text(text = stringResource(R.string.player_subscribe_confirm, pending.channel.title)) },
+            title = {
+                Text(
+                    text = if (pending.alreadyFollowed) stringResource(R.string.player_follow_same_artist, pending.channel.title)
+                    else stringResource(R.string.player_subscribe_confirm, pending.channel.title),
+                )
+            },
             buttons = {
-                TextButton(onClick = { ActionLog.tap(ActionId.PLR_SUBSCRIBE_CANCEL); pendingFollow = null }) {
-                    Text(text = stringResource(android.R.string.cancel))
+                TextButton(
+                    onClick = {
+                        ActionLog.tap(ActionId.PLR_SUBSCRIBE_CANCEL)
+                        pendingFollow = null
+                        // Not that channel: the artist's search, where the right one can be found and followed.
+                        if (pending.alreadyFollowed) {
+                            navController.navigate("search/${searchRouteArg(pending.artistName)}")
+                            state.collapseAfterNavigate()
+                        }
+                    },
+                ) {
+                    Text(text = stringResource(if (pending.alreadyFollowed) R.string.player_follow_same_artist_no else android.R.string.cancel))
                 }
                 TextButton(
                     onClick = {
                         ActionLog.tap(ActionId.PLR_SUBSCRIBE_CONFIRM)
                         pendingFollow = null
                         followChannelIds[pending.key] = pending.channel.id
-                        context.applicationScope.launch(Dispatchers.Main) {
+                        // Already followed: the chip only learns which channel this artist is, kept for its next songs.
+                        if (pending.alreadyFollowed) PlayerArtistAlias.put(context, pending.artistName, pending.channel.id)
+                        else context.applicationScope.launch(Dispatchers.Main) {
                             database.toggleFollowIfStillShown(pending.channel.id, pending.channel.title, shownFollowed = false)
                         }
                     },
                 ) {
-                    Text(text = stringResource(R.string.subscribe))
+                    Text(text = stringResource(if (pending.alreadyFollowed) R.string.player_follow_same_artist_yes else R.string.subscribe))
                 }
             },
         ) {
