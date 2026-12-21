@@ -2055,6 +2055,14 @@ class MusicService :
     /** Owner 2026-12-17: [giveUpUnresolvableSong] already said «no disponible», so [skipOnError] does not say it twice. */
     internal var songUnavailableNoticeShown = false
 
+    /**
+     * Owner 2026-12-21 («Sí, aviso en vez de saltar»): an age-gated song no client could serve, with the app on screen, stops on
+     * itself and the app asks what to do (sign in / confirm the age, retry, skip) instead of a short toast and a skip.
+     */
+    data class AgeGatePrompt(val mediaId: String, val guest: Boolean)
+
+    val ageGatePrompt = MutableStateFlow<AgeGatePrompt?>(null)
+
     // Registry 821: that failure pause was the system refusing the foreground start. Set and cleared with pausedByPlaybackFailure.
     // Read by Listen Together: the room never re-plays such a guest by itself, only the user or the room's next command does.
     @Volatile

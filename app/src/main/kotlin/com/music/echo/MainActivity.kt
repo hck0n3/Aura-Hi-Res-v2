@@ -3422,6 +3422,55 @@ class MainActivity : ComponentActivity() {
                             },
                         )
                     }
+                    // Owner 2026-12-21 («Sí, aviso en vez de saltar»): an age-gated song stops on itself and asks here.
+                    playerConnection?.let { pc ->
+                        val agePrompt by pc.service.ageGatePrompt.collectAsState()
+                        val currentId = pc.mediaMetadata.collectAsState().value?.id
+                        agePrompt?.takeIf { it.mediaId != currentId }?.let { stale ->
+                            LaunchedEffect(stale) { pc.service.ageGatePrompt.compareAndSet(stale, null) }
+                        }
+                        agePrompt?.takeIf { it.mediaId == currentId }?.let { prompt ->
+                            val close = { pc.service.ageGatePrompt.compareAndSet(prompt, null); Unit }
+                            iad1tya.echo.music.ui.component.AuraAlertDialog(
+                                onDismissRequest = { ActionLog.tap(ActionId.MAIN_AGE_GATE_CLOSE); close() },
+                                title = { Text(stringResource(R.string.age_gate_prompt_title)) },
+                                text = {
+                                    Text(stringResource(if (prompt.guest) R.string.age_gate_prompt_guest else R.string.age_gate_prompt_signed_in))
+                                },
+                                confirmButton = {
+                                    androidx.compose.material3.TextButton(onClick = {
+                                        ActionLog.tap(ActionId.MAIN_AGE_GATE_ACCOUNT)
+                                        close()
+                                        if (prompt.guest) {
+                                            runCatching { navController.navigate("settings/accounts") }
+                                        } else {
+                                            val uri = android.net.Uri.parse("https://www.youtube.com/watch?v=${prompt.mediaId}")
+                                            runCatching { androidx.browser.customtabs.CustomTabsIntent.Builder().build().launchUrl(this@MainActivity, uri) }
+                                        }
+                                    }) {
+                                        Text(stringResource(if (prompt.guest) R.string.playback_error_action_sign_in else R.string.age_gate_prompt_confirm_age))
+                                    }
+                                },
+                                dismissButton = {
+                                    Row {
+                                        androidx.compose.material3.TextButton(onClick = {
+                                            ActionLog.tap(ActionId.MAIN_AGE_GATE_SKIP)
+                                            close()
+                                            pc.player.seekToNext()
+                                            pc.player.prepare()
+                                            pc.player.play()
+                                        }) { Text(stringResource(R.string.age_gate_prompt_skip)) }
+                                        androidx.compose.material3.TextButton(onClick = {
+                                            ActionLog.tap(ActionId.MAIN_AGE_GATE_RETRY)
+                                            close()
+                                            pc.player.prepare()
+                                            pc.player.play()
+                                        }) { Text(stringResource(R.string.retry)) }
+                                    }
+                                },
+                            )
+                        }
+                    }
                     } // SHELL GLASS (A1): close of the CompositionLocalProvider(LocalShellHazeState)
                 }
             }

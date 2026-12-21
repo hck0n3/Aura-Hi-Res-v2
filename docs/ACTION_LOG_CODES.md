@@ -2045,6 +2045,10 @@ Sale al tocar «Descargando» o «Eliminar descarga» en cualquier menú, cabece
 | `UI.MAIN.INVITE_CANCEL` | «Cancelar» en «¿Unirte a la sala …?» |
 | `UI.MAIN.PAIR_JOIN` | «Unirme» en «¿Emparejar este aparato con otra sala de sincronización?» (enlace o QR de emparejamiento, fila 836) |
 | `UI.MAIN.PAIR_CANCEL` | «Cancelar» en «¿Emparejar este aparato con otra sala de sincronización?» |
+| `UI.MAIN.AGE_GATE_ACCOUNT` | «Iniciar sesión» o «Confirmar mi edad» en el aviso de una canción con restricción de edad |
+| `UI.MAIN.AGE_GATE_RETRY` | «Reintentar» en el aviso de una canción con restricción de edad |
+| `UI.MAIN.AGE_GATE_SKIP` | «Saltar» en el aviso de una canción con restricción de edad |
+| `UI.MAIN.AGE_GATE_CLOSE` | Cerrar (atrás o tocar fuera) el aviso de una canción con restricción de edad |
 
 ### Cast (versión con Google Play)
 
