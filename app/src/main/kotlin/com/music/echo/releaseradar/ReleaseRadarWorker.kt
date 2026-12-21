@@ -768,7 +768,7 @@ class ReleaseRadarWorker(
                             .maxByOrNull { (_, date) -> date }
                             ?: run {
                                 if (hits.isNotEmpty()) noneInWindow += artist
-                                return@withPermit listOfNotNull(collab)
+                                return@withPermit null to collab
                             }
                         val (hit, date) = newest
                         val title = iad1tya.echo.music.utils.ExternalCatalog.itunesCollectionTitle(hit.title)
@@ -778,9 +778,9 @@ class ReleaseRadarWorker(
                         // Row 1215 (fifth review): only when it is this release, as on the Spotify path.
                         val older = stored?.takeIf { ReleaseRadarRetention.olderHeldRelease(it, date) }
                         if (stored != null && stored.playId.isNotBlank() && ReleaseRadarRetention.sameHeldRelease(stored, date)) {
-                            return@withPermit listOfNotNull(ReleaseCandidate(title, artist.name, date, "itunes", stored.artworkUri, stored.playId, true, type), collab)
+                            return@withPermit ReleaseCandidate(title, artist.name, date, "itunes", stored.artworkUri, stored.playId, true, type) to collab
                         }
-                        if (!ReleaseRadarRetention.needsLookup(date, today, lookups.containsKey(key))) return@withPermit listOfNotNull(collab)
+                        if (!ReleaseRadarRetention.needsLookup(date, today, lookups.containsKey(key))) return@withPermit null to collab
                         val yt = runCatching {
                             matchSpotifyToYoutubeAlbum(title, artist.name) { lookups[key] = today.toEpochDay() }
                         }.getOrNull()?.let {
@@ -789,11 +789,20 @@ class ReleaseRadarWorker(
                                 title, hit.trackCount,
                             )
                         }
-                            ?: return@withPermit listOfNotNull(collab)
-                        listOfNotNull(ReleaseCandidate(title, artist.name, date, "itunes", yt.thumbnail, yt.id, true, type), collab)
+                            ?: return@withPermit null to collab
+                        ReleaseCandidate(title, artist.name, date, "itunes", yt.thumbnail, yt.id, true, type) to collab
                     }
                 }
-            }.awaitAll().flatten()
+            }.awaitAll().let { pairs ->
+                // A joint album of two followed artists is the lead's own release: the guest's row of it is not added again (nor
+                // one an album already held under another key plays).
+                val own = pairs.mapNotNull { it.first }
+                val ownAlbums = own.mapTo(HashSet()) { it.playId } +
+                    known.values.mapNotNull { it.playId.takeIf(String::isNotBlank) }
+                own + pairs.mapNotNull { it.second }
+                    .filter { collab -> collab.playId !in ownAlbums || known[ReleaseRadarMatching.dedupeKey(collab)]?.playId == collab.playId }
+                    .distinctBy { it.playId }
+            }
         }
         prefs.edit().putStringSet(LOOKED_UP_KEY, ReleaseRadarRetention.writeLookups(lookups)).apply()
         if (answered.get() > 0) sourceAnswered = true
@@ -1476,7 +1485,7 @@ class ReleaseRadarWorker(
      * is out and its YouTube Music album is known — a radar row of the same artist and title, else the radar's own strict album
      * search — the album is saved to the library ONCE through the album page's «Guardar» ([saveAlbumToLibrary]) and its card goes
      * (its job is done; the release is a normal card in «Estrenos»). Not found [AppleReleases.unavailableKeptSince] after its day,
-     * the card goes without saving. Otherwise it waits for the next pass. No notification.
+     * the card goes without saving. Otherwise it waits for the next pass. Owner 2026-12-21: a save is told ([ReleaseAlertWorker.recordSaved]).
      */
     private suspend fun savePresaved(
         database: MusicDatabase,

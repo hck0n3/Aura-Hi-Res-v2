@@ -236,7 +236,6 @@
     <string name="tab_novedades">Novedades</string>
     <string name="novedades_recent_releases">Lanzamientos recientes</string>
     <string name="novedades_coming_soon">Próximamente</string>
-    <string name="novedades_upcoming_on">Próximamente · %1$s</string>
     <string name="novedades_upcoming_tomorrow">Mañana · %1$s</string>
     <string name="novedades_upcoming_in_days">En %1$d días · %2$s</string>
     <string name="novedades_latest_release">Su último estreno: %1$s</string>

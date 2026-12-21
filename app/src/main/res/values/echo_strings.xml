@@ -347,7 +347,6 @@
     <string name="tab_novedades">New</string>
     <string name="novedades_recent_releases">Recent releases</string>
     <string name="novedades_coming_soon">Coming soon</string>
-    <string name="novedades_upcoming_on">Coming soon · %1$s</string>
     <string name="novedades_upcoming_tomorrow">Tomorrow · %1$s</string>
     <string name="novedades_upcoming_in_days">In %1$d days · %2$s</string>
     <string name="novedades_latest_release">Their latest release: %1$s</string>

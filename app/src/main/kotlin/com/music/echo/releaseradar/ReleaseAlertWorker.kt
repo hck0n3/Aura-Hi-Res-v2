@@ -137,7 +137,14 @@ class ReleaseAlertWorker(
             if (ReleaseAlerts.isQuietHour(LocalDateTime.now().hour)) return deferToMorning(context)
             val prefs = context.getSharedPreferences(ReleaseAlerts.PREFS, Context.MODE_PRIVATE)
             // Owner 2026-12-21: what «Guardar al estrenarse» saved is told on its own, not held by the one-a-day rule below (he asked for it).
-            announceSaved(context, prefs, today)
+            try {
+                announceSaved(context, prefs, today)
+            } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // The day's «Nuevo de…» still goes.
+                Timber.tag(TAG).w("RELEASE_SAVED failed: %s", privacySafeSummary(e))
+            }
             if (!ReleaseAlerts.mayPostToday(prefs.getLong(ReleaseAlerts.KEY_LAST_POSTED_DAY, Long.MIN_VALUE), today)) return
             try {
                 val database = EntryPointAccessors
