@@ -9,6 +9,7 @@ Sobre la 2.0.78. Se instala encima, sin desinstalar nada, y conserva tus datos y
 - 3. **La cola no mezcla fe:** la cola nunca mezcla música cristiana con secular.
 - 4. **Suscribirse más fácil:** al empezar o al terminar la prueba, «Suscribirme» te lleva directo a la página de pago, sin pantallas intermedias.
 - 5. **Animaciones al volver atrás:** el gesto de atrás vuelve a deslizar la pantalla con suavidad, como antes, en vez de encogerla.
+- 6. **«Pedir música» entiende más:** temas como «canciones de cuna» o «música de adoración» ya no se toman por un artista, «música para orar» o «himnos antiguos» piden solo música cristiana, «las más famosas de X» se queda con ese artista, y entiende «lo más escuchado», «rock clásico», «merengue viejito» y momentos como orar o el día de las madres.
 
 ## Beta 3
 
