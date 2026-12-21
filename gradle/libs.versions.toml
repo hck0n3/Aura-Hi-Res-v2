@@ -1,7 +1,7 @@
 [versions]
 haze = "1.7.3"
-androidGradlePlugin = "9.5.2"
-kotlin = "2.4.21"
+androidGradlePlugin = "9.5.3"
+kotlin = "2.5.0"
 compose = "1.13.0"
 lifecycle = "2.11.1"
 material3 = "1.5.0"
@@ -13,9 +13,9 @@ media3 = "1.11.1"
 mediarouter = "1.9.0"
 castFramework = "23.0.0"
 room = "2.8.5"
-hilt = "2.60.1"
+hilt = "2.61"
 ktor = "3.6.1"
-ksp = "2.3.14"
+ksp = "2.3.16"
 jsoup = "1.23.2"
 # Coil 3.6.x depends on Compose 1.12 (androidx foundation 1.12.0): fine now that Material 3 1.5.0 and
 # Compose 1.13 move together (Compose BOM 2026.11.01 pairs them). Never Coil 3.6 with an older Material 3 (row 340).
