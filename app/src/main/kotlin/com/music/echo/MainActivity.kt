@@ -3633,11 +3633,13 @@ class MainActivity : ComponentActivity() {
             val route = intent.getStringExtra(EXTRA_OPEN_ROUTE)
             intent.action = null
             intent.removeExtra(EXTRA_OPEN_ROUTE)
-            if (route == null || route !in iad1tya.echo.music.utils.NotificationTapIntents.ALLOWED_ROUTES) {
+            if (route == null || !iad1tya.echo.music.utils.NotificationTapIntents.isAllowed(route)) {
                 Timber.tag("MainActivity").w("Ignoring notification route outside the allow-list")
                 return
             }
-            runCatching { navController.navigateToReentryTarget(route) }
+            // Owner 2026-12-21: the release notice opens the Novedades tab (radar, «Próximamente», the radar list), not the old list.
+            val target = if (route == iad1tya.echo.music.utils.NotificationTapIntents.ROUTE_RELEASE_RADAR) Screens.Novedades.route else route
+            runCatching { navController.navigateToReentryTarget(target) }
             return
         }
 

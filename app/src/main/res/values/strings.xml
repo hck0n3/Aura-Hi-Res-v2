@@ -1262,6 +1262,9 @@
     <string name="release_alert_title_one">New from %1$s</string>
     <string name="release_alert_title_two">New from %1$s and %2$s</string>
     <string name="release_alert_title_more">New from %1$s and %2$d more</string>
+    <string name="release_saved_title_one">«%1$s» is in your Library</string>
+    <string name="release_saved_body_one">Out now · %1$s · saved on release</string>
+    <string name="release_saved_title_more">%1$d releases you saved are in your Library</string>
     <string name="weekly_summary_setting_title">Weekly summary</string>
     <string name="weekly_summary_setting_desc">One notice on Sunday evening with your hours of music and your top artists of the week. Aura needs to be allowed to send notifications.</string>
     <string name="weekly_summary_title">Your week in Aura</string>

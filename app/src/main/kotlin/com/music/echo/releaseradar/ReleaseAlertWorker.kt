@@ -136,6 +136,15 @@ class ReleaseAlertWorker(
             val today = LocalDate.now()
             if (ReleaseAlerts.isQuietHour(LocalDateTime.now().hour)) return deferToMorning(context)
             val prefs = context.getSharedPreferences(ReleaseAlerts.PREFS, Context.MODE_PRIVATE)
+            // Owner 2026-12-21: what «Guardar al estrenarse» saved is told on its own, not held by the one-a-day rule below (he asked for it).
+            try {
+                announceSaved(context, prefs, today)
+            } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // The day's «Nuevo de…» still goes.
+                Timber.tag(TAG).w("RELEASE_SAVED failed: %s", privacySafeSummary(e))
+            }
             if (!ReleaseAlerts.mayPostToday(prefs.getLong(ReleaseAlerts.KEY_LAST_POSTED_DAY, Long.MIN_VALUE), today)) return
             try {
                 val database = EntryPointAccessors
@@ -180,6 +189,83 @@ class ReleaseAlertWorker(
             } catch (e: Exception) {
                 Timber.tag(TAG).w("RELEASE_ALERT failed: %s", privacySafeSummary(e))
             }
+        }
+
+        /** The release a presave just saved: kept for [announceSaved], which runs now (quiet hours defer it to the morning). */
+        fun recordSaved(context: Context, saved: List<ReleaseAlerts.Saved>) {
+            if (saved.isEmpty()) return
+            val prefs = context.getSharedPreferences(ReleaseAlerts.PREFS, Context.MODE_PRIVATE)
+            synchronized(SAVED_LOCK) {
+                val stored = prefs.getStringSet(ReleaseAlerts.KEY_SAVED_PENDING, null).orEmpty()
+                prefs.edit().putStringSet(ReleaseAlerts.KEY_SAVED_PENDING, stored + saved.map(ReleaseAlerts::encodeSaved)).apply()
+            }
+            runSoon(context)
+        }
+
+        private val SAVED_LOCK = Any()
+
+        /**
+         * «Ya salió y está en tu Biblioteca»: one notification for what «Guardar al estrenarse» saved — one album opens that album, several
+         * open the library. The entries go once posted (or once too old, [ReleaseAlerts.SAVED_KEEP_DAYS]).
+         */
+        private fun announceSaved(context: Context, prefs: android.content.SharedPreferences, today: LocalDate) {
+            val stored = synchronized(SAVED_LOCK) { prefs.getStringSet(ReleaseAlerts.KEY_SAVED_PENDING, null).orEmpty() }
+            if (stored.isEmpty()) return
+            val saved = ReleaseAlerts.readSaved(stored, today)
+            val posted = saved.isEmpty() || postSaved(context, saved)
+            if (!posted) return
+            synchronized(SAVED_LOCK) {
+                val now = prefs.getStringSet(ReleaseAlerts.KEY_SAVED_PENDING, null).orEmpty()
+                prefs.edit().putStringSet(ReleaseAlerts.KEY_SAVED_PENDING, now - stored).apply()
+            }
+            if (saved.isNotEmpty()) Timber.tag(TAG).i("RELEASE_SAVED posted albums=%d first=%s", saved.size, saved.first().albumId)
+        }
+
+        private fun postSaved(context: Context, saved: List<ReleaseAlerts.Saved>): Boolean {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ActivityCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ) {
+                return false
+            }
+            createChannel(context)
+            val one = saved.singleOrNull()
+            val title = if (one != null) {
+                context.getString(R.string.release_saved_title_one, one.title)
+            } else {
+                context.getString(R.string.release_saved_title_more, saved.size)
+            }
+            val body = if (one != null) {
+                context.getString(R.string.release_saved_body_one, one.artist)
+            } else {
+                saved.map { it.title }.filter { it.isNotEmpty() }.take(3).joinToString(" · ")
+            }
+            val pending = NotificationTapIntents.open(
+                context = context,
+                route = if (one != null) NotificationTapIntents.albumRoute(one.albumId) else NotificationTapIntents.ROUTE_LIBRARY,
+                requestCode = SAVED_NOTIFICATION_ID,
+            )
+            val builder = NotificationCompat.Builder(context, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_stat_aura)
+                .setContentTitle(title)
+                .setContentIntent(pending)
+                .setAutoCancel(true)
+            if (body.isNotEmpty()) builder.setContentText(body).setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            NotificationManagerCompat.from(context).notify(SAVED_NOTIFICATION_ID, builder.build())
+            return true
+        }
+
+        /** «Guardar al estrenarse»'s notice: its own id, so it never replaces the day's «Nuevo de…». */
+        private const val SAVED_NOTIFICATION_ID = 2003
+
+        private fun createChannel(context: Context) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+            context.getSystemService(NotificationManager::class.java).createNotificationChannel(
+                android.app.NotificationChannel(
+                    CHANNEL_ID,
+                    context.getString(R.string.release_radar_channel_name),
+                    NotificationManager.IMPORTANCE_DEFAULT,
+                ),
+            )
         }
 
         /** His most played artists of the last 90 days: id and lower-case name → rank (0 = most played). */
