@@ -89,8 +89,10 @@ private fun auraLicenseBackground(): Brush = Brush.verticalGradient(
 
 // Opens the Gumroad checkout in an in-app Chrome Custom Tab (the user never leaves the app). Falls
 // back to any external browser if Custom Tabs aren't available on the device.
+// Owner 2026-12-21: «?wanted=true» skips the product page and lands on the checkout itself (monthly preselected, the
+// period is changed there with «Edit»; checked on the live product that day).
 private fun openGumroad(context: Context) {
-    val uri = Uri.parse(GUMROAD_URL)
+    val uri = Uri.parse("$GUMROAD_URL?wanted=true")
     runCatching {
         androidx.browser.customtabs.CustomTabsIntent.Builder()
             .setShowTitle(true)
@@ -261,6 +263,7 @@ fun ActivationPromptScreen(
     demoExpired: Boolean,
     onTryDemo: (() -> Unit)?,
     onHaveSubscription: () -> Unit,
+    onSubscribe: () -> Unit,
 ) {
     LicenseScaffold(
         subtitle = if (demoExpired) "Tu prueba terminó" else "Bienvenido",
@@ -270,7 +273,21 @@ fun ActivationPromptScreen(
             "Prueba gratis 3 días, sin tarjeta y sin cobros automáticos. Después, para seguir usando Aura necesitas una suscripción: mensual, trimestral, semestral o anual."
         },
     ) {
-        PrimaryButton("Ya me suscribí", onClick = onHaveSubscription)
+        // Owner 2026-12-21: subscribing goes straight to the payment link, without the key-and-plans screen first.
+        PrimaryButton("Suscribirme (eliges el plan al pagar)", onClick = onSubscribe)
+        Spacer(Modifier.height(8.dp))
+        // The key screen's prices and terms (rows 794/822) are skipped now, so they are said here, before paying.
+        Text(
+            text = "Mensual $SUBSCRIPTION_PRICE, trimestral $QUARTERLY_SUBSCRIPTION_PRICE, semestral " +
+                "$SEMIANNUAL_SUBSCRIPTION_PRICE o anual $YEARLY_SUBSCRIPTION_PRICE (el mejor precio), + impuestos. " +
+                "El plan se cambia al pagar con «Edit». Se renueva sola hasta que la canceles. No hay reembolsos.",
+            color = AuraPalette.OnGroundMuted,
+            fontSize = 13.sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.height(12.dp))
+        SecondaryOutlinedButton("Ya me suscribí", onClick = onHaveSubscription)
         if (onTryDemo != null) {
             Spacer(Modifier.height(12.dp))
             SecondaryOutlinedButton("Probar gratis (3 días)", onClick = onTryDemo)
@@ -283,10 +300,19 @@ fun SubscriptionEntryScreen(
     onActivated: () -> Unit,
     onBack: () -> Unit,
     initialKey: String = "",
+    /** Owner 2026-12-21: open the payment link right away; this screen stays under it to catch the key on return. */
+    openCheckoutOnStart: Boolean = false,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var key by remember { mutableStateOf(initialKey) }
+    var checkoutOpened by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        if (openCheckoutOnStart && !checkoutOpened) {
+            checkoutOpened = true
+            openGumroad(context)
+        }
+    }
     // Row 530: the email of the purchase. Optional; with it the same license runs on several devices.
     var email by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
