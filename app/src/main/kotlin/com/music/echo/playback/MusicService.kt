@@ -11073,9 +11073,15 @@ class MusicService :
         // they still pointed at the song BEFORE: the next skip was attributed to the wrong song and timed from
         // the wrong start. Idempotent on the transition path (same item → early return in the hook).
         player.currentMediaItem?.let {
+            // Row 1904 (fresh review): the same rule as onMediaItemTransition — a song the app moved past (error, dislike,
+            // not recommended, offline) teaches the gate nothing, and the 30-day skip memory forgives only from a listen
+            // that is his (the same rule as learnListening below).
+            val gateEndedId = listenLearning.current?.id
+            val gateAppMoved = consecutivePlaybackErr > 0 || consecutiveNoMusicSkips > 0 || player.playerError != null ||
+                PlaybackOfflineSession.isActive ||
+                (gateEndedId != null && (gateEndedId in recentlyFailedSongs || gateEndedId in dislikeHandledHere || gateEndedId in notRecommendedSkipped))
             exactStyleOnTransition(
-                it, Player.MEDIA_ITEM_TRANSITION_REASON_AUTO,
-                // Row 1904: the 30-day skip memory forgives only from a listen that is his (the same rule as learnListening below).
+                it, if (gateAppMoved) Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED else Player.MEDIA_ITEM_TRANSITION_REASON_AUTO,
                 keepsMemory = !pauseListenHistoryHint && castConnectionHandler?.isCasting?.value != true &&
                     !(::listenTogetherManager.isInitialized && listenTogetherManager.isInRoom && !listenTogetherManager.isHost),
             )

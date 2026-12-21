@@ -17,7 +17,7 @@ class LearningContractGuardTest {
         .first { File(it, "settings.gradle.kts").isFile }
     private val mainDir = File(root, "app/src/main/kotlin/com/music/echo")
     private val sources: Map<String, String> by lazy {
-        mainDir.walkTopDown().filter { it.isFile && it.extension == "kt" }.associate { it.relativeTo(mainDir).path to it.readText() }
+        mainDir.walkTopDown().filter { it.isFile && it.extension == "kt" }.associate { it.relativeTo(mainDir).invariantSeparatorsPath to it.readText() }
     }
 
     /** One memory: where it lives, its store, the call that writes it and the call that reads it, each outside its own file. */
@@ -100,7 +100,12 @@ class LearningContractGuardTest {
         assertTrue(gate.contains("if (keepsMemory) scope.launch(Dispatchers.IO) { iad1tya.echo.music.reco.ContinuationSkipMemory.recordSkip("))
         assertTrue(gate.contains("if (keepsMemory) scope.launch(Dispatchers.IO) { iad1tya.echo.music.reco.ContinuationSkipMemory.forgive("))
         val advance = service.substringAfter("internal fun applyAutoAdvanceSideEffects() {").substringBefore("checkSleepTimerAfterSong()")
-        assertTrue(advance.substringAfter("exactStyleOnTransition(").substringBefore("learnListening(").contains("keepsMemory = !pauseListenHistoryHint"))
+        val gateCall = advance.substringAfter("val gateEndedId = ").substringBefore("learnListening(")
+        assertTrue(gateCall.contains("keepsMemory = !pauseListenHistoryHint"))
+        for (rule in listOf("consecutivePlaybackErr > 0", "player.playerError != null", "PlaybackOfflineSession.isActive", "gateEndedId in recentlyFailedSongs", "gateEndedId in dislikeHandledHere", "gateEndedId in notRecommendedSkipped")) {
+            assertTrue("auto-advance gate: $rule", gateCall.contains(rule))
+        }
+        assertTrue(gateCall.contains("if (gateAppMoved) Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED else Player.MEDIA_ITEM_TRANSITION_REASON_AUTO,"))
         // The long-term skip log and the soft likes keep their own rule.
         assertTrue(sources.getValue("reco/QuickSkipLog.kt").contains("historyPaused"))
         assertTrue(sources.getValue("reco/SoftLikeLog.kt").contains("PauseListenHistoryKey"))

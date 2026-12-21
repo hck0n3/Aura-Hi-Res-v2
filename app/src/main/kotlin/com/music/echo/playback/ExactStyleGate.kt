@@ -2257,7 +2257,11 @@ internal fun MusicService.styleAdmissionOf(mediaId: String?): String {
     return "$how target=${st.lastTarget}"
 }
 
-/** Row 1904: [keepsMemory] false (history paused, casting, a Listen Together guest) keeps this queue's memories but writes nothing that lasts. */
+/**
+ * Row 1904: [keepsMemory] false (history paused, casting, a Listen Together guest) keeps this queue's memories but writes nothing
+ * that lasts. A song the app itself moved past (error, dislike, not recommended, offline) arrives as PLAYLIST_CHANGED instead, and
+ * then neither this queue's skip memories nor the 30-day one learn from it.
+ */
 internal fun MusicService.exactStyleOnTransition(newItem: MediaItem?, reason: Int, keepsMemory: Boolean = true) {
     val st = exactStyle
     val previous = st.currentItem
