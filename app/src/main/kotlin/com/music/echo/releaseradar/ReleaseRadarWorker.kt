@@ -557,6 +557,9 @@ class ReleaseRadarWorker(
         // "no pudimos escanear".
         val discoSuccesses = java.util.concurrent.atomic.AtomicInteger(0)
         val spotifyDates = java.util.concurrent.ConcurrentHashMap<String, LocalDate>()
+        // Owner 2026-12-21 (collaborations): this pass's share of the artists whose «Aparece en» is read ([MAX_GUEST_SCAN]).
+        val guestShare = scanShare(scanArtists.map { it.first.id }, SCAN_OFFSET_GUEST_SPOTIFY_KEY, MAX_GUEST_SCAN).toHashSet()
+        val guestHits = java.util.concurrent.ConcurrentHashMap<String, List<GuestHit>>()
         val discoReleases = coroutineScope {
             scanArtists.map { (artist, followed) ->
                 async {
@@ -570,6 +573,15 @@ class ReleaseRadarWorker(
                         if (artist.id in byName && albums.isNotEmpty() && byName[artist.id]
                                 ?.let { sameArtist(RadarIdentity.SPOTIFY, artist.id, it, albums.map { album -> album.name }, today) } != true
                         ) return@withPermit emptyList<SpotifyReleaseHit>()
+                        // Only for an artist proven his (above; an unanswered discography proves nothing): the records of other artists he is on, with Spotify's exact day.
+                        if (artist.id in guestShare && albums.isNotEmpty() && artist.name.isNotBlank()) {
+                            val page = iad1tya.echo.music.spotify.SpotifyArtistInfo.APPEARS_ON_PAGE
+                            val appearsOn = runCatching { Spotify.artistAppearsOn(artist.id, page).getOrThrow() }
+                                .onFailure { if (it is kotlin.coroutines.cancellation.CancellationException) throw it }
+                                .getOrNull()
+                                ?.let { iad1tya.echo.music.spotify.SpotifyArtistInfo.appearsOnOf(it) }.orEmpty()
+                            guestHits[artist.name] = appearsOn.mapNotNull { item -> spotifyGuest(item, artist.name) }
+                        }
                         albums.toReleaseHits(artist.name, followed, today, windowStart)
                     }
                 }
@@ -661,10 +673,22 @@ class ReleaseRadarWorker(
                 }
             }.awaitAll().filterNotNull()
         }
+        // Owner 2026-12-21: a followed artist's guest spots, the newest per artist ([guestCandidate]); never a record in a followed
+        // artist's own discography (a joint album is his own release).
+        val ownSpotifyIds = discoReleases.mapTo(HashSet()) { it.album.id }
+        val collabs = coroutineScope {
+            guestHits.map { (name, guests) ->
+                async {
+                    semaphore.withPermit {
+                        guestCandidate(name, guests.filter { it.storeId !in ownSpotifyIds }, "spotify", windowStart, today, known, lookups)
+                    }
+                }
+            }.awaitAll().filterNotNull()
+        }
         prefs.edit().putStringSet(LOOKED_UP_KEY, ReleaseRadarRetention.writeLookups(lookups)).apply()
 
         val ranked = ReleaseRadarMatching.rankForRadar(
-            ReleaseRadarMatching.onePerArtist(ReleaseRadarMatching.dedupe(candidates)),
+            ReleaseRadarMatching.onePerArtist(ReleaseRadarMatching.dedupe(withCollabs(candidates, collabs, known))),
             cap = MAX_ITEMS,
         )
         val items = ranked.map { it.toEntity(artistIdFor(it, bookmarked)) }
@@ -745,6 +769,8 @@ class ReleaseRadarWorker(
         val appleIds = java.util.concurrent.ConcurrentHashMap<String, String>()
         // Row 1215 (eighth review): the artists iTunes answered with nothing inside the window (their year-only rows are not this window's).
         val noneInWindow = java.util.concurrent.ConcurrentHashMap.newKeySet<iad1tya.echo.music.db.entities.ArtistEntity>()
+        // Owner 2026-12-21: this pass's share of the artists whose «feat.» titles are searched ([MAX_GUEST_SCAN]).
+        val featShare = scanShare(artists, SCAN_OFFSET_FEAT_ITUNES_KEY, MAX_GUEST_SCAN).mapTo(HashSet()) { it.id }
         val candidates = coroutineScope {
             artists.map { artist ->
                 async {
@@ -762,7 +788,12 @@ class ReleaseRadarWorker(
                             sameArtist(RadarIdentity.APPLE, appleId, artist, own.map { it.title }, today) == true
                         ) own else emptyList()
                         // Only for an artist proven to be this subscription this pass (row 1266): a namesake's guest spots, none.
-                        val collab = if (hits.isEmpty()) null else guestCandidate(artist.name, split?.second.orEmpty(), windowStart, today, known, lookups)
+                        val featured = if (hits.isNotEmpty() && artist.id in featShare) {
+                            iad1tya.echo.music.utils.iTunesDiscography.fetchFeaturedInOrNull(artist.name).orEmpty()
+                        } else emptyList()
+                        val collab = if (hits.isEmpty()) null else guestCandidate(
+                            artist.name, (split?.second.orEmpty() + featured).mapNotNull { it.asGuest() }, "itunes", windowStart, today, known, lookups,
+                        )
                         val newest = hits.mapNotNull { hit -> parseExactDate(hit.releaseDate)?.let { hit to it } }
                             .filter { (_, date) -> !date.isBefore(windowStart) && !date.isAfter(today) }
                             .maxByOrNull { (_, date) -> date }
@@ -793,16 +824,7 @@ class ReleaseRadarWorker(
                         ReleaseCandidate(title, artist.name, date, "itunes", yt.thumbnail, yt.id, true, type) to collab
                     }
                 }
-            }.awaitAll().let { pairs ->
-                // A joint album of two followed artists is the lead's own release: the guest's row of it is not added again (nor
-                // one an album already held under another key plays).
-                val own = pairs.mapNotNull { it.first }
-                val ownAlbums = own.mapTo(HashSet()) { it.playId } +
-                    known.values.mapNotNull { it.playId.takeIf(String::isNotBlank) }
-                own + pairs.mapNotNull { it.second }
-                    .filter { collab -> collab.playId !in ownAlbums || known[ReleaseRadarMatching.dedupeKey(collab)]?.playId == collab.playId }
-                    .distinctBy { it.playId }
-            }
+            }.awaitAll().let { pairs -> withCollabs(pairs.mapNotNull { it.first }, pairs.mapNotNull { it.second }, known) }
         }
         prefs.edit().putStringSet(LOOKED_UP_KEY, ReleaseRadarRetention.writeLookups(lookups)).apply()
         if (answered.get() > 0) sourceAnswered = true
@@ -823,42 +845,73 @@ class ReleaseRadarWorker(
         )
     }
 
+    /** Owner 2026-12-21: one release where a followed artist is a guest — its [credit] (the release's own artists), title and exact day. */
+    private data class GuestHit(
+        val credit: String,
+        val title: String,
+        val date: LocalDate,
+        val type: String,
+        val trackCount: Int,
+        val artwork: String? = null,
+        /** Spotify's album id, so a release in a followed artist's own discography is not his guest spot too; "" from iTunes. */
+        val storeId: String = "",
+    )
+
+    /** An iTunes guest hit ([iad1tya.echo.music.utils.iTunesDiscography]) with its exact day and credit; null without them. */
+    private fun iad1tya.echo.music.utils.ItunesAlbumHit.asGuest(): GuestHit? {
+        val date = parseExactDate(releaseDate) ?: return null
+        val credit = artistName?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        return GuestHit(
+            credit, iad1tya.echo.music.utils.ExternalCatalog.itunesCollectionTitle(title), date,
+            ReleaseRadarMatching.releaseType(null, trackCount, title), trackCount,
+        )
+    }
+
+    /**
+     * Owner 2026-12-21: [own] and the guest spots ([collabs]). A joint album of two followed artists is the lead's own release: the
+     * guest's row of it is not added again (nor one an album already held under another key plays).
+     */
+    private fun withCollabs(own: List<ReleaseCandidate>, collabs: List<ReleaseCandidate>, known: Map<String, ReleaseRadarItem>): List<ReleaseCandidate> {
+        val ownAlbums = own.mapTo(HashSet()) { it.playId } +
+            known.values.mapNotNull { it.playId.takeIf(String::isNotBlank) }
+        return own + collabs
+            .filter { collab -> collab.playId !in ownAlbums || known[ReleaseRadarMatching.dedupeKey(collab)]?.playId == collab.playId }
+            .distinctBy { it.playId }
+    }
+
     /**
      * Owner 2026-12-21 («colaboraciones: que entren las canciones donde un artista que sigues sale invitado», as Spotify's Release Radar):
-     * the newest release of the window where [followed] is a guest in a joint credit ([guests], from the same iTunes answer), as a radar
-     * row under that credit («X & Juan Luis Guerra»). The same rules as his own release: a stored row of it is reused, the YouTube Music
-     * album is searched per [ReleaseRadarRetention.needsLookup] and must name HIM among its artists ([matchSpotifyToYoutubeAlbum] with his
-     * name), never an older release of that title. Null when there is none, or no album was found.
+     * the newest release of the window where [followed] is a guest ([guests]: a joint credit or a «feat.» title from iTunes, Spotify's
+     * «Aparece en»), as a radar row under its own credit («X & Juan Luis Guerra»). The same rules as his own release: a stored row of it
+     * is reused, the YouTube Music album is searched per [ReleaseRadarRetention.needsLookup] and must name HIM among its artists
+     * ([matchSpotifyToYoutubeAlbum] with his name), never an older release of that title. Null when there is none, or no album was found.
      */
     private suspend fun guestCandidate(
         followed: String,
-        guests: List<iad1tya.echo.music.utils.ItunesAlbumHit>,
+        guests: List<GuestHit>,
+        source: String,
         windowStart: LocalDate,
         today: LocalDate,
         known: Map<String, ReleaseRadarItem>,
         lookups: MutableMap<String, Long>,
     ): ReleaseCandidate? {
-        val (hit, date) = guests.mapNotNull { hit -> parseExactDate(hit.releaseDate)?.let { hit to it } }
-            .filter { (_, date) -> !date.isBefore(windowStart) && !date.isAfter(today) }
-            .maxByOrNull { (_, date) -> date } ?: return null
-        val credit = hit.artistName?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        val title = iad1tya.echo.music.utils.ExternalCatalog.itunesCollectionTitle(hit.title)
-        val type = ReleaseRadarMatching.releaseType(null, hit.trackCount, hit.title)
-        val key = ReleaseRadarMatching.dedupeKey(credit, title)
+        val hit = guests.filter { !it.date.isBefore(windowStart) && !it.date.isAfter(today) }.maxByOrNull { it.date } ?: return null
+        val key = ReleaseRadarMatching.dedupeKey(hit.credit, hit.title)
         val stored = known[key]
-        if (stored != null && stored.playId.isNotBlank() && ReleaseRadarRetention.sameHeldRelease(stored, date)) {
-            return ReleaseCandidate(title, credit, date, "itunes", stored.artworkUri, stored.playId, true, type)
+        if (stored != null && stored.playId.isNotBlank() && ReleaseRadarRetention.sameHeldRelease(stored, hit.date)) {
+            return ReleaseCandidate(hit.title, hit.credit, hit.date, source, hit.artwork ?: stored.artworkUri, stored.playId, true, hit.type)
         }
-        if (!ReleaseRadarRetention.needsLookup(date, today, lookups.containsKey(key))) return null
-        val older = stored?.takeIf { ReleaseRadarRetention.olderHeldRelease(it, date) }
+        if (!ReleaseRadarRetention.needsLookup(hit.date, today, lookups.containsKey(key))) return null
+        val older = stored?.takeIf { ReleaseRadarRetention.olderHeldRelease(it, hit.date) }
         val yt = runCatching {
-            matchSpotifyToYoutubeAlbum(title, followed) { lookups[key] = today.toEpochDay() }
+            matchSpotifyToYoutubeAlbum(hit.title, followed) { lookups[key] = today.toEpochDay() }
         }.getOrNull()?.let {
             ReleaseRadarRetention.pickYouTubeAlbum(
-                it, setOfNotNull(older?.playId), date.year, ReleaseRadarRetention.searchType(type, hit.trackCount), title, hit.trackCount,
+                it, setOfNotNull(older?.playId), hit.date.year, ReleaseRadarRetention.searchType(hit.type, hit.trackCount), hit.title,
+                hit.trackCount,
             )
         } ?: return null
-        return ReleaseCandidate(title, credit, date, "itunes", yt.thumbnail, yt.id, true, type)
+        return ReleaseCandidate(hit.title, hit.credit, hit.date, source, hit.artwork ?: yt.thumbnail, yt.id, true, hit.type)
     }
 
     // ── Apple Music (exact dates the same day, and announced releases) ──────────
@@ -1110,6 +1163,27 @@ class ReleaseRadarWorker(
         return out
     }
 
+    /**
+     * Owner 2026-12-21: one record of Spotify's «Aparece en» of [followed] as a guest spot — credited to the record's own artists, with
+     * Spotify's exact day; null without one, or when it is credited to him (his own release).
+     */
+    private fun spotifyGuest(item: iad1tya.echo.music.spotify.SpotifyArtistInfo.AppearsOn, followed: String): GuestHit? {
+        val release = item.release
+        val date = parseExactDate(release.releaseDate) ?: return null
+        val artists = item.artists.filter { it.isNotBlank() }
+        val him = iad1tya.echo.music.ui.screens.artist.ArtistDiscography.fold(followed)
+        if (artists.isEmpty() || artists.any { iad1tya.echo.music.ui.screens.artist.ArtistDiscography.fold(it) == him }) return null
+        return GuestHit(
+            credit = artists.joinToString(", "),
+            title = release.name,
+            date = date,
+            type = ReleaseRadarMatching.releaseType(release.kind, 0, release.name),
+            trackCount = 0,
+            artwork = release.artwork,
+            storeId = release.id,
+        )
+    }
+
     /** Keeps only releases whose exact date is inside the [windowStart]..[today] window ([WINDOW_DAYS]). */
     private fun List<SpotifyAlbum>.toReleaseHits(
         artistNameFallback: String,
@@ -1278,11 +1352,11 @@ class ReleaseRadarWorker(
      * Row 968: this pass's share of an artist list ([ReleaseRadarRetention.scanWindow], at most [MAX_ARTISTS_SCAN]); the next
      * pass starts where this one ended ([key] in `app_prefs`), so with more than 80 artists every one of them is scanned in turn.
      */
-    private fun <T> scanShare(all: List<T>, key: String): List<T> {
+    private fun <T> scanShare(all: List<T>, key: String, cap: Int = MAX_ARTISTS_SCAN): List<T> {
         val prefs = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
         val offset = prefs.getInt(key, 0)
-        prefs.edit().putInt(key, ReleaseRadarRetention.nextScanOffset(all.size, MAX_ARTISTS_SCAN, offset)).apply()
-        return ReleaseRadarRetention.scanWindow(all, MAX_ARTISTS_SCAN, offset)
+        prefs.edit().putInt(key, ReleaseRadarRetention.nextScanOffset(all.size, cap, offset)).apply()
+        return ReleaseRadarRetention.scanWindow(all, cap, offset)
     }
 
     /**
@@ -1849,6 +1923,14 @@ class ReleaseRadarWorker(
         private const val SCAN_OFFSET_SPOTIFY_KEY = "release_radar_scan_offset_spotify"
         private const val SCAN_OFFSET_ITUNES_KEY = "release_radar_scan_offset_itunes"
         private const val SCAN_OFFSET_APPLE_KEY = "release_radar_scan_offset_apple"
+
+        /**
+         * Owner 2026-12-21 (collaborations, rule 7): the artists whose guest spots cost a request of their own (iTunes' «feat.» title
+         * search, Spotify's «Aparece en») are at most this many a pass, the next ones on the next pass ([Pass.scanShare]).
+         */
+        private const val MAX_GUEST_SCAN = 10
+        private const val SCAN_OFFSET_FEAT_ITUNES_KEY = "release_radar_scan_offset_feat_itunes"
+        private const val SCAN_OFFSET_GUEST_SPOTIFY_KEY = "release_radar_scan_offset_guest_spotify"
 
         private val PASS_LOCK = Mutex()
 

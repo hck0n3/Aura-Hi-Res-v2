@@ -202,6 +202,54 @@ object iTunesDiscography {
         }.getOrNull()
 
     /**
+     * Owner 2026-12-21 («las colaboraciones con «feat.» en el título»): the releases of OTHER artists whose title credits [artistName] as
+     * a guest («Song (feat. Juan Luis Guerra) - Single»): iTunes' album search by title text ([featuredIn] decides, not the search), never
+     * one credited to him ([creditedTo]). Null when iTunes did not answer, as [fetchAlbumMetaOrNull].
+     */
+    internal suspend fun fetchFeaturedInOrNull(artistName: String, country: String = "us"): List<ItunesAlbumHit>? =
+        runCatching {
+            val response = client.get("https://itunes.apple.com/search") {
+                parameter("term", artistName)
+                parameter("entity", "album")
+                parameter("attribute", "albumTerm")
+                parameter("limit", "200")
+                parameter("country", country)
+            }
+            if (!response.status.isSuccess()) return@runCatching null
+            val results = json.parseToJsonElement(response.bodyAsText()).jsonObject["results"]?.jsonArray
+                ?: return@runCatching null
+            results.mapNotNull { el ->
+                val o = el.jsonObject
+                val title = o["collectionName"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+                val credit = o["artistName"]?.jsonPrimitive?.contentOrNull ?: ""
+                if (creditedTo(credit, artistName) || !featuredIn(title, artistName)) return@mapNotNull null
+                ItunesAlbumHit(
+                    title = title,
+                    trackCount = o["trackCount"]?.jsonPrimitive?.intOrNull ?: 0,
+                    artistId = o["artistId"]?.jsonPrimitive?.contentOrNull,
+                    releaseDate = o["releaseDate"]?.jsonPrimitive?.contentOrNull,
+                    artistName = credit,
+                    collectionId = o["collectionId"]?.jsonPrimitive?.contentOrNull,
+                    artwork = o["artworkUrl100"]?.jsonPrimitive?.contentOrNull,
+                )
+            }
+        }.onFailure {
+            Timber.w("iTunes featured-in fetch failed (%s): %s", country, privacySafeSummary(it))
+        }.getOrNull()
+
+    private val FEAT_CREDIT = Regex("""[(\[]\s*(?:feat|ft|featuring|with|con)\b\.?([^)\]]*)[)\]]|\s(?:feat|ft|featuring)\b\.?([^(\[]*)""", RegexOption.IGNORE_CASE)
+
+    /**
+     * Owner 2026-12-21: whether [title] credits [artistName] as a guest — «(feat. X)», «[ft. X & Y]», «(with X)», «Song feat. X» —, one
+     * of the guests named exactly ([coCredited], accents folded; «Selena Gomez» is not «Selena»). The store's « - Single» aside. Pure.
+     */
+    internal fun featuredIn(title: String, artistName: String): Boolean =
+        FEAT_CREDIT.findAll(ExternalCatalog.itunesCollectionTitle(title)).any { match ->
+            val guests = match.groups[1]?.value ?: match.groups[2]?.value
+            guests != null && coCredited(guests, artistName)
+        }
+
+    /**
      * Primary genre for [artistName] per iTunes (e.g. "Christian & Gospel", "Latin", "Rock", "Hip-Hop/Rap"),
      * the one MOST of the artist's own albums carry ([majorityGenre]). Used to give the taste engine a real genre signal beyond the
      * built-in keyword lanes.

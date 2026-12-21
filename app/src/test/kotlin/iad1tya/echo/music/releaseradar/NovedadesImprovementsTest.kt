@@ -123,7 +123,32 @@ class NovedadesImprovementsTest {
         assertFalse("a longer name is another artist", iTunesDiscography.coCredited("X & Selena Gomez", "Selena"))
         val worker = src("releaseradar/ReleaseRadarWorker.kt")
         assertTrue("only for an artist proven this pass", worker.contains("val collab = if (hits.isEmpty()) null else guestCandidate("))
-        assertTrue("its YouTube album must name him", worker.contains("matchSpotifyToYoutubeAlbum(title, followed)"))
+        assertTrue("its YouTube album must name him", worker.contains("matchSpotifyToYoutubeAlbum(hit.title, followed)"))
+    }
+
+    @Test
+    fun `a feat title naming him is a guest spot, a namesake's or a longer name's is not`() {
+        assertTrue(iTunesDiscography.featuredIn("Bachata (feat. Juan Luis Guerra) - Single", "Juan Luis Guerra"))
+        assertTrue(iTunesDiscography.featuredIn("Bachata [ft. Romeo Santos & Héctor Lavoe]", "Hector Lavoe"))
+        assertTrue(iTunesDiscography.featuredIn("Bachata feat. Juan Luis Guerra (Remix)", "Juan Luis Guerra"))
+        assertTrue(iTunesDiscography.featuredIn("Bachata (with Juan Luis Guerra)", "Juan Luis Guerra"))
+        assertFalse("a longer name is another artist", iTunesDiscography.featuredIn("Song (feat. Selena Gomez)", "Selena"))
+        assertFalse("his name in the title is no credit", iTunesDiscography.featuredIn("Tributo a Juan Luis Guerra", "Juan Luis Guerra"))
+        assertFalse(iTunesDiscography.featuredIn("Bachata (Live) - Single", "Juan Luis Guerra"))
+    }
+
+    @Test
+    fun `collaborations come from feat titles on iTunes and from Aparece en on Spotify, a few artists a pass`() {
+        val worker = src("releaseradar/ReleaseRadarWorker.kt")
+        assertTrue(worker.contains("val featShare = scanShare(artists, SCAN_OFFSET_FEAT_ITUNES_KEY, MAX_GUEST_SCAN)"))
+        assertTrue(worker.contains("(split?.second.orEmpty() + featured).mapNotNull { it.asGuest() }"))
+        assertTrue(worker.contains("val guestShare = scanShare(scanArtists.map { it.first.id }, SCAN_OFFSET_GUEST_SPOTIFY_KEY, MAX_GUEST_SCAN)"))
+        assertTrue("only an artist proven his", worker.indexOf("if (artist.id in guestShare && albums.isNotEmpty()") > worker.indexOf(") return@withPermit emptyList<SpotifyReleaseHit>()"))
+        assertTrue("never a record of his own discography", worker.contains("guests.filter { it.storeId !in ownSpotifyIds }"))
+        assertTrue(worker.contains("ReleaseRadarMatching.onePerArtist(ReleaseRadarMatching.dedupe(withCollabs(candidates, collabs, known)))"))
+        assertTrue(worker.contains("private const val MAX_GUEST_SCAN = 10"))
+        val itunes = src("utils/iTunesDiscography.kt")
+        assertTrue(itunes.contains("if (creditedTo(credit, artistName) || !featuredIn(title, artistName)) return@mapNotNull null"))
     }
 
     private fun root(): File = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "settings.gradle.kts").isFile }
