@@ -85,7 +85,8 @@ class LibrarySyncAdapter(
             referenced += row.songId
         }
 
-        pins?.let { runCatching { it.readLocal(keyOfRow) }.onSuccess { facts.putAll(it) } }
+        // A pins read that fails fails the whole read: without its facts every pin in the ledger would go out as unpinned.
+        pins?.let { facts.putAll(it.readLocal(keyOfRow)) }
 
         val d = dislikes.snapshot()
         fun add(set: String, ids: Set<String>) = ids.filter(LibrarySyncCore::syncableId).forEach { facts[LibrarySyncCore.dislikeKey(set, it)] = ON }
