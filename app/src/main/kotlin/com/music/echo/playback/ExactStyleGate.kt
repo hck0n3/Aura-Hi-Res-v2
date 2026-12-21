@@ -110,6 +110,9 @@ internal class ExactStyleState(private val currentGeneration: () -> Int = { 0 })
      */
     @Volatile var seedFaith: Boolean? = null
 
+    /** Owner 2026-12-21 (100 songs) — this queue's deeper style search ([iad1tya.echo.music.reco.StyleHold]) came back empty once. */
+    @Volatile var styleHoldSpent = false
+
     /** Row 1723 follow-up — the engine's last batch was judged without the style this queue was held to (relaxation level 2). */
     @Volatile var styleLetGo = false
 
@@ -221,6 +224,7 @@ internal class ExactStyleState(private val currentGeneration: () -> Int = { 0 })
         faithSeen = false
         seedFaith = null
         fallbackLanded = false
+        styleHoldSpent = false
         faithRebuilt = false
         startFaith = null
         startFaithDecided = false
@@ -1485,6 +1489,9 @@ internal suspend fun MusicService.exactStyleFilter(
         capped, { styleTierById[it.mediaId] }, ::fromStart,
         // Review: with nothing proven, the start's artists come back before any stranger.
         spare = all.filter { mi -> styleTierById[mi.mediaId] != null && fromStart(mi) && mi !in capped },
+        // Owner 2026-12-21 (100 songs, «Buscar más a fondo, sin cambiar»): in the engine's batches of a queue still holding its style,
+        // unproven filler never stands in — the batch comes back empty and the engine searches the style deeper first.
+        holdEmpty = site == "appendSeed" && iad1tya.echo.music.reco.StyleHold.holds(gateTarget.styles, queueAddedIds.size),
     ).also { if (it.size != capped.size) Timber.tag(TAG).i("STYLE_GATE %s: strict style dropped=%d", site, capped.size - it.size) }
     // With no style named, the family alone let every style of it in: the seed's neighbours stand in for the style. Not on a
     // shaped artist-radio page, the automix nor an override (they keep what they are given); a heard song never counts.
