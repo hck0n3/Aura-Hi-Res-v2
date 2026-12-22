@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.MoreVert
@@ -400,7 +401,7 @@ internal fun AuraReleasePill(
                 onLongClick = onLongClick,
                 onClick = onClick,
             )
-            .padding(horizontal = 24.dp),
+            .padding(horizontal = 12.dp),
     ) {
         if (busy) {
             CircularProgressIndicator(
@@ -419,6 +420,8 @@ internal fun AuraReleasePill(
             color = ink,
             maxLines = 1,
             overflow = AuraDefaultOverflow,
+            // Registry 2003: beside the download circle «Reproducir» and «Aleatorio» were cut; they shrink to fit instead.
+            autoSize = TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = MaterialTheme.typography.titleMedium.fontSize),
         )
     }
 }

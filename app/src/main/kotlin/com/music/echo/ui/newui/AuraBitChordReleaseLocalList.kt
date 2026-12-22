@@ -7,9 +7,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -192,24 +190,10 @@ internal fun AuraLocalPlaylistReleaseHeader(
                                 onSmartMixClick()
                             },
                         ).forEach { (title, desc, pick) ->
-                            DropdownMenuItem(
-                                text = {
-                                    Column {
-                                        Text(
-                                            text = stringResource(title),
-                                            color = AuraPalette.OnGround,
-                                            maxLines = 1,
-                                            overflow = AuraDefaultOverflow,
-                                        )
-                                        Text(
-                                            text = stringResource(desc),
-                                            style = AuraType.RowSubtitle,
-                                            color = AuraPalette.OnGroundMuted,
-                                            maxLines = 2,
-                                            overflow = AuraDefaultOverflow,
-                                        )
-                                    }
-                                },
+                            AuraShuffleChoiceCard(
+                                title = stringResource(title),
+                                description = stringResource(desc),
+                                accent = title == R.string.smart_mix,
                                 onClick = pick,
                             )
                         }

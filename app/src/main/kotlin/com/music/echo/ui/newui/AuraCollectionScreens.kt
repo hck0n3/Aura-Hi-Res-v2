@@ -34,6 +34,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -77,6 +78,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.media3.exoplayer.offline.Download
@@ -1418,9 +1420,14 @@ internal fun <T : Enum<T>> AuraInlineSortControl(
 @Composable
 internal fun AuraSongCountLabel(count: Int, useVideoCount: Boolean = false) {
     val plural = if (useVideoCount) R.plurals.n_video else R.plurals.n_song
-    AuraTechnicalText(
+    Text(
         text = pluralStringResource(plural, count, count).uppercase(Locale.ROOT),
+        style = AuraType.Technical,
         color = AuraPalette.OnGroundGhost,
+        maxLines = 1,
+        overflow = AuraDefaultOverflow,
+        // Registry 2003: with a long sort name and the lock beside it the count shrinks to fit instead of ending in «…».
+        autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = AuraType.Technical.fontSize),
         modifier = Modifier.padding(end = 12.dp),
     )
 }

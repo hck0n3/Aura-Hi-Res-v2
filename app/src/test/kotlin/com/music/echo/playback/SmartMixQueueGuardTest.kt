@@ -202,6 +202,40 @@ class SmartMixQueueGuardTest {
         assertTrue(release.contains("Triple(R.string.smart_mix, R.string.smart_mix_desc) {"))
     }
 
+    /**
+     * Registry 2003 (owner 2026-12-22: «que se muestre como dos opciones a elegir y no que solo aparezca información»): the
+     * short window's two modes are two cards — own frame, icon, name and the whole description — and the card is the button.
+     */
+    @Test
+    fun `the short window shows two separate cards to pick from, never a cut text`() {
+        for (file in listOf("ui/newui/AuraLocalPlaylistScreen.kt", "ui/newui/AuraBitChordReleaseLocalList.kt")) {
+            val src = main(file)
+            val menu = src.substringAfter("AuraGlassMenu(expanded = smartMixMenu, onDismissRequest = { smartMixMenu = false }) {")
+            val options = menu.substringAfter(".forEach { (title, desc, pick) ->").substringBefore("}")
+            assertTrue(file, options.contains("AuraShuffleChoiceCard("))
+            assertTrue(file, options.contains("title = stringResource(title),"))
+            assertTrue(file, options.contains("description = stringResource(desc),"))
+            assertTrue(file, options.contains("accent = title == R.string.smart_mix,"))
+            assertTrue(file, options.contains("onClick = pick,"))
+            assertFalse("$file: plain menu text again", Regex("""\bDropdownMenuItem\(""").containsMatchIn(src))
+        }
+        val card = main("ui/newui/AuraShuffleChoiceCard.kt")
+        assertTrue(card.contains(".auraClickableInternal(onClick = onClick, contentDescription = title)"))
+        assertTrue(card.contains(".border(1.dp, "))
+        assertTrue(card.contains("if (accent) AuraIcons.SmartMix else AuraIcons.Shuffle"))
+        assertFalse("a cut description", card.contains("maxLines") || card.contains("overflow"))
+    }
+
+    /** Registry 2003: «Repro…», «Aleato…» and «2 CANCIO…» on the owner's phone — these labels shrink to fit. */
+    @Test
+    fun `the list's buttons and its song count shrink instead of being cut`() {
+        val pill = main("ui/newui/AuraBitChordRelease.kt").substringAfter("internal fun AuraReleasePill(").substringBefore("internal fun AuraReleaseCircle(")
+        assertTrue(pill.contains("autoSize = TextAutoSize.StepBased("))
+        assertTrue(pill.contains(".padding(horizontal = 12.dp),"))
+        val count = main("ui/newui/AuraCollectionScreens.kt").substringAfter("internal fun AuraSongCountLabel(").substringBefore("// ── En caché")
+        assertTrue(count.contains("autoSize = TextAutoSize.StepBased("))
+    }
+
     /** Registry 1392: the fallback to plain shuffle only resets the lap the question was about; the sheet survives rotation. */
     @Test
     fun `the mix fallback only resets the lap it asked about`() {
