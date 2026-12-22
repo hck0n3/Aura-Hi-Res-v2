@@ -1458,6 +1458,9 @@ val SmartMixIntroShownKey = booleanPreferencesKey("smart_mix_intro_shown")
 // One-shot (registry 765): Listen Together durations stored in milliseconds were repaired (RoomDurationRepair).
 val RoomDurationRepairDoneKey = booleanPreferencesKey("room_duration_repair_done")
 
+/** Row 2005: «songId=answers» of the songs YouTube answered without a real artist ([iad1tya.echo.music.utils.ArtistCreditRepair]). */
+val ArtistCreditTriedKey = stringSetPreferencesKey("artist_credit_tried")
+
 // Registry row 841: account lists (AccountReadLists) whose last read did not reach the end; the sync screen says «lista incompleta».
 val YtmAccountReadsIncompleteKey = stringSetPreferencesKey("ytm_account_reads_incomplete")
 
