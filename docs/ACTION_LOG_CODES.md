@@ -2463,7 +2463,7 @@ el texto de rclone (regla 4).
 | `cloud: keep-alive not started (<etiqueta>)` / `cloud: index not kept in the foreground (<etiqueta>)` | La importación no pudo quedarse en primer plano con su aviso: sigue, pero Android puede pararla al salir de la app o bloquear la pantalla |
 | `cloud: <nube> disconnect failed (<etiqueta>)` | «Desconectar» no pudo borrar la cuenta |
 | `CLOUD_PLAY_FAIL reason=<motivo>` | Una canción de la nube no empezó a sonar (`NOT_INDEXED` = ya no está en el índice) |
-| `CLOUD_OPEN_FAIL <etiqueta> ms=N` | La nube no entregó la canción: el error y cuánto esperó (p. ej. `SocketTimeoutException ms=30000` = 30 s sin respuesta) |
+| `CLOUD_OPEN_FAIL <etiqueta> http=N ms=N` | La nube no entregó la canción: el error de debajo, el código HTTP del servidor local (`-1` = sin respuesta) y cuánto esperó (p. ej. `SocketTimeoutException http=-1 ms=30000` = 30 s sin respuesta). Saltar o buscar dentro de la canción no se anota |
 
 ### Lo que sigue sin código, a propósito (fila 824)
 

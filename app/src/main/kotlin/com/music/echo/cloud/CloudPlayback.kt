@@ -91,6 +91,7 @@ class CloudLoopbackDataSource(private val upstream: DataSource?) : DataSource {
     private val loopback: DataSource = OkHttpDataSource.Factory(CloudLoopbackHttp.client).createDataSource()
     private var current: DataSource? = null
     private var retained = false
+    private var opening = false
 
     override fun addTransferListener(transferListener: TransferListener) {
         loopback.addTransferListener(transferListener)
@@ -108,11 +109,29 @@ class CloudLoopbackDataSource(private val upstream: DataSource?) : DataSource {
         // The daemon (and so this serve) is gone: never dial a dead port (a ConnectException reads as «no internet»).
         if (!retained) throw IOException("cloud stream ended")
         current = loopback
-        return loopback.open(dataSpec.withAdditionalHeaders(mapOf("Authorization" to authorization)))
+        // The cloud itself is reached here, also when the cached start of a song runs out mid-read: the index's cloud
+        // requests wait from here to the first bytes, and a failure says why in the shared log.
+        CloudStreams.beginPlayerOpen()
+        opening = true
+        val startedAt = System.currentTimeMillis()
+        return try {
+            loopback.open(dataSpec.withAdditionalHeaders(mapOf("Authorization" to authorization)))
+        } catch (e: Throwable) {
+            opened()
+            CloudPlayLog.openFailed(e, System.currentTimeMillis() - startedAt)
+            throw e
+        }
+    }
+
+    private fun opened() {
+        if (opening) {
+            opening = false
+            CloudStreams.endPlayerOpen()
+        }
     }
 
     override fun read(buffer: ByteArray, offset: Int, length: Int): Int =
-        (current ?: throw IOException("not open")).read(buffer, offset, length)
+        (current ?: throw IOException("not open")).read(buffer, offset, length).also { opened() }
 
     override fun getUri(): Uri? = current?.uri
 
@@ -124,6 +143,7 @@ class CloudLoopbackDataSource(private val upstream: DataSource?) : DataSource {
         try {
             source?.close()
         } finally {
+            opened()
             if (retained) {
                 retained = false
                 RcloneDaemon.releaseStream()
@@ -157,12 +177,10 @@ class CloudRoutingDataSource(private val default: DataSource, private val cloud:
         // The index's cloud requests wait from here to the song's first bytes (or its close): the player goes first.
         CloudStreams.beginPlayerOpen()
         opening = true
-        val startedAt = System.currentTimeMillis()
         return try {
             target.open(dataSpec)
         } catch (e: Throwable) {
             opened()
-            CloudPlayLog.openFailed(e, System.currentTimeMillis() - startedAt)
             throw e
         }
     }

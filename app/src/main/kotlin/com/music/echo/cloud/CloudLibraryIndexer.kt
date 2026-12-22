@@ -112,16 +112,12 @@ class CloudLibraryIndexer @Inject constructor(
         if (resumes != null && resumes >= MAX_RESUMES) CloudIndexKeepAlive.clear(context)
         val resume = resumes != null && resumes < MAX_RESUMES
         if (!resume && !CloudIndexPolicy.isStale(state.lastIndexAtMs, System.currentTimeMillis())) return
-        // Not in a process Android started in the background for a job: it waits for the user to open the app.
-        // The wait can be long: an index the user ran meanwhile may have finished (or been cut and started anew).
-        val resumesNow = if (resume) {
-            CloudIndexKeepAlive.awaitAppOnScreen(context)
-            // One running (the user's own) carries on with it: nothing to resume on top.
-            if (_wanted.value > 0) return
-            CloudIndexKeepAlive.resumes(context) ?: return
-        } else {
-            null
-        }
+        // Row 891: «once per app start» means the user opening the app, never a process Android started in the background
+        // (a job, the player): it waits here for an activity of the app to start.
+        CloudIndexKeepAlive.awaitAppOnScreen(context)
+        // The wait can be long: an index the user ran meanwhile carries on, or has finished (and cleared the mark).
+        if (_wanted.value > 0) return
+        val resumesNow = if (resume) CloudIndexKeepAlive.resumes(context) ?: return else null
         if (RcloneBinary.path(context) == null || !context.isInternetConnected()) return
         val metered = runCatching { context.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered }.getOrNull()
         if (metered != false) return
@@ -178,7 +174,9 @@ class CloudLibraryIndexer @Inject constructor(
             try {
                 return run(trigger)
             } catch (e: IOException) {
-                if (e !is DaemonLostException && !daemonLost()) throw e
+                // Only a failure under the daemon's use can be the daemon going away (Android stops a background app's
+                // child processes); a failed start or a later step goes up as it is.
+                if (e !is DaemonLostException && !(underUse && daemonLost())) throw e
                 Timber.tag(TAG).w("cloud: rclone daemon lost mid-index, starting it again (%s)", CloudLogLabel.of(e))
             }
         }
@@ -198,6 +196,7 @@ class CloudLibraryIndexer @Inject constructor(
      * Nothing of a song is downloaded: playing it streams it (row 892).
      */
     private suspend fun run(trigger: Trigger): Summary {
+        underUse = false
         val ctx = currentCoroutineContext()
         val state = CloudLibraryStore.read(context)
         val stored = state.files
@@ -215,6 +214,7 @@ class CloudLibraryIndexer @Inject constructor(
         var metered = true
         var toReadCount = 0
         RcloneDaemon.use(context) { client ->
+            underUse = true
             daemonOfRun = RcloneDaemon.generation
             val configured = RcResponses.remotes(client.call(RcRequests.listRemotes())).toSet()
             val remotes = (state.folders.keys + records.map { it.remote }).distinct()
@@ -352,6 +352,7 @@ class CloudLibraryIndexer @Inject constructor(
                 }
                 _progress.value = Progress(Step.READING, songs = seenAll.size, read = tagReads, toRead = toRead.size)
             }
+            underUse = false
         }
 
         // Step 2b: the songs the cloud has no cover for (not in the file, not in its folder) ask the internet, on Wi-Fi only,
@@ -748,6 +749,10 @@ class CloudLibraryIndexer @Inject constructor(
     /** The daemon of this run's use: gone, or another one started since (by the player) in its place. */
     @Volatile
     private var daemonOfRun = 0
+
+    /** This run is inside its daemon use (from the first line of it to the last). */
+    @Volatile
+    private var underUse = false
 
     private fun daemonLost(): Boolean = !RcloneDaemon.isAlive() || RcloneDaemon.generation != daemonOfRun
 
