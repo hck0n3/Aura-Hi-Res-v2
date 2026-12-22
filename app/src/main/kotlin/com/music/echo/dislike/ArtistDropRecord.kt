@@ -11,10 +11,30 @@ data class ArtistDropRecord(
     val songs: Map<String, LocalDateTime?> = emptyMap(),
     val albums: Map<String, LocalDateTime?> = emptyMap(),
     val followed: Boolean = false,
+    val step: Step = Step.TAKEN,
 ) {
-    /** A second «No recomendar» finds nothing left to take: it adds to the first record and never empties it. */
-    operator fun plus(newer: ArtistDropRecord) =
-        ArtistDropRecord(songs + newer.songs, albums + newer.albums, followed || newer.followed)
+    /** How far the undo got, saved so one cut short (app killed, no network) goes on where it was. */
+    enum class Step {
+        /** Hidden, not undone. */
+        TAKEN,
+
+        /** Undo asked for: nothing given back yet. */
+        UNDOING,
+
+        /** Only what was really taken is left in the record; it is being given back in Aura. */
+        RESTORING,
+
+        /** Back in Aura; what is left in the record still has to reach the account. */
+        SENDING,
+    }
+
+    /**
+     * A second «No recomendar» finds nothing left to take: it adds to the first record and never empties it. A record whose
+     * undo already gave everything back in Aura is over: the new one replaces it.
+     */
+    operator fun plus(newer: ArtistDropRecord): ArtistDropRecord =
+        if (step == Step.SENDING) newer
+        else ArtistDropRecord(songs + newer.songs, albums + newer.albums, followed || newer.followed)
 
     /** What the undo likes and saves again: never something the user has hidden on its own meanwhile. */
     fun restorable(disliked: DislikeStore.Disliked): ArtistDropRecord =
@@ -27,7 +47,7 @@ data class ArtistDropRecord(
                 val root = JSONObject(json)
                 root.keys().asSequence().associateWith { artistId ->
                     val o = root.getJSONObject(artistId)
-                    ArtistDropRecord(o.optJSONObject("songs").toDates(), o.optJSONObject("albums").toDates(), o.optBoolean("followed"))
+                    ArtistDropRecord(o.optJSONObject("songs").toDates(), o.optJSONObject("albums").toDates(), o.optBoolean("followed"), o.toStep())
                 }
             }.getOrDefault(emptyMap())
         }
@@ -36,12 +56,14 @@ data class ArtistDropRecord(
             records.forEach { (artistId, r) ->
                 root.put(
                     artistId,
-                    JSONObject().put("songs", r.songs.toJson()).put("albums", r.albums.toJson()).put("followed", r.followed),
+                    JSONObject().put("songs", r.songs.toJson()).put("albums", r.albums.toJson()).put("followed", r.followed).put("step", r.step.name),
                 )
             }
         }.toString()
 
         private fun Map<String, LocalDateTime?>.toJson() = JSONObject().also { o -> forEach { (id, at) -> o.put(id, at?.toString().orEmpty()) } }
+
+        private fun JSONObject.toStep(): Step = runCatching { Step.valueOf(optString("step")) }.getOrDefault(Step.TAKEN)
 
         private fun JSONObject?.toDates(): Map<String, LocalDateTime?> =
             this?.keys()?.asSequence()?.associateWith { id -> runCatching { LocalDateTime.parse(optString(id)) }.getOrNull() }.orEmpty()

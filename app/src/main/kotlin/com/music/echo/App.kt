@@ -151,6 +151,16 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
         // Durable push of the user's own taps (unlike, "No me gusta", un-save, library removal) to their
         // account: remember the context and, off the main thread, re-arm the retry if something is pending.
         iad1tya.echo.music.utils.AccountPush.init(this)
+        // Row 2010: finish an undone «No recomendar» that was cut short (reads one setting; nothing else when there is none).
+        applicationScope.launch(Dispatchers.IO) {
+            runCatching {
+                iad1tya.echo.music.dislike.ArtistDrop.resume(
+                    iad1tya.echo.music.dislike.DislikeStoreEntryPoint.get(this@App),
+                    MusicDatabaseEntryPoint.get(this@App),
+                    signedIn = !dataStore.data.first()[InnerTubeCookieKey].isNullOrBlank(),
+                )
+            }
+        }
 
         // Seed the process-wide image-cache-size mirror synchronously from a cheap SharedPreferences copy
         // (NOT DataStore) so newImageLoader() — which Coil invokes lazily on the main thread at first image

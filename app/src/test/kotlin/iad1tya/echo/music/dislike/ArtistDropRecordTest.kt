@@ -38,4 +38,17 @@ class ArtistDropRecordTest {
         assertTrue(back.albums.isEmpty())
         assertTrue(back.followed)
     }
+
+    @Test
+    fun `an undo cut short keeps its step, and one already given back is replaced by a new No recomendar`() {
+        for (step in ArtistDropRecord.Step.entries) {
+            val all = mapOf("UCa" to record.copy(step = step))
+            assertEquals(all, ArtistDropRecord.decodeAll(ArtistDropRecord.encodeAll(all)))
+        }
+        val newer = ArtistDropRecord(songs = mapOf("s3" to at))
+        assertEquals(newer, record.copy(step = ArtistDropRecord.Step.SENDING) + newer)
+        val again = record.copy(step = ArtistDropRecord.Step.UNDOING) + newer
+        assertEquals(setOf("s1", "s2", "s3"), again.songs.keys)
+        assertEquals(ArtistDropRecord.Step.TAKEN, again.step)
+    }
 }

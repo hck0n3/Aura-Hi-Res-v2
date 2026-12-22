@@ -40,23 +40,26 @@ class AuraArtistNoRecommendGuardTest {
 
     @Test
     fun `2010 what it takes is saved first, and every undo gives it back`() {
-        for (file in listOf("ui/newui/AuraArtistScreen.kt", "ui/newui/AuraPlayer.kt")) {
-            val code = main(file)
-            assertTrue(file, code.indexOf("ArtistDrop.remembering(store") in 0 until code.indexOf("ArtistDrop.apply(database"))
-        }
+        assertTrue(main("ui/newui/AuraArtistScreen.kt").contains("ArtistDrop.apply(database, dropId, name) { store }"))
+        assertTrue(main("ui/newui/AuraPlayer.kt").contains("ArtistDrop.apply(database, drop.artistId, drop.artistName) { store }"))
         val drop = main("dislike/ArtistDrop.kt")
-        val remembering = drop.substringAfter("suspend fun remembering(").substringBefore("suspend fun undo(")
-        assertTrue(remembering.indexOf("store.rememberArtistDrop(") in 0 until remembering.indexOf("drop()\n"))
-        val undo = drop.substringAfter("suspend fun undo(")
-        // The mark goes at once, before waiting for a drop still running; the account comes after Aura and the record.
-        assertTrue(undo.indexOf("store.undislikeArtist(artistId)") in 0 until undo.indexOf("lock.withLock"))
-        assertTrue(undo.contains("db.toggleArtistFollow(artistId, fallback = null, shownFollowed = false)"))
-        assertTrue(undo.indexOf("store.forgetArtistDrop(artistId)") in 0 until undo.indexOf("AccountPush.sendInOrder"))
+        val apply = drop.substringAfter("suspend fun apply(").substringBefore("suspend fun undo(")
+        assertTrue(apply.indexOf("s.editArtistDrop(artistId)") in 0 until apply.indexOf("localToggleLike()"))
+        assertTrue(apply.contains("if (undos[artistId] != undosBefore) null else AccountPush.queueInOrder(take())"))
+        val undo = drop.substringAfter("suspend fun undo(").substringBefore("suspend fun resume(")
+        assertTrue(undo.indexOf("store.startArtistUndo(artistId)") in 0 until undo.indexOf("giveBack("))
+        assertTrue(undo.indexOf("giveBack(") < undo.indexOf("sendBack("))
+        assertTrue(drop.contains("db.toggleArtistFollow(artistId, fallback = null, shownFollowed = false)"))
+        // Never waits for the network with the lock held: nothing is sent inside a locked step.
+        assertTrue(drop.substringAfter("val keys = lock.withLock {").substringBefore("queued\n            }").contains("queueInOrder("))
+        assertTrue(drop.contains("if (!AccountPush.sendQueued(keys)) return\n"))
+        assertTrue(main("App.kt").contains("dislike.ArtistDrop.resume("))
+        assertTrue(main("devicesync/LibrarySyncAdapter.kt").contains("dislikes.editArtistDrop(id) { r -> r?.takeIf { it.step != ArtistDropRecord.Step.TAKEN } }"))
         for (file in listOf("ui/menu/YouTubeArtistMenu.kt", "ui/newui/AuraSearchDetailPane.kt", "ui/screens/settings/HiddenItemsScreen.kt")) {
             assertTrue(file, main(file).contains("ArtistDrop.undo(store, "))
         }
         val sync = main("utils/SyncUtils.kt")
-        assertTrue(sync.contains("if (AccountPush.currentSongRatingOp(song.id) == AccountPushPolicy.Op.SONG_LIKE) return@forEach"))
-        assertTrue(sync.contains(".filterNot { AccountPush.currentSongRatingOp(it.id) == AccountPushPolicy.Op.SONG_LIKE }"))
+        assertTrue(sync.contains("if (song.id in beingRestored || AccountPush.currentSongRatingOp(song.id) == AccountPushPolicy.Op.SONG_LIKE) return@forEach"))
+        assertTrue(sync.contains(".filterNot { it.id in beingRestored || AccountPush.currentSongRatingOp(it.id) == AccountPushPolicy.Op.SONG_LIKE }"))
     }
 }

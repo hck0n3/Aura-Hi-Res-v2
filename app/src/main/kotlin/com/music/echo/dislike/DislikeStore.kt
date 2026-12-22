@@ -1,6 +1,7 @@
 package iad1tya.echo.music.dislike
 
 import android.content.Context
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.edit
 import dagger.hilt.android.qualifiers.ApplicationContext
 import iad1tya.echo.music.constants.ArtistDropRecordsKey
@@ -112,21 +113,32 @@ class DislikeStore @Inject constructor(
         }
     }
 
-    /** Row 2010: what «No recomendar» took from [artistId], for its undo. On this device only. */
-    suspend fun artistDrop(artistId: String): ArtistDropRecord? =
-        ArtistDropRecord.decodeAll(context.dataStore.get(ArtistDropRecordsKey, ""))[artistId]
+    /** Row 2010: what «No recomendar» took from each artist, for its undo. On this device only. */
+    suspend fun artistDrops(): Map<String, ArtistDropRecord> = ArtistDropRecord.decodeAll(context.dataStore.get(ArtistDropRecordsKey, ""))
 
-    suspend fun rememberArtistDrop(artistId: String, record: ArtistDropRecord) {
+    /** Songs an undo is giving back that may not have reached the account yet: a sync must not read them as unliked there. */
+    suspend fun songsBeingRestored(): Set<String> =
+        artistDrops().values.filter { it.step != ArtistDropRecord.Step.TAKEN }.flatMapTo(HashSet()) { it.songs.keys }
+
+    /** [change] gets the artist's record (null = none) and returns the one to keep (null = forget it). */
+    suspend fun editArtistDrop(artistId: String, change: (ArtistDropRecord?) -> ArtistDropRecord?) {
+        context.dataStore.edit { prefs -> prefs.changeArtistDrop(artistId, change) }
+    }
+
+    /** The undo's first step, in ONE edit: the artist is recommended again and what it lost is marked to come back. */
+    suspend fun startArtistUndo(artistId: String) {
         context.dataStore.edit { prefs ->
-            val all = ArtistDropRecord.decodeAll(prefs[ArtistDropRecordsKey])
-            prefs[ArtistDropRecordsKey] = ArtistDropRecord.encodeAll(all + (artistId to ((all[artistId] ?: ArtistDropRecord()) + record)))
+            val d = parse(prefs[DislikedItemsKey])
+            prefs[DislikedItemsKey] = toJson(d.copy(artists = d.artists - artistId))
+            prefs.changeArtistDrop(artistId) { if (it?.step == ArtistDropRecord.Step.TAKEN) it.copy(step = ArtistDropRecord.Step.UNDOING) else it }
         }
     }
 
-    suspend fun forgetArtistDrop(artistId: String) {
-        context.dataStore.edit { prefs ->
-            prefs[ArtistDropRecordsKey] = ArtistDropRecord.encodeAll(ArtistDropRecord.decodeAll(prefs[ArtistDropRecordsKey]) - artistId)
-        }
+    private fun MutablePreferences.changeArtistDrop(artistId: String, change: (ArtistDropRecord?) -> ArtistDropRecord?) {
+        val all = ArtistDropRecord.decodeAll(this[ArtistDropRecordsKey])
+        val changed = change(all[artistId])
+        if (changed == all[artistId]) return
+        this[ArtistDropRecordsKey] = ArtistDropRecord.encodeAll(if (changed == null) all - artistId else all + (artistId to changed))
     }
 
     private suspend fun mutate(block: (Disliked) -> Disliked) {

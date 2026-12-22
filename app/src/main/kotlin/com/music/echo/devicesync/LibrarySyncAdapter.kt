@@ -7,6 +7,7 @@ import iad1tya.echo.music.db.entities.PlaylistEntity
 import iad1tya.echo.music.db.entities.PlaylistSongMap
 import iad1tya.echo.music.devicesync.LibrarySyncCore.ON
 import iad1tya.echo.music.devicesync.LibrarySyncCore.Plan
+import iad1tya.echo.music.dislike.ArtistDropRecord
 import iad1tya.echo.music.dislike.DislikeStore
 import iad1tya.echo.music.models.MediaMetadata
 import java.time.LocalDateTime
@@ -234,7 +235,13 @@ class LibrarySyncAdapter(
         for ((set, id, on) in plan.dislikes) {
             when (set) {
                 "song" -> if (on) dislikes.dislikeSong(id) else dislikes.undislikeSong(id)
-                "artist" -> if (on) dislikes.dislikeArtist(id) else dislikes.undislikeArtist(id)
+                "artist" -> if (on) {
+                    dislikes.dislikeArtist(id)
+                } else {
+                    dislikes.undislikeArtist(id)
+                    // Row 2010: undone on another device; an old record must not come back with a later undo here.
+                    dislikes.editArtistDrop(id) { r -> r?.takeIf { it.step != ArtistDropRecord.Step.TAKEN } }
+                }
                 "album" -> if (on) dislikes.dislikeAlbum(id) else dislikes.undislikeAlbum(id)
                 "playlist" -> if (on) dislikes.dislikePlaylist(id) else dislikes.undislikePlaylist(id)
                 "softsong" -> if (on) dislikes.softDislikeSong(id) else dislikes.undoSoftDislikeSong(id)

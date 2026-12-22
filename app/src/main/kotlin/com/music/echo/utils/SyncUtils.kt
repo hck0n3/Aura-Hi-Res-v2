@@ -1189,10 +1189,11 @@ class SyncUtils @Inject constructor(
                     // only runs with the upload switch on. A like tapped while signed in is retried by AccountPush; one tapped
                     // while signed out, or one AccountPush gave up on, stays liked here but is not sent with the switch off.
                     var pushBudget = if (isUploadSwitchOn()) LIKE_REPUSH_PER_SYNC else 0
+                    val beingRestored = iad1tya.echo.music.dislike.DislikeStoreEntryPoint.get(context).songsBeingRestored()
                     localSongs.filterNot { !remoteComplete || it.id in remoteIds || it.song.isLocal }.forEach { song ->
                         try {
                             // Row 2010: a like still on its way to the account (or just landed) is not one undone on YouTube.
-                            if (AccountPush.currentSongRatingOp(song.id) == AccountPushPolicy.Op.SONG_LIKE) return@forEach
+                            if (song.id in beingRestored || AccountPush.currentSongRatingOp(song.id) == AccountPushPolicy.Op.SONG_LIKE) return@forEach
                             val likedEpochMs = AccountLibraryReconcile.toEpochMilli(song.song.likedDate)
                             val shouldPush = AccountLibraryReconcile.shouldPushLocalMissing(
                                 likedAtEpochMs = likedEpochMs,
@@ -1329,9 +1330,10 @@ class SyncUtils @Inject constructor(
                     if (!readComplete) {
                         Timber.w("mirrorLikedSongs: remote list incomplete (%d read); nothing unliked", remoteSongs.size)
                     }
+                    val beingRestored = iad1tya.echo.music.dislike.DislikeStoreEntryPoint.get(context).songsBeingRestored()
                     val toUnlike = localLiked
                         .filterNot { !readComplete || it.id in remoteIds || it.song.isLocal }
-                        .filterNot { AccountPush.currentSongRatingOp(it.id) == AccountPushPolicy.Op.SONG_LIKE } // row 2010
+                        .filterNot { it.id in beingRestored || AccountPush.currentSongRatingOp(it.id) == AccountPushPolicy.Op.SONG_LIKE } // row 2010
                         .map { it.song.copy(liked = false, likedDate = null) }
                     batchUpdateSongs(toUnlike)
 

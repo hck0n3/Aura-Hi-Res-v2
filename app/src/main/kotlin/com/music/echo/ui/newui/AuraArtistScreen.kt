@@ -1046,9 +1046,7 @@ fun AuraArtistScreen(
                                                 context.applicationScope.launch {
                                                     val store = iad1tya.echo.music.dislike.DislikeStoreEntryPoint.get(context)
                                                     store.dislikeArtist(dropId)
-                                                    iad1tya.echo.music.dislike.ArtistDrop.remembering(store, database, dropId, name) {
-                                                        iad1tya.echo.music.dislike.ArtistDrop.apply(database, dropId, name)
-                                                    }
+                                                    iad1tya.echo.music.dislike.ArtistDrop.apply(database, dropId, name) { store }
                                                 }
                                                 Toast.makeText(context, hiddenText, Toast.LENGTH_LONG).show()
                                             },

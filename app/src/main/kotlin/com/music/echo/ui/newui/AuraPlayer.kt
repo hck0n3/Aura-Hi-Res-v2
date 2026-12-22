@@ -1430,9 +1430,7 @@ private fun AuraPlayerShape(
                         context.applicationScope.launch {
                             val store = iad1tya.echo.music.dislike.DislikeStoreEntryPoint.get(context)
                             store.dislikeArtist(drop.artistId)
-                            iad1tya.echo.music.dislike.ArtistDrop.remembering(store, database, drop.artistId, drop.artistName) {
-                                iad1tya.echo.music.dislike.ArtistDrop.apply(database, drop.artistId, drop.artistName)
-                            }
+                            iad1tya.echo.music.dislike.ArtistDrop.apply(database, drop.artistId, drop.artistName) { store }
                         }
                     },
                 ) {

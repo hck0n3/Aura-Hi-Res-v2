@@ -6,6 +6,7 @@ import iad1tya.echo.music.utils.AccountPushPolicy
 import iad1tya.echo.music.utils.ArtistSyncPolicy
 import iad1tya.echo.music.utils.toggleArtistFollow
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -18,18 +19,23 @@ import java.util.concurrent.ConcurrentHashMap
  * those where it is a guest), its saved albums — and the subscription, in Aura and on the YouTube Music account.
  *
  * The artist is matched by its id only (by name only when the card has no id): a different artist of the same name keeps its
- * likes. The account gets the songs and albums one chunk at a time, one after another ([AccountPush.sendInOrder]); a chunk that
+ * likes. The account gets the songs and albums one chunk at a time, one after another ([AccountPush.sendQueued]); a chunk that
  * cannot reach it (offline) stops the rest, which stay liked, so no more than one chunk ever waits for a retry. The
  * subscription goes through [toggleArtistFollow], the same tap as the artist page.
  *
- * Row 2010 (owner 2026-12-22): [remembering] writes down what is about to be taken BEFORE [apply] takes it, and [undo] gives it
- * back. One drop or undo at a time; an undo tapped while a drop is still going stops it at its next step.
+ * Row 2010 (owner 2026-12-22): [apply] writes down what it is about to take BEFORE taking it, and [undo] gives it back, step by
+ * step ([ArtistDropRecord.Step]), so [resume] can finish one that was cut short. [lock] covers the local steps, never the
+ * network: an undo tapped while a drop is still being sent gives everything back at once and the drop stops.
  */
 object ArtistDrop {
     private const val READ_CHUNK = 400
+    private const val ACCOUNT_WAIT_STEP_MS = 500L
+    private const val ACCOUNT_WAIT_STEPS = 60
 
     private val lock = Mutex()
-    private val undoing: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    /** How many undos each artist has had: a drop that sees it change stops. */
+    private val undos = ConcurrentHashMap<String, Int>()
 
     private fun nameMatch(artistId: String, artistName: String) = if (artistId.isBlank()) artistName else ""
 
@@ -37,73 +43,127 @@ object ArtistDrop {
         db.artistPageLibrarySongs(artistId, nameMatch(artistId, artistName)).first().size
     }
 
-    suspend fun apply(db: MusicDatabase, artistId: String, artistName: String) = withContext(Dispatchers.IO) {
+    /** With [store] what is taken is saved for [undo]; without it (a Novedades release, where the artist is not hidden) it is not. */
+    suspend fun apply(
+        db: MusicDatabase,
+        artistId: String,
+        artistName: String,
+        store: () -> DislikeStore? = { null },
+    ) = withContext(Dispatchers.IO) {
+        val undosBefore = undos[artistId]
         val name = nameMatch(artistId, artistName)
-        val songs = db.artistPageLibrarySongs(artistId, name).first().filter { it.song.liked }
-        val albums = db.savedAlbumsOfArtist(artistId, name)
+        val (songs, albums) = lock.withLock {
+            val songs = db.artistPageLibrarySongs(artistId, name).first().filter { it.song.liked }
+            val albums = db.savedAlbumsOfArtist(artistId, name)
+            store()?.let { s ->
+                val taking = ArtistDropRecord(
+                    songs = songs.associate { it.id to it.song.likedDate },
+                    albums = albums.associate { it.id to it.bookmarkedAt },
+                    followed = db.isAnyArtistFollowed(ArtistSyncPolicy.aliasIds(artistId)).first(),
+                )
+                s.editArtistDrop(artistId) { (it ?: ArtistDropRecord()) + taking }
+            }
+            songs to albums
+        }
+        // One local step and its account actions, recorded together; null once an undo was tapped.
+        suspend fun step(take: suspend () -> List<Pair<AccountPushPolicy.Op, String>>): List<String>? = lock.withLock {
+            if (undos[artistId] != undosBefore) null else AccountPush.queueInOrder(take())
+        }
         var reached = true
         for (chunk in songs.chunked(AccountPush.BULK_CHUNK)) {
-            if (!reached || artistId in undoing) break
-            db.withTransaction { chunk.forEach { update(it.song.localToggleLike()) } }
-            reached = AccountPush.sendInOrder(chunk.map { AccountPushPolicy.Op.SONG_UNLIKE to it.id })
+            if (!reached) break
+            val keys = step {
+                db.withTransaction { chunk.forEach { update(it.song.localToggleLike()) } }
+                chunk.map { AccountPushPolicy.Op.SONG_UNLIKE to it.id }
+            } ?: return@withContext
+            reached = AccountPush.sendQueued(keys)
         }
         for (chunk in albums.chunked(AccountPush.BULK_CHUNK)) {
-            if (!reached || artistId in undoing) break
-            db.withTransaction { chunk.forEach { update(it.localToggleLike()) } }
-            reached = AccountPush.sendInOrder(chunk.mapNotNull { a -> a.playlistId?.let { AccountPushPolicy.Op.PLAYLIST_UNSAVE to it } })
+            if (!reached) break
+            val keys = step {
+                db.withTransaction { chunk.forEach { update(it.localToggleLike()) } }
+                chunk.mapNotNull { a -> a.playlistId?.let { AccountPushPolicy.Op.PLAYLIST_UNSAVE to it } }
+            } ?: return@withContext
+            reached = AccountPush.sendQueued(keys)
         }
-        if (artistId.isNotBlank() && artistId !in undoing) db.toggleArtistFollow(artistId, fallback = null, shownFollowed = true)
-    }
-
-    /** Runs [drop] (the [apply] of this artist) once what it will take is saved in [store] for [undo]. */
-    suspend fun remembering(store: DislikeStore, db: MusicDatabase, artistId: String, artistName: String, drop: suspend () -> Unit) =
-        withContext(Dispatchers.IO) {
-            lock.withLock {
-                val name = nameMatch(artistId, artistName)
-                store.rememberArtistDrop(
-                    artistId,
-                    ArtistDropRecord(
-                        songs = db.artistPageLibrarySongs(artistId, name).first().associate { it.id to it.song.likedDate },
-                        albums = db.savedAlbumsOfArtist(artistId, name).associate { it.id to it.bookmarkedAt },
-                        followed = db.isAnyArtistFollowed(ArtistSyncPolicy.aliasIds(artistId)).first(),
-                    ),
-                )
-                drop()
+        if (artistId.isNotBlank()) {
+            step {
+                db.toggleArtistFollow(artistId, fallback = null, shownFollowed = true)
+                emptyList()
             }
         }
+    }
 
     /**
      * The artist is recommended again at once; then its likes and saved albums come back with their own dates, and the follow,
      * in Aura first and then on the account. An artist hidden without a record (the menus only hide) is just shown again.
      */
     suspend fun undo(store: DislikeStore, db: MusicDatabase, artistId: String) = withContext(Dispatchers.IO) {
-        undoing += artistId
-        try {
-            store.undislikeArtist(artistId)
-            lock.withLock {
-                undoing -= artistId
-                val record = store.artistDrop(artistId)?.restorable(store.snapshot()) ?: return@withLock
-                val push = ArrayList<Pair<AccountPushPolicy.Op, String>>()
-                for (ids in record.songs.keys.chunked(READ_CHUNK)) {
-                    val songs = db.getSongsByIds(ids).map { it.song }.filter { !it.liked }
-                    db.withTransaction {
-                        songs.forEach { update(it.copy(liked = true, likedDate = record.songs[it.id] ?: LocalDateTime.now())) }
-                    }
-                    songs.mapTo(push) { AccountPushPolicy.Op.SONG_LIKE to it.id }
-                }
-                for (ids in record.albums.keys.chunked(READ_CHUNK)) {
-                    val albums = db.getAlbumEntitiesByIds(ids).filter { it.bookmarkedAt == null }
-                    db.withTransaction {
-                        albums.forEach { update(it.copy(bookmarkedAt = record.albums[it.id] ?: LocalDateTime.now())) }
-                    }
-                    albums.mapNotNullTo(push) { a -> a.playlistId?.let { AccountPushPolicy.Op.PLAYLIST_SAVE to it } }
-                }
-                if (record.followed) db.toggleArtistFollow(artistId, fallback = null, shownFollowed = false)
-                store.forgetArtistDrop(artistId)
-                for (chunk in push.chunked(AccountPush.BULK_CHUNK)) AccountPush.sendInOrder(chunk)
+        undos.merge(artistId, 1, Int::plus)
+        store.startArtistUndo(artistId)
+        giveBack(store, db, artistId)
+        sendBack(store, db, artistId)
+    }
+
+    /** At app start: the undos a closed app or a lost connection cut short. [signedIn]: the account is stored, maybe not loaded yet. */
+    suspend fun resume(store: DislikeStore, db: MusicDatabase, signedIn: Boolean) = withContext(Dispatchers.IO) {
+        val pending = store.artistDrops().filterValues { it.step != ArtistDropRecord.Step.TAKEN }.keys
+        if (pending.isEmpty()) return@withContext
+        pending.forEach { giveBack(store, db, it) }
+        var waits = 0
+        while (signedIn && !AccountPush.isSignedIn() && waits++ < ACCOUNT_WAIT_STEPS) delay(ACCOUNT_WAIT_STEP_MS)
+        if (signedIn && !AccountPush.isSignedIn()) return@withContext
+        pending.forEach { sendBack(store, db, it) }
+    }
+
+    /** Everything in the record, back in Aura. Each step is saved before it is done, so doing it twice changes nothing. */
+    private suspend fun giveBack(store: DislikeStore, db: MusicDatabase, artistId: String) = lock.withLock {
+        var record = store.artistDrops()[artistId] ?: return@withLock
+        if (record.step == ArtistDropRecord.Step.UNDOING) {
+            // Only what is really gone: a drop stopped half way (or offline) left the rest where it was.
+            val wanted = record.restorable(store.snapshot())
+            val songs = wanted.songs.keys.chunked(READ_CHUNK).flatMap { db.getSongsByIds(it) }.filter { !it.song.liked }.map { it.id }.toSet()
+            val albums = wanted.albums.keys.chunked(READ_CHUNK).flatMap { db.getAlbumEntitiesByIds(it) }.filter { it.bookmarkedAt == null }.map { it.id }.toSet()
+            record = wanted.copy(
+                songs = wanted.songs.filterKeys { it in songs },
+                albums = wanted.albums.filterKeys { it in albums },
+                step = ArtistDropRecord.Step.RESTORING,
+            )
+            store.editArtistDrop(artistId) { record }
+        }
+        if (record.step != ArtistDropRecord.Step.RESTORING) return@withLock
+        for (ids in record.songs.keys.chunked(READ_CHUNK)) {
+            val songs = db.getSongsByIds(ids).map { it.song }.filter { !it.liked }
+            db.withTransaction { songs.forEach { update(it.copy(liked = true, likedDate = record.songs[it.id] ?: LocalDateTime.now())) } }
+        }
+        for (ids in record.albums.keys.chunked(READ_CHUNK)) {
+            val albums = db.getAlbumEntitiesByIds(ids).filter { it.bookmarkedAt == null }
+            db.withTransaction { albums.forEach { update(it.copy(bookmarkedAt = record.albums[it.id] ?: LocalDateTime.now())) } }
+        }
+        if (record.followed) db.toggleArtistFollow(artistId, fallback = null, shownFollowed = false)
+        store.editArtistDrop(artistId) { record.copy(followed = false, step = ArtistDropRecord.Step.SENDING) }
+    }
+
+    /**
+     * What is left in the record, to the account a chunk at a time. A chunk leaves the record only once the account queue holds
+     * it; one that does not get through (offline) stops the rest, which wait in the record for [resume].
+     */
+    private suspend fun sendBack(store: DislikeStore, db: MusicDatabase, artistId: String) {
+        while (true) {
+            val keys = lock.withLock {
+                val record = store.artistDrops()[artistId]?.takeIf { it.step == ArtistDropRecord.Step.SENDING } ?: return
+                val songIds = record.songs.keys.take(AccountPush.BULK_CHUNK)
+                val albumIds = record.albums.keys.take(AccountPush.BULK_CHUNK - songIds.size)
+                // As they are now: one the user took out again since then is not sent.
+                val songs = db.getSongsByIds(songIds).filter { it.song.liked }.map { AccountPushPolicy.Op.SONG_LIKE to it.id }
+                val albums = db.getAlbumEntitiesByIds(albumIds).filter { it.bookmarkedAt != null }
+                    .mapNotNull { a -> a.playlistId?.let { AccountPushPolicy.Op.PLAYLIST_SAVE to it } }
+                val queued = AccountPush.queueInOrder(songs + albums)
+                val left = record.copy(songs = record.songs - songIds.toSet(), albums = record.albums - albumIds.toSet())
+                store.editArtistDrop(artistId) { left.takeIf { it.songs.isNotEmpty() || it.albums.isNotEmpty() } }
+                queued
             }
-        } finally {
-            undoing -= artistId
+            if (!AccountPush.sendQueued(keys)) return
         }
     }
 }
