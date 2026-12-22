@@ -28,7 +28,7 @@ class TemporaryNoticesGuardTest {
         val onStart = main("MainActivity.kt").substringAfter("override fun onStart() {").substringBefore("\n    }\n")
         assertTrue(onStart.contains("TemporaryNotices.clearOnOpen(this)"))
         val clear = main("utils/TemporaryNotices.kt").substringAfter("fun clearOnOpen(")
-        listOf("RELEASE_ALERT_ID", "UPDATED_ID", "WEEKLY_SUMMARY_ID", "RELEASE_SAVED_ID").forEach { assertTrue(it, clear.contains(it)) }
+        listOf("RELEASE_ALERT_ID", "UPDATED_ID", "WEEKLY_SUMMARY_ID", "RELEASE_SAVED_ID", "IMPORT_RESULT_ID").forEach { assertTrue(it, clear.contains(it)) }
     }
 
     @Test
@@ -40,6 +40,7 @@ class TemporaryNoticesGuardTest {
             "echomusic/updater/UpdateCheckWorker.kt",
             "echomusic/updater/UpdateSessionInstaller.kt",
             "spotifyimport/SpotifyImportManager.kt",
+            "echomusic/updater/downloadmanager/downloadnotificationmanager.kt",
         ).forEach { path ->
             val text = main(path)
             val waits = Regex("""\.setAutoCancel\(true\)""").findAll(text).count()
@@ -47,6 +48,11 @@ class TemporaryNoticesGuardTest {
             assertTrue(path, waits > 0)
             assertEquals(path, waits, expires)
         }
+        assertTrue(main("recognition/RecognitionForegroundService.kt").contains(".setTimeoutAfter(if (isTerminal) iad1tya.echo.music.utils.TemporaryNotices.LIFETIME_MS else 0L)"))
+        // A running import never loses its notice when Aura opens.
+        val import = main("spotifyimport/SpotifyImportManager.kt")
+        assertTrue(import.substringAfter("private fun showOngoing(").substringBefore("\n    }").contains("notify(NOTIF_ID, n)"))
+        listOf("showComplete(", "showFailed(").forEach { assertTrue(it, import.substringAfter("private fun $it").substringBefore("\n    }").contains("notifyResult(n)")) }
         assertEquals(24 * 60 * 60 * 1000L, TemporaryNotices.LIFETIME_MS)
     }
 
@@ -59,6 +65,7 @@ class TemporaryNoticesGuardTest {
             TemporaryNotices.UPDATED_ID,
             TemporaryNotices.WEEKLY_SUMMARY_ID,
             TemporaryNotices.RELEASE_SAVED_ID,
+            TemporaryNotices.IMPORT_RESULT_ID,
             update,
             still,
         )

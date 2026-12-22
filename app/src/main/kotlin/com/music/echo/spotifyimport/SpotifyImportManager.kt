@@ -143,6 +143,12 @@ class SpotifyImportManager @Inject constructor(
         notify(NOTIF_ID, n)
     }
 
+    /** Row 2030: the result has its own id, so opening Aura can take it out without touching an import that is running. */
+    private fun notifyResult(n: Notification) {
+        cancelNotification()
+        notify(iad1tya.echo.music.utils.TemporaryNotices.IMPORT_RESULT_ID, n)
+    }
+
     private fun showComplete(s: SpotifyImportSummaryUi) {
         val text = if (s.failedTracks > 0) {
             context.getString(
@@ -165,7 +171,7 @@ class SpotifyImportManager @Inject constructor(
             .setAutoCancel(true)
             .setTimeoutAfter(iad1tya.echo.music.utils.TemporaryNotices.LIFETIME_MS)
             .build()
-        notify(NOTIF_ID, n)
+        notifyResult(n)
     }
 
     private fun showFailed() {
@@ -175,7 +181,7 @@ class SpotifyImportManager @Inject constructor(
             .setAutoCancel(true)
             .setTimeoutAfter(iad1tya.echo.music.utils.TemporaryNotices.LIFETIME_MS)
             .build()
-        notify(NOTIF_ID, n)
+        notifyResult(n)
     }
 
     private fun cancelNotification() {
