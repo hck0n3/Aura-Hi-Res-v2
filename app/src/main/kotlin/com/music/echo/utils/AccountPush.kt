@@ -190,7 +190,7 @@ object AccountPush {
      * (YouTube's DATASYNC_ID, kept across sign-ins; empty when unknown). Never logged. Compared by `ArtistDropRecord.sameAccount`.
      */
     fun accountTag(): String? = currentAccountTag()?.let { session ->
-        session + "|" + YouTube.dataSyncId?.substringBefore("||")?.takeIf { it.isNotBlank() }?.let(::shortHash).orEmpty()
+        session + "|" + YouTube.dataSyncId?.substringBefore("||")?.takeIf { it.isNotBlank() }?.let { shortHash(tagSalt + it) }.orEmpty()
     }
 
     /**
@@ -565,6 +565,13 @@ object AccountPush {
         return shortHash(sapisid)
     }
 
+    /** Random, one per install and never backed up: the account's id cannot be looked for from its hash. */
+    private val tagSalt: String by lazy {
+        val f = appContext?.let { File(it.noBackupFilesDir, "account_tag_salt") }
+        runCatching { f?.readText() }.getOrNull()?.takeIf { it.isNotBlank() }
+            ?: java.util.UUID.randomUUID().toString().also { salt -> runCatching { f?.writeText(salt) } }
+    }
+
     private fun shortHash(value: String): String =
         MessageDigest.getInstance("SHA-256").digest(value.toByteArray()).take(6).joinToString("") { "%02x".format(it) }
 
@@ -658,7 +665,6 @@ class AccountPushWorker(
                 iad1tya.echo.music.dislike.ArtistDrop.resume(
                     iad1tya.echo.music.dislike.DislikeStoreEntryPoint.get(applicationContext),
                     iad1tya.echo.music.db.MusicDatabaseEntryPoint.get(applicationContext),
-                    signedIn = true,
                 )
             }
             if (AccountPush.hasPending()) Result.retry() else Result.success()

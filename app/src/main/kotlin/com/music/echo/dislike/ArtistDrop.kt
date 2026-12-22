@@ -105,23 +105,32 @@ object ArtistDrop {
     suspend fun undo(store: DislikeStore, db: MusicDatabase, artistId: String) = withContext(Dispatchers.IO) {
         undos.merge(artistId, 1, Int::plus)
         store.startArtistUndo(artistId)
+        awaitAccount(store)
         giveBack(store, db, artistId)
         sendBack(store, db, artistId)
     }
 
     /**
      * At app start, and when the account queue empties after a failure: the undos a closed app or a lost connection cut short.
-     * [signedIn]: the account is stored, maybe not loaded yet.
      */
-    suspend fun resume(store: DislikeStore, db: MusicDatabase, signedIn: Boolean) = withContext(Dispatchers.IO) {
+    suspend fun resume(store: DislikeStore, db: MusicDatabase) = withContext(Dispatchers.IO) {
         val pending = store.artistDrops().filterValues { it.step != ArtistDropRecord.Step.TAKEN }.keys
         if (pending.isEmpty()) return@withContext
-        // The account decides what may be sent back to it: with one stored, wait until it is loaded.
-        var waits = 0
-        while (signedIn && !AccountPush.isSignedIn() && waits++ < ACCOUNT_WAIT_STEPS) delay(ACCOUNT_WAIT_STEP_MS)
-        if (signedIn && !AccountPush.isSignedIn()) return@withContext
+        if (!awaitAccount(store)) return@withContext
         pending.forEach { giveBack(store, db, it) }
         pending.forEach { sendBack(store, db, it) }
+    }
+
+    /**
+     * The account decides what may be sent back to it, and right after the app opens its sign-in and its own id are still being
+     * loaded, each on its own: wait until all that is stored is loaded. False when it did not get there in time.
+     */
+    private suspend fun awaitAccount(store: DislikeStore): Boolean {
+        repeat(ACCOUNT_WAIT_STEPS) {
+            if (ArtistDropRecord.accountLoaded(AccountPush.accountTag(), store.hasStoredSignIn(), store.hasStoredAccountId())) return true
+            delay(ACCOUNT_WAIT_STEP_MS)
+        }
+        return false
     }
 
     /** Everything in the record, back in Aura. Each step is saved before it is done, so doing it twice changes nothing. */

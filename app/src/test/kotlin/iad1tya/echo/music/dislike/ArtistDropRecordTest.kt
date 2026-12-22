@@ -94,4 +94,28 @@ class ArtistDropRecordTest {
         assertFalse(ArtistDropRecord.sameAccount(null, "session1|me"))
         assertEquals(record.songs, record.copy(account = "session1|me").sendableTo("session2|me").songs)
     }
+
+    @Test
+    fun `a tag with no separator is a sign-in with no account id`() {
+        assertTrue(ArtistDropRecord.sameAccount("abc123", "abc123|me"))
+        assertFalse(ArtistDropRecord.sameAccount("abc123", "zzz|me"))
+    }
+
+    @Test
+    fun `a second No recomendar before the account id is loaded keeps the known one`() {
+        val both = record.copy(account = "session1|me") + ArtistDropRecord(songs = mapOf("s3" to at), account = "session1|")
+        assertEquals("session1|me", both.account)
+        assertEquals(setOf("s1", "s2", "s3"), both.sendableTo("session2|me").songs.keys)
+        assertEquals("session1|me", (record.copy(account = "session1|") + ArtistDropRecord(account = "session1|me")).account)
+        assertEquals("another account never keeps the old tag", "session2|", (record.copy(account = "session1|me") + ArtistDropRecord(account = "session2|")).account)
+    }
+
+    @Test
+    fun `an undo waits for the sign-in and the account id that are stored, and for nothing else`() {
+        assertTrue("signed out", ArtistDropRecord.accountLoaded(null, signIn = false, accountId = false))
+        assertFalse(ArtistDropRecord.accountLoaded(null, signIn = true, accountId = true))
+        assertFalse("the sign-in came first", ArtistDropRecord.accountLoaded("session1|", signIn = true, accountId = true))
+        assertTrue(ArtistDropRecord.accountLoaded("session1|me", signIn = true, accountId = true))
+        assertTrue("no id was ever stored", ArtistDropRecord.accountLoaded("session1|", signIn = true, accountId = false))
+    }
 }

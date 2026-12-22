@@ -51,7 +51,9 @@ class AuraArtistNoRecommendGuardTest {
         assertTrue(apply.contains("if (undos[artistId] != undosBefore) null else AccountPush.queueInOrder(take())"))
         val undo = drop.substringAfter("suspend fun undo(").substringBefore("suspend fun resume(")
         assertTrue(undo.indexOf("store.startArtistUndo(artistId)") in 0 until undo.indexOf("giveBack("))
+        assertTrue(undo.indexOf("awaitAccount(store)") in 0 until undo.indexOf("giveBack("))
         assertTrue(undo.indexOf("giveBack(") < undo.indexOf("sendBack("))
+        assertTrue(drop.substringAfter("suspend fun resume(").substringBefore("giveBack(").contains("if (!awaitAccount(store)) return@withContext"))
         assertTrue(drop.contains("db.toggleArtistFollow(artistId, fallback = null, shownFollowed = false, localOnly = !toSend.followed)"))
         assertTrue(main("utils/ArtistFollowToggle.kt").contains("if (localOnly) it.localToggleLike() else it.toggleLike("))
         // Never waits for the network with the lock held: nothing is sent inside a locked step.

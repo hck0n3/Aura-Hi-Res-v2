@@ -5,7 +5,9 @@ import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.edit
 import dagger.hilt.android.qualifiers.ApplicationContext
 import iad1tya.echo.music.constants.ArtistDropRecordsKey
+import iad1tya.echo.music.constants.DataSyncIdKey
 import iad1tya.echo.music.constants.DislikedItemsKey
+import iad1tya.echo.music.constants.InnerTubeCookieKey
 import iad1tya.echo.music.utils.dataStore
 import iad1tya.echo.music.utils.get
 import kotlinx.coroutines.flow.Flow
@@ -112,6 +114,11 @@ class DislikeStore @Inject constructor(
             )
         }
     }
+
+    /** Row 2010: what is stored of the account; `YouTube` gets it a moment after the app opens. */
+    suspend fun hasStoredSignIn(): Boolean = context.dataStore.get(InnerTubeCookieKey, "").isNotBlank()
+
+    suspend fun hasStoredAccountId(): Boolean = context.dataStore.get(DataSyncIdKey, "").substringBefore("||").isNotBlank()
 
     /** Row 2010: what «No recomendar» took from each artist, for its undo. On this device only. */
     suspend fun artistDrops(): Map<String, ArtistDropRecord> = ArtistDropRecord.decodeAll(context.dataStore.get(ArtistDropRecordsKey, ""))
