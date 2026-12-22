@@ -49,6 +49,10 @@ internal object GoogleKeylessTranslate {
     // no UA at all), but per-IP bot filters can tighten without notice; on a 429/Sorry answer each
     // host gets ONE immediate retry with a plain browser UA before the path gives that host up.
     private const val GOOGLE_BROWSER_UA = "Mozilla/5.0"
+    // Measured 2026-12-22: the GET answers 200 with 13,197 encoded characters and 400 from 16,497 on. Each Korean, Japanese,
+    // Cyrillic or Arabic letter takes 6 to 9 once encoded, so a long lyric in those scripts never fitted. The same endpoint
+    // takes the text in a POST body (200 with 32,757, lines kept), used above this size.
+    private const val GOOGLE_T_GET_MAX_ENCODED = 12_000
 
     /** One answered batch: the translated segments and the source language Google detected (null when the answer does not say). */
     class Batch(val segments: List<String>, val detectedLanguage: String?)
@@ -66,12 +70,17 @@ internal object GoogleKeylessTranslate {
         // No UA is sent by default (OkHttp adds none), matching the verified-live behaviour; a
         // 429/Sorry answer gets ONE retry per host with a plain browser UA (filters can tighten
         // per-IP without notice — this is the "retry with UA alternativo" guard).
+        val encoded = java.net.URLEncoder.encode(batch, "UTF-8")
+        val form = "application/x-www-form-urlencoded".toMediaType()
         for (host in GOOGLE_T_ENDPOINT_HOSTS) {
             for (ua in listOf(null, GOOGLE_BROWSER_UA)) {
                 try {
-                    val url = "$host/translate_a/t?client=dict-chrome-ex&sl=auto&tl=$tl&q=" +
-                        java.net.URLEncoder.encode(batch, "UTF-8")
-                    val builder = Request.Builder().url(url).get()
+                    val url = "$host/translate_a/t?client=dict-chrome-ex&sl=auto&tl=$tl"
+                    val builder = if (encoded.length <= GOOGLE_T_GET_MAX_ENCODED) {
+                        Request.Builder().url("$url&q=$encoded").get()
+                    } else {
+                        Request.Builder().url(url).post("q=$encoded".toRequestBody(form))
+                    }
                     if (ua != null) builder.header("User-Agent", ua)
                     val call = clientUntil(client, deadlineNanos) ?: return null
                     call.newCall(builder.build()).execute().use { response ->
@@ -91,10 +100,7 @@ internal object GoogleKeylessTranslate {
         // 429 on the 2026-08-29 late-evening re-probe), the chain falls through to SimpMusic and
         // the Aura Worker — never hangs, never shows a raw HTTP dump.
         try {
-            val form = java.net.URLEncoder.encode(batch, "UTF-8")
-            val body = "q=$form".toRequestBody(
-                "application/x-www-form-urlencoded".toMediaType()
-            )
+            val body = "q=$encoded".toRequestBody(form)
             val request = Request.Builder()
                 .url("$GOOGLE_GTX_POST_URL?client=gtx&sl=auto&dt=t&tl=$tl")
                 .header("User-Agent", GOOGLE_BROWSER_UA)
