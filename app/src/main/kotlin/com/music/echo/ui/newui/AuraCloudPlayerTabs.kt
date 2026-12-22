@@ -168,7 +168,7 @@ internal fun AuraCloudPlayRow(
             AuraHeaderButton(AuraIcons.Shuffle, stringResource(R.string.shuffle), onShuffle, accent = false, modifier = Modifier.weight(1f).tvFocusable(tv, scaleFocused = 1f))
             AuraHeaderCircleButton(AuraIcons.More, moreLabel, onMore, modifier = Modifier.tvFocusable(tv, scaleFocused = 1f))
         }
-        if (meta != null) Text(meta, style = AuraType.RowSubtitle, color = AuraPalette.OnGroundMuted, maxLines = 1, modifier = Modifier.padding(top = 10.dp))
+        if (meta != null) Text(meta, style = AuraType.RowSubtitle, color = AuraPalette.OnGroundMuted, maxLines = 1, overflow = AuraDefaultOverflow, modifier = Modifier.padding(top = 10.dp))
         if (playedCount != null) {
             EnhancedShuffleChip(playedCount = playedCount, total = total, modifier = Modifier.padding(top = 10.dp), glass = auraBitChordChrome())
         }
@@ -443,7 +443,7 @@ private fun FolderTrail(path: String, onOpen: (String) -> Unit) {
                     .auraClickableInternal(onClick = { onOpen(target) }, enabled = !here, contentDescription = name)
                     .padding(horizontal = 6.dp),
             ) {
-                Text(name, style = AuraType.Chip, color = if (here) AuraPalette.OnGround else AuraPalette.OnGroundMuted, maxLines = 1)
+                Text(name, style = AuraType.Chip, color = if (here) AuraPalette.OnGround else AuraPalette.OnGroundMuted, maxLines = 1, overflow = AuraDefaultOverflow)
             }
         }
     }
