@@ -68,6 +68,29 @@ object NotificationTapIntents {
 
     fun isAllowed(route: String?): Boolean = route != null && (route in ALLOWED_ROUTES || ALBUM_ROUTE.matches(route) || ARTIST_ROUTE.matches(route))
 
+    private const val PREFS = "notice_taps"
+    private const val KEY = "key"
+
+    /**
+     * Row 2032: MainActivity is exported, so any app can send it these extras. What a tap CHANGES (a notice taken out, the
+     * postponed update asked for again) is done only with this phone's own random key, which travels only in Aura's own
+     * PendingIntents. Never logged.
+     */
+    @Synchronized
+    private fun ownKey(context: Context): String {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        return prefs.getString(KEY, null)
+            ?: java.util.UUID.randomUUID().toString().also { prefs.edit().putString(KEY, it).apply() }
+    }
+
+    /** Marks [intent] as Aura's own; only for an intent that goes inside an immutable PendingIntent. */
+    fun sign(context: Context, intent: Intent) {
+        intent.putExtra(MainActivity.EXTRA_TAP_KEY, ownKey(context))
+    }
+
+    fun isOwn(context: Context, intent: Intent): Boolean =
+        intent.getStringExtra(MainActivity.EXTRA_TAP_KEY)?.let { it == ownKey(context) } == true
+
     /**
      * A PendingIntent that opens [route] inside the app.
      *
@@ -100,7 +123,10 @@ object NotificationTapIntents {
         intent.action = MainActivity.ACTION_OPEN_ROUTE
         intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         intent.putExtra(MainActivity.EXTRA_OPEN_ROUTE, route)
-        if (noticeId != null) intent.putExtra(MainActivity.EXTRA_NOTICE_ID, noticeId)
+        if (noticeId != null) {
+            intent.putExtra(MainActivity.EXTRA_NOTICE_ID, noticeId)
+            sign(context, intent)
+        }
         return PendingIntent.getActivity(
             context,
             requestCode,

@@ -36,7 +36,8 @@ class AuraNoticesGuardTest {
         assertEquals(1, again.count { it.id == "n5" })
         assertEquals(emptyList<AuraNotice>(), AuraNoticeRules.alive(listOf(notice("old", now - TemporaryNotices.LIFETIME_MS)), now))
         assertEquals(1, AuraNoticeRules.alive(listOf(notice("fresh", now - TemporaryNotices.LIFETIME_MS + 1)), now).size)
-        assertEquals("a clock set back never keeps one for ever", 0, AuraNoticeRules.alive(listOf(notice("future", now + 1)), now).size)
+        assertEquals("a small clock correction loses none", 1, AuraNoticeRules.alive(listOf(notice("ahead", now + 60_000L)), now).size)
+        assertEquals("a clock set back never keeps one for ever", 0, AuraNoticeRules.alive(listOf(notice("future", now + AuraNoticeRules.CLOCK_SLACK_MS + 1)), now).size)
     }
 
     @Test
@@ -93,6 +94,22 @@ class AuraNoticesGuardTest {
         val inApp = activity.substringAfter("val openNotice:").substringBefore("// ONE-SHOT")
         assertTrue(inApp.contains("updateTaps.value += 1"))
         assertTrue(inApp.contains("NotificationTapIntents.isAllowed(notice.route)"))
+    }
+
+    @Test
+    fun `another app cannot take a notice out nor ask for a postponed update`() {
+        val activity = main("MainActivity.kt")
+        val update = activity.substringAfter("if (intent.getBooleanExtra(EXTRA_OPEN_UPDATE, false)) {").substringBefore("// A notification tap: go to")
+        val check = update.indexOf("if (!iad1tya.echo.music.utils.NotificationTapIntents.isOwn(this, intent)) {")
+        assertTrue(check >= 0 && check < update.indexOf("updateTaps.value += 1") && check < update.indexOf("AuraNotices.remove("))
+        assertTrue(activity.contains("intent.getStringExtra(EXTRA_NOTICE_ID)?.takeIf { iad1tya.echo.music.utils.NotificationTapIntents.isOwn(this, intent) }"))
+        // Every update notice of Aura's carries the key.
+        listOf("MainActivity.kt", "echomusic/updater/UpdateCheckWorker.kt").forEach {
+            assertTrue(it, Regex("""putExtra\((MainActivity\.)?EXTRA_OPEN_UPDATE, true\)\s+iad1tya\.echo\.music\.utils\.NotificationTapIntents\.sign\(""").containsMatchIn(main(it)))
+        }
+        assertTrue(main("utils/NotificationTapIntents.kt").contains("PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE"))
+        val inApp = activity.substringAfter("val openNotice:").substringBefore("// ONE-SHOT")
+        assertTrue("its Android notice goes too", inApp.contains(".cancel(iad1tya.echo.music.echomusic.updater.UPDATE_NOTIFICATION_ID)"))
     }
 
     @Test
