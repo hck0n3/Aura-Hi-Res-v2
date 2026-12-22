@@ -862,6 +862,8 @@ fun MusicService.startRadioSeamlessly(
             if (!player.shuffleModeEnabled && itemCount > liveIndex + 1) {
                 player.removeMediaItems(liveIndex + 1, itemCount)
             }
+            // Row 2050: a finished shuffled list ends here: the smart queue's songs are never written into its memory.
+            if (player.shuffleModeEnabled && lapEndsQueue()) shuffleContextId = null
             player.addMediaItems(liveIndex + 1, toAppend)
             if (letGo && (letGoIds == null || toAppend.any { it.mediaId in letGoIds })) styleLetGoLanded = true
             sessionPlayedIds.addAll(toAppend.mapNotNull { it.mediaId }) // NO-REPEAT: record what we appended

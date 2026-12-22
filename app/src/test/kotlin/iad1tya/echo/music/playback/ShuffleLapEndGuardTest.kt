@@ -31,7 +31,7 @@ class ShuffleLapEndGuardTest {
         val order = finish.indexOf("applyLapEndOrder(player.currentMediaItemIndex)")
         val seed = finish.indexOf("startRadioSeamlessly()")
         assertTrue("nothing stays ahead before the continuation is asked for", order in 0 until seed)
-        assertTrue(finish.contains("shuffleContextId = null\n            if (natural && autoLoadMoreHint && player.playWhenReady && !radioSeedInFlight) startRadioSeamlessly()"))
+        assertTrue(finish.contains("if (natural && autoLoadMoreHint && player.playWhenReady && !radioSeedInFlight && !currentQueue.hasNextPage()) {"))
     }
 
     @Test
@@ -58,8 +58,16 @@ class ShuffleLapEndGuardTest {
     }
 
     @Test
+    fun `the smart queue's songs are not filed under the finished list`() {
+        val engine = main("playback/RadioContinuationEngine.kt")
+        val detach = engine.indexOf("if (player.shuffleModeEnabled && lapEndsQueue()) shuffleContextId = null")
+        assertTrue(detach > 0 && detach < engine.indexOf("player.addMediaItems(liveIndex + 1, toAppend)"))
+        assertTrue(service.contains("if (player.shuffleModeEnabled && (shuffleContextId == null || currentQueue.contextId == null)) {"))
+    }
+
+    @Test
     fun `offline the library still loops and repeat never ends a queue`() {
-        val rule = body("private fun lapEndsQueue(): Boolean =", "/**")
+        val rule = body("internal fun lapEndsQueue(): Boolean =", "/**")
         assertTrue(rule.contains("player.repeatMode == Player.REPEAT_MODE_OFF && allQueueHeardInLap() && !offlineQueueModeNow()"))
     }
 

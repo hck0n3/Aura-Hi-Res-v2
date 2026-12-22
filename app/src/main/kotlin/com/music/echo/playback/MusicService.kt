@@ -12183,7 +12183,7 @@ class MusicService :
      * Row 2050: with everything heard, the smart queue is what follows. Never with repeat on, nor offline: there the smart queue
      * cannot come and the library loops with songs already heard rather than the music stopping (rows 705/717).
      */
-    private fun lapEndsQueue(): Boolean =
+    internal fun lapEndsQueue(): Boolean =
         player.repeatMode == Player.REPEAT_MODE_OFF && allQueueHeardInLap() && !offlineQueueModeNow()
 
     /** Row 2050: a song he queues by hand is one he wants to hear (again): it counts as left to play. */
@@ -12223,11 +12223,11 @@ class MusicService :
         applyLapEndOrder(player.currentMediaItemIndex)
         Timber.tag(TAG).i("NO_REPEAT lap-end size=%d natural=%b seeding=%b", player.mediaItemCount, natural, radioSeedInFlight)
         maybeLoadMoreQueuePages(isRepeatTransition = false)
-        if (!currentQueue.hasNextPage()) {
-            // Whoever asks for it, the smart queue owns the queue from here: its songs are not the list's (as the handoff on the
-            // last song does), and what was heard is saved with the player.
+        // After a manual jump the list keeps its context until the smart queue's songs land (RadioContinuationEngine): the rest of
+        // a «pedir música» list may still be on its way, and it is only added to its own list.
+        if (natural && autoLoadMoreHint && player.playWhenReady && !radioSeedInFlight && !currentQueue.hasNextPage()) {
             shuffleContextId = null
-            if (natural && autoLoadMoreHint && player.playWhenReady && !radioSeedInFlight) startRadioSeamlessly()
+            startRadioSeamlessly()
         }
         scheduleCrossfade()
         return true
@@ -12238,7 +12238,7 @@ class MusicService :
 
     /** Row 2050: only for a shuffled queue without a list of its own; a list keeps this in the database. Bounded: saved every ~10 s. */
     private fun shuffleHeardIdsToSave(): ArrayList<String>? =
-        if (player.shuffleModeEnabled && shuffleContextId == null) {
+        if (player.shuffleModeEnabled && (shuffleContextId == null || currentQueue.contextId == null)) {
             ArrayList(shufflePlayedIds.toList().takeLast(SHUFFLE_HEARD_SAVE_LIMIT))
         } else {
             null
