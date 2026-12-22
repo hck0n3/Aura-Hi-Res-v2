@@ -7,6 +7,7 @@ import android.os.SystemClock
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import iad1tya.echo.music.applicationScope
 import iad1tya.echo.music.constants.HideVideoSongsKey
 import iad1tya.echo.music.constants.PlaylistSongSortDescendingKey
 import iad1tya.echo.music.constants.PlaylistSongSortType
@@ -21,6 +22,7 @@ import iad1tya.echo.music.extensions.toEnum
 import iad1tya.echo.music.extensions.metadata
 import iad1tya.echo.music.extensions.toMediaItem
 import iad1tya.echo.music.models.toMediaMetadata
+import iad1tya.echo.music.reco.SuggestionMemory.seenLast
 import iad1tya.echo.music.utils.ArtistPhotoByName
 import iad1tya.echo.music.utils.NetworkState
 import iad1tya.echo.music.utils.PhotoRetryGate
@@ -318,21 +320,17 @@ constructor(
 
     private val seenIds: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val seenToSave: MutableSet<String> = ConcurrentHashMap.newKeySet()
-    private var seenJob: kotlinx.coroutines.Job? = null
 
     /** The rows that came on screen (main thread). Saved together a moment later: one write, not one per row. */
     fun onSuggestionsSeen(songIds: List<String>) {
         val fresh = songIds.filter(seenIds::add)
         if (fresh.isEmpty()) return
         seenToSave += fresh
-        if (seenJob?.isActive == true) return
-        seenJob = viewModelScope.launch(Dispatchers.IO) {
-            while (seenToSave.isNotEmpty()) {
-                kotlinx.coroutines.delay(1_500)
-                val ids = seenToSave.toList()
-                seenToSave.removeAll(ids.toSet())
-                runCatching { iad1tya.echo.music.reco.SuggestionMemory.shown(context, playlistId, ids) }
-            }
+        // The app's scope: leaving the page right away does not lose them. Whoever comes first writes for all; the others find none.
+        context.applicationScope.launch(Dispatchers.IO) {
+            kotlinx.coroutines.delay(1_500)
+            val ids = seenToSave.toList().filter(seenToSave::remove)
+            if (ids.isNotEmpty()) runCatching { iad1tya.echo.music.reco.SuggestionMemory.shown(context, playlistId, ids) }
         }
     }
 
@@ -861,7 +859,7 @@ constructor(
         // Row 2070: a recompute without a refresh keeps the batch on screen (see [currentBatch]).
         val keptBatch: Set<String> = if (isRefresh) emptySet() else {
             currentBatch.values.filter { it.id !in excluded && !isDisliked(it) }
-                .onEach { orderIds += it.id; localById.putIfAbsent(it.id, it) }
+                .onEach { localById.putIfAbsent(it.id, it) }
                 .mapTo(LinkedHashSet()) { it.id }
         }
 
@@ -944,12 +942,10 @@ constructor(
             }
             val freshSet = fresh.toHashSet()
             freshGroup = freshSet
-            fresh + ranked.filter { it !in freshSet }
-        } else if (keptBatch.isNotEmpty()) {
-            freshGroup = keptBatch
-            keptBatch.toList() + ranked.filter { it !in keptBatch }
+            // Row 2070: the fit below keeps this order among equals, so what was seen on earlier days ends behind what fits as well.
+            seenLast(fresh, shownOnEarlierDays) + seenLast(ranked.filter { it !in freshSet }, shownOnEarlierDays)
         } else {
-            ranked
+            seenLast(ranked.filter { it !in keptBatch }, shownOnEarlierDays)
         }
 
         // Row 526 (owner 2026-10-29: «mejora las canciones sugeridas»): what plainly does not belong to the playlist — another
@@ -1031,25 +1027,6 @@ constructor(
             fittingOnly
         }
         val fittedForPicking = if (profileActive) sureOnly else fitted
-        // Row 2070: among equals (never-shown first, then what surely fits), the ones seen on earlier days go last. The kept batch
-        // of a recompute never moves.
-        val pickingOrder = if (shownOnEarlierDays.isEmpty()) fittedForPicking else {
-            val sure = if (fitProfile != null && fitProfile.active) {
-                fittedForPicking.filterTo(HashSet()) { id ->
-                    (localById[id]?.let { fitEntry(it) } ?: onlineById[id]?.let { fitEntry(it) })
-                        ?.let { iad1tya.echo.music.reco.SuggestionFit.surelyFits(fitProfile, it) } == true
-                }
-            } else {
-                emptySet()
-            }
-            iad1tya.echo.music.reco.SuggestionMemory.seenLast(
-                fittedForPicking,
-                group = { id -> if (freshGroup?.contains(id) == false) 1 else 0 },
-                surelyFits = { it in sure },
-                seenBefore = shownOnEarlierDays,
-                kept = keptBatch,
-            )
-        }
 
         // 5. Artist-diversity pass: greedy max 2 per primary artist; overflow appended at the tail.
         fun primaryArtist(id: String): String =
@@ -1060,7 +1037,13 @@ constructor(
         val head = ArrayList<String>()
         val overflow = ArrayList<String>()
         val seenSongKeys = HashSet(inListKeys)
-        for (id in pickingOrder) {
+        // Row 2070: the batch on screen first, exactly as it is (its own backfills and unknown songs too); the rest only fills gaps.
+        for (id in keptBatch) {
+            if (keyOf(id)?.let(seenSongKeys::add) == false) continue
+            perArtist.merge(primaryArtist(id), 1, Int::plus)
+            head += id
+        }
+        for (id in fittedForPicking) {
             if (keyOf(id)?.let(seenSongKeys::add) == false) continue
             val key = primaryArtist(id)
             val n = perArtist[key] ?: 0

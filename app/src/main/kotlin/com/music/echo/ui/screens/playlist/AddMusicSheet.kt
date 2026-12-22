@@ -263,6 +263,7 @@ private fun AddMusicSheetBody(
                             previewController = previewController,
                             addedIds = addedIds,
                             onAdd = { song -> viewModel.addLocalSongs(listOf(song.id)) { addedIds.add(song.id) } },
+                            onShown = { song -> viewModel.onSuggestionsSeen(listOf(song.id)) },
                         )
                         // --- From Replay ---
                         pagedSongSection(
@@ -364,6 +365,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.pagedSongSection(
     previewController: SongPreviewController,
     addedIds: List<String>,
     onAdd: (Song) -> Unit,
+    onShown: ((Song) -> Unit)? = null,
 ) {
     if (songs.isEmpty()) return
     item(key = "$keyPrefix-header") {
@@ -393,6 +395,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.pagedSongSection(
                 // The last page may be PARTIAL: its column holds fewer than [rows] rows, so corner
                 // shapes must be computed against the actual column height, not the full row count.
                 val colStart = (index / rows) * rows
+                if (onShown != null) LaunchedEffect(song.id) { onShown(song) }
                 SongListItem(
                     song = song,
                     isActive = previewController.currentPreviewId == song.id,

@@ -50,22 +50,9 @@ object SuggestionMemory {
     /** A day in the future (the clock went back) is not recent. */
     private fun isRecent(day: Long, today: Long) = today - day in 0 until SHOWN_DAYS
 
-    /**
-     * Pure: [ids] with the ones in [seenBefore] behind their equals — same [group], same [surelyFits] — and everything else in its
-     * order. [kept] songs (the batch on screen) are never moved among themselves.
-     */
-    fun seenLast(
-        ids: List<String>,
-        group: (String) -> Int,
-        surelyFits: (String) -> Boolean,
-        seenBefore: Set<String>,
-        kept: Set<String> = emptySet(),
-    ): List<String> {
-        val (batch, rest) = ids.partition { it in kept }
-        return batch + rest.sortedWith(
-            compareBy<String>({ group(it) }, { if (surelyFits(it)) 0 else 1 }, { if (it in seenBefore) 1 else 0 }),
-        )
-    }
+    /** Pure: [ids] with the ones in [seenBefore] at the end, each part in its order. */
+    fun seenLast(ids: List<String>, seenBefore: Set<String>): List<String> =
+        if (seenBefore.isEmpty()) ids else ids.partition { it !in seenBefore }.let { (unseen, seen) -> unseen + seen }
 
     fun encode(e: Entry): String = listOf(e.playlistId, e.kind.name, e.songId, e.day).joinToString("\t")
 

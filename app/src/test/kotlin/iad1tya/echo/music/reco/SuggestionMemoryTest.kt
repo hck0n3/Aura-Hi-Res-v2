@@ -62,12 +62,13 @@ class SuggestionMemoryTest {
     }
 
     @Test
-    fun `seen songs go behind their equals, never ahead of a worse fit, and the batch on screen does not move`() {
-        val sure = setOf("a", "b", "c")
-        fun order(kept: Set<String> = emptySet()) =
-            SuggestionMemory.seenLast(listOf("a", "b", "c", "x", "y"), { 0 }, { it in sure }, seenBefore = setOf("a", "x"), kept = kept)
-        assertEquals(listOf("b", "c", "a", "y", "x"), order())
-        assertEquals(listOf("a", "b", "c", "y", "x"), order(kept = setOf("a", "b", "c")))
+    fun `seen songs go behind their equals, never behind a worse fit`() {
+        val ids = listOf("a", "b", "c", "x", "y")
+        assertEquals(listOf("b", "c", "y", "a", "x"), SuggestionMemory.seenLast(ids, setOf("a", "x")))
+        assertEquals(ids, SuggestionMemory.seenLast(ids, emptySet()))
+        // It runs before the fit, whose sort is stable: the fit still decides first.
+        val vm = main("viewmodels/LocalPlaylistViewModel.kt")
+        assertTrue(vm.indexOf("seenLast(fresh, shownOnEarlierDays)") in 1 until vm.indexOf("SuggestionFit.order("))
     }
 
     @Test
@@ -81,7 +82,9 @@ class SuggestionMemoryTest {
         assertFalse(vm.contains("shownSuggestionIds += iad1tya"))
         val compute = vm.substringAfter("private suspend fun computeSuggestions(").substringBefore("private fun recordBatchShown(")
         assertTrue(compute.contains("val keptBatch: Set<String> = if (isRefresh) emptySet() else {"))
-        assertTrue(compute.contains("keptBatch.toList() + ranked.filter { it !in keptBatch }"))
+        // The kept rows skip the fit, sure-only and artist passes and come first; only the gaps go through them.
+        assertTrue(compute.contains("seenLast(ranked.filter { it !in keptBatch }, shownOnEarlierDays)"))
+        assertTrue(compute.indexOf("for (id in keptBatch) {") in 0 until compute.indexOf("for (id in fittedForPicking) {"))
         assertTrue(compute.contains("if (isRefresh) currentBatch = LinkedHashMap()"))
     }
 
