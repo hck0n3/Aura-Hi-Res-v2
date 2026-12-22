@@ -1869,6 +1869,64 @@ class MusicService :
         }
     }
 
+    /** Row 2070: what the user queued by hand in the live queue and has not heard yet. Player thread. */
+    private val handQueue = HandQueue()
+
+    /** Row 2070: false while the app itself (not the user) adds through [addToQueue]. Player thread. */
+    private var queueingByHand = true
+
+    private inline fun notByHand(add: () -> Unit) {
+        queueingByHand = false
+        try {
+            add()
+        } finally {
+            queueingByHand = true
+        }
+    }
+
+    /** Row 2070: [items] are the user's now, also when the smart queue had them queued: no correction of the queue takes them out. */
+    private fun takeOverFromSmartQueue(items: List<MediaItem>) {
+        items.forEach {
+            queueAddedIds.remove(it.mediaId)
+            exactStyle.gatedIds.remove(it.mediaId)
+        }
+    }
+
+    internal fun isQueuedByHand(mediaId: String): Boolean = mediaId in handQueue.queued(queueGeneration)
+
+    /** Row 2070: a song started; it no longer waits for its place. Called by both ways a song changes. */
+    internal fun handQueueSongStarted() = handQueue.started(player.currentMediaItem?.mediaId)
+
+    /** Row 2070: the upcoming songs with a place given by hand, as timeline indices in their order. */
+    private fun handQueuePinnedIndices(currentIndex: Int, mediaIds: List<String?>): List<Int> {
+        val ahead = handQueue.ahead(queueGeneration)
+        if (ahead.isEmpty()) return emptyList()
+        val wanted = ahead.toHashSet()
+        val indexOf = HashMap<String, Int>()
+        mediaIds.forEachIndexed { i, id -> if (i != currentIndex && id != null && id in wanted && id !in indexOf) indexOf[id] = i }
+        return ahead.mapNotNull { indexOf[it] }
+    }
+
+    /** Row 2070: under shuffle he dragged the song now at [to] of [playOrder] (timeline indices): what he sees up to it stays so. */
+    fun keepDraggedOrder(playOrder: List<Int>, to: Int) {
+        val current = playOrder.indexOf(player.currentMediaItemIndex)
+        if (current < 0 || to <= current) return
+        val dragged = runCatching { player.getMediaItemAt(playOrder[to]) }.getOrNull() ?: return
+        countAsUnheard(listOf(dragged))
+        val upcoming = playOrder.drop(current + 1).mapNotNull { i -> runCatching { player.getMediaItemAt(i).mediaId }.getOrNull() }
+            .filter { it !in shufflePlayedIds }
+        handQueue.dragged(upcoming, upcoming.indexOf(dragged.mediaId) + 1, queueGeneration)
+    }
+
+    /**
+     * Row 2070: the queued songs after [liveIndex] that a smart batch replaces, as index ranges from the last to the first: never one
+     * the user queued by hand. Player thread.
+     */
+    internal fun replaceableAfter(liveIndex: Int): List<IntRange> {
+        val hand = handQueue.queued(queueGeneration)
+        return HandQueue.rangesToClear(liveIndex + 1, player.mediaItemCount) { player.getMediaItemAt(it).mediaId in hand }
+    }
+
     /** Row 1218: a song the user dragged to a place is his now; the smart queue no longer moves it. */
     fun forgetSmartTail(mediaId: String?) {
         if (mediaId != null) smartTailIds.remove(mediaId)
@@ -4765,6 +4823,8 @@ class MusicService :
                         // set, media3's own random order, and the persistent memory sitting unread in the
                         // DB — i.e. songs heard yesterday coming straight back. Start it explicitly when
                         // the assignment cannot fire the listener itself.
+                        // Row 2070: before the shuffle session below draws its order.
+                        if (stateStillApplies) handQueue.restore(playerState.handQueuedIds, playerState.handAheadIds, queueGeneration)
                         if (stateStillApplies && dataStore.get(RememberShuffleAndRepeatKey, true)) {
                             val wanted = playerState.shuffleModeEnabled
                             val listenerWillFire = player.shuffleModeEnabled != wanted
@@ -5820,7 +5880,9 @@ class MusicService :
             // history whenever the generation changes).
             val historyKept = contextSeedHistoryGeneration == queueGeneration
             val reasonsKept = queueReasonsGeneration == queueGeneration // Row 1681 review: and its songs keep their reasons
+            val handGeneration = queueGeneration
             queueGeneration++
+            handQueue.sameQueue(handGeneration, queueGeneration) // Row 2070: and what he queued stays his
             if (historyKept) contextSeedHistoryGeneration = queueGeneration
             if (reasonsKept) queueReasonsGeneration = queueGeneration
         }
@@ -7655,6 +7717,7 @@ class MusicService :
             // The chip is a direct user action, so it wins: wait (bounded, mirroring
             // armRadioResumeWatchdog) for the seed to settle, then CLAIM radioSeedInFlight for this
             // append so any concurrent automatic seed bails on its own guard while the chip re-seeds.
+            cancelReserveSeed() // Row 2071: a batch asked for ahead of time never makes him wait
             var waited = 0L
             while (radioSeedInFlight && waited < 15_000) {
                 kotlinx.coroutines.delay(250)
@@ -7738,10 +7801,9 @@ class MusicService :
                     return@launch // stale — see [queueGeneration]
                 }
                 if (exactStyle.faithRebuilds != chipFaithRebuilds) return@launch
-                if (itemCount > liveIndex + 1) {
-                    player.removeMediaItems(liveIndex + 1, itemCount)
-                }
-                player.addMediaItems(liveIndex + 1, toAppend)
+                // Row 2070: what he queued by hand stays, first.
+                replaceableAfter(liveIndex).forEach { player.removeMediaItems(it.first, it.last + 1) }
+                player.addMediaItems(player.mediaItemCount, toAppend)
                 sessionPlayedIds.addAll(toAppend.mapNotNull { it.mediaId }) // NO-REPEAT: record what we appended
                 queueAddedIds.addAll(toAppend.mapNotNull { it.mediaId })
                 sessionPlayedDedupKeys.addAll(toAppend.mapNotNull { it.dedupKeyOrNull() })
@@ -9196,7 +9258,7 @@ class MusicService :
             return
         }
         val index = items.indexOfFirst { !it.isHeardForSmartQueue(queued) }
-        if (index >= 0) addToQueueAutomix(items[index], index)
+        if (index >= 0) notByHand { addToQueueAutomix(items[index], index) }
     }
 
     @Volatile private var automixTopUpInFlight = false
@@ -9221,7 +9283,7 @@ class MusicService :
                 val pick = kept.firstOrNull() ?: return@launch
                 if (queueGeneration != generation || player.hasNextMediaItem()) return@launch
                 val index = automixItems.value.indexOfFirst { it.mediaId == pick.mediaId }
-                if (index >= 0) addToQueueAutomix(automixItems.value[index], index)
+                if (index >= 0) notByHand { addToQueueAutomix(automixItems.value[index], index) }
             } finally {
                 automixTopUpInFlight = false
             }
@@ -9313,13 +9375,17 @@ class MusicService :
             
             indicesToRemove.sortedDescending().forEach { index ->
                 player.removeMediaItem(index)
+                if (index < originalQueueSize) originalQueueSize--
             }
         }
 
         val insertIndex = player.currentMediaItemIndex + 1
         val shuffleEnabled = player.shuffleModeEnabled
 
-        
+        // Row 2070: in the middle of his list the song is the list's block, so the list / smart queue boundary moves with it.
+        if (insertIndex <= originalQueueSize) originalQueueSize += items.size
+        takeOverFromSmartQueue(items)
+        handQueue.playNext(items.map { it.mediaId }, queueGeneration)
         player.addMediaItems(insertIndex, items)
         rememberQueuedItems(items)
         countAsUnheard(items)
@@ -9413,10 +9479,21 @@ class MusicService :
             
             indicesToRemove.sortedDescending().forEach { index ->
                 player.removeMediaItem(index)
+                if (index < originalQueueSize) originalQueueSize--
             }
         }
 
-        player.addMediaItems(items)
+        // Row 2070: a song he adds sounds after his own list and before what the smart queue added by itself, not behind all of it.
+        val byHand = queueingByHand && player.mediaItemCount > 0
+        if (byHand) takeOverFromSmartQueue(items)
+        val at = if (byHand) HandQueue.insertPosition(player.currentMediaItemIndex, player.mediaItemCount) { i ->
+            player.getMediaItemAt(i).mediaId.let { it in queueAddedIds && it !in handQueue.queued(queueGeneration) }
+        } else null
+        if (byHand) {
+            handQueue.addToQueue(items.map { it.mediaId }, queueGeneration)
+            if (originalQueueSize > 0 && (at ?: player.mediaItemCount) <= originalQueueSize) originalQueueSize += items.size
+        }
+        if (at != null) player.addMediaItems(at, items) else player.addMediaItems(items)
         rememberQueuedItems(items)
         countAsUnheard(items)
         if (player.shuffleModeEnabled) {
@@ -9451,7 +9528,7 @@ class MusicService :
         // A background fill must not grow (and prepare) the mirror of another device — silently.
         if (refuseQueueEditInRemoteMode(notify = false)) return
         if (shuffleContextId == null) lateFillGeneration = queueGeneration
-        addToQueue(items)
+        notByHand { addToQueue(items) }
         if (radioSeedPool.isNotEmpty()) {
             val existingIds = radioSeedPool.mapTo(HashSet()) { it.id }
             radioSeedPool = radioSeedPool + ownFilesNamed(items.mapNotNull { it.metadata }.filter { it.id !in existingIds })
@@ -10714,6 +10791,7 @@ class MusicService :
             fadeInOnManualChange()
         }
 
+        handQueueSongStarted() // Row 2070
         // BEFORE the add below: the trace must report whether this song was ALREADY played when it
         // started, and recording it first would make every line read "repeat=YES".
         traceNoRepeat("transition")
@@ -10882,6 +10960,7 @@ class MusicService :
 
         // Row 503: the same seed one song EARLIER, also on a crossfade swap (CrossfadeEngine) — see [maybePrimeContinuationEarly].
         maybePrimeContinuationEarly(isAuto = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO)
+        if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) maybeKeepSmartReserve() // Row 2071
 
 
         if (persistentQueueHint) {
@@ -11285,6 +11364,47 @@ class MusicService :
             earlyPrimedGeneration = queueGeneration
             startRadioSeamlessly(earlyPrime = true)
         }
+    }
+
+    /** Row 2071: how many songs the live queue had when the last reserve batch was asked for; it is asked again only once that changes. */
+    private var reserveAskedAtCount = -1
+    private var reserveAskedGeneration = -1
+
+    /** Row 2071: drops the reserve batch being looked for, if that is what is running. Set by [startRadioSeamlessly]. */
+    internal var reserveSeedCancel: (() -> Unit)? = null
+
+    internal fun cancelReserveSeed(): Boolean {
+        val cancel = reserveSeedCancel ?: return false
+        reserveSeedCancel = null
+        cancel()
+        return true
+    }
+
+    /**
+     * Row 2071 (owner's logs 31-33: half of the smart queue's batches brought 1 to 3 songs, asked for when the last one started, and
+     * «siguiente» on it waited up to 10 s): once the smart queue owns what plays and what follows, the next batch is asked for while
+     * [RadioQueueShaping.SMART_RESERVE] songs or fewer are left, and goes behind them. Same batches, sooner. Never while a song of
+     * the user's own list plays or waits (row 272: his album stays his album), and a batch that brought nothing is not asked again
+     * until the queue grows. The end-of-queue nets stay as they were.
+     */
+    internal fun maybeKeepSmartReserve() {
+        val current = player.currentMediaItem?.mediaId ?: return
+        if (current !in queueAddedIds || !autoLoadMoreHint || !player.playWhenReady || radioSeedInFlight || offlineQueueModeNow()) return
+        val asked = reserveAskedGeneration == queueGeneration && reserveAskedAtCount == player.mediaItemCount
+        val hand = handQueue.queued(queueGeneration)
+        val left = indicesInPlayOrder(forward = true).orEmpty().map { player.getMediaItemAt(it).mediaId }
+            .filter { !player.shuffleModeEnabled || it !in shufflePlayedIds }
+        if (!RadioQueueShaping.mayKeepReserve(
+                repeatOff = player.repeatMode == Player.REPEAT_MODE_OFF,
+                hasNextPage = currentQueue.hasNextPage(),
+                left = left.size,
+                allSmart = left.all { it in queueAddedIds || it in hand },
+                alreadyAsked = asked,
+            )
+        ) return
+        reserveAskedGeneration = queueGeneration
+        reserveAskedAtCount = player.mediaItemCount
+        startRadioSeamlessly(earlyPrime = true, reserve = true)
     }
 
     /**
@@ -12640,9 +12760,11 @@ class MusicService :
                 "playlist-first", shuffledIndices, itemKeys, artistWindow,
                 (System.nanoTime() - applyStartNs) / 1_000_000L,
             )
+            // Row 2070: last, so neither the taste, the spacing nor the played sink moves what he placed by hand.
+            val finalIndices = HandQueue.pinAfterCurrent(shuffledIndices, handQueuePinnedIndices(currentIndex, itemKeys.mediaIds.asList()))
             applyingShuffleOrder = true
             try {
-                player.setShuffleOrder(DefaultShuffleOrder(shuffledIndices, System.currentTimeMillis()))
+                player.setShuffleOrder(DefaultShuffleOrder(finalIndices, System.currentTimeMillis()))
             } finally {
                 applyingShuffleOrder = false
             }
@@ -12761,9 +12883,11 @@ class MusicService :
                 "smart", shuffledIndices, itemKeys, artistWindow,
                 (System.nanoTime() - applyStartNs) / 1_000_000L,
             )
+            // Row 2070: last, so neither the taste, the spacing nor the played sink moves what he placed by hand.
+            val finalIndices = HandQueue.pinAfterCurrent(shuffledIndices, handQueuePinnedIndices(currentIndex, itemKeys.mediaIds.asList()))
             applyingShuffleOrder = true
             try {
-                player.setShuffleOrder(DefaultShuffleOrder(shuffledIndices, System.currentTimeMillis()))
+                player.setShuffleOrder(DefaultShuffleOrder(finalIndices, System.currentTimeMillis()))
             } finally {
                 applyingShuffleOrder = false
             }
@@ -15399,6 +15523,8 @@ class MusicService :
             currentMediaItemIndex = player.currentMediaItemIndex,
             playbackState = player.playbackState,
             shuffleHeardIds = shuffleHeardIdsToSave(),
+            handQueuedIds = ArrayList(handQueue.queued(queueGeneration)),
+            handAheadIds = ArrayList(handQueue.ahead(queueGeneration)),
         )
 
     private fun writePersistPlayerState(state: PersistPlayerState) {
@@ -15524,6 +15650,8 @@ class MusicService :
                 currentMediaItemIndex = player.currentMediaItemIndex,
                 playbackState = player.playbackState,
                 shuffleHeardIds = shuffleHeardIdsToSave(),
+                handQueuedIds = ArrayList(handQueue.queued(queueGeneration)),
+                handAheadIds = ArrayList(handQueue.ahead(queueGeneration)),
             )
 
             // Owner 2026-12-06: the offline switch of THIS queue goes with it (or is deleted with it), so a process death

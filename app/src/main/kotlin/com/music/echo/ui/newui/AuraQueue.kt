@@ -475,15 +475,9 @@ fun AuraQueue(
                         )
                         playerConnection.player.moveMediaItem(safeFrom, safeTo)
                     } else {
-                        playerConnection.player.setShuffleOrder(
-                            DefaultShuffleOrder(
-                                queueWindows.map { it.firstPeriodIndex }
-                                    .toMutableList()
-                                    .move(safeFrom, safeTo)
-                                    .toIntArray(),
-                                System.currentTimeMillis(),
-                            ),
-                        )
+                        val dragged = queueWindows.map { it.firstPeriodIndex }.toMutableList().move(safeFrom, safeTo)
+                        playerConnection.player.setShuffleOrder(DefaultShuffleOrder(dragged.toIntArray(), System.currentTimeMillis()))
+                        playerConnection.service.keepDraggedOrder(dragged, safeTo) // Row 2070
                     }
                     dragInfo = null
                 }
