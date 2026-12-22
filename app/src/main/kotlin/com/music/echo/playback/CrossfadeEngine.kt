@@ -1831,5 +1831,6 @@ internal fun MusicService.cleanupCrossfade() {
             persistSongUrlCache()
         }
     }
+    if (repairedArtistsPending) scope.launch { showRepairedArtists() } // Row 2005: a crossfade fires no onMediaItemTransition
     runCatching { writeMemoryLine("xfade-end") } // row 949: the outgoing player is released, counts only
 }

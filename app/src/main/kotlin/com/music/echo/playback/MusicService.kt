@@ -6597,28 +6597,31 @@ class MusicService :
 
     /**
      * Row 2005: the notification, the lock screen, Bluetooth and the car read media3's own metadata, not Aura's tag. Same URI, so
-     * media3 updates the item in place. The song that is sounding, the video items (a merged source) and a queue whose next song is
-     * already loaded for the crossfade wait for a song change.
+     * media3 updates the items in place, in one call per stretch (each call sends the whole queue to the session). The song that is
+     * sounding and a queue whose next song is already loaded for the crossfade wait for a song change; a video keeps its own item.
      */
-    private fun showRepairedArtists() {
+    internal fun showRepairedArtists() {
         if (!repairedArtistsPending || crossfadingNow || secondaryPlayer != null) return
-        repairedArtistsPending = false
+        val items = player.mediaItems
+        val current = player.currentMediaItemIndex
+        val repaired = items.map { it.withRepairedArtists() }
+        val soundingWaits = player.playWhenReady && repaired.getOrNull(current) != null &&
+            !videoCoordinator.videoModeItems.containsKey(items[current].mediaId)
+        val runs = iad1tya.echo.music.utils.ArtistCreditRepair.runs(
+            changed = repaired.map { it != null },
+            untouchable = items.mapIndexed { index, item ->
+                (index == current && player.playWhenReady) || videoCoordinator.videoModeItems.containsKey(item.mediaId)
+            },
+        )
         val shuffleStaleBefore = shuffleOrderStale
-        for (index in 0 until player.mediaItemCount) {
-            val item = player.getMediaItemAt(index)
-            val repaired = item.withRepairedArtists() ?: continue
-            if (videoCoordinator.videoModeItems.containsKey(item.mediaId) || (index == player.currentMediaItemIndex && player.playWhenReady)) {
-                repairedArtistsPending = true
-                continue
-            }
-            player.replaceMediaItem(index, repaired)
-        }
+        runs.forEach { run -> player.replaceMediaItems(run.first, run.last + 1, run.map { repaired[it] ?: items[it] }) }
+        repairedArtistsPending = soundingWaits
         // The same songs in the same places: the next song change does not re-draw the shuffle order (as row 1461).
         shuffleOrderStale = shuffleStaleBefore
     }
 
     /** Main thread. Artists were found and some item may still show the length; tried again at each song change until none does. */
-    private var repairedArtistsPending = false
+    internal var repairedArtistsPending = false
 
     internal suspend fun recoverSong(
         mediaId: String,
@@ -11249,7 +11252,6 @@ class MusicService :
         player.currentMediaItem?.let { rememberRecentRadioId(it.mediaId, it.dedupKeyOrNull()) }
         player.currentMediaItem?.let { if (it.mediaId.isNotBlank()) rememberHeardVersion(it.metadata) } // Row 1220
         resumeDeferredTasteReaction() // Row 1218
-        if (repairedArtistsPending) scope.launch { showRepairedArtists() } // Row 2005
         scheduleNotRecommendedSweep()
         // The exact-style gate and the queue's quick-skip memory track "the song that really plays" from
         // onMediaItemTransition — which a crossfade swap (the DEFAULT) never fires, so after every auto-advance
