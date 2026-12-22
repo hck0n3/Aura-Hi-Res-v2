@@ -19,6 +19,7 @@ Sobre la 2.0.78. Se instala encima, sin desinstalar nada, y conserva tus datos y
 - 13. **Mezcla inteligente:** no vuelve a sugerir lo que quitas, dice por qué sale cada canción y ordena mejor el ritmo.
 - 14. **Mejorar lista:** recuerda las sugerencias que quitas, con «Deshacer», y cada día trae otras.
 - 15. **Mejorar lista:** botón para actualizar, te dice a qué canción tuya se parece cada una, y al tocar la portada la escuchas sin tocar tu cola.
+- 16. **Reproductor sin huecos en tableta y plegable:** la portada llena el panel, los controles van seguidos y, si sobra sitio, ves las siguientes canciones y puedes tocarlas.
 
 ## Beta 12
 

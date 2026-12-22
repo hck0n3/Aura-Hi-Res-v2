@@ -1486,7 +1486,13 @@ class MainActivity : ComponentActivity() {
                     iad1tya.echo.music.constants.AuraWidePlayerPaneFractionKey,
                     defaultValue = 0f,
                 )
-                val widePaneWidth = auraWidePlayerPaneWidth(windowMaxWidth, widePaneFraction)
+                val widePaneBars = WindowInsets.systemBars.asPaddingValues()
+                val widePaneWidth = auraWidePlayerPaneWidth(
+                    windowMaxWidth,
+                    maxHeight,
+                    widePaneBars.calculateTopPadding() + widePaneBars.calculateBottomPadding(),
+                    widePaneFraction,
+                )
                 val miniPaneWidth = if (widePlayerSplit) {
                     maxOf(widePaneWidth, auraWideMiniPaneWidth(windowMaxWidth))
                 } else {

@@ -467,6 +467,9 @@ private fun AuraPlayerShape(
     }
     val shufflePlayedIds = rememberPlayedShuffleSet(shuffleContextId)
     val smartMixSource = rememberSmartMixSource(queueWindowsForShuffle)
+    val playingWindowIndex by playerConnection.currentWindowIndex.collectAsState()
+    // Row 2090: whether the split pane has a next song to show under its controls.
+    val paneHasNext = playingWindowIndex in 0 until queueWindowsForShuffle.lastIndex
     val onShuffleWithMemory = rememberShuffleMemoryPrompt(
         contextId = shuffleContextId,
         playedCount = shuffleQueueIds.count { it in shufflePlayedIds },
@@ -4244,28 +4247,36 @@ private fun AuraPlayerShape(
                     // timeline down instead of clipping the artist line; at 1.0 they are Tidal's 51 / 15 dp.
                     val tidalDensity = LocalDensity.current
                     val tidalLayout = if (newDesignPlayer) {
-                        auraTidalPlayerLayout(
-                            windowWidth = maxWidth,
-                            windowHeight = maxHeight + queueSheetState.collapsedBound,
-                            bodyHeight = maxHeight,
-                            coverRoom = TIDAL_COVER_SHADOW_ROOM,
-                            transportHeight = if (denseControls) 56.dp else 64.dp,
-                            titleRowHeight = with(tidalDensity) {
-                                AuraType.NewDesignPlayerTitle.lineHeight.toDp() + TIDAL_TITLE_TO_ARTIST +
-                                    AuraType.NewDesignPlayerArtist.lineHeight.toDp() +
-                                    // Row 1998: the split pane's chips row under the artist (AuraChip: 26 dp around its line).
-                                    if (inSplitPane) {
-                                        maxOf(AuraSpacing.MinTouchTarget, AuraType.Chip.lineHeight.toDp() + 26.dp)
-                                    } else 0.dp
-                            },
-                            // Row 1998: the pane is as narrow as a phone at any height, so its blocks share the room TIDAL's fractions
-                            // of a phone's height would leave empty.
-                            paneHeaderBottom = if (inSplitPane) {
-                                statusBar + TidalPlayerMetrics.HeaderTop + TidalPlayerMetrics.Circle
-                            } else null,
-                            slotFills = inSplitPane && showInlineLyrics,
-                            timesLineHeight = with(tidalDensity) { AuraType.NewDesignTimecode.lineHeight.toDp() },
-                        )
+                        val transportHeight = if (denseControls) 56.dp else 64.dp
+                        val titleRowHeight = with(tidalDensity) {
+                            AuraType.NewDesignPlayerTitle.lineHeight.toDp() + TIDAL_TITLE_TO_ARTIST + AuraType.NewDesignPlayerArtist.lineHeight.toDp()
+                        }
+                        val timesLineHeight = with(tidalDensity) { AuraType.NewDesignTimecode.lineHeight.toDp() }
+                        if (inSplitPane) {
+                            auraPanePlayerLayout(
+                                paneWidth = maxWidth,
+                                bodyHeight = maxHeight,
+                                headerBottom = statusBar + TidalPlayerMetrics.HeaderTop + TidalPlayerMetrics.Circle,
+                                coverRoom = TIDAL_COVER_SHADOW_ROOM,
+                                transportHeight = transportHeight,
+                                // Row 1998: with the chips row under the artist (AuraChip: 26 dp around its line).
+                                titleRowHeight = maxOf(TIDAL_TITLE_ROW_HEIGHT, titleRowHeight) +
+                                    maxOf(AuraSpacing.MinTouchTarget, with(tidalDensity) { AuraType.Chip.lineHeight.toDp() } + 26.dp),
+                                timesLineHeight = timesLineHeight,
+                                lyricsOpen = showInlineLyrics,
+                                video = showVideoSurface,
+                            )
+                        } else {
+                            auraTidalPlayerLayout(
+                                windowWidth = maxWidth,
+                                windowHeight = maxHeight + queueSheetState.collapsedBound,
+                                bodyHeight = maxHeight,
+                                coverRoom = TIDAL_COVER_SHADOW_ROOM,
+                                transportHeight = transportHeight,
+                                titleRowHeight = titleRowHeight,
+                                timesLineHeight = timesLineHeight,
+                            )
+                        }
                     } else null
                     // Row 1196 (owner 2026-12-13, «letra por letra abajo de la portada… tal cual como lo hace SimpMusic»): with
                     // «Letra bajo la portada» the page scrolls on past the controls into the lyrics card, as SimpMusic's does. The
@@ -4273,8 +4284,11 @@ private fun AuraPlayerShape(
                     // already hold the cover's slot (one lyrics clock, row 369) nor while a video plays there (one surface).
                     val lyricsCardShown = tidalLayout != null && lyricsUnderCover && !showInlineLyrics && !showVideoSurface
                     if (tidalLayout != null) {
-                        val lyricsCardPageHeight = maxHeight
-                        val lyricsCardRevealPx = with(LocalDensity.current) { AURA_LYRICS_CARD_REVEAL.roundToPx() }
+                        // Row 2090: a tall split pane's rest holds the next songs; after the last one the lyrics card rises into it (on
+                        // screen from the start, so its lyrics are live without a scroll).
+                        val lyricsCardRaised = if (lyricsCardShown && !paneHasNext) tidalLayout.spareHeight else 0.dp
+                        val lyricsCardPageHeight = maxHeight - lyricsCardRaised
+                        val lyricsCardRevealPx = if (lyricsCardRaised > 0.dp) 0 else with(LocalDensity.current) { AURA_LYRICS_CARD_REVEAL.roundToPx() }
                         // The card's lyrics (and their clock) only once a good part of the card is on screen, the player is fully
                         // open (not during its opening slide) and the queue is at rest — so the queue's LETRA tab does not run
                         // beside them. Review: a gesture they carry is never cut — while a finger is on the page, the page is
@@ -4318,6 +4332,17 @@ private fun AuraPlayerShape(
                                 Spacer(Modifier.height(tidalLayout.coverToTitle))
                                 CompositionLocalProvider(LocalAuraTidalLayout provides tidalLayout) {
                                     controlsContent(denseControls)
+                                }
+                                // Never scrolled by itself: every drag stays the page's, the queue's and the sheet's (rows 390, 1196).
+                                if (tidalLayout.spareHeight > lyricsCardRaised) {
+                                    AuraWideQueuePane(
+                                        upNextOnly = paneHasNext,
+                                        scrollable = false,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(tidalLayout.spareHeight)
+                                            .padding(horizontal = AuraSpacing.Gutter),
+                                    )
                                 }
                             }
                             if (lyricsCardShown) {
@@ -5679,6 +5704,8 @@ internal data class AuraTidalPlayerLayout(
     val timesHeight: Dp,
     val timesToTransport: Dp,
     val transportSidePadding: Dp,
+    /** Row 2090, the split pane only: the room under the controls for the queue or the lyrics card; 0 = none. */
+    val spareHeight: Dp = 0.dp,
 )
 
 /** Handed to `controlsContent` by the portrait branch while the new design shows; null everywhere else. */
@@ -5698,17 +5725,10 @@ internal fun auraTidalPlayerLayout(
     titleRowHeight: Dp = TIDAL_TITLE_ROW_HEIGHT,
     /** The time labels' line as the user's font scale draws it ([TIDAL_TIMES_HEIGHT] at 1.0; never less). */
     timesLineHeight: Dp = TIDAL_TIMES_HEIGHT,
-    /**
-     * Row 1998, the split pane (null elsewhere): where its header ends. The cover starts right under it, and in a pane taller than the
-     * blocks the room left is shared in three: over the cover, under it and under the controls.
-     */
-    paneHeaderBottom: Dp? = null,
-    /** Row 1998: the open lyrics of the split pane take all the room between the header and the title. */
-    slotFills: Boolean = false,
 ): AuraTidalPlayerLayout {
     val titleRow = maxOf(TIDAL_TITLE_ROW_HEIGHT, titleRowHeight)
     val timesHeight = maxOf(TIDAL_TIMES_HEIGHT, timesLineHeight)
-    val coverTopStart = paneHeaderBottom?.let { minOf(windowHeight * TIDAL_COVER_TOP, it + coverRoom) } ?: (windowHeight * TIDAL_COVER_TOP)
+    val coverTop = windowHeight * TIDAL_COVER_TOP
     val titleTopIdeal = windowHeight * TIDAL_TITLE_CAP_TOP - TIDAL_TITLE_CAP_INSET
     val sliderTop = windowHeight * TIDAL_TRACK_CENTRE - TIDAL_SLIDER_HEIGHT / 2
     val timesTop = windowHeight * TIDAL_TIMES_CENTRE - TIDAL_TIMES_DIGIT_CENTRE
@@ -5721,15 +5741,12 @@ internal fun auraTidalPlayerLayout(
         transportTop - (sliderBottom + timesHeight),
     )
     val stackBottom = sliderBottom + timesHeight + timesToTransport + transportHeight + TIDAL_AFTER_TRANSPORT
-    val titleTopLowest = titleTopIdeal - (stackBottom - bodyHeight).coerceAtLeast(0.dp)
+    val titleTop = titleTopIdeal - (stackBottom - bodyHeight).coerceAtLeast(0.dp)
     // The slot's shadow room below the cover must end above the title too, so the narrower gap is never under it.
     val coverGap = maxOf(TIDAL_MIN_COVER_GAP, coverRoom)
-    val coverSize = minOf(windowWidth - TidalPlayerMetrics.SideMargin * 2, titleTopLowest - coverGap - coverTopStart).coerceAtLeast(0.dp)
-    val share = if (paneHeaderBottom == null || slotFills) 0.dp else ((titleTopLowest - coverGap - coverTopStart - coverSize) / 3).coerceAtLeast(0.dp)
-    val coverTop = coverTopStart + share
-    val titleTop = titleTopLowest - share
+    val coverSize = minOf(windowWidth - TidalPlayerMetrics.SideMargin * 2, titleTop - coverGap - coverTop).coerceAtLeast(0.dp)
     val slotTop = (coverTop - coverRoom).coerceAtLeast(0.dp)
-    val slotHeight = if (slotFills) (titleTop - slotTop).coerceAtLeast(0.dp) else coverSize + coverRoom * 2
+    val slotHeight = coverSize + coverRoom * 2
     return AuraTidalPlayerLayout(
         slotTop = slotTop,
         slotHeight = slotHeight,
@@ -5741,6 +5758,55 @@ internal fun auraTidalPlayerLayout(
         transportSidePadding = windowWidth * TIDAL_TRANSPORT_SIDE,
     )
 }
+
+/**
+ * Row 2090 (owner 2026-12-22, tablet and foldable: «lo quiero todo sin espacio»): the split pane is as narrow as a phone at any height,
+ * so its blocks follow each other from [headerBottom] down instead of standing at TIDAL's fractions of the height. The cover takes the
+ * pane's width, or the height the controls leave. What is left over is never a hole: from [AURA_PANE_SPARE_MIN] on it goes to the next
+ * songs (or, after the last one, to the lyrics card), the open lyrics take all of it, and a smaller rest is shared between the blocks.
+ * Pure, for test.
+ */
+internal fun auraPanePlayerLayout(
+    paneWidth: Dp,
+    /** The room above the docked row of buttons. */
+    bodyHeight: Dp,
+    headerBottom: Dp,
+    coverRoom: Dp,
+    transportHeight: Dp,
+    titleRowHeight: Dp,
+    timesLineHeight: Dp,
+    lyricsOpen: Boolean,
+    /** A 16:9 card holds the cover's place: only its own height is taken. */
+    video: Boolean = false,
+): AuraTidalPlayerLayout {
+    val timesHeight = maxOf(TIDAL_TIMES_HEIGHT, timesLineHeight)
+    val coverTop = headerBottom + AURA_PANE_COVER_TOP_GAP
+    val controls = titleRowHeight + TIDAL_MIN_GAP + TIDAL_SLIDER_HEIGHT + timesHeight + AURA_PANE_TIMES_GAP + transportHeight + TIDAL_AFTER_TRANSPORT
+    val artHeight = if (video) paneWidth * NEW_DESIGN_VIDEO_WIDTH * 9f / 16f else paneWidth - TidalPlayerMetrics.SideMargin * 2
+    val coverSize = minOf(artHeight, bodyHeight - coverTop - coverRoom - controls).coerceAtLeast(0.dp)
+    val rest = (bodyHeight - coverTop - coverSize - coverRoom - controls).coerceAtLeast(0.dp)
+    val spare = if (!lyricsOpen && rest >= AURA_PANE_SPARE_MIN) rest else 0.dp
+    // Over the cover, under it, over the timeline, over the transport and under it.
+    val share = if (lyricsOpen || spare > 0.dp) 0.dp else rest / 5
+    val slotTop = (if (lyricsOpen) headerBottom else coverTop + share - coverRoom).coerceAtLeast(0.dp)
+    return AuraTidalPlayerLayout(
+        slotTop = slotTop,
+        slotHeight = if (lyricsOpen) (bodyHeight - controls - slotTop).coerceAtLeast(0.dp) else coverSize + coverRoom * 2,
+        coverToTitle = share,
+        titleToSlider = TIDAL_MIN_GAP + share,
+        timesShift = -AURA_PANE_TIMES_LIFT,
+        timesHeight = timesHeight,
+        timesToTransport = AURA_PANE_TIMES_GAP + share,
+        transportSidePadding = paneWidth * TIDAL_TRANSPORT_SIDE,
+        spareHeight = spare,
+    )
+}
+
+/** The least room worth filling under the split pane's controls: a heading and most of two songs. */
+internal val AURA_PANE_SPARE_MIN = 120.dp
+private val AURA_PANE_COVER_TOP_GAP = 8.dp
+private val AURA_PANE_TIMES_GAP = 8.dp
+private val AURA_PANE_TIMES_LIFT = 8.dp         // under Material's 48 dp slider box, as TIDAL's on a phone
 
 /** TIDAL's time labels: two-digit minutes («00:08», «05:06»), hours only when there are some. */
 internal fun auraTidalTime(ms: Long): String {
