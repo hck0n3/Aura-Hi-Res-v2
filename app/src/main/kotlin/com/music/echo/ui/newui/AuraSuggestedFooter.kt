@@ -1,6 +1,12 @@
 package iad1tya.echo.music.ui.newui
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -12,14 +18,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import com.music.innertube.models.PlaylistItem
 import com.music.innertube.models.YTItem
 import iad1tya.echo.music.LocalDatabase
 import iad1tya.echo.music.R
+import iad1tya.echo.music.cloud.CloudStreamingLink
+import iad1tya.echo.music.cloud.cloudAlbumsOfArtist
 import iad1tya.echo.music.constants.DataSaverEnabledKey
+import iad1tya.echo.music.db.entities.Album
 import iad1tya.echo.music.db.entities.Playlist
 import iad1tya.echo.music.reco.FootStyleFit
+import iad1tya.echo.music.ui.utils.tvFocusRestorer
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
 import iad1tya.echo.music.utils.RelatedPageCache
 import iad1tya.echo.music.utils.RelatedRelevance
 import iad1tya.echo.music.utils.RelatedShownMemo
@@ -31,6 +44,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -102,7 +116,7 @@ private const val FOOTER_SETTLE_MS = 2_500L
 
 /** Row 1205: a song of the library as the foot sees it (its id and its credited artists). */
 internal fun iad1tya.echo.music.db.entities.Song.asFooterSong() =
-    RelatedRelevance.PageSong(id, artists.map { com.music.innertube.models.Artist(name = it.name, id = it.id) }, title)
+    RelatedRelevance.PageSong(id, artists.map { com.music.innertube.models.Artist(name = it.name, id = it.id) }, title, song.duration)
 
 /** Row 1205: a YouTube Music song as the foot sees it. */
 internal fun com.music.innertube.models.SongItem.asFooterSong() = RelatedRelevance.PageSong(id, artists, title)
@@ -198,7 +212,15 @@ internal fun AuraSuggestedFooter(
     val offline = rememberOfflineState().offline
     val dataSaver by rememberPreference(DataSaverEnabledKey, false)
     // Row 1717: the songs of the page's most credited artists, not one song.
-    val seeds = footerPage?.seeds.orEmpty()
+    // Owner 2026-12-22: a page of the person's own files, about the same songs on YouTube Music (once they are found, below).
+    val ownFiles = footerPage?.ownFiles.orEmpty()
+    var ownSeeds by remember(ownFiles) { mutableStateOf(emptyList<String>()) }
+    val seeds = footerPage?.seeds.orEmpty().ifEmpty { ownSeeds }
+    LaunchedEffect(ownFiles, withOnline, offline, dataSaver) {
+        if (ownFiles.isEmpty() || !withOnline || offline || dataSaver) return@LaunchedEffect
+        delay(FOOTER_SETTLE_MS)
+        ownSeeds = CloudStreamingLink.seedsOf(ownFiles)
+    }
     var online by remember(seeds) {
         mutableStateOf(AuraFooterSuggestions.cachedOf(seeds).orEmpty())
     }
@@ -217,14 +239,51 @@ internal fun AuraSuggestedFooter(
         }
     }
     val playlists by remember(database) { database.playlistsByNameAsc() }.collectAsState(initial = emptyList())
-    val own = remember(playlists, excludeIds) {
+    // Owner 2026-12-22 («no coinciden las sugerencias con lo que estoy escuchando»): at the foot of the cloud, only his lists with a song
+    // of the page's artists (null: not a page of the cloud, or not read yet), and what else the cloud has of those artists.
+    val cloudPage = footerPage?.cloud == true
+    val names = footerPage?.artistNames.orEmpty()
+    var related by remember(names) { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
+    var cloudAlbums by remember(names) { mutableStateOf<List<Album>>(emptyList()) }
+    LaunchedEffect(database, names) {
+        if (names.isEmpty()) return@LaunchedEffect
+        related = withContext(Dispatchers.IO) { database.playlistsWithArtists(names) }.associate { it.playlistId to it.onlyCloud }
+        cloudAlbums = names.take(RelatedRelevance.SEEDS).flatMap { database.cloudAlbumsOfArtist(it).first() }.distinctBy { it.id }
+    }
+    val own = remember(playlists, excludeIds, cloudPage, related) {
         playlists.filter { it.id !in excludeIds && it.playlist.browseId !in excludeIds && it.songCount > 0 }
+            .filter { !cloudPage || it.id in related }
             .sortedByDescending { it.playlist.lastUpdateTime }
             .take(12)
             .map { it.asFooterItem() }
     }
     val ownIds = remember(own) { own.mapTo(HashSet()) { it.id } }
+    val moreCloud = remember(cloudAlbums, excludeIds) { cloudAlbums.filter { it.id !in excludeIds }.take(AuraFooterSuggestions.MAX_ITEMS) }
     Column(modifier) {
+        if (moreCloud.isNotEmpty()) {
+            val scale = LocalAuraBitChordRelease.current
+            AuraBitChordSectionHeading(title = stringResource(R.string.cloud_more_in_cloud), onShowAll = null, modifier = Modifier.padding(top = 22.dp))
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = if (scale) AuraReleaseRowGutter else AuraSpacing.Gutter),
+                horizontalArrangement = Arrangement.spacedBy(if (scale) 14.dp else 12.dp),
+                modifier = Modifier.fillMaxWidth().tvFocusRestorer(),
+            ) {
+                items(moreCloud, key = { it.id }) { album ->
+                    AuraCoverCard(
+                        title = album.album.title,
+                        subtitle = album.artists.joinToString { it.name }.takeIf { it.isNotBlank() },
+                        thumbnailUrl = album.album.thumbnailUrl,
+                        seed = album.id,
+                        width = 150.dp,
+                        badge = { AuraSourceBadge(cloud = true) },
+                        onClick = {
+                            ActionLog.tap(ActionId.RELATED_ITEM)
+                            navController.navigateOnce("album/${album.id}")
+                        },
+                    )
+                }
+            }
+        }
         if (withOnline) {
             AuraRelatedShelf(
                 // Review 4: the session cache's own list (the same one when the item comes back), the page's ids left out inside.
@@ -236,6 +295,7 @@ internal fun AuraSuggestedFooter(
             items = own,
             navController = navController,
             title = stringResource(R.string.keep_listening),
+            fromCloud = { item -> related[item.id] == true },
             onOpen = { item ->
                 if (item.id in ownIds) {
                     navController.navigateOnce("local_playlist/${item.id}")

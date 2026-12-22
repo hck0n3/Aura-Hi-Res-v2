@@ -265,6 +265,58 @@ interface DatabaseDao {
     )
     fun artistPageLibrarySongs(artistId: String, artistName: String): Flow<List<Song>>
 
+    // Owner 2026-12-22 (the cloud inside an artist's page and the suggestions): the cloud's songs by the range of their ids
+    // (`aura-cloud://…`, CloudSongIds), so the index of the id is used.
+
+    @Query(
+        """
+        SELECT * FROM artist WHERE id IN
+            (SELECT artistId FROM song_artist_map WHERE songId >= 'aura-cloud://' AND songId < 'aura-cloud:/0')
+        """,
+    )
+    fun cloudArtists(): Flow<List<ArtistEntity>>
+
+    @Query("SELECT EXISTS (SELECT 1 FROM song_artist_map WHERE artistId = :artistId AND songId >= 'aura-cloud://' AND songId < 'aura-cloud:/0')")
+    suspend fun artistHasCloudSongs(artistId: String): Boolean
+
+    @Transaction
+    @Query(
+        """
+        SELECT * FROM song WHERE id IN
+            (SELECT songId FROM song_artist_map WHERE artistId IN (:artistIds) AND songId >= 'aura-cloud://' AND songId < 'aura-cloud:/0')
+        ORDER BY title COLLATE NOCASE, id
+        """,
+    )
+    fun cloudSongsByArtists(artistIds: List<String>): Flow<List<Song>>
+
+    @Transaction
+    @SuppressWarnings(RoomWarnings.QUERY_MISMATCH)
+    @Query(
+        """
+        SELECT * FROM album WHERE id IN
+            (SELECT song.albumId FROM song JOIN song_artist_map ON song_artist_map.songId = song.id
+             WHERE song_artist_map.artistId IN (:artistIds) AND song.id >= 'aura-cloud://' AND song.id < 'aura-cloud:/0')
+        ORDER BY year DESC, title COLLATE NOCASE
+        """,
+    )
+    fun cloudAlbumsByArtists(artistIds: List<String>): Flow<List<Album>>
+
+    /** The lists that hold a song of an artist called one of [names], and whether all their songs are the cloud's. */
+    @Query(
+        """
+        SELECT playlistId, SUM(CASE WHEN songId >= 'aura-cloud://' AND songId < 'aura-cloud:/0' THEN 1 ELSE 0 END) = COUNT(*) AS onlyCloud
+        FROM playlist_song_map WHERE playlistId IN
+            (SELECT playlist_song_map.playlistId FROM playlist_song_map
+             JOIN song_artist_map ON song_artist_map.songId = playlist_song_map.songId
+             JOIN artist ON artist.id = song_artist_map.artistId
+             WHERE artist.name COLLATE NOCASE IN (:names))
+        GROUP BY playlistId
+        """,
+    )
+    suspend fun playlistsWithArtists(names: List<String>): List<PlaylistSource>
+
+    data class PlaylistSource(val playlistId: String, val onlyCloud: Boolean)
+
     /** Owner 2026-12-08: the saved albums of an artist, by id or by the same name as [artistPageLibrarySongs] (dislike/ArtistDrop.kt). */
     @Query(
         """

@@ -104,7 +104,9 @@ import iad1tya.echo.music.constants.ShowArtistSubscriberCountKey
 import iad1tya.echo.music.constants.ShowArtistVideoKey
 import iad1tya.echo.music.constants.ShowMonthlyListenersKey
 import iad1tya.echo.music.cloud.BestSourcePolicy
+import iad1tya.echo.music.cloud.CloudArtistLibrary
 import iad1tya.echo.music.cloud.CloudAudioFiles
+import iad1tya.echo.music.cloud.isCloudSongId
 import iad1tya.echo.music.db.entities.Song
 import iad1tya.echo.music.extensions.toMediaItem
 import iad1tya.echo.music.models.toMediaMetadata
@@ -226,6 +228,7 @@ fun AuraArtistScreen(
     val artistPageLibrarySongs by viewModel.artistPageLibrarySongs.collectAsState()
     val artistPageLibraryName by viewModel.artistPageLibraryName.collectAsState()
     val libraryAlbums by viewModel.libraryAlbums.collectAsState()
+    val cloudAlbums by viewModel.cloudAlbums.collectAsState()
     val artistVideoUrl by viewModel.artistVideoUrl.collectAsState()
     val artistVideoSong by viewModel.artistVideoSong.collectAsState()
     val hasFailed by viewModel.hasFailed.collectAsState()
@@ -384,6 +387,13 @@ fun AuraArtistScreen(
             ),
             betterEditions,
         )
+    }
+    // Owner 2026-12-22 («sin repetir nada»): an album the streaming shelves already show is not listed again as the cloud's.
+    val cloudAlbumsToShow = remember(cloudAlbums, onlineArtistSections) {
+        CloudArtistLibrary.albumsNotShown(
+            cloudAlbums,
+            onlineArtistSections.flatMap { it.items }.filterIsInstance<com.music.innertube.models.AlbumItem>().map { it.title },
+        ) { it.album.title }
     }
     val onlineSectionKeys = remember(onlineArtistSections) { artistSectionKeys(onlineArtistSections.map { it.title }) }
     // Row 1039: of two albums with the same title and year, the shelf shows the better edition (probed once, only those).
@@ -1387,6 +1397,7 @@ fun AuraArtistScreen(
                             headerTitle = yourLibraryTitle,
                             artistId = viewModel.artistId,
                             matchName = artistPageLibraryName,
+                            cloudAlbums = cloudAlbumsToShow,
                             mediaMetadataId = mediaMetadata?.id,
                             isPlaying = isPlaying,
                             isTvOrCar = isTvOrCar,
@@ -1487,6 +1498,7 @@ fun AuraArtistScreen(
                                 headerTitle = yourLibraryTitle,
                                 artistId = viewModel.artistId,
                                 matchName = artistPageLibraryName,
+                                cloudAlbums = cloudAlbumsToShow,
                                 mediaMetadataId = mediaMetadata?.id,
                                 isPlaying = isPlaying,
                                 isTvOrCar = isTvOrCar,
@@ -1807,6 +1819,7 @@ fun AuraArtistScreen(
                             headerTitle = yourLibraryTitle,
                             artistId = viewModel.artistId,
                             matchName = artistPageLibraryName,
+                            cloudAlbums = cloudAlbumsToShow,
                             mediaMetadataId = mediaMetadata?.id,
                             isPlaying = isPlaying,
                             isTvOrCar = isTvOrCar,
@@ -2158,6 +2171,8 @@ private fun LazyListScope.auraArtistLibraryPreviewItems(
     headerTitle: String,
     artistId: String,
     matchName: String,
+    /** Owner 2026-12-22: the artist's albums in the cloud that no streaming shelf of the page shows already. */
+    cloudAlbums: List<iad1tya.echo.music.db.entities.Album>,
     mediaMetadataId: String?,
     isPlaying: Boolean,
     isTvOrCar: Boolean,
@@ -2212,6 +2227,37 @@ private fun LazyListScope.auraArtistLibraryPreviewItems(
                 haptic = haptic,
                 bitChord = bitChord,
             )
+        }
+    }
+    if (cloudAlbums.isEmpty()) return
+    item(key = "aura_artist_cloud_albums_label", contentType = "aura_artist_library_preview_label") {
+        val title = stringResource(R.string.artist_cloud_albums)
+        if (bitChord) {
+            AuraBitChordSectionHeading(title = title, onShowAll = null, modifier = Modifier.animateItem().padding(top = AURA_BITCHORD_SHELF_TOP))
+        } else if (editorial) {
+            AuraArtistEditorialHeading(title = title, onShowAll = null, modifier = Modifier.animateItem())
+        } else AuraSectionHeader(title = title, modifier = Modifier.animateItem(), detailPage = true)
+    }
+    item(key = "aura_artist_cloud_albums_row", contentType = "aura_artist_local_albums_row") {
+        AuraShelf(modifier = Modifier.animateItem()) {
+            items(count = cloudAlbums.size, key = { position -> "aura_artist_cloud_album_$position" }) { position ->
+                val album = cloudAlbums[position]
+                AuraCoverCard(
+                    title = album.album.title,
+                    subtitle = album.album.year?.toString(),
+                    thumbnailUrl = album.album.thumbnailUrl,
+                    seed = album.id,
+                    width = AuraAlbumShelfWidth * 1.2f,
+                    badge = { AuraSourceBadge(cloud = true) },
+                    onClick = { ActionLog.tap(ActionId.ART_ALBUM); navController.navigateOnce("album/${album.id}") },
+                    onLongClick = {
+                        ActionLog.tap(ActionId.ART_ALBUM_MENU)
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        menuState.show { AlbumMenu(originalAlbum = album, navController = navController, onDismiss = menuState::dismiss) }
+                    },
+                    modifier = Modifier.tvFocusable(isTvOrCar, AuraShapes.Highlight, scaleFocused = 1f),
+                )
+            }
         }
     }
 }
@@ -2275,6 +2321,8 @@ private fun AuraArtistLibrarySongRow(
         inLibrary = false,
         downloadId = song.id,
         format = song.format,
+        // Owner 2026-12-22: which of the artist's songs are the cloud's.
+        typeChip = if (song.id.isCloudSongId()) stringResource(R.string.source_badge_cloud) else null,
         playedInShuffle = song.song.totalPlayTime > 0L,
         onClick = {
             ActionLog.tap(ActionId.ART_LIBRARY_SONG)

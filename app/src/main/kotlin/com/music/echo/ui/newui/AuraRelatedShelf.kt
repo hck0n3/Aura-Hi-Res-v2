@@ -44,6 +44,8 @@ internal fun AuraRelatedShelf(
     onOpen: ((YTItem) -> Boolean)? = null,
     /** The shelf's heading; null = «También te puede gustar». */
     title: String? = null,
+    /** Owner 2026-12-22: on the cloud's pages, whether a card is the cloud's ([LocalAuraSourceBadges]); streaming otherwise. */
+    fromCloud: (YTItem) -> Boolean = { false },
 ) {
     if (items.isEmpty()) return
     val playerConnection = LocalPlayerConnection.current ?: return
@@ -77,6 +79,7 @@ internal fun AuraRelatedShelf(
                 item = item,
                 cardScale = if (release) auraReleaseShelfCardScale(item) else 1f,
                 squareArtists = true,
+                badge = if (LocalAuraSourceBadges.current && fromCloud(item)) ({ AuraSourceBadge(cloud = true) }) else null,
                 modifier = Modifier.tvFocusable(isTvOrCar, AuraShapes.Highlight, scaleFocused = 1f),
                 onClick = {
                     ActionLog.tap(ActionId.RELATED_ITEM)

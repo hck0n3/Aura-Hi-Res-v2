@@ -1,5 +1,6 @@
 package iad1tya.echo.music.ui.newui
 
+import iad1tya.echo.music.cloud.isCloudSongId
 import iad1tya.echo.music.utils.rememberLeanMode
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
@@ -200,7 +201,10 @@ fun AuraAlbumScreen(
     // Row 1049 (owner 2026-12-09, beta8: albums, EPs and singles «tal cual como se muestran en BitChord»), reversing row 1044 for this
     // page only: the new design (phone, tablet, foldable) draws it as BitChord's release page again (row 1030, LocalAuraBitChordRelease).
     if (auraBitChordChrome() && !LocalAuraBitChordRelease.current) {
-        androidx.compose.runtime.CompositionLocalProvider(LocalAuraBitChordRelease provides true) {
+        // Owner 2026-12-22: on an album of the cloud each suggestion says whether it is Aura's streaming or the cloud's.
+        val page by viewModel.albumWithSongs.collectAsState()
+        val cloudPage = remember(page) { page?.songs.orEmpty().any { it.id.isCloudSongId() } }
+        androidx.compose.runtime.CompositionLocalProvider(LocalAuraBitChordRelease provides true, LocalAuraSourceBadges provides cloudPage) {
             AuraAlbumScreen(navController, scrollBehavior, viewModel)
         }
         return
@@ -212,6 +216,7 @@ fun AuraAlbumScreen(
     val menuState = LocalMenuState.current
     val haptic = LocalHapticFeedback.current
     val coroutineScope = rememberCoroutineScope()
+    val openArtist = rememberOpenArtist(navController)
     val playerConnection = LocalPlayerConnection.current ?: return
     val isTvOrCar = rememberIsTvOrCar()
 
@@ -423,7 +428,7 @@ fun AuraAlbumScreen(
                         descriptionLanguage = descriptionLanguage,
                         appleInfo = appleInfo,
                         isTvOrCar = isTvOrCar,
-                        onOpenArtist = { artistId -> navController.navigateOnce("artist/$artistId") },
+                        onOpenArtist = { artistId -> openArtist(artistId) {} },
                         onToggleSave = { auraToggleAlbumSaved(album, database, coroutineScope, context) },
                         canvasPrimaryUrl = canvasArtwork?.animated,
                         canvasFallbackUrl = canvasArtwork?.videoUrl,

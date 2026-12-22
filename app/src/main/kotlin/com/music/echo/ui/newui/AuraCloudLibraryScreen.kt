@@ -61,6 +61,7 @@ import iad1tya.echo.music.R
 import iad1tya.echo.music.cloud.CloudFolderTree
 import iad1tya.echo.music.cloud.CloudLibraryIndexer
 import iad1tya.echo.music.cloud.CloudSongFilter
+import iad1tya.echo.music.cloud.isCloudSongId
 import iad1tya.echo.music.db.entities.Song
 import iad1tya.echo.music.extensions.toMediaItem
 import iad1tya.echo.music.playback.ShuffleContexts
@@ -101,7 +102,7 @@ import kotlinx.coroutines.withContext
 @Composable
 fun CloudLibraryScreenHost(navController: NavController) {
     AuraPaletteSync()
-    CompositionLocalProvider(LocalAuraBrandWhenMissing provides true) { AuraCloudLibraryScreen(navController) }
+    CompositionLocalProvider(LocalAuraBrandWhenMissing provides true, LocalAuraSourceBadges provides true) { AuraCloudLibraryScreen(navController) }
 }
 
 /** The search a folder was opened from ([folder]), and where the page was before it: Back returns to both. */
@@ -120,6 +121,7 @@ private fun AuraCloudLibraryScreen(
     val database = LocalDatabase.current
     val syncUtils = LocalSyncUtils.current
     val scope = rememberCoroutineScope()
+    val openArtist = rememberOpenArtist(navController)
     val playerConnection = LocalPlayerConnection.current ?: return
     val isPlaying by playerConnection.isEffectivelyPlaying.collectAsStateWithLifecycle()
     val mediaMetadata by playerConnection.mediaMetadata.collectAsStateWithLifecycle()
@@ -287,7 +289,7 @@ private fun AuraCloudLibraryScreen(
                 }
             }
         },
-        artist = { artist -> ActionLog.tap(ActionId.CLOUDLIB_ARTIST); navController.navigateOnce("artist/${artist.id}") },
+        artist = { artist -> ActionLog.tap(ActionId.CLOUDLIB_ARTIST); openArtist(artist.id) {} },
         artistMenu = { artist ->
             ActionLog.tap(ActionId.CLOUDLIB_ARTIST_MENU)
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -370,7 +372,26 @@ private fun AuraCloudLibraryScreen(
     AuraPageGround(everySong.firstOrNull()?.song?.thumbnailUrl)
     val bitChord = auraBitChordChrome()
     // Row 1205 (review 2): at screen level, so the foot is still there when it scrolls back in.
-    val footerPage = rememberFooterPage<Song>(if (bitChord) everySong else emptyList()) { it.asFooterSong() }
+    // Owner 2026-12-22 («no coinciden las sugerencias con lo que estoy escuchando»): about the artist that plays when it is the
+    // cloud's, about the open folder in «Carpetas», about the whole cloud otherwise.
+    val playingArtists = mediaMetadata?.takeIf { it.id.isCloudSongId() }?.artists?.mapNotNull { it.id }.orEmpty()
+    val footSongs = remember(everySong, tab, folderSongs, playingArtists, bitChord) {
+        when {
+            !bitChord -> emptyList()
+            tab == AuraCloudTab.FOLDERS && folderSongs.isNotEmpty() -> folderSongs
+            else -> everySong.filter { song -> song.artists.any { it.id in playingArtists } }.ifEmpty { everySong }
+        }
+    }
+    val footerPage = rememberFooterPage<Song>(footSongs) { it.asFooterSong() }
+    val foot: (@Composable (Modifier) -> Unit)? = if (!bitChord) null else ({ modifier ->
+        AuraSuggestedFooter(
+            footerPage = footerPage,
+            withOnline = true,
+            excludeIds = emptySet(),
+            navController = navController,
+            modifier = modifier,
+        )
+    })
     val pullRefreshState = rememberPullToRefreshState()
     val bottomPadding = LocalPlayerAwareWindowInsets.current.union(WindowInsets.ime)
         .only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal).asPaddingValues()
@@ -497,7 +518,7 @@ private fun AuraCloudLibraryScreen(
                                 // A song's stand-in cover is not a person's photo.
                                 CompositionLocalProvider(LocalAuraBrandWhenMissing provides false) { AuraCloudArtistsTab(it, bottomPadding, taps) }
                             }
-                            AuraCloudTab.FOLDERS -> AuraCloudFoldersTab(library, folder, folderSongs, bottomPadding, rows, taps)
+                            AuraCloudTab.FOLDERS -> AuraCloudFoldersTab(library, folder, folderSongs, bottomPadding, rows, taps, foot)
                             AuraCloudTab.SONGS -> songList?.let { list ->
                                 AuraCloudSongsTab(
                                     songs = list,
@@ -508,15 +529,7 @@ private fun AuraCloudLibraryScreen(
                                     taps = taps,
                                     playRow = playRow,
                                     // Owner 2026-12-12 («siempre tiene que haber abajo contenido sugerido»), as the other lists.
-                                    foot = if (!bitChord) null else ({ modifier ->
-                                        AuraSuggestedFooter(
-                                            footerPage = footerPage,
-                                            withOnline = true,
-                                            excludeIds = emptySet(),
-                                            navController = navController,
-                                            modifier = modifier,
-                                        )
-                                    }),
+                                    foot = foot,
                                 )
                             }
                         }

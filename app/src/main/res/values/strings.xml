@@ -906,6 +906,10 @@
     <string name="cloud_share_busy">Another song is being prepared to share: wait a moment</string>
     <string name="cloud_import_no_download">Importing downloads nothing: only titles and covers are read. Each song streams the moment you play it.</string>
     <string name="artist_source_phone">On your phone</string>
+    <string name="source_badge_cloud">Cloud</string>
+    <string name="source_badge_streaming" translatable="false">Aura</string>
+    <string name="cloud_more_in_cloud">More in your cloud</string>
+    <string name="artist_cloud_albums">Albums in your cloud</string>
     <string name="artist_source_cloud">In your cloud</string>
     <string name="artist_live_albums">Live albums</string>
     <string name="artist_appears_on">Appears on</string>

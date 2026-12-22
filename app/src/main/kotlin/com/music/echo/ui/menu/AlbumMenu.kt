@@ -132,6 +132,7 @@ fun AlbumMenu(
     }
 
     val coroutineScope = rememberCoroutineScope()
+    val openArtist = iad1tya.echo.music.ui.newui.rememberOpenArtist(navController)
     val (enableExportAsMp3) = rememberPreference(key = iad1tya.echo.music.constants.EnableExportAsMp3Key, defaultValue = true)
     val exportAlbumMp3 = rememberMp3BatchExport(onStarted = onDismiss)
 
@@ -298,13 +299,10 @@ fun AlbumMenu(
                         .height(ListItemHeight)
                         .clickable {
                             ActionLog.tap(ActionId.ALBUMMENU_ARTIST_PICK)
-                            if (artist.id != null) {
-                                navController.navigate("artist/${artist.id}")
-                            } else {
-                                navController.navigate("search/${searchRouteArg(artist.name)}")
+                            openArtist(artist.id) {
+                                showSelectArtistDialog = false
+                                onDismiss()
                             }
-                            showSelectArtistDialog = false
-                            onDismiss()
                         }
                         .padding(horizontal = 12.dp),
                 ) {
@@ -623,12 +621,7 @@ fun AlbumMenu(
                         onClick = {
                             ActionLog.tap(ActionId.ALBUMMENU_VIEW_ARTIST)
                             if (album.artists.size == 1) {
-                                if (album.artists[0].id != null) {
-                                    navController.navigate("artist/${album.artists[0].id}")
-                                } else {
-                                    navController.navigate("search/${searchRouteArg(album.artists[0].name)}")
-                                }
-                                onDismiss()
+                                openArtist(album.artists[0].id, onDismiss)
                             } else {
                                 showSelectArtistDialog = true
                             }
