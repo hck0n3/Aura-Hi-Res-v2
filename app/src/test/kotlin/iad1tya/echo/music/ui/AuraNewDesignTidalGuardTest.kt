@@ -88,7 +88,9 @@ class AuraNewDesignTidalGuardTest {
         // transport under the docked bar); the text blocks follow the font scale; the layout compares by value.
         assertTrue(player.contains("artworkContent(Modifier.weight(1f, fill = false).heightIn(max = tidalLayout.slotHeight).fillMaxWidth())"))
         assertTrue(player.contains("Modifier.fillMaxWidth().then(if (tidal != null) Modifier.heightIn(min = TIDAL_TITLE_ROW_HEIGHT) else Modifier)"))
-        assertTrue(player.contains("timesLineHeight = with(tidalDensity) { AuraType.NewDesignTimecode.lineHeight.toDp() },"))
+        // Row 2080: one value for the phone and for the split pane.
+        assertTrue(player.contains("val timesLineHeight = with(tidalDensity) { AuraType.NewDesignTimecode.lineHeight.toDp() }\n"))
+        assertEquals(2, Regex("timesLineHeight = timesLineHeight,").findAll(player).count())
         assertTrue(player.contains("internal data class AuraTidalPlayerLayout("))
     }
 

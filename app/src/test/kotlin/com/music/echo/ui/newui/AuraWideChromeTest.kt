@@ -49,11 +49,15 @@ class AuraWideChromeTest {
     }
 
     @Test
-    fun `the player pane is phone sized on a foldable and capped on a tablet`() {
+    fun `the player pane is phone sized on a foldable and follows its cover on a tablet`() {
         // Row 1998 (owner 2026-12-22, «B · La página manda»): 38 % of the window, the page keeps 62 %.
-        assertEquals(316.16f, auraWidePlayerPaneWidth(832.dp).value, 0.01f) // unfolded Fold 7: the page gets ~516 dp (was 449)
-        assertEquals(300.dp, auraWidePlayerPaneWidth(750.dp))
-        assertEquals(410.dp, auraWidePlayerPaneWidth(1600.dp))
+        assertEquals(316.16f, auraWidePlayerPaneWidth(832.dp, 750.dp).value, 0.01f) // unfolded Fold 7: the page gets ~516 dp (was 449)
+        assertEquals(300.dp, auraWidePlayerPaneWidth(750.dp, 832.dp))
+        // Row 2080: as wide as its cover can fill at that height, not a fixed 410 dp that left a hole; never past the drag's end.
+        assertEquals(411.dp, auraWidePlayerPaneWidth(1280.dp, 800.dp))
+        assertEquals(535.dp, auraWidePlayerPaneWidth(1480.dp, 924.dp))
+        assertEquals(620.dp, auraWidePlayerPaneWidth(1920.dp, 1080.dp))
+        assertEquals("a low window", 300.dp, auraWidePlayerPaneWidth(1280.dp, 500.dp))
         // The mini player's row keeps its own, wider measure.
         assertEquals(340.dp, auraWideMiniPaneWidth(725.dp))
         assertEquals(520.dp, auraWideMiniPaneWidth(1600.dp))
@@ -63,13 +67,13 @@ class AuraWideChromeTest {
     fun `the divider keeps the player and the page usable at both ends`() {
         for (window in listOf(600.dp, 750.dp, 832.dp, 1280.dp, 1920.dp)) {
             for (fraction in listOf(0.01f, 0.3f, 0.5f, 0.9f)) {
-                val pane = auraWidePlayerPaneWidth(window, fraction)
+                val pane = auraWidePlayerPaneWidth(window, 800.dp, fraction)
                 assertTrue("$window $fraction: $pane", pane >= 288.dp && pane <= 620.dp)
                 assertTrue("$window $fraction: the page", window - pane >= minOf(360.dp, window - 300.dp))
             }
         }
-        assertEquals("a share kept across a fold follows the window", 416.dp, auraWidePlayerPaneWidth(832.dp, 0.5f))
-        assertEquals("never moved", auraWidePlayerPaneWidth(832.dp), auraWidePlayerPaneWidth(832.dp, 0f))
+        assertEquals("a share kept across a fold follows the window", 416.dp, auraWidePlayerPaneWidth(832.dp, 750.dp, 0.5f))
+        assertEquals("never moved", auraWidePlayerPaneWidth(832.dp, 750.dp), auraWidePlayerPaneWidth(832.dp, 750.dp, 0f))
     }
 
     @Test
@@ -138,7 +142,7 @@ class AuraWideChromeTest {
     fun `row 1998 - no button of the player pane's bottom row is under 48 dp at any width it can be dragged to`() {
         for (window in 600..1920 step 10) {
             for (percent in 0..100 step 2) {
-                val pane = auraWidePlayerPaneWidth(window.dp, percent / 100f)
+                val pane = auraWidePlayerPaneWidth(window.dp, 800.dp, percent / 100f)
                 val buttons = if (pane >= AURA_PANE_SEVEN_BUTTONS_MIN) 7 else 6
                 val each = (pane - auraPaneRowSidePadding(pane) * 2) / buttons
                 assertTrue("$window $percent %: $each", each.value >= 47.99f)
