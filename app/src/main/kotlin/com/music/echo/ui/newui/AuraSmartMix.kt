@@ -107,6 +107,7 @@ internal fun removeSmartMixSuggestion(
     val item = player.currentMediaItem ?: return
     if (!SmartMix.isSuggestion(item)) return
     player.removeMediaItem(player.currentMediaItemIndex)
+    Toast.makeText(context, R.string.suggestion_hidden, Toast.LENGTH_SHORT).show()
     scope.launch(Dispatchers.IO) {
         runCatching { iad1tya.echo.music.reco.SuggestionMemory.reject(context, source.playlistId, item.mediaId) }
     }
@@ -173,7 +174,8 @@ internal fun AuraSmartMixNowPlaying(
         horizontalArrangement = Arrangement.spacedBy(if (tv) 12.dp else 8.dp),
         modifier = modifier,
     ) {
-        AuraSmartMixChip(reasonTitle = remember(meta.id) { SmartMix.reasonOf(meta.id) })
+        // Not on TV: its row does not scroll, and a long reason would push the buttons out.
+        AuraSmartMixChip(reasonTitle = remember(meta.id, tv) { if (tv) null else SmartMix.reasonOf(meta.id) })
         if (tv) {
             if (source.canAdd) TvPillButton(text = addLabel, icon = AuraIcons.Plus, onClick = onAdd)
             TvCircleButton(icon = Icons.Rounded.Close, contentDescription = removeLabel, onClick = onRemove)

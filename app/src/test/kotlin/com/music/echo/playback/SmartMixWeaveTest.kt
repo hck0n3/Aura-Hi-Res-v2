@@ -200,6 +200,18 @@ class SmartMixWeaveTest {
     }
 
     @Test
+    fun `the tempo pass never puts an artist beside itself, block borders included`() {
+        repeat(200) { round ->
+            val random = Random(round)
+            val own = SmartMixWeave.orderOwn(List(120) { it }, heard = { false }, artistOf = { "a${it % 8}" }, random = random)
+            val tempo = own.associateWith { 60.0 + random.nextInt(120) }
+            fun pairs(l: List<Int>) = l.zipWithNext().count { (x, y) -> x % 8 == y % 8 }
+            val out = SmartMixWeave.smoothTempo(own, tempoOf = { tempo[it] }, artistOf = { "a${it % 8}" })
+            assertTrue("round $round", pairs(out) <= pairs(own))
+        }
+    }
+
+    @Test
     fun `the tempo pass keeps every song of a long list and stays cheap`() {
         val items = List(5000) { it }
         val started = System.nanoTime()

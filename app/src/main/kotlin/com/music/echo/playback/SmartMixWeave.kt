@@ -118,8 +118,9 @@ object SmartMixWeave {
      */
     fun <T> smoothTempo(items: List<T>, tempoOf: (T) -> Double?, artistOf: (T) -> String?): List<T> {
         val out = ArrayList<T>(items.size)
-        for (block in items.chunked(TEMPO_BLOCK)) {
-            out += QueueEnergy.arrange(
+        val blocks = items.chunked(TEMPO_BLOCK)
+        blocks.forEachIndexed { i, block ->
+            val arranged = QueueEnergy.arrange(
                 items = block,
                 tempoOf = tempoOf,
                 artistOf = artistOf,
@@ -127,8 +128,27 @@ object SmartMixWeave {
                 previousTempo = out.lastOrNull()?.let(tempoOf),
                 night = false,
             ).items
+            // The pass knows the songs before the block, not the ones after it: never closer to those either.
+            val next = blocks.getOrNull(i + 1).orEmpty().take(ArtistSpacing.WINDOW)
+            out += if (borderRepeats(arranged, next, artistOf) > borderRepeats(block, next, artistOf)) block else arranged
         }
         return out
+    }
+
+    /** Same-artist pairs across the border of [block] and [next] inside the spacing window; the closer, the heavier. */
+    private fun <T> borderRepeats(block: List<T>, next: List<T>, artistOf: (T) -> String?): Int {
+        val tail = block.takeLast(ArtistSpacing.WINDOW).asReversed()
+        var sum = 0
+        tail.forEachIndexed { before, a ->
+            next.forEachIndexed { after, b ->
+                val distance = before + after + 1
+                val artist = artistOf(a)
+                if (artist != null && artist == artistOf(b) && distance <= ArtistSpacing.WINDOW) {
+                    sum += if (distance == 1) 100 else 1
+                }
+            }
+        }
+        return sum
     }
 
     /**

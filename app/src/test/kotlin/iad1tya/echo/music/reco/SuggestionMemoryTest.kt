@@ -62,6 +62,30 @@ class SuggestionMemoryTest {
     }
 
     @Test
+    fun `seen songs go behind their equals, never ahead of a worse fit, and the batch on screen does not move`() {
+        val sure = setOf("a", "b", "c")
+        fun order(kept: Set<String> = emptySet()) =
+            SuggestionMemory.seenLast(listOf("a", "b", "c", "x", "y"), { 0 }, { it in sure }, seenBefore = setOf("a", "x"), kept = kept)
+        assertEquals(listOf("b", "c", "a", "y", "x"), order())
+        assertEquals(listOf("a", "b", "c", "y", "x"), order(kept = setOf("a", "b", "c")))
+    }
+
+    @Test
+    fun `only what came on screen is remembered, it costs no lookups, and a cross keeps the other rows`() {
+        val vm = main("viewmodels/LocalPlaylistViewModel.kt")
+        assertEquals(1, Regex(Regex.escape("SuggestionMemory.shown(")).findAll(vm).count())
+        assertTrue(vm.substringAfter("fun onSuggestionsSeen(").substringBefore("\n    }\n").contains("SuggestionMemory.shown(context, playlistId, ids)"))
+        assertTrue(main("ui/newui/AuraLocalPlaylistScreen.kt").contains("viewModel.onSuggestionsSeen(listOf(suggestion.id))"))
+        assertTrue(main("ui/screens/playlist/AddMusicComponents.kt").contains("viewModel.onSuggestionsSeen(suggestions.map { it.id })"))
+        // Earlier days never enter the set that decides about the network (row 996).
+        assertFalse(vm.contains("shownSuggestionIds += iad1tya"))
+        val compute = vm.substringAfter("private suspend fun computeSuggestions(").substringBefore("private fun recordBatchShown(")
+        assertTrue(compute.contains("val keptBatch: Set<String> = if (isRefresh) emptySet() else {"))
+        assertTrue(compute.contains("keptBatch.toList() + ranked.filter { it !in keptBatch }"))
+        assertTrue(compute.contains("if (isRefresh) currentBatch = LinkedHashMap()"))
+    }
+
+    @Test
     fun `the suggestions read it before every pass, the mix reads it again, and the player's remove writes it`() {
         val vm = main("viewmodels/LocalPlaylistViewModel.kt")
         val flow = vm.substringAfter("val sheetSuggestedSongs: StateFlow<List<Song>> =").substringBefore("val featuredArtists:")

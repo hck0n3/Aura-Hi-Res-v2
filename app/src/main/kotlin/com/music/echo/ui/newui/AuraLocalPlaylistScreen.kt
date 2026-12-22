@@ -314,6 +314,8 @@ fun AuraLocalPlaylistScreen(
     ) { mutableStateListOf<String>() }
     val enhancedNow = enhanced && editable && !isSearching && !inSelectMode
     val enhanceSuggestions = if (enhancedNow) viewModel.sheetSuggestedSongs.collectAsState().value else emptyList()
+    // Row 2070: the previewed row goes away with the view (or the footer); its preview must not go on with nothing to stop it.
+    LaunchedEffect(enhancedNow) { previewController.stop() }
     val suggestionReasons by viewModel.suggestionReasons.collectAsState()
     val smartMixBuilding by viewModel.smartMixBuilding.collectAsState()
 
@@ -902,7 +904,11 @@ fun AuraLocalPlaylistScreen(
                                     AuraDrawableIconButton(
                                         painterId = R.drawable.refresh,
                                         contentDescription = stringResource(R.string.refresh),
-                                        onClick = { ActionLog.tap(ActionId.ADDMUSIC_SUGGESTIONS_REFRESH); viewModel.refreshSuggestions() },
+                                        onClick = {
+                                            ActionLog.tap(ActionId.ADDMUSIC_SUGGESTIONS_REFRESH)
+                                            previewController.stop()
+                                            viewModel.refreshSuggestions()
+                                        },
                                         size = 18.dp,
                                         tint = AuraPalette.Teal,
                                     )
@@ -1225,6 +1231,7 @@ fun AuraLocalPlaylistScreen(
             }
             segment.suggestion?.let { enhanceVisible.getOrNull(it) }?.let { suggestion ->
                 item(key = "aura_lp_enhance_${suggestion.id}", contentType = "aura_lp_enhance") {
+                    LaunchedEffect(suggestion.id) { viewModel.onSuggestionsSeen(listOf(suggestion.id)) }
                     AuraEnhanceSuggestionRow(
                         song = suggestion,
                         showDivider = segment.end < rows.size,
@@ -1247,6 +1254,7 @@ fun AuraLocalPlaylistScreen(
                         },
                         onAdd = {
                             ActionLog.tap(ActionId.LPL_ENHANCE_ADD)
+                            if (previewController.currentPreviewId == suggestion.id) previewController.stop()
                             enhanceGone += suggestion.id
                             // The row leaves and the song lands at the end of the list, off screen: say it was added.
                             viewModel.addLocalSongs(listOf(suggestion.id)) { added ->
