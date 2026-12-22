@@ -1,8 +1,15 @@
-# Aura Hi-Res v2.0.79-beta12 — Aleatorio o Mezcla inteligente, tú eliges
+# Aura Hi-Res v2.0.79-beta13 — El aleatorio sigue sin repetir
 
 Sobre la 2.0.78. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Beta 12 — lo nuevo
+## Beta 13 — lo nuevo
+
+- 1. **Aleatorio sin repetir:** al terminar una lista en aleatorio, sigue la cola inteligente sin repetir lo ya escuchado.
+- 2. **Menos trabajo inútil:** Aura deja de buscar para una cola que ya abandonaste, y no pide letras ni página de artista para tus archivos de la nube.
+- 3. **Canciones de la nube:** se abren sin quedarse colgadas en una conexión vieja.
+- 4. **Pedir música:** si al cambiar el filtro no sale nada, el filtro vuelve al de la lista que ves, y una canción en pausa se queda en pausa.
+
+## Beta 12
 
 - 1. **Aleatorio en tus listas:** al tocarlo salen dos opciones separadas, Aleatorio y Mezcla inteligente, con su explicación completa.
 - 2. **Botones y contador de las listas:** ya no salen cortados.
