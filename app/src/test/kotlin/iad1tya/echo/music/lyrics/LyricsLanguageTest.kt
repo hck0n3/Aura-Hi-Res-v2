@@ -57,7 +57,18 @@ class LyricsLanguageTest {
         assertEquals("Te espero", visibleTranslation("I wait for you", "Te espero"))
         assertEquals("te quiero", visibleTranslation("사랑해", "te quiero"))
         val helper = File("src/main/kotlin/com/music/echo/lyrics/LyricsTranslationHelper.kt").readText()
-        assertEquals("shown lines and lines for the other views", 7, Regex("""\bvisibleTranslation\(""").findAll(helper).count())
+        val load = helper.substringAfter("fun loadTranslationsFromDatabase(").substringBefore("fun translateLyrics(")
+        val translate = helper.substringAfter("fun translateLyrics(")
+        val cached = translate.substringAfter("val cachedTranslations =").substringBefore("val result =")
+        val streamed = translate.substringAfter("StreamChunk.Content ->").substringBefore("StreamChunk.Complete ->")
+        val final = translate.substringAfter("result.onSuccess {").substringBefore("}.onFailure {")
+        val shown = Regex("""translatedTextFlow\.value = visibleTranslation\(""")
+        for ((flow, code) in mapOf("saved" to load, "cached" to cached, "streamed" to streamed, "final" to final)) {
+            assertTrue("$flow lines on screen", shown.containsMatchIn(code))
+        }
+        for ((list, code) in mapOf("cached" to cached, "streamed" to streamed, "final" to final)) {
+            assertTrue("$list lines for the other views", code.substringAfter("publishLines(", "").contains("visibleTranslation("))
+        }
         assertFalse(Regex("""translatedTextFlow\.value = (?!null|visibleTranslation\()""").containsMatchIn(helper))
     }
 
@@ -70,6 +81,12 @@ class LyricsLanguageTest {
             "Grande es tu nombre, Señor\nDigno de gloria y honor\nTe cantamos con el corazón",
             "Yo quiero estar contigo toda la noche\nBaby I want you tonight\nNo me digas que no\nCome with me my love\nVamos a bailar",
         ).forEach { assertTrue(it, spanish(it)) }
+    }
+
+    @Test
+    fun `a descriptive Spanish verse that ties with Catalan is still Spanish`() {
+        // 15 words of each language: «la», «del», «en», «el», «de», «es», «un»… are both.
+        assertTrue(spanish("La sombra del mar en la arena\nEl barco de vela se pierde\nEl sol se despide de abril\nLa luna es un faro en la niebla"))
     }
 
     @Test
