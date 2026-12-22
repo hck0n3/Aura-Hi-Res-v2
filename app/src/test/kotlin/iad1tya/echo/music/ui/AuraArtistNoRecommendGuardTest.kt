@@ -23,4 +23,40 @@ class AuraArtistNoRecommendGuardTest {
         assertTrue(dialog.contains("dislikeArtist(dropId)"))
         assertTrue(dialog.contains("ArtistDrop.apply(database, dropId, name)"))
     }
+
+    @Test
+    fun `2010 the same button is lit while the artist is hidden and undoes it`() {
+        val layout = main("ui/newui/AuraArtistAppleLayout.kt")
+        val actions = layout.substringAfter("internal fun AuraArtistEditorialActions(").substringBefore("private fun AuraArtistEditorialButton(")
+        assertTrue(actions.contains("if (notRecommended) AuraPalette.Teal else AuraSearchSolidFill"))
+        assertTrue(actions.contains("AuraIcons.Block, blockLabel, notRecommended, onDoNotRecommend"))
+        val screen = main("ui/newui/AuraArtistScreen.kt")
+        val button = screen.substringAfter("onDoNotRecommend = dropId?.let { id ->").substringBefore("if (dropId != null) dropLiked?.let")
+        assertTrue(button.indexOf("if (notRecommended) {") in 0 until button.indexOf("ArtistDrop.undo("))
+        assertTrue(button.indexOf("ArtistDrop.undo(") < button.indexOf("dropLiked ="))
+        assertTrue(button.contains("notRecommended = notRecommended,"))
+        assertTrue(screen.contains("disliked.map { dropId != null && dropId in it.artists }"))
+    }
+
+    @Test
+    fun `2010 what it takes is saved first, and every undo gives it back`() {
+        for (file in listOf("ui/newui/AuraArtistScreen.kt", "ui/newui/AuraPlayer.kt")) {
+            val code = main(file)
+            assertTrue(file, code.indexOf("ArtistDrop.remembering(store") in 0 until code.indexOf("ArtistDrop.apply(database"))
+        }
+        val drop = main("dislike/ArtistDrop.kt")
+        val remembering = drop.substringAfter("suspend fun remembering(").substringBefore("suspend fun undo(")
+        assertTrue(remembering.indexOf("store.rememberArtistDrop(") in 0 until remembering.indexOf("drop()\n"))
+        val undo = drop.substringAfter("suspend fun undo(")
+        // The mark goes at once, before waiting for a drop still running; the account comes after Aura and the record.
+        assertTrue(undo.indexOf("store.undislikeArtist(artistId)") in 0 until undo.indexOf("lock.withLock"))
+        assertTrue(undo.contains("db.toggleArtistFollow(artistId, fallback = null, shownFollowed = false)"))
+        assertTrue(undo.indexOf("store.forgetArtistDrop(artistId)") in 0 until undo.indexOf("AccountPush.sendInOrder"))
+        for (file in listOf("ui/menu/YouTubeArtistMenu.kt", "ui/newui/AuraSearchDetailPane.kt", "ui/screens/settings/HiddenItemsScreen.kt")) {
+            assertTrue(file, main(file).contains("ArtistDrop.undo(store, "))
+        }
+        val sync = main("utils/SyncUtils.kt")
+        assertTrue(sync.contains("if (AccountPush.currentSongRatingOp(song.id) == AccountPushPolicy.Op.SONG_LIKE) return@forEach"))
+        assertTrue(sync.contains(".filterNot { AccountPush.currentSongRatingOp(it.id) == AccountPushPolicy.Op.SONG_LIKE }"))
+    }
 }

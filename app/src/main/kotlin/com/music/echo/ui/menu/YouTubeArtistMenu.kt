@@ -51,7 +51,6 @@ import iad1tya.echo.music.ui.component.NewActionGrid
 import iad1tya.echo.music.ui.component.YouTubeListItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import androidx.compose.runtime.rememberCoroutineScope
 
 @OptIn(ExperimentalMaterial3Api::class)
 
@@ -74,7 +73,6 @@ fun YouTubeArtistMenu(
     val isDisliked by remember(artist.id) {
         iad1tya.echo.music.dislike.DislikeStoreEntryPoint.get(context).disliked.map { artist.id in it.artists }
     }.collectAsState(initial = false)
-    val coroutineScope = rememberCoroutineScope()
 
     MenuHeader(
         title = artist.title,
@@ -222,9 +220,10 @@ fun YouTubeArtistMenu(
                         onClick = {
                             ActionLog.tap(ActionId.YTARTMENU_DO_NOT_RECOMMEND)
                             val wasDisliked = isDisliked
-                            coroutineScope.launch {
+                            // Application scope: the menu closes right after the tap and the undo must still finish (row 2010).
+                            context.applicationScope.launch {
                                 val store = iad1tya.echo.music.dislike.DislikeStoreEntryPoint.get(context)
-                                if (wasDisliked) store.undislikeArtist(artist.id) else store.dislikeArtist(artist.id)
+                                if (wasDisliked) iad1tya.echo.music.dislike.ArtistDrop.undo(store, database, artist.id) else store.dislikeArtist(artist.id)
                             }
                             onDismiss()
                         }

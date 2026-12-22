@@ -1191,6 +1191,8 @@ class SyncUtils @Inject constructor(
                     var pushBudget = if (isUploadSwitchOn()) LIKE_REPUSH_PER_SYNC else 0
                     localSongs.filterNot { !remoteComplete || it.id in remoteIds || it.song.isLocal }.forEach { song ->
                         try {
+                            // Row 2010: a like still on its way to the account (or just landed) is not one undone on YouTube.
+                            if (AccountPush.currentSongRatingOp(song.id) == AccountPushPolicy.Op.SONG_LIKE) return@forEach
                             val likedEpochMs = AccountLibraryReconcile.toEpochMilli(song.song.likedDate)
                             val shouldPush = AccountLibraryReconcile.shouldPushLocalMissing(
                                 likedAtEpochMs = likedEpochMs,
@@ -1329,6 +1331,7 @@ class SyncUtils @Inject constructor(
                     }
                     val toUnlike = localLiked
                         .filterNot { !readComplete || it.id in remoteIds || it.song.isLocal }
+                        .filterNot { AccountPush.currentSongRatingOp(it.id) == AccountPushPolicy.Op.SONG_LIKE } // row 2010
                         .map { it.song.copy(liked = false, likedDate = null) }
                     batchUpdateSongs(toUnlike)
 

@@ -310,7 +310,10 @@ internal fun AuraArtistEditorialActions(
     modifier: Modifier = Modifier,
     /** Row 1608 (owner 2026-12-17): the round «No recomendar» after Suscribirme; null = not offered. */
     onDoNotRecommend: (() -> Unit)? = null,
+    /** Row 2010 (owner 2026-12-22): the artist is hidden — the button is lit and the same tap undoes it. */
+    notRecommended: Boolean = false,
 ) {
+    val blockLabel = stringResource(if (notRecommended) R.string.do_not_recommend_active else R.string.do_not_recommend)
     val star = if (subscribed) Icons.Rounded.Star else Icons.Rounded.StarBorder
     val subscribeLabel = stringResource(if (subscribed) R.string.subscribed else R.string.subscribe)
     if (LocalDensity.current.fontScale >= AURA_ARTIST_EDITORIAL_STACK_SCALE) {
@@ -320,7 +323,7 @@ internal fun AuraArtistEditorialActions(
             }
             AuraArtistEditorialButton(star, subscribeLabel, false, onSubscribe, Modifier.fillMaxWidth(), checked = subscribed)
             if (onDoNotRecommend != null) {
-                AuraArtistEditorialButton(AuraIcons.Block, stringResource(R.string.do_not_recommend), false, onDoNotRecommend, Modifier.fillMaxWidth())
+                AuraArtistEditorialButton(AuraIcons.Block, blockLabel, notRecommended, onDoNotRecommend, Modifier.fillMaxWidth())
             }
         }
     } else {
@@ -337,16 +340,21 @@ internal fun AuraArtistEditorialActions(
                 AuraArtistEditorialButton(star, subscribeLabel, false, onSubscribe, Modifier.weight(1f), checked = subscribed, showIcon = showIcon)
                 if (onDoNotRecommend != null) {
                     // Row 1608: a 48 dp circle, the same solid fill; its name is spoken, not written.
-                    val label = stringResource(R.string.do_not_recommend)
+                    val tapLabel = if (notRecommended) stringResource(R.string.hidden_items_undo) else blockLabel
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .size(AuraSpacing.MinTouchTarget)
                             .clip(CircleShape)
-                            .background(AuraSearchSolidFill)
-                            .clickable(role = Role.Button, onClickLabel = label, onClick = onDoNotRecommend),
+                            .background(if (notRecommended) AuraPalette.Teal else AuraSearchSolidFill)
+                            .clickable(role = Role.Button, onClickLabel = tapLabel, onClick = onDoNotRecommend),
                     ) {
-                        AuraIconGlyph(icon = AuraIcons.Block, contentDescription = label, size = 20.dp, tint = AuraPalette.OnGround)
+                        AuraIconGlyph(
+                            icon = AuraIcons.Block,
+                            contentDescription = blockLabel,
+                            size = 20.dp,
+                            tint = if (notRecommended) AuraPalette.OnAccent else AuraPalette.OnGround,
+                        )
                     }
                 }
             }

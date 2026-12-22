@@ -2,6 +2,7 @@ package iad1tya.echo.music.ui.newui
 
 import iad1tya.echo.music.ui.component.DefaultDialog
 import androidx.compose.material3.TextButton
+import android.widget.Toast
 import iad1tya.echo.music.applicationScope
 import kotlinx.coroutines.launch
 import iad1tya.echo.music.utils.ActionId
@@ -141,6 +142,7 @@ import iad1tya.echo.music.viewmodels.ArtistViewModel
 import iad1tya.echo.music.viewmodels.ArtistReleaseBuilds
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
 /**
@@ -987,6 +989,12 @@ fun AuraArtistScreen(
                             // warning, row 1604), then hides the artist for good and takes back its likes, albums and follow.
                             var dropLiked by remember { mutableStateOf<Int?>(null) }
                             val dropId = viewModel.artistId.takeIf { it.startsWith("UC") && !isGuest }
+                            // Row 2010 (owner 2026-12-22): lit while the artist is hidden; the same button then undoes it.
+                            val notRecommended by remember(dropId) {
+                                iad1tya.echo.music.dislike.DislikeStoreEntryPoint.get(context).disliked.map { dropId != null && dropId in it.artists }
+                            }.collectAsState(initial = false)
+                            val hiddenText = stringResource(R.string.do_not_recommend_artist_done)
+                            val undoneText = stringResource(R.string.do_not_recommend_undone)
                             AuraArtistEditorialActions(
                                 actions = actions,
                                 subscribed = subscribed,
@@ -996,12 +1004,23 @@ fun AuraArtistScreen(
                                 },
                                 onDoNotRecommend = dropId?.let { id ->
                                     {
-                                        ActionLog.tap(ActionId.ART_DO_NOT_RECOMMEND)
-                                        coroutineScope.launch {
-                                            dropLiked = iad1tya.echo.music.dislike.ArtistDrop.likedSongCount(database, id, artistName.orEmpty())
+                                        if (notRecommended) {
+                                            ActionLog.tap(ActionId.ART_DO_NOT_RECOMMEND_UNDO)
+                                            context.applicationScope.launch {
+                                                iad1tya.echo.music.dislike.ArtistDrop.undo(
+                                                    iad1tya.echo.music.dislike.DislikeStoreEntryPoint.get(context), database, id,
+                                                )
+                                            }
+                                            Toast.makeText(context, undoneText, Toast.LENGTH_SHORT).show()
+                                        } else {
+                                            ActionLog.tap(ActionId.ART_DO_NOT_RECOMMEND)
+                                            coroutineScope.launch {
+                                                dropLiked = iad1tya.echo.music.dislike.ArtistDrop.likedSongCount(database, id, artistName.orEmpty())
+                                            }
                                         }
                                     }
                                 },
+                                notRecommended = notRecommended,
                             )
                             if (dropId != null) dropLiked?.let { liked ->
                                 DefaultDialog(
@@ -1025,9 +1044,13 @@ fun AuraArtistScreen(
                                                 dropLiked = null
                                                 val name = artistName.orEmpty()
                                                 context.applicationScope.launch {
-                                                    iad1tya.echo.music.dislike.DislikeStoreEntryPoint.get(context).dislikeArtist(dropId)
-                                                    iad1tya.echo.music.dislike.ArtistDrop.apply(database, dropId, name)
+                                                    val store = iad1tya.echo.music.dislike.DislikeStoreEntryPoint.get(context)
+                                                    store.dislikeArtist(dropId)
+                                                    iad1tya.echo.music.dislike.ArtistDrop.remembering(store, database, dropId, name) {
+                                                        iad1tya.echo.music.dislike.ArtistDrop.apply(database, dropId, name)
+                                                    }
                                                 }
+                                                Toast.makeText(context, hiddenText, Toast.LENGTH_LONG).show()
                                             },
                                         ) {
                                             Text(text = stringResource(android.R.string.ok))

@@ -102,6 +102,8 @@ fun HiddenItemsScreen(
                                 // Process scope: the edit must finish even if the user leaves the screen right away.
                                 context.applicationScope.launch {
                                     HiddenItems.undo(store, row)
+                                    // Row 2010: what «No recomendar» took from the artist comes back too.
+                                    if (row.kind == HiddenItems.Kind.ARTIST) iad1tya.echo.music.dislike.ArtistDrop.undo(store, database, row.id)
                                     if (HiddenItems.clearsAccountDislike(row)) {
                                         // Same as the player's own undo (MusicService.toggleDislikeCurrentSong).
                                         iad1tya.echo.music.utils.AccountPush.submit(
