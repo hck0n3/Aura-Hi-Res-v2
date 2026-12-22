@@ -1,6 +1,7 @@
 package iad1tya.echo.music.ui.newui
 
 import android.widget.Toast
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -130,6 +131,8 @@ internal fun AuraSmartMixNowPlaying(
      * focus to a control that stays (row 897) first.
      */
     onBeforeLeave: () -> Unit = {},
+    /** The sideways-scrolling row this sits in, on the phone's player (row 1995). */
+    rowScroll: ScrollState? = null,
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
     val database = LocalDatabase.current
@@ -158,13 +161,14 @@ internal fun AuraSmartMixNowPlaying(
             TvCircleButton(icon = Icons.Rounded.Close, contentDescription = removeLabel, onClick = onRemove)
         } else {
             // firstTap, like the chips beside it in the player: they sit inside the sheet's drag.
-            if (source.canAdd) AuraChip(text = addLabel, selected = false, onClick = onAdd, firstTap = true)
+            if (source.canAdd) AuraChip(text = addLabel, selected = false, onClick = onAdd, firstTap = true, rowScroll = rowScroll)
             AuraIconButton(
                 icon = Icons.Rounded.Close,
                 contentDescription = removeLabel,
                 onClick = onRemove,
                 tint = AuraPalette.OnGroundMuted,
                 firstTap = true,
+                rowScroll = rowScroll,
             )
         }
     }

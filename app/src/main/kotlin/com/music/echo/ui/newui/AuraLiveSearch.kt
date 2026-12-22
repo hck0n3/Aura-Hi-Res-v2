@@ -44,7 +44,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -792,12 +791,11 @@ private fun AuraLiveSuggestionChip(
         )
         // The old suggestion row's ↖ (copy it into the field instead of searching it), still on screen: hiding is losing.
         AuraIconButton(
-            icon = AuraIcons.ChevronRight,
+            icon = AuraIcons.ArrowUpLeft,
             contentDescription = stringResource(R.string.search_use_suggestion),
             onClick = onFill,
             size = 14.dp,
             tint = AuraPalette.OnGroundMuted,
-            modifier = Modifier.graphicsLayer { rotationZ = -135f },
         )
     }
 }

@@ -147,7 +147,7 @@ class PlayerArtistFollowTest {
         assertTrue(player.contains("} else if (showSelectArtistDialog && chooserIsCurrent) {"))
         // Owner 2026-12-02: one row only («no quiero doble fila»); the four chips scroll sideways instead of being squeezed out.
         val actions = player.substringAfter("«todas esas las quiero en una sola fila").substringBefore("R.string.view_album")
-        assertTrue(actions.contains(".horizontalScroll(rememberScrollState())"))
+        assertTrue(actions.contains(".horizontalScroll(actionsScroll)"))
         assertFalse(actions.contains("FlowRow("))
     }
 

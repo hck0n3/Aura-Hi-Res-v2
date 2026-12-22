@@ -2557,16 +2557,17 @@ private fun AuraPlayerShape(
                             // Owner 2026-12-02: «todas esas las quiero en una sola fila, no quiero doble fila porque arruina el diseño».
                             // ONE line that scrolls sideways: up to four chips do not fit a phone's width, and a plain Row would
                             // squeeze the last one out of sight.
+                            val actionsScroll = rememberScrollState()
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
+                                    .horizontalScroll(actionsScroll),
                             ) {
                                 // «Mezcla inteligente»: the playing song is a suggestion not yet in the list — first in this same row.
                                 val mixSource = smartMixSource
                                 if (mixSource != null && mixSource.isPending(meta) && !isListenTogetherGuest) {
-                                    AuraSmartMixNowPlaying(source = mixSource, meta = meta, scope = coroutineScope, tv = false)
+                                    AuraSmartMixNowPlaying(source = mixSource, meta = meta, scope = coroutineScope, tv = false, rowScroll = actionsScroll)
                                 }
                                 // El álbum solo cuando hay uno que resolver: un chip que no lleva a
                                 // ningún sitio es el placebo que este repo prohíbe.
@@ -2579,6 +2580,7 @@ private fun AuraPlayerShape(
                                             goToAlbumFromArtists()
                                         },
                                         firstTap = true,
+                                        rowScroll = actionsScroll,
                                     )
                                 }
                                 AuraChip(
@@ -2589,6 +2591,7 @@ private fun AuraPlayerShape(
                                         goToArtist()
                                     },
                                     firstTap = true,
+                                    rowScroll = actionsScroll,
                                 )
                                 // Owner 2026-12-01: «la acción de suscribirme siempre la quiero visible en el reproductor» (this row is now
                                 // always shown, owner 2026-12-02).
@@ -2639,6 +2642,7 @@ private fun AuraPlayerShape(
                                             showSelectArtistDialog = true
                                         },
                                         firstTap = true,
+                                        rowScroll = actionsScroll,
                                     )
                                 }
                                 // Owner 2026-11-22 (replaces the 2026-10-18 rule of row 445): «Ir a la lista» only while the song is
@@ -2656,6 +2660,7 @@ private fun AuraPlayerShape(
                                             navigateFromPlayer(door.route)
                                         },
                                         firstTap = true,
+                                        rowScroll = actionsScroll,
                                     )
                                     is PlayerPlaylistRoute.Door.Choose -> AuraChip(
                                         text = stringResource(R.string.go_to_playlist),
@@ -2665,6 +2670,7 @@ private fun AuraPlayerShape(
                                             openSongPlaylistChooser(meta)
                                         },
                                         firstTap = true,
+                                        rowScroll = actionsScroll,
                                     )
                                 }
                             }

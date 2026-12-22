@@ -1,8 +1,14 @@
-# Aura Hi-Res v2.0.79-beta10 — Tu nube se importa en segundo plano
+# Aura Hi-Res v2.0.79-beta11 — La nube sigue por donde iba
 
 Sobre la 2.0.78. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Beta 10 — lo nuevo
+## Beta 11 — lo nuevo
+
+- 1. **Botones bajo el título:** la fila «Ver álbum», «Ir al artista» y «Suscrito» vuelve a deslizarse hacia los lados en el reproductor.
+- 2. **Importación de la nube:** muestra su avance real, canción a canción, y si se corta sigue por donde iba.
+- 3. **Búsqueda desde el reproductor:** vuelve a ser sólida como la pestaña Buscar, sin efecto cristal, y el botón para copiar la búsqueda es una flecha completa.
+
+## Beta 10
 
 - 1. **La nube se importa en segundo plano:** la importación sigue aunque salgas de la app o bloquees la pantalla, con un aviso de progreso, y se retoma sola si se corta.
 - 2. **Las canciones de la nube suenan mientras se importa:** la canción que eliges pasa antes que la importación de la biblioteca.
