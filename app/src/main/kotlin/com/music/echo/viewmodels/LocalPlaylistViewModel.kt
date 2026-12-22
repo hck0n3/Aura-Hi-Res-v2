@@ -7,6 +7,7 @@ import android.os.SystemClock
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import iad1tya.echo.music.applicationScope
 import iad1tya.echo.music.constants.HideVideoSongsKey
 import iad1tya.echo.music.constants.PlaylistSongSortDescendingKey
 import iad1tya.echo.music.constants.PlaylistSongSortType
@@ -18,8 +19,10 @@ import iad1tya.echo.music.db.entities.Song
 import iad1tya.echo.music.ui.utils.resize
 import iad1tya.echo.music.extensions.reversed
 import iad1tya.echo.music.extensions.toEnum
+import iad1tya.echo.music.extensions.metadata
 import iad1tya.echo.music.extensions.toMediaItem
 import iad1tya.echo.music.models.toMediaMetadata
+import iad1tya.echo.music.reco.SuggestionMemory.seenLast
 import iad1tya.echo.music.utils.ArtistPhotoByName
 import iad1tya.echo.music.utils.NetworkState
 import iad1tya.echo.music.utils.PhotoRetryGate
@@ -48,7 +51,9 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.text.Collator
@@ -119,6 +124,35 @@ internal object RelatedSeedMemo {
     @Synchronized
     fun size(): Int = kept.size
 }
+
+/** A song as [iad1tya.echo.music.reco.SuggestionFit] reads it, with its year when it is known and trustworthy (owner 2026-12-16). */
+internal fun songFitEntry(song: Song) = iad1tya.echo.music.reco.SuggestionFit.Entry(
+    song.song.title,
+    song.artists.map { it.name },
+    song.album?.title,
+    year = iad1tya.echo.music.reco.SuggestionFit.trustedYear(
+        song.album?.title,
+        // Review 2026-12-16: never the song's own year field, which for a YouTube song may be its upload year.
+        song.album?.year ?: iad1tya.echo.music.playlistimport.MusicRequestEraYears.yearOf(song.id, song.album?.id, song.album?.title),
+    ),
+)
+
+internal fun songFitEntry(item: SongItem) = iad1tya.echo.music.reco.SuggestionFit.Entry(
+    item.title,
+    item.artists.map { it.name },
+    item.album?.name,
+    year = iad1tya.echo.music.reco.SuggestionFit.trustedYear(item.album?.name, iad1tya.echo.music.playlistimport.MusicRequestEraYears.yearOf(item)),
+)
+
+/** The tempos «Transición DJ» has measured, by song id. Empty when it never ran: the mix then keeps its order. */
+internal fun measuredTempos(context: Context): Map<String, Double> = runCatching {
+    val file = iad1tya.echo.music.utils.GuestProfile.dir(context.filesDir).resolve(iad1tya.echo.music.playback.DjTrackFactsStore.FILE_NAME)
+    val out = HashMap<String, Double>()
+    for ((id, f) in iad1tya.echo.music.playback.DjTrackFactsStore.read(file)) {
+        iad1tya.echo.music.playback.QueueEnergy.tempoOf(f.bpmA, f.bpmZ)?.let { out[id] = it }
+    }
+    out
+}.getOrDefault(emptyMap())
 
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 @HiltViewModel
@@ -257,9 +291,81 @@ constructor(
      *  ranked pool by an ordinary (non-refresh) recompute, so dismissing never empties the view. */
     private val dismissedSuggestions = MutableStateFlow<Set<String>>(emptySet())
 
+    /** Row 2080: remembered for this list ([iad1tya.echo.music.reco.SuggestionMemory]), not only for the session. */
     fun dismissSuggestion(songId: String) {
         dismissedSuggestions.value = dismissedSuggestions.value + songId
+        viewModelScope.launch(Dispatchers.IO) {
+            memoryWrites.withLock {
+                runCatching { iad1tya.echo.music.reco.SuggestionMemory.reject(context, playlistId, songId) }
+            }
+        }
     }
+
+    /** «Deshacer» of «✕»: the song may be suggested for this list again. */
+    fun undoDismissSuggestion(songId: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            memoryWrites.withLock {
+                runCatching { iad1tya.echo.music.reco.SuggestionMemory.forgive(context, playlistId, songId) }
+            }
+            rejectedBefore = rejectedBefore - songId
+            dismissedSuggestions.update { it - songId }
+        }
+    }
+
+    /** «✕» and its «Deshacer» reach the file in the order they were tapped. */
+    private val memoryWrites = kotlinx.coroutines.sync.Mutex()
+
+    /** Row 2080: the songs turned down for this list in earlier sessions or from the player («Quitar sugerencia»). */
+    @Volatile
+    private var rejectedBefore: Set<String> = emptySet()
+
+    /** Row 2080: moves the sampled seeds one song a day; 0 under «Ahorro de datos» (no extra lookups there). */
+    private var daySeedOffset = 0
+    private var shownMemoryLoaded = false
+
+    /** Before each suggestions pass: what was turned down for this list and, once per screen, what it showed on earlier days. */
+    private suspend fun loadSuggestionMemory() {
+        val entries = runCatching { iad1tya.echo.music.reco.SuggestionMemory.read(context) }.getOrDefault(emptyList())
+        rejectedBefore = iad1tya.echo.music.reco.SuggestionMemory.rejected(entries, playlistId)
+        if (shownMemoryLoaded) return
+        shownMemoryLoaded = true
+        if (context.dataStore.data.first()[iad1tya.echo.music.constants.DataSaverEnabledKey] == true) return
+        val today = iad1tya.echo.music.reco.SuggestionMemory.today()
+        daySeedOffset = today.mod(100_000)
+        shownOnEarlierDays = iad1tya.echo.music.reco.SuggestionMemory.shownBefore(entries, playlistId, today)
+    }
+
+    /**
+     * Row 2080: what the user really SAW on earlier days. Only an order (they go behind what he has not seen and fits as well),
+     * never a reason to ask the network again: an exhausted pool must not cost lookups on every open (row 996).
+     */
+    private var shownOnEarlierDays: Set<String> = emptySet()
+
+    /**
+     * The batch of the last open or refresh, dismissed and added songs included, plus what later filled their places. A «✕», a
+     * «+» or a «Deshacer» recomputes with it first, so the other rows stay where they are and an undone song comes back.
+     */
+    private var currentBatch = LinkedHashMap<String, Song>()
+
+    private val seenIds: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    private val seenToSave: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    /** The rows that came on screen (main thread). Saved together a moment later: one write, not one per row. */
+    fun onSuggestionsSeen(songIds: List<String>) {
+        val fresh = songIds.filter(seenIds::add)
+        if (fresh.isEmpty()) return
+        seenToSave += fresh
+        // The app's scope: leaving the page right away does not lose them. Whoever comes first writes for all; the others find none.
+        context.applicationScope.launch(Dispatchers.IO) {
+            kotlinx.coroutines.delay(1_500)
+            val ids = seenToSave.toList().filter(seenToSave::remove)
+            if (ids.isNotEmpty()) runCatching { iad1tya.echo.music.reco.SuggestionMemory.shown(context, playlistId, ids) }
+        }
+    }
+
+    /** Row 2080: suggested song id → the title of the list's own song it is related to. Only real relations, never a guess. */
+    private val _suggestionReasons = MutableStateFlow<Map<String, String>>(emptyMap())
+    val suggestionReasons: StateFlow<Map<String, String>> = _suggestionReasons
 
     fun refreshSuggestions() {
         val now = System.currentTimeMillis()
@@ -289,24 +395,9 @@ constructor(
         // Row 996: the screen's list may not have loaded yet when the first pass runs — read it from the DB then.
         playlistSongs.value.ifEmpty { database.playlistSongs(playlistId).first() }.map { ps -> fitEntry(ps.song) }
 
-    /** A song as [iad1tya.echo.music.reco.SuggestionFit] reads it, with its year when it is known and trustworthy (owner 2026-12-16). */
-    private fun fitEntry(song: Song) = iad1tya.echo.music.reco.SuggestionFit.Entry(
-        song.song.title,
-        song.artists.map { it.name },
-        song.album?.title,
-        year = iad1tya.echo.music.reco.SuggestionFit.trustedYear(
-            song.album?.title,
-            // Review 2026-12-16: never the song's own year field, which for a YouTube song may be its upload year.
-            song.album?.year ?: iad1tya.echo.music.playlistimport.MusicRequestEraYears.yearOf(song.id, song.album?.id, song.album?.title),
-        ),
-    )
+    private fun fitEntry(song: Song) = songFitEntry(song)
 
-    private fun fitEntry(item: SongItem) = iad1tya.echo.music.reco.SuggestionFit.Entry(
-        item.title,
-        item.artists.map { it.name },
-        item.album?.name,
-        year = iad1tya.echo.music.reco.SuggestionFit.trustedYear(item.album?.name, iad1tya.echo.music.playlistimport.MusicRequestEraYears.yearOf(item)),
-    )
+    private fun fitEntry(item: SongItem) = songFitEntry(item)
 
     /**
      * Owner 2026-12-16 («Mejorar lista … inteligente: género, años, artistas, idioma, religión»): what the smart queue knows of the
@@ -328,6 +419,7 @@ constructor(
                     // then popping. A real [] from the DB (playlist with 0 songs) falls through: the
                     // compute early-returns empty and the flag latches → loaded, genuinely no suggestions.
                     if (ids == null) return@flow
+                    loadSuggestionMemory()
                     // Snapshot the refresh flag BEFORE Phase A runs — Phase A is recordShown=false so it
                     // won't latch lastAppliedNonce, keeping this accurate for the branch below.
                     val wasRefresh = nonce > lastAppliedNonce
@@ -674,7 +766,7 @@ constructor(
         // Explicit refresh (nonce bumped) vs. id-set recompute (a song was added): only a refresh may
         // rotate the batch; per-add recomputes stay deterministic so the visible list is stable.
         val isRefresh = seed > lastAppliedNonce
-        val excluded = songIds.toHashSet() + sessionAddedIds + dismissedSuggestions.value
+        val excluded = songIds.toHashSet() + sessionAddedIds + dismissedSuggestions.value + rejectedBefore
         // «No me gusta»: one snapshot per computation; a disliked song, artist or album is never suggested (any layer).
         val disliked = runCatching { dislikeStore.snapshot() }.getOrDefault(iad1tya.echo.music.dislike.DislikeStore.Disliked())
         fun isDisliked(song: Song) = iad1tya.echo.music.dislike.DislikeMatch.isDisliked(disliked, song)
@@ -684,7 +776,7 @@ constructor(
         // 1. Stride-sampled seeds, rotated by the refresh nonce.
         val seedCount = minOf(8, songIds.size)
         val stride = maxOf(1, songIds.size / seedCount)
-        val seedSongs = List(seedCount) { i -> songIds[(seed + i * stride).mod(songIds.size)] }
+        val seedSongs = List(seedCount) { i -> songIds[(seed + daySeedOffset + i * stride).mod(songIds.size)] }
             .distinct()
 
         // 2. LOCAL layer first — it's free and decides whether the online layer needs the network.
@@ -778,6 +870,13 @@ constructor(
             }
         }
 
+        // Row 2080: a recompute without a refresh keeps the batch on screen (see [currentBatch]).
+        val keptBatch: Set<String> = if (isRefresh) emptySet() else {
+            currentBatch.values.filter { it.id !in excluded && !isDisliked(it) }
+                .onEach { localById.putIfAbsent(it.id, it) }
+                .mapTo(LinkedHashSet()) { it.id }
+        }
+
         fun rank(): List<String> {
             val firstSeen = orderIds.withIndex().associate { (i, id) -> id to i }
             return orderIds.sortedWith(
@@ -857,9 +956,10 @@ constructor(
             }
             val freshSet = fresh.toHashSet()
             freshGroup = freshSet
-            fresh + ranked.filter { it !in freshSet }
+            // Row 2080: the fit below keeps this order among equals, so what was seen on earlier days ends behind what fits as well.
+            seenLast(fresh, shownOnEarlierDays) + seenLast(ranked.filter { it !in freshSet }, shownOnEarlierDays)
         } else {
-            ranked
+            seenLast(ranked.filter { it !in keptBatch }, shownOnEarlierDays)
         }
 
         // Row 526 (owner 2026-10-29: «mejora las canciones sugeridas»): what plainly does not belong to the playlist — another
@@ -951,6 +1051,12 @@ constructor(
         val head = ArrayList<String>()
         val overflow = ArrayList<String>()
         val seenSongKeys = HashSet(inListKeys)
+        // Row 2080: the batch on screen first, exactly as it is (its own backfills and unknown songs too); the rest only fills gaps.
+        for (id in keptBatch) {
+            if (keyOf(id)?.let(seenSongKeys::add) == false) continue
+            perArtist.merge(primaryArtist(id), 1, Int::plus)
+            head += id
+        }
         for (id in fittedForPicking) {
             if (keyOf(id)?.let(seenSongKeys::add) == false) continue
             val key = primaryArtist(id)
@@ -1011,6 +1117,15 @@ constructor(
         val result = chosen.mapNotNull { id ->
             localById[id] ?: onlineById[id]?.let { resolveOnlineSong(it) }
         }
+        if (isRefresh) currentBatch = LinkedHashMap()
+        result.forEach { currentBatch.putIfAbsent(it.id, it) }
+        // Row 2080: why each one is here — the list's song it is related to; a backfill or a relation to a former suggestion has none.
+        val ownIds = songIds.toHashSet()
+        val seedOf = chosen.mapNotNull { id -> seedHits[id]?.firstOrNull { it in ownIds }?.let { id to it } }.toMap()
+        if (seedOf.isNotEmpty()) {
+            val titles = listTitles()
+            _suggestionReasons.update { old -> old + seedOf.mapNotNull { (id, sid) -> titles[sid]?.let { id to it } } }
+        }
         // Freshness of the HEAD (the footer's picks), measured BEFORE any recording below mutates
         // shownSuggestionIds — the two-phase flow reads this to decide if Phase B must escalate.
         lastComputeFreshHeadCount =
@@ -1041,6 +1156,9 @@ constructor(
         }
         lastAppliedNonce = nonce
     }
+
+    private suspend fun listTitles(): Map<String, String> =
+        playlistSongs.value.ifEmpty { database.playlistSongs(playlistId).first() }.associate { it.song.id to it.song.song.title }
 
     /**
      * «Mezcla inteligente» (owner-approved, like Spotify's Smart Shuffle): the [songs] not yet heard in this lap ([heardIds] =
@@ -1094,7 +1212,13 @@ constructor(
                 val items = if (allHeard) {
                     suggestions
                 } else {
-                    iad1tya.echo.music.playback.SmartMixWeave.weave(own.map { it.song.toMediaItem() }, suggestions)
+                    val tempos = measuredTempos(context)
+                    // Row 2080: then neighbours of close tempo, among the own songs «Transición DJ» already measured.
+                    iad1tya.echo.music.playback.SmartMixWeave.smoothTempo(
+                        iad1tya.echo.music.playback.SmartMixWeave.weave(own.map { it.song.toMediaItem() }, suggestions),
+                        tempoOf = { if (iad1tya.echo.music.playback.SmartMix.isSuggestion(it)) null else tempos[it.mediaId] },
+                        artistOf = { it.metadata?.artists?.firstOrNull()?.name?.lowercase() },
+                    )
                 }
                 withContext(Dispatchers.Main) { onReady(items, items.size - own.size) }
             } finally {
@@ -1120,7 +1244,11 @@ constructor(
         hideVideos: Boolean,
     ): List<androidx.media3.common.MediaItem> {
         val disliked = runCatching { dislikeStore.snapshot() }.getOrDefault(iad1tya.echo.music.dislike.DislikeStore.Disliked())
-        val excluded = playlistIds + sessionAddedIds + dismissedSuggestions.value
+        // Row 2080: read again here — «Quitar sugerencia» in the player writes it while this screen is still alive.
+        rejectedBefore = runCatching {
+            iad1tya.echo.music.reco.SuggestionMemory.rejected(iad1tya.echo.music.reco.SuggestionMemory.read(context), playlistId)
+        }.getOrDefault(rejectedBefore)
+        val excluded = playlistIds + sessionAddedIds + dismissedSuggestions.value + rejectedBefore
         val unavailable: (String) -> Boolean = { iad1tya.echo.music.utils.UnavailableSongs.isUnavailable(it) }
         // Row 996: the first open's top-up is still running — wait for it (same cap) instead of a second set of lookups.
         val pendingFirstLoad = firstLoadTopUp
@@ -1141,6 +1269,11 @@ constructor(
         val picked = local.mapTo(ArrayList<androidx.media3.common.MediaItem>()) {
             it.toMediaMetadata().copy(smartMixSuggestion = true).toMediaItem()
         }
+        val listReasons = _suggestionReasons.value
+        iad1tya.echo.music.playback.SmartMix.rememberReasons(
+            local.map { it.id },
+            local.mapNotNull { song -> listReasons[song.id]?.let { song.id to it } }.toMap(),
+        )
         if (picked.size >= limit) return picked
 
         val taken = excluded + local.map { it.id }
@@ -1161,7 +1294,9 @@ constructor(
         }.getOrDefault(HashSet()).apply {
             local.forEach { add(iad1tya.echo.music.playback.NoRepeatKey.queueOf(it.song.title, it.artists.firstOrNull()?.name)) }
         }
-        fun pickOnline(found: List<SongItem>) {
+        val titles = listTitles()
+        fun pickOnline(bySeed: Map<String, List<SongItem>>) {
+            val found = bySeed.values.flatten()
             val items = found.filter { itemKey(it) !in mixKeys }.distinctBy(::itemKey)
             val candidates = if (!profileActive) {
                 items
@@ -1186,9 +1321,16 @@ constructor(
                 mixKeys += itemKey(it)
                 picked += it.toMediaMetadata().copy(smartMixSuggestion = true).toMediaItem()
             }
+            iad1tya.echo.music.playback.SmartMix.rememberReasons(
+                more.map { it.id },
+                more.mapNotNull { song ->
+                    bySeed.entries.firstOrNull { (sid, list) -> sid in titles && list.any { it.id == song.id } }
+                        ?.let { song.id to titles.getValue(it.key) }
+                }.toMap(),
+            )
         }
 
-        pickOnline(synchronized(onlineRelatedCache) { onlineRelatedCache.values.flatten() })
+        pickOnline(synchronized(onlineRelatedCache) { onlineRelatedCache.toMap() })
         if (picked.size >= limit || pendingFirstLoad != null) return picked
         val seeds = playlistIds.shuffled()
             .filter { it !in usedOnlineSeeds && !onlineRelatedCache.containsKey(it) }
@@ -1202,11 +1344,12 @@ constructor(
                             .onSuccess { usedOnlineSeeds += sid }
                             .getOrDefault(emptyList())
                             .also { if (it.isNotEmpty()) onlineRelatedCache[sid] = it }
+                            .let { sid to it }
                     }
                 }.awaitAll()
             }
         }.orEmpty()
-        pickOnline(fetched.flatten())
+        pickOnline(fetched.toMap())
         return picked
     }
 

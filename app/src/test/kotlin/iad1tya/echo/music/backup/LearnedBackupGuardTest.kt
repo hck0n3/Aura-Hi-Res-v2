@@ -77,6 +77,8 @@ class LearnedBackupGuardTest {
         assertTrue(main("playback/SameSongTwinMemory.kt").contains("const val FILE_NAME = \"same_song_twins.txt\""))
         // Row 1675: the soft likes (playlist, download, share, lyrics, replay, volume) are learned too.
         assertTrue(main("reco/SoftLikeLog.kt").contains("const val FILE_NAME = \"soft_like_log.tsv\""))
+        // Row 2080: the suggestions turned down or seen, per list.
+        assertTrue(main("reco/SuggestionMemory.kt").contains("const val FILE_NAME = \"suggestion_memory.tsv\""))
         // Row 1691: what the audio models learned of each song and the songs his sound taste learned from.
         assertTrue(main("sound/SoundStore.kt").contains("const val FILE_NAME = \"sound_embeddings.bin\""))
         assertTrue(main("sound/SoundStore.kt").contains("const val TASTE_FILE = \"sound_taste_log.tsv\""))
@@ -88,7 +90,7 @@ class LearnedBackupGuardTest {
         assertTrue(main("reco/SongMap.kt").contains("const val RESET_FILE = \"song_map_reset.txt\""))
         assertEquals(
             listOf(
-                "quick_skip_log.tsv", "persistent_no_repeat.data", "same_song_twins.txt", "soft_like_log.tsv",
+                "quick_skip_log.tsv", "persistent_no_repeat.data", "same_song_twins.txt", "soft_like_log.tsv", "suggestion_memory.tsv",
                 "sound_embeddings.bin", "sound_taste_log.tsv", "dj_track_facts.tsv", "tail_silence_hints.tsv",
                 "song_map.bin", "song_map_reset.txt",
             ),
@@ -113,6 +115,7 @@ class LearnedBackupGuardTest {
         File(files, "persistent_no_repeat.data").writeBytes(plainNoRepeat())
         File(files, "same_song_twins.txt").writeText("aaa bbb\n")
         File(files, "soft_like_log.tsv").writeText("s\tUCa\tA\t1\tshare\n")
+        File(files, "suggestion_memory.tsv").writeText("p1\tREJECTED\ts\t1\n")
         File(files, "sound_embeddings.bin").writeBytes(ByteArray(64) { (it * 7).toByte() })
         File(files, "sound_taste_log.tsv").writeText("dQw4w9WgXcQ\tH\t1\n")
         File(files, "dj_track_facts.tsv").writeText("dQw4w9WgXcQ\tdur=200000\tbpmA=120.0000\n")

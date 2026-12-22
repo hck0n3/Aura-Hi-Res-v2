@@ -15,6 +15,9 @@ object ShuffleContexts {
      */
     const val TASTE_MIX = "AP:taste-mix"
 
+    /** «Me gusta», wherever it is shuffled from. */
+    const val LIKED = "AP:liked"
+
     fun playlist(localId: String): String = "PL:$localId"
 
     fun onlinePlaylist(browseId: String): String = "OL:${browseId.removePrefix("VL")}"
