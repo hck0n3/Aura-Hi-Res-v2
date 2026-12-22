@@ -287,8 +287,8 @@ private fun TvMusicRequestContent(
     LaunchedEffect(working) {
         if (!working && refocusAfter) {
             refocusAfter = false
-            // «Cancelar» ends the search with nothing (Idle): nothing is asked again.
-            if (state is MusicRequestUiState.Idle) return@LaunchedEffect
+            // Only over a list that arrived: «Cancelar» (Idle) asks nothing, and a request that found nothing is not sent twice.
+            if (state !is MusicRequestUiState.Ready) return@LaunchedEffect
             iad1tya.echo.music.ui.newui.musicRequestRefocus(last, false, mode, prompt)
                 ?.let { typed -> onRequest(typed, provider, apiKey, baseUrl, model, mode) }
         }
