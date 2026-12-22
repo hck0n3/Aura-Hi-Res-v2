@@ -74,6 +74,9 @@ class RemoteFollowTest {
         assertNull("nothing after it", NowSync.mirrorEdit(emptyList(), emptyList()))
         assertEquals("the window moved on", NowSync.MirrorEdit(2, 0, 1), NowSync.mirrorEdit(listOf("b", "c"), listOf("b", "c", "d")))
         assertEquals("put next; what goes on after the window stays", NowSync.MirrorEdit(0, 2, 3), NowSync.mirrorEdit(listOf("b", "c", "d"), listOf("n", "b", "c")))
+        assertEquals("taken out of the end there", NowSync.MirrorEdit(1, 2, 0), NowSync.mirrorEdit(listOf("b", "c", "d"), listOf("b"), complete = true))
+        assertEquals("nothing left after the song", NowSync.MirrorEdit(0, 1, 0), NowSync.mirrorEdit(listOf("b"), emptyList(), complete = true))
+        assertNull("the same, whole", NowSync.mirrorEdit(listOf("b"), listOf("b"), complete = true))
         assertEquals("another list altogether", NowSync.MirrorEdit(0, 2, 2), NowSync.mirrorEdit(listOf("b", "c"), listOf("x", "y")))
     }
 
@@ -84,6 +87,8 @@ class RemoteFollowTest {
         val follow = engine.substringAfter("private fun followQueue(").substringBefore("\n    }\n")
         assertTrue(follow.contains("if (p.playWhenReady || p.shuffleModeEnabled) return"))
         for (call in listOf("prepare()", "play()", "seekTo", "setMediaItem")) assertFalse(call, follow.contains(call))
+        val mirror = engine.substringAfter("private suspend fun mirrorRemote(").substringBefore("private fun NowItem.toMirrorItem")
+        assertTrue("his own shuffle does not reorder it", mirror.indexOf("service.setShuffleForRoom(false)") > mirror.indexOf("service.playQueue("))
         assertEquals("both ways of already being on its song", 2, Regex.fromLiteral("followQueue(p, state)").findAll(engine).count())
     }
 
@@ -104,6 +109,12 @@ class RemoteFollowTest {
         val gate = run.indexOf("if (cmd in ROOM_OWNED_COMMANDS && ")
         assertTrue("the controller still hears where it is", run.indexOf("publishNow(force = true)") in 0 until gate)
         assertTrue(engine.contains("setOf(\"next\", \"prev\", \"seek\", \"playitem\", \"shuffle\", \"take\")"))
+        assertTrue("whoever sent a song that cannot play here is told", run.substring(gate).contains("refuseTake(from)") && engine.contains("} else refuseTake(from)"))
+        val refused = run.substringAfter("if (cmd == CMD_TAKE_NO) {").substringBefore("return")
+        assertTrue("and plays on", refused.contains("to == from") && refused.contains("resumePlayback(service.player)"))
+        assertEquals("both ways of giving it away", 2, Regex("\\n\\s+giveWayTo\\(").findAll(engine).count())
+        val take = engine.substringAfter("override fun takeOverFrom(").substringBefore("\n    }\n")
+        assertTrue("a guest does not stop the other for nothing", take.indexOf("shouldBlockPlaybackChanges()") in 0 until take.indexOf("\"handoff\""))
         val stop = engine.substringAfter("fun stop() {").substringBefore("\n    }\n")
         assertTrue(stop.indexOf("sayStopped()") in 0 until stop.indexOf("client.stop()"))
     }

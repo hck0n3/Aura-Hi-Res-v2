@@ -59,6 +59,10 @@ class RoomDoorAndQueueTest {
         deliver(MessageTypes.JOIN_REJECTED, JoinRejectedPayload(reason = "rejected"))
         assertTheWayInIsClosed()
         assertEquals(JOIN_DECLINED_ERROR, session.state.value.error)
+        // The closed socket says goodbye after that: nobody is reconnecting it, so «Conectando» would stay for good.
+        ListenTogetherSession::class.java.getDeclaredMethod("onEvent", ListenTogetherEvent::class.java).apply { isAccessible = true }
+            .invoke(session, ListenTogetherEvent.Disconnected(reason = "closed", willRetry = true))
+        assertTheWayInIsClosed()
     }
 
     @Test

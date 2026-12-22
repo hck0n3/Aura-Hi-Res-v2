@@ -40,10 +40,12 @@ object NowSync {
 
     /**
      * Row 2102: the songs after the current one HERE ([local]) against what the other device says will sound ([report], a window: its queue
-     * may go on). Null when they already agree. What follows the window's last song here is kept.
+     * may go on). Null when they already agree. What follows the window's last song here is kept, unless the report is [complete]:
+     * then the queue really ends there (songs were taken out of it).
      */
-    fun mirrorEdit(local: List<String>, report: List<String>): MirrorEdit? {
+    fun mirrorEdit(local: List<String>, report: List<String>, complete: Boolean = false): MirrorEdit? {
         val keep = local.zip(report).takeWhile { (mine, theirs) -> mine == theirs }.size
+        if (complete && local.size > keep) return MirrorEdit(keep, remove = local.size - keep, add = report.size - keep)
         if (keep == report.size) return null
         val last = local.lastIndexOf(report.last())
         return MirrorEdit(keep, remove = (if (last >= keep) last + 1 else local.size) - keep, add = report.size - keep)

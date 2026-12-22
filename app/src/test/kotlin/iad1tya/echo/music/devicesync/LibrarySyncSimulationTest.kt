@@ -154,6 +154,27 @@ class LibrarySyncSimulationTest {
         val members = LinkedHashSet<Pair<String, String>>()
         val albums = HashMap<String, LibrarySyncCore.AlbumMeta>()
         val savedAlbums = HashSet<String>()
+        /** Row 2103: the History (song id, second), and what the user took out of it, as `RemovedPlays` keeps it. */
+        val plays = LinkedHashSet<Pair<String, Long>>()
+        private var removedPlays = listOf<String>()
+
+        fun play(id: String, second: Long) = synchronized(lock) {
+            if (id !in songs) addSong(id)
+            plays += id to second
+        }
+
+        fun removePlay(id: String, second: Long) = synchronized(lock) {
+            plays -= id to second
+            removedPlays = removedPlays + LibrarySyncCore.playKey(id, second)
+        }
+
+        fun clearPlays(upTo: Long) = synchronized(lock) {
+            plays.clear()
+            removedPlays = listOf(RemovedPlays.ALL + upTo)
+        }
+
+        override fun removedPlays() = synchronized(lock) { removedPlays }
+        override fun forgetRemovedPlays(lines: List<String>) = synchronized(lock) { removedPlays = removedPlays - lines.toSet() }
         /** Row id → the YouTube playlist it is linked to (`PlaylistEntity.browseId`); [playlists] and [members] are by row id. */
         val browseIds = HashMap<String, String>()
         /** Biblioteca ▸ Fijados, local playlists only: row id → the pin's snapshot. */
@@ -224,6 +245,7 @@ class LibrarySyncSimulationTest {
                 facts[LibrarySyncCore.albumKey(id)] = "1"
                 if (!songMetaKnown(LibrarySyncCore.albumMetaKey(id))) albums[id]?.let { facts[LibrarySyncCore.albumMetaKey(id)] = LibrarySyncCore.encodeAlbum(it) }
             }
+            plays.forEach { (id, at) -> facts[LibrarySyncCore.playKey(id, at)] = "1"; referenced += id }
             referenced.filter { !songMetaKnown(LibrarySyncCore.songKey(it)) }.forEach { id ->
                 songs[id]?.let { facts[LibrarySyncCore.songKey(id)] = LibrarySyncCore.encodeSong(it) }
             }
@@ -246,6 +268,8 @@ class LibrarySyncSimulationTest {
                 val row = targets.forAddition(p)
                 if (row != null && s in songs) members += row to s else { unresolved++; unplaced += LibrarySyncCore.memberKey(p, s) }
             }
+            for (p in plan.plays) if (p.first in songs) plays += p else { unresolved++; unplaced += LibrarySyncCore.playKey(p.first, p.second) }
+            plays -= plan.playRemovals.toSet()
             for ((id, _) in plan.likes) likeTries[id] = (likeTries[id] ?: 0) + 1
             for ((id, on) in plan.likes) if (on) { if (id in songs) likes += id else { unresolved++; unplaced += LibrarySyncCore.likeKey(id) } } else likes -= id
             for ((set, id, on) in plan.dislikes) if (on) dislikes += set to id else dislikes -= set to id
@@ -1673,6 +1697,96 @@ class LibrarySyncSimulationTest {
         assertEquals(3, runBlocking { phone.sync.resolveHeld(apply = true) })
         assertTrue(phone.backend.likes.isEmpty())
         assertTrue((0 until 3).all { room.value("lk:w$it") == "0" })
+    }
+
+    // ── row 2103: what is deleted on one device is deleted for good ───────────────────────────────────────────────────────────────
+
+    @Test
+    fun `a listen taken out of the History leaves it on the other device and does not come back`() {
+        val a = Device("a"); val b = Device("b")
+        a.backend.play("s1", 100); a.backend.play("s2", 200)
+        a.connect(); b.connect()
+        eventually("b has the history") { b.backend.plays.size == 2 }
+        settle()
+        b.disconnect()
+        b.backend.removePlay("s1", 100)
+        b.changed()
+        settle()
+        b.connect()
+        eventually("a lost it") { a.backend.plays == setOf("s2" to 200L) }
+        a.disconnect(); a.connect()
+        b.backend.like("x"); b.changed()
+        eventually("another change travels") { "x" in a.backend.likes }
+        settle()
+        assertEquals(setOf("s2" to 200L), a.backend.plays)
+        assertEquals(setOf("s2" to 200L), b.backend.plays)
+        assertEquals("nothing left to tell", emptyList<String>(), b.backend.removedPlays())
+    }
+
+    @Test
+    fun `an emptied History is emptied on the other device, and what is played later stays`() {
+        val a = Device("a"); val b = Device("b")
+        for (i in 1..60) a.backend.play("s$i", i.toLong())
+        a.connect(); b.connect()
+        eventually("b has the history") { b.backend.plays.size == 60 }
+        settle()
+        a.backend.clearPlays(upTo = 1_000)
+        a.backend.play("s1", 2_000)
+        a.changed()
+        eventually("b is empty but for the new one, without the brake") { b.backend.plays == setOf("s1" to 2_000L) }
+        assertEquals(setOf("s1" to 2_000L), a.backend.plays)
+    }
+
+    @Test
+    fun `a listen that only got old is never told as deleted`() {
+        val a = Device("a"); val b = Device("b")
+        a.backend.play("s1", 100)
+        a.connect(); b.connect()
+        eventually("b has it") { b.backend.plays.size == 1 }
+        settle()
+        a.backend.plays.clear() // out of the window the sync reads, not deleted by the user
+        a.changed()
+        settle()
+        assertEquals(1, b.backend.plays.size)
+    }
+
+    @Test
+    fun `what another device removed is known here before the room answers, until it is added again`() {
+        val ledger = HashMap<String, Reg>()
+        fun put(key: String, value: String, parked: Boolean = false) { ledger[key] = Reg(key, 1, value, parked = parked) }
+        put("lk:song", "0"); put("lk:kept", "1"); put("lk:held", "0", parked = true)
+        put("ab:MPRE1", "0")
+        put("pl:PLgone", "0")
+        put("pl:LPabcdefgh", LibrarySyncCore.encodePlaylistName("Mía")); put("pb:LPabcdefgh", "PLmine")
+        put("pm:LPabcdefgh:out", "0"); put("pm:LPabcdefgh:in", "1")
+        // The same list under its browseId, moved to its first name (row 740): neither it nor its song was removed.
+        put("pl:PLmine", "0"); put("pm:PLmine:in", "0")
+        val removed = RemovedOnDevices.of(ledger)
+        assertTrue(removed.song("song") && removed.album("MPRE1") && removed.list("PLgone"))
+        assertTrue("by any of its names", removed.member("PLmine", "out") && removed.member("LPabcdefgh", "out"))
+        assertFalse(removed.song("kept") || removed.song("held") || removed.song("never seen"))
+        assertFalse(removed.list("PLmine") || removed.list("LPabcdefgh") || removed.member("PLmine", "in") || removed.member("LPabcdefgh", "in"))
+        put("lk:song", "1")
+        assertFalse("added again in Aura", RemovedOnDevices.of(ledger).song("song"))
+    }
+
+    @Test
+    fun `an unlike of the other device is published here for the YouTube pulls, also after a restart offline`() {
+        val a = Device("a"); val b = Device("b")
+        a.backend.like("s1")
+        a.connect(); b.connect()
+        eventually("b has it") { "s1" in b.backend.likes }
+        settle()
+        a.backend.likes -= "s1"
+        a.changed()
+        eventually("b lost it") { "s1" !in b.backend.likes }
+        eventually("in b's ledger") { b.ledger.stored["lk:s1"]?.value == "0" }
+        a.sync.stop(); b.sync.stop()
+        assertFalse("nobody running", DeviceSyncHub.removedOnDevices.song("s1"))
+        val again = Device("b", backend = b.backend, ledger = b.ledger, since = b.since)
+        again.sync.start()
+        eventually("read from the ledger before any connection") { DeviceSyncHub.removedOnDevices.song("s1") }
+        again.sync.stop()
     }
 
     @Test

@@ -27,6 +27,8 @@ data class NowState(
     val shuffle: Boolean? = null,
     /** The list the device is playing from (`PL:…`, `OL:…`, `AL:…`), or null — so the controlling player can offer «Ir a la lista». */
     val contextId: String? = null,
+    /** [items] reach the end of the device's queue: nothing else sounds after them. False when it did not say (an older build). */
+    val complete: Boolean = false,
 ) {
     val current: NowItem? get() = items.getOrNull(index)
 

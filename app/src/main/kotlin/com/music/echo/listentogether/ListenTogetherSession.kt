@@ -528,6 +528,8 @@ class ListenTogetherSession(
             is ListenTogetherEvent.ClockReady -> _clockReadyCount.update { it + 1 }
 
             is ListenTogetherEvent.Disconnected -> {
+                // Row 2101: the late word of a socket this device let go of ([endAuraSocket]): no one is reconnecting it.
+                if (event.willRetry && client.isAuraRooms && client.roomTarget == null) return
                 // Row 744: a client that gave up holds no token any more; the persisted one goes too, or every app start replays it.
                 if (!event.willRetry) tokenStore?.clear()
                 _state.update {

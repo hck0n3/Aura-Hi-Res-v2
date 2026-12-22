@@ -16,6 +16,7 @@ import iad1tya.echo.music.models.MediaMetadata
 import iad1tya.echo.music.playback.MusicService
 import iad1tya.echo.music.playback.queues.ListQueue
 import iad1tya.echo.music.utils.dataStore
+import iad1tya.echo.music.utils.get
 import java.security.SecureRandom
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -543,6 +544,11 @@ class DeviceSyncEngine(private val service: MusicService) : DeviceSyncHub.Contro
                 isRestore = true,
                 prepareRestore = false,
             )
+            // Row 2102: the window comes in the order it will sound. The user's own shuffle, left on from his last list, would show it in
+            // another one and [followQueue] could not keep it up to date; a new list here turns it off anyway unless he chose to keep it.
+            if (p.shuffleModeEnabled && !appContext.dataStore.get(iad1tya.echo.music.constants.PersistentShuffleAcrossQueuesKey, false)) {
+                service.setShuffleForRoom(false)
+            }
         }
     }
 
@@ -563,7 +569,7 @@ class DeviceSyncEngine(private val service: MusicService) : DeviceSyncHub.Contro
         if (p.playWhenReady || p.shuffleModeEnabled) return
         val report = state.items.drop(state.index + 1)
         val from = p.currentMediaItemIndex + 1
-        val edit = NowSync.mirrorEdit((from until p.mediaItemCount).map { p.getMediaItemAt(it).mediaId }, report.map { it.id }) ?: return
+        val edit = NowSync.mirrorEdit((from until p.mediaItemCount).map { p.getMediaItemAt(it).mediaId }, report.map { it.id }, state.complete) ?: return
         val at = from + edit.keep
         if (edit.remove > 0) p.removeMediaItems(at, at + edit.remove)
         p.addMediaItems(at, report.drop(edit.keep).map { it.toMirrorItem() })
@@ -616,6 +622,7 @@ class DeviceSyncEngine(private val service: MusicService) : DeviceSyncHub.Contro
             volume = o.int("vol")?.let { it.coerceIn(0, 1000) / 1000f } ?: -1f,
             shuffle = (o["shuf"] as? JsonPrimitive)?.booleanOrNull,
             contextId = o.str("ctx")?.takeIf { it.length <= 120 },
+            complete = (o["more"] as? JsonPrimitive)?.booleanOrNull == false,
         )
     }
 
@@ -633,6 +640,18 @@ class DeviceSyncEngine(private val service: MusicService) : DeviceSyncHub.Contro
             if (!late) {
                 val label = if ((args["next"] as? JsonPrimitive)?.booleanOrNull == true) iad1tya.echo.music.R.string.play_next else iad1tya.echo.music.R.string.add_to_queue
                 onMain { android.widget.Toast.makeText(appContext, label, android.widget.Toast.LENGTH_SHORT).show() }
+            }
+            return
+        }
+        // Row 2102: likewise the answer to a queue this device handed over: the other one did not take it.
+        if (cmd == CMD_TAKE_NO) {
+            val gave = gaveAway?.takeIf { (to, at) -> to == from && System.currentTimeMillis() - at in 0..GAVE_AWAY_MS }
+            gaveAway = null
+            Timber.tag(TAG).i("DEVICE_SYNC hand-over refused by the other device resumes=%b", gave != null)
+            DeviceSyncHub.notice("Ese dispositivo no puede recibir la música ahora: está de invitado en una sala de Escuchar juntos o tiene apagado «Continuar en otro dispositivo».")
+            if (gave != null) onMain {
+                RemotePlayback.grantLocalStart()
+                if (!service.player.playWhenReady) resumePlayback(service.player)
             }
             return
         }
@@ -655,6 +674,10 @@ class DeviceSyncEngine(private val service: MusicService) : DeviceSyncHub.Contro
         // controller where it really is. Play and pause stay: a guest may pause and come back.
         if (cmd in ROOM_OWNED_COMMANDS && runCatching { service.listenTogetherManager.shouldBlockPlaybackChanges() }.getOrDefault(false)) {
             Timber.tag(TAG).i("DEVICE_SYNC command %s ignored: guest of a Listen Together room", cmd)
+            if (cmd == "take") {
+                pendingTake?.cancel()
+                refuseTake(from)
+            }
             return
         }
         if (cmd == "play" || cmd == "pause" || cmd == "playitem") Timber.tag(TAG).i("START_CAUSE=remote_command cmd=%s", cmd)
@@ -750,7 +773,7 @@ class DeviceSyncEngine(private val service: MusicService) : DeviceSyncHub.Contro
                     // when the other one has really been told to take over; otherwise it keeps playing.
                     if (sent) {
                         Timber.tag(TAG).i("START_CAUSE=handoff_pause")
-                        onMain { service.player.pause() }
+                        giveWayTo(to)
                     } else Timber.tag(TAG).w("DEVICE_SYNC hand-over not sent (no link) — keeps playing here")
                 }
             }
@@ -761,8 +784,22 @@ class DeviceSyncEngine(private val service: MusicService) : DeviceSyncHub.Contro
                 (args["state"] as? JsonObject)?.let { parseNow(it) }
                     ?.takeIf { serverNow() - it.atMs <= TAKE_MAX_AGE_MS }
                     ?.let { play(it) }
-            }
+            } else refuseTake(from)
         }
+    }
+
+    /** Row 2102: who was handed the music that was sounding here, and when: if it answers that it cannot take it, it goes on here. */
+    @Volatile private var gaveAway: Pair<String, Long>? = null
+
+    /** The other device was told to take over: this one stops. */
+    private suspend fun giveWayTo(deviceId: String) = onMain {
+        gaveAway = if (service.player.playWhenReady) deviceId to System.currentTimeMillis() else null
+        service.player.pause()
+    }
+
+    /** Tells [to] its music does not play here (an older app ignores an order it does not know). */
+    private fun refuseTake(to: String) {
+        client.send(buildJsonObject { put("t", "cmd"); put("to", to); put("cmd", CMD_TAKE_NO); put("args", buildJsonObject { }) })
     }
 
     // Owner log 2026-10-30 (tablet): «toqué siguiente y la tablet no cambiaba». At the end of the queue the smart queue takes ~10 s to
@@ -855,6 +892,11 @@ class DeviceSyncEngine(private val service: MusicService) : DeviceSyncHub.Contro
 
     override fun takeOverFrom(deviceId: String) {
         scope.launch {
+            // Row 2102: a guest's player belongs to the room: the other device would stop and nothing would start here.
+            if (runCatching { service.listenTogetherManager.shouldBlockPlaybackChanges() }.getOrDefault(false)) {
+                DeviceSyncHub.notice("Estás de invitado en una sala de Escuchar juntos. Sal de la sala para continuar aquí la música de otro dispositivo.")
+                return@launch
+            }
             // Owner 2026-10-31: after the link between two devices dropped, «Continuar aquí» brought back the OLD queue and played
             // what the other one had before. What we last heard from a device that was PLAYING and then went quiet is not what it
             // plays now: only a state that is still fresh may stand in for an answer that never comes (row 553).
@@ -982,7 +1024,7 @@ class DeviceSyncEngine(private val service: MusicService) : DeviceSyncHub.Contro
             })
             if (sent) {
                 Timber.tag(TAG).i("START_CAUSE=sent_away_pause")
-                onMain { service.player.pause() }
+                giveWayTo(deviceId)
             } else DeviceSyncHub.notice("Sin conexión con la sincronización.")
         }
     }
@@ -1070,6 +1112,8 @@ class DeviceSyncEngine(private val service: MusicService) : DeviceSyncHub.Contro
             put("at", serverNow())
             if (service.playerVolumeInitialized) put("vol", (service.playerVolume.value.coerceIn(0f, 1f) * 1000).toInt())
             put("shuf", p.shuffleModeEnabled)
+            // Row 2102: whether something sounds after these, so songs taken out of the end leave the others' view of it too.
+            put("more", items.size < order.size || timeline.getNextWindowIndex(order.last(), Player.REPEAT_MODE_OFF, shuffled) != androidx.media3.common.C.INDEX_UNSET)
             service.shuffleContextId?.takeIf { it.isNotBlank() }?.let { put("ctx", it) }
         }
     }
@@ -1110,7 +1154,7 @@ class DeviceSyncEngine(private val service: MusicService) : DeviceSyncHub.Contro
         if (!everPlayed && !force) return
         val currentId = ((state["items"] as? JsonArray)?.getOrNull(state.int("index") ?: 0) as? JsonObject)?.str("id").orEmpty()
         // Row 2102: the songs, the shuffle and the volume too: a change of those alone reached the others up to 20 s late.
-        val signature = "$currentId|$playing|${state["shuf"]}|${state["vol"]}|${(state["items"] as? JsonArray)?.map { (it as? JsonObject)?.str("id") }.hashCode()}"
+        val signature = "$currentId|$playing|${state["shuf"]}|${state["more"]}|${state["vol"]}|${(state["items"] as? JsonArray)?.map { (it as? JsonObject)?.str("id") }.hashCode()}"
         val now = System.currentTimeMillis()
         val position = state.long("positionMs") ?: 0L
         val duration = state.long("durationMs") ?: 0L
@@ -1261,5 +1305,9 @@ class DeviceSyncEngine(private val service: MusicService) : DeviceSyncHub.Contro
         /** Row 809: a queue edit sent to the controlled device, and its answer (an older app ignores both). */
         const val CMD_QUEUE = "queue"
         const val CMD_QUEUE_OK = "queue_ok"
+
+        /** Row 2102: the answer to a `take` this device cannot do. */
+        const val CMD_TAKE_NO = "take_no"
+        const val GAVE_AWAY_MS = 10_000L
     }
 }
