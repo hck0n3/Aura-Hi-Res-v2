@@ -131,6 +131,9 @@ fun AuraMusicRequestCard(
     val state by viewModel.state.collectAsState()
     val last by viewModel.last.collectAsState()
     var sheetOpen by rememberSaveable { mutableStateOf(false) }
+    // «Más de este artista» under a result ([MusicRequestRefine]): the artist of the song playing.
+    val playing by playerConnection.mediaMetadata.collectAsState()
+    LaunchedEffect(playing) { viewModel.playingArtist = playing?.artists?.firstOrNull()?.name?.takeIf { it.isNotBlank() } }
 
     // EL RELEVO. En un `LaunchedEffect` y NO en el cuerpo del composable: poner una cola es un efecto,
     // y hacerlo durante la composición se volvería a ejecutar en cada recomposición antes de que
@@ -771,6 +774,24 @@ private fun AuraMusicRequestSheetBody(
             }
         }
 
+        // Owner 2026-12-22: under a result, one tap adjusts it («Más movida», «Más de …») without stopping the song playing.
+        if (last != null) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+            ) {
+                musicRequestRefinements(currentArtist).forEach { refinement ->
+                    val text = refinement.arg?.let { stringResource(refinement.res, it) } ?: stringResource(refinement.res)
+                    AuraChip(text = text, selected = false, onClick = {
+                        ActionLog.tap(ActionId.REQ_SUGGESTION)
+                        send(text)
+                    })
+                }
+            }
+        }
+
         when (state) {
             is MusicRequestUiState.Working -> Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -1013,6 +1034,7 @@ private fun AuraRequestSongRow(
     big: Boolean,
     onClick: () -> Unit,
     trailing: (@Composable () -> Unit)? = null,
+    reason: iad1tya.echo.music.playlistimport.MusicRequestReason? = null,
 ) {
     // Row 897: TV remote — ring on the row, and the ✕ in [trailing] reached by key (it sits inside the row's focus target).
     val tvTrailing = if (trailing != null) rememberTvRowTrailingFocus() else null
@@ -1048,7 +1070,7 @@ private fun AuraRequestSongRow(
                 overflow = AuraDefaultOverflow,
             )
             Text(
-                text = song.artists.firstOrNull()?.name.orEmpty(),
+                text = musicRequestArtistLine(song, reason),
                 style = AuraType.MiniArtist,
                 color = tvMenuRowInk(tvMenuFocus, AuraPalette.OnGroundMuted),
                 maxLines = 1,
@@ -1139,6 +1161,7 @@ private fun AuraMusicRequestOptionOne(
                 AuraRequestSongRow(
                     song = song,
                     big = big,
+                    reason = last.reasons[song.id],
                     onClick = {
                         ActionLog.tap(ActionId.REQ_SONG)
                         // Desde esta canción, con la misma cola y el mismo contexto de la petición.
@@ -1257,6 +1280,7 @@ private fun AuraMusicRequestOptionTwo(
                     AuraRequestSongRow(
                         song = song,
                         big = big,
+                        reason = last.reasons[song.id],
                         onClick = {
                             ActionLog.tap(ActionId.REQ_ALT_SONG)
                             val contextId = contextForAlternate() ?: return@AuraRequestSongRow
@@ -1347,12 +1371,42 @@ internal fun AuraMusicRequestSongRow(
     big: Boolean,
     onClick: () -> Unit,
     trailing: (@Composable () -> Unit)? = null,
-) = AuraRequestSongRow(song = song, big = big, onClick = onClick, trailing = trailing)
+    reason: iad1tya.echo.music.playlistimport.MusicRequestReason? = null,
+) = AuraRequestSongRow(song = song, big = big, onClick = onClick, trailing = trailing, reason = reason)
+
+/**
+ * Owner 2026-12-22 («decir por qué eligió cada canción»): the artist, then why the song is there for this listener
+ * ([iad1tya.echo.music.playlistimport.MusicRequestReason]): «Marc Anthony · Nueva para ti».
+ */
+@Composable
+internal fun musicRequestArtistLine(song: MediaMetadata, reason: iad1tya.echo.music.playlistimport.MusicRequestReason?): String {
+    val artist = song.artists.firstOrNull()?.name.orEmpty()
+    val why = when (reason) {
+        iad1tya.echo.music.playlistimport.MusicRequestReason.PLAYED -> stringResource(R.string.music_request_reason_played)
+        iad1tya.echo.music.playlistimport.MusicRequestReason.KNOWN_ARTIST -> stringResource(R.string.music_request_reason_known_artist)
+        iad1tya.echo.music.playlistimport.MusicRequestReason.NEW_TO_YOU -> stringResource(R.string.music_request_reason_new)
+        null -> return artist
+    }
+    return if (artist.isBlank()) why else "$artist · $why"
+}
 
 internal val AuraMusicRequestCardSpring = REQUEST_CARD_SPRING
 
 /** Una sugerencia: su texto y, si lo lleva, el dato que se mete en él (el artista que suena). */
 internal class MusicRequestSuggestion(val res: Int, val arg: String? = null)
+
+/**
+ * Owner 2026-12-22 («ajustar la lista sin empezar de cero», «cambiar el rumbo con un toque»): the follow-ups offered under a result.
+ * Each one is sent as typed and read with the request on screen ([iad1tya.echo.music.playlistimport.MusicRequestRefine]): the list
+ * changes and the song playing goes on.
+ */
+internal fun musicRequestRefinements(currentArtist: String?): List<MusicRequestSuggestion> = buildList {
+    add(MusicRequestSuggestion(R.string.music_request_refine_upbeat))
+    add(MusicRequestSuggestion(R.string.music_request_refine_calm))
+    add(MusicRequestSuggestion(R.string.music_request_refine_hits))
+    add(MusicRequestSuggestion(R.string.music_request_refine_newer))
+    currentArtist?.let { add(MusicRequestSuggestion(R.string.music_request_refine_artist, it)) }
+}
 
 /**
  * Las sugerencias de la hoja: son descripciones de MOMENTO ("para estudiar", "para el gimnasio") en vez de
@@ -1409,7 +1463,7 @@ internal fun musicRequestChipFixed(
     last: iad1tya.echo.music.viewmodels.LastMusicRequest?,
     working: Boolean,
     field: String,
-): Boolean = !working && last?.fixedFocus == true && (field.isBlank() || field.trim() == last.typed)
+): Boolean = !working && last?.fixedFocus == true && (field.isBlank() || field.trim() == last.typed || field.trim() == last.said)
 
 /**
  * Owner 2026-12-22 («si después de pedir música toco el filtro y lo cambio, la lista tiene que volver a recargarse en base a lo que
@@ -1422,5 +1476,6 @@ internal fun musicRequestRefocus(
     focus: MusicRequestFocus,
     field: String,
 ): String? = last?.takeIf {
-    !working && !it.fixedFocus && it.chip != focus && it.typed.isNotBlank() && (field.isBlank() || field.trim() == it.typed)
+    !working && !it.fixedFocus && it.chip != focus && it.typed.isNotBlank() &&
+        (field.isBlank() || field.trim() == it.typed || field.trim() == it.said)
 }?.typed

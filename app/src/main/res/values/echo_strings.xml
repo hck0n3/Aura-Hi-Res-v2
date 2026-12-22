@@ -1141,6 +1141,14 @@
     <string name="music_request_focus_familiar">Familiar</string>
     <string name="music_request_focus_discover">Discover</string>
     <string name="music_request_suggestion_like_artist">Something like %1$s</string>
+    <string name="music_request_refine_upbeat">More upbeat</string>
+    <string name="music_request_refine_calm">More chill</string>
+    <string name="music_request_refine_hits">More popular</string>
+    <string name="music_request_refine_newer">More recent</string>
+    <string name="music_request_refine_artist">More by %1$s</string>
+    <string name="music_request_reason_played">You have played it</string>
+    <string name="music_request_reason_known_artist">An artist you play</string>
+    <string name="music_request_reason_new">New to you</string>
     <string name="music_request_suggestion_morning">To start the morning</string>
     <string name="music_request_suggestion_afternoon">For the afternoon</string>
     <string name="music_request_suggestion_night">For tonight</string>

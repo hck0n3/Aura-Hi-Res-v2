@@ -359,6 +359,24 @@ internal fun AuraMusicRequestPortadaPage(
                         }, solid = true)
                     }
                 }
+                // Owner 2026-12-22: under a result, one tap adjusts it («Más movida», «Más de …») without stopping the song playing.
+                if (last != null) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = AURA_BITCHORD_GUTTER),
+                    ) {
+                        musicRequestRefinements(currentArtist).forEach { refinement ->
+                            val text = refinement.arg?.let { stringResource(refinement.res, it) } ?: stringResource(refinement.res)
+                            AuraHomeMoodChip(text = text, selected = false, onClick = {
+                                ActionLog.tap(ActionId.REQ_SUGGESTION)
+                                send(text)
+                            }, solid = true)
+                        }
+                    }
+                }
 
                 // The suggestions: the two personal ones first, then six at random (musicRequestSuggestions); one already in
                 // «Pedir de nuevo» is not shown twice.
@@ -985,6 +1003,7 @@ private fun AuraRequestPortadaOptionOne(
                     AuraMusicRequestSongRow(
                         song = song,
                         big = big,
+                        reason = last.reasons[song.id],
                         onClick = {
                             ActionLog.tap(ActionId.REQ_SONG)
                             playerConnection?.playQueue(
@@ -1111,6 +1130,7 @@ private fun AuraRequestPortadaOptionTwo(
                         AuraMusicRequestSongRow(
                             song = song,
                             big = big,
+                            reason = last.reasons[song.id],
                             onClick = {
                                 ActionLog.tap(ActionId.REQ_ALT_SONG)
                                 val contextId = contextForAlternate() ?: return@AuraMusicRequestSongRow
