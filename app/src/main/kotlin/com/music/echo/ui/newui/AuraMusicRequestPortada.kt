@@ -142,8 +142,18 @@ internal fun AuraMusicRequestPortadaPage(
         ?: androidx.compose.ui.text.input.TextFieldValue(prompt, androidx.compose.ui.text.TextRange(prompt.length))
     // The text up to the last picked name: the context typed after it is not searched as a name ([MusicRequestTypeAhead]).
     var typeAheadPicked by rememberSaveable { mutableStateOf("") }
-    var mode by rememberSaveable { mutableStateOf(MusicRequestFocus.All) }
+    var mode by rememberSaveable { mutableStateOf(last?.chip ?: MusicRequestFocus.All) }
     val working = state is MusicRequestUiState.Working
+    // A filter changed while it searches is asked once the search ends (the sheet's rule).
+    var refocusAfter by remember { mutableStateOf(false) }
+    LaunchedEffect(working) {
+        if (!working && refocusAfter) {
+            refocusAfter = false
+            // «Cancelar» ends the search with nothing (Idle): nothing is asked again.
+            if (state is MusicRequestUiState.Idle) return@LaunchedEffect
+            musicRequestRefocus(last, false, mode, prompt)?.let { typed -> onRequest(typed, provider, apiKey, baseUrl, model, mode) }
+        }
+    }
     val focus = remember { FocusRequester() }
     // The keyboard ready on opening, as the sheet; down again once a result shows.
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
@@ -338,7 +348,11 @@ internal fun AuraMusicRequestPortadaPage(
                         .selectableGroup(),
                 ) {
                     focusOptions.forEach { (option, label) ->
-                        AuraHomeMoodChip(text = stringResource(label), selected = mode == option, onClick = { mode = option }, solid = true)
+                        AuraHomeMoodChip(text = stringResource(label), selected = mode == option, onClick = {
+                            if (!musicRequestChipFixed(last, working, prompt)) mode = option
+                            if (working) refocusAfter = true
+                            musicRequestRefocus(last, working, option, prompt)?.let { typed -> onRequest(typed, provider, apiKey, baseUrl, model, option) }
+                        }, solid = true)
                     }
                 }
 

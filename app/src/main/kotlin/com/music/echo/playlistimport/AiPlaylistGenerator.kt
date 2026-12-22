@@ -9,6 +9,7 @@ import iad1tya.echo.music.api.AiPlaylistConstraints
 import iad1tya.echo.music.api.AiPlaylistService
 import iad1tya.echo.music.api.TrackQuery
 import iad1tya.echo.music.db.MusicDatabase
+import iad1tya.echo.music.extensions.metadata
 import iad1tya.echo.music.db.entities.PlaylistEntity
 import iad1tya.echo.music.db.entities.PlaylistSongMap
 import iad1tya.echo.music.models.MediaMetadata
@@ -157,6 +158,9 @@ object AiPlaylistGenerator {
 
     /** Row 435: how long the per-song year check may spend asking YouTube Music for album years. */
     internal const val ERA_LOOKUP_BUDGET_MS = 6_000L
+
+    /** Owner 2026-12-22: how long the artist's catalogue or the radio behind a filter or the second option may take. */
+    internal const val ALTERNATE_SOURCE_BUDGET_MS = 6_000L
 
     /** Doce horas. La taxonomía de estados de ánimo y géneros cambia como mucho cada varios meses. */
     internal const val MOODS_TTL_MS = 12 * 60 * 60 * 1000L
@@ -360,6 +364,100 @@ object AiPlaylistGenerator {
             System.currentTimeMillis() - startedAt,
         )
         return produced
+    }
+
+    /**
+     * Owner 2026-12-22 — the songs of the ONE artist a request named, from their own catalogue ([requestArtistCatalogue]), with the
+     * same exits as every route here: no instrumentals unless asked, the live preference, «No me gusta». Empty when YouTube gave
+     * nothing. Network: call off the main thread.
+     */
+    suspend fun lockedArtistSongs(
+        database: MusicDatabase,
+        context: android.content.Context?,
+        prompt: String,
+        lock: RequestArtistTargets.Lock,
+    ): List<MediaMetadata> {
+        val intent = MusicRequestIntent.parse(MusicRequestLive.searchPrompt(prompt))
+        // The catalogue carries no release year and comes in YouTube's order: years or «lo más nuevo» cannot be proven on it.
+        if (intent.eraRange != null || intent.year != null || intent.era == MusicRequestIntent.Era.NEW) return emptyList()
+        val songs = withTimeoutOrNull(ALTERNATE_SOURCE_BUDGET_MS) { iad1tya.echo.music.playback.requestArtistCatalogue(lock) }
+            .orEmpty()
+            .mapNotNull { it.metadata }
+            .filterNot { mm ->
+                MusicRequestIntent.mentionsExcluded(intent, (listOfNotNull(mm.title, mm.album?.title) + mm.artists.map { it.name }).joinToString(" "))
+            }
+            // What this request served in the last minutes goes last: another filter or the second option brings other songs first.
+            .sortedBy { MusicRequestRecents.isRecent(it.id) }
+        return finished(database, context, prompt, songs)
+    }
+
+    /**
+     * Owner 2026-12-22 («que tenga la capacidad de darme las dos opciones siempre») — the last source of the second option, when
+     * two passes of the request brought nothing new: the catalogue of the artist it is locked to, else the radio of [seeds] (songs
+     * of the first list). From a radio only the songs PROVEN to fit what was asked stay when it names something checkable (style,
+     * faith by the artist's iTunes genre, language, an exclusion); a request for years never uses the radio, whose songs carry no
+     * year: a radio of Christian songs never brings a secular one in.
+     */
+    suspend fun alternateFallback(
+        database: MusicDatabase,
+        context: android.content.Context?,
+        prompt: String,
+        lock: RequestArtistTargets.Lock?,
+        seeds: List<MediaMetadata>,
+    ): List<MediaMetadata> {
+        if (lock != null) return lockedArtistSongs(database, context, prompt, lock)
+        val intent = MusicRequestIntent.parse(MusicRequestLive.searchPrompt(prompt))
+        // A radio item carries no release year: the years asked for cannot be proven on it.
+        if (intent.eraRange != null || intent.year != null) return emptyList()
+        val found = ArrayList<MediaMetadata>()
+        withTimeoutOrNull(ALTERNATE_SOURCE_BUDGET_MS) {
+            for (seed in seeds) {
+                YouTube.next(WatchEndpoint(videoId = seed.id, playlistId = "RDAMVM${seed.id}")).getOrNull()?.items.orEmpty()
+                    .filter { it.id != seed.id }
+                    .forEach { found += it.toMediaMetadata() }
+            }
+        }
+        val radio = found.distinctBy { it.id }
+        if (radio.isEmpty()) return emptyList()
+        val checked = if (!intent.checkable) {
+            radio
+        } else {
+            if (context == null) return emptyList()
+            val k = MusicRequestStyleGate.learn(context, radio.mapNotNull { it.artists.firstOrNull()?.name }, GATE_WAIT_MS)
+            val o = MusicRequestStyleGate.judge(
+                intent,
+                radio.map { mm -> MusicRequestStyleGate.Cand(mm.id, mm.title, mm.album?.title, mm.artists.map { it.name }) },
+                verified = emptySet(),
+                protectedIds = emptySet(),
+                k = k,
+                minMatches = 1,
+                popularity = MusicRequestStyleGate.Popularity.KNOWN_LOW_ONLY,
+            )
+            MusicRequestStyleGate.log("alternate", intent, o)
+            // The gate does not judge faith (its target is inactive without a style or a language): a Christian request keeps
+            // only the artists iTunes files as Christian.
+            radio.filter { mm ->
+                mm.id in o.confirmedIds && (
+                    !intent.christian ||
+                        iad1tya.echo.music.reco.GenreLane.lookupGenre(k.genres, mm.artists.firstOrNull()?.name)
+                            ?.let { iad1tya.echo.music.reco.GenreLane.isChristianGenre(it) } == true
+                    )
+            }
+        }
+        return finished(database, context, prompt, checked)
+    }
+
+    /** The exits every route of «Pedir música» passes ([produceAsked]): instrumentals, the live preference, «No me gusta». */
+    private suspend fun finished(
+        database: MusicDatabase,
+        context: android.content.Context?,
+        prompt: String,
+        songs: List<MediaMetadata>,
+    ): List<MediaMetadata> {
+        if (songs.isEmpty()) return songs
+        val kept = MusicRequestLive.apply(MusicRequestLive.preference(prompt), MusicRequestInstrumental.filter(prompt, songs))
+        if (kept.isEmpty()) return kept
+        return withoutDisliked(Produced(name = prompt, songs = kept, fromAi = false), database, context)?.songs.orEmpty()
     }
 
     /**

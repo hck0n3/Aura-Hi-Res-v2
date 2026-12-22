@@ -49,19 +49,48 @@ object MusicRequestFocusFilter {
         songs: List<MediaMetadata>,
         isFamiliar: (MediaMetadata) -> Boolean,
         isPlayed: (MediaMetadata) -> Boolean,
+        /**
+         * Owner 2026-12-22 («David meece» + «Descubrir» gave the same list): every song of a request for ONE artist is of that
+         * artist, so «an artist you know» says nothing. Then the filter reads the SONG: «Conocido» = the ones you have played,
+         * «Descubrir» = the ones you never played.
+         */
+        oneArtist: Boolean = false,
         familiarity: (MediaMetadata) -> Double = { 0.0 },
     ): FocusResult = when (focus) {
         MusicRequestFocus.All -> FocusResult(songs, relaxed = false)
         MusicRequestFocus.Familiar -> {
-            val known = songs.filter(isFamiliar).sortedByDescending(familiarity)
+            val known = songs.filter { fits(focus, it, isFamiliar, isPlayed, oneArtist) }.sortedByDescending(familiarity)
             if (known.isEmpty()) FocusResult(songs, relaxed = true)
             else FocusResult(known, relaxed = known.size < MIN_STRICT)
         }
         MusicRequestFocus.Discover -> {
-            val fresh = songs.filter { !isPlayed(it) && !isFamiliar(it) }
+            val fresh = songs.filter { fits(focus, it, isFamiliar, isPlayed, oneArtist) }
             if (fresh.isEmpty()) FocusResult(songs, relaxed = true)
             else FocusResult(fresh, relaxed = fresh.size < MIN_STRICT)
         }
+    }
+
+    /** Whether [song] itself is what [focus] asks for (what [select] keeps before it relaxes). */
+    fun fits(
+        focus: MusicRequestFocus,
+        song: MediaMetadata,
+        isFamiliar: (MediaMetadata) -> Boolean,
+        isPlayed: (MediaMetadata) -> Boolean,
+        oneArtist: Boolean,
+    ): Boolean = when (focus) {
+        MusicRequestFocus.All -> true
+        MusicRequestFocus.Familiar -> if (oneArtist) isPlayed(song) else isFamiliar(song)
+        MusicRequestFocus.Discover -> !isPlayed(song) && (oneArtist || !isFamiliar(song))
+    }
+
+    /**
+     * Owner 2026-12-22 («las dos opciones… distintas»): the songs of [more] that are not already in [base], neither by id nor as the
+     * same song under another id ([songKey]), nor twice among themselves. Order kept.
+     */
+    fun distinctFrom(base: List<MediaMetadata>, more: List<MediaMetadata>): List<MediaMetadata> {
+        val ids = base.mapTo(HashSet()) { it.id }
+        val keys = base.mapTo(HashSet()) { songKey(it) }
+        return more.filter { ids.add(it.id) && keys.add(songKey(it)) }
     }
 
     /**

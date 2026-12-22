@@ -86,9 +86,19 @@ constructor(
         val familiarity: (MediaMetadata) -> Double,
         val total: Int,
         val discoverSeed: String?,
+        /** Owner 2026-12-22: the request is for ONE artist (the filter reads the songs; the artist's catalogue is the last source). */
+        val oneArtist: Boolean = false,
     )
 
     private var alternateArgs: AlternateArgs? = null
+
+    /** Owner 2026-12-22: the song that kept playing at the head of a request's queue when the filter changed (context id to song). */
+    @Volatile private var keptAtHead: Pair<String, MediaMetadata>? = null
+
+    /** The caller kept [song] playing at the head of the queue of [contextId]: the background fill never adds it again. */
+    fun keptAtHead(contextId: String, song: MediaMetadata) {
+        keptAtHead = contextId to song
+    }
     private var alternateAttempts = 0
 
     /**
@@ -152,12 +162,24 @@ constructor(
                 } catch (e: Exception) {
                     null
                 }
-                val have = songs.mapTo(HashSet()) { it.id }
-                val more = produced?.songs.orEmpty()
-                    .filter { it.id !in visibleIds && it.id !in have }
-                    .let { MusicRequestFocusFilter.select(args.focus, it, args.isFamiliar, args.isPlayed, args.familiarity).songs }
+                val visible = _last.value?.takeIf { it.contextId == args.contextId }?.songs.orEmpty()
+                val more = MusicRequestFocusFilter.distinctFrom(visible + songs, produced?.songs.orEmpty().filter { it.id !in visibleIds })
+                    .let { MusicRequestFocusFilter.select(args.focus, it, args.isFamiliar, args.isPlayed, args.oneArtist, args.familiarity).songs }
                 songs = (songs + more).distinctBy { it.id }.take(wanted)
                 if (songs.size >= goodEnough) break
+            }
+            // Owner 2026-12-22 («que tenga la capacidad de darme las dos opciones siempre»): a narrow request (one artist, a small
+            // style) gave the same songs again on both passes, all already in the first list, and the card said there was no other
+            // option. Then the artist's own catalogue, or the radio of the first list's songs checked against the request, fills it.
+            if (songs.size < goodEnough) {
+                val visible = _last.value?.takeIf { it.contextId == args.contextId }?.songs.orEmpty()
+                val lock = iad1tya.echo.music.playlistimport.RequestArtistTargets.get(args.contextId)
+                val extra = runCatching {
+                    AiPlaylistGenerator.alternateFallback(database, context, args.prompt, lock, visible.take(ALTERNATE_RADIO_SEEDS))
+                }.getOrNull().orEmpty()
+                val more = MusicRequestFocusFilter.distinctFrom(visible + songs, extra)
+                    .let { MusicRequestFocusFilter.select(args.focus, it, args.isFamiliar, args.isPlayed, args.oneArtist, args.familiarity).songs }
+                songs = (songs + more).distinctBy { it.id }.take(wanted)
             }
             timber.log.Timber.i("MUSIC_REQUEST alternate pass result=%d wanted=%d attempt=%d", songs.size, wanted, alternateAttempts)
             _last.update { l ->
@@ -287,6 +309,9 @@ constructor(
     /** Row 512: how many times the card may ask again after an empty answer. */
     private val MAX_ALTERNATE_ATTEMPTS = 3
 
+    /** Owner 2026-12-22: the first-list songs whose radio is the last source of the second option. */
+    private val ALTERNATE_RADIO_SEEDS = 3
+
     fun request(
         typed: String,
         provider: String,
@@ -297,12 +322,17 @@ constructor(
     ) {
         if (job?.isActive == true) return
         if (typed.isBlank()) return
+        // Owner 2026-12-22: «si cambio el filtro, la lista tiene que volver a recargarse». The same request with another filter
+        // keeps the song that is playing (the caller does not pause it, and the new list follows it).
+        val replaces = _last.value?.takeIf { it.typed == typed.trim() && it.chip != focus }?.contextId
+        val chip = focus
         // Owner 2026-12-18: «q», «pa», «una hora», «este año» read as words and numbers by every reader below.
         val prompt = iad1tya.echo.music.playlistimport.MusicRequestWords.normalize(typed)
         job = viewModelScope.launch(Dispatchers.IO) {
-            _state.value = MusicRequestUiState.Working(0, 0)
+            _state.value = MusicRequestUiState.Working(0, 0, replaces = replaces)
             // «Algo diferente / que no haya escuchado» IS the Discover filter and «lo que más escucho» is none, whatever the chip says.
-            val focus = when (iad1tya.echo.music.playlistimport.MusicRequestPersonal.parse(prompt)) {
+            val personal = iad1tya.echo.music.playlistimport.MusicRequestPersonal.parse(prompt)
+            val focus = when (personal) {
                 iad1tya.echo.music.playlistimport.MusicRequestPersonal.Kind.DISCOVER -> MusicRequestFocus.Discover
                 iad1tya.echo.music.playlistimport.MusicRequestPersonal.Kind.MOST_PLAYED -> MusicRequestFocus.All
                 null -> focus
@@ -340,8 +370,9 @@ constructor(
             val playedIds: Set<String> = if (focus == MusicRequestFocus.All) emptySet() else {
                 runCatching { database.recentPlayedSongIds(PLAYED_IDS_LIMIT).toHashSet() }.getOrDefault(emptySet())
             }
-            // Y por título+artista: la misma canción llega con ids distintos (pista de álbum, vídeo oficial…).
-            val playedKeys: Set<String> = if (focus != MusicRequestFocus.Discover) emptySet() else {
+            // Y por título+artista: la misma canción llega con ids distintos (pista de álbum, vídeo oficial…). «Conocido» de UN artista
+            // también lo lee (owner 2026-12-22: lo conocido de ese artista es lo que ya has escuchado de él).
+            val playedKeys: Set<String> = if (focus == MusicRequestFocus.All) emptySet() else {
                 runCatching {
                     database.recentPlayedTitleArtists(PLAYED_IDS_LIMIT)
                         .mapTo(HashSet()) { iad1tya.echo.music.playback.NoRepeatKey.of(it.title, it.artist) }
@@ -371,7 +402,7 @@ constructor(
                 baseUrl = baseUrl,
                 model = model,
                 onResolveProgress = { done, total ->
-                    _state.value = MusicRequestUiState.Working(done, total)
+                    _state.value = MusicRequestUiState.Working(done, total, replaces = replaces)
                 },
                 taste = taste,
             )
@@ -381,8 +412,24 @@ constructor(
             }
             // Con filtro se pidieron el doble de candidatos: se aplica y se deja el primer lote del tamaño de
             // siempre (nunca vacío: ver MusicRequestFocusFilter).
-            val selected = MusicRequestFocusFilter.select(focus, produced.songs, isFamiliar, isPlayed, familiarity)
+            // Owner 2026-12-22 («David meece» + «Descubrir» gave the same list: every song was of an artist he knows, so the filter let
+            // all of them through as «relaxed»). With ONE artist the filter reads the songs ([MusicRequestFocusFilter.select]
+            // oneArtist), and when the search brought too few that fit, the artist's own catalogue is asked for more.
+            val oneArtist = produced.lockedArtist != null
+            var pool = produced.songs
+            var selected = MusicRequestFocusFilter.select(focus, pool, isFamiliar, isPlayed, oneArtist, familiarity)
+            if (oneArtist && focus != MusicRequestFocus.All && (selected.relaxed || selected.songs.size < firstBatchCount)) {
+                val more = AiPlaylistGenerator.lockedArtistSongs(
+                    database, context, prompt, iad1tya.echo.music.playlistimport.RequestArtistTargets.Lock(produced.lockedArtist!!, produced.lockedArtistId),
+                ).let { MusicRequestFocusFilter.distinctFrom(pool, it) }
+                if (more.isNotEmpty()) {
+                    pool = pool + more
+                    selected = MusicRequestFocusFilter.select(focus, pool, isFamiliar, isPlayed, oneArtist, familiarity)
+                }
+            }
             val firstSongs = selected.songs.take(minOf(firstBatchCount, requestedTotal))
+            // The artist's catalogue is not marked by the search: the next filter or the second option starts after these.
+            if (oneArtist) iad1tya.echo.music.playlistimport.MusicRequestRecents.markServed(firstSongs.map { it.id })
             MusicRequestHistory.record(typed)
             // Un id propio de ESTE pedido: la cola no lleva contextId todavía (nunca lo necesitó,
             // era una lista suelta), y ahora hace falta para que el relleno de abajo sepa que sigue
@@ -421,11 +468,11 @@ constructor(
             val fillWillRun = firstSongs.size < requestedTotal && !closedKaraoke
             alternateArgs = AlternateArgs(
                 contextId, prompt, provider, apiKey, baseUrl, model, focus, taste,
-                isFamiliar, isPlayed, familiarity, requestedTotal, produced.discoverSeed,
+                isFamiliar, isPlayed, familiarity, requestedTotal, produced.discoverSeed, oneArtist,
             )
             _last.value = LastMusicRequest(
                 produced.name, firstSongs, contextId, fillRunning = fillWillRun,
-                focus = focus, focusRelaxed = selected.relaxed,
+                focus = focus, focusRelaxed = selected.relaxed, typed = typed.trim(), chip = chip, fixedFocus = personal != null,
                 understood = iad1tya.echo.music.playlistimport.MusicRequestUnderstood.of(
                     iad1tya.echo.music.playlistimport.MusicRequestIntent.parse(
                         iad1tya.echo.music.playlistimport.MusicRequestLive.searchPrompt(prompt),
@@ -435,7 +482,7 @@ constructor(
                     count = intent.count?.let { requestedTotal },
                 ).takeUnless { it.isEmpty },
             )
-            _state.value = MusicRequestUiState.Ready(produced.name, firstSongs, contextId)
+            _state.value = MusicRequestUiState.Ready(produced.name, firstSongs, contextId, replaces = replaces)
 
             // EL RELLENO EN SEGUNDO PLANO (dueño, 2026-09-22: "que siempre reproduzca de inmediato y
             // en segundo plano agregue 25 canciones"). Lanzado APARTE de `job`, a propósito: `job` es
@@ -450,7 +497,7 @@ constructor(
                     try {
                         fillInBackground(
                             contextId, prompt, requestedTotal, provider, apiKey, baseUrl, model, taste, firstSongs,
-                            focus, isFamiliar, isPlayed, familiarity, produced.discoverSeed,
+                            focus, isFamiliar, isPlayed, familiarity, produced.discoverSeed, oneArtist,
                         )
                     } finally {
                         _last.update { current ->
@@ -483,6 +530,7 @@ constructor(
         isPlayed: (MediaMetadata) -> Boolean,
         familiarity: (MediaMetadata) -> Double,
         discoverSeed: String?,
+        oneArtist: Boolean,
     ) {
         val fuller = runCatching {
             AiPlaylistGenerator.produce(
@@ -501,12 +549,26 @@ constructor(
                 discoverSeed = discoverSeed,
             )
         }.getOrNull()
-        if (fuller == null || fuller.songs.isEmpty()) return
+        // Owner 2026-12-22: with ONE artist and a filter, the rest of the queue keeps the filter too: what the search adds is
+        // topped up from the artist's catalogue, and a song that does not fit never comes in through «relaxed».
+        val strict = oneArtist && focus != MusicRequestFocus.All
+        if (!strict && (fuller == null || fuller.songs.isEmpty())) return
         val already = alreadyPlaying.mapTo(HashSet()) { it.id }
+        val kept = keptAtHead?.takeIf { it.first == contextId }?.second
+        var pool = MusicRequestFocusFilter.distinctFrom(alreadyPlaying + listOfNotNull(kept), fuller?.songs.orEmpty().filter { it.id !in already })
+        val lock = iad1tya.echo.music.playlistimport.RequestArtistTargets.get(contextId)
+        if (strict && lock != null) {
+            pool = pool + MusicRequestFocusFilter.distinctFrom(
+                alreadyPlaying + listOfNotNull(kept) + pool,
+                AiPlaylistGenerator.lockedArtistSongs(database, context, prompt, lock),
+            )
+        }
         val extra = MusicRequestFocusFilter
-            .select(focus, fuller.songs.filter { it.id !in already }, isFamiliar, isPlayed, familiarity)
+            .select(focus, pool, isFamiliar, isPlayed, oneArtist, familiarity)
             .songs
+            .filter { !strict || MusicRequestFocusFilter.fits(focus, it, isFamiliar, isPlayed, oneArtist) }
             .take((target - alreadyPlaying.size).coerceAtLeast(1))
+        if (strict) iad1tya.echo.music.playlistimport.MusicRequestRecents.markServed(extra.map { it.id })
         if (extra.isNotEmpty()) {
             _last.update { current ->
                 current?.takeIf { it.contextId == contextId }?.copy(songs = current.songs + extra) ?: current
@@ -542,6 +604,11 @@ data class LastMusicRequest(
     val alternate: AlternateOption = AlternateOption.NotAsked,
     /** Owner 2026-12-18: what the request was understood as, said in one line under the list (null: nothing to say). */
     val understood: iad1tya.echo.music.playlistimport.MusicRequestUnderstood? = null,
+    /** Owner 2026-12-22: what was typed, to ask it again when the filter changes ([musicRequestRefocus]). */
+    val typed: String = "",
+    /** The filter chip it was asked with, and whether the words themselves fixed the filter («algo diferente», «lo que más escucho»). */
+    val chip: MusicRequestFocus = MusicRequestFocus.All,
+    val fixedFocus: Boolean = false,
 )
 
 /**
@@ -563,15 +630,28 @@ sealed interface MusicRequestUiState {
     data object Idle : MusicRequestUiState
 
     /** Buscando. [total] es 0 mientras todavía no se sabe cuántas hay que resolver. */
-    data class Working(val done: Int, val total: Int) : MusicRequestUiState
+    data class Working(
+        val done: Int,
+        val total: Int,
+        /** Owner 2026-12-22: the same request with another filter — the context of the list it replaces (null: a new request). */
+        val replaces: String? = null,
+    ) : MusicRequestUiState
 
     /**
      * Listo para sonar. El llamante pone la cola con [contextId] y llama a `reset()`; ese mismo id es
      * el que trae [MusicRequestViewModel.extend] cuando llega el relleno en segundo plano, para saber
      * a qué cola sumarlo.
      */
-    data class Ready(val title: String, val songs: List<MediaMetadata>, val contextId: String) :
-        MusicRequestUiState
+    data class Ready(
+        val title: String,
+        val songs: List<MediaMetadata>,
+        val contextId: String,
+        /**
+         * Owner 2026-12-22: the same request with another filter — the context of the list it replaces. When that list is still
+         * the queue, the song playing goes on and the new list follows it.
+         */
+        val replaces: String? = null,
+    ) : MusicRequestUiState
 
     /**
      * No se encontró nada. **Un estado propio y no un `Error`**: aquí no hay nada roto que explicar —

@@ -60,7 +60,7 @@ class MusicRequestCardGuardTest {
         // Row 512: still one search per request while the answer is good; only an EMPTY answer may be asked again (3 times at most).
         assertTrue("una sola vez por petición", load.contains("current.alternate != AlternateOption.NotAsked && !retry"))
         assertTrue("una respuesta vacía se puede reintentar", load.contains("current.alternate == AlternateOption.Empty && alternateAttempts < MAX_ALTERNATE_ATTEMPTS"))
-        assertTrue("sin las canciones de la primera", load.contains(".filter { it.id !in visibleIds && it.id !in have }"))
+        assertTrue("sin las canciones de la primera", load.contains("MusicRequestFocusFilter.distinctFrom(visible + songs, produced?.songs.orEmpty().filter { it.id !in visibleIds })"))
         assertTrue("segunda pasada con la memoria de lo servido liberada", load.contains("MusicRequestRecents.releaseExcept(visibleIds)"))
         assertTrue("con el mismo filtro Conocido/Descubrir", load.contains("MusicRequestFocusFilter.select(args.focus"))
         assertTrue(vm.substringAfter("fun contextForAlternate()").substringBefore("fun saveAlternateAsPlaylist()").contains("RequestStyleTargets.put(altId"))
@@ -190,7 +190,7 @@ class MusicRequestCardGuardTest {
         assertTrue(content.contains("if (pageFocused && !it.hasFocus) focusLost++"))
         assertTrue(content.contains("LaunchedEffect(focusLost) { if (focusLost > 0) toMic() }"))
         // Mode and suggestions are TV chips; the suggestions wrap instead of being cut.
-        assertTrue(content.contains("TvChip(text = stringResource(label), selected = mode == option, onClick = { mode = option })"))
+        assertTrue(content.contains("TvChip(text = stringResource(label), selected = mode == option, onClick = {\n                            if (!iad1tya.echo.music.ui.newui.musicRequestChipFixed(last, working, prompt)) mode = option\n                            if (working) refocusAfter = true\n                            iad1tya.echo.music.ui.newui.musicRequestRefocus(last, working, option, prompt)"))
         assertTrue(content.contains("FlowRow(") && !content.contains("horizontalScroll("))
         // The other option, one OK away, asked for only once it is shown (row 436); the same dictation (rows 423, 611).
         assertTrue(content.contains("LaunchedEffect(page, contextId) { if (page == 1 && contextId != null) onNeedAlternate() }"))

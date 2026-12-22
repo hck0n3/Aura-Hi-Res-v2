@@ -65,10 +65,12 @@ import iad1tya.echo.music.constants.AiProviderKey
 import iad1tya.echo.music.constants.OpenRouterApiKey
 import iad1tya.echo.music.constants.OpenRouterBaseUrlKey
 import iad1tya.echo.music.constants.OpenRouterModelKey
+import iad1tya.echo.music.extensions.metadata
 import iad1tya.echo.music.extensions.toMediaItem
 import iad1tya.echo.music.models.MediaMetadata
 import iad1tya.echo.music.playback.queues.ListQueue
 import iad1tya.echo.music.playlistimport.MusicRequestFocus
+import iad1tya.echo.music.playlistimport.MusicRequestFocusFilter
 import iad1tya.echo.music.playlistimport.MusicRequestHistory
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
@@ -139,8 +141,11 @@ fun AuraMusicRequestCard(
     // fallida) se devuelve lo que sonaba. Es una pausa del usuario (USER_REQUEST): nada la reanuda por su cuenta.
     var pausedForRequest by remember { mutableStateOf(false) }
     val searching = state is MusicRequestUiState.Working
+    // Owner 2026-12-22: the same request with another filter does not stop what is playing (the new list follows it).
+    // Only while that request's list is still the queue: a song the user put on afterwards is paused as for any request.
+    val keepCurrent = (state as? MusicRequestUiState.Working)?.replaces?.let { it == playerConnection.service.currentQueue.contextId } == true
     LaunchedEffect(searching) {
-        if (searching) {
+        if (searching && !keepCurrent) {
             // Se queda pausada MIENTRAS dure la búsqueda: si algo la reanuda (el reconocimiento de voz suelta el foco de
             // audio al terminar de dictar y el reproductor lo recupera solo — dueño, 2026-10-19: «una vez terminado de
             // dictar no tiene que reanudar la canción anterior»), se vuelve a pausar en el acto.
@@ -160,10 +165,19 @@ fun AuraMusicRequestCard(
     val ready = state as? MusicRequestUiState.Ready
     LaunchedEffect(ready) {
         val result = ready ?: return@LaunchedEffect
+        // Owner 2026-12-22 («si cambio el filtro, la lista tiene que volver a recargarse»): the song playing goes on from where it is
+        // and the list of the new filter follows it, in a queue of the new request.
+        val current = playerConnection.player.currentMediaItem
+            ?.takeIf { result.replaces != null && result.replaces == playerConnection.service.currentQueue.contextId }
+        val following = current?.metadata?.let { kept ->
+            viewModel.keptAtHead(result.contextId, kept)
+            MusicRequestFocusFilter.distinctFrom(listOf(kept), result.songs)
+        } ?: result.songs.filter { it.id != current?.mediaId }
         playerConnection.playQueue(
             ListQueue(
                 title = result.title,
-                items = result.songs.map { it.toMediaItem() },
+                items = listOfNotNull(current) + following.map { it.toMediaItem() },
+                position = if (current != null) playerConnection.player.currentPosition else 0L,
                 contextId = result.contextId,
             ),
         )
@@ -385,8 +399,18 @@ private fun AuraMusicRequestSheetBody(
         ?: androidx.compose.ui.text.input.TextFieldValue(prompt, androidx.compose.ui.text.TextRange(prompt.length))
     var typeAheadPicked by rememberSaveable { mutableStateOf("") }
     // «Todo / Conocido / Descubrir» — se recuerda mientras la hoja vive.
-    var mode by rememberSaveable { mutableStateOf(MusicRequestFocus.All) }
+    var mode by rememberSaveable { mutableStateOf(last?.chip ?: MusicRequestFocus.All) }
     val working = state is MusicRequestUiState.Working
+    // A filter changed while it searches is asked once the search ends.
+    var refocusAfter by remember { mutableStateOf(false) }
+    LaunchedEffect(working) {
+        if (!working && refocusAfter) {
+            refocusAfter = false
+            // «Cancelar» ends the search with nothing (Idle): nothing is asked again.
+            if (state is MusicRequestUiState.Idle) return@LaunchedEffect
+            musicRequestRefocus(last, false, mode, prompt)?.let { typed -> onRequest(typed, provider, apiKey, baseUrl, model, mode) }
+        }
+    }
     val focus = remember { FocusRequester() }
 
     // El teclado listo al abrir: la hoja existe para escribir, y obligar a un toque más en el campo
@@ -619,7 +643,11 @@ private fun AuraMusicRequestSheetBody(
         AuraGlassSegmented(
             labels = focusOptions.map { (_, label) -> stringResource(label) },
             selected = focusOptions.indexOfFirst { it.first == mode }.coerceAtLeast(0),
-            onSelect = { mode = focusOptions[it].first },
+            onSelect = {
+                if (!musicRequestChipFixed(last, working, prompt)) mode = focusOptions[it].first
+                if (working) refocusAfter = true
+                musicRequestRefocus(last, working, mode, prompt)?.let { typed -> onRequest(typed, provider, apiKey, baseUrl, model, mode) }
+            },
         )
 
         // HISTORIAL / "OTRA TANDA" (ronda 6, dueño): repetir la última petición sin reescribirla es
@@ -1369,3 +1397,24 @@ private const val MUSIC_REQUEST_BODY_MAX_HEIGHT_FRACTION = 0.9f
 // Row 611 (owner 2026-10-31: «el micrófono de Pedir música es lento»): the request was sent 2.5 s after the LAST word. 1.6 s still rides over a
 // breath between phrases (the recognizer is restarted at every pause, see DICTATION_RESTART_DELAY_MS) and «Listo» sends at once.
 internal const val MUSIC_REQUEST_DICTATION_SETTLE_MS = 1_600L
+
+/** Owner 2026-12-22: the words of the request shown fixed its filter («algo diferente»), so a chip does not move over it. */
+internal fun musicRequestChipFixed(
+    last: iad1tya.echo.music.viewmodels.LastMusicRequest?,
+    working: Boolean,
+    field: String,
+): Boolean = !working && last?.fixedFocus == true && (field.isBlank() || field.trim() == last.typed)
+
+/**
+ * Owner 2026-12-22 («si después de pedir música toco el filtro y lo cambio, la lista tiene que volver a recargarse en base a lo que
+ * cambié»): the text to ask again when the filter changes under a result asked with another one, or null: no result, a search under
+ * way (the caller asks once it ends), the same filter, words that fix the filter themselves, or another request being typed in [field].
+ */
+internal fun musicRequestRefocus(
+    last: iad1tya.echo.music.viewmodels.LastMusicRequest?,
+    working: Boolean,
+    focus: MusicRequestFocus,
+    field: String,
+): String? = last?.takeIf {
+    !working && !it.fixedFocus && it.chip != focus && it.typed.isNotBlank() && (field.isBlank() || field.trim() == it.typed)
+}?.typed

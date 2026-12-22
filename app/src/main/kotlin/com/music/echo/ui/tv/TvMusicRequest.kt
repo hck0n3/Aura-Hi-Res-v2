@@ -280,8 +280,19 @@ private fun TvMusicRequestContent(
     val playerConnection = LocalPlayerConnection.current
 
     var prompt by rememberSaveable { mutableStateOf("") }
-    var mode by rememberSaveable { mutableStateOf(MusicRequestFocus.All) }
+    var mode by rememberSaveable { mutableStateOf(last?.chip ?: MusicRequestFocus.All) }
     val working = state is MusicRequestUiState.Working
+    // A filter changed while it searches is asked once the search ends (the sheet's rule).
+    var refocusAfter by remember { mutableStateOf(false) }
+    LaunchedEffect(working) {
+        if (!working && refocusAfter) {
+            refocusAfter = false
+            // «Cancelar» ends the search with nothing (Idle): nothing is asked again.
+            if (state is MusicRequestUiState.Idle) return@LaunchedEffect
+            iad1tya.echo.music.ui.newui.musicRequestRefocus(last, false, mode, prompt)
+                ?.let { typed -> onRequest(typed, provider, apiKey, baseUrl, model, mode) }
+        }
+    }
     val fieldFocus = remember { FocusRequester() }
     val micFocus = remember { FocusRequester() }
 
@@ -415,7 +426,12 @@ private fun TvMusicRequestContent(
                         MusicRequestFocus.Familiar to R.string.music_request_focus_familiar,
                         MusicRequestFocus.Discover to R.string.music_request_focus_discover,
                     ).forEach { (option, label) ->
-                        TvChip(text = stringResource(label), selected = mode == option, onClick = { mode = option })
+                        TvChip(text = stringResource(label), selected = mode == option, onClick = {
+                            if (!iad1tya.echo.music.ui.newui.musicRequestChipFixed(last, working, prompt)) mode = option
+                            if (working) refocusAfter = true
+                            iad1tya.echo.music.ui.newui.musicRequestRefocus(last, working, option, prompt)
+                                ?.let { typed -> onRequest(typed, provider, apiKey, baseUrl, model, option) }
+                        })
                     }
                 }
                 Spacer(Modifier.height(20.dp))
