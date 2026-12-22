@@ -164,7 +164,7 @@ constructor(
                 }
                 val visible = _last.value?.takeIf { it.contextId == args.contextId }?.songs.orEmpty()
                 val more = MusicRequestFocusFilter.distinctFrom(visible + songs, produced?.songs.orEmpty().filter { it.id !in visibleIds })
-                    .let { MusicRequestFocusFilter.select(args.focus, it, args.isFamiliar, args.isPlayed, args.familiarity, args.oneArtist).songs }
+                    .let { MusicRequestFocusFilter.select(args.focus, it, args.isFamiliar, args.isPlayed, args.oneArtist, args.familiarity).songs }
                 songs = (songs + more).distinctBy { it.id }.take(wanted)
                 if (songs.size >= goodEnough) break
             }
@@ -178,7 +178,7 @@ constructor(
                     AiPlaylistGenerator.alternateFallback(database, context, args.prompt, lock, visible.take(ALTERNATE_RADIO_SEEDS))
                 }.getOrNull().orEmpty()
                 val more = MusicRequestFocusFilter.distinctFrom(visible + songs, extra)
-                    .let { MusicRequestFocusFilter.select(args.focus, it, args.isFamiliar, args.isPlayed, args.familiarity, args.oneArtist).songs }
+                    .let { MusicRequestFocusFilter.select(args.focus, it, args.isFamiliar, args.isPlayed, args.oneArtist, args.familiarity).songs }
                 songs = (songs + more).distinctBy { it.id }.take(wanted)
             }
             timber.log.Timber.i("MUSIC_REQUEST alternate pass result=%d wanted=%d attempt=%d", songs.size, wanted, alternateAttempts)
@@ -417,14 +417,14 @@ constructor(
             // oneArtist), and when the search brought too few that fit, the artist's own catalogue is asked for more.
             val oneArtist = produced.lockedArtist != null
             var pool = produced.songs
-            var selected = MusicRequestFocusFilter.select(focus, pool, isFamiliar, isPlayed, familiarity, oneArtist)
+            var selected = MusicRequestFocusFilter.select(focus, pool, isFamiliar, isPlayed, oneArtist, familiarity)
             if (oneArtist && focus != MusicRequestFocus.All && (selected.relaxed || selected.songs.size < firstBatchCount)) {
                 val more = AiPlaylistGenerator.lockedArtistSongs(
                     database, context, prompt, iad1tya.echo.music.playlistimport.RequestArtistTargets.Lock(produced.lockedArtist!!, produced.lockedArtistId),
                 ).let { MusicRequestFocusFilter.distinctFrom(pool, it) }
                 if (more.isNotEmpty()) {
                     pool = pool + more
-                    selected = MusicRequestFocusFilter.select(focus, pool, isFamiliar, isPlayed, familiarity, oneArtist)
+                    selected = MusicRequestFocusFilter.select(focus, pool, isFamiliar, isPlayed, oneArtist, familiarity)
                 }
             }
             val firstSongs = selected.songs.take(minOf(firstBatchCount, requestedTotal))
@@ -564,7 +564,7 @@ constructor(
             )
         }
         val extra = MusicRequestFocusFilter
-            .select(focus, pool, isFamiliar, isPlayed, familiarity, oneArtist)
+            .select(focus, pool, isFamiliar, isPlayed, oneArtist, familiarity)
             .songs
             .filter { !strict || MusicRequestFocusFilter.fits(focus, it, isFamiliar, isPlayed, oneArtist) }
             .take((target - alreadyPlaying.size).coerceAtLeast(1))

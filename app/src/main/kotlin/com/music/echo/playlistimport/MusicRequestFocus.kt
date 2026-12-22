@@ -49,13 +49,13 @@ object MusicRequestFocusFilter {
         songs: List<MediaMetadata>,
         isFamiliar: (MediaMetadata) -> Boolean,
         isPlayed: (MediaMetadata) -> Boolean,
-        familiarity: (MediaMetadata) -> Double = { 0.0 },
         /**
          * Owner 2026-12-22 («David meece» + «Descubrir» gave the same list): every song of a request for ONE artist is of that
          * artist, so «an artist you know» says nothing. Then the filter reads the SONG: «Conocido» = the ones you have played,
          * «Descubrir» = the ones you never played.
          */
         oneArtist: Boolean = false,
+        familiarity: (MediaMetadata) -> Double = { 0.0 },
     ): FocusResult = when (focus) {
         MusicRequestFocus.All -> FocusResult(songs, relaxed = false)
         MusicRequestFocus.Familiar -> {

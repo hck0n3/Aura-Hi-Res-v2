@@ -45,7 +45,7 @@ class MusicRequestRefocusTest {
         val songs = (1..8).map { song("$it") }
         val played = setOf("2", "5", "6", "7")
         val out = MusicRequestFocusFilter.select(
-            MusicRequestFocus.Familiar, songs, knowsEveryone, { it.id in played }, { if (it.id == "7") 2.0 else 1.0 }, oneArtist = true,
+            MusicRequestFocus.Familiar, songs, knowsEveryone, { it.id in played }, oneArtist = true, familiarity = { if (it.id == "7") 2.0 else 1.0 },
         )
         assertEquals(listOf("7", "2", "5", "6"), out.songs.map { it.id })
         assertFalse(out.relaxed)
@@ -156,9 +156,9 @@ class MusicRequestRefocusTest {
     @Test
     fun `one artist reads the songs everywhere, and its catalogue backs both the filter and the second option`() {
         val vm = File("src/main/kotlin/com/music/echo/viewmodels/MusicRequestViewModel.kt").readText()
-        assertTrue(vm.contains("MusicRequestFocusFilter.select(focus, pool, isFamiliar, isPlayed, familiarity, oneArtist)"))
+        assertTrue(vm.contains("MusicRequestFocusFilter.select(focus, pool, isFamiliar, isPlayed, oneArtist, familiarity)"))
         assertTrue(vm.contains("AiPlaylistGenerator.lockedArtistSongs("))
-        assertTrue(vm.contains("args.isFamiliar, args.isPlayed, args.familiarity, args.oneArtist).songs"))
+        assertTrue(vm.contains("args.isFamiliar, args.isPlayed, args.oneArtist, args.familiarity).songs"))
         assertTrue(vm.contains("AiPlaylistGenerator.alternateFallback("))
         assertTrue(vm.contains("if (oneArtist) iad1tya.echo.music.playlistimport.MusicRequestRecents.markServed(firstSongs.map { it.id })"))
         assertTrue(vm.contains("if (focus == MusicRequestFocus.All) emptySet() else {\n                runCatching {\n                    database.recentPlayedTitleArtists"))
