@@ -53,12 +53,17 @@ class CloudLibraryPageTest {
     }
 
     @Test
-    fun `the page has the Library's list shape, plays the songs and syncs only when asked`() {
+    fun `the page is a player of its own, plays the songs and syncs only when asked`() {
         val screen = main("ui/newui/AuraCloudLibraryScreen.kt")
         assertTrue(screen.contains("AuraPaletteSync()"))
-        assertTrue("the shape of Descargado / En caché / Mi top", screen.contains("AuraSongCollectionScaffold("))
-        assertTrue(screen.contains("contextId = \"AP:cloud\","))
-        assertTrue(screen.contains("canRefresh = hasFolders,"))
+        // Owner 2026-12-21 («que sea como otro reproductor donde se pueda explorar por álbumes, y carpetas y canciones»): no longer the
+        // flat list of Descargado / En caché / Mi top, a player with its own pages.
+        assertFalse(screen.contains("AuraSongCollectionScaffold("))
+        for (page in listOf("AuraCloudHomeTab(", "AuraCloudAlbumsTab(", "AuraCloudArtistsTab(", "AuraCloudFoldersTab(", "AuraCloudSongsTab(", "AuraCloudSearchResults(")) {
+            assertTrue(page, screen.contains(page))
+        }
+        assertTrue("the shuffle memory it always had", screen.contains("val contextId = \"AP:cloud\""))
+        assertTrue("a pull syncs only with folders chosen", screen.contains("enabled = hasFolders,"))
         assertTrue(screen.contains("onRefresh = { ActionLog.tap(ActionId.CLOUDLIB_PULL_SYNC); viewModel.sync() },"))
         assertTrue(screen.contains("onClick = { ActionLog.tap(ActionId.CLOUDLIB_SYNC); viewModel.sync() },"))
         assertTrue(screen.contains("navController.navigate(\"settings/cloud\")"))
@@ -78,7 +83,7 @@ class CloudLibraryPageTest {
 
     @Test
     fun `its texts exist in both languages and never name the tool`() {
-        val names = Regex("""R\.string\.(cloud_\w+)""").findAll(main("ui/newui/AuraCloudLibraryScreen.kt") + main("ui/newui/AuraLibraryTabs.kt"))
+        val names = Regex("""R\.string\.(cloud_\w+)""").findAll(main("ui/newui/AuraCloudLibraryScreen.kt") + main("ui/newui/AuraCloudPlayerTabs.kt") + main("ui/newui/AuraLibraryTabs.kt"))
             .map { it.groupValues[1] }.toSet()
         assertTrue(names.containsAll(listOf("cloud_library_title", "cloud_library_setup", "cloud_library_empty", "cloud_index_running")))
         for (dir in listOf("values", "values-es")) {

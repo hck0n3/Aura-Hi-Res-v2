@@ -1,0 +1,117 @@
+package iad1tya.echo.music.playback
+
+import com.music.innertube.models.Artist
+import com.music.innertube.models.SongItem
+import iad1tya.echo.music.models.MediaMetadata
+import java.io.File
+import kotlin.random.Random
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Row 1990 (owner 2026-12-21): the infinite queue goes on after a folder or an album of the user's cloud, without drifting. */
+class OwnFileSeedsTest {
+    private val unknown = "Unknown artist"
+
+    private fun file(id: String, title: String, artist: String, duration: Int = 200) =
+        MediaMetadata(id = id, title = title, artists = listOf(MediaMetadata.Artist("LA$artist", artist)), duration = duration)
+
+    private fun hit(id: String, title: String, artist: String, duration: Int? = 200, unavailable: Boolean = false) =
+        SongItem(id = id, title = title, artists = listOf(Artist(artist, "UC$artist")), duration = duration, thumbnail = "", unavailable = unavailable)
+
+    private fun wanted(title: String, artist: String, duration: Int = 200) = OwnFileSeeds.wanted(file("f", title, artist, duration), unknown)!!
+
+    @Test
+    fun `the same song is the seed, the closest length first`() {
+        val found = listOf(hit("other", "Otra", "Marcos Witt"), hit("long", "Renuévame", "Marcos Witt", 320), hit("same", "Renuevame (Remastered)", "Marcos Witt", 203))
+        assertEquals("same", OwnFileSeeds.pick(wanted("Renuévame", "Marcos Witt"), found)?.id)
+        assertEquals("a file with no length still finds it", "long", OwnFileSeeds.pick(wanted("Renuévame", "Marcos Witt", 0), found)?.id)
+    }
+
+    @Test
+    fun `a namesake or another artist is never a seed`() {
+        val song = wanted("Renuévame", "Marcos Witt")
+        val secular = hit("secular", "Renuévame", "Otro Cantante")
+        val sameName = hit("name", "Gracias", "Marcos Witt")
+        assertNull(OwnFileSeeds.pick(song, listOf(secular, sameName)))
+        assertNull(OwnFileSeeds.pick(song, listOf(hit("gone", "Renuévame", "Marcos Witt", unavailable = true))))
+        assertEquals("only the very last source may guess, by the artist's name", "name", OwnFileSeeds.guess(song, listOf(secular, sameName))?.id)
+        assertNull(OwnFileSeeds.guess(song, listOf(secular)))
+    }
+
+    @Test
+    fun `a file with no artist tag is read from its name`() {
+        val named = OwnFileSeeds.named(file("f", "03 - Marcos Witt - Renuévame", unknown), unknown)
+        assertEquals("Renuévame", named.title)
+        assertEquals("Marcos Witt", named.artists.single().name)
+        assertEquals("f", named.id)
+        val tagged = file("f", "Uno - Dos", "Marcos Witt")
+        assertEquals("tags win over the file's name", tagged, OwnFileSeeds.named(tagged, unknown))
+        assertNull(OwnFileSeeds.wanted(file("f", "03 - Renuévame", unknown), unknown))
+        assertNull(OwnFileSeeds.wanted(file("f", "Track 01", unknown), unknown))
+    }
+
+    @Test
+    fun `each batch looks up the playing file and a few not answered yet, one per artist first`() {
+        val pool = (1..8).map { file("own:$it", "Song $it", "A") } + file("own:9", "Song 9", "B") + file("yt", "Song", "C")
+        fun ask(answered: Set<String>, unspent: Int, playing: String = "yt") =
+            OwnFileSeeds.toLookUp(file(playing, "x", "A"), pool, { it.startsWith("own:") }, { it in answered }, unspent, Random(3)).map { it.id }
+        val first = ask(emptySet(), 0)
+        assertEquals(OwnFileSeeds.PER_ROUND, first.toSet().size)
+        assertTrue("both artists of the folder", "own:9" in first)
+        assertFalse("a YouTube song needs no lookup", "yt" in first)
+        assertTrue("nothing asked twice", ask(first.toSet(), 0).none { it in first })
+        assertEquals("seeds still to be used: only what is missing", 2, ask(emptySet(), 3).size)
+        assertTrue(ask(emptySet(), OwnFileSeeds.PER_ROUND).isEmpty())
+        assertEquals("own:8", ask(emptySet(), 0, playing = "own:8").first())
+        assertEquals(listOf("own:8"), ask(emptySet(), OwnFileSeeds.PER_ROUND, playing = "own:8"))
+    }
+
+    private fun main(path: String) = File("src/main/kotlin/com/music/echo/playback/$path").readText()
+
+    @Test
+    fun `the engine seeds from the folder and never from a song it added`() {
+        val engine = main("RadioContinuationEngine.kt")
+        val context = engine.substringAfter("suspend fun tryContextRadio()").substringBefore("}.getOrElse")
+        assertTrue(context.indexOf("prepareOwnFileSeeds(currentMediaMetadata, seedGeneration)") in 0 until context.indexOf("if (radioSeedPool.size <= 1)"))
+        assertTrue(context.contains("ytId(): String? = radioSeedIdOf(id)"))
+        val fallback = engine.substringAfter("fun collectionFallbackSeed(): String? {").substringBefore("suspend fun tryRadio()")
+        assertTrue(fallback.contains("collection = collectionSeeds,"))
+        // Also a one-song folder with no match: nothing, never the filler playing now.
+        assertTrue(fallback.contains("if (radioAnchorId == null && collectionSeeds.size <= 1 && radioSeedPool.any { it.id.isLocalMediaId() }) {\n                return collectionSeeds.firstOrNull()\n"))
+        // The unchecked first answer no longer seeds an own file; a guess is left to the last source, behind the gate.
+        val seed = engine.substringAfter("val seedVideoId: String? =").substringBefore("val artistText")
+        assertTrue(seed.contains("} else if (currentMediaId.isLocalMediaId()) {\n                radioSeedIdOf(currentMediaId)\n"))
+        assertEquals(2, engine.split("ownFileSeeds.guesses").size)
+        val last = engine.substringAfter("suspend fun tryYouTubeAutoplay(level: Int)").substringBefore("}.getOrElse")
+        assertTrue("a sure song of the folder before the guess", last.contains("radioSeed = collectionFallbackSeed() ?: ownFileSeeds.guesses[currentMediaId]"))
+    }
+
+    @Test
+    fun `faith, style and language are judged against the user's own songs`() {
+        val engine = main("RadioContinuationEngine.kt")
+        // One file: it is the anchor from the start, so the gate never measures against a filler.
+        assertTrue(main("MusicService.kt").contains("radioSeedPool.singleOrNull()?.takeIf { it.id.isLocalMediaId() }"))
+        assertTrue(engine.contains("anchor = radioAnchorMetadata ?: currentMediaMetadata,"))
+        assertTrue("the next pages too", main("MusicService.kt").contains("val anchorMeta = radioAnchorMetadata\n"))
+        // The artist's page is studied through the channel the lookup found; the files' tags carry none.
+        val gate = main("ExactStyleGate.kt")
+        assertTrue(gate.contains("seedArtists = pool.mapNotNull { it.artists.firstOrNull()?.let(ownFileSeeds::withChannel) }"))
+        assertTrue(gate.contains("seedArtists = anchor.artists.map(ownFileSeeds::withChannel)"))
+        // A file named «Artist - Title» is judged by that artist in every collection the gate reads.
+        assertEquals(4, main("MusicService.kt").split("ownFilesNamed(").size)
+        val study = gate.substringAfter("internal fun MusicService.startSeedArtistStudy(").substringBefore("\n}\n")
+        assertEquals(3, study.split("let(ownFileSeeds::withChannel)").size)
+        val state = OwnFileSeedState().apply { channels["marcos witt"] = "UC1" }
+        assertEquals("UC1", state.withChannel(MediaMetadata.Artist("LAx", "Marcos Witt")).id)
+        assertEquals("LAy", state.withChannel(MediaMetadata.Artist("LAy", "Otro")).id)
+        // The channel comes only from the same song, never from a namesake; and the YouTube copy of a song just heard is never «new».
+        val seeds = main("OwnFileSeeds.kt")
+        assertTrue(seeds.indexOf("state.channels[") in seeds.indexOf("if (same != null)") until seeds.indexOf("OwnFileSeeds.guess(wanted"))
+        assertTrue(seeds.contains("sessionPlayedIds.addAll(own.mapNotNull { radioSeedIdOf(it.id) })"))
+        // Nothing found here reaches the player by itself: the ids are seeds, and every song goes through appendSeed's gate.
+        assertFalse(main("OwnFileSeeds.kt").contains("addMediaItem"))
+    }
+}

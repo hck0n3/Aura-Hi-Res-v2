@@ -419,7 +419,8 @@ fun AlbumMenu(
                             onClick = { ActionLog.tap(ActionId.ALBUMMENU_SHUFFLE); onMenuShuffleClick() }
                         ))
                     }
-                    add(NewAction(
+                    // Row 1980: an album of the phone's or the cloud's files has no address on YouTube Music to share or to ask again.
+                    if (!album.album.isLocal) add(NewAction(
                         icon = {
                             Icon(
                                 painter = painterResource(R.drawable.share),
@@ -633,7 +634,7 @@ fun AlbumMenu(
                             }
                         }
                     ),
-                    Material3MenuItemData(
+                    if (album.album.isLocal) null else Material3MenuItemData(
                         title = { Text(text = stringResource(R.string.refetch)) },
                         icon = {
                             Icon(

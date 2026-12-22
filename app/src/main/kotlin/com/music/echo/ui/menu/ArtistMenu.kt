@@ -226,7 +226,8 @@ fun ArtistMenu(
             )
         }
 
-        item {
+        // Row 1980: an artist only of the phone's or the cloud's files has no channel to follow (one followed before can still be left).
+        if (!artist.artist.isLocal || isSubscribed) item {
             Material3MenuGroup(
                 items = listOf(
                     Material3MenuItemData(

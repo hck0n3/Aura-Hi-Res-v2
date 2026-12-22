@@ -2015,6 +2015,8 @@ class MusicService :
     internal val sameSongTwinTried: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     /** The twin found for a dead id this session: a later tap on that id plays it at once, with no new search. */
     internal val sameSongTwins = java.util.concurrent.ConcurrentHashMap<String, com.music.innertube.models.SongItem>()
+    /** The YouTube ids found for the user's own files, so the smart queue can continue them ([OwnFileSeeds]). */
+    internal val ownFileSeeds = OwnFileSeedState()
     /** Row 1651: the twin's id kept across restarts (ids only), so a known dead id does not search again after a start. */
     internal val sameSongTwinMemory by lazy { SameSongTwinMemory(profileFilesDir.resolve(SameSongTwinMemory.FILE_NAME)) }
 
@@ -7161,6 +7163,7 @@ class MusicService :
             radioSeedPool = if (queue is iad1tya.echo.music.playback.queues.YouTubeQueue) emptyList()
                 else if (sourceItems.isEmpty()) initialStatus.items.mapNotNull { it.metadata }
                 else (sourceItems + initialStatus.items).mapNotNull { it.metadata }.distinctBy { it.id }
+            radioSeedPool = ownFilesNamed(radioSeedPool)
             // Row 345b — the collection's own NAME ("Cumbias cristianas") is the clearest style signal it has.
             radioSeedTitle = if (queue is iad1tya.echo.music.playback.queues.YouTubeQueue) null else initialStatus.title
             // A tapped song's radio is the infinite queue's first batch (row 311): its songs are queue picks too.
@@ -7223,7 +7226,8 @@ class MusicService :
             radioAnchorMetadata = if (radioAnchorId != null) {
                 player.currentMediaItem?.metadata?.let { anchorWithArtistIds(it, initialStatus.items.getOrNull(initialStatus.mediaItemIndex)?.metadata) }
             } else {
-                null
+                // One file of the user's own (cloud or phone): its style, language and faith rule from the start; its id comes with the seed.
+                radioSeedPool.singleOrNull()?.takeIf { it.id.isLocalMediaId() }
             }
             // Ronda 10 — see [radioOriginContextId]'s own doc comment. null for anything without a
             // stable Enhanced Shuffle identity (a plain radio, a search result, "Pedir música").
@@ -9358,7 +9362,7 @@ class MusicService :
         addToQueue(items)
         if (radioSeedPool.isNotEmpty()) {
             val existingIds = radioSeedPool.mapTo(HashSet()) { it.id }
-            radioSeedPool = radioSeedPool + items.mapNotNull { it.metadata }.filter { it.id !in existingIds }
+            radioSeedPool = radioSeedPool + ownFilesNamed(items.mapNotNull { it.metadata }.filter { it.id !in existingIds })
         }
         smartMixCoverageJob?.cancel()
         contextCoverageSize += items.size
@@ -10183,8 +10187,9 @@ class MusicService :
                 // become the radio seed pool, so the continuation after this queue draws from the WHOLE
                 // collection the user chose — not from the last song alone, and never from the previous
                 // in-app queue (adoptExternalQueue cleared that). Bounded by the timeline size itself.
-                radioSeedPool = (0 until player.mediaItemCount)
-                    .mapNotNull { i -> runCatching { player.getMediaItemAt(i).metadata }.getOrNull() }
+                radioSeedPool = ownFilesNamed(
+                    (0 until player.mediaItemCount).mapNotNull { i -> runCatching { player.getMediaItemAt(i).metadata }.getOrNull() },
+                )
                 // Owner 2026-12-17 (car: a 18,716-song list took seconds to land): adoptDirectQueue already recorded these
                 // very items (same ids, same order: media3 sets the list onSetMediaItems returned); only another list is recorded.
                 val remembered = externalRememberedItems
@@ -10840,7 +10845,8 @@ class MusicService :
             // Collections keep reading the live current item (their stability comes from radioSeedPool /
             // contextProfile instead, which this pagination path barely reaches post-contextId fix).
             val curItem = player.currentMediaItem
-            val anchorMeta = if (radioAnchorId != null) radioAnchorMetadata else null
+            // One file of the user's own may have no id to anchor on ([OwnFileSeeds]): its own words still rule, never a filler's.
+            val anchorMeta = radioAnchorMetadata
             val curTitle = anchorMeta?.title ?: curItem?.mediaMetadata?.title?.toString()
             val curArtist = anchorMeta?.artists?.joinToString { it.name }?.takeIf { it.isNotBlank() }
                 ?: curItem?.mediaMetadata?.artist?.toString()

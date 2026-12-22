@@ -871,7 +871,8 @@ fun AuraAlbumScreen(
                             size = 20.dp,
                         )
                     }
-                    AuraIconButton(
+                    // Row 1980: an album of the phone's or the cloud's files has no address to share.
+                    if (!album.album.isLocal) AuraIconButton(
                         icon = AuraIcons.Share,
                         contentDescription = stringResource(R.string.share),
                         onClick = {

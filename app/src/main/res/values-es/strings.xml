@@ -822,6 +822,19 @@
     <string name="cloud_import_reading">Leyendo títulos y portadas: %1$d de %2$d</string>
     <string name="cloud_import_saving">Guardando tu biblioteca…</string>
     <string name="cloud_import_online">Buscando en internet las portadas que faltan: %1$d de %2$d</string>
+    <string name="cloud_browse_search">Buscar en tu nube</string>
+    <string name="cloud_browse_lossless">Sin pérdida</string>
+    <string name="cloud_browse_root">Tu nube</string>
+    <string name="cloud_browse_new_albums">Álbumes agregados recientemente</string>
+    <string name="cloud_browse_no_albums">Aún no hay álbumes. Aparecen al leer los títulos de tus canciones</string>
+    <string name="cloud_browse_no_match">Ninguna canción con este filtro</string>
+    <string name="cloud_browse_nothing">Aún no hay canciones aquí</string>
+    <string name="cloud_browse_folder_menu">Más opciones de %1$s</string>
+    <plurals name="cloud_browse_n_folder">
+        <item quantity="one">%d carpeta</item>
+        <item quantity="many">%d de carpetas</item>
+        <item quantity="other">%d carpetas</item>
+    </plurals>
     <string name="cloud_share_preparing">Preparando la canción para compartir…</string>
     <string name="cloud_share_failed">No se pudo traer la canción de tu nube para compartirla</string>
     <string name="cloud_share_ready">La canción está lista: toca Compartir otra vez para enviarla</string>
