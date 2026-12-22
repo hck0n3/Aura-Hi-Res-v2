@@ -457,6 +457,10 @@ internal fun TvSearchResultScreen(
     val playerConnection = LocalPlayerConnection.current ?: return
     val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
     val actions = rememberTvItemActions(navController)
+    // Row 2040: a result opened from here teaches the search which artists he goes back to.
+    val learn: (com.music.innertube.models.YTItem) -> Unit = {
+        iad1tya.echo.music.reco.SearchMemory.opened(navController.context, it, mediaMetadata?.id)
+    }
     val kinds = rememberTvKinds()
     val memory = rememberTvFocusMemory()
     val searchFilter by viewModel.filter.collectAsState()
@@ -534,7 +538,7 @@ internal fun TvSearchResultScreen(
                                     tile = yt.toTvTile(kinds),
                                     memory = memory,
                                     active = yt.id == mediaMetadata?.id,
-                                    onClick = { ActionLog.tap(ActionId.TV_SEARCH_RESULT); actions.openYt(yt) },
+                                    onClick = { ActionLog.tap(ActionId.TV_SEARCH_RESULT); learn(yt); actions.openYt(yt) },
                                     onLongClick = { ActionLog.tap(ActionId.TV_SEARCH_RESULT_MENU); actions.menuYt(yt) },
                                 )
                             }
@@ -597,7 +601,7 @@ internal fun TvSearchResultScreen(
                             modifier = Modifier.tvTop(memory, yt.id == firstGridId),
                             memory = memory,
                             active = yt.id == mediaMetadata?.id,
-                            onClick = { ActionLog.tap(ActionId.TV_SEARCH_RESULT); actions.openYt(yt) },
+                            onClick = { ActionLog.tap(ActionId.TV_SEARCH_RESULT); learn(yt); actions.openYt(yt) },
                             onLongClick = { ActionLog.tap(ActionId.TV_SEARCH_RESULT_MENU); actions.menuYt(yt) },
                         )
                     }

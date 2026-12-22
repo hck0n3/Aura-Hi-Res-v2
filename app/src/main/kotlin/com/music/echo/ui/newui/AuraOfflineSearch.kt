@@ -343,6 +343,8 @@ internal fun LazyListScope.offlineSearchItems(
                     if (song.id == ui.playingId) {
                         ui.togglePlayPause()
                     } else {
+                        // Row 2040: what he opens from the search teaches it which artists he goes back to.
+                        iad1tya.echo.music.reco.SearchMemory.opened(ui.navController.context, song, ui.playingId)
                         ui.playSongs(ui.queueTitle, listOf(song), 0, false)
                     }
                 },
@@ -419,7 +421,11 @@ internal fun LazyListScope.offlineSearchItems(
                 artworkShape = visual.shape,
                 artworkSize = visual.rowWidth,
                 typeChip = visual.label,
-                onClick = { ActionLog.tap(ActionId.OFFSEARCH_ARTIST); onOpenArtist(artist) },
+                onClick = {
+                    ActionLog.tap(ActionId.OFFSEARCH_ARTIST)
+                    iad1tya.echo.music.reco.SearchMemory.openedArtist(ui.navController.context, artist.name, artist.id, null) // Row 2040
+                    onOpenArtist(artist)
+                },
                 modifier = Modifier.padding(horizontal = AuraSpacing.Gutter),
             )
         }

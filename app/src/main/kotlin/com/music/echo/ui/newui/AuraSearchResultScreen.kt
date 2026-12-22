@@ -290,8 +290,12 @@ fun AuraSearchResultScreen(
         }
     }
 
+    // Row 2040: a result opened from here teaches the search which artists he goes back to.
+    val learn: (YTItem) -> Unit = { iad1tya.echo.music.reco.SearchMemory.opened(navController.context, it, mediaMetadata?.id) }
+
     val onItemClick: (YTItem) -> Unit = { item ->
         ActionLog.tap(ActionId.SEARCH_RESULT)
+        learn(item)
         when (item) {
             is SongItem -> if (item.id == mediaMetadata?.id) {
                 playerConnection.togglePlayPause()
@@ -379,7 +383,7 @@ fun AuraSearchResultScreen(
                         selected = picked.isYt(item),
                         isActive = active,
                         isPlaying = isPlaying,
-                        onClick = { ActionLog.tap(ActionId.SEARCH_RESULT_WIDE); picked = AuraSearchPick.Yt(item) },
+                        onClick = { ActionLog.tap(ActionId.SEARCH_RESULT_WIDE); learn(item); picked = AuraSearchPick.Yt(item) },
                         onLongClick = {
                             ActionLog.tap(ActionId.SEARCH_RESULT_WIDE_LONG)
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -451,7 +455,7 @@ fun AuraSearchResultScreen(
                                         else -> false
                                     },
                                     isPlaying = isPlaying,
-                                    onClick = { ActionLog.tap(ActionId.SEARCH_RESULT_GRID_WIDE); picked = AuraSearchPick.Yt(item) },
+                                    onClick = { ActionLog.tap(ActionId.SEARCH_RESULT_GRID_WIDE); learn(item); picked = AuraSearchPick.Yt(item) },
                                     onLongClick = {
                                         ActionLog.tap(ActionId.SEARCH_RESULT_GRID_WIDE_LONG)
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)

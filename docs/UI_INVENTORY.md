@@ -3610,6 +3610,7 @@ Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/PrivacySettings
 | Borrar historial de reproducciones | Ajustes > Privacidad | PrivacySettings.kt:177 | destructiva | rara | siempre; pide confirmación «¿Confirma que quiere borrar todo el historial de reproducciones?» |
 | Pausar historial de búsquedas (grupo «Historial de búsqueda») | Ajustes > Privacidad | PrivacySettings.kt:190 | conmutador | rara | siempre |
 | Borrar historial de búsquedas | Ajustes > Privacidad | PrivacySettings.kt:210 | destructiva | rara | siempre; pide confirmación |
+| **Olvidar lo aprendido de mis búsquedas** (NUEVO fila 2040) — borra lo que la búsqueda aprendió; el historial visible se queda | Ajustes > Privacidad | PrivacySettings.kt | destructiva | rara | siempre; pide confirmación |
 | Desactivar captura de pantalla — desc. «Cuando esta opción está activada, las capturas de pantalla y la vista de la aplicación en Recientes estará deshabilitada.» (grupo «Otros») | Ajustes > Privacidad | PrivacySettings.kt:223 | conmutador | rara | siempre |
 | **Política de privacidad** (grupo propio, NUEVO fila 774) — desc. «Qué datos salen de tu dispositivo, a dónde van y cómo pedir que se borren» → `settings/privacy_policy` | Ajustes > Privacidad | PrivacySettings.kt | navegación | rara | siempre |
 | Atrás (tap) / Ir al inicio (mantener) | Ajustes > Privacidad | PrivacySettings.kt:254 | navegación | constante | siempre |

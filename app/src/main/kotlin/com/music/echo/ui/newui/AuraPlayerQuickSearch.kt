@@ -288,6 +288,13 @@ fun AuraPlayerQuickSearchContent(
     // pane's own back stack.
     val selectedKey = pickedInDetail?.key
     val pickInDetail: (YTItem) -> Unit = { item -> pickedInDetail = AuraSearchPick.Yt(item) }
+    // Row 2040: a result tapped in the search itself (not inside an artist or album opened from it) teaches it his artists.
+    val learnThen: ((YTItem) -> Unit) -> (YTItem) -> Unit = { open ->
+        { item ->
+            iad1tya.echo.music.reco.SearchMemory.opened(context, item, mediaMetadata?.id)
+            open(item)
+        }
+    }
     val pickLocalInDetail: (AuraSearchPick) -> Unit = { pick -> pickedInDetail = pick }
 
     // The search itself: the field and the results / suggestions. On a phone it IS the page; in a wide window it is the left
@@ -379,6 +386,7 @@ fun AuraPlayerQuickSearchContent(
                         wide = wideMode,
                         selectedKey = selectedKey,
                         onSongClick = { song ->
+                            iad1tya.echo.music.reco.SearchMemory.opened(context, song, mediaMetadata?.id)
                             if (wideMode) {
                                 pickInDetail(song)
                             } else if (song.id == mediaMetadata?.id) {
@@ -391,7 +399,7 @@ fun AuraPlayerQuickSearchContent(
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             if (wideMode) pickInDetail(song) else openSongActions(song)
                         },
-                        onItemClick = if (wideMode) pickInDetail else openBrowse,
+                        onItemClick = learnThen(if (wideMode) pickInDetail else openBrowse),
                         onItemMenu = if (wideMode) pickInDetail else openYtMenu,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -418,8 +426,8 @@ fun AuraPlayerQuickSearchContent(
                         onDeleteHistory = { history ->
                             database.query { delete(history) }
                         },
-                        onSongClick = if (wideMode) pickInDetail else openSongActions,
-                        onItemClick = if (wideMode) pickInDetail else openBrowse,
+                        onSongClick = learnThen { if (wideMode) pickInDetail(it) else (it as? SongItem)?.let(openSongActions) },
+                        onItemClick = learnThen(if (wideMode) pickInDetail else openBrowse),
                         onItemMenu = if (wideMode) pickInDetail else openYtMenu,
                         modifier = Modifier
                             .fillMaxWidth()

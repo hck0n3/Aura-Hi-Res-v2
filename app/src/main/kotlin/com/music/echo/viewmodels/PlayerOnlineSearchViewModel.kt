@@ -19,6 +19,7 @@ import iad1tya.echo.music.constants.HideYoutubeShortsKey
 import iad1tya.echo.music.constants.PauseSearchHistoryKey
 import iad1tya.echo.music.db.MusicDatabase
 import iad1tya.echo.music.db.entities.SearchHistory
+import iad1tya.echo.music.reco.SearchMemory
 import iad1tya.echo.music.ui.tv.tvRecentSearchCover
 import iad1tya.echo.music.utils.dataStore
 import iad1tya.echo.music.utils.get
@@ -41,6 +42,7 @@ class PlayerOnlineSearchViewModel
 constructor(
     @ApplicationContext private val context: Context,
     private val database: MusicDatabase,
+    private val dislikeStore: iad1tya.echo.music.dislike.DislikeStore,
 ) : ViewModel() {
     var summaryPage by mutableStateOf<SearchSummaryPage?>(null)
         private set
@@ -66,6 +68,7 @@ constructor(
         }
         searchJob?.cancel()
         committedQuery = q
+        SearchMemory.searched(context, q) // Row 2040
         summaryPage = null
         loading = true
         searchJob = viewModelScope.launch {
@@ -96,6 +99,7 @@ constructor(
                 ?.filterVideoSongs(hideVideoSongs)
                 ?.filterYoutubeShorts(hideShorts)
                 ?.let { iad1tya.echo.music.utils.UnavailableSongs.playableOnly(it) }
+                ?.let { SearchMemory.lift(q, it, SearchMemory.learned(context, database, dislikeStore)) }
             loading = false
             // 981: the saved search keeps its main result's cover, as the Buscar results do (row 954); never with the
             // history paused.

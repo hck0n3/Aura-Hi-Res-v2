@@ -154,6 +154,10 @@ fun AuraOnlineSearchSuggestions(
             .collect { if (lazyListState.isScrollInProgress) keyboardController?.hide() }
     }
 
+    val context = LocalContext.current
+    // Row 2040: a result opened from here teaches the search which artists he goes back to.
+    val learn: (YTItem) -> Unit = { iad1tya.echo.music.reco.SearchMemory.opened(context, it, mediaMetadata?.id) }
+
     // The view model owns the debounce; the panel only hands it the current text.
     LaunchedEffect(query) { viewModel.query.value = query }
 
@@ -297,7 +301,7 @@ fun AuraOnlineSearchSuggestions(
                         else -> false
                     },
                     isPlaying = isPlaying,
-                    onClick = { ActionLog.tap(ActionId.SEARCH_ITEM_PICK); picked = AuraSearchPick.Yt(item) },
+                    onClick = { ActionLog.tap(ActionId.SEARCH_ITEM_PICK); learn(item); picked = AuraSearchPick.Yt(item) },
                     onLongClick = {
                         ActionLog.tap(ActionId.SEARCH_SUGGESTION_ITEM_LONG)
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -315,6 +319,7 @@ fun AuraOnlineSearchSuggestions(
                 isPlaying = isPlaying,
                 onClick = {
                     ActionLog.tap(ActionId.SEARCH_ITEM)
+                    learn(item)
                     when (item) {
                         is SongItem -> if (item.id == mediaMetadata?.id) {
                             playerConnection.togglePlayPause()
@@ -632,7 +637,10 @@ fun AuraLocalSearchResults(
     }
     SideEffect { pickedLocalId = (picked as? AuraSearchPick.Local)?.item?.id }
     val openKey = if (onPick != null) selectedKey else picked?.key
+    // Row 2040: a library result opened from here teaches the search which artists he goes back to.
+    val learn: (LocalItem) -> Unit = { iad1tya.echo.music.reco.SearchMemory.opened(context, it, mediaMetadata?.id) }
     val pickLocal: (LocalItem) -> Unit = { local ->
+        learn(local)
         val p = AuraSearchPick.Local(local)
         if (onPick != null) {
             onPick(p)
@@ -731,6 +739,7 @@ fun AuraLocalSearchResults(
                         swipeMediaItem = item.toMediaItem(),
                         onClick = {
                             ActionLog.tap(ActionId.SEARCH_LOCAL_SONG)
+                            learn(item)
                             if (item.id == mediaMetadata?.id) {
                                 playerConnection.togglePlayPause()
                             } else {
@@ -789,6 +798,7 @@ fun AuraLocalSearchResults(
                         typeChip = visual.label,
                         onClick = {
                             ActionLog.tap(ActionId.SEARCH_LOCAL_ALBUM)
+                            learn(item)
                             onDismiss()
                             navController.navigateOnce("album/${item.id}")
                         },
@@ -814,6 +824,7 @@ fun AuraLocalSearchResults(
                         typeChip = visual.label,
                         onClick = {
                             ActionLog.tap(ActionId.SEARCH_LOCAL_ARTIST)
+                            learn(item)
                             onDismiss()
                             navController.navigateOnce("artist/${item.id}")
                         },

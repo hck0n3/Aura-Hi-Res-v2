@@ -8,6 +8,7 @@ import com.music.innertube.models.YTItem
 import com.music.innertube.pages.SearchSummaryPage
 import iad1tya.echo.music.db.entities.LocalItem
 import iad1tya.echo.music.db.entities.SearchHistory
+import iad1tya.echo.music.reco.SearchMemory
 import java.text.Normalizer
 import java.util.Locale
 
@@ -249,7 +250,7 @@ object LiveSearchRules {
         val summaryGroups = state.summary?.summaries?.map { it.items }
         var stale = false
         var provisional = false
-        val groups: List<List<YTItem>>? = when {
+        val answered: List<List<YTItem>>? = when {
             !isSearchable(state.text) -> null
             summaryGroups != null && state.summaryKey == state.key -> summaryGroups
             suggestions != null && suggestions.key == state.key && suggestions.items.isNotEmpty() -> {
@@ -270,7 +271,9 @@ object LiveSearchRules {
 
             else -> null
         }
-        val sections = groups?.let { sections(it, hideVideos) } ?: Sections()
+        // Row 2040: the artist he goes back to on top, and his results first in each list.
+        val groups = SearchMemory.promote(state.text, answered, state.learned)
+        val sections = groups?.let { SearchMemory.lift(state.text, sections(it, hideVideos), state.learned) } ?: Sections()
         val queries = when {
             suggestions == null -> emptyList()
             suggestions.key == state.key -> suggestions.queries
@@ -284,7 +287,7 @@ object LiveSearchRules {
             sections = sections,
             stale = stale,
             provisional = provisional,
-            chips = chips(state.text, queries, shown),
+            chips = chips(state.text, SearchMemory.suggestions(state.text, queries, state.learned), shown),
             types = groups?.let(::types).orEmpty(),
         )
     }
@@ -353,6 +356,8 @@ data class LiveSearchState(
     val failed: Boolean = false,
     /** The cover of what a suggestion chip names, by its text, once known. */
     val art: Map<String, YTItem> = emptyMap(),
+    /** Row 2040: what he searches and opens, as it stood when [text] was typed. */
+    val learned: SearchMemory.Learned = SearchMemory.Learned.EMPTY,
     val view: LiveSearchView = LiveSearchView(),
 )
 

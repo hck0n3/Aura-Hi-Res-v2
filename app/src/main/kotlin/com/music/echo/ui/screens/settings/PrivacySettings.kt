@@ -65,6 +65,9 @@ fun PrivacySettings(
         defaultValue = false
     )
 
+    // Row 2040: the history teaches the search before it can be cleared from here, even if Buscar was never opened.
+    androidx.compose.runtime.LaunchedEffect(Unit) { iad1tya.echo.music.reco.SearchMemory.seedOnce(context, database) }
+
     var showClearListenHistoryDialog by remember {
         mutableStateOf(false)
     }
@@ -156,6 +159,40 @@ fun PrivacySettings(
         )
     }
 
+    var showForgetSearchDialog by remember {
+        mutableStateOf(false)
+    }
+
+    if (showForgetSearchDialog) {
+        DefaultDialog(
+            onDismiss = { showForgetSearchDialog = false },
+            content = {
+                Text(
+                    text = stringResource(R.string.forget_search_learning_confirm),
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.padding(horizontal = 18.dp),
+                )
+            },
+            buttons = {
+                TextButton(
+                    onClick = { ActionLog.tap(ActionId.SETPRIV_FORGET_SEARCH_CANCEL); showForgetSearchDialog = false },
+                ) {
+                    Text(text = stringResource(android.R.string.cancel))
+                }
+
+                TextButton(
+                    onClick = {
+                        ActionLog.tap(ActionId.SETPRIV_FORGET_SEARCH_CONFIRM)
+                        showForgetSearchDialog = false
+                        iad1tya.echo.music.reco.SearchMemory.clear(context)
+                    },
+                ) {
+                    Text(text = stringResource(android.R.string.ok))
+                }
+            },
+        )
+    }
+
     Column(
         Modifier
             .windowInsetsPadding(
@@ -235,6 +272,13 @@ fun PrivacySettings(
                     icon = painterResource(R.drawable.clear_all),
                     title = { Text(stringResource(R.string.clear_search_history)) },
                     onClick = { ActionLog.tap(ActionId.SETPRIV_CLEAR_SEARCH_HISTORY); showClearSearchHistoryDialog = true }
+                ),
+                // Row 2040: what the search learned is apart from the history, so it has its own way out.
+                Material3SettingsItem(
+                    icon = painterResource(R.drawable.clear_all),
+                    title = { Text(stringResource(R.string.forget_search_learning)) },
+                    description = { Text(stringResource(R.string.forget_search_learning_desc)) },
+                    onClick = { ActionLog.tap(ActionId.SETPRIV_FORGET_SEARCH); showForgetSearchDialog = true }
                 )
             )
         )

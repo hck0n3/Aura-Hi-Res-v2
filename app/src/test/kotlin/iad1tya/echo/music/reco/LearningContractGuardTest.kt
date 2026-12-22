@@ -38,6 +38,7 @@ class LearningContractGuardTest {
         Memory("reco/QueueModel.kt", "queue_model", "QueueModel.learn(", "QueueModel.ranks("),
         Memory("reco/ListenBrainzTracks.kt", "listenbrainz_similar_tracks", "ListenBrainzTracks.store(", "ListenBrainzTracks.similarTo("),
         Memory("reco/UserFaith.kt", "user_artist_faith", "UserFaith.record(", "UserFaith.snapshot("),
+        Memory("reco/SearchMemory.kt", "search_memory", "SearchMemory.searched(", "SearchMemory.learned("),
         // Files in the profile's folder.
         Memory("reco/QuickSkipLog.kt", "quick_skip_log.tsv", "QuickSkipLog.record(", "QuickSkipLog.read("),
         Memory("reco/SoftLikeLog.kt", "soft_like_log.tsv", "SoftLikeLog.record(", "SoftLikeLog.read("),

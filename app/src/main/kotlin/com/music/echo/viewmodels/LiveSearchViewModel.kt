@@ -16,7 +16,10 @@ import iad1tya.echo.music.constants.HideExplicitKey
 import iad1tya.echo.music.constants.HideVideoSongsKey
 import iad1tya.echo.music.constants.HideYoutubeShortsKey
 import iad1tya.echo.music.db.MusicDatabase
+import iad1tya.echo.music.dislike.DislikeStore
 import iad1tya.echo.music.models.ItemsPage
+import iad1tya.echo.music.reco.SearchMemory
+import iad1tya.echo.music.releaseradar.dislikedArtistNames
 import iad1tya.echo.music.utils.UnavailableSongs
 import iad1tya.echo.music.utils.dataStore
 import iad1tya.echo.music.utils.getNonBlocking
@@ -30,13 +33,16 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
@@ -63,6 +69,7 @@ class LiveSearchViewModel
 constructor(
     @ApplicationContext private val context: Context,
     private val database: MusicDatabase,
+    dislikeStore: DislikeStore,
 ) : ViewModel() {
     /** What the field holds; the panel writes it on every keystroke. */
     val query = MutableStateFlow("")
@@ -89,7 +96,19 @@ constructor(
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, YTItem?>?) = size > ART_MEMORY
     }
 
+    // Row 2040: an artist in «No recomendar» is neither suggested nor moved up by what was learned of the searches.
+    private val hiddenArtists: StateFlow<Pair<DislikeStore.Disliked, Set<String>>> = dislikeStore.disliked
+        .map { d ->
+            d to (if (d.artists.isEmpty()) emptySet<String>() else runCatching { dislikedArtistNames(database, d) }.getOrDefault(emptySet()))
+        }
+        .catch { emit(DislikeStore.Disliked() to emptySet()) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, DislikeStore.Disliked() to emptySet())
+
+    private suspend fun learned(): SearchMemory.Learned =
+        hiddenArtists.value.let { (disliked, names) -> SearchMemory.learned(context).without(disliked, names) }
+
     init {
+        viewModelScope.launch { SearchMemory.seedOnce(context, database) }
         viewModelScope.launch {
             combine(query.map(LiveSearchRules::clean).distinctUntilChanged(), retries) { text, _ -> text }
                 .collectLatest { text -> search(text) }
@@ -141,6 +160,7 @@ constructor(
         val memoKey = flags.memoKey(key)
         val searchable = LiveSearchRules.isSearchable(text)
         val related = LiveSearchRules.related(previous.key, key)
+        val learned = learned()
         // Another search (not a letter typed or deleted on the same one) starts on «Todo».
         if (!related && previous.key.isNotEmpty()) filter.value = null
         val cachedSuggestions = suggestionMemo.get(memoKey)
@@ -156,7 +176,8 @@ constructor(
                 library = if (searchable) previous.library else emptyList(),
                 libraryKey = if (searchable) previous.libraryKey else "",
                 loading = searchable && cachedSummary == null,
-                art = previous.art.filterKeys { it in previous.view.chips },
+                art = previous.art.filterKeys { it in previous.view.chips } + SearchMemory.art(text, learned),
+                learned = learned,
             ),
             flags,
         )
@@ -310,7 +331,10 @@ constructor(
             LiveFilteredPage(
                 key = key,
                 filter = filter,
-                page = ItemsPage(filterItems(answer.items.distinctBy { it.id }, filter, flags), answer.continuation),
+                page = ItemsPage(
+                    SearchMemory.lift(text, filterItems(answer.items.distinctBy { it.id }, filter, flags), learned()),
+                    answer.continuation,
+                ),
             )
         }
     }

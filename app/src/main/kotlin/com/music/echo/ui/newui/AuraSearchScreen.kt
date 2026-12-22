@@ -1705,6 +1705,7 @@ internal fun auraRunSearch(
     navigateToResults: (String) -> Unit,
 ) {
     if (rawQuery.isEmpty()) return
+    iad1tya.echo.music.reco.SearchMemory.searched(navController.context, rawQuery) // Row 2040
 
     // Offline a pasted YouTube link would start a network queue / open a network page that cannot load: the offline search
     // (AuraOfflineSearchResults) is a pure local filter, so there is nothing to run here but the history write below.
