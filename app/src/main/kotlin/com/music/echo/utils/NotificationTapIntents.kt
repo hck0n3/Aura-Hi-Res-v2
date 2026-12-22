@@ -74,11 +74,14 @@ object NotificationTapIntents {
      * [requestCode] must differ per notification id: two PendingIntents that compare equal share one
      * slot, and with `FLAG_UPDATE_CURRENT` the second would quietly rewrite the first one's extras —
      * which is how two notifications end up opening the same screen.
+     *
+     * [noticeId]: the [AuraNotice] that tells the same thing inside Aura; the tap takes that one out of the list, no other.
      */
     fun open(
         context: Context,
         route: String,
         requestCode: Int,
+        noticeId: String? = null,
     ): PendingIntent {
         // Written flat, with the target named TWICE on purpose — this is the one PendingIntent the
         // app hands to the system, and a PendingIntent built on an intent that does not name its
@@ -97,6 +100,7 @@ object NotificationTapIntents {
         intent.action = MainActivity.ACTION_OPEN_ROUTE
         intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         intent.putExtra(MainActivity.EXTRA_OPEN_ROUTE, route)
+        if (noticeId != null) intent.putExtra(MainActivity.EXTRA_NOTICE_ID, noticeId)
         return PendingIntent.getActivity(
             context,
             requestCode,

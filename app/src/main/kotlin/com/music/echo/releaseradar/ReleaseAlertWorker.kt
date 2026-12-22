@@ -249,10 +249,12 @@ class ReleaseAlertWorker(
                 saved.map { it.title }.filter { it.isNotEmpty() }.take(3).joinToString(" · ")
             }
             val route = if (one != null) NotificationTapIntents.albumRoute(one.albumId) else NotificationTapIntents.ROUTE_LIBRARY
+            val noticeId = "saved:${saved.first().albumId}"
             val pending = NotificationTapIntents.open(
                 context = context,
                 route = route,
                 requestCode = SAVED_NOTIFICATION_ID,
+                noticeId = noticeId,
             )
             val builder = NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_aura)
@@ -265,7 +267,7 @@ class ReleaseAlertWorker(
             iad1tya.echo.music.utils.AuraNotices.post(
                 context,
                 iad1tya.echo.music.utils.AuraNotice(
-                    id = "saved:${saved.first().albumId}",
+                    id = noticeId,
                     kind = iad1tya.echo.music.utils.AuraNotice.Kind.SAVED,
                     title = title,
                     body = body,
@@ -318,11 +320,13 @@ class ReleaseAlertWorker(
                 title.more > 0 -> context.getString(R.string.release_alert_title_more, title.first, title.more)
                 else -> context.getString(R.string.release_alert_title_one, title.first)
             }
+            val noticeId = "release:${LocalDate.now().toEpochDay()}"
             // Row 230: the tap opens what this notification names ([ReleaseAlerts.tapRoute]).
             val pending = NotificationTapIntents.open(
                 context = context,
                 route = route,
                 requestCode = NOTIFICATION_ID,
+                noticeId = noticeId,
             )
             val builder = NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_aura)
@@ -340,7 +344,7 @@ class ReleaseAlertWorker(
             iad1tya.echo.music.utils.AuraNotices.post(
                 context,
                 iad1tya.echo.music.utils.AuraNotice(
-                    id = "release:${LocalDate.now().toEpochDay()}",
+                    id = noticeId,
                     kind = iad1tya.echo.music.utils.AuraNotice.Kind.RELEASE,
                     title = text,
                     body = body,

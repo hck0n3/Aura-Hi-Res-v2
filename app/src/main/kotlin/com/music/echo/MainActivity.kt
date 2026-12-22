@@ -337,6 +337,7 @@ class MainActivity : ComponentActivity() {
          */
         const val ACTION_OPEN_ROUTE = "iad1tya.echo.music.action.OPEN_ROUTE"
         const val EXTRA_OPEN_ROUTE = "extra_open_route"
+        const val EXTRA_NOTICE_ID = "extra_notice_id"
     }
 
     override fun attachBaseContext(newBase: Context) {
@@ -2141,15 +2142,22 @@ class MainActivity : ComponentActivity() {
 
                 // Row 2032 (owner 2026-12-22): a tapped notice always lands where it says. It waits for the graph (navigating
                 // before it exists throws and the tap was lost), and the open player and the account menu step aside: the
-                // screen used to open underneath them.
+                // screen used to open underneath them. The sheet's state is a new object after a fold or a turn, and its anchor (not
+                // where its animation is) says it is open while a restored screen is still sliding it up.
+                val sheetForNotice by androidx.compose.runtime.rememberUpdatedState(playerBottomSheetState)
+                val menuForNotice = LocalMenuState.current
+                val pageForNotice = LocalBottomSheetPageState.current
+                val clearWayForNotice = {
+                    showSettingDialoge = false
+                    menuForNotice.dismiss()
+                    pageForNotice.dismiss()
+                }
                 LaunchedEffect(Unit) {
                     noticeRoute.collect { target ->
                         if (target == null) return@collect
                         navController.currentBackStackEntryFlow.first()
-                        showSettingDialoge = false
-                        if (!playerBottomSheetState.isCollapsed && !playerBottomSheetState.isDismissed) {
-                            playerBottomSheetState.collapseAfterNavigate()
-                        }
+                        clearWayForNotice()
+                        if (sheetForNotice.anchor == iad1tya.echo.music.ui.component.expandedAnchor) sheetForNotice.collapseAfterNavigate()
                         runCatching { navController.navigateToReentryTarget(target) }
                         noticeRoute.compareAndSet(target, null)
                     }
@@ -2188,12 +2196,24 @@ class MainActivity : ComponentActivity() {
                 // When a newer release is on GitHub: notify (once per tag) and offer it in the floating update card (owner
                 // 2026-12-14: it no longer opens the update screen by itself). Skipped while welcome/changelog is due this launch.
                 val updateTap by updateTaps.collectAsState()
+                val welcomeUp by androidx.compose.runtime.rememberUpdatedState(welcomeWillShow || showWelcomeDialog)
                 LaunchedEffect(updateTap) {
                     val tapped = updateTap > 0
                     if (tapped) {
                         // Row 2032: a tap asks for the card now, even if it was postponed; it is never drawn over the open player.
                         context.dataStore.edit { it.remove(iad1tya.echo.music.constants.UpdatePostponedTagKey) }
-                        if (playerBottomSheetState.isExpanded) playerBottomSheetState.collapseSoft()
+                        clearWayForNotice()
+                        if (sheetForNotice.anchor == iad1tya.echo.music.ui.component.expandedAnchor) sheetForNotice.collapseSoft()
+                        runCatching {
+                            getSystemService(android.app.NotificationManager::class.java)
+                                .cancel(iad1tya.echo.music.echomusic.updater.UPDATE_NOTIFICATION_ID)
+                        }
+                        if (welcomeUp) {
+                            // The tap waits for the welcome to end; then it runs again.
+                            androidx.compose.runtime.snapshotFlow { welcomeUp }.first { !it }
+                            updateTaps.value += 1
+                            return@LaunchedEffect
+                        }
                     }
                     // Offline and first: an update flag / notification left from a release that is now INSTALLED must not
                     // keep announcing it (owner 2026-10-19: «de la nada dice que tiene actualizaciones disponibles»).
@@ -3708,7 +3728,9 @@ class MainActivity : ComponentActivity() {
         if (intent.action == ACTION_OPEN_ROUTE) {
             val route = intent.getStringExtra(EXTRA_OPEN_ROUTE)
             intent.action = null
+            val noticeId = intent.getStringExtra(EXTRA_NOTICE_ID)
             intent.removeExtra(EXTRA_OPEN_ROUTE)
+            intent.removeExtra(EXTRA_NOTICE_ID)
             if (route == null || !iad1tya.echo.music.utils.NotificationTapIntents.isAllowed(route)) {
                 Timber.tag("MainActivity").w("Ignoring notification route outside the allow-list")
                 return
@@ -3716,7 +3738,7 @@ class MainActivity : ComponentActivity() {
             // Owner 2026-12-21: the release notice opens the Novedades tab (radar, «Próximamente», the radar list), not the old list.
             val target = if (route == iad1tya.echo.music.utils.NotificationTapIntents.ROUTE_RELEASE_RADAR) Screens.Novedades.route else route
             noticeRoute.value = target
-            lifecycleScope.launch(Dispatchers.IO) { iad1tya.echo.music.utils.AuraNotices.removeByRoute(applicationContext, route) }
+            if (noticeId != null) lifecycleScope.launch(Dispatchers.IO) { iad1tya.echo.music.utils.AuraNotices.remove(applicationContext, noticeId) }
             return
         }
 

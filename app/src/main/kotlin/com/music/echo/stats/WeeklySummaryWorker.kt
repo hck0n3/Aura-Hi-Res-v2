@@ -142,6 +142,7 @@ class WeeklySummaryWorker(
                 context = context,
                 route = NotificationTapIntents.ROUTE_STATS,
                 requestCode = NOTIFICATION_ID,
+                noticeId = iad1tya.echo.music.utils.AuraNotices.ID_WEEK,
             )
             val notification = NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_aura)

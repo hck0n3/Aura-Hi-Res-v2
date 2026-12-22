@@ -100,9 +100,6 @@ object AuraNotices {
 
     fun remove(context: Context, id: String) = change(context) { list, _ -> list.filterNot { it.id == id } }
 
-    /** The Android notification of a notice was tapped: what it told is open now, so it leaves the list too. */
-    fun removeByRoute(context: Context, route: String) = change(context) { list, _ -> list.filterNot { it.route == route } }
-
     fun clear(context: Context) = change(context) { _, _ -> emptyList() }
 
     fun markSeen(context: Context) = change(context) { list, _ -> list.map { it.copy(seen = true, announced = true) } }

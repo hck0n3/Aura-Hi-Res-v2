@@ -79,14 +79,17 @@ class AuraNoticesGuardTest {
         val opener = activity.substringAfter("noticeRoute.collect { target ->").substringBefore("noticeRoute.compareAndSet(target, null)")
         val steps = listOf(
             "navController.currentBackStackEntryFlow.first()",
-            "showSettingDialoge = false",
-            "playerBottomSheetState.collapseAfterNavigate()",
+            "clearWayForNotice()",
+            "if (sheetForNotice.anchor == iad1tya.echo.music.ui.component.expandedAnchor) sheetForNotice.collapseAfterNavigate()",
             "navController.navigateToReentryTarget(target)",
         ).map { opener.indexOf(it) }
         assertTrue("$steps", steps.all { it >= 0 } && steps == steps.sorted())
         val tap = activity.substringAfter("if (intent.action == ACTION_OPEN_ROUTE) {").substringBefore("if (intent.action == ACTION_SEARCH")
         assertTrue(tap.contains("noticeRoute.value = target"))
-        assertTrue(tap.contains("AuraNotices.removeByRoute(applicationContext, route)"))
+        assertTrue("only its own notice leaves the list", tap.contains("AuraNotices.remove(applicationContext, noticeId)"))
+        assertTrue("a fold makes a new sheet state", activity.contains("val sheetForNotice by androidx.compose.runtime.rememberUpdatedState(playerBottomSheetState)"))
+        val clear = activity.substringAfter("val clearWayForNotice = {").substringBefore("LaunchedEffect(")
+        listOf("showSettingDialoge = false", "menuForNotice.dismiss()", "pageForNotice.dismiss()").forEach { assertTrue(it, clear.contains(it)) }
         val inApp = activity.substringAfter("val openNotice:").substringBefore("// ONE-SHOT")
         assertTrue(inApp.contains("updateTaps.value += 1"))
         assertTrue(inApp.contains("NotificationTapIntents.isAllowed(notice.route)"))
@@ -96,7 +99,9 @@ class AuraNoticesGuardTest {
     fun `an update tap shows the card now, even postponed, and never ends in nothing`() {
         val check = main("MainActivity.kt").substringAfter("LaunchedEffect(updateTap) {").substringBefore("startupUpdateOffer = offer")
         assertTrue(check.contains("it.remove(iad1tya.echo.music.constants.UpdatePostponedTagKey)"))
-        assertTrue(check.contains("if (playerBottomSheetState.isExpanded) playerBottomSheetState.collapseSoft()"))
+        assertTrue(check.contains("if (sheetForNotice.anchor == iad1tya.echo.music.ui.component.expandedAnchor) sheetForNotice.collapseSoft()"))
+        assertTrue(check.contains("clearWayForNotice()"))
+        assertTrue("it outlives the welcome", check.contains("snapshotFlow { welcomeUp }.first { !it }"))
         assertTrue(check.contains("if (!tapped && !getAutoUpdateCheckSetting(this@MainActivity)) return@LaunchedEffect"))
         assertTrue(check.contains("if (tapped) noticeRoute.value = iad1tya.echo.music.utils.NotificationTapIntents.ROUTE_UPDATE"))
     }
@@ -139,6 +144,7 @@ class AuraNoticesGuardTest {
         val ui = main("ui/newui/AuraNoticesUi.kt")
         assertTrue("opening the menu turns the dot off", ui.substringAfter("fun AuraNoticesSection(").contains("AuraNotices.markSeen(context)"))
         assertTrue(ui.contains("if (items.isEmpty()) return"))
+        assertTrue("a removed notice's capsule never comes back", ui.contains("visible = visible && shown && items.any { it.id == current?.id }"))
         assertTrue(ui.contains("SwipeToDismissBox("))
         assertTrue(ui.contains("AuraNotices.clear(context)"))
         assertFalse("no loop that keeps running", ui.contains("while ("))

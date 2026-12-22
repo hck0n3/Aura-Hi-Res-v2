@@ -111,7 +111,7 @@ class SpotifyImportManager @Inject constructor(
      * hacen nada"): a notification built without one simply swallows the tap, so a finished import
      * could not even be opened to see what came in or what failed.
      */
-    private fun base(): NotificationCompat.Builder =
+    private fun base(id: Int = NOTIF_ID, noticeId: String? = null): NotificationCompat.Builder =
         NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_aura)
             .setOnlyAlertOnce(true)
@@ -119,7 +119,8 @@ class SpotifyImportManager @Inject constructor(
                 iad1tya.echo.music.utils.NotificationTapIntents.open(
                     context = context,
                     route = iad1tya.echo.music.utils.NotificationTapIntents.ROUTE_SPOTIFY_IMPORT,
-                    requestCode = NOTIF_ID,
+                    requestCode = id,
+                    noticeId = noticeId,
                 ),
             )
 
@@ -174,7 +175,7 @@ class SpotifyImportManager @Inject constructor(
                 s.totalTracks,
             )
         }
-        val n = base()
+        val n = base(iad1tya.echo.music.utils.TemporaryNotices.IMPORT_RESULT_ID, iad1tya.echo.music.utils.AuraNotices.ID_IMPORT)
             .setContentTitle(context.getString(R.string.spotify_import_done_title))
             .setContentText(text)
             .setOngoing(false)
@@ -185,7 +186,7 @@ class SpotifyImportManager @Inject constructor(
     }
 
     private fun showFailed() {
-        val n = base()
+        val n = base(iad1tya.echo.music.utils.TemporaryNotices.IMPORT_RESULT_ID, iad1tya.echo.music.utils.AuraNotices.ID_IMPORT)
             .setContentTitle(context.getString(R.string.spotify_import_failed_title))
             .setOngoing(false)
             .setAutoCancel(true)

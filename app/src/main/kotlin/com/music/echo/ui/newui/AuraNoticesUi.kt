@@ -179,6 +179,10 @@ fun AuraNoticeCapsuleHost(shown: Boolean, onOpen: (AuraNotice) -> Unit, modifier
         )
         visible = false
     }
+    // Hidden before its time (the menu or the player opened): it is told, it does not come back.
+    LaunchedEffect(shown) {
+        if (!shown) visible = false
+    }
     // They leave on their own with the app open too: one wait until the oldest expires, not a poll.
     LaunchedEffect(items) {
         val oldest = items.minOfOrNull { it.at } ?: return@LaunchedEffect
@@ -187,7 +191,7 @@ fun AuraNoticeCapsuleHost(shown: Boolean, onOpen: (AuraNotice) -> Unit, modifier
     }
 
     AnimatedVisibility(
-        visible = visible && shown,
+        visible = visible && shown && items.any { it.id == current?.id },
         enter = fadeIn() + slideInVertically { -it },
         exit = fadeOut() + slideOutVertically { -it },
         modifier = modifier,

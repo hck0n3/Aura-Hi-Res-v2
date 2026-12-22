@@ -64,7 +64,7 @@ class WeeklySummaryWiringTest {
         assertTrue(worker.contains("route = NotificationTapIntents.ROUTE_STATS,"))
         val tap = main("utils/NotificationTapIntents.kt")
         assertTrue(tap.contains("const val ROUTE_STATS = \"stats\""))
-        assertTrue(tap.contains("setOf(ROUTE_UPDATE, ROUTE_RELEASE_RADAR, ROUTE_SPOTIFY_IMPORT, ROUTE_LIBRARY, ROUTE_STATS)"))
+        assertTrue(tap.contains("setOf(ROUTE_UPDATE, ROUTE_RELEASE_RADAR, ROUTE_SPOTIFY_IMPORT, ROUTE_LIBRARY, ROUTE_STATS, ROUTE_CLOUD)"))
         assertTrue(main("ui/screens/NavigationBuilder.kt").contains("composable(\"stats\") {"))
         assertTrue(main("App.kt").contains("iad1tya.echo.music.stats.WeeklySummaryWorker.schedule(this)"))
         val settings = main("ui/screens/settings/ContentSettings.kt")
