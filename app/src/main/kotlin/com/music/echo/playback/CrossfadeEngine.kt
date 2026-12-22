@@ -177,6 +177,7 @@ import iad1tya.echo.music.playback.MusicService.Companion.TAG
 import iad1tya.echo.music.playback.audio.AudioOffloadGate
 import iad1tya.echo.music.playback.audio.CrossfadeDjFilterAudioProcessor
 import iad1tya.echo.music.playback.audio.CrossfadeDjSweep
+import iad1tya.echo.music.playback.audio.DjFlavor
 import iad1tya.echo.music.playback.audio.DjMixCurves
 import iad1tya.echo.music.playback.audio.DjOutStyle
 import iad1tya.echo.music.playback.audio.DjOutStyles
@@ -1691,6 +1692,7 @@ internal fun MusicService.performCrossfadeSwap() {
                         ?.let { from -> from + (1f - from) * (safety / ManualFadeIn.RAMP_MS.toFloat()).coerceIn(0f, 1f) } ?: 1f
                     fp?.volume = startVolume * fadeOut * xfHeadroom * sleepFadeGain * outRamp
                 } catch (e: Exception) { break }
+                if (djOn) djOut?.flavor(DjFlavor.fit(djFade.flavor, durOut)) // row 2100: before the effects read it
                 if (djOn) {
                     djOut?.sweep(DjOutStyles.outgoingFilter(djFade.style), DjOutStyles.outgoingCutoffHz(djFade.style, CrossfadeMath.djOutgoingSweepProgress(curve, outP))) // row 1587
                     djOut?.bassShelf(DjMixCurves.outgoingBassShelfDb(outP)) // row 1471: bass swap

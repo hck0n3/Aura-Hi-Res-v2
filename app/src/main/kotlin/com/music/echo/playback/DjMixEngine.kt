@@ -500,11 +500,13 @@ internal fun MusicService.djMixOnFadeStart(djOn: Boolean): DjFadePlan {
         energetic = outCls == DjGenreTable.GenreClass.ENERGETIC,
         pair = pair,
     )
+    val flavor = djMix.styles.flavorFor(style) // row 2100
     djMixSaveStyles()
-    val echoMs = if (style.echo) DjMixPlanning.echoDelayMs(bpm = (outFacts?.bpmZ ?: 0.0).toFloat()) else 0 // row 1474: on its tempo
+    val echoMs = if (style.echo) DjMixPlanning.echoDelayMs(bpm = (outFacts?.bpmZ ?: 0.0).toFloat(), beats = flavor.echoBeats) else 0 // row 1474: on its tempo
     traceCrossfade(
         "dj-mix",
-        "in=$inId bassSwap=1 trimDb=$trimDb echoOut=${if (hard) 1 else 0} echoMs=$echoMs style=${style.log} fam=${outCls.log}+${inCls.log} pair=${pair.log}",
+        "in=$inId bassSwap=1 trimDb=$trimDb echoOut=${if (hard) 1 else 0} echoMs=$echoMs style=${style.log} fam=${outCls.log}+${inCls.log} pair=${pair.log} " +
+            "flavor=${iad1tya.echo.music.playback.audio.DjFlavor.ALL.indexOf(flavor)}",
         id = outId ?: "?",
     )
     djMixStartTempo(outId, inId) // row 1474
@@ -515,6 +517,7 @@ internal fun MusicService.djMixOnFadeStart(djOn: Boolean): DjFadePlan {
         style = style,
         rollStartMs = if (roll) rollMs else -1.0,
         rollBeatMs = if (roll) 60_000.0 / (outFacts?.bpmZ ?: 120.0) else 0.0,
+        flavor = flavor,
     )
 }
 
@@ -555,15 +558,16 @@ internal fun MusicService.djMixManualFadePlan(djOn: Boolean, tailReached: Boolea
         energetic = outCls == DjGenreTable.GenreClass.ENERGETIC,
         pair = pair,
     )
+    val flavor = djMix.styles.flavorFor(style) // row 2100
     djMixSaveStyles()
-    val echoMs = if (style.echo) DjMixPlanning.echoDelayMs(bpm = (outFacts?.bpmZ ?: 0.0).toFloat()) else 0
+    val echoMs = if (style.echo) DjMixPlanning.echoDelayMs(bpm = (outFacts?.bpmZ ?: 0.0).toFloat(), beats = flavor.echoBeats) else 0
     traceCrossfade(
         "manual-dj-mix",
         "in=$inId bassSwap=1 trimDb=$trimDb echoOut=${if (hard) 1 else 0} echoMs=$echoMs tail=${if (tailReached) 1 else 0} " +
-            "style=${style.log} fam=${outCls.log}+${inCls.log} pair=${pair.log}",
+            "style=${style.log} fam=${outCls.log}+${inCls.log} pair=${pair.log} flavor=${iad1tya.echo.music.playback.audio.DjFlavor.ALL.indexOf(flavor)}",
         id = outId ?: "?",
     )
-    return DjFadePlan(incomingTrimDb = trimDb, echoDelayMs = echoMs, style = style)
+    return DjFadePlan(incomingTrimDb = trimDb, echoDelayMs = echoMs, style = style, flavor = flavor)
 }
 
 /**
