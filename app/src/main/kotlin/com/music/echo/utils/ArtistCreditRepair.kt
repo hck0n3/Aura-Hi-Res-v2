@@ -11,6 +11,7 @@ import iad1tya.echo.music.db.entities.ArtistEntity
 import iad1tya.echo.music.db.entities.SongArtistMap
 import iad1tya.echo.music.models.MediaMetadata
 import iad1tya.echo.music.models.toMediaMetadata
+import io.ktor.client.plugins.ClientRequestException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
@@ -50,6 +51,29 @@ object ArtistCreditRepair {
         return if (song.artists.any { isLengthArtist(it.id, it.name) }) song.copy(artists = artists) else song
     }
 
+    /** What YouTube said about some songs: the [songs] it knows, and every id it [answered] about. */
+    class Answer(val songs: List<SongItem>, val answered: Set<String>)
+
+    /**
+     * One song YouTube does not know makes it refuse the whole list (404, checked 2026-12-22): then each half is asked apart, down
+     * to that song. Any other failure (no network, a busy server) answers nothing.
+     */
+    suspend fun ask(
+        ids: List<String>,
+        isRefusal: (Throwable) -> Boolean,
+        request: suspend (List<String>) -> Result<List<SongItem>>,
+    ): Answer {
+        val result = request(ids)
+        val error = result.exceptionOrNull() ?: return Answer(result.getOrThrow(), ids.toSet())
+        if (!isRefusal(error)) return Answer(emptyList(), emptySet())
+        if (ids.size == 1) return Answer(emptyList(), ids.toSet())
+        val halves = ids.chunked((ids.size + 1) / 2).map { ask(it, isRefusal, request) }
+        return Answer(halves.flatMap { it.songs }, halves.flatMap { it.answered }.toSet())
+    }
+
+    private fun isUnknownSong(error: Throwable): Boolean =
+        error is ClientRequestException && error.response.status.value in setOf(400, 404)
+
     /** «songId=answers», as [ArtistCreditTriedKey] keeps it. */
     fun answers(stored: Set<String>): Map<String, Int> =
         stored.associate { it.substringBeforeLast('=') to (it.substringAfterLast('=').toIntOrNull() ?: 0) }
@@ -72,11 +96,11 @@ object ArtistCreditRepair {
         val unanswered = HashSet<String>()
         var fixed = 0
         ids.chunked(BATCH).forEach { batch ->
-            val answer = YouTube.queue(batch).getOrNull() ?: return@forEach
-            val found = answer
+            val answer = ask(batch, ::isUnknownSong) { YouTube.queue(it) }
+            val found = answer.songs
                 .filter { it.id in batch }
                 .mapNotNull { song -> realArtists(song)?.let { song.id to it } }
-            unanswered += batch - found.map { it.first }.toSet()
+            unanswered += answer.answered - found.map { it.first }.toSet()
             if (found.isEmpty()) return@forEach
             _repaired.update { it + found }
             fixed += found.size

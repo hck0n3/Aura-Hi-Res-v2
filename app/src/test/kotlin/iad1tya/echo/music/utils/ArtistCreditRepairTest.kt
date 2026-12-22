@@ -4,6 +4,7 @@ import com.music.innertube.models.Artist
 import com.music.innertube.models.SongItem
 import iad1tya.echo.music.models.MediaMetadata
 import java.io.File
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -52,6 +53,22 @@ class ArtistCreditRepairTest {
     }
 
     @Test
+    fun `one unknown song does not stop the others`() = runBlocking {
+        class Refused : Exception()
+        val ids = (1..50).map { "s$it" }
+        var requests = 0
+        val answer = ArtistCreditRepair.ask(ids, { it is Refused }) { asked ->
+            requests++
+            if ("s7" in asked) Result.failure(Refused()) else Result.success(asked.map { song(Artist("A", "UC1")).copy(id = it) })
+        }
+        assertEquals(ids - "s7", answer.songs.map { it.id })
+        assertEquals("the unknown one counts as answered", ids.toSet(), answer.answered)
+        assertTrue("$requests requests", requests <= 15)
+        val offline = ArtistCreditRepair.ask(ids, { it is Refused }) { Result.failure(java.io.IOException()) }
+        assertTrue(offline.songs.isEmpty() && offline.answered.isEmpty())
+    }
+
+    @Test
     fun `offline, the data saver and the lock screen`() {
         val root = generateSequence(File("").absoluteFile) { it.parentFile }
             .firstOrNull { File(it, "settings.gradle.kts").isFile } ?: error("repo root not found")
@@ -60,8 +77,11 @@ class ArtistCreditRepairTest {
         assertTrue(start.contains("PlaybackOfflineSession.isActive || dataStore.get(OfflineModeKey, false)"))
         assertTrue(start.contains("DataSaverEnabledKey") && start.contains("isActiveNetworkMetered"))
         val shown = service.substringAfter("private fun showRepairedArtists()").substringBefore("internal suspend fun recoverSong(")
-        assertTrue(shown.contains("index == player.currentMediaItemIndex && player.playWhenReady) continue"))
-        assertTrue(shown.contains("item.withRepairedArtists()?.let { player.replaceMediaItem(index, it) }"))
+        assertTrue(shown.contains("crossfadingNow || secondaryPlayer != null) return"))
+        assertTrue(shown.contains("index == player.currentMediaItemIndex && player.playWhenReady"))
+        assertTrue(shown.contains("player.replaceMediaItem(index, repaired)"))
+        assertTrue(shown.contains("shuffleOrderStale = shuffleStaleBefore"))
+        assertEquals("both song changes", 2, Regex("if \\(repairedArtistsPending\\) scope\\.launch \\{ showRepairedArtists\\(\\) \\}").findAll(service).count())
     }
 
     @Test
