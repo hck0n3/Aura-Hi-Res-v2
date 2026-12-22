@@ -2053,7 +2053,13 @@ private fun auraQueueReasonText(reason: QueueReason?): String? {
 }
 
 @Composable
-internal fun AuraWideQueuePane(modifier: Modifier = Modifier) {
+internal fun AuraWideQueuePane(
+    modifier: Modifier = Modifier,
+    /** Row 2090: only what comes after the playing song (the split pane shows that one right above). */
+    upNextOnly: Boolean = false,
+    /** false: only as many songs as fit, and the drags go to whatever holds this list. */
+    scrollable: Boolean = true,
+) {
     val playerConnection = LocalPlayerConnection.current ?: return
     val isTvOrCar = iad1tya.echo.music.ui.utils.rememberIsTvOrCar()
 
@@ -2089,6 +2095,7 @@ internal fun AuraWideQueuePane(modifier: Modifier = Modifier) {
         currentWindowIndex,
         repeatMode,
         hasAutoplayContinuation,
+        upNextOnly,
     ) {
         buildAuraQueueEntries(
             windows = queueWindows,
@@ -2096,7 +2103,13 @@ internal fun AuraWideQueuePane(modifier: Modifier = Modifier) {
             currentIndex = currentWindowIndex,
             repeatMode = repeatMode,
             hasAutoplayContinuation = hasAutoplayContinuation,
-        )
+            omitPinnedCurrent = upNextOnly,
+        ).filter { entry ->
+            !upNextOnly || when (entry) {
+                is AuraQueueEntry.Label -> entry.id != "played"
+                is AuraQueueEntry.Song -> entry.queueIndex > currentWindowIndex
+            }
+        }
     }
 
     val lazyState = rememberLazyListState()
@@ -2109,13 +2122,15 @@ internal fun AuraWideQueuePane(modifier: Modifier = Modifier) {
         val headingIndex = entries.indexOfFirst {
             it is AuraQueueEntry.Label && it.id == AURA_QUEUE_LABEL_CURRENT
         }
-        val target = if (headingIndex >= 0) headingIndex
+        val target = if (upNextOnly) 0
+        else if (headingIndex >= 0) headingIndex
         else entries.indexOfFirst { it is AuraQueueEntry.Song && it.isCurrent }
         if (target >= 0) runCatching { lazyState.animateScrollToItem(target) }
     }
 
     LazyColumn(
         state = lazyState,
+        userScrollEnabled = scrollable,
         modifier = modifier.tvFocusRestorer().focusGroup(),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp),
     ) {
@@ -2130,7 +2145,7 @@ internal fun AuraWideQueuePane(modifier: Modifier = Modifier) {
         ) { _, entry ->
             when (entry) {
                 is AuraQueueEntry.Label -> Column {
-                    Spacer(Modifier.height(AuraSpacing.SectionTop))
+                    if (!upNextOnly) Spacer(Modifier.height(AuraSpacing.SectionTop))
                     AuraSectionLabel(
                         text = stringResource(entry.textRes),
                         color = if (entry.radio) AuraPalette.Violet.copy(alpha = 0.85f)
