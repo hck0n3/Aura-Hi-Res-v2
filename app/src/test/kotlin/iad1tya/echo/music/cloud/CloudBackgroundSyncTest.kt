@@ -58,7 +58,7 @@ class CloudBackgroundSyncTest {
         assertEquals("after the listing and after a batch of reads", 2, Regex("""daemonLost\(\)\) throw DaemonLostException\(\)""").findAll(indexer).count())
         val auto = indexer.substringAfter("suspend fun indexIfStale() {").substringBefore("\n    suspend fun index(")
         assertTrue("a few times", auto.contains("val resume = resumes != null && resumes < MAX_RESUMES"))
-        assertTrue("only once the user opens the app", auto.contains("if (resume) CloudIndexKeepAlive.awaitAppOnScreen(context)"))
+        assertTrue("only once the user opens the app", auto.contains("CloudIndexKeepAlive.awaitAppOnScreen(context)\n            // One running") && auto.contains("if (_wanted.value > 0) return\n            CloudIndexKeepAlive.resumes(context) ?: return"))
         val keepAlive = main("cloud/CloudIndexKeepAlive.kt")
         assertTrue("registered before looking", keepAlive.indexOf("app.registerActivityLifecycleCallbacks(callbacks)") < keepAlive.indexOf("if (onScreen()) {"))
         assertEquals("resumed once", 2, Regex("""if \(once\.compareAndSet\(false, true\)\) cont\.resume\(Unit\)""").findAll(keepAlive).count())
