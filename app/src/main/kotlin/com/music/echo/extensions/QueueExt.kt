@@ -11,6 +11,7 @@ import iad1tya.echo.music.playback.queues.LocalAlbumRadio
 import iad1tya.echo.music.playback.queues.Queue
 import iad1tya.echo.music.playback.queues.YouTubeAlbumRadio
 import iad1tya.echo.music.playback.queues.YouTubeQueue
+import iad1tya.echo.music.utils.ArtistCreditRepair
 
 fun Queue.toPersistQueue(
     title: String?,
@@ -79,7 +80,12 @@ fun Queue.toPersistQueue(
             queueType = QueueType.LIST
         )
     }
-    return persisted.copy(contextId = this.contextId, sourceRoute = sourceRoute)
+    return persisted.copy(
+        contextId = this.contextId,
+        sourceRoute = sourceRoute,
+        // Row 1850: a song repaired in this session is saved with its real artists.
+        items = persisted.items.map(ArtistCreditRepair::corrected),
+    )
 }
 
 fun PersistQueue.toQueue(): Queue {
