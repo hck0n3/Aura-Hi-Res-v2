@@ -242,12 +242,17 @@ data class ArtistEntity(
          */
         private suspend fun sendToAccount(call: AccountCall, stillCurrent: () -> Boolean): Boolean {
             val subscribing = call.subscribing
-            val targetChannelId = call.artist.channelId ?: YouTube.getChannelId(call.artist.id)
+            // Row 2090: an older follow of this artist still waiting for its retry must not land after this unfollow.
+            if (!subscribing) iad1tya.echo.music.utils.AccountPush.dropArtistSubscribe(call.artist.id)
+            // Row 2090: the stored channel is often the page's own id (rows created from a song); the button's real channel is asked.
+            val targetChannelId = iad1tya.echo.music.utils.ArtistSyncPolicy.knownChannel(call.artist.id, call.artist.channelId)
+                ?: YouTube.getChannelId(call.artist.id).ifEmpty { call.artist.channelId.orEmpty() }
             if (!stillCurrent()) return false
             if (targetChannelId.isEmpty()) {
                 // The channel could not be resolved (typically offline): the unfollow is still queued on the
                 // row, but nothing would carry it out soon. Arm the network-constrained retry.
                 if (!subscribing) iad1tya.echo.music.utils.AccountPush.onLiveArtistUnsubscribe(confirmed = false)
+                else iad1tya.echo.music.utils.AccountPush.onLiveArtistSubscribe(confirmed = false, artistId = call.artist.id)
                 return false
             }
             // Owner report 2026-09-22 (unconfirmed by static reading): liking/disliking a SONG
@@ -258,7 +263,7 @@ data class ArtistEntity(
             val confirmedByAccount = YouTube.subscribeChannel(targetChannelId, subscribing).isSuccess
             // SYNC_PUSH log line + (on a failed unsubscribe) the retry that does not wait for a manual sync.
             if (subscribing) {
-                iad1tya.echo.music.utils.AccountPush.onLiveArtistSubscribe(confirmedByAccount)
+                iad1tya.echo.music.utils.AccountPush.onLiveArtistSubscribe(confirmedByAccount, call.artist.id)
             } else {
                 iad1tya.echo.music.utils.AccountPush.onLiveArtistUnsubscribe(confirmedByAccount)
             }

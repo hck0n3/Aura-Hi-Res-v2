@@ -46,11 +46,12 @@ data class AlbumEntity(
     fun toggleLike() = localToggleLike().also {
         // Durable + immediate (see AccountPush): the save/unsave reaches the account at once, is retried
         // when the network is back, and the liked-albums sync no longer re-saves what was just removed.
-        if (playlistId != null) {
+        val target = playlistId ?: id.takeIf { it.startsWith("MPRE") }
+        if (target != null) {
             iad1tya.echo.music.utils.AccountPush.submit(
                 if (bookmarkedAt == null) iad1tya.echo.music.utils.AccountPushPolicy.Op.PLAYLIST_SAVE
                 else iad1tya.echo.music.utils.AccountPushPolicy.Op.PLAYLIST_UNSAVE,
-                playlistId,
+                target,
             )
         }
     }

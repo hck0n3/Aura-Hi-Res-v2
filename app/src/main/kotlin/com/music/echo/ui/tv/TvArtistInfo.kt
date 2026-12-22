@@ -105,6 +105,7 @@ internal fun TvArtistInfoPanel(
     val followed by remember(database, artistId) {
         if (artistId == null) flowOf(false) else database.isAnyArtistFollowed(ArtistSyncPolicy.aliasIds(artistId))
     }.collectAsState(initial = false)
+    iad1tya.echo.music.utils.LearnArtistChannel(database, artistId, artist?.name.orEmpty())
     val toggleInFlight = remember { AtomicBoolean(false) }
     var bioExpanded by rememberSaveable { mutableStateOf(false) }
 

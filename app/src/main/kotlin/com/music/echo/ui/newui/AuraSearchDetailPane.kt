@@ -1071,6 +1071,7 @@ private fun PaneYtArtist(env: PaneEnv, pick: AuraSearchPick, item: ArtistItem, l
     // Row 711: every spelling of the channel id, like the artist page (ArtistViewModel.isSubscribed).
     val subscribed by remember(artist.id) { env.database.isAnyArtistFollowed(ArtistSyncPolicy.aliasIds(artist.id)) }
         .collectAsState(initial = false)
+    if (page != null) iad1tya.echo.music.utils.LearnArtistChannel(env.database, artist.id, artist.title, artist.channelId)
     val followInFlight = remember(artist.id) { java.util.concurrent.atomic.AtomicBoolean(false) }
     // Owner 2026-12-17: whether this artist is in «No recomendar» (live), for the row's on state and its undo.
     val notRecommended by remember(artist.id) {

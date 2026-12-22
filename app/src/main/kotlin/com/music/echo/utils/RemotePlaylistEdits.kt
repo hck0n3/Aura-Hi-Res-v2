@@ -128,6 +128,7 @@ object RemotePlaylistEdits {
         val appContext = context?.applicationContext
         scope.launch {
             var accountAsked = false
+            var accountList: String? = null
             try {
                 val playlist = database.playlist(localPlaylistId).first()?.playlist ?: return@launch
                 // Stamp FIRST, before any network: a sync whose fetch is already in flight sees the edit and
@@ -141,10 +142,12 @@ object RemotePlaylistEdits {
                     return@launch
                 }
                 accountAsked = true
+                accountList = browseId
                 val notRemoved = order.withLock { remove(browseId, maps) }
                 if (notRemoved.isNotEmpty() && appContext != null) {
                     // Row 1441: the song left Aura but not the account; without this the next sync put it back.
                     PlaylistLocalRemovals.add(appContext, localPlaylistId, notRemoved)
+                    retryLater(browseId, notRemoved)
                     withContext(Dispatchers.Main) {
                         Toast.makeText(appContext, appContext.getString(R.string.remove_from_account_failed), Toast.LENGTH_LONG).show()
                     }
@@ -156,6 +159,7 @@ object RemotePlaylistEdits {
                 if (accountAsked && appContext != null) {
                     // Row 1441: none of them is known to have left the account; keep them all out of the next sync.
                     PlaylistLocalRemovals.add(appContext, localPlaylistId, maps.map { m -> PlaylistLocalRemovals.entry(m.songId, m.setVideoId) })
+                    accountList?.let { retryLater(it, maps.map { m -> PlaylistLocalRemovals.entry(m.songId, m.setVideoId) }) }
                     withContext(Dispatchers.Main) {
                         Toast.makeText(appContext, appContext.getString(R.string.remove_from_account_failed), Toast.LENGTH_LONG).show()
                     }
@@ -163,6 +167,12 @@ object RemotePlaylistEdits {
             }
         }
     }
+
+    /** Row 2091: what the account did not remove is asked again until it does ([AccountPush]), not only hidden here. */
+    private fun retryLater(browseId: String, entries: List<String>) = AccountPush.submitAll(
+        AccountPushPolicy.Op.PLAYLIST_SONG_REMOVE,
+        entries.map { PlaylistLocalRemovals.split(it).let { (songId, setVideoId) -> AccountPush.playlistSongId(browseId, songId, setVideoId) } },
+    )
 
     /**
      * "Deshacer" of a removal (row 345): the local row is restored by the caller; this puts the song back in
@@ -176,6 +186,7 @@ object RemotePlaylistEdits {
                 database.update(playlist.copy(lastUpdateTime = LocalDateTime.now()))
                 val browseId = playlist.browseId ?: return@launch
                 order.withLock {
+                    if (AccountPush.dropPlaylistSongRemoval(browseId, map.songId)) return@withLock
                     YouTube.addToPlaylist(browseId, map.songId).onFailure { e ->
                         if (e is CancellationException) throw e
                         Timber.w("PLAYLIST_REMOTE_restore failed: %s", privacySafeSummary(e))

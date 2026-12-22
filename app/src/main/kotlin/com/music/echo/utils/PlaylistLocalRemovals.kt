@@ -34,6 +34,9 @@ object PlaylistLocalRemovals {
 
     private fun setVideoIdOf(entry: String) = entry.substringAfter(SEP, "").ifEmpty { null }
 
+    /** Pure: [entry] back to its song and entry id. */
+    fun split(entry: String): Pair<String, String?> = songIdOf(entry) to setVideoIdOf(entry)
+
     @Synchronized
     fun add(context: Context, playlistId: String, entries: Collection<String>) {
         if (entries.isEmpty()) return

@@ -76,6 +76,7 @@ fun ArtistMenu(
     // Row 716: same definition as the artist page (ArtistViewModel.isSubscribed): any spelling of the channel id counts.
     val isSubscribed by database.isAnyArtistFollowed(ArtistSyncPolicy.aliasIds(artist.id))
         .collectAsState(initial = artist.artist.followedByUserAt != null)
+    iad1tya.echo.music.utils.LearnArtistChannel(database, artist.id, artist.artist.name)
     val followInFlight = remember(artist.id) { java.util.concurrent.atomic.AtomicBoolean(false) }
     // Enhanced Shuffle context for this menu's Shuffle action — must match ArtistScreen /
     // ArtistSongsScreen ("AR:" + the LOCAL artist row id) so all three share one no-repeat memory.

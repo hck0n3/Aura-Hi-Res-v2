@@ -479,15 +479,7 @@ fun YouTubeSongMenu(
                                 onClick = {
                                     ActionLog.tap(ActionId.YTSONGMENU_REMOVE_FROM_HISTORY)
                                     coroutineScope.launch {
-                                        YouTube.feedback(listOf(song.historyRemoveToken!!))
-                                            .onSuccess { processed ->
-                                                if (!processed) timber.log.Timber.w("HISTORY_FEEDBACK not processed")
-                                            }
-                                            .onFailure { e ->
-                                                if (e !is kotlinx.coroutines.CancellationException) {
-                                                    timber.log.Timber.w("HISTORY_FEEDBACK failed: %s", iad1tya.echo.music.utils.privacySafeSummary(e))
-                                                }
-                                            }
+                                        iad1tya.echo.music.utils.AccountPush.removeFromAccountHistory(song.historyRemoveToken!!)
                                         delay(500)
                                         onHistoryRemoved()
                                         onDismiss()
@@ -512,9 +504,11 @@ fun YouTubeSongMenu(
                                 val isInLibrary = ownSong?.song?.inLibrary != null
 
                                 
-                                coroutineScope.launch {
-                                    YouTube.toggleSongLibrary(song.id, !isInLibrary)
-                                }
+                                iad1tya.echo.music.utils.AccountPush.submit(
+                                    if (isInLibrary) iad1tya.echo.music.utils.AccountPushPolicy.Op.LIBRARY_REMOVE
+                                    else iad1tya.echo.music.utils.AccountPushPolicy.Op.LIBRARY_ADD,
+                                    song.id,
+                                )
 
                                 if (isInLibrary) {
                                     database.query {

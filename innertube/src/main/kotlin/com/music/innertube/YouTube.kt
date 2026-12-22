@@ -1240,6 +1240,28 @@ object YouTube {
     // the app's database whenever an artist page said `subscribed = true`, which produced follows the
     // owner never made. Nothing may turn a page read into a subscription.
 
+    /**
+     * What the signed-in account says about one channel: [signedIn] false = YouTube answered as a guest and [subscribed] proves
+     * nothing; [subscribed] null = its page has no subscribe button. [channelId] is the channel that button subscribes.
+     */
+    data class ChannelSubscription(val subscribed: Boolean?, val signedIn: Boolean, val channelId: String?)
+
+    /**
+     * Asks the account about ONE channel ([browseId], `UC…`). App registry row 2090: it may only keep a follow the app already
+     * has, or make the app read the account's subscription list again; it never writes a follow (row 700).
+     */
+    suspend fun channelSubscription(browseId: String): Result<ChannelSubscription> = runCatching {
+        val response = innerTube.browse(WEB_REMIX, browseId, setLogin = true).body<BrowseResponse>()
+        val header = checkNotNull(response.header) { "no header" }
+        val button = header.musicImmersiveHeaderRenderer?.subscriptionButton ?: header.musicVisualHeaderRenderer?.subscriptionButton
+        ChannelSubscription(
+            subscribed = button?.subscribeButtonRenderer?.subscribed,
+            channelId = button?.subscribeButtonRenderer?.channelId,
+            signedIn = response.responseContext.serviceTrackingParams.orEmpty()
+                .any { service -> service.params.any { it.key == "logged_in" && it.value == "1" } },
+        )
+    }
+
     suspend fun addToPlaylist(playlistId: String, videoId: String) = runCatching {
         innerTube.addToPlaylist(WEB_REMIX, playlistId, videoId)
     }
@@ -1249,7 +1271,8 @@ object YouTube {
     }
 
     suspend fun removeFromPlaylist(playlistId: String, videoId: String, setVideoId: String) = runCatching {
-        innerTube.removeFromPlaylist(WEB_REMIX, playlistId, videoId, setVideoId)
+        // App registry row 2091: YouTube can answer 200 and say in the body that it did not do it.
+        checkDone(innerTube.removeFromPlaylist(WEB_REMIX, playlistId, videoId, setVideoId).bodyAsText())
     }
 
     suspend fun moveSongPlaylist(playlistId: String, setVideoId: String, successorSetVideoId: String?) = runCatching {
@@ -1280,8 +1303,10 @@ object YouTube {
     }
 
     suspend fun deletePlaylist(playlistId: String) = runCatching {
-        innerTube.deletePlaylist(WEB_REMIX, playlistId)
+        checkDone(innerTube.deletePlaylist(WEB_REMIX, playlistId).bodyAsText())
     }
+
+    private fun checkDone(body: String) = check(!body.contains("STATUS_FAILED")) { "rejected by YouTube" }
 
     suspend fun player(videoId: String, playlistId: String? = null, client: YouTubeClient, signatureTimestamp: Int? = null, poToken: String? = null, noLogin: Boolean = false): Result<PlayerResponse> = runCatching {
         innerTube.player(client, videoId, playlistId, signatureTimestamp, poToken, noLogin).body<PlayerResponse>()
