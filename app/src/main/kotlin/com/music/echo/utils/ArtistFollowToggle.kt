@@ -35,11 +35,11 @@ suspend fun MusicDatabase.toggleArtistFollow(
     val db = this
     var toggled = false
     try {
-        // Row 2090: the link the button reads too, so what it shows and what this tap finds are the same rows.
+        // Row 2100: the link the button reads too, so what it shows and what this tap finds are the same rows.
         fallback?.channelId?.let { ArtistSyncPolicy.knownChannel(artistId, it) }?.let { setArtistChannelIdIfMissing(artistId, it) }
         db.withTransaction {
             val rows = artistEntitiesByIdsInTransaction(ArtistSyncPolicy.aliasIds(artistId))
-                // Row 2090: and the rows stored under the channel this artist's button subscribes, or under its page id.
+                // Row 2100: and the rows stored under the channel this artist's button subscribes, or under its page id.
                 .plus(artistRowsOfChannelInTransaction(channelIds(artistId, fallback?.channelId))).distinctBy { it.id }
             val plan = ArtistSyncPolicy.followTapPlan(rows, artistId, shownFollowed, hasFallback = fallback != null)
             if (plan == null) {

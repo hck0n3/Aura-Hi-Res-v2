@@ -1247,7 +1247,7 @@ object YouTube {
     data class ChannelSubscription(val subscribed: Boolean?, val signedIn: Boolean, val channelId: String?)
 
     /**
-     * Asks the account about ONE channel ([browseId], `UC…`). App registry row 2090: it may only keep a follow the app already
+     * Asks the account about ONE channel ([browseId], `UC…`). App registry row 2100: it may only keep a follow the app already
      * has, or make the app read the account's subscription list again; it never writes a follow (row 700).
      */
     suspend fun channelSubscription(browseId: String): Result<ChannelSubscription> = runCatching {
@@ -1271,7 +1271,7 @@ object YouTube {
     }
 
     suspend fun removeFromPlaylist(playlistId: String, videoId: String, setVideoId: String) = runCatching {
-        // App registry row 2091: YouTube can answer 200 and say in the body that it did not do it.
+        // App registry row 2101: YouTube can answer 200 and say in the body that it did not do it.
         checkDone(innerTube.removeFromPlaylist(WEB_REMIX, playlistId, videoId, setVideoId).bodyAsText())
     }
 
