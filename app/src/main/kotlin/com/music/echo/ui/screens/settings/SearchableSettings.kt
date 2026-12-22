@@ -560,6 +560,8 @@ fun getAllSearchableSettings(): List<Triple<String, String, String>> {
             // sincronización» is NOT repeated here: Ajustes already lists its own rows as results (INDEX-ECHO RULE).
             Triple("Sincronizar desde tu cuenta de Google", "Sincronización con la cuenta", "settings/ytm_sync"),
             Triple("Sincronización automática", "Sincronización con la cuenta", "settings/ytm_sync"),
+            Triple(stringResource(R.string.account_live_sync_title), "Sincronización con la cuenta", "settings/ytm_sync"),
+            Triple(stringResource(R.string.account_live_sync_desc), "Sincronización con la cuenta", "settings/ytm_sync"),
             Triple(stringResource(R.string.ytm_upload_toggle_title), "Sincronización con la cuenta", "settings/ytm_sync"),
             Triple(stringResource(R.string.ytm_upload_run_now), "Sincronización con la cuenta", "settings/ytm_sync"),
             Triple(stringResource(R.string.ytm_upload_run_now_desc), "Sincronización con la cuenta", "settings/ytm_sync"),

@@ -86,6 +86,39 @@ class AccountLiveSyncTest {
         assertEquals(null, AccountLiveSync.countOf(null))
     }
 
+    @Test
+    fun `one long read that skips a like does not remove it`() {
+        assertTrue(AccountLiveSync.goneLikes(setOf("a"), emptySet(), countAgrees = false).isEmpty())
+        assertEquals(setOf("a"), AccountLiveSync.goneLikes(setOf("a", "b"), setOf("a"), countAgrees = false))
+        assertEquals(setOf("a"), AccountLiveSync.goneLikes(setOf("a"), emptySet(), countAgrees = true))
+    }
+
+    @Test
+    fun `a row created from a song carries its page id as channel, which is not a known channel`() {
+        assertEquals(null, ArtistSyncPolicy.knownChannel(page, page))
+        assertEquals(null, ArtistSyncPolicy.knownChannel("MPLA$page", page))
+        assertEquals(null, ArtistSyncPolicy.knownChannel(page, ""))
+        assertEquals(channel, ArtistSyncPolicy.knownChannel(page, channel))
+        assertTrue(src("utils/ArtistChannels.kt").contains("ArtistSyncPolicy.knownChannel(artistId, row?.channelId) != null"))
+        assertTrue(src("db/entities/ArtistEntity.kt").contains("ArtistSyncPolicy.knownChannel(call.artist.id, call.artist.channelId)"))
+        assertTrue(src("db/DatabaseDao.kt").contains("OR channelId = id OR 'MPLA' || channelId = id"))
+    }
+
+    @Test
+    fun `an old unfollow next to a newer follow of the same channel is not turned into an unsubscribe`() {
+        val rows = listOf(row(page, channel, unfollowedAt = now.minusDays(5)), row(channel, followed = true))
+        assertEquals(setOf(channel), ArtistSyncPolicy.rowsSeenOnAccount(setOf(channel), rows, now))
+        assertTrue(src("utils/LibraryUploadSync.kt").contains("database.artistRowsOfChannelInTransaction("))
+    }
+
+    @Test
+    fun `nothing read with one account is written for another, nor the guest's for the owner`() {
+        val sync = src("utils/SyncUtils.kt")
+        assertTrue(body(sync, "private suspend fun refreshLikes()").contains("if (AccountPush.accountTag() != account) return"))
+        assertTrue(body(sync, "private suspend fun refreshSubscriptions(").contains("if (AccountPush.accountTag() != account) return"))
+        assertTrue(sync.contains("GuestProfile.prefsName(\"app_prefs\")"))
+    }
+
     // ---- wiring ----
 
     private fun src(path: String): String {
@@ -111,7 +144,7 @@ class AccountLiveSyncTest {
     fun `a follow is dropped only when the account itself says so`() {
         val sync = src("utils/SyncUtils.kt")
         val gone = body(sync, "private suspend fun dropFollowsGoneFromAccount(")
-        assertTrue(gone.contains("askAccount(missing).filterValues { !it }"))
+        assertTrue(gone.contains("subscribed == false || (subscribed == null && id in missingBefore)"))
         assertFalse(gone.contains("clearFollowsGoneFromAccount(missing"))
         assertTrue(body(sync, "private suspend fun askAccount(").contains("takeIf { it.signedIn }"))
     }

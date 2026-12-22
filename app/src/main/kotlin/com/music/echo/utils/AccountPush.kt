@@ -577,8 +577,8 @@ object AccountPush {
         val row = iad1tya.echo.music.db.MusicDatabaseEntryPoint.get(ctx)
             .getArtistEntitiesByIds(ArtistSyncPolicy.aliasIds(artistId))
             .firstOrNull { it.followedByUserAt != null && it.unfollowedByUserAt == null } ?: return@runCatching
-        val channelId = row.channelId?.takeIf { it.isNotBlank() }
-            ?: YouTube.getChannelId(artistId).takeIf { it.isNotBlank() } ?: throw IOException("channel not resolved")
+        val channelId = ArtistSyncPolicy.knownChannel(row.id, row.channelId)
+            ?: YouTube.getChannelId(artistId).ifBlank { row.channelId.orEmpty() }.takeIf { it.isNotBlank() } ?: throw IOException("channel not resolved")
         YouTube.subscribeChannel(channelId, true).getOrThrow()
     }
 

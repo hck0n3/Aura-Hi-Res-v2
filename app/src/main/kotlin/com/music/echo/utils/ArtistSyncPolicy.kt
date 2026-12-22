@@ -452,6 +452,13 @@ object ArtistSyncPolicy {
     fun subscriptionKey(id: String, channelId: String?): String =
         channelKey(channelId?.takeIf { channelKey(it).startsWith("UC") } ?: id)
 
+    /**
+     * The channel [id]'s button subscribes, when it is really known. A row created from a song carries its own PAGE id as
+     * `channelId`, which says nothing: null, so it is asked.
+     */
+    fun knownChannel(id: String, channelId: String?): String? =
+        channelId?.takeIf { it.isNotBlank() && channelKey(it) != channelKey(id) }
+
     fun subscriptionKey(artist: ArtistEntity): String = subscriptionKey(artist.id, artist.channelId)
 
     /**
@@ -466,7 +473,8 @@ object ArtistSyncPolicy {
     /**
      * Which stored rows the account's list ([remoteIds]) speaks about, given the [rows] of those channels: the listed ones, except
      * one whose channel the user unfollowed under another row; plus the other rows of a listed channel that carry the user's own
-     * follow or unfollow (so a follow stored under the page id is known to be on the account).
+     * follow or unfollow (so a follow stored under the page id is known to be on the account). An old unfollow next to a follow of
+     * the same channel is left alone: stamped, it would become an unsubscribe owed to the account.
      */
     fun rowsSeenOnAccount(remoteIds: Set<String>, rows: Collection<ArtistEntity>, now: LocalDateTime): Set<String> {
         val byId = rows.associateBy { it.id }
@@ -477,8 +485,9 @@ object ArtistSyncPolicy {
             byId[id]?.let { it.followedByUserAt != null || it.unfollowedByUserAt != null } == true ||
                 subscriptionKey(id, byId[id]?.channelId) !in unfollowed
         }
+        val followed = rows.filter { it.followedByUserAt != null }.mapTo(HashSet()) { subscriptionKey(it) }
         rows.filter { it.id !in remoteIds && subscriptionKey(it) in listed }
-            .filter { it.followedByUserAt != null || it.unfollowedByUserAt != null }
+            .filter { it.followedByUserAt != null || (it.unfollowedByUserAt != null && subscriptionKey(it) !in followed) }
             .mapTo(seen) { it.id }
         return seen
     }

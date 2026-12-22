@@ -2177,7 +2177,11 @@ interface DatabaseDao {
      * Row 716: remember a channel id resolved for an artist row without writing the rest of the row (the upload
      * pass used to write a copy read before its network call over any tap made meanwhile).
      */
-    @Query("UPDATE artist SET channelId = :channelId WHERE id = :id AND (channelId IS NULL OR channelId = '')")
+    @Query(
+        "UPDATE artist SET channelId = :channelId WHERE id = :id AND " +
+            // Row 2080: a row created from a song carries its own page id here, which is not a known channel.
+            "(channelId IS NULL OR channelId = '' OR channelId = id OR 'MPLA' || channelId = id)"
+    )
     suspend fun setArtistChannelIdIfMissing(id: String, channelId: String)
 
     /**

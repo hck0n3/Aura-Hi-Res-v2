@@ -553,18 +553,19 @@ class LibraryUploadSync @Inject constructor(
                 break
             }
             try {
-                val channelId = artist.channelId?.takeIf { it.isNotBlank() }
+                val channelId = ArtistSyncPolicy.knownChannel(artist.id, artist.channelId)
                     ?: run {
                         if (!spend()) return@run null
                         YouTube.getChannelId(artist.id).takeIf { it.isNotEmpty() }
                     }
+                    ?: artist.channelId?.takeIf { it.isNotBlank() }
                 if (channelId.isNullOrBlank()) {
                     // No channel to subscribe to (local/uploaded artist). Leave it pending rather than
                     // faking success — but don't burn the budget retrying it forever either.
                     Timber.d("LibraryUploadSync: no channelId for ${artist.name}; skipping")
                     continue
                 }
-                if (artist.channelId.isNullOrBlank()) {
+                if (ArtistSyncPolicy.knownChannel(artist.id, artist.channelId) == null) {
                     // Remember the resolved channel id so the next pass doesn't pay for it again. Row 716: that
                     // column only — writing the copy read before the lookup would overwrite a tap made meanwhile.
                     runCatching { database.setArtistChannelIdIfMissing(artist.id, channelId) }
@@ -667,7 +668,7 @@ class LibraryUploadSync @Inject constructor(
                 // Resolution is by the artist's OWN id. Never by name: a name-matched channel belongs
                 // to whoever happens to share the name, and persisting it would point every future
                 // subscribe/unsubscribe at a stranger's channel.
-                var channelId = artist.channelId?.takeIf { it.isNotBlank() }
+                var channelId = ArtistSyncPolicy.knownChannel(artist.id, artist.channelId)
                 if (channelId == null &&
                     ArtistSyncPolicy.onMissingChannelId(artist, resolutionAttempted = false) ==
                     ArtistSyncPolicy.MissingChannelAction.RESOLVE_FROM_ID
@@ -682,6 +683,7 @@ class LibraryUploadSync @Inject constructor(
                             // only — the copy read before the lookup would overwrite a re-follow made meanwhile.
                             runCatching { database.setArtistChannelIdIfMissing(artist.id, resolved) }
                         }
+                        ?: artist.channelId?.takeIf { it.isNotBlank() }
                 }
                 if (channelId.isNullOrBlank()) {
                     when (ArtistSyncPolicy.onMissingChannelId(artist, resolutionAttempted = true)) {
@@ -703,7 +705,8 @@ class LibraryUploadSync @Inject constructor(
                 val deliveredAt = current.unfollowedByUserAt ?: continue
                 val newerFollow = ArtistSyncPolicy.supersedingAliasFollow(
                     current,
-                    database.getArtistEntitiesByIds(ArtistSyncPolicy.aliasIds(artist.id)),
+                    // Row 2080: also when the newer follow is stored under the artist's other id.
+                    database.artistRowsOfChannelInTransaction((ArtistSyncPolicy.aliasIds(artist.id) + channelId).distinct()),
                 )
                 if (newerFollow != null) {
                     runCatching { database.retireSupersededUnfollow(artist.id, newerFollow) }

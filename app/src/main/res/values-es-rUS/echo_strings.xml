@@ -427,5 +427,5 @@
     <string name="home_season_autumn">Música para el otoño</string>
     <string name="home_season_christmas">Para esta Navidad</string>
     <string name="account_live_sync_title">Suscripciones y me gusta al momento</string>
-    <string name="account_live_sync_desc">Lo que cambies en tu cuenta de YouTube Music, o en otro dispositivo, aparece aquí al abrir la app. Lo que cambies aquí se envía al momento.</string>
+    <string name="account_live_sync_desc">Lo que cambies en tu cuenta de YouTube Music, o en otro dispositivo, aparece aquí al abrir la app; lo que quites allí puede tardar un par de horas. Lo que cambies aquí se envía al momento.</string>
 </resources>

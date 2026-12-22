@@ -20,16 +20,20 @@ import java.util.concurrent.ConcurrentHashMap
 object ArtistChannels {
     private val known = ConcurrentHashMap<String, String>()
 
+    /** When YouTube could not say; not asked again for a while, whatever button shows the artist. */
+    private val failedAt = ConcurrentHashMap<String, Long>()
+    private const val RETRY_MS = 30L * 60_000L
+
     /** [channelId]: the page's own answer when the caller has it; otherwise YouTube is asked, once per artist. */
     suspend fun learn(database: MusicDatabase, artistId: String, name: String = "", channelId: String? = null) {
         val bare = ArtistSyncPolicy.channelKey(artistId)
         if (!bare.startsWith("UC")) return
         try {
             val row = database.getArtistEntitiesByIds(listOf(artistId)).firstOrNull()
-            if (!row?.channelId.isNullOrBlank()) return
+            if (ArtistSyncPolicy.knownChannel(artistId, row?.channelId) != null) return
             val channel = channelId?.takeIf { it.startsWith("UC") }
                 ?: known[bare]
-                ?: (if (AccountPush.isSignedIn()) YouTube.getChannelId(bare) else "").takeIf { it.startsWith("UC") }
+                ?: ask(bare)
                 ?: return
             known[bare] = channel
             if (row != null) {
@@ -45,6 +49,12 @@ object ArtistChannels {
         } catch (e: Exception) {
             Timber.w("ARTIST_CHANNEL failed: %s", e.javaClass.simpleName)
         }
+    }
+
+    private suspend fun ask(bare: String): String? {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (!AccountPush.isSignedIn() || failedAt[bare]?.let { now - it < RETRY_MS } == true) return null
+        return YouTube.getChannelId(bare).takeIf { it.startsWith("UC") }.also { if (it == null) failedAt[bare] = now }
     }
 }
 

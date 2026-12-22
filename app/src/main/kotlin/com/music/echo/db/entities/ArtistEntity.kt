@@ -244,7 +244,9 @@ data class ArtistEntity(
             val subscribing = call.subscribing
             // Row 2080: an older follow of this artist still waiting for its retry must not land after this unfollow.
             if (!subscribing) iad1tya.echo.music.utils.AccountPush.dropArtistSubscribe(call.artist.id)
-            val targetChannelId = call.artist.channelId ?: YouTube.getChannelId(call.artist.id)
+            // Row 2080: the stored channel is often the page's own id (rows created from a song); the button's real channel is asked.
+            val targetChannelId = iad1tya.echo.music.utils.ArtistSyncPolicy.knownChannel(call.artist.id, call.artist.channelId)
+                ?: YouTube.getChannelId(call.artist.id).ifEmpty { call.artist.channelId.orEmpty() }
             if (!stillCurrent()) return false
             if (targetChannelId.isEmpty()) {
                 // The channel could not be resolved (typically offline): the unfollow is still queued on the

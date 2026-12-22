@@ -9,7 +9,7 @@ object AccountLiveSync {
     const val MIN_GAP_MS = 60_000L
 
     /** A whole subscriptions read shows what was removed on YouTube; the first page only shows what was added. */
-    const val FULL_SUBSCRIPTIONS_MS = 6L * 60 * 60_000L
+    const val FULL_SUBSCRIPTIONS_MS = 2L * 60 * 60_000L
 
     /** The same when an artist's page says the account and Aura disagree. */
     const val FULL_SUBSCRIPTIONS_ASKED_MS = 10L * 60_000L
@@ -48,6 +48,13 @@ object AccountLiveSync {
         added = now - before,
         removed = if (whole && AccountLibraryReconcile.remoteListSafeToDropMissing(now.size, before.size)) before - now else emptySet(),
     )
+
+    /**
+     * Which of the likes [missing] from a whole read are really gone. A list this long can move while it is read and skip one, so
+     * the read must hold as many songs as YouTube says there are ([countAgrees]), or two whole reads in a row must miss it.
+     */
+    fun goneLikes(missing: Set<String>, missingBefore: Set<String>, countAgrees: Boolean): Set<String> =
+        if (countAgrees) missing else missing intersect missingBefore
 
     fun countOf(text: String?): Int? = text?.filter(Char::isDigit)?.toIntOrNull()
 }

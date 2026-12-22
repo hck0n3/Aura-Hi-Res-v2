@@ -1240,8 +1240,11 @@ object YouTube {
     // the app's database whenever an artist page said `subscribed = true`, which produced follows the
     // owner never made. Nothing may turn a page read into a subscription.
 
-    /** What the signed-in account says about one channel: [signedIn] false = YouTube answered as a guest and [subscribed] proves nothing. */
-    data class ChannelSubscription(val subscribed: Boolean, val signedIn: Boolean)
+    /**
+     * What the signed-in account says about one channel: [signedIn] false = YouTube answered as a guest and [subscribed] proves
+     * nothing; [subscribed] null = its page has no subscribe button. [channelId] is the channel that button subscribes.
+     */
+    data class ChannelSubscription(val subscribed: Boolean?, val signedIn: Boolean, val channelId: String?)
 
     /**
      * Asks the account about ONE channel ([browseId], `UC…`). App registry row 2080: it may only keep a follow the app already
@@ -1249,9 +1252,11 @@ object YouTube {
      */
     suspend fun channelSubscription(browseId: String): Result<ChannelSubscription> = runCatching {
         val response = innerTube.browse(WEB_REMIX, browseId, setLogin = true).body<BrowseResponse>()
-        val button = checkNotNull(response.header?.musicImmersiveHeaderRenderer?.subscriptionButton) { "no subscribe button" }
+        val header = checkNotNull(response.header) { "no header" }
+        val button = header.musicImmersiveHeaderRenderer?.subscriptionButton ?: header.musicVisualHeaderRenderer?.subscriptionButton
         ChannelSubscription(
-            subscribed = button.subscribeButtonRenderer.subscribed,
+            subscribed = button?.subscribeButtonRenderer?.subscribed,
+            channelId = button?.subscribeButtonRenderer?.channelId,
             signedIn = response.responseContext.serviceTrackingParams.orEmpty()
                 .any { service -> service.params.any { it.key == "logged_in" && it.value == "1" } },
         )
