@@ -1514,6 +1514,18 @@ class MusicService :
     // when the queue has no enhanced memory (raw YT radio, album/artist, etc.) → classic in-memory shuffle.
     // Set in playQueue from the ListQueue's contextId (carried across restart via PersistQueue.contextId).
     @Volatile internal var shuffleContextId: String? = null
+
+    /** The list the smart queue took over from, and the queue ([queueGeneration]) it happened in. Main thread. */
+    private var handedOffContext: Pair<String, Int>? = null
+
+    /**
+     * The smart queue owns the queue from here: its songs are never recorded into the list's memory. The list is remembered for
+     * this queue, because the rest of a «pedir música» list may still be on its way ([extendQueueForContext]).
+     */
+    internal fun handContextToSmartQueue() {
+        shuffleContextId?.let { handedOffContext = it to queueGeneration }
+        shuffleContextId = null
+    }
     /** Continue-shuffle seed from the screen; consumed once in [applyPendingSeedPlayedIds]. */
     @Volatile private var pendingSeedPlayedIds: Set<String> = emptySet()
 
@@ -1936,10 +1948,20 @@ class MusicService :
     // True when a radio seed was started from the STATE_ENDED safety net (the queue truly ended): once the
     // seed appends items, advance+play into them so predictive infinite playback resumes with no manual action.
     @Volatile internal var resumeAfterSeed = false
+        set(value) {
+            field = value
+            if (value) seedAdvanceGeneration = queueGeneration
+        }
     // Manual Next on the last finite-queue track while it is STILL PLAYING: [resumeAfterSeed] alone only
     // advances when `!player.isPlaying` (the STATE_ENDED path). This flag forces the seek into the freshly
     // appended radio even though the last album/playlist song has not finished yet.
     @Volatile internal var advanceIntoRadioRequested = false
+        set(value) {
+            field = value
+            if (value) seedAdvanceGeneration = queueGeneration
+        }
+    // Row 2051: the queue the two flags above were last armed for, so the search of an abandoned queue never clears the new one's.
+    @Volatile internal var seedAdvanceGeneration = -1
 
     /** Row 503: the queue generation whose continuation was already primed one song early (once per queue). */
     @Volatile internal var earlyPrimedGeneration = -1
@@ -4748,7 +4770,8 @@ class MusicService :
                             // Covers both deliveries: the listener (media3 dispatches it synchronously
                             // inside the assignment) and the explicit call for the silent no-op case.
                             suppressShuffleActivationReset = true
-                            restoredShuffleHeardIds = playerState.shuffleHeardIds
+                            // Never kept past this restore. Not cleared in the finally below: the listener posts the session that reads it.
+                            restoredShuffleHeardIds = playerState.shuffleHeardIds.takeIf { wanted }
                             try {
                                 player.shuffleModeEnabled = wanted
                                 if (wanted && !listenerWillFire) beginShuffleSession(isUserActivation = false)
@@ -9412,7 +9435,9 @@ class MusicService :
      */
     fun extendQueueForContext(contextId: String, items: List<MediaItem>) {
         if (items.isEmpty()) return
-        if (shuffleContextId != contextId || contextCoverageId != contextId) return
+        // Row 2050: the list may have been heard to its end, and handed to the smart queue, before this fill arrived.
+        val live = shuffleContextId == contextId || (shuffleContextId == null && handedOffContext == contextId to queueGeneration)
+        if (!live || contextCoverageId != contextId) return
         // A background fill must not grow (and prepare) the mirror of another device — silently.
         if (refuseQueueEditInRemoteMode(notify = false)) return
         addToQueue(items)
@@ -10753,7 +10778,7 @@ class MusicService :
                 isEnhancedContextExhausted()            // ...and it is entirely already-played
             ) {
                 markEnhancedContextCycleComplete(exhaustCtx)
-                shuffleContextId = null                 // radio is no longer this context — stop recording into it
+                handContextToSmartQueue()               // radio is no longer this context — stop recording into it
                 startRadioSeamlessly()
             }
         }
@@ -10840,7 +10865,7 @@ class MusicService :
             // never recorded into the playlist's persistent memory (a linear listener's nightly radio
             // tail used to accumulate unbounded rows). The memory itself is NEVER wiped here: it is kept
             // until the user re-activates shuffle on this list (see seedEnhancedShuffleFromDb).
-            shuffleContextId = null
+            handContextToSmartQueue()
             startRadioSeamlessly()
         }
 
@@ -12075,7 +12100,10 @@ class MusicService :
     }
 
     private fun beginShuffleSession(isUserActivation: Boolean = true) {
-            if (player.mediaItemCount == 0) return
+            if (player.mediaItemCount == 0) {
+                restoredShuffleHeardIds = null
+                return
+            }
 
             // B5: start a fresh anti-repeat session each time shuffle is enabled; the current song counts as played.
             shufflePlayedIds.clear()
@@ -12226,7 +12254,7 @@ class MusicService :
         // After a manual jump the list keeps its context until the smart queue's songs land (RadioContinuationEngine): the rest of
         // a «pedir música» list may still be on its way, and it is only added to its own list.
         if (natural && autoLoadMoreHint && player.playWhenReady && !radioSeedInFlight && !currentQueue.hasNextPage()) {
-            shuffleContextId = null
+            handContextToSmartQueue()
             startRadioSeamlessly()
         }
         scheduleCrossfade()

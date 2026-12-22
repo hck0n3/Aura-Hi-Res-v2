@@ -29,6 +29,12 @@ class Log33FixesGuardTest {
         )) {
             assertTrue(source, engine.substringAfter(source).trimStart().startsWith("stopIfStale()"))
         }
+        val release = engine.substringAfter("seedJob.invokeOnCompletion {").substringBefore("\n    }\n}")
+        assertTrue(
+            "the new queue's own flags stay",
+            release.indexOf("if (seedAdvanceGeneration == seedGeneration) {") in 0 until release.indexOf("resumeAfterSeed = false"),
+        )
+        assertEquals(2, main("playback/MusicService.kt").split("if (value) seedAdvanceGeneration = queueGeneration").size - 1)
         val append = engine.substringAfter("suspend fun appendSeed(").substringBefore("player.addMediaItems(liveIndex + 1, toAppend)")
         assertTrue("before the queue is touched", append.lastIndexOf("stopIfStale()") in 0 until append.indexOf("player.removeMediaItems("))
     }

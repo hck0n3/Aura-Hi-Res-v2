@@ -863,7 +863,7 @@ fun MusicService.startRadioSeamlessly(
                 player.removeMediaItems(liveIndex + 1, itemCount)
             }
             // Row 2050: a finished shuffled list ends here: the smart queue's songs are never written into its memory.
-            if (player.shuffleModeEnabled && lapEndsQueue()) shuffleContextId = null
+            if (player.shuffleModeEnabled && lapEndsQueue()) handContextToSmartQueue()
             player.addMediaItems(liveIndex + 1, toAppend)
             if (letGo && (letGoIds == null || toAppend.any { it.mediaId in letGoIds })) styleLetGoLanded = true
             sessionPlayedIds.addAll(toAppend.mapNotNull { it.mediaId }) // NO-REPEAT: record what we appended
@@ -1574,6 +1574,7 @@ fun MusicService.startRadioSeamlessly(
         // exactly "la lista se vuelve a repetir aunque no tenga el repetir activado". Repeating is the repeat
         // button's job (REPEAT_MODE_ALL is handled in onPlaybackStateChanged), never ours. If even the relaxed
         // sources are empty (offline, no YouTube identity) the player simply stays at the end of the list.
+        if (!appended) stopIfStale()
         if (!appended && (resumeAfterSeed || advanceIntoRadioRequested)) {
             Timber.tag(TAG).w(
                 "Radio seed yielded nothing after relaxed retries (hasSeed=${seedVideoId != null}, " +
@@ -1598,8 +1599,11 @@ fun MusicService.startRadioSeamlessly(
         // generation — this stale job's completion must not clear its state out from under it.
         if (radioSeedInFlightGeneration == seedGeneration) {
             radioSeedInFlight = false
-            resumeAfterSeed = false
-            advanceIntoRadioRequested = false
+            // Row 2051: a queue still loading arms these two and waits for its own list ([seedAfterInitialLoad]) without claiming.
+            if (seedAdvanceGeneration == seedGeneration) {
+                resumeAfterSeed = false
+                advanceIntoRadioRequested = false
+            }
         }
     }
 }

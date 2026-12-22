@@ -1116,18 +1116,16 @@ internal fun MusicService.beginCrossfadeSwap(
             !radioSeedInFlight && isEnhancedContextExhausted()
         ) {
             markEnhancedContextCycleComplete(exhaustCtx)
-            shuffleContextId = null
+            handContextToSmartQueue()
             startRadioSeamlessly()
-            // KNOWN bounded edge: until appendSeed re-applies the order, the swapped-in player keeps
-            // media3's own random shuffle order — if this LAST song ends before the seed lands (very
-            // short song + slow network) one already-played song may briefly replay, then the radio
-            // takes over (its items sort ahead; the tail stays sunk via the !radioSeedInFlight reset
-            // gate). Accepted: bounded, self-healing, and never silence.
-            finishShuffleLap(natural = true) // Row 2050: closes that edge, the heard songs no longer wait ahead
+            // Row 2050: until appendSeed re-applies the order nothing already heard waits ahead. If this LAST song ends before
+            // the seed lands, the player waits for it (STATE_ENDED net); if every source comes back empty online, the music
+            // stops with its notice (row 655) instead of starting the heard list again.
+            finishShuffleLap(natural = true)
         } else if (!finishShuffleLap(natural = true)) {
             // LAP-COMPLETION probe: with the stale-skip below, the all-played self-reset and the
             // cycle-complete mark inside applyShuffleOrder would be unreachable in configs where the
-            // exhaustion handoff above does not fire (repeat-all, continuation off) — shuffle would
+            // exhaustion handoff above does not fire (repeat-all, offline) — shuffle would
             // simply never re-shuffle again. O(1) precheck first so the common mid-lap swap stays
             // scan-free; the O(N) confirm runs at most once per completed lap. REPEAT_ONE loops the
             // same song and needs no re-shuffle; radioSeedInFlight defers to the seed's own re-apply.
