@@ -309,4 +309,20 @@ class ArtistMusicVideosTest {
         val song = SongItem("s", "Trust In You (Lyric Video)", emptyList(), thumbnail = "")
         assertEquals("a song that is no video stays", listOf(song), ArtistMusicVideos.officialOnly(listOf(song)))
     }
+
+    @Test
+    fun `a playlist of lyric videos leaves the page, every other playlist stays`() {
+        fun list(id: String, title: String) = com.music.innertube.models.PlaylistItem(id, title, null, null, null, null, null, null)
+        // Funky's «Listas de reproducción de Funky» on YouTube Music (2026-12-22).
+        val lists = ArtistSection(
+            title = "Listas de reproducción de Funky",
+            items = listOf(list("p1", "Video Letras"), list("p2", "Videos Musicales"), list("p3", "(Paréntesis) Álbum"), list("p4", "Funky Music")),
+            moreEndpoint = null,
+        )
+        assertEquals(listOf("p2", "p3", "p4"), ArtistMusicVideos.withAppleVideos(listOf(lists), emptyList(), "Funky", "Videos musicales")[0].items.map { it.id })
+        assertTrue(ArtistMusicVideos.isLyricsList("Lauren Daigle Lyric Videos"))
+        assertTrue(ArtistMusicVideos.isLyricsList("Videos con Letra"))
+        assertFalse(ArtistMusicVideos.isLyricsList("Letras de Amor"))
+        assertFalse(ArtistMusicVideos.isLyricsList("Videos Oficiales - FUNKY REWIND 2023"))
+    }
 }

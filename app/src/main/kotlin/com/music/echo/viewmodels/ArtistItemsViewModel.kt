@@ -1185,8 +1185,9 @@ constructor(
         ))
 
     private fun officialVideosOnly(items: List<YTItem>): List<YTItem> {
-        if (!iad1tya.echo.music.ui.screens.artist.ArtistMusicVideos.isVideosShelf(title.value, items)) return items
-        return iad1tya.echo.music.ui.screens.artist.ArtistMusicVideos.officialOnly(items)
+        val lists = iad1tya.echo.music.ui.screens.artist.ArtistMusicVideos.withoutLyricsLists(items)
+        if (!iad1tya.echo.music.ui.screens.artist.ArtistMusicVideos.isVideosShelf(title.value, lists)) return lists
+        return iad1tya.echo.music.ui.screens.artist.ArtistMusicVideos.officialOnly(lists)
     }
 
     // Owner 2026-12-08 («hasta 4 álbumes repetidos», «EP repetidos que están donde están todos los álbumes»): a release list shows each

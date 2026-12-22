@@ -115,6 +115,15 @@ object ArtistMusicVideos {
         return parts.none { NOT_A_VIDEO_PART.containsMatchIn(ArtistDiscography.fold(it)) }
     }
 
+    private val LYRICS_LIST = Regex("""\b(?:lyrics?|video ?lyrics?|videos? (?:con )?letras?|con letras?|videos? liricos?)\b""")
+
+    /** Owner 2026-12-22: a playlist of lyric videos (Funky's «Video Letras», measured 2026-12-22), by its title. */
+    fun isLyricsList(title: String): Boolean = LYRICS_LIST.containsMatchIn(ArtistDiscography.fold(title))
+
+    /** [items] without the playlists of lyric videos ([isLyricsList]). */
+    fun withoutLyricsLists(items: List<com.music.innertube.models.YTItem>): List<com.music.innertube.models.YTItem> =
+        items.filter { it !is com.music.innertube.models.PlaylistItem || !isLyricsList(it.title) }
+
     /** [items] without the videos that are not music videos ([isOfficialVideo]); anything that is not a video stays. */
     fun officialOnly(items: List<com.music.innertube.models.YTItem>): List<com.music.innertube.models.YTItem> =
         items.filter { it !is SongItem || !it.isVideoSong || isOfficialVideo(it) }
@@ -161,17 +170,19 @@ object ArtistMusicVideos {
             items.all { it is SongItem } && items.any { (it as SongItem).isVideoSong }
     }
 
-    /** Owner 2026-12-22: the page's videos shelves ([isVideosShelf]) with only the music videos ([officialOnly]); a shelf left with none goes. */
-    private fun officialShelves(sections: List<ArtistSection>): List<ArtistSection> =
-        if (sections.none { isVideosShelf(it.title, it.items) && officialOnly(it.items).size != it.items.size }) sections else sections.mapNotNull { section ->
-            if (!isVideosShelf(section.title, section.items)) return@mapNotNull section
-            val kept = officialOnly(section.items)
+    /** Owner 2026-12-22: the page's videos shelves ([isVideosShelf]) with only the music videos ([officialOnly]) and no shelf with a playlist of lyric videos ([isLyricsList]); a shelf left with none goes. */
+    private fun officialShelves(sections: List<ArtistSection>): List<ArtistSection> {
+        fun officialItems(section: ArtistSection) =
+            withoutLyricsLists(if (isVideosShelf(section.title, section.items)) officialOnly(section.items) else section.items)
+        return if (sections.none { officialItems(it).size != it.items.size }) sections else sections.mapNotNull { section ->
+            val kept = officialItems(section)
             when {
                 kept.size == section.items.size -> section
                 kept.isEmpty() -> null
                 else -> section.copy(items = kept)
             }
         }
+    }
 
     /** The [titleKey]s of the videos on [shelves] (the page's music videos shelves). */
     private fun shownTitleKeys(shelves: List<ArtistSection>, artistName: String): HashSet<String> =
