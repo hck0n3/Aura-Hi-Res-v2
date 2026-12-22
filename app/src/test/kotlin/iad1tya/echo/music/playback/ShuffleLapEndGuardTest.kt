@@ -74,6 +74,7 @@ class ShuffleLapEndGuardTest {
         assertTrue(fill.contains("if (!live || contextCoverageId != contextId) return"))
         assertTrue("a search in flight keeps it", fill.contains("if (shuffleContextId == null) lateFillGeneration = queueGeneration"))
         val engine = main("playback/RadioContinuationEngine.kt")
+        assertTrue("only during that search", engine.contains("val lateFill = !filledBefore && lateFillGeneration == seedGeneration"))
         assertTrue(engine.contains("val liveIndex = if (earlyPrime || lateFill) player.mediaItemCount - 1 else player.currentMediaItemIndex"))
         assertTrue(engine.contains("player.nextMediaItemIndex.takeIf { lateFill && it != C.INDEX_UNSET } ?: (liveIndex + 1)"))
         assertTrue(main("playback/CrossfadeEngine.kt").contains("handContextToSmartQueue()\n            startRadioSeamlessly()"))

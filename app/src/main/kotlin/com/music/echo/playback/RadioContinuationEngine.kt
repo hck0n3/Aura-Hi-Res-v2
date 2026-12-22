@@ -331,6 +331,8 @@ fun MusicService.startRadioSeamlessly(
     // landing while this seed is still in flight makes its eventual append a no-op instead of
     // overwriting the new queue's tail with the OLD context's songs (see [queueGeneration]).
     val seedGeneration = queueGeneration
+    // Only a fill that lands DURING this search is kept: later, «Iniciar radio» replaces what follows as in any other queue.
+    val filledBefore = lateFillGeneration == seedGeneration
     // See [radioSeedInFlightGeneration]'s own doc comment: this claim is now tagged with the
     // generation it belongs to, so a LATER claim (a newer queue's own seed) can tell this one is
     // stale without waiting for it, and this one's own completion won't clear a later claim's state.
@@ -853,7 +855,7 @@ fun MusicService.startRadioSeamlessly(
             // Read HERE, after the last suspension above (the genre wait, the style gate, the taste order): the song or the queue
             // may have moved while they ran.
             // Row 2050: the rest of the requested list landed while this searched: it plays first, the smart queue goes after it.
-            val lateFill = lateFillGeneration == seedGeneration
+            val lateFill = !filledBefore && lateFillGeneration == seedGeneration
             val liveIndex = if (earlyPrime || lateFill) player.mediaItemCount - 1 else player.currentMediaItemIndex
             val itemCount = player.mediaItemCount
             // Truncate the tail ONLY when playing in order. `liveIndex` is a TIMELINE index, but under
