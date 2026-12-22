@@ -83,13 +83,22 @@ object NotificationTapIntents {
             ?: java.util.UUID.randomUUID().toString().also { prefs.edit().putString(KEY, it).apply() }
     }
 
+    /** Reads (or makes) the key off the main thread before a tap needs it. */
+    fun warmUp(context: Context) {
+        ownKey(context)
+    }
+
     /** Marks [intent] as Aura's own; only for an intent that goes inside an immutable PendingIntent. */
     fun sign(context: Context, intent: Intent) {
         intent.putExtra(MainActivity.EXTRA_TAP_KEY, ownKey(context))
     }
 
-    fun isOwn(context: Context, intent: Intent): Boolean =
-        intent.getStringExtra(MainActivity.EXTRA_TAP_KEY)?.let { it == ownKey(context) } == true
+    /** True once for an intent that carries Aura's own key; the key is taken out of the intent as it is read. */
+    fun isOwn(context: Context, intent: Intent): Boolean {
+        val key = intent.getStringExtra(MainActivity.EXTRA_TAP_KEY) ?: return false
+        intent.removeExtra(MainActivity.EXTRA_TAP_KEY)
+        return key == ownKey(context)
+    }
 
     /**
      * A PendingIntent that opens [route] inside the app.
