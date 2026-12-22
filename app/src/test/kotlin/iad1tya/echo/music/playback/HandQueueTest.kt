@@ -61,6 +61,18 @@ class HandQueueTest {
     }
 
     @Test
+    fun `shuffling again draws a new order except for what he placed himself`() {
+        val q = HandQueue()
+        q.playNext(listOf("next"), 1)
+        q.dragged(listOf("next", "x", "y", "mine", "z"), 4, 1)
+        assertEquals(listOf("next", "x", "y", "mine"), q.ahead(1))
+        q.reshuffled()
+        assertEquals(listOf("next", "mine"), q.ahead(1))
+        q.own("moved", 1)
+        assertTrue("moved" in q.queued(1))
+    }
+
+    @Test
     fun `it comes back after the app was closed`() {
         val q = HandQueue()
         q.restore(null, null, 3)

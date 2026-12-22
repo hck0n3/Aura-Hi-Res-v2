@@ -836,6 +836,12 @@ fun MusicService.startRadioSeamlessly(
             if (styled != null && styled.isEmpty()) return false
             val letGo = exactStyle.styleLetGo
             val letGoIds = exactStyle.styleLetGoIds
+            // Row 2071: a batch nobody waits for never lands on a crossfade already loaded (it would be loaded again). Bounded.
+            var fadeWaitMs = 0L
+            while (fadeWaitMs < RESERVE_FADE_WAIT_MS && onlyReserve() && (isCrossfading || secondaryPlayer != null)) {
+                kotlinx.coroutines.delay(1_000)
+                fadeWaitMs += 1_000
+            }
             // The smart queue NEVER brings back a song: not one already in the queue (album/EP/playlist it
             // continues, or anything queued by hand), nor one heard earlier in the session, nor one the
             // user has ever played (long on-device history). strictNoRepeat also removes the old "everything
@@ -1527,30 +1533,32 @@ fun MusicService.startRadioSeamlessly(
         // que se mantenga… si la cola es secular continúa secular»: nothing past level 2 — the genre family, the language
         // and the faith (Christian or secular) always hold, also for YouTube's picks; if nothing fits, the end notice.
         if (!appended && !artistLockExhausted && !lastSourcesTried) appended = tryYouTubeAutoplay(level = 1)
+        // Row 2071: with songs still ahead the search ends here, before anything is relaxed or remembered as empty: the last song asks again.
+        if (!appended && onlyReserve()) return@launch
         // Owner 2026-12-21 («mínimo 100 canciones y después puede ir variando»; chose «Buscar más a fondo, sin cambiar»): before its
         // first [StyleHold.SONGS] songs a queue whose style is known searches that style deeper — the next pages of the same search,
         // which keep the style and its family — before the style may go. Only if that finds nothing does level 2 run, with its notice.
         // Review: the styles the queue follows now (a request's, the user's correction; «cualquier estilo» holds none), and once the
         // deeper search came back empty in this queue its pages are spent: it is not asked again at every batch (rule 7).
         val heldStyles = exactStyle.follow.value?.applied ?: exactStyle.lockedStyles
-        if (!appended && !artistLockExhausted && !onlyReserve() && !exactStyle.styleHoldSpent && iad1tya.echo.music.reco.StyleHold.holds(heldStyles, queueAddedIds.size)) {
+        if (!appended && !artistLockExhausted && !exactStyle.styleHoldSpent && iad1tya.echo.music.reco.StyleHold.holds(heldStyles, queueAddedIds.size)) {
             val deeper = tryContinuationSearch() || tryContinuationSearch()
             if (!deeper && queueGeneration == seedGeneration) exactStyle.styleHoldSpent = true
             appended = deeper
             // Counts only (AGENTS.md rule 4).
             Timber.tag(TAG).i("STYLE_HOLD deeper search landed=%b added=%d", appended, queueAddedIds.size)
         }
-        if (!appended && !artistLockExhausted && !onlyReserve()) {
+        if (!appended && !artistLockExhausted) {
             relaxLevel = 2
             appended = trySources()
             if (appended) Timber.tag(TAG).i("RADIO_RELAXED continuation landed without the exact style (family, language, faith kept)")
         }
-        if (!appended && !artistLockExhausted && !onlyReserve()) appended = tryYouTubeAutoplay(level = 2)
+        if (!appended && !artistLockExhausted) appended = tryYouTubeAutoplay(level = 2)
         // Row 1462 (owner 2026-12-16: the queue never ends): before the end notice, one last try from YouTube's radio of the song
         // playing when the kept seed above was another one, through the gate with every style filter (level 1: never a drift).
         // Row 1467 (owner: «que no se desvíe nunca»): only from a song the USER chose or a kept seed, never from a filler the queue
         // added nor inside a collection; and one batch only: its radio is not kept as the queue's pagination.
-        if (!appended && !artistLockExhausted && !onlyReserve() && lastSourcesApply() && seedVideoId != null && seedVideoId != radioSeed &&
+        if (!appended && !artistLockExhausted && lastSourcesApply() && seedVideoId != null && seedVideoId != radioSeed &&
             queueGeneration == seedGeneration && !inCollection() &&
             ((seedVideoId !in queueAddedIds && seedVideoId !in exactStyle.gatedIds) || seedVideoId in exactStyle.keptSeeds)
         ) {
@@ -1563,7 +1571,7 @@ fun MusicService.startRadioSeamlessly(
         // Row 999 (review D1): a chip or a Home mood keeps the seed's faith (row 503), so in a Christian queue every source above
         // can come back empty — that must never end the queue. The steer stands down and the seed's own continuation runs (the
         // chip's sources with the usual gate, then the two last sources); a mood stays chosen for the next batch.
-        if (!appended && !artistLockExhausted && !onlyReserve() && (exactStyle.chipSteered || activeMoodParams != null) && queueGeneration == seedGeneration) {
+        if (!appended && !artistLockExhausted && (exactStyle.chipSteered || activeMoodParams != null) && queueGeneration == seedGeneration) {
             val chipWas = exactStyle.chipSteered
             if (chipWas) standDownChipSteer()
             steerFallback = true
@@ -1582,7 +1590,7 @@ fun MusicService.startRadioSeamlessly(
         }
         // Nothing landed although the sources answered: remembered for this queue and song, so the crossfade's early seed does not
         // run the whole cascade again at each pause or seek on it (rule 7). A failed source (network) is asked again as before.
-        if (!appended && !sourceFailed && !onlyReserve() && queueGeneration == seedGeneration) {
+        if (!appended && !sourceFailed && queueGeneration == seedGeneration) {
             emptySeedMemory = EmptySeedMemory(seedGeneration, currentMediaId, android.os.SystemClock.elapsedRealtime())
         }
         // Autoplay chips: the seed just landed (appendSeed ran) → refresh the queue-footer
@@ -1634,6 +1642,9 @@ fun MusicService.startRadioSeamlessly(
         }
     }
 }
+
+/** Row 2071: the longest a reserve batch waits for a loaded crossfade to finish. */
+internal const val RESERVE_FADE_WAIT_MS = 60_000L
 
 /** How long an empty continuation is remembered for its queue and song. */
 internal const val EMPTY_SEED_MEMORY_MS = 3 * 60_000L

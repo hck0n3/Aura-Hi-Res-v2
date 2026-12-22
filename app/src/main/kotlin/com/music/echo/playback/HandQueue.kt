@@ -8,6 +8,9 @@ package iad1tya.echo.music.playback
 class HandQueue {
     private val queued = LinkedHashSet<String>()
     private val ahead = ArrayList<String>()
+
+    /** Of [ahead], what only sat before a song he dragged: he saw it there, he never placed it. */
+    private val seenOnly = HashSet<String>()
     private var generation = NO_GENERATION
 
     /** Every song queued by hand and still to be heard, in the order it was queued. */
@@ -22,6 +25,7 @@ class HandQueue {
         queued.addAll(ids)
         ahead.removeAll(ids.toHashSet())
         ahead.addAll(0, ids.distinct())
+        seenOnly.removeAll(ids.toHashSet())
     }
 
     /**
@@ -32,6 +36,7 @@ class HandQueue {
         follow(queueGeneration)
         queued.addAll(ids)
         ahead.removeAll(ids.toHashSet())
+        seenOnly.removeAll(ids.toHashSet())
         if (ids.size == 1) ahead.addAll(ids)
     }
 
@@ -39,8 +44,25 @@ class HandQueue {
     fun dragged(upcoming: List<String>, upTo: Int, queueGeneration: Int) {
         follow(queueGeneration)
         val keep = maxOf(upTo, upcoming.indexOfLast { it in ahead } + 1).coerceIn(0, upcoming.size)
+        val kept = upcoming.take(keep).distinct()
+        val draggedId = upcoming.getOrNull(upTo - 1)
+        val placed = ahead.filterTo(HashSet()) { it !in seenOnly }
+        seenOnly.clear()
+        kept.filterTo(seenOnly) { it != draggedId && it !in placed }
         ahead.clear()
-        ahead.addAll(upcoming.take(keep).distinct())
+        ahead.addAll(kept)
+    }
+
+    /** He shuffled again: only the songs he placed himself keep their place. */
+    fun reshuffled() {
+        ahead.removeAll(seenOnly)
+        seenOnly.clear()
+    }
+
+    /** He moved [id] by hand: it is his, wherever it came from. */
+    fun own(id: String, queueGeneration: Int) {
+        follow(queueGeneration)
+        queued.add(id)
     }
 
     /** [id] started to sound. */
@@ -48,6 +70,7 @@ class HandQueue {
         if (id == null) return
         queued.remove(id)
         ahead.remove(id)
+        seenOnly.remove(id)
     }
 
     /** The same queue goes on under another generation number (the switch to its offline songs). */
@@ -61,6 +84,7 @@ class HandQueue {
         follow(queueGeneration)
         queued.addAll(queuedIds.orEmpty())
         aheadIds.orEmpty().forEach { if (it !in ahead) ahead.add(it) }
+        ahead.filterTo(seenOnly) { it !in queued }
     }
 
     /** A new queue starts with nothing queued by hand. */
@@ -68,6 +92,7 @@ class HandQueue {
         if (generation == queueGeneration) return
         queued.clear()
         ahead.clear()
+        seenOnly.clear()
         generation = queueGeneration
     }
 

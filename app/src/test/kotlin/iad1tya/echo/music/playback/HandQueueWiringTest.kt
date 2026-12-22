@@ -42,9 +42,16 @@ class HandQueueWiringTest {
     }
 
     @Test
+    fun `a dragged song is his and shuffling again frees the rest`() {
+        assertTrue(body("fun forgetSmartTail(").let { it.contains("queueAddedIds.remove(mediaId)") && it.contains("handQueue.own(mediaId, queueGeneration)") })
+        assertTrue(body("fun keepDraggedOrder(").contains("forgetSmartTail(dragged.mediaId)"))
+        assertTrue(body("private fun beginShuffleSession(").contains("if (isUserActivation) handQueue.reshuffled()"))
+    }
+
+    @Test
     fun `what the app adds by itself is not his`() {
         assertTrue(body("fun extendQueueForContext(").contains("notByHand { addToQueue(items) }"))
-        assertTrue(body("fun addNextUnheardAutomix() {").contains("notByHand { addToQueueAutomix("))
+        assertTrue(body("fun addNextUnheardAutomix() {").contains("notByHand {\n            if (index >= 0) addToQueueAutomix("))
         assertTrue(body("private fun topUpAutomixThroughGate(").contains("notByHand { addToQueueAutomix("))
     }
 
@@ -64,7 +71,9 @@ class HandQueueWiringTest {
     fun `both ways of changing song feed it, and it is saved with the queue`() {
         assertEquals(1, service.split("        handQueueSongStarted()").size - 1)
         assertTrue(crossfade.indexOf("handQueueSongStarted()") in 0 until crossfade.indexOf("applyShuffleOrder(player.currentMediaItemIndex"))
-        assertEquals("both writers", 2, service.split("handAheadIds = ArrayList(handQueue.ahead(queueGeneration)),").size - 1)
+        assertEquals("both writers", 2, service.split("handAheadIds = ArrayList(handQueue.ahead(queueGeneration).take(SHUFFLE_HEARD_SAVE_LIMIT)),").size - 1)
+        assertEquals("both writers", 2, service.split(" smartQueuedIds = smartQueuedIdsToSave(),").size - 1)
+        assertTrue(service.contains("queueAddedIds.addAll(playerState.smartQueuedIds.orEmpty())"))
         val restore = service.indexOf("handQueue.restore(playerState.handQueuedIds, playerState.handAheadIds, queueGeneration)")
         assertTrue(restore in 0 until service.indexOf("restoredShuffleHeardIds = playerState.shuffleHeardIds"))
     }
@@ -76,12 +85,13 @@ class HandQueueWiringTest {
         val keep = body("internal fun maybeKeepSmartReserve() {")
         assertTrue(keep.contains("if (current !in queueAddedIds || !autoLoadMoreHint || !player.playWhenReady || radioSeedInFlight || offlineQueueModeNow()) return"))
         assertTrue(keep.contains("startRadioSeamlessly(earlyPrime = true, reserve = true)"))
-        for (step in listOf("relaxLevel = 2\n", "appended = tryYouTubeAutoplay(level = 2)\n")) {
-            val before = engine.substringBefore(step).takeLast(130)
-            assertTrue("$step needs the end of the queue", before.contains("!onlyReserve()"))
+        val stop = engine.indexOf("if (!appended && onlyReserve()) return@launch")
+        for (step in listOf("exactStyle.styleHoldSpent = true", "relaxLevel = 2\n", "appended = tryYouTubeAutoplay(level = 2)\n", "emptySeedMemory = EmptySeedMemory(")) {
+            assertTrue("$step needs the end of the queue", stop in 0 until engine.indexOf(step))
         }
+        assertTrue(engine.contains("onlyReserve() && (isCrossfading || secondaryPlayer != null)"))
         assertTrue(engine.contains("if (reserve || !cancelReserveSeed()) return"))
-        assertTrue(body("fun selectAutoplayChip(chip: AutoplayChip) {").let { it.indexOf("cancelReserveSeed()") in 0 until it.indexOf("while (radioSeedInFlight") })
+        assertTrue(body("fun selectAutoplayChip(chip: AutoplayChip) {").let { it.indexOf("if (!resumeAfterSeed && !advanceIntoRadioRequested) cancelReserveSeed()") in 0 until it.indexOf("while (radioSeedInFlight") })
         assertTrue(engine.substringAfter("seedJob.invokeOnCompletion {").trimStart().startsWith("if (superseded) return@invokeOnCompletion"))
     }
 }
