@@ -473,19 +473,24 @@ object ArtistHomonyms {
     val SINGLES_SHELF = Regex("(?i)single|sencillo|\\bep\\b")
 
     // Owner 2026-12-22 («a veces entro a un artista y hay contenido que nada que ver»): his singles and EPs are judged as his albums
-    // are — Funky's Russian namesake's single and EP showed, and as «his other items» they brought the Russian albums back.
+    // are — Funky's Russian namesake's single and EP showed, and as «his other items» they brought the Russian albums back. Review fix:
+    // not one in an East Asian script, which iTunes romanizes or translates (row 1039: `jp` ONE OK ROCK, `kr` IU), so its catalogue
+    // never has it — such a single stays one of his other items, as before.
     private fun albumShelf(title: String) =
         !iad1tya.echo.music.ui.newui.isArtistGuestSectionTitle(title)
 
-    /** The artist page's own albums: those of its album shelves (not a guest shelf, not the singles). */
-    fun ownAlbums(sections: List<com.music.innertube.pages.ArtistSection>): List<AlbumItem> =
-        sections.filter { albumShelf(it.title) }.flatMap { it.items }.filterIsInstance<AlbumItem>().distinctBy { it.id }
+    /** Whether [item] of a shelf titled [shelf] is judged as one of his releases (not one of his other items). */
+    internal fun judgedRelease(shelf: String, item: YTItem): Boolean =
+        item is AlbumItem && albumShelf(shelf) && !(SINGLES_SHELF.containsMatchIn(shelf) && "EAST_ASIAN" in writingMarks(item.title))
 
-    /** Rule (a)'s other items of the page: its songs, singles, videos and lists, what he appears on, his [artistName] — no other artist. */
+    /** The artist page's own releases: those of its own shelves (not a guest shelf), albums and, judged as albums are, its singles. */
+    fun ownAlbums(sections: List<com.music.innertube.pages.ArtistSection>): List<AlbumItem> =
+        sections.flatMap { section -> section.items.filter { judgedRelease(section.title, it) } }.filterIsInstance<AlbumItem>().distinctBy { it.id }
+
+    /** Rule (a)'s other items of the page: its songs, videos and lists, what he appears on, his [artistName] — no other artist. */
     fun othersOf(sections: List<com.music.innertube.pages.ArtistSection>, artistName: String?): List<String> =
         listOfNotNull(artistName) + sections.flatMap { section ->
-            val albums = albumShelf(section.title)
-            section.items.filter { it !is com.music.innertube.models.ArtistItem && !(albums && it is AlbumItem) }.map { it.title }
+            section.items.filter { it !is com.music.innertube.models.ArtistItem && !judgedRelease(section.title, it) }.map { it.title }
         }
 
     /** What [items] must not show by [verdict]: its hidden albums — while [holding], also those still pending. */
@@ -1124,8 +1129,9 @@ constructor(
     private fun holdNamesakes(baseItems: List<YTItem>, singles: Boolean) {
         val id = artistId ?: return
         if (guestList) return
-        val albums = baseItems.filterIsInstance<AlbumItem>()
-        ArtistHomonyms.note(id, albums, emptyList(), page = false)
+        val shelf = if (singles) "Singles" else ""
+        val (releases, others) = baseItems.filterIsInstance<AlbumItem>().partition { ArtistHomonyms.judgedRelease(shelf, it) }
+        ArtistHomonyms.note(id, releases, others.map { it.title }, page = false)
         namesakeBase = baseItems
         if (ArtistHomonyms.evidence(id)?.verdict()?.pending == true) {
             namesakeHolding.value = true

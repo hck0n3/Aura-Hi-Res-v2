@@ -646,6 +646,16 @@ class DiscographyKeysTest {
             com.music.innertube.pages.ArtistSection("Singles y EPs", singles, null),
         )
         assertEquals(sections, ArtistHomonyms.withoutHidden(sections, NamesakeEvidence(catalogue = catalogue), holding = false, artistName = "Кино"))
+        // Review fix: a J-pop band whose catalogue iTunes romanizes and whose page shows Latin titles only — its singles in Japanese stay
+        // his other items, so his Japanese albums and singles stay.
+        val jpAlbums = listOf(yt("j1", "感情エフェクト"), yt("j2", "残響リファレンス"), yt("j3", "人生×僕＝"), yt("e1", "Eye of the Storm"), yt("e2", "Luxury Disease"))
+        val jpSingles = listOf(yt("js1", "完全感覚Dreamer"), yt("js2", "アンサイズニア")) + (1..10).map { yt("es$it", "Single $it") }
+        val romanized = listOf("Kanjou Effect", "Zankyo Reference", "Jinsei x Boku =", "Eye of the Storm", "Luxury Disease", "Single 1")
+        val band = listOf(
+            com.music.innertube.pages.ArtistSection("Álbumes", jpAlbums, null),
+            com.music.innertube.pages.ArtistSection("Singles y EPs", jpSingles, null),
+        )
+        assertEquals(band, ArtistHomonyms.withoutHidden(band, NamesakeEvidence(catalogue = romanized), holding = false, artistName = "ONE OK ROCK"))
         // A Spanish-singing artist's one real Russian single that his iTunes catalogue has: kept.
         val own = funkyList.filter { it.id !in funkyNamesakes } + yt("ru", "Сезон дождей", 2013)
         val verdict = NamesakeEvidence(catalogue = funkyItunes + "Сезон дождей").with(own, funkyOthers, page = true).verdict()
