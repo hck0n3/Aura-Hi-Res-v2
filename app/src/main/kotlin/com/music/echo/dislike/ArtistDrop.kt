@@ -62,6 +62,7 @@ object ArtistDrop {
                     songs = songs.associate { it.id to it.song.likedDate },
                     albums = albums.associate { it.id to it.bookmarkedAt },
                     followed = db.isAnyArtistFollowed(ArtistSyncPolicy.aliasIds(artistId)).first(),
+                    localOnly = !AccountPush.isSignedIn(),
                 )
                 s.editArtistDrop(artistId) { (it ?: ArtistDropRecord()) + taking }
             }
@@ -126,7 +127,7 @@ object ArtistDrop {
         for (artistId in store.artistDrops().keys) {
             giveBack(store, db, artistId)
             lock.withLock {
-                store.editArtistDrop(artistId) { r -> r?.takeIf { it.step != ArtistDropRecord.Step.SENDING }?.copy(owed = emptySet()) }
+                store.editArtistDrop(artistId) { r -> r?.takeIf { it.step != ArtistDropRecord.Step.SENDING }?.copy(owed = emptySet(), localOnly = true) }
             }
         }
     }
@@ -159,7 +160,9 @@ object ArtistDrop {
         // The account may have been told to unlike them: until it lists them again, their absence there is not the user's doing.
         store.forgetLikedOnAccount(record.songs.keys)
         if (record.followed) db.toggleArtistFollow(artistId, fallback = null, shownFollowed = false)
-        store.editArtistDrop(artistId) { record.copy(followed = false, step = ArtistDropRecord.Step.SENDING) }
+        store.editArtistDrop(artistId) {
+            if (record.localOnly) null else record.copy(followed = false, step = ArtistDropRecord.Step.SENDING)
+        }
     }
 
     /**

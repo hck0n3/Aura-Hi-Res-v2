@@ -54,6 +54,7 @@ class AuraArtistNoRecommendGuardTest {
         assertTrue(drop.substringAfter("val keys = lock.withLock {").substringBefore("queued\n            }").contains("queueInOrder("))
         assertTrue(drop.contains("if (!AccountPush.sendQueued(keys)) return\n"))
         assertTrue(drop.contains("it.id in record.owed") && drop.contains("store.forgetLikedOnAccount(record.songs.keys)"))
+        assertTrue(drop.contains("copy(owed = emptySet(), localOnly = true)") && drop.contains("if (record.localOnly) null else record.copy("))
         val app = main("App.kt")
         assertTrue("only in the main process", app.indexOf("DEFAULT PROCESS ONLY") in 0 until app.indexOf("ArtistDrop.resume("))
         // Row 835: what is still to be sent never reaches the next account.

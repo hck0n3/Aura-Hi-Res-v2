@@ -15,6 +15,8 @@ data class ArtistDropRecord(
     val step: Step = Step.TAKEN,
     /** Songs and albums an earlier undo gave back in Aura that the account may still lack: sent by the next undo even if liked here. */
     val owed: Set<String> = emptySet(),
+    /** Taken with no account, or from one signed out since: its undo only gives back in Aura (rows 834, 835). */
+    val localOnly: Boolean = false,
 ) {
     /** How far the undo got, saved so one cut short (app killed, no network) goes on where it was. */
     enum class Step {
@@ -38,7 +40,7 @@ data class ArtistDropRecord(
     operator fun plus(newer: ArtistDropRecord): ArtistDropRecord {
         val unsent = if (step == Step.RESTORING || step == Step.SENDING) songs.keys + albums.keys else emptySet()
         val base = if (step == Step.SENDING) newer
-        else ArtistDropRecord(songs + newer.songs, albums + newer.albums, followed || newer.followed)
+        else ArtistDropRecord(songs + newer.songs, albums + newer.albums, followed || newer.followed, localOnly = localOnly || newer.localOnly)
         return base.copy(owed = owed + unsent)
     }
 
@@ -53,7 +55,7 @@ data class ArtistDropRecord(
                 val root = JSONObject(json)
                 root.keys().asSequence().associateWith { artistId ->
                     val o = root.getJSONObject(artistId)
-                    ArtistDropRecord(o.optJSONObject("songs").toDates(), o.optJSONObject("albums").toDates(), o.optBoolean("followed"), o.toStep(), o.toOwed())
+                    ArtistDropRecord(o.optJSONObject("songs").toDates(), o.optJSONObject("albums").toDates(), o.optBoolean("followed"), o.toStep(), o.toOwed(), o.optBoolean("localOnly"))
                 }
             }.getOrDefault(emptyMap())
         }
@@ -63,7 +65,7 @@ data class ArtistDropRecord(
                 root.put(
                     artistId,
                     JSONObject().put("songs", r.songs.toJson()).put("albums", r.albums.toJson()).put("followed", r.followed).put("step", r.step.name)
-                        .put("owed", JSONArray(r.owed.toList())),
+                        .put("owed", JSONArray(r.owed.toList())).put("localOnly", r.localOnly),
                 )
             }
         }.toString()
