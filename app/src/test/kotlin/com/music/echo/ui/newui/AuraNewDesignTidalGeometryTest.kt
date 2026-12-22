@@ -82,9 +82,9 @@ class AuraNewDesignTidalGeometryTest {
                 w, h, h - 89.dp, coverRoom = 20.dp, transportHeight = 64.dp, titleRowHeight = 99.dp, paneHeaderBottom = 86.dp, slotFills = lyrics,
             )
             val l = layout(false)
-            near((w - 48.dp + 40.dp).value, l.slotHeight)
+            near(w.value - 48f + 40f, l.slotHeight)
             assertTrue("$h: ${l.coverToTitle}", l.coverToTitle + 20.dp <= limit)
-            near(l.slotTop.value - 86f, l.coverToTitle.value, 1f)
+            near(l.slotTop.value - 86f, l.coverToTitle, 1f)
             val lyrics = layout(true)
             near(86f, lyrics.slotTop)
             near(0f, lyrics.coverToTitle)
