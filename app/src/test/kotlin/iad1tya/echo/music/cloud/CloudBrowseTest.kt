@@ -156,6 +156,20 @@ class CloudBrowseTest {
     }
 
     @Test
+    fun `a file renamed or moved in the cloud is the same one, a copy or a doubt is not`() {
+        fun old(path: String, size: Long, mod: Long?) = record(path).copy(size = size, modTimeMs = mod)
+        val previous = listOf(old("a.mp3", 5L, 1L), old("b.mp3", 6L, 2L), old("c.mp3", 7L, 3L), old("d.mp3", 8L, null))
+        fun id(path: String) = CloudSongIds.of(oneDrive, path)
+        val now = mapOf(
+            id("X/nuevo nombre.mp3") to (5L to 1L), // a.mp3, renamed and moved
+            id("b.mp3") to (6L to 2L), id("copia de b.mp3") to (6L to 2L), // b.mp3 is still there
+            id("c1.mp3") to (7L to 3L), id("c2.mp3") to (7L to 3L), // which one was c.mp3?
+            id("e.mp3") to (8L to null), // no date, no proof
+        )
+        assertEquals(mapOf(id("X/nuevo nombre.mp3") to previous[0]), CloudIndexPolicy.movedFrom(previous, now))
+    }
+
+    @Test
     fun `a like or a play only changes the shelves`() {
         val songs = listOf(song("a/1.mp3", "uno", "Ana", "Dúos"), song("b.mp3", "dos", "Luis", "Olas"))
         val records = listOf(record("a/1.mp3"), record("b.mp3"))
@@ -176,7 +190,7 @@ class CloudBrowseTest {
         assertEquals("only inside WithScrollbar's Box", 1, Regex("""\bDraggableScrollbar\(""").findAll(tabs).count())
         assertTrue(main("ui/component/DraggableScrollBarOverlay.kt").contains("(viewportHeight - constThumbHeight).coerceAtLeast(0f)"))
         val screen = main("ui/newui/AuraCloudLibraryScreen.kt")
-        assertTrue(screen.contains("viewModel.setSelection(marked.intersect(visible))"))
+        assertTrue(screen.contains("viewModel.setSelection(marked.intersect(visible).takeIf { it.isNotEmpty() })"))
         assertTrue(screen.contains("if (searching) play(name, everySong, song, contextId)"))
     }
 

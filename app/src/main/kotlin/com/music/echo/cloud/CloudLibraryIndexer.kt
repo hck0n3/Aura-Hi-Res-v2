@@ -191,7 +191,10 @@ class CloudLibraryIndexer @Inject constructor(
                     folderArt[remote] = walk.folderArt
                     val previousById = records.associateBy { it.id }
                     // A file moved or renamed in the cloud is not a new one.
-                    val previousByFile = records.associateBy { Triple(it.fileName, it.size, it.modTimeMs) }
+                    val moved = CloudIndexPolicy.movedFrom(
+                        previous = records.filter { it.remote == remote },
+                        now = walk.files.associate { CloudSongIds.of(remote, it.path) to (it.size to it.modTimeMs) },
+                    )
                     val firstImport = state.files.isEmpty()
                     val seen = walk.files.map { entry ->
                         val id = CloudSongIds.of(remote, entry.path)
@@ -202,7 +205,7 @@ class CloudLibraryIndexer @Inject constructor(
                             addedMs = if (firstImport) {
                                 null
                             } else {
-                                (previous ?: previousByFile[Triple(entry.path.substringAfterLast('/'), entry.size, entry.modTimeMs)])
+                                (previous ?: moved[id])
                                     .let { if (it == null) startedAt else it.addedMs }
                             },
                         )
