@@ -1328,5 +1328,5 @@
     <string name="player_follow_same_artist_yes">Yes, it is</string>
     <string name="player_follow_same_artist_no">No, search for it</string>
     <string name="account_live_sync_title">Subscriptions and likes in real time</string>
-    <string name="account_live_sync_desc">What you change in your YouTube Music account, or on another device, shows up here when you open the app; what you remove there can take a couple of hours. What you change here is sent right away.</string>
+    <string name="account_live_sync_desc">What you change in your Google account, or on another device, shows up here when you open the app; what you remove there can take a couple of hours. What you change here is sent right away.</string>
 </resources>

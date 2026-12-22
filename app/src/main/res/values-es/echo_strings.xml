@@ -1233,5 +1233,5 @@
     <string name="player_follow_same_artist_yes">Sí, es este</string>
     <string name="player_follow_same_artist_no">No, buscarlo</string>
     <string name="account_live_sync_title">Suscripciones y me gusta al momento</string>
-    <string name="account_live_sync_desc">Lo que cambies en tu cuenta de YouTube Music, o en otro dispositivo, aparece aquí al abrir la app; lo que quites allí puede tardar un par de horas. Lo que cambies aquí se envía al momento.</string>
+    <string name="account_live_sync_desc">Lo que cambies en tu cuenta de Google, o en otro dispositivo, aparece aquí al abrir la app; lo que quites allí puede tardar un par de horas. Lo que cambies aquí se envía al momento.</string>
 </resources>
