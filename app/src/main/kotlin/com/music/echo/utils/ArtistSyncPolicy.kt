@@ -446,7 +446,7 @@ object ArtistSyncPolicy {
         return channelKey(channelId?.takeIf { it.isNotBlank() } ?: id)
     }
 
-    // ---- Row 2090: an artist's page id and the channel its button subscribes are usually different -------------
+    // ---- Row 2100: an artist's page id and the channel its button subscribes are usually different -------------
 
     /** One key per SUBSCRIPTION: the channel the artist's button subscribes when it is known, else [channelKey] of its own id. */
     fun subscriptionKey(id: String, channelId: String?): String =

@@ -9,7 +9,7 @@ import java.io.File
 import java.time.LocalDateTime
 
 /**
- * Row 2090, owner 2026-12-22: «Yo me suscribo a un cantante y al rato, si me meto en otro dispositivo, no está suscrito, o en el mismo
+ * Row 2100, owner 2026-12-22: «Yo me suscribo a un cantante y al rato, si me meto en otro dispositivo, no está suscrito, o en el mismo
  * dispositivo, si vuelvo a los días, me aparece que no estoy suscrito. Necesito que las suscripciones, me gusta, no me gusta, todo eso
  * se sincroniza en tiempo real con la cuenta de YouTube».
  */
@@ -161,7 +161,7 @@ class AccountLiveSyncTest {
     fun `likes made on YouTube arrive also with paired devices`() {
         val likes = body(src("utils/SyncUtils.kt"), "private suspend fun refreshLikes()")
         assertFalse(likes.contains("libraryOwnedByDevices(\"likedSongs\")"))
-        assertTrue(likes.contains("AccountLiveSync.changes(known, ids, whole = complete)"))
+        assertTrue(likes.contains("AccountLiveSync.changes(known, ids, whole = complete, countAgrees = exact)"))
         assertTrue(likes.contains("AccountPush.currentSongRatingOp(it.id) != AccountPushPolicy.Op.SONG_LIKE"))
     }
 

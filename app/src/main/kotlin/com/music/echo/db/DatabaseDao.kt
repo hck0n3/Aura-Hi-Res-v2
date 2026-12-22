@@ -1025,7 +1025,7 @@ interface DatabaseDao {
             // ONE row per channel: the same channel stored as `UC…` and `MPLAUC…` is one subscription
             // (the artist screen's `isSubscribed` already counts it as one), so it is one row and one
             // unit of the «N artistas» counter here too.
-            // Row 2090: and so is an artist stored under its page id and under its channel id; the row that carries the songs stays.
+            // Row 2100: and so is an artist stored under its page id and under its channel id; the row that carries the songs stays.
             val shown = artists.groupBy { ArtistSyncPolicy.subscriptionKey(it.artist) }
                 .mapValues { (_, rows) -> rows.maxBy { it.songCount }.id }
             artists.filter { shown[ArtistSyncPolicy.subscriptionKey(it.artist)] == it.id }.reversed(descending)
@@ -1040,7 +1040,7 @@ interface DatabaseDao {
      * `ArtistSyncPolicy.aliasIds`) a deliberate follow? Keyed off `followedByUserAt` like every other
      * subscription display (registry #154), never `bookmarkedAt`.
      *
-     * Row 2090: YouTube Music gives most artists TWO ids: the page's (the one songs link to) and the channel its button
+     * Row 2100: YouTube Music gives most artists TWO ids: the page's (the one songs link to) and the channel its button
      * subscribes (`channelId`). The follow may be stored under either, so rows that share the channel count as one.
      */
     @Query(
@@ -2179,7 +2179,7 @@ interface DatabaseDao {
      */
     @Query(
         "UPDATE artist SET channelId = :channelId WHERE id = :id AND (channelId IS NULL OR channelId = '')" +
-            // Row 2090: a row created from a song carries its own page id here, which is not a known channel.
+            // Row 2100: a row created from a song carries its own page id here, which is not a known channel.
             " OR id = :id AND (channelId = id OR 'MPLA' || channelId = id)"
     )
     suspend fun setArtistChannelIdIfMissing(id: String, channelId: String)
@@ -2492,7 +2492,7 @@ interface DatabaseDao {
     @Update
     fun update(map: PlaylistSongMap)
 
-    /** Row 2091: that column only, so a song moved meanwhile keeps its place. */
+    /** Row 2101: that column only, so a song moved meanwhile keeps its place. */
     @Query("UPDATE playlist_song_map SET setVideoId = :setVideoId WHERE id = :id AND setVideoId IS NULL")
     fun setPlaylistEntryId(id: Int, setVideoId: String)
 
@@ -2896,7 +2896,7 @@ interface DatabaseDao {
     @Query("SELECT * FROM artist WHERE id IN (:ids)")
     suspend fun getArtistEntitiesByIds(ids: List<String>): List<ArtistEntity>
 
-    /** Row 2090: every stored row of the channel [ids] name, the same set [isAnyArtistFollowed] reads. */
+    /** Row 2100: every stored row of the channel [ids] name, the same set [isAnyArtistFollowed] reads. */
     @Query(
         """
         SELECT * FROM artist WHERE
@@ -2909,7 +2909,7 @@ interface DatabaseDao {
     )
     fun artistRowsOfChannelInTransaction(ids: List<String>): List<ArtistEntity>
 
-    /** Row 2090: the rows whose button subscribes one of these channels. */
+    /** Row 2100: the rows whose button subscribes one of these channels. */
     @Query("SELECT * FROM artist WHERE channelId IN (:channelIds)")
     fun artistRowsByChannelId(channelIds: List<String>): List<ArtistEntity>
 
