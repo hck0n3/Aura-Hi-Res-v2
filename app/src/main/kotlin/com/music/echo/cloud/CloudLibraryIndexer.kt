@@ -122,9 +122,9 @@ class CloudLibraryIndexer @Inject constructor(
         val metered = runCatching { context.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered }.getOrNull()
         if (metered != false) return
         if (resumesNow != null) CloudIndexKeepAlive.resumed(context, resumesNow + 1)
-        // Owner 2026-12-22 («no continúa por donde iba»): a resumed import reads all it has left, like the one the user
-        // started; it is still an automatic run (it never deletes a song).
-        resumeNext = resumesNow != null
+        // Owner 2026-12-22 («no continúa por donde iba»): a resumed import the user had started reads all it has left, like
+        // that one; the daily automatic one keeps its caps. Both stay automatic runs (they never delete a song).
+        resumeNext = resumesNow != null && CloudIndexKeepAlive.userRun(context)
         try {
             index(Trigger.APP_START)
         } catch (e: CancellationException) {
@@ -325,6 +325,12 @@ class CloudLibraryIndexer @Inject constructor(
             var unwrittenBase = records
             for ((batchIndex, batch) in toRead.chunked(CloudIndexPolicy.TAG_BATCH).withIndex()) {
                 ctx.ensureActive()
+                // Rows 891/1986 (HALLAZGO-037): a run nobody asked for now reads on Wi-Fi only, also when the phone moves
+                // to mobile data mid-run; what is left waits for the next one.
+                if (trigger == Trigger.APP_START && isMetered()) {
+                    pending += toRead.size - batchIndex * CloudIndexPolicy.TAG_BATCH
+                    break
+                }
                 _progress.value = Progress(Step.READING, songs = seenAll.size, read = readBefore + readNow.get(), toRead = readTotal)
                 for (remote in batch.map { it.remote }.distinct()) {
                     if (remote !in serves) serves[remote] = CloudStreams.ensureServe(client, remote)
@@ -335,8 +341,12 @@ class CloudLibraryIndexer @Inject constructor(
                             // The player first: a cloud song being opened goes ahead of the reads (same cloud, same limits).
                             CloudStreams.awaitPlayerOpened()
                             readOne(record, serves.getValue(record.remote), folderArt[record.remote].orEmpty(), artLocks).also {
-                                _progress.value =
-                                    Progress(Step.READING, songs = seenAll.size, read = readBefore + readNow.incrementAndGet(), toRead = readTotal)
+                                val read = readBefore + readNow.incrementAndGet()
+                                // Four readers at once: a count never steps back.
+                                _progress.update { shown ->
+                                    if (shown != null && shown.step == Step.READING && shown.read >= read) shown
+                                    else Progress(Step.READING, songs = seenAll.size, read = read, toRead = readTotal)
+                                }
                             }
                         }
                     }.awaitAll()
@@ -363,6 +373,13 @@ class CloudLibraryIndexer @Inject constructor(
                     CloudLibraryStore.update(context) { it.copy(files = snapshot) }
                 }
                 _progress.value = Progress(Step.READING, songs = seenAll.size, read = readBefore + readNow.get(), toRead = readTotal)
+            }
+            // Stopped early (mobile data): what was read is written now, not left for the next run to skip unshown.
+            if (unwritten.isNotEmpty()) {
+                apply(unwritten.values.toList(), records, unwrittenBase, settled = emptySet(), mayDelete = false)
+                unwritten.clear()
+                val snapshot = records
+                CloudLibraryStore.update(context) { it.copy(files = snapshot) }
             }
             underUse = false
         }
