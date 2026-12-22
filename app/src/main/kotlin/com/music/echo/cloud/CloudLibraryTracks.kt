@@ -53,11 +53,14 @@ object CloudLibraryTracks {
         rules: LocalArtistSplitRules,
         unknownArtist: String,
         artUri: (String?) -> String? = { null },
+        /** [CloudTagFallback.knownArtists] of the whole index. */
+        knownArtists: Map<String, String> = emptyMap(),
     ): CloudTrack {
         val tags = record.tags
         // What the internet said of THIS version of the file only (a changed file waits for its new answer).
         val web = record.web?.takeIf { record.webFor == CloudIndexPolicy.fingerprint(record.size, record.modTimeMs) }
-        val artistTag = tags?.artist?.trim()?.takeIf { it.isNotEmpty() && !it.equals("<unknown>", ignoreCase = true) } ?: unknownArtist
+        val named = CloudTagFallback.named(record, knownArtists)
+        val artistTag = named.artist ?: unknownArtist
         val artists = splitArtistNames(artistTag, rules).ifEmpty { listOf(unknownArtist) }.map { CloudArtistRef(localArtistId(it), it) }
         val albumArtists = tags?.albumArtist?.let { splitArtistNames(it, rules) }.orEmpty().map { CloudArtistRef(localArtistId(it), it) }
         // What the file's tags lack, the internet may fill (album, year, cover: [CloudWebInfo]); the file's own always wins.
@@ -68,7 +71,7 @@ object CloudLibraryTracks {
         }
         return CloudTrack(
             id = record.id,
-            title = CloudTagFallback.title(tags, record.fileName),
+            title = named.title,
             artists = artists,
             albumArtists = albumArtists,
             albumId = albumId,

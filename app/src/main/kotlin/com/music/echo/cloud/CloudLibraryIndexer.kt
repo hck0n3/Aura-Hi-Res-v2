@@ -18,6 +18,7 @@ import iad1tya.echo.music.db.entities.SongEntity
 import iad1tya.echo.music.extensions.isInternetConnected
 import iad1tya.echo.music.localmedia.LocalArtistSplitRules
 import iad1tya.echo.music.localmedia.matchMovedLocalSongs
+import iad1tya.echo.music.localmedia.splitArtistNames
 import iad1tya.echo.music.utils.AppleMusicAlbumPage
 import iad1tya.echo.music.utils.dataStore
 import java.time.Instant
@@ -369,9 +370,9 @@ class CloudLibraryIndexer @Inject constructor(
     }
 
     /** An album is looked up by its album artist when tagged (a compilation's «Various Artists»), a song by its artist. */
-    private fun lookupArtist(tags: CloudTags, byAlbum: Boolean): String {
-        val albumArtist = tags.albumArtist?.trim()?.takeIf { it.isNotEmpty() && !it.equals("<unknown>", ignoreCase = true) }
-        return (if (byAlbum) albumArtist else null) ?: tags.artist.orEmpty().trim()
+    private fun lookupArtist(record: CloudFileRecord, byAlbum: Boolean): String {
+        val albumArtist = record.tags?.albumArtist?.trim()?.takeIf { it.isNotEmpty() && !it.equals("<unknown>", ignoreCase = true) }
+        return (if (byAlbum) albumArtist else null) ?: CloudTagFallback.named(record).artist.orEmpty()
     }
 
     /** Whether the active network is metered now (unknown counts as metered: no data spent on a guess). */
@@ -395,8 +396,8 @@ class CloudLibraryIndexer @Inject constructor(
         val groups = wanting.groupBy { r ->
             val tags = r.tags!!
             val album = tags.album?.trim()?.takeIf { it.isNotEmpty() && !it.equals("<unknown>", ignoreCase = true) }
-            val artist = CloudWebLookup.fold(CloudWebLookup.primaryArtist(lookupArtist(tags, album != null)))
-            if (album != null) "A|$artist|${CloudWebLookup.fold(album)}" else "S|$artist|${CloudWebLookup.fold(CloudTagFallback.title(tags, r.fileName))}"
+            val artist = CloudWebLookup.fold(CloudWebLookup.primaryArtist(lookupArtist(r, album != null)))
+            if (album != null) "A|$artist|${CloudWebLookup.fold(album)}" else "S|$artist|${CloudWebLookup.fold(CloudTagFallback.named(r).title)}"
         }.values.toList()
         val asking = groups.take(limit)
         val updated = ArrayList<CloudFileRecord>()
@@ -413,13 +414,13 @@ class CloudLibraryIndexer @Inject constructor(
             val first = group.first()
             val tags = first.tags!!
             val album = tags.album?.trim()?.takeIf { it.isNotEmpty() && !it.equals("<unknown>", ignoreCase = true) }
-            val artist = lookupArtist(tags, album != null)
+            val artist = lookupArtist(first, album != null)
             val needYear = group.any { it.tags?.year == null }
             val info = try {
                 if (album != null) {
                     CloudWebLookup.forAlbum(fetch, artist, album, needYear)
                 } else {
-                    CloudWebLookup.forSong(fetch, artist, CloudTagFallback.title(tags, first.fileName), needYear)
+                    CloudWebLookup.forSong(fetch, artist, CloudTagFallback.named(first).title, needYear)
                 }
             } catch (e: CloudWebLookup.Limited) {
                 break
@@ -462,14 +463,22 @@ class CloudLibraryIndexer @Inject constructor(
         // A cover's file is looked up once per key (one per album folder), not once per song.
         val artUris = HashMap<String, String?>()
         val artUri: (String?) -> String? = { key -> key?.let { artUris.getOrPut(it) { CloudArtStore.uriOf(context, it) } } }
-        val allTracks = all.map { CloudLibraryTracks.track(it, rules, unknownArtist, artUri) }
+        val knownArtists = CloudTagFallback.knownArtists(
+            all.mapNotNullTo(LinkedHashSet()) { r -> r.tags?.artist?.trim()?.takeIf { it.isNotEmpty() && !it.equals("<unknown>", ignoreCase = true) } }
+                .flatMap { splitArtistNames(it, rules) },
+        )
+        val allTracks = all.map { CloudLibraryTracks.track(it, rules, unknownArtist, artUri, knownArtists) }
         val trackById = allTracks.associateBy(CloudTrack::id)
         val albumIndexes = CloudLibraryTracks.albumIndexes(allTracks)
         val albums = CloudLibraryTracks.albums(allTracks).associateBy(CloudAlbum::id)
         val previousById = previous.associateBy(CloudFileRecord::id)
         val seenIds = seen.map(CloudFileRecord::id)
         val existing = loadSongs(seenIds)
-        val changedIds = seen.filter { it.id !in existing || previousById[it.id] != it }.mapTo(LinkedHashSet(), CloudFileRecord::id)
+        val changedIds = seen.filter {
+            it.id !in existing || previousById[it.id] != it ||
+                // Its name (or the rest of the cloud) says now who sings a song the library has as unknown.
+                (existing[it.id]?.artists?.singleOrNull()?.name == unknownArtist && trackById[it.id]?.artists?.firstOrNull()?.name != unknownArtist)
+        }.mapTo(LinkedHashSet(), CloudFileRecord::id)
         // While tags are read (no cloud settled) nothing can be an orphan: the library's ids are not even read.
         val orphanIds = if (settled.isEmpty()) emptyList() else database.localSongIds().filter { id ->
             id.isCloudSongId() && id !in trackById && CloudSongIds.remoteOf(id) in settled

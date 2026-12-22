@@ -7908,6 +7908,7 @@ que tú creas que haga falta». Sustituye a la lista única de canciones (`AuraC
   tiempo de escucha, barra de desplazamiento, selección múltiple con su menú, los gestos de deslizar, calidad, duración, género
   en pantallas anchas y las sugerencias del final.
 - **Se conserva** todo lo de antes: tirar para sincronizar, los avisos sin carpetas o sin canciones y el botón a Ajustes ▸ Nube.
+- **Sin portada**: una canción o un álbum de la nube sin portada muestra la de Aura (fila 1984).
 - **Sin conexión**: las canciones no descargadas se ven atenuadas, no se ocultan.
 - **Se retira** el texto «Acerca de», la portada grande y, en pantallas anchas, la cabecera en columna aparte: el dueño pidió otro formato.
 - **Ya no se ofrece, porque no podía funcionar**, en álbumes del móvil o de la nube: «Compartir» (daba un enlace roto) y «Volver a

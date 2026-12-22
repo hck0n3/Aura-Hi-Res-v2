@@ -26,6 +26,24 @@ class CloudLibraryIndexTest {
         CloudFileRecord(CloudSongIds.of(remote, path), remote, path, size, mod, tags, tags?.let { CloudIndexPolicy.fingerprint(size, mod) })
 
     @Test
+    fun `a file with no artist takes it from its name only when the folder or the cloud confirms it`() {
+        fun named(path: String, tags: CloudTags? = null, known: List<String> = emptyList()) = CloudTagFallback.named(
+            CloudFileRecord(CloudSongIds.of("aura-onedrive", path), "aura-onedrive", path, 1L, null, tags = tags), CloudTagFallback.knownArtists(known),
+        ).let { it.title to it.artist }
+        // The owner's own folder (2026-12-22).
+        assertEquals("FEELING FREE" to "Chino monte", named("MUSICA/CHINO MONTE/FEELING FREE - Chino monte.mp3"))
+        assertEquals("Uno" to "Ana", named("Ana/Disco/03 - Ana - Uno.mp3"))
+        assertEquals("read, but its tags say no artist", "Uno" to "Ana", named("Ana/Uno - Ana.mp3", CloudTags(title = "Uno - Ana")))
+        assertEquals("the cloud's spelling", "Uno" to "José Pérez", named("Varios/JOSE PEREZ - Uno.mp3", known = listOf("José Pérez")))
+        assertEquals("the folder of a known artist", "Uno" to "Ana", named("Ana/Disco/Uno.mp3", known = listOf("Ana")))
+        assertEquals("a number that is the title", "99 Luftballons" to "Nena", named("Nena/99 Luftballons - Nena.mp3"))
+        assertEquals("a track number", "Uno" to "Ana", named("Ana/03 Ana - Uno.mp3"))
+        assertEquals("never a guess", "Amor - En vivo" to null, named("MUSICA/Amor - En vivo.mp3"))
+        assertEquals("99 Luftballons" to null, named("MUSICA/99 Luftballons.mp3"))
+        assertEquals("the file's own tags win", "T" to "Real", named("Ana/Uno - Ana.mp3", CloudTags(title = "T", artist = "Real")))
+    }
+
+    @Test
     fun `a cloud song id is stable, per remote and path, and never reveals the path`() {
         val id = CloudSongIds.of("aura-onedrive", "Música/Queen/01 Bohemian Rhapsody.flac")
         assertEquals(id, CloudSongIds.of("aura-onedrive", "Música/Queen/01 Bohemian Rhapsody.flac"))

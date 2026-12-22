@@ -458,6 +458,9 @@ private val AURA_PLAUSIBLE_VIDEO_ID = Regex("^[A-Za-z0-9_-]{11}$")
 val LocalAuraCropAlbumArt = androidx.compose.runtime.staticCompositionLocalOf<androidx.compose.runtime.State<Boolean>?> { null }
 val LocalAuraSwipeToSong = androidx.compose.runtime.staticCompositionLocalOf<androidx.compose.runtime.State<Boolean>?> { null }
 
+/** Owner 2026-12-22: true around a list whose songs may have no cover of their own (the cloud's): each shows Aura's (row 1970). */
+val LocalAuraBrandWhenMissing = androidx.compose.runtime.staticCompositionLocalOf { false }
+
 @Composable
 fun AuraCover(
     thumbnailUrl: String?,
@@ -479,7 +482,7 @@ fun AuraCover(
     /** Row 1298 third review: see [AuraStableCoverImage.onShown] (a hero's real header hands over from the provisional picture). */
     onShown: (() -> Unit)? = null,
     /** Row 1970: see [AuraStableCoverImage]. */
-    brandWhenMissing: Boolean = false,
+    brandWhenMissing: Boolean = LocalAuraBrandWhenMissing.current,
     overlay: (@Composable BoxScope.() -> Unit)? = null,
 ) {
     val effectiveUrl = youtubeCoverOrFallback(seed, thumbnailUrl)

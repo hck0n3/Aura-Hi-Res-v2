@@ -26,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.pullToRefresh
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -100,7 +101,7 @@ import kotlinx.coroutines.withContext
 @Composable
 fun CloudLibraryScreenHost(navController: NavController) {
     AuraPaletteSync()
-    AuraCloudLibraryScreen(navController)
+    CompositionLocalProvider(LocalAuraBrandWhenMissing provides true) { AuraCloudLibraryScreen(navController) }
 }
 
 /** The search a folder was opened from ([folder]), and where the page was before it: Back returns to both. */
@@ -492,7 +493,10 @@ private fun AuraCloudLibraryScreen(
                         when (tab) {
                             AuraCloudTab.HOME -> AuraCloudHomeTab(library, bottomPadding, rows, taps, playRow, card, cardFirst = syncNews)
                             AuraCloudTab.ALBUMS -> albumList?.let { AuraCloudAlbumsTab(it, bottomPadding, mediaMetadata?.album?.id, isPlaying, taps) }
-                            AuraCloudTab.ARTISTS -> artistList?.let { AuraCloudArtistsTab(it, bottomPadding, taps) }
+                            AuraCloudTab.ARTISTS -> artistList?.let {
+                                // A song's stand-in cover is not a person's photo.
+                                CompositionLocalProvider(LocalAuraBrandWhenMissing provides false) { AuraCloudArtistsTab(it, bottomPadding, taps) }
+                            }
                             AuraCloudTab.FOLDERS -> AuraCloudFoldersTab(library, folder, folderSongs, bottomPadding, rows, taps)
                             AuraCloudTab.SONGS -> songList?.let { list ->
                                 AuraCloudSongsTab(

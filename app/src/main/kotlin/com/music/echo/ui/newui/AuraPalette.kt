@@ -1013,16 +1013,20 @@ class AuraAccent(
         colorStops = arrayOf(0f to primary, 0.55f to secondary, 1f to tertiary),
     )
 
+    // Owner 2026-12-22 (cloud songs without a cover: a plain white square): the new design's ink accent is white, and a gradient of
+    // whites reads as a broken picture. Only near-white stops are taken down; a coloured accent paints as always.
+    private val coverStops: List<Color> = listOf(primary, secondary, tertiary).map { if (it.luminance() > 0.75f) lerp(it, Color.Black, 0.72f) else it }
+
     val coverPlaceholder: Brush = Brush.linearGradient(
-        colorStops = arrayOf(0f to primary, 0.45f to secondary, 1f to tertiary),
+        colorStops = arrayOf(0f to coverStops[0], 0.45f to coverStops[1], 1f to coverStops[2]),
     )
 
     val coverVariants: List<Brush> = listOf(
-        Brush.linearGradient(listOf(primary, secondary, tertiary)),
-        Brush.linearGradient(listOf(secondary, tertiary)),
-        Brush.linearGradient(listOf(tertiary, primary)),
-        Brush.linearGradient(listOf(primary, secondary)),
-        Brush.linearGradient(listOf(secondary, primary)),
+        Brush.linearGradient(coverStops),
+        Brush.linearGradient(listOf(coverStops[1], coverStops[2])),
+        Brush.linearGradient(listOf(coverStops[2], coverStops[0])),
+        Brush.linearGradient(listOf(coverStops[0], coverStops[1])),
+        Brush.linearGradient(listOf(coverStops[1], coverStops[0])),
     )
 
     override fun equals(other: Any?): Boolean = other is AuraAccent &&

@@ -174,9 +174,9 @@ object CloudIndexPolicy {
      */
     fun needsWebLook(record: CloudFileRecord): Boolean {
         val fingerprint = fingerprint(record.size, record.modTimeMs)
-        val artist = record.tags?.artist?.trim()
+        val artist = CloudTagFallback.named(record).artist
         return record.tagsFor == fingerprint && record.art == null && artLooked(record) && record.webFor != fingerprint &&
-            !artist.isNullOrEmpty() && !artist.equals("<unknown>", ignoreCase = true)
+            artist != null
     }
 
     /** Internet lookups of the AUTOMATIC run (an album or a song each); a run the user asked for does them all. */
@@ -295,6 +295,49 @@ object CloudTagFallback {
         tags?.title?.trim()?.takeIf { it.isNotEmpty() }
             ?: fileName.substringBeforeLast('.').trim().takeIf { it.isNotEmpty() }
             ?: fileName
+
+    /** What a song is called and who sings it; [artist] null = nothing says it. */
+    data class Named(val title: String, val artist: String?)
+
+    /** «03 - », «03. »: a track number for sure. «99 Luftballons» keeps its number: [BARE_NUMBER] is only set aside to compare a name. */
+    private val TRACK_NUMBER = Regex("^\\d{1,3}\\s*[-._)]\\s+")
+    private val BARE_NUMBER = Regex("^\\d{1,3}[\\s._-]+")
+    private const val DASH = " - "
+
+    /**
+     * Owner 2026-12-22 («FEELING FREE - Chino monte» in the folder CHINO MONTE, «Artista desconocido»): a file with no artist tag (or
+     * not read yet) takes it from its name, but only what something else confirms, never a guess: one side of the « - » must be the
+     * name of its folder (or of the one above, «Artist/Album»), or an artist the cloud already has by its tags ([known], folded name to
+     * its spelling). The other side is then the title. A name that says no artist takes the folder's, only when it is a known artist.
+     */
+    fun named(record: CloudFileRecord, known: Map<String, String> = emptyMap()): Named {
+        val title = title(record.tags, record.fileName)
+        record.tags?.artist?.trim()?.takeIf { it.isNotEmpty() && !it.equals("<unknown>", ignoreCase = true) }?.let { return Named(title, it) }
+        val folders = record.folder.split('/').takeLast(2).reversed().filter(String::isNotEmpty)
+        val folderKeys = folders.map(CloudWebLookup::fold)
+        val parts = title.replace(TRACK_NUMBER, "").split(DASH).map(String::trim).filter(String::isNotEmpty)
+        if (parts.size >= 2) {
+            fun isFolder(part: String) = CloudWebLookup.fold(part).let { it.isNotEmpty() && it in folderKeys }
+            fun isKnown(part: String) = CloudWebLookup.fold(part) in known
+            val whole = parts.first()
+            val bare = whole.replace(BARE_NUMBER, "")
+            val last = parts.last()
+            val first = listOf(whole, bare).firstOrNull(::isFolder)
+            val artist = first ?: last.takeIf(::isFolder) ?: listOf(whole, bare).firstOrNull(::isKnown) ?: last.takeIf(::isKnown)
+            if (artist != null) {
+                val rest = if (artist == whole || artist == bare) parts.drop(1) else parts.dropLast(1)
+                return Named(rest.joinToString(DASH), known[CloudWebLookup.fold(artist)] ?: artist)
+            }
+        }
+        return Named(title, folderKeys.firstNotNullOfOrNull(known::get))
+    }
+
+    /** The artists the cloud's own tags name, as [named] takes them. */
+    fun knownArtists(names: Iterable<String>): Map<String, String> {
+        val out = HashMap<String, String>()
+        for (name in names) CloudWebLookup.fold(name).takeIf(String::isNotEmpty)?.let { out.putIfAbsent(it, name) }
+        return out
+    }
 
     fun durationSeconds(tags: CloudTags?): Int = ((tags?.durationMs ?: 0L) / 1000L).toInt().coerceAtLeast(0)
 }

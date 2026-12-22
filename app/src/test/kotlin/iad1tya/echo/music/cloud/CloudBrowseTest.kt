@@ -224,6 +224,16 @@ class CloudBrowseTest {
     }
 
     @Test
+    fun `a cloud song without a cover shows Aura's, never a white square`() {
+        val screen = main("ui/newui/AuraCloudLibraryScreen.kt")
+        assertTrue(screen.contains("CompositionLocalProvider(LocalAuraBrandWhenMissing provides true) { AuraCloudLibraryScreen(navController) }"))
+        assertTrue(main("ui/newui/AuraContent.kt").contains("brandWhenMissing: Boolean = LocalAuraBrandWhenMissing.current,"))
+        val accent = main("ui/newui/AuraPalette.kt").substringAfter("class AuraAccent(").substringBefore("companion object")
+        assertTrue("a white accent is taken down", accent.contains("if (it.luminance() > 0.75f) lerp(it, Color.Black, 0.72f) else it"))
+        assertFalse("no variant paints the accent as it is", accent.contains("Brush.linearGradient(listOf(primary") || accent.contains("Brush.linearGradient(listOf(secondary"))
+    }
+
+    @Test
     fun `a page is drawn from the ViewModel's work, never sorted or searched on the main thread song by song`() {
         val tabs = main("ui/newui/AuraCloudPlayerTabs.kt") + main("ui/newui/AuraCloudLibraryScreen.kt")
         assertFalse(tabs.contains("sortSongs(") || tabs.contains("filterSongs(") || tabs.contains("sortAlbums(") || tabs.contains("sortArtists(") || tabs.contains(".search("))
