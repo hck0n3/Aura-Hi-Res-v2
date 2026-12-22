@@ -37,6 +37,8 @@ suspend fun MusicDatabase.toggleArtistFollow(
     try {
         db.withTransaction {
             val rows = artistEntitiesByIdsInTransaction(ArtistSyncPolicy.aliasIds(artistId))
+                // Row 2080: and the rows stored under the channel this artist's button subscribes, or under its page id.
+                .plus(artistRowsOfChannelInTransaction(channelIds(artistId, fallback?.channelId))).distinctBy { it.id }
             val plan = ArtistSyncPolicy.followTapPlan(rows, artistId, shownFollowed, hasFallback = fallback != null)
             if (plan == null) {
                 // Row 716: a tap dropped because the stored state is no longer what the button showed still reaches
@@ -58,3 +60,7 @@ suspend fun MusicDatabase.toggleArtistFollow(
     }
     return toggled
 }
+
+/** Every id [artistId]'s subscription can be stored under: both spellings of the page id and of its [channelId] when known. */
+private fun channelIds(artistId: String, channelId: String?): List<String> =
+    (ArtistSyncPolicy.aliasIds(artistId) + channelId?.takeIf { it.isNotBlank() }?.let(ArtistSyncPolicy::aliasIds).orEmpty()).distinct()

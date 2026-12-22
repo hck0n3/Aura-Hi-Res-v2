@@ -2948,6 +2948,8 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
             iad1tya.echo.music.db.entities.ArtistEntity.dropPendingAccountCalls()
             // Row 835: the same for the like / library / save mailbox and its retry.
             iad1tya.echo.music.utils.AccountPush.forgetAccount()
+            // Row 2080: and what its lists held.
+            iad1tya.echo.music.utils.SyncUtils.forgetAccountLists(context)
 
             // Cut every artist row loose from the account BEFORE the credentials go, so a process death
             // mid-logout can never leave account-scoped markers next to a signed-out (or, worse, a

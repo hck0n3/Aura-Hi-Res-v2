@@ -1025,7 +1025,10 @@ interface DatabaseDao {
             // ONE row per channel: the same channel stored as `UC…` and `MPLAUC…` is one subscription
             // (the artist screen's `isSubscribed` already counts it as one), so it is one row and one
             // unit of the «N artistas» counter here too.
-            artists.distinctBy { ArtistSyncPolicy.channelKey(it.artist.id) }.reversed(descending)
+            // Row 2080: and so is an artist stored under its page id and under its channel id; the row that carries the songs stays.
+            val shown = artists.groupBy { ArtistSyncPolicy.subscriptionKey(it.artist) }
+                .mapValues { (_, rows) -> rows.maxBy { it.songCount }.id }
+            artists.filter { shown[ArtistSyncPolicy.subscriptionKey(it.artist)] == it.id }.reversed(descending)
         }
 
     @SuppressWarnings(RoomWarnings.QUERY_MISMATCH)
@@ -1036,8 +1039,21 @@ interface DatabaseDao {
      * Is ANY of these ids (the `UC…` / `MPLAUC…` spellings of one channel, see
      * `ArtistSyncPolicy.aliasIds`) a deliberate follow? Keyed off `followedByUserAt` like every other
      * subscription display (registry #154), never `bookmarkedAt`.
+     *
+     * Row 2080: YouTube Music gives most artists TWO ids: the page's (the one songs link to) and the channel its button
+     * subscribes (`channelId`). The follow may be stored under either, so rows that share the channel count as one.
      */
-    @Query("SELECT EXISTS(SELECT 1 FROM artist WHERE id IN (:ids) AND followedByUserAt IS NOT NULL)")
+    @Query(
+        """
+        SELECT EXISTS(SELECT 1 FROM artist WHERE followedByUserAt IS NOT NULL AND (
+            id IN (:ids)
+            OR channelId IN (:ids)
+            OR channelId IN (SELECT own.channelId FROM artist AS own WHERE own.id IN (:ids) AND own.channelId LIKE 'UC%')
+            OR id IN (SELECT own.channelId FROM artist AS own WHERE own.id IN (:ids) AND own.channelId LIKE 'UC%')
+            OR id IN (SELECT 'MPLA' || own.channelId FROM artist AS own WHERE own.id IN (:ids) AND own.channelId LIKE 'UC%')
+        ))
+        """
+    )
     fun isAnyArtistFollowed(ids: List<String>): Flow<Boolean>
 
     @Transaction
@@ -2871,6 +2887,23 @@ interface DatabaseDao {
 
     @Query("SELECT * FROM artist WHERE id IN (:ids)")
     suspend fun getArtistEntitiesByIds(ids: List<String>): List<ArtistEntity>
+
+    /** Row 2080: every stored row of the channel [ids] name, the same set [isAnyArtistFollowed] reads. */
+    @Query(
+        """
+        SELECT * FROM artist WHERE
+            id IN (:ids)
+            OR channelId IN (:ids)
+            OR channelId IN (SELECT own.channelId FROM artist AS own WHERE own.id IN (:ids) AND own.channelId LIKE 'UC%')
+            OR id IN (SELECT own.channelId FROM artist AS own WHERE own.id IN (:ids) AND own.channelId LIKE 'UC%')
+            OR id IN (SELECT 'MPLA' || own.channelId FROM artist AS own WHERE own.id IN (:ids) AND own.channelId LIKE 'UC%')
+        """
+    )
+    fun artistRowsOfChannelInTransaction(ids: List<String>): List<ArtistEntity>
+
+    /** Row 2080: the rows whose button subscribes one of these channels. */
+    @Query("SELECT * FROM artist WHERE channelId IN (:channelIds)")
+    fun artistRowsByChannelId(channelIds: List<String>): List<ArtistEntity>
 
     /** Blocking twin of [getArtistEntitiesByIds], for reads inside a running transaction (row 716). */
     @Query("SELECT * FROM artist WHERE id IN (:ids)")

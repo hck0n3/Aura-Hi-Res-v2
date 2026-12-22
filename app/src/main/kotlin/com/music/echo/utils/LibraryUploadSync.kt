@@ -500,7 +500,12 @@ class LibraryUploadSync @Inject constructor(
             // DatabaseDao.markArtistsSubscribedOnYtm / ArtistSyncPolicy.afterRemoteSubscriptionSeen).
             runCatching {
                 val now = LocalDateTime.now()
-                ids.chunked(500).forEach {
+                // Row 2080: also the follow stored under the artist's other id, so it is not subscribed again.
+                val listed = ids.chunked(500).flatMap { database.getArtistEntitiesByIds(it) }.associateBy { it.id }
+                val channels = ids.flatMap { ArtistSyncPolicy.aliasIds(ArtistSyncPolicy.subscriptionKey(it, listed[it]?.channelId)) }.distinct()
+                val rows = (listed.values + channels.chunked(500).flatMap { database.artistRowsByChannelId(it) + database.getArtistEntitiesByIds(it) })
+                    .distinctBy { it.id }
+                ArtistSyncPolicy.rowsSeenOnAccount(ids.toSet(), rows, now).toList().chunked(500).forEach {
                     database.markArtistsSubscribedOnYtm(it, now, ArtistSyncPolicy.confirmedUnfollowHoldSince(now))
                 }
             }.onFailure { Timber.w(it, "Could not backfill subscribed artists") }

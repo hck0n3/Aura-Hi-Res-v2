@@ -446,6 +446,43 @@ object ArtistSyncPolicy {
         return channelKey(channelId?.takeIf { it.isNotBlank() } ?: id)
     }
 
+    // ---- Row 2080: an artist's page id and the channel its button subscribes are usually different -------------
+
+    /** One key per SUBSCRIPTION: the channel the artist's button subscribes when it is known, else [channelKey] of its own id. */
+    fun subscriptionKey(id: String, channelId: String?): String =
+        channelKey(channelId?.takeIf { channelKey(it).startsWith("UC") } ?: id)
+
+    fun subscriptionKey(artist: ArtistEntity): String = subscriptionKey(artist.id, artist.channelId)
+
+    /**
+     * The subscriptions in [rows] the user has unfollowed and not followed again: an unfollow still owed to the account, or one so
+     * recent that the account's list may not show it yet. The account still listing such a channel must not follow ANOTHER row of it.
+     */
+    fun unfollowedSubscriptions(rows: Collection<ArtistEntity>, now: LocalDateTime): Set<String> =
+        rows.groupBy(::subscriptionKey).filterValues { group ->
+            group.none { it.followedByUserAt != null } && group.any { it.unfollowedByUserAt != null && !isStale(it, now) }
+        }.keys
+
+    /**
+     * Which stored rows the account's list ([remoteIds]) speaks about, given the [rows] of those channels: the listed ones, except
+     * one whose channel the user unfollowed under another row; plus the other rows of a listed channel that carry the user's own
+     * follow or unfollow (so a follow stored under the page id is known to be on the account).
+     */
+    fun rowsSeenOnAccount(remoteIds: Set<String>, rows: Collection<ArtistEntity>, now: LocalDateTime): Set<String> {
+        val byId = rows.associateBy { it.id }
+        val listed = remoteIds.mapTo(HashSet()) { subscriptionKey(it, byId[it]?.channelId) }
+        val unfollowed = unfollowedSubscriptions(rows, now)
+        val seen = LinkedHashSet<String>()
+        remoteIds.filterTo(seen) { id ->
+            byId[id]?.let { it.followedByUserAt != null || it.unfollowedByUserAt != null } == true ||
+                subscriptionKey(id, byId[id]?.channelId) !in unfollowed
+        }
+        rows.filter { it.id !in remoteIds && subscriptionKey(it) in listed }
+            .filter { it.followedByUserAt != null || it.unfollowedByUserAt != null }
+            .mapTo(seen) { it.id }
+        return seen
+    }
+
     /** Which stored rows one follow tap toggles, and whether the row of the tapped id must be created. */
     data class FollowTapPlan(val toggle: List<ArtistEntity>, val insertFallback: Boolean)
 

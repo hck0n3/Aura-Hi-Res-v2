@@ -84,6 +84,9 @@ sealed class SyncOperation {
     data object CleanupDuplicates : SyncOperation()
     data object ClearAllSynced : SyncOperation()
     data object MirrorLikedSongs : SyncOperation()
+
+    /** Row 2080: what changed in the account's likes and subscriptions, see [SyncUtils.refreshAccountState]. */
+    data object AccountRefresh : SyncOperation()
 }
 
 sealed class SyncStatus {
@@ -229,6 +232,25 @@ class SyncUtils @Inject constructor(
             prefs.edit().putStringSet(LIKED_CONFIRMED_KEY, confirmed - songIds).apply()
         }
 
+        /** Row 2080: what one account's lists held says nothing about the next one's (`App.forgetAccount`). */
+        fun forgetAccountLists(context: Context) {
+            context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE).edit().remove(LIKED_CONFIRMED_KEY).apply()
+            context.getSharedPreferences(LIVE_PREFS, Context.MODE_PRIVATE).edit().clear().apply()
+        }
+
+        /** Row 2080: when each list was last read whole, and the likes count YouTube showed over the ones it listed. */
+        private const val LIVE_PREFS = "account_live_sync"
+        private const val LIVE_SUBSCRIPTIONS_AT = "subscriptions_at"
+        private const val LIVE_LIKES_AT = "likes_at"
+        private const val LIVE_LIKES_EXTRA = "likes_extra"
+
+        /** Artists asked one by one per read before a follow is dropped (or a confirmed unfollow is taken back). */
+        private const val MAX_CHANNEL_CHECKS = 30
+        private const val CHANNEL_CHECK_SPACING_MS = 250L
+
+        /** A subscription still listed this long after a confirmed unsubscribe is asked about. */
+        private const val RESUBSCRIBED_AFTER_MINUTES = 60L
+
         /** Max local likes re-pushed to the account per sync, so a persistent failure cannot flood the network. */
         private const val LIKE_REPUSH_PER_SYNC = 25
 
@@ -372,6 +394,7 @@ class SyncUtils @Inject constructor(
             // one playlist, a mirror, a wipe) that must run exactly as requested.
             is SyncOperation.SinglePlaylist ->
                 if (!libraryOwnedByDevices("playlist")) executeSyncPlaylist(operation.browseId, operation.playlistId)
+            is SyncOperation.AccountRefresh -> executeAccountRefresh()
             is SyncOperation.LikeSong -> executeLikeSong(operation.song)
             is SyncOperation.CleanupDuplicates -> executeCleanupDuplicatePlaylists()
             is SyncOperation.ClearAllSynced -> executeClearAllSyncedContent()
@@ -608,12 +631,17 @@ class SyncUtils @Inject constructor(
         val resolvedChannelIds: Map<String, String> = coroutineScope {
             val lookupSemaphore = Semaphore(ARTIST_NETWORK_LOOKUP_CONCURRENCY)
             pageArtists
-                .filter { it.channelId == null && it.id.startsWith("UC") }
+                // Row 2080: not again for a row that already has it (it was one request per artist on EVERY sync), and also for the
+                // library spelling of the id.
+                .filter {
+                    it.channelId == null && existingArtists[it.id]?.channelId.isNullOrBlank() &&
+                        ArtistSyncPolicy.channelKey(it.id).startsWith("UC")
+                }
                 .map { artist ->
                     async {
                         lookupSemaphore.withPermit {
                             val channelId = try {
-                                YouTube.getChannelId(artist.id).takeIf { it.isNotEmpty() }
+                                YouTube.getChannelId(ArtistSyncPolicy.channelKey(artist.id)).takeIf { it.isNotEmpty() }
                             } catch (e: Exception) {
                                 // Never swallow coroutine cancellation: doing so let the sync
                                 // loop keep running after its job was cancelled, blasting
@@ -696,9 +724,18 @@ class SyncUtils @Inject constructor(
                 val spellings = artistEntitiesByIdsInTransaction(
                     block.flatMap { ArtistSyncPolicy.aliasIds(it.id) }.distinct(),
                 ).associateBy { it.id }
+                // Row 2080: nor one the user unfollowed under the artist's other id.
+                val unfollowed = ArtistSyncPolicy.unfollowedSubscriptions(
+                    block.flatMap { ArtistSyncPolicy.aliasIds(ArtistSyncPolicy.subscriptionKey(it)) }.distinct()
+                        .chunked(SQL_IN_CHUNK).flatMap { artistRowsByChannelId(it) + artistEntitiesByIdsInTransaction(it) }
+                        .distinctBy { it.id },
+                    now,
+                )
                 insertArtists(
                     block.map { row ->
-                        if (ArtistSyncPolicy.aliasHasPendingUnfollow(row.id, spellings)) {
+                        if (ArtistSyncPolicy.aliasHasPendingUnfollow(row.id, spellings) ||
+                            ArtistSyncPolicy.subscriptionKey(row) in unfollowed
+                        ) {
                             row.copy(bookmarkedAt = null, followedByUserAt = null)
                         } else {
                             row
@@ -1744,11 +1781,8 @@ class SyncUtils @Inject constructor(
                     // an id that never arrives simply keeps its previous state. Nothing here can put a
                     // row into the pending-UNSUBSCRIBE state.
                     if (remoteIds.isNotEmpty()) {
-                        runCatching {
-                            remoteIds.toList().chunked(SQL_IN_CHUNK).forEach { chunk ->
-                                database.markArtistsSubscribedOnYtm(chunk, now, ArtistSyncPolicy.confirmedUnfollowHoldSince(now))
-                            }
-                        }.onFailure { Timber.w(it, "Could not stamp subscribed artists") }
+                        runCatching { stampSubscriptions(remoteIds, now) }
+                            .onFailure { if (it is CancellationException) throw it else Timber.w(it, "Could not stamp subscribed artists") }
                     }
 
                     // The other direction of the same mirror (owner 2026-10-20: the Library «Artistas» list
@@ -1757,18 +1791,7 @@ class SyncUtils @Inject constructor(
                     // for ever. A COMPLETE walk (`page.continuation == null`: the streaming read leaves it
                     // non-null when the request cap, a failed page or a loop guard cut it short) is the
                     // proof; the policy refuses anything the account never confirmed. Local state only.
-                    runCatching {
-                        val gone = ArtistSyncPolicy.followsGoneFromAccount(
-                            candidates = database.artistsFollowedAndSeenOnAccount(),
-                            remoteIds = remoteIds,
-                            readWasComplete = page.continuation == null,
-                            readStartedAt = now,
-                        )
-                        if (gone.isNotEmpty()) {
-                            gone.chunked(SQL_IN_CHUNK).forEach { database.clearFollowsGoneFromAccount(it) }
-                            Timber.i("ARTIST_FOLLOWS_GONE_FROM_ACCOUNT count=%d", gone.size)
-                        }
-                    }.onFailure { if (it is CancellationException) throw it else Timber.w(it, "Could not mirror removed subscriptions") }
+                    dropFollowsGoneFromAccount(page, now)
 
                     // NOTE: the removed bulk follow (`followArtistsWithContent`) used to run here and
                     // subscribe every artist with ANY content in the library — playing or liking a song
@@ -1795,6 +1818,251 @@ class SyncUtils @Inject constructor(
         }.onFailure { e ->
             Timber.e(e, "Failed to sync artist subscriptions after retries")
             updateState { copy(artists = SyncStatus.Error(e.message ?: "Unknown error")) }
+        }
+    }
+
+    /** Row 716/2080: the stored rows the account's list speaks about, stamped as on the account. */
+    private suspend fun stampSubscriptions(remoteIds: Set<String>, now: LocalDateTime) {
+        val rows = subscriptionRows(remoteIds)
+        ArtistSyncPolicy.rowsSeenOnAccount(remoteIds, rows, now).toList().chunked(SQL_IN_CHUNK).forEach { chunk ->
+            database.markArtistsSubscribedOnYtm(chunk, now, ArtistSyncPolicy.confirmedUnfollowHoldSince(now))
+        }
+        takeBackResubscribed(remoteIds, rows, now)
+    }
+
+    /** The rows of the listed channels: the listed ids and the artist's other id, whichever of the two is stored. */
+    private suspend fun subscriptionRows(remoteIds: Set<String>): List<ArtistEntity> {
+        val listed = loadExistingArtists(remoteIds.toList())
+        val channels = remoteIds.flatMapTo(LinkedHashSet()) {
+            ArtistSyncPolicy.aliasIds(ArtistSyncPolicy.subscriptionKey(it, listed[it]?.channelId))
+        }.toList()
+        return (listed.values + loadExistingArtists(channels).values + channels.chunked(SQL_IN_CHUNK).flatMap { database.artistRowsByChannelId(it) })
+            .distinctBy { it.id }
+    }
+
+    /**
+     * Row 2080: a confirmed unfollow is held for 30 days because the account's list can lag (row 798), so an artist the user
+     * subscribed to again on YouTube stayed «Suscribirse» here for a month. After an hour the account is asked about that artist
+     * itself; only a list AND a signed-in answer that agree bring the follow back.
+     */
+    private suspend fun takeBackResubscribed(remoteIds: Set<String>, rows: List<ArtistEntity>, now: LocalDateTime) {
+        val holdSince = now.minusMinutes(RESUBSCRIBED_AFTER_MINUTES)
+        val listed = remoteIds.mapTo(HashSet()) { id -> ArtistSyncPolicy.subscriptionKey(id, rows.firstOrNull { it.id == id }?.channelId) }
+        val held = rows.filter {
+            ArtistSyncPolicy.isConfirmedUnfollow(it) && it.followedByUserAt == null && it.unfollowedByUserAt!!.isBefore(holdSince) &&
+                ArtistSyncPolicy.subscriptionKey(it) in listed
+        }.map { it.id }
+        val nowMs = android.os.SystemClock.elapsedRealtime()
+        val due = held.filter { id -> resubscribeAskedAt[id].let { it == null || nowMs - it >= AccountLiveSync.RESUBSCRIBED_ASK_MS } }
+            .shuffled().take(MAX_CHANNEL_CHECKS)
+        due.forEach { resubscribeAskedAt[it] = nowMs }
+        val back = askAccount(due).filterValues { it }.keys.toList()
+        if (back.isEmpty()) return
+        database.markArtistsSubscribedOnYtm(back, now, holdSince)
+        Timber.i("ACCOUNT_LIVE resubscribed on YouTube count=%d", back.size)
+    }
+
+    /** What the signed-in account says about each of [ids] (at most [MAX_CHANNEL_CHECKS]); one it did not answer about is left out. */
+    private suspend fun askAccount(ids: List<String>): Map<String, Boolean> {
+        val answers = HashMap<String, Boolean>()
+        for (id in ids.shuffled().take(MAX_CHANNEL_CHECKS)) {
+            delay(CHANNEL_CHECK_SPACING_MS)
+            val answer = YouTube.channelSubscription(ArtistSyncPolicy.channelKey(id))
+            answer.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+            answer.getOrNull()?.takeIf { it.signedIn }?.let { answers[id] = it.subscribed }
+        }
+        return answers
+    }
+
+    /**
+     * Row 2080: an artist missing from the list is not proof enough. The list names an artist by one of its two ids and its pages
+     * can move while they are read (the owner's log: 17 follows dropped by one read), so the account is asked about each one and
+     * only a signed-in «not subscribed» drops the follow. Local state only.
+     */
+    private suspend fun dropFollowsGoneFromAccount(page: com.music.innertube.pages.LibraryPage, now: LocalDateTime) {
+        val listedIds = page.items.filterIsInstance<ArtistItem>().map { it.id }.toSet()
+        runCatching {
+            val missing = ArtistSyncPolicy.followsGoneFromAccount(
+                candidates = database.artistsFollowedAndSeenOnAccount(),
+                remoteIds = listedIds + loadExistingArtists(listedIds.toList()).values.mapNotNull { it.channelId?.takeIf(String::isNotBlank) },
+                readWasComplete = page.continuation == null,
+                readStartedAt = now,
+            )
+            if (missing.isNotEmpty()) {
+                val gone = askAccount(missing).filterValues { !it }.keys.toList()
+                gone.chunked(SQL_IN_CHUNK).forEach { database.clearFollowsGoneFromAccount(it) }
+                Timber.i("ARTIST_FOLLOWS_GONE_FROM_ACCOUNT missing=%d count=%d", missing.size, gone.size)
+            }
+        }.onFailure { if (it is CancellationException) throw it else Timber.w(it, "Could not mirror removed subscriptions") }
+    }
+
+    // ---- Row 2080: the account's likes and subscriptions, live -------------------------------------------------
+
+    private val refreshQueued = java.util.concurrent.atomic.AtomicBoolean(false)
+    @Volatile private var subscriptionsAsked = false
+    @Volatile private var lastRefreshAt = 0L
+    private val resubscribeAskedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val artistAskedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    /** Songs the account shows as newly liked but a paired device has as not liked: taken only if the next read still says so. */
+    private var likesInDoubt: Set<String> = emptySet()
+
+    /**
+     * Owner 2026-12-22: «necesito que las suscripciones, me gusta, no me gusta, todo eso se sincroniza en tiempo real con la cuenta
+     * de YouTube». Brings what changed on the account since the last read: when the app comes to the screen, every
+     * [AccountLiveSync.EVERY_MS] while it stays there, and when an artist's page disagrees with it. Two small requests; the whole
+     * lists are read only when those say something else changed. Quiet: no «Sincronizando…» band. Apart from the library cadence.
+     */
+    fun refreshAccountState(subscriptionsNow: Boolean = false) {
+        if (subscriptionsNow) subscriptionsAsked = true
+        else if (android.os.SystemClock.elapsedRealtime() - lastRefreshAt < AccountLiveSync.MIN_GAP_MS && lastRefreshAt > 0L) return
+        if (!refreshQueued.compareAndSet(false, true)) return
+        syncScope.launch { syncChannel.send(SyncOperation.AccountRefresh) }
+    }
+
+    private suspend fun isLiveSyncOn(): Boolean =
+        isLoggedIn() && context.isInternetConnected() && context.dataStore.data.first()[iad1tya.echo.music.constants.AccountLiveSyncKey] != false
+
+    private suspend fun executeAccountRefresh() = withContext(Dispatchers.IO) {
+        refreshQueued.set(false)
+        if (!isLiveSyncOn()) return@withContext
+        lastRefreshAt = android.os.SystemClock.elapsedRealtime()
+        AccountPush.flush(force = false)
+        val asked = subscriptionsAsked
+        subscriptionsAsked = false
+        singleFlightOp(OP_ARTISTS) { refreshSubscriptions(asked) }
+        singleFlightOp(OP_LIKED_SONGS) { refreshLikes() }
+    }
+
+    /**
+     * An artist page opened: does the account agree with what Aura shows? The page never writes the follow (row 700): a
+     * disagreement only makes the account's own list be read now, and that list decides.
+     */
+    suspend fun checkArtistOnAccount(artistId: String) {
+        val key = ArtistSyncPolicy.channelKey(artistId)
+        if (!key.startsWith("UC") || !isLiveSyncOn()) return
+        val nowMs = android.os.SystemClock.elapsedRealtime()
+        val last = artistAskedAt[key]
+        if (last != null && nowMs - last < AccountLiveSync.EVERY_MS) return
+        artistAskedAt[key] = nowMs
+        val answer = YouTube.channelSubscription(key).getOrNull()?.takeIf { it.signedIn } ?: return
+        val shown = database.isAnyArtistFollowed(ArtistSyncPolicy.aliasIds(artistId)).first()
+        if (answer.subscribed != shown) refreshAccountState(subscriptionsNow = true)
+    }
+
+    private suspend fun refreshSubscriptions(asked: Boolean) {
+        val prefs = context.getSharedPreferences(LIVE_PREFS, Context.MODE_PRIVATE)
+        val first = YouTube.library("FEmusic_library_corpus_artists").getOrElse {
+            if (it is CancellationException) throw it
+            Timber.w("ACCOUNT_LIVE subscriptions failed: %s", privacySafeSummary(it))
+            return
+        }
+        val now = LocalDateTime.now()
+        val listed = first.items.filterIsInstance<ArtistItem>()
+        if (listed.isEmpty()) return
+        val stored = loadExistingArtists(listed.map { it.id })
+        val fresh = listed.filter { stored[it.id]?.followedByUserAt == null || stored[it.id]?.ytmSyncedAt == null }
+        if (fresh.isNotEmpty()) {
+            insertArtistsPage(fresh, now)
+            stampSubscriptions(fresh.map { it.id }.toSet(), now)
+        }
+        val every = if (asked) AccountLiveSync.FULL_SUBSCRIPTIONS_ASKED_MS else AccountLiveSync.FULL_SUBSCRIPTIONS_MS
+        val nowMs = System.currentTimeMillis()
+        if (!AccountLiveSync.due(prefs.getLong(LIVE_SUBSCRIPTIONS_AT, 0L), nowMs, every)) return
+        val page = Result.success(first).completedStreaming { insertArtistsPage(it, now) }.getOrElse {
+            if (it is CancellationException) throw it
+            return
+        }
+        libraryUploadSync.noteAccountRead(AccountReadLists.ARTISTS, page.continuation == null)
+        stampSubscriptions(page.items.filterIsInstance<ArtistItem>().map { it.id }.toSet(), now)
+        dropFollowsGoneFromAccount(page, now)
+        // A read cut short is tried again sooner, never on every pass.
+        val readAt = if (page.continuation == null) nowMs else nowMs - AccountLiveSync.FULL_SUBSCRIPTIONS_MS + AccountLiveSync.CUT_READ_RETRY_MS
+        prefs.edit().putLong(LIVE_SUBSCRIPTIONS_AT, readAt).apply()
+        Timber.i("ACCOUNT_LIVE subscriptions read=%d complete=%b", page.items.size, page.continuation == null)
+    }
+
+    private fun likesOnAccount(): Set<String>? =
+        context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE).getStringSet(LIKED_CONFIRMED_KEY, null)
+
+    private fun saveLikesOnAccount(ids: Set<String>) {
+        context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE).edit().putStringSet(LIKED_CONFIRMED_KEY, HashSet(ids)).apply()
+    }
+
+    /**
+     * The likes changed on YouTube since the last read, also while the devices keep the library equal between them (row 536 skips the
+     * whole pull there because a list that lags would undo what a device just did; see [AccountLiveSync.changes]).
+     */
+    private suspend fun refreshLikes() {
+        val owned = iad1tya.echo.music.devicesync.DeviceSyncHub.libraryOwnedByDevices
+        val before = likesOnAccount()
+        val prefs = context.getSharedPreferences(LIVE_PREFS, Context.MODE_PRIVATE)
+        val nowMs = System.currentTimeMillis()
+        if (before == null) {
+            // Nothing to compare with yet: one whole read, and not again on every pass if it is cut short.
+            if (!AccountLiveSync.due(prefs.getLong(LIVE_LIKES_AT, 0L), nowMs, AccountLiveSync.FULL_LIKES_MIN_GAP_MS)) return
+            prefs.edit().putLong(LIVE_LIKES_AT, nowMs).apply()
+            if (!owned) {
+                executeSyncLikedSongs()
+                return
+            }
+        }
+        val first = YouTube.playlist("LM").getOrElse {
+            if (it is CancellationException) throw it
+            Timber.w("ACCOUNT_LIVE likes failed: %s", privacySafeSummary(it))
+            return
+        }
+        if (first.songs.isEmpty()) return
+        UnavailableSongs.learnFrom(first.songs)
+        val count = AccountLiveSync.countOf(first.playlist.songCountText)
+        val firstIds = first.songs.map { it.id }.toSet()
+        val known = before.orEmpty()
+        val extra = if (prefs.contains(LIVE_LIKES_EXTRA)) prefs.getInt(LIVE_LIKES_EXTRA, 0) else null
+        val whole = before == null || AccountLiveSync.needsWholeLikes(
+            count = count,
+            expected = extra?.let { (known + firstIds).size + it },
+            firstPageAllNew = firstIds.none { it in known },
+            hasMore = first.songsContinuation != null,
+            lastMs = prefs.getLong(LIVE_LIKES_AT, 0L),
+            nowMs = nowMs,
+        )
+        val page = if (whole) Result.success(first).completed(maxRequests = FULL_READ_MAX_PAGES).getOrNull() ?: first else first
+        val complete = page.songsContinuation == null
+        val ids = page.songs.map { it.id }.toSet()
+        if (before == null) {
+            // First read next to paired devices: only what changes from here on is the account's.
+            if (complete) {
+                saveLikesOnAccount(ids)
+                prefs.edit().putLong(LIVE_LIKES_AT, nowMs).putInt(LIVE_LIKES_EXTRA, (count ?: ids.size) - ids.size).apply()
+            }
+            return
+        }
+        val changes = AccountLiveSync.changes(known, ids, whole = complete)
+        val doubted = if (!owned) emptySet() else {
+            loadExistingSongs(changes.added.toList()).values.filter { !it.liked && it.id !in likesInDoubt }.mapTo(HashSet()) { it.id }
+        }
+        likesInDoubt = doubted
+        val added = page.songs.filter { it.id in changes.added && it.id !in doubted }
+        insertLikedSongsPage(added, LocalDateTime.now(), 0)
+
+        val beingRestored = iad1tya.echo.music.dislike.DislikeStoreEntryPoint.get(context).songsBeingRestored()
+        val unliked = loadExistingSongs(changes.removed.toList()).values.filter {
+            it.liked && !it.isLocal && it.id !in beingRestored &&
+                AccountPush.currentSongRatingOp(it.id) != AccountPushPolicy.Op.SONG_LIKE
+        }
+        batchUpdateSongs(unliked.map { it.copy(liked = false) })
+
+        // A whole list that looks cut (half the likes gone at once) is not taken as the new reference.
+        val trusted = complete && AccountLibraryReconcile.remoteListSafeToDropMissing(ids.size, known.size.coerceAtLeast(1))
+        if (trusted) {
+            saveLikesOnAccount(ids - doubted)
+            prefs.edit().putLong(LIVE_LIKES_AT, nowMs).putInt(LIVE_LIKES_EXTRA, (count ?: ids.size) - ids.size).apply()
+        } else {
+            if (added.isNotEmpty()) saveLikesOnAccount(known + added.map { it.id })
+            if (whole) prefs.edit().putLong(LIVE_LIKES_AT, nowMs).apply()
+        }
+        if (added.isNotEmpty() || unliked.isNotEmpty()) {
+            runCatching { iad1tya.echo.music.devicesync.DeviceSyncHub.controller?.libraryChanged("likes") }
+            Timber.i("ACCOUNT_LIVE likes added=%d removed=%d whole=%b", added.size, unliked.size, complete)
         }
     }
 

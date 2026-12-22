@@ -2360,6 +2360,7 @@ Sale al tocar «Descargando» o «Eliminar descarga» en cualquier menú, cabece
 | `UI.YTMSYNC.FREQ_WEEKLY` | Frecuencia «Cada semana» |
 | `UI.YTMSYNC.UPLOAD_CONFIRM` | Confirmar «Sincronizar mi biblioteca con mi cuenta» |
 | `UI.YTMSYNC.UPLOAD_CANCEL` | «Cancelar» en «Sincronizar mi biblioteca con mi cuenta» |
+| `UI.YTMSYNC.LIVE` | «Suscripciones y me gusta al momento» (sí/no) |
 | `UI.YTMSYNC.UPLOAD_TOGGLE` | «Sincronizar mi biblioteca con mi cuenta» (sí/no) |
 | `UI.YTMSYNC.IMPORT_FOLLOWS` | Artistas seguidos pendientes de importar (abre la pregunta) |
 | `UI.YTMSYNC.UPLOAD_RUN_NOW` | «Sincronizar toda mi biblioteca ahora» |

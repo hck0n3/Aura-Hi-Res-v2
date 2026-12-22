@@ -59,6 +59,9 @@ object AccountPushPolicy {
         PLAYLIST_SAVE("playlist_save", "p", false),
         PLAYLIST_UNSAVE("playlist_unsave", "p", true),
 
+        /** Row 2080: a follow the user tapped whose live call did not land. The id is the artist's own (`UC…`), not the channel's. */
+        ARTIST_SUBSCRIBE("subscribe", "s", false),
+
         /** Not an HTTP call of its own: "run the artist unsubscribe flush when the network is back". */
         ARTIST_UNSUBSCRIBE_PASS("unsubscribe", "a", true),
     }
@@ -306,9 +309,49 @@ object AccountPush {
         }
     }
 
-    /** The live follow finished. Logged only: a follow that did not land is the uploader's pending SUBSCRIBE. */
-    fun onLiveArtistSubscribe(confirmed: Boolean) {
-        Timber.i("SYNC_PUSH kind=subscribe status=%s", if (confirmed) "ok" else "failed")
+    /**
+     * The live follow finished. Row 2080: one that did not land is retried from here like a like is. It used to be left to the
+     * library upload, which is off unless the user turns it on, so the artist read «Suscrito» on this phone only.
+     */
+    fun onLiveArtistSubscribe(confirmed: Boolean, artistId: String) {
+        val op = AccountPushPolicy.Op.ARTIST_SUBSCRIBE
+        val id = ArtistSyncPolicy.channelKey(artistId)
+        val key = keyOf(op, id)
+        if (confirmed) {
+            Timber.i("SYNC_PUSH kind=%s status=ok", op.logKind)
+            synchronized(lock) { ensureLoaded(); if (entries.remove(key) != null) persist() }
+            return
+        }
+        if (appContext == null || !id.startsWith("UC") || !isSignedIn()) {
+            Timber.i("SYNC_PUSH kind=%s status=failed", op.logKind)
+            return
+        }
+        synchronized(lock) {
+            ensureLoaded()
+            adoptAccount()
+            val now = System.currentTimeMillis()
+            entries[key] = Entry(
+                key = key, op = op, id = id, seq = seq.incrementAndGet(), createdAt = now,
+                attempts = 1, nextAttemptAt = now + AccountPushPolicy.backoffMs(1),
+            )
+            trim()
+            persist()
+        }
+        Timber.i("SYNC_PUSH kind=%s status=queued", op.logKind)
+        scheduleWorker()
+        toastFailure(gaveUp = false)
+    }
+
+    /**
+     * Row 2080: the user unfollowed this artist, so a follow still waiting for its retry is dropped. Waits for a retry already on
+     * its way, so the unsubscribe the caller sends next is the last thing the account hears.
+     */
+    suspend fun dropArtistSubscribe(artistId: String) {
+        val key = keyOf(AccountPushPolicy.Op.ARTIST_SUBSCRIBE, ArtistSyncPolicy.channelKey(artistId))
+        if (synchronized(lock) { ensureLoaded(); entries[key] } == null) return
+        keyLocks.getOrPut(key) { Mutex() }.withLock {
+            synchronized(lock) { if (entries.remove(key) != null) persist() }
+        }
     }
 
     /** The user followed this artist by tap: an import no longer holds it back from the upload. */
@@ -464,6 +507,10 @@ object AccountPush {
                         }
                     }
                     Timber.i("SYNC_PUSH kind=%s status=ok", e.op.logKind)
+                    // Row 2080: the account no longer has it, so the next read does not take its absence for a change made on YouTube.
+                    if (e.op == AccountPushPolicy.Op.SONG_UNLIKE || e.op == AccountPushPolicy.Op.SONG_DISLIKE) {
+                        appContext?.let { SyncUtils.forgetLikedOnAccount(it, setOf(e.id)) }
+                    }
                     if (!superseded) return
                     continue
                 }
@@ -520,7 +567,19 @@ object AccountPush {
             YouTube.toggleSongLibrary(e.id, false).mapCatching { check(it) { "not processed" } }
         AccountPushPolicy.Op.PLAYLIST_SAVE -> YouTube.likePlaylist(e.id, true).map { }
         AccountPushPolicy.Op.PLAYLIST_UNSAVE -> YouTube.likePlaylist(e.id, false).map { }
+        AccountPushPolicy.Op.ARTIST_SUBSCRIBE -> sendArtistSubscribe(e.id)
         AccountPushPolicy.Op.ARTIST_UNSUBSCRIBE_PASS -> Result.success(Unit)
+    }
+
+    /** Only while the artist is still followed here: the stored row, not the queue, says what the user wants now. */
+    private suspend fun sendArtistSubscribe(artistId: String): Result<Unit> = runCatching {
+        val ctx = appContext ?: throw IOException("no context")
+        val row = iad1tya.echo.music.db.MusicDatabaseEntryPoint.get(ctx)
+            .getArtistEntitiesByIds(ArtistSyncPolicy.aliasIds(artistId))
+            .firstOrNull { it.followedByUserAt != null && it.unfollowedByUserAt == null } ?: return@runCatching
+        val channelId = row.channelId?.takeIf { it.isNotBlank() }
+            ?: YouTube.getChannelId(artistId).takeIf { it.isNotBlank() } ?: throw IOException("channel not resolved")
+        YouTube.subscribeChannel(channelId, true).getOrThrow()
     }
 
     // ---- scheduling, surfacing ----------------------------------------------------------------
