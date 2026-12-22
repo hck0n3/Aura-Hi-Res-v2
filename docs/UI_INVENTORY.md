@@ -7914,3 +7914,10 @@ que tú creas que haga falta». Sustituye a la lista única de canciones (`AuraC
 - **Ya no se ofrece, porque no podía funcionar**, en álbumes del móvil o de la nube: «Compartir» (daba un enlace roto) y «Volver a
   obtener» (YouTube no tiene ese álbum); en artistas que solo son del móvil o de la nube: «Suscribirse» (no hay canal). El
   «Compartir» de cada canción de la nube sigue (Anexo 2).
+
+### Anexo 2026-12-22: la importación de la nube sigue en segundo plano
+
+- **Aviso nuevo**: mientras se importa o sincroniza la nube aparece una notificación silenciosa «Importando tu biblioteca de la
+  nube» con el mismo progreso que la pantalla (carpetas y canciones encontradas, títulos y portadas leídos, portadas de
+  internet). Tocarla abre Aura. Se va sola al terminar. Usa el canal de sincronización que ya existía.
+- No se quita ni se oculta nada de la interfaz.

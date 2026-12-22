@@ -243,7 +243,8 @@ class CloudLibraryIndexTest {
         val auto = indexer.substringAfter("suspend fun indexIfStale() {").substringBefore("\n    suspend fun index(")
         assertTrue("once per process", auto.contains("if (autoChecked) return\n        autoChecked = true"))
         assertTrue(auto.contains("if (state.folders.values.all { it.isEmpty() }) return"))
-        assertTrue(auto.contains("if (!CloudIndexPolicy.isStale(state.lastIndexAtMs, System.currentTimeMillis())) return"))
+        // Owner 2026-12-22: an index the process did not live to finish goes on when the app is opened, stale or not.
+        assertTrue(auto.contains("if (!resume && !CloudIndexPolicy.isStale(state.lastIndexAtMs, System.currentTimeMillis())) return"))
         assertTrue("never on mobile data", auto.contains("if (metered != false) return"))
         assertTrue(auto.contains("index(Trigger.APP_START)"))
         for (bad in listOf("while (true)", "delay(", "repeat(", "Timer", "WorkManager", "PeriodicWork")) {

@@ -92,6 +92,7 @@ object RcloneDaemon {
 
     private val mutex = Mutex()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    @Volatile
     private var running: Running? = null
     private var activeUses = 0
     private var lastReleaseAtMs = 0L
@@ -133,6 +134,14 @@ object RcloneDaemon {
             true
         }
     }
+
+    /** The daemon is running now (it may have been stopped by Android under a running use: see the indexer's restart). */
+    fun isAlive(): Boolean = running?.process?.isAlive == true
+
+    /** Goes up with every daemon started: a use that sees it change knows its daemon went away (and another came). */
+    @Volatile
+    var generation = 0
+        private set
 
     fun releaseStream() {
         runBlocking { release() }
@@ -183,6 +192,7 @@ object RcloneDaemon {
                 if (waitHealthy(client, process)) {
                     watchExit(context, process, pid)
                     Timber.tag(TAG).i("cloud: rclone daemon started")
+                    generation++
                     started = true
                     return Running(process, pid, client, output)
                 }

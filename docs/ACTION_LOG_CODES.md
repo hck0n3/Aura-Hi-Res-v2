@@ -2459,8 +2459,11 @@ el texto de rclone (regla 4).
 | `cloud: index <USER/FOLDERS_CHOSEN/APP_START> failed (<etiqueta>)` | «Actualizar música de la nube» falló |
 | `cloud: library sync failed (<etiqueta>)` | «Sincronizar» de Biblioteca ▸ Nube falló (fila 1212) |
 | `cloud: index … songs=N read=N pending=N …` | Resultado de buscar la música de la nube |
+| `cloud: rclone daemon lost mid-index, starting it again (<etiqueta>)` | Android cerró el motor de la nube en mitad de una importación; Aura lo arranca otra vez y sigue (máx. 2 veces por importación) |
+| `cloud: keep-alive not started (<etiqueta>)` / `cloud: index not kept in the foreground (<etiqueta>)` | La importación no pudo quedarse en primer plano con su aviso: sigue, pero Android puede pararla al salir de la app o bloquear la pantalla |
 | `cloud: <nube> disconnect failed (<etiqueta>)` | «Desconectar» no pudo borrar la cuenta |
 | `CLOUD_PLAY_FAIL reason=<motivo>` | Una canción de la nube no empezó a sonar (`NOT_INDEXED` = ya no está en el índice) |
+| `CLOUD_OPEN_FAIL <etiqueta> ms=N` | La nube no entregó la canción: el error y cuánto esperó (p. ej. `SocketTimeoutException ms=30000` = 30 s sin respuesta) |
 
 ### Lo que sigue sin código, a propósito (fila 824)
 

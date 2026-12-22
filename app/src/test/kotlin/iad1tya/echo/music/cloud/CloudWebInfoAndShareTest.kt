@@ -137,7 +137,7 @@ class CloudWebInfoAndShareTest {
     fun `the index asks the internet last, on Wi-Fi, and a song keeps it`() {
         val indexer = main("cloud/CloudLibraryIndexer.kt")
         val online = indexer.indexOf("if (!metered && !isMetered()) {\n            val asked = lookOnline(")
-        assertTrue("after the tags are read", online > indexer.indexOf("async(readers) { readOne("))
+        assertTrue("after the tags are read", online > indexer.indexOf("readOne(record, serves.getValue(record.remote)"))
         assertTrue(online < indexer.indexOf("outcome = apply(seenAll, records, records, settled, mayDelete = trigger != Trigger.APP_START)"))
         assertTrue(indexer.contains("seenAll.filter { CloudIndexPolicy.needsWebLook(it, knownArtists) }"))
         assertTrue(indexer.contains("} catch (e: CloudWebLookup.Limited) {\n                break\n            }"))

@@ -6,9 +6,13 @@ import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Credentials
 
 /*
@@ -32,6 +36,38 @@ object CloudStreams {
 
     private val serves = ConcurrentHashMap<String, Serve>()
     private val lock = Mutex()
+
+    /** Cloud songs the player is opening now (resolve and first bytes): the index's reads wait for them. */
+    private val playerOpening = MutableStateFlow(0)
+
+    /** Media3's loader thread: [block] resolves a cloud song for the player. */
+    fun <T> whilePlayerOpens(block: () -> T): T {
+        beginPlayerOpen()
+        try {
+            return block()
+        } finally {
+            endPlayerOpen()
+        }
+    }
+
+    /** The player starts opening a cloud song; one [endPlayerOpen] for each, always. */
+    fun beginPlayerOpen() {
+        playerOpening.update { it + 1 }
+    }
+
+    fun endPlayerOpen() {
+        playerOpening.update { it - 1 }
+    }
+
+    /**
+     * Suspends while the player is opening a cloud song (no polling: it waits for the count to come back to 0), at most
+     * [PLAYER_FIRST_MAX_MS]: an open that long has failed anyway ([CloudLoopbackHttp]'s read timeout).
+     */
+    suspend fun awaitPlayerOpened() {
+        withTimeoutOrNull(PLAYER_FIRST_MAX_MS) { playerOpening.first { it == 0 } }
+    }
+
+    private const val PLAYER_FIRST_MAX_MS = 30_000L
 
     /** Inside [RcloneDaemon.use]: this run's serve of [remote], started when there is none yet. */
     suspend fun ensureServe(client: RcClient, remote: String): Serve = lock.withLock {

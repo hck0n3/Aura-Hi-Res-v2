@@ -50,7 +50,7 @@ object CloudPlayback {
 
     /** Loader thread (it already blocks on resolves): the serve URL of [songId], starting the daemon if needed. */
     fun resolve(context: Context, dataSpec: DataSpec, songId: String): DataSpec =
-        when (val target = runBlocking(Dispatchers.IO) { CloudStreams.target(context, songId) }) {
+        when (val target = CloudStreams.whilePlayerOpens { runBlocking(Dispatchers.IO) { CloudStreams.target(context, songId) } }) {
             is CloudStreams.Target.Ready -> dataSpec.withUri(Uri.parse(target.url))
             CloudStreams.Target.NotIndexed -> throw CloudPlaybackException(null)
             is CloudStreams.Target.Failed -> throw CloudPlaybackException(target.failure)
@@ -140,6 +140,7 @@ class CloudLoopbackDataSource(private val upstream: DataSource?) : DataSource {
 class CloudRoutingDataSource(private val default: DataSource, private val cloud: DataSource) : DataSource {
     private var current: DataSource? = null
     private var retained = false
+    private var opening = false
 
     override fun addTransferListener(transferListener: TransferListener) {
         default.addTransferListener(transferListener)
@@ -152,11 +153,29 @@ class CloudRoutingDataSource(private val default: DataSource, private val cloud:
         // keep their own URI and hold nothing).
         if (target === cloud && CloudStreams.authorizationFor(dataSpec.uri) != null) retained = RcloneDaemon.retainForStream()
         current = target
-        return target.open(dataSpec)
+        if (target !== cloud) return target.open(dataSpec)
+        // The index's cloud requests wait from here to the song's first bytes (or its close): the player goes first.
+        CloudStreams.beginPlayerOpen()
+        opening = true
+        val startedAt = System.currentTimeMillis()
+        return try {
+            target.open(dataSpec)
+        } catch (e: Throwable) {
+            opened()
+            CloudPlayLog.openFailed(e, System.currentTimeMillis() - startedAt)
+            throw e
+        }
+    }
+
+    private fun opened() {
+        if (opening) {
+            opening = false
+            CloudStreams.endPlayerOpen()
+        }
     }
 
     override fun read(buffer: ByteArray, offset: Int, length: Int): Int =
-        (current ?: throw IOException("not open")).read(buffer, offset, length)
+        (current ?: throw IOException("not open")).read(buffer, offset, length).also { opened() }
 
     override fun getUri(): Uri? = current?.uri
 
@@ -168,6 +187,7 @@ class CloudRoutingDataSource(private val default: DataSource, private val cloud:
         try {
             source?.close()
         } finally {
+            opened()
             if (retained) {
                 retained = false
                 RcloneDaemon.releaseStream()
