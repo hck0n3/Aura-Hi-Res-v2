@@ -1,8 +1,15 @@
-# Aura Hi-Res v2.0.79-beta7 — Portada nueva de Aura y vídeos guardados sin gastar datos
+# Aura Hi-Res v2.0.79-beta8 — Portadas y compartir en tu música de la nube
 
 Sobre la 2.0.78. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Beta 7 — lo nuevo
+## Beta 8 — lo nuevo
+
+- 1. **Portadas en tu nube:** las canciones de tu nube sin portada usan cualquier imagen que haya en su carpeta.
+- 2. **Datos que faltan:** si no hay ninguna imagen, Aura busca en internet la portada del álbum o la foto del artista, y completa el álbum y el año que falten.
+- 3. **Compartir desde la nube:** ya puedes compartir por WhatsApp u otra app el archivo de una canción de tu nube.
+- 4. **Vídeos guardados, más finos:** el vídeo siguiente que ya tienes guardado no se vuelve a pedir a internet, y una copia dañada ya no se repite.
+
+## Beta 7
 
 - 1. **Portada de Aura nueva y nítida:** si la portada de una canción tarda en cargar o no tiene, ves la nueva imagen de Aura en alta calidad, y la real la sustituye en cuanto llega.
 - 2. **Vídeo guardado:** si eliges una calidad fija y ya tienes el vídeo en una mejor, se ve ese sin gastar datos.
