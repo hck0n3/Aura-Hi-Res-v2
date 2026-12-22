@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { Miniflare } from "miniflare";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
+import { Room } from "../src/index.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 let mf;
@@ -415,4 +416,106 @@ test("the wire layer maps the app's spelling both ways", async () => {
   assert.deepEqual(fromWire("transfer_host", { newHostId: "X" }), { t: "transfer_host", userId: "X" });
   assert.deepEqual(fromWire("reconnect", { sessionToken: "ABC.def.ghi" }), { t: "reconnect", userId: "ABC", token: "def.ghi" });
   assert.equal(toWire({ t: "host_changed", hostId: "H", username: "N" }).payload.newHostName, "N");
+});
+
+// ── row 2090: what a drop, a new host or a second join used to break ─────────────────────────────────────────────────────────
+
+test("whoever is already inside cannot become a request at the door of their own room", async () => {
+  const { h, created } = await host();
+  const { g } = await guest(created.roomCode, "Beto", h);
+  g.send("join_room", { roomCode: created.roomCode, username: "Beto" });
+  assert.equal((await g.next(is("error"))).code, "bad_state");
+  g.send("request_sync");
+  assert.equal((await g.next(is("sync_state"))).isPlaying, false, "still a member");
+});
+
+test("a host that comes back hears who knocked and what was suggested while it was away", async () => {
+  const { h, created } = await host();
+  const { g } = await guest(created.roomCode, "Beto", h);
+  h.close();
+  await g.next(is("user_disconnected"));
+  g.send("suggest_track", { trackInfo: song("aaaaaaaaaaa") });
+  const c = await open("/rooms/join?code=" + created.roomCode);
+  c.send("join_room", { roomCode: created.roomCode, username: "Caro" });
+  await new Promise((r) => setTimeout(r, 100));
+  const back = await open("/rooms/join?code=" + created.roomCode);
+  back.send("reconnect", { sessionToken: created.sessionToken });
+  assert.equal((await back.next(is("reconnected"))).isHost, true);
+  assert.equal((await back.next(is("suggestion_received"))).trackInfo.id, "aaaaaaaaaaa");
+  const req = await back.next(is("join_request"));
+  assert.equal(req.username, "Caro");
+  back.send("approve_join", { userId: req.userId });
+  assert.equal((await c.next(is("join_approved"))).state.users.length, 3);
+});
+
+test("a new host inherits the requests; the room is never handed to someone who is not there", async () => {
+  const { h, created } = await host();
+  const { g, ok } = await guest(created.roomCode, "Beto", h);
+  const { g: g2, ok: ok2 } = await guest(created.roomCode, "Caro", h);
+  g2.close();
+  await h.next(is("user_disconnected"));
+  h.send("transfer_host", { newHostId: ok2.userId });
+  assert.equal((await h.next(is("error"))).code, "no_such_user");
+  const d = await open("/rooms/join?code=" + created.roomCode);
+  d.send("join_room", { roomCode: created.roomCode, username: "Dani" });
+  await h.next(is("join_request"));
+  h.send("transfer_host", { newHostId: ok.userId });
+  assert.equal((await g.next(is("host_changed"))).newHostId, ok.userId);
+  assert.equal((await g.next(is("join_request"))).username, "Dani");
+});
+
+/** The object itself with fake sockets and a fake alarm, for what takes minutes on the real one. */
+function bareRoom(users, hostId) {
+  const alarms = [];
+  const sockets = [];
+  const room = new Room({ getWebSockets: () => sockets, storage: { put: async () => {}, delete: async () => {}, setAlarm: async (t) => { alarms.push(t); } } }, {});
+  room.room = {
+    code: "ABC234", hostId, track: null, queue: [], playing: false, positionMs: 0, anchorAt: 0, volume: 1, revision: 0, pending: {}, suggestions: {},
+    buffering: null, hostGraceAt: 0, dieAt: 0,
+    users: Object.fromEntries(users.map((id, i) => [id, { name: id, token: "t", connected: true, joinedAt: i }])),
+  };
+  const socket = (id, role = "member") => {
+    let a = { id, role, mode: "join" };
+    const got = [];
+    const ws = { readyState: 1, got, send: (d) => got.push(JSON.parse(d)), close: () => { ws.readyState = 3; }, serializeAttachment: (x) => { a = x; }, deserializeAttachment: () => a };
+    sockets.push(ws);
+    return ws;
+  };
+  return { room, alarms, socket };
+}
+
+test("the host dropping during a wait does not push back the end of that wait", async () => {
+  const { room, alarms, socket } = bareRoom(["host", "beto"], "host");
+  const h = socket("host");
+  socket("beto");
+  const until = Date.now() + 8_000;
+  room.room.buffering = { waiting: ["beto"], until, trackId: "x", all: ["beto"] };
+  h.readyState = 3;
+  await room.webSocketClose(h);
+  assert.equal(alarms.at(-1), until, "the barrier's own deadline still comes first");
+  assert.ok(room.room.hostGraceAt > until);
+});
+
+test("everyone dropped and the host never came back: the first one back hosts", async () => {
+  const { room, socket } = bareRoom(["host", "beto"], "host");
+  room.room.users.host.connected = false;
+  room.room.users.beto.connected = false;
+  room.room.hostGraceAt = Date.now() - 1;
+  await room.alarm();
+  assert.equal(room.room.hostGraceAt, 0);
+  const back = socket("fresh", "new");
+  await room.webSocketMessage(back, JSON.stringify({ type: "reconnect", payload: { sessionToken: "beto.t" } }));
+  assert.equal(room.room.hostId, "beto");
+  assert.equal(back.got.find((m) => m.type === "reconnected").payload.isHost, true);
+});
+
+test("a host still inside its minute of grace keeps the room when a guest comes back first", async () => {
+  const { room, socket } = bareRoom(["host", "beto"], "host");
+  room.room.users.host.connected = false;
+  room.room.users.beto.connected = false;
+  room.room.hostGraceAt = Date.now() + 30_000;
+  const back = socket("fresh", "new");
+  await room.webSocketMessage(back, JSON.stringify({ type: "reconnect", payload: { sessionToken: "beto.t" } }));
+  assert.equal(room.room.hostId, "host");
+  assert.equal(back.got.find((m) => m.type === "reconnected").payload.isHost, false);
 });
