@@ -149,6 +149,8 @@ internal fun AuraMusicRequestPortadaPage(
     LaunchedEffect(working) {
         if (!working && refocusAfter) {
             refocusAfter = false
+            // «Cancelar» ends the search with nothing (Idle): nothing is asked again.
+            if (state is MusicRequestUiState.Idle) return@LaunchedEffect
             musicRequestRefocus(last, false, mode, prompt)?.let { typed -> onRequest(typed, provider, apiKey, baseUrl, model, mode) }
         }
     }
@@ -350,7 +352,7 @@ internal fun AuraMusicRequestPortadaPage(
                             text = stringResource(label),
                             selected = mode == option,
                             onClick = {
-                                mode = option
+                                if (!musicRequestChipFixed(last, working, prompt)) mode = option
                                 if (working) refocusAfter = true
                                 musicRequestRefocus(last, working, option, prompt)?.let { typed -> onRequest(typed, provider, apiKey, baseUrl, model, option) }
                             },

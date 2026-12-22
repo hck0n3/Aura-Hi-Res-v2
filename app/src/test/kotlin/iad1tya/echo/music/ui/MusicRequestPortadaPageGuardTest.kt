@@ -54,7 +54,7 @@ class MusicRequestPortadaPageGuardTest {
         assertTrue(page.contains("AuraDetailBackButton(\n            onClick = onDismiss,\n            glass = true,"))
         assertTrue(page.contains(".auraTopControlGlass(RoundedCornerShape(34.dp))"))
         assertTrue(page.contains(".clip(AuraHomePlayShape)"))
-        assertTrue(page.contains("selected = mode == option,\n                            onClick = {\n                                mode = option\n                                if (working) refocusAfter = true\n                                musicRequestRefocus(last, working, option, prompt)"))
+        assertTrue(page.contains("selected = mode == option,\n                            onClick = {\n                                if (!musicRequestChipFixed(last, working, prompt)) mode = option\n                                if (working) refocusAfter = true\n                                musicRequestRefocus(last, working, option, prompt)"))
         assertTrue(page.contains("fontSize = 40.sp,"))
         val hero = main("ui/newui/AuraHomeHero.kt")
         assertTrue(hero.contains("private val AuraHeroPlayShape = GenericShape {"))

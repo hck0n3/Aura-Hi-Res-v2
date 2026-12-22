@@ -287,6 +287,8 @@ private fun TvMusicRequestContent(
     LaunchedEffect(working) {
         if (!working && refocusAfter) {
             refocusAfter = false
+            // «Cancelar» ends the search with nothing (Idle): nothing is asked again.
+            if (state is MusicRequestUiState.Idle) return@LaunchedEffect
             iad1tya.echo.music.ui.newui.musicRequestRefocus(last, false, mode, prompt)
                 ?.let { typed -> onRequest(typed, provider, apiKey, baseUrl, model, mode) }
         }
@@ -425,7 +427,7 @@ private fun TvMusicRequestContent(
                         MusicRequestFocus.Discover to R.string.music_request_focus_discover,
                     ).forEach { (option, label) ->
                         TvChip(text = stringResource(label), selected = mode == option, onClick = {
-                            mode = option
+                            if (!iad1tya.echo.music.ui.newui.musicRequestChipFixed(last, working, prompt)) mode = option
                             if (working) refocusAfter = true
                             iad1tya.echo.music.ui.newui.musicRequestRefocus(last, working, option, prompt)
                                 ?.let { typed -> onRequest(typed, provider, apiKey, baseUrl, model, option) }

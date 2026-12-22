@@ -169,8 +169,10 @@ fun AuraMusicRequestCard(
         // and the list of the new filter follows it, in a queue of the new request.
         val current = playerConnection.player.currentMediaItem
             ?.takeIf { result.replaces != null && result.replaces == playerConnection.service.currentQueue.contextId }
-        val following = current?.metadata?.let { MusicRequestFocusFilter.distinctFrom(listOf(it), result.songs) }
-            ?: result.songs.filter { it.id != current?.mediaId }
+        val following = current?.metadata?.let { kept ->
+            viewModel.keptAtHead(result.contextId, kept)
+            MusicRequestFocusFilter.distinctFrom(listOf(kept), result.songs)
+        } ?: result.songs.filter { it.id != current?.mediaId }
         playerConnection.playQueue(
             ListQueue(
                 title = result.title,
@@ -399,11 +401,13 @@ private fun AuraMusicRequestSheetBody(
     // «Todo / Conocido / Descubrir» — se recuerda mientras la hoja vive.
     var mode by rememberSaveable { mutableStateOf(last?.chip ?: MusicRequestFocus.All) }
     val working = state is MusicRequestUiState.Working
-    // A filter changed while it searches is asked once the search ends: the chip never shows a filter the list was not made with.
+    // A filter changed while it searches is asked once the search ends.
     var refocusAfter by remember { mutableStateOf(false) }
     LaunchedEffect(working) {
         if (!working && refocusAfter) {
             refocusAfter = false
+            // «Cancelar» ends the search with nothing (Idle): nothing is asked again.
+            if (state is MusicRequestUiState.Idle) return@LaunchedEffect
             musicRequestRefocus(last, false, mode, prompt)?.let { typed -> onRequest(typed, provider, apiKey, baseUrl, model, mode) }
         }
     }
@@ -640,7 +644,7 @@ private fun AuraMusicRequestSheetBody(
             labels = focusOptions.map { (_, label) -> stringResource(label) },
             selected = focusOptions.indexOfFirst { it.first == mode }.coerceAtLeast(0),
             onSelect = {
-                mode = focusOptions[it].first
+                if (!musicRequestChipFixed(last, working, prompt)) mode = focusOptions[it].first
                 if (working) refocusAfter = true
                 musicRequestRefocus(last, working, mode, prompt)?.let { typed -> onRequest(typed, provider, apiKey, baseUrl, model, mode) }
             },
@@ -1393,6 +1397,13 @@ private const val MUSIC_REQUEST_BODY_MAX_HEIGHT_FRACTION = 0.9f
 // Row 611 (owner 2026-10-31: «el micrófono de Pedir música es lento»): the request was sent 2.5 s after the LAST word. 1.6 s still rides over a
 // breath between phrases (the recognizer is restarted at every pause, see DICTATION_RESTART_DELAY_MS) and «Listo» sends at once.
 internal const val MUSIC_REQUEST_DICTATION_SETTLE_MS = 1_600L
+
+/** Owner 2026-12-22: the words of the request shown fixed its filter («algo diferente»), so a chip does not move over it. */
+internal fun musicRequestChipFixed(
+    last: iad1tya.echo.music.viewmodels.LastMusicRequest?,
+    working: Boolean,
+    field: String,
+): Boolean = !working && last?.fixedFocus == true && (field.isBlank() || field.trim() == last.typed)
 
 /**
  * Owner 2026-12-22 («si después de pedir música toco el filtro y lo cambio, la lista tiene que volver a recargarse en base a lo que

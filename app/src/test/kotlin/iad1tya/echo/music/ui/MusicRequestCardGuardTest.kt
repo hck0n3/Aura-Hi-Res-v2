@@ -190,7 +190,7 @@ class MusicRequestCardGuardTest {
         assertTrue(content.contains("if (pageFocused && !it.hasFocus) focusLost++"))
         assertTrue(content.contains("LaunchedEffect(focusLost) { if (focusLost > 0) toMic() }"))
         // Mode and suggestions are TV chips; the suggestions wrap instead of being cut.
-        assertTrue(content.contains("TvChip(text = stringResource(label), selected = mode == option, onClick = {\n                            mode = option\n                            if (working) refocusAfter = true\n                            iad1tya.echo.music.ui.newui.musicRequestRefocus(last, working, option, prompt)"))
+        assertTrue(content.contains("TvChip(text = stringResource(label), selected = mode == option, onClick = {\n                            if (!iad1tya.echo.music.ui.newui.musicRequestChipFixed(last, working, prompt)) mode = option\n                            if (working) refocusAfter = true\n                            iad1tya.echo.music.ui.newui.musicRequestRefocus(last, working, option, prompt)"))
         assertTrue(content.contains("FlowRow(") && !content.contains("horizontalScroll("))
         // The other option, one OK away, asked for only once it is shown (row 436); the same dictation (rows 423, 611).
         assertTrue(content.contains("LaunchedEffect(page, contextId) { if (page == 1 && contextId != null) onNeedAlternate() }"))

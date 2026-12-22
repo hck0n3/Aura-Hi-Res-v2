@@ -91,6 +91,14 @@ constructor(
     )
 
     private var alternateArgs: AlternateArgs? = null
+
+    /** Owner 2026-12-22: the song that kept playing at the head of a request's queue when the filter changed (context id to song). */
+    @Volatile private var keptAtHead: Pair<String, MediaMetadata>? = null
+
+    /** The caller kept [song] playing at the head of the queue of [contextId]: the background fill never adds it again. */
+    fun keptAtHead(contextId: String, song: MediaMetadata) {
+        keptAtHead = contextId to song
+    }
     private var alternateAttempts = 0
 
     /**
@@ -546,11 +554,12 @@ constructor(
         val strict = oneArtist && focus != MusicRequestFocus.All
         if (!strict && (fuller == null || fuller.songs.isEmpty())) return
         val already = alreadyPlaying.mapTo(HashSet()) { it.id }
-        var pool = MusicRequestFocusFilter.distinctFrom(alreadyPlaying, fuller?.songs.orEmpty().filter { it.id !in already })
+        val kept = keptAtHead?.takeIf { it.first == contextId }?.second
+        var pool = MusicRequestFocusFilter.distinctFrom(alreadyPlaying + listOfNotNull(kept), fuller?.songs.orEmpty().filter { it.id !in already })
         val lock = iad1tya.echo.music.playlistimport.RequestArtistTargets.get(contextId)
         if (strict && lock != null) {
             pool = pool + MusicRequestFocusFilter.distinctFrom(
-                alreadyPlaying + pool,
+                alreadyPlaying + listOfNotNull(kept) + pool,
                 AiPlaylistGenerator.lockedArtistSongs(database, context, prompt, lock),
             )
         }

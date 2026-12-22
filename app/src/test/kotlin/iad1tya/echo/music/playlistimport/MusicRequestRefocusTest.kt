@@ -1,6 +1,7 @@
 package iad1tya.echo.music.playlistimport
 
 import iad1tya.echo.music.models.MediaMetadata
+import iad1tya.echo.music.ui.newui.musicRequestChipFixed
 import iad1tya.echo.music.ui.newui.musicRequestRefocus
 import iad1tya.echo.music.viewmodels.LastMusicRequest
 import org.junit.Assert.assertEquals
@@ -96,6 +97,9 @@ class MusicRequestRefocusTest {
             chip = MusicRequestFocus.All, fixedFocus = true,
         )
         assertNull(musicRequestRefocus(fixed, working = false, focus = MusicRequestFocus.Familiar, field = ""))
+        // ...and its chip does not move over that list; with another request typed it sets the filter for it.
+        assertTrue(musicRequestChipFixed(fixed, working = false, field = ""))
+        assertFalse(musicRequestChipFixed(fixed, working = false, field = "salsa"))
         // A filter that relaxed still counts as the one asked: going back to it asks nothing.
         val asked = LastMusicRequest(
             "x", listOf(song("1")), "MR:1", fillRunning = false, focus = MusicRequestFocus.Discover, typed = "David meece",
@@ -115,17 +119,22 @@ class MusicRequestRefocusTest {
             assertTrue(s.contains("musicRequestRefocus(last, working, "))
             assertTrue(s.contains("musicRequestRefocus(last, false, mode, prompt)"))
             assertTrue(s.contains("if (!working && refocusAfter) {"))
+            assertTrue(s.contains("if (state is MusicRequestUiState.Idle) return@LaunchedEffect"))
+            assertTrue(s.contains("musicRequestChipFixed(last, working, prompt)) mode = "))
             assertTrue(s.contains("var mode by rememberSaveable { mutableStateOf(last?.chip ?: MusicRequestFocus.All) }"))
         }
         assertTrue(sheet.contains("if (searching && !keepCurrent) {"))
         assertTrue(sheet.contains("?.replaces?.let { it == playerConnection.service.currentQueue.contextId } == true"))
         assertTrue(sheet.contains("?.takeIf { result.replaces != null && result.replaces == playerConnection.service.currentQueue.contextId }"))
-        assertTrue(sheet.contains("MusicRequestFocusFilter.distinctFrom(listOf(it), result.songs)"))
+        assertTrue(sheet.contains("viewModel.keptAtHead(result.contextId, kept)"))
+        assertTrue(sheet.contains("MusicRequestFocusFilter.distinctFrom(listOf(kept), result.songs)"))
         assertTrue(sheet.contains("position = if (current != null) playerConnection.player.currentPosition else 0L,"))
         val vm = File("src/main/kotlin/com/music/echo/viewmodels/MusicRequestViewModel.kt").readText()
         assertTrue(vm.contains("val replaces = _last.value?.takeIf { it.typed == typed.trim() && it.chip != focus }?.contextId"))
         assertTrue(vm.contains("MusicRequestUiState.Ready(produced.name, firstSongs, contextId, replaces = replaces)"))
         assertTrue(vm.contains("chip = chip, fixedFocus = personal != null,"))
+        // The song kept at the head never comes back with the background fill.
+        assertTrue(vm.contains("MusicRequestFocusFilter.distinctFrom(alreadyPlaying + listOfNotNull(kept), fuller?.songs.orEmpty()"))
     }
 
     @Test
