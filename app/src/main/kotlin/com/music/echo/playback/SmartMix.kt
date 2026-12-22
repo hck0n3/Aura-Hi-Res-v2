@@ -7,6 +7,7 @@ import iad1tya.echo.music.extensions.metadata
 import iad1tya.echo.music.models.MediaMetadata
 import iad1tya.echo.music.playback.queues.ListQueue
 import iad1tya.echo.music.utils.RemotePlaylistEdits
+import iad1tya.echo.music.utils.SyncUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
@@ -35,6 +36,33 @@ object SmartMix {
             playsInOwnOrder = true,
             sourceItems = listItems,
         )
+
+    /** Row 2082: the same queue for «Me gusta», in its own shuffle memory. */
+    fun likedQueue(title: String?, items: List<MediaItem>, listItems: List<MediaItem>): ListQueue =
+        ListQueue(
+            title = title,
+            items = items,
+            contextId = ShuffleContexts.LIKED,
+            startShuffled = false,
+            playsInOwnOrder = true,
+            sourceItems = listItems,
+        )
+
+    /** Row 2080: suggestion id → the list's song it is related to. Only for the screen, so it is not kept with the queue. */
+    private const val MAX_REASONS = 300
+    private val reasons = object : LinkedHashMap<String, String>() {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>): Boolean = size > MAX_REASONS
+    }
+
+    /** [picked]: every suggestion of this mix; one without a reason in [bySong] loses the reason another list gave it. */
+    fun rememberReasons(picked: Collection<String>, bySong: Map<String, String>) {
+        synchronized(reasons) {
+            picked.forEach(reasons::remove)
+            reasons.putAll(bySong)
+        }
+    }
+
+    fun reasonOf(songId: String): String? = synchronized(reasons) { reasons[songId] }
 
     fun isSuggestion(item: MediaItem?): Boolean = item?.metadata?.smartMixSuggestion == true
 
@@ -78,6 +106,23 @@ object SmartMix {
         }
 
     private val addLock = Mutex()
+
+    /**
+     * Row 2082: the «+» of a suggestion of the «Me gusta» mix likes the song, by the same road as every other like (the
+     * account, the download rule and the other devices). False when it is liked already.
+     */
+    suspend fun likeSuggestion(database: MusicDatabase, syncUtils: SyncUtils, song: MediaMetadata): Boolean =
+        addLock.withLock {
+            withContext(Dispatchers.IO) {
+                database.insert(song)
+                val stored = database.getSongByIdBlocking(song.id)?.song ?: return@withContext false
+                if (stored.liked) return@withContext false
+                val liked = stored.toggleLike().let { if (song.isVideoSong && !it.isVideo) it.copy(isVideo = true) else it }
+                database.update(liked)
+                syncUtils.likeSong(liked)
+                true
+            }
+        }
 
     private suspend fun addToSourcePlaylistLocked(database: MusicDatabase, playlistId: String, song: MediaMetadata): Boolean =
         withContext(Dispatchers.IO) {

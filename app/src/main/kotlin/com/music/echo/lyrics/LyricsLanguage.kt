@@ -5,7 +5,7 @@ import java.util.Locale
 /**
  * Whether a lyric is already in Spanish, so the automatic translation leaves it alone. Portuguese, Galician, Catalan, French or
  * Italian share many short words with Spanish («de», «que», «me», «no», «un»), so counting Spanish words alone took their songs
- * for Spanish and never translated them: a lyric is Spanish only when its Spanish words also outnumber those of every other
+ * for Spanish and never translated them: a lyric is Spanish only when its Spanish words also outnumber (or, with more proof, match) those of every other
  * language below, and enough of them are words of its own ([WEAK_SPANISH_WORDS] are also heard in Polish, Croatian, Swahili or
  * romanized Japanese). Repeated lines and words («na na na», choruses) count once. Pure, for the JVM test.
  */
@@ -21,7 +21,9 @@ internal fun lyricsLookSpanish(lines: List<String>): Boolean {
     if (spanish < words.size * MIN_SPANISH_SHARE) return false
     val own = words.count { it isIn SPANISH_WORDS && it !in WEAK_SPANISH_WORDS }
     if (own < words.size * MIN_OWN_SPANISH_SHARE) return false
-    return OTHER_LANGUAGES_WORDS.none { language -> words.count { it isIn language } >= spanish }
+    val rival = OTHER_LANGUAGES_WORDS.maxOf { language -> words.count { it isIn language } }
+    // A tie («el», «la», «de», «en», «es», «un» are Catalan too) is Spanish only with twice the words of its own.
+    return spanish > rival || (spanish == rival && own >= words.size * MIN_OWN_SPANISH_SHARE * 2)
 }
 
 private const val MIN_WORDS = 8

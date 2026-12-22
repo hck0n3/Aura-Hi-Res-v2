@@ -3696,8 +3696,7 @@ private fun AuraPlayerShape(
                 }
                 song += AuraPlayerMenuRow(AuraIcons.ThumbDown, stringResource(R.string.smart_mix_remove), atHand = true) {
                     ActionLog.tap(ActionId.PLR_SMART_MIX_REMOVE)
-                    val player = playerConnection.player
-                    if (SmartMix.isSuggestion(player.currentMediaItem)) player.removeMediaItem(player.currentMediaItemIndex)
+                    removeSmartMixSuggestion(coroutineScope, context, playerConnection.player, mixSource)
                 }
             }
             // «No me gusta» is the 👎 next to the ❤ (row 1603: not repeated here).

@@ -15,6 +15,10 @@ Sobre la 2.0.78. Se instala encima, sin desinstalar nada, y conserva tus datos y
 - 9. **A continuación:** lo que pones «a continuación» conserva su orden también en aleatorio.
 - 10. **Añadir a la cola:** suena antes que las canciones de la cola inteligente y ya no se pierde.
 - 11. **Cola inteligente más rápida:** busca las siguientes canciones antes de llegar al final, para que «siguiente» no espere.
+- 12. **Mezcla inteligente en «Me gusta»:** ahora también está al tocar «Aleatorio» en tus canciones que te gustan.
+- 13. **Mezcla inteligente:** no vuelve a sugerir lo que quitas, dice por qué sale cada canción y ordena mejor el ritmo.
+- 14. **Mejorar lista:** recuerda las sugerencias que quitas, con «Deshacer», y cada día trae otras.
+- 15. **Mejorar lista:** botón para actualizar, te dice a qué canción tuya se parece cada una, y al tocar la portada la escuchas sin tocar tu cola.
 
 ## Beta 12
 

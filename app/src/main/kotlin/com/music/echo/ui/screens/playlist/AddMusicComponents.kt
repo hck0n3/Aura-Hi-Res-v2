@@ -123,6 +123,7 @@ fun SuggestedSongsSection(
     // have nothing yet — never a bare blank. Once loaded and genuinely empty, collapse the section.
     val showShimmer = suggestions.isEmpty() && (!loaded || isRefreshing)
     if (suggestions.isEmpty() && !showShimmer) return
+    LaunchedEffect(suggestions) { viewModel.onSuggestionsSeen(suggestions.map { it.id }) }
 
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
@@ -146,7 +147,7 @@ fun SuggestedSongsSection(
             AuraDrawableIconButton(
                 painterId = R.drawable.refresh,
                 contentDescription = stringResource(R.string.refresh),
-                onClick = { ActionLog.tap(ActionId.ADDMUSIC_SUGGESTIONS_REFRESH); viewModel.refreshSuggestions() },
+                onClick = { ActionLog.tap(ActionId.ADDMUSIC_SUGGESTIONS_REFRESH); previewController.stop(); viewModel.refreshSuggestions() },
                 tint = AuraPalette.OnGroundMuted,
             )
         }

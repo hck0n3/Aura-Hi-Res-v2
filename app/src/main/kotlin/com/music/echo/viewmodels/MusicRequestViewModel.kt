@@ -185,8 +185,8 @@ constructor(
             _last.update { l ->
                 l?.takeIf { it.contextId == args.contextId }?.copy(
                     alternate = if (songs.size < MIN_ALTERNATE) AlternateOption.Empty else AlternateOption.Ready(songs),
-                    reasons = if (l.reasons.isEmpty()) l.reasons else l.reasons + iad1tya.echo.music.playlistimport.MusicRequestReason.of(
-                        songs, args.isPlayed, args.isFamiliar, args.oneArtist,
+                    reasons = if (!l.reasonsKnown) l.reasons else l.reasons + iad1tya.echo.music.playlistimport.MusicRequestReason.of(
+                        songs, args.isPlayed, args.isFamiliar, args.oneArtist, knowsArtists = args.taste != null,
                     ),
                 ) ?: l
             }
@@ -493,7 +493,8 @@ constructor(
             )
             _last.value = LastMusicRequest(
                 produced.name, firstSongs, contextId, fillRunning = fillWillRun,
-                reasons = if (reasonsKnown) iad1tya.echo.music.playlistimport.MusicRequestReason.of(firstSongs, isPlayed, isFamiliar, oneArtist) else emptyMap(),
+                reasons = if (reasonsKnown) iad1tya.echo.music.playlistimport.MusicRequestReason.of(firstSongs, isPlayed, isFamiliar, oneArtist, knowsArtists = taste != null) else emptyMap(),
+                reasonsKnown = reasonsKnown,
                 oneArtist = oneArtist,
                 focus = focus, focusRelaxed = selected.relaxed, typed = asked, said = said, chip = chip, fixedFocus = personal != null,
                 understood = iad1tya.echo.music.playlistimport.MusicRequestUnderstood.of(
@@ -597,8 +598,8 @@ constructor(
                 current?.takeIf { it.contextId == contextId }?.copy(
                     songs = current.songs + extra,
                     // Only when the first list's could be said (what was played was read).
-                    reasons = if (current.reasons.isEmpty()) current.reasons else current.reasons +
-                        iad1tya.echo.music.playlistimport.MusicRequestReason.of(extra, isPlayed, isFamiliar, oneArtist),
+                    reasons = if (!current.reasonsKnown) current.reasons else current.reasons +
+                        iad1tya.echo.music.playlistimport.MusicRequestReason.of(extra, isPlayed, isFamiliar, oneArtist, knowsArtists = taste != null),
                 ) ?: current
             }
             // Fila 361: straight to the service — the Home card may be gone by now (see MusicRequestFill).
@@ -641,6 +642,8 @@ data class LastMusicRequest(
     val said: String = "",
     /** Owner 2026-12-22: why each song is there, by song id (this list, its fill and the second option), said under each row. */
     val reasons: Map<String, iad1tya.echo.music.playlistimport.MusicRequestReason> = emptyMap(),
+    /** What was played could be read: the fill and the second option add their [reasons] (an empty map may be a read that worked). */
+    val reasonsKnown: Boolean = false,
     /** The request was locked to ONE artist: a mood follow-up cannot change it ([MusicRequestRefine.offersMood]). */
     val oneArtist: Boolean = false,
 )

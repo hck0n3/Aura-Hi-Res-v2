@@ -8106,13 +8106,21 @@ class MusicService :
         // Callers that replace the tail after the current song (appendSeed, autoplay chips) follow the CURRENT item
         // ([afterCurrent] = true); queue pages are appended at the very end (false).
         val anchor = if (afterCurrent) player.currentMediaItemIndex else count - 1
-        val tailArtists = ((anchor - 1)..anchor).filter { it in 0 until count }.mapNotNull { i ->
+        // Row 2070: in order, what he queued by hand stays before the new batch, so the batch follows the last of those songs.
+        val kept = if (afterCurrent && !player.shuffleModeEnabled) {
+            val hand = handQueue.queued(queueGeneration)
+            if (hand.isEmpty()) emptyList() else (anchor + 1 until count).filter { player.getMediaItemAt(it).mediaId in hand }
+        } else {
+            emptyList()
+        }
+        val seam = (listOf(anchor - 1, anchor) + kept).takeLast(2)
+        val tailArtists = seam.filter { it in 0 until count }.mapNotNull { i ->
             runCatching { player.getMediaItemAt(i).metadata?.artists?.firstOrNull()?.name?.lowercase() }.getOrNull()
         }
         // Row 1682: the tempos «Transición DJ» already measured (at most DjMixState.MAX_FACTS; iterating never reorders its LRU).
         val tempos = HashMap<String, Double>()
         if (djMix.factsLoaded) for ((id, f) in djMix.facts) QueueEnergy.tempoOf(f.bpmA, f.bpmZ)?.let { tempos[id] = it }
-        val tailId = anchor.takeIf { it in 0 until count }?.let { i -> runCatching { player.getMediaItemAt(i).mediaId }.getOrNull() }
+        val tailId = seam.last().takeIf { it in 0 until count }?.let { i -> runCatching { player.getMediaItemAt(i).mediaId }.getOrNull() }
         return LiveQueueSnapshot(ids, keys, tailArtists, tailId, tempos)
     }
 
@@ -9595,8 +9603,14 @@ class MusicService :
         // The queue's suggestions as adopted: one swiped off the timeline after it was added still counts while it is in the
         // list, so the coverage never depends on the order of swipes and adds.
         val suggestionIds = items.mapNotNullTo(HashSet()) { it.takeIf { m -> SmartMix.isSuggestion(m) }?.mediaId }
-        smartMixCoverageJob = scope.launch {
+        // Row 2082: «Me gusta» has no playlist rows; its songs are the liked ones.
+        val sourceIds = if (queue.contextId == ShuffleContexts.LIKED) {
+            database.likedSongIds().distinctUntilChanged()
+        } else {
             database.playlistSongIdsFlow(playlistId)
+        }
+        smartMixCoverageJob = scope.launch {
+            sourceIds
                 .takeWhile { currentQueue === queue && contextCoverageId == contextId }
                 .collect { listIds ->
                     contextCoverageSize = SmartMixWeave.coverageWithAdded(base, suggestionIds, listIds)

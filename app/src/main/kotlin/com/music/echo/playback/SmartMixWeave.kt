@@ -1,5 +1,6 @@
 package iad1tya.echo.music.playback
 
+import iad1tya.echo.music.db.entities.PlaylistEntity
 import kotlin.random.Random
 
 /**
@@ -108,6 +109,49 @@ object SmartMixWeave {
         }
     }
 
+    /** Songs [smoothTempo] looks at together: bounds its cost on a long list (rule 7). */
+    const val TEMPO_BLOCK = 30
+
+    /**
+     * Row 2080: the woven [items] with neighbours of closer tempo, by the infinite queue's own gentle pass ([QueueEnergy.arrange]):
+     * only songs of a measured tempo trade places, each at most [QueueEnergy.MAX_SHIFT] places away, never putting an artist
+     * closer to itself. A null [tempoOf] keeps its exact place, so the suggestions stay at 3, 6, 9….
+     */
+    fun <T> smoothTempo(items: List<T>, tempoOf: (T) -> Double?, artistOf: (T) -> String?): List<T> {
+        val out = ArrayList<T>(items.size)
+        val blocks = items.chunked(TEMPO_BLOCK)
+        blocks.forEachIndexed { i, block ->
+            val arranged = QueueEnergy.arrange(
+                items = block,
+                tempoOf = tempoOf,
+                artistOf = artistOf,
+                leadingArtists = out.takeLast(ArtistSpacing.WINDOW).mapNotNull(artistOf),
+                previousTempo = out.lastOrNull()?.let(tempoOf),
+                night = false,
+            ).items
+            // The pass knows the songs before the block, not the ones after it: never closer to those either.
+            val next = blocks.getOrNull(i + 1).orEmpty().take(ArtistSpacing.WINDOW)
+            out += if (borderRepeats(arranged, next, artistOf) > borderRepeats(block, next, artistOf)) block else arranged
+        }
+        return out
+    }
+
+    /** Same-artist pairs across the border of [block] and [next] inside the spacing window; the closer, the heavier. */
+    private fun <T> borderRepeats(block: List<T>, next: List<T>, artistOf: (T) -> String?): Int {
+        val tail = block.takeLast(ArtistSpacing.WINDOW).asReversed()
+        var sum = 0
+        tail.forEachIndexed { before, a ->
+            next.forEachIndexed { after, b ->
+                val distance = before + after + 1
+                val artist = artistOf(a)
+                if (artist != null && artist == artistOf(b) && distance <= ArtistSpacing.WINDOW) {
+                    sum += if (distance == 1) 100 else 1
+                }
+            }
+        }
+        return sum
+    }
+
     /**
      * What «Quitar todas las sugerencias» (and turning shuffle on during a mix) removes: every flagged index except [keep]
      * (the song playing now), as contiguous ranges from the END of the queue first, so removing one never shifts the
@@ -137,8 +181,33 @@ object SmartMixWeave {
         return base + suggestionIdsInQueue.toHashSet().count { it in inList }
     }
 
-    /** The own playlist a queue's shuffle context names (`PL:<local id>`, [ShuffleContexts.playlist]); null for any other. */
+    /**
+     * Row 2082: the songs related to several of the list's own ([lanes], one per song) as one list, a song from each lane in
+     * turn; each id once, and past [perArtist] songs of one artist the rest of that artist's go to the end.
+     */
+    fun <T> blend(lanes: List<List<T>>, id: (T) -> String, artistOf: (T) -> String?, perArtist: Int = 2): List<T> {
+        val seen = HashSet<String>()
+        val count = HashMap<String, Int>()
+        val head = ArrayList<T>()
+        val tail = ArrayList<T>()
+        for (row in 0 until (lanes.maxOfOrNull { it.size } ?: 0)) {
+            for (lane in lanes) {
+                val song = lane.getOrNull(row) ?: continue
+                if (!seen.add(id(song))) continue
+                val artist = artistOf(song)?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+                val n = artist?.let { count.merge(it, 1, Int::plus) } ?: 0
+                if (n > perArtist) tail += song else head += song
+            }
+        }
+        return head + tail
+    }
+
+    /**
+     * The list a queue's shuffle context names: an own playlist (`PL:<local id>`, [ShuffleContexts.playlist]) or, row 2082,
+     * «Me gusta» ([PlaylistEntity.LIKED_PLAYLIST_ID]); null for any other.
+     */
     fun sourcePlaylistId(contextId: String?): String? {
+        if (contextId == ShuffleContexts.LIKED) return PlaylistEntity.LIKED_PLAYLIST_ID
         val prefix = ShuffleContexts.playlist("")
         return contextId?.takeIf { it.startsWith(prefix) }?.removePrefix(prefix)?.takeIf { it.isNotBlank() }
     }
