@@ -154,14 +154,18 @@ class CloudLibraryIndexer @Inject constructor(
     }
 
     private suspend fun indexLocked(trigger: Trigger): Summary {
-        resuming = trigger == Trigger.APP_START && resumeNext
+        // Looked at again under the lock: a user's index that ran meanwhile may have finished it (and cleared the mark).
+        resuming = trigger == Trigger.APP_START && resumeNext && CloudIndexKeepAlive.userRun(context)
         if (trigger == Trigger.APP_START) resumeNext = false
         _running.value = true
         _progress.value = Progress(Step.LISTING)
         CloudIndexKeepAlive.mark(context, userAsked = trigger != Trigger.APP_START)
         try {
             // Stopped for mobile data: not done, so the next opening on Wi-Fi goes on with it (the mark stays).
-            return withContext(Dispatchers.IO) { runRestarting(trigger) }.also { if (!stoppedForData) CloudIndexKeepAlive.clear(context) }
+            // Its resumes are for runs the app did not live through: one that ended on mobile data starts them again.
+            return withContext(Dispatchers.IO) { runRestarting(trigger) }.also {
+                if (stoppedForData) CloudIndexKeepAlive.resumed(context, 0) else CloudIndexKeepAlive.clear(context)
+            }
         } catch (e: CancellationException) {
             // The app's process is going away: the mark stays and the next app start resumes this index.
             throw e
