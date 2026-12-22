@@ -685,7 +685,7 @@ Fila con scroll horizontal y degradado en el borde derecho. **Todas las etiqueta
 | **[RETIRADO D-002]** **Agregar** *(hardcoded)* → diálogo de listas | Reproductor > chips | `app/.../ui/player/Player.kt:2047` | acción secundaria | diaria | siempre |
 | **[RETIRADO D-002]** **Compartir** *(hardcoded)* → chooser de Android | Reproductor > chips | `app/.../ui/player/Player.kt:2050` | acción secundaria | ocasional | siempre |
 | **[RETIRADO D-002]** **Descargar** *(hardcoded)* → descarga / cancela | Reproductor > chips | `app/.../ui/player/Player.kt:2064` | conmutador | diaria | siempre |
-| **[RETIRADO D-002]** **Mix** *(hardcoded)* → radio infinita (`startRadioSeamlessly`) | Reproductor > chips | `app/.../ui/player/Player.kt:2101` | acción primaria | diaria | siempre; el chip se rellena cuando `mixActive` |
+| **[RETIRADO D-002]** **Mix** *(hardcoded)* → radio infinita (`startRadioSeamlessly`) | Reproductor > chips | `app/.../ui/player/Player.kt:2091` | acción primaria | diaria | siempre; el chip se rellena cuando `mixActive` |
 | **[RETIRADO D-002]** **Audio** *(hardcoded)* → ecualizador (`settings/equalizer`), colapsa el reproductor | Reproductor > chips | `app/.../ui/player/Player.kt:2095` | navegación | ocasional | siempre |
 | **[RETIRADO D-002]** **Más** *(hardcoded, icono `add`)* → abre `OldPlayerMenu` (§3) | Reproductor > chips | `app/.../ui/player/Player.kt:2109` | navegación | diaria | siempre |
 
@@ -1169,7 +1169,7 @@ Alcanzable desde el Reproductor, desde Cola > pestaña LETRA y desde el Modo Amb
 | **«¿Traducir la letra?»** *(hardcoded)* | Letras > diálogo | `ui/component/Lyrics.kt:650-651` | informativo | rara | solo si `AskTranslateLyricsOnOpen` (por defecto OFF), la letra parece inglés, el idioma destino no es inglés y no se ha respondido antes esta sesión | 🗑️ quitado 2026-12-17 (fase 0, elegido por el dueño: casi nunca actuaba porque la traducción automática viene encendida) |
 | **Traducir** *(hardcoded)* | Letras > diálogo | `ui/component/Lyrics.kt:657` | acción primaria | rara | igual |
 | **No** *(hardcoded)* | Letras > diálogo | `ui/component/Lyrics.kt:663` | navegación | rara | igual |
-| **Volver a sincronizar** *(botón flotante)* | Letras > pie | `ui/component/Lyrics.kt:2100-2103` | acción primaria | diaria | solo si el auto-scroll está desactivado, la letra está sincronizada y no estás en selección |
+| **Volver a sincronizar** *(botón flotante)* | Letras > pie | `ui/component/Lyrics.kt:2090-2103` | acción primaria | diaria | solo si el auto-scroll está desactivado, la letra está sincronizada y no estás en selección |
 | Cancelar selección *(icono `close`)* | Letras > pie (selección) | `ui/component/Lyrics.kt:2115-2126` | navegación | ocasional | solo en modo selección |
 | Compartir selección *(icono `share`)* | Letras > pie (selección) | `ui/component/Lyrics.kt:2127-2156` | acción primaria | ocasional | `enabled` solo con líneas seleccionadas |
 | Toast «Límite máximo de selección» | Letras | `ui/component/Lyrics.kt:749` | informativo | rara | al intentar seleccionar más de 5 líneas |
@@ -4522,7 +4522,7 @@ para el volumen.
 | **Tocar una línea de letra** | Salta a ese momento de la canción y la centra con una animación de 1,5 s | `ui/component/Lyrics.kt:1274-1319` (estándar), `:1144-1174` (estilo echomusic), `:1225-1254` (estilo Metro) | solo con letra sincronizada, ajuste «tocar letra» ON, sin fundido en curso y sin ser invitado |
 | **Mantener pulsada una línea** | Activa el modo selección de letras y la marca | `ui/component/Lyrics.kt:1321-1332` · `ui/component/EchoMusicLyrics.kt:183-187` · `ui/component/MetroLyrics.kt:193-197` | siempre |
 | **Tocar más líneas en modo selección** | Añade o quita, **máximo 5**; al pasarse sale un toast | `ui/component/Lyrics.kt:742`, `:749` | en selección |
-| **Desplazar la lista de letras con el dedo** | Desactiva el auto-scroll y aparece el botón **«Volver a sincronizar»** | `ui/component/Lyrics.kt:1022-1049`, botón `:2100` | con letra sincronizada |
+| **Desplazar la lista de letras con el dedo** | Desactiva el auto-scroll y aparece el botón **«Volver a sincronizar»** | `ui/component/Lyrics.kt:1022-1049`, botón `:2090` | con letra sincronizada |
 | **Atrás en modo selección de letras** | Cancela la selección | `ui/component/Lyrics.kt:736-739` | en selección |
 | *(efecto invisible)* **La pantalla no se apaga mientras las letras están visibles** | `FLAG_KEEP_SCREEN_ON` | `ui/component/Lyrics.kt:759-767` | siempre con letras |
 
