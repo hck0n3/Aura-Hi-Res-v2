@@ -2472,7 +2472,9 @@ class ArtistViewModel @Inject constructor(
                             .filterIsInstance<com.music.innertube.models.SongItem>()
                             .filter { v ->
                                 // Row 1221 (third review): by his channel id, or a whole credited name — never part of one.
-                                v.isVideoSong && iad1tya.echo.music.ui.screens.artist.ArtistDiscography.creditsArtist(v.artists, channelIds(page), artistName)
+                                v.isVideoSong && iad1tya.echo.music.ui.screens.artist.ArtistDiscography.creditsArtist(v.artists, channelIds(page), artistName) &&
+                                    // Owner 2026-12-22: his music videos only, before the shelf keeps its first 20.
+                                    iad1tya.echo.music.ui.screens.artist.ArtistMusicVideos.isOfficialVideo(v)
                             }
                             .filter { !hideExplicit || !it.explicit }
                             .distinctBy { it.id }
