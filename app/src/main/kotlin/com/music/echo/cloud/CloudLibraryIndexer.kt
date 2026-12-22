@@ -474,7 +474,7 @@ class CloudLibraryIndexer @Inject constructor(
         val artUris = HashMap<String, String?>()
         val artUri: (String?) -> String? = { key -> key?.let { artUris.getOrPut(it) { CloudArtStore.uriOf(context, it) } } }
         val knownArtists = CloudTagFallback.knownArtists(all) { splitArtistNames(it, rules) }
-        val allTracks = all.map { CloudLibraryTracks.track(it, rules, unknownArtist, artUri, knownArtists) }
+        val allTracks = all.map { CloudLibraryTracks.track(it, rules, unknownArtist, knownArtists, artUri) }
         val trackById = allTracks.associateBy(CloudTrack::id)
         val albumIndexes = CloudLibraryTracks.albumIndexes(allTracks)
         val albums = CloudLibraryTracks.albums(allTracks).associateBy(CloudAlbum::id)

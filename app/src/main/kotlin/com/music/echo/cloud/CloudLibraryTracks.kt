@@ -54,9 +54,9 @@ object CloudLibraryTracks {
         record: CloudFileRecord,
         rules: LocalArtistSplitRules,
         unknownArtist: String,
-        artUri: (String?) -> String? = { null },
         /** [CloudTagFallback.knownArtists] of the whole index. */
         knownArtists: Map<String, String> = emptyMap(),
+        artUri: (String?) -> String? = { null },
     ): CloudTrack {
         val tags = record.tags
         // What the internet said of THIS version of the file only (a changed file waits for its new answer).
