@@ -63,6 +63,12 @@ class ArtistDiscographyKeptTest {
     }
 
     @Test
+    fun `a partial playlist is not swapped when its release already shows as an album`() {
+        val shown = listOf(album("a", "Dos"), playlist("PLdos", "Dos"))
+        assertEquals(listOf("a", "PLdos"), ids(ArtistDiscographyKept.withNew(shown, listOf(album("d", "dos")), key)))
+    }
+
+    @Test
     fun `review B1 - a run that found less (bare YouTube list, no store answered) keeps everything shown`() {
         val shown = listOf(album("a", "Uno"), album("full", "Dos"), album("c", "Tres"))
         val bare = listOf(album("a", "Uno"), album("trunc", "Dos"))
@@ -124,7 +130,7 @@ class ArtistDiscographyKeptTest {
         assertTrue(load.contains("val cached = completedCache[cacheKey] ?: kept?.let { k ->"))
         assertTrue(load.contains("k.items.filterExplicit(hideExplicit).filterVideoSongs(hideVideoSongs),"))
         assertTrue(load.contains("if (kept?.due(hideVideoSongs, System.currentTimeMillis()) == true) {"))
-        // The first completion is kept whenever it has items (a degraded one marked so, to be checked again), never one cut short.
+        // The first completion is kept when it is degraded (marked so, to be checked again) or added something; never one cut short.
         assertTrue(load.contains("if (complete.isNotEmpty() && isActive && (completion.degraded || complete != baseItems)) {\n                                    keepDiscography(cacheKey, complete, completion.degraded, 0, completion.builds, hideExplicit, hideVideoSongs)"))
         // Review: never the list opened from the page's buffer (named by the shelf's place, row 14).
         assertTrue(vm.contains("artistId != null && !browseId.startsWith(ArtistSectionBuffer.DISCOGRAPHY_BUFFER_BROWSE_ID)"))
@@ -136,6 +142,8 @@ class ArtistDiscographyKeptTest {
         val check = vm.substringAfter("private fun checkKeptDiscography(").substringBefore("private suspend fun resolveArtistName(")
         assertTrue(check.contains("if (!repairAttempted.add(cacheKey)) return"))
         assertTrue(check.contains("val items = ArtistDiscographyKept.withNew(shown.items, fresh.items, ::reconKey)"))
+        assertTrue(check.contains("val builds = (shown.builds + fresh.builds).distinctBy { it.key.value }"))
+        assertTrue(check.contains("val degraded = fresh.degraded || (items == shown.items && shown.degraded)"))
         // Review B1: a run with nothing beyond YouTube's list is no evidence — the kept list stays, before anything is merged.
         val noEvidence = check.indexOf("if (fresh.items.isEmpty() || fresh.items == baseItems) {")
         assertTrue(noEvidence in 0 until check.indexOf("val items = ArtistDiscographyKept.withNew("))

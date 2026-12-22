@@ -77,7 +77,8 @@ internal data class ArtistDiscographyKept(
                 if (item.id in seen) continue
                 val release = item is AlbumItem || item is PlaylistItem
                 val title = if (release) titleKey(item.title) else null
-                if (item is AlbumItem) {
+                // Re-review: never a second album of a release already shown as one.
+                if (item is AlbumItem && out.none { it is AlbumItem && titleKey(it.title) == title }) {
                     val replaced = out.indexOfFirst { it is PlaylistItem && titleKey(it.title) == title }
                     if (replaced >= 0) {
                         out[replaced] = item
