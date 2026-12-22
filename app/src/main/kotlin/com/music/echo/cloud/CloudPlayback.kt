@@ -101,13 +101,20 @@ class CloudLoopbackDataSource(private val upstream: DataSource?) : DataSource {
     override fun open(dataSpec: DataSpec): Long {
         val authorization = CloudStreams.authorizationFor(dataSpec.uri)
         if (authorization == null) {
-            val other = upstream ?: throw IOException("cloud stream not resolved")
+            val other = upstream ?: run {
+                // Row 1987 review: thrown before the logged open, so said here.
+                timber.log.Timber.tag("Cloud").w("CLOUD_OPEN_FAIL not_resolved")
+                throw IOException("cloud stream not resolved")
+            }
             current = other
             return other.open(dataSpec)
         }
         retained = RcloneDaemon.retainForStream()
         // The daemon (and so this serve) is gone: never dial a dead port (a ConnectException reads as «no internet»).
-        if (!retained) throw IOException("cloud stream ended")
+        if (!retained) {
+            timber.log.Timber.tag("Cloud").w("CLOUD_OPEN_FAIL daemon_gone")
+            throw IOException("cloud stream ended")
+        }
         current = loopback
         // The cloud itself is reached here, also when the cached start of a song runs out mid-read: the index's cloud
         // requests wait from here to the first bytes, and a failure says why in the shared log.
