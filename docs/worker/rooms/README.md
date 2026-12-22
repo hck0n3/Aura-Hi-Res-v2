@@ -32,4 +32,4 @@ Relevo de un solo uso entre una TV y el móvil de la misma persona, en su propio
 - Límites: `hello` 2 KB, `session` 32 KB (413), solo base64 (400), `id` de 32 hex (400). Errores: `404 no_such_link`, `409 already_used`.
 
 ## Reglas
-Solo el anfitrión controla la reproducción; las sugerencias pasan por él; una canción nueva o un salto espera a que todos estén listos (`buffer_wait` → `buffer_ready` → `buffer_complete`, o 10 s); si el anfitrión se cae pasa el mando al presente más antiguo tras 60 s; una sala vacía se borra a los 5 min. Máximo 12 personas, cola de 200, mensajes de 64 KB.
+Solo el anfitrión controla la reproducción; las sugerencias pasan por él; una canción nueva o un salto espera a que todos estén listos (`buffer_wait` → `buffer_ready` → `buffer_complete`, o 10 s); si el anfitrión se cae pasa el mando al presente más antiguo tras 60 s (o al primero que vuelva, si no quedaba nadie), y lo que esperaba respuesta se le entrega a él; una sala vacía se borra a los 5 min. Máximo 12 personas, cola de 200, mensajes de 64 KB.
