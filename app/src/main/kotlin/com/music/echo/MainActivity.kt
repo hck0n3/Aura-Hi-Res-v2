@@ -1480,6 +1480,7 @@ class MainActivity : ComponentActivity() {
                     windowMaxWidth,
                     maxHeight,
                     widePaneBars.calculateTopPadding() + widePaneBars.calculateBottomPadding(),
+                    if (newDesignPhone) iad1tya.echo.music.ui.newui.auraPaneTextHeight(density) else null,
                     widePaneFraction,
                 )
                 val miniPaneWidth = if (widePlayerSplit) {

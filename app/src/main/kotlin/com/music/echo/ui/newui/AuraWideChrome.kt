@@ -125,13 +125,15 @@ fun auraWidePlayerPaneRange(windowWidth: Dp): ClosedRange<Dp> =
  * Row 1998: the open player's pane: 38 % of the window so the page keeps 62 %, or the share [fraction] the user
  * left the divider at (0 = never moved). It was 46 % (340 to 520 dp), which left the page of an unfolded Fold narrower than its
  * outer screen's content. Row 2090: never wider than the cover can fill at this [windowHeight] less the
- * [systemBars] above and below ([AURA_PANE_AROUND_COVER] is what the
- * rest of the player takes), so a large tablet gets a larger cover instead of a hole (it was capped at 410 dp). Pure, for test.
+ * [systemBars] and the player's [textHeight] at the user's font scale, so a large tablet gets a larger cover instead of a hole. The page
+ * never keeps less than its 62 %. The previous design ([textHeight] null) stays under 410 dp. Pure, for test.
  */
-fun auraWidePlayerPaneWidth(windowWidth: Dp, windowHeight: Dp, systemBars: Dp, fraction: Float = 0f): Dp {
+fun auraWidePlayerPaneWidth(windowWidth: Dp, windowHeight: Dp, systemBars: Dp, textHeight: Dp?, fraction: Float = 0f): Dp {
     val range = auraWidePlayerPaneRange(windowWidth)
     if (fraction <= 0f || fraction.isNaN()) {
-        return minOf(windowWidth * 0.38f, windowHeight - systemBars - AURA_PANE_AROUND_COVER, range.endInclusive).coerceAtLeast(300.dp)
+        if (textHeight == null) return (windowWidth * 0.38f).coerceIn(300.dp, 410.dp)
+        return minOf(windowWidth * 0.38f, windowHeight - systemBars - textHeight - AURA_PANE_AROUND_COVER, range.endInclusive)
+            .coerceAtLeast(300.dp)
     }
     return (windowWidth * fraction).coerceIn(range.start, range.endInclusive)
 }
@@ -416,8 +418,8 @@ fun AuraSplitCardsFrame(
     )
 }
 
-/** Height of everything but the cover in the split pane (header, controls, buttons), less the cover's two side margins. */
-private val AURA_PANE_AROUND_COVER = 347.dp
+/** Height of everything but the cover in the split pane (header, controls, buttons) and its texts, less the cover's two side margins. */
+private val AURA_PANE_AROUND_COVER = 233.dp
 
 /** Six 48 dp buttons (Android's minimum touch target): the narrowest player pane. */
 private val AURA_PANE_SIX_BUTTONS = 288.dp
