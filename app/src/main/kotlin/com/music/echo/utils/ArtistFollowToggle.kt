@@ -29,6 +29,8 @@ suspend fun MusicDatabase.toggleArtistFollow(
     artistId: String,
     fallback: ArtistEntity?,
     shownFollowed: Boolean? = null,
+    /** Row 2010: change it in Aura without telling the account. */
+    localOnly: Boolean = false,
 ): Boolean {
     val db = this
     var toggled = false
@@ -42,8 +44,10 @@ suspend fun MusicDatabase.toggleArtistFollow(
                 Timber.i("ARTIST_FOLLOW_TAP intent=%s outcome=ignored", if (shownFollowed == true) "unfollow" else "follow")
                 return@withTransaction
             }
-            plan.toggle.forEach { update(it.toggleLike(db::confirmArtistUnsubscribed)) }
-            if (plan.insertFallback && fallback != null) insert(fallback.toggleLike(db::confirmArtistUnsubscribed))
+            plan.toggle.forEach { update(if (localOnly) it.localToggleLike() else it.toggleLike(db::confirmArtistUnsubscribed)) }
+            if (plan.insertFallback && fallback != null) {
+                insert(if (localOnly) fallback.localToggleLike() else fallback.toggleLike(db::confirmArtistUnsubscribed))
+            }
             toggled = true
         }
     } catch (e: CancellationException) {

@@ -183,7 +183,10 @@ object AccountPush {
 
     // ---- public API ---------------------------------------------------------------------------
 
-    fun isSignedIn(): Boolean = currentAccountTag() != null
+    fun isSignedIn(): Boolean = accountTag() != null
+
+    /** Which account is signed in (a hash, never logged), null when none. Row 2010: compares «the same account». */
+    fun accountTag(): String? = currentAccountTag()
 
     /**
      * Record the user's action and send it NOW. Safe from any thread, never throws, a no-op when

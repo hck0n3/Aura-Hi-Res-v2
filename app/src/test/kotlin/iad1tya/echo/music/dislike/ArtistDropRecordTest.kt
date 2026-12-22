@@ -2,6 +2,7 @@ package iad1tya.echo.music.dislike
 
 import java.time.LocalDateTime
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -42,7 +43,7 @@ class ArtistDropRecordTest {
     @Test
     fun `an undo cut short keeps its step, and one already given back is replaced by a new No recomendar`() {
         for (step in ArtistDropRecord.Step.entries) {
-            val all = mapOf("UCa" to record.copy(step = step, owed = setOf("s9"), localOnly = true))
+            val all = mapOf("UCa" to record.copy(step = step, owed = setOf("s9"), account = "a", local = setOf("s1", ArtistDropRecord.FOLLOW)))
             assertEquals(all, ArtistDropRecord.decodeAll(ArtistDropRecord.encodeAll(all)))
         }
         val newer = ArtistDropRecord(songs = mapOf("s3" to at))
@@ -51,5 +52,35 @@ class ArtistDropRecordTest {
         val again = record.copy(step = ArtistDropRecord.Step.UNDOING) + newer
         assertEquals(setOf("s1", "s2", "s3"), again.songs.keys)
         assertEquals(ArtistDropRecord.Step.TAKEN, again.step)
+    }
+
+    @Test
+    fun `one bad entry does not take the others with it`() {
+        val json = ArtistDropRecord.encodeAll(mapOf("UCa" to record)).dropLast(1) + ",\"UCb\":7}"
+        assertEquals(mapOf("UCa" to record), ArtistDropRecord.decodeAll(json))
+    }
+
+    @Test
+    fun `only what was taken from the account signed in now goes back to it, the follow included`() {
+        val fromA = record.copy(account = "A")
+        assertEquals(fromA, fromA.sendableTo("A"))
+        for (other in listOf("B", null)) {
+            val sent = fromA.sendableTo(other)
+            assertTrue("songs and albums", sent.songs.isEmpty() && sent.albums.isEmpty())
+            assertFalse("the follow", sent.followed)
+        }
+        assertTrue("taken while signed out", record.sendableTo("A").isEmpty && record.sendableTo(null).isEmpty)
+    }
+
+    @Test
+    fun `a newer No recomendar under another account sends back only its own part`() {
+        val both = record.copy(account = "A") + ArtistDropRecord(songs = mapOf("s3" to at), account = "B")
+        assertEquals("all of it comes back in Aura", setOf("s1", "s2", "s3"), both.songs.keys)
+        val sent = both.sendableTo("B")
+        assertEquals(setOf("s3"), sent.songs.keys)
+        assertTrue(sent.albums.isEmpty() && !sent.followed)
+        assertTrue(both.sendableTo("A").isEmpty)
+        // Step by step, as a drop saves it: the older part stays local.
+        assertEquals(setOf("s3", "s4"), (both + ArtistDropRecord(songs = mapOf("s4" to at), account = "B")).sendableTo("B").songs.keys)
     }
 }
