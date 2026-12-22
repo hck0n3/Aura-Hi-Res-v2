@@ -8,6 +8,7 @@ Sobre la 2.0.78. Se instala encima, sin desinstalar nada, y conserva tus datos y
 - 2. **Menos trabajo inútil:** Aura deja de buscar para una cola que ya abandonaste, y no pide letras ni página de artista para tus archivos de la nube.
 - 3. **Canciones de la nube:** se abren sin quedarse colgadas en una conexión vieja.
 - 4. **Pedir música:** si al cambiar el filtro no sale nada, el filtro vuelve al de la lista que ves, y una canción en pausa se queda en pausa.
+- 5. **Letras traducidas desde más idiomas:** las canciones en portugués, francés, catalán, coreano, japonés y otros también se traducen solas al español.
 
 ## Beta 12
 
