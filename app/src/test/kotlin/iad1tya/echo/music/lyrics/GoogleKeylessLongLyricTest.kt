@@ -31,7 +31,7 @@ class GoogleKeylessLongLyricTest {
 
     @Test
     fun `a long lyric in another alphabet goes in the body, whole and at the first try`() {
-        val lyric = List(150) { "오늘 밤 너를 기다려" }.joinToString("\n")
+        val lyric = List(300) { "오늘 밤 너를 기다려" }.joinToString("\n")
         val answer = GoogleKeylessTranslate.batch(lyric, "es", client)
         assertEquals("ko", answer?.detectedLanguage)
         val request = requests.single()

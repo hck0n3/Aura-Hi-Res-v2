@@ -2,6 +2,7 @@ package iad1tya.echo.music.lyrics
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -38,6 +39,29 @@ class LyricsLanguageTest {
     }
 
     @Test
+    fun `languages without a word list of their own are not taken for Spanish by their short words`() {
+        val foreign = mapOf(
+            "Polish" to "Czekam na ciebie przy oknie\nA noc nie mówi mi nic\nTo jest miłość o którą proszę\nNa zawsze ty i ja\nTo wszystko co mam",
+            "Croatian" to "Čekam te na prozoru\nA noć mi ne govori ništa\nTo je ljubav o kojoj sanjam\nTi si moj život i sve što imam\nNe idi od mene",
+            "Romanized Japanese" to "Kimi o matte iru yo\nYoru wa nani mo iwanai no\nBoku no kokoro ni mi o yosete\nYume no naka de mo ii yo\nSou yo ne",
+            "Swahili" to "Nakungoja wewe dirishani\nUsiku hauniambii na mimi\nMaisha yangu ni wewe tu\nMoyo wangu wa kupenda na ya milele",
+            "Tagalog" to "Hinihintay kita sa bintana\nAt ang gabi ay walang sinasabi\nIkaw ang buhay ko at pag-ibig\nHuwag kang umalis",
+        )
+        foreign.forEach { (language, text) -> assertFalse(language, spanish(text)) }
+    }
+
+    @Test
+    fun `a line that comes back the same is not repeated under itself`() {
+        assertNull(visibleTranslation("Oh, oh, oh", "oh oh oh"))
+        assertNull(visibleTranslation("No me digas que no", "No me digas que no."))
+        assertEquals("Te espero", visibleTranslation("I wait for you", "Te espero"))
+        assertEquals("te quiero", visibleTranslation("사랑해", "te quiero"))
+        val helper = File("src/main/kotlin/com/music/echo/lyrics/LyricsTranslationHelper.kt").readText()
+        assertEquals("shown lines and lines for the other views", 7, Regex("""\bvisibleTranslation\(""").findAll(helper).count())
+        assertFalse(Regex("""translatedTextFlow\.value = (?!null|visibleTranslation\()""").containsMatchIn(helper))
+    }
+
+    @Test
     fun `a song already in Spanish is still left alone`() {
         listOf(
             "Te espero en la ventana\nY la noche no me dice nada\nTú eres toda mi vida\nPero el amor se fue de aquí",
@@ -58,6 +82,7 @@ class LyricsLanguageTest {
     fun `the automatic translation asks this check and no other word list`() {
         val source = File("src/main/kotlin/com/music/echo/ui/component/Lyrics.kt").readText()
         assertEquals(1, Regex("""\blyricsLookSpanish\(""").findAll(source).count())
-        assertTrue(source.contains("            lyricsLookSpanish(lines.map { it.text })\n"))
+        // Only when the target is Spanish: with another one, a Spanish song is translated too.
+        assertTrue(source.contains("(InfoLanguage.same(effectiveTranslateTarget, \"es\") && lyricsLookSpanish(lines.map { it.text }))\n"))
     }
 }

@@ -204,6 +204,7 @@ import kotlinx.coroutines.withContext
 import kotlin.time.Duration.Companion.seconds
 import iad1tya.echo.music.utils.isCloudMediaId
 import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.InfoLanguage
 import iad1tya.echo.music.utils.ActionLog
 
 /**
@@ -692,7 +693,7 @@ fun Lyrics(
             // started it): let it finish and land in the database instead of starting it again.
             LyricsTranslationHelper.isTranslating(songId) ||
             effectiveTranslateTarget.equals("en", ignoreCase = true) ||
-            lyricsLookSpanish(lines.map { it.text })
+            (InfoLanguage.same(effectiveTranslateTarget, "es") && lyricsLookSpanish(lines.map { it.text }))
         ) {
             return@LaunchedEffect
         }

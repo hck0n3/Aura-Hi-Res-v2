@@ -34,7 +34,7 @@ internal object GoogleKeylessTranslate {
     // (Sorry HTML / 429 — the reason translation "never translated" on the owner's carrier IP),
     // but TWO Google paths are alive and verified with 200 JSON from THIS network:
     //   · clients5.google.com/translate_a/t?client=dict-chrome-ex — the Chrome Google Dictionary
-    //     extension endpoint. GET-only, no key, no special UA, preserves "\n" (line-aligned output),
+    //     extension endpoint. GET (POST for a long text), no key, no special UA, preserves "\n" (line-aligned output),
     //     45-line lyrics verified in one request, no visible rate limit at burst-of-5.
     //   · translate.googleapis.com/translate_a/single?client=gtx via POST form-urlencoded — the
     //     pattern of MorpheApp's TextTranslator (the most robust 2026 open-source reference found);
@@ -51,7 +51,7 @@ internal object GoogleKeylessTranslate {
     private const val GOOGLE_BROWSER_UA = "Mozilla/5.0"
     // Measured 2026-12-22: the GET answers 200 with 13,197 encoded characters and 400 from 16,497 on. Each Korean, Japanese,
     // Cyrillic or Arabic letter takes 6 to 9 once encoded, so a long lyric in those scripts never fitted. The same endpoint
-    // takes the text in a POST body (200 with 32,757, lines kept), used above this size.
+    // takes the text in a POST body (200 with 36,306, a full batch of Japanese, lines kept), used above this size.
     private const val GOOGLE_T_GET_MAX_ENCODED = 12_000
 
     /** One answered batch: the translated segments and the source language Google detected (null when the answer does not say). */
@@ -65,7 +65,7 @@ internal object GoogleKeylessTranslate {
      * call timeout); null — the lyrics — keeps every request on [client]'s own timeouts, as always.
      */
     fun batch(batch: String, tl: String, client: OkHttpClient, deadlineNanos: Long? = null): Batch? {
-        // Path A: translate_a/t?client=dict-chrome-ex (GET). Verified: "a\nb\nc" in → one string
+        // Path A: translate_a/t?client=dict-chrome-ex (GET; POST over [GOOGLE_T_GET_MAX_ENCODED]). Verified: "a\nb\nc" in → one string
         // "a'\nb'\nc'" out (shape ["..."]); with sl=auto the shape is [["text","lang"]] instead.
         // No UA is sent by default (OkHttp adds none), matching the verified-live behaviour; a
         // 429/Sorry answer gets ONE retry per host with a plain browser UA (filters can tighten
