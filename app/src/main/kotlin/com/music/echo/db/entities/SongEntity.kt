@@ -95,6 +95,8 @@ data class SongEntity(
                 else iad1tya.echo.music.utils.AccountPushPolicy.Op.LIBRARY_REMOVE,
                 id,
             )
+            // Row 2091: leaving the library also drops the like here; unsaid, the account kept it and the next sync brought both back.
+            if (inLibrary != null && liked) iad1tya.echo.music.utils.AccountPush.submit(iad1tya.echo.music.utils.AccountPushPolicy.Op.SONG_UNLIKE, id)
         }
     }
 

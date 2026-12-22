@@ -1271,7 +1271,8 @@ object YouTube {
     }
 
     suspend fun removeFromPlaylist(playlistId: String, videoId: String, setVideoId: String) = runCatching {
-        innerTube.removeFromPlaylist(WEB_REMIX, playlistId, videoId, setVideoId)
+        // App registry row 2091: YouTube can answer 200 and say in the body that it did not do it.
+        checkDone(innerTube.removeFromPlaylist(WEB_REMIX, playlistId, videoId, setVideoId).bodyAsText())
     }
 
     suspend fun moveSongPlaylist(playlistId: String, setVideoId: String, successorSetVideoId: String?) = runCatching {
@@ -1302,8 +1303,10 @@ object YouTube {
     }
 
     suspend fun deletePlaylist(playlistId: String) = runCatching {
-        innerTube.deletePlaylist(WEB_REMIX, playlistId)
+        checkDone(innerTube.deletePlaylist(WEB_REMIX, playlistId).bodyAsText())
     }
+
+    private fun checkDone(body: String) = check(!body.contains("STATUS_FAILED")) { "rejected by YouTube" }
 
     suspend fun player(videoId: String, playlistId: String? = null, client: YouTubeClient, signatureTimestamp: Int? = null, poToken: String? = null, noLogin: Boolean = false): Result<PlayerResponse> = runCatching {
         innerTube.player(client, videoId, playlistId, signatureTimestamp, poToken, noLogin).body<PlayerResponse>()

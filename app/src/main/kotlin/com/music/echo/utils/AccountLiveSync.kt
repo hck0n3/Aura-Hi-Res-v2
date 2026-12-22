@@ -56,5 +56,27 @@ object AccountLiveSync {
     fun goneLikes(missing: Set<String>, missingBefore: Set<String>, countAgrees: Boolean): Set<String> =
         if (countAgrees) missing else missing intersect missingBefore
 
+    /**
+     * Row 2091: what the user removed on YouTube from a list Aura reads whole (saved albums, lists, library songs). Only something
+     * the account's list HELD before ([seen]) can be gone, and only when two whole reads in a row miss it ([missingBefore]); a
+     * list that comes back with less than half is not believed. Null = nothing to store.
+     */
+    data class Removals(val gone: Set<String>, val seen: Set<String>, val waiting: Set<String>)
+
+    fun removals(seen: Set<String>?, missingBefore: Set<String>, now: Set<String>): Removals? {
+        if (seen == null) return if (now.isEmpty()) null else Removals(emptySet(), now, emptySet())
+        if (!AccountLibraryReconcile.remoteListSafeToDropMissing(now.size, seen.size)) return null
+        val missing = seen - now
+        val gone = missing intersect missingBefore
+        return Removals(gone, now + (missing - gone), missing - gone)
+    }
+
+    /** The second look at a list that misses something comes this soon. */
+    const val SECOND_LOOK_MS = 10L * 60_000L
+
+    /** The likes that wait for a second sighting: a read of only the first page says nothing about the ones further down. */
+    fun stillInDoubt(doubted: Set<String>, before: Set<String>, seen: Set<String>, whole: Boolean): Set<String> =
+        if (whole) doubted else doubted + (before - seen)
+
     fun countOf(text: String?): Int? = text?.filter(Char::isDigit)?.toIntOrNull()
 }

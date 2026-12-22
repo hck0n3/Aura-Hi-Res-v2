@@ -598,24 +598,17 @@ fun PlaylistMenu(
                     TextButton(
                         onClick = {
                             ActionLog.tap(ActionId.PLMENU_DELETE_ALSO_YOUTUBE)
+                            val accountDelete = if (playlist.playlist.isEditable) {
+                                iad1tya.echo.music.utils.AccountPush.queueInOrder(listOf(iad1tya.echo.music.utils.AccountPushPolicy.Op.PLAYLIST_DELETE to ytBrowseId))
+                            } else emptyList()
                             deletePlaylistLocally(true)
                             // Owner 2026-12-12: «le doy que sí y no lo elimina». The caller's scope can die with the menu
                             // or the row it belongs to, cancelling the request; the next sync then brought the list back.
                             // Row 1440: only the owner's own list can be deleted on the account; a saved one was un-saved
                             // (toggleLike) in deletePlaylistLocally.
                             if (playlist.playlist.isEditable) context.applicationScope.launch(Dispatchers.IO) {
-                                // Surface a remote failure: this used to be fire-and-forget, so YouTube
-                                // rejecting the delete looked like success (the row vanished locally).
-                                YouTube.deletePlaylist(ytBrowseId).onFailure { e ->
-                                    reportException(e)
-                                    withContext(Dispatchers.Main) {
-                                        Toast.makeText(
-                                            context.applicationContext,
-                                            context.getString(R.string.delete_playlist_youtube_failed),
-                                            Toast.LENGTH_LONG
-                                        ).show()
-                                    }
-                                }
+                                // Row 2091: recorded above, so a failure is said (toast) and retried, and no sync brings the list back meanwhile.
+                                iad1tya.echo.music.utils.AccountPush.sendQueued(accountDelete)
                             }
                         },
                         modifier = Modifier.fillMaxWidth()

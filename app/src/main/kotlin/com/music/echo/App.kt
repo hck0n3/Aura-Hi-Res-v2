@@ -3034,6 +3034,8 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
             YouTube.cookie = null
             YouTube.visitorData = null
             YouTube.dataSyncId = null
+            // Row 2090: again now that nothing reads as this account, for a refresh that finished while it was closing.
+            iad1tya.echo.music.utils.SyncUtils.forgetAccountLists(context)
             Timber.d("forgetAccount: After - auth cleared")
 
             

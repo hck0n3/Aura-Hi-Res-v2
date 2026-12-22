@@ -94,6 +94,14 @@ class AccountLiveSyncTest {
     }
 
     @Test
+    fun `a like further down than the first page still gets its second sighting`() {
+        val afterWhole = AccountLiveSync.stillInDoubt(setOf("deep"), emptySet(), seen = setOf("top", "deep"), whole = true)
+        val afterFirstPage = AccountLiveSync.stillInDoubt(emptySet(), afterWhole, seen = setOf("top"), whole = false)
+        assertEquals(setOf("deep"), afterFirstPage)
+        assertTrue(AccountLiveSync.stillInDoubt(emptySet(), afterFirstPage, seen = setOf("top", "deep"), whole = true).isEmpty())
+    }
+
+    @Test
     fun `a row created from a song carries its page id as channel, which is not a known channel`() {
         assertEquals(null, ArtistSyncPolicy.knownChannel(page, page))
         assertEquals(null, ArtistSyncPolicy.knownChannel("MPLA$page", page))

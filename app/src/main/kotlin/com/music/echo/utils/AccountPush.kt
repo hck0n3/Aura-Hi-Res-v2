@@ -15,6 +15,8 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.music.innertube.YouTube
+import com.music.innertube.utils.FULL_READ_MAX_PAGES
+import com.music.innertube.utils.completed
 import com.music.innertube.utils.parseCookieString
 import dagger.hilt.android.EntryPointAccessors
 import iad1tya.echo.music.R
@@ -25,6 +27,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -58,6 +61,15 @@ object AccountPushPolicy {
         LIBRARY_REMOVE("library_remove", "l", true),
         PLAYLIST_SAVE("playlist_save", "p", false),
         PLAYLIST_UNSAVE("playlist_unsave", "p", true),
+
+        /** Row 2091: the user's own list deleted on the account; same slot as its save, so a stale list does not bring it back. */
+        PLAYLIST_DELETE("playlist_delete", "p", true),
+
+        /** Row 2091: a song taken out of a list whose live call did not land ([AccountPush.playlistSongId]). */
+        PLAYLIST_SONG_REMOVE("playlist_song_remove", "x", true),
+
+        /** Row 2091: a song the user deleted from the history. */
+        HISTORY_REMOVE("history_remove", "h", true),
 
         /** Row 2090: a follow the user tapped whose live call did not land. The id is the artist's own (`UC…`), not the channel's. */
         ARTIST_SUBSCRIBE("subscribe", "s", false),
@@ -204,7 +216,7 @@ object AccountPush {
         if (appContext == null || id.isBlank()) return
         // Local files and imported placeholders have no YouTube video behind them: sending their id would
         // only be rejected (and retried). A real video id is always 11 URL-safe characters.
-        if ((op.group == "r" || op.group == "l") && !VIDEO_ID.matches(id)) {
+        if ((op.group == "r" || op.group == "l" || op.group == "h") && !VIDEO_ID.matches(id)) {
             Timber.i("SYNC_PUSH kind=%s status=skipped_not_remote", op.logKind)
             return
         }
@@ -262,6 +274,39 @@ object AccountPush {
         }
         return synchronized(lock) { keys.all { (entries[it]?.confirmedAt ?: 1L) != 0L } }
     }
+
+    /** Row 2091: one tap over many songs, sent from here so closing the menu does not cut it; [BULK_CHUNK] recorded at a time. */
+    fun submitAll(op: AccountPushPolicy.Op, ids: List<String>) {
+        scope.launch { ids.distinct().chunked(BULK_CHUNK).forEach { part -> runCatching { sendQueued(queueInOrder(part.map { op to it })) } } }
+    }
+
+    /** The outbox id of one list entry; [setVideoId] is null when YouTube's id of that entry is not known. */
+    fun playlistSongId(browseId: String, songId: String, setVideoId: String?): String = "$browseId|$songId|${setVideoId.orEmpty()}"
+
+    /**
+     * Row 2091: the song is back in the list («Deshacer»): a removal still waiting is dropped. True when there was one, so the
+     * account never lost the song and must not be given it twice.
+     */
+    fun dropPlaylistSongRemoval(browseId: String, songId: String): Boolean = synchronized(lock) {
+        ensureLoaded()
+        val prefix = "${AccountPushPolicy.Op.PLAYLIST_SONG_REMOVE.group}:$browseId|$songId|"
+        val waiting = entries.values.filter { it.key.startsWith(prefix) && it.confirmedAt == 0L }.map { it.key }
+        waiting.forEach { entries.remove(it) }
+        if (waiting.isNotEmpty()) persist()
+        waiting.isNotEmpty()
+    }
+
+    /** Row 2091: one entry of the account's history, by its own [token]; not cut by closing the menu, retried once, said when it fails. */
+    suspend fun removeFromAccountHistory(token: String): Boolean = scope.async {
+        repeat(2) { attempt ->
+            if (attempt > 0) delay(1_500L)
+            val done = YouTube.feedback(listOf(token))
+            if (done.getOrNull() == true) return@async true
+            Timber.w("HISTORY_FEEDBACK failed: %s", done.exceptionOrNull()?.let(::privacySafeSummary) ?: "not processed")
+        }
+        toastFailure(gaveUp = true)
+        false
+    }.await()
 
     /**
      * The live artist unsubscribe finished (see `ArtistEntity.toggleLike`). On failure the DB marker
@@ -373,6 +418,16 @@ object AccountPush {
 
     fun suppressesRemotePlaylistSave(playlistId: String?): Boolean =
         !playlistId.isNullOrBlank() && suppressed("p", playlistId)
+
+    /** Row 2091: the save/un-save/delete on record for this list or album (pending or within the grace window). */
+    fun currentPlaylistOp(playlistId: String): AccountPushPolicy.Op? = currentOp("p:$playlistId")
+
+    fun currentLibraryOp(songId: String): AccountPushPolicy.Op? = currentOp("l:$songId")
+
+    private fun currentOp(key: String): AccountPushPolicy.Op? = synchronized(lock) {
+        ensureLoaded()
+        entries[key]?.takeIf { it.confirmedAt == 0L || System.currentTimeMillis() - it.confirmedAt < AccountPushPolicy.CONFIRMED_GRACE_MS }?.op
+    }
 
     /** The rating action currently on record for this song (pending or within the grace window). */
     fun currentSongRatingOp(songId: String): AccountPushPolicy.Op? {
@@ -565,10 +620,47 @@ object AccountPush {
             YouTube.toggleSongLibrary(e.id, true).mapCatching { check(it) { "not processed" } }
         AccountPushPolicy.Op.LIBRARY_REMOVE ->
             YouTube.toggleSongLibrary(e.id, false).mapCatching { check(it) { "not processed" } }
-        AccountPushPolicy.Op.PLAYLIST_SAVE -> YouTube.likePlaylist(e.id, true).map { }
-        AccountPushPolicy.Op.PLAYLIST_UNSAVE -> YouTube.likePlaylist(e.id, false).map { }
+        AccountPushPolicy.Op.PLAYLIST_SAVE -> likePlaylist(e.id, true)
+        AccountPushPolicy.Op.PLAYLIST_UNSAVE -> likePlaylist(e.id, false)
+        AccountPushPolicy.Op.PLAYLIST_DELETE -> goneIsDone(YouTube.deletePlaylist(e.id))
+        AccountPushPolicy.Op.PLAYLIST_SONG_REMOVE -> sendPlaylistSongRemoval(e.id)
+        AccountPushPolicy.Op.HISTORY_REMOVE -> sendHistoryRemoval(e.id)
         AccountPushPolicy.Op.ARTIST_SUBSCRIBE -> sendArtistSubscribe(e.id)
         AccountPushPolicy.Op.ARTIST_UNSUBSCRIBE_PASS -> Result.success(Unit)
+    }
+
+    /** An album saved without its playlist id (rows created from a song) is saved and un-saved by that id all the same. */
+    private suspend fun likePlaylist(id: String, like: Boolean): Result<Unit> = runCatching {
+        val playlistId = if (id.startsWith("MPRE")) YouTube.album(id).getOrThrow().album.playlistId else id
+        YouTube.likePlaylist(playlistId, like).getOrThrow()
+        Unit
+    }
+
+    /** What YouTube no longer has is deleted. */
+    private fun goneIsDone(result: Result<Unit>): Result<Unit> = result.recoverCatching {
+        if ((it as? io.ktor.client.plugins.ClientRequestException)?.response?.status?.value != 404) throw it
+    }
+
+    /** The entry is resolved now, against the list as it is on both sides: a song put back in Aura meanwhile is left alone. */
+    private suspend fun sendPlaylistSongRemoval(id: String): Result<Unit> = runCatching {
+        val ctx = appContext ?: throw IOException("no context")
+        val (browseId, songId, entryId) = id.split('|').also { check(it.size == 3) }
+        val db = iad1tya.echo.music.db.MusicDatabaseEntryPoint.get(ctx)
+        val local = db.playlistsByBrowseIdBlocking(browseId).map { it.playlist.id }.toSet()
+        val setVideoId = entryId.ifEmpty { null }
+        if (db.playlistSongMaps(songId).any { it.playlistId in local && (setVideoId == null || it.setVideoId == setVideoId) }) return@runCatching
+        val entry = setVideoId ?: YouTube.playlist(browseId).completed(maxRequests = FULL_READ_MAX_PAGES).getOrThrow().let { page ->
+            val found = page.songs.firstOrNull { it.id == songId && it.setVideoId != null }?.setVideoId
+            if (found == null && page.songsContinuation != null) throw IOException("list not read to the end")
+            found
+        } ?: return@runCatching
+        goneIsDone(YouTube.removeFromPlaylist(browseId, songId, entry)).getOrThrow()
+    }
+
+    private suspend fun sendHistoryRemoval(songId: String): Result<Unit> = runCatching {
+        val tokens = YouTube.musicHistory().getOrThrow().sections.orEmpty().flatMap { it.songs }
+            .filter { it.id == songId }.mapNotNull { it.historyRemoveToken }.distinct()
+        if (tokens.isNotEmpty()) check(YouTube.feedback(tokens).getOrThrow()) { "not processed" }
     }
 
     /** Only while the artist is still followed here: the stored row, not the queue, says what the user wants now. */

@@ -252,6 +252,9 @@ class SyncUtils @Inject constructor(
         /** Missing from the last whole read, and new likes a paired device disagrees with: both wait for the next read. */
         private const val LIVE_LIKES_MISSING = "likes_missing"
         private const val LIVE_LIKES_DOUBT = "likes_doubt"
+        private const val LIVE_ALBUMS = "albums"
+        private const val LIVE_PLAYLISTS = "playlists"
+        private const val LIVE_LIBRARY = "library"
         private const val LIVE_ARTISTS_MISSING = "artists_missing"
 
         /** Artists asked one by one per read before a follow is dropped (or a confirmed unfollow is taken back). */
@@ -404,6 +407,7 @@ class SyncUtils @Inject constructor(
             // one playlist, a mirror, a wipe) that must run exactly as requested.
             is SyncOperation.SinglePlaylist ->
                 if (!libraryOwnedByDevices("playlist")) executeSyncPlaylist(operation.browseId, operation.playlistId)
+                else dropSongsRemovedOnAccount(operation.browseId, operation.playlistId)
             is SyncOperation.AccountRefresh -> executeAccountRefresh()
             is SyncOperation.LikeSong -> executeLikeSong(operation.song)
             is SyncOperation.CleanupDuplicates -> executeCleanupDuplicatePlaylists()
@@ -771,6 +775,8 @@ class SyncUtils @Inject constructor(
 
         for (playlist in pagePlaylists) {
             try {
+                // Row 2091: deleted or un-saved in Aura moments ago; the account's list has not caught up yet.
+                if (AccountPush.suppressesRemotePlaylistSave(playlist.id)) continue
                 if (suppressedIds.contains(playlist.id)) {
                     Timber.d("syncSavedPlaylists: skipping ${playlist.title} (${playlist.id}) — suppressed by user")
                     continue
@@ -1440,6 +1446,14 @@ class SyncUtils @Inject constructor(
                     // pushed up ONE REQUEST EACH on every app open — thousands of silent calls, the sync
                     // never finished. Push only when the remote list is complete, and at most a batch.
                     val remoteComplete = page.continuation == null
+                    if (remoteComplete) {
+                        // Row 2091: removed from the library on YouTube. The like is apart (its own list decides), so only this mark.
+                        val gone = removedOnAccount(LIVE_LIBRARY, remoteIds)
+                        localSongs.filter {
+                            it.id in gone && it.song.inLibrary != null && !it.song.liked && !it.song.isLocal &&
+                                AccountPush.currentLibraryOp(it.id) != AccountPushPolicy.Op.LIBRARY_ADD
+                        }.forEach { database.inLibrary(it.id, null) }
+                    }
                     if (!remoteComplete) {
                         Timber.d("Library songs: remote list incomplete, skipping push-up of local-only songs")
                     }
@@ -1598,7 +1612,7 @@ class SyncUtils @Inject constructor(
                         try {
                             // An un-save that has not landed on the account yet must not be re-saved from its
                             // stale list (AccountPush).
-                            if (AccountPush.suppressesRemotePlaylistSave(album.playlistId)) return@forEach
+                            if (AccountPush.suppressesRemotePlaylistSave(album.playlistId) || AccountPush.suppressesRemotePlaylistSave(album.id)) return@forEach
                             val dbAlbum = database.album(album.id).firstOrNull()
                             if (dbAlbum == null) {
                                 // NEW album only: fetch the full page + insert. The old code called
@@ -1950,6 +1964,8 @@ class SyncUtils @Inject constructor(
         subscriptionsAsked = false
         singleFlightOp(OP_ARTISTS) { refreshSubscriptions(asked) }
         singleFlightOp(OP_LIKED_SONGS) { refreshLikes() }
+        singleFlightOp(OP_LIKED_ALBUMS) { dropAlbumsRemovedOnAccount() }
+        singleFlightOp(OP_SAVED_PLAYLISTS) { dropPlaylistsRemovedOnAccount() }
     }
 
     /**
@@ -2069,11 +2085,11 @@ class SyncUtils @Inject constructor(
             return
         }
         val changes = AccountLiveSync.changes(known, ids, whole = complete)
+        val doubtedBefore = prefs.getStringSet(LIVE_LIKES_DOUBT, null).orEmpty()
         val doubted = if (!owned) emptySet() else {
-            val doubtedBefore = prefs.getStringSet(LIVE_LIKES_DOUBT, null).orEmpty()
             loadExistingSongs(changes.added.toList()).values.filter { !it.liked && it.id !in doubtedBefore }.mapTo(HashSet()) { it.id }
         }
-        prefs.edit().putStringSet(LIVE_LIKES_DOUBT, HashSet(doubted)).apply()
+        prefs.edit().putStringSet(LIVE_LIKES_DOUBT, HashSet(AccountLiveSync.stillInDoubt(doubted, doubtedBefore, ids, complete))).apply()
         val added = page.songs.filter { it.id in changes.added && it.id !in doubted }
         insertLikedSongsPage(added, LocalDateTime.now(), 0)
 
@@ -2106,6 +2122,109 @@ class SyncUtils @Inject constructor(
             runCatching { iad1tya.echo.music.devicesync.DeviceSyncHub.controller?.libraryChanged("likes") }
             Timber.i("ACCOUNT_LIVE likes added=%d removed=%d whole=%b", added.size, unliked.size, complete)
         }
+    }
+
+    // ---- Row 2091: what the user removes on YouTube leaves Aura too --------------------------------------------
+
+    /** See [AccountLiveSync.removals]; [now] is a WHOLE read of the list [name]. */
+    private fun removedOnAccount(name: String, now: Set<String>): Set<String> {
+        val prefs = livePrefs(context)
+        val result = AccountLiveSync.removals(
+            seen = prefs.getStringSet(name + "_seen", null),
+            missingBefore = prefs.getStringSet(name + "_missing", null).orEmpty(),
+            now = now,
+        )
+        prefs.edit().putLong(name + "_at", System.currentTimeMillis()).apply {
+            if (result != null) putStringSet(name + "_seen", HashSet(result.seen)).putStringSet(name + "_missing", HashSet(result.waiting))
+        }.apply()
+        return result?.gone.orEmpty()
+    }
+
+    /** The whole list [browseId] on the account, when it is time to look; null = not now, or it could not be read to the end. */
+    private suspend fun savedOnAccount(name: String, browseId: String): Set<String>? {
+        val prefs = livePrefs(context)
+        val every = if (prefs.getStringSet(name + "_missing", null).isNullOrEmpty()) AccountLiveSync.FULL_SUBSCRIPTIONS_MS else AccountLiveSync.SECOND_LOOK_MS
+        if (!AccountLiveSync.due(prefs.getLong(name + "_at", 0L), System.currentTimeMillis(), every)) return null
+        val account = AccountPush.accountTag()
+        val page = YouTube.library(browseId).completed(maxRequests = FULL_READ_MAX_PAGES).getOrElse {
+            if (it is CancellationException) throw it
+            return null
+        }
+        if (AccountPush.accountTag() != account) return null
+        if (page.continuation != null) {
+            // Cut short: no proof of anything, and not tried again on every pass.
+            prefs.edit().putLong(name + "_at", System.currentTimeMillis()).apply()
+            return null
+        }
+        return page.items.map { it.id }.toSet()
+    }
+
+    /** Saved in Aura too recently for the account's list to be believed about it. */
+    private fun justSaved(at: LocalDateTime?): Boolean = at != null && at.isAfter(LocalDateTime.now().minusHours(1))
+
+    private suspend fun dropAlbumsRemovedOnAccount() {
+        val gone = removedOnAccount(LIVE_ALBUMS, savedOnAccount(LIVE_ALBUMS, "FEmusic_liked_albums") ?: return)
+        if (gone.isEmpty()) return
+        val albums = database.albumsLikedByNameAsc().first().map { it.album }.filter {
+            it.id in gone && !it.isLocal && !justSaved(it.bookmarkedAt) &&
+                AccountPush.currentPlaylistOp(it.playlistId ?: it.id) != AccountPushPolicy.Op.PLAYLIST_SAVE
+        }
+        albums.forEach { database.update(it.copy(bookmarkedAt = null)) }
+        if (albums.isNotEmpty()) runCatching { iad1tya.echo.music.devicesync.DeviceSyncHub.controller?.libraryChanged("albums") }
+        Timber.i("ACCOUNT_LIVE albums removed on the account=%d here=%d", gone.size, albums.size)
+    }
+
+    private suspend fun dropPlaylistsRemovedOnAccount() {
+        val gone = removedOnAccount(LIVE_PLAYLISTS, savedOnAccount(LIVE_PLAYLISTS, "FEmusic_liked_playlists") ?: return)
+        // A Spotify mirror follows Spotify, not its copy on the account.
+        val lists = gone.flatMap { database.playlistsByBrowseIdBlocking(it) }.map { it.playlist }.filter {
+            it.bookmarkedAt != null && !justSaved(it.bookmarkedAt) && !isSpotifyMirror(it.id) &&
+                AccountPush.currentPlaylistOp(it.browseId.orEmpty()) != AccountPushPolicy.Op.PLAYLIST_SAVE
+        }
+        lists.forEach {
+            database.delete(it)
+            PlaylistLocalRemovals.forgetList(context, it.id)
+        }
+        if (lists.isNotEmpty()) runCatching { iad1tya.echo.music.devicesync.DeviceSyncHub.controller?.libraryChanged("playlists") }
+        if (gone.isNotEmpty()) Timber.i("ACCOUNT_LIVE lists removed on the account=%d here=%d", gone.size, lists.size)
+    }
+
+    /**
+     * A list opened while the devices own the library (row 536: its content is not pulled then). Only the songs the user took out
+     * on YouTube: the ones that carry YouTube's entry id, so the account had them, and that a whole read no longer has.
+     */
+    private suspend fun dropSongsRemovedOnAccount(browseId: String, playlistId: String) = withContext(Dispatchers.IO) {
+        if (isSpotifyMirror(playlistId) || !isLiveSyncOn()) return@withContext
+        val stampBefore = database.playlist(playlistId).first()?.playlist?.lastUpdateTime
+        val page = YouTube.playlist(browseId).completed(maxRequests = FULL_READ_MAX_PAGES).getOrNull() ?: return@withContext
+        if (page.songsContinuation != null) return@withContext
+        val remote = page.songs.groupBy { it.id }
+        val rows = database.playlistSongs(playlistId).first().map { it.map }
+        val gone = rows.filter { it.setVideoId != null && it.songId !in remote }
+        val countAgrees = AccountLiveSync.countOf(page.playlist.songCountText) == page.songs.size
+        if (gone.isNotEmpty() && (countAgrees || (page.songs.isNotEmpty() && page.songs.size >= rows.size / 2)) &&
+            !PlaylistSyncGuard.standDown(
+                localEmpty = rows.isEmpty(),
+                editedBeforeFetch = stampBefore,
+                editedNow = database.playlist(playlistId).first()?.playlist?.lastUpdateTime,
+                now = LocalDateTime.now(),
+            )
+        ) {
+            database.withTransaction {
+                // From the end, so the positions still to be used do not move.
+                gone.sortedByDescending { it.position }.forEach {
+                    move(playlistId, it.position, Int.MAX_VALUE)
+                    delete(it.copy(position = Int.MAX_VALUE))
+                }
+            }
+            runCatching { iad1tya.echo.music.devicesync.DeviceSyncHub.controller?.libraryChanged("playlists") }
+            Timber.i("ACCOUNT_LIVE list songs removed on the account=%d", gone.size)
+        }
+        // The entry ids other rows lack, so a later removal is recognised too: only where the song is once on both sides.
+        val single = rows.groupBy { it.songId }.filterValues { it.size == 1 }
+        val fill = rows.filter { it.setVideoId == null && it.songId in single }
+            .mapNotNull { row -> remote[row.songId]?.singleOrNull()?.setVideoId?.let { row.id to it } }
+        if (fill.isNotEmpty()) database.withTransaction { fill.forEach { (id, entry) -> setPlaylistEntryId(id, entry) } }
     }
 
     /**
@@ -2270,7 +2389,11 @@ class SyncUtils @Inject constructor(
                     val fetched = page.songs.map(SongItem::toMediaMetadata)
                     Timber.d("syncPlaylist: Fetched ${fetched.size} songs from remote")
 
-                    if (fetched.isEmpty()) {
+                    // Row 2091: YouTube's own count of the list agrees with what was read, so a list the user emptied or cut
+                    // to less than half there is believed.
+                    val countAgrees = AccountLiveSync.countOf(page.playlist.songCountText) == fetched.size
+
+                    if (fetched.isEmpty() && !countAgrees) {
                         // Do NOT clear the local playlist here. A successful-but-empty response is almost
                         // always a transient/anomalous fetch, and wiping the local copy permanently loses
                         // the user's songs. Leave the local playlist untouched.
@@ -2338,7 +2461,7 @@ class SyncUtils @Inject constructor(
                     // MATERIALLY smaller than the local copy, treat it as a transient bad fetch and skip the
                     // destructive clear-and-replace (same spirit as the empty-response guard above). Real
                     // shrinks of <50% still sync on a later run when the full page returns.
-                    if (localIds.isNotEmpty() && remoteIds.size < localIds.size / 2) {
+                    if (localIds.isNotEmpty() && remoteIds.size < localIds.size / 2 && !countAgrees) {
                         Timber.w("syncPlaylist: remote (${remoteIds.size}) << local (${localIds.size}); skipping to avoid truncating the playlist")
                         return@onSuccess
                     }

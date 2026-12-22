@@ -2492,6 +2492,10 @@ interface DatabaseDao {
     @Update
     fun update(map: PlaylistSongMap)
 
+    /** Row 2091: that column only, so a song moved meanwhile keeps its place. */
+    @Query("UPDATE playlist_song_map SET setVideoId = :setVideoId WHERE id = :id AND setVideoId IS NULL")
+    fun setPlaylistEntryId(id: Int, setVideoId: String)
+
     @Transaction
     fun update(
         artist: ArtistEntity,
