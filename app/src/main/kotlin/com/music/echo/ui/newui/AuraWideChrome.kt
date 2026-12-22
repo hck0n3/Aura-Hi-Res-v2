@@ -124,13 +124,14 @@ fun auraWidePlayerPaneRange(windowWidth: Dp): ClosedRange<Dp> =
 /**
  * Row 1998: the open player's pane: 38 % of the window so the page keeps 62 %, or the share [fraction] the user
  * left the divider at (0 = never moved). It was 46 % (340 to 520 dp), which left the page of an unfolded Fold narrower than its
- * outer screen's content. Row 2080: never wider than the cover can fill at this [windowHeight] ([AURA_PANE_AROUND_COVER] is what the
+ * outer screen's content. Row 2080: never wider than the cover can fill at this [windowHeight] less the
+ * [systemBars] above and below ([AURA_PANE_AROUND_COVER] is what the
  * rest of the player takes), so a large tablet gets a larger cover instead of a hole (it was capped at 410 dp). Pure, for test.
  */
-fun auraWidePlayerPaneWidth(windowWidth: Dp, windowHeight: Dp, fraction: Float = 0f): Dp {
+fun auraWidePlayerPaneWidth(windowWidth: Dp, windowHeight: Dp, systemBars: Dp, fraction: Float = 0f): Dp {
     val range = auraWidePlayerPaneRange(windowWidth)
     if (fraction <= 0f || fraction.isNaN()) {
-        return minOf(windowWidth * 0.38f, windowHeight - AURA_PANE_AROUND_COVER, range.endInclusive).coerceAtLeast(300.dp)
+        return minOf(windowWidth * 0.38f, windowHeight - systemBars - AURA_PANE_AROUND_COVER, range.endInclusive).coerceAtLeast(300.dp)
     }
     return (windowWidth * fraction).coerceIn(range.start, range.endInclusive)
 }
@@ -415,8 +416,8 @@ fun AuraSplitCardsFrame(
     )
 }
 
-/** Height of everything but the cover in the split pane (bars, header, controls, buttons), less the cover's two side margins. */
-private val AURA_PANE_AROUND_COVER = 389.dp
+/** Height of everything but the cover in the split pane (header, controls, buttons), less the cover's two side margins. */
+private val AURA_PANE_AROUND_COVER = 347.dp
 
 /** Six 48 dp buttons (Android's minimum touch target): the narrowest player pane. */
 private val AURA_PANE_SIX_BUTTONS = 288.dp

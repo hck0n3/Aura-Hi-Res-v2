@@ -61,26 +61,26 @@ class AuraNewDesignTidalGeometryTest {
     }
 
     /** A pane [w] × [h] dp: status bar 28 + header 58, docked row 65 + navigation bar 24, title block 51 + the chips row 48. */
-    private fun pane(w: Dp, h: Dp, lyrics: Boolean = false, next: Boolean = true, video: Boolean = false) = auraPanePlayerLayout(
+    private fun pane(w: Dp, h: Dp, lyrics: Boolean = false, video: Boolean = false) = auraPanePlayerLayout(
         paneWidth = w, bodyHeight = h - 89.dp, headerBottom = 86.dp, coverRoom = 20.dp, transportHeight = 64.dp,
-        titleRowHeight = 99.dp, timesLineHeight = 15.dp, lyricsOpen = lyrics, hasNext = next, video = video,
+        titleRowHeight = 99.dp, timesLineHeight = 15.dp, lyricsOpen = lyrics, video = video,
     )
 
     private fun AuraTidalPlayerLayout.end() = slotTop + slotHeight + coverToTitle + 99.dp + titleToSlider + 48.dp +
-        timesHeight + timesToTransport + 64.dp + 6.dp + upNextHeight
+        timesHeight + timesToTransport + 64.dp + 6.dp + spareHeight
 
     @Test
     fun `row 2080 - no hole anywhere in the player pane of a foldable or a tablet, in any posture`() {
         // The owner's Fold open and upright, tablets on their side and upright, a small tablet, a desktop window.
         for ((w, h) in listOf(832 to 750, 750 to 832, 1280 to 800, 800 to 1280, 1480 to 924, 924 to 1480, 600 to 960, 1920 to 1080)) {
-            val width = auraWidePlayerPaneWidth(w.dp, h.dp)
+            val width = auraWidePlayerPaneWidth(w.dp, h.dp, 52.dp)
             for (video in listOf(false, true)) {
                 val l = pane(width, h.dp, video = video)
                 val what = "$w x $h video=$video: $l"
                 near((h - 89).toFloat(), l.end(), 0.6f)
                 assertTrue(what, l.slotTop + 20.dp - 86.dp <= 34.dp)
                 assertTrue(what, l.coverToTitle <= 24.dp && l.titleToSlider <= 28.dp && l.timesToTransport <= 32.dp)
-                assertTrue(what, l.upNextHeight == 0.dp || l.upNextHeight >= AURA_PANE_UP_NEXT_MIN)
+                assertTrue(what, l.spareHeight == 0.dp || l.spareHeight >= AURA_PANE_SPARE_MIN)
                 if (!video) assertTrue("the cover fills the pane, $what", l.slotHeight - 40.dp >= width - 48.dp - 12.dp)
             }
         }
@@ -88,11 +88,10 @@ class AuraNewDesignTidalGeometryTest {
 
     @Test
     fun `row 2080 - a tall pane shows the next songs, the lyrics take all the room, and nothing overlaps in a short one`() {
-        assertTrue(pane(304.dp, 1280.dp).upNextHeight > 500.dp)
-        assertEquals(0.dp, pane(304.dp, 1280.dp, next = false).upNextHeight)
+        assertTrue(pane(304.dp, 1280.dp).spareHeight > 500.dp)
         val lyrics = pane(304.dp, 1280.dp, lyrics = true)
         near(86f, lyrics.slotTop)
-        near(0f, lyrics.upNextHeight)
+        near(0f, lyrics.spareHeight)
         near(1191f, lyrics.end())
         // Dragged wide on a short window: the cover gives way, the buttons stay above the docked row.
         val short = pane(620.dp, 700.dp)

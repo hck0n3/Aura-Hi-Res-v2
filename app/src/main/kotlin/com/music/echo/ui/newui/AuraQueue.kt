@@ -2057,6 +2057,8 @@ internal fun AuraWideQueuePane(
     modifier: Modifier = Modifier,
     /** Row 2080: only what comes after the playing song (the split pane shows that one right above). */
     upNextOnly: Boolean = false,
+    /** false: only as many songs as fit, and the drags go to whatever holds this list. */
+    scrollable: Boolean = true,
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
     val isTvOrCar = iad1tya.echo.music.ui.utils.rememberIsTvOrCar()
@@ -2128,6 +2130,7 @@ internal fun AuraWideQueuePane(
 
     LazyColumn(
         state = lazyState,
+        userScrollEnabled = scrollable,
         modifier = modifier.tvFocusRestorer().focusGroup(),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp),
     ) {
