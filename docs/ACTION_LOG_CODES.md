@@ -1399,6 +1399,9 @@ Sale al tocar «Descargando» o «Eliminar descarga» en cualquier menú, cabece
 | `UI.SETDLG.ABOUT` | «Acerca de» |
 | `UI.SETDLG.GUEST_MODE` | «Modo invitado» / «Salir del modo invitado» (abre la confirmación) |
 | `UI.SETDLG.GUEST_CONFIRM` | «Entrar» / «Salir» en la confirmación del modo invitado (reinicia la app) |
+| `UI.SETDLG.NOTICE_OPEN` | Tocar un aviso del menú de la foto (abre lo que anuncia) |
+| `UI.SETDLG.NOTICE_REMOVE` | Deslizar un aviso del menú de la foto para quitarlo |
+| `UI.SETDLG.NOTICES_CLEAR` | «Quitar todos» los avisos |
 
 ### Importar de Spotify
 
@@ -2066,6 +2069,7 @@ Sale al tocar «Descargando» o «Eliminar descarga» en cualquier menú, cabece
 | `UI.MAIN.AGE_GATE_CLOSE` | Cerrar (atrás o tocar fuera) el aviso de una canción con restricción de edad |
 | `UI.MAIN.STILL_LISTENING_YES` | «Sí, sigo escuchando» en «¿Sigues escuchando?» |
 | `UI.MAIN.STILL_LISTENING_NO` | «No» (o tocar fuera) en «¿Sigues escuchando?» |
+| `UI.MAIN.NOTICE_CAPSULE` | Tocar la cápsula de un aviso nuevo (abre lo que anuncia) |
 
 ### Cast (versión con Google Play)
 

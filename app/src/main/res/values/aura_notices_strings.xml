@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notices_title">Notices</string>
+    <string name="notices_clear_all">Clear all</string>
+    <string name="notices_footer">Swipe one to remove it. They leave on their own after 24 hours.</string>
+    <string name="notices_view">View</string>
+    <string name="notices_remove">Remove notice</string>
+    <string name="notices_account_new">%1$s, new notices</string>
+</resources>

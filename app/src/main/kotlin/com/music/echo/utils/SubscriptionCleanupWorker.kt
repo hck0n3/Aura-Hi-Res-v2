@@ -109,6 +109,8 @@ class SubscriptionCleanupWorker(
                 },
             )
             .setProgress(total, done, false)
+            // Its own request code: [NOTIFICATION_ID] is also the cloud notice's, and the two open different screens.
+            .setContentIntent(NotificationTapIntents.open(ctx, NotificationTapIntents.ROUTE_LIBRARY, TAP_REQUEST_CODE))
             .setOngoing(true)
             .setSilent(true)
             .setOnlyAlertOnce(true)
@@ -133,6 +135,7 @@ class SubscriptionCleanupWorker(
     companion object {
         private const val UNIQUE_NAME = "subscription_cleanup"
         private const val NOTIFICATION_ID = 0x5C11
+        private const val TAP_REQUEST_CODE = 0x5C13
 
         /**
          * Called by [SubscriptionCleanupRunner] when a run starts. APPEND_OR_REPLACE: a worker still finishing the

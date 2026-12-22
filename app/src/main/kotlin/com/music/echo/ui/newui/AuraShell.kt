@@ -374,7 +374,9 @@ fun AuraGlobalActions(
         }
         // Cuenta / ajustes. With a signed-in avatar it is the avatar, exactly as today; otherwise the
         // render's cog. Drawn small, touched at 48 dp.
+        val unseen = rememberAuraNoticeUnseen()
         val accountLabel = stringResource(R.string.account)
+            .let { if (unseen) stringResource(R.string.notices_account_new, it) else it }
         if (accountImageUrl != null) {
             Box(
                 modifier = Modifier
@@ -398,8 +400,10 @@ fun AuraGlobalActions(
                         .size(24.dp)
                         .clip(CircleShape),
                 )
+                if (unseen) AuraNoticeDot(Modifier.offset(x = 10.dp, y = (-10).dp))
             }
         } else {
+            Box(contentAlignment = Alignment.Center) {
             AuraIconButton(
                 icon = AuraIcons.Settings,
                 contentDescription = accountLabel,
@@ -407,6 +411,8 @@ fun AuraGlobalActions(
                 size = 20.dp,
                 tint = AuraPalette.OnGroundFaint,
             )
+                if (unseen) AuraNoticeDot(Modifier.offset(x = 9.dp, y = (-9).dp))
+            }
         }
       }
     }

@@ -1,5 +1,6 @@
 package iad1tya.echo.music.releaseradar
 
+import iad1tya.echo.music.utils.NotificationTapIntents
 import java.time.LocalDate
 
 /**
@@ -39,6 +40,8 @@ object ReleaseAlerts {
         val releaseDate: LocalDate,
         val yearOnly: Boolean,
         val seen: Boolean,
+        val albumId: String = "",
+        val cover: String? = null,
     )
 
     /** Stored «epochDay:id» entries → id to the day it was announced; older than [KEEP_DAYS] or malformed ones are dropped. */
@@ -118,6 +121,29 @@ object ReleaseAlerts {
         1 -> Title(names[0], null, 0)
         2 -> Title(names[0], names[1], 0)
         else -> Title(names[0], null, names.size - 1)
+    }
+
+    /**
+     * Row 2032 (owner 2026-12-22: «que sea capaz de mandarlo a donde tiene que mandarlo»): what the notice's tap opens. One
+     * release: that release. Several of one artist: the artist. Several artists: the radar, which lists them all.
+     */
+    fun tapRoute(picked: List<Candidate>): String {
+        val oneArtist = picked.map { it.artistName.trim().lowercase() }.distinct().size == 1
+        val albums = picked.sortedByDescending { it.releaseDate }.map { it.albumId }.filter { it.isNotBlank() }.distinct()
+        val artist = picked.map { it.artistId }.firstOrNull { it.isNotBlank() }
+        val wanted = when {
+            albums.size == 1 && picked.all { it.albumId.isNotBlank() } -> NotificationTapIntents.albumRoute(albums.first())
+            !oneArtist -> null
+            artist != null -> NotificationTapIntents.artistRoute(artist)
+            else -> albums.firstOrNull()?.let(NotificationTapIntents::albumRoute)
+        }
+        return wanted?.takeIf(NotificationTapIntents::isAllowed) ?: NotificationTapIntents.ROUTE_RELEASE_RADAR
+    }
+
+    /** The cover shown with the notice: the newest release of the artist it names first, else any. */
+    fun cover(picked: List<Candidate>, firstName: String): String? {
+        val newest = picked.filter { !it.cover.isNullOrBlank() }.sortedByDescending { it.releaseDate }
+        return (newest.firstOrNull { it.artistName.trim().equals(firstName, ignoreCase = true) } ?: newest.firstOrNull())?.cover
     }
 
     /** The release titles under the title, newest first, at most [max]. */

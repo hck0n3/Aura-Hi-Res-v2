@@ -114,6 +114,7 @@ fun SettingDialoge(
     onDismissRequest: () -> Unit,
     onNavigate: (String) -> Unit,
     homeViewModel: HomeViewModel,
+    onOpenNotice: (iad1tya.echo.music.utils.AuraNotice) -> Unit = {},
 ) {
     val (innerTubeCookie, _) = rememberPreference(InnerTubeCookieKey, "")
     // Guest mode: never signed in, whatever the guest's settings hold (requests run signed out, YouTube.signedOutOnly).
@@ -178,6 +179,7 @@ fun SettingDialoge(
                     onYtmSyncChange = onYtmSyncChange,
                     onDismissRequest = onDismissRequest,
                     onNavigate = onNavigate,
+                    onOpenNotice = onOpenNotice,
                     guest = guest,
                     onGuestMode = onGuestMode,
                 )
@@ -196,6 +198,7 @@ fun SettingDialoge(
                     onYtmSyncChange = onYtmSyncChange,
                     onDismissRequest = onDismissRequest,
                     onNavigate = onNavigate,
+                    onOpenNotice = onOpenNotice,
                     tight = tight,
                     allowScroll = maxHeight < 560.dp,
                     panelStyle = true,
@@ -228,6 +231,7 @@ fun SettingDialoge(
                     onYtmSyncChange = onYtmSyncChange,
                     onDismissRequest = onDismissRequest,
                     onNavigate = onNavigate,
+                    onOpenNotice = onOpenNotice,
                     tight = tight,
                     allowScroll = maxHeight < 560.dp,
                     guest = guest,
@@ -272,6 +276,7 @@ private fun SettingDialogeBody(
     onYtmSyncChange: (Boolean) -> Unit,
     onDismissRequest: () -> Unit,
     onNavigate: (String) -> Unit,
+    onOpenNotice: (iad1tya.echo.music.utils.AuraNotice) -> Unit,
     tight: Boolean,
     allowScroll: Boolean,
     // Bottom glass panel (like the "…" menu): no centred title + close button, the handle closes it.
@@ -291,6 +296,12 @@ private fun SettingDialogeBody(
             .padding(vertical = vPad, horizontal = hPad),
         verticalArrangement = Arrangement.spacedBy(gap),
     ) {
+        iad1tya.echo.music.ui.newui.AuraNoticesSection(
+            onOpen = onOpenNotice,
+            ink = primaryColor,
+            muted = mutedColor,
+            modifier = Modifier.padding(horizontal = 8.dp),
+        )
         if (panelStyle && !isLoggedIn) {
             Text(
                 text = "Aura Hi-Res Player",
@@ -602,6 +613,7 @@ private fun SettingDialogeDialBody(
     onYtmSyncChange: (Boolean) -> Unit,
     onDismissRequest: () -> Unit,
     onNavigate: (String) -> Unit,
+    onOpenNotice: (iad1tya.echo.music.utils.AuraNotice) -> Unit,
     guest: Boolean,
     onGuestMode: () -> Unit,
 ) {
@@ -628,6 +640,13 @@ private fun SettingDialogeDialBody(
             guest = guest,
             onClose = { ActionLog.tap(ActionId.SETDLG_CLOSE); onDismissRequest() },
             onLogin = { ActionLog.tap(ActionId.SETDLG_LOGIN); onNavigate("login") },
+        )
+
+        iad1tya.echo.music.ui.newui.AuraNoticesSection(
+            onOpen = onOpenNotice,
+            ink = AuraPalette.OnGround,
+            muted = AuraPalette.OnGroundMuted,
+            modifier = Modifier.padding(start = AURA_BITCHORD_GUTTER, end = AURA_BITCHORD_GUTTER, top = 8.dp),
         )
 
         // Owner 2026-12-17 («botón de pánico»): above everything else, a plate of its own.

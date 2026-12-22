@@ -157,6 +157,16 @@ class WeeklySummaryWorker(
                 return false
             }
             NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
+            iad1tya.echo.music.utils.AuraNotices.post(
+                context,
+                iad1tya.echo.music.utils.AuraNotice(
+                    id = iad1tya.echo.music.utils.AuraNotices.ID_WEEK,
+                    kind = iad1tya.echo.music.utils.AuraNotice.Kind.WEEK,
+                    title = context.getString(R.string.weekly_summary_title),
+                    body = body,
+                    route = NotificationTapIntents.ROUTE_STATS,
+                ),
+            )
             return true
         }
 

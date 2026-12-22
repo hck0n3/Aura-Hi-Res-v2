@@ -282,6 +282,9 @@ pantalla y resetea la barra superior (`MainActivity.kt:1358-1362`, `:1503-1507`)
 
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
 |---|---|---|---|---|---|
+| **Punto dorado** en la foto o el engranaje *(NUEVO 2026-12-22, fila 2031)* | Barra superior | `ui/newui/AuraShell.kt` (`AuraNoticeDot`) | informativo | ocasional | solo con un aviso sin ver; se apaga al abrir la hoja |
+| **Cápsula de aviso** + **«Ver»** *(NUEVO, fila 2031)* | Bajo la barra superior, unos 5 s | `ui/newui/AuraNoticesUi.kt` (`AuraNoticeCapsuleHost`) | navegación | ocasional | al llegar un aviso; no en TV, bienvenida, imagen flotante ni con el reproductor abierto |
+| Grupo **«Avisos»** + **«Quitar todos»**; cada aviso se toca (abre lo que anuncia) o se desliza (se quita) *(NUEVO, fila 2031)* | Hoja de cuenta > arriba, bajo la cabecera | `ui/newui/AuraNoticesUi.kt` (`AuraNoticesSection`) | navegación | ocasional | solo con avisos; se van solos en 24 h |
 | «Aura Hi-Res Player» *(hardcoded)* | Hoja de cuenta > cabecera | `ui/screens/SettingDialoge.kt:88-96` | informativo | constante | siempre |
 | Cerrar ✕ *(contentDescription «Close», hardcoded en inglés)* | Hoja de cuenta > cabecera | `ui/screens/SettingDialoge.kt:98-108` | acción secundaria | diaria | siempre |
 | Grupo **«Cuenta»** *(hardcoded)* | Hoja de cuenta | `ui/screens/SettingDialoge.kt:115` | informativo | — | solo sin sesión |

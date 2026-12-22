@@ -170,6 +170,8 @@ class ReleaseAlertWorker(
                             releaseDate = it.releaseDate.toLocalDate(),
                             yearOnly = it.source == ReleaseRadarRetention.SOURCE_YT,
                             seen = it.seen,
+                            albumId = it.playId,
+                            cover = it.artworkUri,
                         )
                     },
                     announced.keys,
@@ -178,7 +180,7 @@ class ReleaseAlertWorker(
                 if (picked.isEmpty()) return
                 val names = ReleaseAlerts.artistNames(picked, favoriteRank(database))
                 val title = ReleaseAlerts.title(names) ?: return
-                if (!post(context, title, ReleaseAlerts.body(picked))) return
+                if (!post(context, title, ReleaseAlerts.body(picked), ReleaseAlerts.tapRoute(picked), ReleaseAlerts.cover(picked, title.first))) return
                 prefs.edit()
                     .putStringSet(ReleaseAlerts.KEY_ANNOUNCED, ReleaseAlerts.writeAnnounced(announced, picked.map { it.id }, today))
                     .putLong(ReleaseAlerts.KEY_LAST_POSTED_DAY, today.toEpochDay())
@@ -208,11 +210,18 @@ class ReleaseAlertWorker(
          * «Ya salió y está en tu Biblioteca»: one notification for what «Guardar al estrenarse» saved — one album opens that album, several
          * open the library. The entries go once posted (or once too old, [ReleaseAlerts.SAVED_KEEP_DAYS]).
          */
-        private fun announceSaved(context: Context, prefs: android.content.SharedPreferences, today: LocalDate) {
+        private suspend fun announceSaved(context: Context, prefs: android.content.SharedPreferences, today: LocalDate) {
             val stored = synchronized(SAVED_LOCK) { prefs.getStringSet(ReleaseAlerts.KEY_SAVED_PENDING, null).orEmpty() }
             if (stored.isEmpty()) return
             val saved = ReleaseAlerts.readSaved(stored, today)
-            val posted = saved.isEmpty() || postSaved(context, saved)
+            val cover = saved.firstOrNull()?.let { first ->
+                runCatching {
+                    EntryPointAccessors
+                        .fromApplication(context.applicationContext, ReleaseRadarWorker.ReleaseRadarEntryPoint::class.java)
+                        .database().album(first.albumId).first()?.album?.thumbnailUrl
+                }.getOrNull()
+            }
+            val posted = saved.isEmpty() || postSaved(context, saved, cover)
             if (!posted) return
             synchronized(SAVED_LOCK) {
                 val now = prefs.getStringSet(ReleaseAlerts.KEY_SAVED_PENDING, null).orEmpty()
@@ -221,7 +230,7 @@ class ReleaseAlertWorker(
             if (saved.isNotEmpty()) Timber.tag(TAG).i("RELEASE_SAVED posted albums=%d first=%s", saved.size, saved.first().albumId)
         }
 
-        private fun postSaved(context: Context, saved: List<ReleaseAlerts.Saved>): Boolean {
+        private fun postSaved(context: Context, saved: List<ReleaseAlerts.Saved>, cover: String?): Boolean {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                 ActivityCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
             ) {
@@ -239,9 +248,10 @@ class ReleaseAlertWorker(
             } else {
                 saved.map { it.title }.filter { it.isNotEmpty() }.take(3).joinToString(" · ")
             }
+            val route = if (one != null) NotificationTapIntents.albumRoute(one.albumId) else NotificationTapIntents.ROUTE_LIBRARY
             val pending = NotificationTapIntents.open(
                 context = context,
-                route = if (one != null) NotificationTapIntents.albumRoute(one.albumId) else NotificationTapIntents.ROUTE_LIBRARY,
+                route = route,
                 requestCode = SAVED_NOTIFICATION_ID,
             )
             val builder = NotificationCompat.Builder(context, CHANNEL_ID)
@@ -252,6 +262,17 @@ class ReleaseAlertWorker(
                 .setTimeoutAfter(iad1tya.echo.music.utils.TemporaryNotices.LIFETIME_MS)
             if (body.isNotEmpty()) builder.setContentText(body).setStyle(NotificationCompat.BigTextStyle().bigText(body))
             NotificationManagerCompat.from(context).notify(SAVED_NOTIFICATION_ID, builder.build())
+            iad1tya.echo.music.utils.AuraNotices.post(
+                context,
+                iad1tya.echo.music.utils.AuraNotice(
+                    id = "saved:${saved.first().albumId}",
+                    kind = iad1tya.echo.music.utils.AuraNotice.Kind.SAVED,
+                    title = title,
+                    body = body,
+                    route = route,
+                    image = cover,
+                ),
+            )
             return true
         }
 
@@ -281,7 +302,7 @@ class ReleaseAlertWorker(
             out
         }.getOrDefault(emptyMap())
 
-        private fun post(context: Context, title: ReleaseAlerts.Title, body: String): Boolean {
+        private fun post(context: Context, title: ReleaseAlerts.Title, body: String, route: String, cover: String?): Boolean {
             val nm = context.getSystemService(NotificationManager::class.java)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 nm.createNotificationChannel(
@@ -297,10 +318,10 @@ class ReleaseAlertWorker(
                 title.more > 0 -> context.getString(R.string.release_alert_title_more, title.first, title.more)
                 else -> context.getString(R.string.release_alert_title_one, title.first)
             }
-            // Row 230: the tap opens the radar, the releases this notification names.
+            // Row 230: the tap opens what this notification names ([ReleaseAlerts.tapRoute]).
             val pending = NotificationTapIntents.open(
                 context = context,
-                route = NotificationTapIntents.ROUTE_RELEASE_RADAR,
+                route = route,
                 requestCode = NOTIFICATION_ID,
             )
             val builder = NotificationCompat.Builder(context, CHANNEL_ID)
@@ -316,6 +337,17 @@ class ReleaseAlertWorker(
                 return false
             }
             NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, builder.build())
+            iad1tya.echo.music.utils.AuraNotices.post(
+                context,
+                iad1tya.echo.music.utils.AuraNotice(
+                    id = "release:${LocalDate.now().toEpochDay()}",
+                    kind = iad1tya.echo.music.utils.AuraNotice.Kind.RELEASE,
+                    title = text,
+                    body = body,
+                    route = route,
+                    image = cover,
+                ),
+            )
             return true
         }
 

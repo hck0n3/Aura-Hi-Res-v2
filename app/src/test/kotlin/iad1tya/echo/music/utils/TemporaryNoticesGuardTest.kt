@@ -52,7 +52,7 @@ class TemporaryNoticesGuardTest {
         // A running import never loses its notice when Aura opens.
         val import = main("spotifyimport/SpotifyImportManager.kt")
         assertTrue(import.substringAfter("private fun showOngoing(").substringBefore("\n    }").contains("notify(NOTIF_ID, n)"))
-        listOf("showComplete(", "showFailed(").forEach { assertTrue(it, import.substringAfter("private fun $it").substringBefore("\n    }").contains("notifyResult(n)")) }
+        listOf("showComplete(", "showFailed(").forEach { assertTrue(it, import.substringAfter("private fun $it").substringBefore("\n    }").contains("notifyResult(n, context.getString(R.string.spotify_import_")) }
         assertEquals(24 * 60 * 60 * 1000L, TemporaryNotices.LIFETIME_MS)
     }
 

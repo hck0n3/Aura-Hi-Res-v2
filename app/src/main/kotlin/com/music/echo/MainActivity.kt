@@ -357,6 +357,12 @@ class MainActivity : ComponentActivity() {
 
     private lateinit var navController: NavHostController
     private var pendingIntent: Intent? = null
+
+    /** Row 2032: the screen a tapped notice opens, kept until the navigation graph exists (a cold start). */
+    private val noticeRoute = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+
+    /** Row 2032: taps on «Actualización disponible»; each one looks for the update again and shows its card. */
+    private val updateTaps = kotlinx.coroutines.flow.MutableStateFlow(0)
     // Registry row 804 (owner decision H9): the room code of an opened invite link, waiting for «Unirme».
     private var pendingListenInvite by mutableStateOf<String?>(null)
     // Registry row 836: the normalized code of an opened pairing link (echomusic://pair), waiting for «Unirme».
@@ -449,6 +455,7 @@ class MainActivity : ComponentActivity() {
         // On any tab: a network that arrived without validation while the app was off screen (or before it started) is asked.
         iad1tya.echo.music.utils.NetworkState.checkInternet()
         iad1tya.echo.music.utils.TemporaryNotices.clearOnOpen(this)
+        lifecycleScope.launch(Dispatchers.IO) { iad1tya.echo.music.utils.AuraNotices.refresh(applicationContext) }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -2132,6 +2139,34 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                // Row 2032 (owner 2026-12-22): a tapped notice always lands where it says. It waits for the graph (navigating
+                // before it exists throws and the tap was lost), and the open player and the account menu step aside: the
+                // screen used to open underneath them.
+                LaunchedEffect(Unit) {
+                    noticeRoute.collect { target ->
+                        if (target == null) return@collect
+                        navController.currentBackStackEntryFlow.first()
+                        showSettingDialoge = false
+                        if (!playerBottomSheetState.isCollapsed && !playerBottomSheetState.isDismissed) {
+                            playerBottomSheetState.collapseAfterNavigate()
+                        }
+                        runCatching { navController.navigateToReentryTarget(target) }
+                        noticeRoute.compareAndSet(target, null)
+                    }
+                }
+                val openNotice: (iad1tya.echo.music.utils.AuraNotice) -> Unit = { notice ->
+                    showSettingDialoge = false
+                    iad1tya.echo.music.utils.AuraNotices.remove(this@MainActivity, notice.id)
+                    if (notice.id == iad1tya.echo.music.utils.AuraNotices.ID_UPDATE &&
+                        iad1tya.echo.music.echomusic.updater.UpdateSessionInstaller.canInstallInPlace(this@MainActivity)
+                    ) {
+                        updateTaps.value += 1
+                    } else if (iad1tya.echo.music.utils.NotificationTapIntents.isAllowed(notice.route)) {
+                        noticeRoute.value =
+                            if (notice.route == iad1tya.echo.music.utils.NotificationTapIntents.ROUTE_RELEASE_RADAR) Screens.Novedades.route else notice.route
+                    }
+                }
+
                 // ONE-SHOT at startup only: if the YouTube Music login (which cold-restarts the app) set
                 // this flag in the PREVIOUS process, return now to the sync selection. Reading it
                 // reactively also fired the instant the user tapped "Iniciar sesión" — yanking them off
@@ -2152,7 +2187,14 @@ class MainActivity : ComponentActivity() {
 
                 // When a newer release is on GitHub: notify (once per tag) and offer it in the floating update card (owner
                 // 2026-12-14: it no longer opens the update screen by itself). Skipped while welcome/changelog is due this launch.
-                LaunchedEffect(Unit) {
+                val updateTap by updateTaps.collectAsState()
+                LaunchedEffect(updateTap) {
+                    val tapped = updateTap > 0
+                    if (tapped) {
+                        // Row 2032: a tap asks for the card now, even if it was postponed; it is never drawn over the open player.
+                        context.dataStore.edit { it.remove(iad1tya.echo.music.constants.UpdatePostponedTagKey) }
+                        if (playerBottomSheetState.isExpanded) playerBottomSheetState.collapseSoft()
+                    }
                     // Offline and first: an update flag / notification left from a release that is now INSTALLED must not
                     // keep announcing it (owner 2026-10-19: «de la nada dice que tiene actualizaciones disponibles»).
                     kotlinx.coroutines.withContext(Dispatchers.IO) {
@@ -2161,8 +2203,8 @@ class MainActivity : ComponentActivity() {
                         runCatching { iad1tya.echo.music.echomusic.updater.cleanInstalledUpdates(this@MainActivity) }
                     }
                     if (welcomeWillShow || showWelcomeDialog) return@LaunchedEffect
-                    if (!getAutoUpdateCheckSetting(this@MainActivity)) return@LaunchedEffect
-                    kotlinx.coroutines.delay(2200)
+                    if (!tapped && !getAutoUpdateCheckSetting(this@MainActivity)) return@LaunchedEffect
+                    if (!tapped) kotlinx.coroutines.delay(2200)
                     val deferred = kotlinx.coroutines.CompletableDeferred<Pair<Boolean, String>>()
                     var checkFailed = false
                     var offer: iad1tya.echo.music.echomusic.updater.UpdateOffer? = null
@@ -2183,7 +2225,10 @@ class MainActivity : ComponentActivity() {
                                 getSystemService(android.app.NotificationManager::class.java)
                                     .cancel(iad1tya.echo.music.echomusic.updater.UPDATE_NOTIFICATION_ID)
                             }
+                            iad1tya.echo.music.utils.AuraNotices.remove(this@MainActivity, iad1tya.echo.music.utils.AuraNotices.ID_UPDATE)
                         }
+                        // Row 2032: nothing to offer (or no network): the tap still lands on the update screen, which says why.
+                        if (tapped) noticeRoute.value = iad1tya.echo.music.utils.NotificationTapIntents.ROUTE_UPDATE
                         return@LaunchedEffect
                     }
                     saveUpdateAvailableState(this@MainActivity, true, tag)
@@ -2237,6 +2282,18 @@ class MainActivity : ComponentActivity() {
                                 androidx.core.app.NotificationManagerCompat.from(this@MainActivity)
                                     .notify(2003, notification)
                             }
+                            // The floating card tells it when Aura opens: no capsule on top of it.
+                            iad1tya.echo.music.utils.AuraNotices.post(
+                                this@MainActivity,
+                                iad1tya.echo.music.utils.AuraNotice(
+                                    id = iad1tya.echo.music.utils.AuraNotices.ID_UPDATE,
+                                    kind = iad1tya.echo.music.utils.AuraNotice.Kind.UPDATE,
+                                    title = "Actualización disponible",
+                                    body = "Aura Hi-Res Player $tag",
+                                    route = iad1tya.echo.music.utils.NotificationTapIntents.ROUTE_UPDATE,
+                                    announced = true,
+                                ),
+                            )
                             context.dataStore.edit {
                                 it[iad1tya.echo.music.constants.LastUpdateNotifiedTagKey] = tag
                             }
@@ -3222,6 +3279,21 @@ class MainActivity : ComponentActivity() {
                         modifier = Modifier.align(Alignment.BottomCenter).then(underFullScreenPage),
                     )
 
+                    // Row 2031 (owner 2026-12-22): a new notice's capsule, for a few seconds under the photo. Over the page only:
+                    // beside the open right pane it keeps to the page's side, and it waits while the player covers the screen.
+                    val capsuleBesidePane = splitActive && playerBottomSheetState.isExpanded
+                    iad1tya.echo.music.ui.newui.AuraNoticeCapsuleHost(
+                        shown = !welcomeWillShow && !showWelcomeDialog && !inPipMode && !inOnboarding && !tvShell &&
+                            !showSettingDialoge && (capsuleBesidePane || !playerBottomSheetState.isExpanded) &&
+                            currentRoute != "ambient_mode" && currentRoute != "login" && currentRoute != "spotify_login" &&
+                            currentRoute?.startsWith("wrapped/") != true,
+                        onOpen = openNotice,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .then(if (capsuleBesidePane) Modifier.width(windowMaxWidth - widePaneWidth) else Modifier.fillMaxWidth())
+                            .then(underFullScreenPage),
+                    )
+
                     // Row 1024: a menu or page opened from the expanded player, or from Buscar, keeps today's type.
                     iad1tya.echo.music.ui.newui.AuraKeepTodayFace(keep = playerBottomSheetState.isExpanded || inAuraSearchRoute) {
                     BottomSheetPage(
@@ -3333,7 +3405,8 @@ class MainActivity : ComponentActivity() {
                                 if (topLevel) navController.navigateAsTab(route)
                                 else navController.navigate(route)
                             },
-                            homeViewModel = homeViewModel
+                            homeViewModel = homeViewModel,
+                            onOpenNotice = openNotice,
                         )
                     }
 
@@ -3619,11 +3692,12 @@ class MainActivity : ComponentActivity() {
             intent.removeExtra(EXTRA_OPEN_UPDATE)
             intent.removeExtra(EXTRA_UPDATE_TAG)
             if (!iad1tya.echo.music.echomusic.updater.UpdateSessionInstaller.canInstallInPlace(this)) {
-                runCatching {
-                    navController.navigate("settings/update") {
-                        launchSingleTop = true
-                    }
-                }
+                noticeRoute.value = iad1tya.echo.music.utils.NotificationTapIntents.ROUTE_UPDATE
+            } else {
+                updateTaps.value += 1
+            }
+            lifecycleScope.launch(Dispatchers.IO) {
+                iad1tya.echo.music.utils.AuraNotices.remove(applicationContext, iad1tya.echo.music.utils.AuraNotices.ID_UPDATE)
             }
             return
         }
@@ -3641,7 +3715,8 @@ class MainActivity : ComponentActivity() {
             }
             // Owner 2026-12-21: the release notice opens the Novedades tab (radar, «Próximamente», the radar list), not the old list.
             val target = if (route == iad1tya.echo.music.utils.NotificationTapIntents.ROUTE_RELEASE_RADAR) Screens.Novedades.route else route
-            runCatching { navController.navigateToReentryTarget(target) }
+            noticeRoute.value = target
+            lifecycleScope.launch(Dispatchers.IO) { iad1tya.echo.music.utils.AuraNotices.removeByRoute(applicationContext, route) }
             return
         }
 

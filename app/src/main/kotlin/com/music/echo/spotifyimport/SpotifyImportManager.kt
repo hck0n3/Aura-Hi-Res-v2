@@ -144,8 +144,18 @@ class SpotifyImportManager @Inject constructor(
     }
 
     /** Row 2030: the result has its own id, so opening Aura can take it out without touching an import that is running. */
-    private fun notifyResult(n: Notification) {
+    private fun notifyResult(n: Notification, title: String, text: String) {
         cancelNotification()
+        iad1tya.echo.music.utils.AuraNotices.post(
+            context,
+            iad1tya.echo.music.utils.AuraNotice(
+                id = iad1tya.echo.music.utils.AuraNotices.ID_IMPORT,
+                kind = iad1tya.echo.music.utils.AuraNotice.Kind.IMPORT,
+                title = title,
+                body = text,
+                route = iad1tya.echo.music.utils.NotificationTapIntents.ROUTE_SPOTIFY_IMPORT,
+            ),
+        )
         notify(iad1tya.echo.music.utils.TemporaryNotices.IMPORT_RESULT_ID, n)
     }
 
@@ -171,7 +181,7 @@ class SpotifyImportManager @Inject constructor(
             .setAutoCancel(true)
             .setTimeoutAfter(iad1tya.echo.music.utils.TemporaryNotices.LIFETIME_MS)
             .build()
-        notifyResult(n)
+        notifyResult(n, context.getString(R.string.spotify_import_done_title), text)
     }
 
     private fun showFailed() {
@@ -181,7 +191,7 @@ class SpotifyImportManager @Inject constructor(
             .setAutoCancel(true)
             .setTimeoutAfter(iad1tya.echo.music.utils.TemporaryNotices.LIFETIME_MS)
             .build()
-        notifyResult(n)
+        notifyResult(n, context.getString(R.string.spotify_import_failed_title), "")
     }
 
     private fun cancelNotification() {

@@ -78,6 +78,7 @@ class YtmSyncWorker(
             .setContentTitle(ctx.getString(R.string.sync_notification_title))
             .setContentText(ctx.getString(R.string.sync_notification_text))
             .setProgress(0, 0, true)
+            .setContentIntent(NotificationTapIntents.open(ctx, NotificationTapIntents.ROUTE_LIBRARY, SYNC_NOTIFICATION_ID))
             .setOngoing(true)
             .setSilent(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
