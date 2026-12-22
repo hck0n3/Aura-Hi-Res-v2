@@ -28,8 +28,6 @@ class PremiumRedesignGuardTest {
         assertTrue(screen.contains("CompositionLocalProvider(LocalAuraSearchSolid provides (rememberAuraNewHomeScale() != null), content = content)"))
         val hosts = main("ui/newui/NewUiHosts.kt")
         assertEquals(2, Regex("AuraSearchSolidScope \\{").findAll(hosts).count())
-        // The player's quick search keeps its glass: it is drawn from the player sheet, outside Buscar's hosts.
-        assertFalse(main("ui/newui/AuraPlayerQuickSearch.kt").contains("AuraSearchSolidScope"))
         // The wide detail card, the history rows, the suggestions' slab and the recent searches follow it.
         assertTrue(main("ui/newui/AuraSearchWide.kt").contains("if (LocalAuraSearchSolid.current) {\n                    // Owner 2026-12-12"))
         val suggestions = main("ui/newui/AuraSearchSuggestions.kt")
@@ -37,6 +35,25 @@ class PremiumRedesignGuardTest {
         assertTrue(suggestions.contains("Modifier.auraSearchSolidSegment(first = first, last = last,"))
         val chip = suggestions.substringAfter("private fun AuraRecentSearchChip(").substringBefore("\n}\n")
         assertTrue(chip.contains("val crystal = auraBitChordGlass() && !searchSolid"))
+    }
+
+    @Test
+    fun `row 1995 the player's quick search is solid like Buscar in the new design only`() {
+        val host = main("ui/component/BottomSheetPage.kt").substringAfter("private fun AuraSpotlightHost(")
+        assertTrue(host.contains("val solid = iad1tya.echo.music.ui.newui.rememberAuraNewHomeScale() != null"))
+        assertTrue("the content follows the window", host.contains("LocalAuraSearchSolid provides solid,"))
+        assertTrue("an opaque ground, not the translucent plate", host.contains("if (solid) {\n                                    Modifier.auraPlayerGroundFill(smooth = false)"))
+        assertTrue("no blur of the player behind it", host.contains(".then(if (solid) Modifier else Modifier.floatingWindowGlass(hazeState))"))
+        assertTrue("the field too", main("ui/newui/AuraPlayerQuickSearch.kt").contains("solid = LocalAuraSearchSolid.current,"))
+    }
+
+    @Test
+    fun `row 1995 copy-to-field is a whole arrow, never a turned chevron`() {
+        for (file in listOf("ui/newui/AuraSearchSuggestions.kt", "ui/newui/AuraLiveSearch.kt")) {
+            val s = main(file)
+            assertTrue(file, s.contains(Regex("icon = AuraIcons\\.ArrowUpLeft,\\s+contentDescription = stringResource\\(R\\.string\\.search_use_suggestion\\),")))
+            assertFalse(file, s.contains("rotationZ = -135f"))
+        }
     }
 
     @Test

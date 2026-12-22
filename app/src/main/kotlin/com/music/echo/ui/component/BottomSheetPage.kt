@@ -51,6 +51,7 @@ import iad1tya.echo.music.ui.newui.LocalAuraSpotlightSheet
 import iad1tya.echo.music.ui.newui.LocalOverlayHazeState
 import iad1tya.echo.music.ui.newui.auraFloatingContainerColor
 import iad1tya.echo.music.ui.newui.auraFloatingContentColor
+import iad1tya.echo.music.ui.newui.auraPlayerGroundFill
 import iad1tya.echo.music.ui.newui.auraFloatingScrimColor
 import iad1tya.echo.music.ui.newui.rememberAuraPanelSkin
 import iad1tya.echo.music.ui.newui.floatingWindowGlass
@@ -372,6 +373,9 @@ private fun AuraSpotlightHost(
     // Phone: the 72 % cap keeps Configuration's height, as it always had (row 874); the wide card reads the window itself.
     val window = iad1tya.echo.music.ui.newui.auraWindowInfo()
     val screenHeightDp = window.configHeightDp
+    // Row 1995 (owner 2026-12-22, «el estilo cristal que tienen no me gusta, me gusta más como estaba antes»): with the new
+    // design this window and what it holds are solid, as Buscar (row 1072): the player's own ground, no blur of the cover.
+    val solid = iad1tya.echo.music.ui.newui.rememberAuraNewHomeScale() != null
     androidx.compose.animation.AnimatedVisibility(
         visible = visible,
         enter = fadeIn(animationSpec = tween(160)),
@@ -426,15 +430,22 @@ private fun AuraSpotlightHost(
                             .fillMaxWidth()
                             // Clip ANTES del cristal (un recorte interior deja esquinas cuadradas bajo el efecto).
                             .clip(AuraShapes.Card)
-                            .background(AuraPalette.FloatingWindowPlate)
+                            .then(
+                                if (solid) {
+                                    Modifier.auraPlayerGroundFill(smooth = false)
+                                } else {
+                                    Modifier.background(AuraPalette.FloatingWindowPlate)
+                                },
+                            )
                             .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Card)
-                            .floatingWindowGlass(hazeState)
+                            .then(if (solid) Modifier else Modifier.floatingWindowGlass(hazeState))
                             // Un toque en el panel no debe llegar al cierre del fondo.
                             .pointerInput(Unit) { detectTapGestures { } },
                     ) {
                         CompositionLocalProvider(
                             LocalAuraFloatingChrome provides true,
                             LocalAuraSpotlightSheet provides true,
+                            iad1tya.echo.music.ui.newui.LocalAuraSearchSolid provides solid,
                         ) {
                             Column(
                                 modifier = Modifier

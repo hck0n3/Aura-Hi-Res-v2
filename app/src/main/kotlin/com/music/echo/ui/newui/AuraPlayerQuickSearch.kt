@@ -331,6 +331,7 @@ fun AuraPlayerQuickSearchContent(
             offlineMode = offlineMode,
             sourceIsLocal = effectiveSource == SearchSource.LOCAL,
             onToggleSource = { searchSource = searchSource.toggle() },
+            solid = LocalAuraSearchSolid.current,
         )
 
         when (effectiveSource) {
@@ -887,8 +888,8 @@ private fun PlayerOnlineSummaryResults(
 }
 
 /**
- * Fila 501 — la misma losa de cristal del historial de Buscar ([AuraQueryRow]) dentro de la búsqueda rápida del reproductor
- * (dueño 2026-10-21: «me faltó esta»). Mismos gestos: tocar busca, ✕ borra del historial, ↖ copia al campo.
+ * Fila 501 — la misma losa del historial de Buscar ([AuraQueryRow]; sólida con el diseño nuevo, fila 1995) dentro de la
+ * búsqueda rápida del reproductor (dueño 2026-10-21: «me faltó esta»). Mismos gestos: tocar busca, ✕ borra del historial, ↖ copia al campo.
  */
 @Composable
 private fun AuraPlayerQueryRow(
