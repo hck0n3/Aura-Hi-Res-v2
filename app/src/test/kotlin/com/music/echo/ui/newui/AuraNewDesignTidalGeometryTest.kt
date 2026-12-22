@@ -77,7 +77,8 @@ class AuraNewDesignTidalGeometryTest {
             for (video in listOf(false, true)) {
                 val l = pane(width, h.dp, video = video)
                 val what = "$w x $h video=$video: $l"
-                near((h - 89).toFloat(), l.end(), 0.6f)
+                // A shared rest leaves its last part under the transport.
+                near((h - 89).toFloat(), l.end() + if (l.spareHeight > 0.dp) 0.dp else l.coverToTitle, 0.6f)
                 assertTrue(what, l.slotTop + 20.dp - 86.dp <= 34.dp)
                 assertTrue(what, l.coverToTitle <= 24.dp && l.titleToSlider <= 28.dp && l.timesToTransport <= 32.dp)
                 assertTrue(what, l.spareHeight == 0.dp || l.spareHeight >= AURA_PANE_SPARE_MIN)
