@@ -1,5 +1,6 @@
 package iad1tya.echo.music.playback
 
+import iad1tya.echo.music.db.entities.PlaylistEntity
 import kotlin.random.Random
 
 /**
@@ -180,8 +181,33 @@ object SmartMixWeave {
         return base + suggestionIdsInQueue.toHashSet().count { it in inList }
     }
 
-    /** The own playlist a queue's shuffle context names (`PL:<local id>`, [ShuffleContexts.playlist]); null for any other. */
+    /**
+     * Row 2072: the songs related to several of the list's own ([lanes], one per song) as one list, a song from each lane in
+     * turn; each id once, and past [perArtist] songs of one artist the rest of that artist's go to the end.
+     */
+    fun <T> blend(lanes: List<List<T>>, id: (T) -> String, artistOf: (T) -> String?, perArtist: Int = 2): List<T> {
+        val seen = HashSet<String>()
+        val count = HashMap<String, Int>()
+        val head = ArrayList<T>()
+        val tail = ArrayList<T>()
+        for (row in 0 until (lanes.maxOfOrNull { it.size } ?: 0)) {
+            for (lane in lanes) {
+                val song = lane.getOrNull(row) ?: continue
+                if (!seen.add(id(song))) continue
+                val artist = artistOf(song)?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+                val n = artist?.let { count.merge(it, 1, Int::plus) } ?: 0
+                if (n > perArtist) tail += song else head += song
+            }
+        }
+        return head + tail
+    }
+
+    /**
+     * The list a queue's shuffle context names: an own playlist (`PL:<local id>`, [ShuffleContexts.playlist]) or, row 2072,
+     * «Me gusta» ([PlaylistEntity.LIKED_PLAYLIST_ID]); null for any other.
+     */
     fun sourcePlaylistId(contextId: String?): String? {
+        if (contextId == ShuffleContexts.LIKED) return PlaylistEntity.LIKED_PLAYLIST_ID
         val prefix = ShuffleContexts.playlist("")
         return contextId?.takeIf { it.startsWith(prefix) }?.removePrefix(prefix)?.takeIf { it.isNotBlank() }
     }

@@ -23,10 +23,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.Timeline
+import dagger.hilt.android.EntryPointAccessors
 import iad1tya.echo.music.LocalDatabase
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
 import iad1tya.echo.music.db.MusicDatabase
+import iad1tya.echo.music.db.entities.PlaylistEntity
 import iad1tya.echo.music.models.MediaMetadata
 import iad1tya.echo.music.playback.SmartMix
 import iad1tya.echo.music.playback.SmartMixWeave
@@ -34,13 +36,15 @@ import iad1tya.echo.music.ui.tv.TvCircleButton
 import iad1tya.echo.music.ui.tv.TvPillButton
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
+import iad1tya.echo.music.utils.YtmSyncWorker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * The own list a smart mix came from, with the ids it holds now — known only while the live queue still has a suggestion
+ * The own list (or, row 2072, «Me gusta») a smart mix came from, with the ids it holds now — known only while the live queue still has a suggestion
  * and its context is that list's `PL:` (a flagged song carried into another queue gets no mark and no «+»).
  */
 @Immutable
@@ -63,6 +67,7 @@ internal class SmartMixSource(
 internal fun rememberSmartMixSource(queueWindows: List<Timeline.Window>): SmartMixSource? {
     val playerConnection = LocalPlayerConnection.current ?: return null
     val database = LocalDatabase.current
+    val likedName = stringResource(R.string.liked)
     val playlistId = remember(queueWindows) {
         if (queueWindows.any { SmartMix.isSuggestion(it.mediaItem) }) {
             SmartMixWeave.sourcePlaylistId(playerConnection.shuffleContextId)
@@ -73,6 +78,10 @@ internal fun rememberSmartMixSource(queueWindows: List<Timeline.Window>): SmartM
     val source by produceState<SmartMixSource?>(null, playlistId) {
         value = null
         val id = playlistId ?: return@produceState
+        if (id == PlaylistEntity.LIKED_PLAYLIST_ID) {
+            database.likedSongIds().distinctUntilChanged().collect { ids -> value = SmartMixSource(id, likedName, ids.toHashSet()) }
+            return@produceState
+        }
         val entity = withContext(Dispatchers.IO) { database.getPlaylistById(id)?.playlist } ?: return@produceState
         val canAdd = entity.isEditable || entity.id == iad1tya.echo.music.releaseradar.RadarPlaylist.PLAYLIST_ID
         database.playlistSongIdsFlow(id).collect { ids -> value = SmartMixSource(id, entity.name, ids.toHashSet(), canAdd) }
@@ -89,7 +98,15 @@ internal fun addSmartMixSuggestion(
     meta: MediaMetadata,
 ) {
     scope.launch {
-        if (SmartMix.addToSourcePlaylist(database, source.playlistId, meta)) {
+        val added = if (source.playlistId == PlaylistEntity.LIKED_PLAYLIST_ID) {
+            val syncUtils = EntryPointAccessors
+                .fromApplication(context.applicationContext, YtmSyncWorker.YtmSyncEntryPoint::class.java)
+                .syncUtils()
+            SmartMix.likeSuggestion(database, syncUtils, meta)
+        } else {
+            SmartMix.addToSourcePlaylist(database, source.playlistId, meta)
+        }
+        if (added) {
             Toast.makeText(context, context.getString(R.string.smart_mix_added, source.name), Toast.LENGTH_SHORT).show()
         }
     }

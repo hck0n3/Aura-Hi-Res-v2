@@ -184,6 +184,21 @@ class SmartMixWeaveTest {
         assertEquals(null, SmartMixWeave.sourcePlaylistId(null))
     }
 
+    /** Registry row 2072: «Me gusta» is a source too, and no other automatic list is. */
+    @Test
+    fun `the liked songs are a source of their own`() {
+        assertEquals("LP_LIKED", SmartMixWeave.sourcePlaylistId("AP:liked"))
+        for (other in listOf("AP:downloaded", "AP:cached", "AP:taste-mix", "AP:liked2")) assertEquals(other, null, SmartMixWeave.sourcePlaylistId(other))
+    }
+
+    @Test
+    fun `the related songs are taken one lane at a time, once each, and no artist fills the head`() {
+        val artist = mapOf("a" to "X", "b" to "x ", "c" to "X", "d" to "Y", "e" to null, "f" to null, "g" to null)
+        val out = SmartMixWeave.blend(listOf(listOf("a", "b", "c"), listOf("d", "a", "e"), listOf("f", "g")), { it }, { artist[it] })
+        assertEquals(listOf("a", "d", "f", "b", "g", "e", "c"), out)
+        assertEquals(emptyList<String>(), SmartMixWeave.blend(emptyList<List<String>>(), { it }, { null }))
+    }
+
     /** Registry row 2070: the tempo pass moves only measured own songs, a few places, and never a suggestion. */
     @Test
     fun `the tempo pass smooths the own songs and leaves every suggestion in its place`() {

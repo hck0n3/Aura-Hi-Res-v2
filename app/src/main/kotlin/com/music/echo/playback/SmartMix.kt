@@ -7,6 +7,7 @@ import iad1tya.echo.music.extensions.metadata
 import iad1tya.echo.music.models.MediaMetadata
 import iad1tya.echo.music.playback.queues.ListQueue
 import iad1tya.echo.music.utils.RemotePlaylistEdits
+import iad1tya.echo.music.utils.SyncUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
@@ -31,6 +32,17 @@ object SmartMix {
             title = title,
             items = items,
             contextId = ShuffleContexts.playlist(playlistId),
+            startShuffled = false,
+            playsInOwnOrder = true,
+            sourceItems = listItems,
+        )
+
+    /** Row 2072: the same queue for «Me gusta», in its own shuffle memory. */
+    fun likedQueue(title: String?, items: List<MediaItem>, listItems: List<MediaItem>): ListQueue =
+        ListQueue(
+            title = title,
+            items = items,
+            contextId = ShuffleContexts.LIKED,
             startShuffled = false,
             playsInOwnOrder = true,
             sourceItems = listItems,
@@ -94,6 +106,23 @@ object SmartMix {
         }
 
     private val addLock = Mutex()
+
+    /**
+     * Row 2072: the «+» of a suggestion of the «Me gusta» mix likes the song, by the same road as every other like (the
+     * account, the download rule and the other devices). False when it is liked already.
+     */
+    suspend fun likeSuggestion(database: MusicDatabase, syncUtils: SyncUtils, song: MediaMetadata): Boolean =
+        addLock.withLock {
+            withContext(Dispatchers.IO) {
+                database.insert(song)
+                val stored = database.getSongByIdBlocking(song.id)?.song ?: return@withContext false
+                if (stored.liked) return@withContext false
+                val liked = stored.toggleLike().let { if (song.isVideoSong && !it.isVideo) it.copy(isVideo = true) else it }
+                database.update(liked)
+                syncUtils.likeSong(liked)
+                true
+            }
+        }
 
     private suspend fun addToSourcePlaylistLocked(database: MusicDatabase, playlistId: String, song: MediaMetadata): Boolean =
         withContext(Dispatchers.IO) {

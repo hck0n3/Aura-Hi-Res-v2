@@ -1266,6 +1266,8 @@
     <string name="smart_mix_started">Smart mix: your list shuffled with new songs that fit it. Suggestions are marked in the queue.</string>
     <string name="smart_mix_all_heard">Smart mix: you have heard the whole playlist, so new songs that fit it are playing. They are marked in the queue.</string>
     <!-- Owner 2026-12-16, design B: the first tap on «Shuffle» compares the two modes once (registry 1391). -->
+    <string name="smart_mix_started_short">Smart mix: the new songs are marked in the queue.</string>
+    <string name="smart_mix_all_heard_short">You have heard them all: new songs that fit are playing.</string>
     <string name="smart_mix_intro_title">What changes from shuffle?</string>
     <plurals name="smart_mix_intro_shuffle">
         <item quantity="one">Only your %d song, in random order.</item>

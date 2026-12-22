@@ -366,24 +366,9 @@ constructor(
         // Row 996: the screen's list may not have loaded yet when the first pass runs — read it from the DB then.
         playlistSongs.value.ifEmpty { database.playlistSongs(playlistId).first() }.map { ps -> fitEntry(ps.song) }
 
-    /** A song as [iad1tya.echo.music.reco.SuggestionFit] reads it, with its year when it is known and trustworthy (owner 2026-12-16). */
-    private fun fitEntry(song: Song) = iad1tya.echo.music.reco.SuggestionFit.Entry(
-        song.song.title,
-        song.artists.map { it.name },
-        song.album?.title,
-        year = iad1tya.echo.music.reco.SuggestionFit.trustedYear(
-            song.album?.title,
-            // Review 2026-12-16: never the song's own year field, which for a YouTube song may be its upload year.
-            song.album?.year ?: iad1tya.echo.music.playlistimport.MusicRequestEraYears.yearOf(song.id, song.album?.id, song.album?.title),
-        ),
-    )
+    private fun fitEntry(song: Song) = songFitEntry(song)
 
-    private fun fitEntry(item: SongItem) = iad1tya.echo.music.reco.SuggestionFit.Entry(
-        item.title,
-        item.artists.map { it.name },
-        item.album?.name,
-        year = iad1tya.echo.music.reco.SuggestionFit.trustedYear(item.album?.name, iad1tya.echo.music.playlistimport.MusicRequestEraYears.yearOf(item)),
-    )
+    private fun fitEntry(item: SongItem) = songFitEntry(item)
 
     /**
      * Owner 2026-12-16 («Mejorar lista … inteligente: género, años, artistas, idioma, religión»): what the smart queue knows of the
@@ -1198,7 +1183,7 @@ constructor(
                 val items = if (allHeard) {
                     suggestions
                 } else {
-                    val tempos = measuredTempos()
+                    val tempos = measuredTempos(context)
                     // Row 2070: then neighbours of close tempo, among the own songs «Transición DJ» already measured.
                     iad1tya.echo.music.playback.SmartMixWeave.smoothTempo(
                         iad1tya.echo.music.playback.SmartMixWeave.weave(own.map { it.song.toMediaItem() }, suggestions),
@@ -1212,17 +1197,6 @@ constructor(
             }
         }
     }
-
-    /** The tempos «Transición DJ» has measured, by song id. Empty when it never ran: the mix then keeps its order. */
-    private fun measuredTempos(): Map<String, Double> = runCatching {
-        val file = iad1tya.echo.music.utils.GuestProfile.dir(context.filesDir)
-            .resolve(iad1tya.echo.music.playback.DjTrackFactsStore.FILE_NAME)
-        val out = HashMap<String, Double>()
-        for ((id, f) in iad1tya.echo.music.playback.DjTrackFactsStore.read(file)) {
-            iad1tya.echo.music.playback.QueueEnergy.tempoOf(f.bpmA, f.bpmZ)?.let { out[id] = it }
-        }
-        out
-    }.getOrDefault(emptyMap())
 
     private val _smartMixBuilding = MutableStateFlow(false)
 

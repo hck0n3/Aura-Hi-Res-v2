@@ -7941,3 +7941,10 @@ que tú creas que haga falta». Sustituye a la lista única de canciones (`AuraC
   que no estén ya en sus secciones. Sin nada en la nube, la página queda como estaba. El botón «Tu biblioteca» de la TV, igual.
 - **«Ir al artista»** desde una canción, un álbum o la pestaña Artistas de la nube: abre el artista en streaming. Si no existe con ese
   nombre o no hay conexión, su página de la biblioteca.
+
+## Anexo 2026-12-22 (fila 2072): «Mezcla inteligente» en «Me gusta» — se añade, no se quita nada
+
+- **«Me gusta» ▸ «Aleatorio»** (móvil, tableta, plegable y «Gestionar» en la TV): abre «Aleatorio» / «Mezcla inteligente», como en una lista
+  tuya; la primera vez, la hoja «¿Qué cambia frente al aleatorio?». Después, la misma pregunta de vuelta. Las demás colecciones barajan directamente.
+- **Canción sugerida**: su marca, su motivo, «Quitar sugerencia» y «Añadir a Canciones que me gustan», que le da «me gusta».
+- Avisos nuevos: «Mezcla inteligente: las canciones nuevas van marcadas en la cola.» y «Ya escuchaste todas: suenan canciones nuevas que encajan.»
