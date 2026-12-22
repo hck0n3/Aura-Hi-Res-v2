@@ -4548,7 +4548,7 @@ class MusicService :
         scope.launch(Dispatchers.IO) { runCatching { iad1tya.echo.music.license.LicenseManager.storedKey(this@MusicService) } }
         // Registry 765: one-time repair of Listen Together durations stored in milliseconds (flag-gated, off main).
         scope.launch(Dispatchers.IO) { runCatching { iad1tya.echo.music.listentogether.RoomDurationRepair.runOnce(this@MusicService, database) } }
-        // Row 1850: songs saved with their length as the artist get their real artists back (off main, one small request, only if any).
+        // Row 2005: songs saved with their length as the artist get their real artists back (off main, one small request, only if any).
         scope.launch(Dispatchers.IO) {
             delay(iad1tya.echo.music.utils.ArtistCreditRepair.START_DELAY_MS)
             runCatching {

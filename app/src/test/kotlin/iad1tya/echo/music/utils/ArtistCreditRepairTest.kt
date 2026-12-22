@@ -11,7 +11,7 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Row 1850: the songs already saved with their length as the artist get their real artists back, and nothing else is touched. */
+/** Row 2005: the songs already saved with their length as the artist get their real artists back, and nothing else is touched. */
 class ArtistCreditRepairTest {
     private fun song(vararg artists: Artist) =
         SongItem(id = "hzU0tfSu_sg", title = "Song", artists = artists.toList(), thumbnail = "https://lh3.googleusercontent.com/x")

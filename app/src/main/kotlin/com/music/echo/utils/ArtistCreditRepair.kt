@@ -14,7 +14,7 @@ import kotlinx.coroutines.flow.update
 import timber.log.Timber
 
 /**
- * Row 1850 (owner 2026-12-22: «no aparece el artista, solo la duración»): a search result could be read with its length as the artist
+ * Row 2005 (owner 2026-12-22: «no aparece el artista, solo la duración»): a search result could be read with its length as the artist
  * («3:45»), and the song was saved like that: the library showed it, and the taste model and the queue learned from an artist that
  * does not exist. The parser no longer does it; this asks YouTube for the artists of the songs already saved.
  *

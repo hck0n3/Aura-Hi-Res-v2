@@ -82,7 +82,7 @@ fun List<Run>.audienceText(): String? =
 
 private val durationRegex = Regex("""\p{Nd}{1,3}(:\p{Nd}{2}){1,2}""")
 
-/** Aura row 1850: [text] is a track length («3:45», «1:01:03»), which YouTube never means as an artist when the run has no link. */
+/** Aura row 2005: [text] is a track length («3:45», «1:01:03»), which YouTube never means as an artist when the run has no link. */
 fun isDurationText(text: String): Boolean = durationRegex.matches(text.trim())
 
 /** «1,3 M de visualizaciones», «779 reproducciones»: a number whose last word is not a name («50 Cent», «3 Doors Down»). */
@@ -93,7 +93,7 @@ private fun isCountText(text: String): Boolean {
 
 private val yearRegex = Regex("\\p{Nd}{4}")
 
-/** Aura row 1850: the artists of an album's subtitle («Álbum • David Meece • 1978»): as [artistCredit], without its closing year. */
+/** Aura row 2005: the artists of an album's subtitle («Álbum • David Meece • 1978»): as [artistCredit], without its closing year. */
 fun List<List<Run>>.albumArtistCredit(): List<Run> {
     val closesWithYear = size > 1 && last().singleOrNull()?.text?.trim()?.let(yearRegex::matches) == true
     return (if (closesWithYear) dropLast(1) else this).artistCredit(labelled = true)
@@ -109,7 +109,7 @@ private val Run.isAlbumLink: Boolean
     get() = navigationEndpoint?.browseEndpoint?.let { it.isAlbumEndpoint || it.browseId.startsWith("MPRE") } == true
 
 /**
- * Aura row 1850 (owner 2026-12-22: «no aparece el artista, solo la duración»): the artists of a song's subtitle, found by what they
+ * Aura row 2005 (owner 2026-12-22: «no aparece el artista, solo la duración»): the artists of a song's subtitle, found by what they
  * are and not by their place — the first part with an artist or channel link. YouTube Music writes the same line with or without its
  * type («Canción • David Meece • 3:45», «David Meece • 3:45»), and the fixed place then read the length as the artist. Without any
  * link: the part after the type label when [labelled] (the first one when it is the only one left), never a length, a count nor an album.
@@ -125,7 +125,7 @@ fun List<List<Run>>.artistCredit(labelled: Boolean): List<Run> {
     return credit.orEmpty().oddElements()
 }
 
-/** Aura row 1850: the album of a song's subtitle, wherever it is in the line. */
+/** Aura row 2005: the album of a song's subtitle, wherever it is in the line. */
 fun List<List<Run>>.albumLink(): Run? = firstNotNullOfOrNull { part -> part.firstOrNull { it.isAlbumLink } }
 
 fun List<Run>.oddElements() =

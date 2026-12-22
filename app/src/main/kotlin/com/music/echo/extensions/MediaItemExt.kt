@@ -15,7 +15,7 @@ import iad1tya.echo.music.ui.utils.resize
 import java.util.Locale
 
 val MediaItem.metadata: MediaMetadata?
-    // Row 1850: with its real artists once they were found.
+    // Row 2005: with its real artists once they were found.
     get() = (localConfiguration?.tag as? MediaMetadata)?.let(iad1tya.echo.music.utils.ArtistCreditRepair::corrected)
 
 internal fun playbackSeedUri(mediaId: String): String {
