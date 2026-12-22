@@ -101,6 +101,7 @@ object DownloadNotificationManager {
             // tapping it did nothing (owner report 2026-09-15).
             .setContentIntent(updateScreenIntent())
             .setAutoCancel(true)
+            .setTimeoutAfter(iad1tya.echo.music.utils.TemporaryNotices.LIFETIME_MS)
             .build()
 
         notificationManager.notify(NOTIFICATION_ID, notification)
@@ -222,6 +223,7 @@ object DownloadNotificationManager {
             .setContentTitle(appContext.getString(R.string.update_ready))
             .setContentText(appContext.getString(R.string.tap_to_install_version, version))
             .setAutoCancel(true)
+            .setTimeoutAfter(iad1tya.echo.music.utils.TemporaryNotices.LIFETIME_MS)
             .setContentIntent(pendingIntent)
             .setStyle(progressStyle)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
@@ -306,6 +308,7 @@ object DownloadNotificationManager {
             .setContentText(appContext.getString(R.string.tap_to_install_version, version))
             .setProgress(0, 0, false)
             .setAutoCancel(true)
+            .setTimeoutAfter(iad1tya.echo.music.utils.TemporaryNotices.LIFETIME_MS)
             .setContentIntent(pendingIntent)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)

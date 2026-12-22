@@ -102,7 +102,7 @@ class WeeklySummaryWorker(
         private const val TAG = "WeeklySummaryWorker"
         private const val WORK_NAME = "weekly_summary"
         private const val CHANNEL_ID = "weekly_summary"
-        private const val NOTIFICATION_ID = 2005
+        private const val NOTIFICATION_ID = iad1tya.echo.music.utils.TemporaryNotices.WEEKLY_SUMMARY_ID
 
         /** Android 13+ permission and the app's notifications switched on in the system; never asked for here. */
         fun canNotify(context: Context): Boolean =
@@ -142,6 +142,7 @@ class WeeklySummaryWorker(
                 context = context,
                 route = NotificationTapIntents.ROUTE_STATS,
                 requestCode = NOTIFICATION_ID,
+                noticeId = iad1tya.echo.music.utils.AuraNotices.ID_WEEK,
             )
             val notification = NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_aura)
@@ -149,6 +150,7 @@ class WeeklySummaryWorker(
                 .setContentText(body)
                 .setContentIntent(pending)
                 .setAutoCancel(true)
+                .setTimeoutAfter(iad1tya.echo.music.utils.TemporaryNotices.LIFETIME_MS)
                 .build()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                 ActivityCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -156,6 +158,16 @@ class WeeklySummaryWorker(
                 return false
             }
             NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
+            iad1tya.echo.music.utils.AuraNotices.post(
+                context,
+                iad1tya.echo.music.utils.AuraNotice(
+                    id = iad1tya.echo.music.utils.AuraNotices.ID_WEEK,
+                    kind = iad1tya.echo.music.utils.AuraNotice.Kind.WEEK,
+                    title = context.getString(R.string.weekly_summary_title),
+                    body = body,
+                    route = NotificationTapIntents.ROUTE_STATS,
+                ),
+            )
             return true
         }
 

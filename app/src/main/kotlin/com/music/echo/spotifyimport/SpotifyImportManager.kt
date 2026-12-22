@@ -111,7 +111,7 @@ class SpotifyImportManager @Inject constructor(
      * hacen nada"): a notification built without one simply swallows the tap, so a finished import
      * could not even be opened to see what came in or what failed.
      */
-    private fun base(): NotificationCompat.Builder =
+    private fun base(id: Int = NOTIF_ID, noticeId: String? = null): NotificationCompat.Builder =
         NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_aura)
             .setOnlyAlertOnce(true)
@@ -119,7 +119,8 @@ class SpotifyImportManager @Inject constructor(
                 iad1tya.echo.music.utils.NotificationTapIntents.open(
                     context = context,
                     route = iad1tya.echo.music.utils.NotificationTapIntents.ROUTE_SPOTIFY_IMPORT,
-                    requestCode = NOTIF_ID,
+                    requestCode = id,
+                    noticeId = noticeId,
                 ),
             )
 
@@ -143,6 +144,22 @@ class SpotifyImportManager @Inject constructor(
         notify(NOTIF_ID, n)
     }
 
+    /** Row 2030: the result has its own id, so opening Aura can take it out without touching an import that is running. */
+    private fun notifyResult(n: Notification, title: String, text: String) {
+        cancelNotification()
+        iad1tya.echo.music.utils.AuraNotices.post(
+            context,
+            iad1tya.echo.music.utils.AuraNotice(
+                id = iad1tya.echo.music.utils.AuraNotices.ID_IMPORT,
+                kind = iad1tya.echo.music.utils.AuraNotice.Kind.IMPORT,
+                title = title,
+                body = text,
+                route = iad1tya.echo.music.utils.NotificationTapIntents.ROUTE_SPOTIFY_IMPORT,
+            ),
+        )
+        notify(iad1tya.echo.music.utils.TemporaryNotices.IMPORT_RESULT_ID, n)
+    }
+
     private fun showComplete(s: SpotifyImportSummaryUi) {
         val text = if (s.failedTracks > 0) {
             context.getString(
@@ -158,22 +175,24 @@ class SpotifyImportManager @Inject constructor(
                 s.totalTracks,
             )
         }
-        val n = base()
+        val n = base(iad1tya.echo.music.utils.TemporaryNotices.IMPORT_RESULT_ID, iad1tya.echo.music.utils.AuraNotices.ID_IMPORT)
             .setContentTitle(context.getString(R.string.spotify_import_done_title))
             .setContentText(text)
             .setOngoing(false)
             .setAutoCancel(true)
+            .setTimeoutAfter(iad1tya.echo.music.utils.TemporaryNotices.LIFETIME_MS)
             .build()
-        notify(NOTIF_ID, n)
+        notifyResult(n, context.getString(R.string.spotify_import_done_title), text)
     }
 
     private fun showFailed() {
-        val n = base()
+        val n = base(iad1tya.echo.music.utils.TemporaryNotices.IMPORT_RESULT_ID, iad1tya.echo.music.utils.AuraNotices.ID_IMPORT)
             .setContentTitle(context.getString(R.string.spotify_import_failed_title))
             .setOngoing(false)
             .setAutoCancel(true)
+            .setTimeoutAfter(iad1tya.echo.music.utils.TemporaryNotices.LIFETIME_MS)
             .build()
-        notify(NOTIF_ID, n)
+        notifyResult(n, context.getString(R.string.spotify_import_failed_title), "")
     }
 
     private fun cancelNotification() {

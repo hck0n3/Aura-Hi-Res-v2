@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notices_title">Avisos</string>
+    <string name="notices_clear_all">Quitar todos</string>
+    <string name="notices_footer">Desliza uno para quitarlo. Se van solos en 24 horas.</string>
+    <string name="notices_view">Ver</string>
+    <string name="notices_remove">Quitar aviso</string>
+    <string name="notices_account_new">%1$s, avisos nuevos</string>
+</resources>

@@ -5,7 +5,6 @@ import android.app.ActivityManager
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.Context
 import android.content.pm.ServiceInfo
 import android.os.Build
@@ -216,9 +215,7 @@ class CloudIndexWorker(
             Step.SAVING, null -> ctx.getString(R.string.cloud_import_saving)
         }
         val counted = progress != null && progress.toRead > 0 && (progress.step == Step.READING || progress.step == Step.ONLINE)
-        val open = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)?.let {
-            PendingIntent.getActivity(ctx, NOTIFICATION_ID, it, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        }
+        val open = iad1tya.echo.music.utils.NotificationTapIntents.open(ctx, iad1tya.echo.music.utils.NotificationTapIntents.ROUTE_CLOUD, NOTIFICATION_ID)
         return NotificationCompat.Builder(ctx, YtmSyncWorker.SYNC_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_aura)
             .setContentTitle(ctx.getString(R.string.cloud_sync_notification_title))

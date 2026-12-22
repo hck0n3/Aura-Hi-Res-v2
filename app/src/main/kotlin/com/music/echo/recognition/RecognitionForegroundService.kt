@@ -294,6 +294,7 @@ class RecognitionForegroundService : Service() {
             .setOnlyAlertOnce(true)
             .setOngoing(!isTerminal)
             .setAutoCancel(isTerminal)
+            .setTimeoutAfter(if (isTerminal) iad1tya.echo.music.utils.TemporaryNotices.LIFETIME_MS else 0L)
             .setContentIntent(contentIntent)
             .setLargeIcon(largeIcon)
             .apply {

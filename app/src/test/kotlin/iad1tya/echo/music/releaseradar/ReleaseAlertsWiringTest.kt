@@ -49,7 +49,7 @@ class ReleaseAlertsWiringTest {
         assertTrue(announce.contains(".filterNot { DislikeMatch.isDisliked(disliked, it, dislikedNames) }"))
         assertTrue(announce.contains("yearOnly = it.source == ReleaseRadarRetention.SOURCE_YT,"))
         // Marked announced only once it was really posted.
-        val posted = announce.indexOf("if (!post(context, title, ReleaseAlerts.body(picked))) return")
+        val posted = announce.indexOf("if (!post(context, title, ReleaseAlerts.body(picked), ReleaseAlerts.tapRoute(picked), ReleaseAlerts.cover(picked, title.first))) return")
         assertTrue(posted in 0 until announce.indexOf("ReleaseAlerts.writeAnnounced(announced, picked.map { it.id }, today)"))
         assertTrue(announce.contains(".putLong(ReleaseAlerts.KEY_LAST_POSTED_DAY, today.toEpochDay())"))
         // Rule 4: counts only.
@@ -58,9 +58,9 @@ class ReleaseAlertsWiringTest {
     }
 
     @Test
-    fun `the tap opens the radar on the radar's channel, and the radar's notice goes through this one`() {
+    fun `the tap opens what it names (row 2032) on the radar's channel, and the radar's notice goes through this one`() {
         val post = worker.substringAfter("private fun post(").substringBefore("private fun initialDelayToNextMorning(")
-        assertTrue(post.contains("route = NotificationTapIntents.ROUTE_RELEASE_RADAR,"))
+        assertTrue(post.contains("route = route,"))
         assertTrue(post.contains("Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED"))
         assertTrue(worker.contains("private const val CHANNEL_ID = \"release_radar\""))
         val radar = main("releaseradar/ReleaseRadarWorker.kt")

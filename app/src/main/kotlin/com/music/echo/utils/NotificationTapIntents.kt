@@ -25,7 +25,7 @@ import iad1tya.echo.music.MainActivity
  *
  * ROUTES ARE ALLOW-LISTED ([ALLOWED_ROUTES]). MainActivity is exported — it is the launcher activity —
  * so any app on the device can send it this action; an allow-list means the worst a forged intent can
- * do is open one of the same five screens a notification could have opened anyway.
+ * do is open one of the same screens a notification could have opened anyway.
  */
 object NotificationTapIntents {
     /** Ajustes ▸ Actualizaciones. */
@@ -40,6 +40,9 @@ object NotificationTapIntents {
     /** Biblioteca — donde aparece lo que se acaba de exportar. */
     const val ROUTE_LIBRARY = "library"
 
+    /** Nube, whose reading its progress notice tells (row 2032). */
+    const val ROUTE_CLOUD = "settings/cloud"
+
     /** Estadísticas, which opens on the last 7 days (row 1687: «Tu semana en Aura»). */
     const val ROUTE_STATS = "stats"
 
@@ -48,7 +51,7 @@ object NotificationTapIntents {
      * or the tap is ignored (and says so in the log) rather than navigating somewhere unvetted.
      */
     val ALLOWED_ROUTES =
-        setOf(ROUTE_UPDATE, ROUTE_RELEASE_RADAR, ROUTE_SPOTIFY_IMPORT, ROUTE_LIBRARY, ROUTE_STATS)
+        setOf(ROUTE_UPDATE, ROUTE_RELEASE_RADAR, ROUTE_SPOTIFY_IMPORT, ROUTE_LIBRARY, ROUTE_STATS, ROUTE_CLOUD)
 
     /**
      * Owner 2026-12-21: «Guardar al estrenarse» says when it saved an album, and the tap opens THAT album. An album route is allowed
@@ -58,7 +61,12 @@ object NotificationTapIntents {
 
     fun albumRoute(browseId: String): String = "album/$browseId"
 
-    fun isAllowed(route: String?): Boolean = route != null && (route in ALLOWED_ROUTES || ALBUM_ROUTE.matches(route))
+    /** Row 2032: «Nuevo de…» with several releases of one artist opens that artist; same shape as [ALBUM_ROUTE]. */
+    private val ARTIST_ROUTE = Regex("artist/[A-Za-z0-9_-]{1,64}")
+
+    fun artistRoute(artistId: String): String = "artist/$artistId"
+
+    fun isAllowed(route: String?): Boolean = route != null && (route in ALLOWED_ROUTES || ALBUM_ROUTE.matches(route) || ARTIST_ROUTE.matches(route))
 
     /**
      * A PendingIntent that opens [route] inside the app.
@@ -66,11 +74,14 @@ object NotificationTapIntents {
      * [requestCode] must differ per notification id: two PendingIntents that compare equal share one
      * slot, and with `FLAG_UPDATE_CURRENT` the second would quietly rewrite the first one's extras —
      * which is how two notifications end up opening the same screen.
+     *
+     * [noticeId]: the [AuraNotice] that tells the same thing inside Aura; the tap takes that one out of the list, no other.
      */
     fun open(
         context: Context,
         route: String,
         requestCode: Int,
+        noticeId: String? = null,
     ): PendingIntent {
         // Written flat, with the target named TWICE on purpose — this is the one PendingIntent the
         // app hands to the system, and a PendingIntent built on an intent that does not name its
@@ -89,6 +100,7 @@ object NotificationTapIntents {
         intent.action = MainActivity.ACTION_OPEN_ROUTE
         intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         intent.putExtra(MainActivity.EXTRA_OPEN_ROUTE, route)
+        if (noticeId != null) intent.putExtra(MainActivity.EXTRA_NOTICE_ID, noticeId)
         return PendingIntent.getActivity(
             context,
             requestCode,

@@ -366,12 +366,25 @@ class UpdateReplacedReceiver : BroadcastReceiver() {
                 .setContentText(context.getString(R.string.update_done_body, BuildConfig.VERSION_NAME))
                 .setContentIntent(open)
                 .setAutoCancel(true)
+                .setTimeoutAfter(iad1tya.echo.music.utils.TemporaryNotices.LIFETIME_MS)
                 .build()
             NotificationManagerCompat.from(context).notify(UPDATED_NOTIFICATION_ID, notification)
+            // The «Novedades de la versión» sheet tells it when Aura opens: no capsule on top of it.
+            iad1tya.echo.music.utils.AuraNotices.post(
+                context,
+                iad1tya.echo.music.utils.AuraNotice(
+                    id = iad1tya.echo.music.utils.AuraNotices.ID_UPDATED,
+                    kind = iad1tya.echo.music.utils.AuraNotice.Kind.UPDATE,
+                    title = context.getString(R.string.update_done_title),
+                    body = BuildConfig.VERSION_NAME,
+                    route = iad1tya.echo.music.utils.NotificationTapIntents.ROUTE_UPDATE,
+                    announced = true,
+                ),
+            )
         }
     }
 
     private companion object {
-        const val UPDATED_NOTIFICATION_ID = 2004
+        const val UPDATED_NOTIFICATION_ID = iad1tya.echo.music.utils.TemporaryNotices.UPDATED_ID
     }
 }

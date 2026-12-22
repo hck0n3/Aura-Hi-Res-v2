@@ -70,6 +70,7 @@ class UpdateCheckWorker(
             if (!available && !checkFailed) {
                 saveUpdateAvailableState(applicationContext, false)
                 runCatching { NotificationManagerCompat.from(applicationContext).cancel(NOTIFICATION_ID) }
+                iad1tya.echo.music.utils.AuraNotices.remove(applicationContext, iad1tya.echo.music.utils.AuraNotices.ID_UPDATE)
             }
             if (available && tag.isNotBlank()) saveUpdateAvailableState(applicationContext, true, tag)
 
@@ -77,6 +78,18 @@ class UpdateCheckWorker(
                 val last = applicationContext.dataStore.get(LastUpdateNotifiedTagKey, "")
                 if (tag != last) {
                     postNotification(tag)
+                    // The floating card tells it when Aura opens: no capsule on top of it.
+                    iad1tya.echo.music.utils.AuraNotices.post(
+                        applicationContext,
+                        iad1tya.echo.music.utils.AuraNotice(
+                            id = iad1tya.echo.music.utils.AuraNotices.ID_UPDATE,
+                            kind = iad1tya.echo.music.utils.AuraNotice.Kind.UPDATE,
+                            title = "Actualización disponible",
+                            body = "Aura Hi-Res Player $tag",
+                            route = iad1tya.echo.music.utils.NotificationTapIntents.ROUTE_UPDATE,
+                            announced = true,
+                        ),
+                    )
                     applicationContext.dataStore.edit { it[LastUpdateNotifiedTagKey] = tag }
                 }
             }
@@ -113,6 +126,7 @@ class UpdateCheckWorker(
             .setContentText("Aura Hi-Res Player $tag ya está disponible. Toca para actualizar.")
             .setContentIntent(pending)
             .setAutoCancel(true)
+            .setTimeoutAfter(iad1tya.echo.music.utils.TemporaryNotices.LIFETIME_MS)
             .build()
 
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||

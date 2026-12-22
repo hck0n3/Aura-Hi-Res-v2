@@ -877,6 +877,7 @@ suspend fun reconcileStaleUpdateOffer(context: Context) {
         runCatching {
             context.getSystemService(android.app.NotificationManager::class.java).cancel(UPDATE_NOTIFICATION_ID)
         }
+        iad1tya.echo.music.utils.AuraNotices.remove(context, iad1tya.echo.music.utils.AuraNotices.ID_UPDATE)
     }
 }
 

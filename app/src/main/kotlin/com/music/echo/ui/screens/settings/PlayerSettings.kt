@@ -535,7 +535,6 @@ fun PlayerSettings(
                             iad1tya.echo.music.ui.component.FidelityPausedNote(fidelityMode)
                         }
                     },
-                    showBadge = true,
                     trailingContent = {
                         Switch(
                             checked = crossfadeEnabled,
