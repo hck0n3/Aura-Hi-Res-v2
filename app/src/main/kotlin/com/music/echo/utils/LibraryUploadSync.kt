@@ -500,7 +500,7 @@ class LibraryUploadSync @Inject constructor(
             // DatabaseDao.markArtistsSubscribedOnYtm / ArtistSyncPolicy.afterRemoteSubscriptionSeen).
             runCatching {
                 val now = LocalDateTime.now()
-                // Row 2080: also the follow stored under the artist's other id, so it is not subscribed again.
+                // Row 2090: also the follow stored under the artist's other id, so it is not subscribed again.
                 val listed = ids.chunked(500).flatMap { database.getArtistEntitiesByIds(it) }.associateBy { it.id }
                 val channels = ids.flatMap { ArtistSyncPolicy.aliasIds(ArtistSyncPolicy.subscriptionKey(it, listed[it]?.channelId)) }.distinct()
                 val rows = (listed.values + channels.chunked(500).flatMap { database.artistRowsByChannelId(it) + database.getArtistEntitiesByIds(it) })
@@ -707,7 +707,7 @@ class LibraryUploadSync @Inject constructor(
                     current,
                     listOf(
                         database.getArtistEntitiesByIds(ArtistSyncPolicy.aliasIds(artist.id)),
-                        // Row 2080: also when the newer follow is stored under the artist's other id.
+                        // Row 2090: also when the newer follow is stored under the artist's other id.
                         database.artistRowsOfChannelInTransaction(ArtistSyncPolicy.aliasIds(channelId)),
                     ).flatten(),
                 )

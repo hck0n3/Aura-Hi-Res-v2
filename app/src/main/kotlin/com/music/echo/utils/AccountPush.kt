@@ -59,7 +59,7 @@ object AccountPushPolicy {
         PLAYLIST_SAVE("playlist_save", "p", false),
         PLAYLIST_UNSAVE("playlist_unsave", "p", true),
 
-        /** Row 2080: a follow the user tapped whose live call did not land. The id is the artist's own (`UC…`), not the channel's. */
+        /** Row 2090: a follow the user tapped whose live call did not land. The id is the artist's own (`UC…`), not the channel's. */
         ARTIST_SUBSCRIBE("subscribe", "s", false),
 
         /** Not an HTTP call of its own: "run the artist unsubscribe flush when the network is back". */
@@ -310,7 +310,7 @@ object AccountPush {
     }
 
     /**
-     * The live follow finished. Row 2080: one that did not land is retried from here like a like is. It used to be left to the
+     * The live follow finished. Row 2090: one that did not land is retried from here like a like is. It used to be left to the
      * library upload, which is off unless the user turns it on, so the artist read «Suscrito» on this phone only.
      */
     fun onLiveArtistSubscribe(confirmed: Boolean, artistId: String) {
@@ -343,7 +343,7 @@ object AccountPush {
     }
 
     /**
-     * Row 2080: the user unfollowed this artist, so a follow still waiting for its retry is dropped. Waits for a retry already on
+     * Row 2090: the user unfollowed this artist, so a follow still waiting for its retry is dropped. Waits for a retry already on
      * its way, so the unsubscribe the caller sends next is the last thing the account hears.
      */
     suspend fun dropArtistSubscribe(artistId: String) {
@@ -507,7 +507,7 @@ object AccountPush {
                         }
                     }
                     Timber.i("SYNC_PUSH kind=%s status=ok", e.op.logKind)
-                    // Row 2080: the account no longer has it, so the next read does not take its absence for a change made on YouTube.
+                    // Row 2090: the account no longer has it, so the next read does not take its absence for a change made on YouTube.
                     if (e.op == AccountPushPolicy.Op.SONG_UNLIKE || e.op == AccountPushPolicy.Op.SONG_DISLIKE) {
                         appContext?.let { SyncUtils.forgetLikedOnAccount(it, setOf(e.id)) }
                     }

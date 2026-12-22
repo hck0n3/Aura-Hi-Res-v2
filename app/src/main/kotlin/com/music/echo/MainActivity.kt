@@ -461,7 +461,7 @@ class MainActivity : ComponentActivity() {
         // On any tab: a network that arrived without validation while the app was off screen (or before it started) is asked.
         iad1tya.echo.music.utils.NetworkState.checkInternet()
         iad1tya.echo.music.utils.TemporaryNotices.clearOnOpen(this)
-        // Row 2080: the account's likes and subscriptions, on every return and while the app stays on screen (stopped in onStop).
+        // Row 2090: the account's likes and subscriptions, on every return and while the app stays on screen (stopped in onStop).
         accountRefreshJob?.cancel()
         accountRefreshJob = lifecycleScope.launch {
             while (true) {

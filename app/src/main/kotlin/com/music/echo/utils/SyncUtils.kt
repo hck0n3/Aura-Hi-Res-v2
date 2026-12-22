@@ -85,7 +85,7 @@ sealed class SyncOperation {
     data object ClearAllSynced : SyncOperation()
     data object MirrorLikedSongs : SyncOperation()
 
-    /** Row 2080: what changed in the account's likes and subscriptions, see [SyncUtils.refreshAccountState]. */
+    /** Row 2090: what changed in the account's likes and subscriptions, see [SyncUtils.refreshAccountState]. */
     data object AccountRefresh : SyncOperation()
 }
 
@@ -232,7 +232,7 @@ class SyncUtils @Inject constructor(
             prefs.edit().putStringSet(LIKED_CONFIRMED_KEY, confirmed - songIds).apply()
         }
 
-        /** Row 2080: what one account's lists held says nothing about the next one's (`App.forgetAccount`). */
+        /** Row 2090: what one account's lists held says nothing about the next one's (`App.forgetAccount`). */
         fun forgetAccountLists(context: Context) {
             likedPrefs(context).edit().remove(LIKED_CONFIRMED_KEY).apply()
             livePrefs(context).edit().clear().apply()
@@ -243,7 +243,7 @@ class SyncUtils @Inject constructor(
 
         private fun livePrefs(context: Context) = context.getSharedPreferences(GuestProfile.prefsName(LIVE_PREFS), Context.MODE_PRIVATE)
 
-        /** Row 2080: when each list was last read whole, and the likes count YouTube showed over the ones it listed. */
+        /** Row 2090: when each list was last read whole, and the likes count YouTube showed over the ones it listed. */
         private const val LIVE_PREFS = "account_live_sync"
         private const val LIVE_SUBSCRIPTIONS_AT = "subscriptions_at"
         private const val LIVE_LIKES_AT = "likes_at"
@@ -641,7 +641,7 @@ class SyncUtils @Inject constructor(
         val resolvedChannelIds: Map<String, String> = coroutineScope {
             val lookupSemaphore = Semaphore(ARTIST_NETWORK_LOOKUP_CONCURRENCY)
             pageArtists
-                // Row 2080: not again for a row that already has it (it was one request per artist on EVERY sync).
+                // Row 2090: not again for a row that already has it (it was one request per artist on EVERY sync).
                 .filter { it.channelId == null && existingArtists[it.id]?.channelId.isNullOrBlank() && it.id.startsWith("UC") }
                 .map { artist ->
                     async {
@@ -730,7 +730,7 @@ class SyncUtils @Inject constructor(
                 val spellings = artistEntitiesByIdsInTransaction(
                     block.flatMap { ArtistSyncPolicy.aliasIds(it.id) }.distinct(),
                 ).associateBy { it.id }
-                // Row 2080: nor one the user unfollowed under the artist's other id.
+                // Row 2090: nor one the user unfollowed under the artist's other id.
                 val unfollowed = ArtistSyncPolicy.unfollowedSubscriptions(
                     block.flatMap { ArtistSyncPolicy.aliasIds(ArtistSyncPolicy.subscriptionKey(it)) }.distinct()
                         .chunked(SQL_IN_CHUNK).flatMap { artistRowsByChannelId(it) + artistEntitiesByIdsInTransaction(it) }
@@ -1827,7 +1827,7 @@ class SyncUtils @Inject constructor(
         }
     }
 
-    /** Row 716/2080: the stored rows the account's list speaks about, stamped as on the account. */
+    /** Row 716/2090: the stored rows the account's list speaks about, stamped as on the account. */
     private suspend fun stampSubscriptions(remoteIds: Set<String>, now: LocalDateTime) {
         val rows = subscriptionRows(remoteIds)
         ArtistSyncPolicy.rowsSeenOnAccount(remoteIds, rows, now).toList().chunked(SQL_IN_CHUNK).forEach { chunk ->
@@ -1847,7 +1847,7 @@ class SyncUtils @Inject constructor(
     }
 
     /**
-     * Row 2080: a confirmed unfollow is held for 30 days because the account's list can lag (row 798), so an artist the user
+     * Row 2090: a confirmed unfollow is held for 30 days because the account's list can lag (row 798), so an artist the user
      * subscribed to again on YouTube stayed «Suscribirse» here for a month. After an hour the account is asked about that artist
      * itself; only a list AND a signed-in answer that agree bring the follow back.
      */
@@ -1888,7 +1888,7 @@ class SyncUtils @Inject constructor(
     }
 
     /**
-     * Row 2080: an artist missing from the list is not proof enough. The list names an artist by one of its two ids and its pages
+     * Row 2090: an artist missing from the list is not proof enough. The list names an artist by one of its two ids and its pages
      * can move while they are read (the owner's log: 17 follows dropped by one read), so the account is asked about each one and
      * only a signed-in «not subscribed» drops the follow. A channel whose page has no subscribe button cannot answer: that one is
      * dropped when two whole reads in a row miss it. Local state only.
@@ -1917,7 +1917,7 @@ class SyncUtils @Inject constructor(
         }.onFailure { if (it is CancellationException) throw it else Timber.w(it, "Could not mirror removed subscriptions") }
     }
 
-    // ---- Row 2080: the account's likes and subscriptions, live -------------------------------------------------
+    // ---- Row 2090: the account's likes and subscriptions, live -------------------------------------------------
 
     private val refreshQueued = java.util.concurrent.atomic.AtomicBoolean(false)
     @Volatile private var subscriptionsAsked = false

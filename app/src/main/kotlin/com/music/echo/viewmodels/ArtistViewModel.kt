@@ -2355,7 +2355,7 @@ class ArtistViewModel @Inject constructor(
                     pageCache[artistId] = filteredPage
                     loaded = true
                     launch(Dispatchers.IO) {
-                        // Row 2080: which channel this page's button subscribes, and whether the account agrees with what is shown.
+                        // Row 2090: which channel this page's button subscribes, and whether the account agrees with what is shown.
                         iad1tya.echo.music.utils.ArtistChannels.learn(database, artistId, page.artist.title, page.artist.channelId)
                         syncUtils.checkArtistOnAccount(artistId)
                     }

@@ -9,7 +9,7 @@ import java.io.File
 import java.time.LocalDateTime
 
 /**
- * Row 2080, owner 2026-12-22: «Yo me suscribo a un cantante y al rato, si me meto en otro dispositivo, no está suscrito, o en el mismo
+ * Row 2090, owner 2026-12-22: «Yo me suscribo a un cantante y al rato, si me meto en otro dispositivo, no está suscrito, o en el mismo
  * dispositivo, si vuelvo a los días, me aparece que no estoy suscrito. Necesito que las suscripciones, me gusta, no me gusta, todo eso
  * se sincroniza en tiempo real con la cuenta de YouTube».
  */

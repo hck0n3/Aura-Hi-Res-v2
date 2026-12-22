@@ -1,6 +1,6 @@
 package iad1tya.echo.music.utils
 
-/** Row 2080: the pure rules of the live refresh of likes and subscriptions (`SyncUtils.refreshAccountState`). */
+/** Row 2090: the pure rules of the live refresh of likes and subscriptions (`SyncUtils.refreshAccountState`). */
 object AccountLiveSync {
     /** While the app is on screen the account is asked this often: one page of likes and one of subscriptions. */
     const val EVERY_MS = 5L * 60_000L
