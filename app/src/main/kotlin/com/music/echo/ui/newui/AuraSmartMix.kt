@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Text
@@ -94,17 +95,35 @@ internal fun addSmartMixSuggestion(
     }
 }
 
-/** The small «Sugerencia» mark — beside the title, never inside it. */
+/**
+ * «Quitar sugerencia»: the playing suggestion leaves the queue and, row 2070, is not suggested for [source]'s list again.
+ */
+internal fun removeSmartMixSuggestion(
+    scope: CoroutineScope,
+    context: android.content.Context,
+    player: androidx.media3.common.Player,
+    source: SmartMixSource,
+) {
+    val item = player.currentMediaItem ?: return
+    if (!SmartMix.isSuggestion(item)) return
+    player.removeMediaItem(player.currentMediaItemIndex)
+    scope.launch(Dispatchers.IO) {
+        runCatching { iad1tya.echo.music.reco.SuggestionMemory.reject(context, source.playlistId, item.mediaId) }
+    }
+}
+
+/** The small «Sugerencia» mark — beside the title, never inside it. [reasonTitle] (row 2070): the list's song it is related to. */
 @Composable
-internal fun AuraSmartMixChip(modifier: Modifier = Modifier) {
+internal fun AuraSmartMixChip(modifier: Modifier = Modifier, reasonTitle: String? = null) {
     Box(
         modifier = modifier
             .clip(AuraShapes.Pill)
             .background(AuraPalette.Teal.copy(alpha = 0.16f))
-            .padding(horizontal = 6.dp, vertical = 2.dp),
+            .padding(horizontal = 6.dp, vertical = 2.dp)
+            .widthIn(max = 240.dp),
     ) {
         Text(
-            text = stringResource(R.string.smart_mix_suggestion),
+            text = reasonTitle?.let { stringResource(R.string.suggestion_reason, it) } ?: stringResource(R.string.smart_mix_suggestion),
             style = AuraType.QualityBadge,
             color = AuraPalette.Teal,
             maxLines = 1,
@@ -147,15 +166,14 @@ internal fun AuraSmartMixNowPlaying(
     val onRemove = {
         ActionLog.tap(ActionId.PLR_SMART_MIX_REMOVE)
         onBeforeLeave()
-        val player = playerConnection.player
-        if (SmartMix.isSuggestion(player.currentMediaItem)) player.removeMediaItem(player.currentMediaItemIndex)
+        removeSmartMixSuggestion(scope, context, playerConnection.player, source)
     }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(if (tv) 12.dp else 8.dp),
         modifier = modifier,
     ) {
-        AuraSmartMixChip()
+        AuraSmartMixChip(reasonTitle = remember(meta.id) { SmartMix.reasonOf(meta.id) })
         if (tv) {
             if (source.canAdd) TvPillButton(text = addLabel, icon = AuraIcons.Plus, onClick = onAdd)
             TvCircleButton(icon = Icons.Rounded.Close, contentDescription = removeLabel, onClick = onRemove)

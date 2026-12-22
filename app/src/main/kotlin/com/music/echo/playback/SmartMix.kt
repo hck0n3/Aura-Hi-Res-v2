@@ -36,6 +36,22 @@ object SmartMix {
             sourceItems = listItems,
         )
 
+    /** Row 2070: suggestion id → the list's song it is related to. Only for the screen, so it is not kept with the queue. */
+    private const val MAX_REASONS = 300
+    private val reasons = object : LinkedHashMap<String, String>() {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>): Boolean = size > MAX_REASONS
+    }
+
+    /** [picked]: every suggestion of this mix; one without a reason in [bySong] loses the reason another list gave it. */
+    fun rememberReasons(picked: Collection<String>, bySong: Map<String, String>) {
+        synchronized(reasons) {
+            picked.forEach(reasons::remove)
+            reasons.putAll(bySong)
+        }
+    }
+
+    fun reasonOf(songId: String): String? = synchronized(reasons) { reasons[songId] }
+
     fun isSuggestion(item: MediaItem?): Boolean = item?.metadata?.smartMixSuggestion == true
 
     /**

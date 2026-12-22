@@ -183,4 +183,29 @@ class SmartMixWeaveTest {
         assertEquals(null, SmartMixWeave.sourcePlaylistId("PL:"))
         assertEquals(null, SmartMixWeave.sourcePlaylistId(null))
     }
+
+    /** Registry row 2070: the tempo pass moves only measured own songs, a few places, and never a suggestion. */
+    @Test
+    fun `the tempo pass smooths the own songs and leaves every suggestion in its place`() {
+        val tempo = mapOf("a" to 80.0, "b" to 160.0, "c" to 82.0, "d" to 158.0)
+        val items = listOf("a", "b", "S1", "c", "d", "S2", "e", "f")
+        val out = SmartMixWeave.smoothTempo(items, tempoOf = { tempo[it] }, artistOf = { "artist-$it" })
+        assertEquals(items.toSet(), out.toSet())
+        assertEquals(items.size, out.size)
+        for (fixed in listOf("S1", "S2", "e", "f")) assertEquals(fixed, items.indexOf(fixed), out.indexOf(fixed))
+        fun jumps(l: List<String>) = l.mapNotNull { tempo[it] }.zipWithNext { x, y -> kotlin.math.abs(x - y) }.sum()
+        assertTrue("$out", jumps(out) < jumps(items))
+        // Nothing measured: the order is untouched.
+        assertEquals(items, SmartMixWeave.smoothTempo(items, tempoOf = { null }, artistOf = { null }))
+    }
+
+    @Test
+    fun `the tempo pass keeps every song of a long list and stays cheap`() {
+        val items = List(5000) { it }
+        val started = System.nanoTime()
+        val out = SmartMixWeave.smoothTempo(items, tempoOf = { 70.0 + (it * 37) % 110 }, artistOf = { "a${it % 40}" })
+        assertEquals(items, out.sorted())
+        assertTrue(items.indices.all { kotlin.math.abs(out.indexOf(it) - it) <= QueueEnergy.MAX_SHIFT })
+        assertTrue("took too long", System.nanoTime() - started < 20_000_000_000L)
+    }
 }

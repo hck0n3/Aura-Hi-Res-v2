@@ -1253,6 +1253,9 @@
     <string name="shuffle_plain_desc">Your list in random order, every song once before any repeats</string>
     <string name="smart_mix">Smart mix</string>
     <string name="smart_mix_desc">Shuffle with new songs that fit this playlist</string>
+    <string name="suggestion_reason">Similar to “%1$s”</string>
+    <string name="suggestion_hidden">Suggestion hidden for this playlist</string>
+    <string name="suggestion_preview">Play a preview</string>
     <string name="smart_mix_suggestion">Suggestion</string>
     <string name="smart_mix_add">Add to %1$s</string>
     <string name="smart_mix_added">Added to %1$s</string>

@@ -108,6 +108,29 @@ object SmartMixWeave {
         }
     }
 
+    /** Songs [smoothTempo] looks at together: bounds its cost on a long list (rule 7). */
+    const val TEMPO_BLOCK = 30
+
+    /**
+     * Row 2070: the woven [items] with neighbours of closer tempo, by the infinite queue's own gentle pass ([QueueEnergy.arrange]):
+     * only songs of a measured tempo trade places, each at most [QueueEnergy.MAX_SHIFT] places away, never putting an artist
+     * closer to itself. A null [tempoOf] keeps its exact place, so the suggestions stay at 3, 6, 9….
+     */
+    fun <T> smoothTempo(items: List<T>, tempoOf: (T) -> Double?, artistOf: (T) -> String?): List<T> {
+        val out = ArrayList<T>(items.size)
+        for (block in items.chunked(TEMPO_BLOCK)) {
+            out += QueueEnergy.arrange(
+                items = block,
+                tempoOf = tempoOf,
+                artistOf = artistOf,
+                leadingArtists = out.takeLast(ArtistSpacing.WINDOW).mapNotNull(artistOf),
+                previousTempo = out.lastOrNull()?.let(tempoOf),
+                night = false,
+            ).items
+        }
+        return out
+    }
+
     /**
      * What «Quitar todas las sugerencias» (and turning shuffle on during a mix) removes: every flagged index except [keep]
      * (the song playing now), as contiguous ranges from the END of the queue first, so removing one never shifts the
