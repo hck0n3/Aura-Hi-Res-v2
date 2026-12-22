@@ -8,7 +8,9 @@ import iad1tya.echo.music.db.entities.ArtistEntity
 import iad1tya.echo.music.db.entities.SongArtistMap
 import iad1tya.echo.music.models.MediaMetadata
 import iad1tya.echo.music.models.toMediaMetadata
-import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import timber.log.Timber
 
 /**
@@ -23,7 +25,10 @@ object ArtistCreditRepair {
     const val START_DELAY_MS = 20_000L
     const val BATCH = 50
 
-    private val repaired = ConcurrentHashMap<String, List<MediaMetadata.Artist>>()
+    private val _repaired = MutableStateFlow<Map<String, List<MediaMetadata.Artist>>>(emptyMap())
+
+    /** The artists found in this session, by song id. */
+    val repaired = _repaired.asStateFlow()
 
     fun isLengthArtist(id: String?, name: String): Boolean = (id == null || id.startsWith("LA")) && isDurationText(name)
 
@@ -35,31 +40,39 @@ object ArtistCreditRepair {
 
     /** [song] with the artists found in this session, when its own are a length. */
     fun corrected(song: MediaMetadata): MediaMetadata {
-        if (song.artists.none { isLengthArtist(it.id, it.name) }) return song
-        return repaired[song.id]?.let { song.copy(artists = it) } ?: song
+        val artists = _repaired.value[song.id] ?: return song
+        return if (song.artists.any { isLengthArtist(it.id, it.name) }) song.copy(artists = artists) else song
     }
 
-    suspend fun run(database: MusicDatabase) {
-        val ids = database.songIdsWithLengthAsArtist()
-        if (ids.isEmpty()) return
+    /** Repairs the saved songs and the ones in the queue ([queued]); true when any got its artists. */
+    suspend fun run(database: MusicDatabase, queued: List<MediaMetadata>): Boolean {
+        val inQueue = queued.filter { song -> song.artists.any { isLengthArtist(it.id, it.name) } }.map { it.id }
+        val ids = (database.songIdsWithLengthAsArtist() + inQueue).distinct()
+        if (ids.isEmpty()) return false
         var fixed = 0
         ids.chunked(BATCH).forEach { batch ->
             val found = YouTube.queue(batch).getOrNull().orEmpty()
                 .filter { it.id in batch }
                 .mapNotNull { song -> realArtists(song)?.let { song.id to it } }
             if (found.isEmpty()) return@forEach
-            database.withTransaction {
-                found.forEach { (songId, artists) -> replaceArtists(songId, artists) }
-                deleteUnusedLengthArtists()
-            }
-            repaired.putAll(found)
+            _repaired.update { it + found }
             fixed += found.size
+            runCatching {
+                database.withTransaction {
+                    found.forEach { (songId, artists) -> replaceArtists(songId, artists) }
+                    deleteUnusedLengthArtists()
+                }
+            }.onFailure { Timber.tag("ArtistCreditRepair").w("ARTIST_CREDIT_REPAIR batch not saved: %s", it.javaClass.simpleName) }
         }
         // Privacy (AGENTS rule 4): counts only.
         Timber.tag("ArtistCreditRepair").i("ARTIST_CREDIT_REPAIR fixed=%d of %d", fixed, ids.size)
+        return fixed > 0
     }
 
     private fun MusicDatabase.replaceArtists(songId: String, artists: List<MediaMetadata.Artist>) {
+        // Not in the library (only queued), deleted meanwhile, or already right: nothing to write.
+        val saved = getSongByIdBlocking(songId) ?: return
+        if (saved.artists.none { isLengthArtist(it.id, it.name) }) return
         deleteSongArtistMaps(songId)
         artists.forEachIndexed { index, artist ->
             val artistId = artist.id ?: artistByName(artist.name)?.id ?: ArtistEntity.generateArtistId()

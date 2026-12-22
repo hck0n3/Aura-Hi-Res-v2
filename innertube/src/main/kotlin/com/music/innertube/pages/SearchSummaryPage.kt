@@ -9,6 +9,7 @@ import com.music.innertube.models.MusicResponsiveListItemRenderer
 import com.music.innertube.models.PlaylistItem
 import com.music.innertube.models.SongItem
 import com.music.innertube.models.YTItem
+import com.music.innertube.models.albumArtistCredit
 import com.music.innertube.models.albumLink
 import com.music.innertube.models.artistCredit
 import com.music.innertube.models.filterExplicit
@@ -172,7 +173,7 @@ data class SearchSummaryPage(
                                 ?.firstOrNull()
                                 ?.text ?: return null,
                         artists =
-                            subtitle?.artistCredit(labelled = true)?.map {
+                            subtitle?.albumArtistCredit()?.map {
                                 Artist(
                                     name = it.text,
                                     id = it.navigationEndpoint?.browseEndpoint?.browseId,

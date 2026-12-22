@@ -85,6 +85,14 @@ class SearchArtistCreditTest {
     }
 
     @Test
+    fun `a view count is never the artist, a name that starts with a number is`() {
+        val views = listOf(plain("1,3\u00a0M de visualizaciones"))
+        assertEquals(listOf("Mora & Jhayco"), summary(listOf(listOf(plain("Mora & Jhayco")), views, listOf(plain("4:31")))).names())
+        assertEquals(listOf("50 Cent"), card(listOf(plain("Canción")), listOf(plain("50 Cent")), listOf(plain("3:45"))).names())
+        assertEquals(listOf("3 Doors Down"), card(listOf(plain("Canción")), listOf(plain("3 Doors Down")), listOf(plain("3:45"))).names())
+    }
+
+    @Test
     fun `the rows of a search keep their artists`() {
         val plays = listOf(listOf(plain("27 K reproducciones")))
         assertEquals(listOf("David Meece"), summary(listOf(listOf(plain("Canción")), listOf(meece)), plays).names())
@@ -107,12 +115,19 @@ class SearchArtistCreditTest {
 
     @Test
     fun `an album card names its artist, not its year`() {
+        fun names(vararg parts: List<Pair<String, String?>>) = albumCard(*parts).artists?.map { it.name }
+        assertEquals(listOf("David Meece"), names(listOf(meece), listOf(plain("1978"))))
+        assertEquals(listOf("The Disco Fevers"), names(listOf(plain("The Disco Fevers")), listOf(plain("1978"))))
+        assertEquals(listOf("The Disco Fevers"), names(listOf(plain("Álbum")), listOf(plain("The Disco Fevers")), listOf(plain("1978"))))
+    }
+
+    private fun albumCard(vararg parts: List<Pair<String, String?>>): AlbumItem {
         val renderer: MusicCardShelfRenderer = json.decodeFromString(
-            """{"title":{"runs":[{"text":"Album"}]},"subtitle":{"runs":${runs(listOf(listOf(meece), listOf(plain("1978"))))}},"thumbnail":{},
+            """{"title":{"runs":[{"text":"Album"}]},"subtitle":{"runs":${runs(parts.toList())}},"thumbnail":{},
             "buttons":[{"buttonRenderer":{"text":{"runs":[]},"command":{"watchPlaylistEndpoint":{"playlistId":"OLAK5uy_x"}}}}],
             "onTap":{"browseEndpoint":{"browseId":"MPREb_x","browseEndpointContextSupportedConfigs":{"browseEndpointContextMusicConfig":{"pageType":"MUSIC_PAGE_TYPE_ALBUM"}}}}}""",
         )
-        assertEquals(listOf("David Meece"), (SearchSummaryPage.fromMusicCardShelfRenderer(renderer) as AlbumItem).artists?.map { it.name })
+        return SearchSummaryPage.fromMusicCardShelfRenderer(renderer) as AlbumItem
     }
 
     @Test

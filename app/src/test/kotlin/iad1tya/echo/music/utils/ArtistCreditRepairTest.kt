@@ -39,12 +39,12 @@ class ArtistCreditRepairTest {
     }
 
     @Test
-    fun `the repair runs at start, reads streamed songs only and corrects the saved queue`() {
+    fun `the repair runs at start, reads streamed songs only and corrects the queue`() {
         val root = generateSequence(File("").absoluteFile) { it.parentFile }
             .firstOrNull { File(it, "settings.gradle.kts").isFile } ?: error("repo root not found")
         fun main(path: String) = File(root, "app/src/main/kotlin/com/music/echo/$path").readText()
-        assertTrue(main("playback/MusicService.kt").contains("ArtistCreditRepair.run(database)"))
-        assertTrue(main("extensions/QueueExt.kt").contains("items = persisted.items.map(ArtistCreditRepair::corrected)"))
+        assertTrue(main("playback/MusicService.kt").contains("ArtistCreditRepair.run(database, queued)"))
+        assertTrue(main("extensions/MediaItemExt.kt").contains("?.let(iad1tya.echo.music.utils.ArtistCreditRepair::corrected)"))
         val query = main("db/DatabaseDao.kt").substringBefore("suspend fun songIdsWithLengthAsArtist()").substringAfterLast("@Query(")
         assertTrue(query.contains("song.isLocal = 0 AND artist.id LIKE 'LA%'"))
         assertTrue(query.contains("GLOB '[0-9]:[0-9][0-9]'"))
