@@ -9,7 +9,7 @@ Sobre la 2.0.78. Se instala encima, sin desinstalar nada, y conserva tus datos y
 - 3. **El artista siempre aparece:** algunas canciones mostraban su duración en lugar del artista; las que ya tenías guardadas se corrigen solas.
 - 4. **Solo vídeos oficiales:** en la página del artista ya no salen vídeos con letra, solo de audio ni subidos por otras personas.
 - 5. **Foto de «Tu sonido de hoy» nítida:** la foto del artista del día ya no se ve pixelada; si no hay una foto grande, se muestra con otro diseño en vez de estirarse.
-- 6. **Importación de la nube con datos móviles:** si te pasas a datos móviles se detiene y sigue sola cuando vuelvas a tener Wi-Fi.
+- 6. **Importación de la nube:** aunque se corte varias veces por pasar a datos móviles, sigue por donde iba al volver al Wi-Fi.
 
 ## Beta 11
 
