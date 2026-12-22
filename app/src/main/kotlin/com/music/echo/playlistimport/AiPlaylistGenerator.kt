@@ -378,8 +378,8 @@ object AiPlaylistGenerator {
         lock: RequestArtistTargets.Lock,
     ): List<MediaMetadata> {
         val intent = MusicRequestIntent.parse(MusicRequestLive.searchPrompt(prompt))
-        // The catalogue carries no release year and comes in YouTube's order: years or «lo más nuevo» cannot be proven on it.
-        if (intent.eraRange != null || intent.year != null || intent.era == MusicRequestIntent.Era.NEW) return emptyList()
+        // The catalogue carries no release year and comes in YouTube's order: years, «viejito» or «lo más nuevo» cannot be proven on it.
+        if (intent.eraRange != null || intent.year != null || intent.era != null) return emptyList()
         val songs = withTimeoutOrNull(ALTERNATE_SOURCE_BUDGET_MS) { iad1tya.echo.music.playback.requestArtistCatalogue(lock) }
             .orEmpty()
             .mapNotNull { it.metadata }
@@ -407,8 +407,8 @@ object AiPlaylistGenerator {
     ): List<MediaMetadata> {
         if (lock != null) return lockedArtistSongs(database, context, prompt, lock)
         val intent = MusicRequestIntent.parse(MusicRequestLive.searchPrompt(prompt))
-        // A radio item carries no release year: the years asked for cannot be proven on it.
-        if (intent.eraRange != null || intent.year != null) return emptyList()
+        // A radio item carries no release year: the years asked for («de los 80», «viejito», «lo nuevo») cannot be proven on it.
+        if (intent.eraRange != null || intent.year != null || intent.era != null) return emptyList()
         val found = ArrayList<MediaMetadata>()
         withTimeoutOrNull(ALTERNATE_SOURCE_BUDGET_MS) {
             for (seed in seeds) {

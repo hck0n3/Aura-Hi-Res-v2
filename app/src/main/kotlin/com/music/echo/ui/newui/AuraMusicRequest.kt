@@ -173,6 +173,7 @@ fun AuraMusicRequestCard(
             viewModel.keptAtHead(result.contextId, kept)
             MusicRequestFocusFilter.distinctFrom(listOf(kept), result.songs)
         } ?: result.songs.filter { it.id != current?.mediaId }
+        val wasPaused = current != null && !playerConnection.player.playWhenReady
         playerConnection.playQueue(
             ListQueue(
                 title = result.title,
@@ -181,6 +182,8 @@ fun AuraMusicRequestCard(
                 contextId = result.contextId,
             ),
         )
+        // A song kept paused stays paused: a filter change is not a «play».
+        if (wasPaused) playerConnection.player.pause()
         // La hoja NO se cierra: empieza a sonar ya (como siempre) y la hoja pasa a mostrar el resultado con sus
         // primeras canciones y «Guardar como lista» (YouTube Music hace lo mismo con su estación). Se cierra al
         // tocar fuera o con atrás.
@@ -401,7 +404,8 @@ private fun AuraMusicRequestSheetBody(
     // «Todo / Conocido / Descubrir» — se recuerda mientras la hoja vive.
     var mode by rememberSaveable { mutableStateOf(last?.chip ?: MusicRequestFocus.All) }
     val working = state is MusicRequestUiState.Working
-    // A filter changed while it searches is asked once the search ends.
+    // A filter changed while it searches is asked once the search ends. Every tap marks it: a tap that lands before the search
+    // shows as Working is dropped by request() (one search at a time), and is asked here when that search ends.
     var refocusAfter by remember { mutableStateOf(false) }
     LaunchedEffect(working) {
         if (!working && refocusAfter) {
@@ -645,7 +649,7 @@ private fun AuraMusicRequestSheetBody(
             selected = focusOptions.indexOfFirst { it.first == mode }.coerceAtLeast(0),
             onSelect = {
                 if (!musicRequestChipFixed(last, working, prompt)) mode = focusOptions[it].first
-                if (working) refocusAfter = true
+                refocusAfter = true
                 musicRequestRefocus(last, working, mode, prompt)?.let { typed -> onRequest(typed, provider, apiKey, baseUrl, model, mode) }
             },
         )
