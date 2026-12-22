@@ -64,7 +64,7 @@ class AuraWideChromeTest {
         for (window in listOf(600.dp, 750.dp, 832.dp, 1280.dp, 1920.dp)) {
             for (fraction in listOf(0.01f, 0.3f, 0.5f, 0.9f)) {
                 val pane = auraWidePlayerPaneWidth(window, fraction)
-                assertTrue("$window $fraction: $pane", pane >= 300.dp && pane <= 620.dp)
+                assertTrue("$window $fraction: $pane", pane >= 280.dp && pane <= 620.dp)
                 assertTrue("$window $fraction: the page", window - pane >= minOf(360.dp, window - 300.dp))
             }
         }

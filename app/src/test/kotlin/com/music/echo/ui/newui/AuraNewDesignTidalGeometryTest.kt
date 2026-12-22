@@ -64,14 +64,32 @@ class AuraNewDesignTidalGeometryTest {
     fun `row 1998 - in the split pane of an unfolded Fold the cover fills the pane and the chips row fits above the timeline`() {
         // 316 × 750 dp pane, ~89 dp docked row; title block 51 dp + the 48 dp chips row; status bar 28 dp.
         val l = auraTidalPlayerLayout(
-            316.dp, 750.dp, 661.dp, coverRoom = 20.dp, transportHeight = 64.dp, titleRowHeight = 99.dp, maxCoverTop = 106.dp,
+            316.dp, 750.dp, 661.dp, coverRoom = 20.dp, transportHeight = 64.dp, titleRowHeight = 99.dp, paneHeaderBottom = 86.dp,
         )
-        near(86f, l.slotTop)
+        assertTrue("right under the header", l.slotTop in 86.dp..96.dp)
         near(268f + 40f, l.slotHeight)
         assertTrue(l.coverToTitle >= 0.dp && l.titleToSlider >= 4.dp && l.timesToTransport >= 4.dp)
         val stackBottom = l.slotTop + l.slotHeight + l.coverToTitle + 99.dp + l.titleToSlider + 48.dp +
             l.timesHeight + l.timesToTransport + 64.dp + 6.dp
         assertTrue("the stack ends at $stackBottom", stackBottom.value <= 661.5f)
+    }
+
+    @Test
+    fun `row 1998 - a tall pane shares its room instead of leaving a hole under the cover, and the lyrics use it all`() {
+        // The Fold upright (300 × 832) and a tablet upright (304 × 1280).
+        for ((w, h, limit) in listOf(Triple(300.dp, 832.dp, 75.dp), Triple(304.dp, 1280.dp, 200.dp))) {
+            fun layout(lyrics: Boolean) = auraTidalPlayerLayout(
+                w, h, h - 89.dp, coverRoom = 20.dp, transportHeight = 64.dp, titleRowHeight = 99.dp, paneHeaderBottom = 86.dp, slotFills = lyrics,
+            )
+            val l = layout(false)
+            near((w - 48.dp + 40.dp).value, l.slotHeight)
+            assertTrue("$h: ${l.coverToTitle}", l.coverToTitle + 20.dp <= limit)
+            near(l.slotTop.value - 86f, l.coverToTitle.value, 1f)
+            val lyrics = layout(true)
+            near(86f, lyrics.slotTop)
+            near(0f, lyrics.coverToTitle)
+            assertTrue(lyrics.slotHeight > l.slotHeight + 60.dp)
+        }
     }
 
     @Test

@@ -582,7 +582,7 @@ fun AuraTrendingTab(
     val shelfScale = if (rememberAuraWideTabs()) AURA_WIDE_SHELF_SCALE else 1f
     // Row 1133: on a wide pane of the new design, the sizing rule's covers, artists and videos (AuraWideSizing.kt).
     val widePane = auraWideSizingPaneDp()
-    val coverWidth = auraWideShelfCardWidth(widePane, AuraContentKind.Album) ?: (130.dp * shelfScale)
+    val coverWidth = auraWideShelfCardWidth(widePane, AuraContentKind.Album) ?: (130.dp * shelfScale * auraSmallPhoneScale(widePane))
 
     LaunchedEffect(regionCode) { viewModel.refresh(regionCode) }
 
@@ -700,7 +700,7 @@ fun AuraTrendingTab(
                     AuraArtistShelf(
                         title = stringResource(R.string.trending_artists),
                         artists = list,
-                        cardWidth = auraWideShelfCardWidth(widePane, AuraContentKind.Artist) ?: (104.dp * shelfScale),
+                        cardWidth = auraWideShelfCardWidth(widePane, AuraContentKind.Artist) ?: (104.dp * shelfScale * auraSmallPhoneScale(widePane)),
                         onArtist = { artist ->
                             Toast.makeText(
                                 context,
@@ -721,7 +721,7 @@ fun AuraTrendingTab(
                         tracks = list,
                         // Videos keep their native 16:9 frame, as the results list does.
                         ratio = 16f / 9f,
-                        cardWidth = auraWideShelfCardWidth(widePane, AuraContentKind.Video) ?: (210.dp * shelfScale),
+                        cardWidth = auraWideShelfCardWidth(widePane, AuraContentKind.Video) ?: (210.dp * shelfScale * auraSmallPhoneScale(widePane)),
                         onMore = { uriHandler.openUri(appleChartsUrl("/videos")) },
                         onTrack = { video ->
                             Toast.makeText(

@@ -116,10 +116,10 @@ fun auraWideMiniPaneWidth(windowWidth: Dp): Dp = (windowWidth * 0.46f).coerceIn(
 
 /**
  * Row 1998 (owner 2026-12-22, unfolded Fold, option «B · La página manda»): how narrow and how wide the open player's pane may be
- * dragged in a window [windowWidth] wide; the page keeps at least 360 dp. Pure, for test.
+ * dragged in a window [windowWidth] wide; the page keeps at least 360 dp (300 in the narrowest windows). Pure, for test.
  */
 fun auraWidePlayerPaneRange(windowWidth: Dp): ClosedRange<Dp> =
-    300.dp..maxOf(300.dp, minOf(windowWidth - 360.dp, 620.dp))
+    280.dp..maxOf(300.dp, minOf(windowWidth - 360.dp, 620.dp))
 
 /**
  * Row 1998: the open player's pane: 38 % of the window (300 to 410 dp) so the page keeps 62 %, or the share [fraction] the user
@@ -212,8 +212,8 @@ fun AuraSplitDivider(
     }
 }
 
-private val AuraSplitDividerTouchWidth = 28.dp
-private val AuraSplitDividerTouchHeight = 88.dp
+private val AuraSplitDividerTouchWidth = 24.dp
+private val AuraSplitDividerTouchHeight = 72.dp
 
 /** Hueco entre la cápsula y el minirreproductor. */
 val AuraWideNavGap: Dp = 10.dp

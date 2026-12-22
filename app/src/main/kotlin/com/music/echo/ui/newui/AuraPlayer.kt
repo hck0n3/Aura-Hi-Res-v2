@@ -2708,8 +2708,8 @@ private fun AuraPlayerShape(
                         !meta.podcastVideoUrl.isNullOrEmpty()
                     // Owner 2026-12-08: the new design has no row here — the same actions are rows of its ⋯ menu. Row 1998: in the
                     // split pane it keeps this row (he uses it there), with what the pane's header no longer has room for: the
-                    // running sleep timer and «Vídeo / Música».
-                    if (hasArtists && (!newDesignPlayer || inSplitPane)) {
+                    // running sleep timer, the offline notice, «Vídeo / Música» and the comments (on with their switch).
+                    if (hasArtists && !newDesignPlayer || newDesignPlayer && inSplitPane) {
                         // Owner 2026-12-02: «que siempre estén visibles» — ir al artista, ir al álbum, suscribirme y, cuando la canción
                         // está en una de tus listas, ir a la lista. The row no longer waits for a tap on the artist line.
                         run {
@@ -2726,6 +2726,7 @@ private fun AuraPlayerShape(
                             ) {
                                 if (newDesignPlayer) {
                                     AuraSleepTimerChip(visible = state.isExpanded)
+                                    AuraOfflinePlaybackChip(playsHere = !isCasting)
                                     if (hasVideo) {
                                         AuraChip(
                                             text = stringResource(if (videoMode) R.string.music else R.string.video),
@@ -2755,7 +2756,7 @@ private fun AuraPlayerShape(
                                         rowScroll = actionsScroll,
                                     )
                                 }
-                                AuraChip(
+                                if (hasArtists) AuraChip(
                                     text = stringResource(R.string.go_to_artist),
                                     selected = false,
                                     onClick = {
@@ -2841,6 +2842,15 @@ private fun AuraPlayerShape(
                                             ActionLog.tap(ActionId.PLR_GO_PLAYLIST)
                                             openSongPlaylistChooser(meta)
                                         },
+                                        firstTap = true,
+                                        rowScroll = actionsScroll,
+                                    )
+                                }
+                                if (newDesignPlayer && showCommentButton) {
+                                    AuraChip(
+                                        text = stringResource(R.string.comments),
+                                        selected = false,
+                                        onClick = { ActionLog.tap(ActionId.QBAR_COMMENTS); showNewDesignComments = true },
                                         firstTap = true,
                                         rowScroll = actionsScroll,
                                     )
@@ -3458,7 +3468,7 @@ private fun AuraPlayerShape(
         // the artist, as the artist line does), «Canción | Vídeo» in the middle when the song has its video, and the output
         // picker in its circle at the right edge (Cast is in the ⋯ menu). Row 1998: in the split pane the photos' and the pill's place
         // is the full-view and minimize buttons and what is playing from (the artist line and the chips row open the artists, and
-        // «Vídeo / Música» is a chip there).
+        // «Vídeo / Música» is a chip there), Cast keeps its corner and the speaker is in the bottom row.
         val newDesignHeader: @Composable (Modifier) -> Unit = { headerModifier ->
             androidx.compose.foundation.layout.BoxWithConstraints(modifier = headerModifier) {
             val headerMeta = mediaMetadata
@@ -3474,7 +3484,15 @@ private fun AuraPlayerShape(
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().height(TidalPlayerMetrics.Circle)) {
                 val meta = mediaMetadata
                 val named = meta?.artists.orEmpty().filter { it.name.isNotBlank() }
-                if (showInlineLyrics) {
+                if (inSplitPane) {
+                    // Also with the lyrics open (the bottom row's «Letra» closes them): the pane is always minimized from here.
+                    playerPaneButtons()
+                    Box(Modifier.weight(1f).padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
+                        if (!showInlineLyrics) newDesignFrom(true, false)
+                    }
+                    // Cast's place, pinned over this corner.
+                    if (!showInlineLyrics) Spacer(Modifier.width(TidalPlayerMetrics.Circle))
+                } else if (showInlineLyrics) {
                     // The lyrics close where the photo was (the previous design closed them from the queue bar's «Letra»).
                     AuraIconButton(
                         icon = AuraIcons.ChevronDown,
@@ -3484,9 +3502,6 @@ private fun AuraPlayerShape(
                         size = 22.dp,
                         tint = AuraPalette.OnGround.copy(alpha = 0.6f),
                     )
-                } else if (inSplitPane) {
-                    playerPaneButtons()
-                    Box(Modifier.weight(1f).padding(horizontal = 6.dp), contentAlignment = Alignment.Center) { newDesignFrom(true, false) }
                 } else if (meta != null && named.isNotEmpty()) {
                     // One photo opens the artist; several stack (two and «+N») and fan out, and each photo opens its artist.
                     // The library's photo, else one artist-page read per artist per run (cached) — never per frame.
@@ -3502,7 +3517,7 @@ private fun AuraPlayerShape(
                         onExpandedChange = { artistsOpen = it },
                     )
                 }
-                if (showInlineLyrics || !inSplitPane) Spacer(Modifier.weight(1f))
+                if (!inSplitPane) Spacer(Modifier.weight(1f))
                 if (showInlineLyrics) {
                     // The previous header's lyrics controls: full screen and the lyrics menu.
                     AuraIconButton(
@@ -3534,8 +3549,8 @@ private fun AuraPlayerShape(
                 val (djHintShown, setDjHintShown) = rememberPreference(iad1tya.echo.music.constants.DjSpeakerHintShownKey, false)
                 var djHintVisible by remember { mutableStateOf(false) }
                 val djHintGlow = remember { androidx.compose.animation.core.Animatable(0f) }
-                LaunchedEffect(state.isExpanded, djHintShown, isTvOrCar) {
-                    if (state.isExpanded && !djHintShown && !isTvOrCar) {
+                LaunchedEffect(state.isExpanded, djHintShown, isTvOrCar, inSplitPane) {
+                    if (state.isExpanded && !djHintShown && !isTvOrCar && !inSplitPane) {
                         setDjHintShown(true)
                         djHintVisible = true
                         repeat(3) {
@@ -3568,7 +3583,8 @@ private fun AuraPlayerShape(
                         )
                     }
                 }
-                Box(
+                // Row 1998: in the split pane the speaker is in the bottom row.
+                if (!inSplitPane) Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .graphicsLayer { alpha = behindFan.value }
@@ -3617,16 +3633,16 @@ private fun AuraPlayerShape(
             val meta = mediaMetadata ?: return@extras AuraPlayerMenuExtras(emptyList(), emptyList(), playsHere = !isCasting)
             val offersVideo = newDesignOffersVideo(meta)
             val playback = mutableListOf<AuraPlayerMenuRow>()
-            // Row 1998: in the split pane the chips row and the bottom row show these actions already (row 1152: nothing repeated).
-            val paneChips = inSplitPane && meta.artists.any { it.name.isNotBlank() }
+            // Row 1998: in the split pane the header, the chips row and the bottom row show most of these already (row 1152: nothing
+            // repeated).
             // Row 1152 (owner 2026-12-13): no row for what the player shows — «Letra» only while the cover's own is not drawn (the
             // video card, a cover too small for it) and the lyrics are closed (their header closes them); «Vídeo / Música» only
             // while the header's «Canción | Vídeo» is not drawn.
-            if (!newDesignCoverButtonsDrawn && !showInlineLyrics) playback += AuraPlayerMenuRow(AuraIcons.Lyrics, stringResource(R.string.queue_tab_lyrics), active = showInlineLyrics, atHand = true) {
+            if (!newDesignCoverButtonsDrawn && !showInlineLyrics && !inSplitPane) playback += AuraPlayerMenuRow(AuraIcons.Lyrics, stringResource(R.string.queue_tab_lyrics), active = showInlineLyrics, atHand = true) {
                 ActionLog.tap(ActionId.QBAR_LYRICS)
                 showInlineLyrics = !showInlineLyrics
             }
-            if (offersVideo && !newDesignPillDrawn && !paneChips) {
+            if (offersVideo && !newDesignPillDrawn && !inSplitPane) {
                 playback += AuraPlayerMenuRow(
                     icon = if (videoMode) AuraIcons.Music else AuraIcons.Video,
                     label = stringResource(if (videoMode) R.string.music else R.string.video),
@@ -3637,7 +3653,7 @@ private fun AuraPlayerShape(
                     playerConnection.toggleVideoMode()
                 }
             }
-            if (openCastPicker != null) {
+            if (openCastPicker != null && (!inSplitPane || showInlineLyrics)) {
                 // Owner 2026-12-09: Cast left the header for this row; the same picker as the button (it logs CAST_BUTTON).
                 playback += AuraPlayerMenuRow(AuraIcons.Cast, stringResource(R.string.google_cast), active = castingReal, onClick = openCastPicker)
             }
@@ -3645,15 +3661,14 @@ private fun AuraPlayerShape(
                 ActionLog.tap(ActionId.PLR_SEARCH)
                 openQuickSearch()
             }
-            if (showCommentButton) {
+            if (showCommentButton && !inSplitPane) {
                 playback += AuraPlayerMenuRow(ImageVector.vectorResource(R.drawable.chat_msg), stringResource(R.string.comments), more = true) {
                     ActionLog.tap(ActionId.QBAR_COMMENTS)
                     showNewDesignComments = true
                 }
             }
-            if (widePlayerMode != null && (!inSplitPane || showInlineLyrics)) {
-                // Owner 2026-10-15: the split pane / full-screen flip (the previous header's top-left button; row 1998: the pane's
-                // header has it, except while the lyrics take that place).
+            if (widePlayerMode != null && !inSplitPane) {
+                // Owner 2026-10-15: the split pane / full-screen flip (the previous header's top-left button, which the pane keeps).
                 playback += AuraPlayerMenuRow(
                     icon = if (widePlayerMode.split) AuraIcons.FullView else AuraIcons.SplitView,
                     label = stringResource(if (widePlayerMode.split) R.string.cd_player_full_view else R.string.cd_player_split_view),
@@ -3666,7 +3681,7 @@ private fun AuraPlayerShape(
 
             val song = mutableListOf<AuraPlayerMenuRow>()
             val mixSource = smartMixSource
-            if (mixSource != null && mixSource.isPending(meta) && !isListenTogetherGuest && !paneChips) {
+            if (mixSource != null && mixSource.isPending(meta) && !isListenTogetherGuest && !inSplitPane) {
                 // «Mezcla inteligente» (the chip that opened the previous design's row under the title).
                 if (mixSource.canAdd) {
                     song += AuraPlayerMenuRow(AuraIcons.Plus, stringResource(R.string.smart_mix_add, mixSource.name), atHand = true) {
@@ -3779,7 +3794,7 @@ private fun AuraPlayerShape(
             // «Ir a la lista» while the song is in one of YOUR playlists (owner 2026-11-22): one opens it, several ask which.
             val songPlaylists by remember(meta.id) { database.playlistsContainingSong(meta.id) }
                 .collectAsState(initial = emptyList())
-            if (!paneChips) when (val door = PlayerPlaylistRoute.door(songPlaylists)) {
+            if (!inSplitPane) when (val door = PlayerPlaylistRoute.door(songPlaylists)) {
                 PlayerPlaylistRoute.Door.None -> Unit
                 is PlayerPlaylistRoute.Door.Open -> song += AuraPlayerMenuRow(AuraIcons.Library, stringResource(R.string.go_to_playlist)) {
                     ActionLog.tap(ActionId.PLR_GO_PLAYLIST)
@@ -3821,7 +3836,28 @@ private fun AuraPlayerShape(
         // Fila de abajo, where the queue bar was: the queue, «Reproduciendo desde», share and ⋯. [interactive] is the bar's
         // own rule — the strip sits, invisible, over the top of the expanded queue, and must not take those taps.
         val newDesignBar: @Composable (Boolean, () -> Unit) -> Unit = { interactive, openQueue ->
-            Row(
+            val sharePlaying: (MediaMetadata) -> Unit = { meta ->
+                ActionLog.tap(ActionId.PLR_SHARE)
+                if (!meta.id.isCloudMediaId()) coroutineScope.launch {
+                    // The quick row's own call (local → exported → link): one implementation.
+                    shareSong(
+                        context = context,
+                        songId = meta.id,
+                        title = meta.title,
+                        artists = meta.artists.map { it.name },
+                        isLocalTrack = meta.id.isLocalMediaId() || currentSong?.song?.isLocal == true,
+                        isExported = exportedSongIds.split(',').any { it.trim() == meta.id } ||
+                            exportedVideoIds.split(',').any { it.trim() == meta.id },
+                        isExportedVideo = exportedVideoIds.split(',').any { it.trim() == meta.id },
+                        album = meta.album?.title.orEmpty(),
+                        thumbnailUrl = meta.thumbnailUrl.orEmpty(),
+                        hasVideo = meta.isVideoSong,
+                    )
+                } else {
+                    iad1tya.echo.music.cloud.CloudShare.share(context, meta.id)
+                }
+            }
+            if (!inSplitPane) Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxSize()
@@ -3841,28 +3877,7 @@ private fun AuraPlayerShape(
                     firstTap = true,
                     modifier = Modifier.size(TidalPlayerMetrics.Circle).background(tidalCircleFill, CircleShape),
                 )
-                if (inSplitPane) {
-                    // Row 1998: the pane's header names the list, so this row keeps the previous one's download and search at hand.
-                    Spacer(Modifier.weight(1f))
-                    mediaMetadata?.let {
-                        downloadButton(
-                            it, 23.dp, AuraPalette.OnGround, interactive,
-                            Modifier.size(TidalPlayerMetrics.Circle).background(tidalCircleFill, CircleShape),
-                        )
-                        Spacer(Modifier.weight(1f))
-                    }
-                    AuraIconButton(
-                        icon = AuraIcons.Search,
-                        contentDescription = stringResource(R.string.search),
-                        onClick = { ActionLog.tap(ActionId.PLR_SEARCH); openQuickSearch() },
-                        size = 23.dp,
-                        tint = AuraPalette.OnGround,
-                        interactive = interactive,
-                        firstTap = true,
-                        modifier = Modifier.size(TidalPlayerMetrics.Circle).background(tidalCircleFill, CircleShape),
-                    )
-                    Spacer(Modifier.weight(1f))
-                } else Column(
+                Column(
                     verticalArrangement = Arrangement.Center,
                     modifier = Modifier
                         .weight(1f)
@@ -3876,27 +3891,7 @@ private fun AuraPlayerShape(
                     AuraIconButton(
                         icon = AuraIcons.Share,
                         contentDescription = stringResource(R.string.share),
-                        onClick = {
-                            ActionLog.tap(ActionId.PLR_SHARE)
-                            if (!meta.id.isCloudMediaId()) coroutineScope.launch {
-                                // The quick row's own call (local → exported → link): one implementation.
-                                shareSong(
-                                    context = context,
-                                    songId = meta.id,
-                                    title = meta.title,
-                                    artists = meta.artists.map { it.name },
-                                    isLocalTrack = meta.id.isLocalMediaId() || currentSong?.song?.isLocal == true,
-                                    isExported = exportedSongIds.split(',').any { it.trim() == meta.id } ||
-                                        exportedVideoIds.split(',').any { it.trim() == meta.id },
-                                    isExportedVideo = exportedVideoIds.split(',').any { it.trim() == meta.id },
-                                    album = meta.album?.title.orEmpty(),
-                                    thumbnailUrl = meta.thumbnailUrl.orEmpty(),
-                                    hasVideo = meta.isVideoSong,
-                                )
-                            } else {
-                                iad1tya.echo.music.cloud.CloudShare.share(context, meta.id)
-                            }
-                        },
+                        onClick = { sharePlaying(meta) },
                         // 23 dp: the glyph is then 18 dp, TIDAL's 47 px.
                         size = 23.dp,
                         tint = AuraPalette.OnGround,
@@ -3904,7 +3899,7 @@ private fun AuraPlayerShape(
                         firstTap = true,
                         modifier = Modifier.size(TidalPlayerMetrics.Circle).background(tidalCircleFill, CircleShape),
                     )
-                    Spacer(if (inSplitPane) Modifier.weight(1f) else Modifier.width(TidalPlayerMetrics.CircleGap))
+                    Spacer(Modifier.width(TidalPlayerMetrics.CircleGap))
                 }
                 AuraIconButton(
                     icon = AuraIcons.More,
@@ -3917,6 +3912,47 @@ private fun AuraPlayerShape(
                     firstTap = true,
                     modifier = Modifier.size(TidalPlayerMetrics.Circle).background(tidalCircleFill, CircleShape),
                 )
+            }
+            // Row 1998 (the mockup he chose): the pane's header names the list, so its row keeps what the previous one had, seven to the
+            // width of the pane, each as wide as its share.
+            else Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+                    .padding(start = 14.dp, end = 14.dp, bottom = TidalPlayerMetrics.BottomLift)
+                    .wrapContentHeight(Alignment.CenterVertically),
+            ) {
+                val fill = tidalCircleFill
+                val cell = Modifier
+                    .weight(1f)
+                    .height(AuraSpacing.MinTouchTarget)
+                    .drawBehind { drawCircle(fill, radius = minOf(size.width / 2f - 1.dp.toPx(), 20.dp.toPx())) }
+                val button: @Composable (ImageVector, Int, Dp, Color, () -> Unit) -> Unit = { icon, label, glyph, tint, onClick ->
+                    AuraIconButton(
+                        icon = icon,
+                        contentDescription = stringResource(label),
+                        onClick = onClick,
+                        size = glyph,
+                        tint = tint,
+                        interactive = interactive,
+                        firstTap = true,
+                        modifier = cell,
+                    )
+                }
+                button(AuraIcons.Queue, R.string.cd_open_queue, 24.dp, AuraPalette.OnGround) { ActionLog.tap(ActionId.QBAR_QUEUE); openQueue() }
+                button(ImageVector.vectorResource(R.drawable.speaker_apple), R.string.cd_audio_output, 22.dp, AuraPalette.OnGround) {
+                    ActionLog.tap(ActionId.QBAR_OUTPUT)
+                    showNewDesignAudioOutput = true
+                }
+                button(AuraIcons.Lyrics, R.string.queue_tab_lyrics, 20.dp, if (showInlineLyrics) AuraPalette.Teal else AuraPalette.OnGround) {
+                    ActionLog.tap(ActionId.QBAR_LYRICS)
+                    showInlineLyrics = !showInlineLyrics
+                }
+                mediaMetadata?.let { downloadButton(it, 20.dp, AuraPalette.OnGround, interactive, cell) }
+                button(AuraIcons.Search, R.string.search, 20.dp, AuraPalette.OnGround) { ActionLog.tap(ActionId.PLR_SEARCH); openQuickSearch() }
+                mediaMetadata?.let { button(AuraIcons.Share, R.string.share, 20.dp, AuraPalette.OnGround) { sharePlaying(it) } }
+                button(AuraIcons.More, R.string.more_options, 18.dp, AuraPalette.OnGround) { ActionLog.tap(ActionId.QBAR_MORE); openPlayerMenuFromPlayer() }
             }
         }
 
@@ -4213,14 +4249,16 @@ private fun AuraPlayerShape(
                                 AuraType.NewDesignPlayerTitle.lineHeight.toDp() + TIDAL_TITLE_TO_ARTIST +
                                     AuraType.NewDesignPlayerArtist.lineHeight.toDp() +
                                     // Row 1998: the split pane's chips row under the artist (AuraChip: 26 dp around its line).
-                                    if (inSplitPane && mediaMetadata?.artists.orEmpty().any { it.name.isNotBlank() }) {
+                                    if (inSplitPane) {
                                         maxOf(AuraSpacing.MinTouchTarget, AuraType.Chip.lineHeight.toDp() + 26.dp)
                                     } else 0.dp
                             },
-                            // Row 1998: the pane is a phone's width but shorter: the cover starts right under the header there.
-                            maxCoverTop = if (inSplitPane) {
-                                statusBar + TidalPlayerMetrics.HeaderTop + TidalPlayerMetrics.Circle + TIDAL_COVER_SHADOW_ROOM
-                            } else Dp.Infinity,
+                            // Row 1998: the pane is as narrow as a phone at any height, so its blocks share the room TIDAL's fractions
+                            // of a phone's height would leave empty.
+                            paneHeaderBottom = if (inSplitPane) {
+                                statusBar + TidalPlayerMetrics.HeaderTop + TidalPlayerMetrics.Circle
+                            } else null,
+                            slotFills = inSplitPane && showInlineLyrics,
                             timesLineHeight = with(tidalDensity) { AuraType.NewDesignTimecode.lineHeight.toDp() },
                         )
                     } else null
@@ -4379,7 +4417,8 @@ private fun AuraPlayerShape(
         // that corner; Cast must not float over the text. Also gated on immersiveControlsVisible so
         // fullscreen video tap-to-hide stays a clean view. Not in the new design (owner 2026-12-09: «quítalo del
         // reproductor, que quede en el menú de los tres puntos»): its ⋯ menu has the row ([openCastPicker]).
-        if (!newDesignPlayer &&
+        // Row 1998: the split pane keeps it in its corner (the mockup he chose), on the line of the new header's buttons.
+        if ((!newDesignPlayer || inSplitPane) &&
             !LocalIsInPipMode.current &&
             !queueSheetState.isExpanded &&
             immersiveControlsVisible &&
@@ -4404,7 +4443,7 @@ private fun AuraPlayerShape(
                     // Registry 424: 64 dp now (was 48 — fifth report). It grows 8 dp UP (into the status-bar inset,
                     // which nothing else answers in) and 8 dp down, so the icon stays exactly where it was and the
                     // 48 dp header does not spill further onto the artwork's swipe-to-skip.
-                    .offset(y = (-8).dp)
+                    .offset(y = if (newDesignPlayer) 2.dp else (-8).dp)
                     .padding(start = 0.dp, end = 0.dp, top = 0.dp, bottom = 0.dp)
                     .size(CAST_TOUCH_TARGET)
                     // Owner 2026-10-15 (third report): the button sits INSIDE the sheet's vertical drag
@@ -5654,12 +5693,17 @@ internal fun auraTidalPlayerLayout(
     titleRowHeight: Dp = TIDAL_TITLE_ROW_HEIGHT,
     /** The time labels' line as the user's font scale draws it ([TIDAL_TIMES_HEIGHT] at 1.0; never less). */
     timesLineHeight: Dp = TIDAL_TIMES_HEIGHT,
-    /** The lowest the cover may start (row 1998, the split pane); TIDAL's place unless it is higher. */
-    maxCoverTop: Dp = Dp.Infinity,
+    /**
+     * Row 1998, the split pane (null elsewhere): where its header ends. The cover starts right under it, and in a pane taller than the
+     * blocks the room left is shared in three: over the cover, under it and under the controls.
+     */
+    paneHeaderBottom: Dp? = null,
+    /** Row 1998: the open lyrics of the split pane take all the room between the header and the title. */
+    slotFills: Boolean = false,
 ): AuraTidalPlayerLayout {
     val titleRow = maxOf(TIDAL_TITLE_ROW_HEIGHT, titleRowHeight)
     val timesHeight = maxOf(TIDAL_TIMES_HEIGHT, timesLineHeight)
-    val coverTop = minOf(windowHeight * TIDAL_COVER_TOP, maxCoverTop)
+    val coverTopStart = paneHeaderBottom?.let { minOf(windowHeight * TIDAL_COVER_TOP, it + coverRoom) } ?: (windowHeight * TIDAL_COVER_TOP)
     val titleTopIdeal = windowHeight * TIDAL_TITLE_CAP_TOP - TIDAL_TITLE_CAP_INSET
     val sliderTop = windowHeight * TIDAL_TRACK_CENTRE - TIDAL_SLIDER_HEIGHT / 2
     val timesTop = windowHeight * TIDAL_TIMES_CENTRE - TIDAL_TIMES_DIGIT_CENTRE
@@ -5672,12 +5716,15 @@ internal fun auraTidalPlayerLayout(
         transportTop - (sliderBottom + timesHeight),
     )
     val stackBottom = sliderBottom + timesHeight + timesToTransport + transportHeight + TIDAL_AFTER_TRANSPORT
-    val titleTop = titleTopIdeal - (stackBottom - bodyHeight).coerceAtLeast(0.dp)
+    val titleTopLowest = titleTopIdeal - (stackBottom - bodyHeight).coerceAtLeast(0.dp)
     // The slot's shadow room below the cover must end above the title too, so the narrower gap is never under it.
     val coverGap = maxOf(TIDAL_MIN_COVER_GAP, coverRoom)
-    val coverSize = minOf(windowWidth - TidalPlayerMetrics.SideMargin * 2, titleTop - coverGap - coverTop).coerceAtLeast(0.dp)
+    val coverSize = minOf(windowWidth - TidalPlayerMetrics.SideMargin * 2, titleTopLowest - coverGap - coverTopStart).coerceAtLeast(0.dp)
+    val share = if (paneHeaderBottom == null || slotFills) 0.dp else ((titleTopLowest - coverGap - coverTopStart - coverSize) / 3).coerceAtLeast(0.dp)
+    val coverTop = coverTopStart + share
+    val titleTop = titleTopLowest - share
     val slotTop = (coverTop - coverRoom).coerceAtLeast(0.dp)
-    val slotHeight = coverSize + coverRoom * 2
+    val slotHeight = if (slotFills) (titleTop - slotTop).coerceAtLeast(0.dp) else coverSize + coverRoom * 2
     return AuraTidalPlayerLayout(
         slotTop = slotTop,
         slotHeight = slotHeight,
