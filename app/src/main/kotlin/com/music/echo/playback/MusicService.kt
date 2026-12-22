@@ -1518,6 +1518,9 @@ class MusicService :
     /** The list the smart queue took over from, and the queue ([queueGeneration]) it happened in. Main thread. */
     private var handedOffContext: Pair<String, Int>? = null
 
+    /** The queue ([queueGeneration]) that got the rest of its list after the smart queue was asked for: that search keeps it. */
+    internal var lateFillGeneration = -1
+
     /**
      * The smart queue owns the queue from here: its songs are never recorded into the list's memory. The list is remembered for
      * this queue, because the rest of a «pedir música» list may still be on its way ([extendQueueForContext]).
@@ -1967,7 +1970,7 @@ class MusicService :
     @Volatile internal var earlyPrimedGeneration = -1
 
     /** True while [startRadioSeamlessly] is fetching/appending — used by PlayerConnection for manual Next. */
-    val isRadioSeedInFlight: Boolean get() = radioSeedInFlight
+    val isRadioSeedInFlight: Boolean get() = radioSeedInFlight && radioSeedInFlightGeneration == queueGeneration
 
     /**
      * Arm the post-seed seek used by manual Next at the end of a finite queue. Safe to call while a B3
@@ -6764,6 +6767,9 @@ class MusicService :
         // checked again right before the player is touched below.
         queueGeneration++
         val myGeneration = queueGeneration
+        // Row 2051: a new queue cancels a «next» or an end of queue still waiting for the old queue's continuation.
+        resumeAfterSeed = false
+        advanceIntoRadioRequested = false
         // #27: a genuine user-initiated playQueue (playWhenReady=true) clears the restore veto so external
         // controls work normally. A restore calls this with playWhenReady=false and leaves it armed.
         if (playWhenReady) awaitingFirstUserPlay = false
@@ -7194,6 +7200,10 @@ class MusicService :
                     safeIndex,
                     initialStatus.position,
                 )
+                // Row 2051: armed by the OLD song (it ended, or «next» was pressed) while this list loaded: it now starts on the
+                // song he chose, and stepping on would skip it.
+                resumeAfterSeed = false
+                advanceIntoRadioRequested = false
                 if (isRestore && !prepareRestore) {
                     player.playWhenReady = false
                     mirrorUnprepared = true
@@ -9440,6 +9450,7 @@ class MusicService :
         if (!live || contextCoverageId != contextId) return
         // A background fill must not grow (and prepare) the mirror of another device — silently.
         if (refuseQueueEditInRemoteMode(notify = false)) return
+        if (shuffleContextId == null) lateFillGeneration = queueGeneration
         addToQueue(items)
         if (radioSeedPool.isNotEmpty()) {
             val existingIds = radioSeedPool.mapTo(HashSet()) { it.id }

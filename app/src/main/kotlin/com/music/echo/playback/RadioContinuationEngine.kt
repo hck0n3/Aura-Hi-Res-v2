@@ -852,7 +852,9 @@ fun MusicService.startRadioSeamlessly(
             // appends after the playing song, which IS the last.
             // Read HERE, after the last suspension above (the genre wait, the style gate, the taste order): the song or the queue
             // may have moved while they ran.
-            val liveIndex = if (earlyPrime) player.mediaItemCount - 1 else player.currentMediaItemIndex
+            // Row 2050: the rest of the requested list landed while this searched: it plays first, the smart queue goes after it.
+            val lateFill = lateFillGeneration == seedGeneration
+            val liveIndex = if (earlyPrime || lateFill) player.mediaItemCount - 1 else player.currentMediaItemIndex
             val itemCount = player.mediaItemCount
             // Truncate the tail ONLY when playing in order. `liveIndex` is a TIMELINE index, but under
             // shuffle playback follows the shuffle order, so "everything after liveIndex" is an arbitrary
@@ -899,7 +901,7 @@ fun MusicService.startRadioSeamlessly(
                 val manualNext = advanceIntoRadioRequested
                 resumeAfterSeed = false
                 advanceIntoRadioRequested = false
-                val target = liveIndex + 1
+                val target = player.nextMediaItemIndex.takeIf { lateFill && it != C.INDEX_UNSET } ?: (liveIndex + 1)
                 val jump = {
                     player.seekTo(target, 0)
                     player.playWhenReady = true

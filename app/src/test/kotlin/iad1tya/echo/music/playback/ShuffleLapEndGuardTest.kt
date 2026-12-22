@@ -72,6 +72,10 @@ class ShuffleLapEndGuardTest {
         val fill = body("fun extendQueueForContext(contextId: String, items: List<MediaItem>) {", "\n    }")
         assertTrue("only in the same queue", fill.contains("(shuffleContextId == null && handedOffContext == contextId to queueGeneration)"))
         assertTrue(fill.contains("if (!live || contextCoverageId != contextId) return"))
+        assertTrue("a search in flight keeps it", fill.contains("if (shuffleContextId == null) lateFillGeneration = queueGeneration"))
+        val engine = main("playback/RadioContinuationEngine.kt")
+        assertTrue(engine.contains("val liveIndex = if (earlyPrime || lateFill) player.mediaItemCount - 1 else player.currentMediaItemIndex"))
+        assertTrue(engine.contains("player.nextMediaItemIndex.takeIf { lateFill && it != C.INDEX_UNSET } ?: (liveIndex + 1)"))
         assertTrue(main("playback/CrossfadeEngine.kt").contains("handContextToSmartQueue()\n            startRadioSeamlessly()"))
         assertEquals("the three handoffs of the service", 3, Regex("handContextToSmartQueue\\(\\)[^\n]*\n\\s+startRadioSeamlessly\\(\\)").findAll(service).count())
     }

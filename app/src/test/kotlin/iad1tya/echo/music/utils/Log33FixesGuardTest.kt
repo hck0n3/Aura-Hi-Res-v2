@@ -35,6 +35,12 @@ class Log33FixesGuardTest {
             release.indexOf("if (seedAdvanceGeneration == seedGeneration) {") in 0 until release.indexOf("resumeAfterSeed = false"),
         )
         assertEquals(2, main("playback/MusicService.kt").split("if (value) seedAdvanceGeneration = queueGeneration").size - 1)
+        // A new list starts on the song he chose: what the old one had armed never skips it.
+        val service = main("playback/MusicService.kt")
+        val clear = "resumeAfterSeed = false\n\\s+advanceIntoRadioRequested = false"
+        assertTrue(Regex("val myGeneration = queueGeneration\n[^\n]*\n\\s+$clear").containsMatchIn(service))
+        assertTrue(Regex("initialStatus\\.position,\n\\s+\\)\n[^\n]*\n[^\n]*\n\\s+$clear").containsMatchIn(service))
+        assertTrue(service.contains("get() = radioSeedInFlight && radioSeedInFlightGeneration == queueGeneration"))
         val append = engine.substringAfter("suspend fun appendSeed(").substringBefore("player.addMediaItems(liveIndex + 1, toAppend)")
         assertTrue("before the queue is touched", append.lastIndexOf("stopIfStale()") in 0 until append.indexOf("player.removeMediaItems("))
     }
