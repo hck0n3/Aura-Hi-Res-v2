@@ -486,4 +486,19 @@ class AuraNewDesignPlayerGuardTest {
         assertTrue("no empty corner without Cast", header.contains("if (!showInlineLyrics && openCastPicker != null) Spacer("))
         assertTrue("Cast is in the pane's corner, and in the menu while the lyrics take it", extras.contains("if (openCastPicker != null && (!inSplitPane || showInlineLyrics)) {"))
     }
+
+    @Test
+    fun `row 2090 - the split pane's rest is the queue's next songs, without the playing one`() {
+        val player = main("ui/newui/AuraPlayer.kt")
+        val branch = player.substringAfter("val tidalLayout = if (newDesignPlayer) {")
+        assertTrue(branch.contains("if (inSplitPane) {\n                            auraPanePlayerLayout("))
+        // After the last song the lyrics card rises into that room, or the queue shows where it ends: never a hole.
+        assertTrue(branch.contains("val lyricsCardRaised = if (lyricsCardShown && !paneHasNext) tidalLayout.spareHeight else 0.dp"))
+        assertTrue(branch.contains("video = showVideoSurface,"))
+        val upNext = branch.substringAfter("if (tidalLayout.spareHeight > lyricsCardRaised) {").substringBefore("if (lyricsCardShown) {")
+        assertTrue(upNext.contains("AuraWideQueuePane(\n                                        upNextOnly = paneHasNext,\n                                        scrollable = false,"))
+        val queue = main("ui/newui/AuraQueue.kt").substringAfter("internal fun AuraWideQueuePane(")
+        assertTrue(queue.contains("is AuraQueueEntry.Song -> entry.queueIndex > currentWindowIndex"))
+        assertTrue("the wide player's column keeps the whole queue", queue.contains("!upNextOnly || when (entry) {"))
+    }
 }
