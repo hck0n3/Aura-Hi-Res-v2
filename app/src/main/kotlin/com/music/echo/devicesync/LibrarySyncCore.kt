@@ -197,7 +197,7 @@ object LibrarySyncCore {
         val keys = removed.toHashSet()
         val clearedUpTo = removed.mapNotNull { it.removePrefix(RemovedPlays.ALL).takeIf { s -> s != it }?.toLongOrNull() }.maxOrNull()
         return ledger.values.filter { known ->
-            known.key.startsWith("hv:") && known.value == ON && known.key !in current &&
+            known.key.startsWith("hv:") && known.value == ON && !known.parked && known.key !in current &&
                 (known.key in keys || (clearedUpTo != null && (parse(known.key) as? Key.Play)?.let { it.second <= clearedUpTo } == true))
         }.map { Reg(it.key, maxOf(now, it.ts + 1), OFF, pending = true) }
     }

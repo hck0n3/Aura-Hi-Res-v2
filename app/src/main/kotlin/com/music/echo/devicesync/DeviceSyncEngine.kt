@@ -251,6 +251,8 @@ class DeviceSyncEngine(private val service: MusicService) : DeviceSyncHub.Contro
                     DeviceSyncHub.libraryOwnedByDevices = false
                     DeviceSyncHub.libraryStatus.value = DeviceSyncHub.LibraryStatus.Off
                 }
+                // Another room, no room or «Biblioteca» off: the pulls ask the disk until a library sync says it again.
+                DeviceSyncHub.removedOnDevices = null
                 shuffleEnabled = shuffle.toBoolean()
                 handoffEnabled = handoff.toBoolean()
                 deviceName = name.ifBlank { Build.MODEL.orEmpty().ifBlank { "Aura" } }.take(40)
@@ -777,7 +779,8 @@ class DeviceSyncEngine(private val service: MusicService) : DeviceSyncHub.Contro
                     } else Timber.tag(TAG).w("DEVICE_SYNC hand-over not sent (no link) — keeps playing here")
                 }
             }
-            "take" -> if (handoffEnabled) {
+            // One this device asked for itself («Continuar aquí») is taken also with the switch off.
+            "take" -> if (handoffEnabled || pendingTake?.isActive == true) {
                 pendingTake?.cancel()
                 // A state that is old is not a request to start playing NOW (a delayed or misrouted message must never make a device
                 // start by itself — owner 2026-10-30: «de la nada me empezó a reproducir»).

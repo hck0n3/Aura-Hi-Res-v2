@@ -173,6 +173,10 @@ class LibrarySyncSimulationTest {
             removedPlays = listOf(RemovedPlays.ALL + upTo)
         }
 
+        /** How many of the latest listens [readLocal] tells, as `LibrarySyncAdapter.PLAY_SYNC_LIMIT`. */
+        var playWindow = Int.MAX_VALUE
+        override suspend fun playsHere(keys: List<String>) =
+            synchronized(lock) { plays.map { LibrarySyncCore.playKey(it.first, it.second) }.toSet().intersect(keys.toSet()) }
         override fun removedPlays() = synchronized(lock) { removedPlays }
         override fun forgetRemovedPlays(lines: List<String>) = synchronized(lock) { removedPlays = removedPlays - lines.toSet() }
         /** Row id → the YouTube playlist it is linked to (`PlaylistEntity.browseId`); [playlists] and [members] are by row id. */
@@ -245,7 +249,7 @@ class LibrarySyncSimulationTest {
                 facts[LibrarySyncCore.albumKey(id)] = "1"
                 if (!songMetaKnown(LibrarySyncCore.albumMetaKey(id))) albums[id]?.let { facts[LibrarySyncCore.albumMetaKey(id)] = LibrarySyncCore.encodeAlbum(it) }
             }
-            plays.forEach { (id, at) -> facts[LibrarySyncCore.playKey(id, at)] = "1"; referenced += id }
+            plays.sortedByDescending { it.second }.take(playWindow).forEach { (id, at) -> facts[LibrarySyncCore.playKey(id, at)] = "1"; referenced += id }
             referenced.filter { !songMetaKnown(LibrarySyncCore.songKey(it)) }.forEach { id ->
                 songs[id]?.let { facts[LibrarySyncCore.songKey(id)] = LibrarySyncCore.encodeSong(it) }
             }
@@ -1738,6 +1742,22 @@ class LibrarySyncSimulationTest {
     }
 
     @Test
+    fun `a History emptied before pairing deletes nothing of the other device, however long it is`() {
+        val a = Device("a"); val b = Device("b")
+        a.backend.playWindow = 5
+        a.backend.clearPlays(upTo = 1_000)
+        for (i in 1..40) b.backend.play("s$i", i.toLong())
+        b.connect()
+        eventually("b told its history") { room.value("hv:s1:1") == "1" }
+        a.connect()
+        eventually("a has it") { a.backend.plays.size == 40 }
+        a.changed()
+        settle()
+        assertEquals(40, b.backend.plays.size)
+        assertEquals(40, a.backend.plays.size)
+    }
+
+    @Test
     fun `a listen that only got old is never told as deleted`() {
         val a = Device("a"); val b = Device("b")
         a.backend.play("s1", 100)
@@ -1782,10 +1802,10 @@ class LibrarySyncSimulationTest {
         eventually("b lost it") { "s1" !in b.backend.likes }
         eventually("in b's ledger") { b.ledger.stored["lk:s1"]?.value == "0" }
         a.sync.stop(); b.sync.stop()
-        assertFalse("nobody running", DeviceSyncHub.removedOnDevices.song("s1"))
+        assertFalse("nobody running", DeviceSyncHub.removedOnDevices?.song("s1") == true)
         val again = Device("b", backend = b.backend, ledger = b.ledger, since = b.since)
         again.sync.start()
-        eventually("read from the ledger before any connection") { DeviceSyncHub.removedOnDevices.song("s1") }
+        eventually("read from the ledger before any connection") { DeviceSyncHub.removedOnDevices?.song("s1") == true }
         again.sync.stop()
     }
 

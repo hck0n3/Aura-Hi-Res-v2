@@ -16,6 +16,8 @@ class RemovedPlays(private val file: File) {
     fun all(at: LocalDateTime) = add(ALL + at.toEpochSecond(ZoneOffset.UTC))
 
     private fun add(line: String) = synchronized(LOCK) {
+        // The guest has a History of their own; the owner's devices hear nothing of it.
+        if (iad1tya.echo.music.utils.GuestProfile.active) return@synchronized
         val lines = if (line.startsWith(ALL)) listOf(line) else (load() + line).distinct().takeLast(MAX_LINES)
         save(lines)
     }

@@ -22,6 +22,7 @@ class RemovedOnDevices private constructor(
     /** [name] = the list's id here or its YouTube browseId. */
     fun list(name: String) = name in lists
     fun member(list: String, songId: String) = members[list]?.contains(songId) == true
+    fun membersOf(list: String): Set<String> = members[list].orEmpty()
 
     companion object {
         val NONE = RemovedOnDevices(emptySet(), emptySet(), emptySet(), emptyMap())

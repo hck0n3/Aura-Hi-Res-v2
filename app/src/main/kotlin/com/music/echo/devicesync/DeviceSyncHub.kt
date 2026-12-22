@@ -79,9 +79,10 @@ object DeviceSyncHub {
     /**
      * Row 2103: what the user removed on one of the devices. A removal that arrives here is not sent to THIS device's YouTube account
      * (row 835), so that account may still have it: its pull, which runs before the room answers, must not bring it back.
+     * Null = no library sync has its ledger open in this process: read it with [LibrarySyncAndroid.removedOnDevices].
      */
     @Volatile
-    var removedOnDevices: RemovedOnDevices = RemovedOnDevices.NONE
+    var removedOnDevices: RemovedOnDevices? = null
 
     /** What the library sync (likes, dislikes, playlists) is doing, for Ajustes — so «nunca funciona» is never a mystery (row 536). */
     sealed interface LibraryStatus {

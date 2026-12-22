@@ -33,6 +33,12 @@ class LibrarySyncAdapter(
         removedPlays?.forget(lines)
     }
 
+    override suspend fun playsHere(keys: List<String>): Set<String> = keys.filterTo(HashSet()) { key ->
+        val play = LibrarySyncCore.parse(key) as? LibrarySyncCore.Key.Play ?: return@filterTo false
+        val at = LocalDateTime.ofEpochSecond(play.second, 0, ZoneOffset.UTC)
+        database.syncPlayCount(play.songId, at, at.plusSeconds(1)) > 0
+    }
+
     /**
      * The present facts: key → value ("1" / the playlist's name as JSON). [songMetaKnown] says whether a song's `sg:` register is
      * already in the ledger, so metadata is read only for songs the others have never been told about.

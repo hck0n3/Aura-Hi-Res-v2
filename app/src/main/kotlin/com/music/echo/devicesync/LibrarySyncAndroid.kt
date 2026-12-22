@@ -7,14 +7,17 @@ import iad1tya.echo.music.dislike.DislikeStore
 import java.io.File
 import java.security.MessageDigest
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import iad1tya.echo.music.constants.LibraryPinsKey
 import iad1tya.echo.music.utils.dataStore
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 
 /** Row 536 — builds the [LibrarySync] of the app: the real database, the dislike store, a file ledger and a preferences number. */
@@ -31,8 +34,8 @@ object LibrarySyncAndroid {
         groupId: String,
     ): LibrarySync {
         val prefs = context.getSharedPreferences("device_sync_state", Context.MODE_PRIVATE)
-        val room = MessageDigest.getInstance("SHA-256").digest(groupId.toByteArray()).take(8).joinToString("") { "%02x".format(it) }
-        val ledgerFile = File(context.filesDir, "device_sync/$room/ledger.tsv")
+        val room = roomDir(groupId)
+        val ledgerFile = ledgerFile(context, groupId)
         val sinceKey = "libSince_$room"
         val legacy = File(context.filesDir, "device_sync/library_ledger.tsv")
         if (!prefs.contains(sinceKey) && (legacy.isFile || prefs.contains("libSince"))) {
@@ -97,6 +100,30 @@ object LibrarySyncAndroid {
             },
         )
     }
+
+    /**
+     * Row 2103: [DeviceSyncHub.removedOnDevices], or the same read from this device's ledger when no library sync runs in this process
+     * (the scheduled YouTube sync works with the app closed) or it has not opened it yet. Paired by the rules of the engine's config.
+     */
+    suspend fun removedOnDevices(context: Context): RemovedOnDevices {
+        DeviceSyncHub.removedOnDevices?.let { return it }
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val prefs = context.dataStore.data.first()
+                if (iad1tya.echo.music.utils.GuestProfile.active || prefs[DeviceSyncLibraryKey] == false) return@runCatching RemovedOnDevices.NONE
+                val identity = iad1tya.echo.music.license.LicenseManager.syncIdentity(context)
+                val group = SyncCode.normalize(prefs[DeviceSyncCodeKey].orEmpty())?.let(SyncCode::groupId)
+                    ?: SyncCode.autoGroupId(identity?.first, identity?.second)?.takeIf { it.isNotEmpty() && prefs[DeviceSyncAutoKey] != false }
+                    ?: return@runCatching RemovedOnDevices.NONE
+                RemovedOnDevices.of(LibraryLedgerStore(ledgerFile(context, group)).load())
+            }.getOrDefault(RemovedOnDevices.NONE)
+        }
+    }
+
+    private fun roomDir(groupId: String) =
+        MessageDigest.getInstance("SHA-256").digest(groupId.toByteArray()).take(8).joinToString("") { "%02x".format(it) }
+
+    private fun ledgerFile(context: Context, groupId: String) = File(context.filesDir, "device_sync/${roomDir(groupId)}/ledger.tsv")
 
     /** A restored backup replaced the library under every room's ledger: forget them all, and let the next pull start fresh. */
     fun forgetAfterRestore(context: Context) {
