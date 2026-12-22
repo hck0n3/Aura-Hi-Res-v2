@@ -12,6 +12,9 @@ Sobre la 2.0.78. Se instala encima, sin desinstalar nada, y conserva tus datos y
 - 6. **Ajustar la lista sin empezar de cero:** escribe bajo el resultado «más movida», «quita las lentas», «sin reggaetón», «más viejitas», «de los 80» u «otra tanda», y la lista cambia sin cortar la canción que suena.
 - 7. **Botones de un toque en Pedir música:** Más movida, Más tranquila, Más conocidas, Más nuevas y Más del artista que suena.
 - 8. **Por qué está cada canción:** «Ya la escuchaste», «Artista que escuchas» o «Nueva para ti».
+- 9. **A continuación:** lo que pones «a continuación» conserva su orden también en aleatorio.
+- 10. **Añadir a la cola:** suena antes que las canciones de la cola inteligente y ya no se pierde.
+- 11. **Cola inteligente más rápida:** busca las siguientes canciones antes de llegar al final, para que «siguiente» no espere.
 
 ## Beta 12
 
