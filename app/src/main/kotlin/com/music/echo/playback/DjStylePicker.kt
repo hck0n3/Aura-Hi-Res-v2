@@ -146,6 +146,21 @@ internal class DjStylePicker(private val random: kotlin.random.Random = kotlin.r
 
     val last: DjOutStyle? get() = history.lastOrNull()
 
+    /** Row 2100: the flavour each style had the last time it played (in memory only). */
+    private val lastFlavor = HashMap<DjOutStyle, iad1tya.echo.music.playback.audio.DjFlavor>()
+
+    /**
+     * Row 2100 (owner 2026-12-22, «los siento repetitivos»): how [style] plays this time — one of [DjFlavor.ALL], never the one it had
+     * the last time; a style a flavour does not change always plays [DjFlavor.STANDARD].
+     */
+    fun flavorFor(style: DjOutStyle): iad1tya.echo.music.playback.audio.DjFlavor {
+        if (!iad1tya.echo.music.playback.audio.DjFlavor.varies(style)) return iad1tya.echo.music.playback.audio.DjFlavor.STANDARD
+        val choices = iad1tya.echo.music.playback.audio.DjFlavor.ALL.filter { it != lastFlavor[style] }
+        val pick = choices[random.nextInt(choices.size)]
+        lastFlavor[style] = pick
+        return pick
+    }
+
     fun next(
         eligible: Set<DjOutStyle>,
         hardEnding: Boolean,
