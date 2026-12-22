@@ -6,6 +6,7 @@ import androidx.compose.animation.core.animateDp
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -205,6 +206,8 @@ fun AuraIconButton(
      * veces»). Off by default: it takes the gesture from scrollable ancestors, which a button in a list must not do.
      */
     firstTap: Boolean = false,
+    /** With [firstTap]: the sideways-scrolling row the button sits in, which keeps its drag (see [unstealableClickInRow]). */
+    rowScroll: ScrollState? = null,
 ) {
     Box(
         modifier = modifier
@@ -221,6 +224,7 @@ fun AuraIconButton(
                         action = onClick,
                         enabled = enabled && interactive,
                         contentDescription = contentDescription,
+                        rowScroll = rowScroll,
                     )
                 } else {
                     Modifier
@@ -764,6 +768,8 @@ fun AuraChip(
     glass: Boolean = false,
     /** See [AuraIconButton.firstTap]. */
     firstTap: Boolean = false,
+    /** See [AuraIconButton.rowScroll]. */
+    rowScroll: ScrollState? = null,
     /** False: no taps, announced as disabled, dimmed to 40 % like a disabled [AuraMenuRow]. */
     enabled: Boolean = true,
 ) {
@@ -809,7 +815,7 @@ fun AuraChip(
             )
             .then(
                 if (firstTap) {
-                    Modifier.auraFirstTap(action = onClick, enabled = enabled, contentDescription = text)
+                    Modifier.auraFirstTap(action = onClick, enabled = enabled, contentDescription = text, rowScroll = rowScroll)
                 } else {
                     Modifier.auraClickable(onClick = onClick, enabled = enabled, role = Role.Tab, contentDescription = text)
                 },
@@ -972,6 +978,7 @@ private fun Modifier.auraFirstTap(
     action: () -> Unit,
     enabled: Boolean,
     contentDescription: String,
+    rowScroll: ScrollState? = null,
 ): Modifier = this
     .semantics {
         role = Role.Button
@@ -1000,7 +1007,7 @@ private fun Modifier.auraFirstTap(
                     }
                 }
                 .focusable()
-                .unstealableClick(action)
+                .then(if (rowScroll != null) Modifier.unstealableClickInRow(rowScroll, action) else Modifier.unstealableClick(action))
         } else {
             Modifier
         },
