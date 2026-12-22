@@ -90,6 +90,9 @@ class MusicRequestRefineTest {
         assertNull("no song playing: nothing to name", refine("salsa", "más de este artista", artist = null))
         assertEquals("parecida a Marc Anthony", refine("salsa", "parecidas a esta"))
         assertEquals("salsa", refine("salsa", "otra tanda"))
+        // The same adjustment twice is not said twice, also when it ends the request.
+        assertEquals("cumbia mas conocidas", refine("cumbia mas conocidas", "Más conocidas"))
+        assertEquals("salsa nuevas", refine("salsa nuevas", "más nuevas"))
         // One joiner only: the names that start with one keep it.
         assertEquals("De La Ghetto", refine("salsa", "Más de De La Ghetto"))
         assertEquals("salsa, sin Los Bukis", refine("salsa", "nada de Los Bukis"))
@@ -104,7 +107,8 @@ class MusicRequestRefineTest {
         assertNull("a song title is not an exclusion", refine("salsa", "No te vayas"))
         // Song titles and requests of their own, not «the same again» or an adjustment.
         for (typed in listOf("Otra Vez", "Otra", "Éxitos", "años 80", "del 2000")) assertNull(typed, refine("salsa", typed))
-        assertEquals(2000, intent(refine("salsa", "que sean del 2000")!!).eraRange?.from ?: intent(refine("salsa", "que sean del 2000")!!).year)
+        assertEquals("salsa del 2000", refine("salsa", "que sean del 2000"))
+        assertEquals(2000, intent("salsa del 2000").year)
         // «sin» / «without» open names: only a style is taken out with them (MusicRequestIntent's GUARDED_NEGATIONS, row 1698).
         for (name in listOf("Sin Bandera", "Sin Pijama", "Sin Ti", "Without Me", "Without You", "Sin Miedo")) assertNull(name, refine("salsa", name))
         assertEquals("bachata, sin reggaetón", refine("bachata", "sin reggaetón"))
@@ -139,8 +143,9 @@ class MusicRequestRefineTest {
         // A reason only from what could be read: a failed read of what was played says none.
         assertTrue(vm.contains("reasons = if (reasonsKnown) iad1tya.echo.music.playlistimport.MusicRequestReason.of(firstSongs, isPlayed, isFamiliar, oneArtist, knowsArtists = taste != null) else emptyMap(),"))
         assertTrue(vm.contains("val reasonsKnown = playedRead != null && keysRead != null"))
-        assertTrue(vm.contains("reasons = if (current.reasons.isEmpty()) current.reasons else current.reasons +"))
-        assertTrue(vm.contains("reasons = if (l.reasons.isEmpty()) l.reasons else l.reasons + iad1tya.echo.music.playlistimport.MusicRequestReason.of("))
+        assertTrue(vm.contains("reasonsKnown = reasonsKnown,"))
+        assertTrue(vm.contains("reasons = if (!current.reasonsKnown) current.reasons else current.reasons +"))
+        assertTrue(vm.contains("reasons = if (!l.reasonsKnown) l.reasons else l.reasons + iad1tya.echo.music.playlistimport.MusicRequestReason.of("))
         // The two reads run beside the taste profile's, before the network starts.
         assertTrue(vm.indexOf("val playedIdsJob = async {") in 0 until vm.indexOf("val taste = tasteJob.await()"))
         val sheet = File("src/main/kotlin/com/music/echo/ui/newui/AuraMusicRequest.kt").readText()

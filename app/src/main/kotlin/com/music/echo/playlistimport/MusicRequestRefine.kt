@@ -164,7 +164,7 @@ object MusicRequestRefine {
      * Luis Guerra nuevas» excludes «juan luis guerra nuevas» and loses the era), and a comma ends it: «…, sin Juan Luis Guerra, nuevas».
      */
     private fun with(base: String, addition: String): String {
-        if (MusicRequestIntent.fold(" $base ").contains(" ${MusicRequestIntent.fold(addition)} ")) return base
+        if (" ${MusicRequestIntent.fold(base)} ".contains(" ${MusicRequestIntent.fold(addition)} ")) return base
         val intent = MusicRequestIntent.parse(base)
         val excludes = intent.excludedStyles.isNotEmpty() || intent.excludedTerms.isNotEmpty()
         return if (excludes) "$base, $addition" else "$base $addition"
