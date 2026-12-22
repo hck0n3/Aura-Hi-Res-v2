@@ -2997,6 +2997,10 @@ interface DatabaseDao {
     @Query("SELECT COUNT(*) FROM event WHERE songId = :songId AND timestamp >= :from AND timestamp < :to")
     suspend fun syncPlayCount(songId: String, from: LocalDateTime, to: LocalDateTime): Int
 
+    /** Row 2093: a listen taken out of the History on another device. */
+    @Query("DELETE FROM event WHERE songId = :songId AND timestamp >= :from AND timestamp < :to")
+    suspend fun syncDeletePlay(songId: String, from: LocalDateTime, to: LocalDateTime): Int
+
     @Query(
         """
         UPDATE song SET liked = :liked, likedDate = :date,

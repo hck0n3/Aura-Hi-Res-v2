@@ -48,7 +48,7 @@ object LibrarySyncAndroid {
             prefs.edit().remove(sinceKey).commit()
         }
         return LibrarySync(
-            adapter = LibrarySyncAdapter(database, dislikes, LibraryPinsBackend(context, database)),
+            adapter = LibrarySyncAdapter(database, dislikes, LibraryPinsBackend(context, database), RemovedPlays.of(context.filesDir)),
             store = LibraryLedgerStore(ledgerFile),
             sinceStore = object : SinceStore {
                 override fun get() = prefs.getLong(sinceKey, 0L)

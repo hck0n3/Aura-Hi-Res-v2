@@ -74,6 +74,13 @@ object DeviceSyncHub {
     @Volatile
     var libraryOwnedByDevices: Boolean = false
 
+    /**
+     * Row 2093: what the user removed on one of the devices. A removal that arrives here is not sent to THIS device's YouTube account
+     * (row 835), so that account may still have it: its pull, which runs before the room answers, must not bring it back.
+     */
+    @Volatile
+    var removedOnDevices: RemovedOnDevices = RemovedOnDevices.NONE
+
     /** What the library sync (likes, dislikes, playlists) is doing, for Ajustes — so «nunca funciona» is never a mystery (row 536). */
     sealed interface LibraryStatus {
         data object Off : LibraryStatus

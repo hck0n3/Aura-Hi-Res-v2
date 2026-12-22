@@ -188,6 +188,20 @@ object LibrarySyncCore {
         return ops
     }
 
+    /**
+     * Row 2093 — the listens the user deleted here ([removed], [RemovedPlays]) as «gone» registers. Only what the room knows as a
+     * listen and is really not here any more: one that was heard twice in the same second, or that arrived after a «clear all», stays.
+     */
+    fun playRemovalOps(removed: List<String>, current: Map<String, String>, ledger: Map<String, Reg>, now: Long): List<Reg> {
+        if (removed.isEmpty()) return emptyList()
+        val keys = removed.toHashSet()
+        val clearedUpTo = removed.mapNotNull { it.removePrefix(RemovedPlays.ALL).takeIf { s -> s != it }?.toLongOrNull() }.maxOrNull()
+        return ledger.values.filter { known ->
+            known.key.startsWith("hv:") && known.value == ON && known.key !in current &&
+                (known.key in keys || (clearedUpTo != null && (parse(known.key) as? Key.Play)?.let { it.second <= clearedUpTo } == true))
+        }.map { Reg(it.key, maxOf(now, it.ts + 1), OFF, pending = true) }
+    }
+
     /** The registers of [incoming] that win over [ledger], in arrival order (a key sent twice in one batch keeps the winner). */
     fun acceptedFrom(ledger: Map<String, Reg>, incoming: List<Reg>): List<Reg> {
         val working = HashMap<String, Reg>()
@@ -210,6 +224,8 @@ object LibrarySyncCore {
         val albums: List<Pair<String, AlbumMeta>> = emptyList(),
         val albumSaves: List<Pair<String, Boolean>> = emptyList(),
         val plays: List<Pair<String, Long>> = emptyList(),
+        /** Row 2093: listens taken out of the History on another device. Not in [removalCount]: only an explicit deletion sends one. */
+        val playRemovals: List<Pair<String, Long>> = emptyList(),
         val pinUpserts: List<Pair<PinRef, PinMeta>> = emptyList(),
         val pinRemovals: List<PinRef> = emptyList(),
         val undecoded: Set<String> = emptySet(),
@@ -244,6 +260,7 @@ object LibrarySyncCore {
         val albums = ArrayList<Pair<String, AlbumMeta>>()
         val albumSaves = ArrayList<Pair<String, Boolean>>()
         val plays = ArrayList<Pair<String, Long>>()
+        val playRemovals = ArrayList<Pair<String, Long>>()
         val pinUpserts = ArrayList<Pair<PinRef, PinMeta>>()
         val pinRemovals = ArrayList<PinRef>()
         val undecoded = HashSet<String>()
@@ -253,7 +270,7 @@ object LibrarySyncCore {
                 is Key.Song -> decodeSong(reg.value)?.let { songs += k.songId to it }
                 is Key.AlbumMeta -> decodeAlbum(reg.value)?.let { albums += k.albumId to it }
                 is Key.Album -> if (reg.value == ON || reg.value == OFF) albumSaves += k.albumId to (reg.value == ON) else undecoded += reg.key
-                is Key.Play -> if (reg.value == ON) plays += k.songId to k.second
+                is Key.Play -> if (reg.value == ON) plays += k.songId to k.second else if (reg.value == OFF) playRemovals += k.songId to k.second
                 is Key.Pin ->
                     // Only an app id is a local list's old name: a browseId may also be the pin of the YouTube playlist itself.
                     if (reg.value == OFF) { if (k.ref.code != "P" || !isOwnPlaylistId(k.ref.id) || !after.renamed(k.ref.id)) pinRemovals += k.ref }
@@ -274,7 +291,7 @@ object LibrarySyncCore {
             }
         }
         return Plan(
-            songs, upserts, plRemovals, adds, memberRemovals, likes, dislikes, albums, albumSaves, plays, pinUpserts, pinRemovals, undecoded,
+            songs, upserts, plRemovals, adds, memberRemovals, likes, dislikes, albums, albumSaves, plays, playRemovals, pinUpserts, pinRemovals, undecoded,
             before, after, reorder,
         )
     }

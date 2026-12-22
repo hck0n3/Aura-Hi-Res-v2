@@ -1005,6 +1005,7 @@ class DeviceSyncEngine(private val service: MusicService) : DeviceSyncHub.Contro
             lib.kick(fast = true)
             return
         }
+        if (what == "history") return // the ping makes the others read YouTube, which has nothing to do with Aura's own history
         libraryPing?.cancel()
         libraryPing = scope.launch {
             delay(LIBRARY_DEBOUNCE_MS)

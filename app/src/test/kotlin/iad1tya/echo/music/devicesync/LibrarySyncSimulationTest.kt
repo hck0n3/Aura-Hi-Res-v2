@@ -40,7 +40,7 @@ class LibrarySyncSimulationTest {
     @Before
     fun setUp() {
         scope = CoroutineScope(Dispatchers.Default + Job())
-        room = FakeRoom(scope)
+        room = FakeRoom()
         DeviceSyncHub.libraryStatus.value = DeviceSyncHub.LibraryStatus.Off
     }
 
@@ -52,7 +52,7 @@ class LibrarySyncSimulationTest {
     // ── the world ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
     /** The Worker's library part, in memory. */
-    class FakeRoom(private val scope: CoroutineScope) {
+    class FakeRoom {
         private class Entry(val ts: Long, val v: String, val seq: Long)
 
         private val kv = HashMap<String, Entry>()
@@ -137,8 +137,9 @@ class LibrarySyncSimulationTest {
         }
 
         private fun deliver(to: String, msg: JsonObject) {
-            val inbox = inboxes[to] ?: return
-            scope.launch { inbox.send(msg) }
+            // In the order the room said it, as a WebSocket does. A coroutine per message let two acks swap places on a busy runner: each
+            // then settled the other's batch, the sync read it as a full room, and a rename waited an hour.
+            inboxes[to]?.trySend(msg)
         }
 
         fun value(key: String): String? = kv[key]?.v
@@ -343,9 +344,11 @@ class LibrarySyncSimulationTest {
     // builds) on code nothing had changed. Only the ceiling grows: each check still returns as soon as it holds.
     private fun eventually(what: String, ms: Long = 15_000, condition: () -> Boolean) = runBlocking {
         try {
-            withTimeout(ms) { while (!condition()) delay(10) }
+            // The condition reads the fakes' maps while the sync writes them: a read caught half-way is «not yet», not a failure.
+            val holds = { try { condition() } catch (e: ConcurrentModificationException) { false } }
+            withTimeout(ms) { while (!holds()) delay(10) }
         } catch (e: Exception) {
-            throw AssertionError("never happened: $what")
+            throw AssertionError("never happened: $what", e)
         }
     }
 

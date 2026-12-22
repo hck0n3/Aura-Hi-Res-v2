@@ -24,7 +24,15 @@ class LibrarySyncAdapter(
     private val dislikes: DislikeStore,
     /** Row 584: the two places things are pinned (Biblioteca ▸ Fijados, «Fijadas en inicio»); null = pins are not synced (tests). */
     private val pins: PinsBackend? = null,
+    /** Row 2093: the listens deleted here, waiting to be told; null = none (tests). */
+    private val removedPlays: RemovedPlays? = null,
 ): LibraryBackend {
+    override fun removedPlays(): List<String> = removedPlays?.load().orEmpty()
+
+    override fun forgetRemovedPlays(lines: List<String>) {
+        removedPlays?.forget(lines)
+    }
+
     /**
      * The present facts: key → value ("1" / the playlist's name as JSON). [songMetaKnown] says whether a song's `sg:` register is
      * already in the ledger, so metadata is read only for songs the others have never been told about.
@@ -263,6 +271,12 @@ class LibrarySyncAdapter(
             if (rows.isEmpty()) continue
             rows.forEach { database.syncDeletePlaylist(it) }
             applied++
+        }
+
+        // 6a. Row 2093: listens taken out of the History on another device.
+        for ((songId, second) in plan.playRemovals) {
+            val at = LocalDateTime.ofEpochSecond(second, 0, ZoneOffset.UTC)
+            applied += database.syncDeletePlay(songId, at, at.plusSeconds(1))
         }
 
         // 6b. Row 900: the songs of each list in the order the positions give them (only the order changes, here and nowhere else:
