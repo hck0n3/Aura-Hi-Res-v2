@@ -56,17 +56,18 @@ class ArtistDiscographyKeptTest {
     }
 
     @Test
-    fun `a degraded run never removes or swaps what is kept, and another copy of a release shown is not added`() {
+    fun `nothing kept is ever removed or swapped for another edition, and another copy of a release shown is not added`() {
         val shown = listOf(album("a", "Uno"), album("b", "Dos"))
         val fresh = listOf(album("a2", "uno"))
         assertEquals(listOf("a", "b"), ids(ArtistDiscographyKept.withNew(shown, fresh, key)))
     }
 
     @Test
-    fun `a clean run corrects in place - a better album swapped in, what its sources lost goes, nothing moves`() {
-        val shown = listOf(album("a", "Uno"), album("b", "Dos"), album("c", "Tres"))
-        val fresh = listOf(album("n", "Nuevo"), album("a2", "uno"), album("c", "Tres"))
-        assertEquals(listOf("n", "a2", "c"), ids(ArtistDiscographyKept.withNew(shown, fresh, key, clean = true)))
+    fun `review B1 - a run that found less (bare YouTube list, no store answered) keeps everything shown`() {
+        val shown = listOf(album("a", "Uno"), album("full", "Dos"), album("c", "Tres"))
+        val bare = listOf(album("a", "Uno"), album("trunc", "Dos"))
+        assertEquals(listOf("a", "full", "c"), ids(ArtistDiscographyKept.withNew(shown, bare, key)))
+        assertEquals(shown, ArtistDiscographyKept.withNew(shown, emptyList(), key))
     }
 
     @Test
@@ -124,7 +125,7 @@ class ArtistDiscographyKeptTest {
         assertTrue(load.contains("k.items.filterExplicit(hideExplicit).filterVideoSongs(hideVideoSongs),"))
         assertTrue(load.contains("if (kept?.due(hideVideoSongs, System.currentTimeMillis()) == true) {"))
         // The first completion is kept whenever it has items (a degraded one marked so, to be checked again), never one cut short.
-        assertTrue(load.contains("if (complete.isNotEmpty() && isActive) {\n                                    keepDiscography(cacheKey, complete, completion.degraded, 0, completion.builds, hideExplicit, hideVideoSongs)"))
+        assertTrue(load.contains("if (complete.isNotEmpty() && isActive && (completion.degraded || complete != baseItems)) {\n                                    keepDiscography(cacheKey, complete, completion.degraded, 0, completion.builds, hideExplicit, hideVideoSongs)"))
         // Review: never the list opened from the page's buffer (named by the shelf's place, row 14).
         assertTrue(vm.contains("artistId != null && !browseId.startsWith(ArtistSectionBuffer.DISCOGRAPHY_BUFFER_BROWSE_ID)"))
         assertTrue(load.contains("val kept = if (keepsDiscography() && !guestList"))
@@ -134,14 +135,17 @@ class ArtistDiscographyKeptTest {
     fun `guard - the check only adds in place, once per process, and its write survives leaving the screen`() {
         val check = vm.substringAfter("private fun checkKeptDiscography(").substringBefore("private suspend fun resolveArtistName(")
         assertTrue(check.contains("if (!repairAttempted.add(cacheKey)) return"))
-        assertTrue(check.contains("val items = ArtistDiscographyKept.withNew(shown.items, fresh.items, ::reconKey, clean = !fresh.degraded)"))
+        assertTrue(check.contains("val items = ArtistDiscographyKept.withNew(shown.items, fresh.items, ::reconKey)"))
+        // Review B1: a run with nothing beyond YouTube's list is no evidence — the kept list stays, before anything is merged.
+        val noEvidence = check.indexOf("if (fresh.items.isEmpty() || fresh.items == baseItems) {")
+        assertTrue(noEvidence in 0 until check.indexOf("val items = ArtistDiscographyKept.withNew("))
         assertTrue(check.contains("if (!isActive) return@launch"))
         assertTrue(check.contains("baseAlbumCap = REPAIR_BASE_ALBUM_CAP,"))
         assertFalse("never the fresh order", check.contains("mergeDiscography(fresh.items"))
         // The degraded repair heals in place too, and keeps what it healed on the phone.
         val repair = vm.substringAfter("private fun maybeRepairDegradedDiscography(").substringBefore("     * A community playlist")
         assertTrue(repair.contains("val healed = ArtistDiscographyKept.withNew(cached.items, fresh.items, ::reconKey)"))
-        assertTrue(repair.contains("if (isActive) keepDiscography(cacheKey, healed, fresh.degraded, 0, fresh.builds, hideExplicit, hideVideoSongs)"))
+        assertTrue(repair.contains("cacheKey, healed, fresh.degraded, if (fresh.degraded) ArtistDiscographyKept.MAX_DEGRADED_CHECKS else 0, fresh.builds,"))
         val keep = vm.substringAfter("private suspend fun keepDiscography(").substringBefore("private fun checkKeptDiscography(")
         assertTrue(keep.contains("withContext(Dispatchers.IO + NonCancellable)"))
     }

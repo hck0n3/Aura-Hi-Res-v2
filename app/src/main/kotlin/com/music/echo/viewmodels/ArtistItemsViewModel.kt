@@ -1826,7 +1826,8 @@ constructor(
                                 }
                                 // Row 1785: kept on the phone, so the next open after the app was closed does not do it all again.
                                 // Not when the screen was left meanwhile: a run cut short is no list to keep.
-                                if (complete.isNotEmpty() && isActive) {
+                                // Review m5: like the memory copy, not a clean run that added nothing.
+                                if (complete.isNotEmpty() && isActive && (completion.degraded || complete != baseItems)) {
                                     keepDiscography(cacheKey, complete, completion.degraded, 0, completion.builds, hideExplicit, hideVideoSongs)
                                 }
                             }
@@ -1905,7 +1906,14 @@ constructor(
                 keepDiscography(cacheKey, shown.items, true, kept.checks + 1, shown.builds, hideExplicit, hideVideoSongs)
                 return@launch
             }
-            val items = ArtistDiscographyKept.withNew(shown.items, fresh.items, ::reconKey, clean = !fresh.degraded)
+            // Review B1: a run that brought nothing beyond YouTube's list (no artist name, no store answered) is no evidence: the kept
+            // list stays as it is, and it counts as a check that did not get its answers.
+            if (fresh.items.isEmpty() || fresh.items == baseItems) {
+                keepDiscography(cacheKey, shown.items, shown.degraded, kept.checks + 1, shown.builds, hideExplicit, hideVideoSongs)
+                return@launch
+            }
+            val items = ArtistDiscographyKept.withNew(shown.items, fresh.items, ::reconKey)
+            // Only a partial playlist swapped for its album leaves the shown list.
             val dropped = shown.items.mapTo(HashSet()) { it.id } - items.mapTo(HashSet()) { it.id }
             val builds = if (fresh.degraded) (shown.builds + fresh.builds).distinctBy { it.key.value } else fresh.builds
             putCapped(completedCache, cacheKey, CompletedDiscography(items, fresh.degraded, SystemClock.elapsedRealtime(), builds))
@@ -2580,7 +2588,13 @@ constructor(
                 CompletedDiscography(healed, fresh.degraded, SystemClock.elapsedRealtime(), fresh.builds),
             )
             // Row 1785 (review): and on the phone, so the next cold open shows the healed list.
-            if (isActive) keepDiscography(cacheKey, healed, fresh.degraded, 0, fresh.builds, hideExplicit, hideVideoSongs)
+            // Review m4: a repair that is still degraded spends the kept list's checks (the next is its daily one).
+            if (isActive) {
+                keepDiscography(
+                    cacheKey, healed, fresh.degraded, if (fresh.degraded) ArtistDiscographyKept.MAX_DEGRADED_CHECKS else 0, fresh.builds,
+                    hideExplicit, hideVideoSongs,
+                )
+            }
             if (healedIds == cachedIds) {
                 Timber.tag(TAG).i(
                     "repair for %s recovered nothing new (%d items, degraded=%b) → nothing republished",
