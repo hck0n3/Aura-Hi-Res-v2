@@ -12,7 +12,7 @@ import iad1tya.echo.music.utils.isLocalMediaId
  * parsing on every one of them. An [IllegalStateException] is this chain's normal «nothing here» (one quiet line, no breaker strike).
  */
 internal fun requireYouTubeSong(id: String) =
-    check(!id.isLocalMediaId() && !id.startsWith("http", ignoreCase = true)) { "Not a YouTube song" }
+    check(!id.isLocalMediaId() && !id.startsWith("http", ignoreCase = true)) { "Not a catalogue song" }
 
 object YouTubeLyricsProvider : LyricsProvider {
     override val name = "Aura Hi-Res"
