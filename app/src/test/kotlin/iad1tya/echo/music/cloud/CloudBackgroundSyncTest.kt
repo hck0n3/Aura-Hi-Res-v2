@@ -16,22 +16,28 @@ class CloudBackgroundSyncTest {
     private fun main(path: String) = File(root, "app/src/main/kotlin/com/music/echo/$path").also { assertTrue("$path moved", it.isFile) }.readText()
 
     @Test
-    fun `a running index is held in the foreground and only while it runs`() {
+    fun `a wanted index is held in the foreground and only while one is wanted`() {
         val indexer = main("cloud/CloudLibraryIndexer.kt")
-        val index = indexer.substringAfter("suspend fun index(trigger: Trigger): Summary = mutex.withLock {").substringBefore("\n    }\n")
-        assertTrue("started under the lock, once running", index.indexOf("_running.value = true") < index.indexOf("CloudIndexKeepAlive.start(context)"))
-        assertTrue(index.contains("CloudIndexKeepAlive.mark(context, trigger)"))
-        assertTrue("done: no resume", index.contains("runRestarting(trigger) }.also { CloudIndexKeepAlive.clear(context) }"))
-        assertTrue("the process going away keeps the mark", index.contains("} catch (e: CancellationException) {\n            // The app's process is going away: the mark stays and the next app start resumes this index.\n            throw e"))
+        val index = indexer.substringAfter("suspend fun index(trigger: Trigger): Summary {").substringBefore("\n    }\n")
+        assertTrue("counted before it waits for the lock", index.indexOf("_wanted.update { it + 1 }") < index.indexOf("mutex.withLock"))
+        assertTrue(index.indexOf("CloudIndexKeepAlive.start(context)") < index.indexOf("mutex.withLock"))
+        assertTrue("always counted down", index.contains("} finally {\n            _wanted.update { it - 1 }"))
+        val locked = indexer.substringAfter("private suspend fun indexLocked(trigger: Trigger): Summary {").substringBefore("\n    }\n")
+        assertTrue(locked.contains("CloudIndexKeepAlive.mark(context, userAsked = trigger != Trigger.APP_START)"))
+        assertTrue("done: no resume", locked.contains("runRestarting(trigger) }.also { CloudIndexKeepAlive.clear(context) }"))
+        assertTrue("the process going away keeps the mark", locked.contains("} catch (e: CancellationException) {\n            // The app's process is going away: the mark stays and the next app start resumes this index.\n            throw e"))
+        assertTrue("any other end clears it, errors too", locked.contains("} catch (e: Throwable) {\n            CloudIndexKeepAlive.clear(context)"))
 
         val keepAlive = main("cloud/CloudIndexKeepAlive.kt")
-        assertTrue(keepAlive.contains("ExistingWorkPolicy.REPLACE"))
+        assertTrue("a running job is never cut by the next index", keepAlive.contains("ExistingWorkPolicy.APPEND_OR_REPLACE"))
+        assertFalse(keepAlive.contains("ExistingWorkPolicy.REPLACE,"))
         assertTrue("never starts an index or the daemon", !keepAlive.contains(".index(") && !keepAlive.contains("RcloneDaemon"))
-        assertTrue("nothing to hold: done at once", keepAlive.contains("if (!indexer.running.value) return Result.success()"))
-        assertTrue("ends with the index", keepAlive.contains("indexer.running.first { !it }"))
+        assertTrue("nothing to hold: done at once", keepAlive.contains("if (indexer.wanted.value == 0) return Result.success()"))
+        assertTrue("ends with the indexes", keepAlive.contains("indexer.wanted.first { it == 0 }"))
         assertTrue(keepAlive.contains("ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC"))
         assertTrue("silent", keepAlive.contains("NotificationManager.IMPORTANCE_LOW") && keepAlive.contains(".setSilent(true)"))
         assertTrue("rule 7: not one update per progress step", keepAlive.contains(".sample(NOTIFICATION_EVERY_MS)"))
+        assertFalse("row 1166: R8 renames classes", keepAlive.contains("javaClass.simpleName"))
         assertFalse("rule 4: counts only", Regex("""Timber[^\n]*(path|title|artist|remote)""").containsMatchIn(keepAlive))
         val manifest = File(root, "app/src/main/AndroidManifest.xml").readText()
         assertTrue(manifest.contains("android.permission.FOREGROUND_SERVICE_DATA_SYNC"))
@@ -42,26 +48,34 @@ class CloudBackgroundSyncTest {
     }
 
     @Test
-    fun `a cut index goes on - the daemon again mid-run, the next start after the process died`() {
+    fun `a cut index goes on - the daemon again mid-run, the app opened after the process died`() {
         val indexer = main("cloud/CloudLibraryIndexer.kt")
         val restarting = indexer.substringAfter("private suspend fun runRestarting(").substringBefore("\n    }\n")
         assertTrue(restarting.contains("for (restart in 0 until MAX_DAEMON_RESTARTS)"))
-        assertTrue("only when the daemon went away", restarting.contains("if (RcloneDaemon.isAlive()) throw e"))
-        assertEquals("after the listing and after a batch of reads", 2, Regex("""!RcloneDaemon\.isAlive\(\)\) throw DaemonLostException\(\)""").findAll(indexer).count())
+        assertTrue("only when the daemon went away", restarting.contains("if (e !is DaemonLostException && !daemonLost()) throw e"))
+        assertTrue("a daemon the player started in its place counts as lost", indexer.contains("!RcloneDaemon.isAlive() || RcloneDaemon.generation != daemonOfRun"))
+        assertTrue(indexer.contains("RcloneDaemon.use(context) { client ->\n            daemonOfRun = RcloneDaemon.generation"))
+        assertEquals("after the listing and after a batch of reads", 2, Regex("""daemonLost\(\)\) throw DaemonLostException\(\)""").findAll(indexer).count())
         val auto = indexer.substringAfter("suspend fun indexIfStale() {").substringBefore("\n    suspend fun index(")
-        assertTrue(auto.contains("val unfinished = CloudIndexKeepAlive.unfinished(context)"))
+        assertTrue("only with the app open, a few times", auto.contains("val resume = resumes != null && resumes < MAX_RESUMES && CloudIndexKeepAlive.appOnScreen()"))
+        assertTrue("then given up", auto.contains("if (resumes != null && resumes >= MAX_RESUMES) CloudIndexKeepAlive.clear(context)"))
+        assertTrue("as an automatic run: never deletes a song (rows 881, 891)", auto.contains("index(Trigger.APP_START)") && !auto.contains("Trigger.USER"))
         assertTrue("still Wi-Fi only", auto.contains("if (metered != false) return"))
     }
 
     @Test
-    fun `the player opens a cloud song ahead of the index reads`() {
+    fun `the player opens a cloud song ahead of the index's cloud requests`() {
         val indexer = main("cloud/CloudLibraryIndexer.kt")
-        assertTrue(indexer.contains("CloudStreams.awaitPlayerOpened()\n                            readOne("))
+        assertTrue("reads", indexer.contains("CloudStreams.awaitPlayerOpened()\n                            readOne("))
+        assertTrue("listing", indexer.contains("runBlocking { CloudStreams.awaitPlayerOpened() }\n                                        RcResponses.entries("))
         val playback = main("cloud/CloudPlayback.kt")
         assertTrue(playback.contains("CloudStreams.whilePlayerOpens { runBlocking(Dispatchers.IO) { CloudStreams.target(context, songId) } }"))
-        assertTrue(playback.contains("CloudStreams.whilePlayerOpens { target.open(dataSpec) }"))
+        val routing = playback.substringAfter("class CloudRoutingDataSource(").substringBefore("class Factory(")
+        assertTrue("until the first bytes", routing.contains(".read(buffer, offset, length).also { opened() }"))
+        assertTrue("a failed open counts down", routing.contains("} catch (e: Throwable) {\n            opened()\n            throw e"))
+        assertTrue("so does close", routing.substringAfter("override fun close() {").contains("opened()"))
         val streams = main("cloud/CloudStreams.kt")
-        assertTrue("the count always comes back", streams.contains("} finally {\n            playerOpening.update { it - 1 }"))
-        assertTrue("no polling", streams.contains("playerOpening.first { it == 0 }"))
+        assertTrue("the count always comes back", streams.contains("} finally {\n            endPlayerOpen()"))
+        assertTrue("no polling, and never forever", streams.contains("withTimeoutOrNull(PLAYER_FIRST_MAX_MS) { playerOpening.first { it == 0 } }"))
     }
 }

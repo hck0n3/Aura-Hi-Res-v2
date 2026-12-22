@@ -40,6 +40,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -102,14 +104,18 @@ class CloudLibraryIndexer @Inject constructor(
         autoChecked = true
         val state = CloudLibraryStore.read(context)
         if (state.folders.values.all { it.isEmpty() }) return
-        // An index the app's process did not live to finish goes on now (as the user's own when it was), stale or not.
-        val unfinished = CloudIndexKeepAlive.unfinished(context)
-        if (unfinished == null && !CloudIndexPolicy.isStale(state.lastIndexAtMs, System.currentTimeMillis())) return
+        // An index the app's process did not live to finish goes on when the user opens the app, stale or not, as an
+        // automatic one (it never deletes a song), at most [MAX_RESUMES] times in a row.
+        val resumes = CloudIndexKeepAlive.resumes(context)
+        if (resumes != null && resumes >= MAX_RESUMES) CloudIndexKeepAlive.clear(context)
+        val resume = resumes != null && resumes < MAX_RESUMES && CloudIndexKeepAlive.appOnScreen()
+        if (!resume && !CloudIndexPolicy.isStale(state.lastIndexAtMs, System.currentTimeMillis())) return
         if (RcloneBinary.path(context) == null || !context.isInternetConnected()) return
         val metered = runCatching { context.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered }.getOrNull()
         if (metered != false) return
+        if (resume) CloudIndexKeepAlive.resumed(context, resumes!! + 1)
         try {
-            index(unfinished ?: Trigger.APP_START)
+            index(Trigger.APP_START)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -117,18 +123,32 @@ class CloudLibraryIndexer @Inject constructor(
         }
     }
 
-    suspend fun index(trigger: Trigger): Summary = mutex.withLock {
-        _running.value = true
-        _progress.value = Progress(Step.LISTING)
+    private val _wanted = MutableStateFlow(0)
+
+    /** Indexes running or waiting for the one running: the foreground job ([CloudIndexKeepAlive]) lasts while above 0. */
+    val wanted: StateFlow<Int> = _wanted.asStateFlow()
+
+    suspend fun index(trigger: Trigger): Summary {
+        _wanted.update { it + 1 }
         // Owner 2026-12-22: the import goes on with the app left or the screen locked (a foreground job holds the process).
         CloudIndexKeepAlive.start(context)
-        CloudIndexKeepAlive.mark(context, trigger)
         try {
-            withContext(Dispatchers.IO) { runRestarting(trigger) }.also { CloudIndexKeepAlive.clear(context) }
+            return mutex.withLock { indexLocked(trigger) }
+        } finally {
+            _wanted.update { it - 1 }
+        }
+    }
+
+    private suspend fun indexLocked(trigger: Trigger): Summary {
+        _running.value = true
+        _progress.value = Progress(Step.LISTING)
+        CloudIndexKeepAlive.mark(context, userAsked = trigger != Trigger.APP_START)
+        try {
+            return withContext(Dispatchers.IO) { runRestarting(trigger) }.also { CloudIndexKeepAlive.clear(context) }
         } catch (e: CancellationException) {
             // The app's process is going away: the mark stays and the next app start resumes this index.
             throw e
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             CloudIndexKeepAlive.clear(context)
             throw e
         } finally {
@@ -146,7 +166,7 @@ class CloudLibraryIndexer @Inject constructor(
             try {
                 return run(trigger)
             } catch (e: IOException) {
-                if (RcloneDaemon.isAlive()) throw e
+                if (e !is DaemonLostException && !daemonLost()) throw e
                 Timber.tag(TAG).w("cloud: rclone daemon lost mid-index, starting it again (%s)", CloudLogLabel.of(e))
             }
         }
@@ -183,6 +203,7 @@ class CloudLibraryIndexer @Inject constructor(
         var metered = true
         var toReadCount = 0
         RcloneDaemon.use(context) { client ->
+            daemonOfRun = RcloneDaemon.generation
             val configured = RcResponses.remotes(client.call(RcRequests.listRemotes())).toSet()
             val remotes = (state.folders.keys + records.map { it.remote }).distinct()
             val pool = Executors.newFixedThreadPool(CloudIndexPolicy.LIST_PARALLELISM)
@@ -202,7 +223,15 @@ class CloudLibraryIndexer @Inject constructor(
                         checkActive = { ctx.ensureActive() },
                         parallelism = CloudIndexPolicy.LIST_PARALLELISM,
                         listWave = { dirs ->
-                            pool.invokeAll(dirs.map { dir -> Callable { RcResponses.entries(client.call(RcRequests.list(remote, dir))) } })
+                            pool.invokeAll(
+                                dirs.map { dir ->
+                                    Callable {
+                                        // The player first: a cloud song being opened goes ahead of the listing too.
+                                        runBlocking { CloudStreams.awaitPlayerOpened() }
+                                        RcResponses.entries(client.call(RcRequests.list(remote, dir)))
+                                    }
+                                },
+                            )
                                 .map { future ->
                                     try {
                                         kotlin.Result.success(future.get())
@@ -245,7 +274,7 @@ class CloudLibraryIndexer @Inject constructor(
                 pool.shutdownNow()
             }
             // A listing cut by the daemon going away is not a complete one: start again rather than go on without it.
-            if (!RcloneDaemon.isAlive()) throw DaemonLostException()
+            if (daemonLost()) throw DaemonLostException()
 
             // Step 1: the songs show now (file names for the new ones), before a single tag is read.
             ctx.ensureActive()
@@ -288,7 +317,7 @@ class CloudLibraryIndexer @Inject constructor(
                     }.awaitAll()
                 }
                 // Nothing read because the daemon went away: start again (the reads saved so far are kept).
-                if (read.all { it == null } && !RcloneDaemon.isAlive()) throw DaemonLostException()
+                if (read.all { it == null } && daemonLost()) throw DaemonLostException()
                 tagReads += batch.size
                 val updated = read.filterNotNull()
                 pending += read.count { it == null }
@@ -683,9 +712,18 @@ class CloudLibraryIndexer @Inject constructor(
 
     private class DaemonLostException : IOException("rclone daemon lost")
 
+    /** The daemon of this run's use: gone, or another one started since (by the player) in its place. */
+    @Volatile
+    private var daemonOfRun = 0
+
+    private fun daemonLost(): Boolean = !RcloneDaemon.isAlive() || RcloneDaemon.generation != daemonOfRun
+
     private companion object {
         /** Restarts of the daemon within one index before it gives up (the next index goes on from what was saved). */
         const val MAX_DAEMON_RESTARTS = 2
+
+        /** App starts in a row that resume an index cut short before it is left for the next one asked or due. */
+        const val MAX_RESUMES = 2
 
         const val TAG = "Cloud"
         const val SQL_BATCH = 900

@@ -138,6 +138,11 @@ object RcloneDaemon {
     /** The daemon is running now (it may have been stopped by Android under a running use: see the indexer's restart). */
     fun isAlive(): Boolean = running?.process?.isAlive == true
 
+    /** Goes up with every daemon started: a use that sees it change knows its daemon went away (and another came). */
+    @Volatile
+    var generation = 0
+        private set
+
     fun releaseStream() {
         runBlocking { release() }
     }
@@ -188,6 +193,7 @@ object RcloneDaemon {
                     watchExit(context, process, pid)
                     Timber.tag(TAG).i("cloud: rclone daemon started")
                     started = true
+                    generation++
                     return Running(process, pid, client, output)
                 }
                 // Row 1166: -1 = still running but it never answered core/version; otherwise its exit code.

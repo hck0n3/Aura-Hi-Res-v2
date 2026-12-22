@@ -1,5 +1,6 @@
 package iad1tya.echo.music.cloud
 
+import android.app.ActivityManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -36,9 +37,10 @@ import timber.log.Timber
  * ([CloudLibraryIndexer.index]), a foreground job with a silent progress notification keeps the app's process (and the
  * rclone daemon it started) from being frozen or stopped when the user leaves the app or locks the screen.
  *
- * The job never starts an index nor the daemon itself: it only holds the process up while an index of this process runs,
- * and ends with it. An index cut short anyway (the process was killed) leaves its [mark]: the next app start resumes it
- * ([CloudLibraryIndexer.indexIfStale]), with the reads it had saved kept.
+ * The job never starts an index nor the daemon itself: it only holds the process up while an index of this process runs
+ * or waits ([CloudLibraryIndexer.wanted]), and ends with them. An index cut short anyway (the process was killed) leaves
+ * its [mark]: the next time the user opens the app it goes on as an automatic one ([CloudLibraryIndexer.indexIfStale]),
+ * with the reads it had saved kept.
  *
  * Logs: the exception class only.
  */
@@ -47,19 +49,33 @@ object CloudIndexKeepAlive {
     private const val WORK_NAME = "cloud_index_keep_alive"
     private const val MARK_FILE = "index.unfinished"
 
-    /** Called by the index under its lock, once it is running: the previous job (if any) is replaced by this one. */
+    /**
+     * Called by every index before it waits for the one running. A job already holding the process stays (it lasts while
+     * any index is wanted); one that is ending is followed by this one, never cut.
+     */
     fun start(context: Context) {
         runCatching {
             val request = OneTimeWorkRequestBuilder<CloudIndexWorker>()
                 .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
                 .build()
-            WorkManager.getInstance(context).enqueueUniqueWork(WORK_NAME, ExistingWorkPolicy.REPLACE, request)
-        }.onFailure { Timber.tag(TAG).w("cloud: keep-alive not started (%s)", it.javaClass.simpleName) }
+            WorkManager.getInstance(context).enqueueUniqueWork(WORK_NAME, ExistingWorkPolicy.APPEND_OR_REPLACE, request)
+        }.onFailure { Timber.tag(TAG).w("cloud: keep-alive not started (%s)", CloudLogLabel.of(it)) }
     }
 
-    /** An index of [trigger] began: if the process dies before [clear], the next app start resumes it. */
-    fun mark(context: Context, trigger: CloudLibraryIndexer.Trigger) {
-        runCatching { markFile(context).writeText(trigger.name) }
+    /**
+     * An index began: if the process dies before [clear], the app resumes it when opened. One the user asked for starts
+     * the count of resumes again; an automatic one (a resume among them) keeps it.
+     */
+    fun mark(context: Context, userAsked: Boolean) {
+        runCatching {
+            val file = markFile(context)
+            if (userAsked || !file.isFile) file.writeText("0")
+        }
+    }
+
+    /** The resume number [count] of the index cut short. */
+    fun resumed(context: Context, count: Int) {
+        runCatching { markFile(context).writeText(count.toString()) }
     }
 
     /** The index ended (done, or failed for a reason a new try would meet again). */
@@ -67,10 +83,17 @@ object CloudIndexKeepAlive {
         runCatching { markFile(context).delete() }
     }
 
-    /** The trigger of an index the process did not live to finish, or null. */
-    fun unfinished(context: Context): CloudLibraryIndexer.Trigger? =
+    /** Null: no index was cut short. Otherwise how many times it was resumed already. */
+    fun resumes(context: Context): Int? =
         runCatching { markFile(context).takeIf(File::isFile)?.readText()?.trim() }.getOrNull()
-            ?.let { name -> CloudLibraryIndexer.Trigger.entries.firstOrNull { it.name == name } }
+            ?.let { it.toIntOrNull() ?: 0 }
+
+    /** The user has the app open (not a process Android started in the background for a job). */
+    fun appOnScreen(): Boolean = runCatching {
+        val state = ActivityManager.RunningAppProcessInfo()
+        ActivityManager.getMyMemoryState(state)
+        state.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+    }.getOrDefault(false)
 
     private fun markFile(context: Context) = File(RcloneConfigFiles.dir(context).apply { mkdirs() }, MARK_FILE)
 }
@@ -92,8 +115,8 @@ class CloudIndexWorker(
     override suspend fun doWork(): Result {
         val indexer = EntryPointAccessors.fromApplication(applicationContext, CloudIndexEntryPoint::class.java).cloudIndexer()
         // Nothing of this process to keep up (the index already ended, or this job was re-run after the process died:
-        // that index resumes when the app is opened again, never from here).
-        if (!indexer.running.value) return Result.success()
+        // that index resumes when the user opens the app, never from here).
+        if (indexer.wanted.value == 0) return Result.success()
         // Android may refuse a foreground start from the background: the index then goes on as before, unprotected.
         val foreground = try {
             setForeground(foregroundInfo(indexer.progress.value))
@@ -101,7 +124,7 @@ class CloudIndexWorker(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Timber.tag(TAG).w("cloud: index not kept in the foreground (%s)", e.javaClass.simpleName)
+            Timber.tag(TAG).w("cloud: index not kept in the foreground (%s)", CloudLogLabel.of(e))
             false
         }
         coroutineScope {
@@ -116,7 +139,7 @@ class CloudIndexWorker(
                         }
                     }
             }
-            indexer.running.first { !it }
+            indexer.wanted.first { it == 0 }
             updates?.cancel()
         }
         return Result.success()

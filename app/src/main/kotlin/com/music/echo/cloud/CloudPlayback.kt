@@ -15,7 +15,6 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
-import timber.log.Timber
 
 /*
  * Registry row 892 — playing a cloud song: «streaming por HTTP en 127.0.0.1 hacia la caché de media3».
@@ -141,6 +140,7 @@ class CloudLoopbackDataSource(private val upstream: DataSource?) : DataSource {
 class CloudRoutingDataSource(private val default: DataSource, private val cloud: DataSource) : DataSource {
     private var current: DataSource? = null
     private var retained = false
+    private var opening = false
 
     override fun addTransferListener(transferListener: TransferListener) {
         default.addTransferListener(transferListener)
@@ -154,18 +154,26 @@ class CloudRoutingDataSource(private val default: DataSource, private val cloud:
         if (target === cloud && CloudStreams.authorizationFor(dataSpec.uri) != null) retained = RcloneDaemon.retainForStream()
         current = target
         if (target !== cloud) return target.open(dataSpec)
-        val startedAt = System.currentTimeMillis()
+        // The index's cloud requests wait from here to the song's first bytes (or its close): the player goes first.
+        CloudStreams.beginPlayerOpen()
+        opening = true
         return try {
-            CloudStreams.whilePlayerOpens { target.open(dataSpec) }
-        } catch (e: IOException) {
-            // Why a cloud song did not start, in the shared log: the exception class and the wait only (rule 4).
-            Timber.tag("Cloud").w("CLOUD_OPEN_FAIL %s ms=%d", e.javaClass.simpleName, System.currentTimeMillis() - startedAt)
+            target.open(dataSpec)
+        } catch (e: Throwable) {
+            opened()
             throw e
         }
     }
 
+    private fun opened() {
+        if (opening) {
+            opening = false
+            CloudStreams.endPlayerOpen()
+        }
+    }
+
     override fun read(buffer: ByteArray, offset: Int, length: Int): Int =
-        (current ?: throw IOException("not open")).read(buffer, offset, length)
+        (current ?: throw IOException("not open")).read(buffer, offset, length).also { opened() }
 
     override fun getUri(): Uri? = current?.uri
 
@@ -177,6 +185,7 @@ class CloudRoutingDataSource(private val default: DataSource, private val cloud:
         try {
             source?.close()
         } finally {
+            opened()
             if (retained) {
                 retained = false
                 RcloneDaemon.releaseStream()
