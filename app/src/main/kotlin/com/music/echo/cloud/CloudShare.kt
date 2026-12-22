@@ -62,8 +62,12 @@ object CloudShare {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val busy = AtomicBoolean(false)
 
-    /** A shared file is kept this long (the app it went to may still be reading it), then removed by a later share. */
+    /**
+     * A shared file is kept this long (the app it went to may still be reading it), and only the last [KEEP_PREVIOUS] besides
+     * the new one: a long FLAC is not left around many times over. The cache folder is the system's to clear too.
+     */
     private const val KEEP_MS = 60 * 60 * 1000L
+    private const val KEEP_PREVIOUS = 1
 
     /** The song whose file is ready in [DIR] (shared or waiting for the app to come back), with that file and its type. */
     @Volatile
@@ -106,7 +110,9 @@ object CloudShare {
         ready = null
         // Each share in its own folder; the older than [KEEP_MS] go (an app may still be sending the last ones).
         val now = System.currentTimeMillis()
-        root.listFiles()?.filter { now - it.lastModified() > KEEP_MS }?.forEach { it.deleteRecursively() }
+        root.listFiles()?.sortedByDescending { it.lastModified() }?.forEachIndexed { index, old ->
+            if (index >= KEEP_PREVIOUS || now - old.lastModified() > KEEP_MS) old.deleteRecursively()
+        }
         val dir = File(root, now.toString())
         if (!dir.isDirectory && !dir.mkdirs()) return null
         val name = record.fileName.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_").trim().ifEmpty { "song" }

@@ -198,17 +198,23 @@ object CloudIndexPolicy {
 
     private val LIKELY_COVER = Regex("cover|front|folder|portada|caratula|carátula")
     // Words, not letters: «Discovery.jpg» or «Back in Black.jpg» are covers; «back.jpg», «Album - back.jpg», «CD1.jpg»,
-    // «disc 2.png», «back cover.jpg» are not (a not-front word that ends the name, or a name made only of such words).
+    // «disc 2.png», «back cover.jpg», «Back 600dpi.jpg», «CD Art.jpg», «contra.jpg» are not: a not-front word that is the
+    // last word, or the only kind of word, once the neutral ones (cover, art, dpi, hi-res, photo…) and the numbers are set aside.
     private val NOT_FRONT_WORDS = setOf(
         "back", "rear", "trasera", "contraportada", "inlay", "inside", "interior", "booklet", "tray", "disc", "disk", "cd",
         "label", "artist", "logo", "scan", "spine",
     )
-    private val NEUTRAL_WORDS = setOf("cover", "front", "page", "side", "of", "the", "portada", "caratula")
+    private val NEUTRAL_WORDS = setOf(
+        "cover", "front", "page", "side", "of", "the", "portada", "caratula", "art", "artwork", "dpi", "hi", "res", "high",
+        "large", "small", "hq", "photo", "image", "img", "pic", "picture", "foto", "imagen", "big", "full", "size",
+    )
+
+    private fun isNotFrontWord(word: String): Boolean = word in NOT_FRONT_WORDS || word.startsWith("contra")
 
     private fun isNotAFrontCover(base: String): Boolean {
-        val words = base.split(Regex("[^\\p{L}]+")).filter { it.isNotEmpty() }
-        if (words.none { it in NOT_FRONT_WORDS }) return false
-        return words.last() in NOT_FRONT_WORDS || words.all { it in NOT_FRONT_WORDS || it in NEUTRAL_WORDS }
+        val words = base.split(Regex("[^\\p{L}]+")).filter { it.isNotEmpty() && it !in NEUTRAL_WORDS }
+        if (words.none(::isNotFrontWord)) return false
+        return isNotFrontWord(words.last()) || words.all(::isNotFrontWord)
     }
     /** The automatic index (once per app start) runs only when the last one is older than this. */
     const val STALE_AFTER_MS = 24 * 60 * 60 * 1000L
