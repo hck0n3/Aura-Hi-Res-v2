@@ -189,8 +189,8 @@ object SearchMemory {
 
     /**
      * One list of results: what is by an artist he goes back to first, each side in YouTube's order. Nothing moves when the query
-     * already names an artist, and only results that contain every typed word are moved. A result titled exactly as typed stays
-     * ahead of his others.
+     * already names an artist, and only results that contain every typed word are moved. A result titled exactly as typed that
+     * YouTube put before his stays ahead of them, except of one of his titled the same.
      */
     fun <T : YTItem> lift(query: String, items: List<T>, learned: Learned): List<T> {
         if (learned.habitArtists.isEmpty() || items.size < 2) return items
@@ -203,7 +203,9 @@ object SearchMemory {
         }
         if (his.isEmpty()) return items
         fun exact(item: T) = LiveSearchRules.key(item.title) == q
-        return his.filter(::exact) + rest.filter(::exact) + his.filterNot(::exact) + rest.filterNot(::exact)
+        // Only the exact ones YouTube already had before the first of his: one further down stays where it was.
+        val leading = items.takeWhile { it !== his.first() }.filter(::exact)
+        return his.filter(::exact) + leading + his.filterNot(::exact) + rest.filter { item -> leading.none { it === item } }
     }
 
     /** The full results' shelves after the first (YouTube's top result stays), each one [lift]ed. */
@@ -398,10 +400,12 @@ object SearchMemory {
         if (key.isEmpty()) return
         val app = context.applicationContext
         writer.launch {
-            synchronized(lock) {
-                val editor = prefs(app).edit()
-                entries(app).filter { if (it.artist) it.key == key else names(it.key, key) }.forEach { editor.remove(storeKey(it)) }
-                editor.apply()
+            runCatching {
+                synchronized(lock) {
+                    val editor = prefs(app).edit()
+                    entries(app).filter { if (it.artist) it.key == key else names(it.key, key) }.forEach { editor.remove(storeKey(it)) }
+                    editor.apply()
+                }
             }
         }
     }
@@ -409,6 +413,6 @@ object SearchMemory {
     /** «Olvidar lo aprendido de mis búsquedas»: all of it; the visible history is not read into it again. */
     fun clear(context: Context) {
         val app = context.applicationContext
-        writer.launch { synchronized(lock) { prefs(app).edit().clear().putBoolean(SEEDED, true).apply() } }
+        writer.launch { runCatching { synchronized(lock) { prefs(app).edit().clear().putBoolean(SEEDED, true).apply() } } }
     }
 }
