@@ -401,7 +401,7 @@ internal fun AuraReleasePill(
                 onLongClick = onLongClick,
                 onClick = onClick,
             )
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = 8.dp),
     ) {
         if (busy) {
             CircularProgressIndicator(
@@ -421,7 +421,7 @@ internal fun AuraReleasePill(
             maxLines = 1,
             overflow = AuraDefaultOverflow,
             // Registry 2003: beside the download circle «Reproducir» and «Aleatorio» were cut; they shrink to fit instead.
-            autoSize = TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = MaterialTheme.typography.titleMedium.fontSize),
+            autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = MaterialTheme.typography.titleMedium.fontSize),
         )
     }
 }

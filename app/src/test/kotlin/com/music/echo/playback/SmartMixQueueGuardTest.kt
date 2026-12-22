@@ -231,9 +231,13 @@ class SmartMixQueueGuardTest {
     fun `the list's buttons and its song count shrink instead of being cut`() {
         val pill = main("ui/newui/AuraBitChordRelease.kt").substringAfter("internal fun AuraReleasePill(").substringBefore("internal fun AuraReleaseCircle(")
         assertTrue(pill.contains("autoSize = TextAutoSize.StepBased("))
-        assertTrue(pill.contains(".padding(horizontal = 12.dp),"))
+        assertTrue(pill.contains(".padding(horizontal = 8.dp),"))
         val count = main("ui/newui/AuraCollectionScreens.kt").substringAfter("internal fun AuraSongCountLabel(").substringBefore("// ── En caché")
         assertTrue(count.contains("autoSize = TextAutoSize.StepBased("))
+        assertTrue(count.contains("letterSpacing = 0.sp"))
+        val sort = main("ui/newui/AuraCollectionScreens.kt").substringAfter("AuraInlineSortControl(").substringBefore("internal fun AuraSongCountLabel(")
+        assertTrue(sort.contains("autoSize = TextAutoSize.StepBased("))
+        assertEquals(2, Regex(Regex.escape("Modifier.weight(1f, fill = false)")).findAll(sort).count())
     }
 
     /** Registry 1392: the fallback to plain shuffle only resets the lap the question was about; the sheet survives rotation. */

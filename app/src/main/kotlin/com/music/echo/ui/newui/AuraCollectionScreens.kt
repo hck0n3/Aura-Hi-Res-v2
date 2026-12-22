@@ -1356,62 +1356,70 @@ internal fun <T : Enum<T>> AuraInlineSortControl(
             .fillMaxWidth()
             .padding(start = AuraSpacing.Gutter, end = 6.dp, top = 12.dp),
     ) {
-        Box {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .clip(AuraShapes.Pill)
-                    .background(AuraPalette.SurfaceFill)
-                    .auraClickableInternal(
-                        onClick = { ActionLog.tap(ActionId.COLL_SORT_OPEN); expanded = true },
-                        contentDescription = stringResource(R.string.cd_change_sort_order),
+        // Registry 2003: the count and the lock are measured first; the sort name takes what they leave and shrinks to fit.
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.weight(1f),
+        ) {
+            Box(Modifier.weight(1f, fill = false)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .clip(AuraShapes.Pill)
+                        .background(AuraPalette.SurfaceFill)
+                        .auraClickableInternal(
+                            onClick = { ActionLog.tap(ActionId.COLL_SORT_OPEN); expanded = true },
+                            contentDescription = stringResource(R.string.cd_change_sort_order),
+                        )
+                        .padding(horizontal = 14.dp, vertical = 9.dp),
+                ) {
+                    Text(
+                        text = currentLabelRes?.let { stringResource(it) } ?: sortType.name,
+                        style = AuraType.Chip,
+                        color = AuraPalette.OnGround,
+                        maxLines = 1,
+                        overflow = AuraDefaultOverflow,
+                        autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = AuraType.Chip.fontSize),
+                        modifier = Modifier.weight(1f, fill = false),
                     )
-                    .padding(horizontal = 14.dp, vertical = 9.dp),
-            ) {
-                Text(
-                    text = currentLabelRes?.let { stringResource(it) } ?: sortType.name,
-                    style = AuraType.Chip,
-                    color = AuraPalette.OnGround,
-                    maxLines = 1,
-                    overflow = AuraDefaultOverflow,
-                )
-                AuraIconGlyph(
-                    icon = AuraIcons.ChevronDown,
-                    contentDescription = null,
-                    size = 14.dp,
-                    tint = AuraPalette.OnGroundMuted,
-                )
-            }
-            AuraGlassMenu(
-                expanded = expanded,
-                onDismissRequest = { expanded = false },
-            ) {
-                options.forEach { (option, labelRes) ->
-                    DropdownMenuItem(
-                        text = {
-                            Text(stringResource(labelRes), color = AuraPalette.OnGround)
-                        },
-                        onClick = {
-                            onSortTypeChange(option)
-                            expanded = false
-                        },
+                    AuraIconGlyph(
+                        icon = AuraIcons.ChevronDown,
+                        contentDescription = null,
+                        size = 14.dp,
+                        tint = AuraPalette.OnGroundMuted,
                     )
                 }
+                AuraGlassMenu(
+                    expanded = expanded,
+                    onDismissRequest = { expanded = false },
+                ) {
+                    options.forEach { (option, labelRes) ->
+                        DropdownMenuItem(
+                            text = {
+                                Text(stringResource(labelRes), color = AuraPalette.OnGround)
+                            },
+                            onClick = {
+                                onSortTypeChange(option)
+                                expanded = false
+                            },
+                        )
+                    }
+                }
+            }
+            if (showDescending) {
+                AuraIconButton(
+                    icon = AuraIcons.ChevronDown,
+                    contentDescription = stringResource(R.string.cd_reverse_sort_order),
+                    onClick = { onSortDescendingChange(!sortDescending) },
+                    size = 16.dp,
+                    tint = AuraPalette.OnGroundMuted,
+                    modifier = Modifier.graphicsLayer { rotationZ = if (sortDescending) 0f else 180f },
+                )
             }
         }
-        if (showDescending) {
-            AuraIconButton(
-                icon = AuraIcons.ChevronDown,
-                contentDescription = stringResource(R.string.cd_reverse_sort_order),
-                onClick = { onSortDescendingChange(!sortDescending) },
-                size = 16.dp,
-                tint = AuraPalette.OnGroundMuted,
-                modifier = Modifier.graphicsLayer { rotationZ = if (sortDescending) 0f else 180f },
-            )
-        }
-        Box(Modifier.weight(1f))
         trailing?.invoke()
     }
 }
@@ -1422,7 +1430,8 @@ internal fun AuraSongCountLabel(count: Int, useVideoCount: Boolean = false) {
     val plural = if (useVideoCount) R.plurals.n_video else R.plurals.n_song
     Text(
         text = pluralStringResource(plural, count, count).uppercase(Locale.ROOT),
-        style = AuraType.Technical,
+        // No letter spacing: it is a fixed size that the shrinking below would not reduce.
+        style = AuraType.Technical.copy(letterSpacing = 0.sp),
         color = AuraPalette.OnGroundGhost,
         maxLines = 1,
         overflow = AuraDefaultOverflow,
