@@ -103,17 +103,13 @@ class CloudLoopbackDataSource(private val upstream: DataSource?, private val for
         val authorization = CloudStreams.authorizationFor(dataSpec.uri)
         if (authorization == null) {
             // Row 1987 review: thrown before the logged open, so said here.
-            if (upstream == null && forPlayer) CloudPlayLog.notOpened("not_resolved")
-            val other = upstream ?: throw IOException("cloud stream not resolved")
+            val other = upstream ?: throw IOException("cloud stream not resolved").also { if (forPlayer) CloudPlayLog.notOpened("not_resolved") }
             current = other
             return other.open(dataSpec)
         }
         retained = RcloneDaemon.retainForStream()
         // The daemon (and so this serve) is gone: never dial a dead port (a ConnectException reads as «no internet»).
-        if (!retained) {
-            if (forPlayer) CloudPlayLog.notOpened("daemon_gone")
-            throw IOException("cloud stream ended")
-        }
+        if (!retained) throw IOException("cloud stream ended").also { if (forPlayer) CloudPlayLog.notOpened("daemon_gone") }
         current = loopback
         // The cloud itself is reached here, also when the cached start of a song runs out mid-read: the index's cloud
         // requests wait from here to the first bytes, and a failure says why in the shared log.
