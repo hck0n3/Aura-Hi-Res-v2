@@ -54,6 +54,7 @@ object CloudIndexKeepAlive {
     private const val TAG = "Cloud"
     private const val WORK_NAME = "cloud_index_keep_alive"
     private const val MARK_FILE = "index.unfinished"
+    private const val USER_RUN = "user"
 
     /**
      * Called by every index before it waits for the one running. A job already holding the process stays (it lasts while
@@ -75,14 +76,18 @@ object CloudIndexKeepAlive {
     fun mark(context: Context, userAsked: Boolean) {
         runCatching {
             val file = markFile(context)
-            if (userAsked || !file.isFile) file.writeText("0")
+            if (userAsked) file.writeText("0 $USER_RUN") else if (!file.isFile) file.writeText("0")
         }
     }
 
-    /** The resume number [count] of the index cut short. */
+    /** The resume number [count] of the index cut short (the mark keeps whether the user had started it). */
     fun resumed(context: Context, count: Int) {
-        runCatching { markFile(context).writeText(count.toString()) }
+        runCatching { markFile(context).writeText(if (userRun(context)) "$count $USER_RUN" else count.toString()) }
     }
+
+    /** The index cut short was one the user started (not the daily automatic one): its resume reads all it has left. */
+    fun userRun(context: Context): Boolean =
+        runCatching { markFile(context).takeIf(File::isFile)?.readText()?.trim()?.endsWith(" $USER_RUN") }.getOrNull() == true
 
     /** The index ended (done, or failed for a reason a new try would meet again). */
     fun clear(context: Context) {
@@ -92,7 +97,7 @@ object CloudIndexKeepAlive {
     /** Null: no index was cut short. Otherwise how many times it was resumed already. */
     fun resumes(context: Context): Int? =
         runCatching { markFile(context).takeIf(File::isFile)?.readText()?.trim() }.getOrNull()
-            ?.let { it.toIntOrNull() ?: 0 }
+            ?.let { it.substringBefore(' ').toIntOrNull() ?: 0 }
 
     /**
      * Returns once the user has the app open: at once when an activity of it is on screen, otherwise when one starts (a

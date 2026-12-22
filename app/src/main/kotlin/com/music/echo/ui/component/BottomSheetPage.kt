@@ -373,7 +373,7 @@ private fun AuraSpotlightHost(
     // Phone: the 72 % cap keeps Configuration's height, as it always had (row 874); the wide card reads the window itself.
     val window = iad1tya.echo.music.ui.newui.auraWindowInfo()
     val screenHeightDp = window.configHeightDp
-    // Row 1995 (owner 2026-12-22, «el estilo cristal que tienen no me gusta, me gusta más como estaba antes»): with the new
+    // Row 1996 (owner 2026-12-22, «el estilo cristal que tienen no me gusta, me gusta más como estaba antes»): with the new
     // design this window and what it holds are solid, as Buscar (row 1072): the player's own ground, no blur of the cover.
     val solid = iad1tya.echo.music.ui.newui.rememberAuraNewHomeScale() != null
     androidx.compose.animation.AnimatedVisibility(

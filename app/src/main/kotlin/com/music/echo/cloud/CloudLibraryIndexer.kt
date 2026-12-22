@@ -122,6 +122,9 @@ class CloudLibraryIndexer @Inject constructor(
         val metered = runCatching { context.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered }.getOrNull()
         if (metered != false) return
         if (resumesNow != null) CloudIndexKeepAlive.resumed(context, resumesNow + 1)
+        // Owner 2026-12-22 («no continúa por donde iba»): a resumed import the user had started reads all it has left, like
+        // that one; the daily automatic one keeps its caps. Both stay automatic runs (they never delete a song).
+        resumeNext = resumesNow != null && CloudIndexKeepAlive.userRun(context)
         try {
             index(Trigger.APP_START)
         } catch (e: CancellationException) {
@@ -148,6 +151,8 @@ class CloudLibraryIndexer @Inject constructor(
     }
 
     private suspend fun indexLocked(trigger: Trigger): Summary {
+        resuming = trigger == Trigger.APP_START && resumeNext
+        if (trigger == Trigger.APP_START) resumeNext = false
         _running.value = true
         _progress.value = Progress(Step.LISTING)
         CloudIndexKeepAlive.mark(context, userAsked = trigger != Trigger.APP_START)
@@ -302,10 +307,14 @@ class CloudLibraryIndexer @Inject constructor(
             val candidates = seenAll.filter {
                 CloudIndexPolicy.needsTagRead(it, it.size, it.modTimeMs) || (!metered && CloudIndexPolicy.needsArtLook(it))
             }.sortedBy { if (it.tags == null) 0 else 1 }
-            val limit = CloudIndexPolicy.tagReadLimit(userAsked = trigger != Trigger.APP_START)
+            val limit = CloudIndexPolicy.tagReadLimit(userAsked = trigger != Trigger.APP_START || resuming)
             val toRead = candidates.take(limit)
             toReadCount = toRead.size
             pending += candidates.size - toRead.size
+            // The progress counts the whole library: what earlier runs read already, then each file as it is read.
+            val readBefore = seenAll.size - candidates.size
+            val readTotal = readBefore + toRead.size
+            val readNow = java.util.concurrent.atomic.AtomicInteger(0)
             val serves = HashMap<String, CloudStreams.Serve>()
             val artLocks = java.util.concurrent.ConcurrentHashMap<String, Any>()
             val readers = Dispatchers.IO.limitedParallelism(CloudIndexPolicy.TAG_READ_PARALLELISM)
@@ -316,7 +325,13 @@ class CloudLibraryIndexer @Inject constructor(
             var unwrittenBase = records
             for ((batchIndex, batch) in toRead.chunked(CloudIndexPolicy.TAG_BATCH).withIndex()) {
                 ctx.ensureActive()
-                _progress.value = Progress(Step.READING, songs = seenAll.size, read = tagReads, toRead = toRead.size)
+                // Rows 891/1986 (HALLAZGO-037): a run nobody asked for now reads on Wi-Fi only, also when the phone moves
+                // to mobile data mid-run; what is left waits for the next one.
+                if (trigger == Trigger.APP_START && isMetered()) {
+                    pending += toRead.size - batchIndex * CloudIndexPolicy.TAG_BATCH
+                    break
+                }
+                _progress.value = Progress(Step.READING, songs = seenAll.size, read = readBefore + readNow.get(), toRead = readTotal)
                 for (remote in batch.map { it.remote }.distinct()) {
                     if (remote !in serves) serves[remote] = CloudStreams.ensureServe(client, remote)
                 }
@@ -325,7 +340,14 @@ class CloudLibraryIndexer @Inject constructor(
                         async(readers) {
                             // The player first: a cloud song being opened goes ahead of the reads (same cloud, same limits).
                             CloudStreams.awaitPlayerOpened()
-                            readOne(record, serves.getValue(record.remote), folderArt[record.remote].orEmpty(), artLocks)
+                            readOne(record, serves.getValue(record.remote), folderArt[record.remote].orEmpty(), artLocks).also {
+                                val read = readBefore + readNow.incrementAndGet()
+                                // Four readers at once: a count never steps back.
+                                _progress.update { shown ->
+                                    if (shown != null && shown.step == Step.READING && shown.read >= read) shown
+                                    else Progress(Step.READING, songs = seenAll.size, read = read, toRead = readTotal)
+                                }
+                            }
                         }
                     }.awaitAll()
                 }
@@ -350,7 +372,14 @@ class CloudLibraryIndexer @Inject constructor(
                     val snapshot = records
                     CloudLibraryStore.update(context) { it.copy(files = snapshot) }
                 }
-                _progress.value = Progress(Step.READING, songs = seenAll.size, read = tagReads, toRead = toRead.size)
+                _progress.value = Progress(Step.READING, songs = seenAll.size, read = readBefore + readNow.get(), toRead = readTotal)
+            }
+            // Stopped early (mobile data): what was read is written now, not left for the next run to skip unshown.
+            if (unwritten.isNotEmpty()) {
+                apply(unwritten.values.toList(), records, unwrittenBase, settled = emptySet(), mayDelete = false)
+                unwritten.clear()
+                val snapshot = records
+                CloudLibraryStore.update(context) { it.copy(files = snapshot) }
             }
             underUse = false
         }
@@ -363,7 +392,7 @@ class CloudLibraryIndexer @Inject constructor(
             val asked = lookOnline(
                 seenAll.filter { CloudIndexPolicy.needsWebLook(it, knownArtists) },
                 knownArtists,
-                CloudIndexPolicy.webLookupLimit(userAsked = trigger != Trigger.APP_START),
+                CloudIndexPolicy.webLookupLimit(userAsked = trigger != Trigger.APP_START || resuming),
                 stillUnmetered = { !isMetered() },
             ) { done, total ->
                 _progress.value = Progress(Step.ONLINE, songs = seenAll.size, read = done, toRead = total)
@@ -749,6 +778,13 @@ class CloudLibraryIndexer @Inject constructor(
     /** The daemon of this run's use: gone, or another one started since (by the player) in its place. */
     @Volatile
     private var daemonOfRun = 0
+
+    /** The next automatic run resumes an import cut short ([indexIfStale]); [resuming] is that run's own. */
+    @Volatile
+    private var resumeNext = false
+
+    @Volatile
+    private var resuming = false
 
     /** This run is inside its daemon use (from the first line of it to the last). */
     @Volatile

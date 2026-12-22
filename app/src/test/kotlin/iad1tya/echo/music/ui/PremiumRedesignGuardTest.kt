@@ -38,7 +38,7 @@ class PremiumRedesignGuardTest {
     }
 
     @Test
-    fun `row 1995 the player's quick search is solid like Buscar in the new design only`() {
+    fun `row 1996 the player's quick search is solid like Buscar in the new design only`() {
         val host = main("ui/component/BottomSheetPage.kt").substringAfter("private fun AuraSpotlightHost(")
         assertTrue(host.contains("val solid = iad1tya.echo.music.ui.newui.rememberAuraNewHomeScale() != null"))
         assertTrue("the content follows the window", host.contains("LocalAuraSearchSolid provides solid,"))
@@ -48,7 +48,7 @@ class PremiumRedesignGuardTest {
     }
 
     @Test
-    fun `row 1995 copy-to-field is a whole arrow, never a turned chevron`() {
+    fun `row 1996 copy-to-field is a whole arrow, never a turned chevron`() {
         for (file in listOf("ui/newui/AuraSearchSuggestions.kt", "ui/newui/AuraLiveSearch.kt")) {
             val s = main(file)
             assertTrue(file, s.contains(Regex("icon = AuraIcons\\.ArrowUpLeft,\\s+contentDescription = stringResource\\(R\\.string\\.search_use_suggestion\\),")))
