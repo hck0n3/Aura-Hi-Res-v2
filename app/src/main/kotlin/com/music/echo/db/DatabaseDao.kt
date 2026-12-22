@@ -769,6 +769,20 @@ interface DatabaseDao {
     fun getSongsByIdsFlow(songIds: List<String>): Flow<List<Song>>
 
 
+    /** Row 1850: streamed songs whose artist is a track length («3:45») under an id Aura made up (a real artist has its channel's). */
+    @Query(
+        "SELECT DISTINCT song.id FROM song_artist_map JOIN artist ON artist.id = song_artist_map.artistId JOIN song ON song.id = song_artist_map.songId " +
+            "WHERE song.isLocal = 0 AND artist.id LIKE 'LA%' AND (artist.name GLOB '[0-9]:[0-9][0-9]' OR artist.name GLOB '[0-9][0-9]:[0-9][0-9]' OR artist.name GLOB '[0-9][0-9][0-9]:[0-9][0-9]' OR artist.name GLOB '[0-9]:[0-9][0-9]:[0-9][0-9]' OR artist.name GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]')",
+    )
+    suspend fun songIdsWithLengthAsArtist(): List<String>
+
+    /** Row 1850: the made-up length artists no song nor album uses any more. */
+    @Query(
+        "DELETE FROM artist WHERE id LIKE 'LA%' AND (name GLOB '[0-9]:[0-9][0-9]' OR name GLOB '[0-9][0-9]:[0-9][0-9]' OR name GLOB '[0-9][0-9][0-9]:[0-9][0-9]' OR name GLOB '[0-9]:[0-9][0-9]:[0-9][0-9]' OR name GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]') " +
+            "AND id NOT IN (SELECT artistId FROM song_artist_map) AND id NOT IN (SELECT artistId FROM album_artist_map)",
+    )
+    fun deleteUnusedLengthArtists()
+
     @Transaction
     @Query("SELECT * FROM song_artist_map WHERE songId = :songId")
     fun songArtistMap(songId: String): List<SongArtistMap>

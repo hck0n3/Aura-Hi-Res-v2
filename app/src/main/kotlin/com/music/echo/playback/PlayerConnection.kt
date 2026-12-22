@@ -138,6 +138,16 @@ class PlayerConnection(
     )
     
     val mediaMetadata = MutableStateFlow(player.currentMetadata)
+
+    init {
+        // Row 1850: the song on screen shows its real artists as soon as they are found.
+        scope.launch {
+            iad1tya.echo.music.utils.ArtistCreditRepair.repaired.collect {
+                mediaMetadata.value = mediaMetadata.value?.let(iad1tya.echo.music.utils.ArtistCreditRepair::corrected)
+            }
+        }
+    }
+
     val currentSong =
         mediaMetadata.flatMapLatest {
             database.song(it?.id)

@@ -7,7 +7,7 @@ import com.music.innertube.models.ArtistItem
 import com.music.innertube.models.MusicResponsiveListItemRenderer
 import com.music.innertube.models.SongItem
 import com.music.innertube.models.YTItem
-import com.music.innertube.models.clean
+import com.music.innertube.models.artistCredit
 import com.music.innertube.models.oddElements
 import com.music.innertube.models.audienceText
 import com.music.innertube.models.splitBySeparator
@@ -23,7 +23,6 @@ object SearchSuggestionPage {
                         ?.text
                         ?.runs
                         ?.splitBySeparator()
-                        ?.clean()
                 SongItem(
                     unavailable = renderer.isGreyedOut,
                     id = renderer.playlistItemData?.videoId ?: renderer.navigationEndpoint?.watchEndpoint?.videoId
@@ -45,8 +44,7 @@ object SearchSuggestionPage {
                             ?.text ?: return null,
                     artists =
                         secondaryLine
-                            ?.firstOrNull()
-                            ?.oddElements()
+                            ?.artistCredit(labelled = true)
                             ?.map {
                                 Artist(
                                     name = it.text,
