@@ -453,6 +453,14 @@ fun MusicService.startRadioSeamlessly(
         var weaveOwn = false
         // Row 1723 follow-up: a batch judged without the queue's style landed (see the notice below).
         var styleLetGoLanded = false
+        // Row 2051: another queue took over. The whole seed ends here: falling through to the next source kept asking the network for
+        // a queue nobody is listening to, and the end of the cascade cleared the new queue's own flags. Same path as a cancelled seed
+        // ([radioSourceFailed] rethrows it; invokeOnCompletion below releases only this seed's own claim).
+        fun stopIfStale() {
+            if (queueGeneration == seedGeneration) return
+            Timber.tag(TAG).i("QUEUE_RACE_GUARD seed stopped stale mine=%d now=%d", seedGeneration, queueGeneration)
+            throw CancellationException("stale seed")
+        }
         suspend fun appendSeed(
             rawItems: List<MediaItem>,
             // Owner log 2026-10-05 — candidate id → the lane of the pattern seed that brought it
@@ -830,12 +838,8 @@ fun MusicService.startRadioSeamlessly(
             if (toAppend.isEmpty()) return false
             // STALE SEED GUARD (ronda 10, ver [queueGeneration]): a NEW queue landed while this seed's
             // network fetch was in flight — mutating the player now would overwrite THAT queue's tail
-            // with this seed's (old context's) songs. Bail exactly like the empty-batch case above; the
-            // caller's own "no radio source worked" handling already covers this outcome cleanly.
-            if (queueGeneration != seedGeneration) {
-                Timber.tag(TAG).i("QUEUE_RACE_GUARD appendSeed aborted stale mine=%d now=%d", seedGeneration, queueGeneration)
-                return false
-            }
+            // with this seed's (old context's) songs.
+            stopIfStale()
             // Counted as a failed source: the retry rounds run with the new faith, and no «nothing landed» memory stops the next seed.
             if (exactStyle.faithRebuilds != faithRebuilds) {
                 sourceFailed = true
@@ -1355,6 +1359,7 @@ fun MusicService.startRadioSeamlessly(
             iad1tya.echo.music.playlistimport.RequestArtistTargets.get(originContextId) == null
 
         suspend fun tryContinuationSearch(): Boolean = runCatching {
+            stopIfStale()
             weaveOwn = false
             if (!lastSourcesApply()) return@runCatching false
             val query = continuationQuery() ?: return@runCatching false
@@ -1420,6 +1425,7 @@ fun MusicService.startRadioSeamlessly(
         }
         // [level] is the gate's level for this offer: YouTube's picks always go through the same gate as our own sources.
         suspend fun tryYouTubeAutoplay(level: Int): Boolean = runCatching {
+            stopIfStale()
             weaveOwn = true
             // The playing song is an own file not found on YouTube: another song of its folder, else the guess, which is for this very last
             // source only (its songs pass the gate too). Read here, after every lookup of this batch.
@@ -1454,8 +1460,10 @@ fun MusicService.startRadioSeamlessly(
         // last-resort instead of ever reaching real radio — even though the seed video id was
         // valid and playable moments earlier. The extra 5s attempt costs nothing on the common case
         // (mood/radio/related already succeeded and this block never runs).
-        suspend fun trySources(): Boolean =
-            (faithRebuiltMidway && tryContinuationSearch()) || tryMood() || tryArtistCatalogue() || (!artistLockExhausted && (tryContextRadio() || tryRadio() || tryRelated()))
+        suspend fun trySources(): Boolean {
+            stopIfStale()
+            return (faithRebuiltMidway && tryContinuationSearch()) || tryMood() || tryArtistCatalogue() || (!artistLockExhausted && (tryContextRadio() || tryRadio() || tryRelated()))
+        }
         // Once a last source fed this queue, the radio sources are spent: go to them first instead of paying the whole cascade
         // (its waits and relaxed rounds) at every end of a batch (rule 7, row 656). If they fail, everything runs as before.
         var lastSourcesTried = false

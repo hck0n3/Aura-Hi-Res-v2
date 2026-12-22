@@ -23,6 +23,7 @@ import iad1tya.echo.music.R
 import iad1tya.echo.music.constants.LastUpdateNotifiedTagKey
 import iad1tya.echo.music.utils.dataStore
 import iad1tya.echo.music.utils.get
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -94,6 +95,8 @@ class UpdateCheckWorker(
                 }
             }
             Result.success()
+        } catch (e: CancellationException) {
+            throw e // Row 2053: Android stopped the work (it reschedules it itself); not a failed check.
         } catch (e: Exception) {
             Timber.tag(TAG).e(e, "Update check failed")
             Result.retry()

@@ -21,5 +21,8 @@ object YouTubeSubtitleLyricsProvider : LyricsProvider {
         artist: String,
         duration: Int,
         album: String?,
-    ): Result<String> = YouTube.transcript(id)
+    ): Result<String> = runCatching {
+        requireYouTubeSong(id)
+        YouTube.transcript(id).getOrThrow()
+    }
 }

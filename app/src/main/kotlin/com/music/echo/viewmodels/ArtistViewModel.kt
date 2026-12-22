@@ -2323,7 +2323,10 @@ class ArtistViewModel @Inject constructor(
                 }
             }
 
-            var attempt = 0
+            // Row 2054: an artist of the user's own files goes straight to its library page: three requests that YouTube always
+            // refused, and their waits, came first.
+            val ownFilesOnly = iad1tya.echo.music.localmedia.isLocalArtistId(effectiveArtistId)
+            var attempt = if (ownFilesOnly) 3 else 0
             var loaded = false
             while (!loaded && attempt < 3 && isActive) {
             withContext(Dispatchers.IO) { (kept?.let { Result.success(it) } ?: YouTube.artist(effectiveArtistId)) }

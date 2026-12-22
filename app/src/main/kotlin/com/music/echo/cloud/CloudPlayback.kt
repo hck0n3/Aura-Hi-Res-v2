@@ -14,6 +14,7 @@ import java.net.Proxy
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
 
 /*
@@ -80,6 +81,9 @@ internal object CloudLoopbackHttp {
         .connectTimeout(5, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .retryOnConnectionFailure(false)
+        // Row 2055: a kept connection the daemon had already closed failed the next song's open at once (EOFException in 0-2 ms), and
+        // with no retry that open was lost. A new loopback connection costs nothing.
+        .connectionPool(ConnectionPool(0, 1, TimeUnit.SECONDS))
         .build()
 }
 

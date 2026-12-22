@@ -11,6 +11,8 @@ import racra.compose.smooth_corner_rect_library.AbsoluteSmoothCornerShape
 import androidx.compose.ui.graphics.Shape
 import java.util.Locale
 import iad1tya.echo.music.constants.SYSTEM_DEFAULT
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
 
 /** Per-signature rate-limit state. [suppressed] is reported when the signature is next allowed through. */
 private class ReportState(var lastLoggedMs: Long, var suppressed: Int)
@@ -75,6 +77,8 @@ fun privacySafeSummary(throwable: Throwable): String {
 }
 
 fun reportException(throwable: Throwable) {
+    // Row 2053: a cancelled job (a screen closed, a newer request) is not a fault; a timeout is, and it is still reported.
+    if (throwable is CancellationException && throwable !is TimeoutCancellationException) return
     // Local logging (unchanged) — keeps stack traces in logcat for local debugging.
     throwable.printStackTrace()
     // Telemetry: records to Firebase Crashlytics on the GMS flavor; no-op on FOSS (flavor source set).

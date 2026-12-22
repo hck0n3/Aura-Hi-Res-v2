@@ -107,8 +107,13 @@ data class LocalSongScanConfig(
 internal fun localArtistId(artistName: String): String {
     val normalized = artistName.trim().lowercase(Locale.ROOT)
     val hash = UUID.nameUUIDFromBytes(normalized.toByteArray(StandardCharsets.UTF_8)).toString().replace("-", "")
-    return "LOCAL_ARTIST_$hash"
+    return "$LOCAL_ARTIST_ID_PREFIX$hash"
 }
+
+private const val LOCAL_ARTIST_ID_PREFIX = "LOCAL_ARTIST_"
+
+/** Row 2054: an artist known only from the user's own files (phone or cloud). YouTube has no page under this id. */
+internal fun isLocalArtistId(artistId: String): Boolean = artistId.startsWith(LOCAL_ARTIST_ID_PREFIX)
 
 data class LocalSongScanSummary(
     /** Row 855: the AUDIO files the scan found — what Biblioteca ▸ Local lists (videos go elsewhere, row 583). */
