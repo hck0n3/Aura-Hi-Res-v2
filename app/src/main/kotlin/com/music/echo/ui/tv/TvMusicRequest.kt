@@ -415,7 +415,11 @@ private fun TvMusicRequestContent(
                         MusicRequestFocus.Familiar to R.string.music_request_focus_familiar,
                         MusicRequestFocus.Discover to R.string.music_request_focus_discover,
                     ).forEach { (option, label) ->
-                        TvChip(text = stringResource(label), selected = mode == option, onClick = { mode = option })
+                        TvChip(text = stringResource(label), selected = mode == option, onClick = {
+                            mode = option
+                            iad1tya.echo.music.ui.newui.musicRequestRefocus(last, working, option)
+                                ?.let { typed -> onRequest(typed, provider, apiKey, baseUrl, model, option) }
+                        })
                     }
                 }
                 Spacer(Modifier.height(20.dp))

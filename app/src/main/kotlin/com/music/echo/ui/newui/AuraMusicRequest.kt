@@ -139,8 +139,10 @@ fun AuraMusicRequestCard(
     // fallida) se devuelve lo que sonaba. Es una pausa del usuario (USER_REQUEST): nada la reanuda por su cuenta.
     var pausedForRequest by remember { mutableStateOf(false) }
     val searching = state is MusicRequestUiState.Working
+    // Owner 2026-12-22: the same request with another filter does not stop what is playing (the new list follows it).
+    val keepCurrent = (state as? MusicRequestUiState.Working)?.keepCurrent == true
     LaunchedEffect(searching) {
-        if (searching) {
+        if (searching && !keepCurrent) {
             // Se queda pausada MIENTRAS dure la búsqueda: si algo la reanuda (el reconocimiento de voz suelta el foco de
             // audio al terminar de dictar y el reproductor lo recupera solo — dueño, 2026-10-19: «una vez terminado de
             // dictar no tiene que reanudar la canción anterior»), se vuelve a pausar en el acto.
@@ -160,10 +162,14 @@ fun AuraMusicRequestCard(
     val ready = state as? MusicRequestUiState.Ready
     LaunchedEffect(ready) {
         val result = ready ?: return@LaunchedEffect
+        // Owner 2026-12-22 («si cambio el filtro, la lista tiene que volver a recargarse»): the song playing goes on from where it is
+        // and the list of the new filter follows it, in a queue of the new request.
+        val current = playerConnection.player.currentMediaItem?.takeIf { result.keepCurrent }
         playerConnection.playQueue(
             ListQueue(
                 title = result.title,
-                items = result.songs.map { it.toMediaItem() },
+                items = listOfNotNull(current) + result.songs.filter { it.id != current?.mediaId }.map { it.toMediaItem() },
+                position = if (current != null) playerConnection.player.currentPosition else 0L,
                 contextId = result.contextId,
             ),
         )
@@ -619,7 +625,10 @@ private fun AuraMusicRequestSheetBody(
         AuraGlassSegmented(
             labels = focusOptions.map { (_, label) -> stringResource(label) },
             selected = focusOptions.indexOfFirst { it.first == mode }.coerceAtLeast(0),
-            onSelect = { mode = focusOptions[it].first },
+            onSelect = {
+                mode = focusOptions[it].first
+                musicRequestRefocus(last, working, mode)?.let { typed -> onRequest(typed, provider, apiKey, baseUrl, model, mode) }
+            },
         )
 
         // HISTORIAL / "OTRA TANDA" (ronda 6, dueño): repetir la última petición sin reescribirla es
@@ -1369,3 +1378,14 @@ private const val MUSIC_REQUEST_BODY_MAX_HEIGHT_FRACTION = 0.9f
 // Row 611 (owner 2026-10-31: «el micrófono de Pedir música es lento»): the request was sent 2.5 s after the LAST word. 1.6 s still rides over a
 // breath between phrases (the recognizer is restarted at every pause, see DICTATION_RESTART_DELAY_MS) and «Listo» sends at once.
 internal const val MUSIC_REQUEST_DICTATION_SETTLE_MS = 1_600L
+
+/**
+ * Owner 2026-12-22 («si después de pedir música toco el filtro y lo cambio, la lista tiene que volver a recargarse en base a lo que
+ * cambié»): the text to ask again when the filter changes under a result shown with another one, or null (no result, a search under
+ * way, the same filter).
+ */
+internal fun musicRequestRefocus(
+    last: iad1tya.echo.music.viewmodels.LastMusicRequest?,
+    working: Boolean,
+    focus: MusicRequestFocus,
+): String? = last?.takeIf { !working && it.focus != focus && it.typed.isNotBlank() }?.typed

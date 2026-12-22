@@ -338,7 +338,15 @@ internal fun AuraMusicRequestPortadaPage(
                         .selectableGroup(),
                 ) {
                     focusOptions.forEach { (option, label) ->
-                        AuraHomeMoodChip(text = stringResource(label), selected = mode == option, onClick = { mode = option }, solid = true)
+                        AuraHomeMoodChip(
+                            text = stringResource(label),
+                            selected = mode == option,
+                            onClick = {
+                                mode = option
+                                musicRequestRefocus(last, working, option)?.let { typed -> onRequest(typed, provider, apiKey, baseUrl, model, option) }
+                            },
+                            solid = true,
+                        )
                     }
                 }
 

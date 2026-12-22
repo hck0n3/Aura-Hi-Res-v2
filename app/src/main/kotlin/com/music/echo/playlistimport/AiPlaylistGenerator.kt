@@ -9,6 +9,7 @@ import iad1tya.echo.music.api.AiPlaylistConstraints
 import iad1tya.echo.music.api.AiPlaylistService
 import iad1tya.echo.music.api.TrackQuery
 import iad1tya.echo.music.db.MusicDatabase
+import iad1tya.echo.music.extensions.metadata
 import iad1tya.echo.music.db.entities.PlaylistEntity
 import iad1tya.echo.music.db.entities.PlaylistSongMap
 import iad1tya.echo.music.models.MediaMetadata
@@ -360,6 +361,74 @@ object AiPlaylistGenerator {
             System.currentTimeMillis() - startedAt,
         )
         return produced
+    }
+
+    /**
+     * Owner 2026-12-22 — the songs of the ONE artist a request named, from their own catalogue ([requestArtistCatalogue]), with the
+     * same exits as every route here: no instrumentals unless asked, the live preference, «No me gusta». Empty when YouTube gave
+     * nothing. Network: call off the main thread.
+     */
+    suspend fun lockedArtistSongs(
+        database: MusicDatabase,
+        context: android.content.Context?,
+        prompt: String,
+        lock: RequestArtistTargets.Lock,
+    ): List<MediaMetadata> {
+        val songs = iad1tya.echo.music.playback.requestArtistCatalogue(lock).orEmpty().mapNotNull { it.metadata }
+        return finished(database, context, prompt, songs)
+    }
+
+    /**
+     * Owner 2026-12-22 («que tenga la capacidad de darme las dos opciones siempre») — the last source of the second option, when
+     * two passes of the request brought nothing new: the catalogue of the artist it is locked to, else the radio of [seeds] (songs
+     * of the first list). From a radio only the songs PROVEN to fit what was asked stay when it names something checkable (style,
+     * faith, language, years, an exclusion): a radio of Christian songs never brings a secular one in.
+     */
+    suspend fun alternateFallback(
+        database: MusicDatabase,
+        context: android.content.Context?,
+        prompt: String,
+        lock: RequestArtistTargets.Lock?,
+        seeds: List<MediaMetadata>,
+    ): List<MediaMetadata> {
+        if (lock != null) return lockedArtistSongs(database, context, prompt, lock)
+        val radio = seeds.flatMap { seed ->
+            YouTube.next(WatchEndpoint(videoId = seed.id, playlistId = "RDAMVM${seed.id}")).getOrNull()?.items.orEmpty()
+                .filter { it.id != seed.id }
+        }.distinctBy { it.id }.map { it.toMediaMetadata() }
+        if (radio.isEmpty()) return emptyList()
+        val intent = MusicRequestIntent.parse(MusicRequestLive.searchPrompt(prompt))
+        val checked = if (!intent.checkable) {
+            radio
+        } else {
+            if (context == null) return emptyList()
+            val k = MusicRequestStyleGate.learn(context, radio.mapNotNull { it.artists.firstOrNull()?.name }, GATE_WAIT_MS)
+            val o = MusicRequestStyleGate.judge(
+                intent,
+                radio.map { mm -> MusicRequestStyleGate.Cand(mm.id, mm.title, mm.album?.title, mm.artists.map { it.name }) },
+                verified = emptySet(),
+                protectedIds = emptySet(),
+                k = k,
+                minMatches = 1,
+                popularity = MusicRequestStyleGate.Popularity.KNOWN_LOW_ONLY,
+            )
+            MusicRequestStyleGate.log("alternate", intent, o)
+            radio.filter { it.id in o.confirmedIds }
+        }
+        return finished(database, context, prompt, checked)
+    }
+
+    /** The exits every route of «Pedir música» passes ([produceAsked]): instrumentals, the live preference, «No me gusta». */
+    private suspend fun finished(
+        database: MusicDatabase,
+        context: android.content.Context?,
+        prompt: String,
+        songs: List<MediaMetadata>,
+    ): List<MediaMetadata> {
+        if (songs.isEmpty()) return songs
+        val kept = MusicRequestLive.apply(MusicRequestLive.preference(prompt), MusicRequestInstrumental.filter(prompt, songs))
+        if (kept.isEmpty()) return kept
+        return withoutDisliked(Produced(name = prompt, songs = kept, fromAi = false), database, context)?.songs.orEmpty()
     }
 
     /**
