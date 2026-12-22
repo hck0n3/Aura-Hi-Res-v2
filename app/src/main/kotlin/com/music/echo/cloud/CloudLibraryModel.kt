@@ -321,10 +321,10 @@ object CloudTagFallback {
     fun named(record: CloudFileRecord, known: Map<String, String> = emptyMap()): Named {
         val title = title(record.tags, record.fileName)
         artistTag(record.tags)?.let { return Named(title, it) }
-        val folders = record.folder.split('/').takeLast(2).map(CloudWebLookup::fold).filter(String::isNotEmpty)
+        val folders = foldersOf(record)
         val artistFolder = folders.firstOrNull { it in known }
         // An album folder inside a known artist's is not an artist.
-        val confirming = artistFolder?.let(::listOf) ?: folders
+        val confirming = artistFolder?.let { listOf(it) } ?: folders
         fromName(title, confirming, known, folderIsArtist = artistFolder != null)?.let { return it }
         // The title tag says only the title: the file name may still say who sings it.
         if (!record.tags?.title.isNullOrBlank()) {
@@ -334,13 +334,39 @@ object CloudTagFallback {
         return Named(title, artistFolder?.let(known::get))
     }
 
+    /** Folders that hold music of anybody: they are no artist, and a folder inside them is not an album of theirs. */
+    private val GENERIC_FOLDER = Regex(
+        "(?:^| )(?:musicas?|music|musik|musique|canciones|songs?|audios?|mp3|flac|descargas|downloads?|artistas?|artists?|albums?|albumes|discos|discografias?|varios|various)(?: |$)",
+    )
+
+    /** The folder above and the file's own, folded, without the generic ones. */
+    private fun foldersOf(record: CloudFileRecord): List<String> =
+        record.folder.split('/').takeLast(2).map(CloudWebLookup::fold).filter { it.isNotEmpty() && !GENERIC_FOLDER.containsMatchIn(it) }
+
+    /**
+     * Whether [artist] is one [named] may have given this file when less of the cloud was known (its folder or an end of its name):
+     * the library may be put right then. Any other artist is somebody's choice and stays.
+     */
+    fun mayHaveGiven(record: CloudFileRecord, artist: String): Boolean {
+        if (hasArtistTag(record.tags)) return false
+        val key = CloudWebLookup.fold(artist)
+        return key in foldersOf(record) || listOf(title(record.tags, record.fileName), record.fileName.substringBeforeLast('.')).any { name ->
+            val parts = parts(name)
+            parts.size >= 2 && listOf(parts.first(), parts.first().replace(BARE_NUMBER, ""), parts.last()).any { CloudWebLookup.fold(it) == key }
+        }
+    }
+
     private fun fromName(name: String, folders: List<String>, known: Map<String, String>, folderIsArtist: Boolean): Named? {
         val parts = parts(name)
         if (parts.size < 2) return null
         val whole = parts.first()
         // (the end as written, whether it is the first one); «03 Ana - Uno» is also tried as «Ana».
         val ends = listOf(whole to true, whole.replace(BARE_NUMBER, "") to true, parts.last() to false)
-        val end = folders.firstNotNullOfOrNull { folder -> ends.firstOrNull { CloudWebLookup.fold(it.first) == folder } }
+        // Inside another folder that may be the artist's, a name that STARTS with its own folder is «Album - Title» as much as
+        // «Artist - Title» («Michael Jackson/Thriller/Thriller - Live»): not confirmed.
+        val end = folders.withIndex().firstNotNullOfOrNull { (depth, folder) ->
+            ends.firstOrNull { (text, first) -> CloudWebLookup.fold(text) == folder && (depth == 0 || !first) }
+        }
             ?: ends.firstOrNull { !folderIsArtist && CloudWebLookup.fold(it.first) in known }
             ?: return null
         val rest = (if (end.second) parts.drop(1) else parts.dropLast(1)).joinToString(DASH).replace(TRACK_NUMBER, "")
@@ -360,7 +386,7 @@ object CloudTagFallback {
     /** The artists the cloud's own tags name, as [named] takes them; [split] = the person's artist separators. */
     fun knownArtists(records: List<CloudFileRecord>, split: (String) -> List<String>): Map<String, String> {
         val out = HashMap<String, String>()
-        for (name in records.mapNotNullTo(LinkedHashSet()) { artistTag(it.tags) }.flatMap(split)) CloudWebLookup.fold(name).takeIf(String::isNotEmpty)?.let { out.putIfAbsent(it, name) }
+        for (name in records.mapNotNullTo(LinkedHashSet()) { artistTag(it.tags) }.flatMap(split).filterNot(CloudWebLookup::isVarious)) CloudWebLookup.fold(name).takeIf(String::isNotEmpty)?.let { out.putIfAbsent(it, name) }
         return out
     }
 

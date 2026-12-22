@@ -17,6 +17,7 @@ import iad1tya.echo.music.db.entities.SongArtistMap
 import iad1tya.echo.music.db.entities.SongEntity
 import iad1tya.echo.music.extensions.isInternetConnected
 import iad1tya.echo.music.localmedia.LocalArtistSplitRules
+import iad1tya.echo.music.localmedia.localArtistId
 import iad1tya.echo.music.localmedia.matchMovedLocalSongs
 import iad1tya.echo.music.localmedia.splitArtistNames
 import iad1tya.echo.music.utils.AppleMusicAlbumPage
@@ -202,7 +203,8 @@ class CloudLibraryIndexer @Inject constructor(
                         val previous = previousById[id]
                         CloudFileRecord(
                             id, remote, entry.path, entry.size, entry.modTimeMs, previous?.tags, previous?.tagsFor, previous?.art, previous?.artFor,
-                            previous?.web, previous?.webFor,
+                            // The same file elsewhere keeps what the internet said of it (its album, which row 882 compares).
+                            (previous ?: moved[id])?.web, (previous ?: moved[id])?.webFor,
                             addedMs = if (firstImport) {
                                 null
                             } else {
@@ -467,6 +469,7 @@ class CloudLibraryIndexer @Inject constructor(
     ): Outcome {
         val rules = splitRules()
         val unknownArtist = context.getString(R.string.unknown_artist)
+        val unknownId = localArtistId(unknownArtist)
         // A cover's file is looked up once per key (one per album folder), not once per song.
         val artUris = HashMap<String, String?>()
         val artUri: (String?) -> String? = { key -> key?.let { artUris.getOrPut(it) { CloudArtStore.uriOf(context, it) } } }
@@ -480,8 +483,11 @@ class CloudLibraryIndexer @Inject constructor(
         val existing = loadSongs(seenIds)
         val changedIds = seen.filter {
             it.id !in existing || previousById[it.id] != it ||
-                // Its name (or the rest of the cloud) says now who sings a song the library has as unknown.
-                (existing[it.id]?.artists?.singleOrNull()?.name == unknownArtist && trackById[it.id]?.artists?.firstOrNull()?.name != unknownArtist)
+                // Its name (or the rest of the cloud) says now who sings a song the library has as unknown, or under a folder's name.
+                existing[it.id]?.artists?.singleOrNull()?.name.let { had ->
+                    had != null && trackById[it.id]?.artists?.none { artist -> artist.name == had } == true &&
+                        (had == unknownArtist || CloudTagFallback.mayHaveGiven(it, had))
+                }
         }.mapTo(LinkedHashSet(), CloudFileRecord::id)
         // While tags are read (no cloud settled) nothing can be an orphan: the library's ids are not even read.
         val orphanIds = if (settled.isEmpty()) emptyList() else database.localSongIds().filter { id ->
@@ -579,7 +585,10 @@ class CloudLibraryIndexer @Inject constructor(
                         ),
                     )
                 }
-                album.artistIds.forEachIndexed { index, artistId -> insert(AlbumArtistMap(albumId = album.id, artistId = artistId, order = index)) }
+                // The unknown artist is not one more next to the real ones, nor stays from before they were known.
+                val named = album.artistIds.filter { it != unknownId }.ifEmpty { album.artistIds }
+                if (old != null && old.isLocal && unknownId !in named) delete(AlbumArtistMap(albumId = album.id, artistId = unknownId, order = 0))
+                named.forEachIndexed { index, artistId -> insert(AlbumArtistMap(albumId = album.id, artistId = artistId, order = index)) }
             }
             writeTracks.forEach { track ->
                 val modified = track.modTimeMs?.let { LocalDateTime.ofInstant(Instant.ofEpochMilli(it), ZoneId.systemDefault()) }
