@@ -1,8 +1,18 @@
-# Aura Hi-Res v2.0.79-beta8 — Portadas y compartir en tu música de la nube
+# Aura Hi-Res v2.0.79-beta9 — Tu nube, como un reproductor, y con cola infinita
 
 Sobre la 2.0.78. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Beta 8 — lo nuevo
+## Beta 9 — lo nuevo
+
+- 1. **Tu nube, como un reproductor:** en Biblioteca ▸ Nube ahora hay Inicio, Álbumes, Artistas, Carpetas y Canciones.
+- 2. **Carpetas de tu nube:** entra en ellas tal como las tienes y reproduce una entera, con todo lo de dentro.
+- 3. **Buscador de tu nube:** encuentra canciones, álbumes, artistas y carpetas aunque no pongas los acentos.
+- 4. **Orden y filtros:** ordena por nombre, artista, álbum, fecha o duración, y filtra Me gusta, Descargado o Sin pérdida.
+- 5. **Álbumes de tus archivos:** abrir un álbum del móvil o de la nube ya no lo busca en YouTube, que podía borrarlo de tu biblioteca.
+- 6. **Cola infinita también en tu nube:** cuando termina la carpeta o el álbum que escuchas, sigue sola con música parecida.
+- 7. **Portadas de la nube más acertadas:** ya no se toma por portada una contraportada, un CD o una foto del artista de la carpeta.
+
+## Beta 8
 
 - 1. **Portadas en tu nube:** las canciones de tu nube sin portada usan cualquier imagen que haya en su carpeta.
 - 2. **Datos que faltan:** si no hay ninguna imagen, Aura busca en internet la portada del álbum o la foto del artista, y completa el álbum y el año que falten.
