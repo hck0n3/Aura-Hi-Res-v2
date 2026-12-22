@@ -1052,12 +1052,14 @@ internal fun MusicService.beginCrossfadeSwap(
     // Same ordering rule as the transition path: trace BEFORE either recording block below, or the
     // line always reads "repeat=YES" and tells us nothing.
     traceNoRepeat("crossfade-swap")
+    handQueueSongStarted() // Row 2070
     // REPEAT_ONE swaps the SAME track in over and over; treating those as fresh advances paginated the
     // queue on every loop (a page fetched + appended per repeat). The transition path suppresses
     // pagination on repeats for exactly this reason — mirror it.
     maybeLoadMoreQueuePages(isRepeatTransition = player.repeatMode == REPEAT_MODE_ONE)
     // Row 503: and the continuation of a finished album / list, one song early (a swap never fires onMediaItemTransition).
     maybePrimeContinuationEarly(isAuto = true)
+    if (player.repeatMode != REPEAT_MODE_ONE) maybeKeepSmartReserve() // Row 2071
 
     // Linear-play recording under crossfade: the swap path skips onMediaItemTransition, so without
     // this a LINEAR listen (shuffle off, crossfade on — every auto-advance is a swap) left no trace in
@@ -1116,18 +1118,16 @@ internal fun MusicService.beginCrossfadeSwap(
             !radioSeedInFlight && isEnhancedContextExhausted()
         ) {
             markEnhancedContextCycleComplete(exhaustCtx)
-            shuffleContextId = null
+            handContextToSmartQueue()
             startRadioSeamlessly()
-            // KNOWN bounded edge: until appendSeed re-applies the order, the swapped-in player keeps
-            // media3's own random shuffle order — if this LAST song ends before the seed lands (very
-            // short song + slow network) one already-played song may briefly replay, then the radio
-            // takes over (its items sort ahead; the tail stays sunk via the !radioSeedInFlight reset
-            // gate). Accepted: bounded, self-healing, and never silence.
-            finishShuffleLap(natural = true) // Row 2050: closes that edge, the heard songs no longer wait ahead
+            // Row 2050: until appendSeed re-applies the order nothing already heard waits ahead. If this LAST song ends before
+            // the seed lands, the player waits for it (STATE_ENDED net); if every source comes back empty online, the music
+            // stops with its notice (row 655) instead of starting the heard list again.
+            finishShuffleLap(natural = true)
         } else if (!finishShuffleLap(natural = true)) {
             // LAP-COMPLETION probe: with the stale-skip below, the all-played self-reset and the
             // cycle-complete mark inside applyShuffleOrder would be unreachable in configs where the
-            // exhaustion handoff above does not fire (repeat-all, continuation off) — shuffle would
+            // exhaustion handoff above does not fire (repeat-all, offline) — shuffle would
             // simply never re-shuffle again. O(1) precheck first so the common mid-lap swap stays
             // scan-free; the O(N) confirm runs at most once per completed lap. REPEAT_ONE loops the
             // same song and needs no re-shuffle; radioSeedInFlight defers to the seed's own re-apply.

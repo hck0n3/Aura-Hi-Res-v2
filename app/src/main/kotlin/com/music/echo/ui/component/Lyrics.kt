@@ -186,6 +186,7 @@ import iad1tya.echo.music.lyrics.LyricsUtils.romanizeCyrillic
 import iad1tya.echo.music.lyrics.LyricsUtils.romanizeJapanese
 import iad1tya.echo.music.lyrics.LyricsUtils.romanizeKorean
 import iad1tya.echo.music.lyrics.LyricsTranslationHelper
+import iad1tya.echo.music.lyrics.lyricsLookSpanish
 import iad1tya.echo.music.ui.component.shimmer.ShimmerHost
 import iad1tya.echo.music.ui.component.shimmer.TextPlaceholder
 import iad1tya.echo.music.ui.screens.settings.LyricsPosition
@@ -203,14 +204,8 @@ import kotlinx.coroutines.withContext
 import kotlin.time.Duration.Companion.seconds
 import iad1tya.echo.music.utils.isCloudMediaId
 import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.InfoLanguage
 import iad1tya.echo.music.utils.ActionLog
-
-private val COMMON_SPANISH_WORDS = setOf(
-    "el", "la", "los", "las", "de", "que", "y", "en", "un", "una", "es", "por", "para", "con",
-    "no", "se", "su", "como", "más", "pero", "me", "ya", "si", "porque", "cuando", "todo", "esta",
-    "este", "hay", "fue", "ser", "estar", "tiene", "amor", "vida", "corazón", "siempre", "nunca",
-    "solo", "aquí", "hoy", "noche", "día", "quiero", "te", "mi", "tú", "yo", "nosotros",
-)
 
 /**
  * Row 347 (plan C4): does lyric line [index] need the live, per-frame playback position? Only the active
@@ -229,19 +224,6 @@ internal fun lyricsFrozenLinePosition(lineTime: Long, nextLineTime: Long?, isPas
     if (isPast) maxOf(lineTime, nextLineTime ?: lineTime) + LYRICS_FROZEN_PAST_MARGIN_MS else lineTime - 1L
 
 private const val LYRICS_FROZEN_PAST_MARGIN_MS = 60_000L
-
-private fun lyricsLookSpanish(lines: List<LyricsEntry>): Boolean {
-    val words = lines
-        .asSequence()
-        .map { it.text }
-        .filter { it.isNotBlank() }
-        .flatMap { it.lowercase().split(Regex("[^a-záéíóúüñ']+")).asSequence() }
-        .filter { it.isNotBlank() }
-        .toList()
-    if (words.size < 8) return false
-    val hits = words.count { it in COMMON_SPANISH_WORDS }
-    return hits.toDouble() / words.size >= 0.12
-}
 
 /**
  * Ink the lyrics are drawn in, when the host UI has one of its own. `null` (every classic caller) keeps
@@ -711,7 +693,7 @@ fun Lyrics(
             // started it): let it finish and land in the database instead of starting it again.
             LyricsTranslationHelper.isTranslating(songId) ||
             effectiveTranslateTarget.equals("en", ignoreCase = true) ||
-            lyricsLookSpanish(lines)
+            (InfoLanguage.same(effectiveTranslateTarget, "es") && lyricsLookSpanish(lines.map { it.text }))
         ) {
             return@LaunchedEffect
         }

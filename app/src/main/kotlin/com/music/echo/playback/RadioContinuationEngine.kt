@@ -262,6 +262,8 @@ fun MusicService.startRadioSeamlessly(
      * item of the queue instead of replacing everything after the playing song, so the album's last song is never cut.
      */
     earlyPrime: Boolean = false,
+    /** Row 2071: a batch asked for with songs still ahead ([maybeKeepSmartReserve]): it only keeps every style filter, it never relaxes one. */
+    reserve: Boolean = false,
 ) {
     // Offline mode (manual switch, the player's offline session, or its queue parked after a timed-out session): never seed
     // radio / related / YouTube next — that is network by definition. Rows 705/717: the queue goes on with more offline songs.
@@ -297,7 +299,8 @@ fun MusicService.startRadioSeamlessly(
     // as a harmless no-op on its own (its own generation check in appendSeed already covers that),
     // and must not stop the CURRENT queue from ever getting its own seed.
     if (radioSeedInFlight && radioSeedInFlightGeneration == queueGeneration) {
-        return
+        // Row 2071: only the reserve batch gives way («Iniciar radio», a correction of the queue): nobody is waiting for it.
+        if (reserve || !cancelReserveSeed()) return
     }
 
     // Fila #311 — see [initialLoadPendingGeneration]. The current queue's own list is still loading:
@@ -331,12 +334,21 @@ fun MusicService.startRadioSeamlessly(
     // landing while this seed is still in flight makes its eventual append a no-op instead of
     // overwriting the new queue's tail with the OLD context's songs (see [queueGeneration]).
     val seedGeneration = queueGeneration
+    // Only a fill that lands DURING this search is kept: later, «Iniciar radio» replaces what follows as in any other queue.
+    val filledBefore = lateFillGeneration == seedGeneration
     // See [radioSeedInFlightGeneration]'s own doc comment: this claim is now tagged with the
     // generation it belongs to, so a LATER claim (a newer queue's own seed) can tell this one is
     // stale without waiting for it, and this one's own completion won't clear a later claim's state.
     radioSeedInFlightGeneration = seedGeneration
     // Ronda 10 — see [radioOriginContextId]'s own doc comment.
     val originContextId = radioOriginContextId
+
+    // Row 2071: this reserve batch gave way to another seed, which owns the claim now.
+    var superseded = false
+    // Row 2071: songs are still ahead and nobody waits for this batch. Read again at each step: «siguiente» may reach the end meanwhile.
+    fun onlyReserve(): Boolean = reserve && !resumeAfterSeed && !advanceIntoRadioRequested && player.hasNextMediaItem()
+    // An early batch follows the LAST song of the queue, not the one playing (artist and tempo at the seam).
+    fun liveQueueSnapshot() = this@startRadioSeamlessly.liveQueueSnapshot(afterCurrent = !earlyPrime)
 
     val seedJob = scope.launch(SilentHandler) {
         // Resolve the YouTube videoId to seed the radio from. For a normal online track the mediaId IS the
@@ -457,6 +469,7 @@ fun MusicService.startRadioSeamlessly(
         // a queue nobody is listening to, and the end of the cascade cleared the new queue's own flags. Same path as a cancelled seed
         // ([radioSourceFailed] rethrows it; invokeOnCompletion below releases only this seed's own claim).
         fun stopIfStale() {
+            if (superseded) throw CancellationException("superseded reserve seed") // Row 2071
             if (queueGeneration == seedGeneration) return
             Timber.tag(TAG).i("QUEUE_RACE_GUARD seed stopped stale mine=%d now=%d", seedGeneration, queueGeneration)
             throw CancellationException("stale seed")
@@ -823,6 +836,12 @@ fun MusicService.startRadioSeamlessly(
             if (styled != null && styled.isEmpty()) return false
             val letGo = exactStyle.styleLetGo
             val letGoIds = exactStyle.styleLetGoIds
+            // Row 2071: a batch nobody waits for never lands on a crossfade already loaded (it would be loaded again). Bounded.
+            var fadeWaitMs = 0L
+            while (fadeWaitMs < RESERVE_FADE_WAIT_MS && onlyReserve() && (isCrossfading || secondaryPlayer != null)) {
+                kotlinx.coroutines.delay(1_000)
+                fadeWaitMs += 1_000
+            }
             // The smart queue NEVER brings back a song: not one already in the queue (album/EP/playlist it
             // continues, or anything queued by hand), nor one heard earlier in the session, nor one the
             // user has ever played (long on-device history). strictNoRepeat also removes the old "everything
@@ -834,7 +853,7 @@ fun MusicService.startRadioSeamlessly(
                 inheritedLanes = inheritedLanes,
                 strictNoRepeat = true,
                 queued = liveQueueSnapshot(),
-            )
+            ).filterNot { isQueuedByHand(it.mediaId) } // Row 2070: he added it himself while this batch was being ordered
             if (toAppend.isEmpty()) return false
             // STALE SEED GUARD (ronda 10, ver [queueGeneration]): a NEW queue landed while this seed's
             // network fetch was in flight — mutating the player now would overwrite THAT queue's tail
@@ -852,19 +871,24 @@ fun MusicService.startRadioSeamlessly(
             // appends after the playing song, which IS the last.
             // Read HERE, after the last suspension above (the genre wait, the style gate, the taste order): the song or the queue
             // may have moved while they ran.
-            val liveIndex = if (earlyPrime) player.mediaItemCount - 1 else player.currentMediaItemIndex
+            // Row 2050: the rest of the requested list landed while this searched: it plays first, the smart queue goes after it.
+            val lateFill = !filledBefore && lateFillGeneration == seedGeneration
+            val liveIndex = if (earlyPrime || lateFill) player.mediaItemCount - 1 else player.currentMediaItemIndex
             val itemCount = player.mediaItemCount
             // Truncate the tail ONLY when playing in order. `liveIndex` is a TIMELINE index, but under
             // shuffle playback follows the shuffle order, so "everything after liveIndex" is an arbitrary
             // slice — not the played tail. Starting a radio from the middle of a shuffled 50-track queue
             // would delete ~46 songs the user had not heard yet. In shuffle we only append; the shuffle
             // order is rebuilt below and the no-repeat filter already stops played tracks coming back.
+            // Row 2070: what he queued by hand stays, first (also a song he added while this batch was being looked for).
+            var keptByHand = 0
             if (!player.shuffleModeEnabled && itemCount > liveIndex + 1) {
-                player.removeMediaItems(liveIndex + 1, itemCount)
+                replaceableAfter(liveIndex).forEach { player.removeMediaItems(it.first, it.last + 1) }
+                keptByHand = player.mediaItemCount - liveIndex - 1
             }
             // Row 2050: a finished shuffled list ends here: the smart queue's songs are never written into its memory.
-            if (player.shuffleModeEnabled && lapEndsQueue()) shuffleContextId = null
-            player.addMediaItems(liveIndex + 1, toAppend)
+            if (player.shuffleModeEnabled && lapEndsQueue()) handContextToSmartQueue()
+            if (keptByHand > 0) player.addMediaItems(liveIndex + 1 + keptByHand, toAppend) else player.addMediaItems(liveIndex + 1, toAppend)
             if (letGo && (letGoIds == null || toAppend.any { it.mediaId in letGoIds })) styleLetGoLanded = true
             sessionPlayedIds.addAll(toAppend.mapNotNull { it.mediaId }) // NO-REPEAT: record what we appended
             queueAddedIds.addAll(toAppend.mapNotNull { it.mediaId })
@@ -899,7 +923,7 @@ fun MusicService.startRadioSeamlessly(
                 val manualNext = advanceIntoRadioRequested
                 resumeAfterSeed = false
                 advanceIntoRadioRequested = false
-                val target = liveIndex + 1
+                val target = player.nextMediaItemIndex.takeIf { lateFill && it != C.INDEX_UNSET } ?: (liveIndex + 1)
                 val jump = {
                     player.seekTo(target, 0)
                     player.playWhenReady = true
@@ -1479,13 +1503,13 @@ fun MusicService.startRadioSeamlessly(
         // The waits are for a source that failed or went unanswered. When the sources answered and our own filters emptied
         // every batch, the same round after 2.5 s and 5 s gives the same nothing: the relaxed rounds run at once.
         if (!appended && !artistLockExhausted) {
-            if (sourceFailed || !sourceAnswered) {
+            if ((sourceFailed || !sourceAnswered) && !onlyReserve()) {
                 kotlinx.coroutines.delay(2500)
                 appended = trySources()
             }
         }
         if (!appended && !artistLockExhausted) {
-            if (sourceFailed || !sourceAnswered) {
+            if ((sourceFailed || !sourceAnswered) && !onlyReserve()) {
                 kotlinx.coroutines.delay(5000)
                 appended = trySources()
             }
@@ -1509,6 +1533,8 @@ fun MusicService.startRadioSeamlessly(
         // que se mantenga… si la cola es secular continúa secular»: nothing past level 2 — the genre family, the language
         // and the faith (Christian or secular) always hold, also for YouTube's picks; if nothing fits, the end notice.
         if (!appended && !artistLockExhausted && !lastSourcesTried) appended = tryYouTubeAutoplay(level = 1)
+        // Row 2071: with songs still ahead the search ends here, before anything is relaxed or remembered as empty: the last song asks again.
+        if (!appended && onlyReserve()) return@launch
         // Owner 2026-12-21 («mínimo 100 canciones y después puede ir variando»; chose «Buscar más a fondo, sin cambiar»): before its
         // first [StyleHold.SONGS] songs a queue whose style is known searches that style deeper — the next pages of the same search,
         // which keep the style and its family — before the style may go. Only if that finds nothing does level 2 run, with its notice.
@@ -1574,6 +1600,7 @@ fun MusicService.startRadioSeamlessly(
         // exactly "la lista se vuelve a repetir aunque no tenga el repetir activado". Repeating is the repeat
         // button's job (REPEAT_MODE_ALL is handled in onPlaybackStateChanged), never ours. If even the relaxed
         // sources are empty (offline, no YouTube identity) the player simply stays at the end of the list.
+        if (!appended) stopIfStale()
         if (!appended && (resumeAfterSeed || advanceIntoRadioRequested)) {
             Timber.tag(TAG).w(
                 "Radio seed yielded nothing after relaxed retries (hasSeed=${seedVideoId != null}, " +
@@ -1591,18 +1618,33 @@ fun MusicService.startRadioSeamlessly(
     // Release the claim from a completion handler rather than a `finally`. invokeOnCompletion fires even
     // when the coroutine body NEVER RAN (a launch on an already-cancelled scope completes immediately), so
     // the flag can no longer stick true and silently kill every re-seed path for the rest of the process.
+    reserveSeedCancel = if (!reserve) null else {
+        {
+            superseded = true
+            if (radioSeedInFlightGeneration == seedGeneration) radioSeedInFlight = false
+            seedJob.cancel()
+        }
+    }
     seedJob.invokeOnCompletion {
+        if (superseded) return@invokeOnCompletion
         // Ronda 10 — see [radioSeedInFlightGeneration]'s own doc comment: only clear the shared
         // flags if NOBODY newer has claimed them since. A later, still-running seed job (a NEWER
         // queue's own legitimate attempt) already overwrote radioSeedInFlightGeneration with its own
         // generation — this stale job's completion must not clear its state out from under it.
         if (radioSeedInFlightGeneration == seedGeneration) {
             radioSeedInFlight = false
-            resumeAfterSeed = false
-            advanceIntoRadioRequested = false
+            if (reserve) reserveSeedCancel = null
+            // Row 2051: a queue still loading arms these two and waits for its own list ([seedAfterInitialLoad]) without claiming.
+            if (seedAdvanceGeneration == seedGeneration) {
+                resumeAfterSeed = false
+                advanceIntoRadioRequested = false
+            }
         }
     }
 }
+
+/** Row 2071: the longest a reserve batch waits for a loaded crossfade to finish. */
+internal const val RESERVE_FADE_WAIT_MS = 60_000L
 
 /** How long an empty continuation is remembered for its queue and song. */
 internal const val EMPTY_SEED_MEMORY_MS = 3 * 60_000L

@@ -438,6 +438,19 @@ private fun TvMusicRequestContent(
                         })
                     }
                 }
+                // Owner 2026-12-22: under a result, one OK adjusts it («Más movida», «Más de …») without stopping the song playing.
+                if (last != null) {
+                    Spacer(Modifier.height(12.dp))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        iad1tya.echo.music.ui.newui.musicRequestRefinements(currentArtist, last).forEach { refinement ->
+                            val text = refinement.arg?.let { stringResource(refinement.res, it) } ?: stringResource(refinement.res)
+                            TvChip(text = text, selected = false, onClick = {
+                                ActionLog.tap(ActionId.REQ_SUGGESTION)
+                                send(text)
+                            })
+                        }
+                    }
+                }
                 Spacer(Modifier.height(20.dp))
                 // The suggestions wrap onto as many lines as they need: none is cut off. One already in «Pedir de nuevo» is not
                 // repeated (the phone's rule).
@@ -586,6 +599,7 @@ private fun TvMusicRequestContent(
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             TvRequestSongRow(
                                 song = song,
+                                reason = last.reasons[song.id],
                                 cover = rowCover,
                                 active = song.id == playingId,
                                 onClick = {
@@ -662,6 +676,7 @@ private fun TvMusicRequestContent(
                             itemsIndexed(alternate.songs.take(8), key = { index, _ -> "tv_request_alt_$index" }) { index, song ->
                                 TvRequestSongRow(
                                     song = song,
+                                    reason = last.reasons[song.id],
                                     cover = rowCover,
                                     active = song.id == playingId,
                                     onClick = {
@@ -867,6 +882,7 @@ private fun TvRequestSongRow(
     active: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    reason: iad1tya.echo.music.playlistimport.MusicRequestReason? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
@@ -897,7 +913,7 @@ private fun TvRequestSongRow(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = song.artists.firstOrNull()?.name.orEmpty(),
+                text = iad1tya.echo.music.ui.newui.musicRequestArtistLine(song, reason),
                 style = TvType.TrackSubtitle,
                 color = TvColors.OnGroundMuted,
                 maxLines = 1,

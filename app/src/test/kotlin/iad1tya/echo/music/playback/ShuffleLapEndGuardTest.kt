@@ -60,9 +60,25 @@ class ShuffleLapEndGuardTest {
     @Test
     fun `the smart queue's songs are not filed under the finished list`() {
         val engine = main("playback/RadioContinuationEngine.kt")
-        val detach = engine.indexOf("if (player.shuffleModeEnabled && lapEndsQueue()) shuffleContextId = null")
+        val detach = engine.indexOf("if (player.shuffleModeEnabled && lapEndsQueue()) handContextToSmartQueue()")
         assertTrue(detach > 0 && detach < engine.indexOf("player.addMediaItems(liveIndex + 1, toAppend)"))
         assertTrue(service.contains("if (player.shuffleModeEnabled && (shuffleContextId == null || currentQueue.contextId == null)) {"))
+    }
+
+    @Test
+    fun `the rest of a requested list still arrives after its first songs were all heard`() {
+        val hand = body("internal fun handContextToSmartQueue() {", "\n    }")
+        assertTrue(hand.indexOf("handedOffContext = it to queueGeneration") in 0 until hand.indexOf("shuffleContextId = null"))
+        val fill = body("fun extendQueueForContext(contextId: String, items: List<MediaItem>) {", "\n    }")
+        assertTrue("only in the same queue", fill.contains("(shuffleContextId == null && handedOffContext == contextId to queueGeneration)"))
+        assertTrue(fill.contains("if (!live || contextCoverageId != contextId) return"))
+        assertTrue("a search in flight keeps it", fill.contains("if (shuffleContextId == null) lateFillGeneration = queueGeneration"))
+        val engine = main("playback/RadioContinuationEngine.kt")
+        assertTrue("only during that search", engine.contains("val lateFill = !filledBefore && lateFillGeneration == seedGeneration"))
+        assertTrue(engine.contains("val liveIndex = if (earlyPrime || lateFill) player.mediaItemCount - 1 else player.currentMediaItemIndex"))
+        assertTrue(engine.contains("player.nextMediaItemIndex.takeIf { lateFill && it != C.INDEX_UNSET } ?: (liveIndex + 1)"))
+        assertTrue(main("playback/CrossfadeEngine.kt").contains("handContextToSmartQueue()\n            startRadioSeamlessly()"))
+        assertEquals("the three handoffs of the service", 3, Regex("handContextToSmartQueue\\(\\)[^\n]*\n\\s+startRadioSeamlessly\\(\\)").findAll(service).count())
     }
 
     @Test
@@ -86,7 +102,7 @@ class ShuffleLapEndGuardTest {
     @Test
     fun `what was heard survives a restart when no list keeps it`() {
         assertEquals("both writers save it", 2, service.split("shuffleHeardIds = shuffleHeardIdsToSave(),").size - 1)
-        val restored = service.indexOf("restoredShuffleHeardIds = playerState.shuffleHeardIds")
+        val restored = service.indexOf("restoredShuffleHeardIds = playerState.shuffleHeardIds.takeIf { wanted }")
         assertTrue(restored > 0 && restored < service.indexOf("player.shuffleModeEnabled = wanted", restored))
         assertTrue(service.contains("if (!isUserActivation && shuffleContextId == null) shufflePlayedIds.addAll(heard)"))
         assertTrue(main("models/PersistPlayerState.kt").contains("val shuffleHeardIds: ArrayList<String>? = null,"))

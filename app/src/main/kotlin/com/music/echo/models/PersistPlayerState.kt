@@ -15,6 +15,11 @@ data class PersistPlayerState(
     val timestamp: Long = System.currentTimeMillis(),
     /** Row 2050: what a shuffled queue without a list of its own already played; null in files saved before it. */
     val shuffleHeardIds: ArrayList<String>? = null,
+    /** Row 2070: what the user queued by hand and has not heard yet, and which of it goes first under shuffle; null in older files. */
+    val handQueuedIds: ArrayList<String>? = null,
+    val handAheadIds: ArrayList<String>? = null,
+    /** Row 2070: which of the songs still to play are the smart queue's own; null in older files. */
+    val smartQueuedIds: ArrayList<String>? = null,
 ) : Serializable {
     companion object {
         // Same reasoning/precedent as PersistQueue.serialVersionUID and MediaMetadata.serialVersionUID:

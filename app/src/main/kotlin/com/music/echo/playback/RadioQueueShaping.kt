@@ -78,6 +78,15 @@ object RadioQueueShaping {
     ): Boolean = isAuto && !shuffle && repeatOff && isCollection && !hasNextPage &&
         itemCount >= 2 && nextIndex == itemCount - 1
 
+    /**
+     * Row 2071: songs left at which the smart queue looks for its next batch. In the owner's logs a batch took up to 10 s and often
+     * brought 2 songs, so with 3 left «siguiente» pressed several times in a row still finds a song.
+     */
+    const val SMART_RESERVE = 3
+
+    /** Row 2071: may the smart queue ask for its next batch before its last song? See MusicService.maybeKeepSmartReserve. */
+    fun mayKeepReserve(repeatOff: Boolean, hasNextPage: Boolean, left: Int, allSmart: Boolean, alreadyAsked: Boolean): Boolean =
+        repeatOff && !hasNextPage && allSmart && !alreadyAsked && left in 1..SMART_RESERVE
 
     /** Greedy artist-spacing: keep the incoming (taste/relatedness) order as the base, but when the next item
      *  repeats a primary artist placed in the last 2 slots, skip ahead to the best-ranked item by a different
