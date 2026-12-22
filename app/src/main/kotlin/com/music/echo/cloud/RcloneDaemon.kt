@@ -92,6 +92,7 @@ object RcloneDaemon {
 
     private val mutex = Mutex()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    @Volatile
     private var running: Running? = null
     private var activeUses = 0
     private var lastReleaseAtMs = 0L
@@ -133,6 +134,9 @@ object RcloneDaemon {
             true
         }
     }
+
+    /** The daemon is running now (it may have been stopped by Android under a running use: see the indexer's restart). */
+    fun isAlive(): Boolean = running?.process?.isAlive == true
 
     fun releaseStream() {
         runBlocking { release() }

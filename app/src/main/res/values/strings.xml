@@ -887,6 +887,7 @@
     <string name="cloud_import_reading">Reading titles and covers: %1$d of %2$d</string>
     <string name="cloud_import_saving">Saving your library…</string>
     <string name="cloud_import_online">Finding missing covers online: %1$d of %2$d</string>
+    <string name="cloud_sync_notification_title">Importing your cloud library</string>
     <string name="cloud_browse_search">Search your cloud</string>
     <string name="cloud_browse_lossless">Lossless</string>
     <string name="cloud_browse_root">Your cloud</string>

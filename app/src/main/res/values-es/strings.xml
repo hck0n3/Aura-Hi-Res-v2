@@ -822,6 +822,7 @@
     <string name="cloud_import_reading">Leyendo títulos y portadas: %1$d de %2$d</string>
     <string name="cloud_import_saving">Guardando tu biblioteca…</string>
     <string name="cloud_import_online">Buscando en internet las portadas que faltan: %1$d de %2$d</string>
+    <string name="cloud_sync_notification_title">Importando tu biblioteca de la nube</string>
     <string name="cloud_browse_search">Buscar en tu nube</string>
     <string name="cloud_browse_lossless">Sin pérdida</string>
     <string name="cloud_browse_root">Tu nube</string>

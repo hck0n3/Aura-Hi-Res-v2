@@ -1,0 +1,180 @@
+package iad1tya.echo.music.cloud
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.pm.ServiceInfo
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.content.getSystemService
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
+import androidx.work.ForegroundInfo
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.OutOfQuotaPolicy
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.android.EntryPointAccessors
+import dagger.hilt.components.SingletonComponent
+import iad1tya.echo.music.R
+import iad1tya.echo.music.utils.YtmSyncWorker
+import java.io.File
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.sample
+import kotlinx.coroutines.launch
+import timber.log.Timber
+
+/**
+ * Owner 2026-12-22 («la sincronización de las nubes tiene que continuar en segundo plano»): while an index runs
+ * ([CloudLibraryIndexer.index]), a foreground job with a silent progress notification keeps the app's process (and the
+ * rclone daemon it started) from being frozen or stopped when the user leaves the app or locks the screen.
+ *
+ * The job never starts an index nor the daemon itself: it only holds the process up while an index of this process runs,
+ * and ends with it. An index cut short anyway (the process was killed) leaves its [mark]: the next app start resumes it
+ * ([CloudLibraryIndexer.indexIfStale]), with the reads it had saved kept.
+ *
+ * Logs: the exception class only.
+ */
+object CloudIndexKeepAlive {
+    private const val TAG = "Cloud"
+    private const val WORK_NAME = "cloud_index_keep_alive"
+    private const val MARK_FILE = "index.unfinished"
+
+    /** Called by the index under its lock, once it is running: the previous job (if any) is replaced by this one. */
+    fun start(context: Context) {
+        runCatching {
+            val request = OneTimeWorkRequestBuilder<CloudIndexWorker>()
+                .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+                .build()
+            WorkManager.getInstance(context).enqueueUniqueWork(WORK_NAME, ExistingWorkPolicy.REPLACE, request)
+        }.onFailure { Timber.tag(TAG).w("cloud: keep-alive not started (%s)", it.javaClass.simpleName) }
+    }
+
+    /** An index of [trigger] began: if the process dies before [clear], the next app start resumes it. */
+    fun mark(context: Context, trigger: CloudLibraryIndexer.Trigger) {
+        runCatching { markFile(context).writeText(trigger.name) }
+    }
+
+    /** The index ended (done, or failed for a reason a new try would meet again). */
+    fun clear(context: Context) {
+        runCatching { markFile(context).delete() }
+    }
+
+    /** The trigger of an index the process did not live to finish, or null. */
+    fun unfinished(context: Context): CloudLibraryIndexer.Trigger? =
+        runCatching { markFile(context).takeIf(File::isFile)?.readText()?.trim() }.getOrNull()
+            ?.let { name -> CloudLibraryIndexer.Trigger.entries.firstOrNull { it.name == name } }
+
+    private fun markFile(context: Context) = File(RcloneConfigFiles.dir(context).apply { mkdirs() }, MARK_FILE)
+}
+
+class CloudIndexWorker(
+    context: Context,
+    params: WorkerParameters,
+) : CoroutineWorker(context, params) {
+
+    @EntryPoint
+    @InstallIn(SingletonComponent::class)
+    interface CloudIndexEntryPoint {
+        fun cloudIndexer(): CloudLibraryIndexer
+    }
+
+    override suspend fun getForegroundInfo(): ForegroundInfo = foregroundInfo(null)
+
+    @OptIn(FlowPreview::class)
+    override suspend fun doWork(): Result {
+        val indexer = EntryPointAccessors.fromApplication(applicationContext, CloudIndexEntryPoint::class.java).cloudIndexer()
+        // Nothing of this process to keep up (the index already ended, or this job was re-run after the process died:
+        // that index resumes when the app is opened again, never from here).
+        if (!indexer.running.value) return Result.success()
+        // Android may refuse a foreground start from the background: the index then goes on as before, unprotected.
+        val foreground = try {
+            setForeground(foregroundInfo(indexer.progress.value))
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Timber.tag(TAG).w("cloud: index not kept in the foreground (%s)", e.javaClass.simpleName)
+            false
+        }
+        coroutineScope {
+            // Only the foreground notification is updated: WorkManager takes it away when this job ends.
+            val updates = if (!foreground) null else launch {
+                indexer.progress.filterNotNull()
+                    .sample(NOTIFICATION_EVERY_MS)
+                    .collect { progress ->
+                        runCatching {
+                            applicationContext.getSystemService<NotificationManager>()
+                                ?.notify(NOTIFICATION_ID, notification(progress))
+                        }
+                    }
+            }
+            indexer.running.first { !it }
+            updates?.cancel()
+        }
+        return Result.success()
+    }
+
+    private fun foregroundInfo(progress: CloudLibraryIndexer.Progress?): ForegroundInfo {
+        val notification = notification(progress)
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ForegroundInfo(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        } else {
+            ForegroundInfo(NOTIFICATION_ID, notification)
+        }
+    }
+
+    private fun notification(progress: CloudLibraryIndexer.Progress?): android.app.Notification {
+        val ctx = applicationContext
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val nm = ctx.getSystemService<NotificationManager>()
+            if (nm?.getNotificationChannel(YtmSyncWorker.SYNC_CHANNEL_ID) == null) {
+                nm?.createNotificationChannel(
+                    NotificationChannel(
+                        YtmSyncWorker.SYNC_CHANNEL_ID,
+                        ctx.getString(R.string.sync_channel_name),
+                        NotificationManager.IMPORTANCE_LOW,
+                    ).apply { setShowBadge(false) },
+                )
+            }
+        }
+        val text = when (progress?.step) {
+            Step.LISTING -> ctx.getString(R.string.cloud_import_listing, progress.folders, progress.songs)
+            Step.READING -> ctx.getString(R.string.cloud_import_reading, progress.read, progress.toRead)
+            Step.ONLINE -> ctx.getString(R.string.cloud_import_online, progress.read, progress.toRead)
+            Step.SAVING, null -> ctx.getString(R.string.cloud_import_saving)
+        }
+        val counted = progress != null && progress.toRead > 0 && (progress.step == Step.READING || progress.step == Step.ONLINE)
+        val open = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)?.let {
+            PendingIntent.getActivity(ctx, NOTIFICATION_ID, it, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        }
+        return NotificationCompat.Builder(ctx, YtmSyncWorker.SYNC_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_aura)
+            .setContentTitle(ctx.getString(R.string.cloud_sync_notification_title))
+            .setContentText(text)
+            .setProgress(if (counted) progress!!.toRead else 0, if (counted) progress!!.read else 0, !counted)
+            .setContentIntent(open)
+            .setOngoing(true)
+            .setSilent(true)
+            .setOnlyAlertOnce(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .build()
+    }
+
+    private companion object {
+        const val TAG = "Cloud"
+        const val NOTIFICATION_ID = 0x5C11
+
+        /** At most one notification update this often (each is a system call): the import counts, not frame by frame. */
+        const val NOTIFICATION_EVERY_MS = 2_000L
+    }
+}
+
+private typealias Step = CloudLibraryIndexer.Step
