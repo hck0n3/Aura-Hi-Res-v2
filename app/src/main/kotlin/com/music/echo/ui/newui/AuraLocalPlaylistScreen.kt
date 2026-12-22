@@ -36,7 +36,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.darkColorScheme
@@ -1775,24 +1774,10 @@ private fun AuraLocalPlaylistHeader(
                         Triple(R.string.shuffle, R.string.shuffle_plain_desc, pickShuffle),
                         Triple(R.string.smart_mix, R.string.smart_mix_desc, pickSmartMix),
                     ).forEach { (title, desc, pick) ->
-                        DropdownMenuItem(
-                            text = {
-                                Column {
-                                    Text(
-                                        text = stringResource(title),
-                                        color = AuraPalette.OnGround,
-                                        maxLines = 1,
-                                        overflow = AuraDefaultOverflow,
-                                    )
-                                    Text(
-                                        text = stringResource(desc),
-                                        style = AuraType.RowSubtitle,
-                                        color = AuraPalette.OnGroundMuted,
-                                        maxLines = 2,
-                                        overflow = AuraDefaultOverflow,
-                                    )
-                                }
-                            },
+                        AuraShuffleChoiceCard(
+                            title = stringResource(title),
+                            description = stringResource(desc),
+                            accent = title == R.string.smart_mix,
                             onClick = pick,
                         )
                     }
