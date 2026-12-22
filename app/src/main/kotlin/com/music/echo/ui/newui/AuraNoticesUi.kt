@@ -238,7 +238,7 @@ fun AuraNoticeCapsuleHost(shown: Boolean, onOpen: (AuraNotice) -> Unit, modifier
                     text = stringResource(R.string.notices_view),
                     style = AuraType.RowSubtitle.copy(fontWeight = FontWeight.SemiBold),
                     color = skin.ink,
-                    maxLines = 1,
+                    maxLines = 1, overflow = AuraDefaultOverflow,
                 )
             }
         }
@@ -275,7 +275,7 @@ internal fun AuraNoticesSection(onOpen: (AuraNotice) -> Unit, ink: Color, muted:
                     }
                     .padding(horizontal = 12.dp),
             ) {
-                Text(text = stringResource(R.string.notices_clear_all), style = AuraType.RowSubtitle, color = ink, maxLines = 1)
+                Text(text = stringResource(R.string.notices_clear_all), style = AuraType.RowSubtitle, color = ink, maxLines = 1, overflow = AuraDefaultOverflow)
             }
         }
         items.forEachIndexed { index, notice ->
@@ -317,7 +317,7 @@ internal fun AuraNoticesSection(onOpen: (AuraNotice) -> Unit, ink: Color, muted:
                             text = stringResource(if (day == today) R.string.today else R.string.yesterday),
                             style = AuraType.RowSubtitle,
                             color = muted,
-                            maxLines = 1,
+                            maxLines = 1, overflow = AuraDefaultOverflow,
                         )
                     }
                 }

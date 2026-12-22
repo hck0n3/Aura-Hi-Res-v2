@@ -175,11 +175,12 @@ class MusicRequestPortadaPageGuardTest {
         val defined = activity.indexOf("val underFullScreenPage = ")
         val scaffold = activity.indexOf("Scaffold(\n                        snackbarHost = { SnackbarHost(snackbarHostState) },")
         assertTrue(defined in 0 until scaffold && scaffold < outlet)
-        // Everything under the outlet: the Scaffold (pages, bars, mini player, player sheet), the update card, the sheet
+        // Everything under the outlet: the Scaffold (pages, bars, mini player, player sheet), the update card, the notice capsule (row 2031), the sheet
         // pages, the menus and the «Deshacer» notice.
         for (under in listOf(
             "                            .nestedScroll(refreshFlingHold)\n                            .then(underFullScreenPage)\n                    ) {",
-            "modifier = Modifier.align(Alignment.BottomCenter).then(underFullScreenPage),\n                    )\n\n                    // Row 1024",
+            "modifier = Modifier.align(Alignment.BottomCenter).then(underFullScreenPage),\n                    )\n\n                    // Row 2031",
+            "Modifier.fillMaxWidth())\n                            .then(underFullScreenPage),\n                    )\n\n                    // Row 1024",
             "state = LocalBottomSheetPageState.current,\n                        modifier = Modifier.align(Alignment.BottomCenter).then(underFullScreenPage)\n",
             "state = LocalMenuState.current,\n                        modifier = Modifier.align(Alignment.BottomCenter).then(underFullScreenPage)\n",
             "WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))\n                            .then(underFullScreenPage),",
@@ -187,7 +188,7 @@ class MusicRequestPortadaPageGuardTest {
             val at = activity.indexOf(under)
             assertTrue(under, at in (scaffold + 1) until outlet)
         }
-        assertEquals("never the host itself, nor the floating windows above it", 5,
+        assertEquals("never the host itself, nor the floating windows above it", 6,
             Regex(Regex.escape(".then(underFullScreenPage)")).findAll(activity).count())
         assertTrue(activity.indexOf(".then(underFullScreenPage)", outlet) < 0)
     }
