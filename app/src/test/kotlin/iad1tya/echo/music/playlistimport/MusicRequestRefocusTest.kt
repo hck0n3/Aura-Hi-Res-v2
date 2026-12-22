@@ -120,7 +120,8 @@ class MusicRequestRefocusTest {
             assertTrue(s.contains("musicRequestRefocus(last, working, "))
             assertTrue(s.contains("musicRequestRefocus(last, false, mode, prompt)"))
             assertTrue(s.contains("if (!working && refocusAfter) {"))
-            assertTrue(s.contains("if (state is MusicRequestUiState.Idle) return@LaunchedEffect"))
+            // Only over a list that arrived: Cancelar and a request that found nothing ask nothing again.
+            assertTrue(s.contains("if (state !is MusicRequestUiState.Ready) return@LaunchedEffect"))
             assertTrue(s.contains("musicRequestChipFixed(last, working, prompt)) mode = "))
             assertTrue(s.contains("var mode by rememberSaveable { mutableStateOf(last?.chip ?: MusicRequestFocus.All) }"))
         }
@@ -130,8 +131,9 @@ class MusicRequestRefocusTest {
         assertTrue(sheet.contains("viewModel.keptAtHead(result.contextId, kept)"))
         assertTrue(sheet.contains("MusicRequestFocusFilter.distinctFrom(listOf(kept), result.songs)"))
         assertTrue(sheet.contains("position = if (current != null) playerConnection.player.currentPosition else 0L,"))
-        assertTrue(sheet.contains("val wasPaused = current != null && !playerConnection.player.playWhenReady"))
-        assertTrue(sheet.contains("if (wasPaused) playerConnection.player.pause()"))
+        // A paused song stays paused: the paused state reaches the load itself (a pause() after playQueue is undone by its load).
+        assertTrue(sheet.contains("if (current != null && !playerConnection.player.playWhenReady) {\n            playerConnection.service.playQueue(queue, playWhenReady = false)"))
+        assertFalse(sheet.contains("if (wasPaused) playerConnection.player.pause()"))
         val vm = File("src/main/kotlin/com/music/echo/viewmodels/MusicRequestViewModel.kt").readText()
         assertTrue(vm.contains("val replaces = _last.value?.takeIf { it.typed == typed.trim() && it.chip != focus }?.contextId"))
         assertTrue(vm.contains("MusicRequestUiState.Ready(produced.name, firstSongs, contextId, replaces = replaces)"))
