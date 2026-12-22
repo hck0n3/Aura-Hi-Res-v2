@@ -54,18 +54,59 @@ class ArtistCreditRepairTest {
 
     @Test
     fun `one unknown song does not stop the others`() = runBlocking {
-        class Refused : Exception()
         val ids = (1..50).map { "s$it" }
-        var requests = 0
-        val answer = ArtistCreditRepair.ask(ids, { it is Refused }) { asked ->
-            requests++
-            if ("s7" in asked) Result.failure(Refused()) else Result.success(asked.map { song(Artist("A", "UC1")).copy(id = it) })
-        }
+        val youTube = FakeYouTube(unknown = setOf("s7"))
+        val answer = youTube.ask(ids)
         assertEquals(ids - "s7", answer.songs.map { it.id })
         assertEquals("the unknown one counts as answered", ids.toSet(), answer.answered)
-        assertTrue("$requests requests", requests <= 15)
-        val offline = ArtistCreditRepair.ask(ids, { it is Refused }) { Result.failure(java.io.IOException()) }
+        assertTrue("${youTube.requests} requests", youTube.requests <= 15)
+        assertEquals("a lone unknown song counts too", setOf("s7"), youTube.ask(listOf("s7")).answered)
+    }
+
+    @Test
+    fun `when YouTube refuses everything no song is blamed and nothing is split`() = runBlocking {
+        val youTube = FakeYouTube(refusesAll = true)
+        assertTrue(youTube.ask((1..200).map { "s$it" }).answered.isEmpty())
+        assertEquals("the list and the control", 2, youTube.requests)
+    }
+
+    @Test
+    fun `no network ends the run, and a run never asks without end`() = runBlocking {
+        val offline = ArtistCreditRepair.ask(listOf("a", "b"), { it is Refused }) { Result.failure(java.io.IOException()) }
         assertTrue(offline.songs.isEmpty() && offline.answered.isEmpty())
+        val ids = (1..200).map { "s$it" }
+        val youTube = FakeYouTube(unknown = ids.toSet())
+        val answer = youTube.ask(ids)
+        assertTrue("${youTube.requests} requests", youTube.requests <= ArtistCreditRepair.MAX_REQUESTS + 1)
+        assertTrue("some progress each start", answer.answered.isNotEmpty())
+    }
+
+    private class Refused : Exception()
+
+    private inner class FakeYouTube(val unknown: Set<String> = emptySet(), val refusesAll: Boolean = false) {
+        var requests = 0
+
+        suspend fun ask(ids: List<String>) = ArtistCreditRepair.ask(ids, { it is Refused }) { asked ->
+            requests++
+            if (refusesAll || asked.any { it in unknown }) {
+                Result.failure(Refused())
+            } else {
+                Result.success(asked.map { song(Artist("A", "UC1")).copy(id = it) })
+            }
+        }
+    }
+
+    @Test
+    fun `the queue is put back in one call per stretch, around the song that sounds`() {
+        fun runs(changed: String, untouchable: String) =
+            ArtistCreditRepair.runs(changed.map { it == 'x' }, untouchable.map { it == 'x' })
+        assertEquals(listOf(1..6), runs("-x-x--x-", "--------"))
+        assertEquals("the sounding song is left out", listOf(0..1, 3..4), runs("xxxxx", "--x--"))
+        assertEquals("nothing to change after it", listOf(1..1), runs("-x---", "--x--"))
+        assertEquals(emptyList<IntRange>(), runs("--x--", "--x--"))
+        assertEquals(emptyList<IntRange>(), runs("", ""))
+        val long = List(6000) { it % 2 == 0 }
+        assertEquals("a long queue is one call", 1, ArtistCreditRepair.runs(long, List(6000) { false }).size)
     }
 
     @Test
@@ -77,11 +118,13 @@ class ArtistCreditRepairTest {
         assertTrue(start.contains("PlaybackOfflineSession.isActive || dataStore.get(OfflineModeKey, false)"))
         assertTrue(start.contains("DataSaverEnabledKey") && start.contains("isActiveNetworkMetered"))
         val shown = service.substringAfter("private fun showRepairedArtists()").substringBefore("internal suspend fun recoverSong(")
-        assertTrue(shown.contains("crossfadingNow || secondaryPlayer != null) return"))
-        assertTrue(shown.contains("index == player.currentMediaItemIndex && player.playWhenReady"))
-        assertTrue(shown.contains("player.replaceMediaItem(index, repaired)"))
+        assertTrue(shown.contains("player.replaceMediaItems(run.first, run.last + 1,"))
         assertTrue(shown.contains("shuffleOrderStale = shuffleStaleBefore"))
-        assertEquals("both song changes", 2, Regex("if \\(repairedArtistsPending\\) scope\\.launch \\{ showRepairedArtists\\(\\) \\}").findAll(service).count())
+        val retry = "if (repairedArtistsPending) scope.launch { showRepairedArtists() }"
+        val cleanup = File(root, "app/src/main/kotlin/com/music/echo/playback/CrossfadeEngine.kt").readText()
+            .substringAfter("internal fun MusicService.cleanupCrossfade() {").substringBefore("\n}\n")
+        assertTrue("tried again once the fade is over", cleanup.indexOf(retry) > cleanup.indexOf("isCrossfading = false") && cleanup.contains(retry))
+        assertTrue("and at a song change without a crossfade", service.substringAfter("override fun onMediaItemTransition(").contains(retry))
     }
 
     @Test

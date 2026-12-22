@@ -31,6 +31,10 @@ object ArtistCreditRepair {
     const val START_DELAY_MS = 20_000L
     const val BATCH = 50
     const val MAX_ANSWERS = 3
+    const val MAX_REQUESTS = 40
+
+    /** A video YouTube has had since 2009, asked only to tell «this song is unknown» from «YouTube refuses everything». */
+    const val CONTROL_ID = "dQw4w9WgXcQ"
 
     private val _repaired = MutableStateFlow<Map<String, List<MediaMetadata.Artist>>>(emptyMap())
 
@@ -55,24 +59,65 @@ object ArtistCreditRepair {
     class Answer(val songs: List<SongItem>, val answered: Set<String>)
 
     /**
-     * One song YouTube does not know makes it refuse the whole list (404, checked 2026-12-22): then each half is asked apart, down
-     * to that song. Any other failure (no network, a busy server) answers nothing.
+     * Asks about [ids], [BATCH] at a time. One song YouTube does not know makes it refuse the whole list (404, checked 2026-12-22):
+     * then each half is asked apart, down to that song. A refusal is only believed once YouTube has answered something in this run
+     * (else [CONTROL_ID] is asked first): when it refuses everything, no song is blamed. Any other failure (no network, a busy
+     * server) ends the run, and so do [MAX_REQUESTS] requests: the next start goes on.
      */
     suspend fun ask(
         ids: List<String>,
         isRefusal: (Throwable) -> Boolean,
         request: suspend (List<String>) -> Result<List<SongItem>>,
     ): Answer {
-        val result = request(ids)
-        val error = result.exceptionOrNull() ?: return Answer(result.getOrThrow(), ids.toSet())
-        if (!isRefusal(error)) return Answer(emptyList(), emptySet())
-        if (ids.size == 1) return Answer(emptyList(), ids.toSet())
-        val halves = ids.chunked((ids.size + 1) / 2).map { ask(it, isRefusal, request) }
-        return Answer(halves.flatMap { it.songs }, halves.flatMap { it.answered }.toSet())
+        val songs = ArrayList<SongItem>()
+        val answered = HashSet<String>()
+        val pending = ArrayDeque(ids.chunked(BATCH))
+        var requests = 0
+        var answers = false
+        while (pending.isNotEmpty() && requests < MAX_REQUESTS) {
+            val asked = pending.removeFirst()
+            val result = request(asked)
+            requests++
+            val error = result.exceptionOrNull()
+            if (error == null) {
+                answers = true
+                songs += result.getOrThrow()
+                answered += asked
+                continue
+            }
+            if (!isRefusal(error)) break
+            if (!answers) {
+                if (request(listOf(CONTROL_ID)).isFailure) break
+                requests++
+                answers = true
+            }
+            if (asked.size == 1) answered += asked else pending.addAll(0, asked.chunked((asked.size + 1) / 2))
+        }
+        return Answer(songs, answered)
     }
 
     private fun isUnknownSong(error: Throwable): Boolean =
-        error is ClientRequestException && error.response.status.value in setOf(400, 404)
+        error is ClientRequestException && error.response.status.value == 404
+
+    /**
+     * The stretches of a queue to put back in one player call each: from the first to the last [changed] song between two
+     * [untouchable] ones, the right songs between them included as they are.
+     */
+    fun runs(changed: List<Boolean>, untouchable: List<Boolean>): List<IntRange> {
+        val runs = ArrayList<IntRange>()
+        var first = -1
+        var last = -1
+        for (index in 0..changed.size) {
+            if (index == changed.size || untouchable[index]) {
+                if (first >= 0) runs += first..last
+                first = -1
+            } else if (changed[index]) {
+                if (first < 0) first = index
+                last = index
+            }
+        }
+        return runs
+    }
 
     /** «songId=answers», as [ArtistCreditTriedKey] keeps it. */
     fun answers(stored: Set<String>): Map<String, Int> =
@@ -93,20 +138,17 @@ object ArtistCreditRepair {
         val before = answers(context.dataStore.data.first()[ArtistCreditTriedKey].orEmpty())
         val ids = wrong.filter { (before[it] ?: 0) < MAX_ANSWERS }
         if (ids.isEmpty()) return false
-        val unanswered = HashSet<String>()
-        var fixed = 0
-        ids.chunked(BATCH).forEach { batch ->
-            val answer = ask(batch, ::isUnknownSong) { YouTube.queue(it) }
-            val found = answer.songs
-                .filter { it.id in batch }
-                .mapNotNull { song -> realArtists(song)?.let { song.id to it } }
-            unanswered += answer.answered - found.map { it.first }.toSet()
-            if (found.isEmpty()) return@forEach
-            _repaired.update { it + found }
-            fixed += found.size
+        val answer = ask(ids, ::isUnknownSong) { YouTube.queue(it) }
+        val asked = ids.toSet()
+        val found = answer.songs
+            .filter { it.id in asked }
+            .mapNotNull { song -> realArtists(song)?.let { song.id to it } }
+        val unanswered = answer.answered - found.map { it.first }.toSet()
+        _repaired.update { it + found }
+        found.chunked(BATCH).forEach { batch ->
             runCatching {
                 database.withTransaction {
-                    found.forEach { (songId, artists) -> replaceArtists(songId, artists) }
+                    batch.forEach { (songId, artists) -> replaceArtists(songId, artists) }
                     deleteUnusedLengthArtists()
                 }
             }.onFailure { Timber.tag("ArtistCreditRepair").w("ARTIST_CREDIT_REPAIR batch not saved: %s", it.javaClass.simpleName) }
@@ -116,8 +158,8 @@ object ArtistCreditRepair {
             context.dataStore.edit { it[ArtistCreditTriedKey] = keep }
         }
         // Privacy (AGENTS rule 4): counts only.
-        Timber.tag("ArtistCreditRepair").i("ARTIST_CREDIT_REPAIR fixed=%d of %d", fixed, ids.size)
-        return fixed > 0
+        Timber.tag("ArtistCreditRepair").i("ARTIST_CREDIT_REPAIR fixed=%d of %d", found.size, ids.size)
+        return found.isNotEmpty()
     }
 
     private fun MusicDatabase.replaceArtists(songId: String, artists: List<MediaMetadata.Artist>) {
