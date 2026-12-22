@@ -468,7 +468,7 @@ object LyricsTranslationHelper {
 
         nonEmptyEntries.forEachIndexed { idx, (originalIndex, _) ->
             if (idx < translatedLines.size) {
-                lyrics[originalIndex].translatedTextFlow.value = translatedLines[idx]
+                lyrics[originalIndex].translatedTextFlow.value = visibleTranslation(lyrics[originalIndex].text, translatedLines[idx])
             }
         }
 
@@ -549,12 +549,12 @@ object LyricsTranslationHelper {
                     
                     nonEmptyEntries.forEachIndexed { idx, (originalIndex, _) ->
                         if (idx < cachedTranslations.size) {
-                            lyrics[originalIndex].translatedTextFlow.value = cachedTranslations[idx]
+                            lyrics[originalIndex].translatedTextFlow.value = visibleTranslation(lyrics[originalIndex].text, cachedTranslations[idx])
                         }
                     }
                     publishLines(
                         generation, songId, lyrics.size, targetLanguage, mode,
-                        nonEmptyEntries.mapIndexedNotNull { idx, (originalIndex, _) -> cachedTranslations.getOrNull(idx)?.let { originalIndex to it } },
+                        nonEmptyEntries.mapIndexedNotNull { idx, (originalIndex, entry) -> cachedTranslations.getOrNull(idx)?.let { visibleTranslation(entry.text, it) }?.let { originalIndex to it } },
                     )
                     _hasActiveTranslations.value = true
                     _status.value = TranslationStatus.Success
@@ -720,13 +720,15 @@ object LyricsTranslationHelper {
                                     partialResult.forEachIndexed { idx, translation ->
                                         if (idx < nonEmptyEntries.size && translation.isNotBlank()) {
                                             val originalIndex = nonEmptyEntries[idx].first
-                                            lyrics[originalIndex].translatedTextFlow.value = translation
+                                            lyrics[originalIndex].translatedTextFlow.value = visibleTranslation(lyrics[originalIndex].text, translation)
                                         }
                                     }
                                     publishLines(
                                         generation, songId, lyrics.size, targetLanguage, mode,
                                         partialResult.mapIndexedNotNull { idx, translation ->
-                                            if (idx < nonEmptyEntries.size && translation.isNotBlank()) nonEmptyEntries[idx].first to translation else null
+                                            nonEmptyEntries.getOrNull(idx)?.takeIf { translation.isNotBlank() }?.let { (originalIndex, entry) ->
+                                                visibleTranslation(entry.text, translation)?.let { originalIndex to it }
+                                            }
                                         },
                                     )
                                     _status.value = TranslationStatus.Translating
@@ -817,12 +819,12 @@ object LyricsTranslationHelper {
                     if (usable) {
                         nonEmptyEntries.forEachIndexed { idx, (originalIndex, _) ->
                             if (idx < translatedLines.size) {
-                                lyrics[originalIndex].translatedTextFlow.value = translatedLines[idx]
+                                lyrics[originalIndex].translatedTextFlow.value = visibleTranslation(lyrics[originalIndex].text, translatedLines[idx])
                             }
                         }
                         publishLines(
                             generation, songId, lyrics.size, targetLanguage, mode,
-                            nonEmptyEntries.mapIndexedNotNull { idx, (originalIndex, _) -> translatedLines.getOrNull(idx)?.let { originalIndex to it } },
+                            nonEmptyEntries.mapIndexedNotNull { idx, (originalIndex, entry) -> translatedLines.getOrNull(idx)?.let { visibleTranslation(entry.text, it) }?.let { originalIndex to it } },
                         )
                         _hasActiveTranslations.value = true
                         _status.value = TranslationStatus.Success
