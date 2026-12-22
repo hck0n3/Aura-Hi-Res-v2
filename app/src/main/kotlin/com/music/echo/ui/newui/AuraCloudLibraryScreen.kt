@@ -103,6 +103,9 @@ fun CloudLibraryScreenHost(navController: NavController) {
     AuraCloudLibraryScreen(navController)
 }
 
+/** The search a folder was opened from ([folder]), and where the page was before it: Back returns to both. */
+private data class CloudSearchBehind(val words: String, val tab: AuraCloudTab, val folderAt: String?, val folder: String) : java.io.Serializable
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AuraCloudLibraryScreen(
@@ -141,8 +144,7 @@ private fun AuraCloudLibraryScreen(
     var tab by rememberSaveable { mutableStateOf(AuraCloudTab.HOME) }
     // Null until the user moves: Carpetas opens at the first folder that holds something ([CloudFolderTree.start]).
     var folderAt by rememberSaveable { mutableStateOf<String?>(null) }
-    // The words of the search a folder was opened from: Back returns to those results.
-    var searchBehind by rememberSaveable { mutableStateOf<String?>(null) }
+    var searchBehind by rememberSaveable { mutableStateOf<CloudSearchBehind?>(null) }
     var searching by rememberSaveable { mutableStateOf(false) }
     var addToPlaylistId by rememberSaveable { mutableStateOf<String?>(null) }
     // Each page, and each folder, keeps its own scroll: coming back to it is coming back to where it was.
@@ -166,7 +168,8 @@ private fun AuraCloudLibraryScreen(
     }
     val openFolder = { path: String ->
         folderAt = path
-        searchBehind = null
+        // Kept while inside the folder that was found.
+        if (searchBehind?.folder?.let { path == it || path.startsWith("$it/") } != true) searchBehind = null
         viewModel.setSelection(null)
     }
     // What the filter, the words or a sync take off the list is no longer marked: the menu acts only on what is seen.
@@ -174,15 +177,19 @@ private fun AuraCloudLibraryScreen(
         val marked = selection ?: return@LaunchedEffect
         if (library == null || (tab == AuraCloudTab.SONGS && !searching && songList == null)) return@LaunchedEffect
         val visible = shown.mapTo(HashSet()) { it.id }
-        if (!visible.containsAll(marked)) viewModel.setSelection(marked.intersect(visible))
+        if (!visible.containsAll(marked)) viewModel.setSelection(marked.intersect(visible).takeIf { it.isNotEmpty() })
     }
     // The selection first, then the search, then back to the results or one folder up; the header's arrow does the same.
     val backInside: (() -> Unit)? = when {
         selection != null -> ({ viewModel.setSelection(null) })
         searching -> closeSearch
         tab != AuraCloudTab.FOLDERS || tree == null -> null
-        searchBehind != null -> ({
-            viewModel.setQuery(searchBehind.orEmpty())
+        searchBehind != null && folder == searchBehind?.folder -> ({
+            searchBehind?.let { behind ->
+                viewModel.setQuery(behind.words)
+                tab = behind.tab
+                folderAt = behind.folderAt
+            }
             searchBehind = null
             searching = true
         })
@@ -291,11 +298,11 @@ private fun AuraCloudLibraryScreen(
         },
         folder = { path ->
             ActionLog.tap(ActionId.CLOUDLIB_FOLDER)
-            val words = query.takeIf { searching }
+            val behind = if (searching) CloudSearchBehind(query, tab, folderAt, path) else searchBehind
             if (searching) closeSearch()
             tab = AuraCloudTab.FOLDERS
+            searchBehind = behind
             openFolder(path)
-            searchBehind = words
         },
         folderUp = { path -> ActionLog.tap(ActionId.CLOUDLIB_FOLDER_UP); openFolder(path) },
         folderPlay = { path -> ActionLog.tap(ActionId.CLOUDLIB_FOLDER_PLAY); play(folderTitle(path), songsUnder(path), null, null) },
@@ -468,6 +475,7 @@ private fun AuraCloudLibraryScreen(
                     AuraCloudTabs(tab) {
                         tab = it
                         searchBehind = null
+                        viewModel.clearSyncResult()
                         viewModel.setSelection(null)
                     }
                     val syncNews = ui.syncing || ui.failed || ui.result != null

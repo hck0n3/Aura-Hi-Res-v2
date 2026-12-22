@@ -210,6 +210,17 @@ object CloudIndexPolicy {
     /** The folder browser shows at most this many folders of one folder. */
     const val FOLDER_BROWSER_LIMIT = 300
 
+    /**
+     * The files of [now] (id to size and date) that are one of [previous] renamed or moved: same size and date, the old one is gone, and
+     * there is only one of each. They are not new in the cloud.
+     */
+    fun movedFrom(previous: List<CloudFileRecord>, now: Map<String, Pair<Long, Long?>>): Map<String, CloudFileRecord> {
+        val before = previous.associateBy { it.id }
+        val gone = previous.filter { it.id !in now && it.modTimeMs != null }.groupBy { it.size to it.modTimeMs }
+        return now.entries.filter { it.key !in before && it.value.second != null }.groupBy({ it.value }, { it.key })
+            .mapNotNull { (file, ids) -> gone[file]?.singleOrNull()?.let { old -> ids.singleOrNull()?.let { it to old } } }.toMap()
+    }
+
     fun fingerprint(size: Long, modTimeMs: Long?): String = "$size:${modTimeMs ?: -1L}"
 
     /** Tags are read for a new file, a changed file, or one whose read never happened. */

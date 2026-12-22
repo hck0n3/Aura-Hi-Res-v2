@@ -200,6 +200,11 @@ class CloudLibraryViewModel @Inject constructor(
         }
     }
 
+    /** Its result was seen: the card goes back to its place. A failure stays until the next try. */
+    fun clearSyncResult() {
+        _ui.update { it.copy(result = null) }
+    }
+
     /** «Sincronizar» / pull to refresh. */
     fun sync() {
         if (_ui.value.syncing) return
