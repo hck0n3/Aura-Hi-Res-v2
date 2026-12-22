@@ -188,6 +188,9 @@
     <string name="clear_listen_history_confirm">Sei sicuro di voler cancellare la cronologia degli ascolti?</string>
     <string name="pause_search_history">Sospendi la cronologia delle ricerche</string>
     <string name="clear_search_history">Pulisci la cronologia delle ricerche</string>
+    <string name="forget_search_learning">Dimentica ciò che hanno insegnato le mie ricerche</string>
+    <string name="forget_search_learning_desc">La ricerca mette per primo ciò che cerchi e apri di più, anche se cancelli la cronologia. Questo lo cancella. Resta solo sul tuo telefono e nei tuoi backup.</string>
+    <string name="forget_search_learning_confirm">Dimenticare ciò che la ricerca ha imparato da te? La cronologia resta com\'è.</string>
     <string name="clear_search_history_confirm">Sei sicuro di voler cancellare la cronologia delle ricerche?</string>
     <string name="enable_kugou">Attiva il fornitore di testi KuGou</string>
     <string name="backup_restore">Backup e ripristino</string>

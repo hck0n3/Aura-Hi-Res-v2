@@ -481,7 +481,7 @@
     <string name="clear_search_history">Clear search history</string>
     <string name="clear_search_history_confirm">Are you sure you want to clear all search history?</string>
     <string name="forget_search_learning">Forget what my searches taught</string>
-    <string name="forget_search_learning_desc">The search puts first what you search and open most, even after you clear the history. This erases it. It never leaves your phone or your backups.</string>
+    <string name="forget_search_learning_desc">The search puts first what you search and open most, even after you clear the history. This erases it. It is kept only on your phone and in your backups.</string>
     <string name="forget_search_learning_confirm">Forget what the search learned from you? Your history stays as it is.</string>
     <string name="disable_screenshot">Disable screenshot</string>
     <string name="disable_screenshot_desc">When this option is on, screenshots and the app\'s view in Recents are disabled.</string>

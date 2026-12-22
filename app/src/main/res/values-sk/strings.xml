@@ -233,6 +233,9 @@
     <string name="search_history">História vyhľadávania</string>
     <string name="pause_search_history">Pozastaviť históriu vyhľadávania</string>
     <string name="clear_search_history">Vymazať históriu vyhľadávania</string>
+    <string name="forget_search_learning">Zabudnúť, čo sa vyhľadávanie naučilo</string>
+    <string name="forget_search_learning_desc">Vyhľadávanie ukazuje ako prvé to, čo najčastejšie hľadáte a otvárate, aj po vymazaní histórie. Toto to vymaže. Ukladá sa len v telefóne a vo vašich zálohách.</string>
+    <string name="forget_search_learning_confirm">Zabudnúť, čo sa od vás vyhľadávanie naučilo? História zostane bez zmeny.</string>
     <string name="clear_search_history_confirm">Naozaj chcete vymazať celú históriu vyhľadávania?</string>
     <string name="disable_screenshot">Zakázať snímky obrazovky</string>
     <string name="disable_screenshot_desc">Keď je táto možnosť zapnutá, snímky obrazovky a zobrazenie aplikácie v nedávnych položkách sú zakázané.</string>

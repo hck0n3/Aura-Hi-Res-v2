@@ -224,6 +224,9 @@
     <string name="search_history">היסטוריית חיפוש</string>
     <string name="pause_search_history">השהיית היסטוריית החיפוש</string>
     <string name="clear_search_history">…נקה את היסטוריית החיפוש</string>
+    <string name="forget_search_learning">שכח את מה שנלמד מהחיפושים שלי</string>
+    <string name="forget_search_learning_desc">החיפוש מציג קודם את מה שחיפשת ופתחת הכי הרבה, גם אחרי מחיקת ההיסטוריה. אפשרות זו מוחקת את מה שנלמד. המידע נשמר רק בטלפון ובגיבויים שלך.</string>
+    <string name="forget_search_learning_confirm">לשכוח את מה שהחיפוש למד ממך? ההיסטוריה תישאר כפי שהיא.</string>
     <string name="clear_search_history_confirm">האם אתה בטוח שברצונך למחוק את כל היסטוריית החיפוש?</string>
     <string name="disable_screenshot">השבתת צילום מסך</string>
     <string name="disable_screenshot_desc">כאשר אפשרות זו מופעלת, צילומי מסך ותצוגת האפליקציה תחת \'אחרונים\' מושבתות.</string>

@@ -253,6 +253,9 @@
     <string name="listen_history">تاريخ الاستماع</string>
     <string name="pause_search_history">اوقف سحل البحث مؤقتًا</string>
     <string name="clear_search_history">مسح سجل البحث</string>
+    <string name="forget_search_learning">نسيان ما تعلّمه البحث مني</string>
+    <string name="forget_search_learning_desc">يضع البحث أولًا أكثر ما تبحث عنه وتفتحه، حتى بعد مسح السجل. هذا يمحو ذلك. يُحفظ فقط على هاتفك وفي نسخك الاحتياطية.</string>
+    <string name="forget_search_learning_confirm">هل تريد نسيان ما تعلّمه البحث منك؟ سيبقى سجلك كما هو.</string>
     <string name="enable_kugou">فعل موفر الكلمات KuGou</string>
     <string name="clear_search_history_confirm">هل أنت متأكد أنك تريد مسح كل سجل البحث؟</string>
     <string name="disable_screenshot">تعطيل قابلية اخذ لقطة للشاشة</string>

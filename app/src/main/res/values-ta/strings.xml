@@ -210,6 +210,9 @@
     <string name="search_history">தேடல் வரலாறு</string>
     <string name="pause_search_history">தேடல் வரலாறு இடைநிறுத்தவும்</string>
     <string name="clear_search_history">தேடல் வரலாற்றை அழிக்கவும்</string>
+    <string name="forget_search_learning">எனது தேடல்களில் கற்றதை மறக்கவும்</string>
+    <string name="forget_search_learning_desc">வரலாற்றை அழித்தாலும் நீங்கள் அதிகம் தேடுவதும் திறப்பதும் தேடலில் முதலில் வரும். இது கற்றதை அழிக்கும். இது உங்கள் ஃபோனிலும் உங்கள் காப்புப்பிரதிகளிலும் மட்டுமே இருக்கும்.</string>
+    <string name="forget_search_learning_confirm">தேடல் உங்களிடமிருந்து கற்றதை மறக்கவா? உங்கள் வரலாறு அப்படியே இருக்கும்.</string>
     <string name="clear_search_history_confirm">எல்லா தேடல் வரலாற்றையும் அழிக்க விரும்புகிறீர்களா?</string>
     <string name="disable_screenshot_desc">இந்த விருப்பம் இயக்கத்தில் இருக்கும்போது, ச்கிரீன் சாட்கள் மற்றும் ரெசென்ட்களில் பயன்பாட்டின் பார்வை முடக்கப்பட்டுள்ளன.</string>
     <string name="enable_lrclib">LRCLIB பாடல் வழங்குநரை இயக்கு</string>

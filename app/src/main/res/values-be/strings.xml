@@ -191,6 +191,9 @@
     <string name="clear_listen_history_confirm">Сапраўды ачысціць гісторыю праслухоўвання?</string>
     <string name="pause_search_history">Прыпыніць гісторыю пошуку</string>
     <string name="clear_search_history">Ачысціць гісторыю пошуку</string>
+    <string name="forget_search_learning">Забыць вывучанае з маіх пошукаў</string>
+    <string name="forget_search_learning_desc">Пошук паказвае першым тое, што вы часцей шукаеце і адкрываеце, нават пасля ачысткі гісторыі. Гэта сцірае вывучанае. Яно захоўваецца толькі на тэлефоне і ў вашых рэзервовых копіях.</string>
+    <string name="forget_search_learning_confirm">Забыць тое, чаму пошук навучыўся ад вас? Гісторыя застанецца без змен.</string>
     <string name="clear_search_history_confirm">Сапраўды ачысціць гісторыю пошуку?</string>
     <string name="enable_kugou">Шукаць тэксты песен у KuGou</string>
     <string name="backup_restore">Рэзервовае капіраванне ды аднеўленне</string>

@@ -163,6 +163,9 @@
     <string name="clear_listen_history_confirm">আপনি কি আপনার শোনার ইতিহাস মুছে ফেলার বিষয়ে নিশ্চিত?</string>
     <string name="pause_search_history">আপনার অনুসন্ধান ইতিহাস স্থগিত</string>
     <string name="clear_search_history">আপনার অনুসন্ধান ইতিহাস সাফ করুন</string>
+    <string name="forget_search_learning">আমার অনুসন্ধান থেকে শেখা তথ্য ভুলে যান</string>
+    <string name="forget_search_learning_desc">ইতিহাস মুছে ফেললেও আপনি যা সবচেয়ে বেশি খোঁজেন ও খোলেন তা অনুসন্ধানে আগে আসে। এটি তা মুছে দেয়। এটি শুধু আপনার ফোনে ও আপনার ব্যাকআপে থাকে।</string>
+    <string name="forget_search_learning_confirm">অনুসন্ধান আপনার কাছ থেকে যা শিখেছে তা ভুলে যাবে? আপনার ইতিহাস যেমন আছে তেমনই থাকবে।</string>
     <string name="clear_search_history_confirm">আপনি কি আপনার অনুসন্ধান ইতিহাস মুছে ফেলার বিষয়ে নিশ্চিত?</string>
     <string name="enable_kugou">KuGou দ্বারা প্রদত্ত গানের কথা সক্রিয় করুন</string>
     <string name="backup_restore">ব্যাকআপ এবং পুনঃস্থাপন</string>

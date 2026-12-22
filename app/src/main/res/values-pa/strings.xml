@@ -178,6 +178,9 @@
     <string name="clear_listen_history_confirm">Are you sure to clear all listen history?</string>
     <string name="pause_search_history">ਖੋਜ ਇਤਿਹਾਸ ਨੂੰ ਰੋਕੋ</string>
     <string name="clear_search_history">ਖੋਜ ਇਤਿਹਾਸ ਸਾਫ਼ ਕਰੋ</string>
+    <string name="forget_search_learning">ਮੇਰੀਆਂ ਖੋਜਾਂ ਤੋਂ ਸਿੱਖਿਆ ਭੁੱਲ ਜਾਓ</string>
+    <string name="forget_search_learning_desc">ਇਤਿਹਾਸ ਮਿਟਾਉਣ ਤੋਂ ਬਾਅਦ ਵੀ ਤੁਸੀਂ ਜੋ ਸਭ ਤੋਂ ਵੱਧ ਖੋਜਦੇ ਅਤੇ ਖੋਲ੍ਹਦੇ ਹੋ ਉਹ ਪਹਿਲਾਂ ਆਉਂਦਾ ਹੈ। ਇਹ ਉਸਨੂੰ ਮਿਟਾਉਂਦਾ ਹੈ। ਇਹ ਸਿਰਫ਼ ਤੁਹਾਡੇ ਫ਼ੋਨ ਅਤੇ ਤੁਹਾਡੇ ਬੈਕਅੱਪ ਵਿੱਚ ਰਹਿੰਦਾ ਹੈ।</string>
+    <string name="forget_search_learning_confirm">ਖੋਜ ਨੇ ਤੁਹਾਡੇ ਤੋਂ ਜੋ ਸਿੱਖਿਆ ਉਹ ਭੁੱਲਣਾ ਹੈ? ਤੁਹਾਡਾ ਇਤਿਹਾਸ ਉਵੇਂ ਹੀ ਰਹੇਗਾ।</string>
     <string name="clear_search_history_confirm">ਕੀ ਤੁਸੀਂ ਸਾਰੇ ਖੋਜ ਇਤਿਹਾਸ ਨੂੰ ਸਾਫ਼ ਕਰਨ ਲਈ ਯਕੀਨੀ ਹੋ?</string>
     <string name="enable_kugou">KuGou ਬੋਲ ਪ੍ਰਦਾਤਾ ਨੂੰ ਸਮਰੱਥ ਬਣਾਓ</string>
     <string name="backup_restore">ਬੈਕਅੱਪ ਅਤੇ ਰੀਸਟੋਰ</string>

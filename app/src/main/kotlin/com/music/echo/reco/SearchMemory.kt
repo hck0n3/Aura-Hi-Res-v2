@@ -59,6 +59,12 @@ object SearchMemory {
     const val SEED_SCORE = 2.0
 
     const val MAX_PER_KIND = 300
+
+    /** The latest used of a kind are never dropped, so a new one has time to be used again when the memory is full. */
+    const val RECENT_KEPT = 50
+
+    /** Fewer than [MAX_PER_KIND]: the history it starts from leaves room for what comes next. */
+    const val MAX_SEEDS = 200
     const val PREDICTION_LIMIT = 3
     private const val MAX_TEXT = 120
 
@@ -183,7 +189,8 @@ object SearchMemory {
 
     /**
      * One list of results: what is by an artist he goes back to first, each side in YouTube's order. Nothing moves when the query
-     * already names an artist, and only results that contain every typed word are moved.
+     * already names an artist, and only results that contain every typed word are moved. A result titled exactly as typed stays
+     * ahead of his others.
      */
     fun <T : YTItem> lift(query: String, items: List<T>, learned: Learned): List<T> {
         if (learned.habitArtists.isEmpty() || items.size < 2) return items
@@ -194,7 +201,9 @@ object SearchMemory {
             byHabit(item, learned) && LiveSearchRules.key((listOf(item.title) + artistsOf(item).map { it.first }).joinToString(" "))
                 .split(' ').let { have -> words.all { w -> have.any { it.startsWith(w) } } }
         }
-        return if (his.isEmpty()) items else his + rest
+        if (his.isEmpty()) return items
+        fun exact(item: T) = LiveSearchRules.key(item.title) == q
+        return his.filter(::exact) + rest.filter(::exact) + his.filterNot(::exact) + rest.filterNot(::exact)
     }
 
     /** The full results' shelves after the first (YouTube's top result stays), each one [lift]ed. */
@@ -254,9 +263,10 @@ object SearchMemory {
         lastMs = now,
     )
 
-    /** Pure: the entries over [cap] of one kind, the lowest score first. */
+    /** Pure: the entries over [cap] of one kind, the lowest score first, never one of the [RECENT_KEPT] latest used. */
     fun evicted(entries: List<Entry>, now: Long, cap: Int = MAX_PER_KIND): List<Entry> =
-        if (entries.size <= cap) emptyList() else entries.sortedBy { it.scoreAt(now) }.take(entries.size - cap)
+        if (entries.size <= cap) emptyList()
+        else entries.sortedByDescending { it.lastMs }.drop(RECENT_KEPT).sortedBy { it.scoreAt(now) }.take(entries.size - cap)
 
     fun encode(e: Entry): String =
         listOf(e.text.clean(), e.id.orEmpty().clean(), e.thumbnail.orEmpty().clean(), e.score, e.lastMs).joinToString(FIELD.toString())
@@ -277,7 +287,8 @@ object SearchMemory {
     private fun storeKey(e: Entry) = if (!e.artist) QUERY + e.key else ARTIST + e.key + (e.id?.let { FIELD + it.clean() } ?: "")
 
     private val lock = Any()
-    private val writer = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    // One at a time, in order: what was used before «Olvidar» is never written after it.
+    private val writer = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
 
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(
         iad1tya.echo.music.utils.GuestProfile.prefsName(PREFS), Context.MODE_PRIVATE,
@@ -377,23 +388,27 @@ object SearchMemory {
     fun seeds(queries: List<String>, now: Long): List<Entry> = queries.asSequence()
         .filter { it.length <= MAX_TEXT && LiveSearchRules.key(it).isNotEmpty() && YouTubeUrlParser.parse(it) == null }
         .distinctBy { LiveSearchRules.key(it) }
-        .take(MAX_PER_KIND)
+        .take(MAX_SEEDS)
         .mapIndexed { i, q -> Entry(false, LiveSearchRules.key(q), LiveSearchRules.clean(q), null, null, SEED_SCORE, now - i) }
         .toList()
 
-    /** «Olvidar» in «Mi gusto»: the artist, and the searches that name him. Off the main thread. */
+    /** «Olvidar» in «Mi gusto»: the artist, and the searches that name him. */
     fun forgetArtist(context: Context, artistName: String?) {
         val key = LiveSearchRules.key(artistName.orEmpty())
         if (key.isEmpty()) return
-        synchronized(lock) {
-            val editor = prefs(context).edit()
-            entries(context).filter { if (it.artist) it.key == key else names(it.key, key) }.forEach { editor.remove(storeKey(it)) }
-            editor.apply()
+        val app = context.applicationContext
+        writer.launch {
+            synchronized(lock) {
+                val editor = prefs(app).edit()
+                entries(app).filter { if (it.artist) it.key == key else names(it.key, key) }.forEach { editor.remove(storeKey(it)) }
+                editor.apply()
+            }
         }
     }
 
     /** «Olvidar lo aprendido de mis búsquedas»: all of it; the visible history is not read into it again. */
     fun clear(context: Context) {
-        synchronized(lock) { prefs(context).edit().clear().putBoolean(SEEDED, true).apply() }
+        val app = context.applicationContext
+        writer.launch { synchronized(lock) { prefs(app).edit().clear().putBoolean(SEEDED, true).apply() } }
     }
 }

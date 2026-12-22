@@ -196,6 +196,9 @@
     <string name="clear_listen_history_confirm">Czy na pewno chcesz wyczyścić całą historię odtwarzania?</string>
     <string name="pause_search_history">Wstrzymaj historię wyszukiwania</string>
     <string name="clear_search_history">Wyczyść historię wyszukiwania</string>
+    <string name="forget_search_learning">Zapomnij, czego nauczyły moje wyszukiwania</string>
+    <string name="forget_search_learning_desc">Wyszukiwanie pokazuje najpierw to, czego najczęściej szukasz i co otwierasz, nawet po wyczyszczeniu historii. Ta opcja to usuwa. Dane są tylko w telefonie i w Twoich kopiach zapasowych.</string>
+    <string name="forget_search_learning_confirm">Zapomnieć, czego wyszukiwanie nauczyło się od Ciebie? Historia pozostanie bez zmian.</string>
     <string name="clear_search_history_confirm">Czy na pewno chcesz wyczyścić całą historię wyszukiwania?</string>
     <string name="enable_kugou">Pobieraj teksty utworów z KuGou</string>
     <string name="backup_restore">Kopia zapasowa i przywracanie</string>

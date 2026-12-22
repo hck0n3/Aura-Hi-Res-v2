@@ -209,6 +209,9 @@
     <string name="clear_listen_history_confirm">Είστε σίγουροι ότι θέλετε να διαγράψετε όλο το ιστορικό ακροάσεων;</string>
     <string name="pause_search_history">Παύση ιστορικού αναζήτησης</string>
     <string name="clear_search_history">Εκκαθάριση ιστορικού αναζήτησης</string>
+    <string name="forget_search_learning">Διαγραφή όσων έμαθε η αναζήτηση</string>
+    <string name="forget_search_learning_desc">Η αναζήτηση δείχνει πρώτα όσα αναζητάτε και ανοίγετε συχνότερα, ακόμη κι αν διαγράψετε το ιστορικό. Αυτό τα διαγράφει. Αποθηκεύονται μόνο στο κινητό και στα αντίγραφα ασφαλείας σας.</string>
+    <string name="forget_search_learning_confirm">Να ξεχαστούν όσα έμαθε η αναζήτηση από εσάς; Το ιστορικό σας μένει όπως είναι.</string>
     <string name="clear_search_history_confirm">Είστε σίγουροι ότι θέλετε να διαγράψετε όλο το ιστορικό αναζήτησης;</string>
     <string name="enable_lrclib">Ενεργοποίηση του παρόχου στίχων LrcLib</string>
     <string name="enable_kugou">Ενεργοποίηση παρόχου στίχων KuGou</string>

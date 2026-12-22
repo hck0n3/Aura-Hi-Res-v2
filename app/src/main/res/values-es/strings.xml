@@ -340,7 +340,7 @@
     <string name="clear_search_history">Borrar historial de búsquedas</string>
     <string name="clear_search_history_confirm">¿Confirma que quiere borrar todo el historial de búsquedas?</string>
     <string name="forget_search_learning">Olvidar lo aprendido de mis búsquedas</string>
-    <string name="forget_search_learning_desc">La búsqueda pone primero lo que más buscas y abres, aunque borres el historial. Esto lo borra. No sale de tu móvil ni de tus copias de seguridad.</string>
+    <string name="forget_search_learning_desc">La búsqueda pone primero lo que más buscas y abres, aunque borres el historial. Esto lo borra. Se guarda solo en tu móvil y en tus copias de seguridad.</string>
     <string name="forget_search_learning_confirm">¿Olvidar lo que la búsqueda aprendió de ti? Tu historial se queda como está.</string>
     <string name="enable_lrclib">Activar proveedor de letras LrcLib</string>
     <string name="enable_kugou">Activar proveedor de letras KuGou</string>

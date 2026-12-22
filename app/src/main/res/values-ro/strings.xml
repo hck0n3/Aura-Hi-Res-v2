@@ -220,6 +220,9 @@
     <string name="search_history">Istoric căutări</string>
     <string name="pause_search_history">Pune pe pauză istoricul căutărilor</string>
     <string name="clear_search_history">Șterge istoricul căutărilor</string>
+    <string name="forget_search_learning">Uită ce au învățat căutările mele</string>
+    <string name="forget_search_learning_desc">Căutarea arată întâi ce cauți și deschizi cel mai des, chiar dacă ștergi istoricul. Această opțiune șterge ce s-a învățat. Se păstrează doar pe telefon și în copiile tale de rezervă.</string>
+    <string name="forget_search_learning_confirm">Uiți ce a învățat căutarea de la tine? Istoricul rămâne neschimbat.</string>
     <string name="clear_search_history_confirm">Sigur vrei să ștergi tot istoricul căutărilor?</string>
     <string name="disable_screenshot">Dezactivează capturile de ecran</string>
     <string name="disable_screenshot_desc">Când această opțiune este pornită, capturile de ecran sunt dezactivate și aplicația nu poate fi văzută în Recente.</string>

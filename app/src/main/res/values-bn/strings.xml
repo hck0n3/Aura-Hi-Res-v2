@@ -178,6 +178,9 @@
     <string name="clear_listen_history_confirm">প্লেব্যাক হিস্ট্রি মুছে ফেলবেন?</string>
     <string name="pause_search_history">সার্চ হিস্ট্রি বন্ধ করুন</string>
     <string name="clear_search_history">সার্চ হিস্ট্রি ক্লিয়ার করুন</string>
+    <string name="forget_search_learning">আমার অনুসন্ধান থেকে শেখা তথ্য ভুলে যান</string>
+    <string name="forget_search_learning_desc">ইতিহাস মুছে ফেললেও আপনি যা সবচেয়ে বেশি খোঁজেন ও খোলেন তা অনুসন্ধানে আগে আসে। এটি তা মুছে দেয়। এটি শুধু আপনার ফোনে ও আপনার ব্যাকআপে থাকে।</string>
+    <string name="forget_search_learning_confirm">অনুসন্ধান আপনার কাছ থেকে যা শিখেছে তা ভুলে যাবে? আপনার ইতিহাস যেমন আছে তেমনই থাকবে।</string>
     <string name="clear_search_history_confirm">সার্চ হিস্ট্রি মুছে ফেলবেন?</string>
     <string name="enable_kugou">KuGou থেকে লিরিক নিন</string>
     <string name="backup_restore">ব্যাকআপ এবং রিস্টোর</string>
