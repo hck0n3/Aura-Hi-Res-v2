@@ -306,6 +306,7 @@ class ListenTogetherPlaybackBridge @javax.inject.Inject constructor(
         scope.launch { publishTrackChangesAsHost() }
         scope.launch { publishPlayPauseAsHost() }
         scope.launch { publishQueueAsHost() }
+        scope.launch { queueApprovedSuggestions() }
         scope.launch { answerBufferBarrier() }
         scope.launch { holdForSynchronizedStart() }
         scope.launch { lockTempoInRoom() }
@@ -569,7 +570,10 @@ class ListenTogetherPlaybackBridge @javax.inject.Inject constructor(
                         // Row 616: when the room moved to a track this device ALREADY has loaded further down its own list (the host
                         // pressed next, or the song ended), jump to it in place: ExoPlayer has been pre-buffering it, so it starts at
                         // once instead of being torn down and resolved again (1-3 s later than the host, then a visible catch-up jump).
-                        val reused = !sameTrack && remoteOnMain { advanceInPlace(service, track, queueIds, startAt, playing && !pausedLocally && hold == null) }
+                        // Row 2091: and when it is already ON the room's song, only the songs around it are edited: loading the list again
+                        // cut the music of every guest each time the host's queue changed.
+                        val reused = ((hold == null || sameTrack) && remoteOnMain { refreshAroundCurrent(service, track) }) ||
+                            !sameTrack && remoteOnMain { advanceInPlace(service, track, queueIds, startAt, playing && !pausedLocally && hold == null) }
                         if (!reused) playTrack(service, track, keepPosition = startAt, playWhenReady = playing && !pausedLocally && hold == null)
                     }
                     applyTransport(service, playing && !pausedLocally, position, track, anchorServerTime, fromRoomCommand = true)
@@ -1015,6 +1019,38 @@ class ListenTogetherPlaybackBridge @javax.inject.Inject constructor(
         player.playWhenReady = playWhenReady
         if (player.playbackState == androidx.media3.common.Player.STATE_IDLE) player.prepare()
         Timber.tag(TAG).i("Guest advanced in place to index %d of %d", index, have.size)
+        refreshAroundCurrent(service, info)
+        return true
+    }
+
+    /**
+     * Row 2091: gives the guest the room's list without touching the song it is playing. Returns false (and touches nothing) when the
+     * player is not on [info] or has nothing prepared, and the caller loads the room's queue. Main thread only.
+     */
+    private fun refreshAroundCurrent(
+        service: MusicService,
+        info: TrackInfo,
+    ): Boolean {
+        val player = runCatching { service.player }.getOrNull() ?: return false
+        if (player.currentMediaItem?.mediaId != info.id) return false
+        if (player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED) return false
+        val (ordered, startIndex) = roomPlaybackOrder(info, session.state.value.queue)
+        val have = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }
+        val index = player.currentMediaItemIndex
+        val upcoming = ordered.drop(startIndex + 1)
+        val kept = upcomingToKeep(have.drop(index + 1), upcoming.map { it.id })
+        val beforeChanged = have.take(index) != ordered.take(startIndex).map { it.id }
+        if (!beforeChanged && kept == upcoming.size && have.size == index + 1 + kept) return true
+        val items = ordered.map { it.toRoomMediaItem() }
+        service.queueGeneration++
+        service.adoptDirectQueue(items = items, title = "Listen Together", startIndex = startIndex)
+        if (index + 1 + kept < player.mediaItemCount) player.removeMediaItems(index + 1 + kept, player.mediaItemCount)
+        if (kept < upcoming.size) player.addMediaItems(items.drop(startIndex + 1 + kept))
+        if (beforeChanged) {
+            if (index > 0) player.removeMediaItems(0, index)
+            if (startIndex > 0) player.addMediaItems(0, items.take(startIndex))
+        }
+        Timber.tag(TAG).i("Guest queue updated around the playing song (kept=%d of %d)", kept, upcoming.size)
         return true
     }
 
@@ -1328,6 +1364,18 @@ class ListenTogetherPlaybackBridge @javax.inject.Inject constructor(
                 Timber.tag(TAG).i("Host publishing queue of %d track(s)", queue.size)
                 session.sendQueue(queue, title)
             }
+    }
+
+    /**
+     * Row 2091: an approved suggestion joins the host's REAL queue. The server only adds it to the room's copy, which the host's next
+     * publish replaces, so approving one played nothing. [publishQueueAsHost] tells the room.
+     */
+    private suspend fun queueApprovedSuggestions() {
+        session.approvedSuggestions.collect { track ->
+            val service = serviceFlow.value ?: return@collect
+            onMain { service.addToQueue(listOf(track.toRoomMediaItem())) }
+            Timber.tag(TAG).i("Approved suggestion added to the queue: %s", track.id.asLogToken())
+        }
     }
 
     // ─────────────────────────── the buffer barrier ───────────────────────────
@@ -1644,6 +1692,9 @@ internal fun hostQueueOrder(
     }
     return before.drop(earlierCopy + 1) + cursor + after
 }
+
+/** Row 2091: how many of the songs a guest [have]s after the playing one already agree with the room's ([want]), from the first on. */
+internal fun upcomingToKeep(have: List<String>, want: List<String>): Int = have.zip(want).takeWhile { (mine, room) -> mine == room }.size
 
 /**
  * Row 616: WHICH item of [have] to jump to in place (-1 = none: load the room's queue from scratch). With the same song twice in the list, the copies after

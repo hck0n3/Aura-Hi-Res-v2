@@ -114,6 +114,7 @@ class ListenTogetherManager @Inject constructor(
                 session.autoApproveJoins = prefs[iad1tya.echo.music.constants.ListenTogetherAutoApprovalKey] ?: false
             }
         }
+        session.isBlocked = { name -> _blockedUsernames.value.any { it.equals(name.trim(), ignoreCase = true) } }
         // Blocklist, read once per process; the setters keep the file in sync.
         scope.launch {
             val raw = context.dataStore.get(ListenTogetherBlockedUsersKey, "")

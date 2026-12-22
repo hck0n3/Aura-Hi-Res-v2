@@ -522,6 +522,7 @@ fun ListenTogetherDialog(
                 joinErrorMessage = when {
                     raw == iad1tya.echo.music.listentogether.RoomCodes.NOT_AURA_CODE_ERROR -> notAuraCodeText
                     raw.contains("kicked", ignoreCase = true) -> kickedFromRoomText
+                    raw == iad1tya.echo.music.listentogether.ROOM_GONE_ERROR -> invalidRoomCodeText
                     raw.contains("declined", ignoreCase = true) -> joinRequestDeniedText
                     raw.contains("invalid", ignoreCase = true) -> invalidRoomCodeText
                     raw.isBlank() -> connectionFailedText

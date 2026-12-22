@@ -306,17 +306,18 @@ class ListenTogetherClient(
      * Row 744: Aura's rooms answer the upgrade to a room that no longer exists with HTTP 404 (400 for a malformed code), before any
      * handshake, so the server's `no_such_room` never arrives. For a held token that is the final answer to the resume: retrying
      * would only repeat it for the whole room window, and the token would be replayed again on every app start.
+     * Row 2091: the same for a code typed by hand, which used to be retried five times (31 s) before a vague failure.
      */
     private suspend fun endResumeIfRoomIsGone(error: Exception): Boolean {
-        if (!auraRooms() || roomTarget !is RoomTarget.Join || sessionToken == null) return false
+        if (!auraRooms() || roomTarget !is RoomTarget.Join) return false
         val status = ConnectionPolicy.refusedUpgradeStatus(error) ?: return false
         if (!ConnectionPolicy.roomIsGone(status)) return false
-        Timber.tag(TAG).w("The room refused the upgrade (HTTP %d) — it is gone, not resuming", status)
+        Timber.tag(TAG).w("The room refused the upgrade (HTTP %d) — it is gone, not retrying", status)
         sessionToken = null
         tokenConfirmed = false
         roomTarget = null
         droppedAt = null
-        _events.emit(ListenTogetherEvent.ResumeRefused("The room no longer exists"))
+        _events.emit(ListenTogetherEvent.ResumeRefused(ROOM_GONE_ERROR))
         return true
     }
 
@@ -334,19 +335,17 @@ class ListenTogetherClient(
     }
 
     /**
-     * The reference is captured BEFORE the close is scheduled and nulled only under an identity
-     * guard: a `connect()` issued right after (the Reconnect button does exactly that) can
+     * The reference is captured, and let go of, BEFORE the close is scheduled: a `connect()` issued right after (the Reconnect button does exactly that) can
      * already have published a NEW socket, and an unguarded `session?.close(); session = null`
      * in a background coroutine would close that new socket instead — a connection that
      * handshakes and then silently never sends again.
      */
     private fun closeCurrentSocket(job: Job?) {
         val old = session
+        // Row 2091: at once, or a message sent right after this would still go out on the room being left.
+        session = null
         job?.cancel()
-        launch {
-            runCatching { old?.close() }
-            if (session === old) session = null
-        }
+        launch { runCatching { old?.close() } }
     }
 
     /** Releases the HTTP client too. The instance is unusable afterwards. */

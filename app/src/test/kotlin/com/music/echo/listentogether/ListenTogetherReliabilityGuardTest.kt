@@ -46,7 +46,7 @@ class ListenTogetherReliabilityGuardTest {
     @Test
     fun aResumeToARoomThatIsGoneEndsInsteadOfRetryingAndForgetsThePersistedToken() {
         assertTrue("a 404 upgrade is the room's final answer", client.contains("if (endResumeIfRoomIsGone(e)) return@launch"))
-        assertTrue(client.contains("_events.emit(ListenTogetherEvent.ResumeRefused(\"The room no longer exists\"))"))
+        assertTrue(client.contains("_events.emit(ListenTogetherEvent.ResumeRefused(ROOM_GONE_ERROR))"))
         val session = text("app/src/main/kotlin/com/music/echo/listentogether/ListenTogetherSession.kt")
         assertTrue(session.contains("is ListenTogetherEvent.ResumeRefused -> endRefusedResume(event.reason)"))
         assertTrue("giving up forgets the persisted token too", session.contains("if (!event.willRetry) tokenStore?.clear()"))
