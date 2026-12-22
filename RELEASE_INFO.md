@@ -21,6 +21,9 @@ Sobre la 2.0.78. Se instala encima, sin desinstalar nada, y conserva tus datos y
 - 15. **Tamaños que se adaptan a tu pantalla:** más contenido y portadas menos gigantes en plegables y tabletas, y mejor ajuste en móviles pequeños y grandes.
 - 16. **Plegable y tableta:** la página ocupa más y el reproductor menos; arrastra la barrita del centro para cambiarlo y tócala dos veces para volver al reparto normal.
 - 17. **Reproductor de la derecha:** tiene ahora el diseño nuevo del móvil, con todos sus botones.
+- 18. **Pedir música, filtros:** al cambiar Todo, Conocido o Descubrir, la lista se vuelve a pedir con el filtro nuevo, sin cortar la canción que suena.
+- 19. **Pedir música con un solo artista:** Descubrir trae sus canciones que nunca escuchaste y Conocido las que ya escuchaste.
+- 20. **La segunda opción ya no sale vacía:** si no hay nada nuevo, usa el catálogo del artista o una radio comprobada.
 
 ## Beta 11
 
