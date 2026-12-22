@@ -2872,15 +2872,15 @@ internal fun auraHomeMusicVideos(videos: List<SongItem>?, feed: AuraHomeFeed): L
 
 /**
  * The new Inicio's card width for [kind] at [userScale] («Inicio enriquecido» × the grid size, 1 at their defaults). Row 1133: on a
- * pane [paneWidthDp] of 600 dp or more, the sizing rule's shelf width ([auraWideShelfCardWidth]) times the same [userScale];
- * under it (and by default, 0) the phone's fixed sizes. Pure.
+ * pane [paneWidthDp] the sizing rule covers, its shelf width ([auraWideShelfCardWidth]) times the same [userScale]; under it (and
+ * by default, 0) the phone's fixed sizes, smaller under 360 dp ([auraSmallPhoneScale], row 1998). Pure.
  */
 internal fun auraNewHomeCardWidth(kind: AuraContentKind, userScale: Float, paneWidthDp: Float = 0f): androidx.compose.ui.unit.Dp =
     (auraWideShelfCardWidth(paneWidthDp, kind) ?: when (kind) {
         AuraContentKind.Video -> AURA_NEW_HOME_VIDEO_WIDTH
         AuraContentKind.Artist -> AURA_NEW_HOME_ARTIST_WIDTH
         else -> AURA_NEW_HOME_COVER_WIDTH
-    }) * userScale
+    } * auraSmallPhoneScale(paneWidthDp)) * userScale
 
 /** The new Inicio's user scale: «Inicio enriquecido» off shrinks by 1.25, «Pequeño» grid size by 104/128; 1 at their defaults. Pure. */
 internal fun auraNewHomeUserScale(homeRichLayout: Boolean, gridItemSize: GridItemSize): Float =

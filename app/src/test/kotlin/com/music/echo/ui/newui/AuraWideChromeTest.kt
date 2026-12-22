@@ -50,15 +50,32 @@ class AuraWideChromeTest {
 
     @Test
     fun `the player pane is phone sized on a foldable and capped on a tablet`() {
-        assertEquals(340.dp, auraWidePlayerPaneWidth(725.dp)) // 46 % = 333 -> floor 340
-        assertEquals(520.dp, auraWidePlayerPaneWidth(1600.dp))
-        assertTrue(auraWidePlayerPaneWidth(1000.dp) in 340.dp..520.dp)
+        // Row 1998 (owner 2026-12-22, «B · La página manda»): 38 % of the window, the page keeps 62 %.
+        assertEquals(316.16f, auraWidePlayerPaneWidth(832.dp).value, 0.01f) // unfolded Fold 7: the page gets ~516 dp (was 449)
+        assertEquals(300.dp, auraWidePlayerPaneWidth(750.dp))
+        assertEquals(410.dp, auraWidePlayerPaneWidth(1600.dp))
+        // The mini player's row keeps its own, wider measure.
+        assertEquals(340.dp, auraWideMiniPaneWidth(725.dp))
+        assertEquals(520.dp, auraWideMiniPaneWidth(1600.dp))
+    }
+
+    @Test
+    fun `the divider keeps the player and the page usable at both ends`() {
+        for (window in listOf(600.dp, 750.dp, 832.dp, 1280.dp, 1920.dp)) {
+            for (fraction in listOf(0.01f, 0.3f, 0.5f, 0.9f)) {
+                val pane = auraWidePlayerPaneWidth(window, fraction)
+                assertTrue("$window $fraction: $pane", pane >= 280.dp && pane <= 620.dp)
+                assertTrue("$window $fraction: the page", window - pane >= minOf(360.dp, window - 300.dp))
+            }
+        }
+        assertEquals("a share kept across a fold follows the window", 416.dp, auraWidePlayerPaneWidth(832.dp, 0.5f))
+        assertEquals("never moved", auraWidePlayerPaneWidth(832.dp), auraWidePlayerPaneWidth(832.dp, 0f))
     }
 
     @Test
     fun `the nav capsule shares the row with the mini player and is wide when alone`() {
         val window = 829.dp
-        val pane = auraWidePlayerPaneWidth(window)
+        val pane = auraWideMiniPaneWidth(window)
         val withPlayer = auraWideNavWidth(window, playerVisible = true)
         // capsule + gap + pane + both outer margins fill the row exactly
         assertEquals(

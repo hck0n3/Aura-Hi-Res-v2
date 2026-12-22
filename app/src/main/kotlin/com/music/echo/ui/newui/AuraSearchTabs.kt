@@ -199,8 +199,17 @@ internal fun rememberAuraWideTabs(): Boolean {
     return paneWide && windowWide
 }
 
-/** Mood / genre tiles per row: two on a phone (what already shipped), more as a wide pane grows. Pure. */
-internal fun auraExploreColumns(paneWidth: Dp, wide: Boolean): Int {
+/**
+ * Mood / genre tiles per row: two on a phone (what already shipped), more as a wide pane grows. Row 1998: where the sizing rule
+ * applies ([sizingPaneDp], [auraWideSizingPaneDp]) tiles from 168 dp, three beside the split player (two when a long word would
+ * not fit at the user's [fontScale]). Pure.
+ */
+internal fun auraExploreColumns(paneWidth: Dp, wide: Boolean, sizingPaneDp: Float = 0f, fontScale: Float = 1f): Int {
+    if (sizingPaneDp >= AURA_SPLIT_PAGE_SIZING_MIN_DP) {
+        val room = paneWidth - AuraSpacing.Gutter * 2 + 10.dp
+        val columns = (room / 178.dp).toInt().coerceIn(3, 5)
+        return if (columns == 3 && room / 3 - 10.dp < 96.dp * fontScale) 2 else columns
+    }
     if (!wide) return 2
     val spacing = 10.dp
     val available = paneWidth - AuraSpacing.Gutter * 2
@@ -211,15 +220,16 @@ internal fun auraExploreColumns(paneWidth: Dp, wide: Boolean): Int {
  * Buscar's mood / genre tiles per row, shared with «Tu año en Aura»'s genres (row 1207): on the dial phone (row 1110) three while
  * each keeps room for a long word at the user's font size (review 2026-12-12, row 1072), else two; elsewhere [auraExploreColumns]. Pure.
  */
-internal fun auraExploreTileColumns(paneWidth: Dp, fontScale: Float, dial: Boolean, wide: Boolean): Int =
+internal fun auraExploreTileColumns(paneWidth: Dp, fontScale: Float, dial: Boolean, wide: Boolean, sizingPaneDp: Float = 0f): Int =
     if (dial) {
         if ((paneWidth - 32.dp) / 3 >= 96.dp * fontScale) 3 else 2
     } else {
-        auraExploreColumns(paneWidth, wide)
+        auraExploreColumns(paneWidth, wide, sizingPaneDp, fontScale)
     }
 
-/** Buscar's mood / genre tile height, shared with «Tu año en Aura»'s genres (row 1207). Pure. */
-internal fun auraExploreTileHeight(dial: Boolean, wide: Boolean): Dp = if (dial) 58.dp else if (wide) 84.dp else 64.dp
+/** Buscar's mood / genre tile height, shared with «Tu año en Aura»'s genres (row 1207); row 1998: 60 dp under the sizing rule. Pure. */
+internal fun auraExploreTileHeight(dial: Boolean, wide: Boolean, sizingPaneDp: Float = 0f): Dp =
+    if (dial) 58.dp else if (sizingPaneDp >= AURA_SPLIT_PAGE_SIZING_MIN_DP) 60.dp else if (wide) 84.dp else 64.dp
 
 /** How much bigger the shelf covers of the Sugerencias tab are in a wide window. */
 internal const val AURA_WIDE_SHELF_SCALE = 1.3f
@@ -250,7 +260,8 @@ fun AuraExploreTab(
     // Row 1110 (Buscar «C · Dial» on the phone): «Buscar en» + «RECIENTES» open the list; compact tiles in 3 columns.
     val dialHeader = LocalAuraSearchDialHeader.current
     val dial = dialHeader != null
-    val tileHeight = auraExploreTileHeight(dial, wideTabs)
+    val sizingPane = auraWideSizingPaneDp()
+    val tileHeight = auraExploreTileHeight(dial, wideTabs, sizingPane)
 
     // Owner 2026-12-03 («Explorar con categorías reales»): Spotify's categories, asked for once the moods are there (or failed).
     // Phone, foldable and tablet only: the TV's Buscar (which reuses this tab) stays as it was.
@@ -273,7 +284,7 @@ fun AuraExploreTab(
     }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-    val columns = auraExploreTileColumns(maxWidth, LocalDensity.current.fontScale, dial, wideTabs)
+    val columns = auraExploreTileColumns(maxWidth, LocalDensity.current.fontScale, dial, wideTabs, sizingPane)
     // The categories arrive above the moods: when the list is still at its top, it stays at the top (they come into view) instead
     // of keeping the moods' header first. Any other position is kept as it is.
     val categoryItems = categories?.takeIf { it.isNotEmpty() }?.let { 1 + (it.size + columns - 1) / columns } ?: 0
@@ -571,7 +582,7 @@ fun AuraTrendingTab(
     val shelfScale = if (rememberAuraWideTabs()) AURA_WIDE_SHELF_SCALE else 1f
     // Row 1133: on a wide pane of the new design, the sizing rule's covers, artists and videos (AuraWideSizing.kt).
     val widePane = auraWideSizingPaneDp()
-    val coverWidth = auraWideShelfCardWidth(widePane, AuraContentKind.Album) ?: (130.dp * shelfScale)
+    val coverWidth = auraWideShelfCardWidth(widePane, AuraContentKind.Album) ?: (130.dp * shelfScale * auraSmallPhoneScale(widePane))
 
     LaunchedEffect(regionCode) { viewModel.refresh(regionCode) }
 
@@ -689,7 +700,7 @@ fun AuraTrendingTab(
                     AuraArtistShelf(
                         title = stringResource(R.string.trending_artists),
                         artists = list,
-                        cardWidth = auraWideShelfCardWidth(widePane, AuraContentKind.Artist) ?: (104.dp * shelfScale),
+                        cardWidth = auraWideShelfCardWidth(widePane, AuraContentKind.Artist) ?: (104.dp * shelfScale * auraSmallPhoneScale(widePane)),
                         onArtist = { artist ->
                             Toast.makeText(
                                 context,
@@ -710,7 +721,7 @@ fun AuraTrendingTab(
                         tracks = list,
                         // Videos keep their native 16:9 frame, as the results list does.
                         ratio = 16f / 9f,
-                        cardWidth = auraWideShelfCardWidth(widePane, AuraContentKind.Video) ?: (210.dp * shelfScale),
+                        cardWidth = auraWideShelfCardWidth(widePane, AuraContentKind.Video) ?: (210.dp * shelfScale * auraSmallPhoneScale(widePane)),
                         onMore = { uriHandler.openUri(appleChartsUrl("/videos")) },
                         onTrack = { video ->
                             Toast.makeText(

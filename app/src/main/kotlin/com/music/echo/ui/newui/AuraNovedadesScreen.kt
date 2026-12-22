@@ -497,7 +497,7 @@ fun AuraNovedadesScreen(
         // Row 1130: «A · Portada y negro»'s 150 dp covers on the black (Inicio's regular card), at the user's Inicio scale.
         // Row 1133 review: on a wide pane of the new design, the sizing rule's cover (N + 30 % across the pane).
         val kindCardWidth = auraWideShelfItemWidthDp(auraWideSizingPaneDp(), AuraWideItem.Cover)?.dp
-            ?: ((if (portada) AURA_NEW_HOME_COVER_WIDTH else NOVEDADES_ROW_CARD) * (newHomeScale ?: 1f))
+            ?: ((if (portada) AURA_NEW_HOME_COVER_WIDTH else NOVEDADES_ROW_CARD) * (newHomeScale ?: 1f) * auraSmallPhoneScale(auraWideSizingPaneDp()))
 
         PullToRefreshBox(
             state = pullRefreshState,

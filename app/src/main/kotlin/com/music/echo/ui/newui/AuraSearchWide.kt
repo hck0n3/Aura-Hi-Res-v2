@@ -98,7 +98,7 @@ import iad1tya.echo.music.ui.utils.auraTvRing
  *  1. [AuraTypeBadge] — a small pill (icon + tracked label) on EVERY result: CANCIÓN / ÁLBUM / SENCILLO / EP / ARTISTA /
  *     PLAYLIST / VÍDEO. Same shape, same palette tokens for all of them; only the tint (the accent trio) and the glyph
  *     change. The cover SHAPE already differs by kind (circle artist, 16:9 video, square release): see [auraTypeVisual].
- *  2. [AuraSearchWideRow] / [AuraSearchGridCard] — bigger covers (76 dp rows, grid cells from 150 dp) with artist, album,
+ *  2. [AuraSearchWideRow] / [AuraSearchGridCard] — bigger covers (56 dp rows, grid cells from 150 dp) with artist, album,
  *     duration and the explicit «E» where the data exists.
  *  3. [AuraSearchSplit] + [AuraSearchDetailPane] (AuraSearchDetailPane.kt) — master-detail: tapping a result selects it and the
  *     OTHER half of the window shows what is USEFUL for it (action tiles, the track list of an album / playlist, the whole
@@ -130,11 +130,15 @@ internal fun auraSearchGridColumns(available: Dp, minCell: Dp, spacing: Dp, floo
     ((available + spacing) / (minCell + spacing)).toInt().coerceAtLeast(floor)
 
 /** Cover of a wide result row (a phone row is 54 dp): videos keep their 16:9 frame at the same height. */
-internal val AuraSearchRowCover: Dp = 76.dp
-internal val AuraSearchRowVideoCover: Dp = 128.dp
+// Row 1998 (owner 2026-12-22, unfolded: «muy gigante»): 56 dp, still bigger than a phone's; it was 76 / 128 dp.
+internal val AuraSearchRowCover: Dp = 56.dp
+internal val AuraSearchRowVideoCover: Dp = 100.dp
 
-internal fun auraSearchRowCoverWidth(kind: AuraContentKind): Dp =
-    if (kind == AuraContentKind.Video) AuraSearchRowVideoCover else AuraSearchRowCover
+/** [compact]: the new design's rows; the previous design keeps its 76 / 128 dp. Pure. */
+internal fun auraSearchRowCoverWidth(kind: AuraContentKind, compact: Boolean = true): Dp = when {
+    kind == AuraContentKind.Video -> if (compact) AuraSearchRowVideoCover else 128.dp
+    else -> if (compact) AuraSearchRowCover else 76.dp
+}
 
 // ── The type identifier ───────────────────────────────────────────────────────────────────────────
 
@@ -352,7 +356,7 @@ internal fun AuraSearchPick?.isLocal(item: LocalItem): Boolean = this is AuraSea
 // ── Rows and cards ────────────────────────────────────────────────────────────────────────────────
 
 /**
- * A wide result row: a 76 dp cover (128 × 72 for a video, a circle for an artist) beside the type pill, the title with
+ * A wide result row: a 56 dp cover (100 × 56 for a video, a circle for an artist) beside the type pill, the title with
  * its «E», the artist and the album · year, and the duration at the end. [selected] is the row whose detail is open.
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -369,7 +373,7 @@ internal fun AuraSearchWideRow(
     played: Boolean = false,
 ) {
     val visual = auraTypeVisual(entry.kind)
-    val coverWidth = auraSearchRowCoverWidth(entry.kind)
+    val coverWidth = auraSearchRowCoverWidth(entry.kind, compact = LocalAuraSearchSolid.current)
     val playedCheck = played && !isActive
     Row(
         verticalAlignment = Alignment.CenterVertically,

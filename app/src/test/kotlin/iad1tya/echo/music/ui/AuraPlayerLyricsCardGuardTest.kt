@@ -36,7 +36,7 @@ class AuraPlayerLyricsCardGuardTest {
         assertTrue(tidalBranch.contains("AuraPlayerLyricsCard("))
         // tidalLayout exists only for newDesignPlayer: never the wide, split, TV/car, immersive or full-screen shapes.
         assertTrue(player.contains("val tidalLayout = if (newDesignPlayer) {"))
-        assertTrue(player.contains("val newDesignPortrait = newDesignOn && !isTvOrCar && !isWideLayout && !useWideShape && !inSplitPane && !immersiveVideo &&"))
+        assertTrue(player.contains("val newDesignPortrait = newDesignOn && !isTvOrCar && !isWideLayout && !useWideShape && !immersiveVideo &&"))
         assertTrue(tidalBranch.contains("val lyricsCardShown = tidalLayout != null && lyricsUnderCover && !showInlineLyrics && !showVideoSurface"))
     }
 

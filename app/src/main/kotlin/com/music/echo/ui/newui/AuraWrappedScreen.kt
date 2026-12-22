@@ -687,7 +687,7 @@ private fun AuraWrappedHub(
                         .fillMaxWidth()
                         .padding(top = AuraSpacing.SectionGap),
                 ) {
-                    val columns = auraExploreTileColumns(maxWidth, LocalDensity.current.fontScale, genreDial, genreWide)
+                    val columns = auraExploreTileColumns(maxWidth, LocalDensity.current.fontScale, genreDial, genreWide, sizingPaneDp)
                     Column(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier
@@ -704,7 +704,7 @@ private fun AuraWrappedHub(
                                             onStories(WrappedHub.storyIndex(cards, WrappedHub.Tile.TOP_GENRES))
                                         },
                                         modifier = Modifier.weight(1f),
-                                        minHeight = auraExploreTileHeight(genreDial, genreWide),
+                                        minHeight = auraExploreTileHeight(genreDial, genreWide, sizingPaneDp),
                                         covers = summary.genreCovers[genre.key].orEmpty(),
                                         // Row 1403 (owner 2026-12-16, «muy descoloridos»): a vivid colour per tile, like Buscar's tiles
                                         // (YouTube's own stripe colours), not the muted placeholder; one per rank, so no two match.

@@ -247,6 +247,8 @@ import iad1tya.echo.music.ui.newui.AuraWidePlayerMode
 import iad1tya.echo.music.ui.newui.LocalAuraMiniStartInset
 import iad1tya.echo.music.ui.newui.LocalAuraWidePlayerMode
 import iad1tya.echo.music.ui.newui.auraShellScreenBackground
+import iad1tya.echo.music.ui.newui.auraPaneHostWidth
+import iad1tya.echo.music.ui.newui.auraWideMiniPaneWidth
 import iad1tya.echo.music.ui.newui.auraWideNavWidth
 import iad1tya.echo.music.ui.newui.auraWidePlayerPaneWidth
 import iad1tya.echo.music.ui.newui.AuraPalette
@@ -1464,16 +1466,26 @@ class MainActivity : ComponentActivity() {
                 }
                 // Hoisted: `maxWidth` is the BoxWithConstraints' and is out of reach inside the nested Box scopes below.
                 val windowMaxWidth = maxWidth
-                val widePaneWidth = auraWidePlayerPaneWidth(windowMaxWidth)
+                // Row 1998: 38 % of the window, or where the user left the bar beside the player. The mini player's row keeps its own.
+                val (widePaneFraction, setWidePaneFraction) = rememberPreference(
+                    iad1tya.echo.music.constants.AuraWidePlayerPaneFractionKey,
+                    defaultValue = 0f,
+                )
+                val widePaneWidth = auraWidePlayerPaneWidth(windowMaxWidth, widePaneFraction)
+                val miniPaneWidth = if (widePlayerSplit) {
+                    maxOf(widePaneWidth, auraWideMiniPaneWidth(windowMaxWidth))
+                } else {
+                    auraWideMiniPaneWidth(windowMaxWidth)
+                }
                 // Width of the mini player's pill: the whole right pane (split) or what the nav capsule leaves.
                 val miniPillWidth = if (widePlayerSplit) {
-                    widePaneWidth - iad1tya.echo.music.ui.newui.AuraFloatingInset * 2
+                    miniPaneWidth - iad1tya.echo.music.ui.newui.AuraFloatingInset * 2
                 } else {
                     windowMaxWidth - auraWideNavWidth(windowMaxWidth, playerVisible = true) -
                         AuraWideNavGap - iad1tya.echo.music.ui.newui.AuraFloatingInset * 2
                 }
                 val miniCompact = miniPillWidth < 460.dp
-                val widePlayerMode = remember(auraWideBottom, widePlayerSplit, storedWidePlayerSplit, miniCompact, splitTopInset, bottomInset) {
+                val widePlayerMode = remember(auraWideBottom, widePlayerSplit, storedWidePlayerSplit, miniCompact, splitTopInset, bottomInset, widePaneWidth) {
                     if (auraWideBottom) {
                         AuraWidePlayerMode(
                             split = widePlayerSplit,
@@ -1488,6 +1500,7 @@ class MainActivity : ComponentActivity() {
                             miniCompact = miniCompact,
                             cardTopInset = splitTopInset,
                             cardBottomInset = bottomInset,
+                            paneWidth = widePaneWidth,
                         )
                     } else {
                         null
@@ -1496,6 +1509,10 @@ class MainActivity : ComponentActivity() {
                 // The screen under the split player gives up the player's width once the sheet is more than half
                 // open. Quantised to one flip (not per frame): the NavHost re-lays out once, not 20 times.
                 val splitOpen by remember { derivedStateOf { playerBottomSheetState.progress > 0.5f } }
+                // Row 1998: the sheet is as wide as the mini player's row until the pill has faded, then as wide as the pane alone.
+                val miniPaneGone by remember {
+                    derivedStateOf { playerBottomSheetState.progress > iad1tya.echo.music.ui.newui.AURA_MINI_PANE_GONE_PROGRESS }
+                }
                 val splitContentEnd = if (splitActive && splitOpen) widePaneWidth else 0.dp
 
                 // Shuffle FAB removed from the floating toolbar (0.6.92) — only the recognition mic FAB
@@ -2805,7 +2822,7 @@ class MainActivity : ComponentActivity() {
                             if (!tvShell && currentRoute != "update" && currentRoute != "ambient_mode") {
                                 // This Box lives in the Scaffold's bottomBar slot, which measures it LOOSE: it is only as big
                                 // as its children. On a phone the player host is `fillMaxSize` so it was always the window; in
-                                // the wide split the host is `width(widePaneWidth)`, the Box collapsed to ~one pane + capsule
+                                // the wide split the host is as wide as its pane, the Box collapsed to ~one pane + capsule
                                 // and `align(BottomEnd)` / `align(BottomCenter)` aligned inside THAT, not inside the window
                                 // (beta4: the player showed in the left half, the capsule never centred). Wide = fill the window.
                                 Box(modifier = if (auraWideBottom || splitActive) Modifier.fillMaxSize() else Modifier) {
@@ -2832,7 +2849,8 @@ class MainActivity : ComponentActivity() {
                                             pureBlack = pureBlack,
                                             // Split mode: the whole sheet (mini pill AND expanded player) lives in the right pane.
                                             modifier = if (splitActive) {
-                                                Modifier.align(Alignment.BottomEnd).width(widePaneWidth)
+                                                Modifier.align(Alignment.BottomEnd)
+                                                    .auraPaneHostWidth { if (miniPaneGone) widePaneWidth else miniPaneWidth }
                                             } else {
                                                 Modifier
                                             },
@@ -2848,6 +2866,16 @@ class MainActivity : ComponentActivity() {
                                             bottomInset = bottomInset,
                                             progress = { playerBottomSheetState.progress },
                                         )
+                                        if (splitOpen) {
+                                            iad1tya.echo.music.ui.newui.AuraSplitDivider(
+                                                windowWidth = windowMaxWidth,
+                                                paneWidth = widePaneWidth,
+                                                shown = { iad1tya.echo.music.ui.newui.auraSplitCardsShown(playerBottomSheetState.progress) },
+                                                onPaneWidth = { setWidePaneFraction(it / windowMaxWidth) },
+                                                onReset = { setWidePaneFraction(0f) },
+                                                modifier = Modifier.align(Alignment.CenterEnd),
+                                            )
+                                        }
                                     }
 
                                     // Derived from [shellNavBarHeight], so the bar, the slide animation and
@@ -2907,7 +2935,7 @@ class MainActivity : ComponentActivity() {
                                                 modifier = Modifier
                                                     .align(if (capsuleBesidePlayer) Alignment.TopStart else Alignment.TopCenter)
                                                     .padding(start = if (capsuleBesidePlayer) iad1tya.echo.music.ui.newui.AuraFloatingInset else 0.dp)
-                                                    .width(auraWideNavWidth(windowMaxWidth, capsuleBesidePlayer))
+                                                    .width(auraWideNavWidth(windowMaxWidth, capsuleBesidePlayer, miniPaneWidth))
                                                     .height(AuraNavBarHeight),
                                                 glassPaused = navGlassPaused,
                                             )

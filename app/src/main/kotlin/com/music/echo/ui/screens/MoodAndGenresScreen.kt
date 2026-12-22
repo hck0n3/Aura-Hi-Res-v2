@@ -53,9 +53,11 @@ import iad1tya.echo.music.ui.newui.AuraShapes
 import iad1tya.echo.music.ui.newui.AuraSpacing
 import iad1tya.echo.music.ui.newui.ScrollStateBusReporter
 import iad1tya.echo.music.ui.newui.auraExploreColumns
+import iad1tya.echo.music.ui.newui.auraExploreTileHeight
 import iad1tya.echo.music.ui.newui.auraGlassSegment
 import iad1tya.echo.music.ui.newui.auraScreenBackground
 import iad1tya.echo.music.ui.newui.auraStatusBarPadding
+import iad1tya.echo.music.ui.newui.auraWideSizingPaneDp
 import iad1tya.echo.music.ui.newui.rememberAuraBloom
 import iad1tya.echo.music.ui.newui.rememberAuraGenreArtUrl
 import iad1tya.echo.music.ui.newui.rememberAuraSearchDialPhone
@@ -79,6 +81,7 @@ fun MoodAndGenresScreen(
     val moodAndGenresList by viewModel.moodAndGenres.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
     val wideTabs = rememberAuraWideTabs()
+    val sizingPane = auraWideSizingPaneDp()
     // Row 1114 (owner 2026-12-12, «C · Dial» on the phone): Buscar ▸ Explorar's dial look — the glass back circle and the big
     // title, small capitals over each block and its compact solid tiles three a row. Tablet, wide, TV, car and the previous
     // design keep this page as it was.
@@ -112,8 +115,8 @@ fun MoodAndGenresScreen(
                 // Never fewer than before (two, three with the phone on its side); a wide pane gets Explorar's three to five.
                 // Row 1114: three tiles a row only while each keeps room for a long word at the user's font size (Buscar's rule).
                 val dialColumns = if ((maxWidth - 32.dp) / 3 >= 96.dp * LocalDensity.current.fontScale) 3 else 2
-                val columns = if (dial) dialColumns else maxOf(itemsPerRow, auraExploreColumns(maxWidth, wideTabs))
-                val tileMinHeight = if (dial) 58.dp else if (wideTabs) 84.dp else 64.dp
+                val columns = if (dial) dialColumns else maxOf(itemsPerRow, auraExploreColumns(maxWidth, wideTabs, sizingPane, LocalDensity.current.fontScale))
+                val tileMinHeight = auraExploreTileHeight(dial, wideTabs, sizingPane)
                 LazyColumn(
                     state = listState,
                     // Row 518: the status bar only — this screen draws no bar over the list, its header is the first item.

@@ -7,9 +7,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Row 1145: the new design's Biblioteca pinned grid follows the wide sizing rule (row 1133) on a wide pane — 3 covers across
- * from 600 dp, 4 from 840, 5 from 1100 — instead of BitChord's 140 dp count (5 columns of ~144 dp on an 800 dp pane). The phone
- * keeps BitChord's count.
+ * Row 1145: the new design's Biblioteca pinned grid follows the wide sizing rule (row 1133) on a wide pane — 4 covers across
+ * from 600 dp, 5 from 780 (row 1998) — instead of BitChord's 140 dp count. The phone keeps BitChord's count.
  */
 class AuraLibraryWidePinsTest {
     private val root: File = generateSequence(File("").absoluteFile) { it.parentFile }
@@ -24,14 +23,14 @@ class AuraLibraryWidePinsTest {
 
     @Test
     fun `a wide pane takes the rule's columns and the cards fill the row`() {
-        for ((pane, columns) in listOf(600f to 3, 700f to 3, 760f to 3, 839f to 3, 840f to 4, 1024f to 4, 1099f to 4, 1100f to 5, 1366f to 5)) {
+        for ((pane, columns) in listOf(600f to 4, 700f to 4, 760f to 4, 779f to 4, 780f to 5, 1024f to 5, 1099f to 5, 1100f to 5, 1366f to 5)) {
             val (n, width) = grid(pane)
             assertEquals("at $pane dp", columns, n)
             assertEquals("the row is filled exactly at $pane dp", pane - 32f, width.value * n + 12f * (n - 1), 0.05f)
         }
-        // The reported case: an 800 dp pane had BitChord's 5 columns of ~144 dp; now 3 covers of 248 dp.
-        assertEquals(5, auraBitChordLibraryGrid(768.dp).first)
-        assertEquals(248f, grid(800f).second.value, 0.05f)
+        assertEquals(158f, grid(700f).second.value, 0.05f)
+        // Row 1998 (owner 2026-12-22, «muy gigante»): 3 covers of 248 dp on an 800 dp pane were too large.
+        assertEquals(144f, grid(800f).second.value, 0.05f)
     }
 
     @Test
