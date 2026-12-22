@@ -63,7 +63,7 @@ class AuraArtistNoRecommendGuardTest {
         // Row 835: what is still to be sent never reaches another account, and waits when there is none.
         val send = drop.substringAfter("private suspend fun sendBack(")
         assertTrue(send.indexOf("val account = AccountPush.accountTag() ?: return") in 0 until send.indexOf("queueInOrder("))
-        assertTrue(send.indexOf("if (record.account != account) {") in 0 until send.indexOf("queueInOrder("))
+        assertTrue(send.indexOf("if (!ArtistDropRecord.sameAccount(record.account, account)) {") in 0 until send.indexOf("queueInOrder("))
         assertTrue(main("utils/AccountPush.kt").substringAfter("class AccountPushWorker(").contains("ArtistDrop.resume("))
         assertTrue(main("devicesync/LibrarySyncAdapter.kt").contains("dislikes.editArtistDrop(id) { r -> r?.takeIf { it.step != ArtistDropRecord.Step.TAKEN } }"))
         for (file in listOf("ui/menu/YouTubeArtistMenu.kt", "ui/newui/AuraSearchDetailPane.kt", "ui/screens/settings/HiddenItemsScreen.kt")) {

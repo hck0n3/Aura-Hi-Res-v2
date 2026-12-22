@@ -83,4 +83,15 @@ class ArtistDropRecordTest {
         // Step by step, as a drop saves it: the older part stays local.
         assertEquals(setOf("s3", "s4"), (both + ArtistDropRecord(songs = mapOf("s4" to at), account = "B")).sendableTo("B").songs.keys)
     }
+
+    @Test
+    fun `signing in again to the same account is the same account`() {
+        assertTrue(ArtistDropRecord.sameAccount("session1|me", "session2|me"))
+        assertFalse(ArtistDropRecord.sameAccount("session1|me", "session1|other"))
+        // Without the account's own id, only the same sign-in counts.
+        assertTrue(ArtistDropRecord.sameAccount("session1|", "session1|me"))
+        assertFalse(ArtistDropRecord.sameAccount("session1|", "session2|me"))
+        assertFalse(ArtistDropRecord.sameAccount(null, "session1|me"))
+        assertEquals(record.songs, record.copy(account = "session1|me").sendableTo("session2|me").songs)
+    }
 }

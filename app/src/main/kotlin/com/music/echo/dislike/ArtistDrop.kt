@@ -168,8 +168,9 @@ object ArtistDrop {
             val keys = lock.withLock {
                 val record = store.artistDrops()[artistId]?.takeIf { it.step == ArtistDropRecord.Step.SENDING } ?: return
                 val account = AccountPush.accountTag() ?: return
-                if (record.account != account) {
-                    store.editArtistDrop(artistId) { null }
+                if (!ArtistDropRecord.sameAccount(record.account, account)) {
+                    // Another account for sure only once its own id is known (it is loaded apart from the sign-in); until then, wait.
+                    if (account.substringAfter('|').isNotEmpty()) store.editArtistDrop(artistId) { null }
                     return
                 }
                 val songIds = record.songs.keys.take(AccountPush.BULK_CHUNK)

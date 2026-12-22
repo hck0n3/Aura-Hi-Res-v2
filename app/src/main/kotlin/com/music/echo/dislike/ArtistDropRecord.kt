@@ -40,7 +40,7 @@ data class ArtistDropRecord(
      * undo already gave everything back in Aura is over: the new one replaces it, and only what it still owed the account stays.
      */
     operator fun plus(newer: ArtistDropRecord): ArtistDropRecord {
-        val sameAccount = account == newer.account
+        val sameAccount = sameAccount(account, newer.account)
         val unsent = if (step == Step.RESTORING || step == Step.SENDING) songs.keys + albums.keys - local else emptySet()
         val base = if (step == Step.SENDING) newer
         else newer.copy(songs = songs + newer.songs, albums = albums + newer.albums, followed = followed || newer.followed)
@@ -54,7 +54,7 @@ data class ArtistDropRecord(
 
     /** The part that may be sent to the account signed in now ([current]): only what was taken from that same account. */
     fun sendableTo(current: String?): ArtistDropRecord =
-        if (current == null || current != account) ArtistDropRecord()
+        if (current == null || account == null || !sameAccount(current, account)) ArtistDropRecord()
         else copy(songs = songs - local, albums = albums - local, followed = followed && FOLLOW !in local, owed = emptySet(), local = emptySet())
 
     /** What the undo likes and saves again: never something the user has hidden on its own meanwhile. */
@@ -64,6 +64,17 @@ data class ArtistDropRecord(
     companion object {
         /** The follow inside [local]. No song or album id looks like it. */
         const val FOLLOW = "follow"
+
+        /**
+         * Two [iad1tya.echo.music.utils.AccountPush.accountTag]s of one account: by the account's own id when both have it (it
+         * survives signing out and in again), else by the sign-in.
+         */
+        fun sameAccount(a: String?, b: String?): Boolean {
+            if (a == null || b == null) return a == b
+            val idA = a.substringAfter('|', "")
+            val idB = b.substringAfter('|', "")
+            return if (idA.isNotEmpty() && idB.isNotEmpty()) idA == idB else a.substringBefore('|') == b.substringBefore('|')
+        }
 
         fun decodeAll(json: String?): Map<String, ArtistDropRecord> {
             if (json.isNullOrBlank()) return emptyMap()
