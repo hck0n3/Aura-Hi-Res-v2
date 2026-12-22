@@ -67,7 +67,7 @@ object ImageCacheCleaner {
 
     /**
      * The disk keys that keep [url]'s cover on screen offline: its own file and the list file the download asks for or, when that
-     * one was never downloaded because a larger file stood in for it (row 2100), that larger file.
+     * one was never downloaded because a larger file stood in for it (row 1960), that larger file.
      */
     internal fun offlineKeys(url: String, onDisk: (String) -> Boolean): List<String> {
         val list = url.listCoverUrl()

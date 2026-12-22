@@ -257,6 +257,7 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
         echoFeedback = flavor.echoFeedback.toDouble() // row 2100: read once per block
         // Row 1588: the reverb and the replay built for this format, if a fade asked for them (one read each per block).
         val rv = reverbFx?.takeIf { it.matches(format.sampleRate, channels) }
+        rv?.latch() // row 2100: the reverb's room, once per block
         val reverbTarget = if (rv != null) reverbAmount.toDouble() else 0.0
         if (rv == null) reverbMix = 0.0
         val reverbOn = rv != null && (reverbTarget > 0.0 || reverbMix > 0.0)

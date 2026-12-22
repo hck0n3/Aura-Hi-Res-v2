@@ -379,7 +379,7 @@ class RecognitionForegroundService : Service() {
     private suspend fun loadBitmap(url: String): Bitmap? =
         withContext(Dispatchers.IO) {
             Timber.tag(TAG).d("Loading cover art bitmap from %s", url)
-            // Row 2100: the app's image loader and its disk cache, so the cover is not downloaded here and again on the result screen.
+            // Row 1960: the app's image loader and its disk cache, so the cover is not downloaded here and again on the result screen.
             val request = ImageRequest.Builder(this@RecognitionForegroundService)
                 .data(url)
                 .size(Size.ORIGINAL)

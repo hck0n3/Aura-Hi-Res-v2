@@ -34,7 +34,18 @@ data class DjFlavor(
         fun varies(style: DjOutStyle): Boolean =
             style == DjOutStyle.ECHO || style == DjOutStyle.LOW_PASS_ECHO || style == DjOutStyle.REVERB || style == DjOutStyle.TAPE_STOP
 
+        /**
+         * Fresh review: the tape stop starts at [DjMixCurves.TAPE_STOP_AT] of the outgoing fade ([fadeOutMs]); a longer brake than the
+         * rest of the fade is cut by the fade's end, so it shrinks to that rest, never below the row-1588 length. Same object when it fits.
+         */
+        fun fit(flavor: DjFlavor, fadeOutMs: Long): DjFlavor {
+            val room = Math.round((1f - DjMixCurves.TAPE_STOP_AT) * fadeOutMs)
+            val ms = tapeStopMs(flavor)
+            if (ms <= DjMixCurves.TAPE_STOP_MS || ms <= room) return flavor
+            return flavor.copy(tapeStopScale = maxOf(room, DjMixCurves.TAPE_STOP_MS).toFloat() / DjMixCurves.TAPE_STOP_MS)
+        }
+
         /** The tape stop's length for [flavor]. */
-        fun tapeStopMs(flavor: DjFlavor): Int = (DjMixCurves.TAPE_STOP_MS * flavor.tapeStopScale).toInt()
+        fun tapeStopMs(flavor: DjFlavor): Int = Math.round(DjMixCurves.TAPE_STOP_MS * flavor.tapeStopScale)
     }
 }

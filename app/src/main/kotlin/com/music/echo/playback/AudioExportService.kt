@@ -1201,7 +1201,7 @@ class AudioExportService : Service() {
     }
 
     /**
-     * The cover from the app's image cache (downloaded only when it is not there, row 2100), re-encoded as a real JPEG.
+     * The cover from the app's image cache (downloaded only when it is not there, row 1960), re-encoded as a real JPEG.
      * YouTube often serves webp; FFmpeg's attached_pic path is unreliable unless the second input is a plain JPEG.
      */
     private suspend fun prepareJpegCover(artworkUrl: String, destFile: File): Boolean {

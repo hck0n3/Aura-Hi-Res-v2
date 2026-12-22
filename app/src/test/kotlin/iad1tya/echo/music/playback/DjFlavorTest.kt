@@ -49,9 +49,18 @@ class DjFlavorTest {
     }
 
     @Test
+    fun `a long brake fits what is left of the fade, never shorter than before`() {
+        assertEquals(DjFlavor.WIDE, DjFlavor.fit(DjFlavor.WIDE, 8_000L)) // 3.2 s left: the whole 1.62 s brake
+        assertEquals(DjMixCurves.TAPE_STOP_MS, DjFlavor.tapeStopMs(DjFlavor.fit(DjFlavor.WIDE, 2_000L)))
+        assertEquals(1_400, DjFlavor.tapeStopMs(DjFlavor.fit(DjFlavor.WIDE, 3_500L)))
+        assertEquals(DjFlavor.TIGHT, DjFlavor.fit(DjFlavor.TIGHT, 1_000L))
+        assertEquals(DjFlavor.STANDARD, DjFlavor.fit(DjFlavor.STANDARD, 1_000L))
+    }
+
+    @Test
     fun `the deepest room stays bounded and dies away`() {
         val rate = 48_000
-        val r = DjReverb(rate, 2).apply { feedback = DjFlavor.WIDE.reverbFeedback }
+        val r = DjReverb(rate, 2).apply { feedback = DjFlavor.WIDE.reverbFeedback; latch() }
         val noise = Random(3)
         var peak = 0f
         repeat(rate) { for (c in 0 until 2) peak = maxOf(peak, abs(r.process(c, noise.nextFloat() * 2f - 1f))) }
@@ -91,7 +100,7 @@ class DjFlavorTest {
         assertEquals(2, Regex("""flavor=\$\{iad1tya\.echo\.music\.playback\.audio\.DjFlavor\.ALL\.indexOf\(flavor\)\}""").findAll(dj).count())
 
         val engine = main("playback/CrossfadeEngine.kt")
-        assertTrue(engine.contains("if (djOn) djOut?.flavor(djFade.flavor) // row 2100: before the effects read it\n                if (djOn) {\n                    djOut?.sweep("))
+        assertTrue(engine.contains("if (djOn) djOut?.flavor(DjFlavor.fit(djFade.flavor, durOut)) // row 2100: before the effects read it\n                if (djOn) {\n                    djOut?.sweep("))
 
         val p = main("playback/audio/CrossfadeDjFilterAudioProcessor.kt")
         assertTrue(p.contains("echoLine[at] = (echoMix * w + echoFeedback * damped).toFloat()"))
@@ -102,6 +111,7 @@ class DjFlavorTest {
         assertTrue(stop.contains("flavor = DjFlavor.STANDARD"))
         val reset = p.substringAfter("override fun onReset() {").substringBefore("\n    }\n")
         assertTrue(reset.contains("flavor = DjFlavor.STANDARD"))
-        assertTrue(main("playback/audio/DjFx.kt").contains("line[at] = input + s * feedback"))
+        assertTrue(main("playback/audio/DjFx.kt").contains("line[at] = input + s * roomFeedback"))
+        assertTrue(p.contains("rv?.latch() // row 2100: the reverb's room, once per block"))
     }
 }
