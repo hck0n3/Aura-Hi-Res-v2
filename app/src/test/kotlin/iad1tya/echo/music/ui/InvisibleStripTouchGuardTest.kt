@@ -88,7 +88,7 @@ class InvisibleStripTouchGuardTest {
         assertFalse("no side rail anywhere (the TV one went with the 2026-12-03 TV shell)", main.contains("AppNavigationRail("))
         assertTrue(main.contains("val auraWideBottom = isWideLayout"))
         assertTrue(main.contains("AuraWideNavCapsule("))
-        assertTrue(main.contains("Modifier.align(Alignment.BottomEnd).width(widePaneWidth)"))
+        assertTrue(Regex("""Modifier\.align\(Alignment\.BottomEnd\)\s*\.auraPaneHostWidth \{ if \(miniPaneGone\) widePaneWidth else miniPaneWidth \}""").containsMatchIn(main))
         // Registry row 384 (beta4 → beta5): the Box that holds the host and the capsule sits in the Scaffold's
         // bottomBar slot (loose constraints). Without filling the window it collapsed to ~pane width and both
         // `align(BottomEnd)` and `align(BottomCenter)` aligned inside that, not inside the window.
@@ -106,5 +106,9 @@ class InvisibleStripTouchGuardTest {
         val player = source("AuraPlayer.kt")
         assertTrue(player.contains("val isWideLayout = rememberIsWideShell() && !inSplitPane"))
         assertTrue(player.contains("&& !inSplitPane\n"))
+        // Row 1998: the open player never takes the touches of the page beside it (the wider mini row is gone by then), and it is
+        // measured at its own width from the start.
+        assertTrue(player.contains("contentWidth = widePlayerMode?.takeIf { it.split }?.paneWidth ?: Dp.Unspecified,"))
+        assertTrue(main.contains("if (splitOpen) {\n                                            iad1tya.echo.music.ui.newui.AuraSplitDivider("))
     }
 }

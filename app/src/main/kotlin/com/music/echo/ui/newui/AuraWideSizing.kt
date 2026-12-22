@@ -13,10 +13,16 @@ import kotlin.math.ceil
  * for every shelf and grid of the new design on a WIDE pane. It decides from the width of the PANE the content is laid out in
  * (`auraPaneWidthDp()`: the split player's left pane counts its own width), never from a raw window read.
  *
- *  - Under [AURA_WIDE_SIZING_MIN_DP] (a phone, the split player's narrow left pane) and on a phone on its side (compact height,
- *    [auraWideSizingPaneDp]): the phone sizes stay exactly as today.
- *  - 600–839: covers 3, artists 5, videos 2, song columns 2; 840–1099: 4, 6, 2, 3; from 1100: 5, 8, 3, 3.
- *  - Margin / gap: 24 / 18 under 1000 dp, 40 / 20 from 1000 dp.
+ *  - In a WINDOW of 360 to 479 dp (a phone) and on a phone on its side (compact height, [auraWideSizingPaneDp]): the phone sizes
+ *    stay exactly as today; also in a pane under [AURA_SPLIT_PAGE_SIZING_MIN_DP].
+ *  - Row 1998 (owner 2026-12-22, «va para todos los dispositivos, que se adapte sin importar en qué dispositivo esté»): a window
+ *    from [AURA_LARGE_PHONE_MIN_DP] (a large phone, a small tablet) takes the 440–599 band by its own width, and under
+ *    [AURA_SMALL_PHONE_MAX_DP] (a small phone, a narrow split-screen window) the phone's cards shrink with it ([auraSmallPhoneScale]).
+ *  - Row 1998 (owner 2026-12-22, unfolded Fold: «muy gigante», «el contenido sí o sí se adecúe a las pantallas»; option «B · La
+ *    página manda»): 440–599 (the page beside the split player): covers 3, artists 4, videos 2, song columns 2 (1 under 500);
+ *    600–699: 4, 5, 2, 2; 700–779: 4, 5, 3, 2; 780–1099: 5, 6, 3, 2 (3 from 840); from 1100: 5, 8, 3, 3. An unfolded Fold
+ *    (832 dp) had three covers of ~228 dp, bigger than a 1280 dp tablet's: now five of ~135 dp.
+ *  - Margin / gap: 16 / 12 under 600 dp, 24 / 18 under 1000 dp, 40 / 20 from 1000 dp.
  *  - A horizontal shelf: N whole items and 30 % of the next one peeking at the right edge,
  *    width = (W − margin − N·gap) / (N + 0.3) (the mockups' measure: 690 dp → 185, 800 → 218, 1280 → 215).
  *  - A grid («Ver todo»): N columns filling the width exactly, width = (W − 2·margin − (N − 1)·gap) / N.
@@ -30,8 +36,21 @@ import kotlin.math.ceil
  * (the pane width changes on a rotation, a fold, a resize of the split pane — never per frame).
  */
 
-/** From this pane width (dp) the rule applies; under it the phone sizes stay. Material's medium line. */
+/** From this pane width (dp) the wide bands apply; from [AURA_SPLIT_PAGE_SIZING_MIN_DP] the first one. Material's medium line. */
 const val AURA_WIDE_SIZING_MIN_DP = 600f
+
+/** Row 1998: narrowest page beside the split player (dp) with its own sizes; a narrower one keeps the phone's. */
+const val AURA_SPLIT_PAGE_SIZING_MIN_DP = 440f
+
+/** Row 1998: from this WINDOW width (dp) three covers fit at a phone's cover size, so the rule's first band applies. */
+const val AURA_LARGE_PHONE_MIN_DP = 480f
+
+/** Row 1998: the phone the fixed card sizes were drawn for; under it they shrink in proportion. */
+const val AURA_SMALL_PHONE_MAX_DP = 360f
+
+/** What the phone's fixed card sizes are multiplied by in a pane [paneWidthDp] wide (0 = unknown, a phone): 1 from 360 dp. Pure. */
+fun auraSmallPhoneScale(paneWidthDp: Float): Float =
+    if (paneWidthDp <= 0f) 1f else (paneWidthDp / AURA_SMALL_PHONE_MAX_DP).coerceIn(0.5f, 1f)
 
 /** How much of the next item peeks at the right edge of a shelf (30 % of one). */
 const val AURA_WIDE_SHELF_PEEK = 0.3f
@@ -65,15 +84,19 @@ data class AuraWideBand(
     }
 }
 
-/** The band for a pane [paneWidthDp] wide, or null under [AURA_WIDE_SIZING_MIN_DP] (phone sizes). Pure. */
+/** The band for a pane [paneWidthDp] wide, or null under [AURA_SPLIT_PAGE_SIZING_MIN_DP] (phone sizes). Pure. */
 fun auraWideBandOf(paneWidthDp: Float): AuraWideBand? {
-    if (paneWidthDp < AURA_WIDE_SIZING_MIN_DP) return null
+    if (paneWidthDp < AURA_SPLIT_PAGE_SIZING_MIN_DP) return null
+    if (paneWidthDp < AURA_WIDE_SIZING_MIN_DP) {
+        return AuraWideBand(16f, 12f, covers = 3, artists = 4, videos = 2, songColumns = if (paneWidthDp < 500f) 1 else 2)
+    }
     val roomy = paneWidthDp >= 1000f
     val margin = if (roomy) 40f else 24f
     val gap = if (roomy) 20f else 18f
     return when {
-        paneWidthDp < 840f -> AuraWideBand(margin, gap, covers = 3, artists = 5, videos = 2, songColumns = 2)
-        paneWidthDp < 1100f -> AuraWideBand(margin, gap, covers = 4, artists = 6, videos = 2, songColumns = 3)
+        paneWidthDp < 700f -> AuraWideBand(margin, gap, covers = 4, artists = 5, videos = 2, songColumns = 2)
+        paneWidthDp < 780f -> AuraWideBand(margin, gap, covers = 4, artists = 5, videos = 3, songColumns = 2)
+        paneWidthDp < 1100f -> AuraWideBand(margin, gap, covers = 5, artists = 6, videos = 3, songColumns = if (paneWidthDp < 840f) 2 else 3)
         else -> AuraWideBand(margin, gap, covers = 5, artists = 8, videos = 3, songColumns = 3)
     }
 }
@@ -85,12 +108,12 @@ fun auraWideItemOf(kind: AuraContentKind): AuraWideItem = when (kind) {
     else -> AuraWideItem.Cover
 }
 
-/** Items of [item] per visible row on a pane [paneWidthDp] wide; null under 600 dp (phone). Pure. */
+/** Items of [item] per visible row on a pane [paneWidthDp] wide; null under 440 dp (phone). Pure. */
 fun auraWideItemsPerRow(paneWidthDp: Float, item: AuraWideItem): Int? = auraWideBandOf(paneWidthDp)?.perRow(item)
 
 /**
  * Width (dp) of one item of a horizontal shelf: N whole items and [AURA_WIDE_SHELF_PEEK] of the next one
- * (song columns: [AURA_WIDE_SONG_COLUMN_PEEK]); null under 600 dp (phone). Pure.
+ * (song columns: [AURA_WIDE_SONG_COLUMN_PEEK]); null under 440 dp (phone). Pure.
  */
 fun auraWideShelfItemWidthDp(paneWidthDp: Float, item: AuraWideItem): Float? {
     val band = auraWideBandOf(paneWidthDp) ?: return null
@@ -103,7 +126,7 @@ fun auraWideShelfItemWidthDp(paneWidthDp: Float, item: AuraWideItem): Float? {
 }
 
 /**
- * Columns of a «Ver todo» grid of [item] on a pane [paneWidthDp] wide; null under 600 dp (phone). Past
+ * Columns of a «Ver todo» grid of [item] on a pane [paneWidthDp] wide; null under 440 dp (phone). Past
  * [AURA_WIDE_ITEM_CAP_PANE_DP], the fewest columns whose cells are no wider than at that width (never fewer than the band's). Pure.
  */
 fun auraWideGridColumns(paneWidthDp: Float, item: AuraWideItem): Int? {
@@ -115,7 +138,7 @@ fun auraWideGridColumns(paneWidthDp: Float, item: AuraWideItem): Int? {
     return maxOf(n, fit)
 }
 
-/** Width (dp) of one cell of that grid: its columns fill the pane exactly between the two margins; null under 600 dp. Pure. */
+/** Width (dp) of one cell of that grid: its columns fill the pane exactly between the two margins; null under 440 dp. Pure. */
 fun auraWideGridItemWidthDp(paneWidthDp: Float, item: AuraWideItem): Float? {
     val band = auraWideBandOf(paneWidthDp) ?: return null
     return auraWideGridCellDp(paneWidthDp, band, auraWideGridColumns(paneWidthDp, item) ?: return null)
@@ -125,7 +148,7 @@ fun auraWideGridItemWidthDp(paneWidthDp: Float, item: AuraWideItem): Float? {
 private fun auraWideGridCellDp(paneWidthDp: Float, band: AuraWideBand, columns: Int): Float =
     ((paneWidthDp - 2 * band.marginDp - (columns - 1) * band.gapDp) / columns).coerceAtLeast(0f)
 
-/** Shelf card width of [kind] on a pane [paneWidthDp] wide, or null under 600 dp (the caller keeps its phone width). Pure. */
+/** Shelf card width of [kind] on a pane [paneWidthDp] wide, or null under 440 dp (the caller keeps its phone width). Pure. */
 fun auraWideShelfCardWidth(paneWidthDp: Float, kind: AuraContentKind): Dp? =
     auraWideShelfItemWidthDp(paneWidthDp, auraWideItemOf(kind))?.dp
 
@@ -139,12 +162,15 @@ internal val LocalAuraWideSizing = staticCompositionLocalOf { false }
 /**
  * The pane width (dp) the rule reads where the caller is laid out: `auraPaneWidthDp()` under [LocalAuraWideSizing] (the split
  * player's left pane and a detail page's body column count their own width), 0 elsewhere — which every helper here reads as a
- * phone. A phone on its side (compact height, `isCompactHeight`) is a phone too: 0. Event-driven: it changes on a rotation, a
+ * phone. A window of 360 to 479 dp and a phone on its side (compact height, `isCompactHeight`) are phones too: 0. Event-driven: it changes on a rotation, a
  * fold or a resize of the pane, never per frame.
  */
 @Composable
 internal fun auraWideSizingPaneDp(): Float =
-    if (LocalAuraWideSizing.current && !auraWindowInfo().isCompactHeight) auraPaneWidthDp() else 0f
+    if (LocalAuraWideSizing.current && auraWindowInfo().let {
+            !it.isCompactHeight && (it.widthDp >= AURA_LARGE_PHONE_MIN_DP || it.widthDp < AURA_SMALL_PHONE_MAX_DP)
+        }
+    ) auraPaneWidthDp() else 0f
 
 /** The band where the caller is laid out, or null (a phone-width pane, the previous design, the TV, the car). */
 @Composable

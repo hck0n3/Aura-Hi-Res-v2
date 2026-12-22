@@ -10,7 +10,8 @@ import org.junit.Test
  * Row 1133 (owner 2026-12-13, «no aprovecha los espacios… asociar con los tamaños de Apple Music en todos los dispositivos»): the
  * one sizing rule of the new design's shelves and grids on a wide pane (AuraWideSizing.kt), pinned as the table the owner
  * approved with the mockups (mock20): items per row by band, the margin and gap, the shelf width with 30 % of the next item
- * peeking, and the grid width that fills the row. A phone-width pane keeps today's sizes.
+ * peeking, and the grid width that fills the row. A phone-width pane keeps today's sizes. Row 1998 (owner 2026-12-22, unfolded:
+ * «muy gigante», then «va para todos los dispositivos»): more items per row under 1100 dp, a band for the page beside the player.
  */
 class AuraWideSizingTest {
 
@@ -19,11 +20,14 @@ class AuraWideSizingTest {
     private data class Row(val pane: Float, val margin: Float, val gap: Float, val covers: Int, val artists: Int, val videos: Int, val songs: Int)
 
     private val table = listOf(
-        Row(600f, 24f, 18f, 3, 5, 2, 2),
-        Row(690f, 24f, 18f, 3, 5, 2, 2),
-        Row(800f, 24f, 18f, 3, 5, 2, 2),
-        Row(840f, 24f, 18f, 4, 6, 2, 3),
-        Row(1024f, 40f, 20f, 4, 6, 2, 3),
+        Row(450f, 16f, 12f, 3, 4, 2, 1),
+        Row(516f, 16f, 12f, 3, 4, 2, 2),
+        Row(600f, 24f, 18f, 4, 5, 2, 2),
+        Row(690f, 24f, 18f, 4, 5, 2, 2),
+        Row(750f, 24f, 18f, 4, 5, 3, 2),
+        Row(832f, 24f, 18f, 5, 6, 3, 2),
+        Row(840f, 24f, 18f, 5, 6, 3, 3),
+        Row(1024f, 40f, 20f, 5, 6, 3, 3),
         Row(1194f, 40f, 20f, 5, 8, 3, 3),
         Row(1280f, 40f, 20f, 5, 8, 3, 3),
         Row(1366f, 40f, 20f, 5, 8, 3, 3),
@@ -31,7 +35,7 @@ class AuraWideSizingTest {
 
     @Test
     fun `a phone-width pane keeps today's sizes`() {
-        for (pane in listOf(0f, 360f, 411f, 599.9f)) {
+        for (pane in listOf(0f, 360f, 411f, 439.9f)) {
             assertNull("$pane", auraWideBandOf(pane))
             for (item in AuraWideItem.entries) {
                 assertNull("$pane $item", auraWideItemsPerRow(pane, item))
@@ -58,12 +62,14 @@ class AuraWideSizingTest {
             assertEquals("${row.pane}", row.songs, auraWideItemsPerRow(row.pane, AuraWideItem.SongColumn))
             assertEquals("${row.pane}", row.covers, auraWideGridColumns(row.pane, AuraWideItem.Cover))
         }
-        // The band edges: 839 / 840, 999 / 1000, 1099 / 1100.
-        assertEquals(3, auraWideItemsPerRow(839f, AuraWideItem.Cover))
-        assertEquals(4, auraWideItemsPerRow(840f, AuraWideItem.Cover))
+        // The band edges: 599 / 600, 779 / 780, 999 / 1000, 1099 / 1100.
+        assertEquals(3, auraWideItemsPerRow(599f, AuraWideItem.Cover))
+        assertEquals(4, auraWideItemsPerRow(779f, AuraWideItem.Cover))
+        assertEquals(5, auraWideItemsPerRow(780f, AuraWideItem.Cover))
         assertEquals(24f, auraWideBandOf(999f)!!.marginDp, 0f)
         assertEquals(40f, auraWideBandOf(1000f)!!.marginDp, 0f)
-        assertEquals(4, auraWideItemsPerRow(1099f, AuraWideItem.Cover))
+        assertEquals(5, auraWideItemsPerRow(1099f, AuraWideItem.Cover))
+        assertEquals(6, auraWideItemsPerRow(1099f, AuraWideItem.Artist))
         assertEquals(5, auraWideItemsPerRow(1100f, AuraWideItem.Cover))
     }
 
@@ -77,11 +83,13 @@ class AuraWideSizingTest {
                 assertEquals("${row.pane} $item", row.pane, row.margin + n * (w + row.gap) + 0.3f * w, delta)
             }
         }
-        // The mockups' measures (mock20 README): Fold 690 → 185, tablet in portrait 800 → 218, in landscape 1280 → 215.
-        assertEquals(185.45f, auraWideShelfItemWidthDp(690f, AuraWideItem.Cover)!!, delta)
+        // The unfolded Fold (832 dp) had three covers of ~228 dp, bigger than a tablet's 215: now five of ~135; ~140 beside the player.
+        assertEquals(135.47f, auraWideShelfItemWidthDp(832f, AuraWideItem.Cover)!!, delta)
+        assertEquals(140.61f, auraWideShelfItemWidthDp(516f, AuraWideItem.Cover)!!, delta)
+        assertEquals(138.14f, auraWideShelfItemWidthDp(690f, AuraWideItem.Cover)!!, delta)
         assertEquals(108.68f, auraWideShelfItemWidthDp(690f, AuraWideItem.Artist)!!, delta)
         assertEquals(273.91f, auraWideShelfItemWidthDp(690f, AuraWideItem.Video)!!, delta)
-        assertEquals(218.79f, auraWideShelfItemWidthDp(800f, AuraWideItem.Cover)!!, delta)
+        assertEquals(129.43f, auraWideShelfItemWidthDp(800f, AuraWideItem.Cover)!!, delta)
         assertEquals(215.09f, auraWideShelfItemWidthDp(1280f, AuraWideItem.Cover)!!, delta)
         assertEquals(130.12f, auraWideShelfItemWidthDp(1280f, AuraWideItem.Artist)!!, delta)
         assertEquals(357.58f, auraWideShelfItemWidthDp(1280f, AuraWideItem.Video)!!, delta)
@@ -102,17 +110,29 @@ class AuraWideSizingTest {
 
     @Test
     fun `covers stay bounded on every wide pane up to a large tablet, and the user scale still applies`() {
-        var pane = 600f
+        var pane = 440f
         while (pane <= 1366f) {
             val w = auraWideShelfItemWidthDp(pane, AuraWideItem.Cover)!!
-            assertTrue("$pane → $w", w in 150f..232f)
+            assertTrue("$pane → $w", w in 115f..232f)
             pane += 1f
         }
-        assertEquals(185.45f * 0.8f, auraNewHomeCardWidth(AuraContentKind.Album, 0.8f, 690f).value, delta)
+        assertEquals(138.14f * 0.8f, auraNewHomeCardWidth(AuraContentKind.Album, 0.8f, 690f).value, delta)
         assertEquals(108.68f, auraNewHomeCardWidth(AuraContentKind.Artist, 1f, 690f).value, delta)
         assertEquals(273.91f, auraNewHomeCardWidth(AuraContentKind.Video, 1f, 690f).value, delta)
         assertEquals(AuraWideItem.Cover, auraWideItemOf(AuraContentKind.Single))
         assertEquals(AuraWideItem.Cover, auraWideItemOf(AuraContentKind.Song))
+    }
+
+    @Test
+    fun `row 1998 - a small phone's cards shrink with it and a common phone's stay`() {
+        assertEquals(150.dp, auraNewHomeCardWidth(AuraContentKind.Album, 1f, 360f))
+        assertEquals(133.33f, auraNewHomeCardWidth(AuraContentKind.Album, 1f, 320f).value, delta)
+        assertEquals(220.44f, auraNewHomeCardWidth(AuraContentKind.Video, 1f, 320f).value, delta)
+        assertEquals(1f, auraSmallPhoneScale(0f), 0f)
+        assertEquals(1f, auraSmallPhoneScale(430f), 0f)
+        // A large phone (480 dp) shows three covers instead of two and a half of the fixed size.
+        assertEquals(3, auraWideItemsPerRow(480f, AuraWideItem.Cover))
+        assertEquals(129.7f, auraWideShelfItemWidthDp(480f, AuraWideItem.Cover)!!, delta)
     }
 
     /** Row 1146: past 1366 dp items keep their 1366 dp size and more of them fit, instead of growing to ~328 dp at 1920. */

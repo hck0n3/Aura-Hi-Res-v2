@@ -337,6 +337,9 @@ val ForceSplitViewKey = booleanPreferencesKey("force_split_view")
  * Toggled from the button at the top-left of the player.
  */
 val AuraWidePlayerSplitKey = booleanPreferencesKey("aura_wide_player_split")
+
+/** Row 1998: the share of the window the user left the split player at by dragging the bar beside it; 0 = the default share. */
+val AuraWidePlayerPaneFractionKey = floatPreferencesKey("aura_wide_player_pane_fraction")
 // Rotating to landscape with the Apple-Music animated canvas active used to REPLACE the whole player with a
 // bare fullscreen canvas + an auto-hiding transport — no cover, title, progress, queue or lyrics (registry
 // #48: "en horizontal se pierde toda la interfaz, solo queda la imagen animada"). That immersive view is now

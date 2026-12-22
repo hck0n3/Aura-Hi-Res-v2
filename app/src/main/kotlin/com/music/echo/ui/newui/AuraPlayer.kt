@@ -928,19 +928,20 @@ private fun AuraPlayerShape(
     }
 
     // ── EL DISEÑO NUEVO (owner 2026-12-08) ────────────────────────────────────────────────────────
-    // The PHONE's portrait shape only: a wide window (tablet, unfolded foldable — whose wide shape turns off while a video
-    // shows, so the design would flip with the video), the wide shape, the split pane (it keeps the chevron the user
-    // minimizes it with, rows 390-391), the full-screen video and the full-screen canvas stay as they are. With the lyrics
+    // The PHONE's portrait shape and, since row 1998 (owner 2026-12-22, option «B · La página manda»), the split pane beside a
+    // page: its header keeps the full-view and minimize buttons there (rows 390-391) and its bottom row the download and search.
+    // A wide window (tablet, unfolded foldable — whose wide shape turns off while a video shows, so the design would flip with
+    // the video), the wide shape, the full-screen video and the full-screen canvas stay as they are. With the lyrics
     // open the design stays: its header then carries the lyrics' own controls (close, full screen, lyrics menu); only the
     // full-screen lyrics overlay draws its own screen.
-    val newDesignPortrait = newDesignOn && !isTvOrCar && !isWideLayout && !useWideShape && !inSplitPane && !immersiveVideo &&
+    val newDesignPortrait = newDesignOn && !isTvOrCar && !isWideLayout && !useWideShape && !immersiveVideo &&
         immersiveCanvasArtwork == null
     val newDesignPlayer = newDesignPortrait && !isFullScreen
     // Row 1304 (owner 2026-12-14, «Todo lo anterior + listas»): the mini's cover grows into this artwork while the sheet rises
     // ([AuraMiniCoverHero]); null — the sheet's fade, as before — off this design's phone portrait with a song's own cover.
     val miniHero = rememberAuraMiniCoverHero(
         state = state,
-        newDesignPortrait = newDesignPortrait,
+        newDesignPortrait = newDesignPortrait && !inSplitPane,
         videoMode = videoMode,
         videoSong = mediaMetadata?.isVideoSong == true,
         canvas = canvasEnabled,
@@ -1656,6 +1657,7 @@ private fun AuraPlayerShape(
                 )
             }
         } else null,
+        contentWidth = widePlayerMode?.takeIf { it.split }?.paneWidth ?: Dp.Unspecified,
         collapsedContent = {
             // Was the CLASSIC [MiniPlayer] verbatim — which is why Liquid Glass kept appearing inside
             // the new player: the classic mini reads MiniPlayerBackgroundStyleKey, and the one-time
@@ -1800,43 +1802,47 @@ private fun AuraPlayerShape(
         }
 
         // ── Cabecera ──────────────────────────────────────────────────────────────────────────────
+        // The full-view / split flip and the chevron: one body for both designs' headers (row 1998).
+        val playerPaneButtons: @Composable () -> Unit = {
+            if (widePlayerMode != null) {
+                // Owner 2026-10-15 (Spotify, top-left of the player): flips between the split pane and the
+                // full-screen player. Remembered (AuraWidePlayerSplitKey).
+                AuraIconButton(
+                    icon = if (widePlayerMode.split) AuraIcons.FullView else AuraIcons.SplitView,
+                    contentDescription = if (widePlayerMode.split) {
+                        stringResource(R.string.cd_player_full_view)
+                    } else {
+                        stringResource(R.string.cd_player_split_view)
+                    },
+                    onClick = widePlayerMode.onToggle,
+                    size = 20.dp,
+                    tint = AuraPalette.OnGround.copy(alpha = 0.6f),
+                    // Row 513 (owner 2026-10-29, unfolded: «el botón de arriba a la izquierda para el reproductor en
+                    // pantalla completa falla»): the header sits inside the sheet's own drag and the queue's swipe-up,
+                    // so a plain clickable is cancelled by the slightest roll of the thumb — the same «hay que tocarlo
+                    // varias veces» as play/pause (rows 372/396). It fires on lift, like them.
+                    firstTap = true,
+                    modifier = Modifier.tvFocusable(isTvOrCar, CircleShape),
+                )
+            }
+            AuraIconButton(
+                icon = AuraIcons.ChevronDown,
+                contentDescription = stringResource(R.string.cd_minimize_player),
+                onClick = { state.collapseSoft() },
+                size = 22.dp,
+                tint = AuraPalette.OnGround.copy(alpha = 0.6f),
+                firstTap = true,
+                // D-pad: a remote cannot drag the sheet down, so this is the ONLY way off the player
+                // on a TV. It has to be reachable and it has to show the ring.
+                modifier = Modifier.tvFocusable(isTvOrCar, CircleShape),
+            )
+        }
         val headerContent: @Composable (Modifier) -> Unit = { headerModifier ->
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = headerModifier,
             ) {
-                if (widePlayerMode != null) {
-                    // Owner 2026-10-15 (Spotify, top-left of the player): flips between the split pane and the
-                    // full-screen player. Remembered (AuraWidePlayerSplitKey).
-                    AuraIconButton(
-                        icon = if (widePlayerMode.split) AuraIcons.FullView else AuraIcons.SplitView,
-                        contentDescription = if (widePlayerMode.split) {
-                            stringResource(R.string.cd_player_full_view)
-                        } else {
-                            stringResource(R.string.cd_player_split_view)
-                        },
-                        onClick = widePlayerMode.onToggle,
-                        size = 20.dp,
-                        tint = AuraPalette.OnGround.copy(alpha = 0.6f),
-                        // Row 513 (owner 2026-10-29, unfolded: «el botón de arriba a la izquierda para el reproductor en
-                        // pantalla completa falla»): the header sits inside the sheet's own drag and the queue's swipe-up,
-                        // so a plain clickable is cancelled by the slightest roll of the thumb — the same «hay que tocarlo
-                        // varias veces» as play/pause (rows 372/396). It fires on lift, like them.
-                        firstTap = true,
-                        modifier = Modifier.tvFocusable(isTvOrCar, CircleShape),
-                    )
-                }
-                AuraIconButton(
-                    icon = AuraIcons.ChevronDown,
-                    contentDescription = stringResource(R.string.cd_minimize_player),
-                    onClick = { state.collapseSoft() },
-                    size = 22.dp,
-                    tint = AuraPalette.OnGround.copy(alpha = 0.6f),
-                    firstTap = true,
-                    // D-pad: a remote cannot drag the sheet down, so this is the ONLY way off the player
-                    // on a TV. It has to be reachable and it has to show the ring.
-                    modifier = Modifier.tvFocusable(isTvOrCar, CircleShape),
-                )
+                playerPaneButtons()
                 // The centre of the header carries what [Thumbnail]'s own portrait header used to carry for
                 // this shape — "Reproduciendo desde <álbum / cola>" and the Listen Together banner — plus the
                 // hi-res badge. Two single lines of technical type instead of two lines of `titleMedium`
@@ -2216,6 +2222,151 @@ private fun AuraPlayerShape(
             }
         }
 
+        // The download button of the quick row and, in the split pane, of the new design's bottom row (row 1998): one body.
+        val downloadButton: @Composable (MediaMetadata, Dp, Color, Boolean, Modifier) -> Unit = { meta, glyph, ink, interactive, modifier ->
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = modifier.sizeIn(
+                    minWidth = AuraSpacing.MinTouchTarget,
+                    minHeight = AuraSpacing.MinTouchTarget,
+                ),
+            ) {
+                // Row 893: a cloud song is the user's own file, but it downloads like an online one (it is not on the phone).
+                val isLocalTrack = meta.id.isLocalMediaId() || currentSong?.song?.isLocal == true
+                val isPhoneTrack = isLocalTrack && !meta.id.isCloudMediaId()
+                val isVideo = meta.isVideoSong
+                val songId = meta.id
+                val audioDl = download
+                val videoDl = videoCompanionDownload
+                val isExporting = exportingSongIds.split(',').any { it.trim() == songId }
+                val isExported = exportedSongIds.split(',').any { it.trim() == songId } ||
+                    exportedVideoIds.split(',').any { it.trim() == songId }
+                val downloadDeferred = songId in pendingDownloadIds
+                val downloadActive = !isPhoneTrack && !downloadsPaused && (
+                    audioDl?.state == Download.STATE_QUEUED ||
+                        audioDl?.state == Download.STATE_DOWNLOADING ||
+                        (isVideo && (
+                            videoDl?.state == Download.STATE_QUEUED ||
+                                videoDl?.state == Download.STATE_DOWNLOADING
+                            ))
+                    )
+                val downloadHeld = !isPhoneTrack && (
+                    downloadDeferred ||
+                        (downloadsPaused && (
+                            (audioDl != null &&
+                                audioDl.state != Download.STATE_COMPLETED &&
+                                audioDl.state != Download.STATE_FAILED) ||
+                                (isVideo && videoDl != null &&
+                                    videoDl.state != Download.STATE_COMPLETED &&
+                                    videoDl.state != Download.STATE_FAILED)
+                            ))
+                    )
+                val downloadBusy = downloadActive || downloadDeferred
+                val downloadDone = isPhoneTrack ||
+                    audioDl?.state == Download.STATE_COMPLETED
+                val liveAudioPct by remember(liveDownloadProgressState, songId) {
+                    derivedStateOf { liveDownloadProgressState.value[songId] }
+                }
+                val liveVideoPct by remember(liveDownloadProgressState, songId) {
+                    derivedStateOf { liveDownloadProgressState.value[videoDownloadMediaId(songId)] }
+                }
+                val downloadProgressFraction = run {
+                    val audioPct = liveAudioPct
+                        ?: audioDl?.percentDownloaded
+                        ?: -1f
+                    val videoPct = if (isVideo) {
+                        liveVideoPct
+                            ?: videoDl?.percentDownloaded
+                            ?: -1f
+                    } else {
+                        -1f
+                    }
+                    when {
+                        isVideo && audioPct >= 0f && videoPct >= 0f ->
+                            ((audioPct + videoPct) / 2f / 100f).coerceIn(0f, 1f)
+                        audioPct >= 0f -> (audioPct / 100f).coerceIn(0f, 1f)
+                        isVideo && videoPct >= 0f -> (videoPct / 100f).coerceIn(0f, 1f)
+                        else -> null
+                    }
+                }
+                val exportProgressFraction = liveExportProgress[songId]
+                    ?.takeIf { it >= 0f }
+                    ?.let { (it / 100f).coerceIn(0f, 1f) }
+                val isActivelyTransferring = downloadActive || isExporting
+                val isDeferredOnly = downloadDeferred && !downloadActive
+                val progressFraction = when {
+                    isExporting -> exportProgressFraction
+                    downloadActive -> downloadProgressFraction
+                    else -> null
+                }
+                val doneChrome = downloadDone || (isExported && !isActivelyTransferring && !isDeferredOnly)
+                AuraIconButton(
+                    icon = AuraIcons.Download,
+                    contentDescription = stringResource(
+                        if (doneChrome) R.string.filter_downloaded else R.string.action_download,
+                    ),
+                    onClick = {
+                        ActionLog.tap(ActionId.PLR_DOWNLOAD)
+                        when {
+                            isPhoneTrack -> Unit
+                            isExporting -> Unit
+                            // Row 505 (owner 2026-10-29: «toco el botón de descargar por error o por capricho en una
+                            // canción ya descargada, que me avise»): a tap on a song that is downloading, held, or
+                            // already downloaded (offline, MP3 or video) used to REMOVE the download on the spot,
+                            // silently. It now opens the sheet, which says what exists and in which lists the song
+                            // is, and removes only after a confirmation.
+                            downloadBusy || downloadDone || downloadHeld || isExported ->
+                                showDownloadOrExportDialog = true
+                            !enableExportAsMp3 -> downloadDirectly()
+                            else -> showDownloadOrExportDialog = true
+                        }
+                    },
+                    firstTap = true,
+                    interactive = interactive,
+                    size = glyph,
+                    tint = if (doneChrome) transportAccent
+                    else if (isDeferredOnly) AuraPalette.Teal.copy(alpha = 0.85f)
+                    else ink,
+                    modifier = Modifier.tvFocusable(isTvOrCar, CircleShape),
+                )
+                if (isActivelyTransferring) {
+                    // Ring hugs the glyph (~28 dp). MinTouchTarget (48 dp) is the hit box
+                    // on the parent, not the spinner — a 48 dp halo dwarfed the row.
+                    val downloadRing = glyph + 8.dp
+                    if (progressFraction != null) {
+                        CircularProgressIndicator(
+                            progress = { progressFraction },
+                            modifier = Modifier.size(downloadRing),
+                            strokeWidth = 2.dp,
+                            color = AuraPalette.Teal,
+                            trackColor = AuraPalette.OnGround.copy(alpha = 0.18f),
+                        )
+                    } else {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(downloadRing),
+                            strokeWidth = 2.dp,
+                            color = AuraPalette.Teal,
+                            trackColor = AuraPalette.OnGround.copy(alpha = 0.18f),
+                        )
+                    }
+                }
+            }
+        }
+        val openQuickSearch: () -> Unit = {
+            // Compact Spotlight-style panel (owner 2026-10-18); it grows with the results and stays above the keyboard.
+            bottomSheetPageState.show(spotlight = true) {
+                AuraPlayerQuickSearchContent(
+                    navController = navController,
+                    onDismiss = bottomSheetPageState::dismiss,
+                    onBrowseAway = {
+                        bottomSheetPageState.dismiss()
+                        state.collapseAfterNavigate()
+                    },
+                    isListenTogetherGuest = isListenTogetherGuest,
+                )
+            }
+        }
+
         // ── Controles: título, datos técnicos, línea de tiempo, transporte y accesos rápidos ──────
         // ONE block for every device class. [dense] only shrinks: a landscape phone has ~360 dp of
         // height for the whole right column, so the same controls are drawn a size down rather than
@@ -2549,8 +2700,16 @@ private fun AuraPlayerShape(
                     }
                     // The artist actions open BELOW the title row, not inside it: inside, the row grew and
                     // the CenterVertically heart slid down to the middle of the chips (owner 2026-10-09).
-                    // Owner 2026-12-08: the new design has no row here — the same actions are rows of its ⋯ menu.
-                    if (hasArtists && !newDesignPlayer) {
+                    // Owner 2026-10-20: a video whose song audio YouTube Music refuses cannot go back to «Canción» — pressing
+                    // it only brings the error — so while it plays as video the toggle is not offered (SongModePlanning).
+                    val songBlockedIds by SongModeAvailability.blocked.collectAsState()
+                    val hasVideo = (meta.hasCompatibleVideo &&
+                        SongModePlanning.offerSongOption(videoMode, meta.isVideoSong, meta.id in songBlockedIds)) ||
+                        !meta.podcastVideoUrl.isNullOrEmpty()
+                    // Owner 2026-12-08: the new design has no row here — the same actions are rows of its ⋯ menu. Row 1998: in the
+                    // split pane it keeps this row (he uses it there), with what the pane's header no longer has room for: the
+                    // running sleep timer and «Vídeo / Música».
+                    if (hasArtists && (!newDesignPlayer || inSplitPane)) {
                         // Owner 2026-12-02: «que siempre estén visibles» — ir al artista, ir al álbum, suscribirme y, cuando la canción
                         // está en una de tus listas, ir a la lista. The row no longer waits for a tap on the artist line.
                         run {
@@ -2560,10 +2719,23 @@ private fun AuraPlayerShape(
                             val actionsScroll = rememberScrollState()
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .horizontalScroll(actionsScroll),
                             ) {
+                                if (newDesignPlayer) {
+                                    AuraSleepTimerChip(visible = state.isExpanded)
+                                    if (hasVideo) {
+                                        AuraChip(
+                                            text = stringResource(if (videoMode) R.string.music else R.string.video),
+                                            selected = false,
+                                            onClick = { ActionLog.tap(ActionId.PLR_VIDEO); playerConnection.toggleVideoMode() },
+                                            firstTap = true,
+                                            rowScroll = actionsScroll,
+                                        )
+                                    }
+                                }
                                 // «Mezcla inteligente»: the playing song is a suggestion not yet in the list — first in this same row.
                                 val mixSource = smartMixSource
                                 if (mixSource != null && mixSource.isPending(meta) && !isListenTogetherGuest) {
@@ -2681,12 +2853,6 @@ private fun AuraPlayerShape(
                     // Owner 2026-12-02: the format read-out (FLAC · 24 BIT · 96 kHz) moved behind the quality
                     // badge in the header ([AuraQualityDetail]). The crossfade chip is NOT codec data — the
                     // classic player shows it independently of "mostrar códec" — so it keeps its own condition.
-                    // Owner 2026-10-20: a video whose song audio YouTube Music refuses cannot go back to «Canción» — pressing
-                    // it only brings the error — so while it plays as video the toggle is not offered (SongModePlanning).
-                    val songBlockedIds by SongModeAvailability.blocked.collectAsState()
-                    val hasVideo = (meta.hasCompatibleVideo &&
-                        SongModePlanning.offerSongOption(videoMode, meta.isVideoSong, meta.id in songBlockedIds)) ||
-                        !meta.podcastVideoUrl.isNullOrEmpty()
                     // Owner 2026-12-08: in the new design «Vídeo» is a row of the ⋯ menu and the crossfade the centre label.
                     if (!newDesignPlayer && (isCrossfading || hasVideo)) {
                         Spacer(Modifier.height(if (dense) 6.dp else 10.dp))
@@ -3112,8 +3278,6 @@ private fun AuraPlayerShape(
                 val liked = currentSong?.song?.liked == true
                 val quickAccessGlyph = if (dense) 20.dp else 22.dp
                 val isLocalTrack = meta.id.isLocalMediaId() || currentSong?.song?.isLocal == true
-                // Row 893: a cloud song is the user's own file, but it downloads like an online one (it is not on the phone).
-                val isPhoneTrack = isLocalTrack && !meta.id.isCloudMediaId()
                 // Owner 2026-12-08: the new design has no quick row — its buttons are rows of the ⋯ menu, share is in the bottom row.
                 if (!newDesignPlayer) Row(
                     horizontalArrangement = Arrangement.SpaceEvenly,
@@ -3156,146 +3320,13 @@ private fun AuraPlayerShape(
                     )
                     // Same 5-slot row always: hiding download on local files made like/search jump.
                     // Done state = the playlist tick (tray+arrow, teal), never a different glyph.
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier.sizeIn(
-                            minWidth = AuraSpacing.MinTouchTarget,
-                            minHeight = AuraSpacing.MinTouchTarget,
-                        ),
-                    ) {
-                        val isVideo = meta.isVideoSong
-                        val songId = meta.id
-                        val audioDl = download
-                        val videoDl = videoCompanionDownload
-                        val isExporting = exportingSongIds.split(',').any { it.trim() == songId }
-                        val isExported = exportedSongIds.split(',').any { it.trim() == songId } ||
-                            exportedVideoIds.split(',').any { it.trim() == songId }
-                        val downloadDeferred = songId in pendingDownloadIds
-                        val downloadActive = !isPhoneTrack && !downloadsPaused && (
-                            audioDl?.state == Download.STATE_QUEUED ||
-                                audioDl?.state == Download.STATE_DOWNLOADING ||
-                                (isVideo && (
-                                    videoDl?.state == Download.STATE_QUEUED ||
-                                        videoDl?.state == Download.STATE_DOWNLOADING
-                                    ))
-                            )
-                        val downloadHeld = !isPhoneTrack && (
-                            downloadDeferred ||
-                                (downloadsPaused && (
-                                    (audioDl != null &&
-                                        audioDl.state != Download.STATE_COMPLETED &&
-                                        audioDl.state != Download.STATE_FAILED) ||
-                                        (isVideo && videoDl != null &&
-                                            videoDl.state != Download.STATE_COMPLETED &&
-                                            videoDl.state != Download.STATE_FAILED)
-                                    ))
-                            )
-                        val downloadBusy = downloadActive || downloadDeferred
-                        val downloadDone = isPhoneTrack ||
-                            audioDl?.state == Download.STATE_COMPLETED
-                        val liveAudioPct by remember(liveDownloadProgressState, songId) {
-                            derivedStateOf { liveDownloadProgressState.value[songId] }
-                        }
-                        val liveVideoPct by remember(liveDownloadProgressState, songId) {
-                            derivedStateOf { liveDownloadProgressState.value[videoDownloadMediaId(songId)] }
-                        }
-                        val downloadProgressFraction = run {
-                            val audioPct = liveAudioPct
-                                ?: audioDl?.percentDownloaded
-                                ?: -1f
-                            val videoPct = if (isVideo) {
-                                liveVideoPct
-                                    ?: videoDl?.percentDownloaded
-                                    ?: -1f
-                            } else {
-                                -1f
-                            }
-                            when {
-                                isVideo && audioPct >= 0f && videoPct >= 0f ->
-                                    ((audioPct + videoPct) / 2f / 100f).coerceIn(0f, 1f)
-                                audioPct >= 0f -> (audioPct / 100f).coerceIn(0f, 1f)
-                                isVideo && videoPct >= 0f -> (videoPct / 100f).coerceIn(0f, 1f)
-                                else -> null
-                            }
-                        }
-                        val exportProgressFraction = liveExportProgress[songId]
-                            ?.takeIf { it >= 0f }
-                            ?.let { (it / 100f).coerceIn(0f, 1f) }
-                        val isActivelyTransferring = downloadActive || isExporting
-                        val isDeferredOnly = downloadDeferred && !downloadActive
-                        val progressFraction = when {
-                            isExporting -> exportProgressFraction
-                            downloadActive -> downloadProgressFraction
-                            else -> null
-                        }
-                        val doneChrome = downloadDone || (isExported && !isActivelyTransferring && !isDeferredOnly)
-                        AuraIconButton(
-                            icon = AuraIcons.Download,
-                            contentDescription = stringResource(
-                                if (doneChrome) R.string.filter_downloaded else R.string.action_download,
-                            ),
-                            onClick = {
-                                ActionLog.tap(ActionId.PLR_DOWNLOAD)
-                                when {
-                                    isPhoneTrack -> Unit
-                                    isExporting -> Unit
-                                    // Row 505 (owner 2026-10-29: «toco el botón de descargar por error o por capricho en una
-                                    // canción ya descargada, que me avise»): a tap on a song that is downloading, held, or
-                                    // already downloaded (offline, MP3 or video) used to REMOVE the download on the spot,
-                                    // silently. It now opens the sheet, which says what exists and in which lists the song
-                                    // is, and removes only after a confirmation.
-                                    downloadBusy || downloadDone || downloadHeld || isExported ->
-                                        showDownloadOrExportDialog = true
-                                    !enableExportAsMp3 -> downloadDirectly()
-                                    else -> showDownloadOrExportDialog = true
-                                }
-                            },
-                            firstTap = true,
-                            size = quickAccessGlyph,
-                            tint = if (doneChrome) transportAccent
-                            else if (isDeferredOnly) AuraPalette.Teal.copy(alpha = 0.85f)
-                            else AuraPalette.OnGround.copy(alpha = 0.7f),
-                            modifier = Modifier.tvFocusable(isTvOrCar, CircleShape),
-                        )
-                        if (isActivelyTransferring) {
-                            // Ring hugs the glyph (~28 dp). MinTouchTarget (48 dp) is the hit box
-                            // on the parent, not the spinner — a 48 dp halo dwarfed the row.
-                            val downloadRing = quickAccessGlyph + 8.dp
-                            if (progressFraction != null) {
-                                CircularProgressIndicator(
-                                    progress = { progressFraction },
-                                    modifier = Modifier.size(downloadRing),
-                                    strokeWidth = 2.dp,
-                                    color = AuraPalette.Teal,
-                                    trackColor = AuraPalette.OnGround.copy(alpha = 0.18f),
-                                )
-                            } else {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(downloadRing),
-                                    strokeWidth = 2.dp,
-                                    color = AuraPalette.Teal,
-                                    trackColor = AuraPalette.OnGround.copy(alpha = 0.18f),
-                                )
-                            }
-                        }
-                    }
+                    downloadButton(meta, quickAccessGlyph, AuraPalette.OnGround.copy(alpha = 0.7f), true, Modifier)
                     AuraIconButton(
                         icon = AuraIcons.Search,
                         contentDescription = stringResource(R.string.search),
                         onClick = {
                             ActionLog.tap(ActionId.PLR_SEARCH)
-                            // Compact Spotlight-style panel (owner 2026-10-18); it grows with the results and stays above the keyboard.
-                            bottomSheetPageState.show(spotlight = true) {
-                                AuraPlayerQuickSearchContent(
-                                    navController = navController,
-                                    onDismiss = bottomSheetPageState::dismiss,
-                                    onBrowseAway = {
-                                        bottomSheetPageState.dismiss()
-                                        state.collapseAfterNavigate()
-                                    },
-                                    isListenTogetherGuest = isListenTogetherGuest,
-                                )
-                            }
+                            openQuickSearch()
                         },
                         firstTap = true,
                         size = quickAccessGlyph,
@@ -3358,16 +3389,83 @@ private fun AuraPlayerShape(
                 !meta.podcastVideoUrl.isNullOrEmpty()
         }
 
+        // «Reproduciendo desde»: in the bottom row, or without its label in the split pane's header (row 1998).
+        val newDesignFrom: @Composable (interactive: Boolean, labelled: Boolean) -> Unit = { interactive, labelled ->
+            val remote = remoteTarget
+            if (remote != null) {
+                // Row 537: «Sonando en <dispositivo>»; a tap brings the playback to this device, from the same second.
+                val continueHere: () -> Unit = {
+                    ActionLog.tap(ActionId.PLR_CONTINUE_HERE)
+                    RemotePlayback.continueHere()
+                }
+                AuraTechnicalText(
+                    text = stringResource(R.string.device_sync_remote_chip, remote.deviceName.ifBlank { "—" }).uppercase(),
+                    color = AuraPalette.Teal,
+                    modifier = if (interactive) Modifier.clickable(role = Role.Button, onClick = continueHere) else Modifier,
+                )
+            } else {
+                // The previous header's line, the same rules: a live session first, else the list the queue started
+                // from (a tap opens it), else the album or the queue's title.
+                val fromDoor = sourceRoute?.takeIf {
+                    PlayerPlaylistRoute.sourceDoorShown(listenTogetherRole != RoomRole.NONE, remoteActive, queueTitle)
+                }
+                val fromLine = when (listenTogetherRole) {
+                    RoomRole.HOST -> "ESCUCHA COMPARTIDA · ANFITRIÓN"
+                    RoomRole.GUEST -> "ESCUCHA COMPARTIDA"
+                    else -> (if (fromDoor != null) queueTitle else (mediaMetadata?.album?.title ?: queueTitle))
+                        ?.takeIf { it.isNotBlank() }
+                }
+                if (fromLine != null) {
+                    val openFrom: () -> Unit = {
+                        ActionLog.tap(ActionId.PLR_SOURCE_LIST)
+                        fromDoor?.let { navController.navigateOnce(it) }
+                        state.collapseAfterNavigate()
+                    }
+                    val inRoom = listenTogetherRole != RoomRole.NONE
+                    Column(
+                        modifier = if (fromDoor == null || !interactive) Modifier else Modifier
+                            .unstealableClick(openFrom)
+                            .clickable(role = Role.Button, onClick = openFrom),
+                    ) {
+                        if (labelled && !inRoom) {
+                            Text(
+                                text = stringResource(R.string.tv_playing_from),
+                                style = AuraType.RowSubtitle.copy(
+                                    fontSize = TidalPlayerMetrics.BottomTextSize,
+                                    lineHeight = TidalPlayerMetrics.BottomLineHeight,
+                                ),
+                                color = TidalPlayerMetrics.MutedInk,
+                                maxLines = 1,
+                                overflow = AuraDefaultOverflow,
+                            )
+                        }
+                        Text(
+                            text = fromLine,
+                            style = AuraType.RowSubtitle.copy(
+                                fontSize = TidalPlayerMetrics.BottomTextSize,
+                                lineHeight = TidalPlayerMetrics.BottomLineHeight,
+                            ),
+                            color = if (inRoom) AuraPalette.Violet else AuraPalette.OnGround,
+                            maxLines = 1,
+                            overflow = AuraDefaultOverflow,
+                        )
+                    }
+                }
+            }
+        }
+
         // Cabecera, TIDAL's (owner 2026-12-09, measured: [TidalPlayerMetrics]): the artists' round photos on the left (they open
         // the artist, as the artist line does), «Canción | Vídeo» in the middle when the song has its video, and the output
-        // picker in its circle at the right edge (Cast is in the ⋯ menu).
+        // picker in its circle at the right edge (Cast is in the ⋯ menu). Row 1998: in the split pane the photos' and the pill's place
+        // is the full-view and minimize buttons and what is playing from (the artist line and the chips row open the artists, and
+        // «Vídeo / Música» is a chip there).
         val newDesignHeader: @Composable (Modifier) -> Unit = { headerModifier ->
             androidx.compose.foundation.layout.BoxWithConstraints(modifier = headerModifier) {
             val headerMeta = mediaMetadata
             val headerArtists = headerMeta?.artists.orEmpty().count { it.name.isNotBlank() }
             // The pill only while the song offers its video (the ⋯ row's rule). On a narrow header the stack folds to one photo
             // and «+N» so that at least the pill's icons fit between it and the speaker (owner review 2026-12-09: nothing overlaps).
-            val pillShown = headerMeta != null && !showInlineLyrics && newDesignOffersVideo(headerMeta)
+            val pillShown = headerMeta != null && !showInlineLyrics && newDesignOffersVideo(headerMeta) && !inSplitPane
             val stackPhotos = artistStackPhotos(maxWidth, headerArtists, pillShown)
             // Owner 2026-12-09: with the artists fanned out only they are seen; the pill and the speaker fade out under the fan
             // and back once it folds (one short fade, read in the layer, nothing per frame at rest).
@@ -3386,6 +3484,9 @@ private fun AuraPlayerShape(
                         size = 22.dp,
                         tint = AuraPalette.OnGround.copy(alpha = 0.6f),
                     )
+                } else if (inSplitPane) {
+                    playerPaneButtons()
+                    Box(Modifier.weight(1f).padding(horizontal = 6.dp), contentAlignment = Alignment.Center) { newDesignFrom(true, false) }
                 } else if (meta != null && named.isNotEmpty()) {
                     // One photo opens the artist; several stack (two and «+N») and fan out, and each photo opens its artist.
                     // The library's photo, else one artist-page read per artist per run (cached) — never per frame.
@@ -3401,7 +3502,7 @@ private fun AuraPlayerShape(
                         onExpandedChange = { artistsOpen = it },
                     )
                 }
-                Spacer(Modifier.weight(1f))
+                if (showInlineLyrics || !inSplitPane) Spacer(Modifier.weight(1f))
                 if (showInlineLyrics) {
                     // The previous header's lyrics controls: full screen and the lyrics menu.
                     AuraIconButton(
@@ -3516,6 +3617,8 @@ private fun AuraPlayerShape(
             val meta = mediaMetadata ?: return@extras AuraPlayerMenuExtras(emptyList(), emptyList(), playsHere = !isCasting)
             val offersVideo = newDesignOffersVideo(meta)
             val playback = mutableListOf<AuraPlayerMenuRow>()
+            // Row 1998: in the split pane the chips row and the bottom row show these actions already (row 1152: nothing repeated).
+            val paneChips = inSplitPane && meta.artists.any { it.name.isNotBlank() }
             // Row 1152 (owner 2026-12-13): no row for what the player shows — «Letra» only while the cover's own is not drawn (the
             // video card, a cover too small for it) and the lyrics are closed (their header closes them); «Vídeo / Música» only
             // while the header's «Canción | Vídeo» is not drawn.
@@ -3523,7 +3626,7 @@ private fun AuraPlayerShape(
                 ActionLog.tap(ActionId.QBAR_LYRICS)
                 showInlineLyrics = !showInlineLyrics
             }
-            if (offersVideo && !newDesignPillDrawn) {
+            if (offersVideo && !newDesignPillDrawn && !paneChips) {
                 playback += AuraPlayerMenuRow(
                     icon = if (videoMode) AuraIcons.Music else AuraIcons.Video,
                     label = stringResource(if (videoMode) R.string.music else R.string.video),
@@ -3538,19 +3641,9 @@ private fun AuraPlayerShape(
                 // Owner 2026-12-09: Cast left the header for this row; the same picker as the button (it logs CAST_BUTTON).
                 playback += AuraPlayerMenuRow(AuraIcons.Cast, stringResource(R.string.google_cast), active = castingReal, onClick = openCastPicker)
             }
-            playback += AuraPlayerMenuRow(AuraIcons.Search, stringResource(R.string.search), more = true) {
+            if (!inSplitPane) playback += AuraPlayerMenuRow(AuraIcons.Search, stringResource(R.string.search), more = true) {
                 ActionLog.tap(ActionId.PLR_SEARCH)
-                bottomSheetPageState.show(spotlight = true) {
-                    AuraPlayerQuickSearchContent(
-                        navController = navController,
-                        onDismiss = bottomSheetPageState::dismiss,
-                        onBrowseAway = {
-                            bottomSheetPageState.dismiss()
-                            state.collapseAfterNavigate()
-                        },
-                        isListenTogetherGuest = isListenTogetherGuest,
-                    )
-                }
+                openQuickSearch()
             }
             if (showCommentButton) {
                 playback += AuraPlayerMenuRow(ImageVector.vectorResource(R.drawable.chat_msg), stringResource(R.string.comments), more = true) {
@@ -3558,21 +3651,22 @@ private fun AuraPlayerShape(
                     showNewDesignComments = true
                 }
             }
-            if (widePlayerMode != null) {
-                // Owner 2026-10-15: the split pane / full-screen flip (the previous header's top-left button).
+            if (widePlayerMode != null && (!inSplitPane || showInlineLyrics)) {
+                // Owner 2026-10-15: the split pane / full-screen flip (the previous header's top-left button; row 1998: the pane's
+                // header has it, except while the lyrics take that place).
                 playback += AuraPlayerMenuRow(
                     icon = if (widePlayerMode.split) AuraIcons.FullView else AuraIcons.SplitView,
                     label = stringResource(if (widePlayerMode.split) R.string.cd_player_full_view else R.string.cd_player_split_view),
                     more = true,
                 ) { widePlayerMode.onToggle() }
             }
-            // The chevron's minimize. This design is never the split pane (newDesignPortrait), so the split-aware collapse
-            // always minimizes here, and SplitPlayerNavigationGuardTest keeps the chevron as the one plain collapse.
-            playback += AuraPlayerMenuRow(AuraIcons.ChevronDown, stringResource(R.string.cd_minimize_player), more = true) { state.collapseAfterNavigate() }
+            // The chevron's minimize. The split-aware collapse never minimizes the split pane (row 390), whose header has the chevron,
+            // so the row is not offered there; SplitPlayerNavigationGuardTest keeps the chevron as the one plain collapse.
+            if (!inSplitPane) playback += AuraPlayerMenuRow(AuraIcons.ChevronDown, stringResource(R.string.cd_minimize_player), more = true) { state.collapseAfterNavigate() }
 
             val song = mutableListOf<AuraPlayerMenuRow>()
             val mixSource = smartMixSource
-            if (mixSource != null && mixSource.isPending(meta) && !isListenTogetherGuest) {
+            if (mixSource != null && mixSource.isPending(meta) && !isListenTogetherGuest && !paneChips) {
                 // «Mezcla inteligente» (the chip that opened the previous design's row under the title).
                 if (mixSource.canAdd) {
                     song += AuraPlayerMenuRow(AuraIcons.Plus, stringResource(R.string.smart_mix_add, mixSource.name), atHand = true) {
@@ -3599,7 +3693,7 @@ private fun AuraPlayerShape(
             // The download button's own rules (the quick row's, row 505): a song that is downloading, held, downloaded or
             // exported opens the sheet that says so; otherwise «Exportar como MP3» off downloads straight away.
             val phoneTrack = (meta.id.isLocalMediaId() || currentSong?.song?.isLocal == true) && !meta.id.isCloudMediaId()
-            if (!phoneTrack) {
+            if (!phoneTrack && !inSplitPane) {
                 val audioDl = download
                 val videoDl = videoCompanionDownload
                 val isVideo = meta.isVideoSong
@@ -3685,7 +3779,7 @@ private fun AuraPlayerShape(
             // «Ir a la lista» while the song is in one of YOUR playlists (owner 2026-11-22): one opens it, several ask which.
             val songPlaylists by remember(meta.id) { database.playlistsContainingSong(meta.id) }
                 .collectAsState(initial = emptyList())
-            when (val door = PlayerPlaylistRoute.door(songPlaylists)) {
+            if (!paneChips) when (val door = PlayerPlaylistRoute.door(songPlaylists)) {
                 PlayerPlaylistRoute.Door.None -> Unit
                 is PlayerPlaylistRoute.Door.Open -> song += AuraPlayerMenuRow(AuraIcons.Library, stringResource(R.string.go_to_playlist)) {
                     ActionLog.tap(ActionId.PLR_GO_PLAYLIST)
@@ -3747,73 +3841,34 @@ private fun AuraPlayerShape(
                     firstTap = true,
                     modifier = Modifier.size(TidalPlayerMetrics.Circle).background(tidalCircleFill, CircleShape),
                 )
-                Column(
+                if (inSplitPane) {
+                    // Row 1998: the pane's header names the list, so this row keeps the previous one's download and search at hand.
+                    Spacer(Modifier.weight(1f))
+                    mediaMetadata?.let {
+                        downloadButton(
+                            it, 23.dp, AuraPalette.OnGround, interactive,
+                            Modifier.size(TidalPlayerMetrics.Circle).background(tidalCircleFill, CircleShape),
+                        )
+                        Spacer(Modifier.weight(1f))
+                    }
+                    AuraIconButton(
+                        icon = AuraIcons.Search,
+                        contentDescription = stringResource(R.string.search),
+                        onClick = { ActionLog.tap(ActionId.PLR_SEARCH); openQuickSearch() },
+                        size = 23.dp,
+                        tint = AuraPalette.OnGround,
+                        interactive = interactive,
+                        firstTap = true,
+                        modifier = Modifier.size(TidalPlayerMetrics.Circle).background(tidalCircleFill, CircleShape),
+                    )
+                    Spacer(Modifier.weight(1f))
+                } else Column(
                     verticalArrangement = Arrangement.Center,
                     modifier = Modifier
                         .weight(1f)
                         .padding(start = TidalPlayerMetrics.BottomTextStart, end = TidalPlayerMetrics.BottomTextStart),
                 ) {
-                    val remote = remoteTarget
-                    if (remote != null) {
-                        // Row 537: «Sonando en <dispositivo>»; a tap brings the playback to this device, from the same second.
-                        val continueHere: () -> Unit = {
-                            ActionLog.tap(ActionId.PLR_CONTINUE_HERE)
-                            RemotePlayback.continueHere()
-                        }
-                        AuraTechnicalText(
-                            text = stringResource(R.string.device_sync_remote_chip, remote.deviceName.ifBlank { "—" }).uppercase(),
-                            color = AuraPalette.Teal,
-                            modifier = if (interactive) Modifier.clickable(role = Role.Button, onClick = continueHere) else Modifier,
-                        )
-                    } else {
-                        // The previous header's line, the same rules: a live session first, else the list the queue started
-                        // from (a tap opens it), else the album or the queue's title.
-                        val fromDoor = sourceRoute?.takeIf {
-                            PlayerPlaylistRoute.sourceDoorShown(listenTogetherRole != RoomRole.NONE, remoteActive, queueTitle)
-                        }
-                        val fromLine = when (listenTogetherRole) {
-                            RoomRole.HOST -> "ESCUCHA COMPARTIDA · ANFITRIÓN"
-                            RoomRole.GUEST -> "ESCUCHA COMPARTIDA"
-                            else -> (if (fromDoor != null) queueTitle else (mediaMetadata?.album?.title ?: queueTitle))
-                                ?.takeIf { it.isNotBlank() }
-                        }
-                        if (fromLine != null) {
-                            val openFrom: () -> Unit = {
-                                ActionLog.tap(ActionId.PLR_SOURCE_LIST)
-                                fromDoor?.let { navController.navigateOnce(it) }
-                                state.collapseAfterNavigate()
-                            }
-                            val inRoom = listenTogetherRole != RoomRole.NONE
-                            Column(
-                                modifier = if (fromDoor == null || !interactive) Modifier else Modifier
-                                    .unstealableClick(openFrom)
-                                    .clickable(role = Role.Button, onClick = openFrom),
-                            ) {
-                                if (!inRoom) {
-                                    Text(
-                                        text = stringResource(R.string.tv_playing_from),
-                                        style = AuraType.RowSubtitle.copy(
-                                            fontSize = TidalPlayerMetrics.BottomTextSize,
-                                            lineHeight = TidalPlayerMetrics.BottomLineHeight,
-                                        ),
-                                        color = TidalPlayerMetrics.MutedInk,
-                                        maxLines = 1,
-                                        overflow = AuraDefaultOverflow,
-                                    )
-                                }
-                                Text(
-                                    text = fromLine,
-                                    style = AuraType.RowSubtitle.copy(
-                                        fontSize = TidalPlayerMetrics.BottomTextSize,
-                                        lineHeight = TidalPlayerMetrics.BottomLineHeight,
-                                    ),
-                                    color = if (inRoom) AuraPalette.Violet else AuraPalette.OnGround,
-                                    maxLines = 1,
-                                    overflow = AuraDefaultOverflow,
-                                )
-                            }
-                        }
-                    }
+                    newDesignFrom(interactive, true)
                 }
                 val meta = mediaMetadata
                 // Row 893: a cloud song has no link to share; owner 2026-12-21: it shares its FILE instead (CloudShare).
@@ -3849,7 +3904,7 @@ private fun AuraPlayerShape(
                         firstTap = true,
                         modifier = Modifier.size(TidalPlayerMetrics.Circle).background(tidalCircleFill, CircleShape),
                     )
-                    Spacer(Modifier.width(TidalPlayerMetrics.CircleGap))
+                    Spacer(if (inSplitPane) Modifier.weight(1f) else Modifier.width(TidalPlayerMetrics.CircleGap))
                 }
                 AuraIconButton(
                     icon = AuraIcons.More,
@@ -4156,8 +4211,16 @@ private fun AuraPlayerShape(
                             transportHeight = if (denseControls) 56.dp else 64.dp,
                             titleRowHeight = with(tidalDensity) {
                                 AuraType.NewDesignPlayerTitle.lineHeight.toDp() + TIDAL_TITLE_TO_ARTIST +
-                                    AuraType.NewDesignPlayerArtist.lineHeight.toDp()
+                                    AuraType.NewDesignPlayerArtist.lineHeight.toDp() +
+                                    // Row 1998: the split pane's chips row under the artist (AuraChip: 26 dp around its line).
+                                    if (inSplitPane && mediaMetadata?.artists.orEmpty().any { it.name.isNotBlank() }) {
+                                        maxOf(AuraSpacing.MinTouchTarget, AuraType.Chip.lineHeight.toDp() + 26.dp)
+                                    } else 0.dp
                             },
+                            // Row 1998: the pane is a phone's width but shorter: the cover starts right under the header there.
+                            maxCoverTop = if (inSplitPane) {
+                                statusBar + TidalPlayerMetrics.HeaderTop + TidalPlayerMetrics.Circle + TIDAL_COVER_SHADOW_ROOM
+                            } else Dp.Infinity,
                             timesLineHeight = with(tidalDensity) { AuraType.NewDesignTimecode.lineHeight.toDp() },
                         )
                     } else null
@@ -5591,10 +5654,12 @@ internal fun auraTidalPlayerLayout(
     titleRowHeight: Dp = TIDAL_TITLE_ROW_HEIGHT,
     /** The time labels' line as the user's font scale draws it ([TIDAL_TIMES_HEIGHT] at 1.0; never less). */
     timesLineHeight: Dp = TIDAL_TIMES_HEIGHT,
+    /** The lowest the cover may start (row 1998, the split pane); TIDAL's place unless it is higher. */
+    maxCoverTop: Dp = Dp.Infinity,
 ): AuraTidalPlayerLayout {
     val titleRow = maxOf(TIDAL_TITLE_ROW_HEIGHT, titleRowHeight)
     val timesHeight = maxOf(TIDAL_TIMES_HEIGHT, timesLineHeight)
-    val coverTop = windowHeight * TIDAL_COVER_TOP
+    val coverTop = minOf(windowHeight * TIDAL_COVER_TOP, maxCoverTop)
     val titleTopIdeal = windowHeight * TIDAL_TITLE_CAP_TOP - TIDAL_TITLE_CAP_INSET
     val sliderTop = windowHeight * TIDAL_TRACK_CENTRE - TIDAL_SLIDER_HEIGHT / 2
     val timesTop = windowHeight * TIDAL_TIMES_CENTRE - TIDAL_TIMES_DIGIT_CENTRE

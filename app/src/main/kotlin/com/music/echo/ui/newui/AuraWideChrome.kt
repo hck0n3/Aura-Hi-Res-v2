@@ -1,13 +1,24 @@
 package iad1tya.echo.music.ui.newui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
@@ -20,10 +31,25 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
+import iad1tya.echo.music.R
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * # Pantalla ancha de Aura — plegable abierto, tableta
@@ -39,7 +65,7 @@ import androidx.compose.ui.unit.dp
  *    minirreproductor a su derecha, en la misma fila.
  *  · **Reproductor dividido** (por defecto): al expandir el minirreproductor el reproductor ocupa el panel
  *    DERECHO ([auraWidePlayerPaneWidth]) y la pantalla en la que estabas se queda a la izquierda, con su barra de
- *    navegación. El botón de arriba a la izquierda ([AuraWidePlayerMode.onToggle]) lo pasa a pantalla completa y
+ *    navegación; entre las dos, una barrita que se arrastra ([AuraSplitDivider]). El botón de arriba a la izquierda ([AuraWidePlayerMode.onToggle]) lo pasa a pantalla completa y
  *    de vuelta; la elección se recuerda (`AuraWidePlayerSplitKey`).
  *
  * Se quitó el riel lateral y el panel «sonando ahora» de la primera versión de esta ronda: eran la respuesta
@@ -67,6 +93,8 @@ class AuraWidePlayerMode(
      */
     val cardTopInset: Dp = 0.dp,
     val cardBottomInset: Dp = 0.dp,
+    /** Row 1998: the open player's own width when [split] (the mini player's row may be wider, [auraWideMiniPaneWidth]). */
+    val paneWidth: Dp = Dp.Unspecified,
 )
 
 val LocalAuraWidePlayerMode = staticCompositionLocalOf<AuraWidePlayerMode?> { null }
@@ -81,23 +109,111 @@ val LocalAuraMiniStartInset = staticCompositionLocalOf { 0.dp }
 val AuraWideBarMargin: Dp = 8.dp
 
 /**
- * Ancho del panel derecho del reproductor (y de la fila del minirreproductor) en una ventana de [windowWidth].
- * ~46 % del ancho, entre 340 y 520 dp: en un plegable abierto (~725 dp) es del tamaño de un móvil, en una tableta
- * no crece sin límite. Pura, para test.
+ * Ancho de la fila del minirreproductor en una ventana de [windowWidth]: ~46 % del ancho, entre 340 y 520 dp, para que el
+ * título quepa junto a sus botones. Pura, para test.
  */
-fun auraWidePlayerPaneWidth(windowWidth: Dp): Dp = (windowWidth * 0.46f).coerceIn(340.dp, 520.dp)
+fun auraWideMiniPaneWidth(windowWidth: Dp): Dp = (windowWidth * 0.46f).coerceIn(340.dp, 520.dp)
+
+/**
+ * Row 1998 (owner 2026-12-22, unfolded Fold, option «B · La página manda»): how narrow and how wide the open player's pane may be
+ * dragged in a window [windowWidth] wide; the page keeps at least 360 dp. Pure, for test.
+ */
+fun auraWidePlayerPaneRange(windowWidth: Dp): ClosedRange<Dp> =
+    300.dp..maxOf(300.dp, minOf(windowWidth - 360.dp, 620.dp))
+
+/**
+ * Row 1998: the open player's pane: 38 % of the window (300 to 410 dp) so the page keeps 62 %, or the share [fraction] the user
+ * left the divider at (0 = never moved). It was 46 % (340 to 520 dp), which left the page of an unfolded Fold narrower than its
+ * outer screen's content. Pure, for test.
+ */
+fun auraWidePlayerPaneWidth(windowWidth: Dp, fraction: Float = 0f): Dp {
+    if (fraction <= 0f || fraction.isNaN()) return (windowWidth * 0.38f).coerceIn(300.dp, 410.dp)
+    val range = auraWidePlayerPaneRange(windowWidth)
+    return (windowWidth * fraction).coerceIn(range.start, range.endInclusive)
+}
 
 /**
  * Ancho de la cápsula de navegación. Con música comparte fila con el minirreproductor: lo que sobra a la
- * izquierda del panel. Sin música: ~78 % de la ventana, con tope. Pura, para test.
+ * izquierda de su fila ([paneWidth]). Sin música: ~78 % de la ventana, con tope. Pura, para test.
  */
-fun auraWideNavWidth(windowWidth: Dp, playerVisible: Boolean): Dp =
+fun auraWideNavWidth(windowWidth: Dp, playerVisible: Boolean, paneWidth: Dp = auraWideMiniPaneWidth(windowWidth)): Dp =
     if (playerVisible) {
-        (windowWidth - auraWidePlayerPaneWidth(windowWidth) - AuraFloatingInset * 2 - AuraWideNavGap)
+        (windowWidth - paneWidth - AuraFloatingInset * 2 - AuraWideNavGap)
             .coerceAtLeast(240.dp)
     } else {
         (windowWidth * 0.78f).coerceAtMost(720.dp)
     }
+
+/** Row 1998: the split sheet's width, read while measuring: it changes once per flip without recomposing the shell. */
+fun Modifier.auraPaneHostWidth(width: () -> Dp): Modifier = layout { measurable, constraints ->
+    val w = width().roundToPx().coerceIn(0, constraints.maxWidth)
+    val placeable = measurable.measure(constraints.copy(minWidth = w, maxWidth = w))
+    layout(w, placeable.height) { placeable.place(0, 0) }
+}
+
+/** Row 1998: past this progress of the sheet the mini pill has faded out ([BottomSheetVisuals.miniAlpha]) and only the pane is left. */
+const val AURA_MINI_PANE_GONE_PROGRESS = 0.24f
+
+/**
+ * Row 1998: the white bar between the page and the open player. Dragging it moves only the bar; on release [onPaneWidth] gets the
+ * new width once (one relayout, nothing per frame). A double tap asks for the default share ([onReset]). TalkBack adjusts it as a
+ * slider. The caller aligns it to the centre of the window's end edge; [shown] (0..1) is read while drawing.
+ */
+@Composable
+fun AuraSplitDivider(
+    windowWidth: Dp,
+    paneWidth: Dp,
+    shown: () -> Float,
+    onPaneWidth: (Dp) -> Unit,
+    onReset: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val range = auraWidePlayerPaneRange(windowWidth)
+    if (range.endInclusive - range.start < 1.dp) return
+    // The pane is at the END edge: dragging toward it narrows the player.
+    val towardEnd = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
+    // How far the bar is from the boundary, in px toward the end edge; back to 0 when the pane takes its new width.
+    var moved by remember(paneWidth, windowWidth) { mutableFloatStateOf(0f) }
+    val setPane by rememberUpdatedState(onPaneWidth)
+    val reset by rememberUpdatedState(onReset)
+    val label = stringResource(R.string.cd_player_split_divider)
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .padding(end = paneWidth - AuraSplitDividerTouchWidth / 2)
+            .offset { IntOffset(moved.roundToInt(), 0) }
+            .size(AuraSplitDividerTouchWidth, AuraSplitDividerTouchHeight)
+            .pointerInput(paneWidth, windowWidth, towardEnd) {
+                fun settle() {
+                    val target = (paneWidth - moved.toDp()).coerceIn(range.start, range.endInclusive)
+                    if (abs((target - paneWidth).value) < 1f) moved = 0f else setPane(target)
+                }
+                detectHorizontalDragGestures(onDragEnd = { settle() }, onDragCancel = { moved = 0f }) { change, amount ->
+                    change.consume()
+                    moved = (moved + amount * towardEnd).coerceIn(
+                        (paneWidth - range.endInclusive).toPx(),
+                        (paneWidth - range.start).toPx(),
+                    )
+                }
+            }
+            .pointerInput(Unit) { detectTapGestures(onDoubleTap = { reset() }) }
+            .semantics {
+                contentDescription = label
+                progressBarRangeInfo = ProgressBarRangeInfo(paneWidth.value, range.start.value..range.endInclusive.value)
+                setProgress { setPane(it.dp.coerceIn(range.start, range.endInclusive)); true }
+            },
+    ) {
+        Box(
+            Modifier
+                .size(5.dp, 52.dp)
+                .graphicsLayer { alpha = 0.85f * shown() }
+                .background(Color.White, CircleShape),
+        )
+    }
+}
+
+private val AuraSplitDividerTouchWidth = 28.dp
+private val AuraSplitDividerTouchHeight = 88.dp
 
 /** Hueco entre la cápsula y el minirreproductor. */
 val AuraWideNavGap: Dp = 10.dp

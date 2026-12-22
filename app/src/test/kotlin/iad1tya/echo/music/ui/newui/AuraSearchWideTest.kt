@@ -73,6 +73,12 @@ class AuraSearchWideTest {
         assertEquals(3, auraExploreColumns(750.dp, wide = true))
         assertEquals(5, auraExploreColumns(1100.dp, wide = true))
         assertEquals(5, auraExploreColumns(2000.dp, wide = true))
+        // Row 1998: under the sizing rule the page beside the split player has three, an unfolded Fold four, and the tiles are lower.
+        assertEquals(3, auraExploreColumns(516.dp, wide = false, sizingPaneDp = 516f))
+        assertEquals(4, auraExploreColumns(832.dp, wide = true, sizingPaneDp = 832f))
+        assertEquals("a long word at a large font", 2, auraExploreColumns(450.dp, wide = false, sizingPaneDp = 450f, fontScale = 1.6f))
+        assertEquals(60.dp, auraExploreTileHeight(dial = false, wide = true, sizingPaneDp = 832f))
+        assertEquals("TV and the previous design", 84.dp, auraExploreTileHeight(dial = false, wide = true))
     }
 
     @Test
@@ -137,6 +143,7 @@ class AuraSearchWideTest {
         assertTrue(album.contains("AuraShapes.Artwork, 1f"))
         // the search gives every one of them a bigger cover than the 54 dp phone row, videos keeping their frame
         assertTrue(auraSearchRowCoverWidth(AuraContentKind.Song) > 54.dp)
+        assertTrue("row 1998: not «gigante»", auraSearchRowCoverWidth(AuraContentKind.Song) <= 60.dp)
         assertTrue(auraSearchRowCoverWidth(AuraContentKind.Video) > auraSearchRowCoverWidth(AuraContentKind.Song))
         assertEquals(auraSearchRowCoverWidth(AuraContentKind.Album), auraSearchRowCoverWidth(AuraContentKind.Artist))
     }

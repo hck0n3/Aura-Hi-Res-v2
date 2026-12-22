@@ -61,6 +61,20 @@ class AuraNewDesignTidalGeometryTest {
     }
 
     @Test
+    fun `row 1998 - in the split pane of an unfolded Fold the cover fills the pane and the chips row fits above the timeline`() {
+        // 316 × 750 dp pane, ~89 dp docked row; title block 51 dp + the 48 dp chips row; status bar 28 dp.
+        val l = auraTidalPlayerLayout(
+            316.dp, 750.dp, 661.dp, coverRoom = 20.dp, transportHeight = 64.dp, titleRowHeight = 99.dp, maxCoverTop = 106.dp,
+        )
+        near(86f, l.slotTop)
+        near(268f + 40f, l.slotHeight)
+        assertTrue(l.coverToTitle >= 0.dp && l.titleToSlider >= 4.dp && l.timesToTransport >= 4.dp)
+        val stackBottom = l.slotTop + l.slotHeight + l.coverToTitle + 99.dp + l.titleToSlider + 48.dp +
+            l.timesHeight + l.timesToTransport + 64.dp + 6.dp
+        assertTrue("the stack ends at $stackBottom", stackBottom.value <= 661.5f)
+    }
+
+    @Test
     fun `the times read like Tidal's`() {
         assertEquals("00:08", auraTidalTime(8_000))
         assertEquals("05:06", auraTidalTime(306_000))

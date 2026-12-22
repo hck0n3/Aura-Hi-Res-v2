@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -37,6 +39,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
@@ -112,9 +115,13 @@ fun BottomSheet(
     // expanded rest, so it costs nothing while the sheet sits still. null (the default): nothing, as before. The new design's
     // phone player flies the mini's cover into its artwork in it ([iad1tya.echo.music.ui.newui.AuraMiniCoverFlight]).
     overlay: (@Composable BoxScope.() -> Unit)? = null,
+    // Row 1998: the background's and the content's own width at the sheet's end edge while the docked strip needs a wider sheet (the
+    // split player: its mini row is wider than its pane), so neither is measured again when the sheet narrows. Unspecified: all of it.
+    contentWidth: Dp = Dp.Unspecified,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val density = LocalDensity.current
+    val contentSlot = if (contentWidth == Dp.Unspecified) Modifier else Modifier.wrapContentWidth(Alignment.End).width(contentWidth)
     // Row 1068: whether the touch now under way went down on the pill while it slid to its fold rest (read by the handlers only).
     var downOnSlidingPill by remember { mutableStateOf(false) }
     
@@ -130,7 +137,8 @@ fun BottomSheet(
                     // in composition, so the flip does not recompose this tree once per frame.
                     alpha = BottomSheetVisuals.backgroundAlpha(state.progress)
                 }
-                .fillMaxSize(),
+                .fillMaxSize()
+                .then(contentSlot),
             content = background
         )
     }
@@ -215,6 +223,7 @@ fun BottomSheet(
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()
+                    .then(contentSlot)
                     .graphicsLayer {
                         alpha = BottomSheetVisuals.contentAlpha(state.progress)
                     },

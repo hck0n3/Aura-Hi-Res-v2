@@ -42,10 +42,10 @@ class AuraNewDesignPlayerGuardTest {
     }
 
     @Test
-    fun `the new player is the phone's portrait shape only, and it stays with the lyrics open`() {
+    fun `the new player is the phone's portrait shape and the split pane, and it stays with the lyrics open`() {
         val player = main("ui/newui/AuraPlayer.kt")
-        // Never on a wide window: there the wide shape turns off while a video shows, and the design must not flip with it.
-        assertTrue(player.contains("val newDesignPortrait = newDesignOn && !isTvOrCar && !isWideLayout && !useWideShape && !inSplitPane && !immersiveVideo &&\n        immersiveCanvasArtwork == null"))
+        // Row 1998 (owner 2026-12-22, «B · La página manda»): also the pane beside a page. Never on a wide window: there the wide shape turns off while a video shows, and the design must not flip with it.
+        assertTrue(player.contains("val newDesignPortrait = newDesignOn && !isTvOrCar && !isWideLayout && !useWideShape && !immersiveVideo &&\n        immersiveCanvasArtwork == null"))
         assertTrue(player.contains("val newDesignPlayer = newDesignPortrait && !isFullScreen"))
         // With the lyrics open the new header carries their controls: close, full screen and the lyrics menu (one body for
         // both headers); the menu's «Letra» opens and closes them.
@@ -161,10 +161,13 @@ class AuraNewDesignPlayerGuardTest {
         val bar = player.substringAfter("val newDesignBar: @Composable (Boolean, () -> Unit) -> Unit = { interactive, openQueue ->")
             .substringBefore("// ── LA DISPOSICIÓN")
         // The strip sits invisible over the expanded queue: none of its buttons may answer then.
-        assertEquals(3, Regex("interactive = interactive,").findAll(bar).count())
-        assertTrue(bar.contains("PlayerPlaylistRoute.sourceDoorShown(listenTogetherRole != RoomRole.NONE, remoteActive, queueTitle)"))
-        assertTrue(bar.contains("RemotePlayback.continueHere()"))
-        assertTrue(bar.contains("R.string.tv_playing_from"))
+        assertEquals("queue, search (split pane), share, more", 4, Regex("interactive = interactive,").findAll(bar).count())
+        assertTrue("the split pane's download", bar.contains("it, 23.dp, AuraPalette.OnGround, interactive,"))
+        assertTrue(bar.contains("newDesignFrom(interactive, true)"))
+        val from = player.substringAfter("val newDesignFrom: @Composable (interactive: Boolean, labelled: Boolean) -> Unit =").substringBefore("val newDesignHeader")
+        assertTrue(from.contains("PlayerPlaylistRoute.sourceDoorShown(listenTogetherRole != RoomRole.NONE, remoteActive, queueTitle)"))
+        assertTrue(from.contains("RemotePlayback.continueHere()"))
+        assertTrue(from.contains("R.string.tv_playing_from"))
         assertTrue("row 893", bar.contains("!meta.id.isCloudMediaId()"))
         val header = player.substringAfter("val newDesignHeader: @Composable (Modifier) -> Unit = { headerModifier ->")
             .substringBefore("val newDesignMenuExtras")
@@ -248,7 +251,9 @@ class AuraNewDesignPlayerGuardTest {
         // 4. The translucent circles: queue, share, ⋯ and speaker. Row 1035 (owner 2026-12-09, «el botón de transmitir a la TV
         // quítalo del reproductor, que quede en el menú de los tres puntos»): the pinned Cast is drawn only when the new design
         // is not (previous design, TV, wide, video), with its shadow and corner as before.
-        assertEquals(3, Regex(Regex.escape("modifier = Modifier.size(TidalPlayerMetrics.Circle).background(tidalCircleFill, CircleShape),")).findAll(bar).count())
+        // Row 1998: and, in the split pane, download and search between them.
+        assertEquals(4, Regex(Regex.escape("modifier = Modifier.size(TidalPlayerMetrics.Circle).background(tidalCircleFill, CircleShape),")).findAll(bar).count())
+        assertTrue(bar.contains("                            Modifier.size(TidalPlayerMetrics.Circle).background(tidalCircleFill, CircleShape),\n"))
         assertTrue(header.contains(".background(tidalCircleFill, CircleShape)"))
         assertTrue(player.contains("if (!newDesignPlayer &&\n            !LocalIsInPipMode.current &&"))
         assertTrue(player.contains(".offset(y = (-8).dp)\n                    .padding(start = 0.dp, end = 0.dp, top = 0.dp, bottom = 0.dp)"))
@@ -418,7 +423,7 @@ class AuraNewDesignPlayerGuardTest {
         // «Letra» and «Vídeo / Música» only while the player does not draw its own: the cover's «Letra» (not on the video card,
         // nor on a cover too small for it; the open lyrics close from the header) and the header's «Canción | Vídeo».
         assertTrue(extras.contains("if (!newDesignCoverButtonsDrawn && !showInlineLyrics) playback += AuraPlayerMenuRow(AuraIcons.Lyrics,"))
-        assertTrue(extras.contains("if (offersVideo && !newDesignPillDrawn) {"))
+        assertTrue(extras.contains("if (offersVideo && !newDesignPillDrawn && !paneChips) {"))
         assertTrue(player.contains("onDrawn = { newDesignCoverButtonsDrawn = it },"))
         assertTrue(player.contains("onDrawn = { newDesignPillDrawn = it },"))
         val corners = parts.substringAfter("internal fun AuraCoverCornerButtons(").substringBefore("private fun CoverCornerButton(")
@@ -451,4 +456,28 @@ class AuraNewDesignPlayerGuardTest {
         assertTrue(main("utils/ActionId.kt").contains("PMENU_MORE_OPTIONS(\"UI.PMENU.MORE_OPTIONS\"),"))
     }
 
+
+    @Test
+    fun `row 1998 - the split pane keeps on screen what its previous player had, and its menu repeats none of it`() {
+        val player = main("ui/newui/AuraPlayer.kt")
+        val header = player.substringAfter("val newDesignHeader: @Composable (Modifier) -> Unit = { headerModifier ->")
+            .substringBefore("val newDesignMenuExtras")
+        assertTrue("full view and minimize", header.contains("} else if (inSplitPane) {\n                    playerPaneButtons()"))
+        assertTrue("what is playing from", header.contains("newDesignFrom(true, false)"))
+        assertTrue("one body for both headers", player.contains("modifier = headerModifier,\n            ) {\n                playerPaneButtons()"))
+        assertTrue("the chips row", player.contains("if (hasArtists && (!newDesignPlayer || inSplitPane)) {"))
+        val chips = player.substringAfter("if (hasArtists && (!newDesignPlayer || inSplitPane)) {").substringBefore("// ── Vídeo / crossfade chips")
+        assertTrue(chips.contains("AuraSleepTimerChip(visible = state.isExpanded)"))
+        assertTrue(chips.contains("text = stringResource(if (videoMode) R.string.music else R.string.video),"))
+        val bar = player.substringAfter("val newDesignBar: @Composable (Boolean, () -> Unit) -> Unit = { interactive, openQueue ->")
+            .substringBefore("// ── LA DISPOSICIÓN")
+        assertTrue(bar.contains("downloadButton(") && bar.contains("openQuickSearch()"))
+        val extras = player.substringAfter("val newDesignMenuExtras: @Composable () -> AuraPlayerMenuExtras = extras@{")
+            .substringBefore("val openPlayerMenuFromPlayer: () -> Unit = {")
+        assertTrue(extras.contains("if (!inSplitPane) playback += AuraPlayerMenuRow(AuraIcons.Search"))
+        assertTrue(extras.contains("if (!inSplitPane) playback += AuraPlayerMenuRow(AuraIcons.ChevronDown"))
+        assertTrue(extras.contains("if (!phoneTrack && !inSplitPane) {"))
+        assertTrue("while the lyrics take the header, the flip is in the menu", extras.contains("if (widePlayerMode != null && (!inSplitPane || showInlineLyrics)) {"))
+        assertTrue("Cast stays in the menu", extras.contains("if (openCastPicker != null) {"))
+    }
 }
