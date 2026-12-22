@@ -62,6 +62,9 @@ object CloudShare {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val busy = AtomicBoolean(false)
 
+    /** A shared file is kept this long (the app it went to may still be reading it), then removed by a later share. */
+    private const val KEEP_MS = 60 * 60 * 1000L
+
     /** The song whose file is ready in [DIR] (shared or waiting for the app to come back), with that file and its type. */
     @Volatile
     private var ready: Triple<String, File, String>? = null
@@ -73,9 +76,12 @@ object CloudShare {
             open(app, it.second, it.third)
             return
         }
-        // A second tap while the file is on its way: said again, not started twice.
+        // One at a time: another song asked meanwhile is told to wait, never dropped in silence.
+        if (!busy.compareAndSet(false, true)) {
+            Toast.makeText(app, R.string.cloud_share_busy, Toast.LENGTH_SHORT).show()
+            return
+        }
         Toast.makeText(app, R.string.cloud_share_preparing, Toast.LENGTH_SHORT).show()
-        if (!busy.compareAndSet(false, true)) return
         scope.launch {
             try {
                 val prepared = prepare(app, songId)
@@ -96,9 +102,12 @@ object CloudShare {
     /** The file and its MIME type, or null when the song is not in the index or could not be read. */
     private suspend fun prepare(context: Context, songId: String): Pair<File, String>? {
         val record = CloudLibraryStore.read(context).files.firstOrNull { it.id == songId } ?: return null
-        val dir = File(context.cacheDir, DIR)
+        val root = File(context.cacheDir, DIR)
         ready = null
-        dir.listFiles()?.forEach { it.delete() }
+        // Each share in its own folder; the older than [KEEP_MS] go (an app may still be sending the last ones).
+        val now = System.currentTimeMillis()
+        root.listFiles()?.filter { now - it.lastModified() > KEEP_MS }?.forEach { it.deleteRecursively() }
+        val dir = File(root, now.toString())
         if (!dir.isDirectory && !dir.mkdirs()) return null
         val name = record.fileName.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_").trim().ifEmpty { "song" }
         val target = File(dir, name)

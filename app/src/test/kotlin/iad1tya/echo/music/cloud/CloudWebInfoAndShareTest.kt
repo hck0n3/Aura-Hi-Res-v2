@@ -114,6 +114,10 @@ class CloudWebInfoAndShareTest {
             {"title":"Song","artist":{"name":"Artist","picture_xl":"https://p/a.jpg"},"album":{"id":"5","title":"Hits","cover_xl":"https://cdn/cover/hits/1000x1000.jpg"}}]}"""
         assertEquals(CloudWebInfo(cover = "https://cdn/cover/abc/1000x1000.jpg", album = "Album"), CloudWebLookup.forSong({ _, _ -> 200 to one }, "Artist", "Song", needYear = false))
         assertEquals(CloudWebInfo(cover = "https://p/a.jpg"), CloudWebLookup.forSong({ _, _ -> 200 to two }, "Artist", "Song", needYear = false))
+        // Two Deezer artists of that name among the matches: no picture taken from them.
+        val twins = two.replaceFirst("\"artist\":{\"name\":\"Artist\"", "\"artist\":{\"id\":\"1\",\"name\":\"Artist\"")
+            .replaceFirst("\"artist\":{\"name\":\"Artist\"", "\"artist\":{\"id\":\"2\",\"name\":\"Artist\"")
+        assertEquals(CloudWebInfo(), CloudWebLookup.forSong({ url, _ -> 200 to (if (url.endsWith("search/artist")) """{"data":[]}""" else twins) }, "Artist", "Song", needYear = false))
         assertNull("not answered: asked again next run", CloudWebLookup.forAlbum({ _, _ -> null }, "Artist", "Album", needYear = false))
         assertEquals("a compilation gets no artist picture", CloudWebInfo(), CloudWebLookup.forAlbum(fetch, "Various Artists", "Unknown LP", needYear = false))
         // A refusal is waited out and asked again: one refusal then an answer is an answer.
@@ -132,11 +136,14 @@ class CloudWebInfoAndShareTest {
     @Test
     fun `the index asks the internet last, on Wi-Fi, and a song keeps it`() {
         val indexer = main("cloud/CloudLibraryIndexer.kt")
-        val online = indexer.indexOf("if (!metered) {\n            val asked = lookOnline(")
+        val online = indexer.indexOf("if (!metered && !isMetered()) {\n            val asked = lookOnline(")
         assertTrue("after the tags are read", online > indexer.indexOf("async(readers) { readOne("))
         assertTrue(online < indexer.indexOf("outcome = apply(seenAll, records, records, settled, mayDelete = trigger != Trigger.APP_START)"))
         assertTrue(indexer.contains("seenAll.filter(CloudIndexPolicy::needsWebLook)"))
         assertTrue(indexer.contains("} catch (e: CloudWebLookup.Limited) {\n                break\n            }"))
+        // No network or Deezer down: a few lookups with no answer end the pass; mobile data meanwhile too.
+        assertTrue(indexer.contains("if (failedInARow >= MAX_FAILED_IN_A_ROW) break"))
+        assertTrue(indexer.contains("if (done % CHECK_NETWORK_EVERY == 0 && done > 0 && !stillUnmetered()) break"))
         assertTrue("carried from run to run", indexer.contains("previous?.web, previous?.webFor,"))
     }
 

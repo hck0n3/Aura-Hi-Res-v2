@@ -192,13 +192,24 @@ object CloudIndexPolicy {
         // Owner 2026-12-21 («si en la carpeta de la nube hay una portada, que agarre la portada que está dentro»): any other
         // picture of the folder, after the usual names: one that says cover/front/folder first, then any but a back, a disc,
         // a booklet scan or an artist photo.
-        if (NOT_A_FRONT_COVER.containsMatchIn(base)) return null
+        if (isNotAFrontCover(base)) return null
         return if (LIKELY_COVER.containsMatchIn(base)) FOLDER_ART_NAMES.size else FOLDER_ART_NAMES.size + 1
     }
 
     private val LIKELY_COVER = Regex("cover|front|folder|portada|caratula|carátula")
-    private val NOT_A_FRONT_COVER = Regex("back|rear|trasera|contra|inlay|inside|interior|booklet|tray|disc|disk|\\bcd|label|artist|logo|scan|spine")
+    // Words, not letters: «Discovery.jpg» or «Back in Black.jpg» are covers; «back.jpg», «Album - back.jpg», «CD1.jpg»,
+    // «disc 2.png», «back cover.jpg» are not (a not-front word that ends the name, or a name made only of such words).
+    private val NOT_FRONT_WORDS = setOf(
+        "back", "rear", "trasera", "contraportada", "inlay", "inside", "interior", "booklet", "tray", "disc", "disk", "cd",
+        "label", "artist", "logo", "scan", "spine",
+    )
+    private val NEUTRAL_WORDS = setOf("cover", "front", "page", "side", "of", "the", "portada", "caratula")
 
+    private fun isNotAFrontCover(base: String): Boolean {
+        val words = base.split(Regex("[^\\p{L}]+")).filter { it.isNotEmpty() }
+        if (words.none { it in NOT_FRONT_WORDS }) return false
+        return words.last() in NOT_FRONT_WORDS || words.all { it in NOT_FRONT_WORDS || it in NEUTRAL_WORDS }
+    }
     /** The automatic index (once per app start) runs only when the last one is older than this. */
     const val STALE_AFTER_MS = 24 * 60 * 60 * 1000L
 

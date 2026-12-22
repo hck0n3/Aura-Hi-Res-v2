@@ -90,7 +90,8 @@ class CloudImportWithoutDownloadTest {
         assertNull(CloudIndexPolicy.folderArtRank("cover.txt"))
         assertTrue(CloudIndexPolicy.folderArtRank("Album Name.jpg")!! > CloudIndexPolicy.folderArtRank("Album Name - Cover.jpg")!!)
         assertTrue(CloudIndexPolicy.folderArtRank("Album Name - Cover.jpg")!! > CloudIndexPolicy.folderArtRank("albumartlarge.jpg")!!)
-        for (notFront in listOf("back.jpg", "CD1.jpg", "Disc 2.png", "booklet-01.jpg", "inlay.jpg", "artist.jpg")) {
+        for (front in listOf("Discovery.jpg", "Back in Black.jpg", "01.jpg")) assertTrue(front, CloudIndexPolicy.folderArtRank(front) != null)
+        for (notFront in listOf("back.jpg", "CD1.jpg", "Disc 2.png", "booklet-01.jpg", "inlay.jpg", "artist.jpg", "Album - back.jpg", "back cover.jpg")) {
             assertNull(notFront, CloudIndexPolicy.folderArtRank(notFront))
         }
     }

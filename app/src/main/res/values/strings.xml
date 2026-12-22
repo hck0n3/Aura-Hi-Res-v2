@@ -890,6 +890,7 @@
     <string name="cloud_share_preparing">Preparing the song to share…</string>
     <string name="cloud_share_failed">Could not get the song from your cloud to share it</string>
     <string name="cloud_share_ready">The song is ready: tap Share again to send it</string>
+    <string name="cloud_share_busy">Another song is being prepared to share: wait a moment</string>
     <string name="cloud_import_no_download">Importing downloads nothing: only titles and covers are read. Each song streams the moment you play it.</string>
     <string name="artist_source_phone">On your phone</string>
     <string name="artist_source_cloud">In your cloud</string>

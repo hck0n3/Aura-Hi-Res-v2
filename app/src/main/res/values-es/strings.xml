@@ -825,6 +825,7 @@
     <string name="cloud_share_preparing">Preparando la canción para compartir…</string>
     <string name="cloud_share_failed">No se pudo traer la canción de tu nube para compartirla</string>
     <string name="cloud_share_ready">La canción está lista: toca Compartir otra vez para enviarla</string>
+    <string name="cloud_share_busy">Se está preparando otra canción para compartir: espera un momento</string>
     <string name="cloud_import_no_download">Importar no descarga nada: solo se leen los títulos y las portadas. Cada canción suena en streaming en cuanto la tocas.</string>
     <string name="artist_source_phone">En tu móvil</string>
     <string name="artist_source_cloud">En tu nube</string>
