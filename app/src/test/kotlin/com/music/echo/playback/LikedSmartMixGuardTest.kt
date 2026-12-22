@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/** Registry row 2072: «Mezcla inteligente» of «Me gusta» keeps every rule of an own list's mix. Source-text guard (no Android SDK here). */
+/** Registry row 2082: «Mezcla inteligente» of «Me gusta» keeps every rule of an own list's mix. Source-text guard (no Android SDK here). */
 class LikedSmartMixGuardTest {
     private val root: File by lazy {
         generateSequence(File("").absoluteFile) { it.parentFile }
@@ -33,7 +33,7 @@ class LikedSmartMixGuardTest {
 
     @Test
     fun `the queue plays in its own order, in the liked songs' memory`() {
-        val queue = main("playback/SmartMix.kt").substringAfter("fun likedQueue(").substringBefore("/** Row 2070")
+        val queue = main("playback/SmartMix.kt").substringAfter("fun likedQueue(").substringBefore("/** Row 2080")
         for (part in listOf("contextId = ShuffleContexts.LIKED,", "startShuffled = false,", "playsInOwnOrder = true,", "sourceItems = listItems,")) {
             assertTrue(part, queue.contains(part))
         }

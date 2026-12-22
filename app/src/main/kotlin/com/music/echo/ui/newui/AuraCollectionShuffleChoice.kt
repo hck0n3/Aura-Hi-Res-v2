@@ -35,7 +35,7 @@ import iad1tya.echo.music.utils.rememberPreference
 import iad1tya.echo.music.viewmodels.LikedSmartMixViewModel
 
 /**
- * Registry row 2072: the «Aleatorio» of a collection's header. In «Me gusta» a tap opens the choice of an own list
+ * Registry row 2082: the «Aleatorio» of a collection's header. In «Me gusta» a tap opens the choice of an own list
  * («Aleatorio» / «Mezcla inteligente», with the one-time comparison sheet); every other collection shuffles straight away.
  *
  * [button] draws the caller's own button. While the mix builds it stays enabled and ignores taps (row 897).

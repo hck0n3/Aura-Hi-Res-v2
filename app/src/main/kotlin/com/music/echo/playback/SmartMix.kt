@@ -37,7 +37,7 @@ object SmartMix {
             sourceItems = listItems,
         )
 
-    /** Row 2072: the same queue for «Me gusta», in its own shuffle memory. */
+    /** Row 2082: the same queue for «Me gusta», in its own shuffle memory. */
     fun likedQueue(title: String?, items: List<MediaItem>, listItems: List<MediaItem>): ListQueue =
         ListQueue(
             title = title,
@@ -48,7 +48,7 @@ object SmartMix {
             sourceItems = listItems,
         )
 
-    /** Row 2070: suggestion id → the list's song it is related to. Only for the screen, so it is not kept with the queue. */
+    /** Row 2080: suggestion id → the list's song it is related to. Only for the screen, so it is not kept with the queue. */
     private const val MAX_REASONS = 300
     private val reasons = object : LinkedHashMap<String, String>() {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>): Boolean = size > MAX_REASONS
@@ -108,7 +108,7 @@ object SmartMix {
     private val addLock = Mutex()
 
     /**
-     * Row 2072: the «+» of a suggestion of the «Me gusta» mix likes the song, by the same road as every other like (the
+     * Row 2082: the «+» of a suggestion of the «Me gusta» mix likes the song, by the same road as every other like (the
      * account, the download rule and the other devices). False when it is liked already.
      */
     suspend fun likeSuggestion(database: MusicDatabase, syncUtils: SyncUtils, song: MediaMetadata): Boolean =

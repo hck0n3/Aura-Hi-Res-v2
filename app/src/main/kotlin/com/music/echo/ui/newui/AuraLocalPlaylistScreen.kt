@@ -314,7 +314,7 @@ fun AuraLocalPlaylistScreen(
     ) { mutableStateListOf<String>() }
     val enhancedNow = enhanced && editable && !isSearching && !inSelectMode
     val enhanceSuggestions = if (enhancedNow) viewModel.sheetSuggestedSongs.collectAsState().value else emptyList()
-    // Row 2070: the previewed row goes away with the view (or the footer); its preview must not go on with nothing to stop it.
+    // Row 2080: the previewed row goes away with the view (or the footer); its preview must not go on with nothing to stop it.
     LaunchedEffect(enhancedNow) { previewController.stop() }
     val suggestionReasons by viewModel.suggestionReasons.collectAsState()
     val smartMixBuilding by viewModel.smartMixBuilding.collectAsState()
@@ -899,7 +899,7 @@ fun AuraLocalPlaylistScreen(
                             onSortTypeChange = onSortTypeChange,
                             onSortDescendingChange = onSortDescendingChange,
                             trailing = {
-                                // Row 2070: «Mejorar» hides the footer, and with it its refresh button.
+                                // Row 2080: «Mejorar» hides the footer, and with it its refresh button.
                                 if (enhancedNow) {
                                     AuraDrawableIconButton(
                                         painterId = R.drawable.refresh,
@@ -1269,7 +1269,7 @@ fun AuraLocalPlaylistScreen(
                             // Left out for the session and its place refilled from the same pool (no refresh needed).
                             viewModel.dismissSuggestion(suggestion.id)
                             if (previewController.currentPreviewId == suggestion.id) previewController.stop()
-                            // Row 2070: it is remembered for this list, so a slip of the finger can be taken back.
+                            // Row 2080: it is remembered for this list, so a slip of the finger can be taken back.
                             coroutineScope.launch {
                                 snackbarHostState.currentSnackbarData?.dismiss()
                                 val result = snackbarHostState.showSnackbar(
@@ -2091,11 +2091,11 @@ private fun AuraEnhanceSuggestionRow(
     onPlay: () -> Unit,
     onAdd: () -> Unit,
     onHide: () -> Unit,
-    /** Row 2070: the list's song this one is related to; null = not known, and nothing is said. */
+    /** Row 2080: the list's song this one is related to; null = not known, and nothing is said. */
     reasonTitle: String?,
     previewing: Boolean,
     previewLoading: Boolean,
-    /** Row 2070: the artwork plays a preview without touching the queue, as in «Canciones sugeridas». */
+    /** Row 2080: the artwork plays a preview without touching the queue, as in «Canciones sugeridas». */
     onPreview: () -> Unit,
     modifier: Modifier = Modifier,
 ) {

@@ -44,7 +44,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * The own list (or, row 2072, «Me gusta») a smart mix came from, with the ids it holds now — known only while the live queue still has a suggestion
+ * The own list (or, row 2082, «Me gusta») a smart mix came from, with the ids it holds now — known only while the live queue still has a suggestion
  * and its context is that list's `PL:` (a flagged song carried into another queue gets no mark and no «+»).
  */
 @Immutable
@@ -113,7 +113,7 @@ internal fun addSmartMixSuggestion(
 }
 
 /**
- * «Quitar sugerencia»: the playing suggestion leaves the queue and, row 2070, is not suggested for [source]'s list again.
+ * «Quitar sugerencia»: the playing suggestion leaves the queue and, row 2080, is not suggested for [source]'s list again.
  */
 internal fun removeSmartMixSuggestion(
     scope: CoroutineScope,
@@ -130,7 +130,7 @@ internal fun removeSmartMixSuggestion(
     }
 }
 
-/** The small «Sugerencia» mark — beside the title, never inside it. [reasonTitle] (row 2070): the list's song it is related to. */
+/** The small «Sugerencia» mark — beside the title, never inside it. [reasonTitle] (row 2080): the list's song it is related to. */
 @Composable
 internal fun AuraSmartMixChip(modifier: Modifier = Modifier, reasonTitle: String? = null) {
     Box(

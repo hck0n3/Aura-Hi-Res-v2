@@ -9,7 +9,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
-/** Registry row 2070: a list remembers the suggestions turned down for it, and shows others on another day. */
+/** Registry row 2080: a list remembers the suggestions turned down for it, and shows others on another day. */
 class SuggestionMemoryTest {
     @get:Rule
     val tmp = TemporaryFolder()

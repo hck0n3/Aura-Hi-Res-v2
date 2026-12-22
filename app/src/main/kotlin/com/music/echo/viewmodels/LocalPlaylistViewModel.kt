@@ -262,7 +262,7 @@ constructor(
      *  ranked pool by an ordinary (non-refresh) recompute, so dismissing never empties the view. */
     private val dismissedSuggestions = MutableStateFlow<Set<String>>(emptySet())
 
-    /** Row 2070: remembered for this list ([iad1tya.echo.music.reco.SuggestionMemory]), not only for the session. */
+    /** Row 2080: remembered for this list ([iad1tya.echo.music.reco.SuggestionMemory]), not only for the session. */
     fun dismissSuggestion(songId: String) {
         dismissedSuggestions.value = dismissedSuggestions.value + songId
         viewModelScope.launch(Dispatchers.IO) {
@@ -286,11 +286,11 @@ constructor(
     /** «✕» and its «Deshacer» reach the file in the order they were tapped. */
     private val memoryWrites = kotlinx.coroutines.sync.Mutex()
 
-    /** Row 2070: the songs turned down for this list in earlier sessions or from the player («Quitar sugerencia»). */
+    /** Row 2080: the songs turned down for this list in earlier sessions or from the player («Quitar sugerencia»). */
     @Volatile
     private var rejectedBefore: Set<String> = emptySet()
 
-    /** Row 2070: moves the sampled seeds one song a day; 0 under «Ahorro de datos» (no extra lookups there). */
+    /** Row 2080: moves the sampled seeds one song a day; 0 under «Ahorro de datos» (no extra lookups there). */
     private var daySeedOffset = 0
     private var shownMemoryLoaded = false
 
@@ -307,7 +307,7 @@ constructor(
     }
 
     /**
-     * Row 2070: what the user really SAW on earlier days. Only an order (they go behind what he has not seen and fits as well),
+     * Row 2080: what the user really SAW on earlier days. Only an order (they go behind what he has not seen and fits as well),
      * never a reason to ask the network again: an exhausted pool must not cost lookups on every open (row 996).
      */
     private var shownOnEarlierDays: Set<String> = emptySet()
@@ -334,7 +334,7 @@ constructor(
         }
     }
 
-    /** Row 2070: suggested song id → the title of the list's own song it is related to. Only real relations, never a guess. */
+    /** Row 2080: suggested song id → the title of the list's own song it is related to. Only real relations, never a guess. */
     private val _suggestionReasons = MutableStateFlow<Map<String, String>>(emptyMap())
     val suggestionReasons: StateFlow<Map<String, String>> = _suggestionReasons
 
@@ -841,7 +841,7 @@ constructor(
             }
         }
 
-        // Row 2070: a recompute without a refresh keeps the batch on screen (see [currentBatch]).
+        // Row 2080: a recompute without a refresh keeps the batch on screen (see [currentBatch]).
         val keptBatch: Set<String> = if (isRefresh) emptySet() else {
             currentBatch.values.filter { it.id !in excluded && !isDisliked(it) }
                 .onEach { localById.putIfAbsent(it.id, it) }
@@ -927,7 +927,7 @@ constructor(
             }
             val freshSet = fresh.toHashSet()
             freshGroup = freshSet
-            // Row 2070: the fit below keeps this order among equals, so what was seen on earlier days ends behind what fits as well.
+            // Row 2080: the fit below keeps this order among equals, so what was seen on earlier days ends behind what fits as well.
             seenLast(fresh, shownOnEarlierDays) + seenLast(ranked.filter { it !in freshSet }, shownOnEarlierDays)
         } else {
             seenLast(ranked.filter { it !in keptBatch }, shownOnEarlierDays)
@@ -1022,7 +1022,7 @@ constructor(
         val head = ArrayList<String>()
         val overflow = ArrayList<String>()
         val seenSongKeys = HashSet(inListKeys)
-        // Row 2070: the batch on screen first, exactly as it is (its own backfills and unknown songs too); the rest only fills gaps.
+        // Row 2080: the batch on screen first, exactly as it is (its own backfills and unknown songs too); the rest only fills gaps.
         for (id in keptBatch) {
             if (keyOf(id)?.let(seenSongKeys::add) == false) continue
             perArtist.merge(primaryArtist(id), 1, Int::plus)
@@ -1090,7 +1090,7 @@ constructor(
         }
         if (isRefresh) currentBatch = LinkedHashMap()
         result.forEach { currentBatch.putIfAbsent(it.id, it) }
-        // Row 2070: why each one is here — the list's song it is related to; a backfill or a relation to a former suggestion has none.
+        // Row 2080: why each one is here — the list's song it is related to; a backfill or a relation to a former suggestion has none.
         val ownIds = songIds.toHashSet()
         val seedOf = chosen.mapNotNull { id -> seedHits[id]?.firstOrNull { it in ownIds }?.let { id to it } }.toMap()
         if (seedOf.isNotEmpty()) {
@@ -1184,7 +1184,7 @@ constructor(
                     suggestions
                 } else {
                     val tempos = measuredTempos(context)
-                    // Row 2070: then neighbours of close tempo, among the own songs «Transición DJ» already measured.
+                    // Row 2080: then neighbours of close tempo, among the own songs «Transición DJ» already measured.
                     iad1tya.echo.music.playback.SmartMixWeave.smoothTempo(
                         iad1tya.echo.music.playback.SmartMixWeave.weave(own.map { it.song.toMediaItem() }, suggestions),
                         tempoOf = { if (iad1tya.echo.music.playback.SmartMix.isSuggestion(it)) null else tempos[it.mediaId] },
@@ -1215,7 +1215,7 @@ constructor(
         hideVideos: Boolean,
     ): List<androidx.media3.common.MediaItem> {
         val disliked = runCatching { dislikeStore.snapshot() }.getOrDefault(iad1tya.echo.music.dislike.DislikeStore.Disliked())
-        // Row 2070: read again here — «Quitar sugerencia» in the player writes it while this screen is still alive.
+        // Row 2080: read again here — «Quitar sugerencia» in the player writes it while this screen is still alive.
         rejectedBefore = runCatching {
             iad1tya.echo.music.reco.SuggestionMemory.rejected(iad1tya.echo.music.reco.SuggestionMemory.read(context), playlistId)
         }.getOrDefault(rejectedBefore)

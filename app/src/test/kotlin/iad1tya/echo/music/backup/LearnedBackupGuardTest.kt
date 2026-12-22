@@ -77,7 +77,7 @@ class LearnedBackupGuardTest {
         assertTrue(main("playback/SameSongTwinMemory.kt").contains("const val FILE_NAME = \"same_song_twins.txt\""))
         // Row 1675: the soft likes (playlist, download, share, lyrics, replay, volume) are learned too.
         assertTrue(main("reco/SoftLikeLog.kt").contains("const val FILE_NAME = \"soft_like_log.tsv\""))
-        // Row 2070: the suggestions turned down or seen, per list.
+        // Row 2080: the suggestions turned down or seen, per list.
         assertTrue(main("reco/SuggestionMemory.kt").contains("const val FILE_NAME = \"suggestion_memory.tsv\""))
         // Row 1691: what the audio models learned of each song and the songs his sound taste learned from.
         assertTrue(main("sound/SoundStore.kt").contains("const val FILE_NAME = \"sound_embeddings.bin\""))

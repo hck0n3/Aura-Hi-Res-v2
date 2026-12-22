@@ -4,7 +4,7 @@ import android.content.Context
 import java.io.File
 
 /**
- * Registry row 2070 — what each playlist's suggestions («Mejorar», «Canciones sugeridas», «Mezcla inteligente») already did,
+ * Registry row 2080 — what each playlist's suggestions («Mejorar», «Canciones sugeridas», «Mezcla inteligente») already did,
  * kept between sessions: the songs the user turned down for that list («✕», «Quitar sugerencia») and the ones the
  * user saw on earlier days, so reopening the list another day brings different ones.
  *

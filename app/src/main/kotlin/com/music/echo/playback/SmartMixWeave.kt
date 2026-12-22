@@ -113,7 +113,7 @@ object SmartMixWeave {
     const val TEMPO_BLOCK = 30
 
     /**
-     * Row 2070: the woven [items] with neighbours of closer tempo, by the infinite queue's own gentle pass ([QueueEnergy.arrange]):
+     * Row 2080: the woven [items] with neighbours of closer tempo, by the infinite queue's own gentle pass ([QueueEnergy.arrange]):
      * only songs of a measured tempo trade places, each at most [QueueEnergy.MAX_SHIFT] places away, never putting an artist
      * closer to itself. A null [tempoOf] keeps its exact place, so the suggestions stay at 3, 6, 9….
      */
@@ -182,7 +182,7 @@ object SmartMixWeave {
     }
 
     /**
-     * Row 2072: the songs related to several of the list's own ([lanes], one per song) as one list, a song from each lane in
+     * Row 2082: the songs related to several of the list's own ([lanes], one per song) as one list, a song from each lane in
      * turn; each id once, and past [perArtist] songs of one artist the rest of that artist's go to the end.
      */
     fun <T> blend(lanes: List<List<T>>, id: (T) -> String, artistOf: (T) -> String?, perArtist: Int = 2): List<T> {
@@ -203,7 +203,7 @@ object SmartMixWeave {
     }
 
     /**
-     * The list a queue's shuffle context names: an own playlist (`PL:<local id>`, [ShuffleContexts.playlist]) or, row 2072,
+     * The list a queue's shuffle context names: an own playlist (`PL:<local id>`, [ShuffleContexts.playlist]) or, row 2082,
      * «Me gusta» ([PlaylistEntity.LIKED_PLAYLIST_ID]); null for any other.
      */
     fun sourcePlaylistId(contextId: String?): String? {

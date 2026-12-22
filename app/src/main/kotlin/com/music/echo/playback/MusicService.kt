@@ -9457,7 +9457,7 @@ class MusicService :
         // The queue's suggestions as adopted: one swiped off the timeline after it was added still counts while it is in the
         // list, so the coverage never depends on the order of swipes and adds.
         val suggestionIds = items.mapNotNullTo(HashSet()) { it.takeIf { m -> SmartMix.isSuggestion(m) }?.mediaId }
-        // Row 2072: «Me gusta» has no playlist rows; its songs are the liked ones.
+        // Row 2082: «Me gusta» has no playlist rows; its songs are the liked ones.
         val sourceIds = if (queue.contextId == ShuffleContexts.LIKED) {
             database.likedSongIds().distinctUntilChanged()
         } else {

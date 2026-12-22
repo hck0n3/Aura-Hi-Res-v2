@@ -44,7 +44,7 @@ import javax.inject.Inject
 import kotlin.random.Random
 
 /**
- * Registry row 2072 — «Mezcla inteligente» of «Me gusta»: the same rules as an own list's mix
+ * Registry row 2082 — «Mezcla inteligente» of «Me gusta»: the same rules as an own list's mix
  * ([LocalPlaylistViewModel.buildSmartMix], [SmartMixWeave]) for a list with no playlist row. It has no suggestions of its own
  * on screen to start from, so it takes the songs related to a random handful of liked ones, stored first and online after.
  */
