@@ -65,10 +65,12 @@ import iad1tya.echo.music.constants.AiProviderKey
 import iad1tya.echo.music.constants.OpenRouterApiKey
 import iad1tya.echo.music.constants.OpenRouterBaseUrlKey
 import iad1tya.echo.music.constants.OpenRouterModelKey
+import iad1tya.echo.music.extensions.metadata
 import iad1tya.echo.music.extensions.toMediaItem
 import iad1tya.echo.music.models.MediaMetadata
 import iad1tya.echo.music.playback.queues.ListQueue
 import iad1tya.echo.music.playlistimport.MusicRequestFocus
+import iad1tya.echo.music.playlistimport.MusicRequestFocusFilter
 import iad1tya.echo.music.playlistimport.MusicRequestHistory
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
@@ -140,7 +142,8 @@ fun AuraMusicRequestCard(
     var pausedForRequest by remember { mutableStateOf(false) }
     val searching = state is MusicRequestUiState.Working
     // Owner 2026-12-22: the same request with another filter does not stop what is playing (the new list follows it).
-    val keepCurrent = (state as? MusicRequestUiState.Working)?.keepCurrent == true
+    // Only while that request's list is still the queue: a song the user put on afterwards is paused as for any request.
+    val keepCurrent = (state as? MusicRequestUiState.Working)?.replaces?.let { it == playerConnection.service.currentQueue.contextId } == true
     LaunchedEffect(searching) {
         if (searching && !keepCurrent) {
             // Se queda pausada MIENTRAS dure la búsqueda: si algo la reanuda (el reconocimiento de voz suelta el foco de
@@ -164,11 +167,14 @@ fun AuraMusicRequestCard(
         val result = ready ?: return@LaunchedEffect
         // Owner 2026-12-22 («si cambio el filtro, la lista tiene que volver a recargarse»): the song playing goes on from where it is
         // and the list of the new filter follows it, in a queue of the new request.
-        val current = playerConnection.player.currentMediaItem?.takeIf { result.keepCurrent }
+        val current = playerConnection.player.currentMediaItem
+            ?.takeIf { result.replaces != null && result.replaces == playerConnection.service.currentQueue.contextId }
+        val following = current?.metadata?.let { MusicRequestFocusFilter.distinctFrom(listOf(it), result.songs) }
+            ?: result.songs.filter { it.id != current?.mediaId }
         playerConnection.playQueue(
             ListQueue(
                 title = result.title,
-                items = listOfNotNull(current) + result.songs.filter { it.id != current?.mediaId }.map { it.toMediaItem() },
+                items = listOfNotNull(current) + following.map { it.toMediaItem() },
                 position = if (current != null) playerConnection.player.currentPosition else 0L,
                 contextId = result.contextId,
             ),
@@ -391,8 +397,16 @@ private fun AuraMusicRequestSheetBody(
         ?: androidx.compose.ui.text.input.TextFieldValue(prompt, androidx.compose.ui.text.TextRange(prompt.length))
     var typeAheadPicked by rememberSaveable { mutableStateOf("") }
     // «Todo / Conocido / Descubrir» — se recuerda mientras la hoja vive.
-    var mode by rememberSaveable { mutableStateOf(MusicRequestFocus.All) }
+    var mode by rememberSaveable { mutableStateOf(last?.chip ?: MusicRequestFocus.All) }
     val working = state is MusicRequestUiState.Working
+    // A filter changed while it searches is asked once the search ends: the chip never shows a filter the list was not made with.
+    var refocusAfter by remember { mutableStateOf(false) }
+    LaunchedEffect(working) {
+        if (!working && refocusAfter) {
+            refocusAfter = false
+            musicRequestRefocus(last, false, mode, prompt)?.let { typed -> onRequest(typed, provider, apiKey, baseUrl, model, mode) }
+        }
+    }
     val focus = remember { FocusRequester() }
 
     // El teclado listo al abrir: la hoja existe para escribir, y obligar a un toque más en el campo
@@ -627,7 +641,8 @@ private fun AuraMusicRequestSheetBody(
             selected = focusOptions.indexOfFirst { it.first == mode }.coerceAtLeast(0),
             onSelect = {
                 mode = focusOptions[it].first
-                musicRequestRefocus(last, working, mode)?.let { typed -> onRequest(typed, provider, apiKey, baseUrl, model, mode) }
+                if (working) refocusAfter = true
+                musicRequestRefocus(last, working, mode, prompt)?.let { typed -> onRequest(typed, provider, apiKey, baseUrl, model, mode) }
             },
         )
 
@@ -1381,11 +1396,14 @@ internal const val MUSIC_REQUEST_DICTATION_SETTLE_MS = 1_600L
 
 /**
  * Owner 2026-12-22 («si después de pedir música toco el filtro y lo cambio, la lista tiene que volver a recargarse en base a lo que
- * cambié»): the text to ask again when the filter changes under a result shown with another one, or null (no result, a search under
- * way, the same filter).
+ * cambié»): the text to ask again when the filter changes under a result asked with another one, or null: no result, a search under
+ * way (the caller asks once it ends), the same filter, words that fix the filter themselves, or another request being typed in [field].
  */
 internal fun musicRequestRefocus(
     last: iad1tya.echo.music.viewmodels.LastMusicRequest?,
     working: Boolean,
     focus: MusicRequestFocus,
-): String? = last?.takeIf { !working && it.focus != focus && it.typed.isNotBlank() }?.typed
+    field: String,
+): String? = last?.takeIf {
+    !working && !it.fixedFocus && it.chip != focus && it.typed.isNotBlank() && (field.isBlank() || field.trim() == it.typed)
+}?.typed

@@ -159,6 +159,9 @@ object AiPlaylistGenerator {
     /** Row 435: how long the per-song year check may spend asking YouTube Music for album years. */
     internal const val ERA_LOOKUP_BUDGET_MS = 6_000L
 
+    /** Owner 2026-12-22: how long the artist's catalogue or the radio behind a filter or the second option may take. */
+    internal const val ALTERNATE_SOURCE_BUDGET_MS = 6_000L
+
     /** Doce horas. La taxonomía de estados de ánimo y géneros cambia como mucho cada varios meses. */
     internal const val MOODS_TTL_MS = 12 * 60 * 60 * 1000L
 
@@ -374,7 +377,17 @@ object AiPlaylistGenerator {
         prompt: String,
         lock: RequestArtistTargets.Lock,
     ): List<MediaMetadata> {
-        val songs = iad1tya.echo.music.playback.requestArtistCatalogue(lock).orEmpty().mapNotNull { it.metadata }
+        val intent = MusicRequestIntent.parse(MusicRequestLive.searchPrompt(prompt))
+        // The catalogue carries no release year and comes in YouTube's order: years or «lo más nuevo» cannot be proven on it.
+        if (intent.eraRange != null || intent.year != null || intent.era == MusicRequestIntent.Era.NEW) return emptyList()
+        val songs = withTimeoutOrNull(ALTERNATE_SOURCE_BUDGET_MS) { iad1tya.echo.music.playback.requestArtistCatalogue(lock) }
+            .orEmpty()
+            .mapNotNull { it.metadata }
+            .filterNot { mm ->
+                MusicRequestIntent.mentionsExcluded(intent, (listOfNotNull(mm.title, mm.album?.title) + mm.artists.map { it.name }).joinToString(" "))
+            }
+            // What this request served in the last minutes goes last: another filter or the second option brings other songs first.
+            .sortedBy { MusicRequestRecents.isRecent(it.id) }
         return finished(database, context, prompt, songs)
     }
 
@@ -382,7 +395,8 @@ object AiPlaylistGenerator {
      * Owner 2026-12-22 («que tenga la capacidad de darme las dos opciones siempre») — the last source of the second option, when
      * two passes of the request brought nothing new: the catalogue of the artist it is locked to, else the radio of [seeds] (songs
      * of the first list). From a radio only the songs PROVEN to fit what was asked stay when it names something checkable (style,
-     * faith, language, years, an exclusion): a radio of Christian songs never brings a secular one in.
+     * faith by the artist's iTunes genre, language, an exclusion); a request for years never uses the radio, whose songs carry no
+     * year: a radio of Christian songs never brings a secular one in.
      */
     suspend fun alternateFallback(
         database: MusicDatabase,
@@ -392,12 +406,19 @@ object AiPlaylistGenerator {
         seeds: List<MediaMetadata>,
     ): List<MediaMetadata> {
         if (lock != null) return lockedArtistSongs(database, context, prompt, lock)
-        val radio = seeds.flatMap { seed ->
-            YouTube.next(WatchEndpoint(videoId = seed.id, playlistId = "RDAMVM${seed.id}")).getOrNull()?.items.orEmpty()
-                .filter { it.id != seed.id }
-        }.distinctBy { it.id }.map { it.toMediaMetadata() }
-        if (radio.isEmpty()) return emptyList()
         val intent = MusicRequestIntent.parse(MusicRequestLive.searchPrompt(prompt))
+        // A radio item carries no release year: the years asked for cannot be proven on it.
+        if (intent.eraRange != null || intent.year != null) return emptyList()
+        val found = ArrayList<MediaMetadata>()
+        withTimeoutOrNull(ALTERNATE_SOURCE_BUDGET_MS) {
+            for (seed in seeds) {
+                YouTube.next(WatchEndpoint(videoId = seed.id, playlistId = "RDAMVM${seed.id}")).getOrNull()?.items.orEmpty()
+                    .filter { it.id != seed.id }
+                    .forEach { found += it.toMediaMetadata() }
+            }
+        }
+        val radio = found.distinctBy { it.id }
+        if (radio.isEmpty()) return emptyList()
         val checked = if (!intent.checkable) {
             radio
         } else {
@@ -413,7 +434,15 @@ object AiPlaylistGenerator {
                 popularity = MusicRequestStyleGate.Popularity.KNOWN_LOW_ONLY,
             )
             MusicRequestStyleGate.log("alternate", intent, o)
-            radio.filter { it.id in o.confirmedIds }
+            // The gate does not judge faith (its target is inactive without a style or a language): a Christian request keeps
+            // only the artists iTunes files as Christian.
+            radio.filter { mm ->
+                mm.id in o.confirmedIds && (
+                    !intent.christian ||
+                        iad1tya.echo.music.reco.GenreLane.lookupGenre(k.genres, mm.artists.firstOrNull()?.name)
+                            ?.let { iad1tya.echo.music.reco.GenreLane.isChristianGenre(it) } == true
+                    )
+            }
         }
         return finished(database, context, prompt, checked)
     }

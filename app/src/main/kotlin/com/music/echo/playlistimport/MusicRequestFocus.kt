@@ -59,15 +59,28 @@ object MusicRequestFocusFilter {
     ): FocusResult = when (focus) {
         MusicRequestFocus.All -> FocusResult(songs, relaxed = false)
         MusicRequestFocus.Familiar -> {
-            val known = songs.filter { if (oneArtist) isPlayed(it) else isFamiliar(it) }.sortedByDescending(familiarity)
+            val known = songs.filter { fits(focus, it, isFamiliar, isPlayed, oneArtist) }.sortedByDescending(familiarity)
             if (known.isEmpty()) FocusResult(songs, relaxed = true)
             else FocusResult(known, relaxed = known.size < MIN_STRICT)
         }
         MusicRequestFocus.Discover -> {
-            val fresh = songs.filter { !isPlayed(it) && (oneArtist || !isFamiliar(it)) }
+            val fresh = songs.filter { fits(focus, it, isFamiliar, isPlayed, oneArtist) }
             if (fresh.isEmpty()) FocusResult(songs, relaxed = true)
             else FocusResult(fresh, relaxed = fresh.size < MIN_STRICT)
         }
+    }
+
+    /** Whether [song] itself is what [focus] asks for (what [select] keeps before it relaxes). */
+    fun fits(
+        focus: MusicRequestFocus,
+        song: MediaMetadata,
+        isFamiliar: (MediaMetadata) -> Boolean,
+        isPlayed: (MediaMetadata) -> Boolean,
+        oneArtist: Boolean,
+    ): Boolean = when (focus) {
+        MusicRequestFocus.All -> true
+        MusicRequestFocus.Familiar -> if (oneArtist) isPlayed(song) else isFamiliar(song)
+        MusicRequestFocus.Discover -> !isPlayed(song) && (oneArtist || !isFamiliar(song))
     }
 
     /**

@@ -280,8 +280,17 @@ private fun TvMusicRequestContent(
     val playerConnection = LocalPlayerConnection.current
 
     var prompt by rememberSaveable { mutableStateOf("") }
-    var mode by rememberSaveable { mutableStateOf(MusicRequestFocus.All) }
+    var mode by rememberSaveable { mutableStateOf(last?.chip ?: MusicRequestFocus.All) }
     val working = state is MusicRequestUiState.Working
+    // A filter changed while it searches is asked once the search ends (the sheet's rule).
+    var refocusAfter by remember { mutableStateOf(false) }
+    LaunchedEffect(working) {
+        if (!working && refocusAfter) {
+            refocusAfter = false
+            iad1tya.echo.music.ui.newui.musicRequestRefocus(last, false, mode, prompt)
+                ?.let { typed -> onRequest(typed, provider, apiKey, baseUrl, model, mode) }
+        }
+    }
     val fieldFocus = remember { FocusRequester() }
     val micFocus = remember { FocusRequester() }
 
@@ -417,7 +426,8 @@ private fun TvMusicRequestContent(
                     ).forEach { (option, label) ->
                         TvChip(text = stringResource(label), selected = mode == option, onClick = {
                             mode = option
-                            iad1tya.echo.music.ui.newui.musicRequestRefocus(last, working, option)
+                            if (working) refocusAfter = true
+                            iad1tya.echo.music.ui.newui.musicRequestRefocus(last, working, option, prompt)
                                 ?.let { typed -> onRequest(typed, provider, apiKey, baseUrl, model, option) }
                         })
                     }
