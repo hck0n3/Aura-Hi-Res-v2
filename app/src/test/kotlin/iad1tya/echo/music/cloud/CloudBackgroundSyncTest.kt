@@ -100,4 +100,18 @@ class CloudBackgroundSyncTest {
         assertTrue("the count always comes back", streams.contains("} finally {\n            endPlayerOpen()"))
         assertTrue("no polling, and never forever", streams.contains("withTimeoutOrNull(PLAYER_FIRST_MAX_MS) { playerOpening.first { it == 0 } }"))
     }
+
+    @Test
+    fun `a resumed import goes on where it was - all it has left, and the progress counts the whole library`() {
+        val indexer = main("cloud/CloudLibraryIndexer.kt")
+        val auto = indexer.substringAfter("suspend fun indexIfStale() {").substringBefore("\n    suspend fun index(")
+        assertTrue(auto.contains("resumeNext = resumesNow != null\n        try {\n            index(Trigger.APP_START)"))
+        assertTrue("only an automatic run takes it", indexer.contains("resuming = trigger == Trigger.APP_START && resumeNext\n        if (trigger == Trigger.APP_START) resumeNext = false"))
+        assertTrue("reads all it has left", indexer.contains("tagReadLimit(userAsked = trigger != Trigger.APP_START || resuming)"))
+        assertTrue("still never deletes (row 881)", indexer.contains("mayDelete = trigger != Trigger.APP_START)"))
+        // Owner 2026-12-22 («no continúa por donde iba»): «0 de 8264» read like starting over.
+        assertTrue(indexer.contains("val readBefore = seenAll.size - candidates.size\n            val readTotal = readBefore + toRead.size"))
+        assertTrue("each file as it is read, not each batch of 120", indexer.contains("read = readBefore + readNow.incrementAndGet(), toRead = readTotal)"))
+        assertFalse(indexer.contains("Progress(Step.READING, songs = seenAll.size, read = tagReads"))
+    }
 }
