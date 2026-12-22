@@ -421,7 +421,11 @@ internal fun LazyListScope.offlineSearchItems(
                 artworkShape = visual.shape,
                 artworkSize = visual.rowWidth,
                 typeChip = visual.label,
-                onClick = { ActionLog.tap(ActionId.OFFSEARCH_ARTIST); onOpenArtist(artist) },
+                onClick = {
+                    ActionLog.tap(ActionId.OFFSEARCH_ARTIST)
+                    iad1tya.echo.music.reco.SearchMemory.openedArtist(ui.navController.context, artist.name, artist.id, null) // Row 2040
+                    onOpenArtist(artist)
+                },
                 modifier = Modifier.padding(horizontal = AuraSpacing.Gutter),
             )
         }
@@ -599,10 +603,7 @@ fun AuraOfflineSearchResults(
                 result = result,
                 filter = filter,
                 onFilter = { filter = it },
-                onOpenArtist = {
-                    iad1tya.echo.music.reco.SearchMemory.openedArtist(navController.context, it.name, it.id, null)
-                    artistId = it.id
-                },
+                onOpenArtist = { artistId = it.id },
             )
         }
     }
