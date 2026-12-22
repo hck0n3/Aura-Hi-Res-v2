@@ -115,6 +115,7 @@ class UpdateCheckWorker(
         val launchIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             putExtra(MainActivity.EXTRA_OPEN_UPDATE, true)
+            iad1tya.echo.music.utils.NotificationTapIntents.sign(applicationContext, this)
             putExtra(MainActivity.EXTRA_UPDATE_TAG, tag)
         }
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE

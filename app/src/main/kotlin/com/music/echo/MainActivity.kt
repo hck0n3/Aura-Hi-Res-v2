@@ -340,6 +340,7 @@ class MainActivity : ComponentActivity() {
         const val ACTION_OPEN_ROUTE = "iad1tya.echo.music.action.OPEN_ROUTE"
         const val EXTRA_OPEN_ROUTE = "extra_open_route"
         const val EXTRA_NOTICE_ID = "extra_notice_id"
+        const val EXTRA_TAP_KEY = "extra_tap_key"
     }
 
     override fun attachBaseContext(newBase: Context) {
@@ -2183,6 +2184,13 @@ class MainActivity : ComponentActivity() {
                 val openNotice: (iad1tya.echo.music.utils.AuraNotice) -> Unit = { notice ->
                     showSettingDialoge = false
                     iad1tya.echo.music.utils.AuraNotices.remove(this@MainActivity, notice.id)
+                    // Told in both places: opened here, its Android notice goes too (the other ones went when Aura opened).
+                    if (notice.id == iad1tya.echo.music.utils.AuraNotices.ID_UPDATE) {
+                        runCatching {
+                            getSystemService(android.app.NotificationManager::class.java)
+                                .cancel(iad1tya.echo.music.echomusic.updater.UPDATE_NOTIFICATION_ID)
+                        }
+                    }
                     if (notice.id == iad1tya.echo.music.utils.AuraNotices.ID_UPDATE &&
                         iad1tya.echo.music.echomusic.updater.UpdateSessionInstaller.canInstallInPlace(this@MainActivity)
                     ) {
@@ -2291,6 +2299,7 @@ class MainActivity : ComponentActivity() {
                                 flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or
                                     android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP
                                 putExtra(EXTRA_OPEN_UPDATE, true)
+                                iad1tya.echo.music.utils.NotificationTapIntents.sign(this@MainActivity, this)
                                 putExtra(EXTRA_UPDATE_TAG, tag)
                             }
                             val pending = android.app.PendingIntent.getActivity(
@@ -3740,6 +3749,11 @@ class MainActivity : ComponentActivity() {
         if (intent.getBooleanExtra(EXTRA_OPEN_UPDATE, false)) {
             intent.removeExtra(EXTRA_OPEN_UPDATE)
             intent.removeExtra(EXTRA_UPDATE_TAG)
+            // Another app's intent opens the update screen and changes nothing.
+            if (!iad1tya.echo.music.utils.NotificationTapIntents.isOwn(this, intent)) {
+                noticeRoute.value = iad1tya.echo.music.utils.NotificationTapIntents.ROUTE_UPDATE
+                return
+            }
             if (!iad1tya.echo.music.echomusic.updater.UpdateSessionInstaller.canInstallInPlace(this)) {
                 noticeRoute.value = iad1tya.echo.music.utils.NotificationTapIntents.ROUTE_UPDATE
             } else {
@@ -3757,7 +3771,7 @@ class MainActivity : ComponentActivity() {
         if (intent.action == ACTION_OPEN_ROUTE) {
             val route = intent.getStringExtra(EXTRA_OPEN_ROUTE)
             intent.action = null
-            val noticeId = intent.getStringExtra(EXTRA_NOTICE_ID)
+            val noticeId = intent.getStringExtra(EXTRA_NOTICE_ID)?.takeIf { iad1tya.echo.music.utils.NotificationTapIntents.isOwn(this, intent) }
             intent.removeExtra(EXTRA_OPEN_ROUTE)
             intent.removeExtra(EXTRA_NOTICE_ID)
             if (route == null || !iad1tya.echo.music.utils.NotificationTapIntents.isAllowed(route)) {

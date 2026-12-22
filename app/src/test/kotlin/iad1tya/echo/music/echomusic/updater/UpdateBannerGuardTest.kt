@@ -48,7 +48,7 @@ class UpdateBannerGuardTest {
         assertTrue(check.contains("if (tag != last) {"))
         // Owner 2026-12-16: the notification tap no longer opens the update screen (the card handles it); only the FOSS
         // fallback that cannot install in place still does.
-        val deepLink = mainActivity.after("if (intent.getBooleanExtra(EXTRA_OPEN_UPDATE, false)) {").before("return\n")
+        val deepLink = mainActivity.after("if (intent.getBooleanExtra(EXTRA_OPEN_UPDATE, false)) {").before("// A notification tap: go to")
         assertTrue(deepLink.contains("if (!iad1tya.echo.music.echomusic.updater.UpdateSessionInstaller.canInstallInPlace(this)) {\n                noticeRoute.value = iad1tya.echo.music.utils.NotificationTapIntents.ROUTE_UPDATE\n            } else {\n                updateTaps.value += 1"))
     }
 

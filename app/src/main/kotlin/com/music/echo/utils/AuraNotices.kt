@@ -27,8 +27,11 @@ data class AuraNotice(
 internal object AuraNoticeRules {
     const val MAX = 5
 
+    /** The phone corrects its clock now and then: a notice dated a little ahead is not lost, one far ahead never stays for ever. */
+    const val CLOCK_SLACK_MS = 5 * 60 * 1000L
+
     fun alive(list: List<AuraNotice>, now: Long): List<AuraNotice> =
-        list.filter { now - it.at in 0L until TemporaryNotices.LIFETIME_MS }.sortedByDescending { it.at }.take(MAX)
+        list.filter { now - it.at in -CLOCK_SLACK_MS until TemporaryNotices.LIFETIME_MS }.sortedByDescending { it.at }.take(MAX)
 
     fun add(list: List<AuraNotice>, notice: AuraNotice, now: Long): List<AuraNotice> =
         alive(listOf(notice.copy(at = now)) + list.filterNot { it.id == notice.id }, now)
