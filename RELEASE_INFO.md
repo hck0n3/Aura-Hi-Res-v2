@@ -6,6 +6,7 @@ Sobre la 2.0.78. Se instala encima, sin desinstalar nada, y conserva tus datos y
 
 - 1. **Botones bajo el título:** la fila «Ver álbum», «Ir al artista» y «Suscrito» vuelve a deslizarse hacia los lados en el reproductor.
 - 2. **Importación de la nube:** muestra su avance real, canción a canción, y si se corta sigue por donde iba.
+- 3. **Búsqueda desde el reproductor:** vuelve a ser sólida como la pestaña Buscar, sin efecto cristal, y el botón para copiar la búsqueda es una flecha completa.
 
 ## Beta 10
 
