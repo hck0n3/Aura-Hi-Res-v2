@@ -1403,8 +1403,6 @@ fun MusicService.startRadioSeamlessly(
         var radioSeed = iad1tya.echo.music.reco.SessionStyle.driftProofSeed(
             seedVideoId, exactStyle.keptSeeds, listOfNotNull(radioAnchorId) + contextSeedHistory,
         )
-        // Nothing sure was found for the user's own file: the guess is for this very last source only, and its songs pass the gate too.
-        if (radioSeed == null) radioSeed = ownFileSeeds.guesses[currentMediaId]
         var radioQueue = radioSeed?.let { YouTubeQueue(endpoint = WatchEndpoint(videoId = it), automaticRadio = true) }
         val radioPages = ArrayList<List<MediaItem>>()
         suspend fun radioPage(n: Int): List<MediaItem>? {
@@ -1423,6 +1421,12 @@ fun MusicService.startRadioSeamlessly(
         // [level] is the gate's level for this offer: YouTube's picks always go through the same gate as our own sources.
         suspend fun tryYouTubeAutoplay(level: Int): Boolean = runCatching {
             weaveOwn = true
+            // The playing song is an own file not found on YouTube: another song of its folder, else the guess, which is for this very last
+            // source only (its songs pass the gate too). Read here, after every lookup of this batch.
+            if (radioQueue == null && currentMediaId.isLocalMediaId()) {
+                radioSeed = collectionFallbackSeed() ?: ownFileSeeds.guesses[currentMediaId]
+                radioQueue = radioSeed?.let { YouTubeQueue(endpoint = WatchEndpoint(videoId = it), automaticRadio = true) }
+            }
             val autoplayQueue = radioQueue
             if (!lastSourcesApply() || autoplayQueue == null) return@runCatching false
             relaxLevel = level

@@ -85,7 +85,8 @@ class OwnFileSeedsTest {
         val seed = engine.substringAfter("val seedVideoId: String? =").substringBefore("val artistText")
         assertTrue(seed.contains("} else if (currentMediaId.isLocalMediaId()) {\n                radioSeedIdOf(currentMediaId)\n"))
         assertEquals(2, engine.split("ownFileSeeds.guesses").size)
-        assertTrue(engine.indexOf("ownFileSeeds.guesses") > engine.indexOf("var radioSeed = "))
+        val last = engine.substringAfter("suspend fun tryYouTubeAutoplay(level: Int)").substringBefore("}.getOrElse")
+        assertTrue("a sure song of the folder before the guess", last.contains("radioSeed = collectionFallbackSeed() ?: ownFileSeeds.guesses[currentMediaId]"))
     }
 
     @Test
@@ -94,12 +95,13 @@ class OwnFileSeedsTest {
         // One file: it is the anchor from the start, so the gate never measures against a filler.
         assertTrue(main("MusicService.kt").contains("radioSeedPool.singleOrNull()?.takeIf { it.id.isLocalMediaId() }"))
         assertTrue(engine.contains("anchor = radioAnchorMetadata ?: currentMediaMetadata,"))
+        assertTrue("the next pages too", main("MusicService.kt").contains("val anchorMeta = radioAnchorMetadata\n"))
         // The artist's page is studied through the channel the lookup found; the files' tags carry none.
         val gate = main("ExactStyleGate.kt")
         assertTrue(gate.contains("seedArtists = pool.mapNotNull { it.artists.firstOrNull()?.let(ownFileSeeds::withChannel) }"))
         assertTrue(gate.contains("seedArtists = anchor.artists.map(ownFileSeeds::withChannel)"))
         // A file named «Artist - Title» is judged by that artist in every collection the gate reads.
-        assertEquals(5, main("MusicService.kt").split("ownFilesNamed(").size)
+        assertEquals(4, main("MusicService.kt").split("ownFilesNamed(").size)
         val study = gate.substringAfter("internal fun MusicService.startSeedArtistStudy(").substringBefore("\n}\n")
         assertEquals(3, study.split("let(ownFileSeeds::withChannel)").size)
         val state = OwnFileSeedState().apply { channels["marcos witt"] = "UC1" }

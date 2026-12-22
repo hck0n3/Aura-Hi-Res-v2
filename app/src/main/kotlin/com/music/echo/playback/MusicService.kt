@@ -7161,8 +7161,9 @@ class MusicService :
             // those are already a single-song radio and must keep last-song seeding. Reassigned every playQueue.
             // Owner 2026-12-21: the smart mix's continuation follows the whole list it was cut from ([Queue.sourceItems]).
             radioSeedPool = if (queue is iad1tya.echo.music.playback.queues.YouTubeQueue) emptyList()
-                else if (sourceItems.isEmpty()) ownFilesNamed(initialStatus.items.mapNotNull { it.metadata })
-                else ownFilesNamed((sourceItems + initialStatus.items).mapNotNull { it.metadata }.distinctBy { it.id })
+                else if (sourceItems.isEmpty()) initialStatus.items.mapNotNull { it.metadata }
+                else (sourceItems + initialStatus.items).mapNotNull { it.metadata }.distinctBy { it.id }
+            radioSeedPool = ownFilesNamed(radioSeedPool)
             // Row 345b — the collection's own NAME ("Cumbias cristianas") is the clearest style signal it has.
             radioSeedTitle = if (queue is iad1tya.echo.music.playback.queues.YouTubeQueue) null else initialStatus.title
             // A tapped song's radio is the infinite queue's first batch (row 311): its songs are queue picks too.
@@ -10844,7 +10845,8 @@ class MusicService :
             // Collections keep reading the live current item (their stability comes from radioSeedPool /
             // contextProfile instead, which this pagination path barely reaches post-contextId fix).
             val curItem = player.currentMediaItem
-            val anchorMeta = if (radioAnchorId != null) radioAnchorMetadata else null
+            // One file of the user's own may have no id to anchor on ([OwnFileSeeds]): its own words still rule, never a filler's.
+            val anchorMeta = radioAnchorMetadata
             val curTitle = anchorMeta?.title ?: curItem?.mediaMetadata?.title?.toString()
             val curArtist = anchorMeta?.artists?.joinToString { it.name }?.takeIf { it.isNotBlank() }
                 ?: curItem?.mediaMetadata?.artist?.toString()
