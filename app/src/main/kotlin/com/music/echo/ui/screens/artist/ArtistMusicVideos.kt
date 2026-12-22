@@ -2,6 +2,7 @@ package iad1tya.echo.music.ui.screens.artist
 
 import com.music.innertube.models.SongItem
 import com.music.innertube.models.WatchEndpoint.WatchEndpointMusicSupportedConfigs.WatchEndpointMusicConfig.Companion.MUSIC_VIDEO_TYPE_OMV
+import com.music.innertube.models.WatchEndpoint.WatchEndpointMusicSupportedConfigs.WatchEndpointMusicConfig.Companion.MUSIC_VIDEO_TYPE_UGC
 import com.music.innertube.pages.ArtistSection
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -85,6 +86,48 @@ object ArtistMusicVideos {
         }
     }
 
+    /** Words that say an upload is not the music video wherever they are in its title (folded: no accents, lower case). */
+    private val NOT_A_VIDEO_ANYWHERE = Regex(
+        """\b(?:lyrics?|video ?lyrics?|v[ií]deo l[ií]rico|lirik|paroles|visuali[sz]er|karaoke|official audio|audio oficial|audio official|""" +
+            """instrumental oficial|8d audio|sped up|slowed|official trailer|behind the scenes|making of)\b""",
+    )
+
+    /** Words that say it only in brackets or after a dash or a bar: «(Letra)», «- Audio», «[Visualizador]», «| Video Letra». */
+    private val NOT_A_VIDEO_PART = Regex(
+        """^(?:(?:con |video (?:con )?|official |oficial )?letras?|(?:official |oficial )?audio|visualizador|instrumental|pista|playback|""" +
+            """(?:official )?teaser|(?:official )?trailer|detras de camaras)\b""",
+    )
+
+    /**
+     * Owner 2026-12-22 («en la discografía del artista verifica que solo videos oficiales estén, no quiero nada de video lyrics; ni otros
+     * videos que no sean oficiales»): whether [song] is a music video at all — not an upload by anyone (`MUSIC_VIDEO_TYPE_UGC`), and not a
+     * lyric video, an audio-only upload, a visualizer, a karaoke or an instrumental, which YouTube Music files as the artist's videos
+     * too (measured 2026-12-22: Lauren Daigle's «Light Of The World (Lyric Video)», «Lauren Daigle - Ego (Official Lyric Video)», Natan
+     * El Profeta's «Natan El Profeta - Olvidarla (video lyric)», «… - Bendecido (Audio Oficial)», «Instrumental Oficial CHULETA», all
+     * `MUSIC_VIDEO_TYPE_OMV` on the artist's own videos shelf).
+     */
+    fun isOfficialVideo(song: SongItem): Boolean {
+        if (song.musicVideoType == MUSIC_VIDEO_TYPE_UGC) return false
+        val title = ArtistDiscography.fold(song.title)
+        if (NOT_A_VIDEO_ANYWHERE.containsMatchIn(title)) return false
+        val parts = BRACKETED_PART.findAll(song.title).map { it.groupValues[1] } +
+            song.title.split(" - ", " | ").drop(1).asSequence()
+        return parts.none { NOT_A_VIDEO_PART.containsMatchIn(ArtistDiscography.fold(it)) }
+    }
+
+    private val LYRICS_LIST = Regex("""\b(?:lyrics?|video ?lyrics?|videos? (?:con )?letras?|con letras?|videos? liricos?)\b""")
+
+    /** Owner 2026-12-22: a playlist of lyric videos (Funky's «Video Letras», measured 2026-12-22), by its title. */
+    fun isLyricsList(title: String): Boolean = LYRICS_LIST.containsMatchIn(ArtistDiscography.fold(title))
+
+    /** [items] without the playlists of lyric videos ([isLyricsList]). */
+    fun withoutLyricsLists(items: List<com.music.innertube.models.YTItem>): List<com.music.innertube.models.YTItem> =
+        items.filter { it !is com.music.innertube.models.PlaylistItem || !isLyricsList(it.title) }
+
+    /** [items] without the videos that are not music videos ([isOfficialVideo]); anything that is not a video stays. */
+    fun officialOnly(items: List<com.music.innertube.models.YTItem>): List<com.music.innertube.models.YTItem> =
+        items.filter { it !is SongItem || !it.isVideoSong || isOfficialVideo(it) }
+
     private val VIDEO_WORD = Regex("""\bvideo""")
     private val LIVE_WORD = Regex("""\b(?:live|vivo|directo|concert|concierto)\b""")
 
@@ -101,6 +144,8 @@ object ArtistMusicVideos {
      * shelf of the page (the same id or the same [titleKey]) is not added again. [sections] itself when nothing is added.
      */
     fun withAppleVideos(sections: List<ArtistSection>, apple: List<SongItem>, artistName: String, newShelfTitle: String): List<ArtistSection> {
+        val sections = officialShelves(sections)
+        val apple = apple.filter(::isOfficialVideo)
         if (apple.isEmpty()) return sections
         val shelves = sections.filter(::isMusicVideosShelf)
         val ids = shelves.flatMap { it.items }.mapTo(HashSet()) { it.id }
@@ -113,6 +158,30 @@ object ArtistMusicVideos {
         val at = sections.indexOfFirst(::isMusicVideosShelf)
         if (at < 0) return sections + ArtistSection(title = newShelfTitle, items = added, moreEndpoint = null)
         return sections.toMutableList().also { it[at] = it[at].copy(items = it[at].items + added) }
+    }
+
+    /**
+     * Owner 2026-12-22: a shelf of the artist's videos — his music videos or his live performances ([LIVE_WORD]), the songs flagged as
+     * videos — never a songs shelf.
+     */
+    fun isVideosShelf(title: String, items: List<com.music.innertube.models.YTItem>): Boolean {
+        val folded = ArtistDiscography.fold(title)
+        return (VIDEO_WORD.containsMatchIn(folded) || LIVE_WORD.containsMatchIn(folded)) && items.isNotEmpty() &&
+            items.all { it is SongItem } && items.any { (it as SongItem).isVideoSong }
+    }
+
+    /** Owner 2026-12-22: the page's videos shelves ([isVideosShelf]) with only the music videos ([officialOnly]) and no shelf with a playlist of lyric videos ([isLyricsList]); a shelf left with none goes. */
+    private fun officialShelves(sections: List<ArtistSection>): List<ArtistSection> {
+        fun officialItems(section: ArtistSection) =
+            withoutLyricsLists(if (isVideosShelf(section.title, section.items)) officialOnly(section.items) else section.items)
+        return if (sections.none { officialItems(it).size != it.items.size }) sections else sections.mapNotNull { section ->
+            val kept = officialItems(section)
+            when {
+                kept.size == section.items.size -> section
+                kept.isEmpty() -> null
+                else -> section.copy(items = kept)
+            }
+        }
     }
 
     /** The [titleKey]s of the videos on [shelves] (the page's music videos shelves). */

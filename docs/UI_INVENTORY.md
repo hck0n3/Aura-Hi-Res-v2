@@ -6845,7 +6845,7 @@ diferente en vez de todo el nombre para que quede mejor en el diseño». Móvil,
 
 | Dónde | Qué cambia |
 |---|---|
-| Lista propia (Aura) ▸ cabecera **CAMBIO 2026-12-16 (orden del dueño «un solo botón»): ya no hay pulsación larga ni círculo aparte; un toque en «Aleatorio» de una lista propia abre el menú con «Aleatorio» y «Mezcla inteligente», cada uno con su descripción, y la opción elegida hace su pregunta de vuelta (continuar o empezar de cero). Listas sin mezcla: el toque mezcla directamente. Lo mismo en el diseño BitChord y en la TV.** | La fila a todo lo ancho «Mezcla inteligente» deja su sitio a un círculo con un icono nuevo (flechas de aleatorio con una chispa) en la fila de círculos, entre «Descargar» y «Más». Pulsación larga: muestra su nombre. Mientras se prepara, el giro va en el círculo. La pulsación larga de «Aleatorio» sigue abriendo el menú (en la TV, el panel de la derecha, fila 985). |
+| Lista propia (Aura) ▸ cabecera **CAMBIO 2026-12-16 (orden del dueño «un solo botón»): ya no hay pulsación larga ni círculo aparte; un toque en «Aleatorio» de una lista propia abre el menú con «Aleatorio» y «Mezcla inteligente», cada uno con su descripción, y la opción elegida hace su pregunta de vuelta (continuar o empezar de cero). Listas sin mezcla: el toque mezcla directamente. Lo mismo en el diseño BitChord y en la TV. Desde 2026-12-22 (fila 2003), en móvil, tableta y plegable son dos tarjetas separadas con icono y descripción entera; la tarjeta entera es el botón.** | La fila a todo lo ancho «Mezcla inteligente» deja su sitio a un círculo con un icono nuevo (flechas de aleatorio con una chispa) en la fila de círculos, entre «Descargar» y «Más». Pulsación larga: muestra su nombre. Mientras se prepara, el giro va en el círculo. La pulsación larga de «Aleatorio» sigue abriendo el menú (en la TV, el panel de la derecha, fila 985). |
 | Al empezar una mezcla | Aviso: «Mezcla inteligente: tu lista en aleatorio con canciones nuevas que encajan con ella. Las sugerencias van marcadas en la cola.» Sin sugerencias o con muy pocas canciones por escuchar, siguen saliendo los avisos de siempre en su lugar. |
 
 ## Anexo 2026-12-06 (T20): en la TV, la portada animada de fondo del reproductor respeta «Ahorro de datos» — orden del dueño (no se quitó ni se ocultó nada)
@@ -7923,3 +7923,13 @@ que tú creas que haga falta». Sustituye a la lista única de canciones (`AuraC
   nube» con el mismo progreso que la pantalla (carpetas y canciones encontradas, títulos y portadas leídos, portadas de
   internet). Tocarla abre Aura. Se va sola al terminar. Usa el canal de sincronización que ya existía.
 - No se quita ni se oculta nada de la interfaz.
+
+## Anexo 2026-12-22 (fila 1992): la nube y el streaming juntos — se añade; en la nube «Seguir escuchando» se limita a lo relacionado
+
+- **Pie de un álbum de la nube y de Nube ▸ Canciones y Carpetas**: «Más en tu nube», lo mismo que un álbum de streaming («Más de…»,
+  «Aparece en», «Quizá te guste») y «Seguir escuchando» solo con tus listas que tengan a algún artista de la página.
+- **Distintivos** en esas sugerencias: «Nube» (con una nube) y «Aura» (con el signo de Aura) para el streaming.
+- **Página de un artista en streaming**: «Tu biblioteca» suma lo que tengas en la nube, marcado «Nube», y «Álbumes en tu nube» muestra los
+  que no estén ya en sus secciones. Sin nada en la nube, la página queda como estaba. El botón «Tu biblioteca» de la TV, igual.
+- **«Ir al artista»** desde una canción, un álbum o la pestaña Artistas de la nube: abre el artista en streaming. Si no existe con ese
+  nombre o no hay conexión, su página de la biblioteca.

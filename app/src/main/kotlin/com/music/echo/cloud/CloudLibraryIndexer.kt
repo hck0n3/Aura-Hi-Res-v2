@@ -141,6 +141,9 @@ class CloudLibraryIndexer @Inject constructor(
 
     suspend fun index(trigger: Trigger): Summary {
         _wanted.update { it + 1 }
+        // Asked by the user while another index holds the lock: if the app dies while this one waits, it is still the
+        // user's own that the next opening resumes.
+        if (trigger != Trigger.APP_START) CloudIndexKeepAlive.mark(context, userAsked = true)
         // Owner 2026-12-22: the import goes on with the app left or the screen locked (a foreground job holds the process).
         CloudIndexKeepAlive.start(context)
         try {
@@ -151,13 +154,18 @@ class CloudLibraryIndexer @Inject constructor(
     }
 
     private suspend fun indexLocked(trigger: Trigger): Summary {
-        resuming = trigger == Trigger.APP_START && resumeNext
+        // Looked at again under the lock: a user's index that ran meanwhile may have finished it (and cleared the mark).
+        resuming = trigger == Trigger.APP_START && resumeNext && CloudIndexKeepAlive.userRun(context)
         if (trigger == Trigger.APP_START) resumeNext = false
         _running.value = true
         _progress.value = Progress(Step.LISTING)
         CloudIndexKeepAlive.mark(context, userAsked = trigger != Trigger.APP_START)
         try {
-            return withContext(Dispatchers.IO) { runRestarting(trigger) }.also { CloudIndexKeepAlive.clear(context) }
+            // Stopped for mobile data: not done, so the next opening on Wi-Fi goes on with it (the mark stays).
+            // Its resumes are for runs the app did not live through: one that ended on mobile data starts them again.
+            return withContext(Dispatchers.IO) { runRestarting(trigger) }.also {
+                if (stoppedForData) CloudIndexKeepAlive.resumed(context, 0) else CloudIndexKeepAlive.clear(context)
+            }
         } catch (e: CancellationException) {
             // The app's process is going away: the mark stays and the next app start resumes this index.
             throw e
@@ -202,6 +210,7 @@ class CloudLibraryIndexer @Inject constructor(
      */
     private suspend fun run(trigger: Trigger): Summary {
         underUse = false
+        stoppedForData = false
         val ctx = currentCoroutineContext()
         val state = CloudLibraryStore.read(context)
         val stored = state.files
@@ -329,6 +338,7 @@ class CloudLibraryIndexer @Inject constructor(
                 // to mobile data mid-run; what is left waits for the next one.
                 if (trigger == Trigger.APP_START && isMetered()) {
                     pending += toRead.size - batchIndex * CloudIndexPolicy.TAG_BATCH
+                    stoppedForData = true
                     break
                 }
                 _progress.value = Progress(Step.READING, songs = seenAll.size, read = readBefore + readNow.get(), toRead = readTotal)
@@ -416,7 +426,10 @@ class CloudLibraryIndexer @Inject constructor(
         // Covers no file of the index points to any more (songs gone, folders unchosen) go with them.
         if (complete) CloudArtStore.prune(context, records.mapNotNullTo(HashSet()) { it.art })
         ctx.ensureActive()
-        CloudLibraryStore.update(context) { it.copy(files = records, lastIndexAtMs = System.currentTimeMillis()) }
+        // A run stopped for mobile data is not an index done: its date stays, so the rest is not left for a day.
+        CloudLibraryStore.update(context) {
+            it.copy(files = records, lastIndexAtMs = if (stoppedForData) it.lastIndexAtMs else System.currentTimeMillis())
+        }
         val summary = Summary(
             songs = records.size,
             tagsRead = tagReads,
@@ -785,6 +798,10 @@ class CloudLibraryIndexer @Inject constructor(
 
     @Volatile
     private var resuming = false
+
+    /** This run left tags unread because the phone moved to mobile data (an automatic run reads on Wi-Fi only). */
+    @Volatile
+    private var stoppedForData = false
 
     /** This run is inside its daemon use (from the first line of it to the last). */
     @Volatile

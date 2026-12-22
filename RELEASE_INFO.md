@@ -1,12 +1,25 @@
-# Aura Hi-Res v2.0.79-beta11 — La nube sigue por donde iba
+# Aura Hi-Res v2.0.79-beta12 — Aleatorio o Mezcla inteligente, tú eliges
 
 Sobre la 2.0.78. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Beta 11 — lo nuevo
+## Beta 12 — lo nuevo
+
+- 1. **Aleatorio en tus listas:** al tocarlo salen dos opciones separadas, Aleatorio y Mezcla inteligente, con su explicación completa.
+- 2. **Botones y contador de las listas:** ya no salen cortados.
+- 3. **El artista siempre aparece:** algunas canciones mostraban su duración en lugar del artista; las que ya tenías guardadas se corrigen solas.
+- 4. **Solo vídeos oficiales:** en la página del artista ya no salen vídeos con letra, solo de audio ni subidos por otras personas.
+- 5. **Foto de «Tu sonido de hoy» nítida:** la foto del artista del día ya no se ve pixelada; si no hay una foto grande, se muestra con otro diseño en vez de estirarse.
+- 6. **Importación de la nube:** aunque se corte varias veces por pasar a datos móviles, sigue por donde iba al volver al Wi-Fi.
+
+## Beta 11
 
 - 1. **Botones bajo el título:** la fila «Ver álbum», «Ir al artista» y «Suscrito» vuelve a deslizarse hacia los lados en el reproductor.
 - 2. **Importación de la nube:** muestra su avance real, canción a canción, y si se corta sigue por donde iba.
 - 3. **Búsqueda desde el reproductor:** vuelve a ser sólida como la pestaña Buscar, sin efecto cristal, y el botón para copiar la búsqueda es una flecha completa.
+- 4. **Sugerencias en tu nube:** al final de un álbum, carpeta o lista de la nube salen sugerencias de ese artista, no listas sin relación.
+- 5. **Distintivos «Nube» y «Aura»:** sabes qué sugerencia es tuya y cuál es del streaming.
+- 6. **Tu nube en la página del artista:** su página muestra también las canciones y los álbumes que tienes en la nube.
+- 7. **«Ir al artista» desde la nube:** abre su página de streaming, con lo tuyo incluido.
 
 ## Beta 10
 

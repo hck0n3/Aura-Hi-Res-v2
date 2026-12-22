@@ -6,6 +6,7 @@ import com.music.innertube.models.ArtistItem
 import com.music.innertube.models.PlaylistItem
 import com.music.innertube.models.SongItem
 import com.music.innertube.models.YTItem
+import iad1tya.echo.music.cloud.isCloudSongId
 import java.text.Normalizer
 import java.util.Locale
 
@@ -16,7 +17,7 @@ import java.util.Locale
  */
 object RelatedRelevance {
     /** A song of the page: its id and its credited artists ([Artist.id] may be null); [title]: its own words (row 1717). */
-    data class PageSong(val id: String, val artists: List<Artist>, val title: String = "")
+    data class PageSong(val id: String, val artists: List<Artist>, val title: String = "", val durationSeconds: Int? = null)
 
     /**
      * What a page's foot needs of its songs, worked out once: the song to ask about ([seed], null: none) and its [anchors].
@@ -28,7 +29,18 @@ object RelatedRelevance {
         val anchors: Anchors,
         val seeds: List<String> = listOfNotNull(seed),
         val keep: (YTItem) -> Boolean = { true },
+        /**
+         * Owner 2026-12-22 (the foot of the cloud's pages): a page made only of own files, with the cloud's among them, has no song to ask about. These,
+         * one per most credited artist, are first looked up on YouTube Music (CloudStreamingLink). Empty on every other page.
+         */
+        val ownFiles: List<PageSong> = emptyList(),
+        /** The page is of the person's cloud: only own files, one at least in the cloud. */
+        val cloud: Boolean = false,
+        /** The page's artists, most credited first ([MAX_NAMES]). */
+        val artistNames: List<String> = emptyList(),
     )
+
+    private const val MAX_NAMES = 12
 
     /**
      * The page's artists: their channel ids and their [nameKeys]. [lead]: the name keys of the page's most credited artist (the one
@@ -173,22 +185,42 @@ object RelatedRelevance {
         nameKeys(artist.name, split = artist.id?.let { ArtistSyncPolicy.channelKey(it).startsWith("UC") } != true)
 
     /** The artists credited on the page's [songs] («Various Artists» and the like are no artist), and its [Anchors.lead]. */
-    fun anchorsOf(songs: List<PageSong>): Anchors {
+    fun anchorsOf(songs: List<PageSong>, ownFiles: Boolean = false): Anchors {
         val ids = HashSet<String>()
         val names = HashSet<String>()
         for (song in songs) for (artist in song.artists) {
             artist.id?.takeIf(String::isNotBlank)?.let(ids::add)
             names.addAll(keysOf(artist))
         }
-        val top = leadKey(songs)
+        val top = leadKey(songs, ownFiles)
         val lead: Set<String> = if (top == null) emptySet() else songs.asSequence().flatMap { it.artists.asSequence() }
             .filter { artistKey(it) == top }.flatMap { keysOf(it).asSequence() }.toHashSet()
         return Anchors(ids, names, lead)
     }
 
     /** [seedOf] and [anchorsOf] at once (off the main thread: a long list costs a pass over all its artists). Row 1717: [seedsOf], [keep]. */
-    fun footerPage(songs: List<PageSong>, keep: (YTItem) -> Boolean = { true }): FooterPage =
-        FooterPage(seedOf(songs), anchorsOf(songs), seedsOf(songs), keep)
+    fun footerPage(songs: List<PageSong>, keep: (YTItem) -> Boolean = { true }): FooterPage {
+        val seeds = seedsOf(songs)
+        val cloud = seeds.isEmpty() && songs.any { it.id.isCloudSongId() }
+        return FooterPage(
+            seed = seedOf(songs),
+            anchors = anchorsOf(if (cloud) songs.map(::withoutPlaceholders) else songs, ownFiles = cloud),
+            seeds = seeds,
+            keep = keep,
+            ownFiles = if (cloud) firstOfTopArtists(songs.map(::withoutPlaceholders).filter { it.artists.isNotEmpty() }, SEEDS) else emptyList(),
+            cloud = cloud,
+            artistNames = if (cloud) topArtistNames(songs) else emptyList(),
+        )
+    }
+
+    /** «Artista desconocido» is nobody: it is not what a page of untagged files is about. */
+    private fun withoutPlaceholders(song: PageSong): PageSong =
+        if (song.artists.none { ArtistPhotoByName.isPlaceholderName(it.name) }) song
+        else song.copy(artists = song.artists.filterNot { ArtistPhotoByName.isPlaceholderName(it.name) })
+
+    private fun topArtistNames(songs: List<PageSong>): List<String> =
+        songs.flatMap { it.artists }.map { it.name.trim() }.filterNot { it.isEmpty() || ArtistPhotoByName.isPlaceholderName(it) }
+            .groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.take(MAX_NAMES).map { it.key }
 
     /** Row 1717: how many of the page's most credited artists the foot asks about. */
     const val SEEDS = 3
@@ -200,15 +232,19 @@ object RelatedRelevance {
     fun seedsOf(songs: List<PageSong>, max: Int = SEEDS): List<String> {
         val asked = songs.filter { VIDEO_ID.matches(it.id) }
         if (asked.isEmpty()) return emptyList()
+        return firstOfTopArtists(asked, max).map { it.id }
+    }
+
+    private fun firstOfTopArtists(asked: List<PageSong>, max: Int): List<PageSong> {
         val credits = LinkedHashMap<String, Int>()
         for (song in asked) for (key in song.artists.mapNotNull(::artistKey).distinct()) credits[key] = (credits[key] ?: 0) + 1
-        if (credits.isEmpty()) return listOf(asked.first().id)
-        val chosen = LinkedHashSet<String>()
+        if (credits.isEmpty()) return asked.take(1)
+        val chosen = LinkedHashMap<String, PageSong>()
         // sortedByDescending is stable: a tie keeps the first credited artist ahead, as [leadKey] does.
         for (key in credits.entries.sortedByDescending { it.value }.take(max).map { it.key }) {
-            asked.firstOrNull { song -> song.id !in chosen && song.artists.any { artistKey(it) == key } }?.let { chosen.add(it.id) }
+            asked.firstOrNull { song -> song.id !in chosen && song.artists.any { artistKey(it) == key } }?.let { chosen[it.id] = it }
         }
-        return chosen.toList()
+        return chosen.values.toList()
     }
 
     /**
@@ -234,10 +270,10 @@ object RelatedRelevance {
     }
 
     /** The most credited artist among the songs that can be asked about (first credited wins a tie); null: none. */
-    private fun leadKey(songs: List<PageSong>): String? {
+    private fun leadKey(songs: List<PageSong>, ownFiles: Boolean = false): String? {
         val credits = LinkedHashMap<String, Int>()
         for (song in songs) {
-            if (!VIDEO_ID.matches(song.id)) continue
+            if (!ownFiles && !VIDEO_ID.matches(song.id)) continue
             for (key in song.artists.mapNotNull(::artistKey).distinct()) credits[key] = (credits[key] ?: 0) + 1
         }
         return credits.maxByOrNull { it.value }?.key

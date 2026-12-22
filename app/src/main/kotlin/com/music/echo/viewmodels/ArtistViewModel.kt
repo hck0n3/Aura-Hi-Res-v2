@@ -20,6 +20,8 @@ import iad1tya.echo.music.constants.DataSaverEnabledKey
 import iad1tya.echo.music.constants.HideExplicitKey
 import iad1tya.echo.music.constants.HideVideoSongsKey
 import iad1tya.echo.music.constants.HideYoutubeShortsKey
+import iad1tya.echo.music.cloud.cloudAlbumsOfArtist
+import iad1tya.echo.music.cloud.withCloudSongsOf
 import iad1tya.echo.music.db.MusicDatabase
 import iad1tya.echo.music.extensions.filterExplicit
 import iad1tya.echo.music.extensions.filterExplicitAlbums
@@ -1753,7 +1755,15 @@ class ArtistViewModel @Inject constructor(
                         .filterVideoSongsLocal(hideVideoSongs)
                         .sortedByDescending { it.song.totalPlayTime }
                 }
+                // Owner 2026-12-22: and what his cloud has of the artist, liked or not, each song once.
+                .withCloudSongsOf(database, name)
+                .map { songs -> songs.sortedByDescending { it.song.totalPlayTime } }
         }
+        .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+
+    /** Owner 2026-12-22: the artist's albums in the person's cloud (empty: none, and the page shows no such shelf). */
+    val cloudAlbums = libraryMatchName
+        .flatMapLatest { name -> database.cloudAlbumsOfArtist(name) }
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
     val librarySongs = allLibrarySongs
@@ -2462,7 +2472,9 @@ class ArtistViewModel @Inject constructor(
                             .filterIsInstance<com.music.innertube.models.SongItem>()
                             .filter { v ->
                                 // Row 1221 (third review): by his channel id, or a whole credited name — never part of one.
-                                v.isVideoSong && iad1tya.echo.music.ui.screens.artist.ArtistDiscography.creditsArtist(v.artists, channelIds(page), artistName)
+                                v.isVideoSong && iad1tya.echo.music.ui.screens.artist.ArtistDiscography.creditsArtist(v.artists, channelIds(page), artistName) &&
+                                    // Owner 2026-12-22: his music videos only, before the shelf keeps its first 20.
+                                    iad1tya.echo.music.ui.screens.artist.ArtistMusicVideos.isOfficialVideo(v)
                             }
                             .filter { !hideExplicit || !it.explicit }
                             .distinctBy { it.id }

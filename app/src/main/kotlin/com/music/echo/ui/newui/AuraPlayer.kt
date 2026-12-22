@@ -439,6 +439,7 @@ private fun AuraPlayerShape(
     val playerConnection = LocalPlayerConnection.current ?: return
     val context = LocalContext.current
     val database = LocalDatabase.current
+    val openLibraryArtist = rememberOpenArtist(navController)
     val clipboardManager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     val menuState = LocalMenuState.current
     val bottomSheetPageState = LocalBottomSheetPageState.current
@@ -1225,7 +1226,7 @@ private fun AuraPlayerShape(
                                 chooserFromStar = false
                                 coroutineScope.launch {
                                     val browseId = if (needsOnlineBrowseResolution(artist.id)) {
-                                        withContext(Dispatchers.IO) { resolveOnlineArtistBrowseId(artist.name) }
+                                        withContext(Dispatchers.IO) { resolveOnlineArtistBrowseId(artist.name, artist.id) }
                                     } else {
                                         artist.id
                                     }
@@ -1282,7 +1283,7 @@ private fun AuraPlayerShape(
                             coroutineScope.launch {
                                 val browseId = if (needsOnlineBrowseResolution(artist.id)) {
                                     withContext(Dispatchers.IO) {
-                                        resolveOnlineArtistBrowseId(artist.name)
+                                        resolveOnlineArtistBrowseId(artist.name, artist.id)
                                     }
                                 } else {
                                     artist.id
@@ -1751,7 +1752,7 @@ private fun AuraPlayerShape(
             coroutineScope.launch {
                 val browseId = if (needsOnlineBrowseResolution(artist.id)) {
                     withContext(Dispatchers.IO) {
-                        resolveOnlineArtistBrowseId(artist.name)
+                        resolveOnlineArtistBrowseId(artist.name, artist.id)
                     }
                 } else {
                     artist.id
@@ -1968,8 +1969,7 @@ private fun AuraPlayerShape(
         } else {
             {
                 AuraLyricsFooter(onOpenArtist = { id ->
-                    navController.navigateOnce("artist/$id")
-                    state.collapseAfterNavigate()
+                    openLibraryArtist(id) { state.collapseAfterNavigate() }
                 })
             }
         }

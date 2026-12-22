@@ -35,6 +35,7 @@ import iad1tya.echo.music.constants.SongSortDescendingKey
 import iad1tya.echo.music.constants.SongSortType
 import iad1tya.echo.music.constants.SongSortTypeKey
 import iad1tya.echo.music.constants.TopSize
+import iad1tya.echo.music.cloud.withCloudSongsOf
 import iad1tya.echo.music.db.MusicDatabase
 import iad1tya.echo.music.db.entities.Song
 import iad1tya.echo.music.extensions.filterExplicit
@@ -442,7 +443,10 @@ constructor(
                 val (sortDesc, hideExplicit, hideVideoSongs) = prefs
                 val (sortType, descending) = sortDesc
                 // Liked-only + same-name artist ids (YTM channel vs LA########).
-                (if (ownLibrary) database.artistPageLibrarySongs(artistId, name) else database.artistLibraryOrLikedSongs(artistId, name)).map { list ->
+                (if (ownLibrary) database.artistPageLibrarySongs(artistId, name) else database.artistLibraryOrLikedSongs(artistId, name)).let { own ->
+                    // Owner 2026-12-22: the same songs as the page's section, the cloud's included, in the order the query gives.
+                    if (!ownLibrary) own else own.withCloudSongsOf(database, name).map { all -> all.sortedBy { it.song.inLibrary ?: it.song.likedDate } }
+                }.map { list ->
                     val sorted = when (sortType) {
                         ArtistSongSortType.CREATE_DATE -> list
                         ArtistSongSortType.NAME -> list.sortedBy { it.song.title.lowercase() }

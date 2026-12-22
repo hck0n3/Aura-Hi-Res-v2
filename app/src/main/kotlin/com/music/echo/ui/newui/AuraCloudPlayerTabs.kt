@@ -392,6 +392,7 @@ internal fun AuraCloudFoldersTab(
     padding: PaddingValues,
     rows: AuraCloudRowState,
     taps: AuraCloudTaps,
+    foot: (@Composable (Modifier) -> Unit)? = null,
 ) {
     val state = rememberLazyListState()
     ScrollStateBusReporter { state.isScrollInProgress }
@@ -417,6 +418,9 @@ internal fun AuraCloudFoldersTab(
             }
             items(subfolders, key = { "f:" + it.path }, contentType = { "aura_cloud_folder" }) { FolderRow(it, taps, Modifier.animateItem()) }
             cloudSongs(songs, genres, rows, taps)
+            if (foot != null && (songs.isNotEmpty() || subfolders.isNotEmpty()) && rows.selection == null) {
+                item(key = "aura_cloud_folder_suggested", contentType = "aura_cloud_suggested") { foot(Modifier.animateItem()) }
+            }
             item(key = "aura_cloud_folders_tail", contentType = "aura_cloud_tail") { Spacer(Modifier.height(50.dp)) }
         }
     }

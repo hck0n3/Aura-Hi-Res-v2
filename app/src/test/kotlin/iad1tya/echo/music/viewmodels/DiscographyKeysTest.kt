@@ -612,8 +612,44 @@ class DiscographyKeysTest {
         // Its «Ver todos» adds the whole list: now a minority, so they go (a late removal, never a wrong permanent show).
         val all = page.with(funkyList, emptyList(), page = false)
         assertEquals(funkyNamesakes, all.verdict().hidden)
-        // A singles list adds its releases as his other items: a Cyrillic single keeps the Cyrillic albums, never hides more.
+        // A Cyrillic title among his other items (his songs, videos, guest records) keeps the Cyrillic albums, never hides more.
         assertEquals(setOf("tarp", "desimties"), all.with(emptyList(), listOf("Лето"), page = false).verdict().hidden)
+    }
+
+    // ── Owner 2026-12-22 («a veces entro a un artista y hay contenido que nada que ver… YouTube Music mezcla»): his singles and EPs are
+    // judged as his albums are. Measured on YouTube Music (2026-12-22): Funky's «Singles y EPs» also lists the Russian group's
+    // «Сезон дождей» single and «Ты выглядишь на миллион» EP. ──
+
+    @Test fun row1784_aNamesakesSinglesAndEpsGoAndNoLongerBringItsAlbumsBack() {
+        val singles = listOf(yt("copa", "Mi Copa", 2026), yt("plan", "Cambio De Plan", 2025), yt("fiesta", "La Fiesta", 2020),
+            yt("sezon", "Сезон дождей", 2013), yt("million", "Ты выглядишь на миллион", 2009))
+        val sections = listOf(
+            com.music.innertube.pages.ArtistSection("Álbumes", funkyList, null),
+            com.music.innertube.pages.ArtistSection("Singles y EPs", singles, null),
+            shelf("Canciones", "Nada Sin Ti", "Wow"),
+        )
+        val shown = ArtistHomonyms.withoutHidden(sections, NamesakeEvidence(catalogue = funkyItunes), holding = false, artistName = "Funky")
+        assertEquals(funkyList.map { it.id } - funkyNamesakes, shown[0].items.map { it.id })
+        assertEquals(listOf("copa", "plan", "fiesta"), shown[1].items.map { it.id })
+        // His «Singles y EPs» «Ver todos» adds its releases as his releases: the Russian ones are suspects, never his proof.
+        val evidence = NamesakeEvidence(catalogue = funkyItunes).with(funkyList, funkyOthers, page = true).with(singles, emptyList(), page = false)
+        assertEquals(funkyNamesakes + setOf("sezon", "million"), evidence.verdict().hidden)
+    }
+
+    @Test fun row1784_anArtistWhoReallySingsInThatAlphabetKeepsEverything() {
+        // A Russian artist: every release Cyrillic — no minority, nothing hidden, his singles included.
+        val albums = listOf(yt("a1", "Группа крови", 1988), yt("a2", "Звезда по имени Солнце", 1989), yt("a3", "Чёрный альбом", 1990))
+        val singles = listOf(yt("s1", "Кукушка", 1990), yt("s2", "Пачка сигарет", 1989))
+        val catalogue = listOf("Группа крови", "Звезда по имени Солнце", "Чёрный альбом", "Кукушка - Single", "Ночь")
+        val sections = listOf(
+            com.music.innertube.pages.ArtistSection("Álbumes", albums, null),
+            com.music.innertube.pages.ArtistSection("Singles y EPs", singles, null),
+        )
+        assertEquals(sections, ArtistHomonyms.withoutHidden(sections, NamesakeEvidence(catalogue = catalogue), holding = false, artistName = "Кино"))
+        // A Spanish-singing artist's one real Russian single that his iTunes catalogue has: kept.
+        val own = funkyList.filter { it.id !in funkyNamesakes } + yt("ru", "Сезон дождей", 2013)
+        val verdict = NamesakeEvidence(catalogue = funkyItunes + "Сезон дождей").with(own, funkyOthers, page = true).verdict()
+        assertEquals(emptySet<String>(), verdict.hidden)
     }
 
     @Test fun row1039_aLoneFailingAlbumOpensItsBetterEditionOnlyTheSameRelease() {

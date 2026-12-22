@@ -4548,6 +4548,17 @@ class MusicService :
         scope.launch(Dispatchers.IO) { runCatching { iad1tya.echo.music.license.LicenseManager.storedKey(this@MusicService) } }
         // Registry 765: one-time repair of Listen Together durations stored in milliseconds (flag-gated, off main).
         scope.launch(Dispatchers.IO) { runCatching { iad1tya.echo.music.listentogether.RoomDurationRepair.runOnce(this@MusicService, database) } }
+        // Row 2005: songs saved with their length as the artist get their real artists back (off main, one small request, only if any).
+        scope.launch(Dispatchers.IO) {
+            delay(iad1tya.echo.music.utils.ArtistCreditRepair.START_DELAY_MS)
+            runCatching {
+                val queued = withContext(Dispatchers.Main) { player.mediaItems.mapNotNull { it.metadata } }
+                if (iad1tya.echo.music.utils.ArtistCreditRepair.run(database, queued)) withContext(Dispatchers.Main) {
+                    queueDirty = true
+                    currentMediaMetadata.value = player.currentMetadata
+                }
+            }
+        }
         // Registry 764: not persistentQueueHint — its collector has not emitted yet here, and a default of true would
         // restore a queue the user turned off. The snapshot is exact (blocking read only before its first emission).
         var playerStateRestoreLaunched = false

@@ -107,6 +107,7 @@ fun QueueMenu(
     val database = LocalDatabase.current
     val playerConnection = LocalPlayerConnection.current ?: return
     val coroutineScope = rememberCoroutineScope()
+    val openArtist = iad1tya.echo.music.ui.newui.rememberOpenArtist(navController)
     val syncUtils = LocalSyncUtils.current
 
     val librarySong by database.songWithEquivalent(mediaMetadata.id, mediaMetadata.title, mediaMetadata.artists.firstOrNull()?.name).collectAsState(initial = null)
@@ -198,14 +199,17 @@ fun QueueMenu(
                         .height(ListItemHeight)
                         .clickable {
                             ActionLog.tap(ActionId.QMENU_ARTIST_PICK)
+                            val opened = {
+                                showSelectArtistDialog = false
+                                playerBottomSheetState.collapseAfterNavigate()
+                                onDismiss()
+                            }
                             if (artist.id != null) {
-                                navController.navigate("artist/${artist.id}")
+                                openArtist(artist.id, opened)
                             } else {
                                 navController.navigate("search/${searchRouteArg(artist.name)}")
+                                opened()
                             }
-                            showSelectArtistDialog = false
-                            playerBottomSheetState.collapseAfterNavigate()
-                            onDismiss()
                         }
                         .padding(horizontal = 12.dp),
                 ) {
@@ -535,13 +539,16 @@ fun QueueMenu(
                                     ActionLog.tap(ActionId.QMENU_VIEW_ARTIST)
                                     if (mediaMetadata.artists.size == 1) {
                                         val resolvedArtistId = artists[0].id
+                                        val opened = {
+                                            playerBottomSheetState.collapseAfterNavigate()
+                                            onDismiss()
+                                        }
                                         if (resolvedArtistId != null) {
-                                            navController.navigate("artist/${resolvedArtistId}")
+                                            openArtist(resolvedArtistId, opened)
                                         } else {
                                             navController.navigate("search/${searchRouteArg(artists[0].name)}")
+                                            opened()
                                         }
-                                        playerBottomSheetState.collapseAfterNavigate()
-                                        onDismiss()
                                     } else {
                                         showSelectArtistDialog = true
                                     }

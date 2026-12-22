@@ -379,6 +379,7 @@ internal fun TvAlbumScreen(
     val context = LocalContext.current
     val database = LocalDatabase.current
     val menuState = LocalMenuState.current
+    val openArtist = iad1tya.echo.music.ui.newui.rememberOpenArtist(navController)
     val scope = rememberCoroutineScope()
     val actions = rememberTvItemActions(navController)
     val kinds = rememberTvKinds()
@@ -459,7 +460,7 @@ internal fun TvAlbumScreen(
         title = album.album.title,
         artistName = album.artists.joinToString { it.name },
         artistAvatar = artist?.thumbnailUrl,
-        onArtistClick = artist?.let { a -> { ActionLog.tap(ActionId.TV_COL_ARTIST); navController.navigateOnce("artist/${a.id}") } },
+        onArtistClick = artist?.let { a -> { ActionLog.tap(ActionId.TV_COL_ARTIST); openArtist(a.id) {} } },
         meta = meta,
         // Owner 2026-12-03: Apple Music's exact date beside its ℗ line («21 oct 2022 · ℗ 2022 Sello»); the meta line keeps the year.
         metaNote = listOfNotNull(

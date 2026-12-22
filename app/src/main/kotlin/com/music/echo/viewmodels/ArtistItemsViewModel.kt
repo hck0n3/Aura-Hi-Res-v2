@@ -335,7 +335,7 @@ data class NamesakeVerdict(val hidden: Set<String>, val pending: Boolean)
  * channel. Review 2 (coordinator, measured: iTunes `kr` lists IU's 55 releases in English, `jp` romanizes ONE OK ROCK): one rule, every
  * part required —
  *  (a) the album's title is written in a script or alphabet ([writingMarks]) that NONE of the artist's other items use: [otherTitles]
- *      (the page's songs, singles, videos, what he appears on, his name) nor his albums that are not suspects;
+ *      (the page's songs (2026-12-22: no longer its singles and EPs, judged as albums are), videos, what he appears on, his name) nor his albums that are not suspects;
  *  (b) the suspects are a minority of [albums];
  *  (c) his iTunes catalogue ([catalogue]: his own artist id, at least five titles, confirmed by the albums it shares with [albums])
  *      does not have it;
@@ -469,11 +469,13 @@ object ArtistHomonyms {
         evidence.update { current -> current + (artistId to (current[artistId] ?: NamesakeEvidence()).copy(catalogue = titles)) }
     }
 
-    /** A shelf (or «Ver todos» list) of singles and EPs: its releases are rule (a)'s other items, never suspects. */
+    /** A shelf (or «Ver todos» list) of singles and EPs (since 2026-12-22 its releases are judged as albums are, [albumShelf]). */
     val SINGLES_SHELF = Regex("(?i)single|sencillo|\\bep\\b")
 
+    // Owner 2026-12-22 («a veces entro a un artista y hay contenido que nada que ver»): his singles and EPs are judged as his albums
+    // are — Funky's Russian namesake's single and EP showed, and as «his other items» they brought the Russian albums back.
     private fun albumShelf(title: String) =
-        !iad1tya.echo.music.ui.newui.isArtistGuestSectionTitle(title) && !SINGLES_SHELF.containsMatchIn(title)
+        !iad1tya.echo.music.ui.newui.isArtistGuestSectionTitle(title)
 
     /** The artist page's own albums: those of its album shelves (not a guest shelf, not the singles). */
     fun ownAlbums(sections: List<com.music.innertube.pages.ArtistSection>): List<AlbumItem> =
@@ -1114,8 +1116,8 @@ constructor(
     }
 
     /**
-     * Row 1039: adds [baseItems] to the artist's namesake evidence (an album list's albums; a singles list's releases are rule (a)'s
-     * other items, [singles]); holds back the suspects still waiting for his iTunes catalogue — asked here when nobody did
+     * Row 1039: adds [baseItems] to the artist's namesake evidence (its releases; since 2026-12-22 a singles list's ones too, judged as
+     * albums are); holds back the suspects still waiting for his iTunes catalogue — asked here when nobody did
      * ([ArtistHomonyms.requestCatalogue], shared with the artist page) — at most [ArtistHomonyms.HOLD_MS], and from then on follows
      * every change of the rule: what it lets go comes back through this list's own filters ([distinctReleases]), what it hides goes.
      */
@@ -1123,11 +1125,7 @@ constructor(
         val id = artistId ?: return
         if (guestList) return
         val albums = baseItems.filterIsInstance<AlbumItem>()
-        if (singles) {
-            ArtistHomonyms.note(id, emptyList(), albums.map { it.title }, page = false)
-        } else {
-            ArtistHomonyms.note(id, albums, emptyList(), page = false)
-        }
+        ArtistHomonyms.note(id, albums, emptyList(), page = false)
         namesakeBase = baseItems
         if (ArtistHomonyms.evidence(id)?.verdict()?.pending == true) {
             namesakeHolding.value = true
@@ -1169,8 +1167,9 @@ constructor(
 
     // Every publish of the list goes through here: without the live albums (and round 2: the compilations), with Apple's additions,
     // and its videos the shelf showed with the shelf's view count (row 971).
+    // Owner 2026-12-22: a list of his videos (by its title) keeps only the music videos (no lyric videos, audio uploads, anyone's uploads).
     private fun withoutLive(items: List<YTItem>): List<YTItem> =
-        distinctReleases(
+        officialVideosOnly(distinctReleases(
             ArtistSectionBuffer.withViewCounts(
                 iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.withAdditions(
                     iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.withoutLiveAlbums(
@@ -1181,7 +1180,13 @@ constructor(
                 ),
                 shelfViewCounts,
             ),
-        )
+        ))
+
+    private fun officialVideosOnly(items: List<YTItem>): List<YTItem> {
+        val lists = iad1tya.echo.music.ui.screens.artist.ArtistMusicVideos.withoutLyricsLists(items)
+        if (!iad1tya.echo.music.ui.screens.artist.ArtistMusicVideos.isVideosShelf(title.value, lists)) return lists
+        return iad1tya.echo.music.ui.screens.artist.ArtistMusicVideos.officialOnly(lists)
+    }
 
     // Owner 2026-12-08 («hasta 4 álbumes repetidos», «EP repetidos que están donde están todos los álbumes»): a release list shows each
     // release once, and the Albums list leaves out what the page's Singles & EP shelf already shows.

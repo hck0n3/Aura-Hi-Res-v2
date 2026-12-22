@@ -8,6 +8,8 @@ import com.music.innertube.models.MusicResponsiveListItemRenderer
 import com.music.innertube.models.PlaylistItem
 import com.music.innertube.models.SongItem
 import com.music.innertube.models.YTItem
+import com.music.innertube.models.albumLink
+import com.music.innertube.models.artistCredit
 import com.music.innertube.models.oddElements
 import com.music.innertube.models.audienceText
 import com.music.innertube.models.splitBySeparator
@@ -54,14 +56,14 @@ object SearchPage {
                             ?.firstOrNull()
                             ?.text ?: return null,
                     artists =
-                        secondaryLine.firstOrNull()?.oddElements()?.map {
+                        secondaryLine.artistCredit(labelled = false).map {
                             Artist(
                                 name = it.text,
                                 id = it.navigationEndpoint?.browseEndpoint?.browseId,
                             )
-                        } ?: return null,
+                        },
                     album =
-                        secondaryLine.getOrNull(1)?.firstOrNull()?.takeIf { it.navigationEndpoint?.browseEndpoint != null }?.let {
+                        secondaryLine.albumLink()?.let {
                             Album(
                                 name = it.text,
                                 id = it.navigationEndpoint?.browseEndpoint?.browseId!!,

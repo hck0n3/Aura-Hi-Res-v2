@@ -12,6 +12,8 @@ import com.music.innertube.models.ArtistItem
 import com.music.innertube.models.PlaylistItem
 import com.music.innertube.models.YTItem
 import com.music.innertube.pages.AlbumPage
+import iad1tya.echo.music.cloud.CloudStreamingLink
+import iad1tya.echo.music.cloud.isCloudSongId
 import iad1tya.echo.music.db.MusicDatabase
 import iad1tya.echo.music.releaseradar.ReleaseRadarMatching
 import iad1tya.echo.music.utils.reportException
@@ -290,6 +292,120 @@ constructor(
         val section: ArtistSection?,
     )
 
+    /** What the end of the album page shows of its first artist [firstArtistId]: «Más de», «Aparece en» and «Quizá te guste». */
+    private suspend fun loadArtistShelves(
+        firstArtistId: String,
+        thisAlbum: AlbumItem,
+        pageSongs: List<RelatedRelevance.PageSong>,
+        albumArtists: List<com.music.innertube.models.Artist>,
+        singleArtist: Boolean,
+        /** Titles «Más de» must not repeat besides this edition: an album of the cloud, which may carry no year. */
+        withoutTitle: String? = null,
+    ) {
+        // Row 1717 (owner 2026-12-20; chose «Álbum: "Aparece en" filtrado»): the album's artists and style judge
+        // its «Aparece en», worked out once (the stored songs when the page came without them).
+        val songs = pageSongs.ifEmpty {
+            database.albumWithSongs(albumId).first()?.songs.orEmpty().map { song ->
+                RelatedRelevance.PageSong(song.id, song.artists.map { a -> com.music.innertube.models.Artist(a.name, a.id) }, song.title)
+            }
+        }
+        val anchors = RelatedRelevance.anchorsOf(songs + RelatedRelevance.PageSong("", albumArtists))
+        val profile = FootStyleFit.profileOf(context, songs.map { song -> FootStyleFit.entryOf(song) })
+        fun show(artistPage: com.music.innertube.pages.ArtistPage) {
+            shownArtistPage.value = firstArtistId to artistPage
+            moreFromArtist.value = AlbumMoreFromArtist.releases(
+                sections = artistPage.sections,
+                artistId = firstArtistId,
+                currentId = albumId,
+                current = thisAlbum,
+                isGuestSection = ::isArtistGuestSectionTitle,
+                better = AlbumEditions.all.value,
+            ).filterNot { release -> withoutTitle != null && RelatedRelevance.fold(release.title) == RelatedRelevance.fold(withoutTitle) }
+            val discography = AlbumMoreFromArtist.discographySection(artistPage.sections, ::isArtistGuestSectionTitle)
+            moreFromArtistLink.value = MoreFromArtistLink(
+                artistId = firstArtistId,
+                artistName = artistPage.artist.title,
+                sectionIndex = discography?.index ?: -1,
+                section = discography?.value,
+            )
+            appearsOn.value = artistPage.sections.asSequence()
+                .flatMap { section -> section.items }
+                .filterIsInstance<PlaylistItem>()
+                .distinctBy { playlist -> playlist.id }
+                .filter { playlist -> FootStyleFit.appearsOnKeeps(playlist, anchors, profile) }
+                .take(12)
+                .toList()
+            val similar = artistPage.sections.asSequence()
+                .filter { section -> isSimilarArtistSection(section.title) }
+                .flatMap { section -> section.items }
+                .distinctBy { item -> item.id }
+                .take(12)
+                .toList()
+            youMightAlsoLike.value = similar.ifEmpty {
+                artistPage.sections.asSequence()
+                    .flatMap { section -> section.items }
+                    .filterIsInstance<ArtistItem>()
+                    .distinctBy { artist -> artist.id }
+                    .take(12)
+                    .toList()
+            }
+            if (singleArtist) {
+                val artistEntity = database.getArtistById(firstArtistId)
+                if (artistEntity?.thumbnailUrl == null) {
+                    database.query {
+                        getArtistById(firstArtistId)?.let { currentArtist ->
+                            update(currentArtist, artistPage)
+                        }
+                    }
+                }
+            }
+            relatedArtistCache[albumId] = RelatedArtistData(
+                moreFromArtist = moreFromArtist.value,
+                moreFromArtistLink = moreFromArtistLink.value,
+                appearsOn = appearsOn.value,
+                youMightAlsoLike = youMightAlsoLike.value,
+            )
+        }
+        // Owner 2026-12-03: a page read live this session costs no request. Otherwise the copy the artist
+        // page kept on disk (ArtistPageCache, up to 30 days old) only paints at once, and the live page is
+        // read from YouTube, once per artist and session, and replaces it.
+        val live = artistPageCache[firstArtistId]
+        if (live != null) {
+            show(live)
+        } else {
+            ArtistPageCache.load(context, firstArtistId)?.let { show(it) }
+            YouTube.artist(firstArtistId).onSuccess { artistPage ->
+                artistPageCache[firstArtistId] = artistPage
+                show(artistPage)
+            }
+        }
+    }
+
+    /**
+     * Owner 2026-12-22 («las sugerencias las quiero como lo que hace Aura cuando uno explora en el artista, EP, álbum»): an album of the
+     * cloud ends with the same shelves, about the same artist on YouTube Music. Nothing when there is none of that name or no network.
+     */
+    private suspend fun loadCloudShelves(album: iad1tya.echo.music.db.entities.Album) {
+        val songs = database.albumWithSongs(albumId).first()?.songs.orEmpty()
+        if (songs.none { it.id.isCloudSongId() }) return
+        val name = (album.artists.singleOrNull() ?: songs.firstOrNull()?.artists?.firstOrNull())?.name ?: return
+        val artistId = CloudStreamingLink.artistId(name) ?: return
+        val artist = com.music.innertube.models.Artist(name, artistId)
+        loadArtistShelves(
+            firstArtistId = artistId,
+            thisAlbum = AlbumItem(
+                browseId = albumId, playlistId = "", title = album.album.title, artists = listOf(artist), year = album.album.year,
+                thumbnail = album.album.thumbnailUrl.orEmpty(),
+            ),
+            pageSongs = songs.map { song ->
+                RelatedRelevance.PageSong(song.id, song.artists.map { a -> com.music.innertube.models.Artist(a.name, a.id) }, song.title)
+            },
+            albumArtists = listOf(artist),
+            singleArtist = false,
+            withoutTitle = album.album.title,
+        )
+    }
+
     private data class RelatedArtistData(
         val moreFromArtist: List<AlbumItem>,
         val moreFromArtistLink: MoreFromArtistLink?,
@@ -363,7 +479,15 @@ constructor(
             val album = database.album(albumId).first()
             // Owner 2026-12-21 (the cloud's own player opens this page): an album of the phone's or the cloud's files is complete in the
             // library; YouTube has no such id, and its «not found» would delete the album below.
-            if (album?.album?.isLocal == true) return@launch
+            if (album?.album?.isLocal == true) {
+                relatedArtistCache[albumId]?.let { cached ->
+                    moreFromArtist.value = cached.moreFromArtist
+                    moreFromArtistLink.value = cached.moreFromArtistLink
+                    appearsOn.value = cached.appearsOn
+                    youMightAlsoLike.value = cached.youMightAlsoLike
+                } ?: withContext(Dispatchers.IO) { loadCloudShelves(album) }
+                return@launch
+            }
             val cachedSongCount = database.albumWithSongs(albumId).first()?.songs?.size ?: 0
             // A COUNT comparison against the album's own recorded songCount, not a bare "do we have
             // ANY songs" boolean: a single song can already be cached for this album from an
@@ -502,83 +626,7 @@ constructor(
                         val thisAlbum = it.album
                         val pageSongs = it.songs
                         viewModelScope.launch(Dispatchers.IO) {
-                            // Row 1717 (owner 2026-12-20; chose «Álbum: "Aparece en" filtrado»): the album's artists and style judge
-                            // its «Aparece en», worked out once (the stored songs when the page came without them).
-                            val songs = pageSongs.map { song -> RelatedRelevance.PageSong(song.id, song.artists, song.title) }.ifEmpty {
-                                database.albumWithSongs(albumId).first()?.songs.orEmpty().map { song ->
-                                    RelatedRelevance.PageSong(song.id, song.artists.map { a -> com.music.innertube.models.Artist(a.name, a.id) }, song.title)
-                                }
-                            }
-                            val anchors = RelatedRelevance.anchorsOf(songs + RelatedRelevance.PageSong("", albumArtists.orEmpty()))
-                            val profile = FootStyleFit.profileOf(context, songs.map { song -> FootStyleFit.entryOf(song) })
-                            fun show(artistPage: com.music.innertube.pages.ArtistPage) {
-                                shownArtistPage.value = firstArtistId to artistPage
-                                moreFromArtist.value = AlbumMoreFromArtist.releases(
-                                    sections = artistPage.sections,
-                                    artistId = firstArtistId,
-                                    currentId = albumId,
-                                    current = thisAlbum,
-                                    isGuestSection = ::isArtistGuestSectionTitle,
-                                    better = AlbumEditions.all.value,
-                                )
-                                val discography = AlbumMoreFromArtist.discographySection(artistPage.sections, ::isArtistGuestSectionTitle)
-                                moreFromArtistLink.value = MoreFromArtistLink(
-                                    artistId = firstArtistId,
-                                    artistName = artistPage.artist.title,
-                                    sectionIndex = discography?.index ?: -1,
-                                    section = discography?.value,
-                                )
-                                appearsOn.value = artistPage.sections.asSequence()
-                                    .flatMap { section -> section.items }
-                                    .filterIsInstance<PlaylistItem>()
-                                    .distinctBy { playlist -> playlist.id }
-                                    .filter { playlist -> FootStyleFit.appearsOnKeeps(playlist, anchors, profile) }
-                                    .take(12)
-                                    .toList()
-                                val similar = artistPage.sections.asSequence()
-                                    .filter { section -> isSimilarArtistSection(section.title) }
-                                    .flatMap { section -> section.items }
-                                    .distinctBy { item -> item.id }
-                                    .take(12)
-                                    .toList()
-                                youMightAlsoLike.value = similar.ifEmpty {
-                                    artistPage.sections.asSequence()
-                                        .flatMap { section -> section.items }
-                                        .filterIsInstance<ArtistItem>()
-                                        .distinctBy { artist -> artist.id }
-                                        .take(12)
-                                        .toList()
-                                }
-                                if (singleArtist) {
-                                    val artistEntity = database.getArtistById(firstArtistId)
-                                    if (artistEntity?.thumbnailUrl == null) {
-                                        database.query {
-                                            getArtistById(firstArtistId)?.let { currentArtist ->
-                                                update(currentArtist, artistPage)
-                                            }
-                                        }
-                                    }
-                                }
-                                relatedArtistCache[albumId] = RelatedArtistData(
-                                    moreFromArtist = moreFromArtist.value,
-                                    moreFromArtistLink = moreFromArtistLink.value,
-                                    appearsOn = appearsOn.value,
-                                    youMightAlsoLike = youMightAlsoLike.value,
-                                )
-                            }
-                            // Owner 2026-12-03: a page read live this session costs no request. Otherwise the copy the artist
-                            // page kept on disk (ArtistPageCache, up to 30 days old) only paints at once, and the live page is
-                            // read from YouTube, once per artist and session, and replaces it.
-                            val live = artistPageCache[firstArtistId]
-                            if (live != null) {
-                                show(live)
-                            } else {
-                                ArtistPageCache.load(context, firstArtistId)?.let { show(it) }
-                                YouTube.artist(firstArtistId).onSuccess { artistPage ->
-                                    artistPageCache[firstArtistId] = artistPage
-                                    show(artistPage)
-                                }
-                            }
+                            loadArtistShelves(firstArtistId, thisAlbum, pageSongs.map { song -> RelatedRelevance.PageSong(song.id, song.artists, song.title) }, albumArtists.orEmpty(), singleArtist)
                         }
                     }
                     

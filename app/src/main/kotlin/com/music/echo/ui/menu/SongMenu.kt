@@ -376,7 +376,7 @@ fun SongMenu(
                             scope.launch {
                                 val browseId = if (needsOnlineBrowseResolution(artist.id)) {
                                     withContext(Dispatchers.IO) {
-                                        resolveOnlineArtistBrowseId(artist.name)
+                                        resolveOnlineArtistBrowseId(artist.name, artist.id)
                                     }
                                 } else {
                                     artist.id
@@ -1032,7 +1032,7 @@ fun SongMenu(
                                     scope.launch {
                                         val browseId = if (needsOnlineBrowseResolution(only.id)) {
                                             withContext(Dispatchers.IO) {
-                                                resolveOnlineArtistBrowseId(only.name)
+                                                resolveOnlineArtistBrowseId(only.name, only.id)
                                             }
                                         } else {
                                             only.id

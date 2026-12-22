@@ -842,6 +842,9 @@
     <string name="cloud_share_busy">Se está preparando otra canción para compartir: espera un momento</string>
     <string name="cloud_import_no_download">Importar no descarga nada: solo se leen los títulos y las portadas. Cada canción suena en streaming en cuanto la tocas.</string>
     <string name="artist_source_phone">En tu móvil</string>
+    <string name="source_badge_cloud">Nube</string>
+    <string name="cloud_more_in_cloud">Más en tu nube</string>
+    <string name="artist_cloud_albums">Álbumes en tu nube</string>
     <string name="artist_source_cloud">En tu nube</string>
     <string name="artist_live_albums">Álbumes en vivo</string>
     <string name="artist_appears_on">Aparece en</string>
