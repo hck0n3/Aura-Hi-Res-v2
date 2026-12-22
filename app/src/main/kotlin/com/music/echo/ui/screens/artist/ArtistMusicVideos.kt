@@ -88,11 +88,15 @@ object ArtistMusicVideos {
 
     /** Words that say an upload is not the music video wherever they are in its title (folded: no accents, lower case). */
     private val NOT_A_VIDEO_ANYWHERE = Regex(
-        """\b(?:lyrics?|video ?lyrics?|visuali[sz]er|karaoke|official audio|audio oficial|audio official|instrumental oficial)\b""",
+        """\b(?:lyrics?|video ?lyrics?|v[ií]deo l[ií]rico|lirik|paroles|visuali[sz]er|karaoke|official audio|audio oficial|audio official|""" +
+            """instrumental oficial|8d audio|sped up|slowed|official trailer|behind the scenes|making of)\b""",
     )
 
     /** Words that say it only in brackets or after a dash or a bar: «(Letra)», «- Audio», «[Visualizador]», «| Video Letra». */
-    private val NOT_A_VIDEO_PART = Regex("""^(?:(?:con |video (?:con )?|official |oficial )?letras?|audio|visualizador|instrumental)\b""")
+    private val NOT_A_VIDEO_PART = Regex(
+        """^(?:(?:con |video (?:con )?|official |oficial )?letras?|(?:official |oficial )?audio|visualizador|instrumental|pista|playback|""" +
+            """(?:official )?teaser|(?:official )?trailer|detras de camaras)\b""",
+    )
 
     /**
      * Owner 2026-12-22 («en la discografía del artista verifica que solo videos oficiales estén, no quiero nada de video lyrics; ni otros
@@ -147,10 +151,20 @@ object ArtistMusicVideos {
         return sections.toMutableList().also { it[at] = it[at].copy(items = it[at].items + added) }
     }
 
-    /** Owner 2026-12-22: the page's music videos shelves with only the music videos ([officialOnly]); a shelf left with none goes. */
+    /**
+     * Owner 2026-12-22: a shelf of the artist's videos — his music videos or his live performances ([LIVE_WORD]), the songs flagged as
+     * videos — never a songs shelf.
+     */
+    fun isVideosShelf(title: String, items: List<com.music.innertube.models.YTItem>): Boolean {
+        val folded = ArtistDiscography.fold(title)
+        return (VIDEO_WORD.containsMatchIn(folded) || LIVE_WORD.containsMatchIn(folded)) && items.isNotEmpty() &&
+            items.all { it is SongItem } && items.any { (it as SongItem).isVideoSong }
+    }
+
+    /** Owner 2026-12-22: the page's videos shelves ([isVideosShelf]) with only the music videos ([officialOnly]); a shelf left with none goes. */
     private fun officialShelves(sections: List<ArtistSection>): List<ArtistSection> =
-        if (sections.none { isMusicVideosShelf(it) && officialOnly(it.items).size != it.items.size }) sections else sections.mapNotNull { section ->
-            if (!isMusicVideosShelf(section)) return@mapNotNull section
+        if (sections.none { isVideosShelf(it.title, it.items) && officialOnly(it.items).size != it.items.size }) sections else sections.mapNotNull { section ->
+            if (!isVideosShelf(section.title, section.items)) return@mapNotNull section
             val kept = officialOnly(section.items)
             when {
                 kept.size == section.items.size -> section

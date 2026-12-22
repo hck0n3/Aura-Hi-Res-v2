@@ -1169,7 +1169,7 @@ constructor(
 
     // Every publish of the list goes through here: without the live albums (and round 2: the compilations), with Apple's additions,
     // and its videos the shelf showed with the shelf's view count (row 971).
-    // Owner 2026-12-22: a list of videos keeps only the music videos (no lyric videos, audio uploads, visualizers or anyone's uploads).
+    // Owner 2026-12-22: a list of his videos (by its title) keeps only the music videos (no lyric videos, audio uploads, anyone's uploads).
     private fun withoutLive(items: List<YTItem>): List<YTItem> =
         officialVideosOnly(distinctReleases(
             ArtistSectionBuffer.withViewCounts(
@@ -1185,8 +1185,7 @@ constructor(
         ))
 
     private fun officialVideosOnly(items: List<YTItem>): List<YTItem> {
-        val songs = items.filterIsInstance<SongItem>()
-        if (songs.isEmpty() || !songs.all { it.isVideoSong }) return items
+        if (!iad1tya.echo.music.ui.screens.artist.ArtistMusicVideos.isVideosShelf(title.value, items)) return items
         return iad1tya.echo.music.ui.screens.artist.ArtistMusicVideos.officialOnly(items)
     }
 

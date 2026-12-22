@@ -141,7 +141,8 @@ class ArtistMusicVideosTest {
     )
     private val live = ArtistSection(
         title = "Actuaciones en directo",
-        items = listOf(video("live1", "Yellow (Live)", "MUSIC_VIDEO_TYPE_UGC", "Coldplay")),
+        // An official live video: since 2026-12-22 anyone's upload (UGC) leaves a live shelf too.
+        items = listOf(video("live1", "Yellow (Live)", "MUSIC_VIDEO_TYPE_OMV", "Coldplay")),
         moreEndpoint = null,
     )
 
@@ -256,6 +257,15 @@ class ArtistMusicVideosTest {
             "Mi Fe - Video Con Letra",
             "Un Corazón | Socorro (Video Letra)",
             "Socorro | Video Letra",
+            "Me Dijo (Video Lírico)",
+            "Te Amo (Paroles)",
+            "Cinta (Lirik)",
+            "Al Taller del Maestro (Pista)",
+            "Al Taller del Maestro - Playback",
+            "You Say (8D Audio)",
+            "You Say (Sped Up)",
+            "Look Up Child (Official Teaser)",
+            "Look Up Child - Behind The Scenes",
             "Yellow (Official Visualizer)",
             "Yellow [Official Audio]",
         ).forEach { assertFalse(it, ArtistMusicVideos.isOfficialVideo(omv("x", it))) }
@@ -286,6 +296,16 @@ class ArtistMusicVideosTest {
         assertEquals(listOf("a", "c"), merged[1].items.map { it.id })
         assertSame(live, merged[0])
         assertEquals(listOf(live), ArtistMusicVideos.withAppleVideos(listOf(live, lyricsOnly), emptyList(), "Lauren Daigle", "Videos musicales"))
+        val liveShelf = ArtistSection(
+            title = "Actuaciones en directo",
+            items = listOf(omv("l1", "How Can It Be (Live)"), ugc("l2", "Lauren Daigle live in Dallas", "Fan")),
+            moreEndpoint = null,
+        )
+        assertEquals("anyone's upload leaves the live shelf too", listOf("l1"),
+            ArtistMusicVideos.withAppleVideos(listOf(liveShelf), emptyList(), "Lauren Daigle", "Videos musicales")[0].items.map { it.id })
+        val songs = listOf(omv("s1", "Quien Es Ese Hombre (Audio Oficial)"), omv("s2", "Mi Fe"))
+        assertFalse("a songs list is no videos list", ArtistMusicVideos.isVideosShelf("Canciones", songs))
+        assertTrue(ArtistMusicVideos.isVideosShelf("Vídeos", songs))
         val song = SongItem("s", "Trust In You (Lyric Video)", emptyList(), thumbnail = "")
         assertEquals("a song that is no video stays", listOf(song), ArtistMusicVideos.officialOnly(listOf(song)))
     }
