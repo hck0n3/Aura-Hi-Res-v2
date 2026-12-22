@@ -1306,7 +1306,7 @@ object YouTube {
         checkDone(innerTube.deletePlaylist(WEB_REMIX, playlistId).bodyAsText())
     }
 
-    private fun checkDone(body: String) = check(!body.contains("STATUS_FAILED")) { "rejected by YouTube" }
+    private fun checkDone(body: String) = check(!body.contains("STATUS_FAILED")) { "rejected by the server" }
 
     suspend fun player(videoId: String, playlistId: String? = null, client: YouTubeClient, signatureTimestamp: Int? = null, poToken: String? = null, noLogin: Boolean = false): Result<PlayerResponse> = runCatching {
         innerTube.player(client, videoId, playlistId, signatureTimestamp, poToken, noLogin).body<PlayerResponse>()

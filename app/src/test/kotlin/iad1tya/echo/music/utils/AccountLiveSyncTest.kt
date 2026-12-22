@@ -161,7 +161,7 @@ class AccountLiveSyncTest {
     fun `likes made on YouTube arrive also with paired devices`() {
         val likes = body(src("utils/SyncUtils.kt"), "private suspend fun refreshLikes()")
         assertFalse(likes.contains("libraryOwnedByDevices(\"likedSongs\")"))
-        assertTrue(likes.contains("AccountLiveSync.changes(known, ids, whole = complete)"))
+        assertTrue(likes.contains("AccountLiveSync.changes(known, ids, whole = complete, countAgrees = exact)"))
         assertTrue(likes.contains("AccountPush.currentSongRatingOp(it.id) != AccountPushPolicy.Op.SONG_LIKE"))
     }
 
