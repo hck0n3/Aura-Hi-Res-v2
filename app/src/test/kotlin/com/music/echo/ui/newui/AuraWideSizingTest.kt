@@ -2,6 +2,7 @@ package iad1tya.echo.music.ui.newui
 
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -173,5 +174,16 @@ class AuraWideSizingTest {
         // Song columns are not capped: they keep taking their share of the row.
         assertTrue(auraWideShelfItemWidthDp(1920f, AuraWideItem.SongColumn)!! > auraWideShelfItemWidthDp(1366f, AuraWideItem.SongColumn)!!)
         assertEquals(3, auraWideGridColumns(1920f, AuraWideItem.SongColumn))
+    }
+
+    @Test
+    fun `row 1998 - a normal phone and a phone on its side keep their sizes`() {
+        for (width in 360..479) assertFalse("$width dp", auraWideSizingApplies(width.toFloat(), compactHeight = false))
+        for (width in listOf(320f, 411f, 480f, 832f, 932f)) assertFalse("$width dp on its side", auraWideSizingApplies(width, compactHeight = true))
+        for (width in listOf(320f, 359f, 480f, 600f, 750f, 832f, 1280f)) assertTrue("$width dp", auraWideSizingApplies(width, compactHeight = false))
+        // The callers read the gate, and 0 is a phone for every helper.
+        assertNull(auraWideBandOf(0f))
+        assertNull(auraWideGridColumns(0f, AuraWideItem.Cover))
+        assertEquals(1f, auraSmallPhoneScale(0f), 0f)
     }
 }

@@ -3465,6 +3465,13 @@ private fun AuraPlayerShape(
             }
         }
 
+        // The ⋯ row's Cast picker (gms; null on foss or with «Google Cast» off), composed with the player so its request outlives the menu.
+        val openCastPicker = if (newDesignPlayer) rememberCastPickerOpener() else null
+        // Row 1998: the pane's bottom row holds seven 48 dp buttons only from [AURA_PANE_SEVEN_BUTTONS_MIN] on. A narrower one leaves
+        // «Letra» to the cover's own and, while the cover does not draw it, gives it the search's place (search is then in the ⋯ menu).
+        val paneSevenButtons = (widePlayerMode?.paneWidth ?: 0.dp) >= AURA_PANE_SEVEN_BUTTONS_MIN
+        val paneLyricsForSearch = inSplitPane && !paneSevenButtons && !newDesignCoverButtonsDrawn
+
         // Cabecera, TIDAL's (owner 2026-12-09, measured: [TidalPlayerMetrics]): the artists' round photos on the left (they open
         // the artist, as the artist line does), «Canción | Vídeo» in the middle when the song has its video, and the output
         // picker in its circle at the right edge (Cast is in the ⋯ menu). Row 1998: in the split pane the photos' and the pill's place
@@ -3492,7 +3499,7 @@ private fun AuraPlayerShape(
                         if (!showInlineLyrics) newDesignFrom(true, false)
                     }
                     // Cast's place, pinned over this corner.
-                    if (!showInlineLyrics) Spacer(Modifier.width(TidalPlayerMetrics.Circle))
+                    if (!showInlineLyrics && openCastPicker != null) Spacer(Modifier.width(TidalPlayerMetrics.Circle))
                 } else if (showInlineLyrics) {
                     // The lyrics close where the photo was (the previous design closed them from the queue bar's «Letra»).
                     AuraIconButton(
@@ -3626,9 +3633,6 @@ private fun AuraPlayerShape(
             }
         }
 
-        // The ⋯ row's Cast picker (gms; null on foss or with «Google Cast» off), composed with the player so its request outlives the menu.
-        val openCastPicker = if (newDesignPlayer) rememberCastPickerOpener() else null
-
         // Menú ⋯: everything this design leaves off its screen, playback first, then the song's own actions.
         val newDesignMenuExtras: @Composable () -> AuraPlayerMenuExtras = extras@{
             val meta = mediaMetadata ?: return@extras AuraPlayerMenuExtras(emptyList(), emptyList(), playsHere = !isCasting)
@@ -3658,7 +3662,7 @@ private fun AuraPlayerShape(
                 // Owner 2026-12-09: Cast left the header for this row; the same picker as the button (it logs CAST_BUTTON).
                 playback += AuraPlayerMenuRow(AuraIcons.Cast, stringResource(R.string.google_cast), active = castingReal, onClick = openCastPicker)
             }
-            if (!inSplitPane) playback += AuraPlayerMenuRow(AuraIcons.Search, stringResource(R.string.search), more = true) {
+            if (!inSplitPane || paneLyricsForSearch) playback += AuraPlayerMenuRow(AuraIcons.Search, stringResource(R.string.search), more = true) {
                 ActionLog.tap(ActionId.PLR_SEARCH)
                 openQuickSearch()
             }
@@ -3914,14 +3918,15 @@ private fun AuraPlayerShape(
                     modifier = Modifier.size(TidalPlayerMetrics.Circle).background(tidalCircleFill, CircleShape),
                 )
             }
-            // Row 1998 (the mockup he chose): the pane's header names the list, so its row keeps what the previous one had, seven to the
-            // width of the pane, each as wide as its share.
+            // Row 1998 (the mockup he chose): the pane's header names the list, so its row keeps what the previous one had, seven (six in
+            // a narrow pane) to its width, none under 48 dp.
             else Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxSize()
                     .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
-                    .padding(start = 14.dp, end = 14.dp, bottom = TidalPlayerMetrics.BottomLift)
+                    .padding(horizontal = auraPaneRowSidePadding(widePlayerMode?.paneWidth ?: 0.dp))
+                    .padding(bottom = TidalPlayerMetrics.BottomLift)
                     .wrapContentHeight(Alignment.CenterVertically),
             ) {
                 val fill = tidalCircleFill
@@ -3946,12 +3951,12 @@ private fun AuraPlayerShape(
                     ActionLog.tap(ActionId.QBAR_OUTPUT)
                     showNewDesignAudioOutput = true
                 }
-                button(AuraIcons.Lyrics, R.string.queue_tab_lyrics, 20.dp, if (showInlineLyrics) AuraPalette.Teal else AuraPalette.OnGround) {
+                if (paneSevenButtons || paneLyricsForSearch) button(AuraIcons.Lyrics, R.string.queue_tab_lyrics, 20.dp, if (showInlineLyrics) AuraPalette.Teal else AuraPalette.OnGround) {
                     ActionLog.tap(ActionId.QBAR_LYRICS)
                     showInlineLyrics = !showInlineLyrics
                 }
                 mediaMetadata?.let { downloadButton(it, 20.dp, AuraPalette.OnGround, interactive, cell) }
-                button(AuraIcons.Search, R.string.search, 20.dp, AuraPalette.OnGround) { ActionLog.tap(ActionId.PLR_SEARCH); openQuickSearch() }
+                if (!paneLyricsForSearch) button(AuraIcons.Search, R.string.search, 20.dp, AuraPalette.OnGround) { ActionLog.tap(ActionId.PLR_SEARCH); openQuickSearch() }
                 mediaMetadata?.let { button(AuraIcons.Share, R.string.share, 20.dp, AuraPalette.OnGround) { sharePlaying(it) } }
                 button(AuraIcons.More, R.string.more_options, 18.dp, AuraPalette.OnGround) { ActionLog.tap(ActionId.QBAR_MORE); openPlayerMenuFromPlayer() }
             }

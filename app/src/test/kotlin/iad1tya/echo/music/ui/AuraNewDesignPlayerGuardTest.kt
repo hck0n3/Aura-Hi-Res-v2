@@ -478,9 +478,12 @@ class AuraNewDesignPlayerGuardTest {
         }
         val extras = player.substringAfter("val newDesignMenuExtras: @Composable () -> AuraPlayerMenuExtras = extras@{")
             .substringBefore("val openPlayerMenuFromPlayer: () -> Unit = {")
-        assertTrue(extras.contains("if (!inSplitPane) playback += AuraPlayerMenuRow(AuraIcons.Search"))
+        assertTrue(extras.contains("if (!inSplitPane || paneLyricsForSearch) playback += AuraPlayerMenuRow(AuraIcons.Search"))
         assertTrue(extras.contains("if (!inSplitPane) playback += AuraPlayerMenuRow(AuraIcons.ChevronDown"))
         assertTrue(extras.contains("if (!phoneTrack && !inSplitPane) {"))
+        assertTrue("the lyrics always have a button: the cover's, or the row's", bar.contains("if (paneSevenButtons || paneLyricsForSearch) button(AuraIcons.Lyrics,"))
+        assertTrue(bar.contains("if (!paneLyricsForSearch) button(AuraIcons.Search,"))
+        assertTrue("no empty corner without Cast", header.contains("if (!showInlineLyrics && openCastPicker != null) Spacer("))
         assertTrue("Cast is in the pane's corner, and in the menu while the lyrics take it", extras.contains("if (openCastPicker != null && (!inSplitPane || showInlineLyrics)) {"))
     }
 }

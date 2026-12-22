@@ -119,7 +119,7 @@ fun auraWideMiniPaneWidth(windowWidth: Dp): Dp = (windowWidth * 0.46f).coerceIn(
  * dragged in a window [windowWidth] wide; the page keeps at least 360 dp (300 in the narrowest windows). Pure, for test.
  */
 fun auraWidePlayerPaneRange(windowWidth: Dp): ClosedRange<Dp> =
-    280.dp..maxOf(300.dp, minOf(windowWidth - 360.dp, 620.dp))
+    AURA_PANE_SIX_BUTTONS..maxOf(300.dp, minOf(windowWidth - 360.dp, 620.dp))
 
 /**
  * Row 1998: the open player's pane: 38 % of the window (300 to 410 dp) so the page keeps 62 %, or the share [fraction] the user
@@ -410,4 +410,16 @@ fun AuraSplitCardsFrame(
                 }
             },
     )
+}
+
+/** Six 48 dp buttons (Android's minimum touch target): the narrowest player pane. */
+private val AURA_PANE_SIX_BUTTONS = 288.dp
+
+/** From this pane width on its bottom row holds seven buttons of 48 dp with a margin at each side (row 1998). */
+internal val AURA_PANE_SEVEN_BUTTONS_MIN = 352.dp
+
+/** Side margin of that row: 14 dp, or what is left once every button has its 48 dp. Pure. */
+internal fun auraPaneRowSidePadding(paneWidth: Dp): Dp {
+    val buttons = if (paneWidth >= AURA_PANE_SEVEN_BUTTONS_MIN) 7 else 6
+    return ((paneWidth - 48.dp * buttons) / 2).coerceIn(0.dp, 14.dp)
 }
