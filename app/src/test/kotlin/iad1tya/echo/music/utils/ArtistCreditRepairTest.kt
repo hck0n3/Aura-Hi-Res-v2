@@ -65,9 +65,16 @@ class ArtistCreditRepairTest {
 
     @Test
     fun `when YouTube refuses everything no song is blamed and nothing is split`() = runBlocking {
-        val youTube = FakeYouTube(refusesAll = true)
+        val youTube = FakeYouTube(refusesAfter = 0)
         assertTrue(youTube.ask((1..200).map { "s$it" }).answered.isEmpty())
         assertEquals("the list and the control", 2, youTube.requests)
+    }
+
+    @Test
+    fun `when YouTube starts refusing everything half way no song is blamed`() = runBlocking {
+        val ids = (1..200).map { "s$it" }
+        val youTube = FakeYouTube(refusesAfter = 2)
+        assertEquals("only the songs it answered", ids.take(100).toSet(), youTube.ask(ids).answered)
     }
 
     @Test
@@ -83,12 +90,12 @@ class ArtistCreditRepairTest {
 
     private class Refused : Exception()
 
-    private inner class FakeYouTube(val unknown: Set<String> = emptySet(), val refusesAll: Boolean = false) {
+    private inner class FakeYouTube(val unknown: Set<String> = emptySet(), val refusesAfter: Int = Int.MAX_VALUE) {
         var requests = 0
 
         suspend fun ask(ids: List<String>) = ArtistCreditRepair.ask(ids, { it is Refused }) { asked ->
             requests++
-            if (refusesAll || asked.any { it in unknown }) {
+            if (requests > refusesAfter || asked.any { it in unknown }) {
                 Result.failure(Refused())
             } else {
                 Result.success(asked.map { song(Artist("A", "UC1")).copy(id = it) })
@@ -117,14 +124,25 @@ class ArtistCreditRepairTest {
         val start = service.substringAfter("ArtistCreditRepair.START_DELAY_MS").substringBefore("ArtistCreditRepair.run(")
         assertTrue(start.contains("PlaybackOfflineSession.isActive || dataStore.get(OfflineModeKey, false)"))
         assertTrue(start.contains("DataSaverEnabledKey") && start.contains("isActiveNetworkMetered"))
-        val shown = service.substringAfter("private fun showRepairedArtists()").substringBefore("internal suspend fun recoverSong(")
+        val shown = body(service, "internal fun showRepairedArtists() {")
+        assertTrue("never under a fade or with its next song loaded", shown.contains("crossfadingNow || secondaryPlayer != null) return"))
+        assertTrue(
+            "the song that sounds and the videos keep their item",
+            shown.contains("(index == current && player.playWhenReady) || videoCoordinator.videoModeItems.containsKey(item.mediaId)"),
+        )
         assertTrue(shown.contains("player.replaceMediaItems(run.first, run.last + 1,"))
         assertTrue(shown.contains("shuffleOrderStale = shuffleStaleBefore"))
         val retry = "if (repairedArtistsPending) scope.launch { showRepairedArtists() }"
-        val cleanup = File(root, "app/src/main/kotlin/com/music/echo/playback/CrossfadeEngine.kt").readText()
-            .substringAfter("internal fun MusicService.cleanupCrossfade() {").substringBefore("\n}\n")
+        val engine = File(root, "app/src/main/kotlin/com/music/echo/playback/CrossfadeEngine.kt").readText()
+        val cleanup = body(engine, "internal fun MusicService.cleanupCrossfade() {", end = "\n}\n")
         assertTrue("tried again once the fade is over", cleanup.indexOf(retry) > cleanup.indexOf("isCrossfading = false") && cleanup.contains(retry))
-        assertTrue("and at a song change without a crossfade", service.substringAfter("override fun onMediaItemTransition(").contains(retry))
+        assertTrue("and at a song change without a crossfade", body(service, "override fun onMediaItemTransition(").contains(retry))
+    }
+
+    /** The text of one function; fails when [start] is gone or repeated, instead of reading the whole file. */
+    private fun body(source: String, start: String, end: String = "\n    }\n"): String {
+        assertEquals(start, 2, source.split(start).size)
+        return source.substringAfter(start).also { assertTrue("$start has no end", it.contains(end)) }.substringBefore(end)
     }
 
     @Test
