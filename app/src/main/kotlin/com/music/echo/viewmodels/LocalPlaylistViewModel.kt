@@ -125,6 +125,35 @@ internal object RelatedSeedMemo {
     fun size(): Int = kept.size
 }
 
+/** A song as [iad1tya.echo.music.reco.SuggestionFit] reads it, with its year when it is known and trustworthy (owner 2026-12-16). */
+internal fun songFitEntry(song: Song) = iad1tya.echo.music.reco.SuggestionFit.Entry(
+    song.song.title,
+    song.artists.map { it.name },
+    song.album?.title,
+    year = iad1tya.echo.music.reco.SuggestionFit.trustedYear(
+        song.album?.title,
+        // Review 2026-12-16: never the song's own year field, which for a YouTube song may be its upload year.
+        song.album?.year ?: iad1tya.echo.music.playlistimport.MusicRequestEraYears.yearOf(song.id, song.album?.id, song.album?.title),
+    ),
+)
+
+internal fun songFitEntry(item: SongItem) = iad1tya.echo.music.reco.SuggestionFit.Entry(
+    item.title,
+    item.artists.map { it.name },
+    item.album?.name,
+    year = iad1tya.echo.music.reco.SuggestionFit.trustedYear(item.album?.name, iad1tya.echo.music.playlistimport.MusicRequestEraYears.yearOf(item)),
+)
+
+/** The tempos «Transición DJ» has measured, by song id. Empty when it never ran: the mix then keeps its order. */
+internal fun measuredTempos(context: Context): Map<String, Double> = runCatching {
+    val file = iad1tya.echo.music.utils.GuestProfile.dir(context.filesDir).resolve(iad1tya.echo.music.playback.DjTrackFactsStore.FILE_NAME)
+    val out = HashMap<String, Double>()
+    for ((id, f) in iad1tya.echo.music.playback.DjTrackFactsStore.read(file)) {
+        iad1tya.echo.music.playback.QueueEnergy.tempoOf(f.bpmA, f.bpmZ)?.let { out[id] = it }
+    }
+    out
+}.getOrDefault(emptyMap())
+
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 @HiltViewModel
 class LocalPlaylistViewModel
