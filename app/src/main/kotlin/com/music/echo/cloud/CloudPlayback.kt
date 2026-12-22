@@ -102,11 +102,9 @@ class CloudLoopbackDataSource(private val upstream: DataSource?, private val for
     override fun open(dataSpec: DataSpec): Long {
         val authorization = CloudStreams.authorizationFor(dataSpec.uri)
         if (authorization == null) {
-            val other = upstream ?: run {
-                // Row 1987 review: thrown before the logged open, so said here.
-                if (forPlayer) CloudPlayLog.notOpened("not_resolved")
-                throw IOException("cloud stream not resolved")
-            }
+            // Row 1987 review: thrown before the logged open, so said here.
+            if (upstream == null && forPlayer) CloudPlayLog.notOpened("not_resolved")
+            val other = upstream ?: throw IOException("cloud stream not resolved")
             current = other
             return other.open(dataSpec)
         }
