@@ -44,9 +44,10 @@ object AccountLiveSync {
      * What changed ON THE ACCOUNT since [before] (its list at the last read). Comparing with that list, not with this phone's likes,
      * is what lets it run next to the sync between devices: a list that has not caught up with a tap yet shows no change at all.
      */
-    fun changes(before: Set<String>, now: Set<String>, whole: Boolean): LikeChanges = LikeChanges(
+    fun changes(before: Set<String>, now: Set<String>, whole: Boolean, countAgrees: Boolean = false): LikeChanges = LikeChanges(
         added = now - before,
-        removed = if (whole && AccountLibraryReconcile.remoteListSafeToDropMissing(now.size, before.size)) before - now else emptySet(),
+        // YouTube's own count of the list ([countAgrees]) makes even one cut to less than half believable.
+        removed = if (whole && now.isNotEmpty() && (countAgrees || AccountLibraryReconcile.remoteListSafeToDropMissing(now.size, before.size))) before - now else emptySet(),
     )
 
     /**
@@ -58,15 +59,33 @@ object AccountLiveSync {
 
     /**
      * Row 2091: what the user removed on YouTube from a list Aura reads whole (saved albums, lists, library songs). Only something
-     * the account's list HELD before ([seen]) can be gone, and only when two whole reads in a row miss it ([missingBefore]); a
-     * list that comes back with less than half is not believed. Null = nothing to store.
+     * the account's list HELD before ([seen]) can be gone, and only when two whole reads in a row miss it ([missingBefore]). A list
+     * that comes back empty or with less than half is believed only when [SHORT_READS] reads in a row say exactly the same
+     * ([shortBefore], [shortReads]).
      */
-    data class Removals(val gone: Set<String>, val seen: Set<String>, val waiting: Set<String>)
+    data class Removals(
+        val gone: Set<String>,
+        val seen: Set<String>,
+        val waiting: Set<String>,
+        val short: Set<String>? = null,
+        val shortReads: Int = 0,
+    )
 
-    fun removals(seen: Set<String>?, missingBefore: Set<String>, now: Set<String>): Removals? {
-        if (seen == null) return if (now.isEmpty()) null else Removals(emptySet(), now, emptySet())
-        if (!AccountLibraryReconcile.remoteListSafeToDropMissing(now.size, seen.size)) return null
+    const val SHORT_READS = 3
+
+    fun removals(
+        seen: Set<String>?,
+        missingBefore: Set<String>,
+        now: Set<String>,
+        shortBefore: Set<String>? = null,
+        shortReads: Int = 0,
+    ): Removals {
+        if (seen == null || seen.isEmpty()) return Removals(emptySet(), now, emptySet())
         val missing = seen - now
+        if (!AccountLibraryReconcile.remoteListSafeToDropMissing(now.size, seen.size)) {
+            val reads = if (now == shortBefore) shortReads + 1 else 1
+            return if (reads >= SHORT_READS) Removals(missing, now, emptySet()) else Removals(emptySet(), seen + now, missing, now, reads)
+        }
         val gone = missing intersect missingBefore
         return Removals(gone, now + (missing - gone), missing - gone)
     }
@@ -78,5 +97,8 @@ object AccountLiveSync {
     fun stillInDoubt(doubted: Set<String>, before: Set<String>, seen: Set<String>, whole: Boolean): Set<String> =
         if (whole) doubted else doubted + (before - seen)
 
-    fun countOf(text: String?): Int? = text?.filter(Char::isDigit)?.toIntOrNull()
+    /** How many songs YouTube says a list has; the same line can carry its views instead, which say nothing. */
+    fun countOf(text: String?): Int? = text?.takeIf { !VIEWS.containsMatchIn(it) }?.filter(Char::isDigit)?.toIntOrNull()
+
+    private val VIEWS = Regex("view|vista|visuali|reproduc|play", RegexOption.IGNORE_CASE)
 }

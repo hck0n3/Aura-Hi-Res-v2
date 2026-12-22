@@ -2,7 +2,6 @@ package iad1tya.echo.music.utils
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -16,29 +15,61 @@ class RemovedForRealTest {
 
     @Test
     fun `something is gone only after the account had it and two whole reads miss it`() {
-        val first = AccountLiveSync.removals(seen = null, missingBefore = emptySet(), now = setOf("a", "b", "c"))!!
+        val first = AccountLiveSync.removals(seen = null, missingBefore = emptySet(), now = setOf("a", "b", "c"))
         assertTrue(first.gone.isEmpty())
-        val second = AccountLiveSync.removals(first.seen, first.waiting, setOf("b", "c"))!!
+        val second = AccountLiveSync.removals(first.seen, first.waiting, setOf("b", "c"))
         assertTrue("one read is not proof", second.gone.isEmpty())
         assertEquals(setOf("a"), second.waiting)
-        val third = AccountLiveSync.removals(second.seen, second.waiting, setOf("b", "c"))!!
+        val third = AccountLiveSync.removals(second.seen, second.waiting, setOf("b", "c"))
         assertEquals(setOf("a"), third.gone)
         assertEquals(setOf("b", "c"), third.seen)
     }
 
     @Test
     fun `what one read skipped and the next one has is not removed`() {
-        val second = AccountLiveSync.removals(setOf("a", "b", "c"), emptySet(), setOf("b", "c"))!!
-        val third = AccountLiveSync.removals(second.seen, second.waiting, setOf("a", "b", "c"))!!
+        val second = AccountLiveSync.removals(setOf("a", "b", "c"), emptySet(), setOf("b", "c"))
+        val third = AccountLiveSync.removals(second.seen, second.waiting, setOf("a", "b", "c"))
         assertTrue(third.gone.isEmpty() && third.waiting.isEmpty())
     }
 
     @Test
-    fun `an empty or halved list is not believed`() {
+    fun `an empty or halved list is believed only when it keeps saying the same`() {
         val seen = (1..10).map { "s$it" }.toSet()
-        assertNull(AccountLiveSync.removals(seen, seen, emptySet()))
-        assertNull(AccountLiveSync.removals(seen, seen, setOf("s1", "s2")))
-        assertNull(AccountLiveSync.removals(null, emptySet(), emptySet()))
+        for (left in listOf(emptySet(), setOf("s1", "s2"))) {
+            var r = AccountLiveSync.removals(seen, emptySet(), left)
+            assertTrue("one read is not proof", r.gone.isEmpty() && r.seen == seen)
+            r = AccountLiveSync.removals(r.seen, r.waiting, left, r.short, r.shortReads)
+            assertTrue(r.gone.isEmpty() && r.seen == seen)
+            r = AccountLiveSync.removals(r.seen, r.waiting, left, r.short, r.shortReads)
+            assertEquals(seen - left, r.gone)
+            assertEquals(left, r.seen)
+        }
+        val once = AccountLiveSync.removals(seen, emptySet(), emptySet())
+        val other = AccountLiveSync.removals(once.seen, once.waiting, setOf("s1"), once.short, once.shortReads)
+        assertEquals("a different answer starts again", 1, other.shortReads)
+    }
+
+    @Test
+    fun `what the account had and lost is never uploaded again`() {
+        assertTrue(src("utils/SyncUtils.kt").contains(".filterNot { it.id in heldBefore }"))
+        assertTrue(src("utils/SyncUtils.kt").contains("HashSet(remoteIds + refused)"))
+        assertTrue(src("utils/SyncUtils.kt").contains("lookAgain(LIVE_LIBRARY, keep.map { it.id })"))
+        val upload = src("utils/LibraryUploadSync.kt")
+        assertTrue(upload.contains("SyncUtils.likesHeldOnAccount(context)") && upload.contains("SyncUtils.heldOnAccount(context, SyncUtils.LIVE_ALBUMS)"))
+    }
+
+    @Test
+    fun `a removal is written down before it is sent and never dropped to make room`() {
+        val edits = src("utils/RemotePlaylistEdits.kt")
+        assertTrue(edits.indexOf("AccountPush.queueInOrder(asked") in 0 until edits.indexOf("val notRemoved = order.withLock"))
+        assertTrue(src("utils/AccountPush.kt").contains("takeIf { entries.size > MAX_PENDING } ?: return"))
+    }
+
+    @Test
+    fun `views are not songs`() {
+        assertEquals(null, AccountLiveSync.countOf("0 views"))
+        assertEquals(null, AccountLiveSync.countOf("1.200 visualizaciones"))
+        assertEquals(25, AccountLiveSync.countOf("25 canciones"))
     }
 
     @Test
@@ -52,7 +83,7 @@ class RemovedForRealTest {
     fun `a song the account did not remove from a list is retried, and an undo drops the retry`() {
         val edits = src("utils/RemotePlaylistEdits.kt")
         assertTrue(edits.contains("retryLater(browseId, notRemoved)"))
-        assertTrue(edits.contains("if (AccountPush.dropPlaylistSongRemoval(browseId, map.songId)) return@withLock"))
+        assertTrue(edits.contains("AccountPush.dropPlaylistSongRemoval(browseId, map.songId)") && edits.contains("if (stillThere) return@withLock"))
         assertEquals("song" to "entry", PlaylistLocalRemovals.split(PlaylistLocalRemovals.entry("song", "entry")))
         assertEquals("song" to null, PlaylistLocalRemovals.split(PlaylistLocalRemovals.entry("song", null)))
     }
