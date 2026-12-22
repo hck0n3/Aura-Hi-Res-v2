@@ -1915,9 +1915,12 @@ constructor(
             val items = ArtistDiscographyKept.withNew(shown.items, fresh.items, ::reconKey)
             // Only a partial playlist swapped for its album leaves the shown list.
             val dropped = shown.items.mapTo(HashSet()) { it.id } - items.mapTo(HashSet()) { it.id }
-            val builds = if (fresh.degraded) (shown.builds + fresh.builds).distinctBy { it.key.value } else fresh.builds
-            putCapped(completedCache, cacheKey, CompletedDiscography(items, fresh.degraded, SystemClock.elapsedRealtime(), builds))
-            keepDiscography(cacheKey, items, fresh.degraded, if (fresh.degraded) kept.checks + 1 else 0, builds, hideExplicit, hideVideoSongs)
+            // Re-review: the releases to build are never lost to a run whose stores answered nothing, and a run that brought nothing new
+            // does not clear the kept list's degraded mark.
+            val builds = (shown.builds + fresh.builds).distinctBy { it.key.value }
+            val degraded = fresh.degraded || (items == shown.items && shown.degraded)
+            putCapped(completedCache, cacheKey, CompletedDiscography(items, degraded, SystemClock.elapsedRealtime(), builds))
+            keepDiscography(cacheKey, items, degraded, if (degraded) kept.checks + 1 else 0, builds, hideExplicit, hideVideoSongs)
             if (builds != shown.builds) {
                 artistId?.let { id -> ArtistReleaseBuilds.offer(ArtistReleaseBuilds.ownList(id, browseId + listParams), id, builds) }
             }
