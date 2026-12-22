@@ -77,7 +77,9 @@ class SuggestionMemoryTest {
         assertEquals(1, Regex(Regex.escape("SuggestionMemory.shown(")).findAll(vm).count())
         assertTrue(vm.substringAfter("fun onSuggestionsSeen(").substringBefore("\n    }\n").contains("SuggestionMemory.shown(context, playlistId, ids)"))
         assertTrue(main("ui/newui/AuraLocalPlaylistScreen.kt").contains("viewModel.onSuggestionsSeen(listOf(suggestion.id))"))
-        assertTrue(main("ui/screens/playlist/AddMusicComponents.kt").contains("viewModel.onSuggestionsSeen(suggestions.map { it.id })"))
+        val footer = main("ui/screens/playlist/AddMusicComponents.kt")
+        assertFalse("the whole section at once", footer.contains("onSuggestionsSeen(suggestions"))
+        assertTrue(footer.contains("row.boundsInWindow().height >= row.size.height / 2f"))
         // Earlier days never enter the set that decides about the network (row 996).
         assertFalse(vm.contains("shownSuggestionIds += iad1tya"))
         val compute = vm.substringAfter("private suspend fun computeSuggestions(").substringBefore("private fun recordBatchShown(")
