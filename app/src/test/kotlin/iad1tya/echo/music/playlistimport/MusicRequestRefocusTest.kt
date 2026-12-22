@@ -127,8 +127,8 @@ class MusicRequestRefocusTest {
             assertTrue(s.contains("var mode by rememberSaveable { mutableStateOf(last?.chip ?: MusicRequestFocus.All) }"))
         }
         assertTrue(sheet.contains("if (searching && !keepCurrent) {"))
-        assertTrue(sheet.contains("?.replaces?.let { it == playerConnection.service.currentQueue.contextId } == true"))
-        assertTrue(sheet.contains("?.takeIf { result.replaces != null && result.replaces == playerConnection.service.currentQueue.contextId }"))
+        assertTrue(sheet.contains("?.replaces?.let { musicRequestPlaysList(it, playerConnection.service.currentQueue.contextId) } == true"))
+        assertTrue(sheet.contains("?.takeIf { result.replaces?.let { musicRequestPlaysList(it, playerConnection.service.currentQueue.contextId) } == true }"))
         assertTrue(sheet.contains("viewModel.keptAtHead(result.contextId, kept)"))
         assertTrue(sheet.contains("MusicRequestFocusFilter.distinctFrom(listOf(kept), result.songs)"))
         assertTrue(sheet.contains("position = if (current != null) playerConnection.player.currentPosition else 0L,"))
@@ -138,7 +138,7 @@ class MusicRequestRefocusTest {
         assertFalse(sheet.contains("playerConnection.service.playQueue("))
         assertFalse(sheet.contains("if (wasPaused) playerConnection.player.pause()"))
         val vm = File("src/main/kotlin/com/music/echo/viewmodels/MusicRequestViewModel.kt").readText()
-        assertTrue(vm.contains("val replaces = _last.value?.takeIf { it.typed == typed.trim() && it.chip != focus }?.contextId"))
+        assertTrue(vm.contains("val replaces = previous?.takeIf { refined != null || (it.typed == asked && it.chip != focus) }?.contextId"))
         assertTrue(vm.contains("MusicRequestUiState.Ready(produced.name, firstSongs, contextId, replaces = replaces)"))
         assertTrue(vm.contains("chip = chip, fixedFocus = personal != null,"))
         // The song kept at the head never comes back with the background fill.
@@ -169,7 +169,7 @@ class MusicRequestRefocusTest {
         assertTrue(vm.contains("args.isFamiliar, args.isPlayed, args.oneArtist, args.familiarity).songs"))
         assertTrue(vm.contains("AiPlaylistGenerator.alternateFallback("))
         assertTrue(vm.contains("if (oneArtist) iad1tya.echo.music.playlistimport.MusicRequestRecents.markServed(firstSongs.map { it.id })"))
-        assertTrue(vm.contains("if (focus == MusicRequestFocus.All) emptySet() else {\n                runCatching {\n                    database.recentPlayedTitleArtists"))
+        assertTrue(vm.contains("val playedKeysJob = async {\n                runCatching {\n                    database.recentPlayedTitleArtists"))
     }
 
     @Test

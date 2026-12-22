@@ -7938,3 +7938,11 @@ que tú creas que haga falta». Sustituye a la lista única de canciones (`AuraC
   que no estén ya en sus secciones. Sin nada en la nube, la página queda como estaba. El botón «Tu biblioteca» de la TV, igual.
 - **«Ir al artista»** desde una canción, un álbum o la pestaña Artistas de la nube: abre el artista en streaming. Si no existe con ese
   nombre o no hay conexión, su página de la biblioteca.
+
+## Anexo 2026-12-22 (fila 2056): «Pedir música» ajusta la lista y dice por qué está cada canción — se añade, no se quita nada
+
+| Dónde | Qué | Archivo |
+|---|---|---|
+| Pedir música (hoja, Inicio B y TV) ▸ bajo un resultado | Botones «Más movida», «Más tranquila», «Más conocidas», «Más nuevas» y «Más de <artista que suena>». Un toque rehace la lista con ese ajuste y la canción que suena sigue. Escribir en el campo «quita las lentas», «sin reggaetón», «en español», «de los 80», «parecidas a esta» u «otra tanda» hace lo mismo. | `ui/newui/AuraMusicRequest.kt` (`musicRequestRefinements`), `AuraMusicRequestPortada.kt`, `ui/tv/TvMusicRequest.kt`, `playlistimport/MusicRequestRefine.kt` |
+| Pedir música ▸ cada canción del resultado y de la otra opción | Bajo el artista, por qué está: «Ya la escuchaste», «Artista que escuchas» o «Nueva para ti». | `musicRequestArtistLine`, `playlistimport/MusicRequestReason.kt` |
+
