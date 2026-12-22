@@ -265,8 +265,12 @@ class CloudLibraryIndexer @Inject constructor(
 
         // Step 2b: the songs the cloud has no cover for (not in the file, not in its folder) ask the internet, on Wi-Fi only,
         // with the rclone daemon already let go (it is not needed for this nor for step 3).
-        if (!metered) {
-            val asked = lookOnline(seenAll.filter(CloudIndexPolicy::needsWebLook), CloudIndexPolicy.webLookupLimit(userAsked = trigger != Trigger.APP_START)) { done, total ->
+        if (!metered && !isMetered()) {
+            val asked = lookOnline(
+                seenAll.filter(CloudIndexPolicy::needsWebLook),
+                CloudIndexPolicy.webLookupLimit(userAsked = trigger != Trigger.APP_START),
+                stillUnmetered = { !isMetered() },
+            ) { done, total ->
                 _progress.value = Progress(Step.ONLINE, songs = seenAll.size, read = done, toRead = total)
             }
             pending += asked.pending
@@ -357,6 +361,10 @@ class CloudLibraryIndexer @Inject constructor(
         return (if (byAlbum) albumArtist else null) ?: tags.artist.orEmpty().trim()
     }
 
+    /** Whether the active network is metered now (unknown counts as metered: no data spent on a guess). */
+    private fun isMetered(): Boolean =
+        runCatching { context.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered }.getOrNull() != false
+
     private class Asked(val updated: List<CloudFileRecord>, val pending: Int)
 
     /**
@@ -364,7 +372,12 @@ class CloudLibraryIndexer @Inject constructor(
      * album (artist + album tag) or per song without an album tag, one at a time ([CloudWebLookup]). A lookup not answered leaves
      * its songs to be asked next run; a refusal Deezer keeps after waiting ([CloudWebLookup]) stops the rest until then. At most [limit] lookups.
      */
-    private suspend fun lookOnline(wanting: List<CloudFileRecord>, limit: Int, onProgress: (Int, Int) -> Unit): Asked {
+    private suspend fun lookOnline(
+        wanting: List<CloudFileRecord>,
+        limit: Int,
+        stillUnmetered: () -> Boolean,
+        onProgress: (Int, Int) -> Unit,
+    ): Asked {
         if (wanting.isEmpty()) return Asked(emptyList(), 0)
         val groups = wanting.groupBy { r ->
             val tags = r.tags!!
@@ -377,9 +390,13 @@ class CloudLibraryIndexer @Inject constructor(
         val fetch: CloudWebFetch = { url, params -> AppleMusicAlbumPage.getWithStatus(url, params) }
         var done = 0
         var unanswered = 0
+        var failedInARow = 0
         onProgress(0, asking.size)
         for (group in asking) {
             currentCoroutineContext().ensureActive()
+            // The phone moved to mobile data, or the internet / Deezer is down: the rest waits for the next run.
+            if (done % CHECK_NETWORK_EVERY == 0 && done > 0 && !stillUnmetered()) break
+            if (failedInARow >= MAX_FAILED_IN_A_ROW) break
             val first = group.first()
             val tags = first.tags!!
             val album = tags.album?.trim()?.takeIf { it.isNotEmpty() && !it.equals("<unknown>", ignoreCase = true) }
@@ -398,8 +415,10 @@ class CloudLibraryIndexer @Inject constructor(
             onProgress(done, asking.size)
             if (info == null) {
                 unanswered += group.size
+                failedInARow++
                 continue
             }
+            failedInARow = 0
             group.forEach { r -> updated += r.copy(web = info, webFor = CloudIndexPolicy.fingerprint(r.size, r.modTimeMs)) }
         }
         return Asked(updated, unanswered + groups.drop(done).sumOf { it.size })
@@ -619,5 +638,11 @@ class CloudLibraryIndexer @Inject constructor(
 
         /** While tags are read, the index on disk is rewritten at most this often (it is written whole). */
         const val STORE_EVERY_MS = 20_000L
+
+        /** Internet lookups in a row with no answer (no network, Deezer down) that end the pass until the next run. */
+        const val MAX_FAILED_IN_A_ROW = 3
+
+        /** The network is looked at again every this many lookups (Wi-Fi only, row of the owner's 2026-12-21 order). */
+        const val CHECK_NETWORK_EVERY = 10
     }
 }

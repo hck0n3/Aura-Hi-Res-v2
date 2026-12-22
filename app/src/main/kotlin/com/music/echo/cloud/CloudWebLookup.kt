@@ -138,7 +138,9 @@ internal object CloudWebLookup {
             val year = if (needYear) year(fetch, album.optString("id")) else null
             return CloudWebInfo(cover = image(album.optString("cover_xl")), album = album.optString("title").takeIf { it.isNotBlank() }, year = year)
         }
-        val picture = matches.firstNotNullOfOrNull { image(it.optJSONObject("artist")?.optString("picture_xl")) }
+        // Several albums: the artist's picture, only when every match is the same Deezer artist.
+        val artists = matches.mapNotNull { it.optJSONObject("artist") }.distinctBy { it.optString("id") }
+        val picture = artists.singleOrNull()?.let { image(it.optString("picture_xl")) }
         if (picture != null) return CloudWebInfo(cover = picture)
         return artistOnly(fetch, artist)
     }
