@@ -151,16 +151,6 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
         // Durable push of the user's own taps (unlike, "No me gusta", un-save, library removal) to their
         // account: remember the context and, off the main thread, re-arm the retry if something is pending.
         iad1tya.echo.music.utils.AccountPush.init(this)
-        // Row 2010: finish an undone «No recomendar» that was cut short (reads one setting; nothing else when there is none).
-        applicationScope.launch(Dispatchers.IO) {
-            runCatching {
-                iad1tya.echo.music.dislike.ArtistDrop.resume(
-                    iad1tya.echo.music.dislike.DislikeStoreEntryPoint.get(this@App),
-                    MusicDatabaseEntryPoint.get(this@App),
-                    signedIn = !dataStore.data.first()[InnerTubeCookieKey].isNullOrBlank(),
-                )
-            }
-        }
 
         // Seed the process-wide image-cache-size mirror synchronously from a cheap SharedPreferences copy
         // (NOT DataStore) so newImageLoader() — which Coil invokes lazily on the main thread at first image
@@ -400,6 +390,16 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
 
         // Row 881: the local library follows MediaStore changes (event-driven, debounced; only for local-music users).
         applicationScope.launch(Dispatchers.IO) { runCatching { localLibraryAutoScan.get().ensureStarted() } }
+        // Row 2010: finish an undone «No recomendar» that was cut short (reads one setting; nothing else when there is none).
+        applicationScope.launch(Dispatchers.IO) {
+            runCatching {
+                iad1tya.echo.music.dislike.ArtistDrop.resume(
+                    iad1tya.echo.music.dislike.DislikeStoreEntryPoint.get(this@App),
+                    MusicDatabaseEntryPoint.get(this@App),
+                    signedIn = !dataStore.data.first()[InnerTubeCookieKey].isNullOrBlank(),
+                )
+            }
+        }
     }
 
     /**
@@ -2943,6 +2943,13 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
          */
         suspend fun forgetAccount(context: Context) {
             Timber.d("forgetAccount: Starting logout process")
+
+            // Row 2010 (as row 835): an undone «No recomendar» still being given back ends in Aura and stops going to the account.
+            runCatching {
+                iad1tya.echo.music.dislike.ArtistDrop.forgetAccount(
+                    iad1tya.echo.music.dislike.DislikeStoreEntryPoint.get(context), MusicDatabaseEntryPoint.get(context),
+                )
+            }.onFailure { Timber.w("forgetAccount: artist undo records: %s", it.javaClass.simpleName) }
 
             // Row 716: follow/unfollow taps still waiting in the per-channel queue belong to THIS account; dropped
             // before the session goes, so none of them is ever sent with the next account's cookie.

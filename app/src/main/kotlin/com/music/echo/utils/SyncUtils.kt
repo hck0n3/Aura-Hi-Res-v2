@@ -222,6 +222,13 @@ class SyncUtils @Inject constructor(
         /** app_prefs string-set: liked ids the account listed at the last successful liked-songs sync. */
         private const val LIKED_CONFIRMED_KEY = "liked_confirmed_on_account_ids"
 
+        /** Row 2010: likes given back by an undo; the account was told to drop them, so they are not confirmed there any more. */
+        fun forgetLikedOnAccount(context: Context, songIds: Set<String>) {
+            val prefs = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
+            val confirmed = prefs.getStringSet(LIKED_CONFIRMED_KEY, null) ?: return
+            prefs.edit().putStringSet(LIKED_CONFIRMED_KEY, confirmed - songIds).apply()
+        }
+
         /** Max local likes re-pushed to the account per sync, so a persistent failure cannot flood the network. */
         private const val LIKE_REPUSH_PER_SYNC = 25
 

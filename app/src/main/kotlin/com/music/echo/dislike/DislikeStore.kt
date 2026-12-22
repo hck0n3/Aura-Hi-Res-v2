@@ -120,6 +120,9 @@ class DislikeStore @Inject constructor(
     suspend fun songsBeingRestored(): Set<String> =
         artistDrops().values.filter { it.step != ArtistDropRecord.Step.TAKEN }.flatMapTo(HashSet()) { it.songs.keys }
 
+    /** These songs are no longer taken as «the account had them» by the likes sync (SyncUtils). */
+    fun forgetLikedOnAccount(songIds: Set<String>) = iad1tya.echo.music.utils.SyncUtils.forgetLikedOnAccount(context, songIds)
+
     /** [change] gets the artist's record (null = none) and returns the one to keep (null = forget it). */
     suspend fun editArtistDrop(artistId: String, change: (ArtistDropRecord?) -> ArtistDropRecord?) {
         context.dataStore.edit { prefs -> prefs.changeArtistDrop(artistId, change) }

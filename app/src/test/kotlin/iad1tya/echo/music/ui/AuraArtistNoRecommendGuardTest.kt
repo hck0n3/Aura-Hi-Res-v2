@@ -53,7 +53,13 @@ class AuraArtistNoRecommendGuardTest {
         // Never waits for the network with the lock held: nothing is sent inside a locked step.
         assertTrue(drop.substringAfter("val keys = lock.withLock {").substringBefore("queued\n            }").contains("queueInOrder("))
         assertTrue(drop.contains("if (!AccountPush.sendQueued(keys)) return\n"))
-        assertTrue(main("App.kt").contains("dislike.ArtistDrop.resume("))
+        assertTrue(drop.contains("it.id in record.owed") && drop.contains("store.forgetLikedOnAccount(record.songs.keys)"))
+        val app = main("App.kt")
+        assertTrue("only in the main process", app.indexOf("DEFAULT PROCESS ONLY") in 0 until app.indexOf("ArtistDrop.resume("))
+        // Row 835: what is still to be sent never reaches the next account.
+        val logout = app.substringAfter("suspend fun forgetAccount(context: Context) {")
+        assertTrue(logout.indexOf("ArtistDrop.forgetAccount(") in 0 until logout.indexOf("AccountPush.forgetAccount()"))
+        assertTrue(main("utils/AccountPush.kt").substringAfter("class AccountPushWorker(").contains("ArtistDrop.resume("))
         assertTrue(main("devicesync/LibrarySyncAdapter.kt").contains("dislikes.editArtistDrop(id) { r -> r?.takeIf { it.step != ArtistDropRecord.Step.TAKEN } }"))
         for (file in listOf("ui/menu/YouTubeArtistMenu.kt", "ui/newui/AuraSearchDetailPane.kt", "ui/screens/settings/HiddenItemsScreen.kt")) {
             assertTrue(file, main(file).contains("ArtistDrop.undo(store, "))

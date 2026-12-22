@@ -359,6 +359,12 @@ object AccountPush {
         entries.values.any { it.confirmedAt == 0L }
     }
 
+    /** An action that already failed is waiting for its retry (so [AccountPushWorker] is scheduled). */
+    fun hasFailedPending(): Boolean = synchronized(lock) {
+        ensureLoaded()
+        entries.values.any { it.confirmedAt == 0L && it.attempts > 0 }
+    }
+
     fun hasPendingArtistPass(): Boolean = synchronized(lock) {
         ensureLoaded()
         entries.containsKey(ARTIST_KEY)
@@ -637,6 +643,14 @@ class AccountPushWorker(
             if (!AccountPush.isSignedIn()) return@withContext Result.success()
             AccountPush.flush(force = true)
             if (AccountPush.hasPendingArtistPass()) AccountPush.runArtistPass(applicationContext)
+            // Row 2010: the rest of an undone «No recomendar» that this queue was holding back.
+            if (!AccountPush.hasPending()) {
+                iad1tya.echo.music.dislike.ArtistDrop.resume(
+                    iad1tya.echo.music.dislike.DislikeStoreEntryPoint.get(applicationContext),
+                    iad1tya.echo.music.db.MusicDatabaseEntryPoint.get(applicationContext),
+                    signedIn = true,
+                )
+            }
             if (AccountPush.hasPending()) Result.retry() else Result.success()
         } catch (e: CancellationException) {
             throw e

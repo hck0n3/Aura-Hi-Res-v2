@@ -53,6 +53,8 @@ object ArtistDrop {
         val undosBefore = undos[artistId]
         val name = nameMatch(artistId, artistName)
         val (songs, albums) = lock.withLock {
+            // An undo that got here first: there is nothing to take any more.
+            if (store()?.snapshot()?.artists?.contains(artistId) == false) return@withContext
             val songs = db.artistPageLibrarySongs(artistId, name).first().filter { it.song.liked }
             val albums = db.savedAlbumsOfArtist(artistId, name)
             store()?.let { s ->
@@ -105,7 +107,10 @@ object ArtistDrop {
         sendBack(store, db, artistId)
     }
 
-    /** At app start: the undos a closed app or a lost connection cut short. [signedIn]: the account is stored, maybe not loaded yet. */
+    /**
+     * At app start, and when the account queue empties after a failure: the undos a closed app or a lost connection cut short.
+     * [signedIn]: the account is stored, maybe not loaded yet.
+     */
     suspend fun resume(store: DislikeStore, db: MusicDatabase, signedIn: Boolean) = withContext(Dispatchers.IO) {
         val pending = store.artistDrops().filterValues { it.step != ArtistDropRecord.Step.TAKEN }.keys
         if (pending.isEmpty()) return@withContext
@@ -116,18 +121,29 @@ object ArtistDrop {
         pending.forEach { sendBack(store, db, it) }
     }
 
+    /** Row 835: before the account is detached. What was asked for is finished in Aura; nothing of it goes to the next account. */
+    suspend fun forgetAccount(store: DislikeStore, db: MusicDatabase) = withContext(Dispatchers.IO) {
+        for (artistId in store.artistDrops().keys) {
+            giveBack(store, db, artistId)
+            lock.withLock {
+                store.editArtistDrop(artistId) { r -> r?.takeIf { it.step != ArtistDropRecord.Step.SENDING }?.copy(owed = emptySet()) }
+            }
+        }
+    }
+
     /** Everything in the record, back in Aura. Each step is saved before it is done, so doing it twice changes nothing. */
     private suspend fun giveBack(store: DislikeStore, db: MusicDatabase, artistId: String) = lock.withLock {
         var record = store.artistDrops()[artistId] ?: return@withLock
         if (record.step == ArtistDropRecord.Step.UNDOING) {
             // Only what is really gone: a drop stopped half way (or offline) left the rest where it was.
             val wanted = record.restorable(store.snapshot())
-            val songs = wanted.songs.keys.chunked(READ_CHUNK).flatMap { db.getSongsByIds(it) }.filter { !it.song.liked }.map { it.id }.toSet()
-            val albums = wanted.albums.keys.chunked(READ_CHUNK).flatMap { db.getAlbumEntitiesByIds(it) }.filter { it.bookmarkedAt == null }.map { it.id }.toSet()
+            val songs = wanted.songs.keys.chunked(READ_CHUNK).flatMap { db.getSongsByIds(it) }.filter { !it.song.liked || it.id in record.owed }.map { it.id }.toSet()
+            val albums = wanted.albums.keys.chunked(READ_CHUNK).flatMap { db.getAlbumEntitiesByIds(it) }.filter { it.bookmarkedAt == null || it.id in record.owed }.map { it.id }.toSet()
             record = wanted.copy(
                 songs = wanted.songs.filterKeys { it in songs },
                 albums = wanted.albums.filterKeys { it in albums },
                 step = ArtistDropRecord.Step.RESTORING,
+                owed = emptySet(),
             )
             store.editArtistDrop(artistId) { record }
         }
@@ -140,6 +156,8 @@ object ArtistDrop {
             val albums = db.getAlbumEntitiesByIds(ids).filter { it.bookmarkedAt == null }
             db.withTransaction { albums.forEach { update(it.copy(bookmarkedAt = record.albums[it.id] ?: LocalDateTime.now())) } }
         }
+        // The account may have been told to unlike them: until it lists them again, their absence there is not the user's doing.
+        store.forgetLikedOnAccount(record.songs.keys)
         if (record.followed) db.toggleArtistFollow(artistId, fallback = null, shownFollowed = false)
         store.editArtistDrop(artistId) { record.copy(followed = false, step = ArtistDropRecord.Step.SENDING) }
     }
@@ -150,6 +168,8 @@ object ArtistDrop {
      */
     private suspend fun sendBack(store: DislikeStore, db: MusicDatabase, artistId: String) {
         while (true) {
+            // Something is waiting for the network already: its retry ([AccountPushWorker]) calls [resume] when it is through.
+            if (AccountPush.hasFailedPending()) return
             val keys = lock.withLock {
                 val record = store.artistDrops()[artistId]?.takeIf { it.step == ArtistDropRecord.Step.SENDING } ?: return
                 val songIds = record.songs.keys.take(AccountPush.BULK_CHUNK)

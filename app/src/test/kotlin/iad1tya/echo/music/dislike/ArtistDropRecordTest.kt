@@ -42,11 +42,12 @@ class ArtistDropRecordTest {
     @Test
     fun `an undo cut short keeps its step, and one already given back is replaced by a new No recomendar`() {
         for (step in ArtistDropRecord.Step.entries) {
-            val all = mapOf("UCa" to record.copy(step = step))
+            val all = mapOf("UCa" to record.copy(step = step, owed = setOf("s9")))
             assertEquals(all, ArtistDropRecord.decodeAll(ArtistDropRecord.encodeAll(all)))
         }
         val newer = ArtistDropRecord(songs = mapOf("s3" to at))
-        assertEquals(newer, record.copy(step = ArtistDropRecord.Step.SENDING) + newer)
+        // What the first undo had not sent yet is remembered, or the account would keep it unliked and a sync would drop it.
+        assertEquals(newer.copy(owed = setOf("s1", "s2", "MPREb1")), record.copy(step = ArtistDropRecord.Step.SENDING) + newer)
         val again = record.copy(step = ArtistDropRecord.Step.UNDOING) + newer
         assertEquals(setOf("s1", "s2", "s3"), again.songs.keys)
         assertEquals(ArtistDropRecord.Step.TAKEN, again.step)

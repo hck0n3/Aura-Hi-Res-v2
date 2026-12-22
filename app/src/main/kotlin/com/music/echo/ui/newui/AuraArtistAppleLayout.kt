@@ -349,12 +349,8 @@ internal fun AuraArtistEditorialActions(
                             .background(if (notRecommended) AuraPalette.Teal else AuraSearchSolidFill)
                             .clickable(role = Role.Button, onClickLabel = tapLabel, onClick = onDoNotRecommend),
                     ) {
-                        AuraIconGlyph(
-                            icon = AuraIcons.Block,
-                            contentDescription = blockLabel,
-                            size = 20.dp,
-                            tint = if (notRecommended) AuraPalette.OnAccent else AuraPalette.OnGround,
-                        )
+                        val ink = if (notRecommended) AuraPalette.OnAccent else AuraPalette.OnGround
+                        AuraIconGlyph(icon = AuraIcons.Block, contentDescription = blockLabel, size = 20.dp, tint = ink)
                     }
                 }
             }
