@@ -262,7 +262,7 @@ suspend fun loadArtistVideoSearchContinuation(
     val added = page.items
         .filterIsInstance<SongItem>()
         .filter { v ->
-            v.isVideoSong &&
+            v.isVideoSong && ArtistMusicVideos.isOfficialVideo(v) &&
                 // Row 1221 (third review): his by channel id, or by a whole name — not «Morat» on Mora's page.
                 (artist.isNullOrBlank() || ArtistDiscography.creditsArtist(v.artists, artistIds, artist)) &&
                 (!hideExplicit || !v.explicit)

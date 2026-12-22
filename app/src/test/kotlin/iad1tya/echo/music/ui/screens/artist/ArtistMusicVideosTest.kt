@@ -237,4 +237,56 @@ class ArtistMusicVideosTest {
         assertTrue(second.complete)
         assertEquals(listOf("pSeaHfkd3M8", "8vCD_lK_B1w", "VlSEIa1zubs"), second.videos.map { it.id })
     }
+
+    // ── Owner 2026-12-22: «solo videos oficiales, no quiero nada de video lyrics, ni otros videos que no sean oficiales». Real titles of
+    // the artists' own videos shelves on YouTube Music (WEB_REMIX, gl=HN, 2026-12-22), every one `MUSIC_VIDEO_TYPE_OMV`. ──
+
+    @Test
+    fun `lyric videos, audio uploads, visualizers and instrumentals are no music videos, the artist's real videos are`() {
+        listOf(
+            "Light Of The World (Lyric Video)",
+            "Lauren Daigle - Ego (Official Lyric Video)",
+            "Lauren Daigle - “Silent Night” (Official Lyric Video)",
+            "Tú Dices (Lyric Video)",
+            "Natan El Profeta - Olvidarla (video lyric)",
+            "Natan El Profeta - Quien Es Ese Hombre (Audio Oficial)",
+            "Instrumental Oficial CHULETA",
+            "Away In a Manger - Instrumental",
+            "Mi Fe (Letra)",
+            "Mi Fe - Video Con Letra",
+            "Un Corazón | Socorro (Video Letra)",
+            "Socorro | Video Letra",
+            "Yellow (Official Visualizer)",
+            "Yellow [Official Audio]",
+        ).forEach { assertFalse(it, ArtistMusicVideos.isOfficialVideo(omv("x", it))) }
+        listOf(
+            "Sleigh Ride (Official Video)",
+            "Natan El Profeta ft. RL y Vanessa - Leyenda (Video Oficial)",
+            "Light of the World (\"Behold\" Version)",
+            "Be Okay (Live Acoustic)",
+            "Natan El Profeta- Otro Planeta (Studio video)",
+            "Trust in You",
+            "Raro (con Natan el profeta)",
+            "Vivo en Ti",
+            "Vivir El Cielo (Remix) - Alex Campos & Evan Craft & Alex Zurdo | Video Oficial 2021",
+            "Como el Color de la Sangre - Alex Campos | Versión acústica - Álbum Como en Casa",
+        ).forEach { assertTrue(it, ArtistMusicVideos.isOfficialVideo(omv("x", it))) }
+        assertFalse("anyone's upload", ArtistMusicVideos.isOfficialVideo(ugc("x", "Yellow", "Coldplay")))
+    }
+
+    @Test
+    fun `the page's videos shelf keeps only the music videos, and a shelf of none goes`() {
+        val shelf = ArtistSection(
+            title = "Vídeos",
+            items = listOf(omv("a", "Trust in You"), omv("b", "Trust In You (Lyric Video)"), omv("c", "You Say")),
+            moreEndpoint = null,
+        )
+        val lyricsOnly = ArtistSection(title = "Videos", items = listOf(omv("d", "Loyal (Lyric Video)")), moreEndpoint = null)
+        val merged = ArtistMusicVideos.withAppleVideos(listOf(live, shelf), listOf(omv("e", "Rescue (Lyric Video)")), "Lauren Daigle", "Videos musicales")
+        assertEquals(listOf("a", "c"), merged[1].items.map { it.id })
+        assertSame(live, merged[0])
+        assertEquals(listOf(live), ArtistMusicVideos.withAppleVideos(listOf(live, lyricsOnly), emptyList(), "Lauren Daigle", "Videos musicales"))
+        val song = SongItem("s", "Trust In You (Lyric Video)", emptyList(), thumbnail = "")
+        assertEquals("a song that is no video stays", listOf(song), ArtistMusicVideos.officialOnly(listOf(song)))
+    }
 }

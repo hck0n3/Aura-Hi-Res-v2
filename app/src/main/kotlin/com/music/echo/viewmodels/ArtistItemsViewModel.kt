@@ -1169,8 +1169,9 @@ constructor(
 
     // Every publish of the list goes through here: without the live albums (and round 2: the compilations), with Apple's additions,
     // and its videos the shelf showed with the shelf's view count (row 971).
+    // Owner 2026-12-22: a list of videos keeps only the music videos (no lyric videos, audio uploads, visualizers or anyone's uploads).
     private fun withoutLive(items: List<YTItem>): List<YTItem> =
-        distinctReleases(
+        officialVideosOnly(distinctReleases(
             ArtistSectionBuffer.withViewCounts(
                 iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.withAdditions(
                     iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.withoutLiveAlbums(
@@ -1181,7 +1182,13 @@ constructor(
                 ),
                 shelfViewCounts,
             ),
-        )
+        ))
+
+    private fun officialVideosOnly(items: List<YTItem>): List<YTItem> {
+        val songs = items.filterIsInstance<SongItem>()
+        if (songs.isEmpty() || !songs.all { it.isVideoSong }) return items
+        return iad1tya.echo.music.ui.screens.artist.ArtistMusicVideos.officialOnly(items)
+    }
 
     // Owner 2026-12-08 («hasta 4 álbumes repetidos», «EP repetidos que están donde están todos los álbumes»): a release list shows each
     // release once, and the Albums list leaves out what the page's Singles & EP shelf already shows.
