@@ -31,6 +31,10 @@ import iad1tya.echo.music.utils.reportException
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
+import iad1tya.echo.music.utils.CompletedDataStore
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -1719,6 +1723,13 @@ constructor(
                     // of extra albums popping in seconds later. Other lists publish as-is.
                     // Show the YouTube list IMMEDIATELY (fast), then complete it against iTunes/Apple Music
                     // in the background and publish the full discography in ONE update (not in batches).
+                    // Row 1785: after the app was closed, the list completed before is read from the phone before anything is shown.
+                    val keptKey = "${artistId ?: ""}:$browseId" + listParams
+                    val kept = if (keepsDiscography() && !guestList && baseItems.any { it is AlbumItem } && completedCache[keptKey] == null) {
+                        readKeptDiscography(keptKey)
+                    } else {
+                        null
+                    }
                     if (baseItems.any { it is AlbumItem }) holdNamesakes(baseItems, isSinglesSection)
                     itemsPage.value = ItemsPage(items = withoutLive(baseItems), continuation = continuation)
                     // Row 613: the artist's SONGS list (YouTube's own page of it) leaves songs out; add what a search for the artist finds.
@@ -1752,7 +1763,15 @@ constructor(
                         // section serve the OTHER's cached list (albums showing under Singles).
                         // Review (row 1286): and by params — his Albums and Singles share the browse id (row 1239 M3).
                         val cacheKey = "${artistId ?: ""}:$browseId" + listParams
-                        val cached = completedCache[cacheKey]
+                        // Row 1785: the list kept on the phone is shown as it was, under today's settings.
+                        val cached = completedCache[cacheKey] ?: kept?.let { k ->
+                            CompletedDiscography(
+                                k.items.filterExplicit(hideExplicit).filterVideoSongs(hideVideoSongs),
+                                k.degraded,
+                                SystemClock.elapsedRealtime(),
+                                k.candidates(),
+                            ).also { putCapped(completedCache, cacheKey, it) }
+                        }
                         if (cached != null) {
                             // Re-opening the same section: show the full discography instantly. Merge with
                             // whatever is already shown and KEEP the live continuation — never rewind paging.
@@ -1769,7 +1788,11 @@ constructor(
                             // this path): if the cached entry was built on a starved network it is stale-
                             // incomplete forever, so schedule ONE background repair. Returns immediately —
                             // and does nothing at all for a clean entry.
-                            maybeRepairDegradedDiscography(cacheKey, cached, baseItems, hideExplicit, isSinglesSection)
+                            maybeRepairDegradedDiscography(cacheKey, cached, baseItems, hideExplicit, hideVideoSongs, isSinglesSection)
+                            // Row 1785: a kept list due for its check gets only what is new, in place.
+                            if (kept?.due(hideVideoSongs, System.currentTimeMillis()) == true) {
+                                checkKeptDiscography(cacheKey, kept, baseItems, hideExplicit, hideVideoSongs, isSinglesSection)
+                            }
                         } else {
                             viewModelScope.launch {
                                 // A run that THREW is degraded by definition, but it also returns baseItems
@@ -1801,9 +1824,104 @@ constructor(
                                 } else if (completion.builds.isNotEmpty()) {
                                     itemsPage.update { current -> current?.let { ItemsPage(it.items, it.continuation ?: guestMore()) } }
                                 }
+                                // Row 1785: kept on the phone, so the next open after the app was closed does not do it all again.
+                                // Not when the screen was left meanwhile: a run cut short is no list to keep.
+                                if (complete.isNotEmpty() && isActive) {
+                                    keepDiscography(cacheKey, complete, completion.degraded, 0, completion.builds, hideExplicit, hideVideoSongs)
+                                }
                             }
                         }
                     }
+    }
+
+    /** Row 1785: [listKey]'s list kept on the phone ([ArtistDiscographyKept]), or null when there is none whole. */
+    private suspend fun readKeptDiscography(listKey: String): ArtistDiscographyKept? = withContext(Dispatchers.IO) {
+        runCatching {
+            CompletedDataStore.shared(context.noBackupFilesDir).read(ArtistDiscographyKept.nameOf(listKey))
+                ?.let { ArtistDiscographyKept.decode(listKey, it) }
+        }.getOrNull()
+    }
+
+    /**
+     * Row 1785 (review): only a list with its own browse id is kept on the phone — the one opened from the page's buffer is named by the
+     * shelf's place on the page, which changes between visits (row 14: one section's list must never show under another).
+     */
+    private fun keepsDiscography(): Boolean =
+        artistId != null && !browseId.startsWith(ArtistSectionBuffer.DISCOGRAPHY_BUFFER_BROWSE_ID)
+
+    /** Row 1785: keeps [items] on the phone as [listKey]'s list; written even when the screen is left meanwhile. */
+    private suspend fun keepDiscography(
+        listKey: String,
+        items: List<YTItem>,
+        degraded: Boolean,
+        checks: Int,
+        builds: List<ArtistReleaseBuilds.Candidate>,
+        hideExplicit: Boolean,
+        hideVideoSongs: Boolean,
+    ) {
+        if (!keepsDiscography()) return
+        withContext(Dispatchers.IO + NonCancellable) {
+            runCatching {
+                val kept = ArtistDiscographyKept(
+                    ArtistDiscographyKept.VERSION, listKey, items, hideExplicit, hideVideoSongs, degraded, System.currentTimeMillis(), checks,
+                    ArtistDiscographyKept.buildsOf(builds),
+                )
+                CompletedDataStore.shared(context.noBackupFilesDir).write(ArtistDiscographyKept.nameOf(listKey), ArtistDiscographyKept.encode(kept))
+            }
+        }
+    }
+
+    /**
+     * Row 1785: [kept], shown as it was, is due for its check ([ArtistDiscographyKept.due]): the completion runs once more in the
+     * background (once per process, as [maybeRepairDegradedDiscography]) and only what it has new is added, in place
+     * ([ArtistDiscographyKept.withNew]); a run that fails or finds nothing new changes nothing on screen.
+     */
+    private fun checkKeptDiscography(
+        cacheKey: String,
+        kept: ArtistDiscographyKept,
+        baseItems: List<YTItem>,
+        hideExplicit: Boolean,
+        hideVideoSongs: Boolean,
+        isSinglesSection: Boolean,
+    ) {
+        if (!repairAttempted.add(cacheKey)) return
+        viewModelScope.launch {
+            // Review: a list cut short by a bad network is read again with the repair's wider limits ([maybeRepairDegradedDiscography]).
+            val fresh = runCatching {
+                if (kept.degraded) {
+                    buildCompleteDiscography(
+                        baseItems, hideExplicit, isSinglesSection,
+                        baseAlbumCap = REPAIR_BASE_ALBUM_CAP,
+                        missingReleaseCap = REPAIR_MISSING_RELEASE_CAP,
+                    )
+                } else {
+                    buildCompleteDiscography(baseItems, hideExplicit, isSinglesSection)
+                }
+            }.getOrNull()
+            // The screen was left meanwhile: nothing was checked, the next open checks again.
+            if (!isActive) return@launch
+            val shown = completedCache[cacheKey] ?: return@launch
+            if (fresh == null) {
+                keepDiscography(cacheKey, shown.items, true, kept.checks + 1, shown.builds, hideExplicit, hideVideoSongs)
+                return@launch
+            }
+            val items = ArtistDiscographyKept.withNew(shown.items, fresh.items, ::reconKey, clean = !fresh.degraded)
+            val dropped = shown.items.mapTo(HashSet()) { it.id } - items.mapTo(HashSet()) { it.id }
+            val builds = if (fresh.degraded) (shown.builds + fresh.builds).distinctBy { it.key.value } else fresh.builds
+            putCapped(completedCache, cacheKey, CompletedDiscography(items, fresh.degraded, SystemClock.elapsedRealtime(), builds))
+            keepDiscography(cacheKey, items, fresh.degraded, if (fresh.degraded) kept.checks + 1 else 0, builds, hideExplicit, hideVideoSongs)
+            if (builds != shown.builds) {
+                artistId?.let { id -> ArtistReleaseBuilds.offer(ArtistReleaseBuilds.ownList(id, browseId + listParams), id, builds) }
+            }
+            if (items != shown.items || builds != shown.builds) {
+                itemsPage.update { current ->
+                    ItemsPage(
+                        items = withoutLive(mergeDiscography(items, current?.items.orEmpty().filterNot { it.id in dropped })),
+                        continuation = current?.continuation ?: guestMore(),
+                    )
+                }
+            }
+        }
     }
 
     private suspend fun resolveArtistName(): String? {
@@ -2396,6 +2514,7 @@ constructor(
         cached: CompletedDiscography,
         baseItems: List<YTItem>,
         hideExplicit: Boolean,
+        hideVideoSongs: Boolean,
         isSinglesSection: Boolean,
     ) {
         if (!cached.degraded) return
@@ -2426,11 +2545,10 @@ constructor(
                 Timber.tag(TAG).i("repair run for %s completed nothing → keeping the cached list", cacheKey)
                 return@launch
             }
-            // MERGE, NEVER REPLACE. mergeDiscography keeps every primary item and appends the cached ones the
-            // fresh run does not already cover — so a release the first (degraded) run did find survives even
-            // if this run missed it, while a release now recovered as a REAL ALBUM absorbs the stale partial
-            // playlist of the same title instead of showing next to it.
-            val healed = mergeDiscography(fresh.items, cached.items)
+            // MERGE, NEVER REPLACE: a release the first (degraded) run did find survives even if this run missed
+            // it, while a release now recovered as a REAL ALBUM takes the stale partial playlist's place.
+            // Row 1785: in place — what is shown never moves ([ArtistDiscographyKept.withNew]).
+            val healed = ArtistDiscographyKept.withNew(cached.items, fresh.items, ::reconKey)
 
             // ── MONOTONICITY GATE — the repair may only ever ADD. A worse retry is a complete no-op. ──────
             // A previous fix in this file dropped releases an earlier build had shown; that must not recur,
@@ -2461,6 +2579,8 @@ constructor(
                 cacheKey,
                 CompletedDiscography(healed, fresh.degraded, SystemClock.elapsedRealtime(), fresh.builds),
             )
+            // Row 1785 (review): and on the phone, so the next cold open shows the healed list.
+            if (isActive) keepDiscography(cacheKey, healed, fresh.degraded, 0, fresh.builds, hideExplicit, hideVideoSongs)
             if (healedIds == cachedIds) {
                 Timber.tag(TAG).i(
                     "repair for %s recovered nothing new (%d items, degraded=%b) → nothing republished",
