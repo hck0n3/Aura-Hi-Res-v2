@@ -94,6 +94,16 @@
         <exclude
             domain="database"
             path="song_guest.db" />
+        <!-- Rows 2031/2032: the key of Aura's own notice taps and the temporary notices stay on this phone. -->
+        <exclude
+            domain="sharedpref"
+            path="notice_taps.xml" />
+        <exclude
+            domain="sharedpref"
+            path="aura_notices.xml" />
+        <exclude
+            domain="sharedpref"
+            path="aura_notices__guest.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude
@@ -179,5 +189,15 @@
         <exclude
             domain="database"
             path="song_guest.db" />
+        <!-- Rows 2031/2032: the key of Aura's own notice taps and the temporary notices stay on this phone. -->
+        <exclude
+            domain="sharedpref"
+            path="notice_taps.xml" />
+        <exclude
+            domain="sharedpref"
+            path="aura_notices.xml" />
+        <exclude
+            domain="sharedpref"
+            path="aura_notices__guest.xml" />
     </device-transfer>
 </data-extraction-rules>

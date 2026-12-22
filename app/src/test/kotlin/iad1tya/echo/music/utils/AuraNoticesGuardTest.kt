@@ -103,6 +103,15 @@ class AuraNoticesGuardTest {
         val check = update.indexOf("if (!iad1tya.echo.music.utils.NotificationTapIntents.isOwn(this, intent)) {")
         assertTrue(check >= 0 && check < update.indexOf("updateTaps.value += 1") && check < update.indexOf("AuraNotices.remove("))
         assertTrue(activity.contains("intent.getStringExtra(EXTRA_NOTICE_ID)?.takeIf { iad1tya.echo.music.utils.NotificationTapIntents.isOwn(this, intent) }"))
+        // The key and the notices stay on this phone, and the key leaves the intent once read.
+        mapOf("backup_rules" to 1, "data_extraction_rules" to 2).forEach { (file, times) ->
+            val rules = File(root, "app/src/main/res/xml/$file.xml").readText()
+            listOf("notice_taps.xml", "aura_notices.xml", "aura_notices__guest.xml").forEach {
+                assertEquals("$file $it", times, Regex.fromLiteral("path=\"$it\"").findAll(rules).count())
+            }
+        }
+        assertTrue(main("utils/NotificationTapIntents.kt").contains("intent.removeExtra(MainActivity.EXTRA_TAP_KEY)"))
+        assertTrue(activity.substringAfter("override fun onStart() {").contains("NotificationTapIntents.warmUp(applicationContext)"))
         // Every update notice of Aura's carries the key.
         listOf("MainActivity.kt", "echomusic/updater/UpdateCheckWorker.kt").forEach {
             assertTrue(it, Regex("""putExtra\((MainActivity\.)?EXTRA_OPEN_UPDATE, true\)\s+iad1tya\.echo\.music\.utils\.NotificationTapIntents\.sign\(""").containsMatchIn(main(it)))

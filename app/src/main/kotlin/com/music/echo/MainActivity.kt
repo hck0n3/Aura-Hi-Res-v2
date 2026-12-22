@@ -459,7 +459,10 @@ class MainActivity : ComponentActivity() {
         // On any tab: a network that arrived without validation while the app was off screen (or before it started) is asked.
         iad1tya.echo.music.utils.NetworkState.checkInternet()
         iad1tya.echo.music.utils.TemporaryNotices.clearOnOpen(this)
-        lifecycleScope.launch(Dispatchers.IO) { iad1tya.echo.music.utils.AuraNotices.refresh(applicationContext) }
+        lifecycleScope.launch(Dispatchers.IO) {
+            iad1tya.echo.music.utils.NotificationTapIntents.warmUp(applicationContext)
+            iad1tya.echo.music.utils.AuraNotices.refresh(applicationContext)
+        }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
