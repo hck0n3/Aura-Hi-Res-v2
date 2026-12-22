@@ -186,7 +186,7 @@ constructor(
                 l?.takeIf { it.contextId == args.contextId }?.copy(
                     alternate = if (songs.size < MIN_ALTERNATE) AlternateOption.Empty else AlternateOption.Ready(songs),
                     reasons = if (l.reasons.isEmpty()) l.reasons else l.reasons + iad1tya.echo.music.playlistimport.MusicRequestReason.of(
-                        songs, args.isPlayed, args.isFamiliar, args.oneArtist,
+                        songs, args.isPlayed, args.isFamiliar, args.oneArtist, knowsArtists = args.taste != null,
                     ),
                 ) ?: l
             }
@@ -493,7 +493,7 @@ constructor(
             )
             _last.value = LastMusicRequest(
                 produced.name, firstSongs, contextId, fillRunning = fillWillRun,
-                reasons = if (reasonsKnown) iad1tya.echo.music.playlistimport.MusicRequestReason.of(firstSongs, isPlayed, isFamiliar, oneArtist) else emptyMap(),
+                reasons = if (reasonsKnown) iad1tya.echo.music.playlistimport.MusicRequestReason.of(firstSongs, isPlayed, isFamiliar, oneArtist, knowsArtists = taste != null) else emptyMap(),
                 oneArtist = oneArtist,
                 focus = focus, focusRelaxed = selected.relaxed, typed = asked, said = said, chip = chip, fixedFocus = personal != null,
                 understood = iad1tya.echo.music.playlistimport.MusicRequestUnderstood.of(
@@ -598,7 +598,7 @@ constructor(
                     songs = current.songs + extra,
                     // Only when the first list's could be said (what was played was read).
                     reasons = if (current.reasons.isEmpty()) current.reasons else current.reasons +
-                        iad1tya.echo.music.playlistimport.MusicRequestReason.of(extra, isPlayed, isFamiliar, oneArtist),
+                        iad1tya.echo.music.playlistimport.MusicRequestReason.of(extra, isPlayed, isFamiliar, oneArtist, knowsArtists = taste != null),
                 ) ?: current
             }
             // Fila 361: straight to the service — the Home card may be gone by now (see MusicRequestFill).
