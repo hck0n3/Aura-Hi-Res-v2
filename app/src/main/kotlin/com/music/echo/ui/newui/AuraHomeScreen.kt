@@ -3399,6 +3399,7 @@ internal fun AuraTypedYtCoverCard(
         listArt = item is PlaylistItem,
         badge = {
             badge?.invoke(this)
+            if (badge == null && !isActive && LocalAuraSourceBadges.current) AuraSourceBadge(cloud = false)
             // Hybrid badge: videos/EP/Single show a YTM text pill; albums/playlists/artists
             // stay icon-only so Apple-scale art is not covered in chrome.
             Box(

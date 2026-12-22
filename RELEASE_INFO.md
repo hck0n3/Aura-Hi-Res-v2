@@ -7,6 +7,10 @@ Sobre la 2.0.78. Se instala encima, sin desinstalar nada, y conserva tus datos y
 - 1. **Botones bajo el título:** la fila «Ver álbum», «Ir al artista» y «Suscrito» vuelve a deslizarse hacia los lados en el reproductor.
 - 2. **Importación de la nube:** muestra su avance real, canción a canción, y si se corta sigue por donde iba.
 - 3. **Búsqueda desde el reproductor:** vuelve a ser sólida como la pestaña Buscar, sin efecto cristal, y el botón para copiar la búsqueda es una flecha completa.
+- 4. **Sugerencias en tu nube:** al final de un álbum, carpeta o lista de la nube salen sugerencias de ese artista, no listas sin relación.
+- 5. **Distintivos «Nube» y «Aura»:** sabes qué sugerencia es tuya y cuál es del streaming.
+- 6. **Tu nube en la página del artista:** su página muestra también las canciones y los álbumes que tienes en la nube.
+- 7. **«Ir al artista» desde la nube:** abre su página de streaming, con lo tuyo incluido.
 
 ## Beta 10
 

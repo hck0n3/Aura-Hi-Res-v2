@@ -239,6 +239,7 @@ fun AuraQueue(
 ) {
     val context = LocalContext.current
     val database = LocalDatabase.current
+    val openArtist = rememberOpenArtist(navController)
     val haptic = LocalHapticFeedback.current
     val menuState = LocalMenuState.current
     val bottomSheetPageState = LocalBottomSheetPageState.current
@@ -811,8 +812,7 @@ fun AuraQueue(
                                         } else {
                                             {
                                                 AuraLyricsFooter(onOpenArtist = { id ->
-                                                    navController.navigateOnce("artist/$id")
-                                                    playerBottomSheetState.collapseAfterNavigate()
+                                                    openArtist(id) { playerBottomSheetState.collapseAfterNavigate() }
                                                 })
                                             }
                                         },

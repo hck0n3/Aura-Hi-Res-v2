@@ -7921,3 +7921,13 @@ que tú creas que haga falta». Sustituye a la lista única de canciones (`AuraC
   nube» con el mismo progreso que la pantalla (carpetas y canciones encontradas, títulos y portadas leídos, portadas de
   internet). Tocarla abre Aura. Se va sola al terminar. Usa el canal de sincronización que ya existía.
 - No se quita ni se oculta nada de la interfaz.
+
+## Anexo 2026-12-22 (fila 1992): la nube y el streaming juntos — se añade; en la nube «Seguir escuchando» se limita a lo relacionado
+
+- **Pie de un álbum de la nube y de Nube ▸ Canciones y Carpetas**: «Más en tu nube», lo mismo que un álbum de streaming («Más de…»,
+  «Aparece en», «Quizá te guste») y «Seguir escuchando» solo con tus listas que tengan a algún artista de la página.
+- **Distintivos** en esas sugerencias: «Nube» (con una nube) y «Aura» (con el signo de Aura) para el streaming.
+- **Página de un artista en streaming**: «Tu biblioteca» suma lo que tengas en la nube, marcado «Nube», y «Álbumes en tu nube» muestra los
+  que no estén ya en sus secciones. Sin nada en la nube, la página queda como estaba. El botón «Tu biblioteca» de la TV, igual.
+- **«Ir al artista»** desde una canción, un álbum o la pestaña Artistas de la nube: abre el artista en streaming. Si no existe con ese
+  nombre o no hay conexión, su página de la biblioteca.

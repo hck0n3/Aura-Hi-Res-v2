@@ -273,6 +273,7 @@ private fun TvNowPlaying(
         playerConnection.shuffleLiveQueue(resetMemory)
     }
     val scope = rememberCoroutineScope()
+    val openArtist = iad1tya.echo.music.ui.newui.rememberOpenArtist(navController)
 
     // Position: ticked by time only while this screen is up, playing and the app is on screen (rule 7); every second in
     // «Modo alto rendimiento», as the Aura player does (row 334). Written here, read ONLY by the progress bar (through the
@@ -696,8 +697,7 @@ private fun TvNowPlaying(
                 onClose = { infoOpen = false },
                 onGoToArtist = { id ->
                     infoOpen = false
-                    state.collapseSoft()
-                    navController.navigateOnce("artist/$id")
+                    openArtist(id) { state.collapseSoft() }
                 },
                 // The song's format sheet the button opened before (nothing is lost).
                 onSongDetails = { bottomSheetPageState.show { ShowMediaInfo(meta.id) } },
