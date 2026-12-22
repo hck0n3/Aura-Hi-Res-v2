@@ -1052,7 +1052,9 @@ class LibraryUploadSync @Inject constructor(
             return
         }
 
-        val missing = localLiked.filterNot { it in remoteIds }
+        // Row 2091: one the account had and no longer has was taken off on YouTube; the next read takes it off here.
+        val held = SyncUtils.likesHeldOnAccount(context)
+        val missing = localLiked.filterNot { it in remoteIds || it in held }
         var pushed = 0
         for (songId in missing) {
             if (pushed >= MAX_LIKES_PER_RUN || !budgetLeft()) break
@@ -1114,8 +1116,9 @@ class LibraryUploadSync @Inject constructor(
         val remoteIds = HashSet<String>(remote.size * 2)
         remote.forEach { remoteIds.add(it.id); remoteIds.add(it.playlistId) }
 
+        val held = SyncUtils.heldOnAccount(context, SyncUtils.LIVE_ALBUMS)
         val missing = localAlbums.filterNot { album ->
-            album.id in remoteIds || album.playlistId?.let { it in remoteIds } == true
+            album.id in remoteIds || album.id in held || album.playlistId?.let { it in remoteIds } == true
         }
         if (remotePage.continuation != null) {
             // Row 840: same as the likes: a read cut short sends nothing and reports only what it reached, unverified.

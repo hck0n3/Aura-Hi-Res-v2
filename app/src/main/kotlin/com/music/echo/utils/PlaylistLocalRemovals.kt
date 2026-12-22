@@ -53,6 +53,14 @@ object PlaylistLocalRemovals {
         return addedSet + old.takeLast(room)
     }
 
+    /** «Deshacer»: the song is in the list again. */
+    @Synchronized
+    fun forgetSong(context: Context, playlistId: String, songId: String) {
+        val p = prefs(context)
+        val stored = p.getStringSet(playlistId, null) ?: return
+        p.edit().putStringSet(playlistId, stored.filterNotTo(HashSet()) { songIdOf(it) == songId }).apply()
+    }
+
     /** The list is deleted from Aura: nothing of it needs remembering. */
     @Synchronized
     fun forgetList(context: Context, playlistId: String) {

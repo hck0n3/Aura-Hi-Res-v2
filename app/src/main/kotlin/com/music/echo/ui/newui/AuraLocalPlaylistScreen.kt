@@ -963,7 +963,7 @@ fun AuraLocalPlaylistScreen(
                                     database.query {
                                         insert(restored)
                                     }
-                                    iad1tya.echo.music.utils.RemotePlaylistEdits.restoreInBackground(database, restored)
+                                    iad1tya.echo.music.utils.RemotePlaylistEdits.restoreInBackground(database, restored, context)
                                 } else {
                                     // Row 1440: «Solo de Aura» left the account entry in place, so the row comes back with
                                     // its entry id and the account is not touched.

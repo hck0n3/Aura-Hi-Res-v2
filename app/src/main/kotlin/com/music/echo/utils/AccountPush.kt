@@ -139,6 +139,9 @@ object AccountPush {
     private const val WORK_NAME = "account_push_flush"
     private const val ARTIST_KEY = "a:pass"
     private const val MAX_ENTRIES = 200
+
+    /** Row 2091: what has not reached the account yet is never dropped to make room, short of this. */
+    private const val MAX_PENDING = 5_000
     private const val MAX_PER_FLUSH = 40
     private const val FLUSH_SPACING_MS = 250L
     private const val TOAST_MIN_GAP_MS = 45_000L
@@ -252,7 +255,7 @@ object AccountPush {
             adoptAccount()
             val now = System.currentTimeMillis()
             items.mapNotNull { (op, id) ->
-                if (id.isBlank() || ((op.group == "r" || op.group == "l") && !VIDEO_ID.matches(id))) return@mapNotNull null
+                if (id.isBlank() || ((op.group == "r" || op.group == "l" || op.group == "h") && !VIDEO_ID.matches(id))) return@mapNotNull null
                 val key = keyOf(op, id)
                 entries[key] = Entry(key = key, op = op, id = id, seq = seq.incrementAndGet(), createdAt = now)
                 key
@@ -275,9 +278,16 @@ object AccountPush {
         return synchronized(lock) { keys.all { (entries[it]?.confirmedAt ?: 1L) != 0L } }
     }
 
-    /** Row 2091: one tap over many songs, sent from here so closing the menu does not cut it; [BULK_CHUNK] recorded at a time. */
+    /** Row 2091: one tap over many songs. All recorded now, then sent from here, so closing the menu or the app does not cut it. */
     fun submitAll(op: AccountPushPolicy.Op, ids: List<String>) {
-        scope.launch { ids.distinct().chunked(BULK_CHUNK).forEach { part -> runCatching { sendQueued(queueInOrder(part.map { op to it })) } } }
+        val keys = queueInOrder(ids.distinct().map { op to it })
+        if (keys.isNotEmpty()) scope.launch { runCatching { sendQueued(keys) } }
+    }
+
+    /** Row 2091: the caller sent this one itself and the account did it. */
+    fun landed(op: AccountPushPolicy.Op, id: String) = synchronized(lock) {
+        ensureLoaded()
+        if (entries.remove(keyOf(op, id)) != null) persist()
     }
 
     /** The outbox id of one list entry; [setVideoId] is null when YouTube's id of that entry is not known. */
@@ -287,13 +297,20 @@ object AccountPush {
      * Row 2091: the song is back in the list («Deshacer»): a removal still waiting is dropped. True when there was one, so the
      * account never lost the song and must not be given it twice.
      */
-    fun dropPlaylistSongRemoval(browseId: String, songId: String): Boolean = synchronized(lock) {
-        ensureLoaded()
+    suspend fun dropPlaylistSongRemoval(browseId: String, songId: String): Boolean {
         val prefix = "${AccountPushPolicy.Op.PLAYLIST_SONG_REMOVE.group}:$browseId|$songId|"
-        val waiting = entries.values.filter { it.key.startsWith(prefix) && it.confirmedAt == 0L }.map { it.key }
-        waiting.forEach { entries.remove(it) }
-        if (waiting.isNotEmpty()) persist()
-        waiting.isNotEmpty()
+        val keys = synchronized(lock) { ensureLoaded(); entries.keys.filter { it.startsWith(prefix) } }
+        var dropped = false
+        for (key in keys) {
+            // Waits for a request already on its way: only one that has not landed is still a removal to drop.
+            keyLocks.getOrPut(key) { Mutex() }.withLock {
+                synchronized(lock) {
+                    if (entries[key]?.confirmedAt == 0L) dropped = true
+                    if (entries.remove(key) != null) persist()
+                }
+            }
+        }
+        return dropped
     }
 
     /** Row 2091: one entry of the account's history, by its own [token]; not cut by closing the menu, retried once, said when it fails. */
@@ -654,7 +671,12 @@ object AccountPush {
             if (found == null && page.songsContinuation != null) throw IOException("list not read to the end")
             found
         } ?: return@runCatching
-        goneIsDone(YouTube.removeFromPlaylist(browseId, songId, entry)).getOrThrow()
+        goneIsDone(YouTube.removeFromPlaylist(browseId, songId, entry)).onFailure { e ->
+            if (e is CancellationException || e is IOException) throw e
+            // Rejected: if a whole read no longer has that entry, an earlier request already took it out.
+            val page = YouTube.playlist(browseId).completed(maxRequests = FULL_READ_MAX_PAGES).getOrThrow()
+            if (page.songsContinuation != null || page.songs.any { it.setVideoId == entry }) throw e
+        }
     }
 
     private suspend fun sendHistoryRemoval(songId: String): Result<Unit> = runCatching {
@@ -739,7 +761,8 @@ object AccountPush {
 
     private fun trim() {
         while (entries.size > MAX_ENTRIES) {
-            val victim = entries.values.firstOrNull { it.confirmedAt != 0L } ?: entries.values.first()
+            val victim = entries.values.firstOrNull { it.confirmedAt != 0L }
+                ?: entries.values.first().takeIf { entries.size > MAX_PENDING } ?: return
             entries.remove(victim.key)
         }
     }
