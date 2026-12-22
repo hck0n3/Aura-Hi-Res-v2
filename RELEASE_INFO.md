@@ -14,6 +14,9 @@ Sobre la 2.0.78. Se instala encima, sin desinstalar nada, y conserva tus datos y
 - 8. **Deshacer «No recomendar»:** el mismo botón de la página del artista lo quita y te devuelve tus me gusta, sus álbumes guardados y el seguimiento.
 - 9. **La búsqueda aprende de ti:** al escribir salen primero los artistas y búsquedas a los que más vuelves, aunque borres el historial.
 - 10. **Olvidar lo aprendido:** en Ajustes ▸ Privacidad puedes borrar lo que la búsqueda aprendió.
+- 11. **Tus avisos, en tu foto:** un punto dorado cuando hay algo nuevo, y la lista encima del menú de siempre. Se van solos en 24 horas.
+- 12. **Las notificaciones te llevan a su sitio:** si un artista estrena un disco, al tocar el aviso se abre ese disco, también con Aura cerrada.
+- 13. **Sin punto rojo fijo:** el de Transición suave ya no sale, y los avisos dejan de acumularse.
 
 ## Beta 11
 
