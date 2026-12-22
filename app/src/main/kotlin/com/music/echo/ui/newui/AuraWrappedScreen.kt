@@ -993,7 +993,7 @@ private fun AuraWrappedPortada(
                         .matchParentSize()
                         .background(AuraPalette.coverPlaceholder(top.id)),
                 ) {
-                    val lean = iad1tya.echo.music.utils.rememberLeanMode()
+                    val lean = iad1tya.echo.music.utils.rememberLeanMode() || iad1tya.echo.music.utils.rememberPreference(iad1tya.echo.music.constants.DataSaverEnabledKey, false).value
                     AuraStableCoverImage(
                         url = youtubeCoverOrFallback(top.id, if (lean) photo else photo.auraHeroSizedAvatar(1200)),
                         contentScale = ContentScale.Crop,

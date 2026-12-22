@@ -105,6 +105,7 @@ import iad1tya.echo.music.ui.player.playerCoverUrl
 import iad1tya.echo.music.ui.utils.resizePlayerCover
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
+import iad1tya.echo.music.utils.NetworkState
 import iad1tya.echo.music.utils.rememberLeanMode
 import iad1tya.echo.music.utils.rememberPreference
 import java.time.Duration
@@ -549,19 +550,27 @@ private fun AuraHomeHeroPhoto(plan: AuraHomeHeroPlan, px: Int, modifier: Modifie
     val pictures = listOfNotNull(plan.photo, plan.fallbackPhoto) + plan.morePhotos
     val steps = remember(pictures, dataSaver, lean, px) { auraHomeHeroPhotoSteps(pictures, dataSaver, lean, px) }
     val key = remember(steps, px) { steps.map { it.url } + px.toString() }
-    var choice by remember(key) { mutableStateOf(AuraHomeHeroChoices[key]) }
+    var choice by remember(key) { mutableStateOf(AuraHomeHeroChoices[key] ?: AuraHomeHeroChoices.stored(context, key)) }
     var retries by remember(key) { mutableIntStateOf(0) }
     LaunchedEffect(key, retries) {
         if (choice != null) return@LaunchedEffect
-        val chosen = auraHomeHeroChoose(context, steps, px, measure = !dataSaver && !lean) ?: return@LaunchedEffect
-        AuraHomeHeroChoices[key] = chosen
-        choice = chosen
+        while (true) {
+            val epoch = NetworkState.epoch.value
+            val chosen = auraHomeHeroChoose(context, steps, px, measure = !dataSaver && !lean)
+            if (chosen != null) {
+                AuraHomeHeroChoices.keep(context, key, chosen)
+                choice = chosen
+                return@LaunchedEffect
+            }
+            // Nothing loaded (offline, nothing cached): asked again when the network comes back, not on a timer.
+            NetworkState.epoch.first { it != epoch }
+        }
     }
     val shown = choice ?: return
     // A choice that no longer loads (the cache was cleared offline) is asked for again, once.
     val onError: () -> Unit = {
         if (retries == 0) {
-            AuraHomeHeroChoices.remove(key)
+            AuraHomeHeroChoices.forget(context, key)
             choice = null
             retries = 1
         }
@@ -612,8 +621,38 @@ private fun AuraHomeHeroSmallPhoto(shown: AuraHomeHeroChoice, modifier: Modifier
 /** The hero's picture: its [url], and whether it is [small] (its own [side], in pixels, would be stretched over the hero). */
 internal data class AuraHomeHeroChoice(val url: String, val small: Boolean, val side: Int)
 
-/** The pictures chosen this run, by their requests and the hero's size. */
-private val AuraHomeHeroChoices = java.util.concurrent.ConcurrentHashMap<List<String>, AuraHomeHeroChoice>()
+/**
+ * The pictures chosen, by their requests and the hero's size: for the run, and the last one on disk so the next start draws it at
+ * once (row 1042) instead of asking again. Never logged.
+ */
+private object AuraHomeHeroChoices {
+    private const val FILE = "aura_home_hero_photo"
+    private val run = java.util.concurrent.ConcurrentHashMap<List<String>, AuraHomeHeroChoice>()
+
+    operator fun get(key: List<String>): AuraHomeHeroChoice? = run[key]
+
+    fun stored(context: android.content.Context, key: List<String>): AuraHomeHeroChoice? {
+        val prefs = context.getSharedPreferences(FILE, android.content.Context.MODE_PRIVATE)
+        if (prefs.getString("key", null) != key.joinToString("\n")) return null
+        val url = prefs.getString("url", null) ?: return null
+        return AuraHomeHeroChoice(url, prefs.getBoolean("small", false), prefs.getInt("side", 0)).also { run[key] = it }
+    }
+
+    fun keep(context: android.content.Context, key: List<String>, choice: AuraHomeHeroChoice) {
+        run[key] = choice
+        context.getSharedPreferences(FILE, android.content.Context.MODE_PRIVATE).edit()
+            .putString("key", key.joinToString("\n"))
+            .putString("url", choice.url)
+            .putBoolean("small", choice.small)
+            .putInt("side", choice.side)
+            .apply()
+    }
+
+    fun forget(context: android.content.Context, key: List<String>) {
+        run.remove(key)
+        context.getSharedPreferences(FILE, android.content.Context.MODE_PRIVATE).edit().clear().apply()
+    }
+}
 
 /** A picture stretched more than this over the hero shows its pixels (the owner's 176 px avatar was ×8; a 720 px frame is ×2). */
 internal const val AURA_HERO_MAX_STRETCH = 2.5f
@@ -694,7 +733,8 @@ internal fun auraHomeHeroPhotoSteps(pictures: List<String>, dataSaver: Boolean, 
         for (url in urls) {
             if (!seen.add(url)) continue
             val google = url.contains("googleusercontent.com/") || url.contains("yt3.ggpht.com/")
-            steps += AuraHomeHeroPhotoStep(url, picture, measures = !google || url.endsWith("=s0"))
+            // A video's maxresdefault is 1280×720 when it exists (its grey stand-in is caught apart): trusted, as a Google size is.
+            steps += AuraHomeHeroPhotoStep(url, picture, measures = url.endsWith("=s0") || (!google && !url.contains("maxresdefault")))
         }
     }
     return steps
