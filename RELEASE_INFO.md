@@ -1,8 +1,17 @@
-# Aura Hi-Res v2.0.79-beta11 — La nube sigue por donde iba
+# Aura Hi-Res v2.0.79-beta12 — Aleatorio o Mezcla inteligente, tú eliges
 
 Sobre la 2.0.78. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Beta 11 — lo nuevo
+## Beta 12 — lo nuevo
+
+- 1. **Aleatorio en tus listas:** al tocarlo salen dos opciones separadas, Aleatorio y Mezcla inteligente, con su explicación completa.
+- 2. **Botones y contador de las listas:** ya no salen cortados.
+- 3. **El artista siempre aparece:** algunas canciones mostraban su duración en lugar del artista; las que ya tenías guardadas se corrigen solas.
+- 4. **Solo vídeos oficiales:** en la página del artista ya no salen vídeos con letra, solo de audio ni subidos por otras personas.
+- 5. **Foto de «Tu sonido de hoy» nítida:** la foto del artista del día ya no se ve pixelada; si no hay una foto grande, se muestra con otro diseño en vez de estirarse.
+- 6. **Importación de la nube con datos móviles:** si te pasas a datos móviles se detiene y sigue sola cuando vuelvas a tener Wi-Fi.
+
+## Beta 11
 
 - 1. **Botones bajo el título:** la fila «Ver álbum», «Ir al artista» y «Suscrito» vuelve a deslizarse hacia los lados en el reproductor.
 - 2. **Importación de la nube:** muestra su avance real, canción a canción, y si se corta sigue por donde iba.
