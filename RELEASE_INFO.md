@@ -17,6 +17,9 @@ Sobre la 2.0.78. Se instala encima, sin desinstalar nada, y conserva tus datos y
 - 11. **Tus avisos, en tu foto:** un punto dorado cuando hay algo nuevo, y la lista encima del menú de siempre. Se van solos en 24 horas.
 - 12. **Las notificaciones te llevan a su sitio:** si un artista estrena un disco, al tocar el aviso se abre ese disco, también con Aura cerrada.
 - 13. **Sin punto rojo fijo:** el de Transición suave ya no sale, y los avisos dejan de acumularse.
+- 14. **Tamaños que se adaptan a tu pantalla:** más contenido y portadas menos gigantes en plegables y tabletas, y mejor ajuste en móviles pequeños y grandes.
+- 15. **Plegable y tableta:** la página ocupa más y el reproductor menos; arrastra la barrita del centro para cambiarlo y tócala dos veces para volver al reparto normal.
+- 16. **Reproductor de la derecha:** tiene ahora el diseño nuevo del móvil, con todos sus botones.
 
 ## Beta 11
 
