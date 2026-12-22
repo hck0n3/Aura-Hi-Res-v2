@@ -1,8 +1,16 @@
-# Aura Hi-Res v2.0.79-beta9 — Tu nube, como un reproductor, y con cola infinita
+# Aura Hi-Res v2.0.79-beta10 — Tu nube se importa en segundo plano
 
 Sobre la 2.0.78. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Beta 9 — lo nuevo
+## Beta 10 — lo nuevo
+
+- 1. **La nube se importa en segundo plano:** la importación sigue aunque salgas de la app o bloquees la pantalla, con un aviso de progreso, y se retoma sola si se corta.
+- 2. **Las canciones de la nube suenan mientras se importa:** la canción que eliges pasa antes que la importación de la biblioteca.
+- 3. **Canciones de la nube sin portada:** muestran la portada de Aura en vez de un cuadro blanco.
+- 4. **Artista de las canciones de la nube:** si el archivo no trae el artista, Aura lo toma de su nombre cuando la carpeta lo confirma.
+- 5. **Portadas de la nube:** álbumes como «Contracorriente» o «Contraband» vuelven a usar la portada de su carpeta.
+
+## Beta 9
 
 - 1. **Tu nube, como un reproductor:** en Biblioteca ▸ Nube ahora hay Inicio, Álbumes, Artistas, Carpetas y Canciones.
 - 2. **Carpetas de tu nube:** entra en ellas tal como las tienes y reproduce una entera, con todo lo de dentro.
