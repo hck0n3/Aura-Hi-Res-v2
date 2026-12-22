@@ -46,7 +46,7 @@ class CloudImportWithoutDownloadTest {
         assertEquals(Int.MAX_VALUE, CloudIndexPolicy.tagReadLimit(userAsked = true))
         assertEquals(CloudIndexPolicy.MAX_TAG_READS_PER_RUN, CloudIndexPolicy.tagReadLimit(userAsked = false))
         val indexer = main("cloud/CloudLibraryIndexer.kt")
-        assertTrue(indexer.contains("val limit = CloudIndexPolicy.tagReadLimit(userAsked = trigger != Trigger.APP_START)"))
+        assertTrue(indexer.contains("val limit = CloudIndexPolicy.tagReadLimit(userAsked = trigger != Trigger.APP_START || resuming)"))
         // The songs show before a single tag is read, and the gone files are handled only after the tags (row 882).
         val first = indexer.indexOf("apply(seenAll, records, stored, settled = emptySet(), mayDelete = false)")
         val reads = indexer.indexOf("CloudTagReader.read(")
