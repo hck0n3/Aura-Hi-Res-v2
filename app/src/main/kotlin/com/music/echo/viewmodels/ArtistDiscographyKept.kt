@@ -13,8 +13,7 @@ import kotlinx.serialization.json.Json
  * [iad1tya.echo.music.utils.CompletedDataStore] as [nameOf], so an open after the app was closed shows it at once, as it was. It is
  * checked against its sources again only when [due]: another «hide videos» setting (explicit songs are never hidden), at least
  * [ArtistCompletedData.CHECK_EVERY_MS] old, or built on a bad network ([degraded], at most [MAX_DEGRADED_CHECKS] checks in a row) —
- * and that check only adds what is new, in place ([withNew]), never redoing or reordering what is shown (a clean check also drops
- * what its sources no longer have and swaps in a release's better album, in place). [builds]: the releases its
+ * and that check only adds what is new, in place ([withNew]), never redoing or reordering what is shown. [builds]: the releases its
  * searches answered with nothing ([ArtistReleaseBuilds]). Pure, for JVM tests.
  */
 @Serializable
@@ -66,10 +65,11 @@ internal data class ArtistDiscographyKept(
         /**
          * [kept] as shown, with what [fresh] (a later completion) has that it lacks: each new item right after the item [fresh] puts
          * before it (first when none), so nothing shown moves. A kept playlist whose release [fresh] has as a real album ([titleKey]) is
-         * swapped for that album in its place; another copy of a release already shown is not added. Only a [clean] run (not degraded)
-         * corrects what is kept: a kept album whose release it has as another album is swapped in place, and what it no longer has goes.
+         * swapped for that album in its place; another copy of a release already shown is not added. Nothing kept is ever removed or
+         * swapped for another edition (review B1/D2: «not found this time» is no proof it is gone, and a run whose stores did not answer
+         * would put YouTube's own edition back).
          */
-        fun withNew(kept: List<YTItem>, fresh: List<YTItem>, titleKey: (String) -> String, clean: Boolean = false): List<YTItem> {
+        fun withNew(kept: List<YTItem>, fresh: List<YTItem>, titleKey: (String) -> String): List<YTItem> {
             val out = kept.toMutableList()
             val seen = kept.mapTo(HashSet()) { it.id }
             val releases = kept.filter { it is AlbumItem || it is PlaylistItem }.mapTo(HashSet()) { titleKey(it.title) }
@@ -78,9 +78,7 @@ internal data class ArtistDiscographyKept(
                 val release = item is AlbumItem || item is PlaylistItem
                 val title = if (release) titleKey(item.title) else null
                 if (item is AlbumItem) {
-                    val replaced = out.indexOfFirst {
-                        (it is PlaylistItem || (clean && it is AlbumItem && fresh.none { f -> f.id == it.id })) && titleKey(it.title) == title
-                    }
+                    val replaced = out.indexOfFirst { it is PlaylistItem && titleKey(it.title) == title }
                     if (replaced >= 0) {
                         out[replaced] = item
                         seen += item.id
@@ -94,9 +92,7 @@ internal data class ArtistDiscographyKept(
                 seen += item.id
                 title?.let { releases += it }
             }
-            if (!clean) return out
-            val freshIds = fresh.mapTo(HashSet()) { it.id }
-            return out.filter { it.id in freshIds }
+            return out
         }
     }
 }
