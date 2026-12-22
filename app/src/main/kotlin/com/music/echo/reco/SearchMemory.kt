@@ -9,6 +9,11 @@ import com.music.innertube.pages.SearchSummaryPage
 import com.music.innertube.utils.YouTubeUrlParser
 import iad1tya.echo.music.constants.PauseSearchHistoryKey
 import iad1tya.echo.music.db.MusicDatabase
+import iad1tya.echo.music.db.entities.Album
+import iad1tya.echo.music.db.entities.Artist
+import iad1tya.echo.music.db.entities.LocalItem
+import iad1tya.echo.music.db.entities.Playlist
+import iad1tya.echo.music.db.entities.Song
 import iad1tya.echo.music.dislike.DislikeMatch
 import iad1tya.echo.music.dislike.DislikeStore
 import iad1tya.echo.music.releaseradar.dislikedArtistNames
@@ -91,7 +96,9 @@ object SearchMemory {
         /** Without the artists in «No recomendar», nor the queries that are their names. */
         fun without(disliked: DislikeStore.Disliked, dislikedNames: Set<String>): Learned {
             if (disliked.artists.isEmpty()) return this
+            // The library does not know every hidden artist: the names this memory has for their channels count too.
             val nameKeys = dislikedNames.mapTo(HashSet()) { LiveSearchRules.key(it) }
+            entries.filter { it.artist && it.id in disliked.artists }.mapTo(nameKeys) { it.key }
             return copy(
                 entries = entries.filterNot { e ->
                     if (e.artist) {
@@ -130,7 +137,7 @@ object SearchMemory {
             .groupBy { it.key }
             // Searched and opened under one name: one suggestion, the artist's (it has the photo), with both scores.
             .map { (_, same) ->
-                (same.firstOrNull { it.artist } ?: same.first())
+                (same.filter { it.artist }.maxByOrNull { it.scoreAt(learned.now) } ?: same.first())
                     .copy(score = same.sumOf { it.scoreAt(learned.now) }, lastMs = learned.now)
             }
             .sortedWith(ranked(q, learned.now))
@@ -227,14 +234,22 @@ object SearchMemory {
 
     // ── What it keeps ────────────────────────────────────────────────────────────────────────────────────────────────────
 
-    /** Pure: [old] after one more use at [now]. A new id, photo or spelling replaces the old one; a missing one never does. */
+    /**
+     * Pure: the remembered artist that [key] and [id] name. A namesake on another channel is another artist; a result without a
+     * channel is the one he opens most by that name.
+     */
+    fun artistEntry(entries: List<Entry>, key: String, id: String?, now: Long): Entry? {
+        val same = entries.filter { it.artist && it.key == key }
+        return if (id == null) same.maxByOrNull { it.scoreAt(now) } else same.firstOrNull { it.id == id } ?: same.firstOrNull { it.id == null }
+    }
+
+    /** Pure: [old] after one more use at [now]. A new photo or spelling replaces the old one; a missing one never does. */
     fun used(old: Entry?, artist: Boolean, text: String, id: String?, thumbnail: String?, now: Long): Entry = Entry(
         artist = artist,
         key = LiveSearchRules.key(text),
         text = LiveSearchRules.clean(text),
         id = id ?: old?.id,
-        // Another channel of the same name does not keep the previous one's photo.
-        thumbnail = thumbnail ?: old?.thumbnail?.takeIf { id == null || old.id == null || id == old.id },
+        thumbnail = thumbnail ?: old?.thumbnail,
         score = (old?.scoreAt(now) ?: 0.0) + 1.0,
         lastMs = now,
     )
@@ -249,7 +264,7 @@ object SearchMemory {
     fun decode(storeKey: String, value: String?): Entry? {
         val artist = storeKey.startsWith(ARTIST)
         if (!artist && !storeKey.startsWith(QUERY)) return null
-        val key = storeKey.substring(QUERY.length)
+        val key = storeKey.substring(QUERY.length).substringBefore(FIELD)
         val p = value?.split(FIELD) ?: return null
         if (p.size != 5 || key.isEmpty() || p[0].isEmpty()) return null
         val score = p[3].toDoubleOrNull()?.takeIf { it.isFinite() && it > 0 } ?: return null
@@ -258,7 +273,8 @@ object SearchMemory {
 
     private fun String.clean() = filterNot { it == FIELD }
 
-    private fun storeKey(e: Entry) = (if (e.artist) ARTIST else QUERY) + e.key
+    /** One artist per name and channel. */
+    private fun storeKey(e: Entry) = if (!e.artist) QUERY + e.key else ARTIST + e.key + (e.id?.let { FIELD + it.clean() } ?: "")
 
     private val lock = Any()
     private val writer = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -275,47 +291,60 @@ object SearchMemory {
     fun searched(context: Context, query: String) {
         val text = LiveSearchRules.clean(query)
         if (text.length > MAX_TEXT || LiveSearchRules.key(text).isEmpty() || YouTubeUrlParser.parse(query) != null) return
-        record(context) { of -> listOf(used(of(QUERY + LiveSearchRules.key(text)), artist = false, text, null, null, System.currentTimeMillis())) }
+        val key = LiveSearchRules.key(text)
+        record(context) { entries, now -> entries.firstOrNull { !it.artist && it.key == key } to { old: Entry? -> used(old, artist = false, text, null, null, now) } }
     }
 
-    /** A result the user opened or played from the search: its first artist. [query], when it is a search he ran, was a useful one. */
-    fun opened(context: Context, item: YTItem, query: String?) {
+    /** A result the user opened or played from the search: its first artist. Pausing or resuming the song that plays is neither. */
+    fun opened(context: Context, item: YTItem, playingId: String?) {
+        if (item.id == playingId) return
         val (name, id) = artistsOf(item).firstOrNull() ?: return
-        openedArtist(context, name, id, (item as? ArtistItem)?.thumbnail, query)
+        openedArtist(context, name, id, (item as? ArtistItem)?.thumbnail)
     }
 
-    /** The same for a library match, whose artist has no YouTube channel when [id] is a local one. */
-    fun openedArtist(context: Context, name: String, id: String?, thumbnail: String?, query: String?) {
+    /** The same for a library match. A playlist, or a song or album with no artist, teaches nothing. */
+    fun opened(context: Context, item: LocalItem, playingId: String?) {
+        if (item.id == playingId) return
+        val artist = when (item) {
+            is Song -> item.artists.firstOrNull()
+            is Album -> item.artists.firstOrNull()
+            is Artist -> item.artist
+            is Playlist -> null
+        } ?: return
+        openedArtist(context, artist.name, artist.id, if (item is Artist) artist.thumbnailUrl else null)
+    }
+
+    /** [id] is no YouTube channel when the artist is only in the library. */
+    fun openedArtist(context: Context, name: String, id: String?, thumbnail: String?) {
         if (LiveSearchRules.key(name).isEmpty() || name.length > MAX_TEXT) return
         val channel = id?.takeIf { it.startsWith("UC") }
-        val now = System.currentTimeMillis()
-        record(context) { of ->
-            val typed = query?.let { of(QUERY + LiveSearchRules.key(it)) }
-            listOfNotNull(
-                used(of(ARTIST + LiveSearchRules.key(name)), artist = true, name, channel, thumbnail?.takeIf { it.isNotBlank() }, now),
-                typed?.let { used(it, artist = false, it.text, null, null, now) },
-            )
+        val key = LiveSearchRules.key(name)
+        record(context) { entries, now ->
+            artistEntry(entries, key, channel, now) to { old: Entry? -> used(old, artist = true, name, channel, thumbnail?.takeIf { url -> url.isNotBlank() }, now) }
         }
     }
 
-    private fun record(context: Context, change: (of: (String) -> Entry?) -> List<Entry>) {
+    /** [change] picks the remembered entry this use belongs to (none = a new one) and what it becomes. */
+    private fun record(context: Context, change: (entries: List<Entry>, now: Long) -> Pair<Entry?, (Entry?) -> Entry>) {
         val app = context.applicationContext
         if (paused(app)) return
         writer.launch {
             runCatching {
                 synchronized(lock) {
-                    val p = prefs(app)
-                    write(app, change { k -> decode(k, p.getString(k, null)) })
+                    val (old, next) = change(entries(app), System.currentTimeMillis())
+                    write(app, listOf(next(old)), replaced = old)
                 }
             }
         }
     }
 
     /** Under [lock]. */
-    private fun write(context: Context, changed: List<Entry>, seeded: Boolean = false) {
+    private fun write(context: Context, changed: List<Entry>, replaced: Entry? = null, seeded: Boolean = false) {
         val now = System.currentTimeMillis()
         val editor = prefs(context).edit()
-        val all = (entries(context).associateBy(::storeKey) + changed.associateBy(::storeKey)).values
+        val all = (entries(context).filter { it != replaced }.associateBy(::storeKey) + changed.associateBy(::storeKey)).values
+        // An artist whose channel is known now moves to its own key.
+        replaced?.let { editor.remove(storeKey(it)) }
         changed.forEach { editor.putString(storeKey(it), encode(it)) }
         all.groupBy { it.artist }.values.forEach { kind -> evicted(kind, now).forEach { editor.remove(storeKey(it)) } }
         if (seeded) editor.putBoolean(SEEDED, true)

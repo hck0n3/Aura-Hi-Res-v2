@@ -291,7 +291,7 @@ fun AuraPlayerQuickSearchContent(
     // Row 2040: a result tapped in the search itself (not inside an artist or album opened from it) teaches it his artists.
     val learnThen: ((YTItem) -> Unit) -> (YTItem) -> Unit = { open ->
         { item ->
-            iad1tya.echo.music.reco.SearchMemory.opened(context, item, query.text)
+            iad1tya.echo.music.reco.SearchMemory.opened(context, item, mediaMetadata?.id)
             open(item)
         }
     }
@@ -386,7 +386,7 @@ fun AuraPlayerQuickSearchContent(
                         wide = wideMode,
                         selectedKey = selectedKey,
                         onSongClick = { song ->
-                            iad1tya.echo.music.reco.SearchMemory.opened(context, song, query.text)
+                            iad1tya.echo.music.reco.SearchMemory.opened(context, song, mediaMetadata?.id)
                             if (wideMode) {
                                 pickInDetail(song)
                             } else if (song.id == mediaMetadata?.id) {
@@ -426,7 +426,7 @@ fun AuraPlayerQuickSearchContent(
                         onDeleteHistory = { history ->
                             database.query { delete(history) }
                         },
-                        onSongClick = learnThen { if (wideMode) pickInDetail(it) else openBrowse(it) },
+                        onSongClick = learnThen { if (wideMode) pickInDetail(it) else (it as? SongItem)?.let(openSongActions) },
                         onItemClick = learnThen(if (wideMode) pickInDetail else openBrowse),
                         onItemMenu = if (wideMode) pickInDetail else openYtMenu,
                         modifier = Modifier

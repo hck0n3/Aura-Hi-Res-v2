@@ -152,6 +152,8 @@ class SearchMemoryTest {
         val l = learned(opened("Bad Bunny", "UCb", 5), searched("bad bunny mix", 5), opened("Bad Omens", "UCo", 2))
         val clean = l.without(DislikeStore.Disliked(artists = setOf("UCb")), setOf("bad bunny"))
         assertEquals(listOf("Bad Omens"), SearchMemory.predictions("bad", clean).map { it.text })
+        val unknownToLibrary = l.without(DislikeStore.Disliked(artists = setOf("UCb")), emptySet())
+        assertEquals(listOf("Bad Omens"), SearchMemory.predictions("bad", unknownToLibrary).map { it.text })
     }
 
     @Test
@@ -184,8 +186,21 @@ class SearchMemoryTest {
         assertEquals(q, SearchMemory.decode("q:rock 80s", SearchMemory.encode(q)))
         assertNull(SearchMemory.decode("a:x", "nope"))
         assertNull(SearchMemory.decode("seeded", "true"))
-        assertEquals("another channel does not keep the old photo", null, SearchMemory.used(e, true, "Beyoncé", "UCnew", null, now).thumbnail)
         assertEquals("a song by him keeps it", "http://p", SearchMemory.used(e, true, "Beyoncé", null, null, now).thumbnail)
+    }
+
+    @Test
+    fun `a namesake is another artist, and one without a channel is the one he opens most`() {
+        val his = opened("Nico", "UC1", 6)
+        val other = opened("Nico", "UC2", 1)
+        val entries = listOf(other, his)
+        assertEquals(his, SearchMemory.artistEntry(entries, "nico", "UC1", now))
+        assertNull("a third one starts from nothing", SearchMemory.artistEntry(entries, "nico", "UC3", now))
+        assertEquals(his, SearchMemory.artistEntry(entries, "nico", null, now))
+        val noChannel = opened("Nico", null, 2)
+        assertEquals("its channel, once known", noChannel, SearchMemory.artistEntry(listOf(noChannel), "nico", "UC1", now))
+        assertEquals("UC1", SearchMemory.art("nic", learned(other, opened("Nico", "UC1", 6, photo = "http://p")))["Nico"]?.id)
+        assertEquals(his, SearchMemory.decode("a:nico\u001FUC1", SearchMemory.encode(his)))
     }
 
     @Test
@@ -235,12 +250,14 @@ class SearchMemoryTest {
         val memory = main("reco/SearchMemory.kt")
         assertTrue(memory.substringAfter("private fun record(").substringBefore("writer.launch").contains("if (paused(app)) return"))
         assertTrue(memory.contains("getNonBlocking(PauseSearchHistoryKey, false)"))
+        // Pausing or resuming the song that plays is not going back to its artist.
+        assertEquals(2, Regex("if \\(item\\.id == playingId\\) return").findAll(memory).count())
         assertFalse("never logged", memory.contains("Timber") || memory.contains("AppLogger"))
     }
 
     @Test
     fun `every search surface teaches what is opened and reads what was learned`() {
-        for (ui in listOf("AuraLiveSearch", "AuraSearchSuggestions", "AuraSearchResultScreen", "AuraPlayerQuickSearch")) {
+        for (ui in listOf("AuraLiveSearch", "AuraSearchSuggestions", "AuraSearchResultScreen", "AuraPlayerQuickSearch", "AuraOfflineSearch")) {
             assertTrue(ui, main("ui/newui/$ui.kt").contains("SearchMemory.opened("))
         }
         assertTrue(main("ui/tv/TvSearchScreens.kt").contains("SearchMemory.opened("))
@@ -249,6 +266,7 @@ class SearchMemoryTest {
             assertTrue("$vm reads", text.contains("SearchMemory.learned(context"))
             assertTrue("$vm orders", text.contains("SearchMemory.lift("))
         }
+        assertTrue(main("ui/screens/settings/PrivacySettings.kt").contains("LaunchedEffect(Unit) { iad1tya.echo.music.reco.SearchMemory.seedOnce(context, database) }"))
         for (vm in listOf("LiveSearchViewModel", "OnlineSearchSuggestionViewModel")) {
             assertTrue(vm, main("viewmodels/$vm.kt").contains("SearchMemory.seedOnce(context, database)"))
         }

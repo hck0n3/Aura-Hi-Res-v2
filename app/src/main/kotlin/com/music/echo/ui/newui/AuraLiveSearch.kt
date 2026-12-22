@@ -200,7 +200,7 @@ fun AuraLiveSearchResults(
     }
 
     // Row 2040: a result opened or played from here teaches the search which artists he goes back to.
-    val learn: (YTItem) -> Unit = { SearchMemory.opened(context, it, query) }
+    val learn: (YTItem) -> Unit = { SearchMemory.opened(context, it, mediaMetadata?.id) }
 
     // Tapping a result hides the keyboard, then does what the results page does with it.
     val openItem: (YTItem) -> Unit = { item ->
@@ -265,7 +265,7 @@ fun AuraLiveSearchResults(
             keyboardController?.hide()
             when (it) {
                 is AuraSearchPick.Yt -> learn(it.item)
-                is AuraSearchPick.Local -> learnLibraryPick(context, it.item, query)
+                is AuraSearchPick.Local -> SearchMemory.opened(context, it.item, mediaMetadata?.id)
             }
             picked = it
         }
@@ -338,7 +338,7 @@ fun AuraLiveSearchResults(
                     onClick = {
                         ActionLog.tap(ActionId.SEARCH_LIVE_LIBRARY)
                         keyboardController?.hide()
-                        learnLibraryPick(context, item, query)
+                        SearchMemory.opened(context, item, mediaMetadata?.id)
                         when (item) {
                             is Song -> if (active) playerConnection.togglePlayPause() else playLibrarySong(item)
                             is Album -> navController.navigateOnce("album/${item.id}")
@@ -1028,15 +1028,4 @@ private fun AuraLiveLibraryRow(
             )
         }
     }
-}
-
-/** Row 2040: a library match opened from the search. A playlist, or a song or album with no artist, teaches nothing. */
-private fun learnLibraryPick(context: android.content.Context, item: LocalItem, query: String) {
-    val artist = when (item) {
-        is Song -> item.artists.firstOrNull()
-        is Album -> item.artists.firstOrNull()
-        is Artist -> item.artist
-        is Playlist -> null
-    } ?: return
-    SearchMemory.openedArtist(context, artist.name, artist.id, if (item is Artist) artist.thumbnailUrl else null, query)
 }

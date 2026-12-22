@@ -291,7 +291,7 @@ fun AuraSearchResultScreen(
     }
 
     // Row 2040: a result opened from here teaches the search which artists he goes back to.
-    val learn: (YTItem) -> Unit = { iad1tya.echo.music.reco.SearchMemory.opened(navController.context, it, decodedQuery) }
+    val learn: (YTItem) -> Unit = { iad1tya.echo.music.reco.SearchMemory.opened(navController.context, it, mediaMetadata?.id) }
 
     val onItemClick: (YTItem) -> Unit = { item ->
         ActionLog.tap(ActionId.SEARCH_RESULT)

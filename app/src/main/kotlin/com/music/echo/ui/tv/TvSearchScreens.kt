@@ -459,7 +459,7 @@ internal fun TvSearchResultScreen(
     val actions = rememberTvItemActions(navController)
     // Row 2040: a result opened from here teaches the search which artists he goes back to.
     val learn: (com.music.innertube.models.YTItem) -> Unit = {
-        iad1tya.echo.music.reco.SearchMemory.opened(navController.context, it, viewModel.query)
+        iad1tya.echo.music.reco.SearchMemory.opened(navController.context, it, mediaMetadata?.id)
     }
     val kinds = rememberTvKinds()
     val memory = rememberTvFocusMemory()

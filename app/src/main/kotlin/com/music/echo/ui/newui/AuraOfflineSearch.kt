@@ -343,6 +343,8 @@ internal fun LazyListScope.offlineSearchItems(
                     if (song.id == ui.playingId) {
                         ui.togglePlayPause()
                     } else {
+                        // Row 2040: what he opens from the search teaches it which artists he goes back to.
+                        iad1tya.echo.music.reco.SearchMemory.opened(ui.navController.context, song, ui.playingId)
                         ui.playSongs(ui.queueTitle, listOf(song), 0, false)
                     }
                 },
@@ -597,7 +599,10 @@ fun AuraOfflineSearchResults(
                 result = result,
                 filter = filter,
                 onFilter = { filter = it },
-                onOpenArtist = { artistId = it.id },
+                onOpenArtist = {
+                    iad1tya.echo.music.reco.SearchMemory.openedArtist(navController.context, it.name, it.id, null)
+                    artistId = it.id
+                },
             )
         }
     }

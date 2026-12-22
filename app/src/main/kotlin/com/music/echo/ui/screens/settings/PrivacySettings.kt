@@ -65,6 +65,9 @@ fun PrivacySettings(
         defaultValue = false
     )
 
+    // Row 2040: the history teaches the search before it can be cleared from here, even if Buscar was never opened.
+    androidx.compose.runtime.LaunchedEffect(Unit) { iad1tya.echo.music.reco.SearchMemory.seedOnce(context, database) }
+
     var showClearListenHistoryDialog by remember {
         mutableStateOf(false)
     }
