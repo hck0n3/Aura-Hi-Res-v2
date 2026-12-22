@@ -56,10 +56,24 @@ class ArtistDiscographyKeptTest {
     }
 
     @Test
-    fun `nothing kept is ever removed, and another copy of a release shown is not added`() {
+    fun `a degraded run never removes or swaps what is kept, and another copy of a release shown is not added`() {
         val shown = listOf(album("a", "Uno"), album("b", "Dos"))
         val fresh = listOf(album("a2", "uno"))
         assertEquals(listOf("a", "b"), ids(ArtistDiscographyKept.withNew(shown, fresh, key)))
+    }
+
+    @Test
+    fun `a clean run corrects in place - a better album swapped in, what its sources lost goes, nothing moves`() {
+        val shown = listOf(album("a", "Uno"), album("b", "Dos"), album("c", "Tres"))
+        val fresh = listOf(album("n", "Nuevo"), album("a2", "uno"), album("c", "Tres"))
+        assertEquals(listOf("n", "a2", "c"), ids(ArtistDiscographyKept.withNew(shown, fresh, key, clean = true)))
+    }
+
+    @Test
+    fun `a new release after a swapped playlist goes in its place, not first`() {
+        val shown = listOf(album("a", "Uno"), playlist("PLdos", "Dos"))
+        val fresh = listOf(album("a", "Uno"), album("d", "dos"), album("n", "Nuevo"))
+        assertEquals(listOf("a", "d", "n"), ids(ArtistDiscographyKept.withNew(shown, fresh, key)))
     }
 
     @Test
@@ -71,13 +85,12 @@ class ArtistDiscographyKeptTest {
 
     @Test
     fun `checked only when due - a day old, another setting, or built on a bad network a few times`() {
-        assertFalse(kept().due(hideExplicit = false, hideVideoSongs = false, nowMs = now + day - 1))
-        assertTrue(kept().due(false, false, now + day))
-        assertTrue(kept().due(hideExplicit = true, hideVideoSongs = false, nowMs = now))
-        assertTrue(kept().due(hideExplicit = false, hideVideoSongs = true, nowMs = now))
-        assertTrue("a clock set back", kept().due(false, false, now - 1))
-        assertTrue(kept(degraded = true, checks = ArtistDiscographyKept.MAX_DEGRADED_CHECKS - 1).due(false, false, now))
-        assertFalse(kept(degraded = true, checks = ArtistDiscographyKept.MAX_DEGRADED_CHECKS).due(false, false, now))
+        assertFalse(kept().due(hideVideoSongs = false, nowMs = now + day - 1))
+        assertTrue(kept().due(false, now + day))
+        assertTrue(kept().due(hideVideoSongs = true, nowMs = now))
+        assertTrue("a clock set back", kept().due(false, now - 1))
+        assertTrue(kept(degraded = true, checks = ArtistDiscographyKept.MAX_DEGRADED_CHECKS - 1).due(false, now))
+        assertFalse(kept(degraded = true, checks = ArtistDiscographyKept.MAX_DEGRADED_CHECKS).due(false, now))
     }
 
     @Test
@@ -109,17 +122,26 @@ class ArtistDiscographyKeptTest {
         assertTrue(read in 0 until load.indexOf("itemsPage.value = ItemsPage(items = withoutLive(baseItems), continuation = continuation)"))
         assertTrue(load.contains("val cached = completedCache[cacheKey] ?: kept?.let { k ->"))
         assertTrue(load.contains("k.items.filterExplicit(hideExplicit).filterVideoSongs(hideVideoSongs),"))
-        assertTrue(load.contains("if (kept?.due(hideExplicit, hideVideoSongs, System.currentTimeMillis()) == true) {"))
-        // The first completion is kept whenever it has items (a degraded one marked so, to be checked again).
-        assertTrue(load.contains("keepDiscography(cacheKey, complete, completion.degraded, if (completion.degraded) 1 else 0, completion.builds, hideExplicit, hideVideoSongs)"))
+        assertTrue(load.contains("if (kept?.due(hideVideoSongs, System.currentTimeMillis()) == true) {"))
+        // The first completion is kept whenever it has items (a degraded one marked so, to be checked again), never one cut short.
+        assertTrue(load.contains("if (complete.isNotEmpty() && isActive) {\n                                    keepDiscography(cacheKey, complete, completion.degraded, 0, completion.builds, hideExplicit, hideVideoSongs)"))
+        // Review: never the list opened from the page's buffer (named by the shelf's place, row 14).
+        assertTrue(vm.contains("artistId != null && !browseId.startsWith(ArtistSectionBuffer.DISCOGRAPHY_BUFFER_BROWSE_ID)"))
+        assertTrue(load.contains("val kept = if (keepsDiscography() && !guestList"))
     }
 
     @Test
     fun `guard - the check only adds in place, once per process, and its write survives leaving the screen`() {
         val check = vm.substringAfter("private fun checkKeptDiscography(").substringBefore("private suspend fun resolveArtistName(")
         assertTrue(check.contains("if (!repairAttempted.add(cacheKey)) return"))
-        assertTrue(check.contains("val items = ArtistDiscographyKept.withNew(shown.items, fresh.items, ::reconKey)"))
+        assertTrue(check.contains("val items = ArtistDiscographyKept.withNew(shown.items, fresh.items, ::reconKey, clean = !fresh.degraded)"))
+        assertTrue(check.contains("if (!isActive) return@launch"))
+        assertTrue(check.contains("baseAlbumCap = REPAIR_BASE_ALBUM_CAP,"))
         assertFalse("never the fresh order", check.contains("mergeDiscography(fresh.items"))
+        // The degraded repair heals in place too, and keeps what it healed on the phone.
+        val repair = vm.substringAfter("private fun maybeRepairDegradedDiscography(").substringBefore("     * A community playlist")
+        assertTrue(repair.contains("val healed = ArtistDiscographyKept.withNew(cached.items, fresh.items, ::reconKey)"))
+        assertTrue(repair.contains("if (isActive) keepDiscography(cacheKey, healed, fresh.degraded, 0, fresh.builds, hideExplicit, hideVideoSongs)"))
         val keep = vm.substringAfter("private suspend fun keepDiscography(").substringBefore("private fun checkKeptDiscography(")
         assertTrue(keep.contains("withContext(Dispatchers.IO + NonCancellable)"))
     }
