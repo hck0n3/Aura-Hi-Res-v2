@@ -15,8 +15,10 @@ data class ArtistDropRecord(
     val step: Step = Step.TAKEN,
     /** Songs and albums an earlier undo gave back in Aura that the account may still lack: sent by the next undo even if liked here. */
     val owed: Set<String> = emptySet(),
-    /** Taken with no account, or from one signed out since: its undo only gives back in Aura (rows 834, 835). */
-    val localOnly: Boolean = false,
+    /** The account it was taken from ([iad1tya.echo.music.utils.AccountPush.accountTag]); null = signed out. */
+    val account: String? = null,
+    /** Songs, albums and [FOLLOW] taken from ANOTHER account before: they only come back in Aura (rows 834, 835). */
+    val local: Set<String> = emptySet(),
 ) {
     /** How far the undo got, saved so one cut short (app killed, no network) goes on where it was. */
     enum class Step {
@@ -38,26 +40,49 @@ data class ArtistDropRecord(
      * undo already gave everything back in Aura is over: the new one replaces it, and only what it still owed the account stays.
      */
     operator fun plus(newer: ArtistDropRecord): ArtistDropRecord {
-        val unsent = if (step == Step.RESTORING || step == Step.SENDING) songs.keys + albums.keys else emptySet()
+        val sameAccount = sameAccount(account, newer.account)
+        val unsent = if (step == Step.RESTORING || step == Step.SENDING) songs.keys + albums.keys - local else emptySet()
         val base = if (step == Step.SENDING) newer
-        else ArtistDropRecord(songs + newer.songs, albums + newer.albums, followed || newer.followed, localOnly = localOnly || newer.localOnly)
-        return base.copy(owed = owed + unsent)
+        else newer.copy(songs = songs + newer.songs, albums = albums + newer.albums, followed = followed || newer.followed)
+        val others = if (step == Step.SENDING) emptySet() else if (sameAccount) local else ids()
+        return base.copy(step = Step.TAKEN, owed = if (sameAccount) owed + unsent else emptySet(), local = others - newer.ids())
     }
+
+    private fun ids(): Set<String> = songs.keys + albums.keys + (if (followed) setOf(FOLLOW) else emptySet())
+
+    val isEmpty: Boolean get() = songs.isEmpty() && albums.isEmpty() && !followed
+
+    /** The part that may be sent to the account signed in now ([current]): only what was taken from that same account. */
+    fun sendableTo(current: String?): ArtistDropRecord =
+        if (current == null || account == null || !sameAccount(current, account)) ArtistDropRecord()
+        else copy(songs = songs - local, albums = albums - local, followed = followed && FOLLOW !in local, owed = emptySet(), local = emptySet())
 
     /** What the undo likes and saves again: never something the user has hidden on its own meanwhile. */
     fun restorable(disliked: DislikeStore.Disliked): ArtistDropRecord =
         copy(songs = songs.filterKeys { it !in disliked.songs }, albums = albums.filterKeys { it !in disliked.albums })
 
     companion object {
+        /** The follow inside [local]. No song or album id looks like it. */
+        const val FOLLOW = "follow"
+
+        /**
+         * Two [iad1tya.echo.music.utils.AccountPush.accountTag]s of one account: by the account's own id when both have it (it
+         * survives signing out and in again), else by the sign-in.
+         */
+        fun sameAccount(a: String?, b: String?): Boolean {
+            if (a == null || b == null) return a == b
+            val idA = a.substringAfter('|', "")
+            val idB = b.substringAfter('|', "")
+            return if (idA.isNotEmpty() && idB.isNotEmpty()) idA == idB else a.substringBefore('|') == b.substringBefore('|')
+        }
+
         fun decodeAll(json: String?): Map<String, ArtistDropRecord> {
             if (json.isNullOrBlank()) return emptyMap()
-            return runCatching {
-                val root = JSONObject(json)
-                root.keys().asSequence().associateWith { artistId ->
-                    val o = root.getJSONObject(artistId)
-                    ArtistDropRecord(o.optJSONObject("songs").toDates(), o.optJSONObject("albums").toDates(), o.optBoolean("followed"), o.toStep(), o.toOwed(), o.optBoolean("localOnly"))
-                }
-            }.getOrDefault(emptyMap())
+            val root = runCatching { JSONObject(json) }.getOrNull() ?: return emptyMap()
+            // One bad entry is skipped; the others are still good.
+            return root.keys().asSequence().mapNotNull { artistId ->
+                runCatching { artistId to root.getJSONObject(artistId).toRecord() }.getOrNull()
+            }.toMap()
         }
 
         fun encodeAll(records: Map<String, ArtistDropRecord>): String = JSONObject().also { root ->
@@ -65,7 +90,8 @@ data class ArtistDropRecord(
                 root.put(
                     artistId,
                     JSONObject().put("songs", r.songs.toJson()).put("albums", r.albums.toJson()).put("followed", r.followed).put("step", r.step.name)
-                        .put("owed", JSONArray(r.owed.toList())).put("localOnly", r.localOnly),
+                        .put("owed", JSONArray(r.owed.toList()))
+                        .put("account", r.account.orEmpty()).put("local", JSONArray(r.local.toList())),
                 )
             }
         }.toString()
@@ -74,8 +100,18 @@ data class ArtistDropRecord(
 
         private fun JSONObject.toStep(): Step = runCatching { Step.valueOf(optString("step")) }.getOrDefault(Step.TAKEN)
 
-        private fun JSONObject.toOwed(): Set<String> =
-            optJSONArray("owed")?.let { a -> (0 until a.length()).mapTo(LinkedHashSet()) { a.optString(it) } }.orEmpty()
+        private fun JSONObject.toRecord() = ArtistDropRecord(
+            songs = optJSONObject("songs").toDates(),
+            albums = optJSONObject("albums").toDates(),
+            followed = optBoolean("followed"),
+            step = toStep(),
+            owed = toIds("owed"),
+            account = optString("account").ifBlank { null },
+            local = toIds("local"),
+        )
+
+        private fun JSONObject.toIds(name: String): Set<String> =
+            optJSONArray(name)?.let { a -> (0 until a.length()).mapTo(LinkedHashSet()) { a.optString(it) } }.orEmpty()
 
         private fun JSONObject?.toDates(): Map<String, LocalDateTime?> =
             this?.keys()?.asSequence()?.associateWith { id -> runCatching { LocalDateTime.parse(optString(id)) }.getOrNull() }.orEmpty()

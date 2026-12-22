@@ -186,6 +186,14 @@ object AccountPush {
     fun isSignedIn(): Boolean = currentAccountTag() != null
 
     /**
+     * Row 2010: which account is signed in, null when none: the hash of this sign-in, `|`, and the hash of the account's own id
+     * (YouTube's DATASYNC_ID, kept across sign-ins; empty when unknown). Never logged. Compared by `ArtistDropRecord.sameAccount`.
+     */
+    fun accountTag(): String? = currentAccountTag()?.let { session ->
+        session + "|" + YouTube.dataSyncId?.substringBefore("||")?.takeIf { it.isNotBlank() }?.let(::shortHash).orEmpty()
+    }
+
+    /**
      * Record the user's action and send it NOW. Safe from any thread, never throws, a no-op when
      * signed out (row 834: the liked-songs sync sends such a like later only with the library-upload switch on).
      */
@@ -554,9 +562,11 @@ object AccountPush {
     private fun currentAccountTag(): String? {
         val sapisid = runCatching { parseCookieString(YouTube.cookie.orEmpty())["SAPISID"] }
             .getOrNull()?.takeIf { it.isNotBlank() } ?: return null
-        val digest = MessageDigest.getInstance("SHA-256").digest(sapisid.toByteArray())
-        return digest.take(6).joinToString("") { "%02x".format(it) }
+        return shortHash(sapisid)
     }
+
+    private fun shortHash(value: String): String =
+        MessageDigest.getInstance("SHA-256").digest(value.toByteArray()).take(6).joinToString("") { "%02x".format(it) }
 
     /** Entries queued for account A are never replayed against account B. Call inside [lock]. */
     private fun adoptAccount() {

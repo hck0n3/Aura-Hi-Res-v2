@@ -2944,13 +2944,6 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
         suspend fun forgetAccount(context: Context) {
             Timber.d("forgetAccount: Starting logout process")
 
-            // Row 2010 (as row 835): an undone «No recomendar» still being given back ends in Aura and stops going to the account.
-            runCatching {
-                iad1tya.echo.music.dislike.ArtistDrop.forgetAccount(
-                    iad1tya.echo.music.dislike.DislikeStoreEntryPoint.get(context), MusicDatabaseEntryPoint.get(context),
-                )
-            }.onFailure { Timber.w("forgetAccount: artist undo records: %s", it.javaClass.simpleName) }
-
             // Row 716: follow/unfollow taps still waiting in the per-channel queue belong to THIS account; dropped
             // before the session goes, so none of them is ever sent with the next account's cookie.
             iad1tya.echo.music.db.entities.ArtistEntity.dropPendingAccountCalls()

@@ -44,22 +44,26 @@ class AuraArtistNoRecommendGuardTest {
         assertTrue(main("ui/newui/AuraPlayer.kt").contains("ArtistDrop.apply(database, drop.artistId, drop.artistName) { store }"))
         val drop = main("dislike/ArtistDrop.kt")
         val apply = drop.substringAfter("suspend fun apply(").substringBefore("suspend fun undo(")
-        assertTrue(apply.indexOf("s.editArtistDrop(artistId)") in 0 until apply.indexOf("localToggleLike()"))
+        // Saved chunk by chunk, each right before it is taken: a drop cut short never records what it left in place.
+        for (chunk in apply.split("val keys = step {").drop(1)) {
+            assertTrue(chunk.indexOf("remember(ArtistDropRecord(") in 0 until chunk.indexOf("localToggleLike()"))
+        }
         assertTrue(apply.contains("if (undos[artistId] != undosBefore) null else AccountPush.queueInOrder(take())"))
         val undo = drop.substringAfter("suspend fun undo(").substringBefore("suspend fun resume(")
         assertTrue(undo.indexOf("store.startArtistUndo(artistId)") in 0 until undo.indexOf("giveBack("))
         assertTrue(undo.indexOf("giveBack(") < undo.indexOf("sendBack("))
-        assertTrue(drop.contains("db.toggleArtistFollow(artistId, fallback = null, shownFollowed = false)"))
+        assertTrue(drop.contains("db.toggleArtistFollow(artistId, fallback = null, shownFollowed = false, localOnly = !toSend.followed)"))
+        assertTrue(main("utils/ArtistFollowToggle.kt").contains("if (localOnly) it.localToggleLike() else it.toggleLike("))
         // Never waits for the network with the lock held: nothing is sent inside a locked step.
         assertTrue(drop.substringAfter("val keys = lock.withLock {").substringBefore("queued\n            }").contains("queueInOrder("))
         assertTrue(drop.contains("if (!AccountPush.sendQueued(keys)) return\n"))
-        assertTrue(drop.contains("it.id in record.owed") && drop.contains("store.forgetLikedOnAccount(record.songs.keys)"))
-        assertTrue(drop.contains("copy(owed = emptySet(), localOnly = true)") && drop.contains("if (record.localOnly) null else record.copy("))
+        assertTrue(drop.contains("store.forgetLikedOnAccount(record.songs.keys)"))
         val app = main("App.kt")
         assertTrue("only in the main process", app.indexOf("DEFAULT PROCESS ONLY") in 0 until app.indexOf("ArtistDrop.resume("))
-        // Row 835: what is still to be sent never reaches the next account.
-        val logout = app.substringAfter("suspend fun forgetAccount(context: Context) {")
-        assertTrue(logout.indexOf("ArtistDrop.forgetAccount(") in 0 until logout.indexOf("AccountPush.forgetAccount()"))
+        // Row 835: what is still to be sent never reaches another account, and waits when there is none.
+        val send = drop.substringAfter("private suspend fun sendBack(")
+        assertTrue(send.indexOf("val account = AccountPush.accountTag() ?: return") in 0 until send.indexOf("queueInOrder("))
+        assertTrue(send.indexOf("if (!ArtistDropRecord.sameAccount(record.account, account)) {") in 0 until send.indexOf("queueInOrder("))
         assertTrue(main("utils/AccountPush.kt").substringAfter("class AccountPushWorker(").contains("ArtistDrop.resume("))
         assertTrue(main("devicesync/LibrarySyncAdapter.kt").contains("dislikes.editArtistDrop(id) { r -> r?.takeIf { it.step != ArtistDropRecord.Step.TAKEN } }"))
         for (file in listOf("ui/menu/YouTubeArtistMenu.kt", "ui/newui/AuraSearchDetailPane.kt", "ui/screens/settings/HiddenItemsScreen.kt")) {
