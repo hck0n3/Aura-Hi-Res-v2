@@ -444,13 +444,11 @@ internal fun AuraQueryRow(
                     )
                 }
                 AuraIconButton(
-                    // A chevron turned 135° anticlockwise points up-and-left: the classic "↖".
-                    icon = AuraIcons.ChevronRight,
+                    icon = AuraIcons.ArrowUpLeft,
                     contentDescription = stringResource(R.string.search_use_suggestion),
                     onClick = onFillTextField,
                     size = 16.dp,
                     tint = AuraPalette.OnGroundMuted,
-                    modifier = Modifier.graphicsLayer { rotationZ = -135f },
                 )
             }
         },

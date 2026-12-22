@@ -390,6 +390,14 @@ object AuraIcons {
         }
     }
 
+    /** "Copy this search into the field" (row 1995): a whole arrow, not a turned chevron, which read as a cut corner. */
+    val ArrowUpLeft: ImageVector by lazy {
+        stroked("ArrowUpLeft", width = 2f) {
+            moveTo(17.5f, 17.5f); lineTo(6.5f, 6.5f)
+            moveTo(6.5f, 15f); lineTo(6.5f, 6.5f); lineTo(15f, 6.5f)
+        }
+    }
+
     /** [ChevronRight] mirrored — Historial's previous day / week / month / year. */
     val ChevronLeft: ImageVector by lazy {
         stroked("ChevronLeft", width = 2f) {
