@@ -232,6 +232,11 @@ class SearchMemoryTest {
         assertEquals(listOf("1", "2"), SearchMemory.lift("provenza", listOf(exact, his), l).map { it.id })
         val hisExact = song("3", "Provenza", "Karol G", "UCg")
         assertEquals(listOf("3", "1", "2"), SearchMemory.lift("provenza", listOf(exact, his, hisExact), l).map { it.id })
+        // An exact title YouTube put after his is not pulled to the front.
+        val x = song("x", "Provenza Remix", "X", "UCx")
+        val y = song("y", "Provenza Cover", "Y", "UCy")
+        assertEquals(listOf("2", "x", "y", "1"), SearchMemory.lift("provenza", listOf(his, x, y, exact), l).map { it.id })
+        assertEquals("one YouTube put before his stays ahead of it", listOf("1", "2", "x", "y"), SearchMemory.lift("provenza", listOf(x, exact, his, y), l).map { it.id })
     }
 
     @Test
@@ -261,7 +266,7 @@ class SearchMemoryTest {
         assertFalse(history.contains("SearchMemory"))
         assertTrue(privacy.substringAfter("ActionId.SETPRIV_FORGET_SEARCH_CONFIRM").substringBefore("Text(text").contains("SearchMemory.clear(context)"))
         // Cleared, it does not read the visible history again.
-        assertTrue(main("reco/SearchMemory.kt").contains("writer.launch { synchronized(lock) { prefs(app).edit().clear().putBoolean(SEEDED, true).apply() } }"))
+        assertTrue(main("reco/SearchMemory.kt").contains("writer.launch { runCatching { synchronized(lock) { prefs(app).edit().clear().putBoolean(SEEDED, true).apply() } } }"))
         assertTrue(main("viewmodels/MyTasteViewModel.kt").contains("SearchMemory.forgetArtist(context, row.name)"))
     }
 
