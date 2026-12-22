@@ -442,7 +442,7 @@ private fun TvMusicRequestContent(
                 if (last != null) {
                     Spacer(Modifier.height(12.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        iad1tya.echo.music.ui.newui.musicRequestRefinements(currentArtist).forEach { refinement ->
+                        iad1tya.echo.music.ui.newui.musicRequestRefinements(currentArtist, last).forEach { refinement ->
                             val text = refinement.arg?.let { stringResource(refinement.res, it) } ?: stringResource(refinement.res)
                             TvChip(text = text, selected = false, onClick = {
                                 ActionLog.tap(ActionId.REQ_SUGGESTION)

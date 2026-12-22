@@ -35,8 +35,10 @@ object MusicRequestRefine {
         "portugues" to "en portugués",
     )
     private val LEADS = setOf("pero", "ahora", "y", "mejor", "ok", "vale", "que", "sean", "sea", "algo", "un", "poco", "pon", "ponme", "ponla", "ponlas", "now", "but", "make", "it")
-    // «no» alone is not one: «No te vayas» is a song. «nada» only as «nada de …».
+    // «no» alone is not one: «No te vayas» is a song. «nada» only as «nada de …». «sin» / «without» open song and artist names
+    // («Sin Bandera», «Un Verano Sin Ti», «Without Me»): with them only a style is taken out ([STYLE_ONLY_NEGATION]).
     private val NEGATION = setOf("sin", "quita", "quitale", "quitales", "quitame", "saca", "sacale", "excepto", "without")
+    private val STYLE_ONLY_NEGATION = setOf("sin", "without")
     private val AGAIN = setOf("otra tanda", "otras", "otra", "otra vez", "lo mismo", "mas de lo mismo", "mas", "more", "another")
     private val THIS_ARTIST = setOf(
         "este artista", "esta artista", "ese artista", "esa artista", "el", "ella", "ellos", "este", "esta", "este cantante",
@@ -49,7 +51,7 @@ object MusicRequestRefine {
      * [previous] the request on screen (as it was sent), [typed] the follow-up, [playingArtist] the artist of the song playing (for
      * «más de este artista»). Null: [typed] is not a follow-up, or it needs what is not known (no artist playing).
      */
-    fun combine(previous: String?, typed: String, playingArtist: String?): Refined? {
+    fun combine(previous: String?, typed: String, playingArtist: String?, oneArtist: Boolean = false): Refined? {
         val base = previous?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         val words = MusicRequestIntent.fold(typed).split(' ').filter { it.isNotEmpty() }.toMutableList()
         while (words.size > 1 && words.first() in LEADS) words.removeAt(0)
@@ -64,9 +66,9 @@ object MusicRequestRefine {
         val one = rest.singleOrNull()
         when {
             (more && one in UP) || (less && one in DOWN) || (negated && one in DOWN) || r == "con mas energia" || r == "con mas ritmo" ->
-                return Refined(with(without(base, UP + DOWN), UP_WORD))
+                return mood(base, UP_WORD, oneArtist)
             (more && one in DOWN) || (less && one in UP) || (negated && one in UP) ->
-                return Refined(with(without(base, UP + DOWN), DOWN_WORD))
+                return mood(base, DOWN_WORD, oneArtist)
             more && one in OLD -> return Refined(with(without(base, OLD + NEW), OLD_WORD))
             more && one in NEW -> return Refined(with(without(base, OLD + NEW), NEW_WORD))
             more && one in BEST || r == "solo exitos" || r == "exitos" -> return Refined(with(base, BEST_WORD))
@@ -76,9 +78,10 @@ object MusicRequestRefine {
                 // «más de los 80»: the years, on the request on screen.
                 if (YEARS.containsMatchIn("de $target")) return Refined(with(base, "de $target"))
                 if (target in THIS_ARTIST) return playingArtist?.takeIf { it.isNotBlank() }?.let { Refined(it) }
-                // «más de Marc Anthony»: that artist (or style) instead, the song playing going on.
-                val original = typed.trim().split(Regex("\\s+")).let { it.drop(it.size - target.split(' ').size) }.joinToString(" ")
-                return original.takeIf { target.isNotEmpty() && target !in setOf("lo mismo") }?.let { Refined(it) }
+                // «más de Marc Anthony», «Más de Jesse & Joy»: that artist (or style) instead, the song playing going on. The name as
+                // written, after the words that lead to it.
+                val original = afterLead(typed, setOf("mas", "more"), setOf("de", "by"))
+                return original.takeIf { target.isNotEmpty() && target !in setOf("lo mismo") && it.isNotBlank() }?.let { Refined(it) }
             }
             YEARS.containsMatchIn(r) -> return Refined(with(base, r.removePrefix("solo ")))
         }
@@ -87,31 +90,71 @@ object MusicRequestRefine {
         if (language != null && words.size <= 3) return Refined(with(base, language))
         // «sin reggaetón», «quita a Bad Bunny», «nada de banda»: the readers' own exclusion, on the request on screen.
         if (negated && rest.isNotEmpty()) {
-            val original = typed.trim().split(Regex("\\s+")).let { parts ->
-                val skip = parts.indexOfFirst { MusicRequestIntent.fold(it) == first } + 1
-                parts.drop(skip).dropWhile { MusicRequestIntent.fold(it) in setOf("de", "a", "las", "los", "la", "el") }
-            }.joinToString(" ")
-            if (original.isNotBlank()) return Refined("$base, sin $original")
+            val original = afterLead(typed, NEGATION + "nada", setOf("de", "a", "las", "los", "la", "el"))
+            val styleOnly = first in STYLE_ONLY_NEGATION
+            if (original.isNotBlank() && (!styleOnly || iad1tya.echo.music.reco.MusicStyle.stylesIn(MusicRequestIntent.fold(original)).isNotEmpty())) {
+                return Refined("$base, sin $original")
+            }
         }
         return null
     }
 
-    private fun with(base: String, addition: String): String =
-        if (MusicRequestIntent.fold(" $base ").contains(" ${MusicRequestIntent.fold(addition)} ")) base else "$base $addition"
+    /** Whether «Más movida» / «Más tranquila» would change the request [previous] (what [mood] needs), for the buttons under it. */
+    fun offersMood(previous: String, oneArtist: Boolean): Boolean = mood(previous, UP_WORD, oneArtist) != null
 
-    /** [base] without the words of [drop] (and a dangling «más» / «menos» before them). */
-    private fun without(base: String, drop: Set<String>): String {
+    /**
+     * [base] with the mood [word] instead of its own moments. Only where a mood really decides what is searched: with a style, nothing
+     * else beside it that the lists must prove (a country, a sub-style: those lead instead) and not one artist (whose own catalogue
+     * plays). Elsewhere null: the follow-up is a request of its own, never a word that changes nothing.
+     */
+    private fun mood(base: String, word: String, oneArtist: Boolean): Refined? {
+        if (oneArtist) return null
+        val prompt = with(withoutMoments(base), word)
+        val intent = MusicRequestIntent.parse(prompt)
+        if (intent.styles.isEmpty()) return null
+        if (MusicRequestQuery.residualWords(MusicRequestQuery.residualBeyondCategory(intent.cleanPrompt)).isNotEmpty()) return null
+        return Refined(prompt)
+    }
+
+    /** The words of [typed] as written after its lead words ([LEADS]), then one of [verbs] and the [joiners] after it. */
+    private fun afterLead(typed: String, verbs: Set<String>, joiners: Set<String>): String {
+        val parts = typed.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.toMutableList()
+        while (parts.size > 1 && MusicRequestIntent.fold(parts.first()) in LEADS) parts.removeAt(0)
+        if (parts.isNotEmpty() && MusicRequestIntent.fold(parts.first()) in verbs) parts.removeAt(0)
+        while (parts.isNotEmpty() && MusicRequestIntent.fold(parts.first()) in joiners) parts.removeAt(0)
+        return parts.joinToString(" ").trim(' ', ',', '.')
+    }
+
+    /** [base] without its moments («para bailar», «romántica», «tranquila»): the new mood replaces them, never sits beside them. */
+    private fun withoutMoments(base: String): String {
         val parts = base.split(Regex("\\s+")).filter { it.isNotEmpty() }
         val kept = ArrayList<String>()
-        for ((i, p) in parts.withIndex()) {
+        for (p in parts) {
             val f = MusicRequestIntent.fold(p)
-            if (f in drop) {
-                if (kept.isNotEmpty() && MusicRequestIntent.fold(kept.last()) in setOf("mas", "menos", "muy")) kept.removeAt(kept.size - 1)
+            if (f.isNotEmpty() && (f in UP || f in DOWN || MusicRequestMoods.isMomentWord(f))) {
+                while (kept.isNotEmpty() && MusicRequestIntent.fold(kept.last()) in setOf("mas", "menos", "muy", "para", "pa", "de", "algo")) {
+                    kept.removeAt(kept.size - 1)
+                }
                 continue
             }
-            if (f in setOf("mas", "menos") && parts.getOrNull(i + 1)?.let { MusicRequestIntent.fold(it) in drop } == true) continue
             kept += p
         }
         return kept.joinToString(" ").trim(' ', ',').ifEmpty { base }
     }
+
+    /** [base] without the words of [drop] (and a «más» / «menos» before them): the years asked replace the years before. */
+    private fun without(base: String, drop: Set<String>): String {
+        val kept = ArrayList<String>()
+        for (p in base.split(Regex("\\s+")).filter { it.isNotEmpty() }) {
+            if (MusicRequestIntent.fold(p) in drop) {
+                if (kept.isNotEmpty() && MusicRequestIntent.fold(kept.last()) in setOf("mas", "menos", "muy")) kept.removeAt(kept.size - 1)
+                continue
+            }
+            kept += p
+        }
+        return kept.joinToString(" ").trim(' ', ',').ifEmpty { base }
+    }
+
+    private fun with(base: String, addition: String): String =
+        if (MusicRequestIntent.fold(" $base ").contains(" ${MusicRequestIntent.fold(addition)} ")) base else "$base $addition"
 }

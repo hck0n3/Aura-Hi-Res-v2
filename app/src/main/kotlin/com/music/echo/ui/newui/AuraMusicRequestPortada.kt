@@ -368,7 +368,7 @@ internal fun AuraMusicRequestPortadaPage(
                             .horizontalScroll(rememberScrollState())
                             .padding(horizontal = AURA_BITCHORD_GUTTER),
                     ) {
-                        musicRequestRefinements(currentArtist).forEach { refinement ->
+                        musicRequestRefinements(currentArtist, last).forEach { refinement ->
                             val text = refinement.arg?.let { stringResource(refinement.res, it) } ?: stringResource(refinement.res)
                             AuraHomeMoodChip(text = text, selected = false, onClick = {
                                 ActionLog.tap(ActionId.REQ_SUGGESTION)

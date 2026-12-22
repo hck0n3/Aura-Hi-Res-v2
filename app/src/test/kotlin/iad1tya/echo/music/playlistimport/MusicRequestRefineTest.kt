@@ -26,7 +26,9 @@ class MusicRequestRefineTest {
         assertEquals("salsa movida", refine("salsa", "Más movida"))
         assertEquals("salsa movida", refine("salsa", "quita las lentas"))
         assertEquals("salsa movida", refine("salsa", "pero más movida"))
-        assertEquals("salsa romántica movida", refine("salsa romántica tranquila", "más movida"))
+        // The request's own moment goes: the new mood replaces it («para bailar» and «tranquila» together would let either through).
+        assertEquals("salsa movida", refine("salsa romántica tranquila", "más movida"))
+        assertEquals("salsa tranquila", refine("salsa para bailar", "más tranquila"))
         assertEquals("salsa tranquila", refine("salsa movida", "Más tranquila"))
         assertEquals("salsa tranquila", refine("salsa", "algo más tranquilo"))
         assertEquals("rock movida", refine("rock", "More upbeat"))
@@ -35,11 +37,19 @@ class MusicRequestRefineTest {
         assertTrue("bailar" in MusicRequestMoods.momentWords("salsa movida") || "fiesta" in MusicRequestMoods.momentWords("salsa movida"))
         assertTrue(MusicRequestMoods.momentWords("salsa tranquila").isNotEmpty())
         assertEquals(setOf("salsa"), intent("salsa movida").styles)
+        // Never a mood that changes nothing: one artist (its catalogue plays), no style (a moment alone), a country or sub-style
+        // beside the style (its lists lead): then it is a request of its own.
+        assertNull(MusicRequestRefine.combine("Marc Anthony", "más movida", null, oneArtist = true))
+        assertNull(refine("Para dormir", "más movida"))
+        assertNull(refine("salsa colombiana", "más movida"))
+        assertFalse(MusicRequestRefine.offersMood("Marc Anthony", oneArtist = true))
+        assertFalse(MusicRequestRefine.offersMood("Para estudiar", oneArtist = false))
+        assertTrue(MusicRequestRefine.offersMood("salsa", oneArtist = false))
     }
 
     @Test
     fun `exclusions, years, language and hits reach the readers`() {
-        assertEquals("merengue, sin Juan Luis Guerra", refine("merengue", "sin Juan Luis Guerra"))
+        assertEquals("merengue, sin Juan Luis Guerra", refine("merengue", "nada de Juan Luis Guerra"))
         assertEquals(listOf("juan luis guerra"), intent("merengue, sin Juan Luis Guerra").excludedTerms)
         assertEquals(setOf("reggaeton"), intent(refine("bachata", "nada de reggaetón")!!).excludedStyles)
         assertEquals(MusicRequestIntent.Era.OLD, intent(refine("rock", "más viejitas")!!).era)
@@ -57,6 +67,9 @@ class MusicRequestRefineTest {
         assertEquals("Marc Anthony", refine("salsa", "más de este artista"))
         assertEquals("Marc Anthony", refine("salsa", "Más de Marc Anthony"))
         assertEquals("Marc Anthony", refine("salsa", "More by Marc Anthony"))
+        assertEquals("Jesse & Joy", refine("salsa", "Más de Jesse & Joy"))
+        assertEquals("Earth, Wind & Fire", refine("salsa", "More by Earth, Wind & Fire"))
+        assertEquals("Ha*Ash", refine("salsa", "Más de Ha*Ash"))
         assertNull("no song playing: nothing to name", refine("salsa", "más de este artista", artist = null))
         assertEquals("parecida a Marc Anthony", refine("salsa", "parecidas a esta"))
         assertEquals("salsa", refine("salsa", "otra tanda"))
@@ -69,6 +82,10 @@ class MusicRequestRefineTest {
         assertNull(refine("salsa", "Algo parecido a Marc Anthony"))
         assertNull(refine("salsa", "Para estudiar"))
         assertNull("a song title is not an exclusion", refine("salsa", "No te vayas"))
+        // «sin» / «without» open names: only a style is taken out with them (MusicRequestIntent's GUARDED_NEGATIONS, row 1698).
+        for (name in listOf("Sin Bandera", "Sin Pijama", "Sin Ti", "Without Me", "Without You", "Sin Miedo")) assertNull(name, refine("salsa", name))
+        assertEquals("bachata, sin reggaetón", refine("bachata", "sin reggaetón"))
+        assertEquals("salsa, sin Marc Anthony", refine("salsa", "quita a Marc Anthony"))
         assertNull("the same request again is the filter change's, not a follow-up", refine("salsa movida", "salsa movida"))
         assertNull("nothing on screen", MusicRequestRefine.combine(null, "más movida", "Marc Anthony"))
     }
@@ -88,21 +105,29 @@ class MusicRequestRefineTest {
     @Test
     fun `a follow-up adjusts the list on screen, the song playing goes on, and every screen offers it`() {
         val vm = File("src/main/kotlin/com/music/echo/viewmodels/MusicRequestViewModel.kt").readText()
-        assertTrue(vm.contains("MusicRequestRefine.combine(previous?.typed, said, playingArtist)"))
+        assertTrue(vm.contains("previous?.typed, said, playingArtist, oneArtist = previous?.oneArtist == true,"))
         assertTrue(vm.contains("val replaces = previous?.takeIf { refined != null || (it.typed == asked && it.chip != focus) }?.contextId"))
         assertTrue(vm.contains("val prompt = iad1tya.echo.music.playlistimport.MusicRequestWords.normalize(asked)"))
         assertTrue(vm.contains("MusicRequestHistory.record(asked)"))
         assertTrue(vm.contains("typed = asked, said = said,"))
-        assertTrue(vm.contains("reasons = iad1tya.echo.music.playlistimport.MusicRequestReason.of(firstSongs, isPlayed, isFamiliar, oneArtist)"))
-        assertTrue(vm.contains("reasons = current.reasons + iad1tya.echo.music.playlistimport.MusicRequestReason.of(extra, isPlayed, isFamiliar, oneArtist)"))
-        assertTrue(vm.contains("reasons = l.reasons + iad1tya.echo.music.playlistimport.MusicRequestReason.of("))
+        // A reason only from what could be read: a failed read of what was played says none.
+        assertTrue(vm.contains("reasons = if (reasonsKnown) iad1tya.echo.music.playlistimport.MusicRequestReason.of(firstSongs, isPlayed, isFamiliar, oneArtist) else emptyMap(),"))
+        assertTrue(vm.contains("val reasonsKnown = playedRead != null && keysRead != null"))
+        assertTrue(vm.contains("reasons = if (current.reasons.isEmpty()) current.reasons else current.reasons +"))
+        assertTrue(vm.contains("reasons = if (l.reasons.isEmpty()) l.reasons else l.reasons + iad1tya.echo.music.playlistimport.MusicRequestReason.of("))
+        // The two reads run beside the taste profile's, before the network starts.
+        assertTrue(vm.indexOf("val playedIdsJob = async {") in 0 until vm.indexOf("val taste = tasteJob.await()"))
         val sheet = File("src/main/kotlin/com/music/echo/ui/newui/AuraMusicRequest.kt").readText()
         assertTrue(sheet.contains("LaunchedEffect(playing) { viewModel.playingArtist = playing?.artists?.firstOrNull()?.name?.takeIf { it.isNotBlank() } }"))
         assertTrue(sheet.contains("field.trim() == it.said"))
+        // A follow-up tapped while the second option plays keeps its song too.
+        assertTrue(iad1tya.echo.music.ui.newui.musicRequestPlaysList("MR:1", "MR:1:alt"))
+        assertFalse(iad1tya.echo.music.ui.newui.musicRequestPlaysList("MR:1", "AL:x"))
+        assertTrue(sheet.contains("MusicRequestRefine.offersMood(last.typed, last.oneArtist)"))
         val portada = File("src/main/kotlin/com/music/echo/ui/newui/AuraMusicRequestPortada.kt").readText()
         val tv = File("src/main/kotlin/com/music/echo/ui/tv/TvMusicRequest.kt").readText()
         for (s in listOf(sheet, portada, tv)) {
-            assertTrue(s.contains("musicRequestRefinements(currentArtist).forEach { refinement ->"))
+            assertTrue(s.contains("musicRequestRefinements(currentArtist, last).forEach { refinement ->"))
             assertTrue(s.contains("reason = last.reasons[song.id]"))
         }
         assertTrue(sheet.contains("text = musicRequestArtistLine(song, reason),"))

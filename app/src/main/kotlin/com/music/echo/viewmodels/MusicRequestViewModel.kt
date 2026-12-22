@@ -185,7 +185,7 @@ constructor(
             _last.update { l ->
                 l?.takeIf { it.contextId == args.contextId }?.copy(
                     alternate = if (songs.size < MIN_ALTERNATE) AlternateOption.Empty else AlternateOption.Ready(songs),
-                    reasons = l.reasons + iad1tya.echo.music.playlistimport.MusicRequestReason.of(
+                    reasons = if (l.reasons.isEmpty()) l.reasons else l.reasons + iad1tya.echo.music.playlistimport.MusicRequestReason.of(
                         songs, args.isPlayed, args.isFamiliar, args.oneArtist,
                     ),
                 ) ?: l
@@ -334,7 +334,9 @@ constructor(
         // read with the request on screen, and adjusts that list as a filter change does: the song playing goes on.
         val previous = _last.value
         val said = typed.trim()
-        val refined = iad1tya.echo.music.playlistimport.MusicRequestRefine.combine(previous?.typed, said, playingArtist)
+        val refined = iad1tya.echo.music.playlistimport.MusicRequestRefine.combine(
+            previous?.typed, said, playingArtist, oneArtist = previous?.oneArtist == true,
+        )
         val asked = refined?.prompt ?: said
         val replaces = previous?.takeIf { refined != null || (it.typed == asked && it.chip != focus) }?.contextId
         val chip = focus
@@ -376,21 +378,27 @@ constructor(
                     )
                 }.getOrNull()
             }
-            val taste = tasteJob.await()
             // «Conocido / Descubrir»: lo ya reproducido (solo ids, una consulta) y «¿le suena este artista?»
             // según el MISMO perfil de gusto. Owner 2026-12-22: also with «Todo», for the reason shown under each song
-            // ([MusicRequestReason]); two local reads.
-            val playedIds: Set<String> = run {
-                runCatching { database.recentPlayedSongIds(PLAYED_IDS_LIMIT).toHashSet() }.getOrDefault(emptySet())
+            // ([MusicRequestReason]); two local reads, beside the taste profile's (null: the read failed).
+            val playedIdsJob = async {
+                runCatching { database.recentPlayedSongIds(PLAYED_IDS_LIMIT).toHashSet() }.getOrNull()
             }
             // Y por título+artista: la misma canción llega con ids distintos (pista de álbum, vídeo oficial…). «Conocido» de UN artista
             // también lo lee (owner 2026-12-22: lo conocido de ese artista es lo que ya has escuchado de él).
-            val playedKeys: Set<String> = run {
+            val playedKeysJob = async {
                 runCatching {
                     database.recentPlayedTitleArtists(PLAYED_IDS_LIMIT)
                         .mapTo(HashSet()) { iad1tya.echo.music.playback.NoRepeatKey.of(it.title, it.artist) }
-                }.getOrDefault(emptySet())
+                }.getOrNull()
             }
+            val taste = tasteJob.await()
+            val playedRead = playedIdsJob.await()
+            val keysRead = playedKeysJob.await()
+            // A reason is said only from what could be read: without what was played, none ([MusicRequestReason]).
+            val reasonsKnown = playedRead != null && keysRead != null
+            val playedIds: Set<String> = playedRead.orEmpty()
+            val playedKeys: Set<String> = keysRead.orEmpty()
             val isPlayed: (MediaMetadata) -> Boolean = { m ->
                 m.id in playedIds || MusicRequestFocusFilter.songKey(m) in playedKeys
             }
@@ -485,7 +493,8 @@ constructor(
             )
             _last.value = LastMusicRequest(
                 produced.name, firstSongs, contextId, fillRunning = fillWillRun,
-                reasons = iad1tya.echo.music.playlistimport.MusicRequestReason.of(firstSongs, isPlayed, isFamiliar, oneArtist),
+                reasons = if (reasonsKnown) iad1tya.echo.music.playlistimport.MusicRequestReason.of(firstSongs, isPlayed, isFamiliar, oneArtist) else emptyMap(),
+                oneArtist = oneArtist,
                 focus = focus, focusRelaxed = selected.relaxed, typed = asked, said = said, chip = chip, fixedFocus = personal != null,
                 understood = iad1tya.echo.music.playlistimport.MusicRequestUnderstood.of(
                     iad1tya.echo.music.playlistimport.MusicRequestIntent.parse(
@@ -587,7 +596,9 @@ constructor(
             _last.update { current ->
                 current?.takeIf { it.contextId == contextId }?.copy(
                     songs = current.songs + extra,
-                    reasons = current.reasons + iad1tya.echo.music.playlistimport.MusicRequestReason.of(extra, isPlayed, isFamiliar, oneArtist),
+                    // Only when the first list's could be said (what was played was read).
+                    reasons = if (current.reasons.isEmpty()) current.reasons else current.reasons +
+                        iad1tya.echo.music.playlistimport.MusicRequestReason.of(extra, isPlayed, isFamiliar, oneArtist),
                 ) ?: current
             }
             // Fila 361: straight to the service — the Home card may be gone by now (see MusicRequestFill).
@@ -630,6 +641,8 @@ data class LastMusicRequest(
     val said: String = "",
     /** Owner 2026-12-22: why each song is there, by song id (this list, its fill and the second option), said under each row. */
     val reasons: Map<String, iad1tya.echo.music.playlistimport.MusicRequestReason> = emptyMap(),
+    /** The request was locked to ONE artist: a mood follow-up cannot change it ([MusicRequestRefine.offersMood]). */
+    val oneArtist: Boolean = false,
 )
 
 /**

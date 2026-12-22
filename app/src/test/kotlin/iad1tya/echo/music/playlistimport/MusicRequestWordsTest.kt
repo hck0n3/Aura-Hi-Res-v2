@@ -59,8 +59,11 @@ class MusicRequestWordsTest {
     fun `the request screen normalizes what was typed and says what it understood`() {
         val root = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "app/src/main").isDirectory }
         val vm = File(root, "app/src/main/kotlin/com/music/echo/viewmodels/MusicRequestViewModel.kt").readText()
-        assertTrue(vm.contains("val prompt = iad1tya.echo.music.playlistimport.MusicRequestWords.normalize(typed)"))
-        assertTrue(vm.contains("MusicRequestHistory.record(typed)"))
+        // Row 2056: what is sent is what was typed, or — only for a follow-up under a result («más movida») — that follow-up read
+        // with the request on screen; it is normalized and kept in the history the same way.
+        assertTrue(vm.contains("val said = typed.trim()") && vm.contains("val asked = refined?.prompt ?: said"))
+        assertTrue(vm.contains("val prompt = iad1tya.echo.music.playlistimport.MusicRequestWords.normalize(asked)"))
+        assertTrue(vm.contains("MusicRequestHistory.record(asked)"))
         assertTrue(vm.contains("understood = iad1tya.echo.music.playlistimport.MusicRequestUnderstood.of("))
         for (ui in listOf("ui/newui/AuraMusicRequest.kt", "ui/newui/AuraMusicRequestPortada.kt", "ui/tv/TvMusicRequest.kt")) {
             assertTrue(ui, File(root, "app/src/main/kotlin/com/music/echo/$ui").readText().contains("musicRequestUnderstoodLine(last.understood)"))

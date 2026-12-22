@@ -127,8 +127,8 @@ class MusicRequestRefocusTest {
             assertTrue(s.contains("var mode by rememberSaveable { mutableStateOf(last?.chip ?: MusicRequestFocus.All) }"))
         }
         assertTrue(sheet.contains("if (searching && !keepCurrent) {"))
-        assertTrue(sheet.contains("?.replaces?.let { it == playerConnection.service.currentQueue.contextId } == true"))
-        assertTrue(sheet.contains("?.takeIf { result.replaces != null && result.replaces == playerConnection.service.currentQueue.contextId }"))
+        assertTrue(sheet.contains("?.replaces?.let { musicRequestPlaysList(it, playerConnection.service.currentQueue.contextId) } == true"))
+        assertTrue(sheet.contains("?.takeIf { result.replaces?.let { musicRequestPlaysList(it, playerConnection.service.currentQueue.contextId) } == true }"))
         assertTrue(sheet.contains("viewModel.keptAtHead(result.contextId, kept)"))
         assertTrue(sheet.contains("MusicRequestFocusFilter.distinctFrom(listOf(kept), result.songs)"))
         assertTrue(sheet.contains("position = if (current != null) playerConnection.player.currentPosition else 0L,"))
@@ -169,7 +169,7 @@ class MusicRequestRefocusTest {
         assertTrue(vm.contains("args.isFamiliar, args.isPlayed, args.oneArtist, args.familiarity).songs"))
         assertTrue(vm.contains("AiPlaylistGenerator.alternateFallback("))
         assertTrue(vm.contains("if (oneArtist) iad1tya.echo.music.playlistimport.MusicRequestRecents.markServed(firstSongs.map { it.id })"))
-        assertTrue(vm.contains("val playedKeys: Set<String> = run {\n                runCatching {\n                    database.recentPlayedTitleArtists"))
+        assertTrue(vm.contains("val playedKeysJob = async {\n                runCatching {\n                    database.recentPlayedTitleArtists"))
     }
 
     @Test

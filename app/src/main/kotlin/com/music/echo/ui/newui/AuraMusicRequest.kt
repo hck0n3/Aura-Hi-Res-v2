@@ -146,7 +146,7 @@ fun AuraMusicRequestCard(
     val searching = state is MusicRequestUiState.Working
     // Owner 2026-12-22: the same request with another filter does not stop what is playing (the new list follows it).
     // Only while that request's list is still the queue: a song the user put on afterwards is paused as for any request.
-    val keepCurrent = (state as? MusicRequestUiState.Working)?.replaces?.let { it == playerConnection.service.currentQueue.contextId } == true
+    val keepCurrent = (state as? MusicRequestUiState.Working)?.replaces?.let { musicRequestPlaysList(it, playerConnection.service.currentQueue.contextId) } == true
     LaunchedEffect(searching) {
         if (searching && !keepCurrent) {
             // Se queda pausada MIENTRAS dure la búsqueda: si algo la reanuda (el reconocimiento de voz suelta el foco de
@@ -171,7 +171,7 @@ fun AuraMusicRequestCard(
         // Owner 2026-12-22 («si cambio el filtro, la lista tiene que volver a recargarse»): the song playing goes on from where it is
         // and the list of the new filter follows it, in a queue of the new request.
         val current = playerConnection.player.currentMediaItem
-            ?.takeIf { result.replaces != null && result.replaces == playerConnection.service.currentQueue.contextId }
+            ?.takeIf { result.replaces?.let { musicRequestPlaysList(it, playerConnection.service.currentQueue.contextId) } == true }
         val following = current?.metadata?.let { kept ->
             viewModel.keptAtHead(result.contextId, kept)
             MusicRequestFocusFilter.distinctFrom(listOf(kept), result.songs)
@@ -782,7 +782,7 @@ private fun AuraMusicRequestSheetBody(
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState()),
             ) {
-                musicRequestRefinements(currentArtist).forEach { refinement ->
+                musicRequestRefinements(currentArtist, last).forEach { refinement ->
                     val text = refinement.arg?.let { stringResource(refinement.res, it) } ?: stringResource(refinement.res)
                     AuraChip(text = text, selected = false, onClick = {
                         ActionLog.tap(ActionId.REQ_SUGGESTION)
@@ -1400,9 +1400,12 @@ internal class MusicRequestSuggestion(val res: Int, val arg: String? = null)
  * Each one is sent as typed and read with the request on screen ([iad1tya.echo.music.playlistimport.MusicRequestRefine]): the list
  * changes and the song playing goes on.
  */
-internal fun musicRequestRefinements(currentArtist: String?): List<MusicRequestSuggestion> = buildList {
-    add(MusicRequestSuggestion(R.string.music_request_refine_upbeat))
-    add(MusicRequestSuggestion(R.string.music_request_refine_calm))
+internal fun musicRequestRefinements(currentArtist: String?, last: LastMusicRequest): List<MusicRequestSuggestion> = buildList {
+    // «Más movida» / «Más tranquila» only where a mood really changes the search ([MusicRequestRefine.offersMood]).
+    if (iad1tya.echo.music.playlistimport.MusicRequestRefine.offersMood(last.typed, last.oneArtist)) {
+        add(MusicRequestSuggestion(R.string.music_request_refine_upbeat))
+        add(MusicRequestSuggestion(R.string.music_request_refine_calm))
+    }
     add(MusicRequestSuggestion(R.string.music_request_refine_hits))
     add(MusicRequestSuggestion(R.string.music_request_refine_newer))
     currentArtist?.let { add(MusicRequestSuggestion(R.string.music_request_refine_artist, it)) }
@@ -1457,6 +1460,9 @@ private const val MUSIC_REQUEST_BODY_MAX_HEIGHT_FRACTION = 0.9f
 // Row 611 (owner 2026-10-31: «el micrófono de Pedir música es lento»): the request was sent 2.5 s after the LAST word. 1.6 s still rides over a
 // breath between phrases (the recognizer is restarted at every pause, see DICTATION_RESTART_DELAY_MS) and «Listo» sends at once.
 internal const val MUSIC_REQUEST_DICTATION_SETTLE_MS = 1_600L
+
+/** The queue [playing] is the list of the request [contextId], or its second option (`:alt`, [MusicRequestViewModel.contextForAlternate]). */
+internal fun musicRequestPlaysList(contextId: String, playing: String?): Boolean = playing == contextId || playing == "$contextId:alt"
 
 /** Owner 2026-12-22: the words of the request shown fixed its filter («algo diferente»), so a chip does not move over it. */
 internal fun musicRequestChipFixed(
