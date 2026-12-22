@@ -13,7 +13,7 @@ import timber.log.Timber
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Row 2100: an artist's page id (the one songs link to) and the channel its button subscribes are usually DIFFERENT ids. The account's
+ * Row 2102: an artist's page id (the one songs link to) and the channel its button subscribes are usually DIFFERENT ids. The account's
  * list may name either, so a follow made on another device can be stored under the id this screen was not opened with. This learns
  * which channel a page id belongs to and keeps it in `artist.channelId`, where every follow query looks. It never follows anyone.
  */

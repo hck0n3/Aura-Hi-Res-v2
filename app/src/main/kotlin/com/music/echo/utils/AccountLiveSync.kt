@@ -1,6 +1,6 @@
 package iad1tya.echo.music.utils
 
-/** Row 2100: the pure rules of the live refresh of likes and subscriptions (`SyncUtils.refreshAccountState`). */
+/** Row 2102: the pure rules of the live refresh of likes and subscriptions (`SyncUtils.refreshAccountState`). */
 object AccountLiveSync {
     /** While the app is on screen the account is asked this often: one page of likes and one of subscriptions. */
     const val EVERY_MS = 5L * 60_000L
@@ -58,7 +58,7 @@ object AccountLiveSync {
         if (countAgrees) missing else missing intersect missingBefore
 
     /**
-     * Row 2101: what the user removed on YouTube from a list Aura reads whole (saved albums, lists, library songs). Only something
+     * Row 2103: what the user removed on YouTube from a list Aura reads whole (saved albums, lists, library songs). Only something
      * the account's list HELD before ([seen]) can be gone, and only when two whole reads in a row miss it ([missingBefore]). A list
      * that comes back empty or with less than half is believed only when [SHORT_READS] reads in a row say exactly the same
      * ([shortBefore], [shortReads]).

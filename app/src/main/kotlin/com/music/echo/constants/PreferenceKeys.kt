@@ -465,7 +465,7 @@ val ProxyUsernameKey = stringPreferencesKey("proxyUsername")
 val ProxyPasswordKey = stringPreferencesKey("proxyPassword")
 val YtmSyncKey = booleanPreferencesKey("ytmSync")
 
-/** Row 2100: likes and subscriptions follow the YouTube account while the app is open. On unless the user turns it off. */
+/** Row 2102: likes and subscriptions follow the YouTube account while the app is open. On unless the user turns it off. */
 val AccountLiveSyncKey = booleanPreferencesKey("accountLiveSync")
 
 val AudioQualityKey = stringPreferencesKey("audioQuality")

@@ -62,16 +62,16 @@ object AccountPushPolicy {
         PLAYLIST_SAVE("playlist_save", "p", false),
         PLAYLIST_UNSAVE("playlist_unsave", "p", true),
 
-        /** Row 2101: the user's own list deleted on the account; same slot as its save, so a stale list does not bring it back. */
+        /** Row 2103: the user's own list deleted on the account; same slot as its save, so a stale list does not bring it back. */
         PLAYLIST_DELETE("playlist_delete", "p", true),
 
-        /** Row 2101: a song taken out of a list whose live call did not land ([AccountPush.playlistSongId]). */
+        /** Row 2103: a song taken out of a list whose live call did not land ([AccountPush.playlistSongId]). */
         PLAYLIST_SONG_REMOVE("playlist_song_remove", "x", true),
 
-        /** Row 2101: a song the user deleted from the history. */
+        /** Row 2103: a song the user deleted from the history. */
         HISTORY_REMOVE("history_remove", "h", true),
 
-        /** Row 2100: a follow the user tapped whose live call did not land. The id is the artist's own (`UC…`), not the channel's. */
+        /** Row 2102: a follow the user tapped whose live call did not land. The id is the artist's own (`UC…`), not the channel's. */
         ARTIST_SUBSCRIBE("subscribe", "s", false),
 
         /** Not an HTTP call of its own: "run the artist unsubscribe flush when the network is back". */
@@ -140,7 +140,7 @@ object AccountPush {
     private const val ARTIST_KEY = "a:pass"
     private const val MAX_ENTRIES = 200
 
-    /** Row 2101: what has not reached the account yet is never dropped to make room, short of this. */
+    /** Row 2103: what has not reached the account yet is never dropped to make room, short of this. */
     private const val MAX_PENDING = 5_000
     private const val MAX_PER_FLUSH = 40
     private const val FLUSH_SPACING_MS = 250L
@@ -278,13 +278,13 @@ object AccountPush {
         return synchronized(lock) { keys.all { (entries[it]?.confirmedAt ?: 1L) != 0L } }
     }
 
-    /** Row 2101: one tap over many songs. All recorded now, then sent from here, so closing the menu or the app does not cut it. */
+    /** Row 2103: one tap over many songs. All recorded now, then sent from here, so closing the menu or the app does not cut it. */
     fun submitAll(op: AccountPushPolicy.Op, ids: List<String>) {
         val keys = queueInOrder(ids.distinct().map { op to it })
         if (keys.isNotEmpty()) scope.launch { runCatching { sendQueued(keys) } }
     }
 
-    /** Row 2101: the caller sent this one itself and the account did it. */
+    /** Row 2103: the caller sent this one itself and the account did it. */
     fun landed(op: AccountPushPolicy.Op, id: String) = synchronized(lock) {
         ensureLoaded()
         if (entries.remove(keyOf(op, id)) != null) persist()
@@ -294,7 +294,7 @@ object AccountPush {
     fun playlistSongId(browseId: String, songId: String, setVideoId: String?): String = "$browseId|$songId|${setVideoId.orEmpty()}"
 
     /**
-     * Row 2101: the song is back in the list («Deshacer»): a removal still waiting is dropped. True when there was one, so the
+     * Row 2103: the song is back in the list («Deshacer»): a removal still waiting is dropped. True when there was one, so the
      * account never lost the song and must not be given it twice.
      */
     suspend fun dropPlaylistSongRemoval(browseId: String, songId: String): Boolean {
@@ -313,7 +313,7 @@ object AccountPush {
         return dropped
     }
 
-    /** Row 2101: one entry of the account's history, by its own [token]; not cut by closing the menu, retried once, said when it fails. */
+    /** Row 2103: one entry of the account's history, by its own [token]; not cut by closing the menu, retried once, said when it fails. */
     suspend fun removeFromAccountHistory(token: String): Boolean = scope.async {
         repeat(2) { attempt ->
             if (attempt > 0) delay(1_500L)
@@ -372,7 +372,7 @@ object AccountPush {
     }
 
     /**
-     * The live follow finished. Row 2100: one that did not land is retried from here like a like is. It used to be left to the
+     * The live follow finished. Row 2102: one that did not land is retried from here like a like is. It used to be left to the
      * library upload, which is off unless the user turns it on, so the artist read «Suscrito» on this phone only.
      */
     fun onLiveArtistSubscribe(confirmed: Boolean, artistId: String) {
@@ -405,7 +405,7 @@ object AccountPush {
     }
 
     /**
-     * Row 2100: the user unfollowed this artist, so a follow still waiting for its retry is dropped. Waits for a retry already on
+     * Row 2102: the user unfollowed this artist, so a follow still waiting for its retry is dropped. Waits for a retry already on
      * its way, so the unsubscribe the caller sends next is the last thing the account hears.
      */
     suspend fun dropArtistSubscribe(artistId: String) {
@@ -436,7 +436,7 @@ object AccountPush {
     fun suppressesRemotePlaylistSave(playlistId: String?): Boolean =
         !playlistId.isNullOrBlank() && suppressed("p", playlistId)
 
-    /** Row 2101: the save/un-save/delete on record for this list or album (pending or within the grace window). */
+    /** Row 2103: the save/un-save/delete on record for this list or album (pending or within the grace window). */
     fun currentPlaylistOp(playlistId: String): AccountPushPolicy.Op? = currentOp("p:$playlistId")
 
     fun currentLibraryOp(songId: String): AccountPushPolicy.Op? = currentOp("l:$songId")
@@ -579,7 +579,7 @@ object AccountPush {
                         }
                     }
                     Timber.i("SYNC_PUSH kind=%s status=ok", e.op.logKind)
-                    // Row 2100: the account no longer has it, so the next read does not take its absence for a change made on YouTube.
+                    // Row 2102: the account no longer has it, so the next read does not take its absence for a change made on YouTube.
                     if (e.op == AccountPushPolicy.Op.SONG_UNLIKE || e.op == AccountPushPolicy.Op.SONG_DISLIKE) {
                         appContext?.let { SyncUtils.forgetLikedOnAccount(it, setOf(e.id)) }
                     }
