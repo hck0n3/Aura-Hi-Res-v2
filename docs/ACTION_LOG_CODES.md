@@ -1863,6 +1863,9 @@ Sale al tocar «Descargando» o «Eliminar descarga» en cualquier menú, cabece
 | `UI.SETPRIV.CLEAR_SEARCH_CONFIRM` | «Aceptar» (borrar historial de búsquedas) |
 | `UI.SETPRIV.CLEAR_LISTEN_HISTORY` | «Borrar historial de reproducciones» |
 | `UI.SETPRIV.CLEAR_SEARCH_HISTORY` | «Borrar historial de búsquedas» |
+| `UI.SETPRIV.FORGET_SEARCH` | «Olvidar lo aprendido de mis búsquedas» |
+| `UI.SETPRIV.FORGET_SEARCH_CANCEL` | «Cancelar» (olvidar lo aprendido de mis búsquedas) |
+| `UI.SETPRIV.FORGET_SEARCH_CONFIRM` | «Aceptar» (olvidar lo aprendido de mis búsquedas) |
 | `UI.SETPRIV.BACK` | Atrás (Privacidad) |
 
 ### Ajustes ▸ Romanización

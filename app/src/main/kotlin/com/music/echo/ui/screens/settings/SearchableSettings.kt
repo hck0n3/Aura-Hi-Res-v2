@@ -465,6 +465,8 @@ fun getAllSearchableSettings(): List<Triple<String, String, String>> {
             Triple(stringResource(R.string.search_history), "Privacidad", "settings/privacy"),
             Triple(stringResource(R.string.pause_search_history), "Privacidad", "settings/privacy"),
             Triple(stringResource(R.string.clear_search_history), "Privacidad", "settings/privacy"),
+            Triple(stringResource(R.string.forget_search_learning), "Privacidad", "settings/privacy"),
+            Triple(stringResource(R.string.forget_search_learning_desc), "Privacidad", "settings/privacy"),
             Triple(stringResource(R.string.misc), "Privacidad", "settings/privacy"),
             Triple(stringResource(R.string.disable_screenshot), "Privacidad", "settings/privacy"),
             Triple(stringResource(R.string.disable_screenshot_desc), "Privacidad", "settings/privacy"),

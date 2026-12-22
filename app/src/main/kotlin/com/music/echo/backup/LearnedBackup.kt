@@ -43,6 +43,7 @@ object LearnedBackup {
         "queue_model",                // QueueModel — the on-phone model of which signals predict his listening (row 1706)
         "listenbrainz_similar_tracks", // ListenBrainzTracks — each played song's similar songs (row 1712)
         "user_artist_faith",          // UserFaith — the user's «Es cristiana» / «No es cristiana» per seed artist (rows 1725, 1900)
+        "search_memory",              // SearchMemory — what he searches and the artists he opens from the search (row 2040)
     )
 
     /** Files in the owner's files dir, as `learned/<name>` in the backup. */

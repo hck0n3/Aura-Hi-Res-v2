@@ -18,6 +18,7 @@ import iad1tya.echo.music.constants.HideExplicitKey
 import iad1tya.echo.music.constants.HideVideoSongsKey
 import iad1tya.echo.music.constants.HideYoutubeShortsKey
 import iad1tya.echo.music.models.ItemsPage
+import iad1tya.echo.music.reco.SearchMemory
 import iad1tya.echo.music.utils.dataStore
 import iad1tya.echo.music.utils.reportException
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -36,6 +37,8 @@ constructor(
     @ApplicationContext val context: Context,
     savedStateHandle: SavedStateHandle,
     private val podcastRepository: iad1tya.echo.music.podcast.PodcastRepository,
+    private val database: iad1tya.echo.music.db.MusicDatabase,
+    private val dislikeStore: iad1tya.echo.music.dislike.DislikeStore,
 ) : ViewModel() {
     val query = try {
         URLDecoder.decode(savedStateHandle.get<String>("query")!!, "UTF-8")
@@ -94,11 +97,13 @@ constructor(
                 .searchSummary(query)
                 .onSuccess {
                     val (hideExplicit, hideVideoSongs, hideYoutubeShorts) = hideFlags()
-                    summaryPage = iad1tya.echo.music.utils.UnavailableSongs.playableOnly(
+                    val answer = iad1tya.echo.music.utils.UnavailableSongs.playableOnly(
                         it.filterExplicit(
                             hideExplicit,
                         ).filterVideoSongs(hideVideoSongs).filterYoutubeShorts(hideYoutubeShorts),
                     )
+                    // Row 2040: the artists he goes back to first, under YouTube's top result.
+                    summaryPage = SearchMemory.lift(query, answer, SearchMemory.learned(context, database, dislikeStore))
                 }.onFailure {
                     reportException(it)
                 }
@@ -116,6 +121,7 @@ constructor(
             .search(query, filter)
             .onSuccess { result ->
                 val (hideExplicit, hideVideoSongs, hideYoutubeShorts) = hideFlags()
+                val learned = SearchMemory.learned(context, database, dislikeStore)
                 viewStateMap[filter.value] =
                     ItemsPage(
                         result.items
@@ -128,7 +134,8 @@ constructor(
                                 if (filter.value == YouTube.SearchFilter.FILTER_VIDEO.value) items
                                 else items.filterVideoSongs(hideVideoSongs)
                             }
-                            .filterYoutubeShorts(hideYoutubeShorts),
+                            .filterYoutubeShorts(hideYoutubeShorts)
+                            .let { SearchMemory.lift(query, it, learned) },
                         result.continuation,
                     )
             }.onFailure {

@@ -1,0 +1,256 @@
+package iad1tya.echo.music.reco
+
+import com.music.innertube.models.AlbumItem
+import com.music.innertube.models.Artist
+import com.music.innertube.models.ArtistItem
+import com.music.innertube.models.SongItem
+import com.music.innertube.models.YTItem
+import com.music.innertube.pages.SearchSummary
+import com.music.innertube.pages.SearchSummaryPage
+import iad1tya.echo.music.dislike.DislikeStore
+import iad1tya.echo.music.viewmodels.LiveSearchRules
+import iad1tya.echo.music.viewmodels.LiveSearchState
+import iad1tya.echo.music.viewmodels.LiveSuggestions
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Registry row 2040 (owner 2026-12-22: «Que la búsqueda aprenda de mis búsquedas recientes en base al historial ya sea que lo borré yo
+ * o no… yo suelo recurrir bastantes veces a los mismos artistas entonces para que la predicción de la búsqueda también mejore»).
+ */
+class SearchMemoryTest {
+    private val now = 1_800_000_000_000L
+    private val day = 24L * 60 * 60 * 1000
+
+    private fun song(id: String, title: String, artist: String, artistId: String? = null) =
+        SongItem(id = id, title = title, artists = listOf(Artist(artist, artistId)), thumbnail = "")
+
+    private fun artist(id: String, name: String, photo: String? = null) =
+        ArtistItem(id = id, title = name, thumbnail = photo, shuffleEndpoint = null, radioEndpoint = null)
+
+    private fun opened(name: String, id: String?, times: Int, at: Long = now, photo: String? = null): SearchMemory.Entry {
+        var e: SearchMemory.Entry? = null
+        repeat(times) { e = SearchMemory.used(e, artist = true, name, id, photo, at) }
+        return e!!
+    }
+
+    private fun searched(text: String, times: Int, at: Long = now): SearchMemory.Entry {
+        var e: SearchMemory.Entry? = null
+        repeat(times) { e = SearchMemory.used(e, artist = false, text, null, null, at) }
+        return e!!
+    }
+
+    private fun learned(vararg e: SearchMemory.Entry) = SearchMemory.Learned(e.toList(), now)
+
+    @Test
+    fun `the artists he opens and the searches he repeats are predicted from the first letter, the most used first`() {
+        val l = learned(opened("Barak", "UCk", 1), opened("Bad Bunny", "UCb", 4), searched("banda ms mix", 2), opened("Queen", "UCq", 9))
+        assertEquals(listOf("Bad Bunny", "banda ms mix", "Barak"), SearchMemory.predictions("b", l).map { it.text })
+        assertEquals(listOf("Bad Bunny"), SearchMemory.predictions("BÁD ", l).map { it.text })
+        assertEquals("another word of the name, from three letters", listOf("Bad Bunny"), SearchMemory.predictions("bun", l).map { it.text })
+        assertTrue(SearchMemory.predictions("bu", l).isEmpty())
+        assertTrue("never what is already typed", SearchMemory.predictions("bad bunny", l).isEmpty())
+        assertTrue(SearchMemory.predictions("", l).isEmpty())
+    }
+
+    @Test
+    fun `a search with a typo done once never comes back, one done twice does`() {
+        assertTrue(SearchMemory.predictions("bad", learned(searched("bad buny", 1))).isEmpty())
+        assertEquals(1, SearchMemory.predictions("bad", learned(searched("bad buny", 2))).size)
+    }
+
+    @Test
+    fun `an artist searched and opened is one suggestion, with the artist's photo`() {
+        val l = learned(searched("bad bunny", 3), opened("Bad Bunny", "UCb", 1, photo = "http://p"))
+        assertEquals(listOf("Bad Bunny"), SearchMemory.predictions("bad", l).map { it.text })
+        assertEquals("http://p", SearchMemory.art("bad", l)["Bad Bunny"]?.thumbnail)
+    }
+
+    @Test
+    fun `what he stops looking for fades`() {
+        val e = opened("Bad Bunny", "UCb", 2, at = now - SearchMemory.HALF_LIFE_MS)
+        assertEquals(1.0, e.scoreAt(now), 1e-9)
+        assertTrue("no longer a habit", learned(e).habitArtists.isEmpty())
+        assertEquals("still suggested", 1, SearchMemory.predictions("bad", learned(e)).size)
+        assertTrue(SearchMemory.predictions("bad", learned(opened("Bad Bunny", "UCb", 1, at = now - 200 * day))).isEmpty())
+    }
+
+    @Test
+    fun `his predictions come before YouTube's, then the ones naming his artists, none twice`() {
+        val l = learned(opened("Bad Bunny", "UCb", 3))
+        assertEquals(
+            listOf("Bad Bunny", "bad bunny dakiti", "bad guy", "bad romance"),
+            SearchMemory.suggestions("bad", listOf("bad guy", "bad bunny", "bad bunny dakiti", "bad romance"), l),
+        )
+        val remote = listOf("bad guy", "bad bunny")
+        assertEquals("nothing learned, nothing moves", remote, SearchMemory.suggestions("bad", remote, SearchMemory.Learned.EMPTY))
+    }
+
+    @Test
+    fun `his artist is the top result while typing the name, even when YouTube did not answer it`() {
+        val l = learned(opened("Bad Bunny", "UCb", 2))
+        val card = artist("UCb", "Bad Bunny", "card")
+        val withCard = SearchMemory.promote("bad", listOf(listOf(song("s", "Bad Guy", "Billie")), listOf(card)), l)!!
+        assertEquals("YouTube's own card", card, withCard.flatten().first())
+        assertEquals(1, withCard.flatten().count { it.id == "UCb" })
+        assertEquals("UCb", SearchMemory.promote("bad", listOf(listOf(song("s", "Bad Guy", "Billie"))), l)!!.flatten().first().id)
+        assertEquals("before any answer", "UCb", SearchMemory.promote("bad", null, l)!!.flatten().first().id)
+        assertNull("one letter has no results", SearchMemory.promote("b", null, l))
+        assertNull("opened once is not a habit", SearchMemory.promote("bad", null, learned(opened("Bad Bunny", "UCb", 1))))
+    }
+
+    @Test
+    fun `an exact answer keeps the top`() {
+        val l = learned(opened("Bad Bunny", "UCb", 5))
+        val exact = listOf<List<YTItem>>(listOf(song("s", "Bad", "Michael Jackson")))
+        assertEquals(exact, SearchMemory.promote("bad", exact, l))
+        val exactArtist = listOf(listOf(song("s", "x", "y"), artist("UCz", "Bad")))
+        assertEquals(exactArtist, SearchMemory.promote("bad", exactArtist, l))
+    }
+
+    @Test
+    fun `the results by his artists go first, only the ones that match what was typed`() {
+        val l = learned(opened("Karol G", "UCg", 2))
+        val items = listOf(
+            song("1", "Provenza Remix", "Other", "UC1"), song("2", "Something", "Karol G", "UCg"), song("3", "Provenza", "Karol G", "UCg"),
+        )
+        assertEquals(listOf("3", "1", "2"), SearchMemory.lift("provenza", items, l).map { it.id })
+        assertEquals("a namesake is another artist", listOf("a", "b"),
+            SearchMemory.lift("hola", listOf(song("a", "Hola", "Z", "UCz"), song("b", "Hola", "Karol G", "UCother")), l).map { it.id })
+    }
+
+    @Test
+    fun `a search that names an artist is left as YouTube answers it`() {
+        val l = learned(opened("Karol G", "UCg", 5))
+        val items = listOf(song("1", "Hello", "Adele", "UCa"), song("2", "Hello Adele", "Karol G", "UCg"))
+        assertEquals(items, SearchMemory.lift("hello adele", items, l))
+    }
+
+    @Test
+    fun `the full results keep YouTube's top shelf and lose nothing`() {
+        val l = learned(opened("Karol G", "UCg", 2))
+        val page = SearchSummaryPage(
+            listOf(
+                SearchSummary("Top", listOf(song("t", "Hola", "X", "UCx"), song("t2", "Hola", "Karol G", "UCg"))),
+                SearchSummary("Songs", listOf(song("1", "Hola", "Y", "UCy"), song("2", "Hola", "Karol G", "UCg"))),
+                SearchSummary("Albums", listOf(AlbumItem(browseId = "MP", playlistId = "p", title = "Hola", artists = null, thumbnail = ""))),
+            ),
+        )
+        val out = SearchMemory.lift("hola", page, l)
+        assertEquals(listOf("t", "t2"), out.summaries[0].items.map { it.id })
+        assertEquals(listOf("2", "1"), out.summaries[1].items.map { it.id })
+        assertEquals(page.summaries.map { it.items.toSet() }, out.summaries.map { it.items.toSet() })
+        assertEquals(page, SearchMemory.lift("hola", page, SearchMemory.Learned.EMPTY))
+    }
+
+    @Test
+    fun `an artist in No recomendar is neither suggested nor put first`() {
+        val l = learned(opened("Bad Bunny", "UCb", 5), searched("bad bunny mix", 5), opened("Bad Omens", "UCo", 2))
+        val clean = l.without(DislikeStore.Disliked(artists = setOf("UCb")), setOf("bad bunny"))
+        assertEquals(listOf("Bad Omens"), SearchMemory.predictions("bad", clean).map { it.text })
+    }
+
+    @Test
+    fun `the live view shows it all together`() {
+        val l = learned(opened("Bad Bunny", "UCb", 2), opened("Barak", "UCk", 1))
+        val state = LiveSearchState(text = "ba", key = "ba", loading = true, learned = l)
+        val before = LiveSearchRules.view(state, hideVideos = false)
+        assertEquals("UCb", before.sections.top?.id)
+        assertEquals("the one on top is not repeated as a chip", listOf("Barak"), before.chips)
+        val after = LiveSearchRules.view(
+            state.copy(
+                suggestions = LiveSuggestions("ba", listOf("bachata"), emptyList()),
+                summary = SearchSummaryPage(listOf(SearchSummary("Top", listOf(song("s", "Bailando", "E", "UCe"), song("b", "Baile", "Bad Bunny", "UCb"))))),
+                summaryKey = "ba",
+                loading = false,
+            ),
+            hideVideos = false,
+        )
+        assertEquals("UCb", after.sections.top?.id)
+        assertEquals("only the artist's own songs under the card", listOf("b"), after.sections.topSongs.map { it.id })
+        assertEquals(listOf("s"), after.sections.songs.map { it.id })
+        assertEquals(listOf("Barak", "bachata"), after.chips)
+    }
+
+    @Test
+    fun `what is stored comes back the same and garbage is dropped`() {
+        val e = opened("Beyoncé", "UCy", 3, photo = "http://p")
+        assertEquals(e, SearchMemory.decode("a:beyonce", SearchMemory.encode(e)))
+        val q = searched("rock 80s", 2)
+        assertEquals(q, SearchMemory.decode("q:rock 80s", SearchMemory.encode(q)))
+        assertNull(SearchMemory.decode("a:x", "nope"))
+        assertNull(SearchMemory.decode("seeded", "true"))
+        assertEquals("another channel does not keep the old photo", null, SearchMemory.used(e, true, "Beyoncé", "UCnew", null, now).thumbnail)
+        assertEquals("a song by him keeps it", "http://p", SearchMemory.used(e, true, "Beyoncé", null, null, now).thumbnail)
+    }
+
+    @Test
+    fun `it is bounded, the least used out first`() {
+        val many = (1..SearchMemory.MAX_PER_KIND + 1).map { opened("a$it", "UC$it", if (it == 7) 1 else 2) }
+        assertEquals(listOf("a7"), SearchMemory.evicted(many, now).map { it.text })
+        assertTrue(SearchMemory.evicted(many.drop(1), now).isEmpty())
+    }
+
+    @Test
+    fun `the history it starts from survives being cleared, links are left out`() {
+        val seeds = SearchMemory.seeds(listOf("Bad Bunny", "bad  bunny", "https://music.youtube.com/watch?v=dQw4w9WgXcQ", "queen"), now)
+        assertEquals(listOf("Bad Bunny", "queen"), seeds.map { it.text })
+        assertEquals("the newest first", listOf("queen"), SearchMemory.predictions("qu", learned(*seeds.toTypedArray())).map { it.text })
+        assertTrue(seeds[0].lastMs > seeds[1].lastMs)
+    }
+
+    // ── Wiring ───────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+    private val mainDir = File(
+        generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "settings.gradle.kts").isFile },
+        "app/src/main/kotlin/com/music/echo",
+    )
+
+    private fun main(path: String) = File(mainDir, path).also { assertTrue("$path se movió", it.isFile) }.readText()
+
+    @Test
+    fun `clearing the visible history never clears what was learned, only its own option does`() {
+        val callers = mainDir.walkTopDown().filter { it.extension == "kt" && it.readText().contains("SearchMemory.clear(") }.map { it.name }.toList()
+        assertEquals(listOf("PrivacySettings.kt"), callers)
+        val privacy = main("ui/screens/settings/PrivacySettings.kt")
+        val history = privacy.substringAfter("ActionId.SETPRIV_CLEAR_SEARCH_CONFIRM").substringBefore("Text(text")
+        assertTrue(history.contains("clearSearchHistory()"))
+        assertFalse(history.contains("SearchMemory"))
+        assertTrue(privacy.substringAfter("ActionId.SETPRIV_FORGET_SEARCH_CONFIRM").substringBefore("Text(text").contains("SearchMemory.clear(context)"))
+        // Cleared, it does not read the visible history again.
+        assertTrue(main("reco/SearchMemory.kt").contains("prefs(context).edit().clear().putBoolean(SEEDED, true).apply()"))
+        assertTrue(main("viewmodels/MyTasteViewModel.kt").contains("SearchMemory.forgetArtist(context, row.name)"))
+    }
+
+    @Test
+    fun `every place a search is saved also teaches, and paused nothing is learned`() {
+        for (f in mainDir.walkTopDown().filter { it.extension == "kt" }) {
+            val text = f.readText()
+            if (text.contains("insert(SearchHistory(")) assertTrue(f.name, text.contains("SearchMemory.searched("))
+        }
+        val memory = main("reco/SearchMemory.kt")
+        assertTrue(memory.substringAfter("private fun record(").substringBefore("writer.launch").contains("if (paused(app)) return"))
+        assertTrue(memory.contains("getNonBlocking(PauseSearchHistoryKey, false)"))
+        assertFalse("never logged", memory.contains("Timber") || memory.contains("AppLogger"))
+    }
+
+    @Test
+    fun `every search surface teaches what is opened and reads what was learned`() {
+        for (ui in listOf("AuraLiveSearch", "AuraSearchSuggestions", "AuraSearchResultScreen", "AuraPlayerQuickSearch")) {
+            assertTrue(ui, main("ui/newui/$ui.kt").contains("SearchMemory.opened("))
+        }
+        assertTrue(main("ui/tv/TvSearchScreens.kt").contains("SearchMemory.opened("))
+        for (vm in listOf("LiveSearchViewModel", "OnlineSearchSuggestionViewModel", "OnlineSearchViewModel", "PlayerOnlineSearchViewModel")) {
+            val text = main("viewmodels/$vm.kt")
+            assertTrue("$vm reads", text.contains("SearchMemory.learned(context"))
+            assertTrue("$vm orders", text.contains("SearchMemory.lift("))
+        }
+        for (vm in listOf("LiveSearchViewModel", "OnlineSearchSuggestionViewModel")) {
+            assertTrue(vm, main("viewmodels/$vm.kt").contains("SearchMemory.seedOnce(context, database)"))
+        }
+    }
+}

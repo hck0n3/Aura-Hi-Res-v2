@@ -154,6 +154,10 @@ fun AuraOnlineSearchSuggestions(
             .collect { if (lazyListState.isScrollInProgress) keyboardController?.hide() }
     }
 
+    val context = LocalContext.current
+    // Row 2040: a result opened from here teaches the search which artists he goes back to.
+    val learn: (YTItem) -> Unit = { iad1tya.echo.music.reco.SearchMemory.opened(context, it, query) }
+
     // The view model owns the debounce; the panel only hands it the current text.
     LaunchedEffect(query) { viewModel.query.value = query }
 
@@ -297,7 +301,7 @@ fun AuraOnlineSearchSuggestions(
                         else -> false
                     },
                     isPlaying = isPlaying,
-                    onClick = { ActionLog.tap(ActionId.SEARCH_ITEM_PICK); picked = AuraSearchPick.Yt(item) },
+                    onClick = { ActionLog.tap(ActionId.SEARCH_ITEM_PICK); learn(item); picked = AuraSearchPick.Yt(item) },
                     onLongClick = {
                         ActionLog.tap(ActionId.SEARCH_SUGGESTION_ITEM_LONG)
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -315,6 +319,7 @@ fun AuraOnlineSearchSuggestions(
                 isPlaying = isPlaying,
                 onClick = {
                     ActionLog.tap(ActionId.SEARCH_ITEM)
+                    learn(item)
                     when (item) {
                         is SongItem -> if (item.id == mediaMetadata?.id) {
                             playerConnection.togglePlayPause()

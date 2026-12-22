@@ -15,6 +15,7 @@ import iad1tya.echo.music.constants.HideExplicitKey
 import iad1tya.echo.music.constants.HideVideoSongsKey
 import iad1tya.echo.music.db.MusicDatabase
 import iad1tya.echo.music.db.entities.SearchHistory
+import iad1tya.echo.music.reco.SearchMemory
 import iad1tya.echo.music.utils.dataStore
 import iad1tya.echo.music.utils.get
 import iad1tya.echo.music.utils.getNonBlocking
@@ -70,6 +71,7 @@ constructor(
     }
 
     init {
+        viewModelScope.launch { SearchMemory.seedOnce(context, database) } // Row 2040
         viewModelScope.launch {
             query
                 // Near-instant, YouTube-style suggestions from the very first letter. 80 ms is short
@@ -92,6 +94,12 @@ constructor(
                         val hideExplicit = context.dataStore.getNonBlocking(HideExplicitKey, false)
                         val hideVideoSongs = context.dataStore.getNonBlocking(HideVideoSongsKey, false)
 
+                        // Row 2040: what he searches and opens, even with the visible history deleted. A link is no search.
+                        val learned = if (parsedUrl != null) SearchMemory.Learned.EMPTY else {
+                            hiddenArtists.value.let { (d, names) -> SearchMemory.learned(context).without(d, names) }
+                        }
+                        val learnedArt = SearchMemory.art(query, learned)
+
                         database
                             .searchHistory(query)
                             .map { it.take(3) }
@@ -112,9 +120,18 @@ constructor(
                                 // el problema, y flatMapLatest cancela esta corrutina en cuanto llega la
                                 // siguiente tecla, así que la emisión tardía nunca pisa a una más nueva.
                                 flow {
+                                    fun suggestions(remote: List<String>): List<String> =
+                                        SearchMemory.suggestions(query, remote, learned)
+                                            .filter { suggestionQuery ->
+                                                history.none { it.query.equals(suggestionQuery, ignoreCase = true) }
+                                            }
+                                            .distinct()
+
                                     emit(
                                         SearchSuggestionViewState(
                                             history = history,
+                                            suggestions = suggestions(emptyList()),
+                                            suggestionArt = learnedArt,
                                             isFromLink = parsedUrl != null,
                                         )
                                     )
@@ -131,12 +148,8 @@ constructor(
                                     val suggested =
                                         SearchSuggestionViewState(
                                             history = history,
-                                            suggestions =
-                                            result
-                                                ?.queries
-                                                ?.filter { suggestionQuery ->
-                                                    history.none { it.query == suggestionQuery }
-                                                }.orEmpty(),
+                                            suggestions = suggestions(result?.queries.orEmpty()),
+                                            suggestionArt = learnedArt,
                                             items = listOfNotNull(parsedItem) +
                                             result
                                                 ?.recommendedItems
@@ -146,6 +159,7 @@ constructor(
                                                 ?.filterExplicit(hideExplicit)
                                                 ?.filterVideoSongs(hideVideoSongs)
                                                 ?.let { iad1tya.echo.music.utils.UnavailableSongs.playableOnly(it) }
+                                                ?.let { SearchMemory.lift(query, it, learned) }
                                                 .orEmpty(),
                                             isFromLink = parsedUrl != null
                                         )
@@ -157,6 +171,7 @@ constructor(
                                     rows.forEach { text ->
                                         (suggestionArtMemory[text] ?: ownByTitle[text.lowercase()])?.let { art[text] = it }
                                     }
+                                    art.putAll(learnedArt)
                                     if (art.isNotEmpty()) emit(suggested.copy(suggestionArt = art.toMap()))
                                     val unknown = rows.filter { it !in art && !suggestionArtMemory.containsKey(it) }
                                     if (unknown.isNotEmpty()) {

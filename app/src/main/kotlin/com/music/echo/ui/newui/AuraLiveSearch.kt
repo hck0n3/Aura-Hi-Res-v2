@@ -90,6 +90,7 @@ import iad1tya.echo.music.models.toMediaMetadata
 import iad1tya.echo.music.playback.queues.ArtistRadioShaper
 import iad1tya.echo.music.playback.queues.ListQueue
 import iad1tya.echo.music.playback.queues.YouTubeQueue
+import iad1tya.echo.music.reco.SearchMemory
 import iad1tya.echo.music.ui.component.LocalMenuState
 import iad1tya.echo.music.ui.component.shimmer.ShimmerHost
 import iad1tya.echo.music.ui.menu.SongMenu
@@ -198,9 +199,13 @@ fun AuraLiveSearchResults(
         }
     }
 
+    // Row 2040: a result opened or played from here teaches the search which artists he goes back to.
+    val learn: (YTItem) -> Unit = { SearchMemory.opened(context, it, query) }
+
     // Tapping a result hides the keyboard, then does what the results page does with it.
     val openItem: (YTItem) -> Unit = { item ->
         keyboardController?.hide()
+        learn(item)
         when (item) {
             is SongItem -> if (item.id == mediaMetadata?.id) {
                 playerConnection.togglePlayPause()
@@ -258,6 +263,10 @@ fun AuraLiveSearchResults(
         }
         val pick: (AuraSearchPick) -> Unit = {
             keyboardController?.hide()
+            when (it) {
+                is AuraSearchPick.Yt -> learn(it.item)
+                is AuraSearchPick.Local -> learnLibraryPick(context, it.item, query)
+            }
             picked = it
         }
 
@@ -329,6 +338,7 @@ fun AuraLiveSearchResults(
                     onClick = {
                         ActionLog.tap(ActionId.SEARCH_LIVE_LIBRARY)
                         keyboardController?.hide()
+                        learnLibraryPick(context, item, query)
                         when (item) {
                             is Song -> if (active) playerConnection.togglePlayPause() else playLibrarySong(item)
                             is Album -> navController.navigateOnce("album/${item.id}")
@@ -422,6 +432,7 @@ fun AuraLiveSearchResults(
                                         is AlbumItem -> ({
                                             ActionLog.tap(ActionId.SEARCH_LIVE_TOP_PLAY)
                                             keyboardController?.hide()
+                                            learn(top)
                                             novedadesPlayRelease(top, scope, context, playerConnection)
                                         })
 
@@ -440,6 +451,7 @@ fun AuraLiveSearchResults(
                                         {
                                             ActionLog.tap(ActionId.SEARCH_LIVE_TOP_SHUFFLE)
                                             keyboardController?.hide()
+                                            learn(top)
                                             playerConnection.playQueue(YouTubeQueue(endpoint))
                                         }
                                     },
@@ -447,6 +459,7 @@ fun AuraLiveSearchResults(
                                         {
                                             ActionLog.tap(ActionId.SEARCH_LIVE_TOP_MIX)
                                             keyboardController?.hide()
+                                            learn(top)
                                             playerConnection.playQueue(
                                                 ArtistRadioShaper.queue(
                                                     context = context,
@@ -1015,4 +1028,15 @@ private fun AuraLiveLibraryRow(
             )
         }
     }
+}
+
+/** Row 2040: a library match opened from the search. A playlist, or a song or album with no artist, teaches nothing. */
+private fun learnLibraryPick(context: android.content.Context, item: LocalItem, query: String) {
+    val artist = when (item) {
+        is Song -> item.artists.firstOrNull()
+        is Album -> item.artists.firstOrNull()
+        is Artist -> item.artist
+        is Playlist -> null
+    } ?: return
+    SearchMemory.openedArtist(context, artist.name, artist.id, if (item is Artist) artist.thumbnailUrl else null, query)
 }

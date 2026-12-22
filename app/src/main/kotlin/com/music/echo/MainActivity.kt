@@ -1215,6 +1215,7 @@ class MainActivity : ComponentActivity() {
                     { searchQuery ->
                         if (searchQuery.isNotEmpty()) {
                             navController.navigate("search/${searchRouteArg(searchQuery)}")
+                            iad1tya.echo.music.reco.SearchMemory.searched(applicationContext, searchQuery) // Row 2040
 
                             if (dataStore[PauseSearchHistoryKey] != true) {
                                 lifecycleScope.launch(Dispatchers.IO) {

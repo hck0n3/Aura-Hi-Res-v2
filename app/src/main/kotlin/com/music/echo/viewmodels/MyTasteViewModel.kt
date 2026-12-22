@@ -229,6 +229,7 @@ class MyTasteViewModel @Inject constructor(
             // Row 1684 review: the smart queue's per-artist memories forget him too (its 30-day skip ban and the learned chain).
             iad1tya.echo.music.reco.ContinuationSkipMemory.forgive(context, iad1tya.echo.music.reco.ArtistStyleMemory.key(row.name))
             iad1tya.echo.music.reco.SongChainMemory.forgetArtist(context, row.name)
+            iad1tya.echo.music.reco.SearchMemory.forgetArtist(context, row.name) // Row 2040
             load()
         }
     }
