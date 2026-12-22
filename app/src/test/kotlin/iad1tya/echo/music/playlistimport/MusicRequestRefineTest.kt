@@ -63,6 +63,23 @@ class MusicRequestRefineTest {
     }
 
     @Test
+    fun `an adjustment after an exclusion is not read as part of what is excluded`() {
+        // Review 2026-12-22: «merengue, sin Juan Luis Guerra nuevas» excluded «juan luis guerra nuevas» and lost the era.
+        val newer = refine(refine("merengue", "nada de Juan Luis Guerra")!!, "Más nuevas")!!
+        assertEquals(listOf("juan luis guerra"), intent(newer).excludedTerms)
+        assertEquals(MusicRequestIntent.Era.NEW, intent(newer).era)
+        val eighties = intent(refine("salsa sin reggaetón", "de los 80")!!)
+        assertEquals(setOf("reggaeton"), eighties.excludedStyles)
+        assertEquals(1980, eighties.eraRange?.from)
+        val hits = intent(refine("salsa, sin reggaetón", "más conocidas")!!)
+        assertEquals(setOf("reggaeton"), hits.excludedStyles)
+        assertTrue(hits.best)
+        val upbeat = refine("salsa, sin Marc Anthony", "más movida")!!
+        assertEquals(listOf("marc anthony"), intent(upbeat).excludedTerms)
+        assertTrue(MusicRequestMoods.momentWords(intent(upbeat).cleanPrompt).isNotEmpty())
+    }
+
+    @Test
     fun `the artist playing, another artist, the same request again`() {
         assertEquals("Marc Anthony", refine("salsa", "más de este artista"))
         assertEquals("Marc Anthony", refine("salsa", "Más de Marc Anthony"))
@@ -73,6 +90,9 @@ class MusicRequestRefineTest {
         assertNull("no song playing: nothing to name", refine("salsa", "más de este artista", artist = null))
         assertEquals("parecida a Marc Anthony", refine("salsa", "parecidas a esta"))
         assertEquals("salsa", refine("salsa", "otra tanda"))
+        // One joiner only: the names that start with one keep it.
+        assertEquals("De La Ghetto", refine("salsa", "Más de De La Ghetto"))
+        assertEquals("salsa, sin Los Bukis", refine("salsa", "nada de Los Bukis"))
     }
 
     @Test
@@ -82,6 +102,9 @@ class MusicRequestRefineTest {
         assertNull(refine("salsa", "Algo parecido a Marc Anthony"))
         assertNull(refine("salsa", "Para estudiar"))
         assertNull("a song title is not an exclusion", refine("salsa", "No te vayas"))
+        // Song titles and requests of their own, not «the same again» or an adjustment.
+        for (typed in listOf("Otra Vez", "Otra", "Éxitos", "años 80", "del 2000")) assertNull(typed, refine("salsa", typed))
+        assertEquals(2000, intent(refine("salsa", "que sean del 2000")!!).eraRange?.from ?: intent(refine("salsa", "que sean del 2000")!!).year)
         // «sin» / «without» open names: only a style is taken out with them (MusicRequestIntent's GUARDED_NEGATIONS, row 1698).
         for (name in listOf("Sin Bandera", "Sin Pijama", "Sin Ti", "Without Me", "Without You", "Sin Miedo")) assertNull(name, refine("salsa", name))
         assertEquals("bachata, sin reggaetón", refine("bachata", "sin reggaetón"))
@@ -100,6 +123,9 @@ class MusicRequestRefineTest {
         assertEquals(MusicRequestReason.NEW_TO_YOU, reasons["n"])
         // One artist: «an artist you play» says nothing there.
         assertEquals(MusicRequestReason.NEW_TO_YOU, MusicRequestReason.of(songs, { false }, { true }, oneArtist = true)["k"])
+        // Without the taste profile only «you have played it» is known: «new to you» would be a guess.
+        val blind = MusicRequestReason.of(songs, { it.id == "p" }, { false }, oneArtist = false, knowsArtists = false)
+        assertEquals(mapOf("p" to MusicRequestReason.PLAYED), blind)
     }
 
     @Test
@@ -111,7 +137,7 @@ class MusicRequestRefineTest {
         assertTrue(vm.contains("MusicRequestHistory.record(asked)"))
         assertTrue(vm.contains("typed = asked, said = said,"))
         // A reason only from what could be read: a failed read of what was played says none.
-        assertTrue(vm.contains("reasons = if (reasonsKnown) iad1tya.echo.music.playlistimport.MusicRequestReason.of(firstSongs, isPlayed, isFamiliar, oneArtist) else emptyMap(),"))
+        assertTrue(vm.contains("reasons = if (reasonsKnown) iad1tya.echo.music.playlistimport.MusicRequestReason.of(firstSongs, isPlayed, isFamiliar, oneArtist, knowsArtists = taste != null) else emptyMap(),"))
         assertTrue(vm.contains("val reasonsKnown = playedRead != null && keysRead != null"))
         assertTrue(vm.contains("reasons = if (current.reasons.isEmpty()) current.reasons else current.reasons +"))
         assertTrue(vm.contains("reasons = if (l.reasons.isEmpty()) l.reasons else l.reasons + iad1tya.echo.music.playlistimport.MusicRequestReason.of("))
