@@ -149,8 +149,12 @@ internal fun AuraMusicRequestPortadaPage(
     LaunchedEffect(working) {
         if (!working && refocusAfter) {
             refocusAfter = false
-            // Only over a list that arrived: «Cancelar» (Idle) asks nothing, and a request that found nothing is not sent twice.
-            if (state !is MusicRequestUiState.Ready) return@LaunchedEffect
+            // Only over a list that arrived: «Cancelar» (Idle) asks nothing, and a request that found nothing is not sent twice;
+            // then the chip goes back to the filter of the list on screen.
+            if (state !is MusicRequestUiState.Ready) {
+                if (!musicRequestChipFixed(last, false, prompt)) mode = last?.chip ?: mode
+                return@LaunchedEffect
+            }
             musicRequestRefocus(last, false, mode, prompt)?.let { typed -> onRequest(typed, provider, apiKey, baseUrl, model, mode) }
         }
     }

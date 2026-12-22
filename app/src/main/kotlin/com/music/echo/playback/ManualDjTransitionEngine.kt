@@ -221,7 +221,7 @@ internal fun MusicService.manualSongChange(
  * song keeps playing while the list loads on the new player (ManualCrossfadeEngine.kt); the above is what is left for a
  * song that does not sound (paused, loading) or a change that cannot overlap.
  */
-internal fun MusicService.playQueueManually(queue: Queue) {
+internal fun MusicService.playQueueManually(queue: Queue, playWhenReady: Boolean = true) {
     var generation = Int.MIN_VALUE
     // Row 1375: a pause pressed during the fade-out is kept; the list loads paused instead of starting anyway.
     val playingAtTap = player.playWhenReady
@@ -230,7 +230,7 @@ internal fun MusicService.playQueueManually(queue: Queue) {
         newQueue = true,
         landed = { queue.preloadItem != null || initialLoadPendingGeneration != generation },
     ) {
-        playQueue(queue, playWhenReady = !(playingAtTap && !player.playWhenReady))
+        playQueue(queue, playWhenReady = playWhenReady && !(playingAtTap && !player.playWhenReady))
         generation = queueGeneration
     }
 }

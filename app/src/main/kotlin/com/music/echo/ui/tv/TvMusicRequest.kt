@@ -287,8 +287,12 @@ private fun TvMusicRequestContent(
     LaunchedEffect(working) {
         if (!working && refocusAfter) {
             refocusAfter = false
-            // Only over a list that arrived: «Cancelar» (Idle) asks nothing, and a request that found nothing is not sent twice.
-            if (state !is MusicRequestUiState.Ready) return@LaunchedEffect
+            // Only over a list that arrived: «Cancelar» (Idle) asks nothing, and a request that found nothing is not sent twice;
+            // then the chip goes back to the filter of the list on screen.
+            if (state !is MusicRequestUiState.Ready) {
+                if (!iad1tya.echo.music.ui.newui.musicRequestChipFixed(last, false, prompt)) mode = last?.chip ?: mode
+                return@LaunchedEffect
+            }
             iad1tya.echo.music.ui.newui.musicRequestRefocus(last, false, mode, prompt)
                 ?.let { typed -> onRequest(typed, provider, apiKey, baseUrl, model, mode) }
         }

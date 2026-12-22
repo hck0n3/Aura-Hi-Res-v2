@@ -121,7 +121,8 @@ class MusicRequestRefocusTest {
             assertTrue(s.contains("musicRequestRefocus(last, false, mode, prompt)"))
             assertTrue(s.contains("if (!working && refocusAfter) {"))
             // Only over a list that arrived: Cancelar and a request that found nothing ask nothing again.
-            assertTrue(s.contains("if (state !is MusicRequestUiState.Ready) return@LaunchedEffect"))
+            assertTrue(s.contains("if (state !is MusicRequestUiState.Ready) {"))
+            assertTrue(s.contains("musicRequestChipFixed(last, false, prompt)) mode = last?.chip ?: mode\n                return@LaunchedEffect"))
             assertTrue(s.contains("musicRequestChipFixed(last, working, prompt)) mode = "))
             assertTrue(s.contains("var mode by rememberSaveable { mutableStateOf(last?.chip ?: MusicRequestFocus.All) }"))
         }
@@ -132,7 +133,9 @@ class MusicRequestRefocusTest {
         assertTrue(sheet.contains("MusicRequestFocusFilter.distinctFrom(listOf(kept), result.songs)"))
         assertTrue(sheet.contains("position = if (current != null) playerConnection.player.currentPosition else 0L,"))
         // A paused song stays paused: the paused state reaches the load itself (a pause() after playQueue is undone by its load).
-        assertTrue(sheet.contains("if (current != null && !playerConnection.player.playWhenReady) {\n            playerConnection.service.playQueue(queue, playWhenReady = false)"))
+        // Through PlayerConnection.playQueue (its PLAY_QUEUE log line, row 1594, and every gate of a list started from a screen).
+        assertTrue(sheet.contains("playerConnection.playQueue(queue, playWhenReady = current == null || playerConnection.player.playWhenReady)"))
+        assertFalse(sheet.contains("playerConnection.service.playQueue("))
         assertFalse(sheet.contains("if (wasPaused) playerConnection.player.pause()"))
         val vm = File("src/main/kotlin/com/music/echo/viewmodels/MusicRequestViewModel.kt").readText()
         assertTrue(vm.contains("val replaces = _last.value?.takeIf { it.typed == typed.trim() && it.chip != focus }?.contextId"))

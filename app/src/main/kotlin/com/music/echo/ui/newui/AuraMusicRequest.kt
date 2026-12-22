@@ -179,14 +179,9 @@ fun AuraMusicRequestCard(
             position = if (current != null) playerConnection.player.currentPosition else 0L,
             contextId = result.contextId,
         )
-        // A song kept paused stays paused: a filter change is not a «play». The list loads straight into the service with
-        // playWhenReady = false (nothing sounds, so there is no DJ transition to make); a pause() after playQueue would be undone
-        // when the list ends loading.
-        if (current != null && !playerConnection.player.playWhenReady) {
-            playerConnection.service.playQueue(queue, playWhenReady = false)
-        } else {
-            playerConnection.playQueue(queue)
-        }
+        // A song kept paused stays paused: a filter change is not a «play». The paused state reaches the load itself; a pause()
+        // after playQueue would be undone when the list ends loading.
+        playerConnection.playQueue(queue, playWhenReady = current == null || playerConnection.player.playWhenReady)
         // La hoja NO se cierra: empieza a sonar ya (como siempre) y la hoja pasa a mostrar el resultado con sus
         // primeras canciones y «Guardar como lista» (YouTube Music hace lo mismo con su estación). Se cierra al
         // tocar fuera o con atrás.
@@ -413,8 +408,12 @@ private fun AuraMusicRequestSheetBody(
     LaunchedEffect(working) {
         if (!working && refocusAfter) {
             refocusAfter = false
-            // Only over a list that arrived: «Cancelar» (Idle) asks nothing, and a request that found nothing is not sent twice.
-            if (state !is MusicRequestUiState.Ready) return@LaunchedEffect
+            // Only over a list that arrived: «Cancelar» (Idle) asks nothing, and a request that found nothing is not sent twice;
+            // then the chip goes back to the filter of the list on screen.
+            if (state !is MusicRequestUiState.Ready) {
+                if (!musicRequestChipFixed(last, false, prompt)) mode = last?.chip ?: mode
+                return@LaunchedEffect
+            }
             musicRequestRefocus(last, false, mode, prompt)?.let { typed -> onRequest(typed, provider, apiKey, baseUrl, model, mode) }
         }
     }
