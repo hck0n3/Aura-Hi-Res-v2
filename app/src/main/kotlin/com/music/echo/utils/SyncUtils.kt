@@ -1296,8 +1296,12 @@ class SyncUtils @Inject constructor(
                     // subscribed its artist everywhere. Artists only become followed through
                     // deliberate sources now; see the tombstone in DatabaseDao.kt (registry #154).
                     // Only a non-empty, complete read may become the "was on the account" reference.
+                    // Row 2091: a list cut to less than half drops nothing above; what it lacks is still remembered as «the account had
+                    // it», so no upload likes it again and [refreshLikes] can settle it with YouTube's own count.
+                    val refused = if (AccountLibraryReconcile.remoteListSafeToDropMissing(remoteSongs.size, localSongs.size)) emptySet()
+                    else confirmedBefore.orEmpty()
                     if (remoteComplete && remoteIds.isNotEmpty()) {
-                        likeConfirmPrefs.edit().putStringSet(LIKED_CONFIRMED_KEY, HashSet(remoteIds)).apply()
+                        likeConfirmPrefs.edit().putStringSet(LIKED_CONFIRMED_KEY, HashSet(remoteIds + refused)).apply()
                     }
                     // Row 840: the reference time of the drop decision above moves only with a whole read, like LIKED_CONFIRMED_KEY.
                     // The first stamp is still written (HALLAZGO-061 recovery reads 0 as «never synced»); nothing is dropped
@@ -1459,10 +1463,11 @@ class SyncUtils @Inject constructor(
                     if (remoteComplete) {
                         // Row 2091: removed from the library on YouTube. The like is apart (its own list decides), so only this mark.
                         val gone = removedOnAccount(LIVE_LIBRARY, remoteIds)
-                        localSongs.filter {
-                            it.id in gone && it.song.inLibrary != null && !it.song.liked && !it.song.isLocal &&
-                                AccountPush.currentLibraryOp(it.id) != AccountPushPolicy.Op.LIBRARY_ADD
-                        }.forEach { database.inLibrary(it.id, null) }
+                        val (leave, keep) = localSongs.filter { it.id in gone && it.song.inLibrary != null && !it.song.isLocal }.partition {
+                            !it.song.liked && AccountPush.currentLibraryOp(it.id) != AccountPushPolicy.Op.LIBRARY_ADD
+                        }
+                        lookAgain(LIVE_LIBRARY, keep.map { it.id })
+                        leave.forEach { database.inLibrary(it.id, null) }
                     }
                     if (!remoteComplete) {
                         Timber.d("Library songs: remote list incomplete, skipping push-up of local-only songs")
@@ -1472,7 +1477,8 @@ class SyncUtils @Inject constructor(
                     // inLibrary here, and pushing it would write that device's likes to this device's account.
                     val pushAllowed = isUploadSwitchOn() && !iad1tya.echo.music.devicesync.DeviceSyncHub.libraryOwnedByDevices
                     localSongs
-                        .filterNot { !pushAllowed || !remoteComplete || it.id in remoteIds || it.song.isLocal || it.id in heldBefore }
+                        .filterNot { !pushAllowed || !remoteComplete || it.id in remoteIds || it.song.isLocal }
+                        .filterNot { it.id in heldBefore }
                         .take(MAX_LIBRARY_PUSH_PER_RUN)
                         .forEach { song ->
                         try {

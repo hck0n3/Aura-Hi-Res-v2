@@ -51,7 +51,9 @@ class RemovedForRealTest {
 
     @Test
     fun `what the account had and lost is never uploaded again`() {
-        assertTrue(src("utils/SyncUtils.kt").contains("it.id in heldBefore }"))
+        assertTrue(src("utils/SyncUtils.kt").contains(".filterNot { it.id in heldBefore }"))
+        assertTrue(src("utils/SyncUtils.kt").contains("HashSet(remoteIds + refused)"))
+        assertTrue(src("utils/SyncUtils.kt").contains("lookAgain(LIVE_LIBRARY, keep.map { it.id })"))
         val upload = src("utils/LibraryUploadSync.kt")
         assertTrue(upload.contains("SyncUtils.likesHeldOnAccount(context)") && upload.contains("SyncUtils.heldOnAccount(context, SyncUtils.LIVE_ALBUMS)"))
     }
