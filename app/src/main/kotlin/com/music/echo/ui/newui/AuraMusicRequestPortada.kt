@@ -806,7 +806,7 @@ private fun AuraRequestPortadaCover(
             AuraStableCoverImage(
                 url = song.thumbnailUrl,
                 contentScale = ContentScale.Crop,
-                decodeTo = if (lean) 512 else 720,
+                decodeTo = if (lean || iad1tya.echo.music.utils.rememberPreference(iad1tya.echo.music.constants.DataSaverEnabledKey, false).value) 512 else 1200,
                 seed = song.id,
                 fallbackUrl = youtubeCoverOrFallback(song.id, null),
                 modifier = Modifier

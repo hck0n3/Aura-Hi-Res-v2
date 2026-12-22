@@ -21,16 +21,19 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
@@ -97,10 +100,12 @@ import iad1tya.echo.music.constants.DataSaverEnabledKey
 import iad1tya.echo.music.db.MusicDatabase
 import iad1tya.echo.music.db.entities.ArtistEntity
 import iad1tya.echo.music.db.entities.Song
+import iad1tya.echo.music.ui.player.isVideoFrameCover
 import iad1tya.echo.music.ui.player.playerCoverUrl
 import iad1tya.echo.music.ui.utils.resizePlayerCover
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
+import iad1tya.echo.music.utils.NetworkState
 import iad1tya.echo.music.utils.rememberLeanMode
 import iad1tya.echo.music.utils.rememberPreference
 import java.time.Duration
@@ -143,6 +148,8 @@ internal class AuraHomeHeroPlan(
     val leadName: String?,
     val queue: List<Song>,
     val faces: List<AuraHomeHeroFace>,
+    /** Owner 2026-12-22: more covers (the day's artist's own songs first), tried in turn when [photo] is too small for the hero. */
+    val morePhotos: List<String> = emptyList(),
 )
 
 /**
@@ -183,6 +190,7 @@ internal fun auraHomeHeroPlan(pick: AuraHomeHeroDay?, songs: List<Song>, artistS
             leadName = pick.name.takeIf { it.isNotBlank() },
             queue = queue,
             faces = if (queue.isEmpty()) pick.faces else auraHomeHeroFaces(queue, pick),
+            morePhotos = auraHomeHeroCovers(lead.ifEmpty { queue }, pick.photo),
         )
     }
     val first = mix.firstOrNull() ?: return null
@@ -193,8 +201,17 @@ internal fun auraHomeHeroPlan(pick: AuraHomeHeroDay?, songs: List<Song>, artistS
         leadName = first.artists.firstOrNull()?.name?.takeIf { it.isNotBlank() },
         queue = mix,
         faces = auraHomeHeroFaces(mix, null),
+        morePhotos = auraHomeHeroCovers(mix, cover),
     )
 }
+
+/** The first [AURA_HERO_MORE_PHOTOS] distinct covers of [songs] other than [photo]. Pure. */
+private fun auraHomeHeroCovers(songs: List<Song>, photo: String): List<String> = songs.asSequence()
+    .mapNotNull { song -> song.thumbnailUrl?.takeIf { it.isNotBlank() } }
+    .filter { it != photo }
+    .distinct()
+    .take(AURA_HERO_MORE_PHOTOS)
+    .toList()
 
 /**
  * The first three artists of [queue]: the [lead] (the day's artist, with their photo) first, then each song's main artist once,
@@ -518,34 +535,244 @@ internal const val AURA_HOME_PLAY_WAITING_ALPHA = AURA_HERO_PLAY_WAITING_ALPHA
 /**
  * The photo, crossfaded in once when it loads, at the hero's own size in pixels [px] — or at the player cover's smaller sizes
  * with Data Saver or Lean mode ([playerCoverUrl], the same rule) — and the first song's cover if the artist's does not load.
+ *
+ * Owner 2026-12-22 («No me gusta la calidad de como se ven las portadas en tu sonido de hoy», Aposento Alto's logo drawn in big
+ * pixels): before anything is drawn, [auraHomeHeroChoose] asks the [auraHomeHeroPhotoSteps] in turn off screen; a picture whose
+ * own file would be stretched more than [AURA_HERO_MAX_STRETCH] gives way to the next of the day's artist's covers. With nothing
+ * sharper, the largest one is drawn at a size it stays sharp, over a soft copy of itself ([AuraHomeHeroSmallPhoto]), never
+ * enlarged into pixels. The choice is kept for the app's run ([AuraHomeHeroChoices]), so scrolling back draws it at once.
  */
 @Composable
 private fun AuraHomeHeroPhoto(plan: AuraHomeHeroPlan, px: Int, modifier: Modifier) {
     val context = LocalContext.current
     val lean = rememberLeanMode()
     val dataSaver by rememberPreference(DataSaverEnabledKey, false)
-    var failed by remember(plan.photo) { mutableStateOf(false) }
-    // Review 2026-12-12: an avatar the server refuses at the hero's size is tried at its own size before the song's cover.
-    var avatarAsIs by remember(plan.photo) { mutableStateOf(false) }
-    val source = (if (failed) plan.fallbackPhoto else plan.photo) ?: return
-    val url = remember(source, dataSaver, lean, px, avatarAsIs) {
-        if (dataSaver || lean) playerCoverUrl(source, dataSaver, lean, px.toFloat()) else source.resizePlayerCover(px).let { if (avatarAsIs) it else it.auraHeroSizedAvatar(px) }
-    }
-    val request = remember(url) { ImageRequest.Builder(context).data(url).crossfade(true).build() }
-    AsyncImage(
-        model = request,
-        contentDescription = null,
-        contentScale = ContentScale.Crop,
-        alignment = BiasAlignment(0f, -0.35f),
-        onError = {
-            when {
-                !failed && !avatarAsIs && !dataSaver && !lean && source.resizePlayerCover(px).auraHeroSizedAvatar(px) != source.resizePlayerCover(px) ->
-                    avatarAsIs = true
-                !failed && plan.fallbackPhoto != null && plan.fallbackPhoto != plan.photo -> failed = true
+    val pictures = listOfNotNull(plan.photo, plan.fallbackPhoto) + plan.morePhotos
+    val steps = remember(pictures, dataSaver, lean, px) { auraHomeHeroPhotoSteps(pictures, dataSaver, lean, px) }
+    val key = remember(steps, px) { steps.map { it.url } + px.toString() }
+    var choice by remember(key) { mutableStateOf(AuraHomeHeroChoices[key] ?: AuraHomeHeroChoices.stored(context, key)) }
+    var retries by remember(key) { mutableIntStateOf(0) }
+    LaunchedEffect(key, retries) {
+        if (choice != null) return@LaunchedEffect
+        while (true) {
+            val epoch = NetworkState.epoch.value
+            val chosen = auraHomeHeroChoose(context, steps, px, measure = !dataSaver && !lean)
+            if (chosen != null) {
+                AuraHomeHeroChoices.keep(context, key, chosen)
+                choice = chosen
+                return@LaunchedEffect
             }
-        },
-        modifier = modifier,
-    )
+            // Nothing loaded (offline, nothing cached): asked again when the network comes back, not on a timer.
+            NetworkState.epoch.first { it != epoch }
+        }
+    }
+    val shown = choice ?: return
+    // A choice that no longer loads (the cache was cleared offline) is asked for again, once.
+    val onError: () -> Unit = {
+        if (retries == 0) {
+            AuraHomeHeroChoices.forget(context, key)
+            choice = null
+            retries = 1
+        }
+    }
+    if (shown.small) {
+        AuraHomeHeroSmallPhoto(shown, modifier, onError)
+    } else {
+        val request = remember(shown.url) { ImageRequest.Builder(context).data(shown.url).crossfade(true).build() }
+        AsyncImage(
+            model = request,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            alignment = BiasAlignment(0f, -0.35f),
+            onError = { onError() },
+            modifier = modifier,
+        )
+    }
+}
+
+/**
+ * A picture too small for the hero: a soft copy of it fills the hero (decoded at [AURA_HERO_SOFT_PX] and smoothed when drawn
+ * big, as the artist page's soft foot), and the picture itself sits on it at up to [AURA_HERO_SMALL_ENLARGE] times its own
+ * pixels, where it is still sharp. Drawn once, nothing per frame.
+ */
+@Composable
+private fun AuraHomeHeroSmallPhoto(shown: AuraHomeHeroChoice, modifier: Modifier, onError: () -> Unit) {
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val soft = remember(shown.url) {
+        ImageRequest.Builder(context).data(shown.url).size(AURA_HERO_SOFT_PX, AURA_HERO_SOFT_PX).memoryCacheKey("aura_hero_soft:${shown.url}").crossfade(true).build()
+    }
+    val sharp = remember(shown.url) { ImageRequest.Builder(context).data(shown.url).crossfade(true).build() }
+    BoxWithConstraints(modifier) {
+        AsyncImage(model = soft, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
+        val side = with(density) { (shown.side * AURA_HERO_SMALL_ENLARGE).toDp() }.coerceAtMost(maxWidth * 0.6f)
+        Box(Modifier.fillMaxSize(), contentAlignment = BiasAlignment(0f, -0.35f)) {
+            AsyncImage(
+                model = sharp,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                onError = { onError() },
+                modifier = Modifier.size(side).clip(RoundedCornerShape(16.dp)),
+            )
+        }
+    }
+}
+
+/** The hero's picture: its [url], and whether it is [small] (its own [side], in pixels, would be stretched over the hero). */
+internal data class AuraHomeHeroChoice(val url: String, val small: Boolean, val side: Int)
+
+/**
+ * The pictures chosen, by their requests and the hero's size: for the run, and the last one on disk so the next start draws it at
+ * once (row 1042) instead of asking again. Never logged.
+ */
+private object AuraHomeHeroChoices {
+    private const val FILE = "aura_home_hero_photo"
+    private val run = java.util.concurrent.ConcurrentHashMap<List<String>, AuraHomeHeroChoice>()
+
+    operator fun get(key: List<String>): AuraHomeHeroChoice? = run[key]
+
+    fun stored(context: android.content.Context, key: List<String>): AuraHomeHeroChoice? {
+        val prefs = context.getSharedPreferences(FILE, android.content.Context.MODE_PRIVATE)
+        if (prefs.getString("key", null) != key.joinToString("\n")) return null
+        val url = prefs.getString("url", null) ?: return null
+        return AuraHomeHeroChoice(url, prefs.getBoolean("small", false), prefs.getInt("side", 0)).also { run[key] = it }
+    }
+
+    fun keep(context: android.content.Context, key: List<String>, choice: AuraHomeHeroChoice) {
+        run[key] = choice
+        context.getSharedPreferences(FILE, android.content.Context.MODE_PRIVATE).edit()
+            .putString("key", key.joinToString("\n"))
+            .putString("url", choice.url)
+            .putBoolean("small", choice.small)
+            .putInt("side", choice.side)
+            .apply()
+    }
+
+    fun forget(context: android.content.Context, key: List<String>) {
+        run.remove(key)
+        context.getSharedPreferences(FILE, android.content.Context.MODE_PRIVATE).edit().clear().apply()
+    }
+}
+
+/** A picture stretched more than this over the hero shows its pixels (the owner's 176 px avatar was ×8; a 720 px frame is ×2). */
+internal const val AURA_HERO_MAX_STRETCH = 2.5f
+
+/** The soft copy's decode size and how far a small picture may be enlarged before it softens. */
+private const val AURA_HERO_SOFT_PX = 24
+private const val AURA_HERO_SMALL_ENLARGE = 1.5f
+
+/** How many covers [AuraHomeHeroPlan.morePhotos] holds. */
+private const val AURA_HERO_MORE_PHOTOS = 3
+
+/**
+ * Asks [steps] in turn (from the disk cache when it has them) and returns the first that loads sharp enough for [px]: one that
+ * [AuraHomeHeroPhotoStep.measures] and would be stretched more than [AURA_HERO_MAX_STRETCH] moves on to the next picture; one
+ * that fails, to the next request. With none sharp, the largest that loaded, marked small; null when nothing loaded. Without
+ * [measure] (Data Saver, Lean mode), the first that loads.
+ */
+private suspend fun auraHomeHeroChoose(context: android.content.Context, steps: List<AuraHomeHeroPhotoStep>, px: Int, measure: Boolean): AuraHomeHeroChoice? {
+    val loader = coil3.SingletonImageLoader.get(context)
+    var best: AuraHomeHeroChoice? = null
+    var index = 0
+    while (index < steps.size) {
+        val step = steps[index]
+        val result = loader.execute(
+            ImageRequest.Builder(context)
+                .data(step.url)
+                .size(px, px)
+                .precision(coil3.size.Precision.INEXACT)
+                .build(),
+        )
+        val image = (result as? coil3.request.SuccessResult)?.image
+        if (image == null) {
+            index++
+            continue
+        }
+        val side = minOf(image.width, image.height)
+        // YouTube may answer a missing maxresdefault with a 120×90 grey placeholder instead of a 404 (Thumbnail.kt).
+        if (step.url.contains("maxresdefault") && image.width < 400) {
+            index++
+            continue
+        }
+        if (!measure || !step.measures || side * AURA_HERO_MAX_STRETCH >= px) return AuraHomeHeroChoice(step.url, small = false, side = side)
+        if (best == null || side > best.side) best = AuraHomeHeroChoice(step.url, small = true, side = side)
+        index = auraHomeHeroNextPicture(steps, index) ?: break
+    }
+    return best
+}
+
+/**
+ * One request of the hero's photo: the [picture]-th of the pictures tried (0 is the artist's photo). [measures]: what it answers
+ * is the file's own size (the original, a video frame, any picture no server enlarges), so it shows whether it would stretch.
+ */
+internal data class AuraHomeHeroPhotoStep(val url: String, val picture: Int, val measures: Boolean)
+
+/**
+ * The requests of each of [pictures] (the artist's photo, then covers; repeated requests dropped), in order. With Data Saver or
+ * Lean mode, one per picture (the player cover's smaller sizes). Otherwise: a video's frame from its 1280×720 maxresdefault; the
+ * artist's Google photo as its original file ([auraHeroOriginal], also the sharpest), then at the hero's size ([resizePlayerCover], a channel
+ * avatar too, [auraHeroSizedAvatar]), in YouTube's own big avatar form ([auraHeroNativeAvatar]) and as it is. Pure.
+ */
+internal fun auraHomeHeroPhotoSteps(pictures: List<String>, dataSaver: Boolean, lean: Boolean, px: Int): List<AuraHomeHeroPhotoStep> {
+    val steps = ArrayList<AuraHomeHeroPhotoStep>()
+    val seen = HashSet<String>()
+    pictures.filter { it.isNotBlank() }.distinct().forEachIndexed { picture, source ->
+        val sized = if (dataSaver || lean) playerCoverUrl(source, dataSaver, lean, px.toFloat()) else source.resizePlayerCover(px)
+        val urls = if (dataSaver || lean) {
+            listOf(sized)
+        } else {
+            listOfNotNull(
+                auraHeroVideoFrame(source),
+                // Only the artist's photo is measured from its original; a cover is trusted at the hero's size (no big download).
+                if (picture == 0) source.auraHeroOriginal() else null,
+                sized.auraHeroSizedAvatar(px),
+                sized.auraHeroNativeAvatar(px),
+                sized,
+            )
+        }
+        for (url in urls) {
+            if (!seen.add(url)) continue
+            val google = url.contains("googleusercontent.com/") || url.contains("yt3.ggpht.com/")
+            // A video's maxresdefault is 1280×720 when it exists (its grey stand-in is caught apart): trusted, as a Google size is.
+            steps += AuraHomeHeroPhotoStep(url, picture, measures = url.endsWith("=s0") || (!google && !url.contains("maxresdefault")))
+        }
+    }
+    return steps
+}
+
+/** After [index] loaded too small: the first request of the next picture (another size of the same file is not sharper). Pure. */
+internal fun auraHomeHeroNextPicture(steps: List<AuraHomeHeroPhotoStep>, index: Int): Int? {
+    val picture = steps.getOrNull(index)?.picture ?: return null
+    return (index + 1 until steps.size).firstOrNull { steps[it].picture > picture }
+}
+
+/**
+ * Owner 2026-12-22: a Google picture (`lh3…`, `yt3…`) as its original file (`=s0`), which the server never enlarges: its size is
+ * the picture's own, and it is the sharpest there is. Anything else, null. Pure.
+ */
+internal fun String.auraHeroOriginal(): String? {
+    if (!contains("googleusercontent.com/") && !contains("yt3.ggpht.com/")) return null
+    val cut = lastIndexOf('=')
+    return (if (cut > indexOf(".com/")) substring(0, cut) else this) + "=s0"
+}
+
+/** A video's frame ([isVideoFrameCover]) as its 1280×720 maxresdefault, without the query; null for any other picture. Pure. */
+internal fun auraHeroVideoFrame(source: String): String? {
+    if (!isVideoFrameCover(source)) return null
+    val frame = source.substringBefore('?').replace(Regex("(default|mqdefault|hqdefault|sddefault|maxresdefault)\\.(jpg|webp)"), "maxresdefault.$2")
+    return frame.takeIf { it.contains("maxresdefault") }
+}
+
+/**
+ * Owner 2026-12-22: a channel's avatar (`yt3…`) in the form YouTube itself asks for its big ones (`=s900-c-k-c0x00ffffff-no-rj`
+ * on a channel page), at the hero's [px]; one with no size at all gets that form added. Anything else, unchanged. Pure.
+ */
+internal fun String.auraHeroNativeAvatar(px: Int): String {
+    if (!contains("yt3.ggpht.com/") && !contains("yt3.googleusercontent.com/")) return this
+    val cut = lastIndexOf('=')
+    if (cut < indexOf(".com/")) return "$this=s$px-c-k-c0x00ffffff-no-rj"
+    if (!Regex("""(s\d+|w\d+-h\d+)(-.*)?""").matches(substring(cut + 1))) return this
+    return substring(0, cut) + "=s$px-c-k-c0x00ffffff-no-rj"
 }
 
 /**

@@ -985,19 +985,22 @@ private fun AuraWrappedPortada(
                 .auraWrappedPortadaFootFade(),
         ) {
             if (top != null && photo != null) {
-                // The artists shelf's own request (same picture, same size): nothing more is fetched.
+                // Owner 2026-12-22 («la calidad de las portadas»): the photo fills the screen's width, so it is asked at the big
+                // headers' size (1200 px, a channel avatar too; Lean mode keeps its shelf's 512 px), not stretched across it; the
+                // photo as it is if that size does not load.
                 Box(
                     Modifier
                         .matchParentSize()
                         .background(AuraPalette.coverPlaceholder(top.id)),
                 ) {
+                    val lean = iad1tya.echo.music.utils.rememberLeanMode() || iad1tya.echo.music.utils.rememberPreference(iad1tya.echo.music.constants.DataSaverEnabledKey, false).value
                     AuraStableCoverImage(
-                        url = youtubeCoverOrFallback(top.id, photo),
+                        url = youtubeCoverOrFallback(top.id, if (lean) photo else photo.auraHeroSizedAvatar(1200)),
                         contentScale = ContentScale.Crop,
-                        decodeTo = 512,
+                        decodeTo = if (lean) 512 else 1200,
                         seed = top.id,
                         modifier = Modifier.fillMaxSize(),
-                        fallbackUrl = youtubeCoverOrFallback(top.id, null),
+                        fallbackUrl = if (lean) youtubeCoverOrFallback(top.id, null) else photo,
                     )
                 }
                 // Inicio's ground fade (AuraHomeHero): darker under the status bar, clear in the middle, the ground at the foot.
