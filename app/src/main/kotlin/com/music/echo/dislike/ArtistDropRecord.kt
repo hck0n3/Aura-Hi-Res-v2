@@ -45,7 +45,9 @@ data class ArtistDropRecord(
         val base = if (step == Step.SENDING) newer
         else newer.copy(songs = songs + newer.songs, albums = albums + newer.albums, followed = followed || newer.followed)
         val others = if (step == Step.SENDING) emptySet() else if (sameAccount) local else ids()
-        return base.copy(step = Step.TAKEN, owed = if (sameAccount) owed + unsent else emptySet(), local = others - newer.ids())
+        // The same account seen before its own id was loaded: keep the tag that has it.
+        val tag = if (sameAccount && account != null && newer.account?.substringAfter('|', "").isNullOrEmpty()) account else newer.account
+        return base.copy(step = Step.TAKEN, account = tag, owed = if (sameAccount) owed + unsent else emptySet(), local = others - newer.ids())
     }
 
     private fun ids(): Set<String> = songs.keys + albums.keys + (if (followed) setOf(FOLLOW) else emptySet())
@@ -75,6 +77,10 @@ data class ArtistDropRecord(
             val idB = b.substringAfter('|', "")
             return if (idA.isNotEmpty() && idB.isNotEmpty()) idA == idB else a.substringBefore('|') == b.substringBefore('|')
         }
+
+        /** Is everything stored of the account ([signIn], [accountId]) already in its [tag]? */
+        fun accountLoaded(tag: String?, signIn: Boolean, accountId: Boolean): Boolean =
+            !signIn || (tag != null && (!accountId || tag.substringAfter('|', "").isNotEmpty()))
 
         fun decodeAll(json: String?): Map<String, ArtistDropRecord> {
             if (json.isNullOrBlank()) return emptyMap()

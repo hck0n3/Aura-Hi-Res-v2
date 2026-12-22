@@ -396,7 +396,6 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
                 iad1tya.echo.music.dislike.ArtistDrop.resume(
                     iad1tya.echo.music.dislike.DislikeStoreEntryPoint.get(this@App),
                     MusicDatabaseEntryPoint.get(this@App),
-                    signedIn = !dataStore.data.first()[InnerTubeCookieKey].isNullOrBlank(),
                 )
             }
         }
