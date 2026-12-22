@@ -39,7 +39,8 @@ object MusicRequestRefine {
     // («Sin Bandera», «Un Verano Sin Ti», «Without Me»): with them only a style is taken out ([STYLE_ONLY_NEGATION]).
     private val NEGATION = setOf("sin", "quita", "quitale", "quitales", "quitame", "saca", "sacale", "excepto", "without")
     private val STYLE_ONLY_NEGATION = setOf("sin", "without")
-    private val AGAIN = setOf("otra tanda", "otras", "otra", "otra vez", "lo mismo", "mas de lo mismo", "mas", "more", "another")
+    // Not «otra» / «otra vez»: «Otra Vez» is a song.
+    private val AGAIN = setOf("otra tanda", "lo mismo", "mas de lo mismo", "mas", "more", "another batch", "more of the same")
     private val THIS_ARTIST = setOf(
         "este artista", "esta artista", "ese artista", "esa artista", "el", "ella", "ellos", "este", "esta", "este cantante",
         "esta cantante", "este grupo", "esta banda", "this artist",
@@ -54,7 +55,8 @@ object MusicRequestRefine {
     fun combine(previous: String?, typed: String, playingArtist: String?, oneArtist: Boolean = false): Refined? {
         val base = previous?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         val words = MusicRequestIntent.fold(typed).split(' ').filter { it.isNotEmpty() }.toMutableList()
-        while (words.size > 1 && words.first() in LEADS) words.removeAt(0)
+        var led = false
+        while (words.size > 1 && words.first() in LEADS) { words.removeAt(0); led = true }
         val r = words.joinToString(" ")
         if (r.isEmpty() || MusicRequestIntent.fold(typed) == MusicRequestIntent.fold(base)) return null
         if (r in AGAIN) return Refined(base)
@@ -71,7 +73,7 @@ object MusicRequestRefine {
                 return mood(base, DOWN_WORD, oneArtist)
             more && one in OLD -> return Refined(with(without(base, OLD + NEW), OLD_WORD))
             more && one in NEW -> return Refined(with(without(base, OLD + NEW), NEW_WORD))
-            more && one in BEST || r == "solo exitos" || r == "exitos" -> return Refined(with(base, BEST_WORD))
+            more && one in BEST || r == "solo exitos" -> return Refined(with(base, BEST_WORD))
             LIKE_THIS.matches(r) -> return playingArtist?.takeIf { it.isNotBlank() }?.let { Refined("parecida a $it") }
             more && words.getOrNull(1) in setOf("de", "by") -> {
                 val target = words.drop(2).joinToString(" ")
@@ -83,7 +85,8 @@ object MusicRequestRefine {
                 val original = afterLead(typed, setOf("mas", "more"), setOf("de", "by"))
                 return original.takeIf { target.isNotEmpty() && target !in setOf("lo mismo") && it.isNotBlank() }?.let { Refined(it) }
             }
-            YEARS.containsMatchIn(r) -> return Refined(with(base, r.removePrefix("solo ")))
+            // «de los 80», «solo del 2000», «que sean de los 90»; bare «años 80» or «del 2000» is a request of its own.
+            (led || r.startsWith("solo ") || r.startsWith("de los ") || r.startsWith("de la decada")) && YEARS.containsMatchIn(r) -> return Refined(with(base, r.removePrefix("solo ")))
         }
         // «solo en español», «en inglés», «que sean en portugués».
         val language = words.filter { it != "solo" && it != "en" && it != "in" && it != "only" }.singleOrNull()?.let { LANGUAGES[it] }
@@ -121,7 +124,8 @@ object MusicRequestRefine {
         val parts = typed.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.toMutableList()
         while (parts.size > 1 && MusicRequestIntent.fold(parts.first()) in LEADS) parts.removeAt(0)
         if (parts.isNotEmpty() && MusicRequestIntent.fold(parts.first()) in verbs) parts.removeAt(0)
-        while (parts.isNotEmpty() && MusicRequestIntent.fold(parts.first()) in joiners) parts.removeAt(0)
+        // One joiner only: «Más de De La Ghetto», «nada de Los Bukis» keep their names.
+        if (parts.size > 1 && MusicRequestIntent.fold(parts.first()) in joiners) parts.removeAt(0)
         return parts.joinToString(" ").trim(' ', ',', '.')
     }
 
@@ -155,6 +159,14 @@ object MusicRequestRefine {
         return kept.joinToString(" ").trim(' ', ',').ifEmpty { base }
     }
 
-    private fun with(base: String, addition: String): String =
-        if (MusicRequestIntent.fold(" $base ").contains(" ${MusicRequestIntent.fold(addition)} ")) base else "$base $addition"
+    /**
+     * [base] with [addition]. After an exclusion the reader takes the next words as part of what is excluded («merengue, sin Juan
+     * Luis Guerra nuevas» excludes «juan luis guerra nuevas» and loses the era), and a comma ends it: «…, sin Juan Luis Guerra, nuevas».
+     */
+    private fun with(base: String, addition: String): String {
+        if (" ${MusicRequestIntent.fold(base)} ".contains(" ${MusicRequestIntent.fold(addition)} ")) return base
+        val intent = MusicRequestIntent.parse(base)
+        val excludes = intent.excludedStyles.isNotEmpty() || intent.excludedTerms.isNotEmpty()
+        return if (excludes) "$base, $addition" else "$base $addition"
+    }
 }

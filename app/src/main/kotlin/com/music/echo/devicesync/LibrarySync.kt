@@ -227,7 +227,7 @@ class LibrarySync(
         }
         convertJournalLocked()
         val ledger = ledger()
-        val removedPlays = adapter.removedPlays() // before the read: what it lists is already gone from it (row 2093)
+        val removedPlays = adapter.removedPlays() // before the read: what it lists is already gone from it (row 2103)
         val current = adapter.readLocal(LibrarySyncCore.PlaylistIds.of(ledger)) { key -> ledger.containsKey(key) }
         // Row 900: a song's FIRST position is given once the room has been heard (the diff after catching up), never offline: two
         // devices that numbered the same list on their own could mix their orders.
@@ -526,7 +526,7 @@ class LibrarySync(
             ledger.values.filter { LibrarySyncCore.isHeld(it) }.groupingBy { it.key.substringBefore(':') }.eachCount()
     }
 
-    /** Row 2093: what the devices agree is gone, for this device's own YouTube pulls ([RemovedOnDevices]). */
+    /** Row 2103: what the devices agree is gone, for this device's own YouTube pulls ([RemovedOnDevices]). */
     private fun publishRemovedLocked() {
         if (stopped) return
         val ledger = ledgerMap ?: return
@@ -616,7 +616,7 @@ class LibrarySync(
         }
         convertJournalLocked()
         val ledger = ledger()
-        val removedPlays = adapter.removedPlays() // before the read: what it lists is already gone from it (row 2093)
+        val removedPlays = adapter.removedPlays() // before the read: what it lists is already gone from it (row 2103)
         val current = adapter.readLocal(LibrarySyncCore.PlaylistIds.of(ledger)) { key -> ledger.containsKey(key) }
         val released = ledger.values.filter {
             it.parked && (if (LibrarySyncCore.isHeld(it)) it.key !in current else current[it.key] == it.value)
@@ -688,7 +688,7 @@ interface LibraryBackend {
     suspend fun readLocal(playlists: LibrarySyncCore.PlaylistIds, songMetaKnown: (String) -> Boolean): Map<String, String>
     suspend fun apply(plan: LibrarySyncCore.Plan): ApplyResult
 
-    /** Row 2093: the listens deleted here and not told yet ([RemovedPlays]), and the word that they are in the ledger now. */
+    /** Row 2103: the listens deleted here and not told yet ([RemovedPlays]), and the word that they are in the ledger now. */
     fun removedPlays(): List<String> = emptyList()
     fun forgetRemovedPlays(lines: List<String>) = Unit
 }

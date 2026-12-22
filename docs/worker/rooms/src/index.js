@@ -152,7 +152,7 @@ export class Room {
   publicUsers() {
     return Object.entries(this.room.users).map(([id, u]) => ({ userId: id, username: u.name, isHost: id === this.room.hostId, isConnected: !!u.connected }));
   }
-  /** One alarm, several deadlines: always the nearest, so a host's grace never pushes back a barrier about to end (row 2090). */
+  /** One alarm, several deadlines: always the nearest, so a host's grace never pushes back a barrier about to end (row 2100). */
   async armAlarm(now = Date.now()) {
     const r = this.room;
     const nexts = [r.buffering && r.buffering.until, r.hostGraceAt, r.dieAt].filter((x) => x && x > now);

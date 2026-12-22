@@ -570,7 +570,7 @@ class ListenTogetherPlaybackBridge @javax.inject.Inject constructor(
                         // Row 616: when the room moved to a track this device ALREADY has loaded further down its own list (the host
                         // pressed next, or the song ended), jump to it in place: ExoPlayer has been pre-buffering it, so it starts at
                         // once instead of being torn down and resolved again (1-3 s later than the host, then a visible catch-up jump).
-                        // Row 2091: and when it is already ON the room's song, only the songs around it are edited: loading the list again
+                        // Row 2101: and when it is already ON the room's song, only the songs around it are edited: loading the list again
                         // cut the music of every guest each time the host's queue changed.
                         val reused = ((hold == null || sameTrack) && remoteOnMain { refreshAroundCurrent(service, track) }) ||
                             !sameTrack && remoteOnMain { advanceInPlace(service, track, queueIds, startAt, playing && !pausedLocally && hold == null) }
@@ -1024,7 +1024,7 @@ class ListenTogetherPlaybackBridge @javax.inject.Inject constructor(
     }
 
     /**
-     * Row 2091: gives the guest the room's list without touching the song it is playing. Returns false (and touches nothing) when the
+     * Row 2101: gives the guest the room's list without touching the song it is playing. Returns false (and touches nothing) when the
      * player is not on [info] or has nothing prepared, and the caller loads the room's queue. Main thread only.
      */
     private fun refreshAroundCurrent(
@@ -1367,7 +1367,7 @@ class ListenTogetherPlaybackBridge @javax.inject.Inject constructor(
     }
 
     /**
-     * Row 2091: an approved suggestion joins the host's REAL queue. The server only adds it to the room's copy, which the host's next
+     * Row 2101: an approved suggestion joins the host's REAL queue. The server only adds it to the room's copy, which the host's next
      * publish replaces, so approving one played nothing. [publishQueueAsHost] tells the room.
      */
     private suspend fun queueApprovedSuggestions() {
@@ -1693,7 +1693,7 @@ internal fun hostQueueOrder(
     return before.drop(earlierCopy + 1) + cursor + after
 }
 
-/** Row 2091: how many of the songs a guest [have]s after the playing one already agree with the room's ([want]), from the first on. */
+/** Row 2101: how many of the songs a guest [have]s after the playing one already agree with the room's ([want]), from the first on. */
 internal fun upcomingToKeep(have: List<String>, want: List<String>): Int = have.zip(want).takeWhile { (mine, room) -> mine == room }.size
 
 /**

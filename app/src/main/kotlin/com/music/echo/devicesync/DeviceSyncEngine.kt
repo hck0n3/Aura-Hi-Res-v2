@@ -214,7 +214,7 @@ class DeviceSyncEngine(private val service: MusicService) : DeviceSyncHub.Contro
         scope.cancel()
     }
 
-    /** Row 2092: the player is going away while the room thinks it plays: without this the other devices kept showing it for 70 s. */
+    /** Row 2102: the player is going away while the room thinks it plays: without this the other devices kept showing it for 70 s. */
     private fun sayStopped() {
         val state = lastPublishedState?.takeIf { lastPublishedPlaying } ?: return
         val position = lastPublishedPosition + (System.currentTimeMillis() - lastPublishedAt).coerceAtLeast(0L)
@@ -555,7 +555,7 @@ class DeviceSyncEngine(private val service: MusicService) : DeviceSyncHub.Contro
     ).toMediaItem()
 
     /**
-     * Row 2092: the queue seen here follows what the other device will play next. It was loaded once, so a song added or moved there
+     * Row 2102: the queue seen here follows what the other device will play next. It was loaded once, so a song added or moved there
      * (from here too) and what its smart queue brought never showed up, and tapping a stale row did nothing. Main thread only.
      */
     private fun followQueue(p: Player, state: NowState) {
@@ -651,7 +651,7 @@ class DeviceSyncEngine(private val service: MusicService) : DeviceSyncHub.Contro
                 runCatching { publishNow(force = true) }
             }
         }
-        // Row 2092: the room owns this player. Obeying moved the music for a moment and the room moved it back; the report above tells the
+        // Row 2102: the room owns this player. Obeying moved the music for a moment and the room moved it back; the report above tells the
         // controller where it really is. Play and pause stay: a guest may pause and come back.
         if (cmd in ROOM_OWNED_COMMANDS && runCatching { service.listenTogetherManager.shouldBlockPlaybackChanges() }.getOrDefault(false)) {
             Timber.tag(TAG).i("DEVICE_SYNC command %s ignored: guest of a Listen Together room", cmd)
@@ -1109,7 +1109,7 @@ class DeviceSyncEngine(private val service: MusicService) : DeviceSyncHub.Contro
         if (mirrorHeld) return
         if (!everPlayed && !force) return
         val currentId = ((state["items"] as? JsonArray)?.getOrNull(state.int("index") ?: 0) as? JsonObject)?.str("id").orEmpty()
-        // Row 2092: the songs, the shuffle and the volume too: a change of those alone reached the others up to 20 s late.
+        // Row 2102: the songs, the shuffle and the volume too: a change of those alone reached the others up to 20 s late.
         val signature = "$currentId|$playing|${state["shuf"]}|${state["vol"]}|${(state["items"] as? JsonArray)?.map { (it as? JsonObject)?.str("id") }.hashCode()}"
         val now = System.currentTimeMillis()
         val position = state.long("positionMs") ?: 0L
@@ -1249,7 +1249,7 @@ class DeviceSyncEngine(private val service: MusicService) : DeviceSyncHub.Contro
         const val LOCAL_PAUSE_GRACE_MS = 10 * 60_000L
         const val WINDOW_BEHIND = 5
         const val WINDOW_AHEAD = 60
-        /** Row 2092: a queue handed over travels whole up to here (60 songs cut long lists short), within the room's 128 K per message. */
+        /** Row 2102: a queue handed over travels whole up to here (60 songs cut long lists short), within the room's 128 K per message. */
         const val TAKE_AHEAD = 1_000
         const val TAKE_ITEMS_CHARS = 100_000
         /** The room keeps a report of 24 K at most; the rest of it is well under 2 K. */

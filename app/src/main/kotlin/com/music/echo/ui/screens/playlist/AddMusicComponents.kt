@@ -32,6 +32,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -146,7 +150,7 @@ fun SuggestedSongsSection(
             AuraDrawableIconButton(
                 painterId = R.drawable.refresh,
                 contentDescription = stringResource(R.string.refresh),
-                onClick = { ActionLog.tap(ActionId.ADDMUSIC_SUGGESTIONS_REFRESH); viewModel.refreshSuggestions() },
+                onClick = { ActionLog.tap(ActionId.ADDMUSIC_SUGGESTIONS_REFRESH); previewController.stop(); viewModel.refreshSuggestions() },
                 tint = AuraPalette.OnGroundMuted,
             )
         }
@@ -162,11 +166,19 @@ fun SuggestedSongsSection(
         suggestions.forEachIndexed { index, song ->
             val isPreviewing = previewController.currentPreviewId == song.id
             val added = song.id in addedIds
+            // The section is one item of the page's list: a row counts as seen once half of it is on screen (row 2080).
+            var seen by remember(song.id) { mutableStateOf(false) }
+            val seenModifier = if (seen) Modifier else Modifier.onGloballyPositioned { row ->
+                if (!seen && row.size.height > 0 && row.boundsInWindow().height >= row.size.height / 2f) {
+                    seen = true
+                    viewModel.onSuggestionsSeen(listOf(song.id))
+                }
+            }
             AuraAppleListRowFrame(
                 showDivider = index < suggestions.lastIndex,
                 dividerInset = AuraAppleCoverDividerInset,
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = seenModifier) {
                     Box(modifier = Modifier.weight(1f)) {
                         AuraSongRow(
                             title = song.song.title,

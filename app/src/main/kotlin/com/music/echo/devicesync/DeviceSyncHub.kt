@@ -75,7 +75,7 @@ object DeviceSyncHub {
     var libraryOwnedByDevices: Boolean = false
 
     /**
-     * Row 2093: what the user removed on one of the devices. A removal that arrives here is not sent to THIS device's YouTube account
+     * Row 2103: what the user removed on one of the devices. A removal that arrives here is not sent to THIS device's YouTube account
      * (row 835), so that account may still have it: its pull, which runs before the room answers, must not bring it back.
      */
     @Volatile

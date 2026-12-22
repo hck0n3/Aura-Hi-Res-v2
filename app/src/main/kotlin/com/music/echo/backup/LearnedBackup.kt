@@ -52,6 +52,7 @@ object LearnedBackup {
         "persistent_no_repeat.data", // MusicService — the 90-day no-repeat memory
         "same_song_twins.txt",       // SameSongTwinMemory
         "soft_like_log.tsv",         // SoftLikeLog (row 1675)
+        "suggestion_memory.tsv",     // SuggestionMemory — the suggestions turned down or already shown per list (row 2080)
         "sound_embeddings.bin",      // SoundStore — what the audio models learned of each song (row 1691)
         "sound_taste_log.tsv",       // SoundStore — the songs his sound taste learned from (row 1691)
         "dj_track_facts.tsv",        // DjTrackFactsStore — each song's measured tempo, beats, intro and ending (rows 1470/1474)

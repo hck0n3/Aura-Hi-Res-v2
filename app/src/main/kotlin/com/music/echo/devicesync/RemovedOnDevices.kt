@@ -5,7 +5,7 @@ import iad1tya.echo.music.devicesync.LibrarySyncCore.OFF
 import iad1tya.echo.music.devicesync.LibrarySyncCore.Reg
 
 /**
- * Row 2093 — the likes, saved albums, playlists and playlist songs the ledger says are gone: removed by the user on one of the paired
+ * Row 2103 — the likes, saved albums, playlists and playlist songs the ledger says are gone: removed by the user on one of the paired
  * devices and not added again since (adding it again in Aura makes the register «here» and it leaves this set). Immutable: the YouTube
  * pulls read it from any thread. A removal the brake holds is not in it: the user has not decided about it yet.
  */

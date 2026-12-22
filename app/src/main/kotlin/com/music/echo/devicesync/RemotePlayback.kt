@@ -85,7 +85,7 @@ object RemotePlayback {
     private const val VOLUME_SEND_EVERY_MS = 120L
 
     /**
-     * Row 2092: what was asked of the other device and its report cannot show yet (it answers about a second later). Until then every
+     * Row 2102: what was asked of the other device and its report cannot show yet (it answers about a second later). Until then every
      * recalculation put the bar, the play button and the shuffle switch back to the old report, and they jumped twice.
      */
     private class Asked(val deviceId: String, val reportAtMs: Long, val atMs: Long, val playing: Boolean?, val positionMs: Long?, val shuffle: Boolean?)
