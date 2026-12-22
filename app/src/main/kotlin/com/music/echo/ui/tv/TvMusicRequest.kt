@@ -428,7 +428,7 @@ private fun TvMusicRequestContent(
                     ).forEach { (option, label) ->
                         TvChip(text = stringResource(label), selected = mode == option, onClick = {
                             if (!iad1tya.echo.music.ui.newui.musicRequestChipFixed(last, working, prompt)) mode = option
-                            if (working) refocusAfter = true
+                            refocusAfter = true
                             iad1tya.echo.music.ui.newui.musicRequestRefocus(last, working, option, prompt)
                                 ?.let { typed -> onRequest(typed, provider, apiKey, baseUrl, model, option) }
                         })
