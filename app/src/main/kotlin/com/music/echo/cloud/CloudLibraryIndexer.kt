@@ -281,6 +281,8 @@ class CloudLibraryIndexer @Inject constructor(
                 val read = coroutineScope {
                     batch.map { record ->
                         async(readers) {
+                            // The player first: a cloud song being opened goes ahead of the reads (same cloud, same limits).
+                            CloudStreams.awaitPlayerOpened()
                             readOne(record, serves.getValue(record.remote), folderArt[record.remote].orEmpty(), artLocks)
                         }
                     }.awaitAll()

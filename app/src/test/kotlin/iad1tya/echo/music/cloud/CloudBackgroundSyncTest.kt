@@ -53,4 +53,15 @@ class CloudBackgroundSyncTest {
         assertTrue("still Wi-Fi only", auto.contains("if (metered != false) return"))
     }
 
+    @Test
+    fun `the player opens a cloud song ahead of the index reads`() {
+        val indexer = main("cloud/CloudLibraryIndexer.kt")
+        assertTrue(indexer.contains("CloudStreams.awaitPlayerOpened()\n                            readOne("))
+        val playback = main("cloud/CloudPlayback.kt")
+        assertTrue(playback.contains("CloudStreams.whilePlayerOpens { runBlocking(Dispatchers.IO) { CloudStreams.target(context, songId) } }"))
+        assertTrue(playback.contains("CloudStreams.whilePlayerOpens { target.open(dataSpec) }"))
+        val streams = main("cloud/CloudStreams.kt")
+        assertTrue("the count always comes back", streams.contains("} finally {\n            playerOpening.update { it - 1 }"))
+        assertTrue("no polling", streams.contains("playerOpening.first { it == 0 }"))
+    }
 }
