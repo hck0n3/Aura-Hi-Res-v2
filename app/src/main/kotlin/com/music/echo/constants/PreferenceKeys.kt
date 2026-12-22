@@ -71,6 +71,9 @@ val OnboardingGenresKey = stringPreferencesKey("onboardingGenres")
 // "No me gusta": disliked song/artist/album/playlist ids (JSON {songs:[],artists:[],albums:[],playlists:[]}).
 // Filtered out of recommendations and skipped during playback so the algorithm stops surfacing them.
 val DislikedItemsKey = stringPreferencesKey("dislikedItems")
+
+/** Row 2010: what «No recomendar» took from each hidden artist, for its undo (dislike/ArtistDropRecord.kt). */
+val ArtistDropRecordsKey = stringPreferencesKey("artistDropRecords")
 // Row 1219: «Conocidas · Equilibrado · Descubrir» of the smart queue (SmartQueueFocus name). Missing = Equilibrado = before.
 val SmartQueueFocusKey = stringPreferencesKey("smartQueueFocus")
 // Scheduled Spotify playlist sync: how often to re-import (days; 0 = off) and which source ids (CSV).

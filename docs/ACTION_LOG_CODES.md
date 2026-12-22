@@ -209,6 +209,7 @@ los nuevos se añaden. Fuente: `app/src/main/kotlin/com/music/echo/utils/ActionI
 | `UI.ART.SUBSCRIBE` | Página de artista: Suscribirse / Suscrito |
 | `UI.ART.NO_RECOMMEND` | Página de artista: No recomendar (abre el aviso) |
 | `UI.ART.NO_RECOMMEND_OK` | Página de artista: No recomendar ▸ Aceptar |
+| `UI.ART.NO_RECOMMEND_UNDO` | Página de artista: deshacer No recomendar |
 
 ## Menú de artista (biblioteca)
 

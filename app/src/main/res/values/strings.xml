@@ -180,6 +180,7 @@
     <string name="do_not_recommend_active">Not recommended</string>
     <string name="do_not_recommend_artist_active_desc">On: not recommended or played. Tap to undo</string>
     <string name="do_not_recommend_undone">Will be recommended again</string>
+    <string name="do_not_recommend_artist_done">Hidden from your recommendations. Tap the same button to undo it</string>
     <string name="do_not_recommend_artist_blocked">Can\'t play: this artist is in «Do not recommend». Turn it off on their page to listen.</string>
     <string name="dislike_choice_title">What do you want to do?</string>
     <string name="dislike_choice_song_desc">Skips this song, takes it out of your likes and never plays it again. The artist is still recommended to you.</string>

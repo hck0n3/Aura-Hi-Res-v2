@@ -1429,8 +1429,9 @@ private fun AuraPlayerShape(
                         ActionLog.tap(ActionId.PLR_DO_NOT_RECOMMEND_CONFIRM)
                         pendingDrop = null
                         context.applicationScope.launch {
-                            iad1tya.echo.music.dislike.DislikeStoreEntryPoint.get(context).dislikeArtist(drop.artistId)
-                            iad1tya.echo.music.dislike.ArtistDrop.apply(database, drop.artistId, drop.artistName)
+                            val store = iad1tya.echo.music.dislike.DislikeStoreEntryPoint.get(context)
+                            store.dislikeArtist(drop.artistId)
+                            iad1tya.echo.music.dislike.ArtistDrop.apply(database, drop.artistId, drop.artistName) { store }
                         }
                     },
                 ) {

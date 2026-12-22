@@ -213,18 +213,18 @@ object AccountPush {
         scope.launch { runCatching { drive(key, force = true) } }
     }
 
-    /** How many actions [sendInOrder] should be given at a time: one [flush]'s worth. */
+    /** How many actions [queueInOrder] should be given at a time: one [flush]'s worth. */
     const val BULK_CHUNK = MAX_PER_FLUSH
 
     /**
      * Owner 2026-12-08 («No recomendar» in Novedades, dislike/ArtistDrop.kt): the actions of ONE tap that touch many songs or
-     * albums. Recorded like [submit], then sent one after another with the [flush] spacing, never as a burst. True when every
-     * one reached the account or had nothing to send (signed out, not a YouTube id); false leaves the rest pending, retried
-     * like any [submit].
+     * albums. Recorded like [submit]; [sendQueued] then sends them. Empty when there is nothing to send (signed out, not a
+     * YouTube id). Two steps (row 2010): the caller records under its own lock, so an undo tapped meanwhile is always recorded
+     * after what it undoes and wins.
      */
-    suspend fun sendInOrder(items: List<Pair<AccountPushPolicy.Op, String>>): Boolean {
-        if (appContext == null || !isSignedIn()) return true
-        val keys = synchronized(lock) {
+    fun queueInOrder(items: List<Pair<AccountPushPolicy.Op, String>>): List<String> {
+        if (appContext == null || !isSignedIn()) return emptyList()
+        return synchronized(lock) {
             ensureLoaded()
             adoptAccount()
             val now = System.currentTimeMillis()
@@ -238,6 +238,13 @@ object AccountPush {
                 persist()
             }
         }
+    }
+
+    /**
+     * Sends what [queueInOrder] recorded, one after another with the [flush] spacing, never as a burst. True when every one
+     * reached the account; false leaves the rest pending, retried like any [submit].
+     */
+    suspend fun sendQueued(keys: List<String>): Boolean {
         for (k in keys) {
             drive(k, force = true)
             delay(FLUSH_SPACING_MS)
@@ -350,6 +357,12 @@ object AccountPush {
     fun hasPending(): Boolean = synchronized(lock) {
         ensureLoaded()
         entries.values.any { it.confirmedAt == 0L }
+    }
+
+    /** An action that already failed is waiting for its retry (so [AccountPushWorker] is scheduled). */
+    fun hasFailedPending(): Boolean = synchronized(lock) {
+        ensureLoaded()
+        entries.values.any { it.confirmedAt == 0L && it.attempts > 0 }
     }
 
     fun hasPendingArtistPass(): Boolean = synchronized(lock) {
@@ -630,6 +643,14 @@ class AccountPushWorker(
             if (!AccountPush.isSignedIn()) return@withContext Result.success()
             AccountPush.flush(force = true)
             if (AccountPush.hasPendingArtistPass()) AccountPush.runArtistPass(applicationContext)
+            // Row 2010: the rest of an undone «No recomendar» that this queue was holding back.
+            if (!AccountPush.hasPending()) {
+                iad1tya.echo.music.dislike.ArtistDrop.resume(
+                    iad1tya.echo.music.dislike.DislikeStoreEntryPoint.get(applicationContext),
+                    iad1tya.echo.music.db.MusicDatabaseEntryPoint.get(applicationContext),
+                    signedIn = true,
+                )
+            }
             if (AccountPush.hasPending()) Result.retry() else Result.success()
         } catch (e: CancellationException) {
             throw e

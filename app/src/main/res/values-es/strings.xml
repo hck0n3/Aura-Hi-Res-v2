@@ -141,6 +141,7 @@
     <string name="do_not_recommend_active">No recomendado</string>
     <string name="do_not_recommend_artist_active_desc">Activo: no se recomienda ni se reproduce. Toca para deshacerlo</string>
     <string name="do_not_recommend_undone">Se volverá a recomendar</string>
+    <string name="do_not_recommend_artist_done">Ya no se recomendará. Toca el mismo botón para deshacerlo</string>
     <string name="do_not_recommend_artist_blocked">No se puede reproducir: el artista está en «No recomendar». Quítalo en su página para escucharlo.</string>
     <string name="dislike_choice_title">¿Qué quieres hacer?</string>
     <string name="dislike_choice_song_desc">Salta esta canción, la quita de tus Me gusta y no vuelve a sonar. El artista se te sigue recomendando.</string>

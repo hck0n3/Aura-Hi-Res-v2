@@ -2386,6 +2386,7 @@ viven dentro de `LibraryScreen` y se cambian con los chips de filtro.
 >   ajustes que los muestran u ocultan; solo las que tiene el artista. Ya no se repiten en «Acerca de».
 > - **Botones**: Radio · Aleatorio · Suscribirme/Suscrito, con su nombre (antes Suscrito · Radio · Aleatorio). Las mismas
 > - **Fila 1608 (dueño 2026-12-17):** tras Suscribirme, un botón redondo **«No recomendar»** (círculo prohibido; solo artistas de YouTube y fuera de una sala como invitado): avisa antes y luego oculta al artista para siempre, quita sus me gusta y álbumes guardados y la suscripción en Aura y en la cuenta. Con letra grande va en su propia fila, con su nombre.
+> - **Fila 2010 (dueño 2026-12-22):** con el artista ya en «No recomendar», ese mismo botón sale encendido (con letra grande dice «No recomendado») y al tocarlo se deshace sin preguntar: se vuelve a recomendar y vuelven los me gusta, los álbumes guardados y el seguimiento que quitó. Lo mismo al deshacerlo desde el menú del artista, el panel de búsqueda y Ajustes ▸ Ocultos.
 >   acciones; el invitado de «Escuchar juntos» sigue sin Radio ni Aleatorio. En la página local: Reproducir · Aleatorio ·
 >   Suscribirme.
 > - **«Canciones populares»** y **«Tu biblioteca»**: cada fila lleva delante su número grande; siguen en páginas de cuatro que

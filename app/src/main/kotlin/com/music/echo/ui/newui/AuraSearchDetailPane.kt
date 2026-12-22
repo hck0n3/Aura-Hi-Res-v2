@@ -1168,9 +1168,9 @@ private fun PaneYtArtist(env: PaneEnv, pick: AuraSearchPick, item: ArtistItem, l
             active = notRecommended,
         ) {
             val wasOn = notRecommended
-            env.scope.launch {
+            env.context.applicationScope.launch {
                 val store = iad1tya.echo.music.dislike.DislikeStoreEntryPoint.get(env.context)
-                if (wasOn) store.undislikeArtist(artist.id) else store.dislikeArtist(artist.id)
+                if (wasOn) iad1tya.echo.music.dislike.ArtistDrop.undo(store, env.database, artist.id) else store.dislikeArtist(artist.id)
             }
             Toast.makeText(env.context, if (wasOn) undoneText else dislikeDone, Toast.LENGTH_SHORT).show()
         },
