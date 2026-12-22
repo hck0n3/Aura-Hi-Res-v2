@@ -2087,7 +2087,7 @@ private fun NovedadesPortadaFeatured(
             AuraStableCoverImage(
                 url = album.thumbnail,
                 contentScale = ContentScale.Crop,
-                decodeTo = if (lean) 512 else 720,
+                decodeTo = if (lean) 512 else 1200,
                 seed = album.id,
                 // Review of row 1131: on the deep ground (darker further down) the photo's foot dissolves into it, as Inicio B's.
                 modifier = Modifier.matchParentSize().then(if (AuraPalette.FlatGround) Modifier.auraHeroDissolve(AURA_HERO_FOOT_DISSOLVE) else Modifier),
