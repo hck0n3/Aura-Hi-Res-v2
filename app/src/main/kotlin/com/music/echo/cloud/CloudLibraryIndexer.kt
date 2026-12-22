@@ -108,8 +108,10 @@ class CloudLibraryIndexer @Inject constructor(
         // automatic one (it never deletes a song), at most [MAX_RESUMES] times in a row.
         val resumes = CloudIndexKeepAlive.resumes(context)
         if (resumes != null && resumes >= MAX_RESUMES) CloudIndexKeepAlive.clear(context)
-        val resume = resumes != null && resumes < MAX_RESUMES && CloudIndexKeepAlive.appOnScreen()
+        val resume = resumes != null && resumes < MAX_RESUMES
         if (!resume && !CloudIndexPolicy.isStale(state.lastIndexAtMs, System.currentTimeMillis())) return
+        // Not in a process Android started in the background for a job: it waits for the user to open the app.
+        if (resume) CloudIndexKeepAlive.awaitAppOnScreen(context)
         if (RcloneBinary.path(context) == null || !context.isInternetConnected()) return
         val metered = runCatching { context.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered }.getOrNull()
         if (metered != false) return

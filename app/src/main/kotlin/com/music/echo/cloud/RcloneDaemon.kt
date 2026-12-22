@@ -192,8 +192,8 @@ object RcloneDaemon {
                 if (waitHealthy(client, process)) {
                     watchExit(context, process, pid)
                     Timber.tag(TAG).i("cloud: rclone daemon started")
-                    started = true
                     generation++
+                    started = true
                     return Running(process, pid, client, output)
                 }
                 // Row 1166: -1 = still running but it never answered core/version; otherwise its exit code.

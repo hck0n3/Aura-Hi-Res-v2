@@ -1,12 +1,15 @@
 package iad1tya.echo.music.cloud
 
+import android.app.Activity
 import android.app.ActivityManager
+import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.Bundle
 import androidx.core.app.NotificationCompat
 import androidx.core.content.getSystemService
 import androidx.work.CoroutineWorker
@@ -23,6 +26,7 @@ import dagger.hilt.components.SingletonComponent
 import iad1tya.echo.music.R
 import iad1tya.echo.music.utils.YtmSyncWorker
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.coroutineScope
@@ -30,6 +34,8 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 import timber.log.Timber
 
 /**
@@ -88,8 +94,38 @@ object CloudIndexKeepAlive {
         runCatching { markFile(context).takeIf(File::isFile)?.readText()?.trim() }.getOrNull()
             ?.let { it.toIntOrNull() ?: 0 }
 
-    /** The user has the app open (not a process Android started in the background for a job). */
-    fun appOnScreen(): Boolean = runCatching {
+    /**
+     * Returns once the user has the app open: at once when an activity of it is on screen, otherwise when one starts (a
+     * system callback, no polling). A process Android started in the background for a job just waits here.
+     */
+    suspend fun awaitAppOnScreen(context: Context) {
+        val app = context.applicationContext as? Application ?: return
+        suspendCancellableCoroutine { cont ->
+            val once = AtomicBoolean(false)
+            val callbacks = object : Application.ActivityLifecycleCallbacks {
+                override fun onActivityStarted(activity: Activity) {
+                    app.unregisterActivityLifecycleCallbacks(this)
+                    if (once.compareAndSet(false, true)) cont.resume(Unit)
+                }
+
+                override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+                override fun onActivityResumed(activity: Activity) = Unit
+                override fun onActivityPaused(activity: Activity) = Unit
+                override fun onActivityStopped(activity: Activity) = Unit
+                override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+                override fun onActivityDestroyed(activity: Activity) = Unit
+            }
+            // Registered first, then looked: an activity started in between is not missed.
+            app.registerActivityLifecycleCallbacks(callbacks)
+            cont.invokeOnCancellation { app.unregisterActivityLifecycleCallbacks(callbacks) }
+            if (onScreen()) {
+                app.unregisterActivityLifecycleCallbacks(callbacks)
+                if (once.compareAndSet(false, true)) cont.resume(Unit)
+            }
+        }
+    }
+
+    private fun onScreen(): Boolean = runCatching {
         val state = ActivityManager.RunningAppProcessInfo()
         ActivityManager.getMyMemoryState(state)
         state.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND

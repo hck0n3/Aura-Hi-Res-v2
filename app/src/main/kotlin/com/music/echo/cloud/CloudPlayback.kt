@@ -157,10 +157,12 @@ class CloudRoutingDataSource(private val default: DataSource, private val cloud:
         // The index's cloud requests wait from here to the song's first bytes (or its close): the player goes first.
         CloudStreams.beginPlayerOpen()
         opening = true
+        val startedAt = System.currentTimeMillis()
         return try {
             target.open(dataSpec)
         } catch (e: Throwable) {
             opened()
+            CloudPlayLog.openFailed(e, System.currentTimeMillis() - startedAt)
             throw e
         }
     }
