@@ -68,6 +68,13 @@ class HandQueueWiringTest {
     }
 
     @Test
+    fun `a batch behind his songs is spaced from the last of them`() {
+        val snapshot = body("internal fun liveQueueSnapshot(")
+        assertTrue(snapshot.contains("val seam = (listOf(anchor - 1, anchor) + kept).takeLast(2)"))
+        assertTrue(snapshot.contains("val tailArtists = seam.") && snapshot.contains("val tailId = seam.last()"))
+    }
+
+    @Test
     fun `both ways of changing song feed it, and it is saved with the queue`() {
         assertEquals(1, service.split("        handQueueSongStarted()").size - 1)
         assertTrue(crossfade.indexOf("handQueueSongStarted()") in 0 until crossfade.indexOf("applyShuffleOrder(player.currentMediaItemIndex"))
@@ -86,7 +93,8 @@ class HandQueueWiringTest {
         assertTrue(keep.contains("if (current !in queueAddedIds || !autoLoadMoreHint || !player.playWhenReady || radioSeedInFlight || offlineQueueModeNow()) return"))
         assertTrue(keep.contains("startRadioSeamlessly(earlyPrime = true, reserve = true)"))
         val stop = engine.indexOf("if (!appended && onlyReserve()) return@launch")
-        for (step in listOf("exactStyle.styleHoldSpent = true", "relaxLevel = 2\n", "appended = tryYouTubeAutoplay(level = 2)\n", "emptySeedMemory = EmptySeedMemory(")) {
+        assertTrue("the list's memory stays at every level", engine.contains("if (originContextId != null && (relaxLevel < 1 || onlyReserve())) {"))
+        for (step in listOf("            relaxLevel = 1\n", "exactStyle.styleHoldSpent = true", "relaxLevel = 2\n", "appended = tryYouTubeAutoplay(level = 2)\n", "emptySeedMemory = EmptySeedMemory(")) {
             assertTrue("$step needs the end of the queue", stop in 0 until engine.indexOf(step))
         }
         assertTrue(engine.contains("onlyReserve() && (isCrossfading || secondaryPlayer != null)"))

@@ -504,7 +504,8 @@ fun MusicService.startRadioSeamlessly(
             // batch to nothing when the whole batch was already heard last time — that degrades to
             // "nothing new this attempt", which the caller already treats as a normal empty batch
             // (falls through to the next source / the replay last-resort), never a crash or silence.
-            val items = if (originContextId != null && relaxLevel < 1) {
+            // Row 2071: a batch nobody waits for never drops this memory, whatever the level a source asks at.
+            val items = if (originContextId != null && (relaxLevel < 1 || onlyReserve())) {
                 val playedBefore = withContext(Dispatchers.IO) {
                     runCatching { database.radioContinuationPlayedIds(originContextId) }.getOrDefault(emptyList())
                 }.toHashSet()
@@ -1514,6 +1515,12 @@ fun MusicService.startRadioSeamlessly(
                 appended = trySources()
             }
         }
+        // Row 2071: with songs still ahead only the two last sources are left, with every filter, and the search ends: nothing is relaxed
+        // nor remembered as empty, and the last song asks again.
+        if (!appended && onlyReserve()) {
+            if (!artistLockExhausted && !lastSourcesTried) appended = tryContinuationSearch() || tryYouTubeAutoplay(level = 1)
+            if (!appended && onlyReserve()) return@launch
+        }
         // Nothing worked with every filter on: loosen OUR OWN filters step by step (see [relaxLevel]) before
         // giving up, so the smart queue still continues the list instead of ending it.
         if (!appended && !artistLockExhausted) {
@@ -1533,8 +1540,6 @@ fun MusicService.startRadioSeamlessly(
         // que se mantenga… si la cola es secular continúa secular»: nothing past level 2 — the genre family, the language
         // and the faith (Christian or secular) always hold, also for YouTube's picks; if nothing fits, the end notice.
         if (!appended && !artistLockExhausted && !lastSourcesTried) appended = tryYouTubeAutoplay(level = 1)
-        // Row 2071: with songs still ahead the search ends here, before anything is relaxed or remembered as empty: the last song asks again.
-        if (!appended && onlyReserve()) return@launch
         // Owner 2026-12-21 («mínimo 100 canciones y después puede ir variando»; chose «Buscar más a fondo, sin cambiar»): before its
         // first [StyleHold.SONGS] songs a queue whose style is known searches that style deeper — the next pages of the same search,
         // which keep the style and its family — before the style may go. Only if that finds nothing does level 2 run, with its notice.
