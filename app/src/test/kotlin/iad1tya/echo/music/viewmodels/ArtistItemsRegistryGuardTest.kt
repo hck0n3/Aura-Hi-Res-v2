@@ -81,7 +81,7 @@ class ArtistItemsRegistryGuardTest {
 
     @Test
     fun `row 1039 - the artist page (phone and TV) and its Ver todos hide the same namesake albums, held only while waiting`() {
-        // Every publish of «Ver todos» goes through the shared rule; the first one adds its albums (or a singles list's titles).
+        // Every publish of «Ver todos» goes through the shared rule; the first one adds its releases (2026-12-22: a singles list's too).
         assertTrue(source.substringAfter("private fun withoutLive(").substringBefore("val title = ").contains("withoutNamesakes(items),"))
         assertTrue(source.contains("if (baseItems.any { it is AlbumItem }) holdNamesakes(baseItems, isSinglesSection)\n                    itemsPage.value = ItemsPage(items = withoutLive(baseItems)"))
         // Review 2: the list asks the shared catalogue read itself, holds the suspects at most HOLD_MS, and from then on follows every

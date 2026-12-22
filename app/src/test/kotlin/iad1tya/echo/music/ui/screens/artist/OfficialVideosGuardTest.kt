@@ -24,6 +24,8 @@ class OfficialVideosGuardTest {
         assertTrue(videos.contains("if (song.musicVideoType == MUSIC_VIDEO_TYPE_UGC) return false"))
         assertTrue(main("viewmodels/ArtistItemsViewModel.kt").contains("officialVideosOnly(distinctReleases("))
         assertTrue(main("viewmodels/ArtistViewModel.kt").contains("iad1tya.echo.music.ui.screens.artist.ArtistMusicVideos.isOfficialVideo(v)"))
+        assertTrue("no playlist of lyric videos either", videos.contains("withoutLyricsLists(if (isVideosShelf(section.title, section.items))"))
+        assertTrue(main("viewmodels/ArtistItemsViewModel.kt").contains("val (releases, others) = baseItems.filterIsInstance<AlbumItem>().partition { ArtistHomonyms.judgedRelease(shelf, it) }"))
         assertTrue(main("ui/screens/artist/ArtistAlbumsGridScreen.kt").contains("v.isVideoSong && ArtistMusicVideos.isOfficialVideo(v) &&"))
     }
 }
