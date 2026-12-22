@@ -80,6 +80,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -1906,7 +1907,10 @@ internal fun Modifier.unstealableClickInRow(rowScroll: ScrollState, onClick: () 
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             if (rowScroll.isScrollInProgress) return@awaitEachGesture
-            var intent = RowTapIntent.UNDECIDED
+            // A mouse does not drag-scroll the row, and its slop is under a pixel: the sheet would take a shaky click.
+            val mouse = down.type == PointerType.Mouse
+            if (mouse) down.consume()
+            var intent = if (mouse) RowTapIntent.TAP else RowTapIntent.UNDECIDED
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
                 val change = event.changes.firstOrNull { it.id == down.id } ?: return@awaitEachGesture

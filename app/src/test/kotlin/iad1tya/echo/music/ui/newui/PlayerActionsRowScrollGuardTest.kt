@@ -2,7 +2,6 @@ package iad1tya.echo.music.ui.newui
 
 import java.io.File
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -48,7 +47,8 @@ class PlayerActionsRowScrollGuardTest {
     fun `the row's gesture leaves the drag unconsumed until it knows it is a tap`() {
         assertTrue(src("AuraPrimitives.kt").contains("if (rowScroll != null) Modifier.unstealableClickInRow(rowScroll, action) else Modifier.unstealableClick(action)"))
         val gesture = src("AuraShell.kt").substringAfter("fun Modifier.unstealableClickInRow(").substringBefore("\n}\n")
-        assertFalse(gesture.contains("down.consume()"))
-        assertTrue(gesture.indexOf("if (intent == RowTapIntent.SCROLL) return@awaitEachGesture") in 0 until gesture.indexOf("it.consume()"))
+        assertEquals("only a mouse is taken from the press", 1, Regex("""down\.consume\(\)""").findAll(gesture).count())
+        assertTrue(gesture.contains("if (mouse) down.consume()"))
+        assertTrue(gesture.indexOf("if (intent == RowTapIntent.SCROLL) return@awaitEachGesture") in 0 until gesture.indexOf("{ it.consume() }"))
     }
 }
