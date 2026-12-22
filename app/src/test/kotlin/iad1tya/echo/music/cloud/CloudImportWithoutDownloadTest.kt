@@ -78,7 +78,8 @@ class CloudImportWithoutDownloadTest {
         assertEquals(sequential.completeFolders, parallel.completeFolders)
         assertEquals(4, parallel.foldersListed)
         assertTrue("fewer round trips", waves < 4)
-        assertEquals(mapOf("A" to "A/Cover.JPG", "B" to "B/front.webp"), parallel.folderArt)
+        // Owner 2026-12-21: any picture of a folder counts after the usual names (A/Sub's «huge.jpg»; its too-big cover.png never).
+        assertEquals(mapOf("A" to "A/Cover.JPG", "A/Sub" to "A/Sub/huge.jpg", "B" to "B/front.webp"), parallel.folderArt)
         // A failed listing in a wave still leaves its root incomplete.
         val broken = CloudFolderWalk.walk(listOf(""), list, parallelism = 4, listWave = { dirs ->
             dirs.map { if (it == "B") kotlin.Result.failure(IllegalStateException("x")) else kotlin.Result.success(list(it)) }
@@ -87,7 +88,11 @@ class CloudImportWithoutDownloadTest {
         assertEquals(1, broken.failedListings)
         assertEquals(0, CloudIndexPolicy.folderArtRank("cover.jpg"))
         assertNull(CloudIndexPolicy.folderArtRank("cover.txt"))
-        assertNull(CloudIndexPolicy.folderArtRank("random.jpg"))
+        assertTrue(CloudIndexPolicy.folderArtRank("Album Name.jpg")!! > CloudIndexPolicy.folderArtRank("Album Name - Cover.jpg")!!)
+        assertTrue(CloudIndexPolicy.folderArtRank("Album Name - Cover.jpg")!! > CloudIndexPolicy.folderArtRank("albumartlarge.jpg")!!)
+        for (notFront in listOf("back.jpg", "CD1.jpg", "Disc 2.png", "booklet-01.jpg", "inlay.jpg", "artist.jpg")) {
+            assertNull(notFront, CloudIndexPolicy.folderArtRank(notFront))
+        }
     }
 
     @Test
@@ -96,7 +101,10 @@ class CloudImportWithoutDownloadTest {
         assertTrue("an index made before covers looks once", CloudIndexPolicy.needsArtLook(r))
         val looked = r.copy(art = "k", artFor = CloudIndexPolicy.fingerprint(10, 5))
         assertFalse(CloudIndexPolicy.needsArtLook(looked))
-        assertFalse("no cover found counts as looked", CloudIndexPolicy.needsArtLook(looked.copy(art = null)))
+        assertFalse("a cover found under the old rules is kept", CloudIndexPolicy.needsArtLook(looked))
+        assertTrue("none found under the old rules: looked at once more (any picture of the folder)", CloudIndexPolicy.needsArtLook(looked.copy(art = null)))
+        val lookedNow = looked.copy(art = null, artFor = CloudIndexPolicy.artLookKey(10, 5))
+        assertFalse("no cover found counts as looked", CloudIndexPolicy.needsArtLook(lookedNow))
         assertTrue("the file changed", CloudIndexPolicy.needsArtLook(looked.copy(size = 11)))
         assertEquals("Music/Al", r.folder)
         val decoded = CloudLibraryCodec.decode(CloudLibraryCodec.encode(CloudLibraryState(files = listOf(looked))))
@@ -111,6 +119,7 @@ class CloudImportWithoutDownloadTest {
         assertTrue(indexer.contains("thumbnailUrl = old.thumbnailUrl ?: album.thumbnailUrl,"))
         // A cover not fetched (the network) is looked for again; unused covers go only after a complete listing.
         assertTrue(indexer.contains("bytes == null -> looked = false"))
+        assertTrue(indexer.contains("artFor = if (looked) CloudIndexPolicy.artLookKey(record.size, record.modTimeMs) else null,"))
         assertTrue(indexer.contains("if (complete) CloudArtStore.prune(context, records.mapNotNullTo(HashSet()) { it.art })"))
     }
 

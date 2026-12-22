@@ -89,12 +89,28 @@ data class CloudFileRecord(
     val tagsFor: String? = null,
     val art: String? = null,
     val artFor: String? = null,
+    /** What the internet gave a file the cloud has no cover for ([CloudWebInfo]); [webFor] = the fingerprint it was asked at. */
+    val web: CloudWebInfo? = null,
+    val webFor: String? = null,
 ) {
     val fileName: String get() = path.substringAfterLast('/')
 
     /** The folder the file is in ("" = the cloud's root). */
     val folder: String get() = path.substringBeforeLast('/', missingDelimiterValue = "")
 }
+
+/**
+ * Owner 2026-12-21 («si no tiene portada y Aura puede identificar el artista, que ponga la portada del artista o álbum en la mejor
+ * calidad, y las info que le falten a la canción a través de internet»; «eso solo para los que no tengan portadas de la nube»): what
+ * Deezer's public catalog says of a cloud song whose file and folder have no cover, found only by an exact match of its artist (and
+ * album or title). [cover] = an https image (the album's, or the artist's when the album is not known for sure); [album] and [year]
+ * fill only what the file's tags lack. All null = asked, nothing sure found.
+ */
+data class CloudWebInfo(
+    val cover: String? = null,
+    val album: String? = null,
+    val year: Int? = null,
+)
 
 /** [folders]: remote -> the folders the user chose ("" is the whole cloud). [lastIndexAtMs]: 0 = never indexed. */
 data class CloudLibraryState(
@@ -133,7 +149,35 @@ object CloudIndexPolicy {
     fun tagReadLimit(userAsked: Boolean): Int = if (userAsked) Int.MAX_VALUE else MAX_TAG_READS_PER_RUN
 
     /** The cover was never looked for at this version of the file (an index made before covers, or the file changed). */
-    fun needsArtLook(record: CloudFileRecord): Boolean = record.artFor != fingerprint(record.size, record.modTimeMs)
+    fun needsArtLook(record: CloudFileRecord): Boolean = !artLooked(record)
+
+    /**
+     * The cover rules a look was made with: 2 = any picture of the folder counts (owner 2026-12-21). A file whose cover was
+     * FOUND under the old rules keeps it; one with none found is looked at again once, before the internet is asked for it.
+     */
+    private const val ART_RULES = 2
+
+    fun artLookKey(size: Long, modTimeMs: Long?): String = fingerprint(size, modTimeMs) + "#a" + ART_RULES
+
+    fun artLooked(record: CloudFileRecord): Boolean =
+        record.artFor == artLookKey(record.size, record.modTimeMs) ||
+            (record.art != null && record.artFor == fingerprint(record.size, record.modTimeMs))
+
+    /**
+     * Owner 2026-12-21: the internet is asked only for a file whose tags were read, whose cover was looked for in the cloud
+     * (the file and its folder) and not found, that names an artist, and that was not asked about at this version of it.
+     */
+    fun needsWebLook(record: CloudFileRecord): Boolean {
+        val fingerprint = fingerprint(record.size, record.modTimeMs)
+        val artist = record.tags?.artist?.trim()
+        return record.tagsFor == fingerprint && record.art == null && artLooked(record) && record.webFor != fingerprint &&
+            !artist.isNullOrEmpty() && !artist.equals("<unknown>", ignoreCase = true)
+    }
+
+    /** Internet lookups of the AUTOMATIC run (an album or a song each); a run the user asked for does them all. */
+    const val MAX_WEB_LOOKUPS_PER_RUN = 100
+
+    fun webLookupLimit(userAsked: Boolean): Int = if (userAsked) Int.MAX_VALUE else MAX_WEB_LOOKUPS_PER_RUN
 
     /** The cover image names a folder may hold, best first (lower case). */
     private val FOLDER_ART_NAMES = listOf("cover", "folder", "front", "album", "albumart", "albumartlarge")
@@ -144,8 +188,16 @@ object CloudIndexPolicy {
         val ext = CloudAudioFiles.extensionOf(name)
         if (ext !in FOLDER_ART_EXTENSIONS) return null
         val base = name.substringBeforeLast('.').lowercase(Locale.ROOT)
-        return FOLDER_ART_NAMES.indexOf(base).takeIf { it >= 0 }
+        FOLDER_ART_NAMES.indexOf(base).takeIf { it >= 0 }?.let { return it }
+        // Owner 2026-12-21 («si en la carpeta de la nube hay una portada, que agarre la portada que está dentro»): any other
+        // picture of the folder, after the usual names: one that says cover/front/folder first, then any but a back, a disc,
+        // a booklet scan or an artist photo.
+        if (NOT_A_FRONT_COVER.containsMatchIn(base)) return null
+        return if (LIKELY_COVER.containsMatchIn(base)) FOLDER_ART_NAMES.size else FOLDER_ART_NAMES.size + 1
     }
+
+    private val LIKELY_COVER = Regex("cover|front|folder|portada|caratula|carátula")
+    private val NOT_A_FRONT_COVER = Regex("back|rear|trasera|contra|inlay|inside|interior|booklet|tray|disc|disk|\\bcd|label|artist|logo|scan|spine")
 
     /** The automatic index (once per app start) runs only when the last one is older than this. */
     const val STALE_AFTER_MS = 24 * 60 * 60 * 1000L
@@ -270,6 +322,17 @@ object CloudLibraryCodec {
             r.tagsFor?.let { put("tagsFor", it) }
             r.art?.let { put("art", it) }
             r.artFor?.let { put("artFor", it) }
+            r.webFor?.let { put("webFor", it) }
+            r.web?.let { w ->
+                put(
+                    "web",
+                    JSONObject().apply {
+                        w.cover?.let { put("cover", it) }
+                        w.album?.let { put("album", it) }
+                        w.year?.let { put("year", it) }
+                    },
+                )
+            }
             r.tags?.let { t ->
                 put(
                     "tags",
@@ -313,6 +376,10 @@ object CloudLibraryCodec {
             tagsFor = o.str("tagsFor"),
             art = o.str("art"),
             artFor = o.str("artFor"),
+            web = o.optJSONObject("web")?.let { w ->
+                CloudWebInfo(cover = w.str("cover")?.takeIf { it.startsWith("https://") }, album = w.str("album"), year = w.int("year"))
+            },
+            webFor = o.str("webFor"),
         )
     }
 

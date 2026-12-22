@@ -1,0 +1,158 @@
+package iad1tya.echo.music.cloud
+
+import iad1tya.echo.music.localmedia.LocalArtistSplitRules
+import java.io.File
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+
+/**
+ * Owner 2026-12-21: «si estoy escuchando música desde la nube y no tiene portada, y Aura puede identificar el artista, que ponga la
+ * portada del artista o álbum, en la mejor calidad, y todas las info que le falten a la canción a través de internet», «eso solo
+ * para los que no tengan portadas de la nube», and «que pueda compartir por WhatsApp el archivo de mi nube».
+ */
+class CloudWebInfoAndShareTest {
+    private val root: File = generateSequence(File("").absoluteFile) { it.parentFile }
+        .firstOrNull { File(it, "settings.gradle.kts").isFile } ?: error("repo root not found")
+    private fun main(path: String) = File(root, "app/src/main/kotlin/com/music/echo/$path").also { assertTrue("$path moved", it.isFile) }.readText()
+
+    private val fp = CloudIndexPolicy.fingerprint(10, 5)
+    private val looked = CloudFileRecord(
+        "id", "r", "Music/Al/1.flac", 10, 5, CloudTags(title = "Song", artist = "Artist feat. Other", album = "Album"), fp, art = null, artFor = CloudIndexPolicy.artLookKey(10, 5),
+    )
+
+    private val albumSearch = """{"data":[
+        {"id":"9","title":"Album (Deluxe)","cover_xl":"https://cdn/cover/deluxe/1000x1000.jpg","artist":{"name":"Artist"}},
+        {"id":"7","title":"Album","cover_xl":"https://cdn/cover/abc/1000x1000.jpg","artist":{"name":"ARTÍST"}},
+        {"id":"8","title":"Album","cover_xl":"https://cdn/cover/other/1000x1000.jpg","artist":{"name":"Somebody Else"}}]}"""
+
+    @Test
+    fun `only a song with no cover in the cloud, read and with an artist, asks the internet once per version`() {
+        assertTrue(CloudIndexPolicy.needsWebLook(looked))
+        assertFalse("the cloud has a cover", CloudIndexPolicy.needsWebLook(looked.copy(art = "k")))
+        assertFalse("the cloud was not looked at yet", CloudIndexPolicy.needsWebLook(looked.copy(artFor = null)))
+        assertFalse("no artist: never guessed", CloudIndexPolicy.needsWebLook(looked.copy(tags = CloudTags(title = "Song"))))
+        assertFalse("asked already", CloudIndexPolicy.needsWebLook(looked.copy(webFor = fp)))
+        assertTrue("the file changed", CloudIndexPolicy.needsWebLook(looked.copy(webFor = "old")))
+        assertEquals(Int.MAX_VALUE, CloudIndexPolicy.webLookupLimit(userAsked = true))
+        assertEquals(CloudIndexPolicy.MAX_WEB_LOOKUPS_PER_RUN, CloudIndexPolicy.webLookupLimit(userAsked = false))
+    }
+
+    @Test
+    fun `the internet fills only what the file lacks, and the cloud's own cover wins`() {
+        val rules = LocalArtistSplitRules.fromPreferences(null, null)
+        val web = CloudWebInfo(cover = "https://cdn/cover/abc/1000x1000.jpg", album = "Web Album", year = 1999)
+        val bare = looked.copy(tags = CloudTags(title = "Song", artist = "Artist"), web = web, webFor = fp)
+        val t = CloudLibraryTracks.track(bare, rules, "Unknown")
+        assertEquals("Web Album", t.albumName)
+        assertEquals(1999, t.year)
+        assertEquals(web.cover, t.thumbnailUrl)
+        val tagged = CloudLibraryTracks.track(bare.copy(tags = CloudTags(title = "Song", artist = "Artist", album = "Mine", year = 2001)), rules, "Unknown")
+        assertEquals("Mine", tagged.albumName)
+        assertEquals(2001, tagged.year)
+        assertEquals("file:///k.jpg", CloudLibraryTracks.track(bare.copy(art = "k"), rules, "Unknown") { "file:///$it.jpg" }.thumbnailUrl)
+        val decoded = CloudLibraryCodec.decode(CloudLibraryCodec.encode(CloudLibraryState(files = listOf(bare)))).files.single()
+        assertEquals(bare, decoded)
+        assertEquals(1, CloudLibraryStats.of(CloudLibraryState(files = listOf(bare))).withCovers)
+    }
+
+    @Test
+    fun `only sure matches - same artist and album or title, never another album's cover`() {
+        assertEquals("Artist", CloudWebLookup.primaryArtist("Artist feat. Other"))
+        assertEquals("Artist", CloudWebLookup.primaryArtist("Artist (feat. Other)"))
+        // A band's own name is never cut: no «AC» for «AC/DC», no «Earth» for «Earth, Wind & Fire».
+        for (band in listOf("AC/DC", "Earth, Wind & Fire", "Simon & Garfunkel", "Tyler, The Creator")) assertEquals(band, CloudWebLookup.primaryArtist(band))
+        assertFalse(CloudWebLookup.sameArtist("Earth", "Earth, Wind & Fire"))
+        assertTrue(CloudWebLookup.isVarious("Various Artists"))
+        assertTrue(CloudWebLookup.sameArtist("ARTÍST", "Artist feat. Other"))
+        assertFalse(CloudWebLookup.sameArtist("Artists", "Artist"))
+        assertTrue(CloudWebLookup.sameTitle("Song (Remastered 2011)", "Song"))
+        assertFalse(CloudWebLookup.sameTitle("Song 2", "Song"))
+        assertTrue(CloudWebLookup.sameTitle("Album (Deluxe Edition)", "Album"))
+        assertFalse("a live album is another album", CloudWebLookup.sameTitle("Album (Live)", "Album"))
+        val album = CloudWebLookup.pickAlbum(CloudWebLookup.rows(albumSearch)!!, "Artist", "Album")!!
+        assertEquals("the exact title first", "7", album.optString("id"))
+        assertNull(CloudWebLookup.pickAlbum(CloudWebLookup.rows(albumSearch)!!, "Nobody", "Album"))
+        // Deezer's placeholder (no image hash) is no cover.
+        assertNull(CloudWebLookup.image("https://cdn/images/artist//1000x1000.jpg"))
+        assertNull(CloudWebLookup.image("http://cdn/x.jpg"))
+        // Two artists of that name: which one is meant is unknown.
+        val twins = CloudWebLookup.rows("""{"data":[{"id":"1","name":"Artist","picture_xl":"https://p/1.jpg"},{"id":"2","name":"Artist","picture_xl":"https://p/2.jpg"}]}""")!!
+        assertNull(CloudWebLookup.pickArtistPicture(twins, "Artist"))
+        val duo = CloudWebLookup.rows("""{"data":[{"id":"1","name":"Simon & Garfunkel","picture_xl":"https://p/sg.jpg"},{"id":"2","name":"Simon","picture_xl":"https://p/s.jpg"}]}""")!!
+        assertEquals("the full name first", "https://p/sg.jpg", CloudWebLookup.pickArtistPicture(duo, "Simon & Garfunkel"))
+        assertNull("a quota answer is no result page", CloudWebLookup.rows("""{"error":{"code":4,"message":"Quota limit exceeded"}}"""))
+        assertEquals(2004, CloudWebLookup.yearOf("""{"release_date":"2004-05-01"}"""))
+        assertNull(CloudWebLookup.yearOf("""{"release_date":"0000-00-00"}"""))
+    }
+
+    @Test
+    fun `an album's cover and year, else the artist's picture - a refusal stops, a failure is asked again`() = runBlocking {
+        CloudWebLookup.quotaWaitMs = 1L
+        val asked = ArrayList<String>()
+        val answers = mapOf(
+            "search/album" to albumSearch,
+            "album/7" to """{"release_date":"2004-05-01"}""",
+            "search/artist" to """{"data":[{"id":"1","name":"Artist","picture_xl":"https://p/a.jpg"}]}""",
+        )
+        val fetch: CloudWebFetch = { url, _ ->
+            val key = url.substringAfter("api.deezer.com/")
+            asked += key
+            answers[key]?.let { 200 to it }
+        }
+        assertEquals(CloudWebInfo(cover = "https://cdn/cover/abc/1000x1000.jpg", year = 2004), CloudWebLookup.forAlbum(fetch, "Artist", "Album", needYear = true))
+        assertEquals("no year asked when every song has one", listOf("search/album", "album/7", "search/album"),
+            asked.also { CloudWebLookup.forAlbum(fetch, "Artist", "Album", needYear = false) })
+        assertEquals("unknown album: the artist's picture", CloudWebInfo(cover = "https://p/a.jpg"), CloudWebLookup.forAlbum(fetch, "Artist", "Unknown LP", needYear = false))
+        // Songs with no album tag: one album for every match = that album; several = the artist only.
+        val one = """{"data":[{"title":"Song","artist":{"name":"Artist","picture_xl":"https://p/a.jpg"},"album":{"id":"7","title":"Album","cover_xl":"https://cdn/cover/abc/1000x1000.jpg"}}]}"""
+        val two = """{"data":[{"title":"Song","artist":{"name":"Artist","picture_xl":"https://p/a.jpg"},"album":{"id":"7","title":"Album","cover_xl":"https://cdn/cover/abc/1000x1000.jpg"}},
+            {"title":"Song","artist":{"name":"Artist","picture_xl":"https://p/a.jpg"},"album":{"id":"5","title":"Hits","cover_xl":"https://cdn/cover/hits/1000x1000.jpg"}}]}"""
+        assertEquals(CloudWebInfo(cover = "https://cdn/cover/abc/1000x1000.jpg", album = "Album"), CloudWebLookup.forSong({ _, _ -> 200 to one }, "Artist", "Song", needYear = false))
+        assertEquals(CloudWebInfo(cover = "https://p/a.jpg"), CloudWebLookup.forSong({ _, _ -> 200 to two }, "Artist", "Song", needYear = false))
+        assertNull("not answered: asked again next run", CloudWebLookup.forAlbum({ _, _ -> null }, "Artist", "Album", needYear = false))
+        assertEquals("a compilation gets no artist picture", CloudWebInfo(), CloudWebLookup.forAlbum(fetch, "Various Artists", "Unknown LP", needYear = false))
+        // A refusal is waited out and asked again: one refusal then an answer is an answer.
+        var calls = 0
+        val once: CloudWebFetch = { _, _ -> if (calls++ == 0) 429 to null else 200 to albumSearch }
+        assertEquals("https://cdn/cover/abc/1000x1000.jpg", CloudWebLookup.forAlbum(once, "Artist", "Album", needYear = false)?.cover)
+        for (refusal in listOf<Pair<Int, String?>>(429 to null, 403 to null, 200 to """{"error":{"code":4}}""")) {
+            try {
+                CloudWebLookup.forAlbum({ _, _ -> refusal }, "Artist", "Album", needYear = false)
+                fail("a refusal must stop the pass: $refusal")
+            } catch (e: CloudWebLookup.Limited) {
+            }
+        }
+    }
+
+    @Test
+    fun `the index asks the internet last, on Wi-Fi, and a song keeps it`() {
+        val indexer = main("cloud/CloudLibraryIndexer.kt")
+        val online = indexer.indexOf("if (!metered) {\n            val asked = lookOnline(")
+        assertTrue("after the tags are read", online > indexer.indexOf("async(readers) { readOne("))
+        assertTrue(online < indexer.indexOf("outcome = apply(seenAll, records, records, settled, mayDelete = trigger != Trigger.APP_START)"))
+        assertTrue(indexer.contains("seenAll.filter(CloudIndexPolicy::needsWebLook)"))
+        assertTrue(indexer.contains("} catch (e: CloudWebLookup.Limited) {\n                break\n            }"))
+        assertTrue("carried from run to run", indexer.contains("previous?.web, previous?.webFor,"))
+    }
+
+    @Test
+    fun `a cloud song is shared as its file, never a link`() {
+        // Row 893 holds: the link and YouTube-export entry points still refuse a cloud id.
+        assertTrue(main("utils/LocalMediaIntents.kt").contains("if (songId.isBlank() || songId.isCloudMediaId()) return false"))
+        assertTrue(main("ui/newui/AuraPlayer.kt").contains("iad1tya.echo.music.cloud.CloudShare.share(context, meta.id)"))
+        assertTrue(main("ui/newui/AuraPlayerMenu.kt").contains("iad1tya.echo.music.cloud.CloudShare.share(context, mediaMetadata.id)"))
+        assertTrue(main("ui/menu/SongMenu.kt").contains("iad1tya.echo.music.cloud.CloudShare.share(context, song.id)"))
+        val share = main("cloud/CloudShare.kt")
+        assertTrue("from the phone when whole there", share.contains("CloudPlayback.isComplete(downloads, songId) || CloudPlayback.isComplete(listen, songId)"))
+        assertTrue(share.contains("CloudPlayback.cacheChain(downloads, listen).createDataSource()"))
+        assertTrue("from the cloud, never through the listen cache", share.contains("CloudLoopbackDataSource.Factory().createDataSource()"))
+        assertTrue(share.contains("putExtra(Intent.EXTRA_STREAM, uri)"))
+        val paths = File(root, "app/src/main/res/xml/provider_paths.xml").readText()
+        assertTrue(paths.contains("name=\"shared_audio\"\n        path=\"shared_audio/\""))
+    }
+}

@@ -886,6 +886,10 @@
     <string name="cloud_import_listing">Finding your music… %1$d folders · %2$d songs</string>
     <string name="cloud_import_reading">Reading titles and covers: %1$d of %2$d</string>
     <string name="cloud_import_saving">Saving your library…</string>
+    <string name="cloud_import_online">Finding missing covers online: %1$d of %2$d</string>
+    <string name="cloud_share_preparing">Preparing the song to share…</string>
+    <string name="cloud_share_failed">Could not get the song from your cloud to share it</string>
+    <string name="cloud_share_ready">The song is ready: tap Share again to send it</string>
     <string name="cloud_import_no_download">Importing downloads nothing: only titles and covers are read. Each song streams the moment you play it.</string>
     <string name="artist_source_phone">On your phone</string>
     <string name="artist_source_cloud">In your cloud</string>

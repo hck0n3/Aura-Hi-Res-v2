@@ -18,6 +18,7 @@ import iad1tya.echo.music.db.entities.SongEntity
 import iad1tya.echo.music.extensions.isInternetConnected
 import iad1tya.echo.music.localmedia.LocalArtistSplitRules
 import iad1tya.echo.music.localmedia.matchMovedLocalSongs
+import iad1tya.echo.music.utils.AppleMusicAlbumPage
 import iad1tya.echo.music.utils.dataStore
 import java.time.Instant
 import java.util.concurrent.Callable
@@ -80,7 +81,7 @@ class CloudLibraryIndexer @Inject constructor(
     )
 
     /** Where a running index is, for the progress the cloud pages draw. Counts only. */
-    enum class Step { LISTING, READING, SAVING }
+    enum class Step { LISTING, READING, ONLINE, SAVING }
 
     data class Progress(val step: Step, val folders: Int = 0, val songs: Int = 0, val read: Int = 0, val toRead: Int = 0)
 
@@ -150,6 +151,8 @@ class CloudLibraryIndexer @Inject constructor(
         var pending = 0
         var complete = true
         var outcome = Outcome(removed = 0, kept = 0, moved = 0)
+        var metered = true
+        var toReadCount = 0
         RcloneDaemon.use(context) { client ->
             val configured = RcResponses.remotes(client.call(RcRequests.listRemotes())).toSet()
             val remotes = (state.folders.keys + records.map { it.remote }).distinct()
@@ -189,7 +192,10 @@ class CloudLibraryIndexer @Inject constructor(
                     val seen = walk.files.map { entry ->
                         val id = CloudSongIds.of(remote, entry.path)
                         val previous = previousById[id]
-                        CloudFileRecord(id, remote, entry.path, entry.size, entry.modTimeMs, previous?.tags, previous?.tagsFor, previous?.art, previous?.artFor)
+                        CloudFileRecord(
+                            id, remote, entry.path, entry.size, entry.modTimeMs, previous?.tags, previous?.tagsFor, previous?.art, previous?.artFor,
+                            previous?.web, previous?.webFor,
+                        )
                     }
                     records = CloudIndexPolicy.merge(records, remote, chosen, walk.completeFolders, seen).records
                     seenAll += seen
@@ -207,12 +213,13 @@ class CloudLibraryIndexer @Inject constructor(
 
             // Step 2: tags and covers of the new and changed files (new ones first), a batch at a time. On mobile data a
             // file whose tags were already read is not read again only to look for its cover: that waits for Wi-Fi.
-            val metered = runCatching { context.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered }.getOrNull() != false
+            metered = runCatching { context.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered }.getOrNull() != false
             val candidates = seenAll.filter {
                 CloudIndexPolicy.needsTagRead(it, it.size, it.modTimeMs) || (!metered && CloudIndexPolicy.needsArtLook(it))
             }.sortedBy { if (it.tags == null) 0 else 1 }
             val limit = CloudIndexPolicy.tagReadLimit(userAsked = trigger != Trigger.APP_START)
             val toRead = candidates.take(limit)
+            toReadCount = toRead.size
             pending += candidates.size - toRead.size
             val serves = HashMap<String, CloudStreams.Serve>()
             val artLocks = java.util.concurrent.ConcurrentHashMap<String, Any>()
@@ -254,12 +261,30 @@ class CloudLibraryIndexer @Inject constructor(
                 }
                 _progress.value = Progress(Step.READING, songs = seenAll.size, read = tagReads, toRead = toRead.size)
             }
-
-            // Step 3: the files that went away, only for the clouds listed completely (rows 881-882).
-            ctx.ensureActive()
-            _progress.value = Progress(Step.SAVING, songs = seenAll.size, read = tagReads, toRead = toRead.size)
-            outcome = apply(seenAll, records, records, settled, mayDelete = trigger != Trigger.APP_START)
         }
+
+        // Step 2b: the songs the cloud has no cover for (not in the file, not in its folder) ask the internet, on Wi-Fi only,
+        // with the rclone daemon already let go (it is not needed for this nor for step 3).
+        if (!metered) {
+            val asked = lookOnline(seenAll.filter(CloudIndexPolicy::needsWebLook), CloudIndexPolicy.webLookupLimit(userAsked = trigger != Trigger.APP_START)) { done, total ->
+                _progress.value = Progress(Step.ONLINE, songs = seenAll.size, read = done, toRead = total)
+            }
+            pending += asked.pending
+            if (asked.updated.isNotEmpty()) {
+                val byId = asked.updated.associateBy(CloudFileRecord::id)
+                val before = records
+                records = records.map { byId[it.id] ?: it }
+                for (i in seenAll.indices) byId[seenAll[i].id]?.let { seenAll[i] = it }
+                apply(asked.updated, records, before, settled = emptySet(), mayDelete = false)
+                val snapshot = records
+                CloudLibraryStore.update(context) { it.copy(files = snapshot) }
+            }
+        }
+
+        // Step 3: the files that went away, only for the clouds listed completely (rows 881-882).
+        ctx.ensureActive()
+        _progress.value = Progress(Step.SAVING, songs = seenAll.size, read = tagReads, toRead = toReadCount)
+        outcome = apply(seenAll, records, records, settled, mayDelete = trigger != Trigger.APP_START)
         // Covers no file of the index points to any more (songs gone, folders unchosen) go with them.
         if (complete) CloudArtStore.prune(context, records.mapNotNullTo(HashSet()) { it.art })
         ctx.ensureActive()
@@ -318,7 +343,66 @@ class CloudLibraryIndexer @Inject constructor(
                 }
             }
         }
-        return record.copy(tags = tags, tagsFor = fingerprint, art = art, artFor = if (looked) fingerprint else null)
+        return record.copy(
+            tags = tags,
+            tagsFor = fingerprint,
+            art = art,
+            artFor = if (looked) CloudIndexPolicy.artLookKey(record.size, record.modTimeMs) else null,
+        )
+    }
+
+    /** An album is looked up by its album artist when tagged (a compilation's «Various Artists»), a song by its artist. */
+    private fun lookupArtist(tags: CloudTags, byAlbum: Boolean): String {
+        val albumArtist = tags.albumArtist?.trim()?.takeIf { it.isNotEmpty() && !it.equals("<unknown>", ignoreCase = true) }
+        return (if (byAlbum) albumArtist else null) ?: tags.artist.orEmpty().trim()
+    }
+
+    private class Asked(val updated: List<CloudFileRecord>, val pending: Int)
+
+    /**
+     * Owner 2026-12-21 (cover and missing details from the internet, only for the songs the cloud has none for): one lookup per
+     * album (artist + album tag) or per song without an album tag, one at a time ([CloudWebLookup]). A lookup not answered leaves
+     * its songs to be asked next run; a refusal Deezer keeps after waiting ([CloudWebLookup]) stops the rest until then. At most [limit] lookups.
+     */
+    private suspend fun lookOnline(wanting: List<CloudFileRecord>, limit: Int, onProgress: (Int, Int) -> Unit): Asked {
+        if (wanting.isEmpty()) return Asked(emptyList(), 0)
+        val groups = wanting.groupBy { r ->
+            val tags = r.tags!!
+            val album = tags.album?.trim()?.takeIf { it.isNotEmpty() && !it.equals("<unknown>", ignoreCase = true) }
+            val artist = CloudWebLookup.fold(CloudWebLookup.primaryArtist(lookupArtist(tags, album != null)))
+            if (album != null) "A|$artist|${CloudWebLookup.fold(album)}" else "S|$artist|${CloudWebLookup.fold(CloudTagFallback.title(tags, r.fileName))}"
+        }.values.toList()
+        val asking = groups.take(limit)
+        val updated = ArrayList<CloudFileRecord>()
+        val fetch: CloudWebFetch = { url, params -> AppleMusicAlbumPage.getWithStatus(url, params) }
+        var done = 0
+        var unanswered = 0
+        onProgress(0, asking.size)
+        for (group in asking) {
+            currentCoroutineContext().ensureActive()
+            val first = group.first()
+            val tags = first.tags!!
+            val album = tags.album?.trim()?.takeIf { it.isNotEmpty() && !it.equals("<unknown>", ignoreCase = true) }
+            val artist = lookupArtist(tags, album != null)
+            val needYear = group.any { it.tags?.year == null }
+            val info = try {
+                if (album != null) {
+                    CloudWebLookup.forAlbum(fetch, artist, album, needYear)
+                } else {
+                    CloudWebLookup.forSong(fetch, artist, CloudTagFallback.title(tags, first.fileName), needYear)
+                }
+            } catch (e: CloudWebLookup.Limited) {
+                break
+            }
+            done++
+            onProgress(done, asking.size)
+            if (info == null) {
+                unanswered += group.size
+                continue
+            }
+            group.forEach { r -> updated += r.copy(web = info, webFor = CloudIndexPolicy.fingerprint(r.size, r.modTimeMs)) }
+        }
+        return Asked(updated, unanswered + groups.drop(done).sumOf { it.size })
     }
 
     /** The one place the index builds a serve URL (a file, or a folder's cover image). In memory only, never logged. */

@@ -55,10 +55,14 @@ object CloudLibraryTracks {
         artUri: (String?) -> String? = { null },
     ): CloudTrack {
         val tags = record.tags
+        // What the internet said of THIS version of the file only (a changed file waits for its new answer).
+        val web = record.web?.takeIf { record.webFor == CloudIndexPolicy.fingerprint(record.size, record.modTimeMs) }
         val artistTag = tags?.artist?.trim()?.takeIf { it.isNotEmpty() && !it.equals("<unknown>", ignoreCase = true) } ?: unknownArtist
         val artists = splitArtistNames(artistTag, rules).ifEmpty { listOf(unknownArtist) }.map { CloudArtistRef(localArtistId(it), it) }
         val albumArtists = tags?.albumArtist?.let { splitArtistNames(it, rules) }.orEmpty().map { CloudArtistRef(localArtistId(it), it) }
+        // What the file's tags lack, the internet may fill (album, year, cover: [CloudWebInfo]); the file's own always wins.
         val albumName = tags?.album?.trim()?.takeIf { it.isNotEmpty() && !it.equals("<unknown>", ignoreCase = true) }
+            ?: web?.album?.trim()?.takeIf { it.isNotEmpty() }
         val albumId = albumName?.let {
             albumIdOf(it, localAlbumGroupArtistId(albumArtists.map(CloudArtistRef::id), artists.map(CloudArtistRef::id)))
         }
@@ -69,14 +73,14 @@ object CloudLibraryTracks {
             albumArtists = albumArtists,
             albumId = albumId,
             albumName = albumName,
-            year = tags?.year,
+            year = tags?.year ?: web?.year,
             disc = tags?.disc,
             track = tags?.track,
             durationSeconds = CloudTagFallback.durationSeconds(tags),
             mimeType = CloudAudioFiles.mimeOf(record.fileName) ?: "audio/*",
             sizeBytes = record.size,
             modTimeMs = record.modTimeMs,
-            thumbnailUrl = artUri(record.art),
+            thumbnailUrl = artUri(record.art) ?: web?.cover,
         )
     }
 
