@@ -705,8 +705,11 @@ class LibraryUploadSync @Inject constructor(
                 val deliveredAt = current.unfollowedByUserAt ?: continue
                 val newerFollow = ArtistSyncPolicy.supersedingAliasFollow(
                     current,
-                    // Row 2080: also when the newer follow is stored under the artist's other id.
-                    database.artistRowsOfChannelInTransaction((ArtistSyncPolicy.aliasIds(artist.id) + channelId).distinct()),
+                    listOf(
+                        database.getArtistEntitiesByIds(ArtistSyncPolicy.aliasIds(artist.id)),
+                        // Row 2080: also when the newer follow is stored under the artist's other id.
+                        database.artistRowsOfChannelInTransaction(ArtistSyncPolicy.aliasIds(channelId)),
+                    ).flatten(),
                 )
                 if (newerFollow != null) {
                     runCatching { database.retireSupersededUnfollow(artist.id, newerFollow) }

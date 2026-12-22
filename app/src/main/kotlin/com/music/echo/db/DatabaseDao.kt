@@ -2178,9 +2178,9 @@ interface DatabaseDao {
      * pass used to write a copy read before its network call over any tap made meanwhile).
      */
     @Query(
-        "UPDATE artist SET channelId = :channelId WHERE id = :id AND " +
+        "UPDATE artist SET channelId = :channelId WHERE id = :id AND (channelId IS NULL OR channelId = '')" +
             // Row 2080: a row created from a song carries its own page id here, which is not a known channel.
-            "(channelId IS NULL OR channelId = '' OR channelId = id OR 'MPLA' || channelId = id)"
+            " OR id = :id AND (channelId = id OR 'MPLA' || channelId = id)"
     )
     suspend fun setArtistChannelIdIfMissing(id: String, channelId: String)
 

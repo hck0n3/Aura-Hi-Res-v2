@@ -101,7 +101,7 @@ class AccountLiveSyncTest {
         assertEquals(channel, ArtistSyncPolicy.knownChannel(page, channel))
         assertTrue(src("utils/ArtistChannels.kt").contains("ArtistSyncPolicy.knownChannel(artistId, row?.channelId) != null"))
         assertTrue(src("db/entities/ArtistEntity.kt").contains("ArtistSyncPolicy.knownChannel(call.artist.id, call.artist.channelId)"))
-        assertTrue(src("db/DatabaseDao.kt").contains("OR channelId = id OR 'MPLA' || channelId = id"))
+        assertTrue(src("db/DatabaseDao.kt").contains("OR id = :id AND (channelId = id OR 'MPLA' || channelId = id)"))
     }
 
     @Test
