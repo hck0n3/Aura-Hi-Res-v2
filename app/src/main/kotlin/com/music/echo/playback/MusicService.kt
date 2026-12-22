@@ -2930,7 +2930,7 @@ class MusicService :
             val ctx = shuffleContextId
             val wasPlayed = id in shufflePlayedIds
             Timber.tag(TAG).i(
-                "NO_REPEAT %s id=%s mode=%s ctx=%s repeat=%s played=%d/%d radioSeeded=%b cover=%d done=%b",
+                "NO_REPEAT %s id=%s mode=%s ctx=%s repeat=%s played=%d/%d radioSeeded=%b cover=%d done=%b loop=%s",
                 reason,
                 id,
                 if (player.shuffleModeEnabled) "SHUFFLE" else "LINEAR",
@@ -2943,6 +2943,12 @@ class MusicService :
                 // A REPEAT=YES line with cover=0 says the coverage guard was blind when it happened.
                 currentContextCoverage(),
                 ctx != null && ctx in completedShuffleContexts,
+                // Row 2050: whether the repeat button is on, so a list that starts again can be told from a fault.
+                when (player.repeatMode) {
+                    REPEAT_MODE_ONE -> "one"
+                    REPEAT_MODE_ALL -> "all"
+                    else -> "off"
+                },
             )
         }
     }
@@ -4742,6 +4748,7 @@ class MusicService :
                             // Covers both deliveries: the listener (media3 dispatches it synchronously
                             // inside the assignment) and the explicit call for the silent no-op case.
                             suppressShuffleActivationReset = true
+                            restoredShuffleHeardIds = playerState.shuffleHeardIds
                             try {
                                 player.shuffleModeEnabled = wanted
                                 if (wanted && !listenerWillFire) beginShuffleSession(isUserActivation = false)
@@ -10685,9 +10692,13 @@ class MusicService :
         // B5: remember what we've played this shuffle session (consumed by applyShuffleOrder to avoid repeats).
         if (player.shuffleModeEnabled) {
             val playedId = (mediaItem?.mediaId ?: player.currentMetadata?.id)
-            playedId?.let { shufflePlayedIds.add(it) }
+            val firstTimeHeard = playedId != null && shufflePlayedIds.add(playedId)
             // …and WHOSE song it was, so the next order rebuild can keep spacing that artist out.
             rememberShuffleArtist(mediaItem)
+            // Row 2050: posted, as every re-order asked for from inside a listener flush (see onShuffleModeEnabledChanged).
+            // «Previous» onto a heard song keeps the order, so «next» still comes back to where it was.
+            val natural = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO
+            if (firstTimeHeard || natural) scope.launch { finishShuffleLap(natural) }
         }
         // Enhanced Shuffle: record the play into the PERSISTENT per-context memory — ONE single-row IGNORE
         // insert per transition, routed through the single-lane writer so it can never commit AFTER a
@@ -10865,9 +10876,12 @@ class MusicService :
                 Int.MAX_VALUE
             } else {
                 var n = 0
+                // Row 2050: under shuffle the heard songs wait at the end of the order; they are not songs left to play.
+                val heardAreDone = player.shuffleModeEnabled && player.repeatMode == Player.REPEAT_MODE_OFF
                 while (n <= 5) {
                     idx = timeline.getNextWindowIndex(idx, Player.REPEAT_MODE_OFF, player.shuffleModeEnabled)
                     if (idx == C.INDEX_UNSET) break
+                    if (heardAreDone && player.getMediaItemAt(idx).mediaId in shufflePlayedIds) break
                     n++
                 }
                 n
@@ -12076,6 +12090,12 @@ class MusicService :
                 }
             }
 
+            // Row 2050: a restored queue with no list of its own (a list already handed to the smart queue) has no memory on disk to read.
+            restoredShuffleHeardIds?.let { heard ->
+                if (!isUserActivation && shuffleContextId == null) shufflePlayedIds.addAll(heard)
+            }
+            restoredShuffleHeardIds = null
+
             applyPendingSeedPlayedIds()
 
             val shufflePlaylistFirst = dataStore.get(ShufflePlaylistFirstKey, false)
@@ -12143,6 +12163,64 @@ class MusicService :
             coverageSize = currentContextCoverage(),
             playedIds = shufflePlayedIds,
         ) { i -> runCatching { player.getMediaItemAt(i).mediaId }.getOrNull() }
+
+    /** Row 2050: every song of the LIVE queue was heard in this lap, whatever list it came from (or none). Player thread. */
+    private fun allQueueHeardInLap(): Boolean =
+        EnhancedShuffleCycle.isCycleComplete(
+            timelineSize = player.mediaItemCount,
+            coverageSize = EnhancedShuffleCycle.COVERAGE_UNKNOWN,
+            playedIds = shufflePlayedIds,
+        ) { i -> runCatching { player.getMediaItemAt(i).mediaId }.getOrNull() }
+
+    /** Row 2050: [EnhancedShuffleCycle.lapEndOrder] on the live player. */
+    private fun applyLapEndOrder(currentIndex: Int) {
+        val rank = HashMap<String, Int>()
+        shufflePlayedIds.forEachIndexed { i, id -> rank[id] = i }
+        val order = EnhancedShuffleCycle.lapEndOrder(player.mediaItemCount, currentIndex) { i ->
+            rank[player.getMediaItemAt(i).mediaId] ?: -1
+        }
+        applyingShuffleOrder = true
+        try {
+            player.setShuffleOrder(DefaultShuffleOrder(order, System.currentTimeMillis()))
+        } finally {
+            applyingShuffleOrder = false
+        }
+        shuffleOrderStale = false
+    }
+
+    /**
+     * Row 2050 (owner 2026-12-22: «cuando la lista termina me repite las canciones, y luego de que las repite sigue la cola
+     * inteligente»): the playing song is the last unheard one of a shuffled queue, so nothing is left ahead and the smart queue
+     * is next. The early handoffs above need a list context; without one (a loose queue, or the smart queue that already took
+     * over a finished list) nothing stopped the heard songs from sounding again, all of them, before the end was noticed.
+     *
+     * Only a [natural] advance asks for the continuation here, as for a queue played in order (owner 2026-09-17); after a manual
+     * jump the end-of-queue nets do. Main thread, outside a listener flush. True when the lap was over.
+     */
+    internal fun finishShuffleLap(natural: Boolean): Boolean {
+        if (!player.shuffleModeEnabled || player.repeatMode != Player.REPEAT_MODE_OFF) return false
+        if (!player.hasNextMediaItem() || !allQueueHeardInLap()) return false
+        applyLapEndOrder(player.currentMediaItemIndex)
+        Timber.tag(TAG).i("NO_REPEAT lap-end size=%d natural=%b seeding=%b", player.mediaItemCount, natural, radioSeedInFlight)
+        maybeLoadMoreQueuePages(isRepeatTransition = false)
+        if (natural && autoLoadMoreHint && player.playWhenReady && !radioSeedInFlight && !currentQueue.hasNextPage()) {
+            shuffleContextId = null
+            startRadioSeamlessly()
+        }
+        scheduleCrossfade()
+        return true
+    }
+
+    /** Row 2050: read back with the saved player state, consumed by the first [beginShuffleSession]. */
+    private var restoredShuffleHeardIds: List<String>? = null
+
+    /** Row 2050: only for a shuffled queue without a list of its own; a list keeps this in the database. Bounded: saved every ~10 s. */
+    private fun shuffleHeardIdsToSave(): ArrayList<String>? =
+        if (player.shuffleModeEnabled && shuffleContextId == null) {
+            ArrayList(shufflePlayedIds.toList().takeLast(SHUFFLE_HEARD_SAVE_LIMIT))
+        } else {
+            null
+        }
 
     /**
      * Enhanced Shuffle: a context finished a full no-repeat lap (every song played).
@@ -12245,6 +12323,12 @@ class MusicService :
                     player.currentMetadata?.id?.let { shufflePlayedIds.add(it) }
                     resetEnhancedContextMemory(ctx, shufflePlayedIds)
                     Timber.tag(TAG).i("NO_REPEAT cycle-reset ctx=%s size=%d (finished + re-activated)", ctx, queueIds.size)
+                    applyShuffleOrder(player.currentMediaItemIndex, player.mediaItemCount, shufflePlaylistFirst)
+                    return@withContext
+                }
+                // Row 2050: he turned shuffle on for a queue whose songs were all heard, but the list is not finished (a trimmed
+                // queue): a fresh lap of what is here, not a queue that reads as ended.
+                if (isUserActivation && queueIds.all { it != null && it in persisted }) {
                     applyShuffleOrder(player.currentMediaItemIndex, player.mediaItemCount, shufflePlaylistFirst)
                     return@withContext
                 }
@@ -12399,6 +12483,16 @@ class MusicService :
         shufflePlaylistFirst: Boolean
     ) {
         if (totalCount == 0) return
+        // Row 2050: everything heard and repeat off = the queue is over, never another lap of the same songs.
+        if (player.repeatMode == Player.REPEAT_MODE_OFF && totalCount == player.mediaItemCount && allQueueHeardInLap()) {
+            if (!radioSeedInFlight) {
+                shuffleContextId?.takeIf {
+                    enhancedShuffleHint && EnhancedShuffleCycle.coversContext(totalCount, currentContextCoverage())
+                }?.let { ctx -> markEnhancedContextCycleComplete(ctx) }
+            }
+            applyLapEndOrder(currentIndex)
+            return
+        }
         val applyStartNs = System.nanoTime()
 
         // SCORE CACHE (thermal audit): with crossfade ON this whole function re-runs on EVERY
@@ -15243,6 +15337,7 @@ class MusicService :
             currentPosition = player.currentPosition,
             currentMediaItemIndex = player.currentMediaItemIndex,
             playbackState = player.playbackState,
+            shuffleHeardIds = shuffleHeardIdsToSave(),
         )
 
     private fun writePersistPlayerState(state: PersistPlayerState) {
@@ -15366,7 +15461,8 @@ class MusicService :
             volume = (if (::playerVolume.isInitialized) playerVolume.value else player.volume),
                 currentPosition = player.currentPosition,
                 currentMediaItemIndex = player.currentMediaItemIndex,
-                playbackState = player.playbackState
+                playbackState = player.playbackState,
+                shuffleHeardIds = shuffleHeardIdsToSave(),
             )
 
             // Owner 2026-12-06: the offline switch of THIS queue goes with it (or is deleted with it), so a process death
@@ -16141,6 +16237,7 @@ class MusicService :
         const val PERSISTENT_OFFLINE_SWAP_PROGRESS_FILE = "persistent_offline_swap_progress.data"
         const val PERSISTENT_NO_REPEAT_FILE = "persistent_no_repeat.data"
         const val PERSISTED_NO_REPEAT_LIMIT = 4000
+        const val SHUFFLE_HEARD_SAVE_LIMIT = 500
         /** Row 1688 (third fresh review): smart batches whose lifts wait to be appended, at most (the oldest goes first). */
         internal const val SMART_LIFT_BATCHES = 8
         const val MAX_CONSECUTIVE_ERR = 5

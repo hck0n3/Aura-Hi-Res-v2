@@ -67,6 +67,19 @@ object EnhancedShuffleCycle {
     }
 
     /**
+     * Row 2050: the play order once every song of the queue was heard and repeat is off. The heard songs go BEFORE the playing
+     * one (most recent last, so «previous» walks back through them) and nothing stays ahead: the queue reads as ended and the
+     * smart queue follows, instead of the heard songs sounding again first.
+     *
+     * [heardRank] is when each index was heard, in order; a negative one (unknown) goes first.
+     */
+    inline fun lapEndOrder(timelineSize: Int, currentIndex: Int, heardRank: (Int) -> Int): IntArray {
+        val ranks = IntArray(timelineSize) { heardRank(it) }
+        val heard = (0 until timelineSize).filter { it != currentIndex }.sortedBy { ranks[it] }
+        return (if (currentIndex in 0 until timelineSize) heard + currentIndex else heard).toIntArray()
+    }
+
+    /**
      * The owner's rule, in one line: "lo que ya se reprodujo de la lista no se vuelva a repetir A MENOS QUE
      * ya se haya finalizado la reproducción de esa lista Y el usuario vuelva a activar el aleatorio".
      *

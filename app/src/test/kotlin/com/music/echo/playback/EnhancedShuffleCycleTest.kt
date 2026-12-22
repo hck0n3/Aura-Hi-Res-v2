@@ -205,4 +205,24 @@ class EnhancedShuffleCycleTest {
             EnhancedShuffleCycle.shouldResetForNewCycle(isUserActivation = true, cycleComplete = complete),
         )
     }
+
+    // ---------------------------------------------------------------- the end of a lap (row 2050)
+
+    /** «Cuando la lista termina me repite las canciones»: with everything heard, nothing may be left ahead of the playing song. */
+    @Test
+    fun atTheEndOfALapThePlayingSongIsLastAndTheHeardOnesGoBehindIt() {
+        // Heard in the order 2, 0, 3 and now 1.
+        val rank = mapOf(2 to 0, 0 to 1, 3 to 2, 1 to 3)
+        assertEquals(listOf(2, 0, 3, 1), EnhancedShuffleCycle.lapEndOrder(4, 1) { rank.getValue(it) }.toList())
+    }
+
+    @Test
+    fun theLapEndOrderKeepsEverySongOnceWhateverIsKnownOfThem() {
+        val order = EnhancedShuffleCycle.lapEndOrder(5, 3) { if (it == 4) -1 else 0 }.toList()
+        assertEquals(3, order.last())
+        assertEquals("a song of unknown rank goes first", 4, order.first())
+        assertEquals((0..4).toList(), order.sorted())
+        assertEquals(listOf(0), EnhancedShuffleCycle.lapEndOrder(1, 0) { 0 }.toList())
+        assertEquals("no playing song: still a valid order", listOf(0, 1), EnhancedShuffleCycle.lapEndOrder(2, -1) { 0 }.toList())
+    }
 }

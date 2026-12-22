@@ -1123,7 +1123,8 @@ internal fun MusicService.beginCrossfadeSwap(
             // short song + slow network) one already-played song may briefly replay, then the radio
             // takes over (its items sort ahead; the tail stays sunk via the !radioSeedInFlight reset
             // gate). Accepted: bounded, self-healing, and never silence.
-        } else {
+            finishShuffleLap(natural = true) // Row 2050: closes that edge, the heard songs no longer wait ahead
+        } else if (!finishShuffleLap(natural = true)) {
             // LAP-COMPLETION probe: with the stale-skip below, the all-played self-reset and the
             // cycle-complete mark inside applyShuffleOrder would be unreachable in configs where the
             // exhaustion handoff above does not fire (repeat-all, continuation off) — shuffle would

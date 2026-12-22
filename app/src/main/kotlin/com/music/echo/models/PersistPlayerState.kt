@@ -12,7 +12,9 @@ data class PersistPlayerState(
     val currentPosition: Long,
     val currentMediaItemIndex: Int,
     val playbackState: Int,
-    val timestamp: Long = System.currentTimeMillis()
+    val timestamp: Long = System.currentTimeMillis(),
+    /** Row 2050: what a shuffled queue without a list of its own already played; null in files saved before it. */
+    val shuffleHeardIds: ArrayList<String>? = null,
 ) : Serializable {
     companion object {
         // Same reasoning/precedent as PersistQueue.serialVersionUID and MediaMetadata.serialVersionUID:
