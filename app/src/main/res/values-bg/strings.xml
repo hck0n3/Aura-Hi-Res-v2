@@ -176,6 +176,9 @@
     <string name="settings">Настройки</string>
     <string name="player">Плейър</string>
     <string name="clear_search_history_confirm">Сигурни ли сте, че искате да изчистите цялата история на търсене?</string>
+    <string name="forget_search_learning">Забравяне на наученото от търсенията ми</string>
+    <string name="forget_search_learning_desc">Търсенето показва първо това, което търсите и отваряте най-често, дори след изчистване на историята. Това го изтрива. Пази се само на телефона и в резервните ви копия.</string>
+    <string name="forget_search_learning_confirm">Да се забрави ли наученото от търсенията ви? Историята остава непроменена.</string>
     <string name="song_cache">Кеш на песен</string>
     <string name="not_logged_in">Не сте влезли в</string>
     <string name="queue_all_songs">Всички песни</string>

@@ -178,6 +178,9 @@
     <string name="clear_listen_history_confirm">Bist du sicher, dass du den gesamten Hörverlauf löschen willst?</string>
     <string name="pause_search_history">Suchverlauf anhalten</string>
     <string name="clear_search_history">Suchverlauf löschen</string>
+    <string name="forget_search_learning">Gelerntes aus meinen Suchen vergessen</string>
+    <string name="forget_search_learning_desc">Die Suche zeigt zuerst, was du am häufigsten suchst und öffnest, auch wenn du den Verlauf löschst. Hiermit wird das gelöscht. Es bleibt nur auf deinem Handy und in deinen Sicherungen.</string>
+    <string name="forget_search_learning_confirm">Vergessen, was die Suche von dir gelernt hat? Dein Verlauf bleibt unverändert.</string>
     <string name="clear_search_history_confirm">Bist du sicher, dass du den gesamten Suchverlauf löschen willst?</string>
     <string name="enable_kugou">KuGou-Songtext-Anbieter aktivieren</string>
     <string name="backup_restore">Sichern und Wiederherstellen</string>

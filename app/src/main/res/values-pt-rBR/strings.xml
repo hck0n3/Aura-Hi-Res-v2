@@ -187,6 +187,9 @@
     <string name="clear_listen_history_confirm">Você tem certeza que deseja limpar todo o histórico de reprodução?</string>
     <string name="pause_search_history">Pausar o histórico de pesquisa</string>
     <string name="clear_search_history">Limpar o histórico de pesquisa</string>
+    <string name="forget_search_learning">Esquecer o que minhas buscas ensinaram</string>
+    <string name="forget_search_learning_desc">A busca mostra primeiro o que você mais busca e abre, mesmo depois de limpar o histórico. Isto apaga o que foi aprendido. Fica apenas no seu celular e nos seus backups.</string>
+    <string name="forget_search_learning_confirm">Esquecer o que a busca aprendeu com você? Seu histórico fica como está.</string>
     <string name="clear_search_history_confirm">Você tem certeza que deseja limpar todo o histórico de pesquisa?</string>
     <string name="enable_kugou">Ativar o provedor de letras KuGou</string>
     <string name="backup_restore">Backup e restauração</string>

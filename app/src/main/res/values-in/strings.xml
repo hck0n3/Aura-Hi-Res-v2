@@ -169,6 +169,9 @@
     <string name="clear_listen_history_confirm">Apakah Anda yakin ingin menghapus semua riwayat mendengarkan?</string>
     <string name="pause_search_history">Jeda riwayat pencarian</string>
     <string name="clear_search_history">Bersihkan riwayat pencarian</string>
+    <string name="forget_search_learning">Lupakan yang dipelajari dari pencarian saya</string>
+    <string name="forget_search_learning_desc">Pencarian menampilkan lebih dulu yang paling sering Anda cari dan buka, meskipun riwayat dihapus. Ini menghapusnya. Hanya disimpan di ponsel dan cadangan Anda.</string>
+    <string name="forget_search_learning_confirm">Lupakan yang dipelajari pencarian dari Anda? Riwayat Anda tetap seperti semula.</string>
     <string name="clear_search_history_confirm">Apakah anda yakin ingin menghapus semua riwayat pencarian?</string>
     <string name="enable_kugou">Aktifkan penyedia lirik KuGou</string>
     <string name="backup_restore">Cadangkan dan pulihkan</string>

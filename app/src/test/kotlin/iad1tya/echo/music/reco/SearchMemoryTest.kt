@@ -205,9 +205,33 @@ class SearchMemoryTest {
 
     @Test
     fun `it is bounded, the least used out first`() {
-        val many = (1..SearchMemory.MAX_PER_KIND + 1).map { opened("a$it", "UC$it", if (it == 7) 1 else 2) }
+        val many = (1..SearchMemory.MAX_PER_KIND + 1).map { opened("a$it", "UC$it", if (it == 7) 1 else 2, at = now - 1000 + it) }
         assertEquals(listOf("a7"), SearchMemory.evicted(many, now).map { it.text })
         assertTrue(SearchMemory.evicted(many.drop(1), now).isEmpty())
+    }
+
+    @Test
+    fun `a new entry survives when the memory is full, and the next new ones do not push it out`() {
+        var all = (1..SearchMemory.MAX_PER_KIND).map { searched("old $it", 2, at = now - 100_000 + it) }
+        repeat(20) { i ->
+            val at = now + i
+            all = all + searched("new $i", 1, at = at)
+            all = all - SearchMemory.evicted(all, at).toSet()
+        }
+        assertEquals(SearchMemory.MAX_PER_KIND, all.size)
+        assertEquals(20, all.count { it.text.startsWith("new") })
+        val seeds = SearchMemory.seeds((1..1000).map { "query $it" }, now)
+        assertTrue("the history leaves room", seeds.size < SearchMemory.MAX_PER_KIND)
+    }
+
+    @Test
+    fun `a result titled exactly as typed stays ahead of his others`() {
+        val l = learned(opened("Karol G", "UCg", 2))
+        val exact = song("1", "Provenza", "Other", "UC1")
+        val his = song("2", "Provenza Live", "Karol G", "UCg")
+        assertEquals(listOf("1", "2"), SearchMemory.lift("provenza", listOf(exact, his), l).map { it.id })
+        val hisExact = song("3", "Provenza", "Karol G", "UCg")
+        assertEquals(listOf("3", "1", "2"), SearchMemory.lift("provenza", listOf(exact, his, hisExact), l).map { it.id })
     }
 
     @Test
@@ -237,7 +261,7 @@ class SearchMemoryTest {
         assertFalse(history.contains("SearchMemory"))
         assertTrue(privacy.substringAfter("ActionId.SETPRIV_FORGET_SEARCH_CONFIRM").substringBefore("Text(text").contains("SearchMemory.clear(context)"))
         // Cleared, it does not read the visible history again.
-        assertTrue(main("reco/SearchMemory.kt").contains("prefs(context).edit().clear().putBoolean(SEEDED, true).apply()"))
+        assertTrue(main("reco/SearchMemory.kt").contains("writer.launch { synchronized(lock) { prefs(app).edit().clear().putBoolean(SEEDED, true).apply() } }"))
         assertTrue(main("viewmodels/MyTasteViewModel.kt").contains("SearchMemory.forgetArtist(context, row.name)"))
     }
 

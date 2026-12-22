@@ -179,6 +179,9 @@
     <string name="clear_listen_history_confirm">Segur que voleu netejar tot l’historial d’escoltes?</string>
     <string name="search_history">Historial de cerques</string>
     <string name="clear_search_history">Neteja l’historial de cerques</string>
+    <string name="forget_search_learning">Oblida el que han ensenyat les meves cerques</string>
+    <string name="forget_search_learning_desc">La cerca posa primer el que més busques i obres, encara que esborris l\'historial. Això ho esborra. Només es desa al teu mòbil i a les teves còpies de seguretat.</string>
+    <string name="forget_search_learning_confirm">Vols oblidar el que la cerca ha après de tu? El teu historial es queda com està.</string>
     <string name="pause_search_history">Pausa l’historial de cerques</string>
     <string name="clear_search_history_confirm">Segur que voleu netejar tot l’historial de cerques?</string>
     <string name="disable_screenshot">Desactiva les captures de pantalla</string>

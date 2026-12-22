@@ -33,6 +33,9 @@
     <string name="listen_history">Povijest slušanja</string>
     <string name="clear_listen_history">Izbriši povijest slušanja</string>
     <string name="clear_search_history_confirm">Jeste li sigurni da želite izbrisati svu povijest pretrage?</string>
+    <string name="forget_search_learning">Zaboravi što je pretraga naučila</string>
+    <string name="forget_search_learning_desc">Pretraga prvo prikazuje ono što najviše tražite i otvarate, čak i kad izbrišete povijest. Ovo to briše. Čuva se samo na telefonu i u vašim sigurnosnim kopijama.</string>
+    <string name="forget_search_learning_confirm">Zaboraviti što je pretraga naučila od vas? Povijest ostaje kakva jest.</string>
     <string name="disable_screenshot_desc">Kada je ova opcija uključena, snimanje slika ekrana i pregled aplikacije u „Nedavni“ su isključeni.</string>
     <string name="albums">Albumi</string>
     <string name="playlists">Playliste</string>

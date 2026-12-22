@@ -96,6 +96,9 @@
     <string name="privacy">സ്വകാര്യത</string>
     <string name="pause_search_history">തിരയൽ ചരിത്രം താൽക്കാലികമായി നിർത്തുക</string>
     <string name="clear_search_history">തിരയൽ ചരിത്രം മായ്‌ക്കുക</string>
+    <string name="forget_search_learning">എന്റെ തിരയലുകളിൽ നിന്ന് പഠിച്ചത് മറക്കുക</string>
+    <string name="forget_search_learning_desc">ചരിത്രം മായ്ച്ചാലും നിങ്ങൾ കൂടുതൽ തിരയുകയും തുറക്കുകയും ചെയ്യുന്നവ തിരയലിൽ ആദ്യം വരും. ഇത് ആ പഠിച്ചത് മായ്ക്കുന്നു. ഇത് നിങ്ങളുടെ ഫോണിലും ബാക്കപ്പുകളിലും മാത്രം സൂക്ഷിക്കുന്നു.</string>
+    <string name="forget_search_learning_confirm">തിരയൽ നിങ്ങളിൽ നിന്ന് പഠിച്ചത് മറക്കണോ? നിങ്ങളുടെ ചരിത്രം അതേപടി തുടരും.</string>
     <string name="clear_search_history_confirm">എല്ലാ തിരയൽ ചരിത്രവും മായ്‌ക്കണമെന്ന് ഉറപ്പാണോ?</string>
     <string name="backup_restore">ബാക്കപ്പും വീണ്ടെടുക്കലും</string>
     <string name="backup_create_success">ബാക്കപ്പ് സൃഷ്‌ടിച്ചു</string>

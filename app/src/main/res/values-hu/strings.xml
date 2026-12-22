@@ -178,6 +178,9 @@
     <string name="clear_listen_history_confirm">Biztosan törli az összes hallgatási előzményt?</string>
     <string name="pause_search_history">Keresési előzmények szüneteltetése</string>
     <string name="clear_search_history">Keresési előzmények ürítése</string>
+    <string name="forget_search_learning">A kereséseimből tanultak elfelejtése</string>
+    <string name="forget_search_learning_desc">A keresés azt mutatja elöl, amit a legtöbbször keresel és megnyitsz, még az előzmények törlése után is. Ez törli a tanultakat. Csak a telefonodon és a biztonsági mentéseidben tárolódik.</string>
+    <string name="forget_search_learning_confirm">Elfelejtsük, amit a keresés tőled tanult? Az előzmények változatlanok maradnak.</string>
     <string name="clear_search_history_confirm">Biztosan törli az összes keresési előzményt?</string>
     <string name="enable_kugou">A KuGou dalszöveg szolgáltató engedélyezése</string>
     <string name="backup_restore">Biztonsági mentés és visszaállítás</string>

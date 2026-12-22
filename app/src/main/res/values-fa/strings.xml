@@ -303,6 +303,9 @@
     <string name="search_history">تاریخچه جستجو</string>
     <string name="pause_search_history">توقف تاریخچه جستجو</string>
     <string name="clear_search_history">پاک کردن تاریخچه جستجو</string>
+    <string name="forget_search_learning">فراموش کردن آموخته‌ها از جستجوهای من</string>
+    <string name="forget_search_learning_desc">جستجو آنچه را بیشتر جستجو و باز می‌کنید اول نشان می‌دهد، حتی پس از پاک کردن سابقه. این گزینه آن را پاک می‌کند. فقط در تلفن و نسخه‌های پشتیبان شما نگهداری می‌شود.</string>
+    <string name="forget_search_learning_confirm">آنچه جستجو از شما آموخته فراموش شود؟ سابقهٔ شما همان‌طور می‌ماند.</string>
     <string name="clear_search_history_confirm">آیا از پاک کردن تمامی تاریخچه جستجو مطمئن هستید؟</string>
     <string name="disable_screenshot">غیرفعال‌سازی اسکرین‌شات</string>
     <string name="disable_screenshot_desc">با فعال کردن این گزینه، امکان گرفتن اسکرین‌شات و نمایش پیش‌نمایش برنامه در برنامه‌های اخیر (Recents) غیرفعال می‌شود.</string>

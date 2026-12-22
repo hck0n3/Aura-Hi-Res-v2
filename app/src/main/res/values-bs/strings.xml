@@ -208,6 +208,9 @@
     <string name="proxy_url">URL Proksija</string>
     <string name="player_and_audio">Plejer i zvuk</string>
     <string name="clear_search_history">Izbriši historiju pretrage</string>
+    <string name="forget_search_learning">Zaboravi šta je pretraga naučila</string>
+    <string name="forget_search_learning_desc">Pretraga prvo prikazuje ono što najviše tražite i otvarate, čak i kad obrišete historiju. Ovo to briše. Čuva se samo na telefonu i u vašim sigurnosnim kopijama.</string>
+    <string name="forget_search_learning_confirm">Zaboraviti šta je pretraga naučila od vas? Historija ostaje kakva jeste.</string>
     <string name="queue">Red</string>
     <string name="persistent_queue_desc">Obnovite svoj posljednji red kada se aplikacija ponovo pokrene</string>
     <string name="equalizer">Ekvalizator</string>

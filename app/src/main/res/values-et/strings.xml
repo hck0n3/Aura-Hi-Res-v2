@@ -165,6 +165,9 @@
     <string name="search_history">Otsingute ajalugu</string>
     <string name="pause_search_history">Peata otsingute ajaloo salvestamine</string>
     <string name="clear_search_history">Kustuta otsingute ajalugu</string>
+    <string name="forget_search_learning">Unusta minu otsingutest õpitu</string>
+    <string name="forget_search_learning_desc">Otsing näitab esimesena seda, mida kõige rohkem otsid ja avad, ka pärast ajaloo kustutamist. See kustutab õpitu. Seda hoitakse ainult sinu telefonis ja sinu varukoopiates.</string>
+    <string name="forget_search_learning_confirm">Kas unustada, mida otsing on sinult õppinud? Ajalugu jääb alles.</string>
     <string name="clear_search_history_confirm">Kas sa oled kindel, et soovid kustutada kogu otsingute ajaloo?</string>
     <string name="disable_screenshot">Keela ekraanitõmmised</string>
     <string name="disable_screenshot_desc">Kui see eelistus on kasutusel, siis ekraanitõmmiste tegemine ja rakenduse vaade Viimaste rakenduste all on keelatud.</string>

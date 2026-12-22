@@ -231,6 +231,9 @@
     <string name="search_history">История поиска</string>
     <string name="pause_search_history">Приостановить историю поиска</string>
     <string name="clear_search_history">Очистить историю поиска</string>
+    <string name="forget_search_learning">Забыть выученное из моих поисков</string>
+    <string name="forget_search_learning_desc">Поиск показывает первым то, что вы чаще ищете и открываете, даже после очистки истории. Это стирает выученное. Оно хранится только на телефоне и в ваших резервных копиях.</string>
+    <string name="forget_search_learning_confirm">Забыть то, чему поиск научился у вас? История останется без изменений.</string>
     <string name="clear_search_history_confirm">Вы уверены, что хотите очистить всю историю поиска?</string>
     <string name="disable_screenshot">Отключить снимок экрана</string>
     <string name="disable_screenshot_desc">При включении этой опции скриншоты и отображение приложения в списке последних отключаются.</string>

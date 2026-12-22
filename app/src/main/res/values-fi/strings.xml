@@ -223,6 +223,9 @@
     <string name="clear_listen_history_confirm">Oletko varma, että haluat tyhjentää koko kuunteluhistorian?</string>
     <string name="pause_search_history">Keskeytä hakuhistoria</string>
     <string name="clear_search_history">Tyhjennä hakuhistoria</string>
+    <string name="forget_search_learning">Unohda hauistani opittu</string>
+    <string name="forget_search_learning_desc">Haku näyttää ensin sen, mitä haet ja avaat eniten, vaikka tyhjentäisit historian. Tämä poistaa opitun. Se säilyy vain puhelimessasi ja varmuuskopioissasi.</string>
+    <string name="forget_search_learning_confirm">Unohdetaanko, mitä haku on oppinut sinulta? Historia säilyy ennallaan.</string>
     <string name="clear_search_history_confirm">Oletko varma, että haluat tyhjentää kaiken hakuhistorian?</string>
     <string name="enable_kugou">Ota KuGou-sanoitukset käyttöön</string>
     <string name="backup_restore">Varmuuskopiointi ja palautus</string>
